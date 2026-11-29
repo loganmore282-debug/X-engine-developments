@@ -16,6 +16,7 @@ const required = [
   ['pendingDeposits','txid: 1'],
   ['turntableSpins','investmentId: 1'],
   ['turntableSpins','userId: 1, used: 1, createdAt: 1'],
+  ['wheelSpins','userId: 1, used: 1, createdAt: 1'],
   ['promoRedemptions','userId: 1, code: 1'],
   ['messageReads','userId: 1'],
   ['paymentOrders','userId: 1, status: 1'],

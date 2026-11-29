@@ -175,7 +175,7 @@ app.use('/admin/', async (req, _res, next) => {
 // '/turntable/spin' belongs here because it
 // pays real money on an unauthenticated-body POST, so it gets the strict
 // 60/min per-user cap rather than only the 400/min global one.
-['/withdraw/request', '/invest/create', '/bonus/claim', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
+['/withdraw/request', '/invest/create', '/bonus/claim', '/wheel/spin', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
  '/redeem', '/turntable/spin']
   .forEach(p => app.use(p, p === '/deposit/marzpay'
     ? (req, res, next) => (req.path === '/status' ? next() : apiLimiter(req, res, next))   // the status poll has its own (live poll) limit above
@@ -533,7 +533,7 @@ app.use((req, res, next) => {
 });
 
 // ── MAINTENANCE GATE ──
-const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/redeem', '/turntable'];
+const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/wheel', '/redeem', '/turntable'];
 const GUARD_EXEMPT = new Set(['/', '/health', '/deposit/callback', '/withdraw/callback', '/pesajet/webhook', '/tavupay/webhook']);
 // The platform's name, as the owner last set it in Admin -> Settings. Every
 // server-side string that names the app goes through here rather than
@@ -684,6 +684,8 @@ const DEFAULT_SETTINGS = {
   // TEAM BONUSES (Home > Bonus): a one-time reward when the member's WHOLE team (levels 1 to 3) has recharged a cumulative amount. The owner adds the rows in
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
+  // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
+  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -967,7 +969,7 @@ async function getHelpBanner() {
 // no longer its own screen with a backdrop; Account's new Download App row
 // (downloadAppRowHtml()) now triggers the existing promptInstallApp() PWA
 // prompt directly, in user-src/original_module.js -- see its own comment.
-const PERSONALCARE_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'profilelogo', 'loaderbg', 'teamhero', 'sharehero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'];
+const PERSONALCARE_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'profilelogo', 'loaderbg', 'teamhero', 'sharehero', 'spinhero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'];
 const _personalcareImageCache = {};
 const LEGACY_IMAGE_PREFIX = ['c','h','i','p','z','-'].join('');
 async function getPersonalCareImage(slot) {
@@ -3388,6 +3390,132 @@ app.post('/admin/bonuses/save', async (req, res) => {
     res.json({ status: 'success', bonuses: r.rows });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the bonuses' }); }
 });
+// ═══════════════════════════════════════════
+// SPIN WHEEL (Home > the wheel icon)
+// ═══════════════════════════════════════════
+// Ten sections the owner edits in Admin > Settings > Spin wheel: each pays an amount (0 = "try again") and has a chance (its share of the draw).
+// A member spins with a SPIN: one is earned when they buy a Locking product, and one when someone they invited makes their first purchase (how many
+// each gives is the owner's setting). Every spin is its own `wheelSpins` document, created under a fixed id, so a retry can never grant it twice.
+// The roll is crypto (not Math.random), is made on the server and stored on the spin BEFORE any money moves; the prize is credited once under a token
+// (`creditedWheelKeys`), so a crash half way is finished by the next tap with the SAME result, never paid twice and never re-rolled.
+const WHEEL_SECTIONS = 10, WHEEL_MAX_SPINS_PER_EVENT = 20;
+function defaultWheelSlices() {
+  const rewards = [500, 0, 1000, 200, 2000, 0, 5000, 300, 1500, 10000];
+  const weights = [18, 16, 10, 22, 5, 12, 2, 10, 4, 1];
+  return rewards.map((reward, i) => ({ reward, weight: weights[i] }));
+}
+// Exactly ten { reward, weight }, or null: an amount from 0 up to the largest amount the app handles, a weight from 0 (never) to 1,000,000, at least one above 0.
+function normalizeWheelSlices(input) {
+  if (!Array.isArray(input) || input.length !== WHEEL_SECTIONS) return null;
+  const out = [];
+  for (const row of input) {
+    if (!row || typeof row !== 'object') return null;
+    const reward = strictAdminAmount(row.reward), weight = Number(typeof row.weight === 'string' ? row.weight.trim() : row.weight);
+    if (!Number.isInteger(reward) || reward < 0 || reward > MAX_MONEY_AMOUNT) return null;
+    if (row.weight === '' || row.weight === null || typeof row.weight === 'boolean' || !Number.isFinite(weight) || weight < 0 || weight > 1000000) return null;
+    out.push({ reward, weight: Math.round(weight * 100) / 100 });
+  }
+  return out.some(x => x.weight > 0) ? out : null;
+}
+function wheelSlicesOf(sett) { return normalizeWheelSlices(sett && sett.wheelSlices) || defaultWheelSlices(); }
+function wheelCount(v, dflt) { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(WHEEL_MAX_SPINS_PER_EVENT, Math.max(0, n)) : dflt; }
+function rollWheel(slices) {
+  const total = slices.reduce((n, x) => n + Math.round(x.weight * 100), 0);
+  let pick = crypto.randomInt(0, total), index = slices.length - 1;
+  for (let i = 0; i < slices.length; i++) { const w = Math.round(slices[i].weight * 100); if (pick < w) { index = i; break; } pick -= w; }
+  return { index, reward: slices[index].reward };
+}
+// Never throws and never blocks a purchase that has already been paid for. `key` makes the ids, so granting twice for the same event is a no-op.
+async function grantWheelSpins(userId, source, key, count) {
+  try {
+    const sett = await getSettings();
+    if (!sett.wheelEnabled || !userId) return;
+    const n = wheelCount(count, 0), { date, time } = nowStr();
+    for (let i = 0; i < n; i++) {
+      await db.collection('wheelSpins').doc(`${source}:${key}:${i}`).createIfAbsent({ userId, source, used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
+    }
+  } catch (e) { console.error(`Spin wheel: could not grant spins to ${userId} (${source}):`, e.message); }
+}
+async function wheelSpinsLeft(uid) {
+  const s = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).get();
+  return s.size;
+}
+app.get('/wheel/status', async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    res.set('Cache-Control', 'no-store');
+    if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
+    res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
+      perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1) });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the spin wheel' }); }
+});
+app.post('/wheel/spin', async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    let result = null;
+    await withLock('wheel:' + uid, async () => {
+      const sett = await getSettings();
+      if (!sett.wheelEnabled) { result = { code: 400, body: { status: 'error', message: 'The spin wheel is not available right now.' } }; return; }
+      const uRef = db.collection('users').doc(uid), uSnap = await uRef.get();
+      if (!uSnap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
+      if (uSnap.data().status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
+      if (uSnap.data().registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
+      const open = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(5).get();
+      if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: 'You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.' } }; return; }
+      // A spin that was rolled but never finished (a crash) is finished first, with the same result.
+      const tDoc = open.docs.find(d => d.data().rollIndex != null) || open.docs[0];
+      const slices = wheelSlicesOf(sett);
+      let t = tDoc.data();
+      if (t.rollIndex == null) {
+        const roll = rollWheel(slices);
+        const stored = await tDoc.ref.updateIf({ used: false }, { rollIndex: roll.index, reward: roll.reward, rolledAt: Date.now() });
+        if (!stored) { result = { code: 409, body: { status: 'error', message: 'Please try again.' } }; return; }
+        t = Object.assign({}, t, { rollIndex: roll.index, reward: roll.reward });
+      }
+      const reward = Number(t.reward) || 0, key = 'wheel:' + tDoc.id;
+      let balance = 0;
+      await withLock('bal:' + uid, async () => {
+        if (reward > 0) {
+          await uRef.updateIf({ creditedWheelKeys: { $ne: key }, status: { $ne: 'banned' } }, {
+            walletBalance: FieldValue.increment(reward), totalEarned: FieldValue.increment(reward), creditedWheelKeys: FieldValue.arrayUnion(key),
+          });
+          const { date, time } = nowStr();
+          await db.collection('transactions').doc(key).createIfAbsent({ userId: uid, statementId: newStatementId(), type: 'turntable', description: `Spin wheel prize: ${fmtMoney(reward)}`, amount: reward, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
+        }
+        await tDoc.ref.update({ used: true, usedAt: Date.now() });
+        const after = await uRef.get();
+        balance = round2(Number(after.exists && after.data().walletBalance) || 0);
+      });
+      result = { code: 200, body: { status: 'success', index: t.rollIndex, reward, walletBalance: balance, spins: await wheelSpinsLeft(uid), slices: slices.map(x => x.reward) } };
+    });
+    res.status(result.code).json(result.body);
+  } catch (e) { console.error('Spin wheel error:', e.message); res.status(500).json({ status: 'error', message: 'The spin could not be completed. Please try again.' }); }
+});
+app.get('/admin/wheel', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1) });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the spin wheel' }); }
+});
+app.post('/admin/wheel/save', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const b = req.body || {};
+    const slices = normalizeWheelSlices(b.slices);
+    if (!slices) return res.status(400).json({ status: 'error', message: `The wheel needs exactly ${WHEEL_SECTIONS} sections, each with a whole-number prize (0 = try again) and a chance of 0 or more, and at least one chance above 0.` });
+    const perLocked = Number(b.perLocked), perInvite = Number(b.perInvite);
+    for (const [v, what] of [[perLocked, 'Spins for a Locking purchase'], [perInvite, 'Spins for a successful invite']])
+      if (!Number.isInteger(v) || v < 0 || v > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `${what} must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
+    await db.collection('settings').doc('main').set({ wheelEnabled: b.enabled === true, wheelSlices: slices, wheelSpinsPerLocked: perLocked, wheelSpinsPerInvite: perInvite }, { merge: true });
+    _settingsCacheTs = 0;
+    logAdminAction(req, 'spin_wheel_saved', { enabled: b.enabled === true });
+    res.json({ status: 'success', enabled: b.enabled === true, slices, perLocked, perInvite });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the spin wheel' }); }
+});
 app.get('/team/members', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -3607,7 +3735,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -3999,8 +4127,8 @@ app.get('/public/personalcare-images', async (req, res) => {
       getPersonalCareImage('authhero'), getPersonalCareImage('banner2'),
       getPersonalCareImage('banner3'), getPersonalCareImage('checkinbanner'), getPersonalCareImage('profilelogo'),
     ]);
-    const [teamhero, sharehero, myhero, ruleshero, avatar, recthumb] = await Promise.all(['teamhero', 'sharehero', 'myhero', 'ruleshero', 'avatar', 'recthumb'].map(k => getPersonalCareImage(k)));
-    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, teamhero, sharehero, myhero, ruleshero, avatar, recthumb }, IMAGE_CACHE);
+    const [teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb] = await Promise.all(['teamhero', 'sharehero', 'spinhero', 'myhero', 'ruleshero', 'avatar', 'recthumb'].map(k => getPersonalCareImage(k)));
+    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb }, IMAGE_CACHE);
   } catch (e) { { console.error('Public route error:', req.path, e.message); res.status(500).json({ status: 'error', message: 'Could not load this right now. Please try again.' }); }; }
 });
 // Lazy-loaded only when a member actually opens the About page -- not part
@@ -4777,6 +4905,10 @@ app.post('/invest/create', async (req, res) => {
     // A spin is a bonus, and failing to grant one must never fail a purchase the member
     // has already paid for.
     grantTurntableSpins(userId, liveTier, invId);
+    // Spin wheel: a Locking product earns spins, and so does the buyer's first purchase for the member who invited them (the invite counts when it is a real
+    // purchase, not just a sign-up). Both are fire-and-forget and idempotent.
+    if (plan.locked) grantWheelSpins(userId, 'locked', invId, (await getSettings()).wheelSpinsPerLocked);
+    if (isFirstInvestment) db.collection('users').doc(userId).get().then(async d => { const ref = d.exists && d.data().referredBy; if (ref) await grantWheelSpins(ref, 'invite', userId, (await getSettings()).wheelSpinsPerInvite); }).catch(e => console.error('Spin wheel invite grant:', e.message));
     _vipCache.delete(userId);
     // A first purchase's first cashback is due at this very moment: pay it now instead of waiting for the next sweep tick (a failure here is
     // harmless, the 0.5 s sweep pays it a moment later).
@@ -7561,6 +7693,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
@@ -7719,8 +7852,8 @@ app.get('/admin/personalcare-images', async (req, res) => {
       getPersonalCareImage('authhero'), getPersonalCareImage('banner2'),
       getPersonalCareImage('banner3'), getPersonalCareImage('checkinbanner'), getPersonalCareImage('profilelogo'), getPersonalCareImage('loaderbg'),
     ]);
-    const [teamhero, sharehero, myhero, ruleshero, avatar, recthumb, linkpreview] = await Promise.all(['teamhero', 'sharehero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'].map(k => getPersonalCareImage(k)));
-    res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, loaderbg, teamhero, sharehero, myhero, ruleshero, avatar, recthumb, linkpreview });
+    const [teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb, linkpreview] = await Promise.all(['teamhero', 'sharehero', 'spinhero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'].map(k => getPersonalCareImage(k)));
+    res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, loaderbg, teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb, linkpreview });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/personalcare-image/set', async (req, res) => {

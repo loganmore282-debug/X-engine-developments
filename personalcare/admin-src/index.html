@@ -2876,7 +2876,7 @@ async function renderBanners(){
   const lv = (lvr && lvr.status==='success' && lvr.enabled) ? lvr : null;
   const linkPreviewImage = cir.linkpreview||'';
   const avatarImage = cir.avatar||'', recThumbImage = cir.recthumb||'';
-  const teamHeroImage = cir.teamhero||'', shareHeroImage = cir.sharehero||'', myHeroImage = cir.myhero||'', rulesHeroImage = cir.ruleshero||'';
+  const teamHeroImage = cir.teamhero||'', shareHeroImage = cir.sharehero||'', spinHeroImage = cir.spinhero||'', myHeroImage = cir.myhero||'', rulesHeroImage = cir.ruleshero||'';
   const announcementImage = (annr && annr.image) || '';
   const appIconImage = bar.appIcon||'';
   const appIconCustom = !!bar.appIconCustom;
@@ -3022,6 +3022,17 @@ async function renderBanners(){
         ${shareHeroImage?`<button class="btn danger sm" id="shareHeroClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="shareHeroFile" accept="image/*" hidden></label>
+    </div>
+
+    <h2 class="sec">Spin page banner</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">The picture at the top of the Spin wheel page (the same place as the Share banner). Wide, about 1080&times;540. Without one the top is plain blue.</p>
+      <div class="banner-row">
+        ${spinHeroImage?`<img class="img-thumb" src="${esc(spinHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
+        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${spinHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
+        ${spinHeroImage?`<button class="btn danger sm" id="spinHeroClear">Remove</button>`:''}
+      </div>
+      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="spinHeroFile" accept="image/*" hidden></label>
     </div>
 
     <h2 class="sec">My page background</h2>
@@ -3189,6 +3200,7 @@ function wireBannerHandlers(){
   });
   wirePersonalCareImageSlot('teamhero', 'teamHeroFile', 'teamHeroClear', 'Team banner saved', 'Team banner removed');
   wirePersonalCareImageSlot('sharehero', 'shareHeroFile', 'shareHeroClear', 'Share banner saved', 'Share banner removed');
+  wirePersonalCareImageSlot('spinhero', 'spinHeroFile', 'spinHeroClear', 'Spin banner saved', 'Spin banner removed');
   wirePersonalCareImageSlot('myhero', 'myHeroFile', 'myHeroClear', 'My page background saved', 'My page background removed');
   wirePersonalCareImageSlot('ruleshero', 'rulesHeroFile', 'rulesHeroClear', 'Rules picture saved', 'Rules picture removed');
   wirePersonalCareImageSlot('loaderbg', 'loaderBgFile', 'loaderBgClear', 'Loading screen picture saved', 'Loading screen picture removed');
@@ -3363,6 +3375,18 @@ async function renderSettings(){
       <button class="btn block" id="saveBonuses">Save team bonuses</button>
     </div>
 
+    <h2 class="sec">Spin wheel</h2>
+    <div class="panel-card" id="wheelCard">
+      <div class="switch-row"><span><b>Spin wheel on Home</b> <span class="muted">(members see the spinning wheel icon only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="wheelOn" style="width:auto"></label></div>
+      <p class="muted" style="margin:10px 0 6px">Ten sections, in the order they sit around the wheel. <b>Prize</b> is what that section pays in ${adminCur()} (whole number; 0 shows as &ldquo;Try again&rdquo;). <b>Chance</b> is its share of the draw: a section with 20 wins twice as often as one with 10, and 0 never wins. Members see the prizes but never the chances.</p>
+      <div id="wheelRows"><p class="muted">Loading&hellip;</p></div>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Spins for buying a Locking product</label><input id="wheelPerLocked" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
+        <div style="flex:1"><label>Spins when an invited member makes their first purchase</label><input id="wheelPerInvite" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
+      </div>
+      <button class="btn block" id="saveWheel" style="margin-top:10px">Save spin wheel</button>
+    </div>
+
     <h2 class="sec">Support contacts</h2>
     <div class="panel-card">
       <label>Telegram group</label><input id="spTgGroup" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
@@ -3398,6 +3422,32 @@ async function renderSettings(){
     toast(d.status==='success'?'Team bonuses saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ $('bonusRows').innerHTML=(d.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>'; bonusWire(); }
   });
+  // Spin wheel: ten sections (prize + chance), the switch, and how many spins a Locking purchase / an invite earns.
+  (function(){
+    const rowsBox = $('wheelRows'); if (!rowsBox) return;
+    const draw = (slices)=>{
+      const total = slices.reduce((n,x)=>n+(Number(x.weight)||0),0)||1;
+      rowsBox.innerHTML = slices.map((x,i)=>`<div class="wheel-row" style="display:grid;grid-template-columns:22px 1fr 1fr 46px;align-items:end;gap:8px;margin-bottom:8px">
+        <div style="padding-bottom:12px;font-weight:700">${i+1}</div>
+        <div><label>Prize (${adminCur()})</label><input class="wh-reward" type="number" min="0" step="1" inputmode="numeric" value="${esc(x.reward)}"></div>
+        <div><label>Chance</label><input class="wh-weight" type="number" min="0" step="any" inputmode="decimal" value="${esc(x.weight)}"></div>
+        <div class="muted wh-pct" style="padding-bottom:12px;text-align:right;font-size:12px">${(100*(Number(x.weight)||0)/total).toFixed(1)}%</div></div>`).join('');
+      const upd = ()=>{ const ws=[...rowsBox.querySelectorAll('.wh-weight')].map(i=>Number(i.value)||0), t=ws.reduce((a,b)=>a+b,0)||1; rowsBox.querySelectorAll('.wh-pct').forEach((el,i)=>{ el.textContent=(100*ws[i]/t).toFixed(1)+'%'; }); };
+      rowsBox.querySelectorAll('.wh-weight').forEach(i=>i.addEventListener('input',upd));
+    };
+    api('/admin/wheel').then(r=>{
+      if (r.status!=='success') { rowsBox.innerHTML='<p class="muted">Could not load the spin wheel.</p>'; return; }
+      $('wheelOn').checked = !!r.enabled; $('wheelPerLocked').value = r.perLocked; $('wheelPerInvite').value = r.perInvite; draw(r.slices);
+    });
+    $('saveWheel').addEventListener('click', async()=>{
+      const rewards=[...rowsBox.querySelectorAll('.wh-reward')].map(i=>i.value.trim()), weights=[...rowsBox.querySelectorAll('.wh-weight')].map(i=>i.value.trim());
+      if (rewards.length!==10 || rewards.some(v=>!/^\d+$/.test(v))) { toast('Every prize must be a whole number (0 = try again).','err'); return; }
+      if (weights.some(v=>v===''||!isFinite(Number(v))||Number(v)<0) || !weights.some(v=>Number(v)>0)) { toast('Every chance must be 0 or more, and at least one above 0.','err'); return; }
+      const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value });
+      toast(d.status==='success'?'Spin wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if (d.status==='success') draw(d.slices);
+    });
+  })();
   $('saveDepMethod').addEventListener('click', async()=>{
     const gateway = document.querySelector('input[name="depGateway"]:checked').value;
     const witMethod = (document.querySelector('input[name="witMethod"]:checked')||{}).value || 'follow';

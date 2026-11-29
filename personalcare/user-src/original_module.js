@@ -2035,6 +2035,7 @@ function applyBootArtwork(ai, ci){
   STATE.profileLogo = (ci.status === 'success' && ci.profilelogo) ? ci.profilelogo : null;
   STATE.teamHero = (ci.status === 'success' && ci.teamhero) ? ci.teamhero : null;
   STATE.shareHero = (ci.status === 'success' && ci.sharehero) ? ci.sharehero : null;
+  STATE.spinHero = (ci.status === 'success' && ci.spinhero) ? ci.spinhero : null;
   STATE.myHero = (ci.status === 'success' && ci.myhero) ? ci.myhero : null;
   STATE.rulesHero = (ci.status === 'success' && ci.ruleshero) ? ci.ruleshero : null;
   STATE.avatarImg = (ci.status === 'success' && ci.avatar) ? ci.avatar : null;
@@ -2935,6 +2936,7 @@ function liveChanged(key, value){
 function stopLiveRefresh(){
   _liveGen++;
   clearTimeout(_liveTimer); _liveTimer = null; _liveBusy = false;
+  STATE.wheel = null; _wheelAt = 0;
   _liveDelay = 0; _liveSigs = {}; _liveTeamAt = 0; _liveSettingsAt = 0; _liveSeenAt = {}; _liveAccountMoved = false;
 }
 function scheduleLive(gen, ms){
@@ -2981,6 +2983,8 @@ async function liveRefreshVisible(){
       patchHomeBalances();
     }
   } else ok = false;
+  // A spin may have been earned since (an invited member's first purchase): look again now and then, only while the icon is on screen.
+  if (STATE.page === 'home' && !sheet && Date.now() - _wheelAt > 25000) loadWheelStatus().catch(() => {});
 
   // Owner: "the app still serves the old data, so can't you make when it
   // loads up without even reloading or restarting app." Settings (fees,
@@ -3162,6 +3166,7 @@ window.showPage = async function(name){
   STATE.page = name;
   window.scrollTo(0, 0);   // every tab opens at its top, not wherever the previous one was scrolled
   updateNavIcons();
+  wheelFabSync();
   if (name === 'home') {
     // Deliberately NOT awaited: renderHome() does its own account/investments
     // refresh (a real network round trip even on a cache-hit repaint), and
@@ -3449,6 +3454,148 @@ function openGroupLink(){
 }
 window.openGroupLink = openGroupLink;
 // Service goes straight to the customer-service link the admin set (no dialog in between).
+// ── SPIN WHEEL (Home): the spinning wheel icon, and the page it opens. The prizes come from the server (Admin > Settings > Spin wheel; the chances never
+// leave the server), and the server rolls: the wheel only animates to the section it was told. The centre shows the profile picture the owner uploaded.
+var _wheelAt = 0, _wheelSpinning = false, _wheelAngle = 0, _wheelUid = 0;
+function wheelHubImg(){ return STATE.profileLogo || STATE.brandLogo || (API_BASE + '/public/app-icon-192.png'); }
+function wheelPrizeText(v){
+  v = Number(v) || 0;
+  return v > 0 ? v.toLocaleString('en-US') : 'Try again';
+}
+// The disc as an SVG: black rim with bolts, ten blue and white sections, the prize on each. `labels:false` is the small icon.
+function wheelSvg(slices, opts){
+  opts = opts || {};
+  const n = slices.length || 10, cx = 150, cy = 150, R = 128, id = 'wh' + (++_wheelUid);
+  const P = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  let segs = '', txt = '', bolts = '';
+  for (let i = 0; i < n; i++) {
+    const a0 = i * 360 / n, a1 = (i + 1) * 360 / n, c = (a0 + a1) / 2, p0 = P(a0, R), p1 = P(a1, R), blue = i % 2 === 0;
+    segs += `<path d="M${cx} ${cy}L${p0[0].toFixed(2)} ${p0[1].toFixed(2)}A${R} ${R} 0 0 1 ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Z" fill="url(#${id}${blue ? 'b' : 'w'})" stroke="#0b1a45" stroke-width="1.4"/>`;
+    if (opts.labels !== false) {
+      const t = wheelPrizeText(slices[i]), fs = t === 'Try again' ? 11 : (t.length <= 4 ? 21 : t.length <= 6 ? 17 : t.length <= 8 ? 13.5 : 11);
+      txt += `<text transform="translate(${cx} ${cy}) rotate(${(c - 90).toFixed(2)})" x="${R - 12}" y="${(fs * 0.35).toFixed(2)}" text-anchor="end" font-family="Inter,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="${blue ? '#fff' : '#00329d'}" stroke="${blue ? 'rgba(0,20,80,.35)' : 'rgba(255,255,255,.0)'}" stroke-width=".6" data-no-i18n>${esc(t)}</text>`;
+    }
+    const b = P(a0, 138); bolts += `<circle cx="${b[0].toFixed(2)}" cy="${b[1].toFixed(2)}" r="4.2" fill="url(#${id}c)" stroke="#555" stroke-width=".6"/>`;
+  }
+  return `<svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <radialGradient id="${id}b" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2f6df0"/><stop offset=".55" stop-color="#0a4fd6"/><stop offset="1" stop-color="#00329d"/></radialGradient>
+    <radialGradient id="${id}w" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f4f7ff"/><stop offset="1" stop-color="#dfe7fb"/></radialGradient>
+    <radialGradient id="${id}c" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#cfd5df"/><stop offset="1" stop-color="#7c8493"/></radialGradient>
+    <linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f4d"/><stop offset=".5" stop-color="#0c0e14"/><stop offset="1" stop-color="#2a2e3a"/></linearGradient></defs>
+    <circle cx="150" cy="150" r="148" fill="url(#${id}r)"/><circle cx="150" cy="150" r="131.5" fill="#0b1a45"/>${segs}${txt}
+    <circle cx="150" cy="150" r="129" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>${bolts}
+    <circle cx="150" cy="150" r="49" fill="#0b1a45"/><circle cx="150" cy="150" r="45" fill="#fff" stroke="#00329d" stroke-width="3.5"/></svg>`;
+}
+function wheelPointerSvg(){
+  return `<svg viewBox="0 0 48 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="whpg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a5a"/><stop offset=".55" stop-color="#e0263a"/><stop offset="1" stop-color="#9c0f24"/></linearGradient></defs>
+    <path d="M24 62C24 62 5 35 5 21A19 19 0 0 1 43 21C43 35 24 62 24 62Z" fill="url(#whpg)" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="24" cy="21" r="8" fill="#fff"/><circle cx="24" cy="21" r="4" fill="#e0263a"/></svg>`;
+}
+function ensureWheelFab(){
+  let f = document.getElementById('wheelFab');
+  if (f) return f;
+  const app = $('app'); if (!app) return null;
+  f = document.createElement('button');
+  f.id = 'wheelFab'; f.type = 'button'; f.className = 'wh-fab'; f.style.display = 'none'; f.setAttribute('aria-label', 'Spin wheel');
+  f.onclick = () => openWheelSheet();
+  f.innerHTML = `<span class="wh-fab-disc"></span><span class="wh-fab-hub"><img alt="" decoding="async"></span><span class="wh-fab-pin">${wheelPointerSvg()}</span><b class="wh-fab-badge" style="display:none"></b>`;
+  app.appendChild(f);
+  return f;
+}
+function wheelFabSync(){
+  const w = STATE.wheel, f = ensureWheelFab(); if (!f) return;
+  const show = !!(w && w.enabled && STATE.page === 'home');
+  f.style.display = show ? '' : 'none';
+  if (!w || !w.enabled) return;
+  const disc = f.querySelector('.wh-fab-disc'), key = (w.slices || []).join(',');
+  if (disc && disc.dataset.k !== key) { disc.innerHTML = wheelSvg(w.slices && w.slices.length ? w.slices : new Array(10).fill(0), { labels: false }); disc.dataset.k = key; }
+  const img = f.querySelector('.wh-fab-hub img'), src = wheelHubImg();
+  if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
+  const b = f.querySelector('.wh-fab-badge'), n = Number(w.spins) || 0;
+  b.style.display = n > 0 ? '' : 'none'; b.textContent = n > 99 ? '99+' : String(n);
+  f.classList.toggle('has', n > 0);
+}
+async function loadWheelStatus(){
+  _wheelAt = Date.now();
+  const r = await api('/wheel/status');
+  if (r.stale) return null;
+  if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perLocked: r.perLocked, perInvite: r.perInvite }; }
+  else if (!STATE.wheel) STATE.wheel = { enabled: false, spins: 0, slices: [] };
+  wheelFabSync();
+  return STATE.wheel;
+}
+window.loadWheelStatus = loadWheelStatus;
+window.openWheelSheet = async function(){
+  if (_wheelSpinning) return;
+  const w = await loadWheelStatus();
+  if (!w || !w.enabled) { notify('The spin wheel is not available right now.'); return; }
+  _wheelAngle = 0;
+  openSheet('Spin wheel', `<div class="wh-wrap">
+    ${ckHero(STATE.spinHero, 'ck-hero-spin')}
+    <div class="wh-card">
+      <div class="wh-stage" id="whStage">
+        <div class="wh-disc" id="whDisc">${wheelSvg(w.slices)}</div>
+        <div class="wh-hub"><img alt="" src="${esc(wheelHubImg())}" decoding="async"></div>
+        <div class="wh-pointer" id="whPointer">${wheelPointerSvg()}</div>
+      </div>
+      <div class="wh-count"><span>Spins left</span> <b id="whLeft" data-no-i18n>${esc(w.spins)}</b></div>
+      <button type="button" class="wh-btn" id="whBtn" onclick="spinWheel()"></button>
+    </div>
+    <div class="wh-earn">
+      <h3>How to get spins</h3>
+      <div class="wh-row"><span class="wh-dot">1</span><div><b>Buy a Locking product</b><p><span data-no-i18n>${esc(w.perLocked)}</span> spin(s) for every Locking product you buy.</p></div><button type="button" onclick="wheelGoLocking()">Locking</button></div>
+      <div class="wh-row"><span class="wh-dot">2</span><div><b>Invite a friend</b><p><span data-no-i18n>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p></div><button type="button" onclick="wheelGoShare()">Invite</button></div>
+    </div>
+    <div class="wh-win" id="whWin" onclick="closeWheelWin()"></div>
+  </div>`);
+  $('sheetBg').classList.add('ck-wheel-page');
+  wheelBtnSync();
+};
+function wheelBtnSync(){
+  const b = $('whBtn'); if (!b) return;
+  const n = Number((STATE.wheel || {}).spins) || 0;
+  b.disabled = _wheelSpinning || n < 1;
+  b.textContent = _wheelSpinning ? 'Spinning…' : (n < 1 ? 'No spins left' : 'SPIN');
+  const l = $('whLeft'); if (l) l.textContent = String(n);
+}
+window.wheelGoLocking = function(){ closeSheet(); STATE.homeTab = 'wage'; showPage('home'); };
+window.wheelGoShare = function(){ closeSheet(); navigatePage('share'); };
+window.closeWheelWin = function(){ const w = $('whWin'); if (w) { w.classList.remove('show'); w.innerHTML = ''; } };
+window.spinWheel = async function(){
+  if (_wheelSpinning) return;
+  const w = STATE.wheel; if (!w || !(w.spins > 0)) return;
+  _wheelSpinning = true; wheelBtnSync();
+  const r = await post('/wheel/spin', {});
+  if (r.stale) { _wheelSpinning = false; return; }
+  if (r.status !== 'success') {
+    _wheelSpinning = false;
+    if (r.code === 'NO_SPINS') { STATE.wheel.spins = 0; wheelFabSync(); }
+    wheelBtnSync(); notify(r.message || 'The spin could not be completed. Please try again.'); return;
+  }
+  const n = (r.slices || w.slices).length || 10, seg = 360 / n, disc = $('whDisc');
+  // The section under the pointer (12 o'clock) after turning by A is the one whose middle sits at -A. Land on a random spot inside the winning section.
+  const jitter = (Math.random() - 0.5) * seg * 0.62, centre = r.index * seg + seg / 2;
+  const base = _wheelAngle - (_wheelAngle % 360);
+  _wheelAngle = base + 360 * 6 + (360 - centre - jitter);
+  if (!disc) { _wheelSpinning = false; finishSpin(r); return; }
+  disc.style.transition = 'transform 5.4s cubic-bezier(.1,.62,.05,1)';
+  disc.style.transform = `rotate(${_wheelAngle}deg)`;
+  const ptr = $('whPointer'); if (ptr) ptr.classList.add('tick');
+  let done = false;
+  const end = () => { if (done) return; done = true; if (ptr) ptr.classList.remove('tick'); _wheelSpinning = false; finishSpin(r); };
+  disc.addEventListener('transitionend', end, { once: true });
+  setTimeout(end, 5900);
+};
+function finishSpin(r){
+  if (STATE.account && Number.isFinite(Number(r.walletBalance))) { STATE.account.walletBalance = r.walletBalance; try { patchHomeBalances(); } catch (_) {} }
+  if (STATE.wheel) { STATE.wheel.spins = Number(r.spins) || 0; }
+  wheelFabSync(); wheelBtnSync();
+  const win = $('whWin'); if (!win) return;
+  const prize = Number(r.reward) || 0;
+  win.innerHTML = prize > 0
+    ? `<div class="wh-win-card"><div class="wh-confetti"></div><h2>Congratulations!</h2><p>You won</p><div class="wh-win-amt" data-no-i18n>${esc(cur())} ${esc(prize.toLocaleString('en-US'))}</div><p class="wh-sub">It has been added to your wallet.</p><button type="button" onclick="closeWheelWin()">OK</button></div>`
+    : `<div class="wh-win-card"><h2>So close!</h2><p>No prize this time.</p><p class="wh-sub">Try again with your next spin.</p><button type="button" onclick="closeWheelWin()">OK</button></div>`;
+  win.classList.add('show');
+}
 // ── BONUS (Home): team bonuses the owner adds in Admin > Settings > Team bonuses. Progress is what the whole team has recharged; reaching a target lets the
 // member claim its reward once (the server re-checks everything). Every amount is written in the country's own currency (cur(), Br here).
 var _bonusSeq = 0;
@@ -3540,6 +3687,8 @@ function paintHome(){
   $('pageHost').innerHTML = html;
   startHomeCarousel();
   startProductCountdowns();
+  // the spinning wheel icon: shown on Home only while the owner has the wheel on
+  if (!STATE.wheel || Date.now() - _wheelAt > 20000) loadWheelStatus().catch(() => {}); else wheelFabSync();
 }
 function patchHomeBalances(){
   const account = STATE.account || {};
@@ -5124,7 +5273,7 @@ function openSheet(title, bodyHtml){
   dismissNotify();
   ckExpectLoad();
   window._sheetSeq = (window._sheetSeq || 0) + 1;
-  $('sheetBg').classList.remove('v-rec-page', 'ck-pi-page', 'ck-rules-page', 'ck-bind-page', 'ck-dep-page', 'ck-wd-page', 'ck-rec-page', 'ck-pw-page', 'ck-inc-page', 'ck-bd-page', 'ck-bonus-page');
+  $('sheetBg').classList.remove('v-rec-page', 'ck-pi-page', 'ck-rules-page', 'ck-bind-page', 'ck-dep-page', 'ck-wd-page', 'ck-rec-page', 'ck-pw-page', 'ck-inc-page', 'ck-bd-page', 'ck-bonus-page', 'ck-wheel-page');
   $('sheetTitle').textContent = title;
   $('sheetBody').innerHTML = bodyHtml;
   // Withdraw's empty-state "Add withdrawal account" link opens Withdrawal
@@ -5156,7 +5305,7 @@ function openSheet(title, bodyHtml){
 // Backing out of Deposit or Withdraw onto Home reloads Home (the loading box, which really reads the account, investments and products),
 // then the announcement dialog opens after the loading box, as it does on a tab change or a login.
 function homeAfterSheet(title){
-  if (title !== 'Deposit' && title !== 'Withdraw' && title !== 'Bonus') return;
+  if (title !== 'Deposit' && title !== 'Withdraw' && title !== 'Bonus' && title !== 'Spin wheel') return;
   if (STATE.page !== 'home' || isAnyOverlayOpen()) return;
   ckExpectLoad();
   renderHome();
@@ -6351,6 +6500,7 @@ window.openInvestConfirm = function(tierKey, btn){
       return;
     }
     closeConfirm();
+    _wheelAt = 0;   // a Locking purchase may have earned a spin
     showPage('home');
     ckSuccessToast('Success');
   };
