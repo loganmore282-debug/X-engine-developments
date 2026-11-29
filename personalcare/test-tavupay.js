@@ -134,5 +134,9 @@ const ENV = { TAVUPAY_API_KEY: 'ep_live_key', TAVUPAY_API_SECRET: 'the-secret' }
   ok(/location = \/k7x2\/h-0123456789abcdef0123456789abcdef\/tavupay \{[\s\S]*?rewrite \^ \/tavupay\/webhook break;/.test(ng), 'secret TavuPay address reaches /tavupay/webhook');
   ok(/location \^~ \/k7x2\/tavupay\/webhook \{ return 404; \}/.test(ng), 'the plain TavuPay address is closed');
   ok(/rewrite \^ \/pesajet\/webhook break;/.test(ng), 'PesaJet address unchanged');
+  // rejecting a TavuPay payout: the guard takes the owner's "I checked, it did not go out" flag (an undefined name here once made every such reject crash), the route sends it, the panel asks for it
+  ok(/async function payoutRejectGuard\(witId, w, \{ confirmedNotSent \} = \{\}\)/.test(src) && /payoutRejectGuard\(witId, w, \{ confirmedNotSent: req\.body\.confirmedNotSent === true \}\)/.test(src), 'the reject route passes confirmedNotSent to the guard');
+  ok(/needsConfirm: true/.test(src.slice(src.indexOf("app.post('/admin/withdraw/reject'"), src.indexOf("app.get('/admin/stats'"))), 'and tells the panel when a confirmation is needed');
+  ok(/d\.needsConfirm && confirm\(/.test(admin) && /confirmedNotSent:true/.test(admin), 'the panel asks the admin to confirm, then sends confirmedNotSent');
   console.log('PASS: TavuPay recharges (' + n + ' checks)');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -9069,7 +9069,7 @@ app.post('/admin/withdrawals/list', async (req, res) => {
 // Reject refunds the member, so it must never run on a payout that may be live at the gateway. Pending rows were never sent. For every other row the
 // gateway is asked first (PesaJet by transaction id, or by our reference when the id was never recorded; MarzPay by uuid or bank-transfer reference).
 // Only a final failed/expired answer, or PesaJet reporting that it has no such payment at all, allows the refund.
-async function payoutRejectGuard(witId, w) {
+async function payoutRejectGuard(witId, w, { confirmedNotSent } = {}) {
   if (w.status === 'pending') return null;
   const busy = (what) => ({ code: 503, message: `${what} could not be reached to confirm this payout. Try again in a moment.` });
   const live = (what, st) => ({ code: 409, message: `${what} reports this payout as ${st || 'unknown'}, so it cannot be rejected. Wait for the final result.` });
@@ -9131,8 +9131,8 @@ app.post('/admin/withdraw/reject', async (req, res) => {
     // (the payout already happened; rejecting would refund on top of it).
     if (w.status !== 'pending' && w.status !== 'processing' && w.status !== 'sending') return res.status(400).json({ status: 'error', message: `Cannot reject, the status is '${w.status}'` });
     // A payout the gateway may already have must be asked about first: rejecting (= refunding) a payout that then completes pays the member twice.
-    const blocked = await payoutRejectGuard(witId, w);
-    if (blocked) return res.status(blocked.code).json({ status: 'error', message: blocked.message });
+    const blocked = await payoutRejectGuard(witId, w, { confirmedNotSent: req.body.confirmedNotSent === true });
+    if (blocked) return res.status(blocked.code).json({ status: 'error', message: blocked.message, ...(blocked.needsConfirm ? { needsConfirm: true } : {}) });
     const { declined, refunded } = await declineWithdrawalAndRefund(ref, w.userId, stripHtml(textOf(req.body.reason)).slice(0, 200) || 'Rejected by admin', ['pending', 'processing', 'sending'], req.adminUser?.username || 'owner');
     if (!declined) return res.status(409).json({ status: 'error', message: 'Withdrawal status changed before this could be applied. Refresh and try again.' });
     await finalizeWithdrawalTransactionRecord(witId, 'declined', refunded);

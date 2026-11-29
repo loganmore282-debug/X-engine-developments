@@ -14,6 +14,8 @@ echo "    PUBLIC_URL             : $(grep -E "^[[:space:]]*module\.exports\.PUBL
 echo "    PESAJET_API_KEY        : $(has PESAJET_API_KEY)"
 echo "    PESAJET_WEBHOOK_SECRET : $(has PESAJET_WEBHOOK_SECRET)   (a wrong one makes every PesaJet callback answer 401 and PesaJet retries only after 1, 5, 15 minutes)"
 echo "    MARZPAY_KEY            : $(has MARZPAY_KEY)"
+echo "    TAVUPAY_API_KEY        : $(has TAVUPAY_API_KEY)"
+echo "    TAVUPAY_API_SECRET     : $(has TAVUPAY_API_SECRET)   (also signs TavuPay callbacks; the server's IPv4 must be on the TavuPay whitelist)"
 
 say "2/6  The webhook address PesaJet must have in its dashboard"
 if [ -n "$TOKEN" ] && [ -n "$HH" ]; then echo "    https://$HH/h-<secret>/pesajet   (the secret part is printed by: bash /srv/personalcare-src/personalcare/deploy/make-hook-url.sh)"; elif [ -n "$TOKEN" ]; then echo "    https://$APP/k7x2/h-<secret>/pesajet"; else echo "    !! no secret webhook address is set up (run make-hook-url.sh)"; fi
@@ -25,6 +27,7 @@ if [ -n "$TOKEN" ] && [ -n "$HH" ]; then
 fi
 printf '    '; curl -s -o /dev/null --max-time 15 -w "MarzPay deposit callback (expect 200): HTTP %{http_code}  %{time_total}s\n" -X POST -H 'Content-Type: application/json' -d '{}' "https://$APP/k7x2/deposit/callback"
 printf '    '; curl -s -o /dev/null --max-time 15 -w "plain PesaJet path (expect 404 = closed): HTTP %{http_code}\n" -X POST -H 'Content-Type: application/json' -d '{}' "https://$APP/k7x2/pesajet/webhook"
+printf '    '; curl -s -o /dev/null --max-time 15 -w "plain TavuPay path (expect 404 = closed): HTTP %{http_code}\n" -X POST -H 'Content-Type: application/json' -d '{}' "https://$APP/k7x2/tavupay/webhook"
 printf '    '; curl -s -o /dev/null --max-time 15 -w "http:// (not https) POST redirect check (a 301 would lose the body): HTTP %{http_code}  ->%{redirect_url}\n" -X POST -d '{}' "http://${HH:-$APP}/k7x2/deposit/callback"
 
 say "4/6  What the gateways actually sent in the last hours (nginx log): time, status, sender name, source address"
