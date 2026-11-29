@@ -75,5 +75,8 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   ok(tile > 0 && mod.indexOf('onclick="openDepositSheet()"') < mod.indexOf('onclick="openWithdrawSheet()"') && mod.indexOf('onclick="openWithdrawSheet()"') < tile && tile < mod.indexOf('onclick="openServiceLink()"') && tile < mod.indexOf('onclick="openGroupLink()"'), 'the Bonus tile sits between Withdraw and Service on Home');
   ok(/title !== 'Bonus'/.test(mod) && /'ck-bonus-page'\);/.test(mod), 'the Bonus page cleans up when it closes');
   ok(/id="saveBonuses"/.test(adm) && /\/admin\/bonuses\/save/.test(adm), 'the admin has the Team bonuses editor');
+  // the editor's script must run in the SAME tab that draws its card (it once sat in the Pictures tab, so "Loading..." never went away)
+  const rs = adm.indexOf('async function renderSettings(){'), nextFn = adm.indexOf('\nasync function ', rs + 10), card = adm.indexOf('id="bonusRows"'), wire = adm.indexOf("api('/admin/bonuses')");
+  ok(rs > 0 && card > rs && wire > card && (nextFn < 0 || (card < nextFn && wire < nextFn)), 'the Team bonuses card and its script are in the same tab (Settings)');
   console.log(`PASS: team bonuses (${n} checks)`); child.kill('SIGKILL'); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e, '\n--- server output ---\n', out.slice(-1500)); child.kill('SIGKILL'); process.exit(1); });
