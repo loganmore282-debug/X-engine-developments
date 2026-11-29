@@ -99,5 +99,9 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(/const flip = c > 180/.test(mod), 'prizes on the left half are turned so none is upside down');
   ok(/ptr\.animate\(/.test(mod) && /requestAnimationFrame\(watch\)/.test(mod), 'the pointer is knocked by each section edge as it passes');
   ok(/id="spinsGiveBtn"/.test(adm) && /\/admin\/user\/grant-spins/.test(adm) && /\/admin\/user\/remove-spins/.test(adm), "the owner can give or take back spins in one member's panel");
+  const open = mod.slice(mod.indexOf('window.openWheelSheet = async function'), mod.indexOf("  _wheelAngle = 0;\n  openSheet('Spin wheel'"));
+  ok(/else loadWheelStatus\(\)\.catch/.test(open) && !/^  const w = await loadWheelStatus\(\);/m.test(open), 'the page opens at once from what the icon knows; the numbers refresh underneath');
+  ok(/api\('\/wheel\/status', \{ quiet: true \}\)/.test(mod) && /opts\.quiet \|\|/.test(mod), 'that refresh never raises the dark loading box');
+  ok(/k\.classList\.contains\('wh-wrap'\)/.test(mod) && /\.wh-wrap \.wh-disc\{animation:whDiscIn/.test(css), 'the page rises like the others and the wheel turns in');
   console.log(`PASS: spin wheel (${n} checks)`); child.kill('SIGKILL'); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e, '\n--- server output ---\n', out.slice(-2000)); child.kill('SIGKILL'); process.exit(1); });

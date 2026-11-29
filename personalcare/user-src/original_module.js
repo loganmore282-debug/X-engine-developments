@@ -1229,7 +1229,7 @@ function ckSyncClock(serverNow, sentAt, gotAt){
 }
 function ckNow(){ return Date.now() + _clockSkew; }
 function api(path, opts){
-  const tracked = Date.now() < _ckLoadUntil && !(opts && (opts.body || opts.signal || (opts.method && opts.method !== 'GET')));
+  const tracked = Date.now() < _ckLoadUntil && !(opts && (opts.quiet || opts.body || opts.signal || (opts.method && opts.method !== 'GET')));   // quiet: a read in the background never raises the loading box
   if (tracked) ckLoadBegin();
   const sentAt = Date.now();
   const pr = apiShared(path, opts);
@@ -1930,9 +1930,9 @@ function ckStagger(root){
   let n = 0;
   Array.from(root.children).forEach(k => {
     if (k.classList.contains('ck-hd') || k.tagName === 'HEADER') return;
-    const kids = k.classList && (k.classList.contains('ck-sub') || k.classList.contains('v-page') || k.classList.contains('ck-pw') || k.classList.contains('ck-wd') || k.classList.contains('ck-dep') || k.classList.contains('ck-inc') || k.classList.contains('ck-bind')) ? Array.from(k.children) : [k];
+    const kids = k.classList && (k.classList.contains('ck-sub') || k.classList.contains('v-page') || k.classList.contains('ck-pw') || k.classList.contains('ck-wd') || k.classList.contains('ck-dep') || k.classList.contains('ck-inc') || k.classList.contains('ck-bind') || k.classList.contains('wh-wrap')) ? Array.from(k.children) : [k];
     kids.forEach(x => {
-      if (x.classList.contains('ck-hd') || x.tagName === 'HEADER') return;
+      if (x.classList.contains('ck-hd') || x.tagName === 'HEADER' || x.classList.contains('wh-win')) return;
       x.classList.remove('ck-rise'); x.style.animationDelay = Math.min(n, 6) * 80 + 'ms'; void x.offsetWidth; x.classList.add('ck-rise'); n++;
     });
   });
@@ -3519,25 +3519,36 @@ function wheelFabSync(){
 }
 async function loadWheelStatus(){
   _wheelAt = Date.now();
-  const r = await api('/wheel/status');
+  const r = await api('/wheel/status', { quiet: true });
   if (r.stale) return null;
   if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perLocked: r.perLocked, perInvite: r.perInvite }; }
   else if (!STATE.wheel) STATE.wheel = { enabled: false, spins: 0, slices: [] };
   wheelFabSync();
+  // the page may already be open (it opens from the icon's own numbers): bring it up to date, and redraw the wheel only if the owner changed a prize
+  const disc = $('whDisc'), cur = STATE.wheel;
+  if (disc && cur && cur.enabled && !_wheelSpinning) {
+    const k = (cur.slices || []).join(',');
+    if (disc.dataset.k !== k && cur.slices && cur.slices.length) { disc.innerHTML = wheelSvg(cur.slices); disc.dataset.k = k; }
+    wheelBtnSync();
+  }
   return STATE.wheel;
 }
 window.loadWheelStatus = loadWheelStatus;
 window.openWheelSheet = async function(){
   if (_wheelSpinning) return;
-  const w = await loadWheelStatus();
-  if (!w || !w.enabled) { notify('The spin wheel is not available right now.'); return; }
+  // Opens at once from what the icon already knows (it is only on screen while the wheel is on); the numbers are refreshed underneath a moment later.
+  let w = STATE.wheel;
+  if (!w || !w.enabled) {
+    w = await loadWheelStatus();
+    if (!w || !w.enabled) { notify('The spin wheel is not available right now.'); return; }
+  } else loadWheelStatus().catch(() => {});
   _wheelAngle = 0;
   openSheet('Spin wheel', `<div class="wh-wrap">
     ${ckHero(STATE.spinHero, 'ck-hero-spin')}
     <div class="wh-card">
       <button type="button" class="wh-rules-btn" onclick="openWheelRules()" aria-label="Rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Rules</span></button>
       <div class="wh-stage" id="whStage">
-        <div class="wh-disc" id="whDisc">${wheelSvg(w.slices)}</div>
+        <div class="wh-disc" id="whDisc" data-k="${esc((w.slices || []).join(','))}">${wheelSvg(w.slices)}</div>
         <div class="wh-gloss"></div>
         <div class="wh-hub"><img alt="" src="${esc(wheelHubImg())}" decoding="async"></div>
         <div class="wh-pointer" id="whPointer">${wheelPointerSvg()}</div>

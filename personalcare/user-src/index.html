@@ -2335,6 +2335,16 @@ body.sheet-open .wh-fab{display:none !important;}
 .wh-rules .wh-row{margin:0 0 12px;}
 .wh-chips{display:flex;flex-wrap:wrap;gap:6px;}
 .wh-chips span{padding:5px 11px;border-radius:14px;background:#eef3fd;color:#00329d;font:700 12.5px Inter,Roboto,Arial,sans-serif;}
+/* the wheel page rises like the other pages: banner, then the card; inside it the wheel turns in, then the count, the button and Rules */
+@keyframes whDiscIn{from{opacity:0;transform:rotate(-140deg) scale(.82);}to{opacity:1;transform:none;}}
+.wh-wrap .wh-disc{animation:whDiscIn .85s cubic-bezier(.2,.8,.25,1) .08s backwards;}
+.wh-wrap .wh-hub,.wh-wrap .wh-gloss{animation:ckFadeIn .5s ease-out .3s backwards;}
+.wh-wrap .wh-pointer{animation:whDrop .45s cubic-bezier(.3,1.5,.5,1) .35s backwards;}
+@keyframes whDrop{from{opacity:0;transform:translateX(-50%) translateY(-26px);}to{opacity:1;transform:translateX(-50%);}}
+.wh-wrap .wh-count{animation:ckPageIn .4s cubic-bezier(.2,.8,.3,1) .38s backwards;}
+.wh-wrap .wh-btn{animation:ckPageIn .4s cubic-bezier(.2,.8,.3,1) .48s backwards;}
+.wh-wrap .wh-rules-btn{animation:ckPop .4s cubic-bezier(.2,.8,.3,1) .4s backwards;}
+@media (prefers-reduced-motion:reduce){.wh-wrap .wh-disc,.wh-wrap .wh-hub,.wh-wrap .wh-gloss,.wh-wrap .wh-pointer,.wh-wrap .wh-count,.wh-wrap .wh-btn,.wh-wrap .wh-rules-btn{animation:none !important;}}
 .wh-confetti{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 18% 22%,#ffc933 0 4px,transparent 5px),radial-gradient(circle at 82% 18%,#e0263a 0 4px,transparent 5px),radial-gradient(circle at 70% 78%,#0a4fd6 0 4px,transparent 5px),radial-gradient(circle at 24% 70%,#31c879 0 4px,transparent 5px),radial-gradient(circle at 50% 10%,#7f59fa 0 3px,transparent 4px),radial-gradient(circle at 90% 55%,#ffc933 0 3px,transparent 4px),radial-gradient(circle at 8% 45%,#e0263a 0 3px,transparent 4px);animation:whConf 1.4s ease-out both;}
 @keyframes whConf{from{transform:translateY(-14px) scale(.6);opacity:0;}to{transform:none;opacity:1;}}
 
