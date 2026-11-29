@@ -3516,6 +3516,39 @@ app.post('/admin/wheel/save', async (req, res) => {
     res.json({ status: 'success', enabled: b.enabled === true, slices, perLocked, perInvite });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the spin wheel' }); }
 });
+// Spins handed to ONE member by the owner (a gift, a correction). Each batch has its own request id, so a double tap or a retry cannot give them twice.
+// Works while the wheel is switched off too (the spins wait for the member). Taking back removes only spins that are still unused, oldest first.
+app.post('/admin/user/grant-spins', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const userId = String(req.body.userId || '').slice(0, 80), count = Number(req.body.count), rid = String(req.body.requestId || '');
+    if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
+    if (!Number.isInteger(count) || count < 1 || count > 100) return res.status(400).json({ status: 'error', message: 'Give a whole number of spins from 1 to 100.' });
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(rid)) return res.status(400).json({ status: 'error', message: 'Missing request id. Reload the member and try again.' });
+    const uSnap = await db.collection('users').doc(userId).get();
+    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    const { date, time } = nowStr();
+    for (let i = 0; i < count; i++)
+      await db.collection('wheelSpins').doc(`admin:${rid}:${i}`).createIfAbsent({ userId, source: 'admin', used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
+    logAdminAction(req, 'spins_given', { userId, count });
+    res.json({ status: 'success', spins: await wheelSpinsLeft(userId), message: `${count} spin${count === 1 ? '' : 's'} given` });
+  } catch (e) { console.error('Give spins error:', e.message); res.status(500).json({ status: 'error', message: 'Could not give the spins' }); }
+});
+app.post('/admin/user/remove-spins', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const userId = String(req.body.userId || '').slice(0, 80), count = Number(req.body.count);
+    if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
+    if (!Number.isInteger(count) || count < 1 || count > 100) return res.status(400).json({ status: 'error', message: 'Take back a whole number of spins from 1 to 100.' });
+    let removed = 0;
+    await withLock('wheel:' + userId, async () => {
+      const open = await db.collection('wheelSpins').where('userId', '==', userId).where('used', '==', false).orderBy('createdAt', 'desc').limit(count).get();
+      for (const d of open.docs) { if (d.data().rollIndex != null) continue; await d.ref.delete(); removed++; }   // a spin already rolled is being paid: never touched
+    });
+    logAdminAction(req, 'spins_removed', { userId, removed });
+    res.json({ status: 'success', removed, spins: await wheelSpinsLeft(userId), message: `${removed} spin${removed === 1 ? '' : 's'} taken back` });
+  } catch (e) { console.error('Remove spins error:', e.message); res.status(500).json({ status: 'error', message: 'Could not take the spins back' }); }
+});
 app.get('/team/members', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -8404,6 +8437,7 @@ app.post('/admin/user/detail', async (req, res) => {
       // modal always showed "UGX 0" / "None saved" regardless of reality.
       bankAccounts: bankSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       teamDeposits, earnedBreakdown,
+      wheelSpins: await wheelSpinsLeft(uSnap.id).catch(() => 0),
     });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });

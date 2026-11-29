@@ -1882,6 +1882,14 @@ async function openUser(uid){
       <button class="btn sky sm" id="grantAssetBtn" disabled>Activate</button>
     </div>
     <div class="muted" style="font-size:11.5px;margin-top:4px">Free for the member: nothing is taken from their wallet. It runs like a bought product and pays its full return.</div>`:''}
+    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Spin wheel</h4>
+    <div class="kv"><span class="k">Spins this member has</span><span id="spinsHave"><b>${esc(r.wheelSpins||0)}</b></span></div>
+    <div class="row" style="margin-top:6px">
+      <div style="flex:2"><input id="spinsN" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="How many spins (1-100)"></div>
+      <button class="btn sky sm" id="spinsGiveBtn">Give spins</button>
+      <button class="btn ghost sm" id="spinsTakeBtn" title="Removes unused spins, newest first">Take back</button>
+    </div>
+    <div class="muted" style="font-size:11.5px;margin-top:4px">Free spins for this member only. They use them on the Spin wheel like earned ones (oldest first). Taking back removes only spins not used yet.</div>`:''}
     <h4 style="margin:18px 0 8px;font-size:14px">Saved withdrawal accounts</h4>
     ${(r.bankAccounts||[]).length?(r.bankAccounts).map(a=>`<div class="kv"><span class="k">${esc(a.holder||'Account')}</span><span>${esc(a.network||'')} · ${esc(a.phone||'')}${SESSION_ROLE==='owner'?` <button class="btn danger sm" data-rmbank="${esc(a.id)}" style="margin-left:8px">Remove</button>`:''}</span></div>`).join(''):'<p class="muted" style="margin:0">None saved.</p>'}
     ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal limits</h4>
@@ -1948,6 +1956,27 @@ async function openUser(uid){
       const d=await api('/admin/user/grant-asset',{userId:uid,tierKey:key,requestId:grantRequestId});
       toast(d.message||d.status, d.status==='success'?'ok':'err');
       if(d.status==='success'){ closeModal(); openUser(uid); } else { b.disabled=false; b.textContent=lbl; }
+    });
+  }
+  if (SESSION_ROLE==='owner') {
+    const spinsRid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())+Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g,'').slice(0,40);
+    let spinsGiveSeq = 0;
+    const spinsCount = ()=>{ const v=$('spinsN').value.trim(); return /^\d+$/.test(v)?+v:0; };
+    $('spinsGiveBtn')?.addEventListener('click', async()=>{
+      const n=spinsCount(); if(n<1||n>100) return toast('Type a whole number of spins from 1 to 100','err');
+      if(!confirm(`Give ${n} spin${n===1?'':'s'} to ${u.phone}?`)) return;
+      const b=$('spinsGiveBtn'); if(b.disabled) return; b.disabled=true;
+      const d=await api('/admin/user/grant-spins',{userId:uid,count:n,requestId:spinsRid+'g'+spinsGiveSeq});   // the same id until it succeeds, so a retry after a lost reply cannot give them twice
+      b.disabled=false; toast(d.message||d.status, d.status==='success'?'ok':'err');
+      if(d.status==='success'){ spinsGiveSeq++; $('spinsHave').innerHTML='<b>'+esc(d.spins)+'</b>'; $('spinsN').value=''; }
+    });
+    $('spinsTakeBtn')?.addEventListener('click', async()=>{
+      const n=spinsCount(); if(n<1||n>100) return toast('Type a whole number of spins from 1 to 100','err');
+      if(!confirm(`Take back up to ${n} unused spin${n===1?'':'s'} from ${u.phone}?`)) return;
+      const b=$('spinsTakeBtn'); if(b.disabled) return; b.disabled=true;
+      const d=await api('/admin/user/remove-spins',{userId:uid,count:n});
+      b.disabled=false; toast(d.message||d.status, d.status==='success'?'ok':'err');
+      if(d.status==='success'){ $('spinsHave').innerHTML='<b>'+esc(d.spins)+'</b>'; $('spinsN').value=''; }
     });
   }
   const amt=()=>{ const x=Math.round(parseFloat($('adjAmt').value||0)); return x>0?x:0; }, note=()=>$('adjNote').value.trim();

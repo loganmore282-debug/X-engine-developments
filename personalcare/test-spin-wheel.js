@@ -70,6 +70,19 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 20, 'twenty spins from one purchase when the owner says so');
   const res = []; for (let i = 0; i < 20; i++) res.push((await J('POST', '/wheel/spin', {}, A.tok)).j.reward);
   ok(res.every(x => x === 100 || x === 200), 'only sections with a chance ever win', res); ok(res.filter(x => x === 100).length >= 8, 'the more likely section wins most of the time', res);
+  // the owner gives spins to ONE member, and can take unused ones back
+  r = await J('POST', '/admin/user/grant-spins', { userId: X.uid, count: 3, requestId: 'req-aaaaaaaa1' }, X.tok); eq(r.s, 401, 'a member cannot give spins');
+  for (const bad of [{ userId: X.uid, count: 0, requestId: 'req-aaaaaaaa2' }, { userId: X.uid, count: 101, requestId: 'req-aaaaaaaa2' }, { userId: X.uid, count: 1.5, requestId: 'req-aaaaaaaa2' }, { userId: X.uid, count: 2 }, { userId: 'nobody', count: 2, requestId: 'req-aaaaaaaa2' }, { count: 2, requestId: 'req-aaaaaaaa2' }]) {
+    r = await J('POST', '/admin/user/grant-spins', bad, null, true); ok(r.s >= 400, 'refused: ' + JSON.stringify(bad), r.s);
+  }
+  await J('POST', '/admin/wheel/save', { ...good, slices: slices([0, 0, 0, 0, 4242, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]) }, null, true);
+  r = await J('POST', '/admin/user/grant-spins', { userId: X.uid, count: 3, requestId: 'req-aaaaaaaa3' }, null, true); eq([r.s, r.j.spins], [200, 3], 'the owner gives X three spins');
+  r = await J('POST', '/admin/user/grant-spins', { userId: X.uid, count: 3, requestId: 'req-aaaaaaaa3' }, null, true); eq([r.s, r.j.spins], [200, 3], 'the same request again gives nothing more (a retry after a lost reply)');
+  eq((await J('GET', '/wheel/status', undefined, X.tok)).j.spins, 3, 'X sees three spins');
+  const det = await J('POST', '/admin/user/detail', { userId: X.uid }, null, true); eq(det.j.wheelSpins, 3, "the member's panel shows how many spins they have");
+  r = await J('POST', '/admin/user/remove-spins', { userId: X.uid, count: 1 }, null, true); eq([r.s, r.j.removed, r.j.spins], [200, 1, 2], 'one unused spin is taken back'); eq((await J('POST', '/admin/user/remove-spins', { userId: X.uid, count: 1 }, X.tok)).s, 401, 'a member cannot take spins back');
+  const xb = await wallet(X.tok); r = await J('POST', '/wheel/spin', {}, X.tok); eq([r.s, r.j.reward], [200, 4242], 'X spins a given spin like any other'); eq((await wallet(X.tok)) - xb, 4242, 'and is paid');
+  r = await J('POST', '/admin/user/remove-spins', { userId: X.uid, count: 50 }, null, true); eq([r.j.removed, r.j.spins], [1, 0], 'taking back more than they have only takes what is left');
   // the wheel can be switched off again
   await J('POST', '/admin/wheel/save', { ...good, enabled: false }, null, true); eq((await J('POST', '/wheel/spin', {}, A.tok)).s, 400, 'switched off: no spin');
   // the app and the admin
@@ -81,5 +94,10 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(/id="spinHeroFile"/.test(adm) && /wirePersonalCareImageSlot\('spinhero'/.test(adm), 'the admin can upload and remove that banner');
   ok(/id="saveWheel"/.test(adm) && /\/admin\/wheel\/save/.test(adm) && /wh-reward/.test(adm) && /wh-weight/.test(adm), 'the admin edits the ten prizes and chances');
   ok(/post\('\/wheel\/spin'/.test(mod) && /transitionend/.test(mod), 'a tap asks the server, then the wheel turns to the section the server chose');
+  ok(/class="wh-rules-btn"[^>]*onclick="openWheelRules\(\)"[\s\S]*?<svg[\s\S]*?<span>Rules<\/span>/.test(mod) && /\.wh-rules-btn\{position:absolute;right:\d+px;top:\d+px/.test(css), 'a Rules button with an SVG icon sits at the top right of the wheel card');
+  ok(!/class="wh-earn"/.test(mod) && /window\.openWheelRules = /.test(mod) && /How to get spins/.test(mod.slice(mod.indexOf('window.openWheelRules')) ), 'how to get spins moved into the Rules dialog, off the page');
+  ok(/const flip = c > 180/.test(mod), 'prizes on the left half are turned so none is upside down');
+  ok(/ptr\.animate\(/.test(mod) && /requestAnimationFrame\(watch\)/.test(mod), 'the pointer is knocked by each section edge as it passes');
+  ok(/id="spinsGiveBtn"/.test(adm) && /\/admin\/user\/grant-spins/.test(adm) && /\/admin\/user\/remove-spins/.test(adm), "the owner can give or take back spins in one member's panel");
   console.log(`PASS: spin wheel (${n} checks)`); child.kill('SIGKILL'); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e, '\n--- server output ---\n', out.slice(-2000)); child.kill('SIGKILL'); process.exit(1); });

@@ -3473,7 +3473,10 @@ function wheelSvg(slices, opts){
     segs += `<path d="M${cx} ${cy}L${p0[0].toFixed(2)} ${p0[1].toFixed(2)}A${R} ${R} 0 0 1 ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Z" fill="url(#${id}${blue ? 'b' : 'w'})" stroke="#0b1a45" stroke-width="1.4"/>`;
     if (opts.labels !== false) {
       const t = wheelPrizeText(slices[i]), fs = t === 'Try again' ? 11 : (t.length <= 4 ? 21 : t.length <= 6 ? 17 : t.length <= 8 ? 13.5 : 11);
-      txt += `<text transform="translate(${cx} ${cy}) rotate(${(c - 90).toFixed(2)})" x="${R - 12}" y="${(fs * 0.35).toFixed(2)}" text-anchor="end" font-family="Inter,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="${blue ? '#fff' : '#00329d'}" stroke="${blue ? 'rgba(0,20,80,.35)' : 'rgba(255,255,255,.0)'}" stroke-width=".6" data-no-i18n>${esc(t)}</text>`;
+      // Every prize reads the right way up when the wheel is at rest: on the right half the words run from the middle out to the rim, on the left half
+      // from the rim in to the middle (turned half a turn), so none is upside down.
+      const flip = c > 180, tf = flip ? c - 90 + 180 : c - 90, x = flip ? -(R - 12) : R - 12;
+      txt += `<text transform="translate(${cx} ${cy}) rotate(${tf.toFixed(2)})" x="${x}" y="${(fs * 0.35).toFixed(2)}" text-anchor="${flip ? 'start' : 'end'}" font-family="Inter,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="${blue ? '#fff' : '#00329d'}" stroke="${blue ? 'rgba(0,20,80,.35)' : 'rgba(255,255,255,0)'}" stroke-width=".6" data-no-i18n>${esc(t)}</text>`;
     }
     const b = P(a0, 138); bolts += `<circle cx="${b[0].toFixed(2)}" cy="${b[1].toFixed(2)}" r="4.2" fill="url(#${id}c)" stroke="#555" stroke-width=".6"/>`;
   }
@@ -3532,23 +3535,44 @@ window.openWheelSheet = async function(){
   openSheet('Spin wheel', `<div class="wh-wrap">
     ${ckHero(STATE.spinHero, 'ck-hero-spin')}
     <div class="wh-card">
+      <button type="button" class="wh-rules-btn" onclick="openWheelRules()" aria-label="Rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Rules</span></button>
       <div class="wh-stage" id="whStage">
         <div class="wh-disc" id="whDisc">${wheelSvg(w.slices)}</div>
+        <div class="wh-gloss"></div>
         <div class="wh-hub"><img alt="" src="${esc(wheelHubImg())}" decoding="async"></div>
         <div class="wh-pointer" id="whPointer">${wheelPointerSvg()}</div>
       </div>
       <div class="wh-count"><span>Spins left</span> <b id="whLeft" data-no-i18n>${esc(w.spins)}</b></div>
       <button type="button" class="wh-btn" id="whBtn" onclick="spinWheel()"></button>
     </div>
-    <div class="wh-earn">
-      <h3>How to get spins</h3>
-      <div class="wh-row"><span class="wh-dot">1</span><div><b>Buy a Locking product</b><p><span data-no-i18n>${esc(w.perLocked)}</span> spin(s) for every Locking product you buy.</p></div><button type="button" onclick="wheelGoLocking()">Locking</button></div>
-      <div class="wh-row"><span class="wh-dot">2</span><div><b>Invite a friend</b><p><span data-no-i18n>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p></div><button type="button" onclick="wheelGoShare()">Invite</button></div>
-    </div>
     <div class="wh-win" id="whWin" onclick="closeWheelWin()"></div>
   </div>`);
   $('sheetBg').classList.add('ck-wheel-page');
   wheelBtnSync();
+};
+window.openWheelRules = function(){
+  const w = STATE.wheel || {}, prizes = [...new Set((w.slices || []).map(Number))].sort((a, b) => a - b);
+  $('helpCard').className = 'v-help-card wh-rules';
+  $('helpBg').classList.add('wh-rules-bg');
+  $('helpCard').innerHTML = `
+    <span class="v-help-ic wh-rules-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+    <h3>Spin wheel rules</h3>
+    <div class="wh-rules-body">
+      <h4>How to get spins</h4>
+      <div class="wh-row"><span class="wh-dot">1</span><div><b>Buy a Locking product</b><p><span data-no-i18n>${esc(w.perLocked)}</span> spin(s) for every Locking product you buy.</p></div><button type="button" onclick="closeHelpDialog();wheelGoLocking()">Locking</button></div>
+      <div class="wh-row"><span class="wh-dot">2</span><div><b>Invite a friend</b><p><span data-no-i18n>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p></div><button type="button" onclick="closeHelpDialog();wheelGoShare()">Invite</button></div>
+      <h4>How it works</h4>
+      <ul>
+        <li>Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.</li>
+        <li>A prize is added to your wallet at once and shows in your records as a Spin wheel prize.</li>
+        <li>A "Try again" section pays nothing, and the spin is used.</li>
+        <li>Spins do not run out of time. The oldest spin is used first.</li>
+      </ul>
+      ${prizes.length ? `<h4>Prizes on the wheel</h4><div class="wh-chips">${prizes.map(v => `<span data-no-i18n>${esc(wheelPrizeText(v))}</span>`).join('')}</div>` : ''}
+    </div>
+    <button class="v-help-close" type="button" onclick="closeHelpDialog()">Close</button>`;
+  $('helpBg').classList.add('show');
+  lockBodyScroll(); dlgOpened();
 };
 function wheelBtnSync(){
   const b = $('whBtn'); if (!b) return;
@@ -3579,9 +3603,22 @@ window.spinWheel = async function(){
   if (!disc) { _wheelSpinning = false; finishSpin(r); return; }
   disc.style.transition = 'transform 5.4s cubic-bezier(.1,.62,.05,1)';
   disc.style.transform = `rotate(${_wheelAngle}deg)`;
-  const ptr = $('whPointer'); if (ptr) ptr.classList.add('tick');
-  let done = false;
-  const end = () => { if (done) return; done = true; if (ptr) ptr.classList.remove('tick'); _wheelSpinning = false; finishSpin(r); };
+  const ptr = $('whPointer');
+  let done = false, lastSeg = -1, raf = 0;
+  // The pointer is knocked by every section edge that passes it (a real wheel's flapper), read from the disc's actual angle each frame.
+  const watch = () => {
+    if (done) return;
+    if (!disc.isConnected) { end(); return; }   // the page was closed while it turned: the result is still delivered
+    const m = new DOMMatrix(getComputedStyle(disc).transform), deg = (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360, seg = Math.floor((((360 - deg) % 360)) / seg0);
+    if (lastSeg !== -1 && seg !== lastSeg && ptr) {
+      try { ptr.animate([{ transform: 'translateX(-50%) rotate(-17deg)' }, { transform: 'translateX(-50%) rotate(3deg)', offset: .55 }, { transform: 'translateX(-50%) rotate(0deg)' }], { duration: 130, easing: 'ease-out' }); } catch (_) {}
+      try { if (navigator.vibrate && performance.now() - t0 > 2500) navigator.vibrate(6); } catch (_) {}
+    }
+    lastSeg = seg; raf = requestAnimationFrame(watch);
+  };
+  const seg0 = seg, t0 = performance.now();
+  raf = requestAnimationFrame(watch);
+  const end = () => { if (done) return; done = true; cancelAnimationFrame(raf); _wheelSpinning = false; finishSpin(r); };
   disc.addEventListener('transitionend', end, { once: true });
   setTimeout(end, 5900);
 };
@@ -3589,8 +3626,8 @@ function finishSpin(r){
   if (STATE.account && Number.isFinite(Number(r.walletBalance))) { STATE.account.walletBalance = r.walletBalance; try { patchHomeBalances(); } catch (_) {} }
   if (STATE.wheel) { STATE.wheel.spins = Number(r.spins) || 0; }
   wheelFabSync(); wheelBtnSync();
-  const win = $('whWin'); if (!win) return;
-  const prize = Number(r.reward) || 0;
+  const win = $('whWin'), prize = Number(r.reward) || 0;
+  if (!win) { if (prize > 0) ckSuccessToast(cur() + ' ' + prize.toLocaleString('en-US') + ' added to your wallet'); return; }
   win.innerHTML = prize > 0
     ? `<div class="wh-win-card"><div class="wh-confetti"></div><h2>Congratulations!</h2><p>You won</p><div class="wh-win-amt" data-no-i18n>${esc(cur())} ${esc(prize.toLocaleString('en-US'))}</div><p class="wh-sub">It has been added to your wallet.</p><button type="button" onclick="closeWheelWin()">OK</button></div>`
     : `<div class="wh-win-card"><h2>So close!</h2><p>No prize this time.</p><p class="wh-sub">Try again with your next spin.</p><button type="button" onclick="closeWheelWin()">OK</button></div>`;
@@ -4862,6 +4899,7 @@ window.openHelpDialog = function(title){
 };
 window.closeHelpDialog = function(){
   $('helpBg').classList.remove('show'); dlgClosed();
+  setTimeout(() => { if (!$('helpBg').classList.contains('show')) { $('helpBg').classList.remove('wh-rules-bg'); $('helpCard').className = 'v-help-card'; } }, 600);
   if (!isScrollLockOverlayOpen()) unlockBodyScroll();
 };
 
