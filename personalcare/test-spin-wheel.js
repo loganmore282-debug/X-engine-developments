@@ -103,5 +103,7 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(/else loadWheelStatus\(\)\.catch/.test(open) && !/^  const w = await loadWheelStatus\(\);/m.test(open), 'the page opens at once from what the icon knows; the numbers refresh underneath');
   ok(/api\('\/wheel\/status', \{ quiet: true \}\)/.test(mod) && /opts\.quiet \|\|/.test(mod), 'that refresh never raises the dark loading box');
   ok(/k\.classList\.contains\('wh-wrap'\)/.test(mod) && /\.wh-wrap \.wh-disc\{animation:whDiscIn/.test(css), 'the page rises like the others and the wheel turns in');
+  { const rad = sel => { const m = new RegExp('\\n' + sel.replace(/[.]/g, '\\.') + '\\{[^}]*?border-radius:(\\d+)px').exec(css); return m ? +m[1] : null; };
+    ok(['.wh-btn', '.wh-rules-btn', '.wh-row button', '.wh-win-card button', '.bn-claim', '.bn-share'].every(c => rad(c) !== null && rad(c) <= 12), 'the buttons are rectangles with small corners like the rest of the app, not round pills'); }
   console.log(`PASS: spin wheel (${n} checks)`); child.kill('SIGKILL'); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e, '\n--- server output ---\n', out.slice(-2000)); child.kill('SIGKILL'); process.exit(1); });
