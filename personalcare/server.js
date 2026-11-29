@@ -1168,8 +1168,9 @@ function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g
 // only region with data in it.
 function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
-function nowStr() {
-  const d = eatNow();
+// nowStr() is the moment of the call; nowStr(ms) is that exact moment (used so a scheduled payment is written at its scheduled second).
+function nowStr(atMs) {
+  const d = atMs ? new Date(Number(atMs) + tzOffMs()) : eatNow();
   const pad = n => String(n).padStart(2, '0');
   return {
     date: pad(d.getUTCMonth() + 1) + '/' + pad(d.getUTCDate()) + '/' + d.getUTCFullYear(),
@@ -2945,7 +2946,7 @@ async function _settleDueInvestmentNow(doc) {
   const dueCount = payoutsDueCount(createdMs, Date.now(), total, firstAtMs, periodMs) - made;
   if (dueCount <= 0) {
     // Nothing is due, yet the sweep's hint says it is (a purchase a few milliseconds either side of 00:00, or a row
-    // with no hint): put the hint at the real due time, or this product is re-read every 0.5 s until then.
+    // with no hint): put the hint at the real due time, or this product is re-read every 0.2 s until then.
     if (tsMillis(inv.createdAt) && !(tsMillis(inv.nextPayoutAt) > Date.now())) {
       doc.ref.update({ nextPayoutAt: new Date(payoutDueAtMs(createdMs, made + 1, firstAtMs, periodMs)) }).catch(() => {});
     }
@@ -2973,7 +2974,7 @@ async function _settleDueInvestmentNow(doc) {
       // special-case resume logic needed.
       const uSnap = await db.collection('users').doc(f.userId).get();
       if (!uSnap.exists || uSnap.data().status === 'banned') {
-        // Look again in 10 minutes rather than on every 0.5 s tick (the full pass every 5 minutes still sees it).
+        // Look again in 10 minutes rather than on every 0.2 s tick (the full pass every 5 minutes still sees it).
         await doc.ref.update({ nextPayoutAt: new Date(Date.now() + 10 * 60 * 1000) }).catch(() => {});
         return;
       }
@@ -3025,19 +3026,22 @@ async function _settleDueInvestmentNow(doc) {
               throw new Error(`Maturity payout ${payoutKey} could not be verified.`);
             }
           }
-          const { date, time } = nowStr();
+          // A payment is written at the exact second it was SCHEDULED for (purchase time + n periods), not at the moment the sweep got round to
+          // it: the sweep looks every half second, so stamping the moment of crediting made one payment read 12:04:18 and the next 12:04:19.
+          const dueMs = Math.min(payoutDueAtMs(tsMillis(f.createdAt) || Date.now(), newMade, fFirstAt, fPeriod), Date.now());
+          const { date, time } = nowStr(dueMs), dueAt = new Date(dueMs);
           if (earnedPart > 0 || !newRule) {
             await db.collection('transactions').doc(`cashback:${payoutKey}`).createIfAbsent({
               userId: f.userId, statementId: newStatementId(), type: 'cashback',
               description: !newRule ? `${f.tierLabel} daily cashback` : (fPeriod === 3600000 ? `${f.tierLabel} hourly reward` : `${f.tierLabel} reward released`),
-              amount: newRule ? earnedPart : amount, status: 'success', date, time, investmentId: doc.id, createdAt: FieldValue.serverTimestamp()
+              amount: newRule ? earnedPart : amount, status: 'success', date, time, investmentId: doc.id, createdAt: dueAt
             });
           }
           // The purchase price coming back is not a profit: its own ledger row, kept out of the earnings totals.
           if (principalPart > 0) {
             await db.collection('transactions').doc(`return:${payoutKey}`).createIfAbsent({
               userId: f.userId, statementId: newStatementId(), type: 'investment_return', description: `${f.tierLabel} purchase price returned`,
-              amount: principalPart, status: 'success', date, time, investmentId: doc.id, createdAt: FieldValue.serverTimestamp()
+              amount: principalPart, status: 'success', date, time, investmentId: doc.id, createdAt: dueAt
             });
           }
         }
@@ -10666,7 +10670,7 @@ async function reconcileCashback() {
       }
     } catch (_) {}
     // At 00:00 EVERY running product falls due in the same second. A full page means more are waiting: carry on at
-    // once instead of waiting for the next 0.5 s tick, so the last member is paid seconds after the first, not minutes.
+    // once instead of waiting for the next 0.2 s tick, so the last member is paid seconds after the first, not minutes.
     if (!full && snap.docs.length >= 1000) setImmediate(reconcileCashback);
   } catch (e) { console.error('Reconcile cashback error:', e.message); }
   finally { _sweepingCashback = false; }
@@ -10874,7 +10878,7 @@ Promise.resolve().then(() => connectMongo())
     // (still a single lightweight query -- .where('status','==','active'),
     // not a full-ledger scan) -- worth knowing on the M0 free tier, not
     // expected to be a real problem at Snow's current scale.
-    migratePayoutsToMidnightOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the midnight payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); armMidnightSweep(); });
+    migratePayoutsToMidnightOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the midnight payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 200); setTimeout(reconcileCashback, 200); armMidnightSweep(); });
     setInterval(autoApproveWithdrawalsTick, 1000);
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);

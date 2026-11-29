@@ -76,7 +76,7 @@ class FakeDate extends Date{ constructor(...a){ if(a.length) super(...a); else s
 function setup(rows){
   const db=database(rows); let serial=0;
   const c=vm.createContext({ db, Date:FakeDate, console:{log(){},warn(){},error(){}}, tzOffMs:()=>10800000, 
-    _creditingPayouts:new Set(), nowStr:()=>({date:'d',time:'t'}), newStatementId:()=>'s-'+ ++serial,
+    _creditingPayouts:new Set(), nowStr:ms=>({date:'d',time:'t'+(ms||0)}), newStatementId:()=>'s-'+ ++serial,
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new FakeDate() } });
   vm.runInContext('const _lockTails=new Map();\n'+['withLock','tsMillis','eatNextMidnight','payoutFirstMs','payoutDueAtMs','payoutsDueCount','invPeriodMs','settleInvestmentIfDue','_settleDueInvestmentNow'].map(fn).join('\n'),c);
   const settle=async id=>c.settleInvestmentIfDue(await db.collection('investments').doc(id).get());
@@ -229,6 +229,17 @@ async function main(){
     const g=setup({users:{m:member()},investments:{i2:hourly()},transactions:{}});
     NOW=bought+10*HOUR+5;await Promise.all([g.settle('i2'),g.settle('i2')]);
     assert.equal(g.db.rows.investments.i2.payoutsMade,10,'10 missed hours caught up');assert.equal(g.db.rows.users.m.walletBalance,Math.round(400*10/48));
+  }
+  {
+    // PERFECT TIMING: each payment is WRITTEN at the second it was scheduled for (purchase + n hours), however late the sweep got to it, so the
+    // history never reads 12:04:18 then 12:04:19 for the same minute-and-second of purchase.
+    const bought=eat('2026-10-14T14:04:18')+400;
+    const hourly=plan({amount:5000,expectedReturn:5400,payoutsTotal:48,periodMs:HOUR,payoutModel:'principal-last',principal:5000,earnings:400,cycle:2,payoutFirstAt:new FakeDate(bought+HOUR),createdAt:new FakeDate(bought)});
+    const h=setup({users:{m:member()},investments:{t1:hourly},transactions:{}});
+    for(let k=1;k<=5;k++){ NOW=bought+k*HOUR+[0,130,499,700,999][k-1]; await h.settle('t1'); }
+    const rows=cashRows(h.db).sort((x,y)=>+x.createdAt-+y.createdAt);
+    assert.equal(rows.length,5);
+    rows.forEach((t,i)=>{ const due=bought+(i+1)*HOUR; assert.equal(+t.createdAt,due,'payment '+(i+1)+' is stamped at its scheduled instant'); assert.equal(t.time,'t'+due,'and its shown time comes from that instant, not from when the sweep ran'); });
   }
   {
     // LOCKING: nothing is paid while the cycle runs; at the very end the profit and the price are released together, once.
