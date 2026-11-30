@@ -31,6 +31,7 @@ function world({ mode = 'rotate', gw = {}, configured = ['pesajet', 'tavupay', '
     gatewayGetTx: async () => ({ status: 'processing' }), tavupayGetTx: async () => ({ status: 'processing' }),
     finalizeWithdrawalTransactionRecord: async () => {}, PUBLIC_URL: '', brandName: () => 'P', ...extra,
   });
+  vm.runInContext("var cryptoNetworkOf = () => ''; var cleanCryptoAddress = () => null;", c);
   vm.runInContext(section('function withLock(key, fn)', 'const _userBeingDeleted'), c);
   vm.runInContext(section('async function completeWithdrawalRefund(', 'async function processWithdrawalCore('), c);
   vm.runInContext(section('async function _processWithdrawalNow(', "app.post('/admin/withdraw/process'"), c);

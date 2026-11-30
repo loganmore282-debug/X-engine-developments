@@ -1,0 +1,128 @@
+'use strict';
+// USDT (TRC20 / BEP20): wallet address and hash checks, the on-chain check with a fake blockchain, the admin's receiving addresses, a member's order and claim,
+// payout wallets on Payout Account, and a USDT withdrawal that is ALWAYS paid by hand. Real server.js on the in-memory database.
+//   node test-usdt.js
+const path = require('path'), Module = require('module'), fs = require('fs'), vm = require('vm'), crypto = require('crypto'), assert = require('node:assert/strict');
+process.chdir(__dirname);
+const origResolve = Module._resolveFilename;
+Module._resolveFilename = function (req, ...a) { return req === 'mongodb' ? path.join(__dirname, 'test-helpers', 'fake-mongodb.js') : origResolve.call(this, req, ...a); };
+const BACK = 4100 + Math.floor(Math.random() * 800), KEY = 'usdt-test-admin-key-123456';
+process.env.PORT = String(BACK); process.env.MONGODB_URI = 'mongodb://fake/app'; process.env.ADMIN_KEY = KEY; process.env.NODE_ENV = 'development';
+process.env.POTATO_SECRETS_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'sa-usdt-'));
+const realLog = console.log; console.log = () => {}; console.warn = () => {}; console.error = () => {};
+let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); }; const eq = (a, b, m) => { checks++; assert.deepEqual(a, b, m); };
+const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+
+// ── the helpers on their own ──
+const a0 = src.indexOf('// ── USDT (TRC20 and BEP20)'), b0 = src.indexOf("const PAY_NETWORKS = ['MTN', 'Airtel'];");
+ok(a0 > 0 && b0 > a0, 'the USDT block is in the server');
+const fakeChain = { calls: [], handler: null };
+const H = vm.runInNewContext(src.slice(a0, b0) + '\n({ cryptoNetworkOf, tronAddressHex, tronHexToBase58, cleanCryptoAddress, cleanCryptoTxId, findCryptoTxId, checkUsdtTransfer, base58Decode, base58Encode, CRYPTO_NETWORKS })',
+  { crypto, Buffer, BigInt, Number, String, Object, Array, JSON, Promise, Date, Math, console, setTimeout, AbortSignal, db: null, fetch: (u, o) => fakeChain.handler(u, o) });
+const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+eq(H.tronAddressHex(USDT_TRON), '41a614f803b6fd780986a42c78ec9c7f77e6ded13c', 'the real USDT contract address decodes to the contract hex the check relies on');
+eq(H.tronHexToBase58('41a614f803b6fd780986a42c78ec9c7f77e6ded13c'), USDT_TRON, 'and encodes back to it');
+ok(H.CRYPTO_NETWORKS['USDT TRC20'].contract === 'a614f803b6fd780986a42c78ec9c7f77e6ded13c', 'the TRC20 contract in the check is the real USDT contract');
+ok(H.CRYPTO_NETWORKS['USDT BEP20'].contract === '55d398326f99059ff775485246999027b3197955' && H.CRYPTO_NETWORKS['USDT BEP20'].decimals === 18, 'the BEP20 contract is the real BSC-USD contract (18 decimals)');
+const randTron = () => H.tronHexToBase58('41' + crypto.randomBytes(20).toString('hex'));
+const randBsc = () => '0x' + crypto.randomBytes(20).toString('hex');
+const T1 = randTron(), T2 = randTron(), B1 = randBsc(), B2 = randBsc();
+for (const [n, v, want] of [['USDT TRC20', T1, T1], ['TRC20', USDT_TRON, USDT_TRON], ['USDT TRC20', T1.slice(0, -1) + (T1.slice(-1) === 'a' ? 'b' : 'a'), null], ['USDT TRC20', B1, null], ['USDT TRC20', '', null],
+  ['USDT BEP20', B1, B1], ['USDT BEP20', B1.toUpperCase().replace('0X', '0x'), B1], ['USDT BEP20', '0x' + '0'.repeat(40), null], ['USDT BEP20', B1.slice(0, -1), null], ['USDT BEP20', T1, null], ['MTN', B1, null]])
+  eq(H.cleanCryptoAddress(n, v), want, `address ${n} ${String(v).slice(0, 12)}…`);
+const hex64 = crypto.randomBytes(32).toString('hex');
+eq(H.cleanCryptoTxId('USDT TRC20', hex64.toUpperCase()), hex64, 'a TRC20 hash is 64 hex digits, lower-cased'); eq(H.cleanCryptoTxId('USDT TRC20', '0x' + hex64), hex64, 'a stray 0x is dropped for TRC20');
+eq(H.cleanCryptoTxId('USDT BEP20', hex64), '0x' + hex64, 'a BEP20 hash gets its 0x'); eq(H.cleanCryptoTxId('USDT BEP20', hex64.slice(1)), null, 'a short hash is refused');
+eq(H.findCryptoTxId('USDT TRC20', `https://tronscan.org/#/transaction/${hex64}`), hex64, 'the hash is found inside an explorer link');
+eq(H.findCryptoTxId('USDT BEP20', `see 0x${hex64} thanks`), '0x' + hex64, 'and inside a sentence');
+
+// ── the on-chain check, against a fake chain ──
+const topic = 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', pad = h => h.replace(/^0x/, '').toLowerCase().padStart(64, '0');
+const amt = (v, dec) => (BigInt(Math.round(v * 1e6)) * 10n ** BigInt(dec) / 1000000n).toString(16).padStart(64, '0');
+const tronInfo = (to, v, extra) => ({ id: hex64, receipt: { result: 'SUCCESS' }, log: [{ address: 'a614f803b6fd780986a42c78ec9c7f77e6ded13c', topics: [topic, pad(H.tronAddressHex(T2).slice(2)), pad(H.tronAddressHex(to).slice(2))], data: amt(v, 6) }], ...(extra || {}) });
+const chk = (network, toAddress, expected) => H.checkUsdtTransfer({ network, txId: network === 'USDT TRC20' ? hex64 : '0x' + hex64, toAddress, expected });
+
+
+const bscRec = (to, v, extra) => ({ jsonrpc: '2.0', id: 1, result: { status: '0x1', blockNumber: '0x64', logs: [{ address: '0x55d398326f99059ff775485246999027b3197955', topics: ['0x' + topic, '0x' + pad(B2), '0x' + pad(to)], data: '0x' + amt(v, 18) }], ...(extra || {}) } });
+const bsc = (rec, blk) => async (u, o) => { const m = JSON.parse(o.body).method; return { ok: true, json: async () => m === 'eth_blockNumber' ? { result: '0x' + (blk).toString(16) } : rec }; };
+async function chainTests() {
+fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 25) }); eq((await chk('USDT TRC20', T1, 25)).state, 'verified', 'TRC20: the exact amount to our address is verified');
+fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 25.5) }); eq((await chk('USDT TRC20', T1, 25)).amount, 25.5, 'TRC20: more than ordered is verified and the amount is read');
+fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 20) }); eq((await chk('USDT TRC20', T1, 25)).state, 'short', 'TRC20: less than ordered is "short"');
+fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T2, 25) }); eq((await chk('USDT TRC20', T1, 25)).state, 'other', 'TRC20: a transfer to someone else is "other"');
+fakeChain.handler = async u => ({ ok: true, json: async () => ({}) }); eq((await chk('USDT TRC20', T1, 25)).state, 'pending', 'TRC20: not on the chain yet is "pending"');
+fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 25, { receipt: { result: 'REVERT' } }) }); eq((await chk('USDT TRC20', T1, 25)).state, 'failed', 'TRC20: a rejected transaction is "failed"');
+fakeChain.handler = async u => { throw new Error('offline'); }; eq((await chk('USDT TRC20', T1, 25)).state, 'unreachable', 'TRC20: an unreachable chain service is "unreachable", never a crash');
+fakeChain.handler = async u => ({ ok: true, json: async () => ({ id: hex64, receipt: { result: 'SUCCESS' }, log: [{ address: '0000000000000000000000000000000000000000', topics: [topic, pad(T2), pad(H.tronAddressHex(T1).slice(2))], data: amt(25, 6) }] }) }); eq((await chk('USDT TRC20', T1, 25)).state, 'other', 'TRC20: a transfer of some OTHER token to us does not count');
+fakeChain.handler = bsc(bscRec(B1, 25), 120); { const r = await chk('USDT BEP20', B1, 25); eq([r.state, r.amount, r.confirmations], ['verified', 25, 21], 'BEP20: deep enough and the right amount is verified'); }
+fakeChain.handler = bsc(bscRec(B1, 25), 101); eq((await chk('USDT BEP20', B1, 25)).state, 'confirming', 'BEP20: only 2 blocks deep is "confirming"');
+fakeChain.handler = bsc(bscRec(B1, 10), 200); eq((await chk('USDT BEP20', B1, 25)).state, 'short', 'BEP20: a smaller amount is "short"');
+fakeChain.handler = bsc(bscRec(B2, 25), 200); eq((await chk('USDT BEP20', B1, 25)).state, 'other', 'BEP20: a transfer to another address is "other"');
+fakeChain.handler = bsc({ jsonrpc: '2.0', id: 1, result: null }, 200); eq((await chk('USDT BEP20', B1, 25)).state, 'pending', 'BEP20: no receipt yet is "pending"');
+fakeChain.handler = bsc(bscRec(B1, 25, { status: '0x0' }), 200); eq((await chk('USDT BEP20', B1, 25)).state, 'failed', 'BEP20: a reverted transaction is "failed"');
+}
+// ── the real server ──
+const realFetch = globalThis.fetch;
+const chainOnServer = { handler: async () => { throw new Error('offline'); } };
+globalThis.fetch = (u, o) => /trongrid|bsc-dataseed/.test(String(u)) ? chainOnServer.handler(u, o) : realFetch(u, o);
+require(path.join(__dirname, 'server.js'));
+const base = 'http://127.0.0.1:' + BACK, sleep = ms => new Promise(r => setTimeout(r, ms));
+const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b ? JSON.stringify(b) : undefined }); return { s: r.status, j: await r.json().catch(() => ({})) }; };
+let phoneN = 0; const ph = () => '07' + String(70500000 + (++phoneN) * 41).padStart(8, '0').slice(-8);
+async function member() { const su = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12' }); const reg = await J('POST', '/register', { referralCode: '' }, su.j.token); return { tok: su.j.token, uid: su.j.uid, code: reg.j.referralCode }; }
+(async () => {
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
+  await chainTests();
+  let r = await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 500, minDeposit: 10, minWithdraw: 10, withdrawFeePct: 10, withdrawMethod: 'pesajet', requireInvestToWithdraw: false, withdrawOpenFrom: '00:00', withdrawOpenTo: '23:59', withdrawWindowEnabled: false, maxWithdrawalsPerDay: 0, autoApproveWithdrawalsEnabled: true, autoApproveMinSec: 0, autoApproveMaxSec: 0 } }, null, true);
+  eq(r.s, 200, 'settings saved ' + JSON.stringify(r.j).slice(0, 80));
+  // admin receiving addresses
+  r = await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: 'T123', accountName: 'x' }, null, true); eq(r.s, 400, 'a bad Tron address is refused');
+  r = await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: T1 }, null, true); eq(r.s, 400, 'a Tron address under BEP20 is refused');
+  r = await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: T1 }, null, true); eq(r.s, 200, 'the owner saves a TRC20 receiving address (no name needed)');
+  r = await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: T1 }, null, true); eq(r.s, 400, 'the same address twice is refused');
+  r = await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: B1, accountName: 'Smart AI' }, null, true); eq(r.s, 200, 'and a BEP20 one');
+  r = await J('POST', '/admin/pay-channels/save', { network: 'MTN', accountNumber: '0771234567', accountName: 'Smart AI Ltd' }, null, true); eq(r.s, 200, 'mobile money numbers still save the old way');
+  r = await J('GET', '/public/pay-channels'); eq([r.j.networks, r.j.crypto.map(c => c.network)], [['MTN'], ['USDT TRC20', 'USDT BEP20']], 'members are told which USDT networks they can use, never the addresses');
+  ok(!JSON.stringify(r.j).includes(T1) && !JSON.stringify(r.j).includes(B1), 'the public list carries no wallet address');
+  // a member's order
+  const A = await member(), Bm = await member();
+  r = await J('POST', '/deposit/manual/order', { amount: 5, network: 'USDT TRC20' }, A.tok); eq(r.s, 400, 'below the minimum is refused');
+  r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20' }, A.tok);
+  eq([r.s, r.j.accountNumber, r.j.crypto, r.j.payerPhone], [200, T1, true, ''], 'a USDT order shows the receiving address, needs no payer number'); const ord = r.j;
+  ok(ord.expiresAt - ord.serverNow >= 59 * 60 * 1000, 'a USDT order stays open for an hour');
+  r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20', resume: true, depositId: ord.depositId }, A.tok); eq([r.s, r.j.depositId, r.j.accountNumber], [200, ord.depositId, T1], 'coming back picks the same order up');
+  // the claim
+  r = await J('POST', '/deposit/manual/submit', { depositId: ord.depositId, txnId: 'not a hash' }, A.tok); eq([r.s, r.j.code], [400, 'BAD_TXN'], 'a made-up hash is refused');
+  await sleep(3100);
+  chainOnServer.handler = async () => ({ ok: true, json: async () => tronInfo(T1, 25) });
+  r = await J('POST', '/deposit/manual/submit', { depositId: ord.depositId, txnId: hex64 }, A.tok); eq([r.s, r.j.state], [200, 'review'], 'a real-looking hash goes to review');
+  await sleep(600);
+  let dep = (await J('POST', '/admin/deposits/list', {}, null, true)).j.deposits.find(d => d.id === ord.depositId);
+  eq([dep.status, dep.pastedSmsTxId, dep.chainCheck && dep.chainCheck.state, dep.chainCheck && dep.chainCheck.amount], ['review', hex64, 'verified', 25], 'the admin sees the claim with the chain check: verified, $25 arrived');
+  const bOrd = (await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20' }, Bm.tok)).j; await sleep(3100);
+  r = await J('POST', '/deposit/manual/submit', { depositId: bOrd.depositId, txnId: hex64 }, Bm.tok); eq([r.s, r.j.code], [409, 'USED'], 'the same transfer cannot back a second claim by anybody');
+  chainOnServer.handler = async () => ({ ok: true, json: async () => tronInfo(T1, 10) });
+  r = await J('POST', '/admin/deposit/chain-check', { depositId: ord.depositId }, null, true); eq([r.s, r.j.chainCheck.state], [200, 'short'], 'the admin re-check reads the chain again');
+  const w0 = (await J('GET', '/account', null, A.tok)).j.account.walletBalance;
+  r = await J('POST', '/admin/deposit/force-credit', { depositId: ord.depositId }, null, true); eq(r.s, 200, 'only the admin approval credits the wallet');
+  eq((await J('GET', '/account', null, A.tok)).j.account.walletBalance, w0 + 25, 'the wallet got the $25');
+  // payout wallets
+  r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: 'TXYZ' }, A.tok); eq(r.s, 400, 'a bad payout address is refused');
+  r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: T2 }, A.tok); eq(r.s, 200, 'a Tron wallet address is saved without a holder name');
+  r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: T2 }, A.tok); eq([r.s, r.j.code], [409, 'CARD_EXISTS'], 'the same address twice is refused');
+  r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: T2 }, Bm.tok); eq([r.s, r.j.code], [409, 'WALLET_TAKEN'], 'an address another member holds is refused');
+  r = await J('POST', '/bank/save', { network: 'USDT BEP20', phone: B2.toUpperCase().replace('0X', '0x') }, A.tok); eq(r.s, 200, 'a BEP20 address is saved (stored lower-case)');
+  const cards = (await J('GET', '/bank/list', null, A.tok)).j.accounts; eq(cards.map(c => [c.network, c.phone, c.kind]), [['USDT TRC20', T2, 'crypto'], ['USDT BEP20', B2, 'crypto']], 'the Payout Account list holds both wallets');
+  r = await J('POST', '/bank/save', { holder: 'Jane', network: 'MTN Mobile Money', phone: '0772345678' }, A.tok); eq(r.s, 200, 'a mobile-money card still saves');
+  // a USDT withdrawal
+  r = await J('POST', '/withdraw/request', { amount: 20, network: 'USDT TRC20', phone: T1 }, A.tok); eq([r.s, r.j.code], [400, 'UNBOUND_ACCOUNT'], 'a wallet that is not one of the member\'s own cards is refused');
+  r = await J('POST', '/withdraw/request', { amount: 20, network: 'USDT TRC20', phone: T2 }, A.tok); eq([r.s, r.j.net], [200, 18], 'a USDT withdrawal is requested: $20, fee 10%, $18 to send');
+  await sleep(3000);
+  let wd = (await J('POST', '/admin/withdrawals/list', {}, null, true)).j.withdrawals.find(w => w.id === r.j.withdrawalId);
+  eq([wd.status, wd.network, wd.phone], ['pending', 'USDT TRC20', T2], 'the admin sees it pending with the wallet address, and automatic sending left it alone');
+  r = await J('POST', '/admin/withdraw/process', { withdrawalId: wd.id }, null, true);
+  eq([r.s, r.j.manual], [200, true], 'Send records it as paid by hand even though the payout setting is a gateway');
+  ok(/to T/.test(r.j.message), 'the message names the wallet');
+  wd = (await J('POST', '/admin/withdrawals/list', {}, null, true)).j.withdrawals.find(w => w.id === wd.id); eq(wd.status, 'processed', 'and the withdrawal is finished');
+  realLog(`PASS: USDT (${checks} checks)`); process.exit(0);
+})().catch(e => { realLog('FAIL', e.stack || e.message); process.exit(1); });

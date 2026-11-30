@@ -2060,6 +2060,9 @@ function displayPhone(p){
   return d.length === 10 ? d.slice(0, 4) + ' ' + d.slice(4, 7) + ' ' + d.slice(7) : (p || 'Not set');
 }
 function maskPhone(p){
+  // A wallet address (Tron T..., or 0x...) shows its first six and last four characters.
+  var raw = String(p || '');
+  if (/^(0x[0-9a-fA-F]{20,}|T[1-9A-HJ-NP-Za-km-z]{25,})$/.test(raw)) return raw.slice(0, 6) + '...' + raw.slice(-4);
   var d = displayPhone(p).replace(/\s/g, '');
   return d.length > 6 ? d.slice(0, 4) + '•••' + d.slice(-2) : d;
 }
@@ -2567,7 +2570,7 @@ function renderTicker(){
     var isDep = f.kind === 'deposit';
     return '<div class="ticker-row"><span class="dot" style="background:' + (isDep ? 'var(--mint)' : 'var(--berry)') + '"></span>' +
       '<span style="flex:1">' + esc(f.phone) + ' ' + (isDep ? 'recharged' : 'withdrew') + '</span>' +
-      '<b style="color:' + (isDep ? 'var(--mint)' : 'var(--berry)') + '">' + (isDep ? '+' : '-') + ugx(f.amount).replace('$', '') + '</b></div>';
+      '<b style="color:' + (isDep ? 'var(--mint)' : 'var(--berry)') + '">' + (isDep ? '+' : '-') + ugx(f.amount) + '</b></div>';
   }).join('');
   var delay = -(((Date.now() - TICKER_EPOCH) / 1000) % TICKER_CYCLE);
   box.innerHTML = '<div class="ticker-track" style="animation-delay:' + delay.toFixed(2) + 's">' + rows + rows + '</div>';
@@ -2737,7 +2740,7 @@ function renderRecords(){
   $('recordsList').innerHTML = list.slice(0, 80).map(function(r){
     var st = recStatusInfo(r.status);
     var stamp = r.createdAt ? fmtStamp(tsMs(r.createdAt)) : ((r.date || '') + ' ' + (r.time || '')).trim();
-    var desc = isTop ? 'Mobile-money recharge' : ('Withdrawal' + (r.holder ? ' to ' + r.holder : '') + (r.network ? ' (' + r.network + ')' : ''));
+    var desc = isTop ? (/^USDT/.test(r.network || '') ? r.network + ' recharge' : 'Mobile-money recharge') : ('Withdrawal' + (r.holder ? ' to ' + r.holder : '') + (r.network ? ' (' + r.network + ')' : ''));
     // The reason a request was declined (set by the admin, or by the server when the payment provider refused it).
     var reasonRow = (st.cls === 'bad' && r.failureReason) ? '<div class="rec-line"><span>Reason</span><b>' + esc(r.failureReason) + '</b></div>' : '';
     return '<div class="rec-card"><div class="rec-head"><span class="rec-ref">' + esc(r.ref || 'pending') + '</span><span class="rec-st ' + st.cls + '">' + st.label + '</span></div>' +
@@ -2860,7 +2863,7 @@ function selectedBank(){
   return l.filter(function(b){ return b.isDefault; })[0] || l[0] || null;
 }
 // The mobile-money logo (MTN yellow, Airtel red) of a payout card; any other network keeps its coloured initials.
-var NETWORK_LOGOS = { 'MTN Mobile Money': '/icons/mtn-logo.jpg', 'Airtel Money': '/icons/airtel-logo.jpg' };
+var NETWORK_LOGOS = { 'MTN Mobile Money': '/icons/mtn-logo.jpg', 'Airtel Money': '/icons/airtel-logo.jpg', 'USDT TRC20': '/icons/usdt-trc20.svg', 'USDT BEP20': '/icons/usdt-bep20.svg' };
 function bankBadge(b){
   if (NETWORK_LOGOS[b.network]) return '<img class="bank-net-badge bank-net-logo" src="' + NETWORK_LOGOS[b.network] + '" alt="' + esc(String(b.network).split(' ')[0]) + '">';
   var nc = NETWORK_COLORS[b.network] || { color: '#D6E3F8', textColor: '#0B2A5B' };
@@ -2893,17 +2896,33 @@ function pickNetwork(name){
   $('npStep2').style.display = 'block';
   $('npTitle').textContent = name;
   $('npName').value = ''; $('npPhone').value = '';
+  // A USDT wallet is saved by its address alone; mobile money keeps its holder name and number.
+  var c = gpIsCrypto(name);
+  $('npNameLab').style.display = c ? 'none' : ''; $('npName').style.display = c ? 'none' : '';
+  $('npPhoneLab').textContent = c ? 'USDT wallet address (' + (name === 'USDT TRC20' ? 'TRC20' : 'BEP20') + ')' : 'Mobile-money phone number';
+  $('npPhone').placeholder = c ? (name === 'USDT TRC20' ? 'T...' : '0x...') : '07xxxxxxxx';
+  $('npPhone').inputMode = c ? 'text' : 'tel';
+  $('npWarn').style.display = c ? '' : 'none';
 }
 async function saveBankAccount(){
-  var holder = $('npName').value.trim();
-  var local = localDigits($('npPhone').value);
-  if (!holder || !$('npPhone').value.trim()) { toast('Enter the account holder name and phone'); return; }
-  if (!local) { toast('Enter a valid Uganda mobile number (07XXXXXXXX)'); return; }
+  var isC = gpIsCrypto(_pickedNetwork && _pickedNetwork.network), holder = '', dest = '';
+  if (isC) {
+    dest = $('npPhone').value.trim();
+    var good = _pickedNetwork.network === 'USDT TRC20' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(dest) : /^0x[0-9a-fA-F]{40}$/.test(dest);
+    if (!dest) { toast('Enter your USDT wallet address'); return; }
+    if (!good) { toast(_pickedNetwork.network === 'USDT TRC20' ? 'That is not a valid TRC20 address (it starts with T and has 34 characters)' : 'That is not a valid BEP20 address (0x and 40 letters or digits)'); return; }
+  } else {
+    holder = $('npName').value.trim();
+    var local = localDigits($('npPhone').value);
+    if (!holder || !$('npPhone').value.trim()) { toast('Enter the account holder name and phone'); return; }
+    if (!local) { toast('Enter a valid Uganda mobile number (07XXXXXXXX)'); return; }
+    dest = '+256' + local;
+  }
   var btn = $('npSaveBtn'), label = btn.textContent;
   if (btn.disabled) return;
   btn.disabled = true; btn.innerHTML = btnBusyHtml('Please wait…');
   try {
-    var r = await api('/bank/save', { holder: holder, network: _pickedNetwork.network, phone: '+256' + local });
+    var r = await api('/bank/save', { holder: holder, network: _pickedNetwork.network, phone: dest });
     if (r.stale) return;
     if (r.status !== 'success') { toast(r.message || 'Could not save the account'); return; }
     var bankR = await api('/bank/list');
@@ -3108,22 +3127,39 @@ function gpOpenPick(amt, channels){
   // Which networks the admin has a number for (a network with none is greyed and says so when tapped).
   var r = channels;
   if (r && r.status === 'success' && Array.isArray(r.networks)) ['MTN', 'Airtel'].forEach(function(n){ var b = $('gpM_' + n); if (b && r.networks.indexOf(n) < 0) { b.style.opacity = '.4'; b.dataset.off = '1'; } });
+  // USDT is only offered on a network the admin has a receiving wallet for.
+  var coins = (r && r.status === 'success' && Array.isArray(r.crypto)) ? r.crypto.map(function(c){ return c.network; }) : [];
+  ['USDT TRC20', 'USDT BEP20'].forEach(function(n){ var b = $(gpMethodId(n)); if (b) { b.style.display = coins.indexOf(n) >= 0 ? '' : 'none'; b.classList.remove('on'); } });
+  gpSetCryptoMode('');
+}
+function gpIsCrypto(n){ return n === 'USDT TRC20' || n === 'USDT BEP20'; }
+function gpMethodId(n){ return n === 'USDT TRC20' ? 'gpM_TRC20' : n === 'USDT BEP20' ? 'gpM_BEP20' : 'gpM_' + n; }
+// A USDT payment has no paying number: the number box and its warning give way to a short note.
+function gpSetCryptoMode(n){
+  var c = gpIsCrypto(n);
+  $('gpNumBox').style.display = c ? 'none' : ''; $('gpWarn').style.display = c ? 'none' : '';
+  var note = $('gpCNote'); note.style.display = c ? '' : 'none';
+  if (c) note.textContent = 'You pay in USDT on the ' + (n === 'USDT TRC20' ? 'TRC20 (Tron)' : 'BEP20 (BNB Smart Chain)') + ' network. 1 USDT = $1. The next page gives the wallet address to pay to.';
 }
 function gpPickNet(n){
-  var b = $('gpM_' + n);
+  var b = $(gpMethodId(n));
   if (b && b.dataset.off === '1') { gpToast(n + ' is not available right now'); return; }
   _gp.network = n;
-  ['MTN', 'Airtel'].forEach(function(x){ var e = $('gpM_' + x); if (e) e.classList.toggle('on', x === n); });
+  ['MTN', 'Airtel', 'USDT TRC20', 'USDT BEP20'].forEach(function(x){ var e = $(gpMethodId(x)); if (e) e.classList.toggle('on', x === n); });
+  gpSetCryptoMode(n);
 }
 async function gpConfirm(){
   if (_gp.busy) return;
   if (!_gp.network) { gpToast('Please select the operator first'); return; }
-  var raw = $('gpPhone').value.trim();
-  if (!raw) { gpToast('Please enter payment account number'); return; }
-  var local = localDigits(raw);
-  if (!local) { gpToast('The mobile phone number format is incorrect'); return; }
+  var isC = gpIsCrypto(_gp.network), local = '';
+  if (!isC) {
+    var raw = $('gpPhone').value.trim();
+    if (!raw) { gpToast('Please enter payment account number'); return; }
+    local = localDigits(raw);
+    if (!local) { gpToast('The mobile phone number format is incorrect'); return; }
+  }
   _gp.busy = true; $('gpConfirm').disabled = true; $('ovGpPick').classList.add('busy'); gpLoading(true);
-  var r = await api('/deposit/manual/order', { amount: _gp.amount, network: _gp.network, phone: '+256' + local });
+  var r = await api('/deposit/manual/order', isC ? { amount: _gp.amount, network: _gp.network } : { amount: _gp.amount, network: _gp.network, phone: '+256' + local });
   _gp.busy = false;
   if (r.stale || !_gpActive || r.status !== 'success') {
     gpLoading(false); $('gpConfirm').disabled = false; $('ovGpPick').classList.remove('busy');
@@ -3139,16 +3175,25 @@ function gpOpenPay(o, skeleton){
   _gp.order = o; _gp.amount = Number(o.amount) || 0; _gp.network = o.network;
   _gp.skew = (Number(o.serverNow) || Date.now()) - Date.now(); _gp.expMs = Number(o.expiresAt) || (gpNow() + GP_ORDER_MS);
   _gp.needId = false; _gp.submitted = false; _gp.finished = false; _gp.busy = false;
-  var net = String(o.network || 'MTN'), NET = net.toUpperCase(), amt = String(Math.round(_gp.amount));
+  var net = String(o.network || 'MTN'), NET = net.toUpperCase(), amt = String(Math.round(_gp.amount)), isC = gpIsCrypto(net), coinKey = net === 'USDT BEP20' ? 'BEP20' : 'TRC20';
   gpHeadArt();
-  $('gpNetName').textContent = NET;
-  $('gpAcctLab').textContent = NET + ' Account:';
+  $('gpNetName').textContent = isC ? net : NET;
+  $('gpAcctLab').textContent = isC ? net + ' Address:' : NET + ' Account:';
+  $('gpAcct').className = 'gp-big' + (isC ? ' addr' : '');
+  $('gpNameLab').style.display = isC ? 'none' : ''; $('gpNameRow').style.display = isC ? 'none' : ''; $('gpMineSec').style.display = isC ? 'none' : '';
+  var smsBox = $('gpSms'); if (smsBox && !smsBox.dataset.ph) smsBox.dataset.ph = smsBox.placeholder;
+  smsBox.placeholder = isC ? 'Transaction hash (TXID)' : smsBox.dataset.ph;
+  if (!$('gpFillT').dataset.t) { $('gpFillT').dataset.t = $('gpFillT').textContent; $('gpLoseT').dataset.t = $('gpLoseT').textContent; }
+  $('gpFillT').textContent = isC ? 'Paste the transaction hash (TXID) of your transfer' : $('gpFillT').dataset.t;
+  $('gpLoseT').textContent = isC ? 'A wrong hash, or a transfer on another network, will result in payment loss.' : $('gpLoseT').dataset.t;
   $('gpAmt2').textContent = amt;
   $('gpAcct').textContent = o.accountNumber || '';
   $('gpName').textContent = o.accountName || '';
   $('gpMine').textContent = o.payerPhone || '';
-  $('gpHow').innerHTML = 'How to transfer using （<b>' + esc(NET) + ' to ' + esc(NET) + '</b>）';
-  var acct = esc(o.accountNumber || ''), steps = net === 'Airtel'
+  $('gpHow').innerHTML = isC ? 'How to pay with <b>USDT (' + coinKey + ')</b>' : 'How to transfer using （<b>' + esc(NET) + ' to ' + esc(NET) + '</b>）';
+  var acct = esc(o.accountNumber || ''), steps = isC
+    ? ['1: Open your wallet or exchange', '2: Choose <b>Send</b> or <b>Withdraw</b> and the coin <b>USDT</b>', '3: Choose the network <b>' + coinKey + '</b> (not any other network)', '4: Paste the address above and enter <b>' + amt + '</b> USDT', '5: Send it, then copy the <b>transaction hash (TXID)</b>', '6: Tap Refresh here, paste the hash and tap Submit']
+    : net === 'Airtel'
     ? ['1: Dial <b>*185#</b>', '2: Select <b>1</b> Send money', '3: Select <b>1</b> Airtel Number', '4: Enter Airtel Number <b>' + acct + '</b>', '5: Enter Reason', '6: Enter Amount <b>' + amt + '</b>', '7: Enter your <b>PIN</b> code']
     : ['1: Dial <b>*165#</b>', '2: Select <b>1</b> Send Money', '3: Select <b>1</b> Mobile User', '4: Enter number <b>' + acct + '</b>', '5: Enter Amount <b>' + amt + '</b>', '6: Enter Reason', '7: Enter your <b>PIN</b> code'];
   $('gpSteps').innerHTML = steps.map(function(t, i){ return '<li' + (i === 1 ? ' class="gap"' : '') + '>' + t + '</li>'; }).join('');
@@ -3265,12 +3310,13 @@ function gpNeedId(){
 async function gpSend(){
   if (!_gp.order || _gp.busy || _gp.finished) return;
   var sms = $('gpSms').value.trim(), txn = _gp.needId ? $('gpId').value.trim() : '';
-  if (!_gp.needId && !sms) { gpToast('Please enter payment SMS'); return; }
+  var isC = gpIsCrypto(_gp.network);
+  if (!_gp.needId && !sms) { gpToast(isC ? 'Please enter the transaction hash (TXID)' : 'Please enter payment SMS'); return; }
   if (_gp.needId && !txn) { gpToast('Please enter the transaction ID'); return; }
   _gp.busy = true; gpLoading(true);
   var r, t0 = Date.now();
   try {
-    r = await api('/deposit/manual/submit', { depositId: _gp.order.depositId, sms: sms, txnId: txn });
+    r = await api('/deposit/manual/submit', { depositId: _gp.order.depositId, sms: isC ? '' : sms, txnId: isC ? sms : txn });
     // A message or ID that was already used does nothing at all: the Submit button loads for a moment, then simply stops (no notice, no change on the page).
     if (r && r.code === 'USED') await new Promise(function(ok){ setTimeout(ok, Math.max(0, 1500 - (Date.now() - t0))); });
   }
@@ -3292,7 +3338,7 @@ async function gpResume(){
   var st = null;
   try { st = JSON.parse(localStorage.getItem(GP_KEY) || 'null'); } catch (e) {}
   if (!st) return;
-  if (st.uid !== STATE.uid || Date.now() - st.at > GP_ORDER_MS + 120000) { if (st.uid === STATE.uid) gpClearResume(); return; }
+  if (st.uid !== STATE.uid || Date.now() - st.at > (gpIsCrypto(st.network) ? 3600000 : GP_ORDER_MS) + 120000) { if (st.uid === STATE.uid) gpClearResume(); return; }
   var r = await api('/deposit/manual/order', { amount: st.amount, network: st.network, phone: st.phone, depositId: st.depositId, resume: true });
   if (!r || r.stale || !STATE) return;
   if (r.status === 'success') { if (!_ovOpen) gpOpenPay(r); return; }
@@ -3498,7 +3544,7 @@ async function doWithdraw(){
   if (amt < sett.minWithdraw) { toast('Minimum withdrawal is ' + ugx(sett.minWithdraw)); shakeVibrate($('witAmt'), $('witGoBtn')); return; }
   if (amt > STATE.balance) { toast('Insufficient balance'); shakeVibrate($('witAmt'), $('witGoBtn')); return; }
   var card = selectedBank();
-  if (!card) { toast('Bind a mobile-money account first'); goBindBank(true); return; }
+  if (!card) { toast('Bind a payout account first'); goBindBank(true); return; }
   var win = withdrawWindow(sett);
   if (win.enabled && !win.open && !STATE.withdrawAnytime) { toast('Withdraw is open from ' + win.from + ' to ' + win.to + '. Please come back then.'); return; }
   var btn = $('witGoBtn'), label = btn.textContent;

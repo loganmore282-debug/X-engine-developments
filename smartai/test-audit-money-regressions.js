@@ -108,6 +108,7 @@ function context(db, extra={}) {
     },
     ...extra
   });
+  vm.runInContext("var cryptoNetworkOf = () => ''; var cleanCryptoAddress = () => null;", c);
   vm.runInContext(section('function withLock(key, fn)', 'const _userBeingDeleted'),c);
   return {c,routes};
 }

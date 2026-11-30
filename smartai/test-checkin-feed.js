@@ -109,10 +109,11 @@ const eatDate = () => { const d = new Date(Date.now() + 3 * 3600000), p = n => S
   r = await J('GET', '/public/activity-feed');
   const feed = r.j.feed || [];
   ok(r.s === 200 && r.j.status === 'success' && feed.length === 18 && /no-store/.test(r.h.get('cache-control') || ''), 'the strip is public, eighteen rows, never cached by the phone', { n: feed.length });
-  ok(feed.every(f => (f.kind === 'deposit' || f.kind === 'withdraw') && /^256\*{4}\d{4}$/.test(f.phone) && Number.isFinite(f.amount)), 'every row is a kind, a hidden number and an amount', feed.slice(0, 3));
+  ok(feed.every(f => (f.kind === 'deposit' || f.kind === 'withdraw') && /^\d{1,3}\*{4}\d{4}$/.test(f.phone) && Number.isFinite(f.amount)), 'every row is a kind, a hidden number and an amount', feed.slice(0, 3));
+  ok(new Set(feed.map(f => f.phone.split('*')[0])).size >= 4, 'the hidden numbers come from many different countries, not only 256', feed.map(f => f.phone.split('*')[0]).join(','));
   ok(new Set(feed.map(f => f.phone)).size === feed.length, 'no number repeats within the strip');
   const st = (await J('GET', '/public/settings')).j.settings;
-  ok(feed.filter(f => f.kind === 'deposit').every(f => f.amount >= st.minDeposit) && feed.filter(f => f.kind === 'withdraw').every(f => f.amount >= st.minWithdraw && f.amount % 5000 === 0), 'no row is below what the app itself allows (minimum top-up ' + st.minDeposit + ', minimum cash-out ' + st.minWithdraw + ')');
+  ok(feed.filter(f => f.kind === 'deposit').every(f => f.amount >= st.minDeposit) && feed.filter(f => f.kind === 'withdraw').every(f => f.amount >= st.minWithdraw), 'no row is below what the app itself allows (minimum top-up ' + st.minDeposit + ', minimum cash-out ' + st.minWithdraw + ')');
   const again = (await J('GET', '/public/activity-feed')).j.feed;
   ok(JSON.stringify(again) === JSON.stringify(feed), 'everybody sees the same strip for a while (it is made once and kept)');
   // outside the withdrawal window only recharges are shown, and the window opening again brings the cash-outs back
@@ -125,14 +126,14 @@ const eatDate = () => { const d = new Date(Date.now() + 3 * 3600000), p = n => S
     ok(open.some(f => f.kind === 'withdraw') && open.some(f => f.kind === 'deposit'), 'inside the window (or with no window) it shows both again', open.length); }
   // the maker itself, with strict minimums
   { const src = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-    const a = src.indexOf('const _DEPOSIT_LADDER'), b = src.indexOf('let _activityFeed');
-    const ctx = vm.createContext({ Math, Set, Array, Number, withdrawWindowState: () => ({ open: true }), getSettings: async () => ({ minDeposit: 600000, minWithdraw: 250000 }), getProducts: async () => [{ price: 1500000 }, { price: 40000, deleted: true }, { price: 0 }] });
+    const a = src.indexOf('const _ACT_DEPOSIT_MULTS'), b = src.indexOf('let _activityFeed');
+    const ctx = vm.createContext({ Math, Set, Array, Number, ACCOUNT_COUNTRIES: [{ dial: '256' }, { dial: '254' }, { dial: '44' }], withdrawWindowState: () => ({ open: true }), getSettings: async () => ({ minDeposit: 600000, minWithdraw: 250000 }), getProducts: async () => [{ price: 1500000 }, { price: 40000, deleted: true }, { price: 0 }] });
     vm.runInContext(src.slice(a, b) + '\nthis.build = buildActivityFeed;', ctx);
     const rowsHi = await ctx.build();
-    ok(rowsHi.length === 18 && rowsHi.filter(x => x.kind === 'deposit').every(x => x.amount >= 600000) && rowsHi.filter(x => x.kind === 'withdraw').every(x => x.amount >= 250000 && x.amount <= 500000), 'raise the admin minimums and the strip follows them', rowsHi.slice(0, 4));
+    ok(rowsHi.length === 18 && rowsHi.filter(x => x.kind === 'deposit').every(x => x.amount >= 600000) && rowsHi.filter(x => x.kind === 'withdraw').every(x => x.amount >= 250000), 'raise the admin minimums and the strip follows them', rowsHi.slice(0, 4));
     ctx.getSettings = async () => ({ minDeposit: 5000000, minWithdraw: 9000000 });
     const rowsAbove = await ctx.build();
-    ok(rowsAbove.length === 18 && rowsAbove.filter(x => x.kind === 'deposit').every(x => x.amount === 5000000) && rowsAbove.filter(x => x.kind === 'withdraw').every(x => x.amount === 9000000), 'a minimum above the whole ladder never leaves an empty pool: the floor itself is shown', rowsAbove.slice(0, 3)); }
+    ok(rowsAbove.length === 18 && rowsAbove.filter(x => x.kind === 'deposit').every(x => x.amount >= 5000000) && rowsAbove.filter(x => x.kind === 'withdraw').every(x => x.amount >= 9000000), 'a minimum above the whole ladder never leaves an empty pool: the floor itself is shown', rowsAbove.slice(0, 3)); }
 
   // ---- the member's own top-ups and cash-outs
   const K = await member(), L = await member();

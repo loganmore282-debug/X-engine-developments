@@ -681,7 +681,7 @@
   .gp-amt-line b{font-weight:500;color:#d98225;font-size:15.8px;}
   .gp-amt-line b small{font-size:14.1px;font-weight:500;margin-right:4px;}
   .gp-sel-t{margin-top:24.7px;font-size:13px;line-height:19px;font-weight:500;color:#7a756f;}
-  .gp-methods{display:flex;justify-content:center;gap:13px;margin-top:14.7px;}
+  .gp-methods{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 13px;margin-top:14.7px;}
   .gp-m{position:relative;width:92px;height:72px;border-radius:9px;border:1px solid #ccc;background:#fff;box-shadow:0 3px 9px rgba(0,0,0,.09);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12.8px;padding:6.6px 0 0;color:#6e6a65;
     overflow:hidden;}
   .gp-m img{width:29px;height:29px;object-fit:contain;display:block;mix-blend-mode:multiply;}
@@ -690,6 +690,9 @@
   .gp-m .gp-tri svg{position:absolute;right:2px;bottom:2px;width:11px;height:11px;}
   .gp-m.on{border-color:#c5ac84;background:#fff6ef;box-shadow:0 4px 12px rgba(217,147,51,.28);}
   .gp-m.on .gp-tri{transform:scale(1);}
+  /* USDT: more payment methods than two, a note instead of the number box, and a long wallet address */
+  .gp-cnote{margin-top:18px;padding:10px 12px;border-radius:9px;background:#eef6f2;color:#1c6b50;font-size:11.5px;line-height:16px;}
+  .gp-big.addr{font-size:12.5px;line-height:17px;white-space:normal;word-break:break-all;letter-spacing:0;flex:1;min-width:0;padding-right:40px;}
   .gp-numbox{margin-top:20.9px;height:41.5px;border:1px solid #a9a9a9;border-radius:9px;display:flex;align-items:center;padding:0 6.5px;box-sizing:border-box;background:#fff;overflow:hidden;}
   .gp-numbox b{font-size:12px;font-weight:500;color:#d4832a;margin-right:13.7px;flex:none;}
   .gp-numbox input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:11.1px;color:#111;padding:0;height:100%;font-family:inherit;}
@@ -1486,7 +1489,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
   <div class="overlay" id="ovDeposit">
     <div class="ov-top"><button class="ov-back" onclick="closeOverlay()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ov-title">Recharge</div></div>
     <div class="photo-banner" id="depositBanner"></div>
-    <div class="info-box">Minimum deposit <b id="depMin">$0</b>. Funds are added to your wallet once your mobile-money payment is confirmed.</div>
+    <div class="info-box">Minimum deposit <b id="depMin">$0</b>. Funds are added to your wallet once your payment is confirmed.</div>
     <div class="form-card">
       <span class="flabel">Amount (USD)</span>
       <input class="famt" id="depAmt" type="number" inputmode="numeric" placeholder="0" oninput="capAmountInput(this);markQuickAmt()">
@@ -1497,9 +1500,9 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
       <b class="bar-title" style="color:var(--cocoa);display:block;margin-bottom:2px;font-size:12.5px">Deposit procedure</b>
       <ul class="pay-steps" style="margin-top:6px">
         <li>Enter or tap the amount you want to add</li>
-        <li>Tap Continue, choose MTN or Airtel and type the number you pay from</li>
-        <li>Send the money to the account shown, within 15 minutes</li>
-        <li>Paste the payment SMS (or the transaction ID) and tap Submit</li>
+        <li>Tap Continue and choose MTN, Airtel or USDT (and type the number you pay from, for mobile money)</li>
+        <li>Send the money to the account or wallet address shown (15 minutes for mobile money, 1 hour for USDT)</li>
+        <li>Paste the payment SMS, the transaction ID or the USDT transaction hash and tap Submit</li>
         <li>Your wallet is credited once the payment is confirmed</li>
       </ul>
     </div>
@@ -1515,9 +1518,13 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
       <div class="gp-methods">
         <button type="button" class="gp-m" id="gpM_MTN" onclick="gpPickNet('MTN')"><img src="/icons/momo-logo.webp" alt=""><span class="gp-ml">MTN</span><i class="gp-tri"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i></button>
         <button type="button" class="gp-m" id="gpM_Airtel" onclick="gpPickNet('Airtel')"><img src="/icons/airtel-money-logo.webp" alt=""><span class="gp-ml">Airtel</span><i class="gp-tri"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i></button>
+      
+        <button type="button" class="gp-m" id="gpM_TRC20" style="display:none" onclick="gpPickNet('USDT TRC20')"><img src="/icons/usdt-trc20.svg" alt=""><span class="gp-ml">USDT TRC20</span><i class="gp-tri"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i></button>
+        <button type="button" class="gp-m" id="gpM_BEP20" style="display:none" onclick="gpPickNet('USDT BEP20')"><img src="/icons/usdt-bep20.svg" alt=""><span class="gp-ml">USDT BEP20</span><i class="gp-tri"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i></button>
       </div>
-      <div class="gp-numbox"><b>+256</b><input id="gpPhone" type="tel" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="Please enter your actual payment account"></div>
-      <div class="gp-warn"><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="10.4" y="4.6" width="3.2" height="10.2" rx="1.6"/><circle cx="12" cy="18.7" r="1.9"/></svg></i><span>Please fill in your payment account accurately,<br>incorrect filling may result in the loss of the transferred funds.</span></div>
+      <div class="gp-cnote" id="gpCNote" style="display:none"></div>
+      <div class="gp-numbox" id="gpNumBox"><b>+256</b><input id="gpPhone" type="tel" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="Please enter your actual payment account"></div>
+      <div class="gp-warn" id="gpWarn"><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="10.4" y="4.6" width="3.2" height="10.2" rx="1.6"/><circle cx="12" cy="18.7" r="1.9"/></svg></i><span>Please fill in your payment account accurately,<br>incorrect filling may result in the loss of the transferred funds.</span></div>
       <button type="button" class="gp-btn" id="gpConfirm" onclick="gpConfirm()"><span>Confirm</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div></div>
   </div>
@@ -1565,8 +1572,8 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
           <div class="gp-money"><span>$</span><b id="gpAmt2">0</b></div>
           <p class="gp-lab l1" id="gpAcctLab">MTN Account:</p>
           <div class="gp-row"><span class="gp-big" id="gpAcct"></span><button type="button" class="gp-cp" onclick="gpCopyId('gpAcct')" aria-label="Copy the account number" data-gp="copy"></button></div>
-          <p class="gp-lab l2 gp-skel-hide">Account Name:</p>
-          <div class="gp-row r2 gp-skel-hide"><span class="gp-big nm" id="gpName"></span><button type="button" class="gp-cp" onclick="gpCopyId('gpName')" aria-label="Copy the account name" data-gp="copy"></button></div>
+          <p class="gp-lab l2 gp-skel-hide" id="gpNameLab">Account Name:</p>
+          <div class="gp-row r2 gp-skel-hide" id="gpNameRow"><span class="gp-big nm" id="gpName"></span><button type="button" class="gp-cp" onclick="gpCopyId('gpName')" aria-label="Copy the account name" data-gp="copy"></button></div>
         </div>
       </section>
       <section class="gp-step"><span class="gp-ic" data-gp="refresh"></span>
@@ -1579,16 +1586,16 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
           <p class="gp-note gp-skel-hide">The payment is expected to be successful in 2-10 minutes.<br>Click to refresh the results.</p>
           <div id="gpFaster" style="display:none">
             <p class="gp-faster">Get results faster!</p>
-            <p class="gp-fill">Fill in the payment SMS or transaction ID</p>
+            <p class="gp-fill" id="gpFillT">Fill in the payment SMS or transaction ID</p>
             <textarea class="gp-ta" id="gpSms" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="You have sent $xxx to xxx xxx, 256xxxxx9263 on 0000-00-00 00:00:00, fee: 0. Reason: Testing. New balance: xxx. ID :302xxxxx057."></textarea>
             <div class="gp-idrow" id="gpIdRow" style="display:none"><label for="gpId">Transaction ID:</label><input class="gp-id" id="gpId" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Xxxxxxxx"></div>
-            <p class="gp-lose" id="gpLose"><i>*</i>Filling in the wrong payment SMS/transaction ID will result in payment loss.</p>
+            <p class="gp-lose" id="gpLose"><i>*</i><span id="gpLoseT">Filling in the wrong payment SMS/transaction ID will result in payment loss.</span></p>
             <button type="button" class="gp-btn" id="gpSubmit" onclick="gpSend()"><span>Submit</span><i data-gp="chev"></i></button>
             <p class="gp-sentmsg" id="gpSentMsg" style="display:none">Submitted. Our team is checking your payment. Tap Refresh to see the result.</p>
           </div>
         </div>
       </section>
-      <section class="gp-step"><span class="gp-ic" data-gp="person"></span>
+      <section class="gp-step" id="gpMineSec"><span class="gp-ic" data-gp="person"></span>
         <h4 class="gp-h">Your payment account:</h4>
         <div class="gp-box gp-skel-hide" id="gpMineBox" style="cursor:pointer" onclick="gpCopy($('gpMine').textContent,'Copied.',true,this)"><p class="gp-acct" id="gpMine"></p></div>
       </section>
@@ -1615,7 +1622,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
       <button class="btn btn-primary btn-block" style="margin-top:12px" id="witGoBtn" onclick="doWithdraw()">Request Withdrawal</button>
       <div class="howto-card howto-flat" style="margin:16px 0 0;padding:16px 0 0">
         <h4>How withdrawals work</h4>
-        <div class="howto-step"><span class="howto-num">1</span><p>Bind your mobile-money account under <b>Me &rarr; Payout Account</b>.</p></div>
+        <div class="howto-step"><span class="howto-num">1</span><p>Bind your mobile-money account or USDT wallet under <b>Me &rarr; Payout Account</b>.</p></div>
         <div class="howto-step"><span class="howto-num">2</span><p>Enter the amount you want and tap Request Withdrawal.</p></div>
         <div class="howto-step"><span class="howto-num">3</span><p>Check the amount and the number it is going to, then confirm.</p></div>
         <div class="howto-step"><span class="howto-num">4</span><p>Your request is processed and the amount after the service fee is sent to your mobile-money number.</p></div>
@@ -1689,7 +1696,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
   <div class="overlay" id="ovBindbank">
     <div class="ov-top"><button class="ov-back" onclick="closeOverlay()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ov-title">Payout Account</div></div>
     <div class="photo-banner" id="bindbankBanner"></div>
-    <div class="info-box">Save the mobile-money account you want withdrawals sent to. You can bind up to 5 and tap the one to use.</div>
+    <div class="info-box">Save the mobile-money account or USDT wallet you want withdrawals sent to. You can bind up to 5 and tap the one to use.</div>
     <div id="bankList" style="padding:0 var(--gut)"></div>
     <div style="padding:6px var(--gut) 20px"><button class="btn btn-primary btn-block" onclick="openNetworkPicker()">+ Bind a new account</button></div>
   </div>
@@ -1745,13 +1752,18 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
           <button type="button" class="net-card" onclick="pickNetwork('MTN Mobile Money')"><img src="/icons/mtn-logo.jpg" alt="MTN"><span class="net-lbl">MTN</span></button>
           <button type="button" class="net-card" onclick="pickNetwork('Airtel Money')"><img src="/icons/airtel-logo.jpg" alt="Airtel"><span class="net-lbl">Airtel</span></button>
         </div>
+        <div class="net-card-row">
+          <button type="button" class="net-card" onclick="pickNetwork('USDT TRC20')"><img src="/icons/usdt-trc20.svg" alt="USDT TRC20"><span class="net-lbl">USDT TRC20</span></button>
+          <button type="button" class="net-card" onclick="pickNetwork('USDT BEP20')"><img src="/icons/usdt-bep20.svg" alt="USDT BEP20"><span class="net-lbl">USDT BEP20</span></button>
+        </div>
       </div>
       <div id="npStep2" style="display:none">
         <div class="form-card" style="margin:0 0 14px;padding:16px">
-          <span class="flabel">Account holder name</span>
+          <span class="flabel" id="npNameLab">Account holder name</span>
           <input class="famt" id="npName" style="font-size:15px;padding:12px" placeholder="Full name" autocomplete="off">
-          <span class="flabel">Mobile-money phone number</span>
-          <input class="famt" id="npPhone" style="font-size:15px;padding:12px" placeholder="07xxxxxxxx" inputmode="tel" autocomplete="off">
+          <span class="flabel" id="npPhoneLab">Mobile-money phone number</span>
+          <input class="famt" id="npPhone" style="font-size:15px;padding:12px" placeholder="07xxxxxxxx" inputmode="tel" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <p class="muted" id="npWarn" style="display:none;font-size:12px;margin:8px 0 0;line-height:1.45;color:#ca6364">Use a wallet address on this network only. A wrong address or network loses the funds.</p>
         </div>
         <button class="btn btn-primary btn-block" id="npSaveBtn" onclick="saveBankAccount()">Save account</button>
       </div>

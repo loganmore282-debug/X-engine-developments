@@ -23,7 +23,7 @@ ok(/Icons must be PNG pictures with a transparent background/.test(server), 'the
 // ---- the files ----
 const have = new Set(fs.existsSync(dir) ? fs.readdirSync(dir) : []);
 ok(serverSlots.every(s => have.has(s + '.webp')), 'every slot has its built-in picture in user/icons/');
-const refs = new Set([...(css + src).matchAll(/\/icons\/([A-Za-z0-9_-]+\.(?:webp|jpg|png))/g)].map(m => m[1]));
+const refs = new Set([...(css + src).matchAll(/\/icons\/([A-Za-z0-9_-]+\.(?:webp|jpg|png|svg))/g)].map(m => m[1]));
 ok([...refs].every(f => have.has(f)), 'every picture the app asks for is in user/icons/ (' + refs.size + ' named in the code)');
 const slotFiles = new Set(serverSlots.map(s => s + '.webp'));
 ok([...have].every(f => slotFiles.has(f) || refs.has(f)), 'no unused picture is shipped (the owner: pick the best, not all): ' + [...have].filter(f => !slotFiles.has(f) && !refs.has(f)).join(', '));

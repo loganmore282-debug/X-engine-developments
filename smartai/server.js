@@ -5448,8 +5448,9 @@ app.post('/withdraw/request', async (req, res) => {
     if (amt > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
     const rawNetwork = String(req.body.network || '').trim();
     if (!rawNetwork) return res.status(400).json({ status: 'error', message: 'Bind a withdrawal account first.' });
-    // Only MTN / Airtel numbers exist; the bound-account lookup below is the real gate (the number must be one of the member's saved cards).
-    const destValue = NETWORK_NAMES.has(rawNetwork) ? cleanPhone(textOf(req.body.phone)) : '';
+    // Only MTN / Airtel numbers and USDT wallet addresses exist; the bound-account lookup below is the real gate (it must be one of the member's saved cards).
+    const cryptoNet = cryptoNetworkOf(rawNetwork);
+    const destValue = cryptoNet ? cleanCryptoAddress(cryptoNet, textOf(req.body.phone)) : NETWORK_NAMES.has(rawNetwork) ? cleanPhone(textOf(req.body.phone)) : '';
     if (!destValue) return res.status(400).json({ status: 'error', message: 'Bind a withdrawal account first.' });
     const sett = await getSettings();
     // The withdrawal hours, enforced here and not only shown in the app. A member the owner marked "withdraw any time" (Admin > Users) is not held
@@ -5462,7 +5463,7 @@ app.post('/withdraw/request', async (req, res) => {
         message: `Withdraw is open from ${win.from} to ${win.to}. Please come back then.` });
     if (amt < sett.minWithdraw) return res.status(400).json({ status: 'error', message: `Minimum withdraw is ${fmtMoney(sett.minWithdraw)}` });
     const boundSnap = await db.collection('bankAccounts')
-      .where('userId', '==', userId).where('network', '==', rawNetwork).where('phone', '==', destValue).limit(1).get();
+      .where('userId', '==', userId).where('network', '==', cryptoNet || rawNetwork).where('phone', '==', destValue).limit(1).get();
     if (boundSnap.empty)
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
@@ -5524,7 +5525,7 @@ app.post('/withdraw/request', async (req, res) => {
       // Persist a non-payable recovery record before the debit. The debit and
       // its token are one atomic user update; ledger failures never refund a
       // request that an administrator could still send.
-      await witRef.set({ userId, amount: amt, fee, net, holder, network: rawNetwork, phone: destValue, ref,
+      await witRef.set({ userId, amount: amt, fee, net, holder, network: cryptoNet || rawNetwork, phone: destValue, ...(cryptoNet ? { kind: 'crypto' } : {}), ref,
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
       const debited = await uRef.updateIf({ walletBalance: { $gte: amt - 0.005 }, status: { $ne: 'banned' }, debitedWithdrawalIds: { $ne: witId } }, {
         walletBalance: FieldValue.increment(-amt), debitedWithdrawalIds: FieldValue.arrayUnion(witId)
@@ -5944,7 +5945,8 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
     // is already final by the time we hear about it, with no 'processing'
     // stage to wait on and nothing for the reconcilers to poll.
     const settNow = await getSettings();
-    if (payoutIsManual(settNow)) {
+    if (payoutIsManual(settNow) || cryptoNetworkOf(wit.network)) {
+      // (A USDT withdrawal is ALWAYS paid by hand, whatever the payout setting: no gateway can send it.)
       // Atomic conditional flip, not read-then-write: this is the one place
       // a repeat call could double-count totalWithdrawn, and the status
       // check above ran outside any lock. updateIf only matches while the
@@ -6594,15 +6596,17 @@ const BANK_CARD_LIMIT = 5;
 app.post('/bank/save', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const holder = stripHtml(textOf(req.body.holder)).trim();
-  const rawNetwork = String(req.body.network || '').trim();
+  // A payout account is a mobile-money number (MTN / Airtel) or a USDT wallet address (TRC20 / BEP20). A wallet needs no holder name.
+  const cryptoNet = cryptoNetworkOf(req.body.network);
+  const holder = stripHtml(textOf(req.body.holder)).trim() || (cryptoNet ? 'USDT wallet' : '');
+  const rawNetwork = cryptoNet || String(req.body.network || '').trim();
   if (!holder || !rawNetwork) return res.status(400).json({ status: 'error', message: 'Fill in all fields' });
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
-  // Bank Name is MTN Mobile Money or Airtel Money, nothing else: any other name is refused.
-  if (!NETWORK_NAMES.has(rawNetwork)) return res.status(400).json({ status: 'error', message: 'Choose MTN or Airtel.' });
-  const destValue = cleanPhone(textOf(req.body.phone));
-  if (!destValue) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
+  // The network is MTN Mobile Money, Airtel Money, USDT TRC20 or USDT BEP20, nothing else: any other name is refused.
+  if (!cryptoNet && !NETWORK_NAMES.has(rawNetwork)) return res.status(400).json({ status: 'error', message: 'Choose MTN, Airtel or USDT.' });
+  const destValue = cryptoNet ? cleanCryptoAddress(cryptoNet, textOf(req.body.phone || req.body.address)) : cleanPhone(textOf(req.body.phone));
+  if (!destValue) return res.status(400).json({ status: 'error', message: cryptoNet === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : cryptoNet ? 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).' : badPhoneMessage() });
   try {
     const uSnap = await db.collection('users').doc(userId).get();
     if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
@@ -6614,26 +6618,26 @@ app.post('/bank/save', async (req, res) => {
     // ONE PAYOUT ACCOUNT, ONE MEMBER: a wallet number that another member already holds cannot be bound again; the member
     // is asked to use a different one. Checked under a lock keyed by the number itself, so two members saving the same number at the same
     // moment cannot both succeed.
-    const taken = await withLock('bank-dest:mm:' + destValue, async () => {
+    const taken = await withLock('bank-dest:' + (cryptoNet ? 'usdt:' : 'mm:') + destValue, async () => {
       const same = await db.collection('bankAccounts').where('phone', '==', destValue).get();
       const other = (same.docs || []).some(d => {
         const r = d.data();
-        return r.userId !== userId && NETWORK_NAMES.has(r.network);
+        return r.userId !== userId && (NETWORK_NAMES.has(r.network) || !!cryptoNetworkOf(r.network));
       });
       if (other) return true;
       let verdict = false;
       await withLock('bank-save:' + userId, async () => {
         const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
         const rows = mine.docs || [];
-        if (rows.some(d => d.data().phone === destValue && NETWORK_NAMES.has(d.data().network))) { verdict = 'exists'; return; }
+        if (rows.some(d => d.data().phone === destValue && (NETWORK_NAMES.has(d.data().network) || !!cryptoNetworkOf(d.data().network)))) { verdict = 'exists'; return; }
         if (rows.length >= BANK_CARD_LIMIT) { verdict = 'limit'; return; }
-        await db.collection('bankAccounts').add({ userId, holder, network: rawNetwork, phone: destValue, isDefault: rows.length === 0, createdAt: FieldValue.serverTimestamp() });
+        await db.collection('bankAccounts').add({ userId, holder, network: rawNetwork, phone: destValue, ...(cryptoNet ? { kind: 'crypto' } : {}), isDefault: rows.length === 0, createdAt: FieldValue.serverTimestamp() });
       });
       return verdict;
     });
     if (taken === 'exists') return res.status(409).json({ status: 'error', code: 'CARD_EXISTS', message: 'This card is already saved.' });
     if (taken === 'limit') return res.status(400).json({ status: 'error', code: 'CARD_LIMIT', message: `You can save up to ${BANK_CARD_LIMIT} bank cards.` });
-    if (taken) return res.status(409).json({ status: 'error', code: 'WALLET_TAKEN', message: 'This wallet account is already used by another member. Please use a different account.' });
+    if (taken) return res.status(409).json({ status: 'error', code: 'WALLET_TAKEN', message: cryptoNet ? 'This wallet address is already used by another member. Please use a different one.' : 'This wallet account is already used by another member. Please use a different account.' });
     res.json({ status: 'success' });
   } catch (e) {
     res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' });
@@ -6911,31 +6915,30 @@ app.post('/lucky/flip', async (req, res) => {
 });
 // The live-activity strip on Home. Simulated on purpose and the same for everybody (made here, cached, refreshed every ~25 s): it is not the member's
 // own money and not a list of real people. Both floors follow the admin's minimums, so a row can never be below what the app itself allows.
-const _DEPOSIT_LADDER = [10000, 15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 60000, 70000, 80000, 90000, 100000, 120000, 150000, 180000, 200000, 250000,
-  300000, 350000, 400000, 450000, 500000, 600000, 700000, 800000, 900000, 1000000];
-const _ACT_WIRE_STEP = 5000, _ACT_WIRE_CAP = 500000;
+// The sizes of the made-up amounts follow the app's OWN money scale: the admin's product prices and minimums, never fixed numbers, so the strip is right in
+// whatever currency and size the owner sets. (It used to hold a ladder of shilling amounts, which read as thousands of dollars.)
+const _ACT_DEPOSIT_MULTS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 50];
+const _ACT_WIRE_MULTS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50];
+const _actNice = n => { const v = Number(n) || 0; return v >= 100 ? Math.round(v / 5) * 5 : v >= 10 ? Math.round(v) : Math.round(v * 2) / 2; };
+// A masked number from ANY country on the list, in turn at random: "<code>****<4 digits>". The strip is made-up, so the countries mix freely.
 function activityMaskedMsisdn(used) {
-  for (let tries = 0; tries < 50; tries++) {
-    const n = '256****' + String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-    if (!used.has(n)) { used.add(n); return n; }
-  }
-  return '256****' + String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  const make = () => ACCOUNT_COUNTRIES[Math.floor(Math.random() * ACCOUNT_COUNTRIES.length)].dial + '****' + String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  for (let tries = 0; tries < 50; tries++) { const n = make(); if (!used.has(n)) { used.add(n); return n; } }
+  return make();
 }
 async function buildActivityFeed() {
   const sett = await getSettings();
   const minDep = Number(sett.minDeposit) || 0, minWit = Number(sett.minWithdraw) || 0;
   const withdrawOpen = withdrawWindowState(sett, Date.now()).open;
-  let depositPool = _DEPOSIT_LADDER.slice();
-  try {
-    const prices = (await getProducts()).filter(p => !p.deleted).map(p => Number(p.price)).filter(n => n > 0);
-    depositPool = Array.from(new Set(depositPool.concat(prices)));
-  } catch (_) {}
-  depositPool = depositPool.filter(n => n >= minDep);
-  const withdrawPool = [];
-  for (let a = _ACT_WIRE_STEP; a <= _ACT_WIRE_CAP; a += _ACT_WIRE_STEP) if (a >= minWit) withdrawPool.push(a);
-  // An admin minimum above the whole ladder must not leave an empty pool: fall back to the floor itself.
-  if (!depositPool.length) depositPool = [minDep || 30000];
-  if (!withdrawPool.length) withdrawPool.push(minWit || 5000);
+  let prices = [];
+  try { prices = (await getProducts()).filter(p => !p.deleted).map(p => Number(p.price)).filter(n => n > 0); } catch (_) {}
+  const baseDep = minDep > 0 ? minDep : (prices.length ? Math.min(...prices) : 10);
+  const baseWit = minWit > 0 ? minWit : baseDep;
+  // An admin minimum above the whole range must not leave an empty pool: the minimum itself is always in it.
+  const depositPool = Array.from(new Set(_ACT_DEPOSIT_MULTS.map(m => _actNice(baseDep * m)).concat(prices))).filter(n => n >= minDep && n > 0);
+  const withdrawPool = Array.from(new Set(_ACT_WIRE_MULTS.map(m => _actNice(baseWit * m)))).filter(n => n >= minWit && n > 0);
+  if (!depositPool.length) depositPool.push(baseDep);
+  if (!withdrawPool.length) withdrawPool.push(baseWit);
   const rows = [], used = new Set();
   for (let i = 0; i < 18; i++) {
     // Outside the withdrawal window only recharges are shown (nobody can cash out then), so none are made.
@@ -7435,6 +7438,146 @@ app.post('/admin/chat/agent/delete', async (req, res) => {
 // (the member's older unsent orders are closed); only coming back to the pages (resume: true) picks the SAME still-open order up again. The member pays from the
 // phone and then pastes the payment SMS (or just the transaction ID). The claim goes to the admin Deposits tab (status 'review') where Force-credit approves it
 // or Reject refuses it. Nothing in this block credits a wallet: creditDeposit() stays the only thing that ever moves money.
+// ── USDT (TRC20 and BEP20): wallet addresses, transaction hashes and the on-chain check ──────────────────────────────────────────────────────
+// Dollars are paid in USDT on one of two networks. The owner keeps his receiving wallet addresses in the same list as the mobile-money numbers (Admin ->
+// Payments); a member pays an order by sending USDT to one of them and then gives the transaction hash (TXID). That claim goes to the admin Deposits tab like a
+// mobile-money one, with an automatic CHECK of the blockchain next to it (did that transaction send USDT to THIS address, and how much). The check only
+// ADVISES: nothing credits a wallet except the admin's approval, exactly as before. A member's payout wallet is saved on the same Payout Account page and a
+// withdrawal to it is always sent BY HAND (the admin sends the USDT, then records it as paid): no gateway and no automatic send ever touches it.
+const CRYPTO_NETWORKS = Object.freeze({
+  'USDT TRC20': Object.freeze({ key: 'trc20', chain: 'Tron (TRC20)', decimals: 6, contract: 'a614f803b6fd780986a42c78ec9c7f77e6ded13c' }),
+  'USDT BEP20': Object.freeze({ key: 'bep20', chain: 'BNB Smart Chain (BEP20)', decimals: 18, contract: '55d398326f99059ff775485246999027b3197955' }),
+});
+function cryptoNetworkOf(v) {
+  const t = String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return t === 'USDTTRC20' || t === 'TRC20' ? 'USDT TRC20' : t === 'USDTBEP20' || t === 'BEP20' ? 'USDT BEP20' : '';
+}
+const CRYPTO_ORDER_MS = 60 * 60 * 1000;   // a chain transfer is slower than a mobile-money prompt
+const _B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function base58Decode(str) {
+  let n = 0n;
+  for (const ch of String(str)) { const i = _B58.indexOf(ch); if (i < 0) return null; n = n * 58n + BigInt(i); }
+  let hex = n.toString(16); if (hex.length % 2) hex = '0' + hex;
+  let buf = n === 0n ? Buffer.alloc(0) : Buffer.from(hex, 'hex');
+  let zeros = 0; for (const ch of String(str)) { if (ch === '1') zeros++; else break; }
+  return Buffer.concat([Buffer.alloc(zeros), buf]);
+}
+function base58Encode(buf) {
+  let n = BigInt('0x' + (buf.toString('hex') || '0')), out = '';
+  while (n > 0n) { out = _B58[Number(n % 58n)] + out; n /= 58n; }
+  for (const b of buf) { if (b === 0) out = '1' + out; else break; }
+  return out;
+}
+// A Tron address is base58 with a 4-byte double-SHA-256 checksum on a 0x41 + 20-byte payload; the hex form (41...) is returned, or null.
+function tronAddressHex(addr) {
+  const raw = String(addr || '');
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(raw)) return null;
+  const b = base58Decode(raw);
+  if (!b || b.length !== 25 || b[0] !== 0x41) return null;
+  const sum = crypto.createHash('sha256').update(crypto.createHash('sha256').update(b.subarray(0, 21)).digest()).digest().subarray(0, 4);
+  return sum.equals(b.subarray(21)) ? b.subarray(0, 21).toString('hex') : null;
+}
+function tronHexToBase58(hex41) {
+  const body = Buffer.from(hex41, 'hex');
+  const sum = crypto.createHash('sha256').update(crypto.createHash('sha256').update(body).digest()).digest().subarray(0, 4);
+  return base58Encode(Buffer.concat([body, sum]));
+}
+// The wallet address as it is stored, or null. TRC20: a valid Tron address. BEP20: 0x + 40 hex digits (stored lower-case), never the zero address.
+function cleanCryptoAddress(network, raw) {
+  const t = String(raw == null ? '' : raw).trim();
+  const net = cryptoNetworkOf(network);
+  if (!net || t.length > 64) return null;
+  if (net === 'USDT TRC20') return tronAddressHex(t) ? t : null;
+  if (!/^0x[0-9a-fA-F]{40}$/.test(t) || /^0x0{40}$/i.test(t)) return null;
+  return t.toLowerCase();
+}
+// A transaction hash as it is stored: TRC20 = 64 hex digits (lower-case), BEP20 = 0x + 64 hex digits (lower-case).
+function cleanCryptoTxId(network, raw) {
+  const net = cryptoNetworkOf(network), t = String(raw == null ? '' : raw).trim();
+  if (!net) return null;
+  const m = /^(?:0x)?([0-9a-fA-F]{64})$/.exec(t);
+  if (!m) return null;
+  return (net === 'USDT BEP20' ? '0x' : '') + m[1].toLowerCase();
+}
+// The hash out of whatever the member pasted (a bare hash, or a line / explorer link that contains one).
+function findCryptoTxId(network, text) {
+  const m = /(?:0x)?[0-9a-fA-F]{64}/.exec(String(text || ''));
+  return m ? cleanCryptoTxId(network, m[0]) : null;
+}
+const _TRANSFER_TOPIC = 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const CHAIN_TIMEOUT_MS = 8000;
+async function chainPost(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(CHAIN_TIMEOUT_MS) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return await r.json();
+}
+const _hexTail20 = h => String(h || '').replace(/^0x/i, '').toLowerCase().slice(-40);
+function usdtFromHex(dataHex, decimals) {
+  const raw = BigInt('0x' + (String(dataHex || '').replace(/^0x/i, '') || '0'));
+  return Number(raw * 1000000n / (10n ** BigInt(decimals))) / 1e6;
+}
+// Reads the transaction from the blockchain and says what it paid to `toAddress`. States: verified (USDT arrived at this address, at least `expected`, and the
+// network has confirmed it), short (less than expected arrived), other (a valid transaction but no USDT to this address: wrong address or network), confirming
+// (BEP20, not deep enough yet), pending (not found yet), failed (the transaction was rejected by the chain), unreachable (the chain service did not answer).
+// Never throws, never writes: the caller stores the answer.
+async function checkUsdtTransfer({ network, txId, toAddress, expected }) {
+  const net = cryptoNetworkOf(network), cfg = CRYPTO_NETWORKS[net];
+  const out = (state, extra) => Object.assign({ state, expected: Number(expected) || 0, checkedAt: Date.now() }, extra || {});
+  if (!cfg) return out('unreachable');
+  try {
+    if (net === 'USDT TRC20') {
+      const want = tronAddressHex(toAddress);
+      if (!want) return out('unreachable');
+      const info = await chainPost('https://api.trongrid.io/walletsolidity/gettransactioninfobyid', { value: String(txId).replace(/^0x/i, '') });
+      if (!info || !info.id) return out('pending');
+      if (info.receipt && info.receipt.result && info.receipt.result !== 'SUCCESS') return out('failed');
+      let got = 0, any = false;
+      for (const lg of (Array.isArray(info.log) ? info.log : [])) {
+        const topics = (lg.topics || []).map(x => String(x).replace(/^0x/i, '').toLowerCase());
+        const addr = String(lg.address || '').replace(/^0x/i, '').toLowerCase().replace(/^41(?=[0-9a-f]{40}$)/, '');
+        if (addr !== cfg.contract || topics[0] !== _TRANSFER_TOPIC || topics.length < 3) continue;
+        any = true;
+        if (_hexTail20(topics[2]) === want.slice(2)) got += usdtFromHex(lg.data, cfg.decimals);
+      }
+      if (!any) return out('other', { amount: 0 });
+      if (got <= 0) return out('other', { amount: 0 });
+      return out(got + 0.0001 >= Number(expected) ? 'verified' : 'short', { amount: got, confirmations: null });
+    }
+    const rec = await chainPost('https://bsc-dataseed.binance.org/', { jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [String(txId)] });
+    const r = rec && rec.result;
+    if (!r) return out('pending');
+    if (r.status === '0x0') return out('failed');
+    let got = 0, any = false;
+    for (const lg of (Array.isArray(r.logs) ? r.logs : [])) {
+      const topics = (lg.topics || []).map(x => String(x).toLowerCase());
+      if (String(lg.address || '').toLowerCase() !== '0x' + cfg.contract || String(topics[0] || '').replace(/^0x/, '') !== _TRANSFER_TOPIC || topics.length < 3) continue;
+      any = true;
+      if (_hexTail20(topics[2]) === _hexTail20(toAddress)) got += usdtFromHex(lg.data, cfg.decimals);
+    }
+    if (!any || got <= 0) return out('other', { amount: 0 });
+    let conf = null;
+    try { const bn = await chainPost('https://bsc-dataseed.binance.org/', { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] }); conf = Number(BigInt(bn.result) - BigInt(r.blockNumber) + 1n); } catch (_) {}
+    if (got + 0.0001 < Number(expected)) return out('short', { amount: got, confirmations: conf });
+    if (conf == null || conf < 12) return out('confirming', { amount: got, confirmations: conf });
+    return out('verified', { amount: got, confirmations: conf });
+  } catch (e) { return out('unreachable', { error: String(e && e.message || e).slice(0, 80) }); }
+}
+// Runs the check for one claimed recharge and stores the answer on it (admin Deposits shows it). A claim still waiting for a person is looked at again after
+// 1, 5 and 15 minutes while the chain has not settled; the admin's Re-check button does the same on demand.
+async function runChainCheck(depositId, attempt) {
+  try {
+    const ref = db.collection('pendingDeposits').doc(String(depositId));
+    const snap = await ref.get();
+    if (!snap.exists) return null;
+    const d = snap.data();
+    if (!cryptoNetworkOf(d.network) || !d.pastedSmsTxId || d.status !== 'review') return null;
+    const res = await checkUsdtTransfer({ network: d.network, txId: d.pastedSmsTxId, toAddress: d.assignedNumber, expected: d.amount });
+    await ref.update({ chainCheck: res }).catch(() => {});
+    const delays = [60000, 300000, 900000], n = Number(attempt) || 0;
+    if (['pending', 'confirming', 'unreachable'].includes(res.state) && n < delays.length) setTimeout(() => runChainCheck(depositId, n + 1), delays[n]).unref();
+    return res;
+  } catch (e) { console.error('chain check:', e.message); return null; }
+}
 const PAY_NETWORKS = ['MTN', 'Airtel'];
 const MANUAL_ORDER_MS = 15 * 60 * 1000;
 const MAX_PAY_CHANNELS = 30;
@@ -7460,15 +7603,16 @@ function networkOfNumber(local9) {
   const p = '0' + String(local9 || '').replace(/\D/g, '').slice(0, 2);
   return MTN_PREFIXES.includes(p) ? 'MTN' : AIRTEL_PREFIXES.includes(p) ? 'Airtel' : '';
 }
-function payNetworkOf(v) { const s = String(v == null ? '' : v).trim().toLowerCase(); return s === 'mtn' ? 'MTN' : s === 'airtel' ? 'Airtel' : ''; }
+function payNetworkOf(v) { const s = String(v == null ? '' : v).trim().toLowerCase(); return s === 'mtn' ? 'MTN' : s === 'airtel' ? 'Airtel' : cryptoNetworkOf(v); }
 function cleanPayText(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
 // The members only learn WHICH networks can be paid with; the numbers themselves are shown only inside an order.
 app.get('/public/pay-channels', async (req, res) => {
   try {
     const rows = await activePayChannels();
     const nets = PAY_NETWORKS.filter(n => rows.some(c => payNetworkOf(c.network || c.name) === n));
+    const coins = Object.keys(CRYPTO_NETWORKS).filter(n => rows.some(c => payNetworkOf(c.network || c.name) === n));
     res.set('Cache-Control', 'no-store');
-    res.json({ status: 'success', networks: nets });
+    res.json({ status: 'success', networks: nets, crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain })) });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load payment options' }); }
 });
 app.post('/admin/pay-channels/list', async (req, res) => {
@@ -7481,12 +7625,19 @@ app.post('/admin/pay-channels/save', async (req, res) => {
   try {
     const b = req.body || {};
     const network = payNetworkOf(b.network);
-    const accountName = cleanPayText(b.accountName, 80);
-    const local = localDigits(b.accountNumber);
-    if (!network) return res.status(400).json({ status: 'error', message: 'Choose the network: MTN or Airtel.' });
+    const isCrypto = !!cryptoNetworkOf(network);
+    const accountName = cleanPayText(b.accountName, 80) || (isCrypto ? 'Smart AI' : '');
+    if (!network) return res.status(400).json({ status: 'error', message: 'Choose the network: MTN, Airtel, USDT TRC20 or USDT BEP20.' });
     if (!accountName) return res.status(400).json({ status: 'error', message: 'Enter the account name (the name the mobile-money number is registered in).' });
-    if (!local) return res.status(400).json({ status: 'error', message: 'Enter a valid Uganda mobile number (07XXXXXXXX).' });
-    const accountNumber = '0' + local;
+    let accountNumber;
+    if (isCrypto) {
+      accountNumber = cleanCryptoAddress(network, b.accountNumber);
+      if (!accountNumber) return res.status(400).json({ status: 'error', message: network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).' });
+    } else {
+      const local = localDigits(b.accountNumber);
+      if (!local) return res.status(400).json({ status: 'error', message: 'Enter a valid Uganda mobile number (07XXXXXXXX).' });
+      accountNumber = '0' + local;
+    }
     const rows = await readPayChannels();
     const id = b.id ? String(b.id) : '';
     const existing = id ? rows.find(r => r.id === id) : null;
@@ -7494,7 +7645,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
     if (!existing && rows.length >= MAX_PAY_CHANNELS) return res.status(400).json({ status: 'error', message: `You can keep up to ${MAX_PAY_CHANNELS} payment numbers. Remove one first.` });
     if (rows.some(r => r.id !== id && r.accountNumber === accountNumber && payNetworkOf(r.network || r.name) === network)) return res.status(400).json({ status: 'error', message: 'This number is already in the list.' });
     const doc = {
-      network, name: network, kind: 'wallet', accountName, accountNumber, active: b.active !== false,
+      network, name: network, kind: isCrypto ? 'crypto' : 'wallet', accountName, accountNumber, active: b.active !== false,
       order: Number.isFinite(Number(b.order)) ? Math.max(0, Math.min(999, Math.round(Number(b.order)))) : (existing ? Number(existing.order) || 0 : rows.length),
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -7524,8 +7675,8 @@ const _payRotation = { MTN: 0, Airtel: 0 };
 function pickPayChannel(channels, network) {
   const list = channels.filter(c => payNetworkOf(c.network || c.name) === network);
   if (!list.length) return null;
-  const c = list[_payRotation[network] % list.length];
-  _payRotation[network] = (_payRotation[network] + 1) % 1000000;
+  const c = list[(_payRotation[network] || 0) % list.length];
+  _payRotation[network] = ((_payRotation[network] || 0) + 1) % 1000000;
   return c;
 }
 // Creates a NEW order (fresh clock) and returns the account to pay, or, with resume:true and the open order's depositId, returns that same order again.
@@ -7537,8 +7688,10 @@ app.post('/deposit/manual/order', async (req, res) => {
   if (amt > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
   let network = payNetworkOf(req.body.network);
   if (!network) return res.status(400).json({ status: 'error', message: 'Please select a payment method' });
-  const payerLocal = localDigits(req.body.phone);
-  if (!payerLocal) return res.status(400).json({ status: 'error', code: 'BAD_PHONE', message: 'The mobile phone number format is incorrect' });
+  // A USDT order has no payer number: the member pays from any wallet and later gives the transaction hash.
+  const isCrypto = !!cryptoNetworkOf(network);
+  const payerLocal = isCrypto ? '' : localDigits(req.body.phone);
+  if (!isCrypto && !payerLocal) return res.status(400).json({ status: 'error', code: 'BAD_PHONE', message: 'The mobile phone number format is incorrect' });
   try {
     const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activePayChannels()]);
     if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
@@ -7555,11 +7708,11 @@ app.post('/deposit/manual/order', async (req, res) => {
     let depRef, ref, expiresMs, fields;
     if (mine) {
       depRef = mine.ref; ref = mine.data().ref; expiresMs = tsMillis(mine.data().expiresAt);
-      fields = { network: mine.data().network, assignedNumber: mine.data().assignedNumber, assignedName: mine.data().assignedName, amount: mine.data().amount, payerPhone: mine.data().senderPhone };
+      fields = { network: mine.data().network, assignedNumber: mine.data().assignedNumber, assignedName: mine.data().assignedName, amount: mine.data().amount, payerPhone: mine.data().senderPhone || '' };
     } else {
       // The number the member pays FROM decides the account shown: a member who taps MTN but types an Airtel number is shown the Airtel account (and the other way
       // round), so the money stays inside one network. A number with no known prefix, or a network the admin has no number for, keeps the network that was tapped.
-      const byNumber = networkOfNumber(payerLocal);
+      const byNumber = isCrypto ? '' : networkOfNumber(payerLocal);
       if (byNumber && byNumber !== network && channels.some(c => payNetworkOf(c.network || c.name) === byNumber)) network = byNumber;
       const ch = pickPayChannel(channels, network);
       if (!ch) return res.status(400).json({ status: 'error', message: `${network} payments are not available right now. Please choose another method.` });
@@ -7568,18 +7721,19 @@ app.post('/deposit/manual/order', async (req, res) => {
       ref = await uniqueRef();
       const { date, time } = nowStr();
       depRef = db.collection('pendingDeposits').doc();
-      expiresMs = now + MANUAL_ORDER_MS;
+      expiresMs = now + (isCrypto ? CRYPTO_ORDER_MS : MANUAL_ORDER_MS);
       await depRef.set({
         userId, method: 'manual', provider: 'manual', amount: amt, ref, status: 'pending',
-        network, channelId: ch.id, channelKind: 'wallet', assignedNumber: ch.accountNumber, assignedName: ch.accountName, senderPhone: '+256' + payerLocal,
+        network, channelId: ch.id, channelKind: isCrypto ? 'crypto' : 'wallet', assignedNumber: ch.accountNumber, assignedName: ch.accountName, senderPhone: isCrypto ? '' : '+256' + payerLocal,
         commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [],
         regionKey: currentRegionKey(), date, time,
         expiresAt: new Date(expiresMs), createdAt: FieldValue.serverTimestamp(),
       });
-      fields = { network, assignedNumber: ch.accountNumber, assignedName: ch.accountName, amount: amt, payerPhone: '+256' + payerLocal };
+      fields = { network, assignedNumber: ch.accountNumber, assignedName: ch.accountName, amount: amt, payerPhone: isCrypto ? '' : '+256' + payerLocal };
     }
     res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: fields.amount, expiresAt: expiresMs, serverNow: now,
-      network: fields.network, accountNumber: fields.assignedNumber, accountName: fields.assignedName, payerPhone: '0' + localDigits(fields.payerPhone) });
+      network: fields.network, accountNumber: fields.assignedNumber, accountName: fields.assignedName, payerPhone: fields.payerPhone ? '0' + localDigits(fields.payerPhone) : '',
+      ...(isCrypto || cryptoNetworkOf(fields.network) ? { crypto: true, chain: CRYPTO_NETWORKS[cryptoNetworkOf(fields.network)].chain } : {}) });
   } catch (e) { console.error('manual order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start recharge' }); }
 });
 // What a pasted SMS / transaction ID is allowed to be. MTN's message ends "ID :30212345057." (9 to 14 digits); Airtel's carries a "Txn ID" / "Transaction ID" such as
@@ -7601,10 +7755,45 @@ function extractManualAmount(text) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 const _manualSubmitDebounce = new Map();
+// A USDT claim: the member gives the transaction hash of the transfer. Same rules as a mobile-money claim (one transfer backs ONE claim, by anybody, under a lock
+// on the hash; the claim waits for the admin), plus the automatic blockchain check stored next to it.
+async function cryptoManualSubmit(req, res, userId, snap) {
+  const dep = snap.data(), net = cryptoNetworkOf(dep.network);
+  const txId = findCryptoTxId(net, String((req.body || {}).txnId || (req.body || {}).sms || '').slice(0, 400));
+  if (!txId) return res.status(400).json({ status: 'error', code: 'BAD_TXN', message: 'Enter the transaction hash (TXID) of your USDT transfer.' });
+  const last = _manualSubmitDebounce.get(userId) || 0;
+  if (Date.now() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+  _manualSubmitDebounce.set(userId, Date.now());
+  if (dep.status === 'review') return res.json({ status: 'success', state: 'review', depositId: snap.id, alreadySubmitted: true, message: 'This transaction was already submitted and is being verified.' });
+  if (dep.status !== 'pending') return res.status(400).json({ status: 'error', message: 'This recharge is no longer open. Start a new one.' });
+  const depRef = db.collection('pendingDeposits').doc(snap.id);
+  const claim = await withLock('manualtx:' + txId, async () => {
+    const dupSnap = await db.collection('pendingDeposits').where('pastedSmsTxId', '==', txId).get();
+    if (dupSnap.docs.some(d => d.id !== snap.id && d.data().status !== 'failed')) return 'dup';
+    return (await depRef.updateIf({ status: 'pending' }, {
+      status: 'review', reviewReason: 'Waiting for the admin to check the USDT transfer',
+      pastedSms: 'Transaction hash: ' + txId, pastedAt: FieldValue.serverTimestamp(), pastedSmsTxId: txId, pastedSmsKind: CRYPTO_NETWORKS[net].key, pastedSmsParsed: true,
+    })) ? 'ok' : 'gone';
+  });
+  if (claim === 'dup') return res.status(409).json({ status: 'error', code: 'USED', message: 'This transaction ID has already been submitted.' });
+  if (claim !== 'ok') return res.json({ status: 'success', state: 'review', depositId: snap.id, alreadySubmitted: true, message: 'This transaction was already submitted and is being verified.' });
+  const { date, time } = nowStr();
+  await db.collection('transactions').add({
+    userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Processing (${fmtMoney(dep.amount)})`,
+    amount: dep.amount, displayAmount: dep.amount, status: 'pending', date, time, ref: dep.ref, depositId: snap.id, createdAt: FieldValue.serverTimestamp()
+  }).catch(e => console.error(`USDT deposit ledger row create failed for dep=${snap.id}:`, e.message));
+  sendAdminPush('Recharge to check', `${fmtMoney(dep.amount)} via ${dep.network}: open Deposits to approve or reject`, { type: 'deposit', depositId: snap.id }).catch(() => {});
+  runChainCheck(snap.id, 0).catch(() => {});
+  res.json({ status: 'success', state: 'review', depositId: snap.id, reference: dep.ref, message: 'Submitted. Our team is checking your payment.' });
+}
 app.post('/deposit/manual/submit', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   try {
+    {
+      const first = await db.collection('pendingDeposits').doc(String((req.body || {}).depositId || '_')).get();
+      if (first.exists && first.data().userId === userId && first.data().method === 'manual' && cryptoNetworkOf(first.data().network)) return await cryptoManualSubmit(req, res, userId, first);
+    }
     const sms = String((req.body || {}).sms || '').trim().slice(0, 2000);
     const txn = String((req.body || {}).txnId || '').trim().slice(0, 60);
     if (!sms && !txn) return res.status(400).json({ status: 'error', code: 'EMPTY_SMS', message: 'Please enter payment SMS' });
@@ -7686,6 +7875,15 @@ async function sweepManualOrders() {
     }
   } catch (e) { console.error('sweepManualOrders:', e.message); }
 }
+// The admin's Re-check button on a USDT claim: reads the blockchain again and stores / returns the answer (advice only; nothing is credited here).
+app.post('/admin/deposit/chain-check', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const depositId = String((req.body && req.body.depositId) || '').trim();
+  if (!depositId) return res.status(400).json({ status: 'error', message: 'depositId required' });
+  const out = await runChainCheck(depositId, 9);
+  if (!out) return res.status(400).json({ status: 'error', message: 'This is not a USDT recharge that is waiting to be checked.' });
+  res.json({ status: 'success', chainCheck: out });
+});
 app.post('/admin/deposit/reject', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const depositId = String((req.body && req.body.depositId) || '').trim();
@@ -12018,6 +12216,7 @@ async function autoApproveWithdrawalsTick() {
     for (const doc of snap.docs) {
       const wit = doc.data();
       if (cap > 0 && wit.amount > cap) continue; // above the safety cap -- left for manual review
+      if (cryptoNetworkOf(wit.network)) continue; // a USDT withdrawal is sent by a person; marking it paid by itself would show Success for money nobody sent
       let due = Number(wit.autoSendAt) || 0;
       if (!due || due < since) {
         due = now + autoApproveDelayMs(sett);

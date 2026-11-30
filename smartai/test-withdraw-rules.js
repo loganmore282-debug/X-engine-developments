@@ -234,6 +234,7 @@ function run(state, body) {
             _witRequestInFlight, _userBeingDeleted, FieldValue, db,
             withdrawWindowState, currentRegionKey, DEFAULT_REGION_KEY, withUserRegion } = sandbox;
     let handler;
+    const cryptoNetworkOf = () => '', cleanCryptoAddress = () => null;
     const tsMillis = n => Number(n) || 0;
     const tzOffMs = () => 180 * 60000;
     const round2 = n => Math.round((Number(n) || 0) * 100) / 100;

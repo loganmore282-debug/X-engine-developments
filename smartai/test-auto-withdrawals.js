@@ -13,7 +13,7 @@ const tickSrc = src.slice(a, b);
   async function run(rows, sett, opts = {}) {
     const calls = []; const ctx = { console, Math, Date: opts.Date || Date, Number, db: mkDb(rows), getSettings: async () => sett, payoutIsManual: () => !!opts.manual,
       processWithdrawalCore: async id => { calls.push(id); return opts.out || { code: 200 }; } };
-    vm.createContext(ctx); vm.runInContext(tickSrc + ';this.tick=autoApproveWithdrawalsTick;this.delay=autoApproveDelayMs;', ctx); await ctx.tick(); return { calls, ctx };
+    vm.createContext(ctx); vm.runInContext("var cryptoNetworkOf = () => '';" + tickSrc + ';this.tick=autoApproveWithdrawalsTick;this.delay=autoApproveDelayMs;', ctx); await ctx.tick(); return { calls, ctx };
   }
   const base = { autoApproveWithdrawalsEnabled: true, autoApproveMinSec: 10, autoApproveMaxSec: 60, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0 };
   // the wait is inside the range and differs between withdrawals
