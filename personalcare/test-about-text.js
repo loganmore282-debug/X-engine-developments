@@ -9,6 +9,8 @@ const app = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 const f = app.slice(app.indexOf('window.openAboutText = function(){'), app.indexOf('// "+256 742 730 382"'));
 ok(/api\('\/public\/settings'\)/.test(f) && /STATE\.settings = Object\.assign\(\{\}, STATE\.settings \|\| \{\}, r\.settings\)/.test(f), 'opening About us fetches a fresh copy of the settings and paints again');
 ok(/openSheet\('About us'/.test(f) && /Nothing has been written here yet\./.test(f), 'the page opens at once and says so plainly when nothing is written');
+const rp = app.slice(app.indexOf('window.openRulesPage = function(){'), app.indexOf('window.openAboutText = function(){'));
+ok(/id="rulesAboutText"/.test(rp) && /String\(\(STATE\.settings \|\| \{\}\)\.aboutText/.test(rp) && /api\('\/public\/settings'\)/.test(rp), 'the Rules page shows the About us words right under the picture, from a fresh copy of the settings');
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-about-')), PORT = 5200 + Math.floor(Math.random() * 90);
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'test' }), stdio: 'ignore' });

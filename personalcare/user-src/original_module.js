@@ -5054,13 +5054,21 @@ window.openPersonalInfo = function(){
 };
 // Rules: one card per article; "About us" shows the text the owner wrote in Admin > Settings.
 window.openRulesPage = function(){
-  const s = STATE.settings || {};
   openSheet('Rules', `
     <button class="ck-rule" type="button" onclick="openAboutText()">
       <span class="ck-rule-img${STATE.rulesHero ? ' has-img' : ''}"${STATE.rulesHero ? ` style="background-image:url('${esc(STATE.rulesHero)}')"` : ''}></span>
       <span class="ck-rule-lbl">ABOUT US</span>
-    </button>`);
+    </button>
+    <div class="ck-about ck-about-inline" id="rulesAboutText" style="display:none"></div>`);
   $('sheetBg').classList.add('ck-rules-page');
+  // The words the owner wrote show right here under the picture (painted from what the app holds, then again from a fresh copy of the settings).
+  const paint = () => {
+    const text = String((STATE.settings || {}).aboutText || '').trim(), el = $('rulesAboutText');
+    if (!el) return;
+    el.innerHTML = esc(text).replace(/\n/g, '<br>'); el.style.display = text ? '' : 'none';
+  };
+  paint();
+  api('/public/settings').then(r => { if (r && r.status === 'success' && r.settings) { STATE.settings = Object.assign({}, STATE.settings || {}, r.settings); paint(); } }).catch(() => {});
 };
 window.openAboutText = function(){
   // The words are painted from what the app holds at once, then again from a fresh copy of the settings: the copy in memory can be older than what the owner just saved.
