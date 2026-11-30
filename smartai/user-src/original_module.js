@@ -348,7 +348,7 @@ function getSettings(){
 function productCycle(p){ return Number(p && p.cycle) || 150; }
 function productExpectedReturn(p){ return Number(p && p.expectedReturn) || Math.round((p ? p.price : 0) * (Number(p && p.multiplier) || 1)); }
 function dailyReturn(p){ return Math.round(productExpectedReturn(p) / productCycle(p)); }
-function ugx(n){ n = Number(n) || 0; var hasCents = Math.round(n * 100) % 100 !== 0; return 'UGX ' + (hasCents ? (Math.round(n * 100) / 100).toFixed(2) : String(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function ugx(n){ n = Number(n) || 0; var hasCents = Math.round(n * 100) % 100 !== 0; return '$' + (hasCents ? (Math.round(n * 100) / 100).toFixed(2) : String(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]; }); }
 /* ====================== THE OWNER'S ANIMATIONS: dots loader, level medals ======================
    Dots loader: measured frame by frame from his screen recording (2 s loop). Three rings of four dots. Outer (big) dots turn once round a loop with a pause
@@ -554,7 +554,12 @@ setTimeout(function(){
 /* ====================== AUTH (Smart AI's own sign-in, see the module script in index.html) ====================== */
 // The sign-in script names an account by a small address built from the phone number (the server reads only the number part). The same
 // shape is built here and in server.js (phoneToEmail), so one number is always one account.
-function phoneToEmail(phone){ return String(phone).replace(/\D/g, '').replace(/^0+/, '') + '@smartai-platform.com'; }
+function phoneToEmail(phone){
+  var t = String(phone || '');
+  if (t.indexOf('+256') === 0) t = t.slice(4);   // Uganda keeps the bare 9 digits it always had
+  else if (/^\+/.test(t)) return t.replace(/[^\d+]/g, '') + '@smartai-platform.com';   // another country: the full international number
+  return t.replace(/\D/g, '').replace(/^0+/, '') + '@smartai-platform.com';
+}
 // Uganda: 9 digits starting with 7. Typed as 07XXXXXXXX, 7XXXXXXXX or +256 7XXXXXXXX: all reduce to the same 9 digits (or null when it is not a number).
 function localDigits(raw){
   var s = String(raw || '').replace(/\D/g, '');
@@ -562,13 +567,125 @@ function localDigits(raw){
   else if (s.charAt(0) === '0' && s.length === 10) s = s.slice(1);
   return /^7\d{8}$/.test(s) ? s : null;
 }
+// ── COUNTRY OF THE ACCOUNT NUMBER (sign-up and sign-in only) ──
+// Money, deposits and withdrawals are unchanged: payment numbers stay Uganda mobile-money numbers (localDigits above). This is only the number a
+// member opens an account with. Same list as the server's ACCOUNT_COUNTRIES (test-account-countries.js keeps them equal).
+var ACCOUNT_COUNTRIES = [
+  ['UG', 'Uganda', '256', 9, 9],
+  ['KE', 'Kenya', '254', 9, 9],
+  ['TZ', 'Tanzania', '255', 9, 9],
+  ['RW', 'Rwanda', '250', 9, 9],
+  ['BI', 'Burundi', '257', 8, 8],
+  ['SS', 'South Sudan', '211', 9, 9],
+  ['CD', 'DR Congo', '243', 9, 9],
+  ['ET', 'Ethiopia', '251', 9, 9],
+  ['SO', 'Somalia', '252', 7, 9],
+  ['SD', 'Sudan', '249', 9, 9],
+  ['NG', 'Nigeria', '234', 10, 10],
+  ['GH', 'Ghana', '233', 9, 9],
+  ['CI', "Cote d'Ivoire", '225', 10, 10],
+  ['SN', 'Senegal', '221', 9, 9],
+  ['CM', 'Cameroon', '237', 9, 9],
+  ['AO', 'Angola', '244', 9, 9],
+  ['ZM', 'Zambia', '260', 9, 9],
+  ['ZW', 'Zimbabwe', '263', 9, 9],
+  ['MW', 'Malawi', '265', 7, 9],
+  ['MZ', 'Mozambique', '258', 9, 9],
+  ['BW', 'Botswana', '267', 7, 8],
+  ['NA', 'Namibia', '264', 7, 9],
+  ['ZA', 'South Africa', '27', 9, 9],
+  ['EG', 'Egypt', '20', 10, 10],
+  ['MA', 'Morocco', '212', 9, 9],
+  ['DZ', 'Algeria', '213', 9, 9],
+  ['TN', 'Tunisia', '216', 8, 8],
+  ['US', 'United States / Canada', '1', 10, 10],
+  ['GB', 'United Kingdom', '44', 10, 10],
+  ['IE', 'Ireland', '353', 9, 9],
+  ['FR', 'France', '33', 9, 9],
+  ['DE', 'Germany', '49', 10, 11],
+  ['ES', 'Spain', '34', 9, 9],
+  ['IT', 'Italy', '39', 9, 10],
+  ['NL', 'Netherlands', '31', 9, 9],
+  ['BE', 'Belgium', '32', 9, 9],
+  ['SE', 'Sweden', '46', 7, 9],
+  ['NO', 'Norway', '47', 8, 8],
+  ['DK', 'Denmark', '45', 8, 8],
+  ['CH', 'Switzerland', '41', 9, 9],
+  ['TR', 'Turkey', '90', 10, 10],
+  ['AE', 'United Arab Emirates', '971', 9, 9],
+  ['SA', 'Saudi Arabia', '966', 9, 9],
+  ['QA', 'Qatar', '974', 8, 8],
+  ['KW', 'Kuwait', '965', 8, 8],
+  ['IN', 'India', '91', 10, 10],
+  ['PK', 'Pakistan', '92', 10, 10],
+  ['BD', 'Bangladesh', '880', 10, 10],
+  ['CN', 'China', '86', 11, 11],
+  ['JP', 'Japan', '81', 10, 10],
+  ['KR', 'South Korea', '82', 9, 10],
+  ['SG', 'Singapore', '65', 8, 8],
+  ['MY', 'Malaysia', '60', 9, 10],
+  ['ID', 'Indonesia', '62', 9, 11],
+  ['PH', 'Philippines', '63', 10, 10],
+  ['TH', 'Thailand', '66', 9, 9],
+  ['VN', 'Vietnam', '84', 9, 9],
+  ['AU', 'Australia', '61', 9, 9],
+  ['NZ', 'New Zealand', '64', 8, 10],
+  ['BR', 'Brazil', '55', 10, 11],
+  ['MX', 'Mexico', '52', 10, 10],
+  ['AR', 'Argentina', '54', 10, 10],
+  ['CO', 'Colombia', '57', 10, 10],
+].map(function(r){ return { iso: r[0], name: r[1], dial: r[2], min: r[3], max: r[4] }; });
+var AUTH_COUNTRY = 'UG';
+try { var _sc = localStorage.getItem('smartai_country'); if (_sc && ACCOUNT_COUNTRIES.some(function(c){ return c.iso === _sc; })) AUTH_COUNTRY = _sc; } catch (e) {}
+function authCountryInfo(){ return ACCOUNT_COUNTRIES.find(function(c){ return c.iso === AUTH_COUNTRY; }) || ACCOUNT_COUNTRIES[0]; }
+// What was typed in the number box, for the chosen country, as "+code digits" -- or null.
+function authPhone(raw){
+  var t = String(raw == null ? '' : raw);
+  if (AUTH_COUNTRY === 'UG') { var l = localDigits(t); return l ? '+256' + l : null; }
+  var c = authCountryInfo(), d = t.replace(/\D/g, '');
+  if (d.length > c.max && d.indexOf(c.dial) === 0) d = d.slice(c.dial.length);
+  d = d.replace(/^0+/, '');
+  return d.length < c.min || d.length > c.max ? null : '+' + c.dial + d;
+}
+function validEmail(e){ e = String(e || '').trim(); return e.length <= 120 && /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(e); }
+function paintAuthCountry(){ var c = authCountryInfo(), b = $('authDial'); if (b) b.textContent = c.iso + ' +' + c.dial; }
+// Typing an e-mail in the Sign In box swaps the country chip away; digits bring it back.
+function syncAuthIdBox(){
+  var box = $('fPhone'), f = box && box.parentNode;
+  if (!f) return;
+  f.classList.toggle('is-email', authMode === 'login' && /[@A-Za-z]/.test(box.value));
+}
+window.openCountryPicker = function(){
+  closeCountryPicker();
+  var w = document.createElement('div'); w.id = 'ctyPop'; w.className = 'cty-pop';
+  w.onclick = function(e){ if (e.target === w) closeCountryPicker(); };
+  w.innerHTML = '<div class="cty-card"><input id="ctySearch" type="text" placeholder="Search country" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="filterCountryList(this.value)"><div class="cty-list" id="ctyList"></div></div>';
+  document.body.appendChild(w);
+  filterCountryList('');
+};
+window.filterCountryList = function(q){
+  q = String(q || '').trim().toLowerCase().replace(/^\+/, '');
+  var box = $('ctyList'); if (!box) return;
+  var list = ACCOUNT_COUNTRIES.filter(function(c){ return !q || c.name.toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q; });
+  box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span>' + esc(c.name) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="cty-none">No country found</p>';
+};
+function closeCountryPicker(){ var w = $('ctyPop'); if (w) w.remove(); }
+window.pickCountry = function(iso){
+  if (!ACCOUNT_COUNTRIES.some(function(c){ return c.iso === iso; })) return;
+  AUTH_COUNTRY = iso;
+  try { localStorage.setItem('smartai_country', iso); } catch (e) {}
+  closeCountryPicker(); paintAuthCountry();
+};
 var authMode = 'login';
 function setAuthMode(mode){
   authMode = mode;
   var reg = mode === 'register';
   $('regPassConfirmField').style.display = reg ? 'block' : 'none';
   $('regCodeField').style.display = reg ? 'block' : 'none';
+  $('regEmailField').style.display = reg ? 'block' : 'none';
+  $('fPhone').placeholder = reg ? 'Phone number' : 'Phone number or email';
   $('fPassConfirm').value = '';
+  syncAuthIdBox(); paintAuthCountry();
   $('authTitle').textContent = reg ? 'Create your account' : 'Welcome to ' + brandName();
   $('authSub').textContent = reg ? 'Join and start putting AI robots to work for you.' : 'Sign in to see what your AI robots have earned today.';
   $('authSwitchBtn').innerHTML = reg ? 'Already a member? <b>Sign In</b>' : 'New here? <b>Create Account</b>';
@@ -603,12 +720,14 @@ function authFail(msg){
 }
 function authErrMsg(e){
   var code = (e && e.code) || '';
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'Incorrect phone number or password.';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') return 'Incorrect phone number, email or password.';
+  if (code === 'auth/email-in-use') return 'An account with this email already exists.';
+  if (code === 'auth/invalid-email-address') return 'Enter a valid email, or leave it empty.';
   if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
   if (code === 'auth/weak-password') return (e && e.message) || 'Password must be at least 6 characters.';
   if (code === 'auth/too-many-requests') return (e && e.message) || 'Too many attempts. Try again shortly.';
   if (code === 'auth/network-request-failed') return 'Could not reach the server. Check your connection and try again.';
-  if (code === 'auth/invalid-email') return 'Enter a valid mobile number (07XXXXXXXX).';
+  if (code === 'auth/invalid-email') return 'That phone number is not valid for the country you chose.';
   return (e && e.message && code.indexOf('auth/') !== 0) ? e.message : 'Something went wrong, try again.';
 }
 // Finishes a sign-up that has an account but no profile yet (the invitation code and the welcome gift are added here).
@@ -624,25 +743,37 @@ async function registerProfile(ref, phone){
 $('authGo').onclick = async function(){
   var btn = this;
   if (btn.disabled) return;
-  var local = localDigits($('fPhone').value);
+  var typed = $('fPhone').value.trim();
   var pass = $('fPass').value;
   var errBox = $('authErr'); errBox.style.display = 'none';
-  if (!$('fPhone').value.trim() || !pass) { toast('Enter your phone and password'); return; }
-  if (!local) { toast('Enter a valid Uganda mobile number (07XXXXXXXX)'); shakeVibrate($('fPhone')); return; }
+  if (!typed || !pass) { toast(authMode === 'login' ? 'Enter your phone or email and password' : 'Enter your phone and password'); return; }
+  // Sign In takes an e-mail OR a number; Create Account always takes a number (the e-mail box below it is optional).
+  var byEmail = authMode === 'login' && typed.indexOf('@') !== -1;
+  var local = null, loginId = '';
+  if (byEmail) {
+    if (!validEmail(typed)) { toast('Enter a valid email address'); shakeVibrate($('fPhone')); return; }
+    loginId = typed.toLowerCase();
+  } else {
+    local = authPhone(typed);
+    if (!local) { toast(AUTH_COUNTRY === 'UG' ? 'Enter a valid Uganda mobile number (07XXXXXXXX)' : 'Enter a valid phone number for ' + authCountryInfo().name); shakeVibrate($('fPhone')); return; }
+    loginId = phoneToEmail(local);
+  }
   if (pass.length < 6) { toast('Password must be at least 6 characters'); return; }
-  var ref = '';
+  var ref = '', regEmail = '';
   if (authMode === 'register') {
     if (pass !== $('fPassConfirm').value) { toast('Passwords do not match'); return; }
     ref = $('fCode').value.trim();
+    regEmail = $('fEmail').value.trim().toLowerCase();
+    if (regEmail && !validEmail(regEmail)) { toast('Enter a valid email, or leave it empty'); shakeVibrate($('fEmail')); return; }
   }
   if (!window.fbSignIn) { toast('Still connecting, try again in a moment'); return; }
-  var email = phoneToEmail(local);
+  var email = loginId;
   btn.disabled = true; btn.innerHTML = btnBusyHtml('Please wait…');
   _authInProgress = true;
   try {
     var cred;
     if (authMode === 'register') {
-      try { cred = await window.fbCreateUser(email, pass); }
+      try { cred = await window.fbCreateUser(email, pass, regEmail); }
       catch (e) {
         if (!(e && e.code === 'auth/email-already-in-use')) throw e;
         // The number already has an account. If the password typed is its password, this is a sign-up that was started and never finished
@@ -701,6 +832,8 @@ $('authGo').onclick = async function(){
 };
 // Chrome's "Use saved password?" sheet fills both fields at once but never submits: the CSS animationstart trick on #fPass tells us it did, and
 // Sign In then goes ahead by itself. Only on Sign In (Create Account has fields autofill never touches), and only once the phone box is filled too.
+$('fPhone').addEventListener('input', syncAuthIdBox);
+paintAuthCountry();
 $('fPass').addEventListener('animationstart', function(e){
   if (e.animationName !== 'onAutoFillStart' || authMode !== 'login') return;
   if (!$('fPhone').value.trim() || !$('fPass').value) return;
@@ -2434,7 +2567,7 @@ function renderTicker(){
     var isDep = f.kind === 'deposit';
     return '<div class="ticker-row"><span class="dot" style="background:' + (isDep ? 'var(--mint)' : 'var(--berry)') + '"></span>' +
       '<span style="flex:1">' + esc(f.phone) + ' ' + (isDep ? 'recharged' : 'withdrew') + '</span>' +
-      '<b style="color:' + (isDep ? 'var(--mint)' : 'var(--berry)') + '">' + (isDep ? '+' : '-') + ugx(f.amount).replace('UGX ', '') + '</b></div>';
+      '<b style="color:' + (isDep ? 'var(--mint)' : 'var(--berry)') + '">' + (isDep ? '+' : '-') + ugx(f.amount).replace('$', '') + '</b></div>';
   }).join('');
   var delay = -(((Date.now() - TICKER_EPOCH) / 1000) % TICKER_CYCLE);
   box.innerHTML = '<div class="ticker-track" style="animation-delay:' + delay.toFixed(2) + 's">' + rows + rows + '</div>';
@@ -3452,7 +3585,7 @@ function renderLucky(){
 function lkFront(p, win){
   if (p.kind === 'robot') return '<span class="lk-fx"></span><img class="lk-rimg" src="' + esc(p.image || iconUrl('robots')) + '" alt=""><b class="lk-nm">' + esc(p.name) + '</b><small>AI robot</small>';
   var t = ugx(p.amount);
-  return '<span class="lk-fx"></span><svg class="lk-coin" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="url(#lkGold)" stroke="#d98600" stroke-width="2"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="#fff3b8" stroke-width="1.6"/><text x="20" y="25.6" text-anchor="middle" font-size="15" font-weight="900" fill="#b36b00" font-family="system-ui,sans-serif">U</text></svg><b class="lk-amt' + (t.length > 10 ? ' long' : '') + '" data-to="' + Math.round(p.amount) + '">' + t + '</b><small>Earnings</small>';
+  return '<span class="lk-fx"></span><svg class="lk-coin" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="url(#lkGold)" stroke="#d98600" stroke-width="2"/><circle cx="20" cy="20" r="12.5" fill="none" stroke="#fff3b8" stroke-width="1.6"/><text x="20" y="25.6" text-anchor="middle" font-size="15" font-weight="900" fill="#b36b00" font-family="system-ui,sans-serif">$</text></svg><b class="lk-amt' + (t.length > 10 ? ' long' : '') + '" data-to="' + Math.round(p.amount) + '">' + t + '</b><small>Earnings</small>';
 }
 function lkCountUp(el){
   var to = Number(el.getAttribute('data-to')) || 0; if (!to) return;
@@ -3611,7 +3744,7 @@ async function openTeamLevel(level){
   if (r.status !== 'success') { $('teamLevelList').innerHTML = '<div class="empty">Could not load this list. Try again.</div>'; return; }
   var list = r.members || [];
   if (!list.length) { $('teamLevelList').innerHTML = '<div class="empty">No Level ' + level + ' subordinates yet.</div>'; return; }
-  // Every row is a real figure off the server (what that member has invested), never a vague phrase: a member who has not invested shows UGX 0.
+  // Every row is a real figure off the server (what that member has invested), never a vague phrase: a member who has not invested shows $0.
   var rows = list.map(function(m){
     var display = m.phoneMasked || m.phone || 'Not set';
     var joined = tsMs(m.createdAt) ? new Date(tsMs(m.createdAt)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Unknown';

@@ -180,7 +180,7 @@
   .auth-card{margin-bottom:22px;}
   .auth-card .field:last-child{margin-bottom:0;}
   .auth-card .field input{border-radius:999px;padding-left:50px;}
-  .auth-card #fPhone{padding-left:90px;}
+  .auth-card #fPhone{padding-left:132px;}
   /* Invisible-animation trick to detect the browser's own autofill (tapping
      a saved-password suggestion), separately from normal keystroke typing —
      there is no other reliable cross-input signal for "a suggestion was
@@ -218,6 +218,23 @@
   .field input:focus{border-color:var(--caramel);}
   .field .ic{position:absolute;left:16px;top:50%;transform:translateY(-50%);opacity:.65;color:var(--cocoa-soft);display:flex;}
   .phone-prefix{position:absolute;left:44px;top:50%;transform:translateY(-50%);font-size:15px;font-weight:700;color:var(--cocoa-soft);pointer-events:none;}
+  /* Country of the account number, and the optional e-mail box */
+  .auth-card .phone-prefix-btn{pointer-events:auto;background:none;border:0;padding:0;font-family:inherit;font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;}
+  .auth-card .phone-prefix-btn::after{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);margin-top:-3px;}
+  .auth-card .field.is-email .phone-prefix{display:none;}
+  .auth-card .field.is-email #fPhone{padding-left:50px;}
+  .cty-pop{position:fixed;inset:0;z-index:99998;display:flex;align-items:flex-end;background:rgba(0,0,0,.5);animation:ctyFade .2s ease-out both;}
+  .cty-card{width:100%;max-height:74vh;display:flex;flex-direction:column;background:#fff;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom);animation:ctyUp .28s cubic-bezier(.22,1,.36,1) both;}
+  .cty-card input{flex:0 0 auto;margin:14px 16px 6px;height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:999px;background:var(--cream);font:inherit;font-size:16px;color:var(--cocoa);outline:0;}
+  .cty-card input:focus{border-color:var(--caramel);}
+  .cty-list{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+  .cty-list button{display:flex;align-items:center;justify-content:space-between;width:100%;height:52px;padding:0 22px;border:0;background:#fff;font:inherit;font-size:16px;color:var(--cocoa);text-align:left;cursor:pointer;}
+  .cty-list button b{font-weight:600;color:var(--cocoa-soft);}
+  .cty-list button.on{color:var(--caramel-deep);font-weight:700;}
+  .cty-list button.on b{color:var(--caramel-deep);}
+  .cty-none{margin:24px 0;text-align:center;color:var(--cocoa-soft);}
+  @keyframes ctyFade{from{opacity:0}to{opacity:1}}
+  @keyframes ctyUp{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}
   /* Choose network (Payout Account): two small cards side by side, a 56 px logo over its name. */
   .net-card-row{display:flex;gap:12px;margin-bottom:14px;}
   .net-card{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
@@ -514,7 +531,7 @@
   .coin-flip{position:relative;display:block;width:34px;height:30px;flex:0 0 auto;transform-style:preserve-3d;animation:coinFlip 5s ease-in-out infinite;}
   .coin-late{animation-delay:.45s;}
   .coin-flip .ugx-coin{-webkit-backface-visibility:hidden;backface-visibility:hidden;}
-  .coin-flip::after{content:"";position:absolute;inset:0;background:url(/icons/ugx-coin.png) center/contain no-repeat;transform:rotateY(180deg);-webkit-backface-visibility:hidden;backface-visibility:hidden;}
+  .coin-flip::after{content:"";position:absolute;inset:0;background:url(/icons/usd-coin.png) center/contain no-repeat;transform:rotateY(180deg);-webkit-backface-visibility:hidden;backface-visibility:hidden;}
   @keyframes coinFlip{0%,78%{transform:rotateY(0deg) translateY(0) scale(1);}89%{transform:rotateY(180deg) translateY(-8px) scale(1.14);}100%{transform:rotateY(360deg) translateY(0) scale(1);}}
   @media (prefers-reduced-motion:reduce){.ugx-n .coin-flip{animation:none;}}
   /* Account (Me) balance/cash-out figures only — the UGX coin icon sits
@@ -1285,8 +1302,12 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
     <div class="auth-card">
       <div class="field">
         <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 10.5c1.2 2.6 3.4 4.8 6 6l1.8-1.8c.3-.3.7-.4 1-.3 1 .3 2.1.5 3.2.5.6 0 1 .4 1 1v2.7c0 .6-.4 1-1 1C10.7 19.6 4.4 13.3 4.4 5.5c0-.6.4-1 1-1H8c.6 0 1 .4 1 1 0 1.1.2 2.2.5 3.2.1.4 0 .8-.3 1L6.5 10.5z"/></svg></span>
-        <span class="phone-prefix">+256</span>
-        <input id="fPhone" placeholder="123456789" inputmode="tel" maxlength="14" autocomplete="username">
+        <button type="button" class="phone-prefix phone-prefix-btn" id="authDial" onclick="openCountryPicker()" aria-label="Choose country">UG +256</button>
+        <input id="fPhone" placeholder="Phone number" inputmode="tel" maxlength="40" autocomplete="username">
+      </div>
+      <div id="regEmailField" class="field" style="display:none">
+        <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg></span>
+        <input id="fEmail" type="email" placeholder="Email (optional)" inputmode="email" maxlength="120" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false">
       </div>
       <div class="field">
         <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="12" r="4"/><path d="M11 12h10M16.5 12v3M19.5 12v3"/></svg></span>
@@ -1387,7 +1408,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
         <div class="kv" style="cursor:pointer" onclick="openTeamLevel(1)"><span>Level 1 subordinates</span><span style="display:flex;align-items:center"><b id="teamL1">0</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-left:6px;color:var(--cocoa-faint)"><path d="M9 5l7 7-7 7"/></svg></span></div>
         <div class="kv" style="cursor:pointer" onclick="openTeamLevel(2)"><span>Level 2 subordinates</span><span style="display:flex;align-items:center"><b id="teamL2">0</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-left:6px;color:var(--cocoa-faint)"><path d="M9 5l7 7-7 7"/></svg></span></div>
         <div class="kv" style="cursor:pointer" onclick="openTeamLevel(3)"><span>Level 3 subordinates</span><span style="display:flex;align-items:center"><b id="teamL3">0</b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-left:6px;color:var(--cocoa-faint)"><path d="M9 5l7 7-7 7"/></svg></span></div>
-        <div class="kv" style="border-bottom:none"><span>Commission earned</span><b id="teamComm">UGX 0</b></div>
+        <div class="kv" style="border-bottom:none"><span>Commission earned</span><b id="teamComm">$0</b></div>
       </div>
       </div>
       <div style="height:14px"></div>
@@ -1425,8 +1446,8 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
         </div>
       </div>
       <div class="cards" style="margin:0 var(--gut) 18px">
-        <div class="stat" style="cursor:pointer" onclick="openOverlay('records')"><div class="n ugx-n" style="color:var(--mint)"><span class="coin-flip"><img class="ugx-coin" src="/icons/ugx-coin.png" alt="UGX"></span><span id="acctBalNum">UGX 0</span></div><div class="l">Balance</div></div>
-        <div class="stat" style="cursor:pointer" onclick="openOverlay('records');setRecordsTab('cashouts')"><div class="n ugx-n" style="color:var(--berry)"><span class="coin-flip coin-late"><img class="ugx-coin" src="/icons/ugx-coin.png" alt="UGX"></span><span id="acctWitNum">UGX 0</span></div><div class="l">Withdrawals</div></div>
+        <div class="stat" style="cursor:pointer" onclick="openOverlay('records')"><div class="n ugx-n" style="color:var(--mint)"><span class="coin-flip"><img class="ugx-coin" src="/icons/usd-coin.png" alt="USD"></span><span id="acctBalNum">$0</span></div><div class="l">Balance</div></div>
+        <div class="stat" style="cursor:pointer" onclick="openOverlay('records');setRecordsTab('cashouts')"><div class="n ugx-n" style="color:var(--berry)"><span class="coin-flip coin-late"><img class="ugx-coin" src="/icons/usd-coin.png" alt="USD"></span><span id="acctWitNum">$0</span></div><div class="l">Withdrawals</div></div>
       </div>
       <div class="menu-grid">
         <button class="menu-tile" onclick="openOverlay('mychoc')"><div class="menu-tile-ic pic"><img src="/icons/robots.webp?v=71" alt="My AI robots" data-icon="robots"></div><div class="menu-tile-lbl">My AI robots</div></button>
@@ -1465,9 +1486,9 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
   <div class="overlay" id="ovDeposit">
     <div class="ov-top"><button class="ov-back" onclick="closeOverlay()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ov-title">Recharge</div></div>
     <div class="photo-banner" id="depositBanner"></div>
-    <div class="info-box">Minimum deposit <b id="depMin">UGX 0</b>. Funds are added to your wallet once your mobile-money payment is confirmed.</div>
+    <div class="info-box">Minimum deposit <b id="depMin">$0</b>. Funds are added to your wallet once your mobile-money payment is confirmed.</div>
     <div class="form-card">
-      <span class="flabel">Amount (UGX)</span>
+      <span class="flabel">Amount (USD)</span>
       <input class="famt" id="depAmt" type="number" inputmode="numeric" placeholder="0" oninput="capAmountInput(this);markQuickAmt()">
       <div class="quick-amt-row" id="quickAmts"></div>
       <button class="btn btn-primary btn-block" id="depGoBtn" onclick="continueDeposit()">Continue</button>
@@ -1489,7 +1510,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
     <div class="gp-wrap"><div class="gp-card1">
       <img class="gp-logo1" data-icon="paylogo" src="/icons/paylogo.webp" alt="">
       <p class="gp-t">Please fill in your payment method and the actual payment account you will use to make the payment.</p>
-      <div class="gp-amt-line">Payment Amount: <b><small>UGX</small><span id="gpAmt1">0</span></b></div>
+      <div class="gp-amt-line">Payment Amount: <b><small>$</small><span id="gpAmt1">0</span></b></div>
       <div class="gp-sel-t">Please select a payment method</div>
       <div class="gp-methods">
         <button type="button" class="gp-m" id="gpM_MTN" onclick="gpPickNet('MTN')"><img src="/icons/momo-logo.webp" alt=""><span class="gp-ml">MTN</span><i class="gp-tri"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></i></button>
@@ -1541,7 +1562,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
         <p class="gp-sub gp-skel-hide">Copy this <b id="gpNetName">MTN</b> account and make payment</p>
         <div class="gp-box">
           <p class="gp-lab">Total Amount:</p>
-          <div class="gp-money"><span>UGX</span><b id="gpAmt2">0</b></div>
+          <div class="gp-money"><span>$</span><b id="gpAmt2">0</b></div>
           <p class="gp-lab l1" id="gpAcctLab">MTN Account:</p>
           <div class="gp-row"><span class="gp-big" id="gpAcct"></span><button type="button" class="gp-cp" onclick="gpCopyId('gpAcct')" aria-label="Copy the account number" data-gp="copy"></button></div>
           <p class="gp-lab l2 gp-skel-hide">Account Name:</p>
@@ -1553,13 +1574,13 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
         <p class="gp-sub gp-skel-hide">Click <b>"Refresh"</b> to check if it is successful</p>
         <div class="gp-box">
           <div class="gp-paid"><span class="l">Amount paid:</span></div>
-          <div class="gp-row gp-skel-hide" style="margin-top:5.1px"><div class="gp-paidv" id="gpPaid"><small>UGX</small><b id="gpPaidN">0</b></div><button type="button" class="gp-refresh" id="gpRefresh" onclick="gpRefresh()">Refresh</button></div>
+          <div class="gp-row gp-skel-hide" style="margin-top:5.1px"><div class="gp-paidv" id="gpPaid"><small>$</small><b id="gpPaidN">0</b></div><button type="button" class="gp-refresh" id="gpRefresh" onclick="gpRefresh()">Refresh</button></div>
           <hr class="gp-hr">
           <p class="gp-note gp-skel-hide">The payment is expected to be successful in 2-10 minutes.<br>Click to refresh the results.</p>
           <div id="gpFaster" style="display:none">
             <p class="gp-faster">Get results faster!</p>
             <p class="gp-fill">Fill in the payment SMS or transaction ID</p>
-            <textarea class="gp-ta" id="gpSms" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="You have sent UGX xxx to xxx xxx, 256xxxxx9263 on 0000-00-00 00:00:00, fee: 0. Reason: Testing. New balance: xxx. ID :302xxxxx057."></textarea>
+            <textarea class="gp-ta" id="gpSms" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="You have sent $xxx to xxx xxx, 256xxxxx9263 on 0000-00-00 00:00:00, fee: 0. Reason: Testing. New balance: xxx. ID :302xxxxx057."></textarea>
             <div class="gp-idrow" id="gpIdRow" style="display:none"><label for="gpId">Transaction ID:</label><input class="gp-id" id="gpId" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Xxxxxxxx"></div>
             <p class="gp-lose" id="gpLose"><i>*</i>Filling in the wrong payment SMS/transaction ID will result in payment loss.</p>
             <button type="button" class="gp-btn" id="gpSubmit" onclick="gpSend()"><span>Submit</span><i data-gp="chev"></i></button>
@@ -1583,14 +1604,14 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
   <div class="overlay" id="ovWithdraw">
     <div class="ov-top"><button class="ov-back" onclick="closeOverlay()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ov-title">Withdraw</div></div>
     <div class="photo-banner" id="withdrawBanner"></div>
-    <div class="info-box">Minimum withdrawal <b id="witMinAmt">UGX 0</b>. A service fee of <b id="witFeePctInfo">0%</b> applies to every withdrawal. Up to <b><span id="witMaxPerDay">2</span> withdrawals</b> per day.</div>
+    <div class="info-box">Minimum withdrawal <b id="witMinAmt">$0</b>. A service fee of <b id="witFeePctInfo">0%</b> applies to every withdrawal. Up to <b><span id="witMaxPerDay">2</span> withdrawals</b> per day.</div>
     <div class="info-box" id="witWindowNote" style="display:none"></div>
     <div id="witBankBox"></div>
     <div class="form-card">
-      <span class="flabel">Amount (UGX)</span>
+      <span class="flabel">Amount (USD)</span>
       <input class="famt" id="witAmt" type="number" inputmode="numeric" placeholder="0" oninput="capAmountInput(this);renderWitCalc()">
-      <div class="calc-row"><span>Service fee (<span id="witFeePctLabel">0%</span>)</span><span id="witFee">UGX 0</span></div>
-      <div class="calc-row"><span>You receive</span><span id="witNet">UGX 0</span></div>
+      <div class="calc-row"><span>Service fee (<span id="witFeePctLabel">0%</span>)</span><span id="witFee">$0</span></div>
+      <div class="calc-row"><span>You receive</span><span id="witNet">$0</span></div>
       <button class="btn btn-primary btn-block" style="margin-top:12px" id="witGoBtn" onclick="doWithdraw()">Request Withdrawal</button>
       <div class="howto-card howto-flat" style="margin:16px 0 0;padding:16px 0 0">
         <h4>How withdrawals work</h4>
@@ -1695,7 +1716,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
 
   <div class="overlay" id="ovEarnings">
     <div class="ov-top"><button class="ov-back" onclick="closeOverlay()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ov-title">Accrued Earnings</div></div>
-    <div class="cards" style="margin:16px var(--gut)"><div class="stat"><div class="n" style="color:var(--mint)" id="earningsTotal">UGX 0</div><div class="l">Total accrued so far</div></div></div>
+    <div class="cards" style="margin:16px var(--gut)"><div class="stat"><div class="n" style="color:var(--mint)" id="earningsTotal">$0</div><div class="l">Total accrued so far</div></div></div>
     <div id="earningsList" style="padding:0 var(--gut)"></div>
   </div>
 
@@ -1798,6 +1819,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
   const CODES = {
     INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
     PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email',
+    INVALID_EMAIL: 'auth/invalid-email-address', EMAIL_IN_USE: 'auth/email-in-use',
   };
   async function call(path, body, token) {
     let resp, data;
@@ -1829,8 +1851,12 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
     const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
     write(s); const u = makeUser(s); announce(u); return { user: u };
   };
-  window.fbCreateUser = async (email, pass) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass }), email);
-  window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
+  // The app names an account by a small address built from the phone number (the number part is what the server reads). A REAL e-mail typed at
+  // sign-in is sent as an e-mail; an optional real e-mail at sign-up travels as the third argument.
+  const SYNTH = '@smartai-platform.com';
+  const whoOf = id => { id = String(id || ''); return id.slice(-SYNTH.length) === SYNTH ? { phone: phoneOf(id) } : { email: id }; };
+  window.fbCreateUser = async (id, pass, realEmail) => open(await call('/auth/signup', Object.assign(whoOf(id), { password: pass }, realEmail ? { email: realEmail } : {})), id);
+  window.fbSignIn     = async (id, pass) => open(await call('/auth/login', Object.assign(whoOf(id), { password: pass })), id);
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
   // Change Login Password (Account -> Login Password): the server checks the

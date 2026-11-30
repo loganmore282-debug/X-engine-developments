@@ -530,7 +530,8 @@ function btnBusyHtml(text){ return '<span class="verify-spin" style="margin-righ
 function ugx(n, regionKey){
   const v = Number(n)||0;
   const hasCents = Math.round(v*100)%100 !== 0;
-  return curOf(regionKey) + ' ' + v.toLocaleString('en-UG', hasCents ? {minimumFractionDigits:2,maximumFractionDigits:2} : {});
+  const c = curOf(regionKey);
+  return (c === 'USD' ? '$' : c + ' ') + v.toLocaleString('en-UG', hasCents ? {minimumFractionDigits:2,maximumFractionDigits:2} : {});
 }
 // Mirrors server.js's own normalizeProviderValue() -- 'automatic' is a
 // legacy literal a value could still be if this database predates the
@@ -826,13 +827,13 @@ function fileToSquarePng(file, size){
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
 
-// All amounts in this panel are Ugandan shillings.
-const ADMIN_REGIONS = [{ key: 'ug', name: 'Uganda', currency: 'UGX' }];
+// All amounts in this panel are US dollars ($).
+const ADMIN_REGIONS = [{ key: 'ug', name: 'Uganda', currency: 'USD' }];
 const ADMIN_REGION = 'ug';
 function regionByKeyAdmin(){ return ADMIN_REGIONS[0]; }
 function adminOneRegion(){ return 'ug'; }
-function curOf(){ return 'UGX'; }
-function adminCur(){ return 'UGX'; }
+function curOf(){ return 'USD'; }
+function adminCur(){ return 'USD'; }
 var _adminPending = new Map();
 function api(path, body, method){
   if (body || (method && method !== 'GET')) return adminRequest(path, body, method);
@@ -1829,7 +1830,7 @@ function usersMatching(){
   const qId = q.replace(/^id[:\s]*/,'').trim();
   if(!q) return _users;
   return _users.filter(u=>
-    (u.phone||'').toLowerCase().includes(q) ||
+    (u.phone||'').toLowerCase().includes(q) || (u.email||'').toLowerCase().includes(q) ||
     (u.referralCode||'').toLowerCase().includes(q) ||
     (qCore && phoneCore(u.phone).includes(qCore)) ||
     (u.id||'').toLowerCase()===q ||
@@ -1879,7 +1880,7 @@ function drawUsers(){
     ? `<tr><td colspan="5" class="empty">Showing first 500 of ${_users.length}. Search by phone or code to find anyone.</td></tr>` : '';
   $('userRows').innerHTML = (list.length ? list.map(u=>`
     <tr class="clickable" data-uid="${esc(u.id)}">
-      <td><b>${esc(u.phone||'Not set')}</b></td><td>${esc(u.referralCode||'Not set')}</td>
+      <td><b>${esc(u.phone||'Not set')}</b>${u.email?`<div class="muted" style="font-size:11px;font-weight:400">${esc(u.email)}</div>`:''}</td><td>${esc(u.referralCode||'Not set')}</td>
       <td>${ugx(u.walletBalance)}</td><td>${ugx(u.totalInvested)}</td>
       <td><span class="pill-tag ${u.status==='banned'?'t-bad':'t-ok'}">${u.status==='banned'?'Banned':'Active'}</span></td>
     </tr>`).join('') : '<tr><td colspan="5" class="empty">No matching users</td></tr>') + note;
@@ -2006,9 +2007,9 @@ function chainPdfBlob(r){
   const colW = (W - 2 * M) / 4;
   [['Phone', u.phone || '-'], ['Referral code', u.referralCode || 'not set'], ['Status', String(u.status || 'active')], ['Joined', pdfDay(u.createdAt)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'UGX ' + pdfMoney(u.walletBalance)], ['Total deposited', 'UGX ' + pdfMoney(u.totalDeposited)], ['Total invested', 'UGX ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', '$' + pdfMoney(u.walletBalance)], ['Total deposited', '$' + pdfMoney(u.totalDeposited)], ['Total invested', '$' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Total withdrawn', 'UGX ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'UGX ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'UGX ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Total withdrawn', '$' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', '$' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", '$' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 34;
   if (r.cycleDetected || r.downlineCycleDetected) { pdf.text(M, y, 'Warning: a cycle was found in the referral data; the walk stopped early.', 9, true, 'l', BAD); y += 16; }
   // 2. Team by level
@@ -2017,7 +2018,7 @@ function chainPdfBlob(r){
   const lvRows = levels.map(agg);
   if (lvRows.length) {
     const tot = { _bold: true, _lv: 'Total', n: downline.length, banned: lvRows.reduce((s, x) => s + x.banned, 0), dep: lvRows.reduce((s, x) => s + x.dep, 0), inv: lvRows.reduce((s, x) => s + x.inv, 0), wd: lvRows.reduce((s, x) => s + x.wd, 0), earn: lvRows.reduce((s, x) => s + x.earn, 0), payers: lvRows.reduce((s, x) => s + x.payers, 0) };
-    heading('2. Team by level', 'figures are the members\' own lifetime totals, in UGX');
+    heading('2. Team by level', 'figures are the members\' own lifetime totals, in USD');
     table([
       { h: 'Level', w: 70, k: x => x._lv === 'Total' ? 'Total' : 'Level ' + x._lv }, { h: 'Members', w: 70, r: 1, k: x => pdfMoney(x.n) }, { h: 'Have deposited', w: 90, r: 1, k: x => pdfMoney(x.payers) },
       { h: 'Banned', w: 60, r: 1, k: x => pdfMoney(x.banned) }, { h: 'Deposited', w: 105, r: 1, k: x => pdfMoney(x.dep) }, { h: 'Invested', w: 105, r: 1, k: x => pdfMoney(x.inv) },
@@ -2027,7 +2028,7 @@ function chainPdfBlob(r){
   // 3. Commission
   if (r.commission) {
     heading('3. Commission this member earned from the team', `${pdfMoney(r.commission.count)} commission payment${r.commission.count === 1 ? '' : 's'}`);
-    table([{ h: 'Level 1', w: 100, r: 1, k: x => pdfMoney(x.l1) }, { h: 'Level 2', w: 100, r: 1, k: x => pdfMoney(x.l2) }, { h: 'Level 3', w: 100, r: 1, k: x => pdfMoney(x.l3) }, { h: 'Total (UGX)', w: 120, r: 1, k: x => pdfMoney(x.total) }], [r.commission], { zebra: false });
+    table([{ h: 'Level 1', w: 100, r: 1, k: x => pdfMoney(x.l1) }, { h: 'Level 2', w: 100, r: 1, k: x => pdfMoney(x.l2) }, { h: 'Level 3', w: 100, r: 1, k: x => pdfMoney(x.l3) }, { h: 'Total (USD)', w: 120, r: 1, k: x => pdfMoney(x.total) }], [r.commission], { zebra: false });
   }
   // 4. Upline
   heading('4. Upline (direct referrer to root)', `${(r.upline || []).length} link${(r.upline || []).length === 1 ? '' : 's'}`);
@@ -2134,7 +2135,7 @@ async function openUser(uid){
   const eb = r.earnedBreakdown || {};
   const mission = (eb.mission_salary||0) + (eb.mission_deposit_reward||0);
   openModal(`
-    <h3>${esc(u.phone||'')}</h3>
+    <h3>${esc(u.phone||'')}</h3>${u.email?`<div class="muted" style="margin:-6px 0 8px;font-size:12px">${esc(u.email)}</div>`:''}
     <div class="muted" style="margin-bottom:10px">Referral code: ${esc(u.referralCode||'Not set')}</div>
     <div class="kv"><span class="k">Wallet balance</span><b>${ugx(u.walletBalance)}</b></div>
     <div class="kv"><span class="k">Topped up</span><span>${ugx(u.totalDeposited)}</span></div>
@@ -2161,10 +2162,10 @@ async function openUser(uid){
       <div style="flex:2"><input id="pwNew" type="text" placeholder="New password (min 6 chars)"></div>
       <button class="btn sky sm" id="pwBtn" title="Set a new login password for this user">Reset password</button>
     </div>
-    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+2567\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
+    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+(2567\d{8}|(?!256)\d{8,15})$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Only fixes their profile phone (search/display/referral matching) -- they still log in exactly how they always have.</div>
     <div class="row">
-      <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX"></div>
+      <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX, or +254XXXXXXXXX for another country"></div>
       <button class="btn sky sm" id="phoneFixBtn">Save phone</button>
     </div>
     ${u.registrationDone===false?`<label style="margin-top:14px">Complete registration</label>
@@ -4310,7 +4311,7 @@ async function renderSettings(){
       <div class="row" style="margin-top:6px">
         <div><label>Shortest wait (seconds)</label><input id="sAutoMin" type="number" min="0" max="86400" step="1" value="${v('autoApproveMinSec',10)}"></div>
         <div><label>Longest wait (seconds)</label><input id="sAutoMax" type="number" min="0" max="86400" step="1" value="${v('autoApproveMaxSec',60)}"></div>
-        <div><label>Automatic up to (UGX, 0 = no limit)</label><input id="sAutoCap" type="number" min="0" step="1" value="${v('autoApproveMaxAmount',0)}"></div>
+        <div><label>Automatic up to (USD, 0 = no limit)</label><input id="sAutoCap" type="number" min="0" step="1" value="${v('autoApproveMaxAmount',0)}"></div>
       </div>
       <p class="muted" id="autoWitNote" style="margin:6px 0 0"></p>
       <p class="muted" style="font-size:12px;margin:6px 0 0">Leave ON &mdash; the first-ever account is always let through.</p>

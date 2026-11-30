@@ -81,7 +81,7 @@ async function member(ref) {
   await ev(() => dismissAnnouncement());
   ok(await until(() => document.getElementById('installSheetBg').classList.contains('show'), null, 9000), 'the install offer comes once, after the welcome picture, right after sign-up');
   await ev(() => dismissInstallSheet());
-  ok(await ev(() => STATE.balance) === 7000, 'the welcome gift is in the wallet (UGX 7,000)');
+  ok(await ev(() => STATE.balance) === 7000, 'the welcome gift is in the wallet ($7,000)');
   const upStats = await J('GET', '/team/stats', null, A.tok);
   ok(upStats.j.team && upStats.j.team.l1 === 1, 'the new member is on the inviter\'s Level 1 team');
   ok(await ev(() => document.querySelectorAll('#featStrip .choc-card').length) > 0 && await ev(() => document.querySelectorAll('#shopGrid .prod-card').length) === prods.length, 'Home lists the featured AI robots and AI Robots lists every one');
@@ -92,7 +92,7 @@ async function member(ref) {
   const gone = await J('GET', '/account', null, 'x'.repeat(43));
   ok(gone.s === 401, 'a made-up token is refused by the server');
   await page.fill('#fPhone', asLocal(newPhone)); await page.fill('#fPass', 'wrongpass1'); await page.click('#authGo'); await sleep(900);
-  ok(/Incorrect phone number or password/.test(await ev(() => document.getElementById('authErr').textContent)) && !await appOpen(), 'a wrong password says so and stays on the sign-in screen');
+  ok(/Incorrect phone number, email or password/.test(await ev(() => document.getElementById('authErr').textContent)) && !await appOpen(), 'a wrong password says so and stays on the sign-in screen');
   await page.fill('#fPass', 'secret12'); await page.click('#authGo');
   ok(await until(() => document.getElementById('app').style.display === 'block', null, 15000), 'the right password signs in');
   await sleep(500);
@@ -162,7 +162,7 @@ async function member(ref) {
   // ---- 7. cash out: no Trade Password, the money moves ----
   await ev(() => openOverlay('withdraw')); await sleep(400);
   await page.fill('#witAmt', '20000'); await sleep(200);
-  ok(await ev(() => document.getElementById('witFee').textContent) === 'UGX 3,000' && await ev(() => document.getElementById('witNet').textContent) === 'UGX 17,000', 'the fee and what the member receives follow the setting (15%)');
+  ok(await ev(() => document.getElementById('witFee').textContent) === '$3,000' && await ev(() => document.getElementById('witNet').textContent) === '$17,000', 'the fee and what the member receives follow the setting (15%)');
   await page.fill('#witAmt', '500'); await page.click('#witGoBtn'); await sleep(300);
   ok(/Minimum withdrawal/.test(await toastText()), 'an amount under the minimum is refused on the phone');
   const balBefore = await ev(() => STATE.balance);
@@ -281,7 +281,7 @@ async function member(ref) {
 
   // ---- 7c. Lucky Cards: the credited recharge gave one chance; the VIP gate; a flip pays the admin's amount; the board turns over ----
   ok((await J('GET', '/account', null, MEtok)).j.account.lucky.chances === 1, 'the credited recharge gave exactly one Lucky Cards chance');
-  ok((await J('POST', '/admin/settings/update', { settings: { luckyMinAmount: 1000, luckyMaxAmount: 1000, luckyProductPct: 0, luckyMinVip: 99 } }, null, true)).s === 200, 'the admin sets the range to exactly UGX 1,000 and "VIP 99 and above" to flip');
+  ok((await J('POST', '/admin/settings/update', { settings: { luckyMinAmount: 1000, luckyMaxAmount: 1000, luckyProductPct: 0, luckyMinVip: 99 } }, null, true)).s === 200, 'the admin sets the range to exactly $1,000 and "VIP 99 and above" to flip');
   await ev(() => { _lastTab = 'home'; switchTab('rewards'); }); await ev(async () => { await refreshFromServer(); renderAll(); }); await sleep(500);
   ok(await ev(() => document.getElementById('lkChances').textContent) === '1' && /VIP 99/.test(await ev(() => document.getElementById('lkNote').textContent)), 'Rewards shows 1 chance and says VIP 99 is needed');
   await page.click('#lkGrid .lk-card:nth-child(5)'); await sleep(500);
@@ -296,8 +296,8 @@ async function member(ref) {
   await sleep(2600);
   const lk1 = await ev(() => ({ flipped: document.querySelectorAll('#lkGrid .lk-card.flip').length, dim: document.querySelectorAll('#lkGrid .lk-card.dim').length, win: document.querySelector('#lkGrid .lk-card.win .lk-front').textContent, wallet: STATE.balance,
     ch: document.getElementById('lkChances').textContent, again: document.getElementById('lkAgain').textContent, shown: document.getElementById('lkResult').classList.contains('show'), note: document.getElementById('lkNote').textContent, backface: getComputedStyle(document.querySelector('#lkGrid .lk-face')).backfaceVisibility }));
-  ok(lk1.flipped === 9 && lk1.dim === 8 && /1,000/.test(lk1.win) && lk1.wallet === lw0 + 1000 && lk1.ch === '0' && /Recharge for another chance/.test(lk1.again) && lk1.shown && /won UGX 1,000/.test(lk1.note) && lk1.backface === 'hidden',
-    'one tap: all nine cards are turned over (eight dimmed), the winner shows UGX 1,000, the wallet has it, the chance is spent and the page offers another recharge: ' + JSON.stringify(lk1));
+  ok(lk1.flipped === 9 && lk1.dim === 8 && /1,000/.test(lk1.win) && lk1.wallet === lw0 + 1000 && lk1.ch === '0' && /Recharge for another chance/.test(lk1.again) && lk1.shown && /won \$1,000/.test(lk1.note) && lk1.backface === 'hidden',
+    'one tap: all nine cards are turned over (eight dimmed), the winner shows $1,000, the wallet has it, the chance is spent and the page offers another recharge: ' + JSON.stringify(lk1));
   ok((await J('POST', '/lucky/flip', {}, MEtok)).j.code === 'NO_CHANCE', 'a second flip with no chance is refused');
   ok(await ev(() => document.querySelectorAll('#lkGrid .lk-card.flip').length) === 9, 'and the board stays as it was');
   await ev(() => { _lk.revealed = false; lkResetIfDone(); }); await ev(() => { lkAgain(); });
@@ -365,7 +365,7 @@ async function member(ref) {
   const tiles = await ev(() => [...document.querySelectorAll('#viewAccount .menu-tile-lbl')].map(e => e.textContent.trim()));
   ok(JSON.stringify(tiles) === JSON.stringify(['My AI robots', 'Ledger', 'My Team', 'Payout Account', 'Security', 'About Us', 'Terms & Rules', 'Support', 'Download App', 'Sign Out']), 'Me has exactly ChocoMCC\'s ten tiles: ' + tiles.join(', '));
   const coins = await ev(() => [...document.querySelectorAll('#viewAccount img.ugx-coin')].map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0 })));
-  ok(coins.length === 2 && coins.every(c => c.src === '/icons/ugx-coin.png' && c.ok), 'the Balance and Cash Outs figures each have ChocoMCC\'s UGX coin picture');
+  ok(coins.length === 2 && coins.every(c => c.src === '/icons/usd-coin.png' && c.ok), 'the Balance and Cash Outs figures each have ChocoMCC\'s UGX coin picture');
   ok(await ev(() => document.querySelectorAll('#viewAccount .coin-flip').length) === 2 && await ev(() => getComputedStyle(document.querySelector('.coin-flip')).animationName) === 'coinFlip' && await ev(() => getComputedStyle(document.querySelector('.coin-flip')).animationDuration) === '5s' && await ev(() => document.querySelectorAll('#viewAccount .flip-stat').length) === 0, 'only the two UGX coins turn over (every 5 s), the cards stay still');
   await ev(() => document.querySelector('#viewAccount .menu-tile-lbl') && [...document.querySelectorAll('#viewAccount .menu-tile')].find(b => /Security/.test(b.textContent)).click()); await sleep(300);
   ok(await shown('ovChangepass') && await ev(() => !!document.getElementById('pwCur') && !!document.getElementById('pwNew2')), 'Security opens the change-password page (current, new, confirm), as in ChocoMCC');

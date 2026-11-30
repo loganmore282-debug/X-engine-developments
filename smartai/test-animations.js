@@ -133,7 +133,7 @@ const staticServer = (dir, withProxy) => http.createServer((req, res) => {
     return { n: document.querySelectorAll('#lkGrid .lk-card').length, style: getComputedStyle(inn).transformStyle, tr: getComputedStyle(inn).transitionDuration, bb: getComputedStyle(back).backfaceVisibility, fb: getComputedStyle(front).backfaceVisibility, fr: getComputedStyle(front).transform, sheen: getComputedStyle(sh).animationName, mark: getComputedStyle(mk).animationName, img: /robots/.test(back.querySelector('img').getAttribute('src')) }; });
   ok(lkc.n === 9 && lkc.style === 'preserve-3d' && lkc.tr === '0.85s' && lkc.bb === 'hidden' && lkc.fb === 'hidden' && lkc.fr !== 'none' && lkc.sheen === 'lkSheen' && lkc.mark === 'lkMark' && lkc.img, 'Lucky Cards: nine cards, the robot on every back, a 0.85 s 3D turn with both faces hidden when turned away, a shine and a pulsing mark on the backs: ' + JSON.stringify(lkc));
   const lkf = await p.evaluate(() => { const c = document.querySelectorAll('#lkGrid .lk-card')[4]; c.querySelector('.lk-front').innerHTML = lkFront({ kind: 'cash', amount: 2300 }, true); c.classList.add('flip', 'win'); return new Promise(r => setTimeout(() => r({ tr: getComputedStyle(c.querySelector('.lk-in')).transform, gold: getComputedStyle(c.querySelector('.lk-front')).backgroundImage.indexOf('gradient') >= 0, fx: getComputedStyle(c.querySelector('.lk-fx')).animationName, text: c.querySelector('.lk-front').textContent }), 1100)); });
-  ok(lkf.tr !== 'none' && lkf.gold && lkf.fx === 'lkFx' && /UGX 2,300/.test(lkf.text), 'a turned winner card shows its prize on a gold face with a glow: ' + JSON.stringify(lkf));
+  ok(lkf.tr !== 'none' && lkf.gold && lkf.fx === 'lkFx' && /\$2,300/.test(lkf.text), 'a turned winner card shows its prize on a gold face with a glow: ' + JSON.stringify(lkf));
   await p.evaluate(() => { document.querySelectorAll('#lkGrid .lk-card').forEach(c => c.classList.remove('flip', 'win')); });
   // a referral code is capitals and 6 characters
   const caps = await p.evaluate(() => { const r = document.getElementById('fCode'); r.value = 'ab-c d9z8'; r.dispatchEvent(new Event('input', { bubbles: true })); const out = { ref: r.value, rUp: getComputedStyle(r).textTransform }; r.value = ''; return out; });
@@ -187,17 +187,17 @@ const staticServer = (dir, withProxy) => http.createServer((req, res) => {
   await sleep(1500);
   const cm2 = await p.evaluate(() => ({ b: document.getElementById('acctBalNum').textContent, w: document.getElementById('acctWitNum').textContent }));
   const nm = t => Number(String(t).replace(/[^0-9.]/g, ''));
-  ok(nm(cm0) < 2000 && nm(cm1) > nm(cm0) && nm(cm1) < 48000 && cm2.b === 'UGX 48,000' && cm2.w === 'UGX 12,000', 'arriving on Me: the balances start at 0 and count up to their figure (' + cm0 + ' -> ' + cm1 + ' -> ' + cm2.b + ')');
+  ok(nm(cm0) < 2000 && nm(cm1) > nm(cm0) && nm(cm1) < 48000 && cm2.b === '$48,000' && cm2.w === '$12,000', 'arriving on Me: the balances start at 0 and count up to their figure (' + cm0 + ' -> ' + cm1 + ' -> ' + cm2.b + ')');
   await p.evaluate(() => openOverlay('records')); await sleep(700);
   await p.evaluate(() => closeOverlay()); await sleep(700);
   const dm1 = await p.evaluate(() => document.getElementById('acctBalNum').textContent);
   await sleep(1800);
   const dm2 = await p.evaluate(() => document.getElementById('acctBalNum').textContent);
-  ok(nm(dm1) < 48000 && dm2 === 'UGX 48,000', 'coming back to Me from a page opened from it counts up again (' + dm1 + ' -> ' + dm2 + ')');
+  ok(nm(dm1) < 48000 && dm2 === '$48,000', 'coming back to Me from a page opened from it counts up again (' + dm1 + ' -> ' + dm2 + ')');
   await p.evaluate(() => { STATE.balance = 55000; renderAll(); }); await sleep(250);
   const em1 = await p.evaluate(() => document.getElementById('acctBalNum').textContent); await sleep(1200);
   const em2 = await p.evaluate(() => document.getElementById('acctBalNum').textContent);
-  ok(nm(em1) > 48000 && nm(em1) < 55000 && em2 === 'UGX 55,000', 'a balance that changes while Me is open runs up from the old figure to the new one (' + em1 + ' -> ' + em2 + ')');
+  ok(nm(em1) > 48000 && nm(em1) < 55000 && em2 === '$55,000', 'a balance that changes while Me is open runs up from the old figure to the new one (' + em1 + ' -> ' + em2 + ')');
   await p.evaluate(() => { _lastDataAt = 0; STATE.balance = 0; STATE.totalWithdrawn = 0; renderAll(); switchTab('home'); });
   // tapping a Featured robot on Home must still scroll to its card while the dots are up and the page data is on its way
   await p.evaluate(() => { _lastDataAt = 0; _lastCfgAt = 0; switchTab('home'); }); await sleep(1200);

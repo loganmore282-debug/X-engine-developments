@@ -71,10 +71,10 @@ const userByPhone = phone => [...fm.__stores.users.values()].find(u => String(u.
   // ---- 1. wrong password, unknown number ----
   { const t = await fresh();
     await t.login(M1.phone, 'wrongpass1');
-    ok(await t.until(() => /Incorrect phone number or password/.test(document.getElementById('toast').textContent)), 'a wrong password says so in plain words');
+    ok(await t.until(() => /Incorrect phone number, email or password/.test(document.getElementById('toast').textContent)), 'a wrong password says so in plain words');
     const b = await settled(t); ok(!b.disabled && b.text === 'Continue' && !await t.appOpen() && /Incorrect/.test(await t.errLine()), 'and the button is ready again, the app stays shut, the sentence stays under the boxes');
     await t.login(ph(), 'secret12');
-    ok(await t.until(() => /Incorrect phone number or password/.test(document.getElementById('toast').textContent)), 'a number nobody signed up with gets the same sentence (it does not say which part was wrong)');
+    ok(await t.until(() => /Incorrect phone number, email or password/.test(document.getElementById('toast').textContent)), 'a number nobody signed up with gets the same sentence (it does not say which part was wrong)');
     await t.login(M1.phone, 'secret12');
     ok(await t.until(() => document.getElementById('app').style.display === 'block'), 'the right password then opens the app on the same screen');
     await t.ctx.close(); }

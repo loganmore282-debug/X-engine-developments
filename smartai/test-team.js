@@ -25,11 +25,11 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   const list = () => d.getElementById('teamLevelList').textContent.replace(/\s+/g, ' ').trim();
   await w.openTeamLevel(1);
   ok(calls[0] === '/team/members?level=1' && d.getElementById('teamLevelTitle').textContent === 'Level 1 subordinates', 'opening a level asks the server for that level');
-  ok(/1 subordinate/.test(list()) && /077\*{4}567/.test(list()) && /UGX 30,000/.test(list()), 'a member shows the hidden number and what they invested: ' + list());
+  ok(/1 subordinate/.test(list()) && /077\*{4}567/.test(list()) && /\$30,000/.test(list()), 'a member shows the hidden number and what they invested: ' + list());
   // a second member joins: opening again asks again
   people = people.concat([{ id: 'b', phone: '0779999999', phoneMasked: '077****999', invested: 0, createdAt: null }]);
   await w.openTeamLevel(1);
-  ok(calls.length === 2 && /2 subordinates/.test(list()) && /UGX 0/.test(list()), 'opening again reads the list again, and a member who has not invested shows UGX 0: ' + list());
+  ok(calls.length === 2 && /2 subordinates/.test(list()) && /\$0/.test(list()), 'opening again reads the list again, and a member who has not invested shows \$0: ' + list());
   // an empty level
   people = []; await w.openTeamLevel(3);
   ok(calls[2] === '/team/members?level=3' && /No Level 3 subordinates yet/.test(list()), 'a real empty level says so');

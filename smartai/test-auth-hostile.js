@@ -28,7 +28,7 @@ const chk = (c, m, x) => { if (c) { pass++; realLog('  ok   - ' + m); } else { f
   r = await J('POST', '/auth/signup', { phone: '0771230001', password: 'secret12' }); chk(r.s === 200 && r.j.token, 'signup works', r);
   for (const v of ['771230001', '+256771230001', '256771230001', '0771 230 001', '0771-230-001']) { r = await J('POST', '/auth/signup', { phone: v, password: 'secret12' }); chk(r.s === 409, 'same number written as ' + v + ' is the same account (409)', r.s); }
   // invalid phones
-  for (const v of ['', '123', '0701234', 'abcdefghij', null, {}, [], '0'.repeat(500), '07712300019999', '0171230001', '+1 202 555 0100', '0771230001; DROP', '<b>0771230001</b>']) { r = await J('POST', '/auth/signup', { phone: v, password: 'secret12' }); chk(r.s === 400 || r.s === 409, 'bad phone ' + JSON.stringify(v).slice(0, 30) + ' refused (' + r.s + ')', r.j && r.j.code); }
+  for (const v of ['', '123', '0701234', 'abcdefghij', null, {}, [], '0'.repeat(500), '07712300019999', '0171230001', '+999 202 555 0100', '0771230001; DROP', '<b>0771230001</b>']) { r = await J('POST', '/auth/signup', { phone: v, password: 'secret12' }); chk(r.s === 400 || r.s === 409, 'bad phone ' + JSON.stringify(v).slice(0, 30) + ' refused (' + r.s + ')', r.j && r.j.code); }
   // passwords
   for (const pw of ['', 'short', 'a'.repeat(1000), {}, [], null, '       ']) { r = await J('POST', '/auth/signup', { phone: '0771230002', password: pw }); chk(r.s === 400, 'bad password ' + JSON.stringify(pw).slice(0, 20) + ' refused (' + r.s + ')', r.j && r.j.code); }
   // body shapes

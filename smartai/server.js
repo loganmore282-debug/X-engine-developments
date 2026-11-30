@@ -479,13 +479,13 @@ const MARZPAY_BASE = 'https://wallet.wearemarz.com/api/v1';
 const MARZPAY_KEY  = process.env.MARZPAY_KEY || ''; // base64-encoded credentials
 const MARZ_TIMEOUT = 20000;
 
-// Smart AI runs for ONE country: Uganda (+256, UGX; owner's decision after the first screenshots, which carried a +234 look). SMARTAI_REGION=ng
+// Smart AI runs for ONE country: Uganda (+256; its money is shown in US dollars, $, since 2026-11-30; owner's decision after the first screenshots, which carried a +234 look). SMARTAI_REGION=ng
 // switches the same code to Nigeria (+234, naira, 9 or 10 digits); kept only because it is built and tested. Historical accounts with
 // another currency remain in storage for review, but cannot transact.
 const SMARTAI_REGIONS = {
   ng: { key: 'ng', name: 'Nigeria', currency: 'NGN', currencySymbol: '\u20a6', dialCode: '234', localLength: 10, localLengths: [9, 10], prefixes: [], utcOffsetMin: 60,
         active: true, isDefault: true },
-  ug: { key: 'ug', name: 'Uganda', currency: 'UGX', currencySymbol: 'UGX', dialCode: '256', localLength: 9, localLengths: [9], prefixes: ['7'], utcOffsetMin: 180,
+  ug: { key: 'ug', name: 'Uganda', currency: 'USD', currencySymbol: '$', dialCode: '256', localLength: 9, localLengths: [9], prefixes: ['7'], utcOffsetMin: 180,
         active: true, isDefault: true },
 };
 const DEFAULT_REGION_KEY = SMARTAI_REGIONS[String(process.env.SMARTAI_REGION || '').toLowerCase()] ? String(process.env.SMARTAI_REGION).toLowerCase() : 'ug';
@@ -1188,11 +1188,11 @@ async function getAboutHtml() {
 function fmtMoney(n, currency) {
   const v = Number(n) || 0;
   const hasCents = Math.round(v * 100) % 100 !== 0;
-  const cur = currency || currentRegion().currency || 'UGX';
+  const cur = currency || currentRegion().currency || 'USD';
   // Grouping only -- 'en-UG' is a digit-grouping locale here, not a
   // currency, so the same "1,234,567" shape is right for every region and
-  // the label in front of it is what changes.
-  return cur + ' ' + v.toLocaleString('en-UG', hasCents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
+  // the label in front of it is what changes. Dollars read "$1,234", every other currency "CODE 1,234".
+  return (cur === 'USD' ? '$' : cur + ' ') + v.toLocaleString('en-UG', hasCents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
 }
 // Rounds to the nearest UGX cent (2 decimal places). Used by gift codes and reporting math.
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
@@ -1364,6 +1364,53 @@ function cleanPhone(raw, region) {
   // be able to take deposits.
   if (prefixes.length && !prefixes.some(p => local.startsWith(p))) return null;
   return '+' + String(r.dialCode || '') + local;
+}
+// ── Countries a member's ACCOUNT number may belong to ─────────────────────────
+// Only the number a member signs up and logs in with. Everything else is unchanged: money, deposits and withdrawals still use the
+// region's own mobile-money rules (cleanPhone above), so a member from another country can hold an account but pays with a number
+// that cleanPhone accepts. Dialling codes are PREFIX-FREE on purpose (no code starts another), so "+" + code + local digits splits
+// back into exactly one country and two different numbers can never share an account id. Uganda is handled by cleanPhone() so the
+// 0.../256.../+256... shapes every existing member uses keep working untouched; every other country must be typed internationally.
+// The member app carries the same list (ACCOUNT_COUNTRIES in user-src/original_module.js); test-account-countries.js keeps them equal.
+const ACCOUNT_COUNTRIES = [
+  ['UG', 'Uganda', '256', 9, 9], ['KE', 'Kenya', '254', 9, 9], ['TZ', 'Tanzania', '255', 9, 9], ['RW', 'Rwanda', '250', 9, 9],
+  ['BI', 'Burundi', '257', 8, 8], ['SS', 'South Sudan', '211', 9, 9], ['CD', 'DR Congo', '243', 9, 9], ['ET', 'Ethiopia', '251', 9, 9],
+  ['SO', 'Somalia', '252', 7, 9], ['SD', 'Sudan', '249', 9, 9], ['NG', 'Nigeria', '234', 10, 10], ['GH', 'Ghana', '233', 9, 9],
+  ['CI', "Cote d'Ivoire", '225', 10, 10], ['SN', 'Senegal', '221', 9, 9], ['CM', 'Cameroon', '237', 9, 9], ['AO', 'Angola', '244', 9, 9],
+  ['ZM', 'Zambia', '260', 9, 9], ['ZW', 'Zimbabwe', '263', 9, 9], ['MW', 'Malawi', '265', 7, 9], ['MZ', 'Mozambique', '258', 9, 9],
+  ['BW', 'Botswana', '267', 7, 8], ['NA', 'Namibia', '264', 7, 9], ['ZA', 'South Africa', '27', 9, 9], ['EG', 'Egypt', '20', 10, 10],
+  ['MA', 'Morocco', '212', 9, 9], ['DZ', 'Algeria', '213', 9, 9], ['TN', 'Tunisia', '216', 8, 8],
+  ['US', 'United States / Canada', '1', 10, 10], ['GB', 'United Kingdom', '44', 10, 10], ['IE', 'Ireland', '353', 9, 9],
+  ['FR', 'France', '33', 9, 9], ['DE', 'Germany', '49', 10, 11], ['ES', 'Spain', '34', 9, 9], ['IT', 'Italy', '39', 9, 10],
+  ['NL', 'Netherlands', '31', 9, 9], ['BE', 'Belgium', '32', 9, 9], ['SE', 'Sweden', '46', 7, 9], ['NO', 'Norway', '47', 8, 8],
+  ['DK', 'Denmark', '45', 8, 8], ['CH', 'Switzerland', '41', 9, 9], ['TR', 'Turkey', '90', 10, 10],
+  ['AE', 'United Arab Emirates', '971', 9, 9], ['SA', 'Saudi Arabia', '966', 9, 9], ['QA', 'Qatar', '974', 8, 8], ['KW', 'Kuwait', '965', 8, 8],
+  ['IN', 'India', '91', 10, 10], ['PK', 'Pakistan', '92', 10, 10], ['BD', 'Bangladesh', '880', 10, 10], ['CN', 'China', '86', 11, 11],
+  ['JP', 'Japan', '81', 10, 10], ['KR', 'South Korea', '82', 9, 10], ['SG', 'Singapore', '65', 8, 8], ['MY', 'Malaysia', '60', 9, 10],
+  ['ID', 'Indonesia', '62', 9, 11], ['PH', 'Philippines', '63', 10, 10], ['TH', 'Thailand', '66', 9, 9], ['VN', 'Vietnam', '84', 9, 9],
+  ['AU', 'Australia', '61', 9, 9], ['NZ', 'New Zealand', '64', 8, 10], ['BR', 'Brazil', '55', 10, 11], ['MX', 'Mexico', '52', 10, 10],
+  ['AR', 'Argentina', '54', 10, 10], ['CO', 'Colombia', '57', 10, 10],
+].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
+// The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
+function accountPhone(raw) {
+  const t = String(raw == null ? '' : raw);
+  if (/[^0-9+\-\s().]/.test(t)) return null;
+  const ug = cleanPhone(raw);
+  if (ug) return ug;
+  if (!/^\s*\+/.test(t)) return null;
+  const d = t.replace(/\D/g, '');
+  const c = ACCOUNT_COUNTRIES.find(x => x.iso !== 'UG' && d.startsWith(x.dial));
+  if (!c) return null;
+  let local = d.slice(c.dial.length);
+  if (local.startsWith('0')) local = local.replace(/^0+/, '');
+  if (local.length < c.min || local.length > c.max) return null;
+  return '+' + c.dial + local;
+}
+// A stored number split into its dialling code and national digits (for masking and display).
+function splitAccountPhone(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  const c = ACCOUNT_COUNTRIES.find(x => d.startsWith(x.dial));
+  return c ? { dial: c.dial, local: d.slice(c.dial.length), iso: c.iso } : { dial: '', local: d.replace(/^0+/, ''), iso: '' };
 }
 // The two shapes a number may be typed in, spelled out for THIS region, so
 // "use the format 07XXXXXXXX or +2567XXXXXXXX" is right in Uganda and right
@@ -1730,7 +1777,7 @@ async function verifyAuth(req) {
 // caller types in.
 async function verifyAuthWithEmail(req) {
   const decoded = await _decodeAuth(req);
-  return decoded ? { uid: decoded.uid, phone: cleanPhone(decoded.phone || '') || null, key: decoded.key } : null;
+  return decoded ? { uid: decoded.uid, phone: accountPhone(decoded.phone || '') || null, key: decoded.key } : null;
 }
 function paymentAmount(value) {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return NaN;
@@ -4463,6 +4510,8 @@ app.post('/register', async (req, res) => {
     if (!phone) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
     const result = await completeRegistrationCore(userId, textOf(req.body.referralCode), textOf(req.body.pin), phone);
     const { referrerId, ...memberBody } = result.body;
+    // The e-mail given at sign-up (if any) is kept on the profile so the owner can see it in the admin panel.
+    try { const acct = await findAccountByUid(userId); if (acct && acct.email) await db.collection('users').doc(userId).update({ email: acct.email }); } catch (_) {}
     res.status(result.code).json(memberBody);
   } catch (e) {
     console.error('Register error:', e.message);
@@ -7546,7 +7595,7 @@ function extractManualRef(text) {
   return null;
 }
 function extractManualAmount(text) {
-  const m = /(?:sent|paid|transferred|debited(?: with)?)\s*(?:UGX|USh|Shs?)?\s*([\d,]+(?:\.\d+)?)/i.exec(String(text || '')) || /UGX\s*([\d,]+(?:\.\d+)?)/i.exec(String(text || ''));
+  const m = /(?:sent|paid|transferred|debited(?: with)?)\s*(?:UGX|USh|Shs?|USD|\$)?\s*([\d,]+(?:\.\d+)?)/i.exec(String(text || '')) || /(?:UGX|USD|\$)\s*([\d,]+(?:\.\d+)?)/i.exec(String(text || ''));
   if (!m) return null;
   const n = Number(m[1].replace(/,/g, ''));
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -7974,6 +8023,26 @@ const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const MEMBER_PASSWORD_MIN = 6, MEMBER_PASSWORD_MAX = 128;
 function passwordLengthMessage(p) { return String(p).length > MEMBER_PASSWORD_MAX ? `Password must be at most ${MEMBER_PASSWORD_MAX} characters.` : `Password must be at least ${MEMBER_PASSWORD_MIN} characters.`; }
 const DUMMY_MEMBER_HASH = scryptHash(crypto.randomBytes(24).toString('hex'));
+// ── Optional e-mail on an account ─────────────────────────────────────────────
+// A member may add an e-mail when signing up and then sign in with the e-mail OR the number. The e-mail is lower-cased and must be unique:
+// `authEmails` holds one document per claimed e-mail (id = "e" + sha256 of the address, so any text is a safe id), pointing at the member's uid.
+// createIfAbsent() on that document is the whole uniqueness guarantee, exactly as for the phone. The address is only ever used to find the login.
+function normalizeEmail(raw) {
+  if (typeof raw !== 'string') return '';
+  const e = raw.trim().toLowerCase();
+  if (!e) return '';   // an empty box is allowed: the e-mail is optional
+  if (e.length > 120 || /\s/.test(e)) return null;
+  return /^[a-z0-9._%+'\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,}$/.test(e) ? e : null;
+}
+const emailDocId = email => 'e' + crypto.createHash('sha256').update(String(email)).digest('hex');
+async function releaseEmail(email, uid) {
+  if (!email) return;
+  try {
+    const ref = db.collection('authEmails').doc(emailDocId(email));
+    const snap = await ref.get();
+    if (snap.exists && (!uid || snap.data().uid === uid)) await ref.delete();
+  } catch (e) { console.error('Could not release an e-mail claim:', e.message); }
+}
 const memberAccountId = phone => 'p' + String(phone).replace(/\D/g, '');
 const newMemberUid = () => crypto.randomBytes(12).toString('hex');
 async function findAccountByUid(uid) {
@@ -7991,7 +8060,7 @@ async function setMemberPassword(uid, newPassword, exceptKey) {
 }
 async function deleteMemberLogin(uid) {
   const acct = await findAccountByUid(uid);
-  if (acct) await acct.ref.delete();
+  if (acct) { await acct.ref.delete(); await releaseEmail(acct.email, uid); }
   await sessionPolicy.revokeAllMemberSessions(db, uid);
 }
 async function recordLoginFailure(id) {
@@ -8022,16 +8091,32 @@ app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
 });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
-    const phone = cleanPhone(textOf(req.body.phone));
-    if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: badPhoneMessage() });
+    const phone = accountPhone(textOf(req.body.phone));
+    if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: 'That phone number is not valid for the country you chose.' });
+    const email = normalizeEmail(req.body.email);
+    if (email === null) return res.status(400).json({ status: 'error', code: 'INVALID_EMAIL', message: 'That e-mail address is not valid.' });
     const password = tidyPassword(passwordOf(req.body.password));
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
     const uid = newMemberUid();
-    const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent({
-      uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp()
-    });
-    if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+    // The e-mail is claimed first (so two sign-ups cannot both get it); an account that already exists for this number and e-mail is the
+    // unfinished-sign-up retry and is let through.
+    let claimed = false;
+    if (email) {
+      claimed = await db.collection('authEmails').doc(emailDocId(email)).createIfAbsent({ email, uid, createdAt: FieldValue.serverTimestamp() });
+      if (!claimed) {
+        const have = await db.collection('authAccounts').doc(memberAccountId(phone)).get();
+        const mine = have.exists && have.data().email === email;
+        if (!mine) return res.status(409).json({ status: 'error', code: 'EMAIL_IN_USE', message: 'An account with this e-mail already exists.' });
+      }
+    }
+    const doc = { uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp() };
+    if (email) doc.email = email;
+    const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent(doc);
+    if (!created) {
+      if (claimed) await releaseEmail(email, uid);
+      return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+    }
     sessionReply(res, uid, await sessionPolicy.createMemberSession(db, uid, phone));
   } catch (e) {
     console.error('Signup error:', e.message);
@@ -8040,14 +8125,25 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
 });
 app.post('/auth/login', memberAuthLimiter, async (req, res) => {
   try {
-    const phone = cleanPhone(textOf(req.body.phone));
+    // The member types an e-mail or a number; either one finds the same login. (`phone` below is only the typed identifier, used for the log line.)
+    const typed = textOf(req.body.login) || textOf(req.body.email) || textOf(req.body.phone);
+    const byEmail = typed.includes('@');
+    const email = byEmail ? normalizeEmail(typed) : '';
+    const phone = byEmail ? (email || null) : accountPhone(typed);
     const password = passwordOf(req.body.password);
-    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
-    if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
+    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number, e-mail or password.' });
+    if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number or e-mail' : !password ? 'empty password' : 'password too long', phone || typed.slice(-3)); return bad(); }
     const ipLeft = memberLoginIpGuard.locked(req.ip);
     if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', retryAfterSec: Math.ceil(ipLeft / 1000),
       message: `Too many wrong attempts from this network. Try again in ${Math.ceil(ipLeft / 60000)} minutes.` });
-    const id = memberAccountId(phone);
+    let id;
+    if (byEmail) {
+      // The e-mail points at a member; the login document is found through that member. An unknown address gets an id that matches nothing,
+      // so it takes the same time and the same path as a wrong password.
+      const claim = await db.collection('authEmails').doc(emailDocId(email)).get();
+      const found = claim.exists ? await findAccountByUid(claim.data().uid) : null;
+      id = found ? found.id : 'e-none-' + emailDocId(email).slice(1, 21);
+    } else id = memberAccountId(phone);
     // One guess at a time per login: the lock check, the password check and the failure count must not interleave, or a burst
     // of parallel guesses is all checked before the first failure is counted and the lockout never bites.
     const outcome = await withLock('loginflow:' + id, async () => {
@@ -9293,7 +9389,7 @@ app.post('/admin/user/reset-password', async (req, res) => {
 app.post('/admin/user/set-phone', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = String(req.body.userId || '');
-  const phone = cleanPhone(textOf(req.body.phone));
+  const phone = accountPhone(textOf(req.body.phone));
   if (!userId || !phone) return res.status(400).json({ status: 'error', message: 'userId and a valid phone required' });
   try {
     // The login lives in authAccounts under an id built from the phone, so
@@ -9308,7 +9404,9 @@ app.post('/admin/user/set-phone', async (req, res) => {
       if (!created) return res.status(409).json({ status: 'error', message: 'Another account already uses that phone number.' });
       await acct.ref.delete();
     }
-    await db.collection('users').doc(userId).update({ phone });
+    // A member who signed up but never finished registering has a login and no profile yet: the number still moves, the profile follows when there is one.
+    const profile = await db.collection('users').doc(userId).get();
+    if (profile.exists) await db.collection('users').doc(userId).update({ phone });
     await sessionPolicy.revokeAllMemberSessions(db, userId);
     logAdminAction(req, 'user_phone_set', { userId, phone });
     res.json({ status: 'success' });
@@ -9822,9 +9920,7 @@ app.post('/admin/debit', async (req, res) => {
 // A downline member's number as the member app prints it ("706****1455"): the server does the hiding, so the full
 // number of a level 2 or level 3 stranger is never sent to a phone at all.
 function maskDownlinePhone(phone) {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.startsWith('256')) d = d.slice(3);
-  d = d.replace(/^0+/, '');
+  const d = splitAccountPhone(phone).local.replace(/^0+/, '');
   return d.length < 7 ? '' : d.slice(0, 3) + '****' + d.slice(7);   // as the owner's Team list: 769****67 (9 digits), 078****699 (10 digits): the 4 digits after the first three are hidden
 }
 // An admin action aimed at something that does not exist is a "not found", not a server error.

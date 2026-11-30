@@ -5,7 +5,7 @@
 //   - every element the code looks up by id exists, and no id is used twice,
 //   - nothing from another app (names, words) and no emoji pictures reach a member,
 //   - full-page screens cannot be dragged sideways and do not pass their scroll on,
-//   - money reads "UGX 23,000" (full numbers, never "23k"),
+//   - money reads "$23,000" (full numbers, never "23k"),
 //   - the toast closes by itself and never blocks a tap,
 //   - the service worker, manifest and page agree on the app's name and cache.
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
@@ -66,7 +66,7 @@ const others = visible.match(/ChocoMCC|Choco-MCC|\bChocolate\b|\bPotato\b|\bVolt
 ok(others.length === 0, 'nothing from another app reaches a member (names, words)' + (others.length ? ' -> ' + [...new Set(others)].join(', ') : ''));
 const pics = visible.match(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{2712}\u{2715}-\u{27BF}\u{2B00}-\u{2BFF}]/gu) || [];
 ok(pics.length === 0, 'no emoji pictures in the pages or the code (SVG icons and the owner\'s pictures only)' + (pics.length ? ' -> ' + [...new Set(pics)].join(' ') : ''));
-ok(!/\bUGX\s*\d+(?:\.\d+)?\s*[kKmM]\b|\b\d+(?:\.\d+)?\s*[kK]\b(?!g|m|b)/.test(visible.replace(/\b0x[0-9a-f]+\b/gi, '')), 'no abbreviated money ("23k") in anything a member reads');
+ok(!/\$\s*\d+(?:\.\d+)?\s*[kKmM]\b|\b\d+(?:\.\d+)?\s*[kK]\b(?!g|m|b)/.test(visible.replace(/\b0x[0-9a-f]+\b/gi, '')), 'no abbreviated money ("23k") in anything a member reads');
 
 // ---- only ChocoMCC's things (owner: "use only things of ChocoMCC, do not introduce anything without my consent") ----
 const tiles = [...pageHtml.matchAll(/<div class="menu-tile-lbl"[^>]*>([^<]+)<\/div>/g)].map(m => m[1].replace(/&amp;/g, '&'));
@@ -82,7 +82,7 @@ ok(!/authenticator|twofa|2fa|totp/i.test(pageHtml + mod), 'no Google Authenticat
 ok(!/twofa|2fa|Google Authenticator/i.test(serverSrc + adminSrc), 'no Google Authenticator in the server or the admin panel (the admin LOGIN keeps its own optional 6-digit code, as in Potato, Mint and Chocolate)');
 ok(!/api\('\/(messages|gifts|app\/claim|account\/2fa)/.test(mod) && !/app\.(get|post)\('\/(messages|gifts|app\/claim|account\/2fa|admin\/messages)/.test(serverSrc), 'no Messages, Order Gifts or app-reward route is called or served');
 ok(!/orderGift|appClaim|order_gift|app_claim/.test(mod + serverSrc + adminSrc), 'no order gift or app reward setting, field or ledger kind is left');
-ok(/<img class="ugx-coin" src="\/icons\/ugx-coin\.png" alt="UGX">/.test(pageHtml) && (pageHtml.match(/class="ugx-coin"/g) || []).length === 2, 'the Balance and Cash Outs figures have ChocoMCC\'s two UGX coin pictures');
+ok(/<img class="ugx-coin" src="\/icons\/usd-coin.png" alt="USD">/.test(pageHtml) && (pageHtml.match(/class="ugx-coin"/g) || []).length === 2, 'the Balance and Cash Outs figures have ChocoMCC\'s two UGX coin pictures');
 
 // ---- layout: a full-page screen cannot be dragged sideways or hand its scroll to the page behind ----
 const ovRule = (html.match(/\.overlay\{[^}]*\}/) || [''])[0];
@@ -97,8 +97,8 @@ const ugxSrc = (mod.match(/function ugx\(n\)\{[^\n]*\}/) || [''])[0];
 ok(!!ugxSrc, 'ugx() is in the app');
 const ctx = vm.createContext({}); vm.runInContext(ugxSrc, ctx);
 const money = v => vm.runInContext('ugx(' + JSON.stringify(v) + ')', ctx);
-ok(money(23000) === 'UGX 23,000' && money(1000000) === 'UGX 1,000,000' && money(0) === 'UGX 0' && money(500) === 'UGX 500', 'money is written in full: UGX 23,000, UGX 1,000,000');
-ok(money(1234.5) === 'UGX 1,234.50' && money(null) === 'UGX 0' && money('abc') === 'UGX 0' && money(-5000) === 'UGX -5,000', 'cents are shown only when there are some; nothing odd prints NaN');
+ok(money(23000) === '$23,000' && money(1000000) === '$1,000,000' && money(0) === '$0' && money(500) === '$500', 'money is written in full: $23,000, $1,000,000');
+ok(money(1234.5) === '$1,234.50' && money(null) === '$0' && money('abc') === '$0' && money(-5000) === '$-5,000', 'cents are shown only when there are some; nothing odd prints NaN');
 
 // ---- the toast ----
 ok(/function toast\(msg\)\{[\s\S]*?setTimeout\(function\(\)\{ bg\.classList\.remove\('show'\); \}, 2000\)/.test(mod), 'a notice closes by itself after 2 seconds');
@@ -118,8 +118,8 @@ ok(/\.toast\{[^}]*background:rgba\(96,110,118,\.86\)[^}]*border-radius:12px[^}]*
 {
   const srvText = fs.readFileSync(__dirname + '/server.js', 'utf8'), adm = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
   const sd = srvText.match(/const DEFAULT_SETTINGS = \{[\s\S]*?withdrawFeePct: (\d+), minWithdraw: (\d+), minDeposit: (\d+),\s*welcomeBonus: (\d+), commL1: (\d+), commL2: (\d+), commL3: (\d+),/);
-  ok(sd && sd.slice(1).join(',') === '15,5000,5000,7000,27,2,1', 'the server starts with fee 15%, minimum UGX 5,000 to top up and to cash out, welcome UGX 7,000 and commissions 27 / 2 / 1 % (' + (sd && sd.slice(1).join(',')) + ')');
-  ok(/maxWithdrawalsPerDay: 2,/.test(srvText) && /dailyCheckin: 250,/.test(srvText), 'two cash-outs a day and a daily check-in of UGX 250');
+  ok(sd && sd.slice(1).join(',') === '15,5000,5000,7000,27,2,1', 'the server starts with fee 15%, minimum $5,000 to top up and to cash out, welcome $7,000 and commissions 27 / 2 / 1 % (' + (sd && sd.slice(1).join(',')) + ')');
+  ok(/maxWithdrawalsPerDay: 2,/.test(srvText) && /dailyCheckin: 250,/.test(srvText), 'two cash-outs a day and a daily check-in of $250');
   const cd = mod.match(/var DEFAULT_SETTINGS = \{\s*withdrawFeePct: (\d+), minWithdraw: (\d+), minDeposit: (\d+), welcomeBonus: (\d+),\s*commL1: (\d+), commL2: (\d+), commL3: (\d+), checkinLadder: \[[^\]]*\], dailyCheckin: (\d+), maxWithdrawalsPerDay: (\d+)/);
   ok(cd && cd.slice(1).join(',') === '15,5000,5000,7000,27,2,1,250,2', 'the app\'s own fallback is the same (' + (cd && cd.slice(1).join(',')) + ')');
   ok(/v\('minDeposit',5000\)/.test(adm) && /v\('minWithdraw',5000\)/.test(adm) && /v\('welcomeBonus',7000\)/.test(adm) && /v\('commL1',27\)/.test(adm) && /v\('maxWithdrawalsPerDay',2\)/.test(adm), 'and so are the admin panel\'s boxes');
