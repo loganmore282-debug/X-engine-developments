@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as root:  bash /srv/smartai-src/smartai/deploy/set-secret.sh PESAJET_API_KEY
+# Run as root:  bash /srv/smartai-src/smartai/deploy/set-secret.sh DEPLOY_WEBHOOK_SECRET
 set -u
 SMARTAI=${SMARTAI_DIR:-/srv/smartai-src/smartai}
 node "$SMARTAI/deploy/set-secret.js" "$@" || exit $?

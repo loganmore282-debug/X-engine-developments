@@ -3,8 +3,7 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), crypto = require('node:crypto');
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
 const section = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); assert(i >= 0 && j > i, 'anchor ' + a); return src.slice(i, j); };
-const t0 = fs.readFileSync(__dirname + '/test-audit-money-regressions.js', 'utf8');
-const { FV, makeDb } = new Function('structuredClone', 'assert', t0.slice(t0.indexOf('const FV = {'), t0.indexOf('function response()')) + '\nreturn { FV, makeDb };')(structuredClone, assert);
+const { FV, makeDb } = require('./test-helpers/mini-db.js');
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) => { n++; assert.deepEqual(a, b, m); };
 
 function world(user, total) {

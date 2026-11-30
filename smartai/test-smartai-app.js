@@ -144,19 +144,20 @@ async function member(ref) {
   // ---- 6. payout accounts ----
   await ev(() => goBindBank(false)); await sleep(300);
   ok(await ev(() => document.getElementById('bankList').textContent.includes('No accounts bound')), 'Payout Account starts empty');
-  await ev(() => openNetworkPicker()); await ev(() => pickNetwork('MTN Mobile Money'));
-  await page.fill('#npName', 'App Tester'); await page.fill('#npPhone', 'abc'); await page.click('#npSaveBtn'); await sleep(300);
-  ok(/valid Uganda mobile/i.test(await toastText()), 'a card number that is not a mobile is refused');
-  await page.fill('#npPhone', '0772 000 111'); await page.click('#npSaveBtn'); await sleep(1200);
-  ok(await ev(() => STATE.bankAccounts.length) === 1 && await ev(() => document.querySelectorAll('#bankList .bank-row').length) === 1, 'a card is saved and listed');
-  await ev(() => openNetworkPicker()); await ev(() => pickNetwork('Airtel Money'));
-  await page.fill('#npName', 'Second Card'); await page.fill('#npPhone', '0752000222'); await page.click('#npSaveBtn'); await sleep(1200);
-  ok(await ev(() => STATE.bankAccounts.length) === 2, 'a second card is saved');
-  const secondId = await ev(() => STATE.bankAccounts.filter(b => b.network === 'Airtel Money')[0].id);
+  await ev(() => openNetworkPicker()); await ev(() => pickNetwork('USDT BEP20'));
+  ok(await ev(() => document.getElementById('npName') === null && /wallet address/i.test(document.getElementById('npPhoneLab').textContent)), 'the payout picker asks for a wallet address only (no holder name, no phone)');
+  await page.fill('#npPhone', 'abc'); await page.click('#npSaveBtn'); await sleep(300);
+  ok(/not a valid BEP20 address/i.test(await toastText()), 'an address that is not a wallet is refused');
+  await page.fill('#npPhone', '0x1111111111111111111111111111111111111111'); await page.click('#npSaveBtn'); await sleep(1200);
+  ok(await ev(() => STATE.bankAccounts.length) === 1 && await ev(() => document.querySelectorAll('#bankList .bank-row').length) === 1, 'a wallet is saved and listed');
+  await ev(() => openNetworkPicker()); await ev(() => pickNetwork('USDT BEP20'));
+  await page.fill('#npPhone', '0x2222222222222222222222222222222222222222'); await page.click('#npSaveBtn'); await sleep(1200);
+  ok(await ev(() => STATE.bankAccounts.length) === 2, 'a second wallet is saved');
+  const secondId = await ev(() => STATE.bankAccounts.filter(b => b.phone === '0x2222222222222222222222222222222222222222')[0].id);
   await ev(id => pickBankAccount(id), secondId); await sleep(1000);
   const list = await J('GET', '/bank/list', null, MEtok);
-  ok(list.j.accounts.filter(b => b.isDefault).length === 1 && list.j.accounts.filter(b => b.isDefault)[0].id === secondId, 'tapping a card makes it the active one (on the server)');
-  await ev(id => pickBankAccount(id), await ev(() => STATE.bankAccounts.filter(b => b.network === 'MTN Mobile Money')[0].id)); await sleep(900);
+  ok(list.j.accounts.filter(b => b.isDefault).length === 1 && list.j.accounts.filter(b => b.isDefault)[0].id === secondId, 'tapping a wallet makes it the active one (on the server)');
+  await ev(id => pickBankAccount(id), await ev(() => STATE.bankAccounts.filter(b => b.phone === '0x1111111111111111111111111111111111111111')[0].id)); await sleep(900);
   await ev(() => closeOverlay());
 
   // ---- 7. cash out: no Trade Password, the money moves ----
@@ -185,9 +186,8 @@ async function member(ref) {
   ok(dr.s === 200 && Array.isArray(dr.j.deposits), '/deposits answers');
 
   // ---- 7b. Add Funds asks only the amount; Continue opens the two payment pages (the owner's gold design) with the admin's own numbers; the tick comes back once it is paid ----
-  ok((await J('POST', '/admin/pay-channels/save', { network: 'MTN', accountName: 'RUTH NABIRTE', accountNumber: '0772095482' }, null, true)).s === 200, 'the admin adds an MTN payment number');
-  ok((await J('POST', '/admin/pay-channels/save', { network: 'Airtel', accountName: 'WAKUNGA JAMES', accountNumber: '0747833143' }, null, true)).s === 200, 'and an Airtel one');
-  ok((await J('GET', '/public/settings')).j.settings.depositAvailable === true, 'a recharge is possible once a payment number exists');
+  ok((await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: '0x3333333333333333333333333333333333333333' }, null, true)).s === 200, 'the admin adds a USDT BEP20 wallet address');
+  ok((await J('GET', '/public/settings')).j.settings.depositAvailable === true, 'a recharge is possible once a wallet address exists');
   await ev(() => syncPublicConfig()); await sleep(600);
   await ev(() => openOverlay('deposit')); await sleep(700);
   ok(await ev(() => !document.getElementById('depNetworkRow') && !document.getElementById('depPhone') && document.getElementById('depGoBtn').textContent === 'Continue'), 'Add Funds has only the amount and Continue (no network, no number)');
@@ -200,23 +200,20 @@ async function member(ref) {
   const gp1 = await ev(() => { const o = document.getElementById('ovGpPick'), card = document.querySelector('.gp-card1'), logo = document.querySelector('#ovGpPick .gp-logo1'); return { on: o.classList.contains('show'), amt: document.getElementById('gpAmt1').textContent, icon: logo.getAttribute('data-icon'), src: logo.getAttribute('src'), grad: /gradient/.test(getComputedStyle(o).backgroundImage), card: getComputedStyle(card).backgroundColor, btn: getComputedStyle(document.getElementById('gpConfirm')).backgroundImage.includes('gradient') }; });
   ok(gp1.on && gp1.amt === '30000' && gp1.icon === 'paylogo' && /paylogo/.test(gp1.src) && gp1.grad && gp1.card === 'rgb(255, 255, 255)' && gp1.btn, 'Continue opens page 1: the AI logo (the admin slot), the amount, a white card on the dark backdrop, the gold Confirm: ' + JSON.stringify(gp1));
   await ev(() => gpConfirm()); await sleep(300);
-  ok(await gpToastText() === 'Please select the operator first', 'Confirm with no network says "Please select the operator first"');
-  await ev(() => gpPickNet('MTN')); await ev(() => gpConfirm()); await sleep(300);
-  ok(await gpToastText() === 'Please enter payment account number', 'with no number: "Please enter payment account number"');
-  await ev(() => { document.getElementById('gpPhone').value = '12345'; gpConfirm(); }); await sleep(300);
-  ok(await gpToastText() === 'The mobile phone number format is incorrect', 'with a bad number: "The mobile phone number format is incorrect"');
-  ok(await ev(() => document.getElementById('gpM_MTN').classList.contains('on') && !document.getElementById('gpM_Airtel').classList.contains('on')), 'the chosen network card is marked (gold border, tick corner)');
-  await ev(() => { document.getElementById('gpPhone').value = '0769968158'; gpConfirm(); }); await sleep(1400);
-  const gp2 = await ev(() => ({ on: document.getElementById('ovGpPay').classList.contains('show'), net: document.getElementById('gpNetName').textContent, lab: document.getElementById('gpAcctLab').textContent, acct: document.getElementById('gpAcct').textContent, name: document.getElementById('gpName').textContent,
-    amt: document.getElementById('gpAmt2').textContent, mine: document.getElementById('gpMine').textContent, timer: [...document.querySelectorAll('#gpTimer i')].map(i => i.textContent).join(''), copies: document.querySelectorAll('#ovGpPay .gp-cp svg').length,
+  ok(await gpToastText() === 'Please select a payment method first', 'Confirm with no network says "Please select a payment method first"');
+  ok(await ev(() => !document.getElementById('gpM_MTN') && !document.getElementById('gpM_Airtel') && !document.getElementById('gpPhone') && document.getElementById('gpM_BEP20').style.display !== 'none' && document.getElementById('gpM_TRC20').style.display === 'none'), 'page 1 offers only the USDT networks the admin has an address for, and asks for no phone number');
+  await ev(() => gpPickNet('USDT BEP20'));
+  ok(await ev(() => document.getElementById('gpM_BEP20').classList.contains('on') && /BEP20/.test(document.getElementById('gpCNote').textContent)), 'the chosen network card is marked and a note says which network it is paid on');
+  await ev(() => gpConfirm()); await sleep(1400);
+  const gp2 = await ev(() => ({ on: document.getElementById('ovGpPay').classList.contains('show'), net: document.getElementById('gpNetName').textContent, lab: document.getElementById('gpAcctLab').textContent, acct: document.getElementById('gpAcct').textContent, amt: document.getElementById('gpAmt2').textContent, timer: [...document.querySelectorAll('#gpTimer i')].map(i => i.textContent).join(''), copies: document.querySelectorAll('#ovGpPay .gp-cp svg').length,
     steps: document.getElementById('gpSteps').textContent, icons: document.querySelectorAll('#ovGpPay .gp-ic svg').length, art: /gp-head\.webp/.test(getComputedStyle(document.querySelector('#ovGpPay .gp-head')).backgroundImage), logo: document.querySelector('#ovGpPay .gp-logo2').getAttribute('data-icon') }));
-  ok(gp2.on && gp2.net === 'MTN' && gp2.lab === 'MTN Account:' && gp2.acct === '0772095482' && gp2.name === 'RUTH NABIRTE' && gp2.amt === '30000' && gp2.mine === '0769968158', 'Confirm opens page 2 with the admin\'s MTN number, the name, the amount and the paying number: ' + JSON.stringify(gp2));
-  ok(/^001[45]/.test(gp2.timer) && gp2.copies === 2 && /\*165#/.test(gp2.steps) && gp2.icons === 4 && gp2.art && gp2.logo === 'paylogo', 'the clock starts at 15 minutes, two copy buttons, the MTN how-to (*165#), four step icons, the header lines and the logo: ' + JSON.stringify({ t: gp2.timer, c: gp2.copies, i: gp2.icons }));
+  ok(gp2.on && gp2.net === 'USDT BEP20' && gp2.lab === 'USDT BEP20 Address:' && gp2.acct === '0x3333333333333333333333333333333333333333' && gp2.amt === '30000', 'Confirm opens page 2 with the admin\'s wallet address and the amount: ' + JSON.stringify(gp2));
+  ok(/^(0100|0059)/.test(gp2.timer) && gp2.copies === 1 && /BEP20/.test(gp2.steps) && gp2.icons === 3 && gp2.art && gp2.logo === 'paylogo', 'the clock starts at one hour, one copy button, the USDT how-to, three step icons, the header lines and the logo: ' + JSON.stringify({ t: gp2.timer, c: gp2.copies, i: gp2.icons }));
   await sleep(1300);
   ok(await ev(() => [...document.querySelectorAll('#gpTimer i')].map(i => i.textContent).join('')) !== gp2.timer, 'the clock is counting down');
-  await ev(() => document.getElementById('gpName').nextElementSibling.click()); await sleep(300);
+  await ev(() => document.getElementById('gpAcct').nextElementSibling.click()); await sleep(300);
   ok(/Successful replication|Could not copy/.test(await gpToastText()), 'the copy button answers with its own notice');
-  ok(await ev(() => getComputedStyle(document.getElementById('gpFaster')).display === 'none' && getComputedStyle(document.getElementById('gpSms')).display !== undefined && document.getElementById('gpFaster').offsetHeight === 0), 'the SMS / transaction ID block is NOT on the page at first');
+  ok(await ev(() => getComputedStyle(document.getElementById('gpFaster')).display === 'none' && getComputedStyle(document.getElementById('gpSms')).display !== undefined && document.getElementById('gpFaster').offsetHeight === 0), 'the transaction hash block is NOT on the page at first');
   await sleep(2600);
   await ev(() => gpRefresh()); await sleep(300);
   ok(await ev(() => document.getElementById('gpLoading').classList.contains('show')), 'Refresh shows the Loading box');
@@ -224,11 +221,11 @@ async function member(ref) {
   ok(await ev(() => getComputedStyle(document.getElementById('gpFaster')).display !== 'none' && document.getElementById('gpFaster').offsetHeight > 100 && _gp.revealed === true), 'after Refresh the "Get results faster!" block slides in');
   ok(!/not received/i.test(await gpToastText()) && await ev(() => document.getElementById('gpPaidN').textContent) === '0' && await ev(() => !document.getElementById('gpToast').classList.contains('show')), 'and Refresh says nothing more when nothing is paid (only Loading, as in the recording)');
   await ev(() => gpSend()); await sleep(300);
-  ok(await gpToastText() === 'Please enter payment SMS', 'Submit with nothing typed says "Please enter payment SMS"');
+  ok(await gpToastText() === 'Please enter the transaction hash (TXID)', 'Submit with nothing typed asks for the transaction hash');
   const depId = await ev(() => _gp.order.depositId);
-  await ev(() => { document.getElementById('gpSms').value = 'You have sent UGX 30,000 to RUTH NABIRTE, 256772095482 on 2026-11-15 12:30:00, fee: 0. Reason: x. New balance: UGX 1,000. ID :30212345057.'; gpSend(); }); await sleep(1200);
-  ok(await ev(() => document.getElementById('gpSentMsg').style.display !== 'none' && document.getElementById('gpSms').readOnly), 'a readable SMS is submitted and the page says the team is checking');
-  ok((await J('POST', '/admin/deposits/list', {}, null, true)).j.deposits.some(d => d.id === depId && d.status === 'review' && d.pastedSmsTxId === '30212345057' && d.pastedSmsAmountMatches === true), 'the admin sees it under Needs Review with the transaction ID and the amount check');
+  await ev(() => { document.getElementById('gpSms').value = '0x' + 'a'.repeat(64); gpSend(); }); await sleep(1200);
+  ok(await ev(() => document.getElementById('gpSentMsg').style.display !== 'none' && document.getElementById('gpSms').readOnly), 'a transaction hash is submitted and the page says the team is checking');
+  ok((await J('POST', '/admin/deposits/list', {}, null, true)).j.deposits.some(d => d.id === depId && d.status === 'review' && /^(0x)?a{64}$/.test(d.pastedSmsTxId)), 'the admin sees it under Needs Review with the transaction hash');
   const walletBefore = await ev(() => STATE.balance);
   ok(await ev(async () => { await refreshFromServer(); return STATE.balance; }) === walletBefore, 'nothing was credited by submitting');
   ok(await gpToastText() === 'Submitted. Our team is checking your payment.', 'the notice says the team is checking the payment');

@@ -60,27 +60,28 @@ async function member() {
   // ---- bank cards
   let r;
   const C = await member();
-  const save = (phone, net = 'MTN Mobile Money') => J('POST', '/bank/save', { holder: 'Test Holder', network: net, phone }, C.tok);
-  const p1 = ph(), p2 = ph(), p3 = ph(), p4 = ph(), p5 = ph(), p6 = ph();
-  r = await save(p1, 'Stanbic Bank'); ok(r.s === 400, 'a bank name is refused: Bank Name is MTN or Airtel only', r.j);
+  const save = (phone, net = 'USDT BEP20') => J('POST', '/bank/save', { network: net, phone }, C.tok);
+  let adN = 0; const ad = () => '0x' + (++adN).toString(16).padStart(40, '0');
+  const p1 = ad(), p2 = ad(), p3 = ad(), p4 = ad(), p5 = ad(), p6 = ad();
+  r = await save(p1, 'MTN Mobile Money'); ok(r.s === 400, 'a mobile-money network is refused: a payout account is a USDT wallet', r.j);
   r = await J('POST', '/bank/supported-banks', {}, C.tok); ok(r.s === 404, 'there is no bank list route any more', r.s);
   r = await save(p1); ok(r.j.status === 'success', 'first card saved', r.j);
   r = await save(p1); ok(r.s === 409 && r.j.code === 'CARD_EXISTS', 'the same card again is refused', r.j);
-  r = await save(p2, 'Airtel Money'); ok(r.j.status === 'success', 'second card saved', r.j);
+  r = await save(p2); ok(r.j.status === 'success', 'second card saved', r.j);
   let list = (await J('GET', '/bank/list', null, C.tok)).j.accounts;
-  ok(list.length === 2 && list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).phone.endsWith(p1.slice(1)), 'two cards, the first one is the active card', list);
+  ok(list.length === 2 && list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).phone === p1, 'two cards, the first one is the active card', list);
   const second = list.find(x => !x.isDefault);
   r = await J('POST', '/bank/select', { id: second.id }, C.tok); ok(r.j.status === 'success', 'the second card is made active', r.j);
   list = (await J('GET', '/bank/list', null, C.tok)).j.accounts;
   ok(list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).id === second.id, 'exactly one active card after the change', list);
   const other = await member();
   r = await J('POST', '/bank/select', { id: second.id }, other.tok); ok(r.s === 404, "another member's card cannot be selected", r.j);
-  r = await J('POST', '/bank/save', { holder: 'Thief', network: 'MTN Mobile Money', phone: p1 }, other.tok); ok(r.s === 409 && r.j.code === 'WALLET_TAKEN', 'a number another member holds cannot be saved', r.j);
+  r = await J('POST', '/bank/save', { holder: 'Thief', network: 'USDT BEP20', phone: p1 }, other.tok); ok(r.s === 409 && r.j.code === 'WALLET_TAKEN', 'an address another member holds cannot be saved', r.j);
   for (const p of [p3, p4, p5]) { r = await save(p); ok(r.j.status === 'success', 'card saved ' + p, r.j); }
   r = await save(p6); ok(r.s === 400 && r.j.code === 'CARD_LIMIT', 'a sixth card is refused', r.j);
   // a withdrawal goes to a saved card only
-  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'MTN Mobile Money', phone: ph(), pin: '123456' }, C.tok);
-  ok(pay.j.status !== 'success', 'a withdrawal to a number that is not a saved card is refused', pay.j);
+  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'USDT BEP20', phone: ad(), pin: '123456' }, C.tok);
+  ok(pay.j.status !== 'success', 'a withdrawal to an address that is not a saved card is refused', pay.j);
 
   // ---- About page: cleaned HTML, public
   const dirty = '<h2 onclick="x()">Hello</h2><script>alert(1)</script><a href="javascript:alert(1)">go</a><iframe src="//x"></iframe><p>Fine <b>text</b></p>';
@@ -90,13 +91,7 @@ async function member() {
   r = await J('GET', '/public/about-content'); ok(r.j.html && /Fine/.test(r.j.html) && !/script|onclick/i.test(r.j.html), 'members get the cleaned page', r.j);
   r = await J('POST', '/admin/about-html/set', { html: '<p>x</p>' }); ok(r.s === 401, 'only the owner can change it');
 
-  // ---- settings
-  r = await J('POST', '/admin/settings/update', { settings: { depositMethodNames: ' Pay-A, <b>Pay-B</b>,, Pay-C,Pay-D,Pay-E,Pay-F,Pay-G ' } }, null, true);
-  ok(r.j.status === 'success', 'settings saved', r.j);
   const st = (await J('GET', '/public/settings')).j.settings || {};
-  ok(typeof st.depositMethodNames === 'string' && st.depositMethodNames.split(', ').length === 6 && !/[<>]/.test(st.depositMethodNames), 'deposit buttons: at most six names, no markup', st.depositMethodNames);
-  r = await J('POST', '/admin/settings/update', { settings: { depositMethodNames: ' , ' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).depositMethodNames === 'Pay-B, Pay-A, Pay-D, Pay-C', 'an empty list falls back to the default four buttons');
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '  Type the <b>code</b> ' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Type the bcode/b', 'the Gift Code hint is saved from the admin, without tags');
   await J('POST', '/admin/settings/update', { settings: { shareMessage: '  Invest with {app} <now>  ' } }, null, true);

@@ -11,7 +11,7 @@ var DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: 5000, minDeposit: 5000, welcomeBonus: 7000,
   commL1: 27, commL2: 2, commL3: 1, checkinLadder: [100, 200, 300, 500, 600, 700, 800, 1000], dailyCheckin: 250, maxWithdrawalsPerDay: 2,
   withdrawWindowEnabled: false, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00',
-  salaryTiers: [], depositMethodNames: '', brandName: '', shareMessage: 'Join me on {app}', shareDomain: '',
+  salaryTiers: [], brandName: '', shareMessage: 'Join me on {app}', shareDomain: '',
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', whatsappGroup: '', whatsappContact: '', signupJoin: 'auto',
   rulesText: '', guideOn: false, guideVer: 0, guidePdfVer: 0, guidePdfName: '', annEnabled: false, annTitle: '', annBody: '', pageParticles: false, homeBannerTitle: '', homeBannerText: '', myBannerOpacity: 100, myBannerBlur: 0, navIconSize: 26, homeIconSize: 34, meIconSize: 36, giftCodeHint: 'Enter gift code'
 };
@@ -25,7 +25,6 @@ try {
 // False until the robot list has come from the server (or this phone had a saved copy): until then an empty list means "not here yet", and the page shows the loader.
 var _productsOk = PRODUCTS.length > 0;
 try { localStorage.removeItem('smartai_categories_cache'); } catch (e) {}   // the old category list this phone kept (categories are gone)
-var NETWORK_COLORS = { 'MTN Mobile Money': { color: '#FFCC08', textColor: '#0B2A5B' }, 'Airtel Money': { color: '#ED1C24', textColor: '#fff' } };
 // Pictures the admin uploaded (Admin > Banners): one for every banner the app draws, plus the Login logo and the profile logo. None set = a blue art banner.
 var ART_SLOTS = ['authhero', 'authlogo', 'profilelogo', 'teambanner', 'mybanner', 'aboutbanner', 'shopbanner', 'depositbanner', 'withdrawbanner', 'supportbanner', 'recordsbanner', 'bindbankbanner'];
 var ART = { home: '', announcement: '' };
@@ -568,7 +567,7 @@ function localDigits(raw){
   return /^7\d{8}$/.test(s) ? s : null;
 }
 // ── COUNTRY OF THE ACCOUNT NUMBER (sign-up and sign-in only) ──
-// Money, deposits and withdrawals are unchanged: payment numbers stay Uganda mobile-money numbers (localDigits above). This is only the number a
+// Money moves only in USDT; this is only the number a
 // member opens an account with. Same list as the server's ACCOUNT_COUNTRIES (test-account-countries.js keeps them equal).
 var ACCOUNT_COUNTRIES = [
   ['UG', 'Uganda', '256', 9, 9],
@@ -2740,7 +2739,7 @@ function renderRecords(){
   $('recordsList').innerHTML = list.slice(0, 80).map(function(r){
     var st = recStatusInfo(r.status);
     var stamp = r.createdAt ? fmtStamp(tsMs(r.createdAt)) : ((r.date || '') + ' ' + (r.time || '')).trim();
-    var desc = isTop ? (/^USDT/.test(r.network || '') ? r.network + ' recharge' : 'Mobile-money recharge') : ('Withdrawal' + (r.holder ? ' to ' + r.holder : '') + (r.network ? ' (' + r.network + ')' : ''));
+    var desc = isTop ? ((r.network || 'USDT') + ' recharge') : ('Withdrawal' + (r.holder ? ' to ' + r.holder : '') + (r.network ? ' (' + r.network + ')' : ''));
     // The reason a request was declined (set by the admin, or by the server when the payment provider refused it).
     var reasonRow = (st.cls === 'bad' && r.failureReason) ? '<div class="rec-line"><span>Reason</span><b>' + esc(r.failureReason) + '</b></div>' : '';
     return '<div class="rec-card"><div class="rec-head"><span class="rec-ref">' + esc(r.ref || 'pending') + '</span><span class="rec-st ' + st.cls + '">' + st.label + '</span></div>' +
@@ -2856,17 +2855,17 @@ window.addEventListener('popstate', function(){
   if (_ovOpen) { _ovOpen = false; navVeil(false); hideOverlays(); if (_lastTab === 'account') countMyBalances(); }
 });
 
-/* ====================== PAYOUT ACCOUNT (the mobile-money cards cash-outs are sent to) ====================== */
+/* ====================== PAYOUT ACCOUNT (the USDT wallets cash-outs are sent to) ====================== */
 // A member may keep several cards. The server holds which one is active (the one a cash-out goes to); a tap on a card makes it the active one.
 function selectedBank(){
   var l = (STATE && STATE.bankAccounts) || [];
   return l.filter(function(b){ return b.isDefault; })[0] || l[0] || null;
 }
-// The mobile-money logo (MTN yellow, Airtel red) of a payout card; any other network keeps its coloured initials.
-var NETWORK_LOGOS = { 'MTN Mobile Money': '/icons/mtn-logo.jpg', 'Airtel Money': '/icons/airtel-logo.jpg', 'USDT TRC20': '/icons/usdt-trc20.svg', 'USDT BEP20': '/icons/usdt-bep20.svg' };
+// The coin logo of a payout card; anything else keeps its coloured initials.
+var NETWORK_LOGOS = { 'USDT TRC20': '/icons/usdt-trc20.svg', 'USDT BEP20': '/icons/usdt-bep20.svg' };
 function bankBadge(b){
   if (NETWORK_LOGOS[b.network]) return '<img class="bank-net-badge bank-net-logo" src="' + NETWORK_LOGOS[b.network] + '" alt="' + esc(String(b.network).split(' ')[0]) + '">';
-  var nc = NETWORK_COLORS[b.network] || { color: '#D6E3F8', textColor: '#0B2A5B' };
+  var nc = { color: '#D6E3F8', textColor: '#0B2A5B' };
   var initials = String(b.network || '').split(' ').map(function(w){ return w.charAt(0); }).join('').slice(0, 2);
   return '<div class="bank-net-badge" style="background:' + nc.color + ';color:' + nc.textColor + '">' + esc(initials) + '</div>';
 }
@@ -2895,34 +2894,22 @@ function pickNetwork(name){
   $('npStep1').style.display = 'none';
   $('npStep2').style.display = 'block';
   $('npTitle').textContent = name;
-  $('npName').value = ''; $('npPhone').value = '';
-  // A USDT wallet is saved by its address alone; mobile money keeps its holder name and number.
-  var c = gpIsCrypto(name);
-  $('npNameLab').style.display = c ? 'none' : ''; $('npName').style.display = c ? 'none' : '';
-  $('npPhoneLab').textContent = c ? 'USDT wallet address (' + (name === 'USDT TRC20' ? 'TRC20' : 'BEP20') + ')' : 'Mobile-money phone number';
-  $('npPhone').placeholder = c ? (name === 'USDT TRC20' ? 'T...' : '0x...') : '07xxxxxxxx';
-  $('npPhone').inputMode = c ? 'text' : 'tel';
-  $('npWarn').style.display = c ? '' : 'none';
+  $('npPhone').value = '';
+  $('npPhoneLab').textContent = 'USDT wallet address (' + (name === 'USDT TRC20' ? 'TRC20' : 'BEP20') + ')';
+  $('npPhone').placeholder = name === 'USDT TRC20' ? 'T...' : '0x...';
 }
 async function saveBankAccount(){
-  var isC = gpIsCrypto(_pickedNetwork && _pickedNetwork.network), holder = '', dest = '';
-  if (isC) {
-    dest = $('npPhone').value.trim();
-    var good = _pickedNetwork.network === 'USDT TRC20' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(dest) : /^0x[0-9a-fA-F]{40}$/.test(dest);
-    if (!dest) { toast('Enter your USDT wallet address'); return; }
-    if (!good) { toast(_pickedNetwork.network === 'USDT TRC20' ? 'That is not a valid TRC20 address (it starts with T and has 34 characters)' : 'That is not a valid BEP20 address (0x and 40 letters or digits)'); return; }
-  } else {
-    holder = $('npName').value.trim();
-    var local = localDigits($('npPhone').value);
-    if (!holder || !$('npPhone').value.trim()) { toast('Enter the account holder name and phone'); return; }
-    if (!local) { toast('Enter a valid Uganda mobile number (07XXXXXXXX)'); return; }
-    dest = '+256' + local;
-  }
+  var net = _pickedNetwork && _pickedNetwork.network;
+  if (!gpIsCrypto(net)) return;
+  var dest = $('npPhone').value.trim();
+  var good = net === 'USDT TRC20' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(dest) : /^0x[0-9a-fA-F]{40}$/.test(dest);
+  if (!dest) { toast('Enter your USDT wallet address'); return; }
+  if (!good) { toast(net === 'USDT TRC20' ? 'That is not a valid TRC20 address (it starts with T and has 34 characters)' : 'That is not a valid BEP20 address (0x and 40 letters or digits)'); return; }
   var btn = $('npSaveBtn'), label = btn.textContent;
   if (btn.disabled) return;
   btn.disabled = true; btn.innerHTML = btnBusyHtml('Please wait…');
   try {
-    var r = await api('/bank/save', { holder: holder, network: _pickedNetwork.network, phone: dest });
+    var r = await api('/bank/save', { network: net, phone: dest });
     if (r.stale) return;
     if (r.status !== 'success') { toast(r.message || 'Could not save the account'); return; }
     var bankR = await api('/bank/list');
@@ -3013,15 +3000,15 @@ function copyText(text, okMsg){
   else toast('Could not copy');
 }
 
-/* ====================== PAYMENT PAGES (two steps, the admin's own MTN / Airtel numbers) ======================
-   Add Funds only asks the amount. Continue opens page 1 (pick MTN or Airtel, type the number the payment is made from); Confirm asks the server for a NEW order
-   (/deposit/manual/order: one of the admin's numbers of that network, 15 minutes, a new reference every time) and page 2 shows the account to pay, the clock, the
-   Refresh check, the SMS / transaction ID box and the how-to. Coming back to the app with an unfinished order shows page 2 again with the SAME order and clock
+/* ====================== PAYMENT PAGES (two steps, the admin's own USDT wallet addresses) ======================
+   Add Funds only asks the amount. Continue opens page 1 (pick USDT TRC20 or USDT BEP20); Confirm asks the server for a NEW order
+   (/deposit/manual/order: one of the admin's wallet addresses of that network, one hour, a new reference every time) and page 2 shows the address to pay, the clock, the
+   Refresh check, the transaction hash box and the how-to. Coming back to the app with an unfinished order shows page 2 again with the SAME order and clock
    (resume). Nothing here credits a wallet: the admin approves the claim (Deposits -> Needs Review) and the page then shows the amount paid. */
-var _gp = { amount: 0, network: '', order: null, skew: 0, expMs: 0, timer: null, poll: null, busy: false, needId: false, submitted: false, finished: false };
+var _gp = { amount: 0, network: '', order: null, skew: 0, expMs: 0, timer: null, poll: null, busy: false, submitted: false, finished: false };
 var _gpActive = false, _gpToastT = null, _gpLoadN = 0, _gpDigits = '';
 var GP_KEY = 'smartai_gp_resume';
-var GP_ORDER_MS = 15 * 60 * 1000;
+var GP_ORDER_MS = 60 * 60 * 1000;
 var GP_ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="10.4" y="4.6" width="3.2" height="10.2" rx="1.6"/><circle cx="12" cy="18.7" r="1.9"/></svg>',
@@ -3120,46 +3107,33 @@ var _gpEntering = false;
 function gpOpenPick(amt, channels){
   _gp.amount = amt; _gp.network = ''; _gp.busy = false;
   $('gpAmt1').textContent = String(amt);
-  $('gpPhone').value = '';
-  ['MTN', 'Airtel'].forEach(function(n){ var b = $('gpM_' + n); if (b) { b.classList.remove('on'); b.style.opacity = ''; b.dataset.off = ''; } });
   $('gpConfirm').disabled = false; $('ovGpPick').classList.remove('busy');
   gpShow('ovGpPick');
-  // Which networks the admin has a number for (a network with none is greyed and says so when tapped).
   var r = channels;
-  if (r && r.status === 'success' && Array.isArray(r.networks)) ['MTN', 'Airtel'].forEach(function(n){ var b = $('gpM_' + n); if (b && r.networks.indexOf(n) < 0) { b.style.opacity = '.4'; b.dataset.off = '1'; } });
-  // USDT is only offered on a network the admin has a receiving wallet for.
+  // A coin is only offered on a network the admin has a receiving wallet for.
   var coins = (r && r.status === 'success' && Array.isArray(r.crypto)) ? r.crypto.map(function(c){ return c.network; }) : [];
   ['USDT TRC20', 'USDT BEP20'].forEach(function(n){ var b = $(gpMethodId(n)); if (b) { b.style.display = coins.indexOf(n) >= 0 ? '' : 'none'; b.classList.remove('on'); } });
   gpSetCryptoMode('');
 }
 function gpIsCrypto(n){ return n === 'USDT TRC20' || n === 'USDT BEP20'; }
-function gpMethodId(n){ return n === 'USDT TRC20' ? 'gpM_TRC20' : n === 'USDT BEP20' ? 'gpM_BEP20' : 'gpM_' + n; }
-// A USDT payment has no paying number: the number box and its warning give way to a short note.
+function gpMethodId(n){ return n === 'USDT TRC20' ? 'gpM_TRC20' : 'gpM_BEP20'; }
+// The note under the chosen coin says which network it is paid on.
 function gpSetCryptoMode(n){
-  var c = gpIsCrypto(n);
-  $('gpNumBox').style.display = c ? 'none' : ''; $('gpWarn').style.display = c ? 'none' : '';
-  var note = $('gpCNote'); note.style.display = c ? '' : 'none';
-  if (c) note.textContent = 'You pay in USDT on the ' + (n === 'USDT TRC20' ? 'TRC20 (Tron)' : 'BEP20 (BNB Smart Chain)') + ' network. 1 USDT = $1. The next page gives the wallet address to pay to.';
+  var note = $('gpCNote'); note.style.display = n ? '' : 'none';
+  if (n) note.textContent = 'You pay in USDT on the ' + (n === 'USDT TRC20' ? 'TRC20 (Tron)' : 'BEP20 (BNB Smart Chain)') + ' network. 1 USDT = $1. The next page gives the wallet address to pay to.';
 }
 function gpPickNet(n){
   var b = $(gpMethodId(n));
   if (b && b.dataset.off === '1') { gpToast(n + ' is not available right now'); return; }
   _gp.network = n;
-  ['MTN', 'Airtel', 'USDT TRC20', 'USDT BEP20'].forEach(function(x){ var e = $(gpMethodId(x)); if (e) e.classList.toggle('on', x === n); });
+  ['USDT TRC20', 'USDT BEP20'].forEach(function(x){ var e = $(gpMethodId(x)); if (e) e.classList.toggle('on', x === n); });
   gpSetCryptoMode(n);
 }
 async function gpConfirm(){
   if (_gp.busy) return;
-  if (!_gp.network) { gpToast('Please select the operator first'); return; }
-  var isC = gpIsCrypto(_gp.network), local = '';
-  if (!isC) {
-    var raw = $('gpPhone').value.trim();
-    if (!raw) { gpToast('Please enter payment account number'); return; }
-    local = localDigits(raw);
-    if (!local) { gpToast('The mobile phone number format is incorrect'); return; }
-  }
+  if (!_gp.network) { gpToast('Please select a payment method first'); return; }
   _gp.busy = true; $('gpConfirm').disabled = true; $('ovGpPick').classList.add('busy'); gpLoading(true);
-  var r = await api('/deposit/manual/order', isC ? { amount: _gp.amount, network: _gp.network } : { amount: _gp.amount, network: _gp.network, phone: '+256' + local });
+  var r = await api('/deposit/manual/order', { amount: _gp.amount, network: _gp.network });
   _gp.busy = false;
   if (r.stale || !_gpActive || r.status !== 'success') {
     gpLoading(false); $('gpConfirm').disabled = false; $('ovGpPick').classList.remove('busy');
@@ -3174,35 +3148,24 @@ async function gpConfirm(){
 function gpOpenPay(o, skeleton){
   _gp.order = o; _gp.amount = Number(o.amount) || 0; _gp.network = o.network;
   _gp.skew = (Number(o.serverNow) || Date.now()) - Date.now(); _gp.expMs = Number(o.expiresAt) || (gpNow() + GP_ORDER_MS);
-  _gp.needId = false; _gp.submitted = false; _gp.finished = false; _gp.busy = false;
-  var net = String(o.network || 'MTN'), NET = net.toUpperCase(), amt = String(Math.round(_gp.amount)), isC = gpIsCrypto(net), coinKey = net === 'USDT BEP20' ? 'BEP20' : 'TRC20';
+  _gp.submitted = false; _gp.finished = false; _gp.busy = false;
+  var net = String(o.network || 'USDT TRC20'), amt = String(Math.round(_gp.amount)), coinKey = net === 'USDT BEP20' ? 'BEP20' : 'TRC20';
   gpHeadArt();
-  $('gpNetName').textContent = isC ? net : NET;
-  $('gpAcctLab').textContent = isC ? net + ' Address:' : NET + ' Account:';
-  $('gpAcct').className = 'gp-big' + (isC ? ' addr' : '');
-  $('gpNameLab').style.display = isC ? 'none' : ''; $('gpNameRow').style.display = isC ? 'none' : ''; $('gpMineSec').style.display = isC ? 'none' : '';
-  var smsBox = $('gpSms'); if (smsBox && !smsBox.dataset.ph) smsBox.dataset.ph = smsBox.placeholder;
-  smsBox.placeholder = isC ? 'Transaction hash (TXID)' : smsBox.dataset.ph;
-  if (!$('gpFillT').dataset.t) { $('gpFillT').dataset.t = $('gpFillT').textContent; $('gpLoseT').dataset.t = $('gpLoseT').textContent; }
-  $('gpFillT').textContent = isC ? 'Paste the transaction hash (TXID) of your transfer' : $('gpFillT').dataset.t;
-  $('gpLoseT').textContent = isC ? 'A wrong hash, or a transfer on another network, will result in payment loss.' : $('gpLoseT').dataset.t;
+  $('gpNetName').textContent = net;
+  $('gpAcctLab').textContent = net + ' Address:';
+  $('gpAcct').className = 'gp-big addr';
+  $('gpSms').placeholder = 'Transaction hash (TXID)';
   $('gpAmt2').textContent = amt;
   $('gpAcct').textContent = o.accountNumber || '';
-  $('gpName').textContent = o.accountName || '';
-  $('gpMine').textContent = o.payerPhone || '';
-  $('gpHow').innerHTML = isC ? 'How to pay with <b>USDT (' + coinKey + ')</b>' : 'How to transfer using （<b>' + esc(NET) + ' to ' + esc(NET) + '</b>）';
-  var acct = esc(o.accountNumber || ''), steps = isC
-    ? ['1: Open your wallet or exchange', '2: Choose <b>Send</b> or <b>Withdraw</b> and the coin <b>USDT</b>', '3: Choose the network <b>' + coinKey + '</b> (not any other network)', '4: Paste the address above and enter <b>' + amt + '</b> USDT', '5: Send it, then copy the <b>transaction hash (TXID)</b>', '6: Tap Refresh here, paste the hash and tap Submit']
-    : net === 'Airtel'
-    ? ['1: Dial <b>*185#</b>', '2: Select <b>1</b> Send money', '3: Select <b>1</b> Airtel Number', '4: Enter Airtel Number <b>' + acct + '</b>', '5: Enter Reason', '6: Enter Amount <b>' + amt + '</b>', '7: Enter your <b>PIN</b> code']
-    : ['1: Dial <b>*165#</b>', '2: Select <b>1</b> Send Money', '3: Select <b>1</b> Mobile User', '4: Enter number <b>' + acct + '</b>', '5: Enter Amount <b>' + amt + '</b>', '6: Enter Reason', '7: Enter your <b>PIN</b> code'];
+  $('gpHow').innerHTML = 'How to pay with <b>USDT (' + coinKey + ')</b>';
+  var steps = ['1: Open your wallet or exchange', '2: Choose <b>Send</b> or <b>Withdraw</b> and the coin <b>USDT</b>', '3: Choose the network <b>' + coinKey + '</b> (not any other network)', '4: Paste the address above and enter <b>' + amt + '</b> USDT', '5: Send, then copy the transaction hash (TXID) and paste it on this page'];
   $('gpSteps').innerHTML = steps.map(function(t, i){ return '<li' + (i === 1 ? ' class="gap"' : '') + '>' + t + '</li>'; }).join('');
   var paid = $('gpPaid'); paid.className = 'gp-paidv'; $('gpPaidN').textContent = '0';
-  $('gpSms').value = ''; $('gpSms').readOnly = false; $('gpId').value = '';
+  $('gpSms').value = ''; $('gpSms').readOnly = false;
   // "Get results faster" is NOT on the page at first: it slides in after the first tap on Refresh (gpReveal)
   _gp.revealed = false;
   var fs = $('gpFaster'); fs.style.display = 'none'; fs.style.maxHeight = ''; fs.style.opacity = ''; fs.style.overflow = ''; fs.style.transition = '';
-  $('gpIdRow').style.display = 'none'; $('gpLose').style.display = ''; $('gpSubmit').style.display = ''; $('gpGet').style.display = 'none';
+  $('gpLose').style.display = ''; $('gpSubmit').style.display = '';
   fs.classList.remove('sent'); $('gpSentMsg').style.display = 'none';
   $('gpDone').classList.remove('show');
   var ov = $('ovGpPay');
@@ -3250,7 +3213,7 @@ function gpDialog(kind, title, text){
   $('gpDonePic').innerHTML = pic; $('gpDoneT').textContent = title; $('gpDoneP').textContent = text;
   $('gpDone').classList.add('show');
 }
-/* ---- the SMS / transaction ID block slides in after the first Refresh (the owner's recording), and the page scrolls to it only if it is below the screen ---- */
+/* ---- the transaction hash block slides in after the first Refresh (the owner's recording), and the page scrolls to it only if it is below the screen ---- */
 function gpReveal(){
   if (_gp.revealed) return; _gp.revealed = true;
   var el = $('gpFaster'); if (!el) return;
@@ -3295,42 +3258,35 @@ async function gpCheck(manual){
   if (manual) gpReveal();   // nothing paid yet: no message, the box just slides in (as in the recording)
 }
 function gpRefresh(){ gpCheck(true); }
-/* ---- the SMS / transaction ID ---- */
+/* ---- the transaction hash ---- */
 function gpSent(withToast){
   _gp.submitted = true; gpClearResume();
-  $('gpSms').readOnly = true; $('gpIdRow').style.display = 'none'; $('gpLose').style.display = 'none'; $('gpSubmit').style.display = 'none'; $('gpGet').style.display = 'none';
+  $('gpSms').readOnly = true; $('gpLose').style.display = 'none'; $('gpSubmit').style.display = 'none';
   $('gpFaster').classList.add('sent'); $('gpSentMsg').style.display = '';
   if (withToast) gpToast('Submitted. Our team is checking your payment.');
   clearTimeout(_gp.toStatusT); _gp.toStatusT = setTimeout(gpToStatus, withToast ? 1900 : 600);
 }
-function gpNeedId(){
-  _gp.needId = true;
-  $('gpIdRow').style.display = ''; $('gpLose').style.display = 'none'; $('gpSubmit').style.display = 'none'; $('gpGet').style.display = '';
-}
 async function gpSend(){
   if (!_gp.order || _gp.busy || _gp.finished) return;
-  var sms = $('gpSms').value.trim(), txn = _gp.needId ? $('gpId').value.trim() : '';
-  var isC = gpIsCrypto(_gp.network);
-  if (!_gp.needId && !sms) { gpToast(isC ? 'Please enter the transaction hash (TXID)' : 'Please enter payment SMS'); return; }
-  if (_gp.needId && !txn) { gpToast('Please enter the transaction ID'); return; }
+  var hash = $('gpSms').value.trim();
+  if (!hash) { gpToast('Please enter the transaction hash (TXID)'); return; }
   _gp.busy = true; gpLoading(true);
   var r, t0 = Date.now();
   try {
-    r = await api('/deposit/manual/submit', { depositId: _gp.order.depositId, sms: isC ? '' : sms, txnId: isC ? sms : txn });
-    // A message or ID that was already used does nothing at all: the Submit button loads for a moment, then simply stops (no notice, no change on the page).
+    r = await api('/deposit/manual/submit', { depositId: _gp.order.depositId, txnId: hash });
+    // A hash that was already used does nothing at all: the Submit button loads for a moment, then simply stops (no notice, no change on the page).
     if (r && r.code === 'USED') await new Promise(function(ok){ setTimeout(ok, Math.max(0, 1500 - (Date.now() - t0))); });
   }
   finally { gpLoading(false); _gp.busy = false; }
   if (!r || r.stale || !_gpActive) return;
   if (r.code === 'USED') return;
   if (r.status === 'success') { gpSent(true); return; }
-  if (r.code === 'NEED_TXN_ID' && !_gp.needId) { gpNeedId(); return; }
   gpToast(r.message || 'Could not submit. Please try again');
 }
 /* ---- coming back to an unfinished order ---- */
 function gpSave(o){
   if (!STATE || !o) return;
-  try { localStorage.setItem(GP_KEY, JSON.stringify({ uid: STATE.uid, depositId: o.depositId, amount: o.amount, network: o.network, phone: o.payerPhone, at: Date.now() })); } catch (e) {}
+  try { localStorage.setItem(GP_KEY, JSON.stringify({ uid: STATE.uid, depositId: o.depositId, amount: o.amount, network: o.network, at: Date.now() })); } catch (e) {}
 }
 function gpClearResume(){ try { localStorage.removeItem(GP_KEY); } catch (e) {} }
 async function gpResume(){
@@ -3338,15 +3294,15 @@ async function gpResume(){
   var st = null;
   try { st = JSON.parse(localStorage.getItem(GP_KEY) || 'null'); } catch (e) {}
   if (!st) return;
-  if (st.uid !== STATE.uid || Date.now() - st.at > (gpIsCrypto(st.network) ? 3600000 : GP_ORDER_MS) + 120000) { if (st.uid === STATE.uid) gpClearResume(); return; }
-  var r = await api('/deposit/manual/order', { amount: st.amount, network: st.network, phone: st.phone, depositId: st.depositId, resume: true });
+  if (st.uid !== STATE.uid || Date.now() - st.at > 3600000 + 120000) { if (st.uid === STATE.uid) gpClearResume(); return; }
+  var r = await api('/deposit/manual/order', { amount: st.amount, network: st.network, depositId: st.depositId, resume: true });
   if (!r || r.stale || !STATE) return;
   if (r.status === 'success') { if (!_ovOpen) gpOpenPay(r); return; }
   if (r.code === 'ORDER_GONE') gpClearResume();
 }
 
 /* ====================== PAYMENT UNDER REVIEW (the page after Submit) ======================
-   After the SMS / transaction ID is sent the pay page says the team is working, then hands over to this page: the app's dotted loader in bright blue over the full-page
+   After the transaction hash is sent the pay page says the team is working, then hands over to this page: the app's dotted loader in bright blue over the full-page
    particle field, "Your payment is under review", and a check of the order every few seconds. The admin's approval shows the animated tick (wallet credited), a rejection
    or an expired order shows the animated cross. The field stops when the page is left. */
 var _payField = null;

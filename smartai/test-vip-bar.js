@@ -44,7 +44,7 @@ const staticServer = (dir, withProxy) => http.createServer((req, res) => {
   await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
   await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 500000 } }, null, true);
   await J('POST', '/admin/products/number-vips', {}, null, true);
-  await J('POST', '/admin/pay-channels/save', { network: 'MTN', accountName: 'Test Co', accountNumber: '0771111111' }, null, true);
+  await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: '0x' + '4'.repeat(40) }, null, true);
   const prods = (await J('GET', '/public/products')).j.products.filter(p => !p.deleted && p.price > 0).sort((a, b) => a.vip - b.vip);
   const maxVip = Math.max(...prods.map(p => p.vip));
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
@@ -85,8 +85,8 @@ const staticServer = (dir, withProxy) => http.createServer((req, res) => {
   const seen = await p.evaluate(() => { clearInterval(window.__obs); return window.__seen; });
   const firstOn = seen.findIndex(x => x[0]), pageAt = seen.findIndex(x => x[1]), lastOn = seen.map(x => x[0]).lastIndexOf(true);
   ok(firstOn >= 0 && firstOn <= (pageAt < 0 ? 99 : pageAt) && pageAt >= 0 && lastOn >= pageAt, 'tapping Continue shows the dots first, the payment page opens under them, then they lift (dots at sample ' + firstOn + ', page at ' + pageAt + ', dots gone after ' + lastOn + ')');
-  ok(await p.evaluate(() => document.getElementById('ovGpPick').classList.contains('show') && !document.getElementById('navVeil').classList.contains('on')), 'afterwards the member sees the payment page to choose the network and number');
-  ok(await p.evaluate(() => document.getElementById('gpM_Airtel').dataset.off === '1' && document.getElementById('gpM_MTN').dataset.off !== '1'), 'the networks with no number are still greyed');
+  ok(await p.evaluate(() => document.getElementById('ovGpPick').classList.contains('show') && !document.getElementById('navVeil').classList.contains('on')), 'afterwards the member sees the payment page to choose the network');
+  ok(await p.evaluate(() => document.getElementById('gpM_TRC20').style.display === 'none' && document.getElementById('gpM_BEP20').style.display !== 'none'), 'a network with no wallet address is not offered');
   await p.evaluate(() => { gpLeave(); closeOverlay(); });
   ok(errs.length === 0, 'no script error' + (errs.length ? ': ' + errs.join(' | ') : ''));
   ok(serverErrors.length === 0, 'the server logged no error' + (serverErrors.length ? ': ' + serverErrors.slice(0, 3).join(' | ') : ''));

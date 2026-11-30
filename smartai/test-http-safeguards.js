@@ -3,7 +3,7 @@
 //   - the page sends a real address that was opened over plain http to https at once (the IP preview and localhost stay as they are);
 //   - the https site's CSP upgrades insecure requests (the IP preview's does not, it would break it);
 //   - hostile requests: a foreign origin gets no CORS permission, an oversized body / token is refused, __proto__ in a body pollutes nothing, wrong methods and
-//     the admin routes without the key are refused, a forged MarzPay callback credits nothing, the callback log cannot be written to by the caller;
+//     the admin routes without the key are refused, no payment-gateway callback address exists;
 //   - the app's inline handlers never carry data inside a JavaScript string (esc() turns ' into &#39; which the browser turns back into ' inside an onclick).
 const path = require('path'), Module = require('module'), http = require('http'), fs = require('fs'), cp = require('child_process');
 process.chdir(__dirname);
@@ -45,11 +45,7 @@ ok(/resp\.status === 429[\s\S]{0,160}Too many requests/.test(app), 'the web serv
   for (const p of ['/admin/users', '/admin/settings', '/admin/smartai-images', '/admin/live']) { r = await fetch(base + p); ok(r.status === 401, p + ' needs the admin key'); }
   r = await fetch(base + '/account', { headers: { Authorization: 'Bearer ' + 'a'.repeat(43) } }); ok(r.status === 401, 'a forged session token is refused');
   r = await fetch(base + '/deploy/webhook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); ok(r.status === 401, 'the deploy webhook refuses an unsigned call');
-  const before = fm.__stores.pendingDeposits ? fm.__stores.pendingDeposits.size : 0;
-  r = await fetch(base + '/deposit/callback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: { reference: 'x\nFAKE LOG LINE: admin logged in', status: 'success' } }) });
-  await sleep(300);
-  ok(r.status === 200 && (fm.__stores.users ? [...fm.__stores.users.values()].every(u => !(u.walletBalance > 0)) : true), 'a forged MarzPay callback is acknowledged and credits nothing');
-  ok(!logged.some(l => /\nFAKE LOG LINE/.test(l)) && logged.some(l => /MarzPay deposit callback/.test(l) && !/\n/.test(l)), 'and the caller cannot write a fake line into the log');
+  for (const p of ['/deposit/callback', '/withdraw/callback', '/pesajet/webhook', '/tavupay/webhook', '/lworxpay/webhook', '/obpay/webhook', '/deposit/marzpay']) { r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); ok(r.status === 404 || r.status === 401, 'there is no payment-gateway address: ' + p + ' answers ' + r.status); }
   // the page in a real browser
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP app.test 127.0.0.1'] });

@@ -25,10 +25,11 @@ const chk = (c, m, x) => { if (c) { pass++; realLog('  ok   - ' + m); } else { f
 let seed = 6; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296; const pick = a => a[Math.floor(rnd() * a.length)];
 (async () => {
   await ready();
-  await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 20000, minDeposit: 5000, minWithdraw: 5000, withdrawMethod: 'manual', withdrawWindowEnabled: false, requireInvestToWithdraw: true, maxWithdrawalsPerDay: 0 } }, null, true);
+  await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 20000, minDeposit: 5000, minWithdraw: 5000, withdrawWindowEnabled: false, requireInvestToWithdraw: true, maxWithdrawalsPerDay: 0 } }, null, true);
   await J('POST', '/admin/products/number-vips', {}, null, true);
-  await J('POST', '/admin/pay-channels/save', { network: 'MTN', accountName: 'Test Co', accountNumber: '0771111111' }, null, true);
-  await J('POST', '/admin/pay-channels/save', { network: 'Airtel', accountName: 'Test Co', accountNumber: '0701111111' }, null, true);
+  const wal = i => '0x' + i.toString(16).padStart(40, '0');
+  await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: wal(900001) }, null, true);
+  await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: wal(900002) }, null, true);
   const prods = (await J('GET', '/public/products')).j.products.filter(p => !p.deleted && p.price > 0);
     const M = [];
   // a referral chain so commissions flow: M0 <- M1 <- M2 <- M3, others free
@@ -36,14 +37,14 @@ let seed = 6; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 42949672
     const phone = '07712' + String(30100 + i).padStart(5, '0'), su = await J('POST', '/auth/signup', { phone, password: 'secret12' });
     const parent = i >= 1 && i <= 3 ? M[i - 1] : null;
     await J('POST', '/register', { referralCode: parent ? (fm.__stores.users.get(parent.uid) || {}).referralCode || '' : '' }, su.j.token);
-    await J('POST', '/bank/save', { holder: 'Member ' + i, network: 'MTN Mobile Money', phone }, su.j.token);
-    M.push({ tok: su.j.token, uid: su.j.uid, phone });
+    await J('POST', '/bank/save', { network: 'USDT BEP20', phone: wal(i + 1) }, su.j.token);
+    M.push({ tok: su.j.token, uid: su.j.uid, phone, wallet: wal(i + 1) });
   }
   const stat = {}; const count = (k, r) => { const key = k + ':' + (r.s === 200 && r.j && r.j.status === 'success' ? 'ok' : (r.j && (r.j.code || (r.j.status === 'error' ? String(r.j.message || '').slice(0, 60) : r.j.status))) || r.s); stat[key] = (stat[key] || 0) + 1; };
   const ops = {
     credit: async m => { const r = await J('POST', '/admin/deposit', { userId: m.uid, amount: pick([5000, 10000, 30000, 90000, 270000, 123456]), note: 'fuzz' }, null, true); count('credit', r); },
     invest: async m => { const n = 1 + Math.floor(rnd() * 3), p = pick(prods); (await Promise.all(Array.from({ length: n }, () => J('POST', '/invest/create', { tierKey: p.key }, m.tok)))).forEach(r => count('invest', r)); },
-    withdraw: async m => { const n = 1 + Math.floor(rnd() * 3), amt = pick([5000, 10000, 20000, 35000, 90000]); (await Promise.all(Array.from({ length: n }, () => J('POST', '/withdraw/request', { amount: amt, network: 'MTN Mobile Money', phone: m.phone }, m.tok)))).forEach(r => count('withdraw', r)); },
+    withdraw: async m => { const n = 1 + Math.floor(rnd() * 3), amt = pick([5000, 10000, 20000, 35000, 90000]); (await Promise.all(Array.from({ length: n }, () => J('POST', '/withdraw/request', { amount: amt, network: 'USDT BEP20', phone: m.wallet }, m.tok)))).forEach(r => count('withdraw', r)); },
     adminWit: async () => {
       const open = [...fm.__stores.withdrawals.entries()].filter(([, w]) => w.status === 'pending'); if (!open.length) return;
       const [id] = pick(open), act = pick(['process', 'reject', 'both', 'both']);
@@ -51,10 +52,10 @@ let seed = 6; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 42949672
       (await Promise.all(calls.map(([a]) => J('POST', a === 'process' ? '/admin/withdraw/process' : '/admin/withdraw/reject', { withdrawalId: id }, null, true)))).forEach((r, i) => count('adminWit-' + calls[i][0], r));
     },
     manual: async m => {
-      const o = await J('POST', '/deposit/manual/order', { amount: pick([5000, 30000, 90000]), network: pick(['MTN', 'Airtel']), phone: m.phone }, m.tok); count('manualOrder', o);
+      const o = await J('POST', '/deposit/manual/order', { amount: pick([5000, 30000, 90000]), network: 'USDT BEP20' }, m.tok); count('manualOrder', o);
       if (!o.j || !o.j.depositId) return;
-      const ref = 'TX' + Math.floor(rnd() * 1e9);
-      const subs = await Promise.all([1, 2].map(() => J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: `Dear customer you have received UGX 30,000 from X. Transaction ID: ${ref}. Fee 0` }, m.tok))); subs.forEach(r => count('manualSubmit', r));
+      const ref = '0x' + Math.floor(rnd() * 1e15).toString(16).padStart(64, 'a');
+      const subs = await Promise.all([1, 2].map(() => J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, txnId: ref }, m.tok))); subs.forEach(r => count('manualSubmit', r));
       const acts = pick([['credit'], ['reject'], ['credit', 'credit'], ['credit', 'reject']]);
       (await Promise.all(acts.map(a => J('POST', a === 'credit' ? '/admin/deposit/force-credit' : '/admin/deposit/reject', { depositId: o.j.depositId }, null, true)))).forEach((r, i) => count('manual-' + acts[i], r));
     },
@@ -89,6 +90,6 @@ let seed = 6; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 42949672
   const wits = [...fm.__stores.withdrawals.values()];
   chk(wits.every(w => ['pending', 'processed', 'declined', 'rejected', 'processing', 'sending', 'creating'].includes(w.status)), 'every withdrawal ends in a known status');
   chk(!wits.some(w => w.status === 'creating'), 'no withdrawal is stuck in "creating"', wits.filter(w => w.status === 'creating').length);
-  chk(serverErrors.filter(e => !/MarzPay|PesaJet|fetch failed/.test(e)).length === 0, 'the server logged no error', serverErrors.slice(0, 5));
+  chk(serverErrors.filter(e => !/fetch failed|trongrid|bsc-dataseed/.test(e)).length === 0, 'the server logged no error', serverErrors.slice(0, 5));
   realLog(fail ? `FAIL: ${fail} failed` : `PASS: random concurrent money fuzz, the ledger agrees with every wallet (${pass} checks)`); process.exit(fail ? 1 : 0);
 })().catch(e => { realLog('CRASH', e.stack); process.exit(1); });

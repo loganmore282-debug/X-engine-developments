@@ -45,12 +45,6 @@ if [ -s "$WILD_FILE" ] && [ -f "$WILD_CERT_DIR/fullchain.pem" ] && [ -f "$WILD_C
   WILD_DOMAIN=$(tr -d '[:space:]' < "$WILD_FILE"); export SMARTAI_WILD_CERT_DIR="$WILD_CERT_DIR"; echo "    random addresses: *.$WILD_DOMAIN"
 fi
 
-# Secret PesaJet webhook address: the token lives only on this server (made by deploy/make-hook-url.sh), never in git.
-HOOK_FILE=${SMARTAI_HOOK_FILE:-/srv/smartai-secrets/hook-token}
-HOOK_HOST_FILE=${SMARTAI_HOOK_HOST_FILE:-/srv/smartai-secrets/hook-host}
-if [ -s "$HOOK_FILE" ]; then SMARTAI_HOOK_TOKEN=$(tr -d '[:space:]' < "$HOOK_FILE"); export SMARTAI_HOOK_TOKEN; echo "    (secret PesaJet webhook address is ON)"; fi
-if [ -s "$HOOK_FILE" ] && [ -s "$HOOK_HOST_FILE" ]; then SMARTAI_HOOK_HOST=$(tr -d '[:space:]' < "$HOOK_HOST_FILE"); export SMARTAI_HOOK_HOST; echo "    (webhook-only host: $SMARTAI_HOOK_HOST)"; fi
-
 # The temporary IP preview (deploy/preview.sh) defines the same rate-limit names, so it must go before the real file is written.
 rm -f /etc/nginx/conf.d/smartai-preview.conf
 # The random-address file is taken away while certbot runs and put back after it (see make-nginx.js --wild-only for why).

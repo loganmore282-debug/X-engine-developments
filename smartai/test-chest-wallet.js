@@ -1,5 +1,5 @@
 'use strict';
-// Payout cards (up to five, the first is active, MTN / Airtel only), the Gift Code words, and the About page article.
+// Payout cards (up to five, the first is active, USDT wallets only), the Gift Code words, and the About page article.
 // Server wiring is read from server.js (the routes themselves are exercised on the real server by test-smartai-pages.js and test-smartai-app.js);
 // the phone's second cleaning of the About article runs in jsdom; the pages themselves are driven in a real browser by test-smartai-app.js.
 const fs = require('node:fs'), assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 // Server: cards are added (up to five), one active, another can be made active; the wallet number is checked.
 ok(/const BANK_CARD_LIMIT = 5;/.test(server) && /app\.post\('\/bank\/select'/.test(server), 'server keeps up to five cards and can change the active one');
 ok(/Wrong treasure chest password/.test(server) && /Please enter the treasure chest key/.test(server), 'server chest messages');
-ok(!/bank-transfer|getSupportedBanks|marzValidateBankAccount/.test(server) && !/supportedBanks/.test(source), 'the bank-transfer rail is gone: the payout account is an MTN or Airtel wallet only');
+ok(!/bank-transfer|getSupportedBanks|marzValidateBankAccount/.test(server) && !/supportedBanks/.test(source), 'the bank-transfer rail is gone: the payout account is a USDT wallet only');
 
 // The app: the gift code box is gone from the Rewards tab; payout cards and the claim dialogs use the app's own wording.
 ok(!/id="giftCodeInput"/.test(fs.readFileSync(__dirname + '/user-src/index.html', 'utf8')) && !/redeemGiftCode|showGiftReveal|closeGiftReveal/.test(source) && /app\.post\('\/redeem'/.test(server), 'the Rewards tab has no gift code box any more (the Lucky Cards board took its place); the server keeps /redeem');

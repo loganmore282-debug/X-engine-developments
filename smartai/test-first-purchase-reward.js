@@ -147,9 +147,6 @@ async function main(){
     assert.equal(firsts.length,1,'exactly one purchase is the first');
     assert.equal(db.rows.users.l1.walletBalance,firsts[0].amount*0.2);
   }
-  // A deposit no longer creates any commission entitlement.
-  const dep=route('/deposit/marzpay');
-  assert(!/commissionBasis:\s*'deposit'/.test(dep) && !/commissionPending/.test(dep), 'a new deposit carries no commission fields');
-  console.log('PASS: referral reward on the first purchase (first purchase only, gifted products and older rewards excluded, one reward under a race, deposits pay nothing)');
+  console.log('PASS: referral reward on the first purchase (first purchase only, gifted products and older rewards excluded, one reward under a race)');
 }
 main().catch(e=>{console.error(e);process.exit(1)});

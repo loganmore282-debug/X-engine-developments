@@ -14,7 +14,7 @@ let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); }; const eq = 
 const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 
 // ── the helpers on their own ──
-const a0 = src.indexOf('// ── USDT (TRC20 and BEP20)'), b0 = src.indexOf("const PAY_NETWORKS = ['MTN', 'Airtel'];");
+const a0 = src.indexOf('// ── USDT (TRC20 and BEP20)'), b0 = src.indexOf('let _payChannelsCache');
 ok(a0 > 0 && b0 > a0, 'the USDT block is in the server');
 const fakeChain = { calls: [], handler: null };
 const H = vm.runInNewContext(src.slice(a0, b0) + '\n({ cryptoNetworkOf, tronAddressHex, tronHexToBase58, cleanCryptoAddress, cleanCryptoTxId, findCryptoTxId, checkUsdtTransfer, base58Decode, base58Encode, CRYPTO_NETWORKS })',
@@ -73,7 +73,7 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
 (async () => {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   await chainTests();
-  let r = await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 500, minDeposit: 10, minWithdraw: 10, withdrawFeePct: 10, withdrawMethod: 'pesajet', requireInvestToWithdraw: false, withdrawOpenFrom: '00:00', withdrawOpenTo: '23:59', withdrawWindowEnabled: false, maxWithdrawalsPerDay: 0, autoApproveWithdrawalsEnabled: true, autoApproveMinSec: 0, autoApproveMaxSec: 0 } }, null, true);
+  let r = await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 500, minDeposit: 10, minWithdraw: 10, withdrawFeePct: 10, requireInvestToWithdraw: false, withdrawOpenFrom: '00:00', withdrawOpenTo: '23:59', withdrawWindowEnabled: false, maxWithdrawalsPerDay: 0, autoApproveWithdrawalsEnabled: true, autoApproveMinSec: 0, autoApproveMaxSec: 0 } }, null, true);
   eq(r.s, 200, 'settings saved ' + JSON.stringify(r.j).slice(0, 80));
   // admin receiving addresses
   r = await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: 'T123', accountName: 'x' }, null, true); eq(r.s, 400, 'a bad Tron address is refused');
@@ -81,14 +81,14 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   r = await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: T1 }, null, true); eq(r.s, 200, 'the owner saves a TRC20 receiving address (no name needed)');
   r = await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: T1 }, null, true); eq(r.s, 400, 'the same address twice is refused');
   r = await J('POST', '/admin/pay-channels/save', { network: 'USDT BEP20', accountNumber: B1, accountName: 'Smart AI' }, null, true); eq(r.s, 200, 'and a BEP20 one');
-  r = await J('POST', '/admin/pay-channels/save', { network: 'MTN', accountNumber: '0771234567', accountName: 'Smart AI Ltd' }, null, true); eq(r.s, 200, 'mobile money numbers still save the old way');
-  r = await J('GET', '/public/pay-channels'); eq([r.j.networks, r.j.crypto.map(c => c.network)], [['MTN'], ['USDT TRC20', 'USDT BEP20']], 'members are told which USDT networks they can use, never the addresses');
+  r = await J('POST', '/admin/pay-channels/save', { network: 'MTN', accountNumber: '0771234567', accountName: 'Smart AI Ltd' }, null, true); eq(r.s, 400, 'a mobile-money number is refused: USDT is the only way to pay');
+  r = await J('GET', '/public/pay-channels'); eq([r.j.networks, r.j.crypto.map(c => c.network)], [undefined, ['USDT TRC20', 'USDT BEP20']], 'members are told which USDT networks they can use, never the addresses');
   ok(!JSON.stringify(r.j).includes(T1) && !JSON.stringify(r.j).includes(B1), 'the public list carries no wallet address');
   // a member's order
   const A = await member(), Bm = await member();
   r = await J('POST', '/deposit/manual/order', { amount: 5, network: 'USDT TRC20' }, A.tok); eq(r.s, 400, 'below the minimum is refused');
   r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20' }, A.tok);
-  eq([r.s, r.j.accountNumber, r.j.crypto, r.j.payerPhone], [200, T1, true, ''], 'a USDT order shows the receiving address, needs no payer number'); const ord = r.j;
+  eq([r.s, r.j.accountNumber, r.j.crypto, r.j.payerPhone], [200, T1, true, undefined], 'a USDT order shows the receiving address, needs no payer number'); const ord = r.j;
   ok(ord.expiresAt - ord.serverNow >= 59 * 60 * 1000, 'a USDT order stays open for an hour');
   r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20', resume: true, depositId: ord.depositId }, A.tok); eq([r.s, r.j.depositId, r.j.accountNumber], [200, ord.depositId, T1], 'coming back picks the same order up');
   // the claim
@@ -106,6 +106,23 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   const w0 = (await J('GET', '/account', null, A.tok)).j.account.walletBalance;
   r = await J('POST', '/admin/deposit/force-credit', { depositId: ord.depositId }, null, true); eq(r.s, 200, 'only the admin approval credits the wallet');
   eq((await J('GET', '/account', null, A.tok)).j.account.walletBalance, w0 + 25, 'the wallet got the $25');
+  // the status, a claim the admin refuses, and the guarantee that a claim alone never moves money
+  const C = await member(); const cw0 = (await J('GET', '/account', null, C.tok)).j.account.walletBalance;
+  const cOrd = (await J('POST', '/deposit/manual/order', { amount: 12, network: 'USDT BEP20' }, C.tok)).j;
+  eq([cOrd.crypto, cOrd.chain], [true, 'BNB Smart Chain (BEP20)'], 'a BEP20 order names its chain');
+  const st = async id => (await J('POST', '/deposit/manual/status', { depositId: id }, C.tok)).j;
+  eq((await st(cOrd.depositId)).state, 'pending', 'Refresh on an unpaid order reads pending');
+  eq((await J('POST', '/deposit/manual/status', { depositId: cOrd.depositId }, A.tok)).s, 404, 'another member cannot read the order');
+  await sleep(3100);
+  const h2 = 'b'.repeat(64);
+  r = await J('POST', '/deposit/manual/submit', { depositId: cOrd.depositId, txnId: '0x' + h2 }, C.tok); eq([r.s, r.j.state], [200, 'review'], 'a BEP20 hash goes to review');
+  eq((await st(cOrd.depositId)).state, 'review', 'Refresh reads review');
+  eq((await J('GET', '/account', null, C.tok)).j.account.walletBalance, cw0, 'a claim alone never touches the wallet');
+  r = await J('POST', '/admin/deposit/reject', { depositId: cOrd.depositId, reason: 'No such payment' }, null, true); eq(r.s, 200, 'the admin rejects the claim');
+  { const f = await st(cOrd.depositId); eq([f.state, f.message], ['failed', 'No such payment'], 'the member reads the reason on Refresh'); }
+  r = await J('POST', '/admin/deposit/reject', { depositId: cOrd.depositId }, null, true); eq([r.s, r.j.message], [200, 'Already rejected'], 'rejecting twice is harmless');
+  r = await J('POST', '/admin/deposit/reject', { depositId: ord.depositId }, null, true); eq(r.s, 400, 'a credited recharge can never be rejected');
+  r = await J('POST', '/deposit/manual/submit', { depositId: cOrd.depositId, txnId: hex64.replace(/^./, 'c') }, C.tok); ok(r.s === 400 || r.s === 429, 'a closed order cannot be claimed again');
   // payout wallets
   r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: 'TXYZ' }, A.tok); eq(r.s, 400, 'a bad payout address is refused');
   r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: T2 }, A.tok); eq(r.s, 200, 'a Tron wallet address is saved without a holder name');
@@ -113,7 +130,7 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: T2 }, Bm.tok); eq([r.s, r.j.code], [409, 'WALLET_TAKEN'], 'an address another member holds is refused');
   r = await J('POST', '/bank/save', { network: 'USDT BEP20', phone: B2.toUpperCase().replace('0X', '0x') }, A.tok); eq(r.s, 200, 'a BEP20 address is saved (stored lower-case)');
   const cards = (await J('GET', '/bank/list', null, A.tok)).j.accounts; eq(cards.map(c => [c.network, c.phone, c.kind]), [['USDT TRC20', T2, 'crypto'], ['USDT BEP20', B2, 'crypto']], 'the Payout Account list holds both wallets');
-  r = await J('POST', '/bank/save', { holder: 'Jane', network: 'MTN Mobile Money', phone: '0772345678' }, A.tok); eq(r.s, 200, 'a mobile-money card still saves');
+  r = await J('POST', '/bank/save', { holder: 'Jane', network: 'MTN Mobile Money', phone: '0772345678' }, A.tok); eq(r.s, 400, 'a mobile-money card is refused: a payout account is a USDT wallet');
   // a USDT withdrawal
   r = await J('POST', '/withdraw/request', { amount: 20, network: 'USDT TRC20', phone: T1 }, A.tok); eq([r.s, r.j.code], [400, 'UNBOUND_ACCOUNT'], 'a wallet that is not one of the member\'s own cards is refused');
   r = await J('POST', '/withdraw/request', { amount: 20, network: 'USDT TRC20', phone: T2 }, A.tok); eq([r.s, r.j.net], [200, 18], 'a USDT withdrawal is requested: $20, fee 10%, $18 to send');
@@ -121,7 +138,7 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   let wd = (await J('POST', '/admin/withdrawals/list', {}, null, true)).j.withdrawals.find(w => w.id === r.j.withdrawalId);
   eq([wd.status, wd.network, wd.phone], ['pending', 'USDT TRC20', T2], 'the admin sees it pending with the wallet address, and automatic sending left it alone');
   r = await J('POST', '/admin/withdraw/process', { withdrawalId: wd.id }, null, true);
-  eq([r.s, r.j.manual], [200, true], 'Send records it as paid by hand even though the payout setting is a gateway');
+  eq([r.s, r.j.manual], [200, true], 'Mark as paid records it (nothing is sent by the server)');
   ok(/to T/.test(r.j.message), 'the message names the wallet');
   wd = (await J('POST', '/admin/withdrawals/list', {}, null, true)).j.withdrawals.find(w => w.id === wd.id); eq(wd.status, 'processed', 'and the withdrawal is finished');
   realLog(`PASS: USDT (${checks} checks)`); process.exit(0);

@@ -58,15 +58,6 @@ const PORT = process.env.SMARTAI_API_PORT || '3006';
 // The API's URL prefix. It must equal API_BASE / SMARTAI_AUTH_API / SERVER / the service workers' API_ORIGIN / the icon links
 // in the sources (test-single-host.js checks they all agree). Not /api: that is the first thing a scanner tries.
 const API = 'k7x2';
-// Optional SECRET address for the PesaJet webhook: set SMARTAI_HOOK_TOKEN (16-64 lowercase letters/digits) and PesaJet is told
-// https://<host>/k7x2/h-<token>/pesajet instead of the guessable /k7x2/pesajet/webhook, which then answers 404. The signature check in
-// Node stays the real protection; the secret address only hides the door. The token lives on the VPS (never in git).
-const HOOK_TOKEN = String(process.env.SMARTAI_HOOK_TOKEN || '').trim();
-if (HOOK_TOKEN && !/^[a-z0-9]{16,64}$/.test(HOOK_TOKEN)) { console.error('SMARTAI_HOOK_TOKEN must be 16-64 lowercase letters or digits'); process.exit(1); }
-// Optional hook-only HOST (SMARTAI_HOOK_HOST, e.g. hook.smartai.example.com): with it, PesaJet is told https://<hook host>/h-<token>/pesajet; that host
-// serves nothing but the webhook (every other address 404), and the member host no longer carries the secret address at all.
-const HOOK_HOST = String(process.env.SMARTAI_HOOK_HOST || '').trim().toLowerCase();
-if (HOOK_HOST && (!HOOK_TOKEN || mode !== 'prod' || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(HOOK_HOST))) { console.error('SMARTAI_HOOK_HOST needs prod mode, SMARTAI_HOOK_TOKEN and a full host name'); process.exit(1); }
 const ROOT = process.env.SMARTAI_ROOT || '/srv/smartai-src/smartai';
 const prod = mode === 'prod';
 
@@ -92,59 +83,6 @@ const proxy = (extra = '') => `        rewrite ^/${API}/(.*)$ /$1 break;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;${extra}`;
-
-// The webhook proxy lines: Node only ever sees /pesajet/webhook, body untouched (the signature is checked over the raw body).
-const hookProxy = target => `        rewrite ^ ${target} break;
-        proxy_pass http://smartai_node;
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;`;
-// A gateway delivers from ONE address and retries in bursts (PesaJet: 1 min, 5, 15 ...): the shared 20 requests/s zone with burst 40 answered 429 to the
-// 42nd request of a burst and the retry came a minute later. Callbacks have their own, much wider, zone (the signature / live re-check protects them).
-const hookLocation = (path, target = '/pesajet/webhook') => `    location = ${path} {
-        limit_req zone=smartai_hook burst=300 nodelay;
-${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
-${hookProxy(target)}
-    }
-`;
-// On the member host: the secret address (unless a hook-only host carries it) and the plain, guessable one closed.
-const memberHookLocations = `    # secret PesaJet webhook address (see HOOK_TOKEN in the generator); the plain one is closed${HOOK_HOST ? ' (the secret one is served on the hook host only)' : ''}
-${HOOK_HOST ? '' : hookLocation('/' + API + '/h-' + HOOK_TOKEN + '/pesajet')}    location = /${API}/pesajet/webhook { return 404; }
-    # TavuPay's secret webhook address, the same way (Node only sees /tavupay/webhook, body untouched: its signature is over the raw body)
-${HOOK_HOST ? '' : hookLocation('/' + API + '/h-' + HOOK_TOKEN + '/tavupay', '/tavupay/webhook')}    location = /${API}/tavupay/webhook { return 404; }
-    # LworxPay and ObPay, the same way (their signatures are over the raw body too)
-${HOOK_HOST ? '' : hookLocation('/' + API + '/h-' + HOOK_TOKEN + '/lworxpay', '/lworxpay/webhook')}    location = /${API}/lworxpay/webhook { return 404; }
-${HOOK_HOST ? '' : hookLocation('/' + API + '/h-' + HOOK_TOKEN + '/obpay', '/obpay/webhook')}    location = /${API}/obpay/webhook { return 404; }
-`;
-// Until a secret webhook address has been made (make-hook-url.sh) NO gateway sends anything here, so the guessable addresses are shut as well: nobody outside can
-// reach a webhook route at all. (The payment companies are checked by the server itself, every few seconds, so nothing is lost.)
-const closedHookLocations = `    # no secret webhook address exists yet: every gateway webhook address answers 404 from outside
-    location = /${API}/pesajet/webhook { return 404; }
-    location = /${API}/tavupay/webhook { return 404; }
-    location = /${API}/lworxpay/webhook { return 404; }
-    location = /${API}/obpay/webhook { return 404; }
-`;
-// A host that exists only for the webhook: one POST address, everything else 404, no app, no admin, no API.
-const hookHostBlock = () => `server {
-    listen 80;
-    listen [::]:80;
-    server_name ${HOOK_HOST};
-    server_tokens off;
-    # no user-agent wall here: this host serves one secret POST address only, a gateway's own User-Agent must never be shut out of it
-    if ($request_method !~ ^(GET|HEAD|POST|OPTIONS)$) { return 405; }
-    limit_conn smartai_conn 150;
-    limit_conn_status 429;
-    limit_req_status 429;
-    client_max_body_size 1m;
-    client_header_timeout 15s;
-    client_body_timeout 20s;
-    send_timeout 30s;
-${hookLocation('/h-' + HOOK_TOKEN + '/pesajet')}${hookLocation('/h-' + HOOK_TOKEN + '/tavupay', '/tavupay/webhook')}${hookLocation('/h-' + HOOK_TOKEN + '/lworxpay', '/lworxpay/webhook')}${hookLocation('/h-' + HOOK_TOKEN + '/obpay', '/obpay/webhook')}    location / { return 404; }
-}
-`;
 
 const serverBlock = (name, role, tls) => `server {
 ${tls ? `    listen 443 ssl http2;
@@ -190,18 +128,7 @@ ${proxy()}
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
-${role !== 'admin' ? (HOOK_TOKEN ? memberHookLocations : closedHookLocations) : ''}${role !== 'admin' ? `    # MarzPay payment callbacks: their own wide rate zone (see hookLocation)
-    location = /${API}/deposit/callback {
-        limit_req zone=smartai_hook burst=300 nodelay;
-${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
-${proxy()}
-    }
-    location = /${API}/withdraw/callback {
-        limit_req zone=smartai_hook burst=300 nodelay;
-${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
-${proxy()}
-    }
-` : ''}${role !== 'member' ? `    # The About article may carry many pictures: the server accepts up to 13 MB for this one route, so the web server must let that much through (8 MB elsewhere).
+${role !== 'member' ? `    # The About article may carry many pictures: the server accepts up to 13 MB for this one route, so the web server must let that much through (8 MB elsewhere).
     location = /${API}/admin/about-html/set {
         client_max_body_size 14m;
         limit_req zone=smartai_api burst=20 nodelay;
@@ -300,14 +227,13 @@ upstream smartai_node {
 }
 
 limit_req_zone $binary_remote_addr zone=smartai_api:10m rate=100r/s;
-limit_req_zone $binary_remote_addr zone=smartai_hook:10m rate=50r/s;
 limit_req_zone $binary_remote_addr zone=smartai_admin_login:10m rate=1r/s;
 limit_req_zone $binary_remote_addr zone=smartai_member_login:10m rate=3r/s;
 limit_conn_zone $binary_remote_addr zone=smartai_conn:10m;
 
 # Hacking and scanning tools announce themselves in the User-Agent (the names below are those of the common Kali Linux tools). They get no answer at all:
-# nginx closes the connection (444). Ordinary tools that real services use (curl, node, axios, Go, Postman...) are NOT listed, so payment
-# and GitHub webhooks are never affected.
+# nginx closes the connection (444). Ordinary tools that real services use (curl, node, axios, Go, Postman...) are NOT listed, so GitHub webhooks
+# are never affected.
 map $http_user_agent $smartai_bad_ua {
     default 0;
     ~*(sqlmap|nikto|nmap|masscan|zgrab|zmap|hydra|medusa|ncrack|patator|gobuster|dirbuster|dirb/|wfuzz|ffuf|feroxbuster|nuclei|acunetix|nessus|openvas|netsparker|havij|w3af|wpscan|joomscan|whatweb|metasploit|msfconsole|appscan|skipfish|arachni|paros|grabber|httprint|webshag|nessus|burpcollaborator|zaproxy|owasp) 1;
@@ -322,4 +248,4 @@ map $http_user_agent $smartai_bot_html {
 # (options-ssl-nginx.conf) inside each server block, and other sites on this box
 # (Petro) already set them at the top level -- a second copy of any of them in this
 # file makes nginx -t fail with "directive is duplicate" (seen live).
-${serverBlock([host].concat(extraHosts).join(' '), adminHost ? 'member' : 'both')}${adminHost ? '\n' + serverBlock(adminHost, 'admin') : ''}${HOOK_HOST ? '\n' + hookHostBlock() : ''}${WILD ? '\n' + wildBlocks() : ''}`);
+${serverBlock([host].concat(extraHosts).join(' '), adminHost ? 'member' : 'both')}${adminHost ? '\n' + serverBlock(adminHost, 'admin') : ''}${WILD ? '\n' + wildBlocks() : ''}`);

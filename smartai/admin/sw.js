@@ -1,5 +1,5 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons.
-const CACHE = 'smartai-admin-shell-v60';
+const CACHE = 'smartai-admin-shell-v61';
 // The panel lives under a secret path on the SAME host as the member app, so
 // everything it owns is addressed relative to this worker (never from '/'),
 // and its cache name has its own prefix so neither worker ever clears the
@@ -51,13 +51,6 @@ messaging.onBackgroundMessage((payload) => {
     timestamp: Date.now(),
     data: d,
   };
-  // Present only on an OWNER device's copy of a new-withdrawal alert (see
-  // sendAdminPush). Staff devices never receive the flag, the token or the
-  // secret, so they never see the button.
-  if (d.quickApprove === '1' && d.withdrawalId && d.pushToken && d.secret) {
-    options.actions = [{ action: 'approve', title: 'Approve' }];
-    options.requireInteraction = true;
-  }
   return self.registration.showNotification(d.title || 'Smart AI Admin', options);
 });
 
@@ -76,32 +69,9 @@ async function openPanel(d) {
   }
   if (self.clients.openWindow) return self.clients.openWindow(self.registration.scope + (tab ? '?tab=' + tab : ''));
 }
-// One tap on "Approve": the admin panel does not have to be open. The
-// withdrawal id and this device's own token/secret arrived inside the push.
-async function approveFromNotification(d) {
-  const result = (title, body) => self.registration.showNotification(title, {
-    body, icon: BRAND_ICON, badge: BRAND_ICON, tag: 'wd-' + d.withdrawalId, data: { type: 'withdrawal' },
-  });
-  try {
-    const resp = await fetch(API_ORIGIN + '/admin/withdraw/quick-approve', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ withdrawalId: d.withdrawalId, pushToken: d.pushToken, secret: d.secret }),
-    });
-    const json = await resp.json().catch(() => ({}));
-    if (resp.ok && json.status === 'success') await result('Withdrawal approved', json.message || 'The payout has been sent.');
-    else await result('Could not approve', json.message || 'Open the admin panel to check.');
-  } catch (_) {
-    await result('Could not approve', 'No connection. Open the admin panel to check.');
-  }
-  await tellPanels({ type: 'smartai-admin-refresh' });
-}
 self.addEventListener('notificationclick', (e) => {
   const d = e.notification.data || {};
   e.notification.close();
-  if (e.action === 'approve' && d.withdrawalId && d.pushToken && d.secret) {
-    e.waitUntil(approveFromNotification(d));
-    return;
-  }
   e.waitUntil(openPanel(d));
 });
 
