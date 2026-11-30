@@ -1,9 +1,9 @@
 'use strict';
-// The shared referral link is <origin>/h5/#/pages/login/reset?inviteCode=<code>, and opening it lands on Sign Up with the code filled in.
+// The shared referral link is <origin>/?ref=<CODE>, and opening it (or a link in any older form) lands on Sign Up with the code filled in.
 const fs = require('node:fs'), assert = require('node:assert/strict'), vm = require('node:vm');
 const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
-ok(/return code \? `\$\{shareOrigin\(\)\}\/h5\/#\/pages\/login\/reset\?inviteCode=\$\{encodeURIComponent\(code\)\}` : ''/.test(mod) && /const link = shareLinkFor\(code\)/.test(mod), 'the Share page builds the new link');
+ok(/return code \? `\$\{shareOrigin\(\)\}\/\?ref=\$\{encodeURIComponent\(String\(code\)\.toUpperCase\(\)\)\}` : ''/.test(mod) && /const link = shareLinkFor\(code\)/.test(mod), 'the Share page builds the new link: <address>/?ref=CODE');
 ok(!/share\.html\?v=\$\{/.test(mod), 'and no longer the old share.html form');
 // the real capture function, run against each link form
 const a = mod.indexOf('function captureReferralFromUrl(){'); let d = 0, i = mod.indexOf('{', a); for (; i < mod.length; i++) { if (mod[i] === '{') d++; else if (mod[i] === '}' && --d === 0) break; }
@@ -14,10 +14,11 @@ function open(url) {
   vm.createContext(c); vm.runInContext(fnSrc + '\ncaptureReferralFromUrl();', c);
   return { code: box.value, tab: tabs[0], state: c.STATE.refCode };
 }
-const cur = open('https://muoj.mydomain.com/h5/#/pages/login/reset?inviteCode=ac365fda');
-ok(cur.code === 'ac365fda' && cur.tab === 'register' && cur.state === 'ac365fda', 'the new link fills the code and opens Sign Up');
-ok(open('https://x.com/h5/#/pages/login/reset?inviteCode=QcNBht').code === 'QcNBht', 'the code keeps its case');
-ok(open('https://x.com/h5/#/pages/login/reset?inviteCode=a%20b').code === 'a b', 'an encoded code is decoded');
+const cur = open('https://muoj.mydomain.com/?ref=58E6BX');
+ok(cur.code === '58E6BX' && cur.tab === 'register' && cur.state === '58E6BX', 'the new link <address>/?ref=CODE fills the code and opens Sign Up');
+ok(open('https://x.com/?ref=58e6bx').code === '58E6BX', 'a lower-case code is made capital');
+ok(open('https://x.com/h5/#/pages/login/reset?inviteCode=ac365fda').code === 'AC365FDA', 'the older /h5/#/pages/login/reset?inviteCode= links still work');
+ok(open('https://x.com/?ref=58E6%20BX!').code === '58E6BX', 'spaces and signs are dropped');
 ok(open('https://x.com/?ref=OLD1').code === 'OLD1', 'older ?ref= links still work');
 ok(open('https://x.com/#pages/register/?ref=OLD2').code === 'OLD2', 'older #pages/register links still work');
 ok(open('https://x.com/share.html?v=1&code=OLD3').code === 'OLD3', 'older share.html links still work');

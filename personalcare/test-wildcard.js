@@ -18,7 +18,7 @@ let { c, copied, els } = kit('mydomain.com', 'app.mydomain.com');
 const seen = new Set();
 for (let i = 0; i < 40; i++) {
   const link = c.shareLinkFor('ac365fda');
-  const m = /^https:\/\/([a-z][a-z0-9]{3})\.mydomain\.com\/h5\/#\/pages\/login\/reset\?inviteCode=ac365fda$/.exec(link);
+  const m = /^https:\/\/([a-z][a-z0-9]{3})\.mydomain\.com\/\?ref=AC365FDA$/.exec(link);
   assert.ok(m, 'link shape: ' + link); assert.equal(m[1].length, 4); assert.ok(!['mail', 'smtp', 'host'].includes(m[1])); seen.add(m[1]);
 }
 assert.ok(seen.size >= 36, 'the address changes every time (' + seen.size + ' different in 40)');

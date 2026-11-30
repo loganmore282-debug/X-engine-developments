@@ -2242,10 +2242,10 @@ function captureReferralFromUrl(){
     // own comment on why).
     if (!ref) ref = search.get('code');
     if (!ref) return;
+    // Codes are capital letters and digits (58E6BX); the server reads them without regard to case, so older lower-case links still match.
+    ref = String(ref).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    if (!ref) return;
     STATE.refCode = ref;
-    // Referral codes are case-sensitive on the server (exact-match lookup,
-    // e.g. "QcNBht") -- must NOT be uppercased/lowercased here or a real
-    // code silently stops matching.
     $('regReferral').value = ref;
     showAuthTab('register');
   } catch (_) {}
@@ -3985,7 +3985,8 @@ function shareOrigin(){
   if (!d || location.protocol !== 'https:' || !(h === d || h.endsWith('.' + d))) return location.origin;
   return 'https://' + shareLabel() + '.' + d;
 }
-function shareLinkFor(code){ return code ? `${shareOrigin()}/h5/#/pages/login/reset?inviteCode=${encodeURIComponent(code)}` : ''; }
+// The invite link is the address plus ?ref=CODE (for example https://ug.example.com/?ref=58E6BX). Links made in the older forms keep working (captureReferralFromUrl).
+function shareLinkFor(code){ return code ? `${shareOrigin()}/?ref=${encodeURIComponent(String(code).toUpperCase())}` : ''; }
 window.copyShareLink = function(btn){
   const t = STATE.teamStats || {}, a = STATE.account || {};
   const link = shareLinkFor(a.referralCode || t.referralCode || '');

@@ -1457,6 +1457,7 @@ async function renderUsers(){
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0" id="usersCount">Users (${_users.length})</h2>
       ${isOwner?`<button class="btn sm ghost" id="auditBtn" title="Check every user's wallet balance/deposited/earned/invested against the real records, plus duplicate deposit credits, negative balances, and stuck registrations">Integrity audit</button>
+      <button class="btn sm ghost" id="refCheckBtn" title="Check that every referral code is in the new format, belongs to one account only, and change any old ones now">Referral codes</button>
       <button class="btn sm ghost" id="recountBtn" title="Rebuild every user's deposit/earning/invested totals AND check-in streaks from the real ledger">Recalculate totals</button>
 `:''}</div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first 10,000 members only. The platform has more; the rest cannot be searched here.</div>':''}
@@ -1480,6 +1481,22 @@ async function renderUsers(){
       b.disabled=false; b.textContent='Recalculate totals';
       toast(d.status==='success'?`Totals rebuilt for ${d.updated} user(s)${d.streaksFixed?`, ${d.streaksFixed} check-in streak(s) corrected`:''}${d.investedFixed?`, ${d.investedFixed} invested total(s) corrected`:''}${d.teamCountsFixed?`, ${d.teamCountsFixed} team count(s) corrected`:''}`:(timedOut?'This request timed out waiting -- it may still be running server-side (this scan reads every transaction/investment/user, which can genuinely take a while). Check back in a minute before retrying.':(d.message||'Failed')), d.status==='success'?'ok':'err');
       renderUsers();
+    });
+    $('refCheckBtn')?.addEventListener('click', async()=>{
+      const bt=$('refCheckBtn'); bt.disabled=true; const lbl=bt.textContent; bt.textContent='Checking…';
+      const d=await api('/admin/referral-codes/check',{fix:true});
+      bt.disabled=false; bt.textContent=lbl;
+      if(d.status!=='success'){ toast(d.message||'Check failed','err'); return; }
+      const bad=(d.duplicates||[]).length+(d.mismatched||[]).length;
+      openModal(`<h3>Referral codes</h3>
+        <div class="kv"><span class="k">Accounts</span><span>${esc(d.accounts)}</span></div>
+        <div class="kv"><span class="k">With a code</span><span>${esc(d.withCode)}</span></div>
+        <div class="kv"><span class="k">New format (6 capitals and digits)</span><span>${esc(d.newFormat)}</span></div>
+        <div class="kv"><span class="k">Still to change</span><span>${esc(d.waiting)}</span></div>
+        <div class="kv"><span class="k">Registered, no code yet</span><span>${esc(d.registeredWithoutCode)}</span></div>
+        <div class="kv"><span class="k">Codes on record</span><span>${esc(d.registryEntries)} (new and retired)</span></div>
+        <p style="margin:12px 0 0;font-weight:700;color:${bad?'var(--danger)':'var(--ok,#1a8a4a)'}">${bad?`Problem: ${esc((d.duplicates||[]).concat(d.mismatched||[]).join(', '))}`:'Every code belongs to one account only.'}</p>
+        <button class="btn block" style="margin-top:12px" onclick="closeModal()">Close</button>`);
     });
     $('auditBtn').addEventListener('click', async()=>{
       const b=$('auditBtn'); b.disabled=true; b.textContent='Auditing…';
@@ -1559,6 +1576,7 @@ function drawUsers(){
     list = _users.filter(u=>
       (u.phone||'').toLowerCase().includes(q) ||
       (u.referralCode||'').toLowerCase().includes(q) ||
+      (u.legacyReferralCodes||[]).some(c=>String(c).toLowerCase().includes(q)) ||
       (qCore && phoneCore(u.phone).includes(qCore)) ||
       (u.id||'').toLowerCase()===q ||
       (qId && (u.publicId||'').toLowerCase().includes(qId))

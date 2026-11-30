@@ -66,6 +66,7 @@ async function ensureIndexes() {
     ['users',           { referredBy: 1 }],
     ['users',           { referralCode: 1 }],
     ['users',           { referralCodeLower: 1 }],
+    ['referralCodes',   { userId: 1 }],
     ['users',           { usernameLower: 1 }],
     ['users',           { registrationDone: 1 }],
     ['users',           { phone: 1, registrationDone: 1 }],

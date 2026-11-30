@@ -1592,55 +1592,104 @@ function finiteMoney(v) {
 // referral codes (spoken aloud more often than typed) still holds; a
 // dash in a code someone is reading out over a phone call is one more
 // thing to mishear ("dash" vs "hyphen" vs a pause). 8 characters, always.
-const REFERRAL_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789'; // unambiguous lowercase letters and digits (no i, l, o, 0, 1)
-const REFERRAL_LENGTH = 8;
+// Referral codes: CAPITAL letters and digits, exactly 6 characters (for example 58E6BX), with the letters and digits that are easy to confuse left out
+// (no I, O, 0, 1). 32^6 is about a billion codes, drawn with crypto.randomInt. Every code is registered in the `referralCodes` collection under the code
+// itself as the document id: creating that document is the atomic claim, so a code can belong to ONE account and never be issued twice (the users
+// collection also has a unique index on the lower-case code). The server issues the codes; nobody can choose or change one.
+const REFERRAL_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const REFERRAL_LENGTH = 6;
+const REFERRAL_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/;
 function randFromAlphabet(alphabet, n) {
   let s = '';
   for (let i = 0; i < n; i++) s += alphabet[crypto.randomInt(alphabet.length)];
   return s;
 }
 function randCode(n = REFERRAL_LENGTH) { return randFromAlphabet(REFERRAL_CHARS, n); }
-// Finds the owner of a referral code, ignoring case. Safe precisely because
-// generateUniqueReferralCode() below refuses to issue two codes whose
-// lowercase forms match -- so at most one user can ever answer to a given
-// spelling, and matching case-insensitively cannot pick the wrong one.
-// Codes are mixed case and only 4 characters now, so "Gy2f" typed as "gy2f"
-// is a typo, not a different code; rejecting it would turn a real invite
-// into "that referral code does not exist".
+// What a person typed or what a link carried, made comparable: upper case, letters and digits only, at most 16 characters. Older codes (8 lower-case
+// characters) become 8 upper-case ones and are still found, through their registry entries.
+function normalizeReferralInput(raw) { return String(raw == null ? '' : raw).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16); }
+// Finds the owner of a referral code through the registry (current and retired codes both). A retired code (the member's code before the format
+// changed) keeps working, so a link shared months ago still brings the invited member to the right person.
 async function findUserByReferralCode(code) {
-  const raw = String(code || '').trim();
-  if (!raw) return null;
-  const exact = await db.collection('users').where('referralCode', '==', raw).limit(1).get();
-  if (!exact.empty) return exact.docs[0];
-  const lower = raw.toLowerCase();
+  const norm = normalizeReferralInput(code);
+  if (norm.length < 4) return null;
+  const reg = await db.collection('referralCodes').doc(norm).get();
+  if (reg.exists) {
+    const u = await db.collection('users').doc(String(reg.data().userId || '')).get();
+    if (u.exists) {
+      const d = u.data();
+      if (normalizeReferralInput(d.referralCode) === norm || (d.legacyReferralCodes || []).map(normalizeReferralInput).includes(norm)) return u;
+    }
+    return null;
+  }
+  // Not registered (an account the migration has not reached yet): the old stored forms, matched without regard to case.
+  const lower = norm.toLowerCase();
   const byLower = await db.collection('users').where('referralCodeLower', '==', lower).limit(1).get();
   return byLower.empty ? null : byLower.docs[0];
 }
-// Check-and-claim as one atomic step, under a process-local lock — this
-// app runs as a single Node process, so that's a real guarantee.
-async function generateUniqueReferralCode(userId) {
+// Claim a new code for a member: pick one at random, register it (atomic: it either becomes theirs or it was taken and another is drawn), then write it on
+// the account. Runs under a lock so two sign-ups never race for the same draw.
+async function claimReferralCode(userId) {
   return withLock('referral-code-gen', async () => {
-    const tryClaim = async (code) => {
-      const codeLower = code.toLowerCase();
-      const [exact, byLower] = await Promise.all([
-        db.collection('users').where('referralCode', '==', code).limit(1).get(),
-        db.collection('users').where('referralCodeLower', '==', codeLower).limit(1).get(),
-      ]);
-      if (!exact.empty || !byLower.empty) return null;
-      await db.collection('users').doc(userId).update({ referralCode: code, referralCodeLower: codeLower });
-      return code;
-    };
-    // No length-escalation fallback -- "make sure fixed character" means
-    // every referral code is 8 characters, always. The space is wide
-    // enough (31^8, ~852 billion) that 50 collisions in a row would mean
-    // something is actually broken, not that the space is crowded; that
-    // case throws rather than silently handing out a longer code.
-    for (let attempt = 0; attempt < 50; attempt++) {
-      const claimed = await tryClaim(randCode(REFERRAL_LENGTH));
-      if (claimed) return claimed;
+    // A code registered for this member but never written on the account (a crash between the two steps) is reused instead of leaving it dangling.
+    const mine = await db.collection('referralCodes').where('userId', '==', userId).get();
+    const dangling = mine.docs.find(d => d.data().kind === 'current');
+    const uSnap = await db.collection('users').doc(userId).get();
+    const have = uSnap.exists ? normalizeReferralInput(uSnap.data().referralCode) : '';
+    let code = null;
+    if (dangling && dangling.id !== have && REFERRAL_CODE_RE.test(dangling.id)) code = dangling.id;
+    for (let attempt = 0; !code && attempt < 60; attempt++) {
+      const c = randCode(REFERRAL_LENGTH);
+      const taken = await db.collection('users').where('referralCodeLower', '==', c.toLowerCase()).limit(1).get();   // a stored code the registry has not seen yet
+      if (!taken.empty) continue;
+      if (await db.collection('referralCodes').doc(c).createIfAbsent({ userId, kind: 'current', createdAt: FieldValue.serverTimestamp() })) code = c;
     }
-    throw new Error('Could not generate a unique referral code');
+    if (!code) throw new Error('Could not generate a unique referral code');
+    await db.collection('users').doc(userId).update({ referralCode: code, referralCodeLower: code.toLowerCase(), referralCodeV: 2 });
+    return code;
   });
+}
+async function generateUniqueReferralCode(userId) { return claimReferralCode(userId); }
+// One-time (and safe to repeat) change of every older code to the new format. The old code is kept as an alias on the account and in the registry, so
+// shared links and typed codes of the old kind still find their owner; the new code is the one the member sees and shares from now on.
+var _referralMigration = { running: false, done: 0, left: null, lastRun: 0 };
+async function migrateReferralCodes() {
+  if (_referralMigration.running) return _referralMigration;
+  _referralMigration.running = true; _referralMigration.done = 0;
+  try {
+    for (let round = 0; round < 400; round++) {
+      const batch = await db.collection('users').where('referralCodeV', '!=', 2).limit(200).get();
+      const todo = batch.docs.filter(d => typeof d.data().referralCode === 'string' && d.data().referralCode);
+      if (!todo.length) break;
+      let moved = 0;
+      for (const d of todo) {
+        const u = d.data(), old = String(u.referralCode), oldNorm = normalizeReferralInput(old);
+        try {
+          if (REFERRAL_CODE_RE.test(old) && old === old.toUpperCase()) {
+            // Already the new shape: make sure it is registered to this member, then mark it done.
+            const ok = await db.collection('referralCodes').doc(old).createIfAbsent({ userId: d.id, kind: 'current', createdAt: FieldValue.serverTimestamp() });
+            const reg = ok ? null : await db.collection('referralCodes').doc(old).get();
+            if (reg && reg.exists && reg.data().userId !== d.id) { await d.ref.update({ referralCode: null, referralCodeLower: null }); }   // someone else's: this member is given a fresh one below
+            else { await d.ref.update({ referralCodeV: 2, referralCodeLower: old.toLowerCase() }); moved++; continue; }
+          }
+          // The member's old code stays as an alias (registry first, then the account), then the new code is claimed.
+          if (oldNorm) {
+            const aliasOk = await db.collection('referralCodes').doc(oldNorm).createIfAbsent({ userId: d.id, kind: 'legacy', createdAt: FieldValue.serverTimestamp() });
+            if (!aliasOk) { const ex = await db.collection('referralCodes').doc(oldNorm).get(); if (ex.exists && ex.data().userId !== d.id) console.error(`Referral code migration: old code ${oldNorm} is registered to another member; ${d.id} keeps no alias for it`); }
+          }
+          const fresh = await claimReferralCode(d.id);
+          await d.ref.update({ legacyReferralCodes: FieldValue.arrayUnion(oldNorm || old) });
+          moved++;
+          void fresh;
+        } catch (e) { console.error(`Referral code migration failed for ${d.id}:`, e.message); }
+      }
+      _referralMigration.done += moved;
+      if (!moved) break;   // nothing moved (every row in this batch failed): stop instead of spinning, the next start tries again
+    }
+    const left = await db.collection('users').where('referralCodeV', '!=', 2).limit(1).get();
+    _referralMigration.left = left.docs.filter(d => d.data().referralCode).length;
+  } finally { _referralMigration.running = false; _referralMigration.lastRun = Date.now(); }
+  return _referralMigration;
 }
 // Sequential, server-issued account number ("ID:00001"). Single counter
 // doc, read-increment-write serialized through withLock.
@@ -3518,6 +3567,28 @@ app.post('/admin/wheel/save', async (req, res) => {
 });
 // Spins handed to ONE member by the owner (a gift, a correction). Each batch has its own request id, so a double tap or a retry cannot give them twice.
 // Works while the wheel is switched off too (the spins wait for the member). Taking back removes only spins that are still unused, oldest first.
+// The owner's check of the referral codes: how many accounts have the new format, how many still wait to be changed, whether any code is shared by two
+// accounts or points at the wrong account. POST with {fix:true} also runs the change now (it runs by itself at every start).
+app.post('/admin/referral-codes/check', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    if (req.body && req.body.fix === true) await migrateReferralCodes();
+    const snap = await db.collection('users').limit(20000).get();
+    const seen = new Map(); let withCode = 0, current = 0, waiting = 0, noCode = 0; const dup = [];
+    for (const d of snap.docs) {
+      const u = d.data();
+      if (!u.referralCode) { if (u.registrationDone) noCode++; continue; }
+      withCode++;
+      if (REFERRAL_CODE_RE.test(String(u.referralCode)) && u.referralCodeV === 2) current++; else waiting++;
+      const k = normalizeReferralInput(u.referralCode);
+      if (seen.has(k) && seen.get(k) !== d.id) dup.push(k); else seen.set(k, d.id);
+    }
+    const reg = await db.collection('referralCodes').limit(100000).get();
+    const wrong = [];
+    for (const r of reg.docs) { const owner = seen.get(r.id); if (r.data().kind === 'current' && owner && owner !== r.data().userId) wrong.push(r.id); }
+    res.json({ status: 'success', accounts: snap.docs.length, withCode, newFormat: current, waiting, registeredWithoutCode: noCode, registryEntries: reg.docs.length, duplicates: [...new Set(dup)], mismatched: wrong });
+  } catch (e) { console.error('Referral code check error:', e.message); res.status(500).json({ status: 'error', message: 'Could not check the referral codes' }); }
+});
 app.post('/admin/user/grant-spins', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
@@ -11045,6 +11116,7 @@ Promise.resolve().then(() => connectMongo())
     // (still a single lightweight query -- .where('status','==','active'),
     // not a full-ledger scan) -- worth knowing on the M0 free tier, not
     // expected to be a real problem at Snow's current scale.
+    migrateReferralCodes().then(r => { if (r.done) console.log(`Referral codes changed to the new format: ${r.done} member(s)`); }).catch(e => console.error('Referral code migration:', e.message));
     migratePayoutsToMidnightOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the midnight payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 100); setTimeout(reconcileCashback, 100); armMidnightSweep(); });
     setInterval(autoApproveWithdrawalsTick, 1000);
     setInterval(sweepEphemeralState, 5 * 60 * 1000);

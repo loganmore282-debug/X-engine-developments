@@ -85,8 +85,8 @@ function make(seed, settings = ZERO) {
     tsMillis: v => v instanceof Date ? v.getTime() : Number(v) || 0, round2: n => Math.round((Number(n) || 0) * 100) / 100, nowStr: () => ({ date: 'd', time: 't' }), newStatementId: () => 's' + ++serial,
     verifyAuth: async req => req.uid, logSecurityEvent() {}, fmtMoney: n => 'UGX ' + n, getSettings: async () => settings, textOf: v => typeof v === 'string' ? v : '',
     currentRegionKey: () => 'ug', verifyAuthWithEmail: async req => ({ uid: req.uid, phone: req.phone }), badPhoneMessage: () => 'bad', app: { post: (p, h) => { routes[p] = h; }, get() {} } });
-  vm.runInContext('const _lockTails = new Map(); const DEFAULT_REGION_KEY = "ug"; const REFERRAL_CHARS = "abcdefghjkmnpqrstuvwxyz23456789"; const REFERRAL_LENGTH = 8; const PUBLIC_ID_DIGITS = 5; const GIFTCODE_LENGTH = 12, GIFTCODE_GROUP_LEN = 4;\n' +
-    ['withLock', 'finiteMoney', 'randFromAlphabet', 'randCode', 'findUserByReferralCode', 'generateUniqueReferralCode', 'nextSequentialPublicId', 'defaultProfileDoc', 'completeRegistrationCore'].map(fn).join('\n'), ctx);
+  vm.runInContext('const _lockTails = new Map(); const DEFAULT_REGION_KEY = "ug"; const REFERRAL_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const REFERRAL_LENGTH = 6; const REFERRAL_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/; const PUBLIC_ID_DIGITS = 5; const GIFTCODE_LENGTH = 12, GIFTCODE_GROUP_LEN = 4;\n' +
+    ['withLock', 'finiteMoney', 'randFromAlphabet', 'randCode', 'normalizeReferralInput', 'findUserByReferralCode', 'claimReferralCode', 'generateUniqueReferralCode', 'nextSequentialPublicId', 'defaultProfileDoc', 'completeRegistrationCore'].map(fn).join('\n'), ctx);
   const call = (path, uid, body = {}) => { const res = response(); return routes[path]({ uid, body, headers: {} }, res).then(() => res); };
   return { db, ctx, call, reg: (uid, phone, code) => ctx.completeRegistrationCore(uid, code, phone) };
 }
@@ -109,7 +109,7 @@ async function main() {
     assert.equal(db.rows.users.b.referredBy, 'a'); assert.equal(db.rows.users.d.referredBy, 'c');
     const codes = 'abcd'.split('').map(i => db.rows.users[i].referralCode), ids = 'abcd'.split('').map(i => db.rows.users[i].publicId);
     assert.equal(new Set(codes).size, 4, 'referral codes are unique'); assert.equal(new Set(ids).size, 4, 'account numbers are unique');
-    assert.ok(codes.every(c => /^[a-hj-km-np-z2-9]{8}$/.test(c)), 'codes are 8 plain characters');
+    assert.ok(codes.every(c => /^[A-HJ-NP-Z2-9]{6}$/.test(c)), 'codes are 6 capital letters and digits');
     // typing a code in capitals still finds the owner; an unknown code, your own code, and a banned referrer's code are refused
     const up = make({ users: { x: { registrationDone: true, referralCode: 'abcd2345', referralCodeLower: 'abcd2345', status: 'active', walletBalance: 0 }, z: { registrationDone: true, referralCode: 'zzzz2222', referralCodeLower: 'zzzz2222', status: 'banned', walletBalance: 0 } } });
     assert.equal((await up.reg('n1', '0700000011', 'ABCD2345')).body.status, 'success'); assert.equal(up.db.rows.users.n1.referredBy, 'x');
