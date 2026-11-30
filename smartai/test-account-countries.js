@@ -59,6 +59,13 @@ const base = 'http://127.0.0.1:' + BACK, sleep = ms => new Promise(r => setTimeo
   r = await post('/auth/login', { phone: '+233201234567', password: pw }); eq(r.code, 401, 'the old number stops working');
   r = await post('/auth/login', { phone: '+2348012345678', password: pw }); eq(r.code, 200, 'the new number works');
   r = await post('/auth/login', { email: 'zoe@example.com', password: pw }); eq(r.code, 200, 'and the e-mail still opens the account');
+  // United States / Canada (+1) is off the list: no new account, but an existing +1 member keeps signing in
+  ok(!sRows.some(r => r.split('|')[0] === 'US') && !cRows.some(r => r.split('|')[0] === 'US'), 'the United States / Canada is not in the list');
+  r = await post('/auth/signup', { phone: '+12025550123', password: pw }); eq([r.code, r.body.code], [400, 'INVALID_PHONE'], 'a +1 number can no longer open a new account');
+  const hdr = { authorization: 'Bearer ' + process.env.ADMIN_KEY };
+  r = await post('/admin/user/set-phone', { userId: zoeUid, phone: '+12025550123' }, hdr); eq(r.code, 200, 'an account that already has a +1 number can still be set up by the admin');
+  r = await post('/auth/login', { phone: '+12025550123', password: pw }); eq(r.code, 200, 'and a member with a +1 number still signs in');
+  r = await post('/admin/user/set-phone', { userId: zoeUid, phone: '+2348012345678' }, hdr); eq(r.code, 200, 'put back');
   // money shows in dollars
   const tok = (await post('/auth/login', { email: 'zoe@example.com', password: pw })).body.token;
   const acc = await fetch(base + '/account', { headers: { authorization: 'Bearer ' + tok } }).then(x => x.json()).catch(() => ({}));

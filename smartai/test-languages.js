@@ -28,6 +28,33 @@ for (const [c, re] of Object.entries(SCRIPT)) { const vals = Object.values(langs
 // money never gets translated away: a template keeps {0} exactly where a number goes, no translation invents digits
 ok(!CODES.some(c => Object.values(langs[c].r).some(v => /\$\s?\d/.test(v) && !/^\s*[+$]/.test(v) && false)), 'no stray prices inside translations');
 
+// the translator is a global named t(): a local variable called t in some function would hide it and break that function (it once broke the share buttons)
+{
+  let acorn = null; try { acorn = require('acorn'); } catch (_) {}
+  if (acorn) {
+    const src = fs.readFileSync('user-src/original_module.js', 'utf8');
+    const ast=acorn.parse(src,{ecmaVersion:2022,locations:true});
+    const NAMES=new Set(['t','LANG','_rtl','_langDict','_langPats','translateTree','setLang','applyLanguage','countryLabel','langMeta']);
+    function declared(fn){const s=new Set();(fn.params||[]).forEach(p=>collect(p,s));
+      (function walk(n,top){ if(!n||typeof n!=='object')return; if(Array.isArray(n)){n.forEach(x=>walk(x,top));return;}
+        if(n.type&&n!==fn&&/Function/.test(n.type)){ if(n.type==='FunctionDeclaration'&&n.id)s.add(n.id.name); return; }
+        if(n.type==='VariableDeclarator')collect(n.id,s);
+        if(n.type==='CatchClause'&&n.param)collect(n.param,s);
+        for(const k in n){ if(k==='type'||k==='loc')continue; walk(n[k],top);} })(fn.body,fn);
+      return s;}
+    function collect(p,s){ if(!p)return; if(p.type==='Identifier')s.add(p.name); else if(p.type==='ObjectPattern')p.properties.forEach(x=>collect(x.value||x.argument,s)); else if(p.type==='ArrayPattern')p.elements.forEach(x=>collect(x,s)); else if(p.type==='AssignmentPattern')collect(p.left,s); else if(p.type==='RestElement')collect(p.argument,s);}
+    const bad=[];
+    (function walk(n,stack){ if(!n||typeof n!=='object')return; if(Array.isArray(n)){n.forEach(x=>walk(x,stack));return;}
+      let st=stack; if(n.type&&/Function/.test(n.type)){ st=stack.concat([declared(n)]); }
+      if(n.type==='Identifier'&&NAMES.has(n.name)){ /* usage; check below via parent */ }
+      if(n.type==='CallExpression'&&n.callee.type==='Identifier'&&NAMES.has(n.callee.name)){ if(st.some(s=>s.has(n.callee.name))) bad.push(n.callee.name+' at line '+n.loc.start.line); }
+      if(n.type==='Identifier'&&n.name!=='t'&&NAMES.has(n.name)&&st.some(s=>s.has(n.name))) bad.push('shadowed '+n.name+' line '+n.loc.start.line);
+      for(const k in n){ if(k==='type'||k==='loc')continue; walk(n[k],st);} })(ast,[]);
+    
+    
+    ok(!bad.length, 'no function hides the translator or the language globals' + (bad.length ? ': ' + bad.slice(0, 3).join('; ') : ''));
+  }
+}
 // ---- 2. the app ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css' };
 const hits = [];

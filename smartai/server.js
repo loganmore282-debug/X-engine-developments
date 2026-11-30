@@ -1214,7 +1214,7 @@ const ACCOUNT_COUNTRIES = [
   ['ZM', 'Zambia', '260', 9, 9], ['ZW', 'Zimbabwe', '263', 9, 9], ['MW', 'Malawi', '265', 7, 9], ['MZ', 'Mozambique', '258', 9, 9],
   ['BW', 'Botswana', '267', 7, 8], ['NA', 'Namibia', '264', 7, 9], ['ZA', 'South Africa', '27', 9, 9], ['EG', 'Egypt', '20', 10, 10],
   ['MA', 'Morocco', '212', 9, 9], ['DZ', 'Algeria', '213', 9, 9], ['TN', 'Tunisia', '216', 8, 8],
-  ['US', 'United States / Canada', '1', 10, 10], ['GB', 'United Kingdom', '44', 10, 10], ['IE', 'Ireland', '353', 9, 9],
+  ['GB', 'United Kingdom', '44', 10, 10], ['IE', 'Ireland', '353', 9, 9],
   ['FR', 'France', '33', 9, 9], ['DE', 'Germany', '49', 10, 11], ['ES', 'Spain', '34', 9, 9], ['IT', 'Italy', '39', 9, 10],
   ['NL', 'Netherlands', '31', 9, 9], ['BE', 'Belgium', '32', 9, 9], ['SE', 'Sweden', '46', 7, 9], ['NO', 'Norway', '47', 8, 8],
   ['DK', 'Denmark', '45', 8, 8], ['CH', 'Switzerland', '41', 9, 9], ['TR', 'Turkey', '90', 10, 10],
@@ -1226,14 +1226,17 @@ const ACCOUNT_COUNTRIES = [
   ['AR', 'Argentina', '54', 10, 10], ['CO', 'Colombia', '57', 10, 10],
 ].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
 // The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
-function accountPhone(raw) {
+// United States / Canada (+1) was taken off the list (owner: "remove USA countries"): nobody new can open an account with a +1 number, but a member who
+// already has one keeps signing in (their number still splits and reads the same everywhere except sign-up).
+const RETIRED_COUNTRIES = [{ iso: 'US', name: 'United States / Canada', dial: '1', min: 10, max: 10 }];
+function accountPhone(raw, opts) {
   const t = String(raw == null ? '' : raw);
   if (/[^0-9+\-\s().]/.test(t)) return null;
   const ug = cleanPhone(raw);
   if (ug) return ug;
   if (!/^\s*\+/.test(t)) return null;
   const d = t.replace(/\D/g, '');
-  const c = ACCOUNT_COUNTRIES.find(x => x.iso !== 'UG' && d.startsWith(x.dial));
+  const c = (opts && opts.signup ? ACCOUNT_COUNTRIES : ACCOUNT_COUNTRIES.concat(RETIRED_COUNTRIES)).find(x => x.iso !== 'UG' && d.startsWith(x.dial));
   if (!c) return null;
   let local = d.slice(c.dial.length);
   if (local.startsWith('0')) local = local.replace(/^0+/, '');
@@ -1243,7 +1246,7 @@ function accountPhone(raw) {
 // A stored number split into its dialling code and national digits (for masking and display).
 function splitAccountPhone(phone) {
   const d = String(phone || '').replace(/\D/g, '');
-  const c = ACCOUNT_COUNTRIES.find(x => d.startsWith(x.dial));
+  const c = ACCOUNT_COUNTRIES.concat(RETIRED_COUNTRIES).find(x => d.startsWith(x.dial));
   return c ? { dial: c.dial, local: d.slice(c.dial.length), iso: c.iso } : { dial: '', local: d.replace(/^0+/, ''), iso: '' };
 }
 // The two shapes a number may be typed in, spelled out for THIS region, so
@@ -5565,7 +5568,7 @@ app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
 });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
-    const phone = accountPhone(textOf(req.body.phone));
+    const phone = accountPhone(textOf(req.body.phone), { signup: true });
     if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: 'That phone number is not valid for the country you chose.' });
     const email = normalizeEmail(req.body.email);
     if (email === null) return res.status(400).json({ status: 'error', code: 'INVALID_EMAIL', message: 'That e-mail address is not valid.' });

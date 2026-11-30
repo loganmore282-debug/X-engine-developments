@@ -597,7 +597,6 @@ var ACCOUNT_COUNTRIES = [
   ['MA', 'Morocco', '212', 9, 9],
   ['DZ', 'Algeria', '213', 9, 9],
   ['TN', 'Tunisia', '216', 8, 8],
-  ['US', 'United States / Canada', '1', 10, 10],
   ['GB', 'United Kingdom', '44', 10, 10],
   ['IE', 'Ireland', '353', 9, 9],
   ['FR', 'France', '33', 9, 9],
@@ -669,7 +668,7 @@ function countryLabel(c){
   var k = LANG + c.iso; if (_cLabels[k]) return _cLabels[k];
   try {
     var dn = new Intl.DisplayNames([LANG], { type: 'region' });
-    var nm = c.iso === 'US' && /\//.test(c.name) ? dn.of('US') + ' / ' + dn.of('CA') : dn.of(c.iso);
+    var nm = dn.of(c.iso);
     return (_cLabels[k] = nm || c.name);
   } catch (_) { return c.name; }
 }
@@ -3609,9 +3608,9 @@ function shareTo(kind){
   var link = freshPromoLink();
   if (!link) { toast('Your invite link is not ready yet.'); return; }
   var words = t(String(getSettings().shareMessage || 'Join me on {app}')).replace(/\{app\}/gi, brandName());
-  var u = encodeURIComponent(link), t = encodeURIComponent(words);
+  var u = encodeURIComponent(link), tx = encodeURIComponent(words);
   var url = '';
-  if (kind === 'tg') url = 'https://t.me/share/url?url=' + u + '&text=' + t;
+  if (kind === 'tg') url = 'https://t.me/share/url?url=' + u + '&text=' + tx;
   else if (kind === 'wa') url = 'https://wa.me/?text=' + encodeURIComponent(words + ' ' + link);
   else if (kind === 'fb') url = 'https://www.facebook.com/sharer/sharer.php?u=' + u;
   if (url) { window.open(url, '_blank', 'noopener'); return; }
