@@ -3434,7 +3434,7 @@ async function grantWheelSpins(userId, source, key, count) {
     for (let i = 0; i < n; i++) {
       await db.collection('wheelSpins').doc(`${source}:${key}:${i}`).createIfAbsent({ userId, source, used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
     }
-  } catch (e) { console.error(`Spin wheel: could not grant spins to ${userId} (${source}):`, e.message); }
+  } catch (e) { console.error(`Lucky Wheel: could not grant spins to ${userId} (${source}):`, e.message); }
 }
 async function wheelSpinsLeft(uid) {
   const s = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).get();
@@ -3449,7 +3449,7 @@ app.get('/wheel/status', async (req, res) => {
     if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
     res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
       perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1) });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the spin wheel' }); }
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
 });
 app.post('/wheel/spin', async (req, res) => {
   const uid = await verifyAuth(req);
@@ -3458,7 +3458,7 @@ app.post('/wheel/spin', async (req, res) => {
     let result = null;
     await withLock('wheel:' + uid, async () => {
       const sett = await getSettings();
-      if (!sett.wheelEnabled) { result = { code: 400, body: { status: 'error', message: 'The spin wheel is not available right now.' } }; return; }
+      if (!sett.wheelEnabled) { result = { code: 400, body: { status: 'error', message: 'The Lucky Wheel is not available right now.' } }; return; }
       const uRef = db.collection('users').doc(uid), uSnap = await uRef.get();
       if (!uSnap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
       if (uSnap.data().status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
@@ -3483,7 +3483,7 @@ app.post('/wheel/spin', async (req, res) => {
             walletBalance: FieldValue.increment(reward), totalEarned: FieldValue.increment(reward), creditedWheelKeys: FieldValue.arrayUnion(key),
           });
           const { date, time } = nowStr();
-          await db.collection('transactions').doc(key).createIfAbsent({ userId: uid, statementId: newStatementId(), type: 'turntable', description: `Spin wheel prize: ${fmtMoney(reward)}`, amount: reward, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
+          await db.collection('transactions').doc(key).createIfAbsent({ userId: uid, statementId: newStatementId(), type: 'turntable', description: `Lucky Wheel prize: ${fmtMoney(reward)}`, amount: reward, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
         }
         await tDoc.ref.update({ used: true, usedAt: Date.now() });
         const after = await uRef.get();
@@ -3492,14 +3492,14 @@ app.post('/wheel/spin', async (req, res) => {
       result = { code: 200, body: { status: 'success', index: t.rollIndex, reward, walletBalance: balance, spins: await wheelSpinsLeft(uid), slices: slices.map(x => x.reward) } };
     });
     res.status(result.code).json(result.body);
-  } catch (e) { console.error('Spin wheel error:', e.message); res.status(500).json({ status: 'error', message: 'The spin could not be completed. Please try again.' }); }
+  } catch (e) { console.error('Lucky Wheel error:', e.message); res.status(500).json({ status: 'error', message: 'The spin could not be completed. Please try again.' }); }
 });
 app.get('/admin/wheel', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const sett = await getSettings();
     res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1) });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the spin wheel' }); }
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
 });
 app.post('/admin/wheel/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -3514,7 +3514,7 @@ app.post('/admin/wheel/save', async (req, res) => {
     _settingsCacheTs = 0;
     logAdminAction(req, 'spin_wheel_saved', { enabled: b.enabled === true });
     res.json({ status: 'success', enabled: b.enabled === true, slices, perLocked, perInvite });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the spin wheel' }); }
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the Lucky Wheel' }); }
 });
 // Spins handed to ONE member by the owner (a gift, a correction). Each batch has its own request id, so a double tap or a retry cannot give them twice.
 // Works while the wheel is switched off too (the spins wait for the member). Taking back removes only spins that are still unused, oldest first.
@@ -4649,7 +4649,7 @@ app.get('/turntable/status', async (req, res) => {
     });
   } catch (e) {
     console.error('Turntable status error:', e.message);
-    res.status(500).json({ status: 'error', message: 'Could not load the turntable' });
+    res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' });
   }
 });
 app.post('/turntable/spin', async (req, res) => {
@@ -4662,7 +4662,7 @@ app.post('/turntable/spin', async (req, res) => {
     // landing together would each see the same unused spin and pay it twice.
     await withLock('turntable:' + uid, async () => {
       const sett = await getSettings();
-      if (!sett.turntableEnabled) { result = { code: 400, body: { status: 'error', message: 'The turntable is not available right now.' } }; return; }
+      if (!sett.turntableEnabled) { result = { code: 400, body: { status: 'error', message: 'The Lucky Wheel is not available right now.' } }; return; }
       const ref = db.collection('users').doc(uid);
       const snap = await ref.get();
       if (!snap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
@@ -4697,7 +4697,7 @@ app.post('/turntable/spin', async (req, res) => {
         roll = rollSpinSlice(sett.turntableDailyMin, sett.turntableDailyMax);
         reward = roll.amount;
         source = 'daily';
-        label = 'Turntable daily spin';
+        label = 'Lucky Wheel daily spin';
       } else {
         // Oldest unused earned spin first, so a member cannot hold back a
         // high-value spin and burn cheap ones on other days.
@@ -4716,7 +4716,7 @@ app.post('/turntable/spin', async (req, res) => {
         roll = rollSpinSlice(band.lo, band.hi);
         reward = roll.amount;
         source = 'product';
-        label = `Turntable spin from ${spinDoc.data().productName || 'a purchase'}`;
+        label = `Lucky Wheel spin from ${spinDoc.data().productName || 'a purchase'}`;
       }
 
       // Burn the spin BEFORE crediting. If the credit then fails, the member

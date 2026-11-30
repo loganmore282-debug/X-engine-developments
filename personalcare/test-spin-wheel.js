@@ -63,7 +63,7 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(wins.every(w => w.j.index === 4 && w.j.reward === 7777), 'each lands on the only section with a chance, and pays what it shows', wins.map(w => w.j));
   eq((await wallet(A.tok)) - before, 2 * 7777, 'the wallet got exactly two prizes'); eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 0, 'no spins left');
   r = await J('POST', '/wheel/spin', {}, A.tok); eq([r.s, r.j.code], [400, 'NO_SPINS'], 'a spin with none left is refused');
-  const hist = (await J('GET', '/transactions', undefined, A.tok)).j.transactions.filter(t => /Spin wheel/.test(t.description)); eq(hist.length, 2, 'two history rows, one per prize');
+  const hist = (await J('GET', '/transactions', undefined, A.tok)).j.transactions.filter(t => /Lucky Wheel/.test(t.description)); eq(hist.length, 2, 'two history rows, one per prize');
   // chances: over many spins a section with chance 0 never wins and the shares are about right
   await J('POST', '/admin/wheel/save', { ...good, perLocked: 20, slices: slices([100, 200, 0, 0, 0, 0, 0, 0, 0, 0], [3, 1, 0, 0, 0, 0, 0, 0, 0, 0]) }, null, true);
   r = await J('POST', '/invest/create', { tierKey: locked.key }, A.tok); ok(r.s === 200, 'another Locking purchase', r); await sleep(500);
@@ -95,6 +95,8 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(/id="saveWheel"/.test(adm) && /\/admin\/wheel\/save/.test(adm) && /wh-reward/.test(adm) && /wh-weight/.test(adm), 'the admin edits the ten prizes and chances');
   ok(/post\('\/wheel\/spin'/.test(mod) && /transitionend/.test(mod), 'a tap asks the server, then the wheel turns to the section the server chose');
   ok(/class="wh-rules-btn"[^>]*onclick="openWheelRules\(\)"[\s\S]*?<svg[\s\S]*?<span>Rules<\/span>/.test(mod) && /\.wh-rules-btn\{position:absolute;right:\d+px;top:\d+px/.test(css), 'a Rules button with an SVG icon sits at the top right of the wheel card');
+  ok(/function wheelPrompt\(/.test(mod) && /\.ck-prompt \.wh-p-amt\{[^}]*color:#1a80e6/.test(css) && /\.wh-btn\{[^}]*background:#1a80e6/.test(css) && /\.wh-count\{[^}]*color:#888/.test(css), "the Rules and result dialogs are the app's Prompt card, with its text colours (black title, grey words, blue actions)");
+  ok(!/Spin wheel|Turntable/.test(mod.slice(mod.indexOf('var _wheelAt'), mod.indexOf('// ── BONUS (Home)'))) && !/Spin wheel/.test(adm.replace(/Spin wheel[^\n]*i18n/g, '')), 'the feature is called Lucky Wheel everywhere a member or the owner reads it');
   ok(!/class="wh-earn"/.test(mod) && /window\.openWheelRules = /.test(mod) && /How to get spins/.test(mod.slice(mod.indexOf('window.openWheelRules')) ), 'how to get spins moved into the Rules dialog, off the page');
   ok(/const flip = c > 180/.test(mod), 'prizes on the left half are turned so none is upside down');
   ok(/ptr\.animate\(/.test(mod) && /requestAnimationFrame\(watch\)/.test(mod), 'the pointer is knocked by each section edge as it passes');
@@ -104,6 +106,6 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(/api\('\/wheel\/status', \{ quiet: true \}\)/.test(mod) && /opts\.quiet \|\|/.test(mod), 'that refresh never raises the dark loading box');
   ok(/k\.classList\.contains\('wh-wrap'\)/.test(mod) && /\.wh-wrap \.wh-disc\{animation:whDiscIn/.test(css), 'the page rises like the others and the wheel turns in');
   { const rad = sel => { const m = new RegExp('\\n' + sel.replace(/[.]/g, '\\.') + '\\{[^}]*?border-radius:(\\d+)px').exec(css); return m ? +m[1] : null; };
-    ok(['.wh-btn', '.wh-rules-btn', '.wh-row button', '.wh-win-card button', '.bn-claim', '.bn-share'].every(c => rad(c) !== null && rad(c) <= 12), 'the buttons are rectangles with small corners like the rest of the app, not round pills'); }
+    ok(['.wh-btn', '.wh-rules-btn', '.bn-claim', '.bn-share'].every(c => rad(c) !== null && rad(c) <= 12), 'the buttons are rectangles with small corners like the rest of the app, not round pills'); }
   console.log(`PASS: spin wheel (${n} checks)`); child.kill('SIGKILL'); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e, '\n--- server output ---\n', out.slice(-2000)); child.kill('SIGKILL'); process.exit(1); });

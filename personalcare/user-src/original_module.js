@@ -191,7 +191,7 @@ var LANG_ROWS = [
   ['Login Password', 'Ekisumuluzo ky\'Okuyingira', 'Nenosiri la Kuingia', 'Mot de passe de connexion', 'Ijambobanga ryo kwinjira', 'Ekisumuruzo ky\'Okutaaha'],
   ['Trade Password', 'Ekisumuluzo ky\'Okusuubula', 'Nenosiri la Malipo', 'Mot de passe de transaction', 'Ijambobanga ry\'ubucuruzi', 'Ekisumuruzo ky\'Okushuubura'],
   ['Download APP', 'Tikka APP', 'Pakua APP', 'T\u00e9l\u00e9charger l\'application', 'Kuramo APP', 'Tikka APP'],
-  ['Turntable', 'Enkyukakyuka', 'Gurudumu', 'La Roue', 'Uruziga', 'Ekizengurutsi'],
+  ['Lucky Wheel', 'Enkyukakyuka', 'Gurudumu', 'La Roue', 'Uruziga', 'Ekizengurutsi'],
   ['Language', 'Olulimi', 'Lugha', 'Langue', 'Ururimi', 'Orurimi'],
   ['SETTINGS', 'ENTEEKATEEKA', 'MIPANGILIO', 'PARAM\u00c8TRES', 'IGENAMITERERE', 'ENTEEKATEEKA'],
   ['Cancel', 'Sazaamu', 'Ghairi', 'Annuler', 'Hagarika', 'Sazamu'],
@@ -244,7 +244,7 @@ var LANG_ROWS = [
   ['Service', 'Obuyambi', 'Huduma', '=', 'Serivisi', 'Obuhwezi'],
   ['SPIN', 'ZUNGUSA', 'ZUNGUSHA', 'TOURNER', 'ZUNGUZA', 'ZENGURUTSA'],
   ['Total', 'Omugatte', 'Jumla', '=', 'Igiteranyo', 'Byona hamwe'],
-  ['TURNTABLE', 'ENKYUKAKYUKA', 'GURUDUMU', 'LA ROUE', 'URUZIGA', 'EKIZENGURUTSI'],
+  ['LUCKY WHEEL', 'ENKYUKAKYUKA', 'GURUDUMU', 'LA ROUE', 'URUZIGA', 'EKIZENGURUTSI'],
   ['User', 'Omukozesa', 'Mtumiaji', 'Utilisateur', 'Ukoresha', 'Omukozesa'],
   ['Verify', 'Kakasa', 'Hakiki', 'V\u00e9rifier', 'Genzura', 'Hamya'],
   ['Welcome', 'Tukwaniriza', 'Karibu', 'Bienvenue', 'Murakaza neza', 'Mukaaze gye'],
@@ -1932,7 +1932,7 @@ function ckStagger(root){
     if (k.classList.contains('ck-hd') || k.tagName === 'HEADER') return;
     const kids = k.classList && (k.classList.contains('ck-sub') || k.classList.contains('v-page') || k.classList.contains('ck-pw') || k.classList.contains('ck-wd') || k.classList.contains('ck-dep') || k.classList.contains('ck-inc') || k.classList.contains('ck-bind') || k.classList.contains('wh-wrap')) ? Array.from(k.children) : [k];
     kids.forEach(x => {
-      if (x.classList.contains('ck-hd') || x.tagName === 'HEADER' || x.classList.contains('wh-win')) return;
+      if (x.classList.contains('ck-hd') || x.tagName === 'HEADER') return;
       x.classList.remove('ck-rise'); x.style.animationDelay = Math.min(n, 6) * 80 + 'ms'; void x.offsetWidth; x.classList.add('ck-rise'); n++;
     });
   });
@@ -3318,7 +3318,7 @@ var _homeCarouselTimer = null;
 var _homeCarouselIdx = 0;
 // Self-terminating on the next tick once Home's own DOM nodes are gone --
 // same idiom this file already uses for the check-in countdown and the
-// turntable spin timer, so navigating away never leaves this ticking
+// Lucky Wheel timer, so navigating away never leaves this ticking
 // against a detached node.
 // The banner slides one way, forever. It must also survive the member leaving the app and coming back: a hidden page does not run animation
 // frames and delays timers, so a half-finished slide used to be left stuck. Every slide therefore carries a token; leaving or returning (or
@@ -3454,7 +3454,7 @@ function openGroupLink(){
 }
 window.openGroupLink = openGroupLink;
 // Service goes straight to the customer-service link the admin set (no dialog in between).
-// ── SPIN WHEEL (Home): the spinning wheel icon, and the page it opens. The prizes come from the server (Admin > Settings > Spin wheel; the chances never
+// ── LUCKY WHEEL (Home): the spinning wheel icon, and the page it opens. The prizes come from the server (Admin > Settings > Lucky Wheel; the chances never
 // leave the server), and the server rolls: the wheel only animates to the section it was told. The centre shows the profile picture the owner uploaded.
 var _wheelAt = 0, _wheelSpinning = false, _wheelAngle = 0, _wheelUid = 0;
 function wheelHubImg(){ return STATE.profileLogo || STATE.brandLogo || (API_BASE + '/public/app-icon-192.png'); }
@@ -3498,7 +3498,7 @@ function ensureWheelFab(){
   if (f) return f;
   const app = $('app'); if (!app) return null;
   f = document.createElement('button');
-  f.id = 'wheelFab'; f.type = 'button'; f.className = 'wh-fab'; f.style.display = 'none'; f.setAttribute('aria-label', 'Spin wheel');
+  f.id = 'wheelFab'; f.type = 'button'; f.className = 'wh-fab'; f.style.display = 'none'; f.setAttribute('aria-label', 'Lucky Wheel');
   f.onclick = () => openWheelSheet();
   f.innerHTML = `<span class="wh-fab-disc"></span><span class="wh-fab-hub"><img alt="" decoding="async"></span><span class="wh-fab-pin">${wheelPointerSvg()}</span><b class="wh-fab-badge" style="display:none"></b>`;
   app.appendChild(f);
@@ -3540,10 +3540,10 @@ window.openWheelSheet = async function(){
   let w = STATE.wheel;
   if (!w || !w.enabled) {
     w = await loadWheelStatus();
-    if (!w || !w.enabled) { notify('The spin wheel is not available right now.'); return; }
+    if (!w || !w.enabled) { notify('The Lucky Wheel is not available right now.'); return; }
   } else loadWheelStatus().catch(() => {});
   _wheelAngle = 0;
-  openSheet('Spin wheel', `<div class="wh-wrap">
+  openSheet('Lucky Wheel', `<div class="wh-wrap">
     ${ckHero(STATE.spinHero, 'ck-hero-spin')}
     <div class="wh-card">
       <button type="button" class="wh-rules-btn" onclick="openWheelRules()" aria-label="Rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Rules</span></button>
@@ -3556,34 +3556,33 @@ window.openWheelSheet = async function(){
       <div class="wh-count"><span>Spins left</span> <b id="whLeft" data-no-i18n>${esc(w.spins)}</b></div>
       <button type="button" class="wh-btn" id="whBtn" onclick="spinWheel()"></button>
     </div>
-    <div class="wh-win" id="whWin" onclick="closeWheelWin()"></div>
   </div>`);
   $('sheetBg').classList.add('ck-wheel-page');
   wheelBtnSync();
 };
+// Both dialogs use the app's own "Prompt" card (the one that opens when you tap Buy now): white, square-ish corners, the title in black, the words in grey,
+// flat blue text buttons under a thin line.
+function wheelPrompt(title, bodyHtml, okLabel, extraCls){
+  $('confirmSheet').innerHTML = `
+    <h3>${esc(title)}</h3>
+    <div class="ck-prompt-msg wh-p-body ${extraCls || ''}">${bodyHtml}</div>
+    <div class="ck-prompt-btns one"><button type="button" class="ck-prompt-ok" onclick="closeConfirm()">${esc(okLabel || 'OK')}</button></div>`;
+  $('confirmSheet').classList.add('ck-prompt');
+  $('confirmBg').classList.add('show');
+  lockBodyScroll(); dlgOpened();
+}
 window.openWheelRules = function(){
   const w = STATE.wheel || {}, prizes = [...new Set((w.slices || []).map(Number))].sort((a, b) => a - b);
-  $('helpCard').className = 'v-help-card wh-rules';
-  $('helpBg').classList.add('wh-rules-bg');
-  $('helpCard').innerHTML = `
-    <span class="v-help-ic wh-rules-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
-    <h3>Spin wheel rules</h3>
-    <div class="wh-rules-body">
-      <h4>How to get spins</h4>
-      <div class="wh-row"><span class="wh-dot">1</span><div><b>Buy a Locking product</b><p><span data-no-i18n>${esc(w.perLocked)}</span> spin(s) for every Locking product you buy.</p></div><button type="button" onclick="closeHelpDialog();wheelGoLocking()">Locking</button></div>
-      <div class="wh-row"><span class="wh-dot">2</span><div><b>Invite a friend</b><p><span data-no-i18n>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p></div><button type="button" onclick="closeHelpDialog();wheelGoShare()">Invite</button></div>
-      <h4>How it works</h4>
-      <ul>
-        <li>Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.</li>
-        <li>A prize is added to your wallet at once and shows in your records as a Spin wheel prize.</li>
-        <li>A "Try again" section pays nothing, and the spin is used.</li>
-        <li>Spins do not run out of time. The oldest spin is used first.</li>
-      </ul>
-      ${prizes.length ? `<h4>Prizes on the wheel</h4><div class="wh-chips">${prizes.map(v => `<span data-no-i18n>${esc(wheelPrizeText(v))}</span>`).join('')}</div>` : ''}
-    </div>
-    <button class="v-help-close" type="button" onclick="closeHelpDialog()">Close</button>`;
-  $('helpBg').classList.add('show');
-  lockBodyScroll(); dlgOpened();
+  wheelPrompt('Rules', `
+    <h4>How to get spins</h4>
+    <div class="wh-p-row"><p><b>1.</b> Buy a Locking product: <span data-no-i18n>${esc(w.perLocked)}</span> spin(s) for every one you buy.</p><button type="button" onclick="closeConfirm();wheelGoLocking()">Locking</button></div>
+    <div class="wh-p-row"><p><b>2.</b> Invite a friend: <span data-no-i18n>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
+    <h4>How it works</h4>
+    <p>Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.</p>
+    <p>A prize is added to your wallet at once and shows in your records as a Lucky Wheel prize.</p>
+    <p>A "Try again" section pays nothing, and the spin is used.</p>
+    <p>Spins do not run out of time. The oldest spin is used first.</p>
+    ${prizes.length ? `<h4>Prizes on the wheel</h4><p class="wh-p-prizes" data-no-i18n>${prizes.map(v => esc(wheelPrizeText(v))).join(' &nbsp;·&nbsp; ')}</p>` : ''}`, 'OK', 'wh-p-rules');
 };
 function wheelBtnSync(){
   const b = $('whBtn'); if (!b) return;
@@ -3594,7 +3593,6 @@ function wheelBtnSync(){
 }
 window.wheelGoLocking = function(){ closeSheet(); STATE.homeTab = 'wage'; showPage('home'); };
 window.wheelGoShare = function(){ closeSheet(); navigatePage('share'); };
-window.closeWheelWin = function(){ const w = $('whWin'); if (w) { w.classList.remove('show'); w.innerHTML = ''; } };
 window.spinWheel = async function(){
   if (_wheelSpinning) return;
   const w = STATE.wheel; if (!w || !(w.spins > 0)) return;
@@ -3637,12 +3635,10 @@ function finishSpin(r){
   if (STATE.account && Number.isFinite(Number(r.walletBalance))) { STATE.account.walletBalance = r.walletBalance; try { patchHomeBalances(); } catch (_) {} }
   if (STATE.wheel) { STATE.wheel.spins = Number(r.spins) || 0; }
   wheelFabSync(); wheelBtnSync();
-  const win = $('whWin'), prize = Number(r.reward) || 0;
-  if (!win) { if (prize > 0) ckSuccessToast(cur() + ' ' + prize.toLocaleString('en-US') + ' added to your wallet'); return; }
-  win.innerHTML = prize > 0
-    ? `<div class="wh-win-card"><div class="wh-confetti"></div><h2>Congratulations!</h2><p>You won</p><div class="wh-win-amt" data-no-i18n>${esc(cur())} ${esc(prize.toLocaleString('en-US'))}</div><p class="wh-sub">It has been added to your wallet.</p><button type="button" onclick="closeWheelWin()">OK</button></div>`
-    : `<div class="wh-win-card"><h2>So close!</h2><p>No prize this time.</p><p class="wh-sub">Try again with your next spin.</p><button type="button" onclick="closeWheelWin()">OK</button></div>`;
-  win.classList.add('show');
+  const prize = Number(r.reward) || 0;
+  if (!$('whDisc')) { if (prize > 0) ckSuccessToast(cur() + ' ' + prize.toLocaleString('en-US') + ' added to your wallet'); return; }   // the page was closed while it turned
+  if (prize > 0) wheelPrompt('Congratulations', `You won<span class="wh-p-amt" data-no-i18n>${esc(cur())} ${esc(prize.toLocaleString('en-US'))}</span>It has been added to your wallet.`, 'OK');
+  else wheelPrompt('Lucky Wheel', 'No prize this time.<br>Try again with your next spin.', 'OK');
 }
 // ── BONUS (Home): team bonuses the owner adds in Admin > Settings > Team bonuses. Progress is what the whole team has recharged; reaching a target lets the
 // member claim its reward once (the server re-checks everything). Every amount is written in the country's own currency (cur(), Br here).
@@ -4910,7 +4906,6 @@ window.openHelpDialog = function(title){
 };
 window.closeHelpDialog = function(){
   $('helpBg').classList.remove('show'); dlgClosed();
-  setTimeout(() => { if (!$('helpBg').classList.contains('show')) { $('helpBg').classList.remove('wh-rules-bg'); $('helpCard').className = 'v-help-card'; } }, 600);
   if (!isScrollLockOverlayOpen()) unlockBodyScroll();
 };
 
@@ -4941,7 +4936,7 @@ function statementDescription(t){
   if (t.type === 'team_reward') return 'Team Reward';
   if (t.type === 'mission_salary') return 'Mission Salary';
   if (t.type === 'mission_deposit_reward') return 'Mission Reward';
-  if (STATEMENT_TURNTABLE_TYPES.has(t.type)) return 'Turntable';
+  if (STATEMENT_TURNTABLE_TYPES.has(t.type)) return 'Lucky Wheel';
   if (t.type === 'admin_credit') return 'Deposit';
   if (t.type === 'invest' || t.type === 'investment') return 'Purchase';
   if (t.type === 'investment_refund') return 'Refund';
@@ -5354,7 +5349,7 @@ function openSheet(title, bodyHtml){
 // Backing out of Deposit or Withdraw onto Home reloads Home (the loading box, which really reads the account, investments and products),
 // then the announcement dialog opens after the loading box, as it does on a tab change or a login.
 function homeAfterSheet(title){
-  if (title !== 'Deposit' && title !== 'Withdraw' && title !== 'Bonus' && title !== 'Spin wheel') return;
+  if (title !== 'Deposit' && title !== 'Withdraw' && title !== 'Bonus' && title !== 'Lucky Wheel') return;
   if (STATE.page !== 'home' || isAnyOverlayOpen()) return;
   ckExpectLoad();
   renderHome();

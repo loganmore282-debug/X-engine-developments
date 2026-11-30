@@ -486,7 +486,7 @@ function msToDatetimeLocal(ms){
 function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''; }
 const TX_LABELS = {
   deposit: 'Recharge', withdraw: 'Withdraw', commission: 'Commission', team_reward: 'Team bonus',
-  checkin: 'Daily reward', cashback: 'Product cashback', investment: 'Product purchase',
+  checkin: 'Daily reward', turntable: 'Lucky Wheel', cashback: 'Product cashback', investment: 'Product purchase',
   promocode: 'Promo code redeemed', admin_credit: 'Credit', admin_debit: 'Adjustment',
   welcome_bonus: 'Welcome bonus', mission_salary: 'Mission Center salary',
   mission_deposit_reward: 'Mission Center recharge reward',
@@ -1882,14 +1882,14 @@ async function openUser(uid){
       <button class="btn sky sm" id="grantAssetBtn" disabled>Activate</button>
     </div>
     <div class="muted" style="font-size:11.5px;margin-top:4px">Free for the member: nothing is taken from their wallet. It runs like a bought product and pays its full return.</div>`:''}
-    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Spin wheel</h4>
+    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Lucky Wheel</h4>
     <div class="kv"><span class="k">Spins this member has</span><span id="spinsHave"><b>${esc(r.wheelSpins||0)}</b></span></div>
     <div class="row" style="margin-top:6px">
       <div style="flex:2"><input id="spinsN" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="How many spins (1-100)"></div>
       <button class="btn sky sm" id="spinsGiveBtn">Give spins</button>
       <button class="btn ghost sm" id="spinsTakeBtn" title="Removes unused spins, newest first">Take back</button>
     </div>
-    <div class="muted" style="font-size:11.5px;margin-top:4px">Free spins for this member only. They use them on the Spin wheel like earned ones (oldest first). Taking back removes only spins not used yet.</div>`:''}
+    <div class="muted" style="font-size:11.5px;margin-top:4px">Free spins for this member only. They use them on the Lucky Wheel like earned ones (oldest first). Taking back removes only spins not used yet.</div>`:''}
     <h4 style="margin:18px 0 8px;font-size:14px">Saved withdrawal accounts</h4>
     ${(r.bankAccounts||[]).length?(r.bankAccounts).map(a=>`<div class="kv"><span class="k">${esc(a.holder||'Account')}</span><span>${esc(a.network||'')} · ${esc(a.phone||'')}${SESSION_ROLE==='owner'?` <button class="btn danger sm" data-rmbank="${esc(a.id)}" style="margin-left:8px">Remove</button>`:''}</span></div>`).join(''):'<p class="muted" style="margin:0">None saved.</p>'}
     ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal limits</h4>
@@ -3053,9 +3053,9 @@ async function renderBanners(){
       <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="shareHeroFile" accept="image/*" hidden></label>
     </div>
 
-    <h2 class="sec">Spin page banner</h2>
+    <h2 class="sec">Lucky Wheel page banner</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture at the top of the Spin wheel page (the same place as the Share banner). Wide, about 1080&times;540. Without one the top is plain blue.</p>
+      <p class="muted" style="margin-top:0">The picture at the top of the Lucky Wheel page (the same place as the Share banner). Wide, about 1080&times;540. Without one the top is plain blue.</p>
       <div class="banner-row">
         ${spinHeroImage?`<img class="img-thumb" src="${esc(spinHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${spinHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
@@ -3229,7 +3229,7 @@ function wireBannerHandlers(){
   });
   wirePersonalCareImageSlot('teamhero', 'teamHeroFile', 'teamHeroClear', 'Team banner saved', 'Team banner removed');
   wirePersonalCareImageSlot('sharehero', 'shareHeroFile', 'shareHeroClear', 'Share banner saved', 'Share banner removed');
-  wirePersonalCareImageSlot('spinhero', 'spinHeroFile', 'spinHeroClear', 'Spin banner saved', 'Spin banner removed');
+  wirePersonalCareImageSlot('spinhero', 'spinHeroFile', 'spinHeroClear', 'Lucky Wheel banner saved', 'Lucky Wheel banner removed');
   wirePersonalCareImageSlot('myhero', 'myHeroFile', 'myHeroClear', 'My page background saved', 'My page background removed');
   wirePersonalCareImageSlot('ruleshero', 'rulesHeroFile', 'rulesHeroClear', 'Rules picture saved', 'Rules picture removed');
   wirePersonalCareImageSlot('loaderbg', 'loaderBgFile', 'loaderBgClear', 'Loading screen picture saved', 'Loading screen picture removed');
@@ -3404,16 +3404,16 @@ async function renderSettings(){
       <button class="btn block" id="saveBonuses">Save team bonuses</button>
     </div>
 
-    <h2 class="sec">Spin wheel</h2>
+    <h2 class="sec">Lucky Wheel</h2>
     <div class="panel-card" id="wheelCard">
-      <div class="switch-row"><span><b>Spin wheel on Home</b> <span class="muted">(members see the spinning wheel icon only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="wheelOn" style="width:auto"></label></div>
+      <div class="switch-row"><span><b>Lucky Wheel on Home</b> <span class="muted">(members see the spinning wheel icon only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="wheelOn" style="width:auto"></label></div>
       <p class="muted" style="margin:10px 0 6px">Ten sections, in the order they sit around the wheel. <b>Prize</b> is what that section pays in ${adminCur()} (whole number; 0 shows as &ldquo;Try again&rdquo;). <b>Chance</b> is its share of the draw: a section with 20 wins twice as often as one with 10, and 0 never wins. Members see the prizes but never the chances.</p>
       <div id="wheelRows"><p class="muted">Loading&hellip;</p></div>
       <div class="row" style="gap:8px;margin-top:6px">
         <div style="flex:1"><label>Spins for buying a Locking product</label><input id="wheelPerLocked" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
         <div style="flex:1"><label>Spins when an invited member makes their first purchase</label><input id="wheelPerInvite" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
       </div>
-      <button class="btn block" id="saveWheel" style="margin-top:10px">Save spin wheel</button>
+      <button class="btn block" id="saveWheel" style="margin-top:10px">Save Lucky Wheel</button>
     </div>
 
     <h2 class="sec">Support contacts</h2>
@@ -3451,7 +3451,7 @@ async function renderSettings(){
     toast(d.status==='success'?'Team bonuses saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ $('bonusRows').innerHTML=(d.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>'; bonusWire(); }
   });
-  // Spin wheel: ten sections (prize + chance), the switch, and how many spins a Locking purchase / an invite earns.
+  // Lucky Wheel: ten sections (prize + chance), the switch, and how many spins a Locking purchase / an invite earns.
   (function(){
     const rowsBox = $('wheelRows'); if (!rowsBox) return;
     const draw = (slices)=>{
@@ -3465,7 +3465,7 @@ async function renderSettings(){
       rowsBox.querySelectorAll('.wh-weight').forEach(i=>i.addEventListener('input',upd));
     };
     api('/admin/wheel').then(r=>{
-      if (r.status!=='success') { rowsBox.innerHTML='<p class="muted">Could not load the spin wheel.</p>'; return; }
+      if (r.status!=='success') { rowsBox.innerHTML='<p class="muted">Could not load the Lucky Wheel.</p>'; return; }
       $('wheelOn').checked = !!r.enabled; $('wheelPerLocked').value = r.perLocked; $('wheelPerInvite').value = r.perInvite; draw(r.slices);
     });
     $('saveWheel').addEventListener('click', async()=>{
@@ -3473,7 +3473,7 @@ async function renderSettings(){
       if (rewards.length!==10 || rewards.some(v=>!/^\d+$/.test(v))) { toast('Every prize must be a whole number (0 = try again).','err'); return; }
       if (weights.some(v=>v===''||!isFinite(Number(v))||Number(v)<0) || !weights.some(v=>Number(v)>0)) { toast('Every chance must be 0 or more, and at least one above 0.','err'); return; }
       const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value });
-      toast(d.status==='success'?'Spin wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      toast(d.status==='success'?'Lucky Wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
       if (d.status==='success') draw(d.slices);
     });
   })();
@@ -3691,7 +3691,7 @@ const ADMIN_LANG_ROWS = [
   ['L1 commission', 'Ssente ez\'omutendera 1', 'Kamisheni ya ngazi 1', 'Commission niveau 1', 'Komisiyo y\'urwego rwa 1', 'Sente z\'omurengo 1'],
   ['l1 commission', 'ssente ez\'omutendera 1', 'kamisheni ya ngazi 1', 'commission niveau 1', 'komisiyo y\'urwego rwa 1', 'sente z\'omurengo 1'],
   ['turntable', 'nnamuziga', 'gurudumu', 'roue', 'uruziga', 'orupiira'],
-  ['Turntable win', 'Okuwangula ku nnamuziga', 'Ushindi wa gurudumu', 'Gain à la roue', 'Gutsindira ku ruziga', 'Okusingura aha rupiira'],
+  ['Lucky Wheel win', 'Okuwangula ku nnamuziga', 'Ushindi wa gurudumu', 'Gain à la roue', 'Gutsindira ku ruziga', 'Okusingura aha rupiira'],
   ['Deposit: Paid', 'Okuteekamu: Kisasuddwa', 'Amana: Imelipwa', 'Dépôt : Payé', 'Ubwishyu: Byishyuwe', 'Okuteeramu: Kishashuriirwe'],
   ['Withdrawal: Processing', 'Okuggyamu: Kirongoosebwa', 'Utoaji: Inashughulikiwa', 'Retrait : En traitement', 'Kubikuza: Birimo gutunganywa', 'Okwihamu: Nikikorwaho'],
   ['The full-screen picture behind the Download button, on the screen a member reaches from Account → Download APP. Portrait, 1080 × 1920 (any size works — it is cropped to fill). A dark overlay is drawn on top so the white heading and the button stay readable, so a bright picture is fine. An empty slot shows the brand gradient.', 'Ekifaananyi ekijjuza olupapula emabega wa bbaatani ya Download, ku lupapula omuntu lw\'atuukako okuva ku Akaawunti → Download APP. Eky\'obuwanvu, 1080 × 1920 (obunene bwonna bukola — kisalibwa okujjuza). Ekibikka ekiddugavu kiteekebwa waggulu omutwe omweru ne bbaatani bisobole okusomeka, kale ekifaananyi ekitangaavu tekiriiko kabi. Ekifo ekyereere kiraga langi z\'ekitongole.', 'Picha ya skrini nzima nyuma ya kitufe cha Download, kwenye skrini mwanachama anayofikia kutoka Akaunti → Download APP. Wima, 1080 × 1920 (ukubwa wowote unafaa — hukatwa ili kujaza). Kifuniko cheusi huchorwa juu ili kichwa cheupe na kitufe vibaki vinasomeka, kwa hivyo picha nyangavu haina shida. Nafasi tupu huonyesha upinde rangi wa chapa.', 'L\'image plein écran derrière le bouton Download, sur l\'écran que le membre atteint depuis Compte → Download APP. Portrait, 1080 × 1920 (toute taille convient — elle est recadrée pour remplir). Un voile sombre est dessiné par-dessus pour que le titre blanc et le bouton restent lisibles, donc une image claire ne pose pas de problème. Un emplacement vide affiche le dégradé de la marque.', 'Ishusho yuzuye ipaji iri inyuma ya buto ya Download, ku ipaji umunyamuryango agera kuva kuri Konti → Download APP. Ihagaritse, 1080 × 1920 (ingano iyo ari yo yose irakora — icibwa kugira ngo yuzure). Igipfukisho cyijimye gishyirwa hejuru kugira ngo umutwe wera na buto bisomeke, bityo ishusho imurika nta kibazo. Umwanya usa ugaragaza amabara y\'ikirango.', 'Ekishushani ekirikwijuza orupapura enyima ya akabatuni ka Download, aha rupapura omuntu arikuhikaho kuruga aha Akaunti → Download APP. Ekya kwemeera, 1080 × 1920 (obungi bwoona nibukora — nikicwa kugira ngo kiijuze). Ekibundikiro ekikwatsiire nikitebekwa haiguru kugira ngo omutwe omwera n\'akabatuni bishoboke kushomwa, n\'ahabw\'ekyo ekishushani ekyakire tikirikubaho kibi. Omwanya ogwo busha nigworeka amabara g\'ekitongore.'],
@@ -3804,12 +3804,12 @@ const ADMIN_LANG_ROWS = [
   ['Max amount to auto-approve', 'Omuwendo ogusinga ogw\'okukkiriza mu bwetwaze', 'Kiasi kikubwa cha kuidhinisha kiotomatiki', 'Montant max à approuver automatiquement', 'Umubare ntarengwa wo kwemeza mu buryo bwikora', 'Omubaro ogurikukira ogw\'okwikiriza kwonka'],
   ['Wait after request before approving (seconds)', 'Lindako oluvannyuma lw\'okusaba nga tonnakkiriza (obutundutundu)', 'Subiri baada ya ombi kabla ya kuidhinisha (sekunde)', 'Attendre après la demande avant d\'approuver (secondes)', 'Tegereza nyuma yo gusaba mbere yo kwemeza (amasegonda)', 'Tegyereza bwanyima y\'okushaba otakaikiriza (obucweka)'],
   ['Save auto-approve settings', 'Tereka entegeka y\'okukkiriza okw\'obwetwaze', 'Hifadhi mipangilio ya idhini otomatiki', 'Enregistrer les paramètres d\'approbation automatique', 'Bika igenamiterere ryo kwemeza kwikora', 'Biika entebeekanisa y\'okwikiriza kwonka'],
-  ['Turntable (spin wheel)', 'Nnamuziga (eddiba erizunguluka)', 'Gurudumu (la kuzungusha)', 'Roue (tourner)', 'Uruziga (ruzunguruka)', 'Orupiira (orurikuzengurutsa)'],
+  ['Lucky Wheel (old daily wheel)', 'Nnamuziga (eddiba erizunguluka)', 'Gurudumu (la kuzungusha)', 'Roue (tourner)', 'Uruziga (ruzunguruka)', 'Orupiira (orurikuzengurutsa)'],
   ['Daily free spin', 'Okuzungusa okwa buli lunaku okw\'obwereere', 'Mzungusho bure wa kila siku', 'Tour gratuit quotidien', 'Kuzunguza k\'ubuntu kwa buri munsi', 'Okuzengurutsa kwa buri izooba okwa busha'],
   ['Minimum win (UGX)', 'Okuwangula okusinga obutono (UGX)', 'Ushindi mdogo (UGX)', 'Gain minimum (UGX)', 'Gutsinda guto (UGX)', 'Okusingura okurikukira obukye (UGX)'],
   ['Maximum win (UGX)', 'Okuwangula okusinga obunene (UGX)', 'Ushindi mkubwa (UGX)', 'Gain maximum (UGX)', 'Gutsinda kunini (UGX)', 'Okusingura okurikukira obwingi (UGX)'],
   ['Spins earned by buying products', 'Okuzungusa okufunibwa mu kugula ebyamaguzi', 'Mizungusho inayopatikana kwa kununua bidhaa', 'Tours gagnés en achetant des produits', 'Kuzunguza kuboneka mu kugura ibicuruzwa', 'Okuzengurutsa okurikutungwa omu kugura ebyamaguzi'],
-  ['Save turntable settings', 'Tereka entegeka ya nnamuziga', 'Hifadhi mipangilio ya gurudumu', 'Enregistrer les paramètres de la roue', 'Bika igenamiterere ry\'uruziga', 'Biika entebeekanisa y\'orupiira'],
+  ['Save Lucky Wheel settings', 'Tereka entegeka ya nnamuziga', 'Hifadhi mipangilio ya gurudumu', 'Enregistrer les paramètres de la roue', 'Bika igenamiterere ry\'uruziga', 'Biika entebeekanisa y\'orupiira'],
   ['Maintenance mode', 'Embeera y\'okuddaabiriza', 'Hali ya matengenezo', 'Mode maintenance', 'Uburyo bwo gusana', 'Embeera y\'okugyerurura'],
   ['Maintenance message (shown to users)', 'Obubaka bw\'okuddaabiriza (bulagibwa abakozesa)', 'Ujumbe wa matengenezo (unaonyeshwa kwa watumiaji)', 'Message de maintenance (affiché aux utilisateurs)', 'Ubutumwa bwo gusana (bugaragarira abakoresha)', 'Obutumwa bw\'okugyerurura (nibworekwa abakozesa)'],
   ['Opening countdown', 'Okubala ennaku ez\'okuggulawo', 'Kuhesabu siku za kufunguliwa', 'Compte à rebours d\'ouverture', 'Kubara iminsi yo gufungura', 'Okubara ebiro by\'okwigurwa'],
