@@ -460,7 +460,7 @@ const DEFAULT_REGION_KEY = 'ug';
 const DEFAULT_REGION = Object.freeze({
   key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256',
   localLength: 9, prefixes: ['7'], utcOffsetMin: 180,
-  active: true, isDefault: true, languages: ['en'], defaultLang: 'en',
+  active: true, isDefault: true, languages: ['en', 'lg', 'sw', 'fr'], defaultLang: 'en',
 });
 let _mainAllowedHosts = [];
 let _baseDomain = 'personalcare-platform.com';
