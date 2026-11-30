@@ -14,7 +14,7 @@ let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); }; const eq = 
 const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 
 // ── the helpers on their own ──
-const a0 = src.indexOf('// ── USDT (TRC20 and BEP20)'), b0 = src.indexOf('let _payChannelsCache');
+const a0 = src.indexOf('// ── USDT (TRC20 and BEP20)'), b0 = src.indexOf('// The QR picture of a wallet address');
 ok(a0 > 0 && b0 > a0, 'the USDT block is in the server');
 const fakeChain = { calls: [], handler: null };
 const H = vm.runInNewContext(src.slice(a0, b0) + '\n({ cryptoNetworkOf, tronAddressHex, tronHexToBase58, cleanCryptoAddress, cleanCryptoTxId, findCryptoTxId, checkUsdtTransfer, base58Decode, base58Encode, CRYPTO_NETWORKS })',
@@ -90,6 +90,7 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20' }, A.tok);
   eq([r.s, r.j.accountNumber, r.j.crypto, r.j.payerPhone], [200, T1, true, undefined], 'a USDT order shows the receiving address, needs no payer number'); const ord = r.j;
   ok(ord.expiresAt - ord.serverNow >= 59 * 60 * 1000, 'a USDT order stays open for an hour');
+  ok(ord.qr && ord.qr.n >= 25 && (ord.qr.n - 17) % 4 === 0 && /^(M\d+ \d+h1v1h-1z)+$/.test(ord.qr.d) && ord.qr.d.length > 500, 'the order carries a QR code of the address, made by the server (n x n squares + one SVG path)');
   r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20', resume: true, depositId: ord.depositId }, A.tok); eq([r.s, r.j.depositId, r.j.accountNumber], [200, ord.depositId, T1], 'coming back picks the same order up');
   // the claim
   r = await J('POST', '/deposit/manual/submit', { depositId: ord.depositId, txnId: 'not a hash' }, A.tok); eq([r.s, r.j.code], [400, 'BAD_TXN'], 'a made-up hash is refused');

@@ -4861,6 +4861,22 @@ async function runChainCheck(depositId, attempt) {
 }
 const MANUAL_ORDER_MS = 15 * 60 * 1000;
 const MAX_PAY_CHANNELS = 30;
+// The QR picture of a wallet address, made here so every phone shows exactly the same, correct code (the plain address, level H so a coin picture can sit in the middle).
+// Sent as one SVG path on a grid of n x n squares; the page draws it and adds the quiet border.
+const _qrMake = require('./vendor/qrcode.js');
+const _qrCache = new Map();
+function qrForAddress(text) {
+  const key = String(text || '');
+  if (!key) return null;
+  if (_qrCache.has(key)) return _qrCache.get(key);
+  const q = _qrMake(0, 'H'); q.addData(key); q.make();
+  const n = q.getModuleCount(); let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+  const out = { n, d };
+  if (_qrCache.size > 200) _qrCache.clear();
+  _qrCache.set(key, out);
+  return out;
+}
 let _payChannelsCache = null;
 async function readPayChannels() {
   const now = Date.now();
@@ -4993,7 +5009,7 @@ app.post('/deposit/manual/order', async (req, res) => {
     }
     res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: fields.amount, expiresAt: expiresMs, serverNow: now,
       network: fields.network, accountNumber: fields.assignedNumber, accountName: fields.assignedName,
-      crypto: true, chain: CRYPTO_NETWORKS[cryptoNetworkOf(fields.network)].chain });
+      crypto: true, chain: CRYPTO_NETWORKS[cryptoNetworkOf(fields.network)].chain, qr: qrForAddress(fields.assignedNumber) });
   } catch (e) { console.error('manual order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start recharge' }); }
 });
 const _manualSubmitDebounce = new Map();

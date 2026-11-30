@@ -3157,6 +3157,12 @@ function gpOpenPay(o, skeleton){
   $('gpSms').placeholder = 'Transaction hash (TXID)';
   $('gpAmt2').textContent = amt;
   $('gpAcct').textContent = o.accountNumber || '';
+  // The QR code of the address (drawn from the path the server made), with the coin picture in the middle.
+  var qrBox = $('gpQr');
+  if (o.qr && o.qr.d && o.qr.n) {
+    qrBox.innerHTML = '<svg viewBox="0 0 ' + (o.qr.n + 8) + ' ' + (o.qr.n + 8) + '" role="img" aria-label="QR code of the wallet address"><rect width="100%" height="100%" fill="#fff"/><path transform="translate(4 4)" fill="#000" d="' + esc(o.qr.d) + '"/></svg><img src="' + (net === 'USDT BEP20' ? '/icons/usdt-bep20.png' : '/icons/usdt-trc20.png') + '" alt="">';
+    qrBox.style.display = '';
+  } else { qrBox.innerHTML = ''; qrBox.style.display = 'none'; }
   $('gpHow').innerHTML = 'How to pay with <b>USDT (' + coinKey + ')</b>';
   var steps = ['1: Open your wallet or exchange', '2: Choose <b>Send</b> or <b>Withdraw</b> and the coin <b>USDT</b>', '3: Choose the network <b>' + coinKey + '</b> (not any other network)', '4: Paste the address above and enter <b>' + amt + '</b> USDT', '5: Send, then copy the transaction hash (TXID) and paste it on this page'];
   $('gpSteps').innerHTML = steps.map(function(t, i){ return '<li' + (i === 1 ? ' class="gap"' : '') + '>' + t + '</li>'; }).join('');
