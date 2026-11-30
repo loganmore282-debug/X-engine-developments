@@ -8134,7 +8134,7 @@ function productExpectedReturn(p, sett) {
 // test-product-config.js drives, and every caller still reads truthiness.
 // Named `refuse`, not `bad`: several harnesses lift this function into their
 // own scope with eval/new Function, and `bad` is already the failure counter
-// in test-spin-and-withdraw.js.
+// in test-spin-sources.js.
 function sanitizeProductInput(p, fallbackOrder, out) {
   const refuse = (field, why) => { if (out) { out.field = field; out.why = why; } return null; };
   const key = String(p?.key || '').trim();

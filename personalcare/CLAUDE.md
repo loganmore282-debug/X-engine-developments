@@ -154,3 +154,7 @@ Never run `pm2 reload all`, `pm2 restart all` or `pm2 delete all` on this VPS: i
 ## Admin installed-app name + icons
 - The admin panel's `<link rel="manifest">` points at `/k7x2/public/admin-manifest.json?p=<its folder>`; the server builds it from `brandName(settings)` + " Admin", so the name under the installed admin icon follows Admin -> Settings -> App name. The member app already did this through `user/sw.js`. An ALREADY installed icon keeps its old label until it is removed and added again.
 - `user/icon-*.png` and `admin/icon-*.png` are PersonalCare's own (toiletries glyph on blue; admin is darker with a gear badge). The old Cookie icons and the unused `user/link-preview.jpg` are gone. Test: `test-admin-manifest.js`.
+
+## Old-code cleanup
+- Removed everything left over from earlier apps (Chipz/Snow/Soda era): all root `*.py` helper scripts and browser tests, the `verify-*-discriminates` scripts, old prompts/audit notes (`CODEX-*`, `codex-bug-prompt.md`, `AUDIT-2026-09-24.md`, `translate-*`), `docs/SODA-LOG.md`, the Chipz icon generator `make-app-icon.py`, and 21 stale `test-*.js` files that tested code which no longer exists (they failed on missing functions / `render.yaml`). Old-app names in comments were reworded.
+- Kept on purpose: the `--snow-*` CSS variable names and the `snow_admin_push_token` storage key (renaming would be risky and changes nothing visible), the Firebase project id in the admin panel (it is the shared push project), and Soda mentions in `deploy/` (the neighbouring app on the same VPS).

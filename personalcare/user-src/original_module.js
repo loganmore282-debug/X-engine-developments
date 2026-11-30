@@ -3189,7 +3189,7 @@ window.showPage = async function(name){
 // Announcement dialog, reintroduced (owner: "we are going to introduce
 // announcement dialog, so it will have channel and email buttons shaking
 // and glowing, the cancel X sign will be top right... it opens from middle
-// as usual and also just like mechanism of previous chipz clicking back to
+// as usual and also just like mechanism of the previous app's clicking back to
 // home stimulates it"). Was removed entirely in an earlier round (see
 // personalcare/CLAUDE.md's "Design system" section) -- maybeShowAnnouncement() was
 // deliberately kept as a no-op rather than deleted specifically so

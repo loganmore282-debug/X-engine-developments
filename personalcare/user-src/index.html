@@ -623,7 +623,7 @@ html,body{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent
    then payment phone. Inputs stay controls; instructions sit directly on page. */
 /* Owner: "l said these are lines why even on other methods" -- pointing at
    the amount and phone fields' own bottom-border-only underline, the same
-   Chipz "line" look already fixed once on the method tabs and the chips.
+   old "line" look already fixed once on the method tabs and the chips.
    Reused here on .dep-amt/.dep-phone/.wit-amt/.wit-pw, since Mobile Money,
    USDT and Card all render through the same two classes -- one fix covers
    every method, matching what was actually asked ("why even on other
@@ -632,10 +632,10 @@ html,body{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent
    style: full border + var(--r-ctl) radius instead of border-bottom only. */
 .dep-chip{flex:0 0 auto;text-align:center;padding:9px 16px;border-radius:999px;font-weight:600;font-size:13px;border:1.5px solid var(--snow-border);background:transparent;color:var(--snow-ink);font-family:inherit;box-shadow:none;transition:background .15s,border-color .15s,color .15s;}
 .dep-chip.sel{background:var(--snow-wine);color:#fff;border-color:var(--snow-wine);box-shadow:none;font-weight:700;}
-/* Owner: "why did you put lines instead of tabs, l nolonger need chipz
+/* Owner: "why did you put lines instead of tabs, l nolonger need the old
    designs." The Deposit method row (Mobile Money / USDT / Card) reused
    .statement-tabs -- a bare bottom-border underline, the exact bordered-
-   line look Chipz used for its own tab rows. Given its own pill-shaped
+   line look the old design used for its own tab rows. Given its own pill-shaped
    buttons instead, matching .dep-chip right above (already redone from
    the same underline-to-pill complaint about the amount chips) rather
    than inventing a third tab style for one sheet. Kept its own class,
@@ -2943,7 +2943,7 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
   <div class="msg-detail" id="msgDetail"></div>
 </div>
 
-<!-- Announcement dialog (Chipz mechanism reused: maybeAnnounceAfterSheet()
+<!-- Announcement dialog (older mechanism reused: maybeAnnounceAfterSheet()
      already fires this on the phone Back button / tapping back to Home from
      Deposit/Withdraw/Wallet -- see that function's own comment). Reintroduced
      per owner: "channel and email buttons shaking and glowing, the cancel X

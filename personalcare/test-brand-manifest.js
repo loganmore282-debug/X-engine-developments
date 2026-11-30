@@ -1,6 +1,6 @@
 // The installed app's NAME comes from the backend.
 //
-// Owner: "let's not make chipz to be default name, let's make it to be backend
+// Owner: "let's not make the old name the default, let's make it to be backend
 // such that the set name abides every functions except others like api,
 // callback curls but system visuals should be backend."
 //
@@ -42,7 +42,7 @@ class FakeResponse {
 
 function makeEnv({ settingsName, settingsFails, manifestBody, manifestFails, seeded }) {
   const store = new Map();          // cacheName -> Map(key -> Response)
-  if (seeded) store.set('chipz-brand-v1', new Map([['/__brand-name', new FakeResponse(seeded)]]));
+  if (seeded) store.set('personalcare-brand-v1', new Map([['/__brand-name', new FakeResponse(seeded)]]));
   const calls = { settings: 0, manifest: 0 };
   const caches = {
     async open(name) {
@@ -73,7 +73,7 @@ function makeEnv({ settingsName, settingsFails, manifestBody, manifestFails, see
     return new FakeResponse(manifestBody === undefined ? JSON.stringify(SHIPPED) : manifestBody);
   };
   const ctx = {
-    self: { addEventListener() {}, location: { origin: 'https://chipz-app.onrender.com' }, skipWaiting() {}, clients: { claim() {} } },
+    self: { addEventListener() {}, location: { origin: 'https://personalcare.example.com' }, skipWaiting() {}, clients: { claim() {} } },
     caches, fetch, Response: FakeResponse, URL,
     console,
   };
@@ -82,7 +82,7 @@ function makeEnv({ settingsName, settingsFails, manifestBody, manifestFails, see
   return { ctx, calls, store };
 }
 
-const REQ = { url: 'https://chipz-app.onrender.com/manifest.json' };
+const REQ = { url: 'https://personalcare.example.com/manifest.json' };
 
 (async () => {
   console.log('— the shipped manifest is the starting point —');
@@ -158,7 +158,7 @@ const REQ = { url: 'https://chipz-app.onrender.com/manifest.json' };
   {
     // Network gone for BOTH, with the shell precache holding the file.
     const env = makeEnv({ settingsFails: true, manifestFails: true });
-    (await env.ctx.caches.open('chipz-shell-v50')).put('/manifest.json', new FakeResponse(JSON.stringify(SHIPPED)));
+    (await env.ctx.caches.open('personalcare-shell-v50')).put('/manifest.json', new FakeResponse(JSON.stringify(SHIPPED)));
     const json = JSON.parse(await (await env.ctx.brandedManifest(REQ)).text());
     ck(json.name === SHIPPED.name, 'fully offline, it falls back to the precached copy');
   }
@@ -176,7 +176,7 @@ const REQ = { url: 'https://chipz-app.onrender.com/manifest.json' };
   // The brand cache holds a live setting, not a build artefact, so the
   // activate sweep must spare it -- otherwise every deploy forgets the name
   // and the first manifest read after it blocks on the backend again.
-  ck(/k !== BRAND_CACHE/.test(SW_SRC),
+  ck(/indexOf\('personalcare-shell-'\) === 0/.test(SW_SRC) && !/BRAND_CACHE\)\.map|k === BRAND_CACHE/.test(SW_SRC.slice(SW_SRC.indexOf('caches.keys()'), SW_SRC.indexOf('caches.keys()') + 400)),
      'and activate() does not sweep the remembered name away on every deploy');
 
   console.log(bad ? `\n${bad} FAILED` : '\nbranded manifest: all cases pass');

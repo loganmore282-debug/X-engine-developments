@@ -3,10 +3,9 @@
   // 1. FRAME-BUST — refuse to be embedded / proxied in an iframe.
   //
   // Busts to THIS page's own URL, not a hard-coded domain. It used to hold a
-  // constant left over from the fork -- Snow's live site -- so a framed Chipz
+  // constant left over from the fork -- Snow's live site -- so a framed copy of the
   // app sent its own members to a different product. Using location.href is
-  // also simply more correct: the app answers on chipz-app.onrender.com today
-  // and on whatever custom domain it gets later, and a constant would be
+  // also simply more correct: the app answers on whatever domain it is given, and a constant would be
   // wrong again the day that changes.
   try {
     if (window.top !== window.self) {

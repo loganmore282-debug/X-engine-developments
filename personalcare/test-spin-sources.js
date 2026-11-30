@@ -6,7 +6,7 @@
  * override??"
  *
  * The answer has to come from RUNNING the real handler, not from reading it.
- * test-spin-and-withdraw.js already scans this code for the rules it must
+ * An older source-reading test (removed) scanned this code for the rules it must
  * contain; this file executes /turntable/spin and grantTurntableSpins against
  * a stub database and watches what actually happens to each entitlement --
  * which is the only way to show that spending one does not consume, shrink or
