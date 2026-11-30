@@ -228,22 +228,14 @@ async function member(ref) {
   ok((await J('POST', '/admin/deposits/list', {}, null, true)).j.deposits.some(d => d.id === depId && d.status === 'review' && /^(0x)?a{64}$/.test(d.pastedSmsTxId)), 'the admin sees it under Needs Review with the transaction hash');
   const walletBefore = await ev(() => STATE.balance);
   ok(await ev(async () => { await refreshFromServer(); return STATE.balance; }) === walletBefore, 'nothing was credited by submitting');
-  ok(await gpToastText() === 'Submitted. Our team is checking your payment.', 'the notice says the team is checking the payment');
+  ok(await gpToastText() === 'Submitted. Tap Refresh to see the result.', 'the notice tells the member to tap Refresh');
   await sleep(1800);
-  const st = await ev(() => { const ic = document.getElementById('depStatusIc'), s = ic.querySelector('svg.dl'), o = document.getElementById('ovDepositStatus'); return { on: o.classList.contains('show'), gp: document.getElementById('ovGpPay').classList.contains('show'), title: document.getElementById('depStatusTitle').textContent, cls: ic.className, n: s ? s.children.length : 0, css: Math.round(ic.getBoundingClientRect().width), ref: document.getElementById('depStatusRef').textContent, dark: getComputedStyle(o).backgroundImage.indexOf('gradient') >= 0 }; });
-  ok(st.on && !st.gp && st.title === 'Your payment is under review' && st.cls === 'pay-status-ic dots' && st.n === 12 && st.css === 104 && /^(?:\d[a-f]){12}$/.test(st.ref) && st.dark, 'after the notice the page goes to the payment status page: "Your payment is under review" with the dotted loader on the dark field: ' + JSON.stringify(st));
-  const shots = []; for (let i = 0; i < 5; i++) { shots.push(await ev(() => [...document.querySelectorAll('#depStatusIc svg.dl circle')].map(c => c.getAttribute('cx')).join())); await sleep(130); }
-  ok(new Set(shots).size >= 3, 'the dots are moving');
-  const pf = await ev(() => { const cv = document.getElementById('payFx'), r = cv.getBoundingClientRect(); return { fixed: getComputedStyle(cv).position, full: Math.round(r.width) === window.innerWidth && Math.round(r.height) === window.innerHeight }; });
-  ok(pf.fixed === 'fixed' && pf.full, 'the status page has the full-page particle canvas behind the words');
-  const pw = []; for (let i = 0; i < 4; i++) { pw.push(await ev(() => document.getElementById('payFx').toDataURL())); await sleep(250); }
-  ok(new Set(pw).size >= 3 && pw.every(u => u.length > 5000), 'and the particles on it are painted and moving');
-  await ev(() => pollDepositStatus(true)); await sleep(1200);
-  const still = await ev(() => ({ t: document.getElementById('depStatusTitle').textContent, dl: !!document.querySelector('#depStatusIc svg.dl'), lab: document.getElementById('depVerifyLabel').textContent, ov: document.getElementById('ovDepositStatus').classList.contains('show') }));
-  ok(still.t === 'Your payment is under review' && still.dl, 'Check Status while it is still under review keeps the page as it is: ' + JSON.stringify(still));
+  ok(await ev(() => document.getElementById('ovGpPay').classList.contains('show') && !document.getElementById('ovDepositStatus')), 'after Submit the member stays on the payment page: there is no separate polling page');
+  await ev(() => gpRefresh()); await sleep(2500);
+  ok(await ev(() => document.getElementById('ovGpPay').classList.contains('show') && !document.getElementById('gpPaid').classList.contains('ok') && document.getElementById('gpRefresh').textContent === 'Refresh'), 'Refresh with the claim still waiting changes nothing but a notice (the blockchain cannot be reached here)');
+  await ev(() => { clearInterval(_gp.poll); _gp.poll = null; });
   // REAL TIME: the page's own 5-second check is switched off, so only the live line from the server can make it notice the approval
   ok(await ev(() => _live.run && _live.looping), 'the app holds the live line to the server while it is open');
-  await ev(() => { clearInterval(_depPollTimer); _depPollTimer = null; clearTimeout(_depFirstTimer); });
   const liveStream = await (async () => { const ac = new AbortController(); const r = await fetch(base + '/live', { headers: { Authorization: 'Bearer ' + MEtok }, signal: ac.signal }).catch(() => null); return { ac, r }; })();
   ok(liveStream.r && liveStream.r.status === 200 && /text\/event-stream/.test(liveStream.r.headers.get('content-type')) && /no-transform/.test(liveStream.r.headers.get('cache-control')) && liveStream.r.headers.get('x-accel-buffering') === 'no', 'GET /live is an event stream that nginx and the compressor leave alone (no-transform, no buffering)');
   const lrd = liveStream.r.body.getReader(), ldec = new TextDecoder(); let lgot = ''; let lpend = null; const lpull = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (!lpend) lpend = lrd.read().then(x => { lpend = null; return x; }); const x = await Promise.race([lpend, sleep(300).then(() => ({ timeout: true }))]); if (x && x.value) lgot += ldec.decode(x.value); if (/"k":"(user|recharge)"/.test(lgot)) return; } };
@@ -252,10 +244,10 @@ async function member(ref) {
   await lpull(3000); ok(/"k":"(user|recharge)"/.test(lgot), 'the server wrote a change line down the stream at once (' + lgot.replace(/\n/g, ' ').slice(0, 120) + ')');
   liveStream.ac.abort();
   await sleep(1800);
-  ok(await ev(() => document.getElementById('depStatusIc').className === 'pay-status-ic anim' && !document.querySelector('#depStatusIc svg.dl') && /ok-check/.test(document.getElementById('depStatusIc').innerHTML) && document.getElementById('depStatusTitle').textContent === 'Payment Successful!'), 'once approved the dots give way to the green tick and "Payment Successful!"');
-  ok(await ev(() => document.getElementById('depVerifyLabel').textContent) === 'Continue to Dashboard', 'with a Continue to Dashboard button');
-  await ev(() => document.getElementById('depVerifyBtn').click()); await sleep(900);
-  ok(await ev(() => STATE.balance) === walletBefore + 30000 && !await ev(() => document.getElementById('ovDepositStatus').classList.contains('show')), 'it closes the page and the wallet shows the credit');
+  ok(await ev(() => document.getElementById('gpPaid').classList.contains('ok') && document.getElementById('gpPaidN').textContent === '30000' && getComputedStyle(document.querySelector('#gpPaid .gp-tick')).display !== 'none' && !!document.querySelector('#gpPaid .gp-tick svg')), 'once credited, Amount paid shows the amount with the green tick (found through the live line, no tap needed)');
+  ok(await ev(() => document.getElementById('gpRefresh').textContent) === 'Paid', 'and the Refresh button has become Paid');
+  await ev(() => document.getElementById('gpRefresh').click()); await sleep(900);
+  ok(await ev(() => STATE.balance) === walletBefore + 30000 && !await ev(() => document.getElementById('ovGpPay').classList.contains('show')), 'tapping Paid closes the page and the wallet shows the credit');
 
   // ---- 7b2. the pay page's clock running out shows "The transaction has expired" (the owner's recording); a tap goes back to Add Funds; the BUY sticker plays once beside the robot ----
   ok(await ev(() => !!document.getElementById('gpExpired') && /The transaction has expired/.test(document.getElementById('gpExpired').textContent)), 'the expired dialog exists with "The transaction has expired"');
@@ -339,7 +331,7 @@ async function member(ref) {
   ok((await J('POST', '/admin/guide/pdf/clear', {}, null, true)).s === 200 && (await fetch(base + '/public/guide.pdf')).status === 404, 'removing the PDF takes it away');
   await ev(() => dismissAnnouncement());
   await J('POST', '/admin/settings/update', { settings: { guideOn: false } }, null, true);
-  await ev(() => { gpLeave(); stopDepositPoll(); releasePayLoader(); closeOverlay(); }); await sleep(300);
+  await ev(() => { gpLeave(); closeOverlay(); }); await sleep(300);
   await ev(() => openOverlay('deposit')); await sleep(600);
   ok(await ev(() => { const li = document.querySelector('#ovDeposit .pay-steps li'); const c = getComputedStyle(li).color.match(/\d+/g).map(Number); return c[0] < 120 && c[1] < 140; }), 'on Add Funds the Deposit procedure steps are dark and readable on their light box (not white)');
   await ev(() => closeOverlay()); await sleep(300);

@@ -142,8 +142,8 @@
     transform:skewX(-20deg);animation:btnGlowSweep 2s linear infinite;}
   .shake-x{animation:shakeX .4s ease-in-out;}
   @keyframes shakeX{0%,100%{transform:translateX(0);}20%{transform:translateX(-8px);}40%{transform:translateX(8px);}60%{transform:translateX(-6px);}80%{transform:translateX(6px);}}
-  .verify-spin{display:inline-flex;animation:verifySpin .9s linear infinite;}
   @keyframes verifySpin{to{transform:rotate(360deg);}}
+  .verify-spin{display:inline-flex;animation:verifySpin .9s linear infinite;}
 
   /* App-wide loader = the owner's dots animation, in the app's blue (12 dots, 2 s loop; drawn by dlFrame() in the app). */
   .cm-spin-wrap{display:flex;align-items:center;justify-content:center;padding:34px 0;}
@@ -696,7 +696,7 @@
   .gp-row .gp-big.addr + .gp-cp{position:static;margin:0;flex:none;}   /* the address wraps in its own space; the copy picture sits beside it, never on top of it */
   .gp-qr{position:relative;width:172px;height:172px;margin:14px auto 6px;background:#fff;border-radius:8px;box-shadow:0 0 0 1px rgba(0,0,0,.08);}
   .gp-qr svg{width:100%;height:100%;display:block;shape-rendering:crispEdges;}
-  .gp-qr img{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%);background:#fff;border-radius:50%;padding:3px;box-sizing:content-box;}
+  .gp-qr img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;object-fit:contain;}
   .gp-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin:15.5px auto 0;border:0;border-radius:30px;color:#fff;font-weight:500;font-family:inherit;letter-spacing:.2px;
     background:linear-gradient(180deg,#f4cc7a 0%,#e8b25a 52%,#d98f2f 100%);box-shadow:0 5px 12px rgba(217,143,47,.38),inset 0 1px 0 rgba(255,255,255,.35);
     transition:transform .12s ease,filter .2s ease,opacity .2s ease;position:relative;overflow:hidden;}
@@ -748,6 +748,10 @@
   .gp-paidv small{font-size:14.1px;}
   .gp-paidv b{font-size:21px;font-weight:500;}
   .gp-paidv.ok{color:#e58608;}
+  .gp-tick{display:none;width:19px;height:19px;border-radius:50%;background:#2fb457;align-self:center;margin-left:3px;flex:none;}
+  .gp-tick svg{width:100%;height:100%;display:block;padding:4px;box-sizing:border-box;}
+  .gp-paidv.ok .gp-tick{display:block;}
+  .gp-refresh.paid{background:#2fb457;}
   .gp-refresh{width:81.3px;height:24.9px;border:0;border-radius:14px;background:#e58608;color:#fff;font-size:12.4px;font-weight:500;font-family:inherit;}
   .gp-refresh[disabled]{opacity:.6;}
   .gp-hr{height:.9px;background:#ccc;margin:4.7px 0 0;border:0;}
@@ -800,27 +804,7 @@
   #ovGpPick .gp-card1{transition:opacity .3s ease,filter .3s ease;}
   @media (prefers-reduced-motion:reduce){.gp-ov.show,.gp-card2,.gp-btn::after,.gp-pop .gp-step>*{animation:none !important;}}
   
-  .link-box{background:var(--cream-deep);border:1.5px dashed var(--caramel);border-radius:14px;padding:14px 16px;margin:14px var(--gut);}
   /* The whole payment page is the dark particle field (full page, fixed behind the words; makeParticleField draws it), with the cards sitting on it. */
-  #ovDepositStatus{background:radial-gradient(130% 90% at 50% 108%,#0c3f9c 0%,#071b56 42%,#040b26 100%);color:#fff;}
-  .pay-fx{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;}
-  #ovDepositStatus>:not(.pay-fx){position:relative;z-index:1;}
-  #ovDepositStatus .link-box{background:rgba(255,255,255,.07);border-color:rgba(130,190,255,.6);color:#fff;}
-  #ovDepositStatus .link-row,#ovDepositStatus #depStatusRef{color:#fff;}
-  #ovDepositStatus .link-box .muted{color:rgba(205,222,255,.85);}
-  #ovDepositStatus .info-box{border:1px solid rgba(130,190,255,.3);}
-  #ovDepositStatus .muted{color:rgba(205,222,255,.8);}
-  .pay-status-card{margin:16px var(--gut);padding:22px 20px 10px;text-align:center;color:#fff;}
-  .pay-status-ic{width:52px;height:52px;border-radius:16px;background:var(--mint);color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;}
-  .pay-status-ic.dots{width:104px;height:104px;border-radius:0;background:none;margin-bottom:10px;}
-  .pay-status-ic.dots svg.dl{width:100%;height:100%;}
-  .pay-status-ic.dots svg.dl circle{fill:#63b8ff;filter:drop-shadow(0 0 5px rgba(90,170,255,.95));}
-  .pay-status-card h3{font-size:17px;color:#fff;text-shadow:0 0 16px rgba(90,170,255,.6);}
-  .pay-status-card .muted{color:rgba(205,222,255,.85);}
-  .pay-status-card .pay-steps li{color:rgba(226,237,255,.93);}
-  .pay-status-card .pay-steps li::before{background:#59b6ff;box-shadow:0 0 8px 2px rgba(89,182,255,.8);}
-.pay-status-ic.anim{background:none;width:108px;height:108px;border-radius:0;color:inherit;}
-.pay-status-ic.anim svg{width:100%;height:100%;display:block;overflow:visible;}
   /* "The transaction has expired": the white card on the dark screen (the owner's recording) */
   .gp-exp{position:fixed;inset:0;z-index:121;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:30px;}
   .gp-exp.show{display:flex;animation:gpFade .25s ease both;}
@@ -1512,34 +1496,6 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
     </div></div>
   </div>
 
-  <div class="overlay" id="ovDepositStatus">
-    <canvas class="pay-fx" id="payFx" aria-hidden="true"></canvas>
-    <div class="ov-top"><button class="ov-back" onclick="cancelDepositStatus()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ov-title">Recharge</div></div>
-    <div class="pay-status-card">
-      <div class="pay-status-ic" id="depStatusIc"></div>
-      <h3 id="depStatusTitle">Your payment is under review</h3>
-      <p class="muted" id="depStatusPhone" style="font-size:13.5px;margin-top:6px"></p>
-      <ul class="pay-steps" id="depStatusSteps">
-        <li>We received your payment message</li>
-        <li>Our team is matching it with the money received</li>
-        <li>Your wallet is credited the moment it is confirmed</li>
-      </ul>
-    </div>
-    <div class="link-box">
-      <div class="muted" style="font-size:11px;font-weight:700;margin-bottom:6px">TRANSACTION REFERENCE</div>
-      <div class="link-row"><span id="depStatusRef" style="white-space:nowrap;min-width:0;font-size:clamp(11px,3.6vw,15px);letter-spacing:.2px"></span><button class="btn btn-dark btn-sm" onclick="copyDepositRef()">Copy</button></div>
-    </div>
-    <div class="info-box" id="depStatusMsg" style="background:rgba(40,120,255,.22);color:#d3e6ff">Under review. This page updates by itself.</div>
-    <div style="padding:0 var(--gut)">
-      <button class="btn btn-primary btn-block" id="depVerifyBtn" onclick="manualVerifyDeposit()">
-        <span class="verify-spin" id="depVerifySpin" style="display:none"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a1.6 1.6 0 010 3.2A6.8 6.8 0 1018.8 12a1.6 1.6 0 013.2 0 10 10 0 11-10-10z"/></svg></span>
-        <span id="depVerifyLabel">Check Status</span>
-      </button>
-      <div style="text-align:center;margin-top:14px" id="depCancelRow"><span class="muted" onclick="cancelDepositStatus()" style="cursor:pointer;text-decoration:underline;font-size:13.5px">Close</span></div>
-      <div style="text-align:center;margin-top:8px;font-size:11.5px" class="muted" id="depStatusAttempt"></div>
-    </div>
-  </div>
-
   <div class="overlay gp-ov" id="ovGpPay">
     <div class="gp-head">
       <img class="gp-logo2" data-icon="paylogo" src="/icons/paylogo.webp" alt="">
@@ -1563,7 +1519,7 @@ window.smartaiKeep = (function(){ try { var k = '__smartai_probe'; localStorage.
         <p class="gp-sub gp-skel-hide">Click <b>"Refresh"</b> to check if it is successful</p>
         <div class="gp-box">
           <div class="gp-paid"><span class="l">Amount paid:</span></div>
-          <div class="gp-row gp-skel-hide" style="margin-top:5.1px"><div class="gp-paidv" id="gpPaid"><small>$</small><b id="gpPaidN">0</b></div><button type="button" class="gp-refresh" id="gpRefresh" onclick="gpRefresh()">Refresh</button></div>
+          <div class="gp-row gp-skel-hide" style="margin-top:5.1px"><div class="gp-paidv" id="gpPaid"><small>$</small><b id="gpPaidN">0</b><span class="gp-tick" data-gp="check"></span></div><button type="button" class="gp-refresh" id="gpRefresh" onclick="gpRefresh()">Refresh</button></div>
           <hr class="gp-hr">
           <p class="gp-note gp-skel-hide">The payment is expected to be successful in 2-10 minutes.<br>Click to refresh the results.</p>
           <div id="gpFaster" style="display:none">

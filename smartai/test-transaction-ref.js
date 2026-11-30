@@ -38,6 +38,5 @@ eq(c.statementIdFor(doc('abc', { statementId: '4a5f6e7d8c9b0a1f2e3d4c5b' })), '4
   ok(/delete updates\.referencePrefix/.test(src), 'an old admin page that still sends it is ignored');
   ok((src.match(/await uniqueRef\(\)/g) || []).length === 2, 'recharges and withdrawals all use it');
   ok(/\.rec-ref\{[^}]*white-space:nowrap/.test(page) && !/\.rec-ref\{[^}]*break-all/.test(page), 'in the Ledger the id stays on one line');
-  ok(/id="depStatusRef" style="[^"]*white-space:nowrap/.test(page) && !/id="depStatusRef" style="[^"]*break-all/.test(page), 'on the payment review page it stays on one line too');
   console.log(`PASS: transaction ids are 24 random characters, digits and letters alternating (${n} checks)`);
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

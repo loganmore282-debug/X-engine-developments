@@ -2311,7 +2311,7 @@ function drawDeps(){
     const isCrypto = isManual && /^USDT/.test(String(d.network||''));
     if (isCrypto && d.status==='review') actions += ` <button class="btn ghost sm" data-chain="${esc(d.id)}">Check blockchain</button>`;
     const methodLabel = `<span class="muted" style="font-size:11px;word-break:break-all;display:inline-block;max-width:220px" data-no-i18n>${esc(d.assignedNumber||'')}</span>`;
-    const reviewNote = (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '')
+    const reviewNote = (d.autoCredited ? `<br><span class="muted" style="font-size:11px;color:var(--ok)">Credited automatically after the blockchain confirmed it</span>` : '') + (d.status==='review' && d.autoCreditNote ? `<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(d.autoCreditNote)}</span>` : '') + (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '')
       + (d.status==='failed' && d.failedVia ? `<br><span class="muted" style="font-size:11px">Closed as failed by: ${esc(d.failedVia)}</span>` : '')
       + ((d.status==='review'||d.status==='pending'||d.status==='initiating'||d.status==='failed') && d.syncNote ? `<br><span class="muted" style="font-size:11px">Last check${d.syncedAtMs?' '+esc(fdate(d.syncedAtMs)):''}: ${esc(d.syncNote)}</span>` : '');
     // Owner: "only the sent message from after refresh on manual payment page
@@ -4130,6 +4130,8 @@ async function renderSettings(){
       </div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Credit USDT recharges automatically</b> <span class="muted">(when the blockchain confirms the payment; anything unclear stays in Needs Review for you)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sAutoUsdt" ${s.usdtAutoCredit!==false?'checked':''} style="width:auto"></label></div>
       <!-- Owner: "one withdrawal time should be SETTABLE IN ADMIN, such that
            when one tries to withdrawal he sees, that withdrawals start from
            this time to this time, nothing much ie 6pm to 5pm." -->
@@ -4267,7 +4269,7 @@ async function renderSettings(){
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
-      requireInvestToWithdraw:$('sReqInvest').checked,
+      requireInvestToWithdraw:$('sReqInvest').checked, usdtAutoCredit:$('sAutoUsdt').checked,
       withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently

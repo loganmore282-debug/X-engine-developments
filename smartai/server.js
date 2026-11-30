@@ -621,7 +621,7 @@ const DEFAULT_SETTINGS = {
   // nobody can use the app before, shown to the member as a live countdown
   // right after the loading screen. See the MAINTENANCE GATE section below
   // for the actual server-side enforcement.
-  maxWithdrawalsPerDay: 2, requireInvestToWithdraw: true,
+  maxWithdrawalsPerDay: 2, requireInvestToWithdraw: true, usdtAutoCredit: true,
   // The hours withdraw is open. Owner: "one withdrawal time should be
   // SETTABLE IN ADMIN, such that when one tries to withdrawal he sees, that
   // withdrawals start from this time to this time, nothing much ie 6pm to
@@ -4787,10 +4787,20 @@ function findCryptoTxId(network, text) {
 }
 const _TRANSFER_TOPIC = 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const CHAIN_TIMEOUT_MS = 8000;
-async function chainPost(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(CHAIN_TIMEOUT_MS) });
+async function chainPost(url, body, extraHeaders) {
+  const r = await fetch(url, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', accept: 'application/json' }, extraHeaders || {}), body: JSON.stringify(body), signal: AbortSignal.timeout(CHAIN_TIMEOUT_MS) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return await r.json();
+}
+// Keys for the two blockchain services (saved on the VPS with deploy/set-secret.sh, never in git). TronGrid works without a key but slowly and with a low daily limit.
+// BSC_RPC_URL is the full address of a BNB Smart Chain node WITH its key inside (NodeReal, Ankr, Alchemy, QuickNode...); without it the free public node is used.
+const BSC_PUBLIC_RPC = 'https://bsc-dataseed.binance.org/';
+const tronHeaders = () => (process.env.TRONGRID_API_KEY ? { 'TRON-PRO-API-KEY': String(process.env.TRONGRID_API_KEY).trim() } : {});
+async function bscCall(method, params) {
+  const url = String(process.env.BSC_RPC_URL || '').trim();
+  const body = { jsonrpc: '2.0', id: 1, method, params };
+  if (url) { try { const r = await chainPost(url, body); if (r && !r.error) return r; } catch (_) { /* fall back to the public node */ } }
+  return await chainPost(BSC_PUBLIC_RPC, body);
 }
 const _hexTail20 = h => String(h || '').replace(/^0x/i, '').toLowerCase().slice(-40);
 function usdtFromHex(dataHex, decimals) {
@@ -4809,7 +4819,7 @@ async function checkUsdtTransfer({ network, txId, toAddress, expected }) {
     if (net === 'USDT TRC20') {
       const want = tronAddressHex(toAddress);
       if (!want) return out('unreachable');
-      const info = await chainPost('https://api.trongrid.io/walletsolidity/gettransactioninfobyid', { value: String(txId).replace(/^0x/i, '') });
+      const info = await chainPost('https://api.trongrid.io/walletsolidity/gettransactioninfobyid', { value: String(txId).replace(/^0x/i, '') }, tronHeaders());
       if (!info || !info.id) return out('pending');
       if (info.receipt && info.receipt.result && info.receipt.result !== 'SUCCESS') return out('failed');
       let got = 0, any = false;
@@ -4822,9 +4832,9 @@ async function checkUsdtTransfer({ network, txId, toAddress, expected }) {
       }
       if (!any) return out('other', { amount: 0 });
       if (got <= 0) return out('other', { amount: 0 });
-      return out(got + 0.0001 >= Number(expected) ? 'verified' : 'short', { amount: got, confirmations: null });
+      return out(got + 0.0001 >= Number(expected) ? 'verified' : 'short', { amount: got, confirmations: null, at: Number(info.blockTimeStamp) || null });
     }
-    const rec = await chainPost('https://bsc-dataseed.binance.org/', { jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [String(txId)] });
+    const rec = await bscCall('eth_getTransactionReceipt', [String(txId)]);
     const r = rec && rec.result;
     if (!r) return out('pending');
     if (r.status === '0x0') return out('failed');
@@ -4836,15 +4846,46 @@ async function checkUsdtTransfer({ network, txId, toAddress, expected }) {
       if (_hexTail20(topics[2]) === _hexTail20(toAddress)) got += usdtFromHex(lg.data, cfg.decimals);
     }
     if (!any || got <= 0) return out('other', { amount: 0 });
-    let conf = null;
-    try { const bn = await chainPost('https://bsc-dataseed.binance.org/', { jsonrpc: '2.0', id: 2, method: 'eth_blockNumber', params: [] }); conf = Number(BigInt(bn.result) - BigInt(r.blockNumber) + 1n); } catch (_) {}
-    if (got + 0.0001 < Number(expected)) return out('short', { amount: got, confirmations: conf });
-    if (conf == null || conf < 12) return out('confirming', { amount: got, confirmations: conf });
-    return out('verified', { amount: got, confirmations: conf });
+    let conf = null, at = null;
+    try { const bn = await bscCall('eth_blockNumber', []); conf = Number(BigInt(bn.result) - BigInt(r.blockNumber) + 1n); } catch (_) {}
+    try { const bl = await bscCall('eth_getBlockByNumber', [r.blockNumber, false]); at = Number(BigInt(bl.result.timestamp)) * 1000 || null; } catch (_) {}
+    if (got + 0.0001 < Number(expected)) return out('short', { amount: got, confirmations: conf, at });
+    if (conf == null || conf < 12) return out('confirming', { amount: got, confirmations: conf, at });
+    return out('verified', { amount: got, confirmations: conf, at });
   } catch (e) { return out('unreachable', { error: String(e && e.message || e).slice(0, 80) }); }
 }
 // Runs the check for one claimed recharge and stores the answer on it (admin Deposits shows it). A claim still waiting for a person is looked at again after
 // 1, 5 and 15 minutes while the chain has not settled; the admin's Re-check button does the same on demand.
+// AUTOMATIC CREDIT of a USDT recharge. The wallet is credited by creditDeposit() (the one place that moves money) only when ALL of this holds:
+//  - the setting `usdtAutoCredit` is not switched off;
+//  - the claim is waiting (status 'review') and its transfer is VERIFIED on the chain: success, the real USDT contract, paid to THIS order's address, at least the
+//    ordered amount, deep enough (Tron: solidified; BSC: 12 blocks), and its block time is not before the order was made;
+//  - no OTHER open order on the same address could be the one this payment belongs to (an open order of the same size or smaller, made before the payment): then two
+//    members could be claiming one transfer and a person decides, so the claim stays in Needs Review with a note.
+// One transfer backs one claim (the hash lock at submit); the credit itself is idempotent. The amount credited is the ORDERED amount.
+const _autoCrediting = new Set();
+async function maybeAutoCreditUsdt(depositId) {
+  const id = String(depositId);
+  if (_autoCrediting.has(id)) return false;
+  _autoCrediting.add(id);
+  try {
+    const sett = await getSettings();
+    if (sett.usdtAutoCredit === false) return false;
+    const ref = db.collection('pendingDeposits').doc(id), snap = await ref.get();
+    if (!snap.exists) return false;
+    const d = snap.data(), cc = d.chainCheck || {};
+    if (d.status !== 'review' || !cryptoNetworkOf(d.network) || !d.pastedSmsTxId || depositFullyCredited(d)) return false;
+    if (cc.state !== 'verified' || !(Number(cc.amount) + 0.0001 >= Number(d.amount)) || !(Number(cc.at) > 0)) return false;
+    const made = tsMillis(d.createdAt) || 0;
+    if (!made || cc.at < made - 120000) { await ref.update({ autoCreditNote: 'The payment is older than the order: a person must check it' }).catch(() => {}); return false; }
+    const others = await db.collection('pendingDeposits').where('assignedNumber', '==', d.assignedNumber).get();
+    const clash = others.docs.some(o => { const x = o.data(); return o.id !== id && x.method === 'manual' && (x.status === 'pending' || x.status === 'review') && Number(x.amount) <= Number(cc.amount) + 0.0001 && (tsMillis(x.createdAt) || 0) <= cc.at + 120000; });
+    if (clash) { await ref.update({ autoCreditNote: 'Another open order on this address could own this payment: a person must check it' }).catch(() => {}); return false; }
+    const ok = await creditDeposit(snap, 'blockchain (automatic)');
+    if (ok) await ref.update({ autoCredited: true, autoCreditedAt: Date.now(), autoCreditNote: FieldValue.delete() }).catch(() => {});
+    return !!ok;
+  } finally { _autoCrediting.delete(id); }
+}
 async function runChainCheck(depositId, attempt) {
   try {
     const ref = db.collection('pendingDeposits').doc(String(depositId));
@@ -4854,6 +4895,7 @@ async function runChainCheck(depositId, attempt) {
     if (!cryptoNetworkOf(d.network) || !d.pastedSmsTxId || d.status !== 'review') return null;
     const res = await checkUsdtTransfer({ network: d.network, txId: d.pastedSmsTxId, toAddress: d.assignedNumber, expected: d.amount });
     await ref.update({ chainCheck: res }).catch(() => {});
+    if (res.state === 'verified') await maybeAutoCreditUsdt(depositId).catch(e => console.error('USDT auto credit:', e.message));
     const delays = [60000, 300000, 900000], n = Number(attempt) || 0;
     if (['pending', 'confirming', 'unreachable'].includes(res.state) && n < delays.length) setTimeout(() => runChainCheck(depositId, n + 1), delays[n]).unref();
     return res;
@@ -4870,9 +4912,10 @@ function qrForAddress(text) {
   if (!key) return null;
   if (_qrCache.has(key)) return _qrCache.get(key);
   const q = _qrMake(0, 'H'); q.addData(key); q.make();
-  const n = q.getModuleCount(); let d = '';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
-  const out = { n, d };
+  // A round hole is left in the middle for the coin picture (the squares under it are not drawn), so the bars never run into the picture; level H repairs the missing squares.
+  const n = q.getModuleCount(), hole = Math.round(n * 0.15 * 10) / 10, mid = n / 2; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c) && Math.hypot(c + 0.5 - mid, r + 0.5 - mid) > hole + 0.5) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+  const out = { n, d, r: hole };
   if (_qrCache.size > 200) _qrCache.clear();
   _qrCache.set(key, out);
   return out;
@@ -5054,23 +5097,45 @@ app.post('/deposit/manual/submit', async (req, res) => {
     return await cryptoManualSubmit(req, res, userId, snap);
   } catch (e) { console.error('manual submit:', e.message); res.status(500).json({ status: 'error', message: 'Could not submit your recharge. Please try again.' }); }
 });
-// The Refresh button of the payment page: where is this order now? (pending = nothing seen yet, review = the message is with the admin, matched = credited,
-// failed = refused or replaced, expired = the 15 minutes ran out unpaid.) Read-only.
+const _chainAskAt = new Map();
+const CHAIN_WORDS = {
+  pending: 'Your transfer is not on the blockchain yet. Wait a minute, then tap Refresh again.',
+  confirming: 'Your transfer was found and is being confirmed. Tap Refresh again in a minute.',
+  verified: 'Your payment was found. Our team is confirming it.',
+  short: 'The amount we received is less than your order. Our team will check it.',
+  other: 'We could not find a USDT transfer to our address in this transaction. Our team will check it.',
+  failed: 'That transaction failed on the blockchain.',
+  unreachable: 'Could not reach the blockchain just now. Try again in a moment.',
+};
+// The Refresh button of the payment page: where is this order now? (pending = nothing seen yet, review = the claim is being checked, matched = credited,
+// failed = refused or replaced, expired = the hour ran out unpaid.) With { check: true } (the member tapped Refresh) a claim in review is checked against the
+// blockchain right now (at most every 4 seconds per order), and a verified payment is credited on the spot.
 app.post('/deposit/manual/status', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   try {
-    const snap = await db.collection('pendingDeposits').doc(String((req.body || {}).depositId || '_')).get();
+    const ref = db.collection('pendingDeposits').doc(String((req.body || {}).depositId || '_'));
+    let snap = await ref.get();
     if (!snap.exists || snap.data().userId !== userId || snap.data().method !== 'manual') return res.status(404).json({ status: 'error', message: 'Recharge not found' });
-    const d = snap.data(), exp = tsMillis(d.expiresAt) || 0;
+    let d = snap.data(), chain = '';
+    if ((req.body || {}).check === true && d.status === 'review' && cryptoNetworkOf(d.network) && !depositFullyCredited(d)) {
+      const last = _chainAskAt.get(ref.id) || 0;
+      if (Date.now() - last >= 4000) {
+        _chainAskAt.set(ref.id, Date.now());
+        if (_chainAskAt.size > 5000) for (const [k, t] of _chainAskAt) if (Date.now() - t > 60000) _chainAskAt.delete(k);
+        await runChainCheck(ref.id, 9);
+      }
+      snap = await ref.get(); d = snap.data(); chain = (d.chainCheck && d.chainCheck.state) || '';
+    }
+    const exp = tsMillis(d.expiresAt) || 0;
     let state = 'pending';
     if (depositFullyCredited(d)) state = 'matched';
     else if (d.status === 'failed') state = 'failed';
     else if (d.status === 'review') state = 'review';
     else if (exp && Date.now() > exp) state = 'expired';
     res.set('Cache-Control', 'no-store');
-    res.json({ status: 'success', state, amount: Number(d.amount) || 0, amountPaid: state === 'matched' ? Number(d.amount) || 0 : 0, expiresAt: exp, serverNow: Date.now(),
-      message: state === 'failed' ? String(d.failureReason || 'This payment was not completed.') : '' });
+    res.json({ status: 'success', state, chain, amount: Number(d.amount) || 0, amountPaid: state === 'matched' ? Number(d.amount) || 0 : 0, expiresAt: exp, serverNow: Date.now(),
+      message: state === 'failed' ? String(d.failureReason || 'This payment was not completed.') : state === 'review' && chain ? (CHAIN_WORDS[chain] || '') : '' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment right now' }); }
 });
 // An order nobody paid for is closed after the clock (15 min) plus a grace of 15.
@@ -5791,7 +5856,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40],
   navIconSize: [14, 48], homeIconSize: [20, 64], meIconSize: [20, 64],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain', 'luckyOn', 'guideOn'];
+const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'usdtAutoCredit', 'withdrawWindowEnabled', 'blockRootDomain', 'luckyOn', 'guideOn'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

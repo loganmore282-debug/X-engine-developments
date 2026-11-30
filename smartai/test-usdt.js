@@ -17,8 +17,9 @@ const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 const a0 = src.indexOf('// ── USDT (TRC20 and BEP20)'), b0 = src.indexOf('// The QR picture of a wallet address');
 ok(a0 > 0 && b0 > a0, 'the USDT block is in the server');
 const fakeChain = { calls: [], handler: null };
+const fakeProc = { env: {} };
 const H = vm.runInNewContext(src.slice(a0, b0) + '\n({ cryptoNetworkOf, tronAddressHex, tronHexToBase58, cleanCryptoAddress, cleanCryptoTxId, findCryptoTxId, checkUsdtTransfer, base58Decode, base58Encode, CRYPTO_NETWORKS })',
-  { crypto, Buffer, BigInt, Number, String, Object, Array, JSON, Promise, Date, Math, console, setTimeout, AbortSignal, db: null, fetch: (u, o) => fakeChain.handler(u, o) });
+  { process: fakeProc, crypto, Buffer, BigInt, Number, String, Object, Array, JSON, Promise, Date, Math, console, setTimeout, AbortSignal, db: null, fetch: (u, o) => fakeChain.handler(u, o) });
 const USDT_TRON = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
 eq(H.tronAddressHex(USDT_TRON), '41a614f803b6fd780986a42c78ec9c7f77e6ded13c', 'the real USDT contract address decodes to the contract hex the check relies on');
 eq(H.tronHexToBase58('41a614f803b6fd780986a42c78ec9c7f77e6ded13c'), USDT_TRON, 'and encodes back to it');
@@ -47,6 +48,13 @@ const bscRec = (to, v, extra) => ({ jsonrpc: '2.0', id: 1, result: { status: '0x
 const bsc = (rec, blk) => async (u, o) => { const m = JSON.parse(o.body).method; return { ok: true, json: async () => m === 'eth_blockNumber' ? { result: '0x' + (blk).toString(16) } : rec }; };
 async function chainTests() {
 fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 25) }); eq((await chk('USDT TRC20', T1, 25)).state, 'verified', 'TRC20: the exact amount to our address is verified');
+{ let seen = null; fakeChain.handler = async (u, o) => { seen = o.headers; return { ok: true, json: async () => tronInfo(T1, 25) }; };
+  await chk('USDT TRC20', T1, 25); ok(!('TRON-PRO-API-KEY' in seen), 'no TronGrid key: no key header is sent');
+  fakeProc.env.TRONGRID_API_KEY = ' KEY123 '; await chk('USDT TRC20', T1, 25); eq(seen['TRON-PRO-API-KEY'], 'KEY123', 'the TronGrid key is sent as the TRON-PRO-API-KEY header');
+  delete fakeProc.env.TRONGRID_API_KEY;
+  const urls = []; fakeProc.env.BSC_RPC_URL = 'https://rpc.example/KEYED'; fakeChain.handler = async (u, o) => { urls.push(String(u)); const m = JSON.parse(o.body).method; if (/example/.test(u)) throw new Error('down'); return { ok: true, json: async () => m === 'eth_blockNumber' ? { result: '0x400' } : bscRec(B1, 25) }; };
+  eq((await chk('USDT BEP20', B1, 25)).state, 'verified', 'BEP20: the keyed node is used first and the public node is the fallback when it is down'); ok(urls[0] === 'https://rpc.example/KEYED' && urls.some(x => /bsc-dataseed/.test(x)), 'the keyed address was tried first');
+  delete fakeProc.env.BSC_RPC_URL; fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 25) }); }
 fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 25.5) }); eq((await chk('USDT TRC20', T1, 25)).amount, 25.5, 'TRC20: more than ordered is verified and the amount is read');
 fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T1, 20) }); eq((await chk('USDT TRC20', T1, 25)).state, 'short', 'TRC20: less than ordered is "short"');
 fakeChain.handler = async u => ({ ok: true, json: async () => tronInfo(T2, 25) }); eq((await chk('USDT TRC20', T1, 25)).state, 'other', 'TRC20: a transfer to someone else is "other"');
@@ -124,6 +132,36 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   r = await J('POST', '/admin/deposit/reject', { depositId: cOrd.depositId }, null, true); eq([r.s, r.j.message], [200, 'Already rejected'], 'rejecting twice is harmless');
   r = await J('POST', '/admin/deposit/reject', { depositId: ord.depositId }, null, true); eq(r.s, 400, 'a credited recharge can never be rejected');
   r = await J('POST', '/deposit/manual/submit', { depositId: cOrd.depositId, txnId: hex64.replace(/^./, 'c') }, C.tok); ok(r.s === 400 || r.s === 429, 'a closed order cannot be claimed again');
+  // ── automatic credit: only a payment the blockchain confirmed, nothing unclear ──
+  let ts = () => Math.floor(Date.now() / 1000);
+  const bscServer = (v, secondsAgo) => async (u, o) => { const m = JSON.parse(o.body).method; const r = m === 'eth_blockNumber' ? { result: '0x400' } : m === 'eth_getBlockByNumber' ? { result: { timestamp: '0x' + (ts() - (secondsAgo || 0)).toString(16) } } : bscRec(B1, v); r.id = 1; return { ok: true, json: async () => r }; };
+  const bal = async m => (await J('GET', '/account', null, m.tok)).j.account.walletBalance;
+  const depOf = async id => (await J('POST', '/admin/deposits/list', {}, null, true)).j.deposits.find(d => d.id === id);
+  const order = async (m, amount) => (await J('POST', '/deposit/manual/order', { amount, network: 'USDT BEP20' }, m.tok)).j;
+  const claim = async (m, o, hash) => { await sleep(3100); return J('POST', '/deposit/manual/submit', { depositId: o.depositId, txnId: hash }, m.tok); };
+  const E = await member(), e0 = await bal(E); chainOnServer.handler = bscServer(12, 0);
+  const eOrd = await order(E, 12); r = await claim(E, eOrd, '0x' + 'd'.repeat(64)); eq(r.s, 200, 'E claims a payment');
+  await sleep(900); let ed = await depOf(eOrd.depositId);
+  eq([ed.status, ed.autoCredited, ed.chainCheck.state], ['matched', true, 'verified'], 'a payment the blockchain confirmed is credited by itself');
+  eq(await bal(E), e0 + 12, 'and the wallet got exactly the ordered $12, once');
+  { const q = (await J('POST', '/deposit/manual/status', { depositId: eOrd.depositId }, E.tok)).j; eq([q.state, q.amountPaid], ['matched', 12], 'Refresh reads matched with the amount paid'); }
+  await J('POST', '/admin/deposit/force-credit', { depositId: eOrd.depositId }, null, true); eq(await bal(E), e0 + 12, 'an approval on top of it never credits twice');
+  // switched off: the claim waits, and Refresh credits it the moment the switch is on again
+  await J('POST', '/admin/settings/update', { settings: { usdtAutoCredit: false } }, null, true);
+  const Hm = await member(), h0 = await bal(Hm), hOrd = await order(Hm, 12); r = await claim(Hm, hOrd, '0x' + 'e'.repeat(64)); await sleep(900);
+  { const d = await depOf(hOrd.depositId); eq([d.status, d.autoCredited], ['review', undefined], 'with the switch off a verified payment still waits for a person'); eq(await bal(Hm), h0, 'and nothing is credited'); }
+  await J('POST', '/admin/settings/update', { settings: { usdtAutoCredit: true } }, null, true); await sleep(4200);
+  { const q = (await J('POST', '/deposit/manual/status', { depositId: hOrd.depositId, check: true }, Hm.tok)).j; eq([q.state, q.amountPaid], ['matched', 12], 'tapping Refresh checks the blockchain at once and credits it'); eq(await bal(Hm), h0 + 12, 'wallet credited once'); }
+  // an unclear payment is never credited by itself
+  const G = await member(), F = await member(), g0 = await bal(G), f0 = await bal(F);
+  const gOrd = await order(G, 12), fOrd = await order(F, 12); r = await claim(F, fOrd, '0x' + 'f'.repeat(64)); await sleep(900);
+  { const d = await depOf(fOrd.depositId); eq(d.status, 'review', 'two open orders of the same size on one address: the claim waits'); ok(/Another open order/.test(d.autoCreditNote || ''), 'with a note for the admin: ' + d.autoCreditNote); eq(await bal(F), f0, 'nothing credited'); }
+  { const q = (await J('POST', '/deposit/manual/status', { depositId: fOrd.depositId, check: true }, F.tok)).j; eq([q.state, q.chain], ['review', 'verified'], 'Refresh says the payment was found but a person is confirming it'); ok(/found/.test(q.message), q.message); }
+  await J('POST', '/admin/deposit/reject', { depositId: gOrd.depositId, reason: 'x' }, null, true);
+  const I = await member(), i0 = await bal(I); chainOnServer.handler = bscServer(12, 7200);
+  const iOrd = await order(I, 12); r = await claim(I, iOrd, '0x' + '9'.repeat(64)); await sleep(900);
+  { const d = await depOf(iOrd.depositId); eq(d.status, 'review', 'a payment older than the order is never credited by itself'); ok(/older than the order/.test(d.autoCreditNote || ''), 'with its note'); eq(await bal(I), i0, 'nothing credited'); }
+  chainOnServer.handler = async () => ({ ok: true, json: async () => tronInfo(T1, 10) });
   // payout wallets
   r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: 'TXYZ' }, A.tok); eq(r.s, 400, 'a bad payout address is refused');
   r = await J('POST', '/bank/save', { network: 'USDT TRC20', phone: T2 }, A.tok); eq(r.s, 200, 'a Tron wallet address is saved without a holder name');
