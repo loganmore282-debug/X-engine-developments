@@ -1,0 +1,33 @@
+# wording the server writes into the ledger (shown under Details), a few more member messages, the share message
+Bought {0} ¦ Achat de {0} ¦ 购买了 {0} ¦ Compraste {0} ¦ Umenunua {0} ¦ {0} ን ገዝተዋል ¦ Comprou {0} ¦ تم شراء {0} ¦ {0} खरीदा
+{0} daily cashback ¦ Cashback quotidien de {0} ¦ {0} 每日返现 ¦ Reembolso diario de {0} ¦ Marejesho ya kila siku ya {0} ¦ የ{0} የዕለት ተመላሽ ¦ Cashback diário de {0} ¦ الاسترداد اليومي لـ {0} ¦ {0} का दैनिक कैशबैक
+Level {0} reward ¦ Récompense de niveau {0} ¦ {0}级奖励 ¦ Recompensa de nivel {0} ¦ Zawadi ya Ngazi {0} ¦ የደረጃ {0} ሽልማት ¦ Recompensa do nível {0} ¦ مكافأة المستوى {0} ¦ स्तर {0} पुरस्कार
+{0} monthly salary ¦ Salaire mensuel {0} ¦ {0} 月薪 ¦ Salario mensual {0} ¦ Mshahara wa kila mwezi wa {0} ¦ የ{0} ወርሃዊ ደመወዝ ¦ Salário mensal {0} ¦ الراتب الشهري {0} ¦ {0} मासिक वेतन
+Daily reward, day {0} ¦ Récompense quotidienne, jour {0} ¦ 每日奖励，第 {0} 天 ¦ Recompensa diaria, día {0} ¦ Zawadi ya kila siku, siku ya {0} ¦ የዕለት ሽልማት፣ ቀን {0} ¦ Recompensa diária, dia {0} ¦ المكافأة اليومية، اليوم {0} ¦ दैनिक पुरस्कार, दिन {0}
+{0} won in Lucky Cards ¦ {0} gagné aux cartes chance ¦ 在幸运卡中赢得 {0} ¦ {0} ganado en cartas de la suerte ¦ {0} imeshinda kwenye kadi za bahati ¦ በዕድል ካርዶች {0} አሸንፈዋል ¦ {0} ganho nas cartas da sorte ¦ {0} تم ربحه في بطاقات الحظ ¦ लकी कार्ड में {0} जीता
+{0} activated ¦ {0} activé ¦ {0} 已激活 ¦ {0} activado ¦ {0} imewashwa ¦ {0} ተነቅቷል ¦ {0} ativado ¦ تم تفعيل {0} ¦ {0} सक्रिय हुआ
+Refund: {0} ¦ Remboursement : {0} ¦ 退款：{0} ¦ Reembolso: {0} ¦ Marejesho: {0} ¦ ተመላሽ፦ {0} ¦ Reembolso: {0} ¦ استرداد: {0} ¦ रिफ़ंड: {0}
+Gift code redeemed: {0} ¦ Code cadeau utilisé : {0} ¦ 已兑换礼品码：{0} ¦ Código de regalo canjeado: {0} ¦ Msimbo wa zawadi umetumika: {0} ¦ የስጦታ ኮድ ጥቅም ላይ ውሏል፦ {0} ¦ Código de presente resgatado: {0} ¦ تم استبدال رمز الهدية: {0} ¦ गिफ़्ट कोड रिडीम हुआ: {0}
+Treasure code redeemed ¦ Code trésor utilisé ¦ 已兑换宝藏码 ¦ Código del tesoro canjeado ¦ Msimbo wa hazina umetumika ¦ የሀብት ኮድ ጥቅም ላይ ውሏል ¦ Código do tesouro resgatado ¦ تم استبدال رمز الكنز ¦ ख़ज़ाना कोड रिडीम हुआ
+Deposit: Success ({0}) ¦ Dépôt : réussi ({0}) ¦ 充值：成功（{0}） ¦ Depósito: exitoso ({0}) ¦ Amana: Imefanikiwa ({0}) ¦ ተቀማጭ፦ ተሳክቷል ({0}) ¦ Depósito: concluído ({0}) ¦ إيداع: ناجح ({0}) ¦ जमा: सफल ({0})
+Deposit: Processing ({0}) ¦ Dépôt : en cours ({0}) ¦ 充值：处理中（{0}） ¦ Depósito: procesando ({0}) ¦ Amana: Inashughulikiwa ({0}) ¦ ተቀማጭ፦ በመስራት ላይ ({0}) ¦ Depósito: processando ({0}) ¦ إيداع: قيد المعالجة ({0}) ¦ जमा: प्रोसेस हो रहा है ({0})
+Deposit: Failed ({0}) ¦ Dépôt : échoué ({0}) ¦ 充值：失败（{0}） ¦ Depósito: fallido ({0}) ¦ Amana: Imeshindwa ({0}) ¦ ተቀማጭ፦ አልተሳካም ({0}) ¦ Depósito: falhou ({0}) ¦ إيداع: فشل ({0}) ¦ जमा: विफल ({0})
+Withdrawal: Processing ({0}) ¦ Retrait : en cours ({0}) ¦ 提现：处理中（{0}） ¦ Retiro: procesando ({0}) ¦ Utoaji wa pesa: Unashughulikiwa ({0}) ¦ ማውጣት፦ በመስራት ላይ ({0}) ¦ Saque: processando ({0}) ¦ سحب: قيد المعالجة ({0}) ¦ निकासी: प्रोसेस हो रही है ({0})
+Withdrawal: Success ({0}) ¦ Retrait : réussi ({0}) ¦ 提现：成功（{0}） ¦ Retiro: exitoso ({0}) ¦ Utoaji wa pesa: Umefanikiwa ({0}) ¦ ማውጣት፦ ተሳክቷል ({0}) ¦ Saque: concluído ({0}) ¦ سحب: ناجح ({0}) ¦ निकासी: सफल ({0})
+Withdrawal: Failed, refunded ({0}) ¦ Retrait : échoué, remboursé ({0}) ¦ 提现：失败，已退款（{0}） ¦ Retiro: fallido, reembolsado ({0}) ¦ Utoaji wa pesa: Umeshindwa, umerejeshwa ({0}) ¦ ማውጣት፦ አልተሳካም፣ ተመልሷል ({0}) ¦ Saque: falhou, reembolsado ({0}) ¦ سحب: فشل، تم الاسترداد ({0}) ¦ निकासी: विफल, रिफ़ंड हुआ ({0})
+Withdrawal: Failed, refund pending ({0}) ¦ Retrait : échoué, remboursement en attente ({0}) ¦ 提现：失败，退款待处理（{0}） ¦ Retiro: fallido, reembolso pendiente ({0}) ¦ Utoaji wa pesa: Umeshindwa, marejesho yanasubiri ({0}) ¦ ማውጣት፦ አልተሳካም፣ ተመላሽ በመጠባበቅ ላይ ({0}) ¦ Saque: falhou, reembolso pendente ({0}) ¦ سحب: فشل، الاسترداد قيد الانتظار ({0}) ¦ निकासी: विफल, रिफ़ंड लंबित ({0})
+Balance adjustment ¦ Ajustement du solde ¦ 余额调整 ¦ Ajuste de saldo ¦ Marekebisho ya salio ¦ የቀሪ ሂሳብ ማስተካከያ ¦ Ajuste de saldo ¦ تعديل الرصيد ¦ बैलेंस समायोजन
+{0} credit ¦ Crédit {0} ¦ {0} 入账 ¦ Crédito de {0} ¦ Mkopo wa {0} ¦ የ{0} ገቢ ¦ Crédito {0} ¦ رصيد {0} ¦ {0} क्रेडिट
+Join me on {app} ¦ Rejoignez-moi sur {app} ¦ 来 {app} 和我一起吧 ¦ Únete a mí en {app} ¦ Jiunge nami kwenye {app} ¦ በ{app} ይቀላቀሉኝ ¦ Junte-se a mim no {app} ¦ انضم إليّ في {app} ¦ {app} पर मेरे साथ जुड़ें
+Already deleting this account. ¦ Ce compte est déjà en cours de suppression. ¦ 此账户已在删除中。 ¦ Esta cuenta ya se está eliminando. ¦ Akaunti hii tayari inafutwa. ¦ ይህ መለያ አስቀድሞ እየተሰረዘ ነው። ¦ Esta conta já está sendo excluída. ¦ يتم حذف هذا الحساب بالفعل. ¦ यह खाता पहले से हटाया जा रहा है।
+Could not load the chats ¦ Impossible de charger les discussions ¦ 无法加载聊天列表 ¦ No se pudieron cargar los chats ¦ Imeshindwa kupakia gumzo ¦ ውይይቶችን መጫን አልተቻለም ¦ Não foi possível carregar os chats ¦ تعذّر تحميل المحادثات ¦ चैट लोड नहीं हो सकीं
+Password changed. ¦ Mot de passe modifié. ¦ 密码已修改。 ¦ Contraseña cambiada. ¦ Nenosiri limebadilishwa. ¦ የይለፍ ቃል ተቀይሯል። ¦ Senha alterada. ¦ تم تغيير كلمة المرور. ¦ पासवर्ड बदल गया।
+Recharge not found ¦ Recharge introuvable ¦ 未找到充值记录 ¦ Recarga no encontrada ¦ Uwekaji pesa haujapatikana ¦ ገንዘብ መሙላት አልተገኘም ¦ Recarga não encontrada ¦ لم يتم العثور على عملية الشحن ¦ रिचार्ज नहीं मिला
+Withdrawal not found ¦ Retrait introuvable ¦ 未找到提现记录 ¦ Retiro no encontrado ¦ Utoaji wa pesa haujapatikana ¦ ማውጣት አልተገኘም ¦ Saque não encontrado ¦ لم يتم العثور على عملية السحب ¦ निकासी नहीं मिली
+User not found ¦ Utilisateur introuvable ¦ 未找到用户 ¦ Usuario no encontrado ¦ Mtumiaji hajapatikana ¦ ተጠቃሚ አልተገኘም ¦ Usuário não encontrado ¦ لم يتم العثور على المستخدم ¦ उपयोगकर्ता नहीं मिला
+Request is too large ¦ La requête est trop volumineuse ¦ 请求内容过大 ¦ La solicitud es demasiado grande ¦ Ombi ni kubwa mno ¦ ጥያቄው በጣም ትልቅ ነው ¦ A solicitação é grande demais ¦ الطلب كبير جدًا ¦ अनुरोध बहुत बड़ा है
+There is no guide right now ¦ Il n'y a pas de guide pour le moment ¦ 目前没有指南 ¦ No hay guía por ahora ¦ Hakuna mwongozo kwa sasa ¦ አሁን ምንም መመሪያ የለም ¦ Não há guia no momento ¦ لا يوجد دليل حاليًا ¦ अभी कोई गाइड नहीं है
+This is not a USDT recharge that is waiting to be checked. ¦ Ce n'est pas une recharge USDT en attente de vérification. ¦ 这不是等待核实的 USDT 充值。 ¦ Esta no es una recarga USDT pendiente de comprobación. ¦ Huu si uwekaji pesa wa USDT unaosubiri kukaguliwa. ¦ ይህ ለመፈተሽ የሚጠብቅ የUSDT ገንዘብ መሙላት አይደለም። ¦ Esta não é uma recarga USDT aguardando verificação. ¦ هذه ليست عملية شحن USDT بانتظار التحقق. ¦ यह जाँच के इंतज़ार में कोई USDT रिचार्ज नहीं है।
+
+Withdraw to {0} ¦ Retirer vers {0} ¦ 提现到 {0} ¦ Retirar a {0} ¦ Toa kwenda {0} ¦ ወደ {0} አውጣ ¦ Sacar para {0} ¦ السحب إلى {0} ¦ {0} में निकासी
+USDT wallet ¦ Portefeuille USDT ¦ USDT 钱包 ¦ Billetera USDT ¦ Pochi ya USDT ¦ የUSDT የኪስ ቦርሳ ¦ Carteira USDT ¦ محفظة USDT ¦ USDT वॉलेट

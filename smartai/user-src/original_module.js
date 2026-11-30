@@ -3608,7 +3608,7 @@ function copyCode(){
 function shareTo(kind){
   var link = freshPromoLink();
   if (!link) { toast('Your invite link is not ready yet.'); return; }
-  var words = String(getSettings().shareMessage || 'Join me on {app}').replace(/\{app\}/gi, brandName());
+  var words = t(String(getSettings().shareMessage || 'Join me on {app}')).replace(/\{app\}/gi, brandName());
   var u = encodeURIComponent(link), t = encodeURIComponent(words);
   var url = '';
   if (kind === 'tg') url = 'https://t.me/share/url?url=' + u + '&text=' + t;
@@ -3670,7 +3670,7 @@ var LANGS = [
   { code: 'ar', name: 'Arabic',     native: 'العربية', rtl: true },
   { code: 'hi', name: 'Hindi',      native: 'हिन्दी' }
 ];
-var LANG = 'en', LANG_STORE_KEY = 'smartai_lang', LANG_BUILD = '1dd0d0fd';
+var LANG = 'en', LANG_STORE_KEY = 'smartai_lang', LANG_BUILD = '4ced1ab1';
 var _langDict = null, _langPats = null, _langCache = {}, _langSeq = 0;
 function langMeta(code){ for (var i = 0; i < LANGS.length; i++) if (LANGS[i].code === code) return LANGS[i]; return LANGS[0]; }
 function langCompile(d){
