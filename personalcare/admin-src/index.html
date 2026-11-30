@@ -43,7 +43,8 @@
      version too. The two are not redundant. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#00329d">
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" id="pcManifest" href="manifest.json">
+<script>try{document.getElementById('pcManifest').href='/k7x2/public/admin-manifest.json?p='+encodeURIComponent(location.pathname.replace(/[^\/]*$/,''));}catch(_){}</script>
 <!-- The admin panel always uses its OWN built-in icon (the files next to this
      page). The icon uploaded in Admin -> Brand is for the members' app only. -->
 <link rel="icon" href="icon-192.png">

@@ -4052,6 +4052,34 @@ function serveBrandAsset(slot) {
     } catch (e) { res.status(500).end(); }
   };
 }
+// The admin panel's installed-app manifest, built from the owner's "App name"
+// setting so the name under its home-screen icon follows Admin -> Settings
+// (the member app does the same through its service worker). The admin's icon
+// files live next to its own page, so the page tells us its folder with ?p=.
+function manifestJson(res, body) {
+  res.set('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.set('Cache-Control', 'no-cache');
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.end(JSON.stringify(body));
+}
+app.get('/public/admin-manifest.json', async (req, res) => {
+  try {
+    let dir = typeof req.query.p === 'string' ? req.query.p : '/';
+    if (!/^\/[A-Za-z0-9_\-\/.]*$/.test(dir) || dir.includes('..') || dir.includes('//') || dir.length > 120) dir = '/';
+    if (!dir.endsWith('/')) dir = dir.replace(/[^\/]*$/, '');
+    const n = brandName(await getSettings()) + ' Admin';
+    manifestJson(res, {
+      name: n, short_name: n.length > 16 ? n.slice(0, 16).trim() : n,
+      description: n.replace(/ Admin$/, '') + ' admin panel.',
+      start_url: dir, scope: dir, display: 'standalone',
+      background_color: '#f7f7f8', theme_color: '#1739b8',
+      icons: [
+        { src: dir + 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: dir + 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
+      ]
+    });
+  } catch (e) { res.status(500).end(); }
+});
 app.get('/public/app-icon-512.png', serveBrandAsset('app-icon-512'));
 app.get('/public/app-icon-192.png', serveBrandAsset('app-icon-192'));
 // Prefetched in boot()'s own Promise.all alongside /public/banner, so it's
