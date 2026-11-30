@@ -45,8 +45,15 @@ console.log('Keys found: TronGrid ' + (keyed.trc ? 'yes' : 'NO (public, slow)') 
       ok(!!(direct && direct.result), 'YOUR BSC address itself works (not just the fallback)');
     }
     const latest = Number(BigInt(head.result));
-    const logs = (await H.bscCall('eth_getLogs', [{ fromBlock: '0x' + (latest - 90).toString(16), toBlock: '0x' + (latest - 60).toString(16), address: '0x55d398326f99059ff775485246999027b3197955', topics: ['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'] }])).result || [];
-    const lg = logs.find(l => l.topics && l.topics.length >= 3 && BigInt(l.data) >= 10n ** 18n);
+    // Free node plans only allow a few blocks per log search (Alchemy: 10), so look in small windows, newest first, starting 60 blocks back (deep enough to be confirmed).
+    let lg = null, lastErr = '';
+    for (let w = 0; w < 12 && !lg; w++) {
+      const to = latest - 60 - w * 10, from = to - 9;
+      const rsp = await H.bscCall('eth_getLogs', [{ fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16), address: '0x55d398326f99059ff775485246999027b3197955', topics: ['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'] }]);
+      if (rsp && rsp.error) lastErr = String(rsp.error.message || JSON.stringify(rsp.error)).slice(0, 120);
+      lg = ((rsp && rsp.result) || []).find(l => l.topics && l.topics.length >= 3 && BigInt(l.data) >= 10n ** 18n) || null;
+    }
+    if (!lg && lastErr) console.log('      (the node said: ' + lastErr + ')');
     ok(!!lg, 'a real recent USDT transfer was found on BNB Smart Chain');
     if (lg) {
       const to = '0x' + lg.topics[2].slice(-40), want = Number(BigInt(lg.data) / 10n ** 12n) / 1e6;
