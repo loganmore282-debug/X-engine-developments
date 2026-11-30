@@ -2187,6 +2187,18 @@ body{background-attachment:fixed;}
 .va-pane .va-card>:nth-child(8){animation-delay:490ms;}
 .va-pane .va-card>:nth-child(9){animation-delay:560ms;}
 #app{animation:ckFadeIn .4s ease-out both;}
+
+/* Country of the account number (sign-up and login) */
+.va-pre-btn{font:inherit;background:none;border-top:0;border-left:0;border-bottom:0;cursor:pointer;white-space:nowrap;}
+.va-pre-btn::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);}
+.ck-countrycard{display:flex;flex-direction:column;max-height:72vh;}
+.ck-countrycard input{flex:0 0 auto;margin:12px 14px 6px;height:42px;padding:0 14px;border:1.5px solid #d7e3f7;border-radius:10px;background:#f6f9ff;font:inherit;font-size:16px;color:#14161c;outline:0;}
+.ck-countrycard input:focus{border-color:var(--ck-blue);}
+#ckCountryList{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+.ck-countrycard #ckCountryList button{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:0 20px;height:50px;}
+.ck-countrycard #ckCountryList button b{font-weight:500;color:#526a88;}
+.ck-countrycard #ckCountryList button.on span,.ck-countrycard #ckCountryList button.on b{color:var(--ck-blue);font-weight:700;}
+.ck-country-none{margin:22px 0;text-align:center;color:#888;}
 .ck-langpop{animation:ckFadeIn .2s ease-out both;}
 .ck-langcard{animation:ckSlideUp .28s cubic-bezier(.22,1,.36,1) both;}
 #loadingScreen.ld-out{opacity:0;transition:opacity .3s ease-out;}
@@ -2856,7 +2868,7 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
         <section class="va-card" aria-labelledby="loginHeading">
           <h1 id="loginHeading">Login</h1>
           <div class="va-f">
-            <span class="va-pre" id="loginDial">+256</span>
+            <button type="button" class="va-pre va-pre-btn" id="loginDial" onclick="openCountryPicker()" aria-label="Choose country">UG +256</button>
             <input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)">
           </div>
           <div class="va-f">
@@ -2874,7 +2886,7 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
         <section class="va-card" aria-labelledby="registerHeading">
           <h1 id="registerHeading">Create Account</h1>
           <div class="va-f">
-            <span class="va-pre" id="regDial">+256</span>
+            <button type="button" class="va-pre va-pre-btn" id="regDial" onclick="openCountryPicker()" aria-label="Choose country">UG +256</button>
             <input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)">
           </div>
           <div class="va-f">

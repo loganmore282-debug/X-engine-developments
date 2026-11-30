@@ -161,3 +161,8 @@ Never run `pm2 reload all`, `pm2 restart all` or `pm2 delete all` on this VPS: i
 
 ## Owner icons, second set
 - Download app, Language and Sign out (`CK_MENU_ICONS.download/language/power`) are traced exactly from the owner's pictures (`docs/icons/download-app-original.jpg`, `language-original.jpg`, `sign-out-original.png`), same potrace + equal-area sizing as the first set. The unused stroke `download`/`logout` entries in `VI` were removed.
+
+## Countries for the account number
+- Sign-up and login have a country chip (e.g. `UG +256`) that opens a searchable list (`openCountryPicker`, `ACCOUNT_COUNTRIES`, ~60 countries). Only the ACCOUNT number changes: money, deposits and withdrawals keep the region's mobile-money rules (`cleanPhone`).
+- Server: `ACCOUNT_COUNTRIES` + `accountPhone()` (canonical `+<dial><digits>`; Uganda's 07../256../+256.. shapes go through `cleanPhone` untouched, every other country must be international) used by `/auth/signup`, `/auth/login`, the session token decode and `/admin/user/set-phone`; `splitAccountPhone()` feeds the team masks. Dialling codes are prefix-free so an account id (`p` + digits) is unique per number. The app's copy of the list must equal the server's (`test-account-countries.js` checks it, plus a real signup/login for Kenya/UK/Uganda).
+- Chosen country is remembered in `localStorage.personalcare_country`; the saved login remembers it too.

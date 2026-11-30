@@ -66,8 +66,7 @@ function applyRegion(r){
 // password that had always worked was refused.
 function paintRegionChrome(){
   try {
-    const d = dialPlus();
-    for (const id of ['loginDial', 'regDial']) { const el = $(id); if (el) el.textContent = d; }
+    paintAuthCountry();
     // The country and currency are NOT printed on the sign-in screen. They
     // were, briefly, as a way to make a wrongly-mapped address visible --
     // owner: "why showing the country and currency, that should not be
@@ -1098,6 +1097,11 @@ function applyBrandName(){
 }
 function sanitizePhoneInput(el){
   let digits = el.value.replace(/\D/g, '');
+  if (!authCountryIsHome() && (el.id === 'loginPhone' || el.id === 'regPhone')) {
+    const c = authCountryInfo();
+    if (digits.length > c.max && digits.startsWith(c.dial)) digits = digits.slice(c.dial.length);
+    el.value = digits.slice(0, c.max + 1); return;
+  }
   const len = localLen(), d = dial();
   if (digits.startsWith(d) && digits.length > len) digits = digits.slice(d.length);
   const maxDigits = digits.startsWith('0') ? len + 1 : len;
@@ -1404,6 +1408,7 @@ function phoneToEmail(phone){
   return loginAddressFor(phone, true);
 }
 function loginAddressFor(phone, bare){
+  if (/^\+/.test(String(phone)) && String(phone).indexOf('+' + dial()) !== 0) return String(phone).replace(/[^\d+]/g, '') + '@personalcare-platform.com';   // another country: the full international number
   const local = localDigits(phone) || String(phone).replace(/\D/g,'').replace(/^0+/, '');
   return (bare ? local : dial() + local) + '@personalcare-platform.com';
 }
@@ -1432,6 +1437,115 @@ function cleanPhone(raw){
   if (pfx.length && !pfx.some(p => local.startsWith(p))) return null;
   return dialPlus() + local;
 }
+// ── COUNTRY OF THE ACCOUNT NUMBER (sign-up and login only) ──
+// Money, deposits and withdrawals are unchanged -- they keep the region's own mobile-money number rules (cleanPhone above). This is only
+// the number a member opens an account with. Same list as the server's ACCOUNT_COUNTRIES (test-account-countries.js keeps them equal).
+var ACCOUNT_COUNTRIES = [
+  ['UG', 'Uganda', '256', 9, 9],
+  ['KE', 'Kenya', '254', 9, 9],
+  ['TZ', 'Tanzania', '255', 9, 9],
+  ['RW', 'Rwanda', '250', 9, 9],
+  ['BI', 'Burundi', '257', 8, 8],
+  ['SS', 'South Sudan', '211', 9, 9],
+  ['CD', 'DR Congo', '243', 9, 9],
+  ['ET', 'Ethiopia', '251', 9, 9],
+  ['SO', 'Somalia', '252', 7, 9],
+  ['SD', 'Sudan', '249', 9, 9],
+  ['NG', 'Nigeria', '234', 10, 10],
+  ['GH', 'Ghana', '233', 9, 9],
+  ['CI', "Cote d'Ivoire", '225', 10, 10],
+  ['SN', 'Senegal', '221', 9, 9],
+  ['CM', 'Cameroon', '237', 9, 9],
+  ['AO', 'Angola', '244', 9, 9],
+  ['ZM', 'Zambia', '260', 9, 9],
+  ['ZW', 'Zimbabwe', '263', 9, 9],
+  ['MW', 'Malawi', '265', 7, 9],
+  ['MZ', 'Mozambique', '258', 9, 9],
+  ['BW', 'Botswana', '267', 7, 8],
+  ['NA', 'Namibia', '264', 7, 9],
+  ['ZA', 'South Africa', '27', 9, 9],
+  ['EG', 'Egypt', '20', 10, 10],
+  ['MA', 'Morocco', '212', 9, 9],
+  ['DZ', 'Algeria', '213', 9, 9],
+  ['TN', 'Tunisia', '216', 8, 8],
+  ['US', 'United States / Canada', '1', 10, 10],
+  ['GB', 'United Kingdom', '44', 10, 10],
+  ['IE', 'Ireland', '353', 9, 9],
+  ['FR', 'France', '33', 9, 9],
+  ['DE', 'Germany', '49', 10, 11],
+  ['ES', 'Spain', '34', 9, 9],
+  ['IT', 'Italy', '39', 9, 10],
+  ['NL', 'Netherlands', '31', 9, 9],
+  ['BE', 'Belgium', '32', 9, 9],
+  ['SE', 'Sweden', '46', 7, 9],
+  ['NO', 'Norway', '47', 8, 8],
+  ['DK', 'Denmark', '45', 8, 8],
+  ['CH', 'Switzerland', '41', 9, 9],
+  ['TR', 'Turkey', '90', 10, 10],
+  ['AE', 'United Arab Emirates', '971', 9, 9],
+  ['SA', 'Saudi Arabia', '966', 9, 9],
+  ['QA', 'Qatar', '974', 8, 8],
+  ['KW', 'Kuwait', '965', 8, 8],
+  ['IN', 'India', '91', 10, 10],
+  ['PK', 'Pakistan', '92', 10, 10],
+  ['BD', 'Bangladesh', '880', 10, 10],
+  ['CN', 'China', '86', 11, 11],
+  ['JP', 'Japan', '81', 10, 10],
+  ['KR', 'South Korea', '82', 9, 10],
+  ['SG', 'Singapore', '65', 8, 8],
+  ['MY', 'Malaysia', '60', 9, 10],
+  ['ID', 'Indonesia', '62', 9, 11],
+  ['PH', 'Philippines', '63', 10, 10],
+  ['TH', 'Thailand', '66', 9, 9],
+  ['VN', 'Vietnam', '84', 9, 9],
+  ['AU', 'Australia', '61', 9, 9],
+  ['NZ', 'New Zealand', '64', 8, 10],
+  ['BR', 'Brazil', '55', 10, 11],
+  ['MX', 'Mexico', '52', 10, 10],
+  ['AR', 'Argentina', '54', 10, 10],
+  ['CO', 'Colombia', '57', 10, 10],
+].map(function(r){ return { iso: r[0], name: r[1], dial: r[2], min: r[3], max: r[4] }; });
+var AUTH_COUNTRY = 'UG';
+try { var _pcc = localStorage.getItem('personalcare_country'); if (_pcc && ACCOUNT_COUNTRIES.some(function(c){ return c.iso === _pcc; })) AUTH_COUNTRY = _pcc; } catch (_) {}
+function authCountryInfo(iso){ iso = iso || AUTH_COUNTRY; return ACCOUNT_COUNTRIES.find(function(c){ return c.iso === iso; }) || ACCOUNT_COUNTRIES[0]; }
+function authCountryIsHome(){ return authCountryInfo().iso === 'UG'; }
+// What a member typed in the number box, for the chosen country, as the canonical "+code digits" -- or null.
+function authPhone(raw){
+  const t = String(raw == null ? '' : raw);
+  if (authCountryIsHome()) return cleanPhone(t);
+  const c = authCountryInfo();
+  let d = t.replace(/\D/g, '');
+  if (d.length > c.max && d.startsWith(c.dial)) d = d.slice(c.dial.length);
+  d = d.replace(/^0+/, '');
+  if (d.length < c.min || d.length > c.max) return null;
+  return '+' + c.dial + d;
+}
+function paintAuthCountry(){
+  const c = authCountryInfo();
+  for (const id of ['loginDial', 'regDial']) { const el = $(id); if (el) el.textContent = c.iso + ' +' + c.dial; }
+  for (const id of ['loginPhone', 'regPhone']) { const el = $(id); if (el) sanitizePhoneInput(el); }
+}
+window.openCountryPicker = function(){
+  closeCountryPicker();
+  const wrap = document.createElement('div'); wrap.id = 'ckCountryPop'; wrap.className = 'ck-langpop ck-countrypop';
+  wrap.onclick = e => { if (e.target === wrap) closeCountryPicker(); };
+  wrap.innerHTML = '<div class="ck-langcard ck-countrycard"><input id="ckCountrySearch" type="text" placeholder="Search country" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="filterCountryList(this.value)"><div id="ckCountryList"></div></div>';
+  document.body.appendChild(wrap);
+  filterCountryList('');
+};
+window.filterCountryList = function(q){
+  q = String(q || '').trim().toLowerCase().replace(/^\+/, '');
+  const box = $('ckCountryList'); if (!box) return;
+  const list = ACCOUNT_COUNTRIES.filter(function(c){ return !q || c.name.toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q; });
+  box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span>' + esc(c.name) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="ck-country-none">No country found</p>';
+};
+function closeCountryPicker(){ const w = $('ckCountryPop'); if (w) w.remove(); }
+window.pickCountry = function(iso){
+  if (!ACCOUNT_COUNTRIES.some(function(c){ return c.iso === iso; })) return;
+  AUTH_COUNTRY = iso;
+  try { localStorage.setItem('personalcare_country', iso); } catch (_) {}
+  closeCountryPicker(); paintAuthCountry();
+};
 function showAuthTab(tab){
   $('loginPane').style.display = tab === 'login' ? '' : 'none';
   $('registerPane').style.display = tab === 'register' ? '' : 'none';
@@ -1548,8 +1662,8 @@ function savedLoginGet(){
 }
 function savedLoginSet(phone, pass){
   try {
-    if (!localDigits(phone) || !pass) return;
-    localStorage.setItem(SAVED_LOGIN_KEY, btoa(unescape(encodeURIComponent(JSON.stringify({ phone: String(phone).trim(), pass: String(pass) })))));
+    if (!authPhone(phone) || !pass) return;
+    localStorage.setItem(SAVED_LOGIN_KEY, btoa(unescape(encodeURIComponent(JSON.stringify({ phone: String(phone).trim(), pass: String(pass), c: AUTH_COUNTRY })))));
   } catch (_) {}
 }
 // A password that no longer works (changed elsewhere, or reset by the admin) is forgotten; the number stays.
@@ -1561,20 +1675,21 @@ function savedLoginFill(force){
   const o = savedLoginGet(), ph = $('loginPhone'), pw = $('loginPassword');
   if (!o || !ph || !pw) return;
   if (!force && (ph.value || pw.value)) return;   // never over what someone has typed
+  if (o.c && o.c !== AUTH_COUNTRY && ACCOUNT_COUNTRIES.some(function(c){ return c.iso === o.c; })) { AUTH_COUNTRY = o.c; paintAuthCountry(); }
   ph.value = o.phone; pw.value = o.pass;
 }
 document.addEventListener('input', e => {
   // Typing a different number: the kept password belongs to the other number, so it goes from the box.
   if (!e.target || e.target.id !== 'loginPhone') return;
   const o = savedLoginGet(), pw = $('loginPassword');
-  if (o && pw && o.pass && pw.value === o.pass && localDigits(e.target.value) !== localDigits(o.phone)) pw.value = '';
+  if (o && pw && o.pass && pw.value === o.pass && String(e.target.value).replace(/\D/g,'').replace(/^0+/,'') !== String(o.phone).replace(/\D/g,'').replace(/^0+/,'')) pw.value = '';
 });
 window.doLogin = async function(){
   if (window._loginInProgress) return;
   window._loginInProgress = true;
   try {
   if (window._logoutPromise) await window._logoutPromise;
-  const phone = cleanPhone($('loginPhone').value);
+  const phone = authPhone($('loginPhone').value);
   const pass = $('loginPassword').value;
   if (!phone) return notify('Please enter a valid phone number');
   if (!pass) return notify('Enter your password.');
@@ -1642,7 +1757,7 @@ function stopSmsCodeListener(){
   if (_webOtpAbort) { try { _webOtpAbort.abort(); } catch (_) {} _webOtpAbort = null; }
 }
 window.doRegister = async function(){
-  const phone = cleanPhone($('regPhone').value);
+  const phone = authPhone($('regPhone').value);
   const pass = $('regPassword').value;
   const pass2 = $('regPassword2').value;
   // Referral code box is prefilled from ?ref= (see captureReferralFromUrl)
@@ -4638,6 +4753,10 @@ window.openAboutText = function(){
 function formatPhoneDisplay(phone){
   let d = String(phone || '').replace(/\D/g, '');
   if (!d) return '';
+  if (/^\+/.test(String(phone)) && String(phone).indexOf('+' + dial()) !== 0) {
+    const c = ACCOUNT_COUNTRIES.find(function(x){ return d.indexOf(x.dial) === 0; });
+    if (c) return '+' + c.dial + ' ' + d.slice(c.dial.length);
+  }
   const dc = dial();
   if (d.slice(0, dc.length) === dc) d = d.slice(dc.length);
   d = d.replace(/^0+/, '');

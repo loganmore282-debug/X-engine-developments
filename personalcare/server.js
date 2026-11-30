@@ -1485,6 +1485,53 @@ function cleanPhone(raw, region) {
   if (prefixes.length && !prefixes.some(p => local.startsWith(p))) return null;
   return '+' + String(r.dialCode || '') + local;
 }
+// ── Countries a member's ACCOUNT number may belong to ─────────────────────────
+// Only the number a member signs up and logs in with. Everything else is unchanged: money, deposits and withdrawals still use the
+// region's own mobile-money rules (cleanPhone above), so a member from another country can hold an account but pays with a number
+// that cleanPhone accepts. Dialling codes are PREFIX-FREE on purpose (no code starts another), so "+" + code + local digits splits
+// back into exactly one country and two different numbers can never share an account id. Uganda is handled by cleanPhone() so the
+// 0.../256.../+256... shapes every existing member uses keep working untouched; every other country must be typed internationally.
+// The member app carries the same list (ACCOUNT_COUNTRIES in user-src/original_module.js); test-account-countries.js keeps them equal.
+const ACCOUNT_COUNTRIES = [
+  ['UG', 'Uganda', '256', 9, 9], ['KE', 'Kenya', '254', 9, 9], ['TZ', 'Tanzania', '255', 9, 9], ['RW', 'Rwanda', '250', 9, 9],
+  ['BI', 'Burundi', '257', 8, 8], ['SS', 'South Sudan', '211', 9, 9], ['CD', 'DR Congo', '243', 9, 9], ['ET', 'Ethiopia', '251', 9, 9],
+  ['SO', 'Somalia', '252', 7, 9], ['SD', 'Sudan', '249', 9, 9], ['NG', 'Nigeria', '234', 10, 10], ['GH', 'Ghana', '233', 9, 9],
+  ['CI', "Cote d'Ivoire", '225', 10, 10], ['SN', 'Senegal', '221', 9, 9], ['CM', 'Cameroon', '237', 9, 9], ['AO', 'Angola', '244', 9, 9],
+  ['ZM', 'Zambia', '260', 9, 9], ['ZW', 'Zimbabwe', '263', 9, 9], ['MW', 'Malawi', '265', 7, 9], ['MZ', 'Mozambique', '258', 9, 9],
+  ['BW', 'Botswana', '267', 7, 8], ['NA', 'Namibia', '264', 7, 9], ['ZA', 'South Africa', '27', 9, 9], ['EG', 'Egypt', '20', 10, 10],
+  ['MA', 'Morocco', '212', 9, 9], ['DZ', 'Algeria', '213', 9, 9], ['TN', 'Tunisia', '216', 8, 8],
+  ['US', 'United States / Canada', '1', 10, 10], ['GB', 'United Kingdom', '44', 10, 10], ['IE', 'Ireland', '353', 9, 9],
+  ['FR', 'France', '33', 9, 9], ['DE', 'Germany', '49', 10, 11], ['ES', 'Spain', '34', 9, 9], ['IT', 'Italy', '39', 9, 10],
+  ['NL', 'Netherlands', '31', 9, 9], ['BE', 'Belgium', '32', 9, 9], ['SE', 'Sweden', '46', 7, 9], ['NO', 'Norway', '47', 8, 8],
+  ['DK', 'Denmark', '45', 8, 8], ['CH', 'Switzerland', '41', 9, 9], ['TR', 'Turkey', '90', 10, 10],
+  ['AE', 'United Arab Emirates', '971', 9, 9], ['SA', 'Saudi Arabia', '966', 9, 9], ['QA', 'Qatar', '974', 8, 8], ['KW', 'Kuwait', '965', 8, 8],
+  ['IN', 'India', '91', 10, 10], ['PK', 'Pakistan', '92', 10, 10], ['BD', 'Bangladesh', '880', 10, 10], ['CN', 'China', '86', 11, 11],
+  ['JP', 'Japan', '81', 10, 10], ['KR', 'South Korea', '82', 9, 10], ['SG', 'Singapore', '65', 8, 8], ['MY', 'Malaysia', '60', 9, 10],
+  ['ID', 'Indonesia', '62', 9, 11], ['PH', 'Philippines', '63', 10, 10], ['TH', 'Thailand', '66', 9, 9], ['VN', 'Vietnam', '84', 9, 9],
+  ['AU', 'Australia', '61', 9, 9], ['NZ', 'New Zealand', '64', 8, 10], ['BR', 'Brazil', '55', 10, 11], ['MX', 'Mexico', '52', 10, 10],
+  ['AR', 'Argentina', '54', 10, 10], ['CO', 'Colombia', '57', 10, 10],
+].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
+// The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
+function accountPhone(raw) {
+  const t = String(raw == null ? '' : raw);
+  if (/[^0-9+\-\s().]/.test(t)) return null;
+  const ug = cleanPhone(raw);
+  if (ug) return ug;
+  if (!/^\s*\+/.test(t)) return null;
+  const d = t.replace(/\D/g, '');
+  const c = ACCOUNT_COUNTRIES.find(x => x.iso !== 'UG' && d.startsWith(x.dial));
+  if (!c) return null;
+  let local = d.slice(c.dial.length);
+  if (local.startsWith('0')) local = local.replace(/^0+/, '');
+  if (local.length < c.min || local.length > c.max) return null;
+  return '+' + c.dial + local;
+}
+// A stored number split into its dialling code and national digits (for masking and display).
+function splitAccountPhone(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  const c = ACCOUNT_COUNTRIES.find(x => d.startsWith(x.dial));
+  return c ? { dial: c.dial, local: d.slice(c.dial.length), iso: c.iso } : { dial: '', local: d.replace(/^0+/, ''), iso: '' };
+}
 // The two shapes a number may be typed in, spelled out for THIS region, so
 // "use the format 07XXXXXXXX or +2567XXXXXXXX" is right in Uganda and right
 // everywhere else without a second sentence to maintain.
@@ -1835,7 +1882,7 @@ async function verifyAuth(req) {
 // caller types in.
 async function verifyAuthWithEmail(req) {
   const decoded = await _decodeAuth(req);
-  return decoded ? { uid: decoded.uid, phone: cleanPhone(decoded.phone || '') || null, key: decoded.key } : null;
+  return decoded ? { uid: decoded.uid, phone: accountPhone(decoded.phone || '') || null, key: decoded.key } : null;
 }
 function paymentAmount(value) {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return NaN;
@@ -7532,8 +7579,8 @@ const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs
 const sessionReply = (res, uid, sess) => res.json({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
-    const phone = cleanPhone(textOf(req.body.phone));
-    if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: badPhoneMessage() });
+    const phone = accountPhone(textOf(req.body.phone));
+    if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: 'That phone number is not valid for the country you chose.' });
     const password = tidyPassword(passwordOf(req.body.password));
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
@@ -7550,7 +7597,7 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
 });
 app.post('/auth/login', memberAuthLimiter, async (req, res) => {
   try {
-    const phone = cleanPhone(textOf(req.body.phone));
+    const phone = accountPhone(textOf(req.body.phone));
     const password = passwordOf(req.body.password);
     const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
@@ -8650,7 +8697,7 @@ app.post('/admin/user/reset-password', async (req, res) => {
 app.post('/admin/user/set-phone', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = String(req.body.userId || '');
-  const phone = cleanPhone(textOf(req.body.phone));
+  const phone = accountPhone(textOf(req.body.phone));
   if (!userId || !phone) return res.status(400).json({ status: 'error', message: 'userId and a valid phone required' });
   try {
     // The login lives in authAccounts under an id built from the phone, so
@@ -9194,17 +9241,13 @@ app.post('/admin/debit', async (req, res) => {
 // A downline member's number as the member app prints it ("706****1455"): the server does the hiding, so the full
 // number of a level 2 or level 3 stranger is never sent to a phone at all.
 function maskDownlinePhone(phone) {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.startsWith('256')) d = d.slice(3);
-  d = d.replace(/^0+/, '');
+  const d = splitAccountPhone(phone).local.replace(/^0+/, '');
   return d.length < 7 ? '' : d.slice(0, 3) + '****' + d.slice(-4);
 }
 // The Team list prints a member as "256****884259": the dialling code, four stars, and the last six digits.
 function maskTeamPhone(phone) {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.startsWith('256')) d = d.slice(3);
-  d = d.replace(/^0+/, '');
-  return d.length < 7 ? '' : '256****' + d.slice(-6);
+  const p = splitAccountPhone(phone), d = p.local.replace(/^0+/, '');
+  return d.length < 7 ? '' : (p.dial || '256') + '****' + d.slice(-6);
 }
 // An admin action aimed at something that does not exist is a "not found", not a server error.
 const adminFailCode = e => /matched no document|not found/i.test(String((e && e.message) || '')) ? 404 : 500;

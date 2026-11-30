@@ -11,7 +11,7 @@ const c = { localStorage: { getItem: k => (k in store ? store[k] : null), setIte
   unescape, escape, encodeURIComponent, decodeURIComponent, JSON, String, $: id => els[id], document: { addEventListener: (t, f) => listeners.push([t, f]) },
   REGION: { localLength: 9, prefixes: ['7'], dial: '256' } };
 vm.createContext(c);
-vm.runInContext('function dial(){ return "256"; } function localLen(){ return 9; }\n' + mod.slice(ld, le) + '\n' + mod.slice(a, b), c);
+vm.runInContext('function dial(){ return "256"; } function localLen(){ return 9; } var AUTH_COUNTRY = "UG"; var ACCOUNT_COUNTRIES = []; function paintAuthCountry(){} function authPhone(v){ var l = localDigits(v); return l ? "+256" + l : null; }\n' + mod.slice(ld, le) + '\n' + mod.slice(a, b), c);
 const typePhone = v => { els.loginPhone.value = v; listeners.filter(l => l[0] === 'input').forEach(l => l[1]({ target: els.loginPhone })); };
 // nothing kept yet
 c.savedLoginFill(true); ok(els.loginPhone.value === '' && els.loginPassword.value === '', 'nothing kept, nothing filled');
