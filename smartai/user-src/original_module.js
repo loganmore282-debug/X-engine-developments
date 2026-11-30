@@ -2862,7 +2862,7 @@ function selectedBank(){
   return l.filter(function(b){ return b.isDefault; })[0] || l[0] || null;
 }
 // The coin logo of a payout card; anything else keeps its coloured initials.
-var NETWORK_LOGOS = { 'USDT TRC20': '/icons/usdt-trc20.svg', 'USDT BEP20': '/icons/usdt-bep20.svg' };
+var NETWORK_LOGOS = { 'USDT TRC20': '/icons/usdt-trc20.png', 'USDT BEP20': '/icons/usdt-bep20.png' };
 function bankBadge(b){
   if (NETWORK_LOGOS[b.network]) return '<img class="bank-net-badge bank-net-logo" src="' + NETWORK_LOGOS[b.network] + '" alt="' + esc(String(b.network).split(' ')[0]) + '">';
   var nc = { color: '#D6E3F8', textColor: '#0B2A5B' };
