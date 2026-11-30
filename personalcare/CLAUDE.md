@@ -158,3 +158,6 @@ Never run `pm2 reload all`, `pm2 restart all` or `pm2 delete all` on this VPS: i
 ## Old-code cleanup
 - Removed everything left over from earlier apps (Chipz/Snow/Soda era): all root `*.py` helper scripts and browser tests, the `verify-*-discriminates` scripts, old prompts/audit notes (`CODEX-*`, `codex-bug-prompt.md`, `AUDIT-2026-09-24.md`, `translate-*`), `docs/SODA-LOG.md`, the Chipz icon generator `make-app-icon.py`, and 21 stale `test-*.js` files that tested code which no longer exists (they failed on missing functions / `render.yaml`). Old-app names in comments were reworded.
 - Kept on purpose: the `--snow-*` CSS variable names and the `snow_admin_push_token` storage key (renaming would be risky and changes nothing visible), the Firebase project id in the admin panel (it is the shared push project), and Soda mentions in `deploy/` (the neighbouring app on the same VPS).
+
+## Owner icons, second set
+- Download app, Language and Sign out (`CK_MENU_ICONS.download/language/power`) are traced exactly from the owner's pictures (`docs/icons/download-app-original.jpg`, `language-original.jpg`, `sign-out-original.png`), same potrace + equal-area sizing as the first set. The unused stroke `download`/`logout` entries in `VI` were removed.
