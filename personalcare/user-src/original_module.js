@@ -3892,6 +3892,49 @@ window.openGroupLink = openGroupLink;
 // ── LUCKY WHEEL (Home): the spinning wheel icon, and the page it opens. The prizes come from the server (Admin > Settings > Lucky Wheel; the chances never
 // leave the server), and the server rolls: the wheel only animates to the section it was told. The centre shows the profile picture the owner uploaded.
 var _wheelAt = 0, _wheelSpinning = false, _wheelAngle = 0, _wheelUid = 0;
+// ── LUCKY WHEEL SOUND (made in the phone with the Web Audio API: no sound file to download) ──
+// A whoosh as the wheel is released, a click every time a section edge knocks the pointer (the clicks come fast, then slow down with the wheel), and a chime when it stops:
+// a rising run of notes for a prize, a soft low pair for no prize. The audio is switched on by the tap on SPIN (phones only allow sound after a tap); no audio support = silence.
+var _whAudio = null, _whLastTick = 0;
+function whAudioCtx(){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    if (!_whAudio) _whAudio = new AC();
+    if (_whAudio.state === 'suspended') _whAudio.resume();
+    return _whAudio;
+  } catch (_) { return null; }
+}
+function whTone(c, freq, at, len, vol, type, glideTo){
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, at);
+  if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, at + len);
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.012, len / 4)); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+  o.connect(g); g.connect(c.destination); o.start(at); o.stop(at + len + 0.02);
+}
+function whTick(){
+  try {
+    const c = whAudioCtx(), now = performance.now(); if (!c || now - _whLastTick < 28) return;
+    _whLastTick = now; whTone(c, 1500 + Math.random() * 260, c.currentTime, 0.06, 0.22, 'triangle', 850);
+  } catch (_) {}
+}
+function whWhoosh(){
+  try {
+    const c = whAudioCtx(); if (!c) return;
+    const len = 0.75, buf = c.createBuffer(1, Math.floor(c.sampleRate * len), c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    src.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(2200, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(f); f.connect(g); g.connect(c.destination); src.start(t); src.stop(t + len);
+  } catch (_) {}
+}
+function whResultSound(won){
+  try {
+    const c = whAudioCtx(); if (!c) return; const t = c.currentTime;
+    if (won) { [523.25, 659.25, 783.99, 1046.5].forEach(function(f, i){ whTone(c, f, t + i * 0.11, 0.55, 0.28, 'sine'); whTone(c, f * 2, t + i * 0.11, 0.35, 0.08, 'triangle'); }); whTone(c, 1318.5, t + 0.5, 0.9, 0.2, 'sine'); }
+    else { whTone(c, 392, t, 0.4, 0.22, 'triangle'); whTone(c, 293.66, t + 0.22, 0.6, 0.22, 'triangle'); }
+  } catch (_) {}
+}
 function wheelHubImg(){ return STATE.profileLogo || STATE.brandLogo || (API_BASE + '/public/app-icon-192.png'); }
 function wheelPrizeText(v){
   v = Number(v) || 0;
@@ -4033,6 +4076,7 @@ window.wheelGoShare = function(){ closeSheet(); navigatePage('share'); };
 window.spinWheel = async function(){
   if (_wheelSpinning) return;
   const w = STATE.wheel; if (!w || !(w.spins > 0)) return;
+  whAudioCtx();   // switched on by this tap (phones only allow sound after one)
   _wheelSpinning = true; wheelBtnSync();
   const r = await post('/wheel/spin', {});
   if (r.stale) { _wheelSpinning = false; return; }
@@ -4047,6 +4091,7 @@ window.spinWheel = async function(){
   const base = _wheelAngle - (_wheelAngle % 360);
   _wheelAngle = base + 360 * 6 + (360 - centre - jitter);
   if (!disc) { _wheelSpinning = false; finishSpin(r); return; }
+  whWhoosh();
   disc.style.transition = 'transform 5.4s cubic-bezier(.1,.62,.05,1)';
   disc.style.transform = `rotate(${_wheelAngle}deg)`;
   const ptr = $('whPointer');
@@ -4058,6 +4103,7 @@ window.spinWheel = async function(){
     const m = new DOMMatrix(getComputedStyle(disc).transform), deg = (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360, seg = Math.floor((((360 - deg) % 360)) / seg0);
     if (lastSeg !== -1 && seg !== lastSeg && ptr) {
       try { ptr.animate([{ transform: 'translateX(-50%) rotate(-17deg)' }, { transform: 'translateX(-50%) rotate(3deg)', offset: .55 }, { transform: 'translateX(-50%) rotate(0deg)' }], { duration: 130, easing: 'ease-out' }); } catch (_) {}
+      whTick();
       try { if (navigator.vibrate && performance.now() - t0 > 2500) navigator.vibrate(6); } catch (_) {}
     }
     lastSeg = seg; raf = requestAnimationFrame(watch);
@@ -4073,6 +4119,7 @@ function finishSpin(r){
   if (STATE.wheel) { STATE.wheel.spins = Number(r.spins) || 0; }
   wheelFabSync(); wheelBtnSync();
   const prize = Number(r.reward) || 0;
+  whResultSound(prize > 0);
   if (!$('whDisc')) { if (prize > 0) ckSuccessToast(cur() + ' ' + prize.toLocaleString('en-US') + ' added to your wallet'); return; }   // the page was closed while it turned
   if (prize > 0) wheelPrompt('Congratulations', `You won<span class="wh-p-amt" data-no-i18n>${esc(cur())} ${esc(prize.toLocaleString('en-US'))}</span>It has been added to your wallet.`, 'OK');
   else wheelPrompt('Lucky Wheel', 'No prize this time.<br>Try again with your next spin.', 'OK');
