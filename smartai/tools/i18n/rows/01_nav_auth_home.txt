@@ -1,0 +1,84 @@
+# English ¦ French ¦ Chinese ¦ Spanish ¦ Swahili ¦ Amharic ¦ Portuguese ¦ Arabic ¦ Hindi
+Home ¦ Accueil ¦ 首页 ¦ Inicio ¦ Nyumbani ¦ ቤት ¦ Início ¦ الرئيسية ¦ होम
+AI Robots ¦ Robots IA ¦ AI机器人 ¦ Robots IA ¦ Roboti za AI ¦ የAI ሮቦቶች ¦ Robôs de IA ¦ روبوتات الذكاء الاصطناعي ¦ एआई रोबोट
+Team ¦ Équipe ¦ 团队 ¦ Equipo ¦ Timu ¦ ቡድን ¦ Equipe ¦ الفريق ¦ टीम
+Me ¦ Moi ¦ 我的 ¦ Yo ¦ Mimi ¦ እኔ ¦ Eu ¦ حسابي ¦ मैं
+Share ¦ Partager ¦ 分享 ¦ Compartir ¦ Shiriki ¦ አጋራ ¦ Compartilhar ¦ مشاركة ¦ शेयर
+Welcome ¦ Bienvenue ¦ 欢迎 ¦ Bienvenido ¦ Karibu ¦ እንኳን ደህና መጡ ¦ Bem-vindo ¦ مرحبًا ¦ स्वागत है
+Welcome to {0} ¦ Bienvenue sur {0} ¦ 欢迎来到 {0} ¦ Bienvenido a {0} ¦ Karibu kwenye {0} ¦ ወደ {0} እንኳን ደህና መጡ ¦ Bem-vindo ao {0} ¦ مرحبًا بك في {0} ¦ {0} में आपका स्वागत है
+Sign in to see what your AI robots have earned today. ¦ Connectez-vous pour voir ce que vos robots IA ont gagné aujourd'hui. ¦ 登录查看您的AI机器人今天赚了多少。 ¦ Inicia sesión para ver lo que tus robots de IA han ganado hoy. ¦ Ingia ili uone ambacho roboti zako za AI zimepata leo. ¦ የAI ሮቦቶችዎ ዛሬ ምን እንዳገኙ ለማየት ይግቡ። ¦ Entre para ver quanto seus robôs de IA ganharam hoje. ¦ سجّل الدخول لترى ما ربحته روبوتات الذكاء الاصطناعي الخاصة بك اليوم. ¦ आज आपके एआई रोबोट ने कितना कमाया, यह देखने के लिए साइन इन करें।
+Create your account ¦ Créez votre compte ¦ 创建您的账户 ¦ Crea tu cuenta ¦ Fungua akaunti yako ¦ መለያዎን ይፍጠሩ ¦ Crie sua conta ¦ أنشئ حسابك ¦ अपना खाता बनाएँ
+Join and start putting AI robots to work for you. ¦ Rejoignez-nous et mettez des robots IA au travail pour vous. ¦ 加入并让AI机器人为您工作。 ¦ Únete y pon a trabajar robots de IA para ti. ¦ Jiunge na uanze kufanya roboti za AI zikufanyie kazi. ¦ ተቀላቀሉ እና የAI ሮቦቶች ለእርስዎ እንዲሰሩ ያድርጉ። ¦ Junte-se e coloque robôs de IA para trabalhar para você. ¦ انضم وابدأ بتشغيل روبوتات الذكاء الاصطناعي لصالحك. ¦ जुड़ें और एआई रोबोट को अपने लिए काम पर लगाएँ।
+Already a member? ¦ Déjà membre ? ¦ 已有账户？ ¦ ¿Ya eres miembro? ¦ Tayari mwanachama? ¦ አባል ነዎት? ¦ Já é membro? ¦ لديك حساب بالفعل؟ ¦ पहले से सदस्य हैं?
+Sign In ¦ Se connecter ¦ 登录 ¦ Iniciar sesión ¦ Ingia ¦ ግባ ¦ Entrar ¦ تسجيل الدخول ¦ साइन इन
+Create Account ¦ Créer un compte ¦ 创建账户 ¦ Crear cuenta ¦ Fungua akaunti ¦ መለያ ፍጠር ¦ Criar conta ¦ إنشاء حساب ¦ खाता बनाएँ
+Continue ¦ Continuer ¦ 继续 ¦ Continuar ¦ Endelea ¦ ቀጥል ¦ Continuar ¦ متابعة ¦ जारी रखें
+Phone number ¦ Numéro de téléphone ¦ 手机号码 ¦ Número de teléfono ¦ Namba ya simu ¦ ስልክ ቁጥር ¦ Número de telefone ¦ رقم الهاتف ¦ फ़ोन नंबर
+Phone number or email ¦ Numéro de téléphone ou e-mail ¦ 手机号码或邮箱 ¦ Número de teléfono o correo ¦ Namba ya simu au barua pepe ¦ ስልክ ቁጥር ወይም ኢሜይል ¦ Número de telefone ou e-mail ¦ رقم الهاتف أو البريد الإلكتروني ¦ फ़ोन नंबर या ईमेल
+Email (optional) ¦ E-mail (facultatif) ¦ 邮箱（选填） ¦ Correo (opcional) ¦ Barua pepe (si unataka) ¦ ኢሜይል (አማራጭ) ¦ E-mail (opcional) ¦ البريد الإلكتروني (اختياري) ¦ ईमेल (वैकल्पिक)
+Password ¦ Mot de passe ¦ 密码 ¦ Contraseña ¦ Nenosiri ¦ የይለፍ ቃል ¦ Senha ¦ كلمة المرور ¦ पासवर्ड
+Confirm password ¦ Confirmer le mot de passe ¦ 确认密码 ¦ Confirmar contraseña ¦ Thibitisha nenosiri ¦ የይለፍ ቃል አረጋግጥ ¦ Confirmar senha ¦ تأكيد كلمة المرور ¦ पासवर्ड की पुष्टि करें
+Invitation code (optional) ¦ Code d'invitation (facultatif) ¦ 邀请码（选填） ¦ Código de invitación (opcional) ¦ Msimbo wa mwaliko (si lazima) ¦ የግብዣ ኮድ (አማራጭ) ¦ Código de convite (opcional) ¦ رمز الدعوة (اختياري) ¦ आमंत्रण कोड (वैकल्पिक)
+At least 6 characters ¦ Au moins 6 caractères ¦ 至少6个字符 ¦ Al menos 6 caracteres ¦ Angalau herufi 6 ¦ ቢያንስ 6 ቁምፊዎች ¦ Pelo menos 6 caracteres ¦ 6 أحرف على الأقل ¦ कम से कम 6 अक्षर
+Re-enter new password ¦ Saisissez à nouveau le nouveau mot de passe ¦ 再次输入新密码 ¦ Vuelve a escribir la nueva contraseña ¦ Andika tena nenosiri jipya ¦ አዲሱን የይለፍ ቃል እንደገና ያስገቡ ¦ Digite a nova senha novamente ¦ أعد إدخال كلمة المرور الجديدة ¦ नया पासवर्ड दोबारा दर्ज करें
+Choose country ¦ Choisir le pays ¦ 选择国家 ¦ Elegir país ¦ Chagua nchi ¦ አገር ይምረጡ ¦ Escolher país ¦ اختر الدولة ¦ देश चुनें
+Search country ¦ Rechercher un pays ¦ 搜索国家 ¦ Buscar país ¦ Tafuta nchi ¦ አገር ፈልግ ¦ Pesquisar país ¦ ابحث عن دولة ¦ देश खोजें
+No country found ¦ Aucun pays trouvé ¦ 未找到国家 ¦ No se encontró ningún país ¦ Hakuna nchi iliyopatikana ¦ ምንም አገር አልተገኘም ¦ Nenhum país encontrado ¦ لم يتم العثور على دولة ¦ कोई देश नहीं मिला
+Language ¦ Langue ¦ 语言 ¦ Idioma ¦ Lugha ¦ ቋንቋ ¦ Idioma ¦ اللغة ¦ भाषा
+Recharge ¦ Recharge ¦ 充值 ¦ Recargar ¦ Weka pesa ¦ ገንዘብ ሙላ ¦ Recarregar ¦ شحن ¦ रिचार्ज
+Withdraw ¦ Retirer ¦ 提现 ¦ Retirar ¦ Toa pesa ¦ አውጣ ¦ Sacar ¦ سحب ¦ निकासी
+Raffle ¦ Tombola ¦ 抽奖 ¦ Sorteo ¦ Bahati nasibu ¦ ሎተሪ ¦ Sorteio ¦ سحب عشوائي ¦ लकी ड्रॉ
+Support ¦ Assistance ¦ 客服 ¦ Soporte ¦ Msaada ¦ ድጋፍ ¦ Suporte ¦ الدعم ¦ सहायता
+Featured AI robots ¦ Robots IA en vedette ¦ 精选AI机器人 ¦ Robots de IA destacados ¦ Roboti za AI zilizoangaziwa ¦ የተመረጡ የAI ሮቦቶች ¦ Robôs de IA em destaque ¦ روبوتات الذكاء الاصطناعي المميزة ¦ चुनिंदा एआई रोबोट
+See all ¦ Tout voir ¦ 查看全部 ¦ Ver todo ¦ Tazama zote ¦ ሁሉንም ይመልከቱ ¦ Ver tudo ¦ عرض الكل ¦ सभी देखें
+Live Activity ¦ Activité en direct ¦ 实时动态 ¦ Actividad en vivo ¦ Shughuli za moja kwa moja ¦ ቀጥታ እንቅስቃሴ ¦ Atividade ao vivo ¦ النشاط المباشر ¦ लाइव गतिविधि
+{0} recharged ¦ {0} a rechargé ¦ {0} 已充值 ¦ {0} recargó ¦ {0} ameweka pesa ¦ {0} ገንዘብ ሞላ ¦ {0} recarregou ¦ ⁦{0}⁩ قام بالشحن ¦ {0} ने रिचार्ज किया
+{0} withdrew ¦ {0} a retiré ¦ {0} 已提现 ¦ {0} retiró ¦ {0} ametoa pesa ¦ {0} አወጣ ¦ {0} sacou ¦ ⁦{0}⁩ قام بالسحب ¦ {0} ने निकासी की
+My AI robots ¦ Mes robots IA ¦ 我的AI机器人 ¦ Mis robots de IA ¦ Roboti zangu za AI ¦ የእኔ የAI ሮቦቶች ¦ Meus robôs de IA ¦ روبوتاتي ¦ मेरे एआई रोबोट
+Accrued earnings ¦ Gains accumulés ¦ 累计收益 ¦ Ganancias acumuladas ¦ Mapato yaliyokusanywa ¦ የተጠራቀመ ገቢ ¦ Ganhos acumulados ¦ الأرباح المتراكمة ¦ अर्जित आय
+YOUR REFERRAL LINK ¦ VOTRE LIEN DE PARRAINAGE ¦ 您的推荐链接 ¦ TU ENLACE DE REFERIDO ¦ KIUNGO CHAKO CHA REFERRAL ¦ የእርስዎ የግብዣ አገናኝ ¦ SEU LINK DE INDICAÇÃO ¦ رابط الإحالة الخاص بك ¦ आपका रेफ़रल लिंक
+Copy ¦ Copier ¦ 复制 ¦ Copiar ¦ Nakili ¦ ቅዳ ¦ Copiar ¦ نسخ ¦ कॉपी करें
+share ¦ partager ¦ 分享 ¦ compartir ¦ shiriki ¦ አጋራ ¦ compartilhar ¦ مشاركة ¦ शेयर
+How referrals work ¦ Comment fonctionne le parrainage ¦ 推荐如何运作 ¦ Cómo funcionan los referidos ¦ Jinsi rufaa zinavyofanya kazi ¦ ግብዣ እንዴት ይሰራል ¦ Como funcionam as indicações ¦ كيف تعمل الإحالات ¦ रेफ़रल कैसे काम करते हैं
+Share your unique referral link to register new users under your account. ¦ Partagez votre lien de parrainage unique pour inscrire de nouveaux utilisateurs sous votre compte. ¦ 分享您的专属推荐链接，让新用户注册到您的名下。 ¦ Comparte tu enlace de referido único para registrar nuevos usuarios bajo tu cuenta. ¦ Shiriki kiungo chako cha kipekee cha rufaa ili kusajili watumiaji wapya chini ya akaunti yako. ¦ አዳዲስ ተጠቃሚዎችን በመለያዎ ስር ለመመዝገብ ልዩ የግብዣ አገናኝዎን ያጋሩ። ¦ Compartilhe seu link de indicação exclusivo para cadastrar novos usuários na sua conta. ¦ شارك رابط الإحالة الفريد الخاص بك لتسجيل مستخدمين جدد تحت حسابك. ¦ अपने खाते के अंतर्गत नए उपयोगकर्ताओं को जोड़ने के लिए अपना अनूठा रेफ़रल लिंक साझा करें।
+Earn a commission whenever a registered subordinate purchases an AI Robot. ¦ Gagnez une commission chaque fois qu'un filleul inscrit achète un robot IA. ¦ 每当已注册的下级购买AI机器人，您即可获得佣金。 ¦ Gana una comisión cada vez que un subordinado registrado compre un robot de IA. ¦ Pata kamisheni kila mshiriki aliyesajiliwa anaponunua Roboti ya AI. ¦ የተመዘገበ ተጋባዥ የAI ሮቦት በገዛ ቁጥር ኮሚሽን ያግኙ። ¦ Ganhe uma comissão sempre que um subordinado cadastrado comprar um robô de IA. ¦ اكسب عمولة كلما اشترى أحد المسجّلين تحتك روبوت ذكاء اصطناعي. ¦ जब भी आपके अधीन पंजीकृत कोई सदस्य एआई रोबोट खरीदे, कमीशन कमाएँ।
+Receive commissions across three levels: direct subordinates (Level 1), second-tier subordinates (Level 2), and third-tier subordinates (Level 3). ¦ Recevez des commissions sur trois niveaux : filleuls directs (niveau 1), filleuls de deuxième niveau (niveau 2) et de troisième niveau (niveau 3). ¦ 可获得三个层级的佣金：直属下级（一级）、二级下级（二级）和三级下级（三级）。 ¦ Recibe comisiones en tres niveles: subordinados directos (nivel 1), de segundo nivel (nivel 2) y de tercer nivel (nivel 3). ¦ Pata kamisheni katika ngazi tatu: washiriki wa moja kwa moja (Ngazi 1), wa ngazi ya pili (Ngazi 2), na wa ngazi ya tatu (Ngazi 3). ¦ በሦስት ደረጃዎች ኮሚሽን ያግኙ፦ ቀጥተኛ ተጋባዦች (ደረጃ 1)፣ የሁለተኛ ደረጃ ተጋባዦች (ደረጃ 2) እና የሦስተኛ ደረጃ ተጋባዦች (ደረጃ 3)። ¦ Receba comissões em três níveis: subordinados diretos (Nível 1), de segundo nível (Nível 2) e de terceiro nível (Nível 3). ¦ احصل على عمولات عبر ثلاثة مستويات: المرتبطون مباشرة (المستوى 1)، والمستوى الثاني (المستوى 2)، والمستوى الثالث (المستوى 3). ¦ तीन स्तरों पर कमीशन पाएँ: सीधे अधीनस्थ (स्तर 1), दूसरे स्तर के अधीनस्थ (स्तर 2) और तीसरे स्तर के अधीनस्थ (स्तर 3)।
+All earned commissions are credited automatically and immediately to your wallet balance. ¦ Toutes les commissions gagnées sont créditées automatiquement et immédiatement sur le solde de votre portefeuille. ¦ 所有佣金都会自动即时记入您的钱包余额。 ¦ Todas las comisiones ganadas se acreditan automática e inmediatamente en el saldo de tu billetera. ¦ Kamisheni zote unazopata huwekwa kiotomatiki na mara moja kwenye salio la pochi yako. ¦ የተገኙ ኮሚሽኖች ሁሉ ወዲያውኑ በራስ-ሰር ወደ የኪስ ቦርሳዎ ሂሳብ ይገባሉ። ¦ Todas as comissões ganhas são creditadas automática e imediatamente no saldo da sua carteira. ¦ تُضاف جميع العمولات المكتسبة تلقائيًا وفورًا إلى رصيد محفظتك. ¦ अर्जित सभी कमीशन स्वचालित रूप से और तुरंत आपके वॉलेट बैलेंस में जमा हो जाते हैं।
+LEVEL 1 ¦ NIVEAU 1 ¦ 一级 ¦ NIVEL 1 ¦ NGAZI 1 ¦ ደረጃ 1 ¦ NÍVEL 1 ¦ المستوى 1 ¦ स्तर 1
+LEVEL 2 ¦ NIVEAU 2 ¦ 二级 ¦ NIVEL 2 ¦ NGAZI 2 ¦ ደረጃ 2 ¦ NÍVEL 2 ¦ المستوى 2 ¦ स्तर 2
+LEVEL 3 ¦ NIVEAU 3 ¦ 三级 ¦ NIVEL 3 ¦ NGAZI 3 ¦ ደረጃ 3 ¦ NÍVEL 3 ¦ المستوى 3 ¦ स्तर 3
+Level 1 ¦ Niveau 1 ¦ 一级 ¦ Nivel 1 ¦ Ngazi 1 ¦ ደረጃ 1 ¦ Nível 1 ¦ المستوى 1 ¦ स्तर 1
+Level 2 ¦ Niveau 2 ¦ 二级 ¦ Nivel 2 ¦ Ngazi 2 ¦ ደረጃ 2 ¦ Nível 2 ¦ المستوى 2 ¦ स्तर 2
+Level 3 ¦ Niveau 3 ¦ 三级 ¦ Nivel 3 ¦ Ngazi 3 ¦ ደረጃ 3 ¦ Nível 3 ¦ المستوى 3 ¦ स्तर 3
+Level {0} ¦ Niveau {0} ¦ {0}级 ¦ Nivel {0} ¦ Ngazi {0} ¦ ደረጃ {0} ¦ Nível {0} ¦ المستوى {0} ¦ स्तर {0}
+Team overview ¦ Aperçu de l'équipe ¦ 团队概览 ¦ Resumen del equipo ¦ Muhtasari wa timu ¦ የቡድን አጠቃላይ እይታ ¦ Visão geral da equipe ¦ نظرة عامة على الفريق ¦ टीम का अवलोकन
+Level 1 subordinates ¦ Filleuls de niveau 1 ¦ 一级下级 ¦ Subordinados de nivel 1 ¦ Washiriki wa Ngazi 1 ¦ የደረጃ 1 ተጋባዦች ¦ Subordinados de nível 1 ¦ مرتبطو المستوى 1 ¦ स्तर 1 अधीनस्थ
+Level 2 subordinates ¦ Filleuls de niveau 2 ¦ 二级下级 ¦ Subordinados de nivel 2 ¦ Washiriki wa Ngazi 2 ¦ የደረጃ 2 ተጋባዦች ¦ Subordinados de nível 2 ¦ مرتبطو المستوى 2 ¦ स्तर 2 अधीनस्थ
+Level 3 subordinates ¦ Filleuls de niveau 3 ¦ 三级下级 ¦ Subordinados de nivel 3 ¦ Washiriki wa Ngazi 3 ¦ የደረጃ 3 ተጋባዦች ¦ Subordinados de nível 3 ¦ مرتبطو المستوى 3 ¦ स्तर 3 अधीनस्थ
+Level 1 members ¦ Membres de niveau 1 ¦ 一级成员 ¦ Miembros de nivel 1 ¦ Wanachama wa Ngazi 1 ¦ የደረጃ 1 አባላት ¦ Membros de nível 1 ¦ أعضاء المستوى 1 ¦ स्तर 1 सदस्य
+Commission earned ¦ Commission gagnée ¦ 已获佣金 ¦ Comisión ganada ¦ Kamisheni iliyopatikana ¦ የተገኘ ኮሚሽን ¦ Comissão ganha ¦ العمولة المكتسبة ¦ अर्जित कमीशन
+Lucky Cards ¦ Cartes chance ¦ 幸运卡 ¦ Cartas de la suerte ¦ Kadi za bahati ¦ የዕድል ካርዶች ¦ Cartas da sorte ¦ بطاقات الحظ ¦ लकी कार्ड
+Chances ¦ Chances ¦ 机会 ¦ Oportunidades ¦ Nafasi ¦ ዕድሎች ¦ Chances ¦ الفرص ¦ मौके
+Flip again ¦ Retourner à nouveau ¦ 再翻一张 ¦ Voltear de nuevo ¦ Geuza tena ¦ እንደገና ገልብጥ ¦ Virar novamente ¦ اقلب مرة أخرى ¦ फिर पलटें
+Recharge for a chance ¦ Rechargez pour une chance ¦ 充值获得机会 ¦ Recarga para obtener una oportunidad ¦ Weka pesa upate nafasi ¦ ዕድል ለማግኘት ገንዘብ ሙላ ¦ Recarregue para ganhar uma chance ¦ اشحن للحصول على فرصة ¦ मौका पाने के लिए रिचार्ज करें
+Balance ¦ Solde ¦ 余额 ¦ Saldo ¦ Salio ¦ ቀሪ ሂሳብ ¦ Saldo ¦ الرصيد ¦ बैलेंस
+Withdrawals ¦ Retraits ¦ 提现 ¦ Retiros ¦ Utoaji wa pesa ¦ ማውጣቶች ¦ Saques ¦ السحوبات ¦ निकासी
+Ledger ¦ Registre ¦ 账单记录 ¦ Libro de cuentas ¦ Leja ¦ የሂሳብ መዝገብ ¦ Extrato ¦ سجل الحساب ¦ खाता बही
+My Team ¦ Mon équipe ¦ 我的团队 ¦ Mi equipo ¦ Timu yangu ¦ የእኔ ቡድን ¦ Minha equipe ¦ فريقي ¦ मेरी टीम
+Payout Account ¦ Compte de retrait ¦ 收款账户 ¦ Cuenta de pago ¦ Akaunti ya malipo ¦ የክፍያ መለያ ¦ Conta de recebimento ¦ حساب الاستلام ¦ भुगतान खाता
+Security ¦ Sécurité ¦ 安全 ¦ Seguridad ¦ Usalama ¦ ደህንነት ¦ Segurança ¦ الأمان ¦ सुरक्षा
+About Us ¦ À propos de nous ¦ 关于我们 ¦ Sobre nosotros ¦ Kuhusu sisi ¦ ስለ እኛ ¦ Sobre nós ¦ من نحن ¦ हमारे बारे में
+Terms & Rules ¦ Conditions et règles ¦ 条款与规则 ¦ Términos y reglas ¦ Masharti na kanuni ¦ ውሎች እና ደንቦች ¦ Termos e regras ¦ الشروط والقواعد ¦ नियम और शर्तें
+Download App ¦ Télécharger l'application ¦ 下载应用 ¦ Descargar la app ¦ Pakua programu ¦ መተግበሪያውን አውርድ ¦ Baixar o app ¦ تنزيل التطبيق ¦ ऐप डाउनलोड करें
+Sign Out ¦ Se déconnecter ¦ 退出登录 ¦ Cerrar sesión ¦ Toka ¦ ውጣ ¦ Sair ¦ تسجيل الخروج ¦ साइन आउट
+VIP Tasks ¦ Tâches VIP ¦ VIP任务 ¦ Tareas VIP ¦ Kazi za VIP ¦ የVIP ተግባራት ¦ Tarefas VIP ¦ مهام VIP ¦ VIP कार्य
+VIP Tasks › ¦ Tâches VIP › ¦ VIP任务 › ¦ Tareas VIP › ¦ Kazi za VIP › ¦ የVIP ተግባራት › ¦ Tarefas VIP › ¦ مهام VIP › ¦ VIP कार्य ›
+VIP level ¦ Niveau VIP ¦ VIP等级 ¦ Nivel VIP ¦ Kiwango cha VIP ¦ የVIP ደረጃ ¦ Nível VIP ¦ مستوى VIP ¦ VIP स्तर
+Install {0} ¦ Installer <span data-brandname>{0}</span> ¦ 安装 <span data-brandname>{0}</span> ¦ Instalar <span data-brandname>{0}</span> ¦ Sakinisha <span data-brandname>{0}</span> ¦ <span data-brandname>{0}</span> ን ጫን ¦ Instalar <span data-brandname>{0}</span> ¦ تثبيت <span data-brandname>{0}</span> ¦ <span data-brandname>{0}</span> इंस्टॉल करें
+Add {0} to your home screen for one-tap access, faster loading, and a full-screen app experience with no browser bars. ¦ Ajoutez <span data-brandname>{0}</span> à votre écran d'accueil pour un accès en un geste, un chargement plus rapide et une expérience plein écran sans barres de navigateur. ¦ 将 <span data-brandname>{0}</span> 添加到主屏幕，一键打开、加载更快，全屏体验，没有浏览器栏。 ¦ Añade <span data-brandname>{0}</span> a tu pantalla de inicio para acceder con un toque, cargar más rápido y disfrutar de una experiencia a pantalla completa sin barras del navegador. ¦ Weka <span data-brandname>{0}</span> kwenye skrini yako ya mwanzo kwa kufikia kwa mguso mmoja, kupakia haraka, na uzoefu wa skrini nzima bila pau za kivinjari. ¦ በአንድ ንክኪ ለመክፈት፣ ፈጣን ጭነት እና ያለ አሳሽ አሞሌዎች ሙሉ ማያ ገጽ ልምድ <span data-brandname>{0}</span> ን ወደ መነሻ ማያ ገጽዎ ያክሉ። ¦ Adicione o <span data-brandname>{0}</span> à tela inicial para acesso com um toque, carregamento mais rápido e uma experiência em tela cheia sem barras do navegador. ¦ أضف <span data-brandname>{0}</span> إلى شاشتك الرئيسية للوصول بلمسة واحدة وتحميل أسرع وتجربة بملء الشاشة دون أشرطة المتصفح. ¦ एक टैप में खोलने, तेज़ लोडिंग और ब्राउज़र बार के बिना फ़ुल-स्क्रीन अनुभव के लिए <span data-brandname>{0}</span> को अपनी होम स्क्रीन पर जोड़ें।
+Install now ¦ Installer maintenant ¦ 立即安装 ¦ Instalar ahora ¦ Sakinisha sasa ¦ አሁን ጫን ¦ Instalar agora ¦ ثبّت الآن ¦ अभी इंस्टॉल करें
+Maybe later ¦ Peut-être plus tard ¦ 稍后再说 ¦ Quizá después ¦ Labda baadaye ¦ ምናልባት በኋላ ¦ Talvez depois ¦ ربما لاحقًا ¦ शायद बाद में
+Loading... ¦ Chargement... ¦ 加载中... ¦ Cargando... ¦ Inapakia... ¦ በመጫን ላይ... ¦ Carregando... ¦ جارٍ التحميل... ¦ लोड हो रहा है...
+OK ¦ OK ¦ 好的 ¦ OK ¦ Sawa ¦ እሺ ¦ OK ¦ حسنًا ¦ ठीक है
+Close ¦ Fermer ¦ 关闭 ¦ Cerrar ¦ Funga ¦ ዝጋ ¦ Fechar ¦ إغلاق ¦ बंद करें
+Notice ¦ Avis ¦ 通知 ¦ Aviso ¦ Taarifa ¦ ማሳሰቢያ ¦ Aviso ¦ إشعار ¦ सूचना

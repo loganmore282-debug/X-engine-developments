@@ -1,0 +1,8 @@
+# small leftovers
+{0} Loading... ¦ {0} Chargement... ¦ {0} 加载中... ¦ {0} Cargando... ¦ {0} Inapakia... ¦ {0} በመጫን ላይ... ¦ {0} Carregando... ¦ {0} جارٍ التحميل... ¦ {0} लोड हो रहा है...
+{0} is not available right now ¦ {0} n'est pas disponible pour le moment ¦ {0} 暂不可用 ¦ {0} no está disponible ahora ¦ {0} haipatikani sasa ¦ {0} አሁን አይገኝም ¦ {0} não está disponível agora ¦ {0} غير متاح حاليًا ¦ {0} अभी उपलब्ध नहीं है
+Earnings ¦ Gains ¦ 收益 ¦ Ganancias ¦ Mapato ¦ ገቢ ¦ Ganhos ¦ الأرباح ¦ आय
+AI robot ¦ Robot IA ¦ AI机器人 ¦ Robot de IA ¦ Roboti ya AI ¦ የAI ሮቦት ¦ Robô de IA ¦ روبوت ذكاء اصطناعي ¦ एआई रोबोट
+Address: ¦ Adresse : ¦ 地址： ¦ Dirección: ¦ Anwani: ¦ አድራሻ፦ ¦ Endereço: ¦ العنوان: ¦ पता:
+Session changed ¦ Session modifiée ¦ 会话已更改 ¦ La sesión cambió ¦ Kipindi kimebadilika ¦ ክፍለ ጊዜ ተቀይሯል ¦ A sessão mudou ¦ تغيّرت الجلسة ¦ सत्र बदल गया
+Invalid response ¦ Réponse invalide ¦ 响应无效 ¦ Respuesta no válida ¦ Jibu si sahihi ¦ ልክ ያልሆነ ምላሽ ¦ Resposta inválida ¦ استجابة غير صالحة ¦ अमान्य प्रतिक्रिया

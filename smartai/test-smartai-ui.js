@@ -70,7 +70,7 @@ ok(!/\$\s*\d+(?:\.\d+)?\s*[kKmM]\b|\b\d+(?:\.\d+)?\s*[kK]\b(?!g|m|b)/.test(visib
 
 // ---- only ChocoMCC's things (owner: "use only things of ChocoMCC, do not introduce anything without my consent") ----
 const tiles = [...pageHtml.matchAll(/<div class="menu-tile-lbl"[^>]*>([^<]+)<\/div>/g)].map(m => m[1].replace(/&amp;/g, '&'));
-ok(JSON.stringify(tiles) === JSON.stringify(['My AI robots', 'Ledger', 'My Team', 'Payout Account', 'Security', 'About Us', 'Terms & Rules', 'Support', 'Download App', 'Sign Out']), 'the Me page has exactly ChocoMCC\'s ten tiles, in its order: ' + tiles.join(', '));
+ok(JSON.stringify(tiles) === JSON.stringify(['My AI robots', 'Ledger', 'My Team', 'Payout Account', 'Security', 'Language', 'About Us', 'Terms & Rules', 'Support', 'Download App', 'Sign Out']), 'the Me page has exactly ChocoMCC\'s ten tiles plus Language (the owner asked for languages), in its order: ' + tiles.join(', '));
 const overlayIds = [...pageHtml.matchAll(/<div class="overlay(?: gp-ov)?" id="(ov[A-Za-z]+)"/g)].map(m => m[1]).sort();
 ok(JSON.stringify(overlayIds) === JSON.stringify(['ovAbout', 'ovBindbank', 'ovChangepass', 'ovChat', 'ovDeposit', 'ovEarnings', 'ovGpPay', 'ovGpPick', 'ovMychoc', 'ovRecords', 'ovRules', 'ovSupport', 'ovTaskcenter', 'ovTeamlevel', 'ovWithdraw'].sort()), 'the full-page screens are ChocoMCC\'s twelve plus the owner\'s two payment pages and the customer-service chat: ' + overlayIds.join(', '));
 const serverSrc = fs.readFileSync(__dirname + '/server.js', 'utf8'), adminSrc = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8').replace(/base64,[A-Za-z0-9+\/=]{200,}/g, 'base64,...');   // (the panel's embedded font and pictures are not words)

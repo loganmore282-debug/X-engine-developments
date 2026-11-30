@@ -662,11 +662,22 @@ window.openCountryPicker = function(){
   document.body.appendChild(w);
   filterCountryList('');
 };
+// A country's name in the language of the app (the phone's own language data names every country), English when it cannot.
+var _cLabels = {};
+function countryLabel(c){
+  if (LANG === 'en' || typeof Intl === 'undefined' || !Intl.DisplayNames) return c.name;
+  var k = LANG + c.iso; if (_cLabels[k]) return _cLabels[k];
+  try {
+    var dn = new Intl.DisplayNames([LANG], { type: 'region' });
+    var nm = c.iso === 'US' && /\//.test(c.name) ? dn.of('US') + ' / ' + dn.of('CA') : dn.of(c.iso);
+    return (_cLabels[k] = nm || c.name);
+  } catch (_) { return c.name; }
+}
 window.filterCountryList = function(q){
   q = String(q || '').trim().toLowerCase().replace(/^\+/, '');
   var box = $('ctyList'); if (!box) return;
-  var list = ACCOUNT_COUNTRIES.filter(function(c){ return !q || c.name.toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q; });
-  box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span>' + esc(c.name) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="cty-none">No country found</p>';
+  var list = ACCOUNT_COUNTRIES.filter(function(c){ return !q || c.name.toLowerCase().indexOf(q) >= 0 || countryLabel(c).toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q; });
+  box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span data-no-i18n>' + esc(countryLabel(c)) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="cty-none">No country found</p>';
 };
 function closeCountryPicker(){ var w = $('ctyPop'); if (w) w.remove(); }
 window.pickCountry = function(iso){
@@ -1358,11 +1369,11 @@ function chatMicSheet(){
   // The phone's own App permissions usually already allow the browser; what is off is the SITE's permission inside Chrome, so the steps go there.
   var host = esc(location.hostname || 'this site');
   $('micSheetSteps').innerHTML = (isStandalone()
-    ? '<b>1.</b> Open <b>Chrome</b> and go to <b>' + host + '</b>.<br>'
-    : '<b>1.</b> Stay in the browser on this page.<br>')
-    + '<b>2.</b> Tap the small icon at the left of the address bar (a lock or sliders), then <b>Permissions</b> &rsaquo; <b>Microphone</b> &rsaquo; <b>Allow</b>.<br>'
-    + '<span class="muted">Or: Chrome menu &#8942; &rsaquo; Settings &rsaquo; Site settings &rsaquo; Microphone &rsaquo; ' + host + ' &rsaquo; Allow.</span><br>'
-    + '<b>3.</b> Come back here and press the button below.';
+    ? '<div><b>1.</b> Open <b>Chrome</b> and go to <b>' + host + '</b>.</div>'
+    : '<div><b>1.</b> Stay in the browser on this page.</div>')
+    + '<div><b>2.</b> Tap the small icon at the left of the address bar (a lock or sliders), then <b>Permissions</b> &rsaquo; <b>Microphone</b> &rsaquo; <b>Allow</b>.</div>'
+    + '<div class="muted">Or: Chrome menu &#8942; &rsaquo; Settings &rsaquo; Site settings &rsaquo; Microphone &rsaquo; ' + host + ' &rsaquo; Allow.</div>'
+    + '<div><b>3.</b> Come back here and press the button below.</div>';
   $('micSheetSteps').style.display = inApp ? 'none' : 'block';
   $('micSheetBg').classList.add('show');
 }
@@ -2008,7 +2019,7 @@ function maybeOfferInstallAfterSignup(){
 /* ====================== SMALL DIALOGS ======================
    Closing every small sheet at once (sign-out, the phone's Back button). */
 function closeAllSheets(){
-  ['networkPickerBg', 'installSheetBg', 'announcementBg', 'micSheetBg'].forEach(function(id){ var el = $(id); if (el) el.classList.remove('show'); });
+  ['networkPickerBg', 'installSheetBg', 'announcementBg', 'micSheetBg', 'langSheetBg'].forEach(function(id){ var el = $(id); if (el) el.classList.remove('show'); });
 }
 
 /* ====================== PICTURES ======================
@@ -2273,8 +2284,9 @@ function setVipTab(name, tapped){
 }
 var TK_ICON_AGENT = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.5-3.4 3-5.3 6.2-5.3s5.7 1.9 6.2 5.3"/><path d="M16 5.2a3.2 3.2 0 010 6M18.2 14.7c1.7.7 2.8 2.3 3 4.8"/></svg>';
 function agentDate(ms){
-  var d = new Date(ms + 3 * 3600000), m = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return d.getUTCDate() + ' ' + m[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+  var d = new Date(ms + 3 * 3600000), mon;
+  try { mon = new Intl.DateTimeFormat(LANG, { month: 'short', timeZone: 'UTC' }).format(d); } catch (_) { mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]; }
+  return d.getUTCDate() + ' ' + mon + ' ' + d.getUTCFullYear();
 }
 function renderAgentSummary(r){
   var has = !!r.levelId, first = r.levels[0], mineIdx = -1;
@@ -3640,6 +3652,215 @@ async function openTeamLevel(level){
   $('teamLevelList').innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:2px">' + list.length + ' subordinate' + (list.length === 1 ? '' : 's') + '</div><div class="flat-list">' + rows + '</div>';
 }
 
+/* ====================== LANGUAGES ======================
+   English, French, Chinese, Spanish, Swahili, Amharic, Portuguese, Arabic and Hindi. English is the source: every string is keyed on its own ENGLISH SENTENCE, so a screen
+   that has no row for a sentence simply reads English (never a blank or a key). A language's words live in /lang/<code>.json (built from tools/i18n/rows, one file per
+   language, fetched only when that language is chosen, so English members download nothing extra). The page that is already drawn is translated in place and every
+   screen drawn afterwards is translated as it lands (a MutationObserver); the English of every node is remembered, so switching language, or back to English, never
+   translates a translation. Only a WHOLE text node (or a whole sentence that inline bold breaks into pieces) that matches a row is replaced: a member's own words
+   (a name, a message) are never touched unless they equal a row, and anything inside [data-no-i18n] is skipped. Arabic turns the whole page right-to-left. */
+var LANGS = [
+  { code: 'en', name: 'English',    native: 'English' },
+  { code: 'fr', name: 'French',     native: 'Français' },
+  { code: 'zh', name: 'Chinese',    native: '中文' },
+  { code: 'es', name: 'Spanish',    native: 'Español' },
+  { code: 'sw', name: 'Swahili',    native: 'Kiswahili' },
+  { code: 'am', name: 'Amharic',    native: 'አማርኛ' },
+  { code: 'pt', name: 'Portuguese', native: 'Português' },
+  { code: 'ar', name: 'Arabic',     native: 'العربية', rtl: true },
+  { code: 'hi', name: 'Hindi',      native: 'हिन्दी' }
+];
+var LANG = 'en', LANG_STORE_KEY = 'smartai_lang', LANG_BUILD = '1dd0d0fd';
+var _langDict = null, _langPats = null, _langCache = {}, _langSeq = 0;
+function langMeta(code){ for (var i = 0; i < LANGS.length; i++) if (LANGS[i].code === code) return LANGS[i]; return LANGS[0]; }
+function langCompile(d){
+  var pats = (d && d.p || []).map(function(row){
+    var parts = String(row[0]).split(/\{(\d+)\}/), src = '^', order = [], literal = 0;
+    for (var i = 0; i < parts.length; i++) {
+      if (i % 2) { order.push(Number(parts[i])); src += '([\\s\\S]+?)'; }
+      else { literal += parts[i].length; src += parts[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+    }
+    return { re: new RegExp(src + '$'), order: order, tpl: row[1], literal: literal };
+  }).sort(function(a, b){ return b.literal - a.literal; });
+  return { rows: (d && d.r) || {}, pats: pats };
+}
+// The one translator. A sentence with no row (and no template) comes back as it came in.
+function t(s){
+  if (LANG === 'en' || !_langDict || typeof s !== 'string' || !s) return s;
+  var hit = _langDict[s];
+  if (typeof hit === 'string' && hit) return hit;
+  for (var i = 0; i < _langPats.length; i++) {
+    var p = _langPats[i], m = p.re.exec(s);
+    if (!m) continue;
+    return p.tpl.replace(/\{(\d+)\}/g, function(_, n){ var at = p.order.indexOf(Number(n)); return at >= 0 ? m[at + 1] : ''; });
+  }
+  return s;
+}
+var _rtl = false;
+var _i18nText = new WeakMap(), _i18nAttr = new WeakMap(), _i18nBlock = new WeakMap();
+var I18N_ATTRS = ['placeholder', 'aria-label', 'title', 'alt'], I18N_MAX_LEN = 260;
+var I18N_INLINE_TAGS = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, SMALL: 1, CODE: 1, SPAN: 1, BR: 1 };
+function i18nTextNode(node){
+  try { if (node.parentElement && node.parentElement.closest && node.parentElement.closest('[data-i18n-b]')) return; } catch (_) {}
+  var src;
+  if (_i18nText.has(node)) {
+    src = _i18nText.get(node);
+    // App code wrote new words into a node we had translated: what it holds now is the new English, not ours.
+    if (node.nodeValue !== src.out) src = { en: node.nodeValue, out: null };
+  } else src = { en: node.nodeValue, out: null };
+  var raw = String(src.en == null ? '' : src.en), key = raw.trim().replace(/\s+/g, ' ');
+  if (!key || key.length > I18N_MAX_LEN) { _i18nText.set(node, { en: raw, out: raw }); return; }
+  var hit = t(key);
+  // Right to left: a number on its own (a phone number with stars, a price, a percentage) is kept in its own left-to-right island, or its parts come out in reverse order.
+  if (hit === key && _rtl && /\d/.test(key) && /^[\d\s*+\-().,\/$%:#]+$/.test(key)) hit = '\u2066' + key + '\u2069';
+  var want = hit === key ? raw : raw.slice(0, raw.length - raw.replace(/^\s+/, '').length) + hit + raw.slice(raw.replace(/\s+$/, '').length);
+  _i18nText.set(node, { en: raw, out: want });
+  if (node.nodeValue !== want) node.nodeValue = want;
+}
+function i18nBlockOk(el){
+  if (!el || el.nodeType !== 1 || el.hasAttribute('data-no-i18n')) return false;
+  var kids = el.children; if (!kids || !kids.length) return false;
+  var own = false;
+  for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && String(n.nodeValue || '').trim()) { own = true; break; }
+  if (!own) return false;
+  for (var i = 0; i < kids.length; i++) {
+    var c = kids[i];
+    // A word with its own look or its own tap (style, class, onclick...) would be lost when the sentence is rewritten, so such a sentence is translated piece by piece instead.
+    if (!I18N_INLINE_TAGS[c.tagName] || (c.attributes.length && !(c.attributes.length === 1 && c.hasAttribute('data-brandname')))) return false;
+    for (var j = 0; j < c.children.length; j++) { var g = c.children[j]; if (!I18N_INLINE_TAGS[g.tagName] || g.attributes.length || g.children.length) return false; }
+  }
+  return true;
+}
+function i18nSetBlockHtml(el, text){
+  var box = document.createElement('div'); box.textContent = text;
+  el.innerHTML = box.innerHTML.replace(/&lt;(\/?)(b|strong|i|em|u|small|code|br)&gt;/gi, '<$1$2>').replace(/&lt;span data-brandname&gt;/g, '<span data-brandname>').replace(/&lt;\/span&gt;/g, '</span>');
+}
+function i18nBlock(el){
+  if (!i18nBlockOk(el)) return false;
+  var rec = _i18nBlock.get(el), srcHtml = (rec && el.innerHTML === rec.written) ? rec.src : el.innerHTML;
+  var box = document.createElement('div'); box.innerHTML = srcHtml;
+  var key = String(box.textContent || '').replace(/\s+/g, ' ').trim();
+  if (!key || key.length > I18N_MAX_LEN) return false;
+  var hit = t(key);
+  if (hit === key) { if (rec) { el.innerHTML = srcHtml; } _i18nBlock.delete(el); el.removeAttribute('data-i18n-b'); return false; }
+  i18nSetBlockHtml(el, hit);
+  _i18nBlock.set(el, { src: srcHtml, written: el.innerHTML });
+  el.setAttribute('data-i18n-b', '1');
+  return true;
+}
+function i18nElementAttrs(el){
+  var store = _i18nAttr.get(el);
+  for (var k = 0; k < I18N_ATTRS.length; k++) {
+    var a = I18N_ATTRS[k]; if (!el.hasAttribute(a)) continue;
+    var cur = el.getAttribute(a), rec = store && store[a];
+    if (!rec || (cur !== rec.out && cur !== rec.en)) { rec = { en: cur, out: null }; if (!store) { store = {}; _i18nAttr.set(el, store); } store[a] = rec; }
+    var key = String(rec.en == null ? '' : rec.en).trim(); if (!key) continue;
+    var hit = t(key), want = hit === key ? rec.en : String(rec.en).replace(key, hit);
+    rec.out = want; if (cur !== want) el.setAttribute(a, want);
+  }
+}
+function translateTree(root){
+  if (!root) return;
+  try {
+    if (root.nodeType === 3) { i18nTextNode(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+    try {
+      if (root.nodeType === 1 && i18nBlock(root)) { /* handled whole */ }
+      var blocks = root.querySelectorAll ? root.querySelectorAll('p,li,div,span,td,th,label,h1,h2,h3,h4,small,button,a') : [];
+      for (var b = 0; b < blocks.length; b++) { var el = blocks[b]; if (!el.closest || !el.closest('[data-no-i18n]')) i18nBlock(el); }
+    } catch (_) {}
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function(n){
+      var p = n.parentElement; if (!p) return NodeFilter.FILTER_REJECT;
+      var tag = p.tagName; if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
+      if (p.closest('[data-no-i18n]')) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT; } });
+    var jobs = [], n; while ((n = walker.nextNode())) jobs.push(n);
+    for (var j = 0; j < jobs.length; j++) i18nTextNode(jobs[j]);
+    if (root.nodeType === 1 && root.matches && root.matches('[placeholder],[aria-label],[title],[alt]')) i18nElementAttrs(root);
+    var els = root.querySelectorAll ? root.querySelectorAll('[placeholder],[aria-label],[title],[alt]') : [];
+    for (var e = 0; e < els.length; e++) { if (!els[e].closest('[data-no-i18n]')) i18nElementAttrs(els[e]); }
+  } catch (_) {}
+}
+var _i18nObserving = false;
+function startI18nObserver(){
+  if (_i18nObserving || typeof MutationObserver === 'undefined' || !document.body) return;
+  _i18nObserving = true;
+  try {
+    new MutationObserver(function(muts){
+      if (LANG === 'en') return;
+      for (var i = 0; i < muts.length; i++) {
+        var m = muts[i];
+        if (m.type === 'attributes') { if (m.target && m.target.nodeType === 1 && !m.target.closest('[data-no-i18n]')) i18nElementAttrs(m.target); continue; }
+        if (m.type === 'characterData') { if (m.target && m.target.nodeType === 3) i18nTextNode(m.target); continue; }
+        var tg = m.target;
+        if (tg && tg.nodeType === 1 && tg.closest) {
+          var host = tg.closest('[data-i18n-b]');
+          if (host) {
+            // Our own write is left alone; if the app wrote new English into a sentence we had translated, forget our record and redo it from what is there now.
+            var rec = _i18nBlock.get(host);
+            if (rec && host.innerHTML === rec.written) continue;
+            _i18nBlock.delete(host); host.removeAttribute('data-i18n-b'); translateTree(host); continue;
+          }
+          // A sentence with a bold word in it arrives as several pieces: it is only a sentence once they are all there, so look at the parent whole.
+          if (!tg.closest('[data-no-i18n]') && i18nBlock(tg)) continue;
+        }
+        for (var k = 0; k < m.addedNodes.length; k++) translateTree(m.addedNodes[k]);
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
+  } catch (_) { _i18nObserving = false; }
+}
+// A full pass over the page (when the language changes, including back to English, where each stored original is put back word for word).
+function applyLanguage(){
+  try {
+    var rtl = !!langMeta(LANG).rtl, de = document.documentElement; _rtl = rtl;
+    de.setAttribute('lang', LANG); de.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+    translateTree(document.body);
+    paintLangButtons();
+  } catch (_) {}
+}
+function langInstall(code, data){ var c = langCompile(data); _langDict = c.rows; _langPats = c.pats; LANG = code; applyLanguage(); }
+function setLang(code, opts){
+  var c = String(code || '').trim().toLowerCase();
+  if (!LANGS.some(function(l){ return l.code === c; })) return;
+  try { localStorage.setItem(LANG_STORE_KEY, c); } catch (_) {}
+  var seq = ++_langSeq;
+  if (!(opts && opts.silent)) closeLangSheet();
+  if (c === 'en') { _langDict = null; _langPats = null; LANG = 'en'; applyLanguage(); return; }
+  if (_langCache[c]) { langInstall(c, _langCache[c]); return; }
+  fetch('/lang/' + c + '.json?v=' + LANG_BUILD).then(function(r){ if (!r.ok) throw new Error('lang'); return r.json(); }).then(function(d){
+    _langCache[c] = d; if (seq === _langSeq) langInstall(c, d);
+  }).catch(function(){ if (seq === _langSeq && !(opts && opts.silent)) toast('Could not load that language. Check your connection.'); });
+}
+// Which language this phone opens in: the one chosen here before, else the phone's own language when the app has it, else English.
+function resolveLang(){
+  var stored = ''; try { stored = String(localStorage.getItem(LANG_STORE_KEY) || '').toLowerCase(); } catch (_) {}
+  if (stored && LANGS.some(function(l){ return l.code === stored; })) return stored;
+  var prefs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']);
+  for (var i = 0; i < prefs.length; i++) {
+    var p = String(prefs[i] || '').toLowerCase().split('-')[0];
+    if (p !== 'en' && LANGS.some(function(l){ return l.code === p; })) return p;
+    if (p === 'en') return 'en';
+  }
+  return 'en';
+}
+function paintLangButtons(){
+  try {
+    var n = langMeta(LANG).native;
+    ['langBtnLabel', 'langTileLabel'].forEach(function(id){ var el = $(id); if (el) { el.textContent = n; el.setAttribute('data-no-i18n', ''); } });
+    var list = $('langList');
+    if (list) list.querySelectorAll('[data-lang]').forEach(function(b){ b.classList.toggle('on', b.dataset.lang === LANG); });
+  } catch (_) {}
+}
+function openLangSheet(){
+  var list = $('langList');
+  if (list && !list.firstChild) list.innerHTML = LANGS.map(function(l){
+    return '<button type="button" class="lang-row" data-no-i18n data-lang="' + l.code + '" onclick="setLang(this.dataset.lang)"><span>' + esc(l.native) + '</span><i></i></button>';
+  }).join('');
+  paintLangButtons();
+  var bg = $('langSheetBg'); if (bg) bg.classList.add('show');
+}
+function closeLangSheet(){ var bg = $('langSheetBg'); if (bg) bg.classList.remove('show'); }
+
 /* ====================== NOTICES ====================== */
 function toast(msg){
   var bg = $('toastBg'); $('toast').textContent = msg; bg.classList.add('show');
@@ -3649,6 +3870,7 @@ function toast(msg){
 /* ====================== START ====================== */
 // Real entry happens in onFbAuthChanged() once the sign-in script has said who (if anyone) is signed in. STATE is null until then.
 captureReferralFromUrl();
+startI18nObserver();
 applyBrandName();
 paintIconSizes();
 syncPageParticles();
@@ -3658,3 +3880,5 @@ window.addEventListener('snow-auth', function(ev){ onFbAuthChanged(ev.detail); }
 // The sign-in script announces who is signed in once, as soon as the page is parsed. This code unpacks a little later (on a slow phone, much later):
 // if that already happened nobody was listening, so it is taken from the sign-in script directly.
 if (window._smartaiAuthFired && window.fbAuth) onFbAuthChanged(window.fbAuth.currentUser);
+// The language of this phone is applied once everything above exists (English needs no file).
+setLang(resolveLang(), { silent: true });
