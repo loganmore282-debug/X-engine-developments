@@ -3350,6 +3350,7 @@ async function renderSettings(){
       </div>
       <div class="row" style="margin-top:6px">
         <div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${v('withdrawFeePct',15)}"></div>
+        <div><label>Weekend withdraw fee (%)</label><input id="sWkFee" type="number" step="0.5" min="0" max="99.99" value="${s.weekendFeePct===null||s.weekendFeePct===undefined||s.weekendFeePct===''?'':esc(s.weekendFeePct)}" placeholder="same as above"></div>
         <div><label>L1 commission (%)</label><input id="sC1" type="number" step="1" value="${v('commL1',25)}"></div>
         <div><label>L2 commission (%)</label><input id="sC2" type="number" step="1" value="${v('commL2',2)}"></div>
         <div><label>L3 commission (%)</label><input id="sC3" type="number" step="1" value="${v('commL3',1)}"></div>
@@ -3543,7 +3544,7 @@ async function renderSettings(){
     if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
-      withdrawFeePct:+$('sFee').value,
+      withdrawFeePct:+$('sFee').value, weekendFeePct:$('sWkFee').value.trim(),
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerMonth:+$('sMaxWitDay').value,
       autoApproveWithdrawalsEnabled:$('sAutoWit').checked, autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,

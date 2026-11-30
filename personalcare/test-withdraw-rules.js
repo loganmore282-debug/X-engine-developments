@@ -245,6 +245,7 @@ function run(state, body) {
     const tzOffMs = () => 180 * 60000;
     const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
     ${fnSource('statementStamp')}
+    ${fnSource('withdrawFeeFor')}
     ${fnSource('newStatementId')}
     ${fnSource('paymentAmount')}
     ${fnSource('finishWithdrawalCreation')}

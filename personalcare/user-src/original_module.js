@@ -819,6 +819,7 @@ var LANG_PATTERNS = [
   ['Team LV.{0}', 'Ekibiina LV.{0}', 'Timu LV.{0}', 'Équipe LV.{0}', '', ''],
   ['Withdrawal hours: {0} hours', 'Essaawa z\'okuggyamu: essaawa {0}', 'Saa za kutoa pesa: saa {0}', 'Heures de retrait : {0} heures', '', ''],
   ['Withdrawal time: {0} hours', 'Obudde bw\'okuggyamu: essaawa {0}', 'Muda wa kutoa: saa {0}', 'Heures de retrait : {0} heures', '', ''],
+  ['Weekend fee (Saturday and Sunday): {0}%', 'Ebisale bya wiikendi (Lwamukaaga ne Ssande): {0}%', 'Ada ya wikendi (Jumamosi na Jumapili): {0}%', 'Frais du week-end (samedi et dimanche) : {0} %', '', ''],
   ['Taxes and fees: {0}%', 'Omusolo n\'ebisale: {0}%', 'Kodi na ada: {0}%', 'Taxes et frais : {0} %', '', ''],
   ['Recharge time {0} x 24 hours', 'Obudde bw\'okuteekamu {0} x essaawa 24', 'Muda wa kuweka pesa {0} x saa 24', 'Heures de recharge {0} x 24 h', '', ''],
   // ---- pass 2 ----
@@ -3671,6 +3672,7 @@ function showAnnouncementNow(){
     'Minimum withdrawal: ' + money(s.minWithdraw),
     'Taxes and fees: ' + (Number(s.withdrawFeePct) || 0) + '%'
   ];
+  if (weekendFeeSet(s)) rows.push('Weekend fee (Saturday and Sunday): ' + Number(s.weekendFeePct) + '%');
   const title = 'Welcome to the ' + brandName() + ' App';
   const para = 'Official customer service will never proactively ask for your password or screenshots of your deposits; please remain vigilant.';
   sheet.className = 'ann-sheet ck-ann';
@@ -5061,11 +5063,15 @@ window.openRulesPage = function(){
   $('sheetBg').classList.add('ck-rules-page');
 };
 window.openAboutText = function(){
-  const s = STATE.settings || {};
-  const text = String(s.aboutText || '').trim();
-  if (!text) { notify('Nothing has been written here yet.'); return; }
-  openSheet('About us', `<div class="ck-about">${esc(text).replace(/\n/g, '<br>')}</div>`);
+  // The words are painted from what the app holds at once, then again from a fresh copy of the settings: the copy in memory can be older than what the owner just saved.
+  const paint = () => {
+    const text = String((STATE.settings || {}).aboutText || '').trim(), el = document.querySelector('.ck-about');
+    if (el) el.innerHTML = text ? esc(text).replace(/\n/g, '<br>') : 'Nothing has been written here yet.';
+  };
+  openSheet('About us', '<div class="ck-about"></div>');
   $('sheetBg').classList.add('ck-rules-page');
+  paint();
+  api('/public/settings').then(r => { if (r && r.status === 'success' && r.settings) { STATE.settings = Object.assign({}, STATE.settings || {}, r.settings); paint(); } }).catch(() => {});
 };
 // "+256 742 730 382" -- the shape the mockups show, from whatever the
 // server stored (0742730382 / 256742730382 / +256742730382 all normalise).
@@ -6793,6 +6799,7 @@ function paintWithdrawSheet(s){
       <div class="ck-balrow ck-balrow2"><span>Balance：</span><b>${esc(cur())}</b><i id="witBalance">${esc(numGroup(0, true))}</i></div>
       <div class="ck-feebox">
         <h4>Fee: ${fee}%</h4>
+        ${weekendFeeSet(s) ? `<p class="ck-wkfee">Weekend fee (Saturday and Sunday): ${esc(Number(s.weekendFeePct))}%</p>` : ''}
         <p>Withdrawals are processed within 30 minutes to 24 hours; you will receive <b>${esc(cur())}</b> <span id="witReceive">0</span>.</p>
       </div>
       <div class="ck-slide${_withdrawSubmitting ? ' ld' : ''}" id="witSlide" data-go="submitWithdraw"><button class="ck-pay" id="witSubmitBtn" type="button" tabindex="-1" ${_withdrawSubmitting ? 'disabled' : ''}>Slide to withdraw 0</button><span class="ck-fill" id="witFill"></span><span class="ck-hint" aria-hidden="true"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg></span><span class="ck-knob" id="witKnob" role="button" tabindex="0" aria-label="Slide to withdraw, or press Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l6 6-6 6"/><path d="M12.5 6l6 6-6 6" opacity=".55"/></svg></span></div>
@@ -6812,7 +6819,12 @@ function withdrawTimeText(s){
   const ap = t => t + (Number(String(t).split(':')[0]) >= 12 ? 'pm' : 'am');
   return ap(s.withdrawOpenFrom) + '-' + ap(s.withdrawOpenTo);
 }
+// The weekend fee is set (not blank) in Admin -> Settings.
+function weekendFeeSet(s){ const w = s && s.weekendFeePct; return w !== null && w !== undefined && w !== '' && Number.isFinite(Number(w)); }
+// Saturday or Sunday on the member's own country's clock (the same day the server uses to pick the fee).
+function isWeekendNow(){ const d = new Date(Date.now() + tzOffMs()).getUTCDay(); return d === 0 || d === 6; }
 function withdrawalFeePct(s){
+  if (weekendFeeSet(s) && isWeekendNow()) return Math.max(0, Math.min(100, Number(s.weekendFeePct)));
   const value = Number(s && s.withdrawFeePct);
   return s && s.withdrawFeePct != null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 15;
 }

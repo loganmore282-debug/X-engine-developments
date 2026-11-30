@@ -576,7 +576,7 @@ app.use(async (req, res, next) => {
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000,
+  withdrawFeePct: 15, weekendFeePct: null, minWithdraw: 8000, minDeposit: 30000,
   welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
@@ -1170,6 +1170,16 @@ function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g
 // only region with data in it.
 function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
+// The fee charged on a withdrawal made at `atMs`: the WEEKEND fee (Admin -> Settings -> Weekend withdrawal fee) on Saturday and Sunday of the member's own country,
+// the normal fee on every other day. A blank weekend fee means the normal fee all week.
+function withdrawFeeFor(sett, atMs) {
+  const wk = sett && sett.weekendFeePct;
+  if (wk !== null && wk !== undefined && wk !== '' && Number.isFinite(Number(wk))) {
+    const day = new Date((Number(atMs) || Date.now()) + tzOffMs()).getUTCDay();
+    if (day === 0 || day === 6) return { pct: Number(wk), weekend: true };
+  }
+  return { pct: Number(sett && sett.withdrawFeePct), weekend: false };
+}
 // nowStr() is the moment of the call; nowStr(ms) is that exact moment (used so a scheduled payment is written at its scheduled second).
 function nowStr(atMs) {
   const d = atMs ? new Date(Number(atMs) + tzOffMs()) : eatNow();
@@ -5957,7 +5967,7 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
 
-    const feePct = Number(sett.withdrawFeePct);
+    const feeNow = withdrawFeeFor(sett, Date.now()), feePct = feeNow.pct;
     if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
     if (Number(sett.maxWithdraw) > 0 && amt > Number(sett.maxWithdraw)) throw new Error(`Maximum withdraw is ${fmtMoney(sett.maxWithdraw)}`);
     const fee = Math.round(amt * feePct / 100);
@@ -6016,7 +6026,7 @@ app.post('/withdraw/request', async (req, res) => {
       // Persist a non-payable recovery record before the debit. The debit and
       // its token are one atomic user update; ledger failures never refund a
       // request that an administrator could still send.
-      await witRef.set({ userId, amount: amt, fee, net, holder, network: rawNetwork, phone: destValue, ref,
+      await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: feeNow.weekend, holder, network: rawNetwork, phone: destValue, ref,
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
       const debited = await uRef.updateIf({ walletBalance: { $gte: amt - 0.005 }, status: { $ne: 'banned' }, debitedWithdrawalIds: { $ne: witId } }, {
         walletBalance: FieldValue.increment(-amt), debitedWithdrawalIds: FieldValue.arrayUnion(witId)
@@ -7877,6 +7887,16 @@ app.post('/admin/settings/update', async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
       return res.status(400).json({ status: 'error', message: 'Only Uganda settings are supported.' });
+    // The weekend fee: blank = the normal fee all week; otherwise 0 up to (not including) 100.
+    if ('weekendFeePct' in updates) {
+      const raw = updates.weekendFeePct;
+      if (raw === '' || raw === null || raw === undefined) updates.weekendFeePct = null;
+      else {
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0 || n >= 100) return res.status(400).json({ status: 'error', message: 'The weekend withdrawal fee must be from 0 to 99.99 percent, or empty.' });
+        updates.weekendFeePct = Math.round(n * 100) / 100;
+      }
+    }
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -10133,7 +10153,7 @@ app.post('/admin/analytics', async (req, res) => {
     });
     const withdrawToday = {
       waiting, canDo, blocked,
-      rules: { min: wMin, max: wMax, multiple: wMult, feePct: wFee, perMonth: wPerMonth, needProduct: wNeedProduct,
+      rules: { min: wMin, max: wMax, multiple: wMult, feePct: wFee, weekendFeePct: (wSett.weekendFeePct === null || wSett.weekendFeePct === undefined || wSett.weekendFeePct === '') ? null : Number(wSett.weekendFeePct), perMonth: wPerMonth, needProduct: wNeedProduct,
         hours: wSett.withdrawWindowEnabled ? `${wSett.withdrawOpenFrom || ''} to ${wSett.withdrawOpenTo || ''}` : '' },
     };
     plans.nextMaturing = plans._upcoming.map(u => ({ phone: (accounts.get(u.userId) || {}).phone || '', product: u.product, amount: u.amount, cashback: u.cashback, at: u.at })); delete plans._upcoming;
