@@ -1871,10 +1871,10 @@ async function openUser(uid){
       <div style="flex:2"><input id="pwNew" type="text" placeholder="New password"></div>
       <button class="btn sky sm" id="pwBtn" title="Set a new login password for this user">Reset password</button>
     </div>
-    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+2567\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
+    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+(2567\d{8}|(?!256)\d{8,15})$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This CHANGES the number they log in with (their old number stops working) and signs them out everywhere. Tell them the new number.</div>
     <div class="row">
-      <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX"></div>
+      <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX, or +254XXXXXXXXX for another country"></div>
       <button class="btn sky sm" id="phoneFixBtn">Save phone</button>
     </div>
     ${u.registrationDone===false?`<label style="margin-top:14px">Complete registration</label>

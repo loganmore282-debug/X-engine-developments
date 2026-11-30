@@ -8712,7 +8712,10 @@ app.post('/admin/user/set-phone', async (req, res) => {
       if (!created) return res.status(409).json({ status: 'error', message: 'Another account already uses that phone number.' });
       await acct.ref.delete();
     }
-    await db.collection('users').doc(userId).update({ phone });
+    // A member who signed up but never finished registering has a login and no profile yet; the number still moves, and the profile
+    // (when there is one) follows. Updating a missing profile used to throw AFTER the login had already moved.
+    const profile = await db.collection('users').doc(userId).get();
+    if (profile.exists) await db.collection('users').doc(userId).update({ phone });
     await sessionPolicy.revokeAllMemberSessions(db, userId);
     logAdminAction(req, 'user_phone_set', { userId, phone });
     res.json({ status: 'success' });

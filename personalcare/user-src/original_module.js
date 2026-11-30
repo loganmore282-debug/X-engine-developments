@@ -325,7 +325,6 @@ var LANG_ROWS = [
   // before launch like the rest of this table's Bantu columns do.
   ['Payment confirmed', 'Okusasula Kukakasiddwa', 'Malipo Yamethibitishwa', 'Paiement confirm\u00e9', 'Kwishyura Byemejwe', 'Okushashura Kwahamiziibwe'],
   ['Payment not completed', 'Okusasula Tekuwedde', 'Malipo Hayajakamilika', 'Paiement non termin\u00e9', 'Kwishyura Ntibyarangiye', 'Okushashura Tikwahikire'],
-  ['Still waiting for the provider', '', 'Bado tunasubiri jibu', "Toujours en attente d'une r\u00e9ponse", '', ''],
   ['Remaining to Earn', 'Ebisigadde Okufuna', 'Kilichobaki Kupata', 'Reste \u00e0 gagner', 'Bisigaye kubona', 'Ebisigaire Okutunga'],
   ['SAVE LOGIN PASSWORD', 'TEREKA EKISUMULUZO KY\'OKUYINGIRA', 'HIFADHI NENOSIRI LA KUINGIA', 'ENREGISTRER LE MOT DE PASSE', 'BIKA IJAMBOBANGA RYO KWINJIRA', 'BIIKA EKISUMURUZO KY\'OKUTAAHA'],
   ['Select Payment Method', 'Londa Engeri y\'Okusasula', 'Chagua Njia ya Malipo', 'Choisissez le mode de paiement', 'Hitamo uburyo bwo kwishyura', 'Toorana Omuringo gw\'Okushashura'],
@@ -613,33 +612,33 @@ var LANG_ROWS = [
   ['Botswana', '', 'Botswana', 'Botswana', '', ''],
   ['Namibia', '', 'Namibia', 'Namibie', '', ''],
   ['South Africa', '', 'Afrika Kusini', 'Afrique du Sud', '', ''],
-  ['Egypt', '', 'Misri', 'Égypte', '', ''],
+  ['Egypt', 'Misiri', 'Misri', 'Égypte', '', ''],
   ['Morocco', '', 'Moroko', 'Maroc', '', ''],
   ['Algeria', '', 'Aljeria', 'Algérie', '', ''],
   ['Tunisia', '', 'Tunisia', 'Tunisie', '', ''],
-  ['United States / Canada', '', 'Marekani / Kanada', 'États-Unis / Canada', '', ''],
-  ['United Kingdom', '', 'Uingereza', 'Royaume-Uni', '', ''],
+  ['United States / Canada', 'Amerika / Kanada', 'Marekani / Kanada', 'États-Unis / Canada', '', ''],
+  ['United Kingdom', 'Bungereza', 'Uingereza', 'Royaume-Uni', '', ''],
   ['Ireland', '', 'Ayalandi', 'Irlande', '', ''],
-  ['France', '', 'Ufaransa', 'France', '', ''],
-  ['Germany', '', 'Ujerumani', 'Allemagne', '', ''],
+  ['France', 'Bufalansa', 'Ufaransa', 'France', '', ''],
+  ['Germany', 'Budaaki', 'Ujerumani', 'Allemagne', '', ''],
   ['Spain', '', 'Uhispania', 'Espagne', '', ''],
-  ['Italy', '', 'Italia', 'Italie', '', ''],
+  ['Italy', 'Yitale', 'Italia', 'Italie', '', ''],
   ['Netherlands', '', 'Uholanzi', 'Pays-Bas', '', ''],
   ['Belgium', '', 'Ubelgiji', 'Belgique', '', ''],
   ['Sweden', '', 'Uswidi', 'Suède', '', ''],
   ['Norway', '', 'Norwe', 'Norvège', '', ''],
   ['Denmark', '', 'Denmark', 'Danemark', '', ''],
   ['Switzerland', '', 'Uswisi', 'Suisse', '', ''],
-  ['Turkey', '', 'Uturuki', 'Turquie', '', ''],
+  ['Turkey', 'Buturuki', 'Uturuki', 'Turquie', '', ''],
   ['United Arab Emirates', '', 'Falme za Kiarabu', 'Émirats arabes unis', '', ''],
   ['Saudi Arabia', '', 'Saudi Arabia', 'Arabie saoudite', '', ''],
   ['Qatar', '', 'Qatar', 'Qatar', '', ''],
   ['Kuwait', '', 'Kuwait', 'Koweït', '', ''],
-  ['India', '', 'India', 'Inde', '', ''],
+  ['India', 'Buyindi', 'India', 'Inde', '', ''],
   ['Pakistan', '', 'Pakistani', 'Pakistan', '', ''],
   ['Bangladesh', '', 'Bangladesh', 'Bangladesh', '', ''],
-  ['China', '', 'China', 'Chine', '', ''],
-  ['Japan', '', 'Japani', 'Japon', '', ''],
+  ['China', 'Bushiina', 'China', 'Chine', '', ''],
+  ['Japan', 'Japani', 'Japani', 'Japon', '', ''],
   ['South Korea', '', 'Korea Kusini', 'Corée du Sud', '', ''],
   ['Singapore', '', 'Singapore', 'Singapour', '', ''],
   ['Malaysia', '', 'Malesia', 'Malaisie', '', ''],
@@ -653,6 +652,105 @@ var LANG_ROWS = [
   ['Mexico', '', 'Meksiko', 'Mexique', '', ''],
   ['Argentina', '', 'Ajentina', 'Argentine', '', ''],
   ['Colombia', '', 'Kolombia', 'Colombie', '', ''],
+  // ---- pass 2: wheel rules, payment screens, ledger labels, sign-in notices ----
+  ['How to get spins', 'Engeri y\'okufuna okuzungusa', 'Jinsi ya kupata mizunguko', 'Comment obtenir des tours', '', ''],
+  ['Invite', 'Yita', 'Alika', 'Inviter', '', ''],
+  ['Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.', 'Nyiga SPIN. Ekyuma kiyimirira ku kirabo ekirondeddwa awatali kulonda; buli kitundu kirina omukisa gwakyo, ebirabo ebinene biva mu bbanga.', 'Bonyeza SPIN. Gurudumu husimama kwenye zawadi iliyochaguliwa kwa nasibu; kila sehemu ina nafasi yake, kwa hivyo zawadi kubwa hutokea mara chache.', 'Appuyez sur SPIN. La roue s\'arrête sur un prix choisi au hasard ; chaque section a sa propre chance, donc les gros prix sortent moins souvent.', '', ''],
+  ['A prize is added to your wallet at once and shows in your records as a Lucky Wheel prize.', 'Ekirabo kigattibwa mu nsawo yo mangu era kirabika mu biwandiiko byo nga ekirabo kya Lucky Wheel.', 'Zawadi huongezwa kwenye pochi yako mara moja na huonekana kwenye rekodi zako kama zawadi ya Lucky Wheel.', 'Un prix est ajouté à votre portefeuille immédiatement et apparaît dans vos relevés comme un prix de la Roue de la chance.', '', ''],
+  ['A "Try again" section pays nothing, and the spin is used.', 'Ekitundu "Ddamu ogezeeko" tekisasula kintu, era okuzungusa kuba kukozeseddwa.', 'Sehemu ya "Jaribu tena" haitoi chochote, na mzunguko unatumika.', 'Une section « Réessayer » ne paie rien, et le tour est utilisé.', '', ''],
+  ['Spins do not run out of time. The oldest spin is used first.', 'Okuzungusa tekuggwaako budde. Okuzungusa okusinga obukadde kukozesebwa kusooka.', 'Mizunguko haiishi muda. Mzunguko wa zamani zaidi hutumika kwanza.', 'Les tours n\'expirent pas. Le plus ancien est utilisé en premier.', '', ''],
+  ['Prizes on the wheel', 'Ebirabo ebiri ku kyuma', 'Zawadi kwenye gurudumu', 'Prix sur la roue', '', ''],
+  ['It has been added to your wallet.', 'Kigattiddwa mu nsawo yo.', 'Imeongezwa kwenye pochi yako.', 'Il a été ajouté à votre portefeuille.', '', ''],
+  ['No prize this time.', 'Tewali kirabo omulundi guno.', 'Hakuna zawadi safari hii.', 'Pas de prix cette fois.', '', ''],
+  ['Try again with your next spin.', 'Ddamu ogezeeko ng\'ozunguza omulundi oguddako.', 'Jaribu tena kwa mzunguko wako unaofuata.', 'Réessayez avec votre prochain tour.', '', ''],
+  ['Spinning…', 'Kizunguka…', 'Inazunguka…', 'En rotation…', '', ''],
+  ['Claimed', 'Kiweereddwa', 'Imechukuliwa', 'Réclamé', '', ''],
+  ['Claim', 'Funa', 'Dai', 'Réclamer', '', ''],
+  ['Could not load the bonuses', 'Tetusobodde kuggulawo bonasi', 'Imeshindwa kupakia bonasi', 'Impossible de charger les bonus', '', ''],
+  ['Coming soon', 'Kijja mangu', 'Inakuja hivi karibuni', 'Bientôt disponible', '', ''],
+  ['Processing payment', 'Okusasula kukolebwako', 'Malipo yanashughulikiwa', 'Paiement en cours', '', ''],
+  ['Invested', 'Esigiddwa', 'Imewekezwa', 'Investi', '', ''],
+  ['Finished', 'Kiweddeko', 'Imekamilika', 'Terminé', '', ''],
+  ['Could not load your products.', 'Tetusobodde kuggulawo ebintu byo.', 'Imeshindwa kupakia bidhaa zako.', 'Impossible de charger vos produits.', '', ''],
+  ['No investments yet. Browse Products to get started.', 'Tonnasiga ssente. Laba Ebintu otandike.', 'Bado hujawekeza. Angalia Bidhaa ili uanze.', 'Aucun investissement pour l\'instant. Parcourez les produits pour commencer.', '', ''],
+  ['Could not load your team', 'Tetusobodde kuggulawo ekibiina kyo', 'Imeshindwa kupakia timu yako', 'Impossible de charger votre équipe', '', ''],
+  ['No members at this level yet', 'Tewali bammemba mu mutendera guno nga', 'Hakuna wanachama katika ngazi hii bado', 'Aucun membre à ce niveau pour l\'instant', '', ''],
+  ['Mobile：', 'Essimu：', 'Simu：', 'Mobile :', '', ''],
+  ['Deposit：', 'Okuteeka：', 'Amana：', 'Dépôt :', '', ''],
+  ['Withdraw：', 'Okuggyamu：', 'Toa：', 'Retrait :', '', ''],
+  ['Time :', 'Obudde :', 'Muda :', 'Heure :', '', ''],
+  ['Balance :', 'Ssente eziriwo :', 'Salio :', 'Solde :', '', ''],
+  ['Balance Record', 'Ebiwandiiko bya Ssente', 'Rekodi ya Salio', 'Historique du solde', '', ''],
+  ['Total profit', 'Amagoba gonna', 'Faida jumla', 'Profit total', '', ''],
+  ['Product', 'Ekintu', 'Bidhaa', 'Produit', '', ''],
+  ['Return', 'Okuddawo', 'Mapato', 'Rendement', '', ''],
+  ['Copied.', 'Kikoppeddwa.', 'Imenakiliwa.', 'Copié.', '', ''],
+  ['View Benefits', 'Laba Ebirungi', 'Tazama Faida', 'Voir les avantages', '', ''],
+  ['Account number', 'Ennamba ya akawunti', 'Namba ya akaunti', 'Numéro de compte', '', ''],
+  ['Saving…', 'Kitereka…', 'Inahifadhi…', 'Enregistrement…', '', ''],
+  ['Help Me', 'Nnyambe', 'Nisaidie', 'Aidez-moi', '', ''],
+  ['Help', 'Obuyambi', 'Msaada', 'Aide', '', ''],
+  ['Add withdrawal account', 'Yongerako akawunti y\'okuggyamu', 'Ongeza akaunti ya kutoa', 'Ajouter un compte de retrait', '', ''],
+  ['Enter a valid bank account number.', 'Wandiika ennamba ya akawunti ya bbanka entuufu.', 'Weka namba sahihi ya akaunti ya benki.', 'Saisissez un numéro de compte bancaire valide.', '', ''],
+  ['Purchase Returned', 'Ssente z\'Okugula Ezizzeemu', 'Ununuzi Umerudishwa', 'Achat remboursé', '', ''],
+  ['Referral Commission', 'Kamisoni y\'Okuyita', 'Kamisheni ya Mwaliko', 'Commission de parrainage', '', ''],
+  ['Gift Code', 'Koodi y\'Ekirabo', 'Msimbo wa Zawadi', 'Code cadeau', '', ''],
+  ['Check-in Reward', 'Empeera y\'Okukyalira', 'Zawadi ya Kuhudhuria', 'Récompense de pointage', '', ''],
+  ['Team Reward', 'Empeera y\'Ekibiina', 'Zawadi ya Timu', 'Récompense d\'équipe', '', ''],
+  ['Mission Salary', 'Omusaala gw\'Omulimu', 'Mshahara wa Kazi', 'Salaire de mission', '', ''],
+  ['Mission Reward', 'Empeera y\'Omulimu', 'Zawadi ya Kazi', 'Récompense de mission', '', ''],
+  ['Daily Earnings', 'Ssente za Buli Lunaku', 'Mapato ya Kila Siku', 'Gains quotidiens', '', ''],
+  ['Hourly Earnings', 'Ssente za Buli Ssaawa', 'Mapato ya Kila Saa', 'Gains horaires', '', ''],
+  ['Refund', 'Ssente Ezizzeemu', 'Marejesho', 'Remboursement', '', ''],
+  ['Pending Deposit', 'Okuteeka Ssente Kulindiridde', 'Amana Inasubiri', 'Dépôt en attente', '', ''],
+  ['Processing Payment', 'Okusasula Kukolebwako', 'Malipo Yanashughulikiwa', 'Paiement en cours', '', ''],
+  ['Withdrawal Failed', 'Okuggyamu Kuremye', 'Utoaji Umeshindwa', 'Retrait échoué', '', ''],
+  ['Withdrawal Processing', 'Okuggyamu Kukolebwako', 'Utoaji Unashughulikiwa', 'Retrait en cours', '', ''],
+  ['Withdrawal Successful', 'Okuggyamu Kugenze Bulungi', 'Utoaji Umefanikiwa', 'Retrait réussi', '', ''],
+  ['Failure', 'Kulemererwa', 'Imeshindwa', 'Échec', '', ''],
+  ['Pending Payment', 'Okusasula Kulindiridde', 'Malipo Yanasubiri', 'Paiement en attente', '', ''],
+  ['Processing', 'Kukolebwako', 'Inashughulikiwa', 'En cours', '', ''],
+  ['Back to Home', 'Ddayo ku Awaka', 'Rudi Nyumbani', 'Retour à l\'accueil', '', ''],
+  ['Checking…', 'Kikebera…', 'Inakagua…', 'Vérification…', '', ''],
+  ['Request sent to your provider', 'Okusaba kusindikiddwa eri omuwa obuweereza', 'Ombi limetumwa kwa mtoa huduma wako', 'Demande envoyée à votre fournisseur', '', ''],
+  ['Approve the prompt on your phone', 'Kakasa okusaba ku ssimu yo', 'Idhinisha ombi kwenye simu yako', 'Approuvez la demande sur votre téléphone', '', ''],
+  ['Approve on your phone', 'Kakasa ku ssimu yo', 'Idhinisha kwenye simu yako', 'Approuvez sur votre téléphone', '', ''],
+  ['Provider', 'Omuwa obuweereza', 'Mtoa huduma', 'Fournisseur', '', ''],
+  ['Reference', 'Ennamba y\'okujuliza', 'Marejeleo', 'Référence', '', ''],
+  ['The payment did not go through. Nothing was taken from you.', 'Okusasula tekuyise. Tewali ssente ziggiddwa ku ggwe.', 'Malipo hayakufanikiwa. Hakuna kilichochukuliwa kutoka kwako.', 'Le paiement n\'a pas abouti. Rien n\'a été prélevé.', '', ''],
+  ['Could not read the answer. Check Records before trying again.', 'Tetusobodde kusoma kyakuddamu. Kebera Ebiwandiiko nga tonnaddamu.', 'Imeshindwa kusoma jibu. Angalia Rekodi kabla ya kujaribu tena.', 'Impossible de lire la réponse. Consultez l\'historique avant de réessayer.', '', ''],
+  ['Still waiting', 'Tukyalindirira', 'Bado tunasubiri', 'Toujours en attente', '', ''],
+  ['Submitting…', 'Kisindika…', 'Inawasilisha…', 'Envoi…', '', ''],
+  ['Could not complete investment', 'Tetusobodde kumaliriza kusiga ssente', 'Imeshindwa kukamilisha uwekezaji', 'Impossible de finaliser l\'investissement', '', ''],
+  ['Try again', 'Ddamu ogezeeko', 'Jaribu tena', 'Réessayer', '', ''],
+  ['Payment failed', 'Okusasula kulemye', 'Malipo Yameshindwa', 'Paiement échoué', '', ''],
+  ['Deposit received', 'Okuteeka ssente kuweereddwa', 'Amana imepokelewa', 'Dépôt reçu', '', ''],
+  ['Your payment was approved and the money has been added to your wallet.', 'Okusasula kwo kukkiriziddwa era ssente zigattiddwa mu nsawo yo.', 'Malipo yako yameidhinishwa na pesa zimeongezwa kwenye pochi yako.', 'Votre paiement a été approuvé et l\'argent a été ajouté à votre portefeuille.', '', ''],
+  ['The payment has not been confirmed yet and nothing is lost. If you approve it, your balance updates on its own; you can also look in your records later.', 'Okusasula tekunnakakasibwa era tewali ssente ezifiiridde. Bw\'okukkiriza, ssente zo ziggwa zokka; era osobola n\'okulaba mu biwandiiko byo oluvannyuma.', 'Malipo bado hayajathibitishwa na hakuna kilichopotea. Ukiyaidhinisha, salio lako litasasishwa lenyewe; unaweza pia kuangalia kwenye rekodi zako baadaye.', 'Le paiement n\'est pas encore confirmé et rien n\'est perdu. Si vous l\'approuvez, votre solde se met à jour tout seul ; vous pouvez aussi consulter votre historique plus tard.', '', ''],
+  ['Your payment is detected automatically. You can close this screen with the X: once you approve, the money is added to your wallet anyway.', 'Okusasula kwo kuzuulibwa kyokka. Osobola okuggalawo ekifaananyi kino n\'X: bw\'okkiriza, ssente zigattibwa mu nsawo yo kyonna.', 'Malipo yako hutambuliwa kiotomatiki. Unaweza kufunga skrini hii kwa X: ukishaidhinisha, pesa huongezwa kwenye pochi yako vyovyote vile.', 'Votre paiement est détecté automatiquement. Vous pouvez fermer cet écran avec le X : une fois approuvé, l\'argent est de toute façon ajouté à votre portefeuille.', '', ''],
+  ['Still waiting for the provider', 'Tukyalindiridde omuwa obuweereza', 'Bado tunasubiri mtoa huduma', 'En attente du fournisseur', '', ''],
+  ['The payment has not been confirmed yet, and nothing is lost. If it goes through, your balance updates on its own automatically, or look under Transaction Statement later to check.', 'Okusasula tekunnakakasibwa era tewali ssente ezifiiridde. Bwe kuyita, ssente zo ziggwa zokka, oba laba mu Biwandiiko bya Ssente oluvannyuma.', 'Malipo bado hayajathibitishwa na hakuna kilichopotea. Yakifanikiwa, salio lako litasasishwa lenyewe, au angalia Taarifa ya Miamala baadaye.', 'Le paiement n\'est pas encore confirmé et rien n\'est perdu. S\'il aboutit, votre solde se met à jour automatiquement, ou consultez le relevé des transactions plus tard.', '', ''],
+  ['Could not load the sign-in service. Check your connection, then reload the app.', 'Tetusobodde kuggulawo obuweereza bw\'okuyingira. Kebera omutimbagano, ddamu oggulewo app.', 'Imeshindwa kupakia huduma ya kuingia. Angalia muunganisho wako, kisha pakia upya programu.', 'Impossible de charger le service de connexion. Vérifiez votre connexion, puis rechargez l\'application.', '', ''],
+  ['Sign-up is not available right now. Check your connection and try again.', 'Okwewandiisa tekuliwo kati. Kebera omutimbagano ogezeeko nate.', 'Usajili haupatikani kwa sasa. Angalia muunganisho wako ujaribu tena.', 'L\'inscription n\'est pas disponible pour le moment. Vérifiez votre connexion et réessayez.', '', ''],
+  ['Sign-in is not available right now. Check your connection and try again.', 'Okuyingira tekuliwo kati. Kebera omutimbagano ogezeeko nate.', 'Kuingia hakupatikani kwa sasa. Angalia muunganisho wako ujaribu tena.', 'La connexion n\'est pas disponible pour le moment. Vérifiez votre connexion et réessayez.', '', ''],
+  ['Could not open your account. Please try logging in again.', 'Tetusobodde kuggulawo akawunti yo. Gezaako okuyingira nate.', 'Imeshindwa kufungua akaunti yako. Tafadhali jaribu kuingia tena.', 'Impossible d\'ouvrir votre compte. Veuillez réessayer de vous connecter.', '', ''],
+  ['Could not verify your login session. Please try again.', 'Tetusobodde kukakasa okuyingira kwo. Ddamu ogezeeko.', 'Imeshindwa kuthibitisha kipindi chako cha kuingia. Tafadhali jaribu tena.', 'Impossible de vérifier votre session. Veuillez réessayer.', '', ''],
+  ['No account found for that number.', 'Tewali akawunti esangiddwa ku nnamba eyo.', 'Hakuna akaunti iliyopatikana kwa namba hiyo.', 'Aucun compte trouvé pour ce numéro.', '', ''],
+  ['An account with that number already exists.', 'Akawunti ku nnamba eyo eriwo dda.', 'Akaunti yenye namba hiyo tayari ipo.', 'Un compte avec ce numéro existe déjà.', '', ''],
+  ['Too many attempts. Try again shortly.', 'Okugezaako kuyitiridde. Ddamu ogezeeko mu kaseera katono.', 'Majaribio mengi sana. Jaribu tena baadaye kidogo.', 'Trop de tentatives. Réessayez dans un instant.', '', ''],
+  ['Could not reach the sign-in service. Check your connection and try again.', 'Tetusobodde kutuuka ku buweereza bw\'okuyingira. Kebera omutimbagano ogezeeko nate.', 'Imeshindwa kufikia huduma ya kuingia. Angalia muunganisho wako ujaribu tena.', 'Impossible de joindre le service de connexion. Vérifiez votre connexion et réessayez.', '', ''],
+  ['This account has been disabled. Contact support.', 'Akawunti eno ewereddwa. Tuukirira obuyambi.', 'Akaunti hii imezimwa. Wasiliana na msaada.', 'Ce compte a été désactivé. Contactez le support.', '', ''],
+  ['Enter a valid mobile number.', 'Wandiika ennamba y\'essimu entuufu.', 'Weka namba sahihi ya simu.', 'Saisissez un numéro de mobile valide.', '', ''],
+  ['Sign-in is temporarily unavailable. Please try again shortly.', 'Okuyingira kuwedde okumala akaseera. Ddamu ogezeeko mu kaseera katono.', 'Kuingia hakupatikani kwa muda. Tafadhali jaribu tena baadaye kidogo.', 'La connexion est temporairement indisponible. Veuillez réessayer dans un instant.', '', ''],
+  ['Something went wrong. Try again.', 'Waliwo ekitaagenze bulungi. Ddamu ogezeeko.', 'Kuna hitilafu imetokea. Jaribu tena.', 'Une erreur est survenue. Réessayez.', '', ''],
+  ['Connecting…', 'Kyegatta…', 'Inaunganisha…', 'Connexion…', '', ''],
+  ['Registration successful', 'Okwewandiisa kugenze bulungi', 'Usajili umefanikiwa', 'Inscription réussie', '', ''],
+  ['Login successful', 'Oyingidde bulungi', 'Umeingia kwa mafanikio', 'Connexion réussie', '', ''],
+  ['Use saved password?', 'Kozesa ekisumuluzo ekyatereka?', 'Tumia nenosiri lililohifadhiwa?', 'Utiliser le mot de passe enregistré ?', '', ''],
+  ['Your sign-up was not finished.', 'Okwewandiisa kwo tekuggwa.', 'Usajili wako haukukamilika.', 'Votre inscription n\'a pas été terminée.', '', ''],
+  ['Your session ended. Please log in again. If this repeats, check automatic date and time on your phone.', 'Ebiseera byo biwedde. Ddamu oyingire. Bwe kiddamu, kebera ennaku n\'essaawa ku ssimu yo.', 'Kipindi chako kimeisha. Tafadhali ingia tena. Ikirudia, angalia tarehe na saa za kiotomatiki kwenye simu yako.', 'Votre session s\'est terminée. Veuillez vous reconnecter. Si cela se répète, vérifiez la date et l\'heure automatiques de votre téléphone.', '', ''],
+  ['Request timed out. Check Transaction Statement before trying a payment again.', 'Okusaba kuyiseewo. Kebera Ebiwandiiko bya Ssente nga tonnaddamu kusasula.', 'Ombi limechukua muda mrefu. Angalia Taarifa ya Miamala kabla ya kujaribu malipo tena.', 'La requête a expiré. Consultez le relevé des transactions avant de réessayer un paiement.', '', ''],
+  ['Your login session was rejected. Please log in again. If this continues, contact support.', 'Okuyingira kwo kugaaniddwa. Ddamu oyingire. Bwe kiddamu, tuukirira obuyambi.', 'Kipindi chako cha kuingia kimekataliwa. Tafadhali ingia tena. Ikiendelea, wasiliana na msaada.', 'Votre session a été rejetée. Veuillez vous reconnecter. Si cela continue, contactez le support.', '', ''],
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
 // The table above matches a WHOLE string, which by construction can never
@@ -699,7 +797,7 @@ var LANG_PATTERNS = [
   // as every other template here. French/Swahili only for now; see the
   // LANG_ROWS comment above this same screen's status titles for why the
   // three Bantu columns are left blank rather than guessed on this one.
-  ['A payment request for {0} has been sent to {1}.', '', 'Ombi la malipo la {0} limetumwa kwa {1}.', 'Une demande de paiement de {0} a été envoyée à {1}.', '', ''],
+  ['A payment request for {0} has been sent to {1}.', 'Okusaba okusasula {0} kusindikiddwa ku {1}.', 'Ombi la malipo la {0} limetumwa kwa {1}.', 'Une demande de paiement de {0} a été envoyée à {1}.', '', ''],
   // Popup messages carrying a figure. Same rule as every template
   // here: only the words translate, and whatever {0} captured -- an
   // amount, a percentage, a time, a product name -- is copied across
@@ -723,6 +821,15 @@ var LANG_PATTERNS = [
   ['Withdrawal time: {0} hours', 'Obudde bw\'okuggyamu: essaawa {0}', 'Muda wa kutoa: saa {0}', 'Heures de retrait : {0} heures', '', ''],
   ['Taxes and fees: {0}%', 'Omusolo n\'ebisale: {0}%', 'Kodi na ada: {0}%', 'Taxes et frais : {0} %', '', ''],
   ['Recharge time {0} x 24 hours', 'Obudde bw\'okuteekamu {0} x essaawa 24', 'Muda wa kuweka pesa {0} x saa 24', 'Heures de recharge {0} x 24 h', '', ''],
+  // ---- pass 2 ----
+  ['Day {0} of {1}', 'Olunaku {0} ku {1}', 'Siku ya {0} kati ya {1}', 'Jour {0} sur {1}', '', ''],
+  ['Coming soon in {0}', 'Kijja mu {0}', 'Inakuja baada ya {0}', 'Bientôt disponible dans {0}', '', ''],
+  ['No {0} link is set yet.', 'Tewali link ya {0} eteekeddwawo.', 'Bado hakuna kiungo cha {0}.', 'Aucun lien {0} n\'est encore défini.', '', ''],
+  ['{0}. Buy a Locking product: {1} spin(s) for every one you buy.', '{0}. Gula ekintu eky\'okuggalira: okuzungusa {1} buli ky\'ogula.', '{0}. Nunua bidhaa ya Kufunga: mzunguko/mizunguko {1} kwa kila unachonunua.', '{0}. Achetez un produit Verrouillé : {1} tour(s) pour chaque achat.', '', ''],
+  ['{0}. Invite a friend: {1} spin(s) when a friend you invited makes their first purchase.', '{0}. Yita mukwano: okuzungusa {1} mukwano gwo gwe wayise bw\'agula omulundi ogwasooka.', '{0}. Mwalike rafiki: mzunguko/mizunguko {1} rafiki uliyemwalika anaponunua kwa mara ya kwanza.', '{0}. Invitez un ami : {1} tour(s) quand un ami invité fait son premier achat.', '', ''],
+  ['A mobile money prompt was sent to {0}. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa ku {0}. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa kwa {0}. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée au {0}. Saisissez votre code PIN pour approuver.', '', ''],
+  ['A mobile money prompt was sent. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée. Saisissez votre code PIN pour approuver.', '', ''],
+  ['If the prompt does not come up, dial {0} on that phone to find and approve the pending payment yourself.', 'Okusaba bwe kutajja, kuba {0} ku ssimu eyo oyinze okulaba n\'okukkiriza okusasula okuli mu lindirira.', 'Ikiwa ombi halionekani, piga {0} kwenye simu hiyo ili ujipatie na kuidhinisha malipo yanayosubiri mwenyewe.', 'Si la demande n\'apparaît pas, composez {0} sur ce téléphone pour trouver et approuver vous-même le paiement en attente.', '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
@@ -3798,11 +3905,11 @@ function wheelSvg(slices, opts){
     const a0 = i * 360 / n, a1 = (i + 1) * 360 / n, c = (a0 + a1) / 2, p0 = P(a0, R), p1 = P(a1, R), blue = i % 2 === 0;
     segs += `<path d="M${cx} ${cy}L${p0[0].toFixed(2)} ${p0[1].toFixed(2)}A${R} ${R} 0 0 1 ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Z" fill="url(#${id}${blue ? 'b' : 'w'})" stroke="#0b1a45" stroke-width="1.4"/>`;
     if (opts.labels !== false) {
-      const t = wheelPrizeText(slices[i]), fs = t === 'Try again' ? 11 : (t.length <= 4 ? 21 : t.length <= 6 ? 17 : t.length <= 8 ? 13.5 : 11);
+      const t = wheelPrizeText(slices[i]), shown = t === 'Try again' ? wheelWord(t) : t, fs = t === 'Try again' ? (shown.length > 10 ? 8.5 : 11) : (t.length <= 4 ? 21 : t.length <= 6 ? 17 : t.length <= 8 ? 13.5 : 11);
       // Every prize reads the right way up when the wheel is at rest: on the right half the words run from the middle out to the rim, on the left half
       // from the rim in to the middle (turned half a turn), so none is upside down.
       const flip = c > 180, tf = flip ? c - 90 + 180 : c - 90, x = flip ? -(R - 12) : R - 12;
-      txt += `<text transform="translate(${cx} ${cy}) rotate(${tf.toFixed(2)})" x="${x}" y="${(fs * 0.35).toFixed(2)}" text-anchor="${flip ? 'start' : 'end'}" font-family="Inter,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="${blue ? '#fff' : '#00329d'}" stroke="${blue ? 'rgba(0,20,80,.35)' : 'rgba(255,255,255,0)'}" stroke-width=".6" data-no-i18n>${esc(t)}</text>`;
+      txt += `<text transform="translate(${cx} ${cy}) rotate(${tf.toFixed(2)})" x="${x}" y="${(fs * 0.35).toFixed(2)}" text-anchor="${flip ? 'start' : 'end'}" font-family="Inter,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="${blue ? '#fff' : '#00329d'}" stroke="${blue ? 'rgba(0,20,80,.35)' : 'rgba(255,255,255,0)'}" stroke-width=".6" data-no-i18n>${esc(shown)}</text>`;
     }
     const b = P(a0, 138); bolts += `<circle cx="${b[0].toFixed(2)}" cy="${b[1].toFixed(2)}" r="4.2" fill="url(#${id}c)" stroke="#555" stroke-width=".6"/>`;
   }
@@ -3901,8 +4008,8 @@ window.openWheelRules = function(){
   const w = STATE.wheel || {}, prizes = [...new Set((w.slices || []).map(Number))].sort((a, b) => a - b);
   wheelPrompt('Rules', `
     <h4>How to get spins</h4>
-    <div class="wh-p-row"><p><b>1.</b> Buy a Locking product: <span data-no-i18n>${esc(w.perLocked)}</span> spin(s) for every one you buy.</p><button type="button" onclick="closeConfirm();wheelGoLocking()">Locking</button></div>
-    <div class="wh-p-row"><p><b>2.</b> Invite a friend: <span data-no-i18n>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
+    <div class="wh-p-row"><p><b>1.</b> Buy a Locking product: <span>${esc(w.perLocked)}</span> spin(s) for every one you buy.</p><button type="button" onclick="closeConfirm();wheelGoLocking()">Locking</button></div>
+    <div class="wh-p-row"><p><b>2.</b> Invite a friend: <span>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
     <h4>How it works</h4>
     <p>Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.</p>
     <p>A prize is added to your wallet at once and shows in your records as a Lucky Wheel prize.</p>
@@ -3910,6 +4017,8 @@ window.openWheelRules = function(){
     <p>Spins do not run out of time. The oldest spin is used first.</p>
     ${prizes.length ? `<h4>Prizes on the wheel</h4><p class="wh-p-prizes" data-no-i18n>${prizes.map(v => esc(wheelPrizeText(v))).join(' &nbsp;·&nbsp; ')}</p>` : ''}`, 'OK', 'wh-p-rules');
 };
+// The 'Try again' label sits inside a no-translate group (prize figures must never change), so it is translated here by hand.
+function wheelWord(w){ try { return String(t(w)); } catch (_) { return w; } }
 function wheelBtnSync(){
   const b = $('whBtn'); if (!b) return;
   const n = Number((STATE.wheel || {}).spins) || 0;
