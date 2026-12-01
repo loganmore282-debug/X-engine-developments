@@ -3581,6 +3581,10 @@ async function renderSettings(){
         <div style="flex:1"><label>Spins for buying a Locking product</label><input id="wheelPerLocked" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
         <div style="flex:1"><label>Spins when an invited member makes their first purchase</label><input id="wheelPerInvite" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
       </div>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Free spins every day (given at 00:00, 0 = none)</label><input id="wheelPerDay" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
+        <div style="flex:1"><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="wheelDailyBuy" type="checkbox" style="width:auto"> Only members who have bought a product</label></div>
+      </div>
       <button class="btn block" id="saveWheel" style="margin-top:10px">Save Lucky Wheel</button>
     </div>
 
@@ -3634,13 +3638,13 @@ async function renderSettings(){
     };
     api('/admin/wheel').then(r=>{
       if (r.status!=='success') { rowsBox.innerHTML='<p class="muted">Could not load the Lucky Wheel.</p>'; return; }
-      $('wheelOn').checked = !!r.enabled; $('wheelPerLocked').value = r.perLocked; $('wheelPerInvite').value = r.perInvite; draw(r.slices);
+      $('wheelOn').checked = !!r.enabled; $('wheelPerLocked').value = r.perLocked; $('wheelPerInvite').value = r.perInvite; $('wheelPerDay').value = r.perDay == null ? 0 : r.perDay; $('wheelDailyBuy').checked = !!r.dailyNeedsPurchase; draw(r.slices);
     });
     $('saveWheel').addEventListener('click', async()=>{
       const rewards=[...rowsBox.querySelectorAll('.wh-reward')].map(i=>i.value.trim()), weights=[...rowsBox.querySelectorAll('.wh-weight')].map(i=>i.value.trim());
       if (rewards.length!==10 || rewards.some(v=>!/^\d+$/.test(v))) { toast('Every prize must be a whole number (0 = try again).','err'); return; }
       if (weights.some(v=>v===''||!isFinite(Number(v))||Number(v)<0) || !weights.some(v=>Number(v)>0)) { toast('Every chance must be 0 or more, and at least one above 0.','err'); return; }
-      const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value });
+      const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value, perDay:+$('wheelPerDay').value, dailyNeedsPurchase:$('wheelDailyBuy').checked });
       toast(d.status==='success'?'Lucky Wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
       if (d.status==='success') draw(d.slices);
     });

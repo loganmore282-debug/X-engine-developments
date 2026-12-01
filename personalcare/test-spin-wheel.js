@@ -27,7 +27,7 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   let r = await J('GET', '/wheel/status', undefined, A.tok); eq([r.s, r.j.enabled, r.j.spins], [200, false, 0], 'the wheel is off until the owner switches it on');
   eq((await J('POST', '/wheel/spin', {}, A.tok)).s, 400, 'a spin is refused while it is off'); eq((await J('GET', '/wheel/status')).s, 401, 'the status needs a login');
   // the owner's settings are checked whole, and only the owner can save
-  const good = { enabled: true, slices: slices([500, 0, 1000, 200, 2000, 0, 5000, 300, 1500, 10000], [18, 16, 10, 22, 5, 12, 2, 10, 4, 1]), perLocked: 1, perInvite: 1 };
+  const good = { enabled: true, slices: slices([500, 0, 1000, 200, 2000, 0, 5000, 300, 1500, 10000], [18, 16, 10, 22, 5, 12, 2, 10, 4, 1]), perLocked: 1, perInvite: 1, perDay: 0 };
   for (const bad of [{ ...good, slices: good.slices.slice(0, 9) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, -1]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 1.5]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [1, 1, 1, 1, 1, 1, 1, 1, 1, -2]) }, { ...good, slices: slices(['x', 2, 3, 4, 5, 6, 7, 8, 9, 10]) }, { ...good, perLocked: -1 }, { ...good, perInvite: 99 }, { ...good, perInvite: 1.5 }, { enabled: true }]) {
     r = await J('POST', '/admin/wheel/save', bad, null, true); ok(r.s === 400, 'refused: ' + JSON.stringify(bad).slice(0, 70), r.s);
   }

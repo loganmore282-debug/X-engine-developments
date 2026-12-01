@@ -275,6 +275,8 @@ var LANG_ROWS = [
   ['Payment Amount:', 'Omuwendo gw\'Okusasula:', 'Kiasi cha Malipo:', 'Montant du paiement :', 'Amafaranga yo kwishyura:', 'Omuhendo gw\'Okushashura:'],
   ['Payment completed?', 'Osasudde?', 'Malipo yamekamilika?', 'Paiement effectu\u00e9 ?', 'Wishyuye?', 'Oshashwire?'],
   ['Manual Pay', 'Okusasula n\'engalo', 'Malipo ya mkono', 'Paiement manuel', '', ''],
+  ['Every day:', 'Buli lunaku:', 'Kila siku:', 'Chaque jour :', '', ''],
+  ['free spin(s), given at 00:00.', 'okuzinga okw\'obwerere, kuweebwa ku 00:00.', 'mzunguko wa bure, hutolewa saa 00:00.', 'tour(s) gratuit(s), donné(s) à 00:00.', '', ''],
   ['Payment reminder', 'Ekijjukizo ky\'okusasula', 'Kikumbusho cha malipo', 'Rappel de paiement', 'Kwibutsa kwishyura', 'Ekijwekyezo ky\'okushashura'],
   ['Share URL', 'Gaba Lyanka', 'Shiriki Kiungo', 'Partager le lien', 'Sangiza umurongo', 'Gabana Orunyiriri'],
   ['Show password', 'Laga ekisumuluzo', 'Onyesha nenosiri', 'Afficher le mot de passe', 'Erekana ijambobanga', 'Yoreka ekisumuruzo'],
@@ -4001,7 +4003,7 @@ async function loadWheelStatus(){
   _wheelAt = Date.now();
   const r = await api('/wheel/status', { quiet: true });
   if (r.stale) return null;
-  if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perLocked: r.perLocked, perInvite: r.perInvite }; }
+  if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perLocked: r.perLocked, perInvite: r.perInvite, perDay: r.perDay }; }
   else if (!STATE.wheel) STATE.wheel = { enabled: false, spins: 0, slices: [] };
   wheelFabSync();
   // the page may already be open (it opens from the icon's own numbers): bring it up to date, and redraw the wheel only if the owner changed a prize
@@ -4055,6 +4057,7 @@ window.openWheelRules = function(){
   const w = STATE.wheel || {}, prizes = [...new Set((w.slices || []).map(Number))].sort((a, b) => a - b);
   wheelPrompt('Rules', `
     <h4>How to get spins</h4>
+    ${Number(w.perDay) > 0 ? `<div class="wh-p-row"><p><b>Every day:</b> <span>${esc(w.perDay)}</span> free spin(s), given at 00:00.</p></div>` : ''}
     <div class="wh-p-row"><p><b>1.</b> Buy a Locking product: <span>${esc(w.perLocked)}</span> spin(s) for every one you buy.</p><button type="button" onclick="closeConfirm();wheelGoLocking()">Locking</button></div>
     <div class="wh-p-row"><p><b>2.</b> Invite a friend: <span>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
     <h4>How it works</h4>

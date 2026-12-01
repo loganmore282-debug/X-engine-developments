@@ -685,7 +685,7 @@ const DEFAULT_SETTINGS = {
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
-  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1,
+  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -3541,6 +3541,29 @@ async function grantWheelSpins(userId, source, key, count) {
     }
   } catch (e) { console.error(`Lucky Wheel: could not grant spins to ${userId} (${source}):`, e.message); }
 }
+// One free spin every day (the owner's number, 0 = off): handed over the first time the member's app asks after 00:00 on the region's clock (Uganda time), so
+// "for today" is always there and the next one comes at the next midnight. Each is its own `wheelSpins` document under a fixed id (`daily:<date>:<n>`), so asking
+// ten times in a day gives one, and a day nobody opened the app is simply not handed out (nothing is stored up). Never throws.
+const _dailySpinDay = new Map();   // uid -> the date already handled, so a busy member costs no database read
+async function grantDailySpins(uid, sett) {
+  try {
+    const n = wheelCount(sett && sett.wheelSpinsPerDay, 0);
+    if (!sett || !sett.wheelEnabled || !uid || n <= 0) return;
+    const { date, time } = nowStr(), day = date.replace(/\//g, '-');
+    const stamp = day + ':' + n;   // (a changed number mid-day is picked up at once)
+    if (_dailySpinDay.get(uid) === stamp) return;
+    const u = await db.collection('users').doc(uid).get();
+    if (!u.exists) return;
+    const d = u.data();
+    if (d.status === 'banned' || d.registrationDone === false) return;
+    if (sett.wheelDailyNeedsPurchase === true && !((d.totalInvested || 0) > 0)) return;   // (not remembered: the day's spin comes the moment they buy)
+    for (let i = 0; i < n; i++) {
+      await db.collection('wheelSpins').doc(`daily:${day}:${uid}:${i}`).createIfAbsent({ userId: uid, source: 'daily', used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
+    }
+    if (_dailySpinDay.size > 50000) _dailySpinDay.clear();
+    _dailySpinDay.set(uid, stamp);
+  } catch (e) { console.error(`Lucky Wheel: could not give the daily spin to ${uid}:`, e.message); }
+}
 async function wheelSpinsLeft(uid) {
   const s = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).get();
   return s.size;
@@ -3552,8 +3575,9 @@ app.get('/wheel/status', async (req, res) => {
     const sett = await getSettings();
     res.set('Cache-Control', 'no-store');
     if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
+    await grantDailySpins(uid, sett);
     res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
-      perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1) });
+      perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0) });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
 });
 app.post('/wheel/spin', async (req, res) => {
@@ -3568,8 +3592,9 @@ app.post('/wheel/spin', async (req, res) => {
       if (!uSnap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
       if (uSnap.data().status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
       if (uSnap.data().registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
+      await grantDailySpins(uid, sett);
       const open = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(5).get();
-      if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: 'You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.' } }; return; }
+      if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: wheelCount(sett.wheelSpinsPerDay, 0) > 0 ? 'You have no spins now. A new free spin comes every day at 00:00. You also earn one when you buy a Locking product or when a friend you invited buys one.' : 'You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.' } }; return; }
       // A spin that was rolled but never finished (a crash) is finished first, with the same result.
       const tDoc = open.docs.find(d => d.data().rollIndex != null) || open.docs[0];
       const slices = wheelSlicesOf(sett);
@@ -3603,7 +3628,7 @@ app.get('/admin/wheel', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const sett = await getSettings();
-    res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1) });
+    res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0), dailyNeedsPurchase: sett.wheelDailyNeedsPurchase === true });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
 });
 app.post('/admin/wheel/save', async (req, res) => {
@@ -3615,10 +3640,17 @@ app.post('/admin/wheel/save', async (req, res) => {
     const perLocked = Number(b.perLocked), perInvite = Number(b.perInvite);
     for (const [v, what] of [[perLocked, 'Spins for a Locking purchase'], [perInvite, 'Spins for a successful invite']])
       if (!Number.isInteger(v) || v < 0 || v > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `${what} must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
-    await db.collection('settings').doc('main').set({ wheelEnabled: b.enabled === true, wheelSlices: slices, wheelSpinsPerLocked: perLocked, wheelSpinsPerInvite: perInvite }, { merge: true });
+    // Free spins every day (0 = none); a request that does not send the field leaves the stored one as it is.
+    let perDay = null;
+    if (b.perDay !== undefined) {
+      perDay = Number(b.perDay);
+      if (!Number.isInteger(perDay) || perDay < 0 || perDay > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `Free spins every day must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
+    }
+    const dailyNeedsPurchase = b.dailyNeedsPurchase === true;
+    await db.collection('settings').doc('main').set({ wheelEnabled: b.enabled === true, wheelSlices: slices, wheelSpinsPerLocked: perLocked, wheelSpinsPerInvite: perInvite, ...(perDay !== null ? { wheelSpinsPerDay: perDay, wheelDailyNeedsPurchase: dailyNeedsPurchase } : {}) }, { merge: true });
     _settingsCacheTs = 0;
-    logAdminAction(req, 'spin_wheel_saved', { enabled: b.enabled === true });
-    res.json({ status: 'success', enabled: b.enabled === true, slices, perLocked, perInvite });
+    logAdminAction(req, 'spin_wheel_saved', { enabled: b.enabled === true, perDay });
+    res.json({ status: 'success', enabled: b.enabled === true, slices, perLocked, perInvite, perDay, dailyNeedsPurchase });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the Lucky Wheel' }); }
 });
 // Spins handed to ONE member by the owner (a gift, a correction). Each batch has its own request id, so a double tap or a retry cannot give them twice.
@@ -3895,7 +3927,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -7921,7 +7953,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
