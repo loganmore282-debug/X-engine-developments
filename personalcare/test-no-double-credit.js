@@ -86,7 +86,7 @@ function make(seed, settings = ZERO) {
     verifyAuth: async req => req.uid, logSecurityEvent() {}, fmtMoney: n => 'UGX ' + n, getSettings: async () => settings, textOf: v => typeof v === 'string' ? v : '',
     currentRegionKey: () => 'ug', verifyAuthWithEmail: async req => ({ uid: req.uid, phone: req.phone }), badPhoneMessage: () => 'bad', app: { post: (p, h) => { routes[p] = h; }, get() {} } });
   vm.runInContext('const _lockTails = new Map(); const DEFAULT_REGION_KEY = "ug"; const REFERRAL_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; const REFERRAL_LENGTH = 6; const REFERRAL_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/; const PUBLIC_ID_DIGITS = 5; const GIFTCODE_LENGTH = 12, GIFTCODE_GROUP_LEN = 4;\n' +
-    ['withLock', 'finiteMoney', 'randFromAlphabet', 'randCode', 'normalizeReferralInput', 'findUserByReferralCode', 'claimReferralCode', 'generateUniqueReferralCode', 'nextSequentialPublicId', 'defaultProfileDoc', 'completeRegistrationCore'].map(fn).join('\n'), ctx);
+    ['withLock', 'finiteMoney', 'randFromAlphabet', 'randCode', 'normalizeReferralInput', 'findUserByReferralCode', 'claimReferralCode', 'generateUniqueReferralCode', 'nextRandomPublicId', 'defaultProfileDoc', 'completeRegistrationCore'].map(fn).join('\n'), ctx);
   const call = (path, uid, body = {}) => { const res = response(); return routes[path]({ uid, body, headers: {} }, res).then(() => res); };
   return { db, ctx, call, reg: (uid, phone, code) => ctx.completeRegistrationCore(uid, code, phone) };
 }

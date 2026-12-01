@@ -372,6 +372,7 @@ window.createPersonalCareIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="users">Users</button>
         <button class="tab" data-tab="deposits">Deposits</button>
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
+        <button class="tab" data-tab="paymethods" id="payMethodsTab">Payment</button>
         <button class="tab" data-tab="products" id="productsTab">Products</button>
         <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
@@ -1003,7 +1004,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -2158,13 +2159,21 @@ function drawDeps(){
     if (SESSION_ROLE === 'owner' && stuck) {
       actions = `<button class="btn ok sm" data-force="${esc(d.id)}">Force-credit</button>`;
     }
+    // A claim sent through "Manual Pay" (MTN, Airtel, or a USDT wallet): the owner checks the payment and approves it with Force-credit, or rejects it.
+    const isCrypto = isManual && /^USDT/.test(String(d.network||''));
+    if (SESSION_ROLE === 'owner' && isManual && (d.status==='review' || d.status==='pending')) {
+      actions += ` <button class="btn danger sm" data-dep-reject="${esc(d.id)}">Reject</button>`;
+    }
+    if (isCrypto && d.status==='review') actions += ` <button class="btn ghost sm" data-chain="${esc(d.id)}">Check blockchain</button>`;
     const methodLabel = isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
       // provider is only set on deposits created since Round 102 -- an
       // older row with none falls back to the same plain "Automatic" label
       // it always had (it can only ever have gone through MarzPay).
       : (({pesajet:'PesaJet',tavupay:'TavuPay',marzpay:'MarzPay'})[d.provider]||'Automatic');
-    const reviewNote = d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '';
+    const reviewNote = (d.autoCredited ? `<br><span class="muted" style="font-size:11px;color:var(--ok)">Credited automatically after the blockchain confirmed it</span>` : '')
+      + (d.status==='review' && d.autoCreditNote ? `<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(d.autoCreditNote)}</span>` : '')
+      + (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '');
     // Owner: "only the sent message from after refresh on manual payment page
     // should appear to admin panel in its full details so as admin verifies
     // manually or rejects." Manual deposits are no longer credited by any
@@ -2182,6 +2191,19 @@ function drawDeps(){
     if (d.pastedSmsAmount != null) smsChecks.push(`Message amount: <b>${ugx(d.pastedSmsAmount)}</b> ${d.pastedSmsAmountMatches===true?'<span style="color:var(--ok)">matches the order</span>':d.pastedSmsAmountMatches===false?'<span style="color:var(--danger)">does NOT match the order</span>':''}`);
     if (d.pastedSmsTxId) smsChecks.push(`Transaction id: <b>${esc(d.pastedSmsTxId)}</b>`);
     if (d.pastedSmsCounterparty) smsChecks.push(`${d.pastedSmsDirection==='sent'?'Paid to':'Received from'}: <b>${esc(d.pastedSmsCounterparty)}</b> ${d.pastedSmsNumberMatches===true?'<span style="color:var(--ok)">the assigned number</span>':d.pastedSmsNumberMatches===false?'<span style="color:var(--danger)">NOT the assigned number</span>':''}`);
+    if (isCrypto && d.chainCheck) {
+      const cc = d.chainCheck, got = cc.amount != null ? cc.amount + ' USDT' : '', want = (cc.expected != null ? cc.expected : d.usdtAmount) + ' USDT';
+      const line = ({
+        verified: `<span style="color:var(--ok)"><b>Blockchain check: VERIFIED</b> — ${esc(got)} arrived at your address (ordered ${esc(want)})${cc.confirmations ? ', ' + cc.confirmations + ' confirmations' : ''}</span>`,
+        short: `<span style="color:var(--danger)"><b>Blockchain check: SHORT</b> — only ${esc(got)} arrived, ordered ${esc(want)}</span>`,
+        other: '<span style="color:var(--danger)"><b>Blockchain check:</b> a valid transaction, but NO USDT to your address — wrong address or network</span>',
+        confirming: `<span style="color:var(--warn,#dd6b00)"><b>Blockchain check:</b> found, ${esc(got)} to your address, still confirming</span>`,
+        pending: '<span style="color:var(--warn,#dd6b00)"><b>Blockchain check:</b> not found on the blockchain yet</span>',
+        failed: '<span style="color:var(--danger)"><b>Blockchain check:</b> the transaction FAILED on the chain</span>',
+        unreachable: '<span class="muted">Blockchain check: could not reach the blockchain service. Check it yourself on the explorer.</span>',
+      })[cc.state] || '';
+      if (line) smsChecks.push(line);
+    } else if (isCrypto) smsChecks.push('<span class="muted">Blockchain check not run yet. Tap "Check blockchain".</span>');
     if (d.pastedSmsParsed === false) smsChecks.push('<span style="color:var(--warn,#dd6b00)">This server could not read the message automatically — read it yourself before approving.</span>');
     if (d.pastedSmsSource === 'forwarder') smsChecks.push('<span class="muted">Arrived from the forwarder app, held for approval</span>');
     const smsBlock = d.pastedSms ? `<tr class="sms-detail"><td colspan="8" style="background:rgba(0,0,0,.03);padding:10px 14px">
@@ -2202,7 +2224,7 @@ function drawDeps(){
       <td>${esc(d.accountPhone||d.phone||'Not set')}${code?`<br><span class="muted" style="font-size:11px">${esc(code)}</span>`:''}</td>
       <td>${esc(paidFrom)}</td>
       <td>${methodLabel}</td>
-      <td><b>${ugx(d.amount, d.regionKey)}</b></td>
+      <td><b>${ugx(d.amount, d.regionKey)}</b>${isCrypto&&d.usdtAmount?`<br><span class="muted" style="font-size:11px">${esc(d.usdtAmount)} USDT</span>`:''}</td>
       <td>${esc(d.ref||'Not set')}</td>
       <td>${depNotCredited(d)?'<span class="pill-tag t-bad">Not credited</span>':statusPill(d.status)}${reviewNote}</td>
       <td>${actions}</td></tr>${smsBlock}`;
@@ -2217,6 +2239,19 @@ function drawDeps(){
   document.querySelectorAll('#depRows tr[data-uid]').forEach(tr=>tr.addEventListener('click', e=>{
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
+  }));
+  document.querySelectorAll('[data-chain]').forEach(b=>b.addEventListener('click',async(e)=>{
+    e.stopPropagation();
+    b.disabled=true; b.textContent='Checking…';
+    const d=await api('/admin/deposit/chain-check',{depositId:b.dataset.chain});
+    toast(d.status==='success' ? 'Blockchain checked' : (d.message||'Could not check'), d.status==='success'?'ok':'err');
+    renderDeposits();
+  }));
+  document.querySelectorAll('[data-dep-reject]').forEach(b=>b.addEventListener('click',async(e)=>{
+    e.stopPropagation();
+    if(!confirm('Reject this recharge? The member sees it as failed and nothing is credited.'))return;
+    b.disabled=true;b.textContent='…'; const d=await api('/admin/deposit/reject',{depositId:b.dataset.depReject});
+    toast(d.message||d.status,d.status==='success'?'ok':'err'); renderDeposits(); refreshBadges();
   }));
   document.querySelectorAll('[data-force]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
@@ -2729,6 +2764,118 @@ async function renderAdmins(){
 }
 
 // ── ACTIVITY LOG (owner only) ──
+// ── PAYMENT TAB: the extra ways to pay (MTN, Airtel, USDT TRC20 / BEP20) that sit under ONE method on the deposit page ──
+// Members see the gateway method plus one "Manual Pay" method (both names editable here). Inside Manual Pay they pick MTN, Airtel or a USDT network.
+let _payRows = [], _payEdit = null;
+async function renderPayMethods(){
+  const [r, st] = await Promise.all([api('/admin/pay-channels/list', {}), api('/admin/settings')]);
+  if (staleTab('paymethods')) return;
+  _payRows = (r && r.channels) || [];
+  _paySet = (st && st.settings) || {};
+  _payEdit = null;
+  drawPayMethods();
+}
+let _paySet = {};
+function drawPayMethods(){
+  const e = _payEdit, s = _paySet || {};
+  const NETS = ['USDT TRC20', 'USDT BEP20'];
+  const net = x => { const t = String((x && (x.network || x.name)) || '').trim().toLowerCase(); return NETS.find(n => n.toLowerCase() === t) || String((x && (x.network || x.name)) || 'USDT TRC20'); };
+  const isCry = n => /^USDT/.test(n);
+  const isMan = x => !!x && x.kind === 'manual';
+  const namesCard = `
+    <div class="panel-card" style="margin-bottom:14px">
+      <h3 style="margin:0 0 4px;font-size:15px">Names members see on the Deposit page</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:12px">Type any name you like. Leave one empty to use its normal name.</p>
+      <div class="row">
+        <div><label>Gateway method (Payment Number + Pay)</label><input id="pmNameC" maxlength="30" value="${esc(s.payNameC || '')}" placeholder="PersonalCare Pay -C"></div>
+        <div><label>Manual Pay (MTN, Airtel, USDT TRC20, USDT BEP20)</label><input id="pmNameMan" maxlength="30" value="${esc(s.payNameManual || '')}" placeholder="Manual Pay"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label>USDT rate: UGX for 1 USDT (0 = USDT hidden)</label><input id="pmRate" type="number" min="0" step="1" value="${esc(s.usdtRate != null ? s.usdtRate : 0)}"></div>
+        <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="pmAuto" type="checkbox" style="width:auto"${s.usdtAutoCredit === false ? '' : ' checked'}> Credit USDT automatically when the blockchain confirms it</label></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn block" id="pmSaveNames" type="button">Save names and rate</button></div>
+    </div>`;
+  const manualForm = e && isMan(e) ? `
+    <div class="panel-card">
+      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} MTN / Airtel or your own method</h3>
+      <div class="row">
+        <div><label>Name (members see it)</label><input id="pcName" maxlength="40" list="pcNames" value="${esc(e.name || e.network || '')}" placeholder="MTN or Airtel"><datalist id="pcNames"><option value="MTN"><option value="Airtel"></datalist></div>
+        <div><label>Number members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0700 000 000"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label>Name on the account</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Account name"></div>
+        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
+      </div>
+      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
+    </div>` : '';
+  const cryptoForm = e && !isMan(e) ? `
+    <div class="panel-card">
+      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} USDT wallet</h3>
+      <div class="row">
+        <div><label>Network</label><select id="pcNet">${NETS.map(n => `<option value="${n}"${net(e) === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div><label>Your wallet address (members pay to it)</label><input id="pcAccNo" maxlength="64" value="${esc(e.accountNumber || '')}" placeholder="${net(e) === 'USDT BEP20' ? '0x...' : 'T...'}" autocapitalize="off" spellcheck="false"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label>Name members see (optional, e.g. Tether Tron)</label><input id="pcLabel" maxlength="40" value="${esc(e.label || '')}" placeholder="${esc(net(e))}"></div>
+        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
+      </div>
+      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
+      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
+    </div>` : '';
+  $('content').innerHTML = `
+    <h2 class="sec">Payment</h2>
+    <p class="muted" style="margin:0 0 12px">Members see two ways to pay on the Deposit page: the gateway method and <b>Manual Pay</b>. Inside Manual Pay they choose MTN, Airtel, USDT TRC20 or USDT BEP20 from the list below. They pay your number or wallet, send the payment SMS, transaction ID or transaction hash, and you approve it in Deposits. Then their Refresh turns to Paid.</p>
+    ${namesCard}
+    ${cryptoForm}${manualForm}
+    ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:10px">Add MTN, Airtel or your own method</button><button class="btn block" id="pcAdd" type="button" style="margin-bottom:14px">Add USDT wallet (TRC20 / BEP20)</button>'}
+    <div class="panel-card">
+      ${_payRows.length ? _payRows.map(c => `
+        <div class="banner-row" data-pcid="${esc(c.id)}">
+          <div style="flex:1;min-width:0;font-size:13px">
+            <b data-no-i18n>${esc(isMan(c) ? (c.name || c.network) : (c.label || net(c)))}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
+            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${isCry(net(c)) && !isMan(c) ? esc(net(c)) + ' &middot; ' : ''}${c.accountName && isMan(c) ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}</div>
+          </div>
+          <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
+          <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
+        </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, Manual Pay is not shown to members.</p>'}
+    </div>`;
+  const sn = $('pmSaveNames');
+  if (sn) sn.onclick = async () => {
+    const rate = Math.round(Number($('pmRate').value) || 0);
+    if (rate < 0 || rate > 1000000) { toast('The USDT rate must be between 0 and 1,000,000', 'err'); return; }
+    sn.disabled = true;
+    const d = await api('/admin/settings/update', { settings: { payNameC: $('pmNameC').value, payNameManual: $('pmNameMan').value, usdtRate: rate, usdtAutoCredit: $('pmAuto').checked } });
+    sn.disabled = false;
+    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameC: $('pmNameC').value.trim(), payNameManual: $('pmNameMan').value.trim(), usdtRate: rate, usdtAutoCredit: $('pmAuto').checked }); }
+  };
+  const add = $('pcAdd'); if (add) add.onclick = () => { _payEdit = { active: true, network: 'USDT TRC20' }; drawPayMethods(); };
+  const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayMethods(); };
+  $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayMethods(); });
+  $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
+    const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
+    if (!window.confirm('Delete ' + (isMan(row) ? (row.name || row.network) : net(row)) + ' ' + row.accountNumber + '? Members will no longer be given it.')) return;
+    b.disabled = true;
+    const d = await api('/admin/pay-channels/delete', { id: row.id });
+    toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
+    renderPayMethods();
+  });
+  const cancel = $('pcCancel'); if (cancel) cancel.onclick = () => { _payEdit = null; drawPayMethods(); };
+  const pcNet = $('pcNet');
+  if (pcNet) pcNet.onchange = () => { $('pcAccNo').placeholder = pcNet.value === 'USDT BEP20' ? '0x...' : 'T...'; $('pcLabel').placeholder = pcNet.value; };
+  const save = $('pcSave');
+  if (save) save.onclick = async () => {
+    const body = isMan(_payEdit)
+      ? { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked }
+      : { id: _payEdit.id, network: $('pcNet').value, label: $('pcLabel').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked };
+    save.disabled = true;
+    const d = await api('/admin/pay-channels/save', body);
+    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success') renderPayMethods(); else save.disabled = false;
+  };
+}
 const AUDIT_LABELS = {
   admin_created:'Admin account created', admin_deactivated:'Admin deactivated', admin_reactivated:'Admin reactivated',
   admin_password_reset:'Admin password reset', admin_deleted:'Admin account deleted',
