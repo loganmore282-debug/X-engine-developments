@@ -28,7 +28,7 @@ ok([...refs].every(f => have.has(f)), 'every picture the app asks for is in user
 const slotFiles = new Set(serverSlots.map(s => s + '.webp'));
 ok([...have].every(f => slotFiles.has(f) || refs.has(f)), 'no unused picture is shipped (the owner: pick the best, not all): ' + [...have].filter(f => !slotFiles.has(f) && !refs.has(f)).join(', '));
 ok(have.has('usd-coin.png') && /<img class="ugx-coin" src="\/icons\/usd-coin.png"/.test(css) && (css.match(/src="\/icons\/usd-coin.png"/g) || []).length === 2, 'ChocoMCC\'s UGX coin picture is shipped and is both coins of the Me page');
-ok(!have.has('mtn-logo.jpg') && !have.has('airtel-logo.jpg') && !have.has('momo-logo.webp') && !have.has('airtel-money-logo.webp') && have.has('usdt-trc20.png') && have.has('usdt-bep20.png'), 'no mobile-money logo is shipped; the two USDT coin pictures are');
+ok(!have.has('mtn-logo.jpg') && !have.has('airtel-logo.jpg') && have.has('momo-logo.webp') && have.has('airtel-money-logo.webp') && have.has('usdt-trc20.png') && have.has('usdt-bep20.png'), 'the MTN and Airtel Money logos (for the two named mobile-money methods) and the two USDT coin pictures are shipped');
 function webp(buf) {
   if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
   let off = 12;

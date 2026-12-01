@@ -3409,7 +3409,23 @@ function drawPayNumbers(){
   const NETS = ['USDT TRC20', 'USDT BEP20'];
   const net = x => { const s = String((x && (x.network || x.name)) || '').trim().toLowerCase(); return NETS.find(n => n.toLowerCase() === s) || String((x && (x.network || x.name)) || 'USDT TRC20'); };
   const isCry = n => /^USDT/.test(n);
-  const form = e ? `
+  const isMan = x => !!x && x.kind === 'manual';
+  const manualForm = e && isMan(e) ? `
+    <div class="panel-card">
+      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit payment method' : 'Add a payment method'}</h3>
+      <div class="row">
+        <div><label>Name of the method (members see it)</label><input id="pcName" maxlength="40" list="pcNames" value="${esc(e.name || e.network || '')}" placeholder="e.g. MTN, Airtel or any name"><datalist id="pcNames"><option value="MTN"><option value="Airtel"></datalist></div>
+        <div><label>Account number members pay to</label><input id="pcAccNo" maxlength="60" inputmode="text" value="${esc(e.accountNumber || '')}" placeholder="e.g. 0700 000 000"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div><label>Name on the account (optional)</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName && e.accountName !== 'Smart AI' ? e.accountName : '')}" placeholder="Account name"></div>
+        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
+      </div>
+      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
+      <p class="muted" style="margin:10px 0 0;font-size:12px">A member picks this method, types the number they pay from, then sees your account number, your account name and the amount in dollars, pays, and enters the payment SMS or transaction ID. You check the payment and approve it in Deposits; the member's Refresh then turns to Paid.</p>
+      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
+    </div>` : '';
+  const form = e && !isMan(e) ? `
     <div class="panel-card">
       <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit wallet address' : 'Add wallet address'}</h3>
       <div class="row">
@@ -3425,7 +3441,7 @@ function drawPayNumbers(){
     </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment addresses</h2>
-    <p class="muted" style="margin:0 0 12px">These are the USDT (TRC20 / BEP20) wallet addresses members send their recharge to. A member pays any amount of dollars to your address within an hour and then gives the transaction hash; Deposits shows the claim with an automatic blockchain check, and only your approval credits the wallet. Add at least one address of each network you want to accept; with two or more on a network they are handed out in turn.</p>
+    <p class="muted" style="margin:0 0 12px">These are the USDT (TRC20 / BEP20) wallet addresses members send their recharge to. A member pays any amount of dollars to your address within an hour and then gives the transaction hash; Deposits shows the claim with an automatic blockchain check, and only your approval credits the wallet. Add at least one address of each network you want to accept; with two or more on a network they are handed out in turn. You can also add a payment method of your own and name it yourself ("Add a payment method"): members pay to the number you give and enter the transaction ID, and you approve it in Deposits.</p>
     <div class="panel-card" style="margin-bottom:14px">
       <h3 style="margin:0 0 4px;font-size:15px">Payment page logo</h3>
       <p class="muted" style="margin:0 0 10px;font-size:12px">The picture at the top of both payment pages. Upload it as it is: the background around it AND every white inside it are removed for you, and the picture is cropped tight. Until you upload one, the AI robot shows.</p>
@@ -3436,14 +3452,14 @@ function drawPayNumbers(){
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload payment page logo<input type="file" id="plFile" accept="image/*" hidden></label>
     </div>
-    ${form}
-    ${e ? '' : '<button class="btn block" id="pcAdd" type="button" style="margin-bottom:14px">Add wallet address</button>'}
+    ${form}${manualForm}
+    ${e ? '' : '<button class="btn block" id="pcAdd" type="button" style="margin-bottom:10px">Add wallet address</button><button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method (you name it)</button>'}
     <div class="panel-card">
       ${_payRows.length ? _payRows.map(c => `
         <div class="banner-row" data-pcid="${esc(c.id)}">
           <div style="flex:1;min-width:0;font-size:13px">
-            <b data-no-i18n>${esc(net(c))}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
-            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${c.accountName && c.accountName !== 'Smart AI' ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}${isCry(net(c)) ? '' : ' (old, no longer used)'}</div>
+            <b data-no-i18n>${esc(isMan(c) ? (c.name || c.network) : net(c))}</b>${isMan(c) ? ' <span class="pill-tag" style="font-size:10px">Number</span>' : ''} <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
+            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${c.accountName && c.accountName !== 'Smart AI' ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}${isCry(net(c)) || isMan(c) ? '' : ' (old, no longer used)'}</div>
           </div>
           <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
           <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
@@ -3468,10 +3484,11 @@ function drawPayNumbers(){
     renderPayNumbers();
   };
   const add = $('pcAdd'); if (add) add.onclick = () => { _payEdit = { active: true, network: 'USDT TRC20' }; drawPayNumbers(); };
+  const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayNumbers(); };
   $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayNumbers(); });
   $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
     const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
-    if (!window.confirm('Delete ' + net(row) + ' ' + row.accountNumber + '? Members will no longer be given this address.')) return;
+    if (!window.confirm('Delete ' + (isMan(row) ? (row.name || row.network) : net(row)) + ' ' + row.accountNumber + '? Members will no longer be given this ' + (isMan(row) ? 'number' : 'address') + '.')) return;
     b.disabled = true;
     const d = await api('/admin/pay-channels/delete', { id: row.id });
     toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
@@ -3482,7 +3499,9 @@ function drawPayNumbers(){
   if (pcNet) pcNet.onchange = () => { $('pcAccNo').placeholder = pcNet.value === 'USDT BEP20' ? '0x...' : 'T...'; };
   const save = $('pcSave');
   if (save) save.onclick = async () => {
-    const body = { id: _payEdit.id, network: $('pcNet').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked };
+    const body = isMan(_payEdit)
+      ? { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked }
+      : { id: _payEdit.id, network: $('pcNet').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked };
     save.disabled = true;
     const d = await api('/admin/pay-channels/save', body);
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');

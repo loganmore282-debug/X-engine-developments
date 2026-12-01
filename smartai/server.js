@@ -4936,54 +4936,86 @@ async function readPayChannels() {
   return rows;
 }
 function dropPayChannelsCache() { _payChannelsCache = null; }
+// A payment method is either one of the two USDT networks (paid to a wallet, checked on the blockchain) or a method the OWNER names himself in the admin
+// panel ("Personal Care C", ...): a number the member pays to, then the transaction ID, then the admin approves. A method's name is its identity.
+function manualNameOf(v) { return String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40); }
+// MTN and Airtel (the two mobile-money methods the app had before USDT) are named methods like any other; a row saved long ago under those names, with no kind,
+// counts as one too, so the numbers the owner once entered work again.
+const MTN_PREFIXES = ['076', '077', '078', '079'], AIRTEL_PREFIXES = ['070', '073', '074', '075'];
+function mobileNameOf(v) { const t = manualNameOf(v).toLowerCase(); return t === 'mtn' ? 'MTN' : t === 'airtel' ? 'Airtel' : ''; }
+function networkOfNumber(local9) {
+  const p = '0' + String(local9 || '').replace(/\D/g, '').slice(0, 2);
+  return MTN_PREFIXES.includes(p) ? 'MTN' : AIRTEL_PREFIXES.includes(p) ? 'Airtel' : '';
+}
+function isManualChannel(c) { return !!c && !!manualNameOf(c.network || c.name) && (c.kind === 'manual' || (!c.kind && !!mobileNameOf(c.network || c.name))); }
 async function activePayChannels() {
-  try { return (await readPayChannels()).filter(c => c.active !== false && c.accountNumber && payNetworkOf(c.network || c.name)); }
+  try { return (await readPayChannels()).filter(c => c.active !== false && c.accountNumber && (isManualChannel(c) || payNetworkOf(c.network || c.name))); }
   catch (_) { return []; }
 }
-function payNetworkOf(v) { return cryptoNetworkOf(v); }   // the only networks are the two USDT ones
+function payNetworkOf(v) { return cryptoNetworkOf(v); }   // the two USDT networks
+// What the member picked, as the exact name of a method that is open: a USDT network, or the owner's own name (any capitals).
+function payMethodOf(channels, v) {
+  const n = cryptoNetworkOf(v); if (n) return n;
+  const t = manualNameOf(v).toLowerCase(); if (!t) return '';
+  const c = channels.find(x => isManualChannel(x) && manualNameOf(x.network || x.name).toLowerCase() === t);
+  return c ? manualNameOf(c.network || c.name) : '';
+}
 function cleanPayText(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
 // The members only learn WHICH networks can be paid with; the numbers themselves are shown only inside an order.
 app.get('/public/pay-channels', async (req, res) => {
   try {
     const rows = await activePayChannels();
     const coins = Object.keys(CRYPTO_NETWORKS).filter(n => rows.some(c => payNetworkOf(c.network || c.name) === n));
+    const names = []; for (const c of rows) if (isManualChannel(c)) { const nm = manualNameOf(c.network || c.name); if (!names.some(x => x.toLowerCase() === nm.toLowerCase())) names.push(nm); }
     res.set('Cache-Control', 'no-store');
-    res.json({ status: 'success', crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain })) });
+    res.json({ status: 'success', crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain })), manual: names.map(name => ({ name })) });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load payment options' }); }
 });
 app.post('/admin/pay-channels/list', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { dropPayChannelsCache(); res.json({ status: 'success', channels: await readPayChannels() }); }
+  try { dropPayChannelsCache(); res.json({ status: 'success', channels: (await readPayChannels()).map(c => isManualChannel(c) && c.kind !== 'manual' ? { ...c, kind: 'manual', name: manualNameOf(c.network || c.name) } : c) }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load payment numbers' }); }
 });
 app.post('/admin/pay-channels/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const b = req.body || {};
-    const network = payNetworkOf(b.network);
-    const isCrypto = !!cryptoNetworkOf(network);
-    const accountName = cleanPayText(b.accountName, 80) || 'Smart AI';
-    if (!isCrypto) return res.status(400).json({ status: 'error', message: 'Choose the network: USDT TRC20 or USDT BEP20.' });
-    let accountNumber;
-    {
-      accountNumber = cleanCryptoAddress(network, b.accountNumber);
-      if (!accountNumber) return res.status(400).json({ status: 'error', message: network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).' });
-    }
     const rows = await readPayChannels();
     const id = b.id ? String(b.id) : '';
     const existing = id ? rows.find(r => r.id === id) : null;
     if (id && !existing) return res.status(404).json({ status: 'error', message: 'That payment number no longer exists.' });
+    // A method the owner names himself (kind 'manual'), or one of the two USDT networks. An existing row keeps its kind.
+    const wantManual = existing ? isManualChannel(existing) : b.kind === 'manual';   // only an explicit request makes a named method (a bare "MTN" is still refused)
+    let doc, dupe;
+    if (wantManual) {
+      const name = manualNameOf(b.name || b.network);
+      if (name.length < 2) return res.status(400).json({ status: 'error', message: 'Give the payment method a name (at least 2 letters).' });
+      if (cryptoNetworkOf(name) || /^usdt\b/i.test(name)) return res.status(400).json({ status: 'error', message: 'That name is used by the USDT methods. Choose another name.' });
+      const accountNumber = cleanPayText(b.accountNumber, 60);
+      if (accountNumber.length < 3) return res.status(400).json({ status: 'error', message: 'Enter the number members pay to.' });
+      const accountName = cleanPayText(b.accountName, 80) || 'Smart AI';
+      dupe = r => r.id !== id && isManualChannel(r) && manualNameOf(r.network || r.name).toLowerCase() === name.toLowerCase() && String(r.accountNumber) === accountNumber;
+      doc = { network: name, name, kind: 'manual', accountName, accountNumber };
+    } else {
+      const network = payNetworkOf(b.network);
+      if (!network) return res.status(400).json({ status: 'error', message: 'Choose the network: USDT TRC20 or USDT BEP20.' });
+      const accountName = cleanPayText(b.accountName, 80) || 'Smart AI';
+      const accountNumber = cleanCryptoAddress(network, b.accountNumber);
+      if (!accountNumber) return res.status(400).json({ status: 'error', message: network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters or digits).' });
+      dupe = r => r.id !== id && r.accountNumber === accountNumber && payNetworkOf(r.network || r.name) === network;
+      doc = { network, name: network, kind: 'crypto', accountName, accountNumber };
+    }
     if (!existing && rows.length >= MAX_PAY_CHANNELS) return res.status(400).json({ status: 'error', message: `You can keep up to ${MAX_PAY_CHANNELS} payment numbers. Remove one first.` });
-    if (rows.some(r => r.id !== id && r.accountNumber === accountNumber && payNetworkOf(r.network || r.name) === network)) return res.status(400).json({ status: 'error', message: 'This wallet address is already in the list.' });
-    const doc = {
-      network, name: network, kind: 'crypto', accountName, accountNumber, active: b.active !== false,
+    if (rows.some(dupe)) return res.status(400).json({ status: 'error', message: wantManual ? 'This number is already in the list for that method.' : 'This wallet address is already in the list.' });
+    Object.assign(doc, {
+      active: b.active !== false,
       order: Number.isFinite(Number(b.order)) ? Math.max(0, Math.min(999, Math.round(Number(b.order)))) : (existing ? Number(existing.order) || 0 : rows.length),
       updatedAt: FieldValue.serverTimestamp(),
-    };
+    });
     const ref = existing ? db.collection('payChannels').doc(existing.id) : db.collection('payChannels').doc();
     if (existing) await ref.update(doc); else await ref.set({ ...doc, createdAt: FieldValue.serverTimestamp() });
     dropPayChannelsCache();
-    logAdminAction(req, 'pay_channel_saved', { id: ref.id, network, active: doc.active });
+    logAdminAction(req, 'pay_channel_saved', { id: ref.id, network: doc.network, kind: doc.kind, active: doc.active });
     res.json({ status: 'success', id: ref.id });
   } catch (e) { console.error('pay-channels save:', e.message); res.status(500).json({ status: 'error', message: 'Could not save this payment number' }); }
 });
@@ -5002,9 +5034,9 @@ app.post('/admin/pay-channels/delete', async (req, res) => {
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not remove this payment number' }); }
 });
 // The admin's numbers of one network are handed out in turn, so the load is shared and no number is used twice in a row while another is free.
-const _payRotation = { 'USDT TRC20': 0, 'USDT BEP20': 0 };
+const _payRotation = Object.create(null);
 function pickPayChannel(channels, network) {
-  const list = channels.filter(c => payNetworkOf(c.network || c.name) === network);
+  const list = channels.filter(c => (isManualChannel(c) ? manualNameOf(c.network || c.name).toLowerCase() === String(network).toLowerCase() : payNetworkOf(c.network || c.name) === network));
   if (!list.length) return null;
   const c = list[(_payRotation[network] || 0) % list.length];
   _payRotation[network] = ((_payRotation[network] || 0) + 1) % 1000000;
@@ -5017,11 +5049,30 @@ app.post('/deposit/manual/order', async (req, res) => {
   const amt = paymentAmount(req.body.amount);
   if (isNaN(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Invalid amount' });
   if (amt > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
-  const network = payNetworkOf(req.body.network);
-  if (!network) return res.status(400).json({ status: 'error', message: 'Please select a payment method' });
-  // A USDT order has no payer number: the member pays from any wallet and later gives the transaction hash.
+  // A USDT order has no payer number: the member pays from any wallet and later gives the transaction hash. A method the owner named works the same way
+  // with a number: the member pays to it and gives the transaction ID.
   try {
     const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activePayChannels()]);
+    let network = payMethodOf(channels, req.body.network);
+    if (!network) return res.status(400).json({ status: 'error', message: 'Please select a payment method' });
+    // A method that is not a coin asks for the number the member pays FROM (shown to the admin, and shown back on the page). MTN and Airtel numbers are Ugandan
+    // ones; a number of the other network switches the method to that one when the admin has it (the money stays inside one network); any other named method
+    // takes any phone number.
+    const isCoin = !!cryptoNetworkOf(network), isMobile = !!mobileNameOf(network);
+    let payerShown = '', payerStored = '';
+    if (!isCoin && !(req.body.resume === true)) {
+      const digits = String(req.body.phone == null ? '' : req.body.phone).replace(/\D/g, '');
+      if (isMobile) {
+        const local = localDigits(req.body.phone);
+        if (!local) return res.status(400).json({ status: 'error', code: 'BAD_PHONE', message: 'The mobile phone number format is incorrect' });
+        const byNumber = networkOfNumber(local);
+        if (byNumber && byNumber !== network && channels.some(c => isManualChannel(c) && mobileNameOf(c.network || c.name) === byNumber)) network = byNumber;
+        payerStored = '+256' + local; payerShown = '0' + local;
+      } else {
+        if (digits.length < 6 || digits.length > 15) return res.status(400).json({ status: 'error', code: 'BAD_PHONE', message: 'The mobile phone number format is incorrect' });
+        payerStored = digits; payerShown = digits;
+      }
+    }
     if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
     if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
     if (_userBeingDeleted.has(userId)) return res.status(400).json({ status: 'error', message: 'This account is currently being processed. Try again shortly.' });
@@ -5037,6 +5088,7 @@ app.post('/deposit/manual/order', async (req, res) => {
     if (mine) {
       depRef = mine.ref; ref = mine.data().ref; expiresMs = tsMillis(mine.data().expiresAt);
       fields = { network: mine.data().network, assignedNumber: mine.data().assignedNumber, assignedName: mine.data().assignedName, amount: mine.data().amount };
+      const sp = String(mine.data().senderPhone || ''); payerShown = sp.startsWith('+256') ? '0' + sp.slice(4) : sp;
     } else {
       const ch = pickPayChannel(channels, network);
       if (!ch) return res.status(400).json({ status: 'error', message: `${network} payments are not available right now. Please choose another method.` });
@@ -5045,19 +5097,20 @@ app.post('/deposit/manual/order', async (req, res) => {
       ref = await uniqueRef();
       const { date, time } = nowStr();
       depRef = db.collection('pendingDeposits').doc();
-      expiresMs = now + CRYPTO_ORDER_MS;
+      expiresMs = now + (isManualChannel(ch) ? MANUAL_ORDER_MS : CRYPTO_ORDER_MS);
       await depRef.set({
         userId, method: 'manual', provider: 'manual', amount: amt, ref, status: 'pending',
-        network, channelId: ch.id, channelKind: 'crypto', assignedNumber: ch.accountNumber, assignedName: ch.accountName,
+        network, channelId: ch.id, channelKind: isManualChannel(ch) ? 'manual' : 'crypto', assignedNumber: ch.accountNumber, assignedName: ch.accountName, senderPhone: payerStored,
         commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [],
         regionKey: currentRegionKey(), date, time,
         expiresAt: new Date(expiresMs), createdAt: FieldValue.serverTimestamp(),
       });
       fields = { network, assignedNumber: ch.accountNumber, assignedName: ch.accountName, amount: amt };
     }
+    const coin = cryptoNetworkOf(fields.network);
     res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: fields.amount, expiresAt: expiresMs, serverNow: now,
-      network: fields.network, accountNumber: fields.assignedNumber, accountName: fields.assignedName,
-      crypto: true, chain: CRYPTO_NETWORKS[cryptoNetworkOf(fields.network)].chain, qr: qrForAddress(fields.assignedNumber) });
+      network: fields.network, accountNumber: fields.assignedNumber, accountName: fields.assignedName, payerPhone: payerShown,
+      ...(coin ? { crypto: true, chain: CRYPTO_NETWORKS[coin].chain, qr: qrForAddress(fields.assignedNumber) } : { crypto: false }) });
   } catch (e) { console.error('manual order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start recharge' }); }
 });
 const _manualSubmitDebounce = new Map();
@@ -5092,13 +5145,59 @@ async function cryptoManualSubmit(req, res, userId, snap) {
   runChainCheck(snap.id, 0).catch(() => {});
   res.json({ status: 'success', state: 'review', depositId: snap.id, reference: dep.ref, message: 'Submitted. Our team is checking your payment.' });
 }
+// The transaction ID of a payment made to a number the owner named: typed on its own, or found inside the pasted payment message.
+function extractManualTxId(text) {
+  const t = String(text == null ? '' : text).trim();
+  if (!t) return null;
+  const up = x => String(x).toUpperCase().replace(/[._-]+$/, '');   // a full stop that ends the sentence is not part of the ID
+  if (/^[A-Za-z0-9][A-Za-z0-9._-]{3,39}$/.test(t)) return up(t);
+  const m = /(?:transaction\s*(?:id|no\.?|number)?|trans\.?\s*id|txn\s*(?:id|no\.?)?|reference(?:\s*(?:id|no\.?|number))?|ref\.?(?:\s*(?:id|no\.?|number))?|receipt(?:\s*(?:id|no\.?|number))?|\bid)\s*[:#=-]?\s*([A-Za-z0-9][A-Za-z0-9._-]{3,39})/i.exec(t);
+  if (m) return up(m[1]);
+  const tokens = (t.match(/[A-Za-z0-9][A-Za-z0-9._-]{7,39}/g) || []).filter(x => /\d/.test(x) && /[A-Za-z]/.test(x));
+  return tokens.length ? up(tokens[0]) : null;
+}
+// A claim on a method the owner named: the member gives the transaction ID (or pastes the payment message); one transfer backs ONE claim, by anybody, under a lock on
+// the ID; the claim waits for the admin (Admin > Deposits > Approve), and the member's Refresh turns to Paid once it is approved.
+async function namedMethodSubmit(req, res, userId, snap) {
+  const dep = snap.data(), body = req.body || {};
+  const sms = String(body.sms || '').trim().slice(0, 2000), typed = String(body.txnId || '').trim().slice(0, 2000);
+  const text = typed || sms;
+  if (!text) return res.status(400).json({ status: 'error', code: 'EMPTY_SMS', message: 'Please enter payment SMS' });
+  const txId = extractManualTxId(text);
+  if (!txId) return res.status(400).json({ status: 'error', code: text.length > 40 ? 'NEED_TXN_ID' : 'BAD_TXN', message: text.length > 40 ? 'We could not read the transaction ID in the message. Enter the transaction ID' : 'Please enter the correct transaction ID' });
+  const last = _manualSubmitDebounce.get(userId) || 0;
+  if (Date.now() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+  _manualSubmitDebounce.set(userId, Date.now());
+  if (_manualSubmitDebounce.size > 20000) for (const [k, t] of _manualSubmitDebounce) if (Date.now() - t > 60000) _manualSubmitDebounce.delete(k);
+  if (dep.status === 'review') return res.json({ status: 'success', state: 'review', depositId: snap.id, alreadySubmitted: true, message: 'This transaction was already submitted and is being verified.' });
+  if (dep.status !== 'pending') return res.status(400).json({ status: 'error', message: 'This recharge is no longer open. Start a new one.' });
+  const depRef = db.collection('pendingDeposits').doc(snap.id);
+  const claim = await withLock('manualtx:' + txId, async () => {
+    const dupSnap = await db.collection('pendingDeposits').where('pastedSmsTxId', '==', txId).get();
+    if (dupSnap.docs.some(d => d.id !== snap.id && d.data().status !== 'failed')) return 'dup';
+    return (await depRef.updateIf({ status: 'pending' }, {
+      status: 'review', reviewReason: 'Waiting for the admin to check the payment',
+      pastedSms: sms && !typed ? sms : ('Transaction ID: ' + txId), pastedAt: FieldValue.serverTimestamp(), pastedSmsTxId: txId, pastedSmsKind: 'manual', pastedSmsParsed: true,
+    })) ? 'ok' : 'gone';
+  });
+  if (claim === 'dup') return res.status(409).json({ status: 'error', code: 'USED', message: 'This transaction ID has already been submitted.' });
+  if (claim !== 'ok') return res.json({ status: 'success', state: 'review', depositId: snap.id, alreadySubmitted: true, message: 'This transaction was already submitted and is being verified.' });
+  const { date, time } = nowStr();
+  await db.collection('transactions').add({
+    userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Processing (${fmtMoney(dep.amount)})`,
+    amount: dep.amount, displayAmount: dep.amount, status: 'pending', date, time, ref: dep.ref, depositId: snap.id, createdAt: FieldValue.serverTimestamp()
+  }).catch(e => console.error(`Deposit ledger row create failed for dep=${snap.id}:`, e.message));
+  sendAdminPush('Recharge to check', `${fmtMoney(dep.amount)} via ${dep.network}: open Deposits to approve or reject`, { type: 'deposit', depositId: snap.id }).catch(() => {});
+  res.json({ status: 'success', state: 'review', depositId: snap.id, reference: dep.ref, message: 'Submitted. Our team is checking your payment.' });
+}
 app.post('/deposit/manual/submit', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   try {
     const snap = await db.collection('pendingDeposits').doc(String((req.body || {}).depositId || '_')).get();
-    if (!snap.exists || snap.data().userId !== userId || snap.data().method !== 'manual' || !cryptoNetworkOf(snap.data().network))
+    if (!snap.exists || snap.data().userId !== userId || snap.data().method !== 'manual')
       return res.status(404).json({ status: 'error', message: 'Recharge not found' });
+    if (!cryptoNetworkOf(snap.data().network)) return await namedMethodSubmit(req, res, userId, snap);
     return await cryptoManualSubmit(req, res, userId, snap);
   } catch (e) { console.error('manual submit:', e.message); res.status(500).json({ status: 'error', message: 'Could not submit your recharge. Please try again.' }); }
 });

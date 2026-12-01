@@ -96,7 +96,7 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: ph
   const A = await member(), Bm = await member();
   r = await J('POST', '/deposit/manual/order', { amount: 5, network: 'USDT TRC20' }, A.tok); eq(r.s, 400, 'below the minimum is refused');
   r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20' }, A.tok);
-  eq([r.s, r.j.accountNumber, r.j.crypto, r.j.payerPhone], [200, T1, true, undefined], 'a USDT order shows the receiving address, needs no payer number'); const ord = r.j;
+  eq([r.s, r.j.accountNumber, r.j.crypto, r.j.payerPhone], [200, T1, true, ''], 'a USDT order shows the receiving address, needs no payer number'); const ord = r.j;
   ok(ord.expiresAt - ord.serverNow >= 59 * 60 * 1000, 'a USDT order stays open for an hour');
   ok(ord.qr && ord.qr.n >= 25 && (ord.qr.n - 17) % 4 === 0 && /^(M\d+ \d+h1v1h-1z)+$/.test(ord.qr.d) && ord.qr.d.length > 500, 'the order carries a QR code of the address, made by the server (n x n squares + one SVG path)');
   r = await J('POST', '/deposit/manual/order', { amount: 25, network: 'USDT TRC20', resume: true, depositId: ord.depositId }, A.tok); eq([r.s, r.j.depositId, r.j.accountNumber], [200, ord.depositId, T1], 'coming back picks the same order up');

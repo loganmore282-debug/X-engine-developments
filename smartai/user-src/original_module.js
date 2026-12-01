@@ -3112,34 +3112,53 @@ function continueDeposit(){
 var _gpEntering = false;
 function gpOpenPick(amt, channels){
   _gp.amount = amt; _gp.network = ''; _gp.busy = false;
-  $('gpAmt1').textContent = String(amt);
+  $('gpAmt1').textContent = String(amt); $('gpPhone').value = '';
   $('gpConfirm').disabled = false; $('ovGpPick').classList.remove('busy');
   gpShow('ovGpPick');
   var r = channels;
   // A coin is only offered on a network the admin has a receiving wallet for.
   var coins = (r && r.status === 'success' && Array.isArray(r.crypto)) ? r.crypto.map(function(c){ return c.network; }) : [];
   ['USDT TRC20', 'USDT BEP20'].forEach(function(n){ var b = $(gpMethodId(n)); if (b) { b.style.display = coins.indexOf(n) >= 0 ? '' : 'none'; b.classList.remove('on'); } });
+  // The methods the owner named himself (Admin > Payment addresses): one card each, after the two coins.
+  var box = $('gpManual'); if (box) {
+    var names = (r && r.status === 'success' && Array.isArray(r.manual)) ? r.manual.map(function(m){ return String(m.name || ''); }).filter(Boolean) : [];
+    box.innerHTML = names.map(function(nm){
+      var low = nm.toLowerCase(), logo = low === 'mtn' ? '/icons/momo-logo.webp' : low === 'airtel' ? '/icons/airtel-money-logo.webp' : '';
+      return '<button type="button" class="gp-m gp-man" data-name="' + esc(nm) + '" onclick="gpPickNet(this.dataset.name)">' + (logo ? '<img src="' + logo + '" alt="">' : '<span class="gp-mi" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span>') + '<span class="gp-ml" data-no-i18n>' + esc(nm) + '</span><i class="gp-tri"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg></i></button>';
+    }).join('');
+  }
   gpSetCryptoMode('');
 }
 function gpIsCrypto(n){ return n === 'USDT TRC20' || n === 'USDT BEP20'; }
 function gpMethodId(n){ return n === 'USDT TRC20' ? 'gpM_TRC20' : 'gpM_BEP20'; }
-// The note under the chosen coin says which network it is paid on.
+// The note under the chosen method says how it is paid: a coin on its network, or a number the owner gave.
 function gpSetCryptoMode(n){
-  var note = $('gpCNote'); note.style.display = n ? '' : 'none';
-  if (n) note.textContent = 'You pay in USDT on the ' + (n === 'USDT TRC20' ? 'TRC20 (Tron)' : 'BEP20 (BNB Smart Chain)') + ' network. 1 USDT = $1. The next page gives the wallet address to pay to.';
+  var c = !!n && gpIsCrypto(n), m = !!n && !c;
+  $('gpNumBox').style.display = m ? '' : 'none'; $('gpWarn').style.display = m ? '' : 'none';
+  var note = $('gpCNote'); note.style.display = c ? '' : 'none';
+  if (c) note.textContent = 'You pay in USDT on the ' + (n === 'USDT TRC20' ? 'TRC20 (Tron)' : 'BEP20 (BNB Smart Chain)') + ' network. 1 USDT = $1. The next page gives the wallet address to pay to.';
+  if (m) { var mob = /^(mtn|airtel)$/i.test(n); $('gpNumBox').querySelector('b').style.display = mob ? '' : 'none'; $('gpPhone').maxLength = mob ? 13 : 20; }
 }
 function gpPickNet(n){
   var b = $(gpMethodId(n));
   if (b && b.dataset.off === '1') { gpToast(n + ' is not available right now'); return; }
   _gp.network = n;
-  ['USDT TRC20', 'USDT BEP20'].forEach(function(x){ var e = $(gpMethodId(x)); if (e) e.classList.toggle('on', x === n); });
+  document.querySelectorAll('#ovGpPick .gp-m').forEach(function(e){ e.classList.toggle('on', (e.dataset.name || (e.id === 'gpM_TRC20' ? 'USDT TRC20' : e.id === 'gpM_BEP20' ? 'USDT BEP20' : '')) === n); });
   gpSetCryptoMode(n);
 }
 async function gpConfirm(){
   if (_gp.busy) return;
   if (!_gp.network) { gpToast('Please select a payment method first'); return; }
+  var asked = { amount: _gp.amount, network: _gp.network };
+  if (!gpIsCrypto(_gp.network)) {
+    var raw = $('gpPhone').value.trim();
+    if (!raw) { gpToast('Please enter payment account number'); return; }
+    if (/^(mtn|airtel)$/i.test(_gp.network) && !localDigits(raw)) { gpToast('The mobile phone number format is incorrect'); return; }
+    if (raw.replace(/\D/g, '').length < 6) { gpToast('The mobile phone number format is incorrect'); return; }
+    asked.phone = raw;
+  }
   _gp.busy = true; $('gpConfirm').disabled = true; $('ovGpPick').classList.add('busy'); gpLoading(true);
-  var r = await api('/deposit/manual/order', { amount: _gp.amount, network: _gp.network });
+  var r = await api('/deposit/manual/order', asked);
   _gp.busy = false;
   if (r.stale || !_gpActive || r.status !== 'success') {
     gpLoading(false); $('gpConfirm').disabled = false; $('ovGpPick').classList.remove('busy');
@@ -3155,23 +3174,44 @@ function gpOpenPay(o, skeleton){
   _gp.order = o; _gp.amount = Number(o.amount) || 0; _gp.network = o.network;
   _gp.skew = (Number(o.serverNow) || Date.now()) - Date.now(); _gp.expMs = Number(o.expiresAt) || (gpNow() + GP_ORDER_MS);
   _gp.submitted = false; _gp.finished = false; _gp.busy = false;
-  var net = String(o.network || 'USDT TRC20'), amt = String(Math.round(_gp.amount)), coinKey = net === 'USDT BEP20' ? 'BEP20' : 'TRC20';
+  var net = String(o.network || 'USDT TRC20'), amt = String(Math.round(_gp.amount)), coinKey = net === 'USDT BEP20' ? 'BEP20' : 'TRC20', isCoin = gpIsCrypto(net);
   gpHeadArt();
-  $('gpNetName').textContent = net;
-  $('gpAcctLab').textContent = net + ' Address:';
+  _gp.coin = isCoin;
+  $('gpCopySub').innerHTML = isCoin ? 'Copy this <b id="gpNetName">' + esc(net) + '</b> address and make payment' : 'Copy this <b>' + esc(net) + '</b> account and make payment';
+  $('gpAcctLab').textContent = isCoin ? net + ' Address:' : net + ' Account:';
+  var holder = !isCoin && o.accountName && o.accountName !== 'Smart AI' ? o.accountName : '';
+  $('gpNameLab').style.display = holder ? '' : 'none'; $('gpNameRow').style.display = holder ? '' : 'none'; $('gpName').textContent = holder;
+  $('gpMineSec').style.display = !isCoin && o.payerPhone ? '' : 'none'; $('gpMine').textContent = o.payerPhone || '';
   $('gpAcct').className = 'gp-big addr';
-  $('gpSms').placeholder = 'Transaction hash (TXID)';
+  $('gpSms').placeholder = isCoin ? 'Transaction hash (TXID)' : 'You have sent $xxx to xxx xxx, 256xxxxx9263 on 0000-00-00 00:00:00, fee: 0. Reason: Testing. New balance: xxx. ID :302xxxxx057.';
+  $('gpFillT').textContent = isCoin ? 'Paste the transaction hash (TXID) of your transfer' : 'Fill in the payment SMS or transaction ID';
+  $('gpLoseT').textContent = isCoin ? 'A wrong hash, or a transfer on another network, will result in payment loss.' : 'Filling in the wrong payment SMS/transaction ID will result in payment loss.';
   $('gpAmt2').textContent = amt;
   $('gpAcct').textContent = o.accountNumber || '';
-  // The QR code of the address (drawn from the path the server made), with the coin picture in the middle.
+  // The QR code of the address (drawn from the path the server made), with the coin picture in the middle (USDT only).
   var qrBox = $('gpQr');
-  if (o.qr && o.qr.d && o.qr.n) {
+  if (isCoin && o.qr && o.qr.d && o.qr.n) {
     var logoPct = Math.round(((o.qr.r || 4) * 2 * 0.78) / (o.qr.n + 8) * 1000) / 10;   // the coin sits inside the round hole the server left in the middle, with clear space all round
     qrBox.innerHTML = '<svg viewBox="0 0 ' + (o.qr.n + 8) + ' ' + (o.qr.n + 8) + '" role="img" aria-label="QR code of the wallet address"><rect width="100%" height="100%" fill="#fff"/><path transform="translate(4 4)" fill="#000" d="' + esc(o.qr.d) + '"/></svg><img style="width:' + logoPct + '%;height:' + logoPct + '%" src="' + (net === 'USDT BEP20' ? '/icons/usdt-bep20.png' : '/icons/usdt-trc20.png') + '" alt="">';
     qrBox.style.display = '';
   } else { qrBox.innerHTML = ''; qrBox.style.display = 'none'; }
-  $('gpHow').innerHTML = 'How to pay with <b>USDT (' + coinKey + ')</b>';
-  var steps = ['1: Open your wallet or exchange', '2: Choose <b>Send</b> or <b>Withdraw</b> and the coin <b>USDT</b>', '3: Choose the network <b>' + coinKey + '</b> (not any other network)', '4: Paste the address above and enter <b>' + amt + '</b> USDT', '5: Send, then copy the transaction hash (TXID) and paste it on this page'];
+  var steps;
+  if (isCoin) {
+    $('gpHow').innerHTML = 'How to pay with <b>USDT (' + coinKey + ')</b>';
+    steps = ['1: Open your wallet or exchange', '2: Choose <b>Send</b> or <b>Withdraw</b> and the coin <b>USDT</b>', '3: Choose the network <b>' + coinKey + '</b> (not any other network)', '4: Paste the address above and enter <b>' + amt + '</b> USDT', '5: Send, then copy the transaction hash (TXID) and paste it on this page'];
+  } else {
+    var acct = esc(o.accountNumber || '');
+    if (/^airtel$/i.test(net)) {
+      $('gpHow').innerHTML = 'How to transfer using （<b>AIRTEL to AIRTEL</b>）';
+      steps = ['1: Dial <b>*185#</b>', '2: Select <b>1</b> Send money', '3: Select <b>1</b> Airtel Number', '4: Enter Airtel Number <b>' + acct + '</b>', '5: Enter Reason', '6: Enter Amount <b>' + amt + '</b>', '7: Enter your <b>PIN</b> code'];
+    } else if (/^mtn$/i.test(net)) {
+      $('gpHow').innerHTML = 'How to transfer using （<b>MTN to MTN</b>）';
+      steps = ['1: Dial <b>*165#</b>', '2: Select <b>1</b> Send Money', '3: Select <b>1</b> Mobile User', '4: Enter number <b>' + acct + '</b>', '5: Enter Amount <b>' + amt + '</b>', '6: Enter Reason', '7: Enter your <b>PIN</b> code'];
+    } else {
+      $('gpHow').innerHTML = 'How to pay with <b>' + esc(net) + '</b>';
+      steps = ['1: Open the app you pay with', '2: Choose <b>Send</b> or <b>Pay</b> and enter the number above', '3: Enter the amount <b>$' + amt + '</b>', '4: Send, then copy the transaction ID from the message you get', '5: Tap Refresh, then enter the transaction ID here and tap Submit'];
+    }
+  }
   $('gpSteps').innerHTML = steps.map(function(t, i){ return '<li' + (i === 1 ? ' class="gap"' : '') + '>' + t + '</li>'; }).join('');
   var paid = $('gpPaid'); paid.className = 'gp-paidv'; $('gpPaidN').textContent = '0';
   var rb = $('gpRefresh'); rb.textContent = 'Refresh'; rb.classList.remove('paid'); rb.disabled = false; rb.onclick = gpRefresh;
@@ -3289,11 +3329,11 @@ function gpSent(withToast){
 async function gpSend(){
   if (!_gp.order || _gp.busy || _gp.finished) return;
   var hash = $('gpSms').value.trim();
-  if (!hash) { gpToast('Please enter the transaction hash (TXID)'); return; }
+  if (!hash) { gpToast(_gp.coin === false ? 'Please enter payment SMS' : 'Please enter the transaction hash (TXID)'); return; }
   _gp.busy = true; gpLoading(true);
   var r, t0 = Date.now();
   try {
-    r = await api('/deposit/manual/submit', { depositId: _gp.order.depositId, txnId: hash });
+    r = await api('/deposit/manual/submit', hash.length > 60 && _gp.coin === false ? { depositId: _gp.order.depositId, sms: hash } : { depositId: _gp.order.depositId, txnId: hash });
     // A hash that was already used does nothing at all: the Submit button loads for a moment, then simply stops (no notice, no change on the page).
     if (r && r.code === 'USED') await new Promise(function(ok){ setTimeout(ok, Math.max(0, 1500 - (Date.now() - t0))); });
   }
@@ -3665,7 +3705,7 @@ var LANGS = [
   { code: 'ar', name: 'Arabic',     native: 'العربية', rtl: true },
   { code: 'hi', name: 'Hindi',      native: 'हिन्दी' }
 ];
-var LANG = 'en', LANG_STORE_KEY = 'smartai_lang', LANG_BUILD = '4ced1ab1';
+var LANG = 'en', LANG_STORE_KEY = 'smartai_lang', LANG_BUILD = '8e6dd957';
 var _langDict = null, _langPats = null, _langCache = {}, _langSeq = 0;
 function langMeta(code){ for (var i = 0; i < LANGS.length; i++) if (LANGS[i].code === code) return LANGS[i]; return LANGS[0]; }
 function langCompile(d){

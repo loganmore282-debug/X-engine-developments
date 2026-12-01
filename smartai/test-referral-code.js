@@ -20,7 +20,7 @@ ok(/referralCodeLower: codeLower/.test(src) && /where\('referralCodeLower', '=='
 ok(/String\(code\)\.toUpperCase\(\)/.test(mod), 'the invite link carries the code in capitals');
 // deposit page (ChocoMCC's: the amount, the network and the number the member pays FROM, which may be a different number from the account's)
 const page = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8');
-ok(page.indexOf('id="depAmt"') > 0 && page.indexOf('id="depPhone"') < 0 && page.indexOf('id="depNetworkRow"') < 0 && page.indexOf('id="gpPhone"') < 0 && page.indexOf('id="gpM_MTN"') < 0 && page.indexOf('id="gpM_TRC20"') > 0 && page.indexOf('id="gpM_BEP20"') > 0, 'Add Funds has only the amount box; the USDT network is chosen on payment page 1 and no phone number is asked');
+ok(page.indexOf('id="depAmt"') > 0 && page.indexOf('id="depPhone"') < 0 && page.indexOf('id="depNetworkRow"') < 0 && page.indexOf('id="gpPhone"') > 0 && page.indexOf('id="gpNumBox" style="display:none"') > 0 && page.indexOf('id="gpM_MTN"') < 0 && page.indexOf('id="gpM_TRC20"') > 0 && page.indexOf('id="gpM_BEP20"') > 0, 'Add Funds has only the amount box; the USDT network is chosen on payment page 1 and no phone number is asked');
 const sub = mod.slice(mod.indexOf('async function gpConfirm'), mod.indexOf('async function gpConfirm') + 1500);
-ok(/network: _gp\.network/.test(sub) && /\/deposit\/manual\/order/.test(sub) && !/phone/.test(sub), 'the payment request carries only the amount and the network to the order route');
+ok(/network: _gp\.network/.test(sub) && /\/deposit\/manual\/order/.test(sub) && /gpIsCrypto\(_gp\.network\)/.test(sub) && /asked\.phone = raw/.test(sub), 'the payment request carries the amount and the network, and the number the member pays from only for a method that is not a coin');
 console.log('PASS: referral code format and deposit phone box (' + n + ' checks)');
