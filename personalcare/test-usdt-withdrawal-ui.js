@@ -52,6 +52,7 @@ const front = http.createServer((req, res) => {
     ok(await p.evaluate(() => /valid Tron wallet address/.test(document.body.innerText)), 'a wrong address is refused on the page');
     await p.evaluate(() => { try { dismissNotify(); } catch (e) {} });
     await p.fill('#walPhone', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'); await p.screenshot({ path: '/tmp/pc_wallet_usdt.png' });
+    ok(await p.evaluate(() => { const c = document.querySelector('#walCardBox .ck-bcard'), a = document.querySelector('#walCardBox .ck-bcard-a'); const cr = c.getBoundingClientRect(), ar = a.getBoundingClientRect(); return ar.right <= cr.right - 8 && a.scrollWidth <= a.clientWidth + 1; }), 'while typing, a long address stays inside the card');
     await p.evaluate(() => submitWallet()); await sleep(2000);
     const saved = (await J('GET', '/bank/list', null, su.j.token)).j.accounts;
     eq([saved.length, saved[0].network, saved[0].phone], [1, 'USDT TRC20', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'], 'the address is saved as the payout account');

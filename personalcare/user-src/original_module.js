@@ -5197,7 +5197,7 @@ function vWalletCardHtml(w){
   return `<div class="ck-bcard">
     <span class="ck-chip" aria-hidden="true">${CK_CHIP}</span>
     <div class="ck-bcard-w">${w ? esc(walShort(w.network)) : ''}</div>
-    <div class="ck-bcard-a"${w && isCryptoNetwork(w.network) ? ' style="font-size:12.5px;line-height:18px;word-break:break-all"' : ''}>${w ? esc(walletDestDisplay(w)) : ''}</div>
+    <div class="ck-bcard-a"${w && String(walletDestDisplay(w)).length > 22 ? ' style="font-size:12.5px;line-height:18px;word-break:break-all"' : ''}>${w ? esc(walletDestDisplay(w)) : ''}</div>
     <div class="ck-bcard-n">Real Name : ${w ? esc(String(w.holder || '')) : ''}</div>
   </div>`;
 }
@@ -5275,7 +5275,12 @@ function renderWalletSheet(){
   prefillWallet();
 }
 window.walCardWallet = function(name){ const n = document.querySelector('#walCardBox .ck-bcard-w'); if (n) n.textContent = walShort(name || ''); };
-window.walCardNum = function(v){ const n = document.querySelector('#walCardBox .ck-bcard-a'); if (n) n.textContent = String(v || ''); };
+window.walCardNum = function(v){ const n = document.querySelector('#walCardBox .ck-bcard-a'); if (n) { n.textContent = String(v || ''); walFitCardText(n); } };
+// A long wallet address (34 or 42 characters) is shown smaller and wraps inside the card instead of running out of it.
+function walFitCardText(n){
+  const long = String(n.textContent || '').length > 22;
+  n.style.fontSize = long ? '12.5px' : ''; n.style.lineHeight = long ? '18px' : ''; n.style.wordBreak = long ? 'break-all' : '';
+}
 window.walCardName = function(v){ const n = document.querySelector('#walCardBox .ck-bcard-n'); if (n) n.textContent = 'Real Name : ' + String(v || ''); };
 window.openProviderList = function(){ const box = $('walProviderPick'); if (box) box.classList.add('open'); };
 window.filterProviders = function(){
