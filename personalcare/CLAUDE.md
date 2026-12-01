@@ -185,3 +185,6 @@ Owner: "I want the spin wheel to do sound while spinning". Made in the phone wit
 
 ## Random account IDs (replaces the counting IDs)
 Owner: IDs should be randomly generated. A new member's ID (`publicId`, "ID: 57356") is now drawn at random on the server (`nextRandomPublicId()` in server.js, `crypto.randomInt`, five digits 10000-99999, six only if the five-digit pool is used up), claimed first in the `publicIds` collection so two sign-ups at the same instant can never share one, and never equal to an ID an existing member holds. **Members who already have an ID (00001, 00002, ...) keep it.** The old counter (`counters/publicId`) is no longer used. Test: `test-public-id.js` (in `test:audit`).
+
+## Deposit figure opens the deposit page; "Payment Number" (cache v459)
+Owner: tapping the Deposit figure in the blue card on Me opens the deposit page, with nothing added (no button, arrow or hint: just `onclick="openDepositSheet()"` on that cell). On the deposit page (and its reference rows and its empty-number message) "Deposit number" is now **Payment Number** (English, Luganda, Swahili, French rows updated). Tests: `test-deposit-number.js`, `test-chest-wallet.js`, `test-languages-on.js`.

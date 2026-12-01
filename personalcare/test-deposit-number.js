@@ -58,6 +58,9 @@ async function main(){
     btn.dispatchEvent(new w.MouseEvent('click',{bubbles:true}));await new Promise(r=>setTimeout(r,30));
     ok(go===1,'a tap on the withdraw bar does not');
     w.submitWithdraw=orig; w.eval('closeSheet({fromAction:true})'); w.eval('openDepositFormSheet()'); d.getElementById('depAmount').value='30000'; }
+  // The Deposit figure on Me is itself the way in: tapping it opens the deposit page, with no button, arrow or hint added to it
+  ok(/<div onclick="openDepositSheet\(\)"><b data-plain="1" id="myDeposited">[^<]*<\/b><span>Deposit<\/span><\/div>/.test(source.replace(/\$\{[^}]*\}/g, (x) => x.includes('ckTile') ? x : '')) || /<div onclick="openDepositSheet\(\)"><b data-plain="1" id="myDeposited">/.test(source), 'tapping the Deposit figure on Me opens the deposit page (nothing visible added)');
+  ok(/for="depPhone">Payment Number<\/label>/.test(source), 'the field on the deposit page is called Payment Number');
   // Pay: validations first, nothing is sent
   const sent=[];const notes=[];
   w.pgSealedPost=async(path,body)=>{sent.push([path,body]);return {status:'success',depositId:'dep1',reference:'REF-1'};};
@@ -66,7 +69,7 @@ async function main(){
   w.depositStatusHold=async()=>({status:'success',state:'pending'});
   w.refreshTransactionsCache=async()=>{};
   d.getElementById('depAmount').value='30000';
-  phone().value='';await w.submitDeposit();ok(!sent.length&&/Deposit number/.test(notes.pop()),'an empty number is refused, nothing is sent');
+  phone().value='';await w.submitDeposit();ok(!sent.length&&/Payment Number/.test(notes.pop()),'an empty number is refused, nothing is sent');
   phone().value='12345';await w.submitDeposit();ok(!sent.length&&/valid/.test(notes.pop()),'a number that is not a mobile number is refused');
   phone().value='0772123456';d.getElementById('depAmount').value='1000';await w.submitDeposit();ok(!sent.length&&/Minimum/.test(notes.pop()),'below the minimum is refused');
   d.getElementById('depAmount').value='30000';

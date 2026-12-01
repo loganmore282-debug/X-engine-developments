@@ -491,7 +491,7 @@ var LANG_ROWS = [
   ['ABOUT US', 'EBITUKWATAKO', 'KUHUSU SISI', 'À PROPOS DE NOUS', '', ''],
   ['Sign out', 'Fuluma', 'Toka', 'Se déconnecter', '', ''],
   ['Available：', 'Ebiriwo：', 'Inapatikana：', 'Disponible :', '', ''],
-  ['Deposit number', 'Ennamba y\'okuteekako', 'Namba ya amana', 'Numéro de dépôt', '', ''],
+  ['Payment Number', 'Ennamba y\'okusasula', 'Namba ya Malipo', 'Numéro de paiement', '', ''],
   ['The mobile money prompt is sent to this number.', 'Okusaba kwa mobile money kusindikibwa ku nnamba eno.', 'Ombi la mobile money linatumwa kwa namba hii.', 'La demande de paiement mobile money est envoyée à ce numéro.', '', ''],
   ['Please do not disclose your app password to anyone', 'Tobuulira muntu yenna kisumuluzo kyo', 'Tafadhali usimwambie mtu yeyote nenosiri la programu yako', 'Ne communiquez votre mot de passe à personne', '', ''],
   ['Please be sure to complete your deposit within the app; do not transfer funds to anyone who calls you', 'Kakasa nti omaliriza okuteeka ssente mu app; tosindika ssente eri muntu yenna akukubira essimu', 'Hakikisha unakamilisha amana yako ndani ya programu; usitume pesa kwa mtu yeyote anayekupigia simu', 'Assurez-vous d\'effectuer votre dépôt dans l\'application ; ne transférez pas d\'argent à quelqu\'un qui vous appelle', '', ''],
@@ -542,7 +542,7 @@ var LANG_ROWS = [
   ['Please add a payout wallet before withdrawing.', 'Sooka oteekeko ensawo y\'okufunirako ssente nga tonnaggyamu.', 'Tafadhali ongeza pochi ya malipo kabla ya kutoa pesa.', 'Veuillez ajouter un portefeuille de paiement avant de retirer.', '', ''],
   ['Please choose MTN Mobile Money or Airtel Money', 'Londa MTN Mobile Money oba Airtel Money', 'Tafadhali chagua MTN Mobile Money au Airtel Money', 'Veuillez choisir MTN Mobile Money ou Airtel Money', '', ''],
   ['Please enter a valid phone number', 'Wandiika ennamba y\'essimu entuufu', 'Tafadhali weka namba sahihi ya simu', 'Veuillez saisir un numéro de téléphone valide', '', ''],
-  ['Please enter the Deposit number', 'Wandiika ennamba y\'okuteekako', 'Tafadhali weka namba ya amana', 'Veuillez saisir le numéro de dépôt', '', ''],
+  ['Please enter the Payment Number', 'Wandiika Ennamba y\'okusasula', 'Tafadhali weka Namba ya Malipo', 'Veuillez saisir le numéro de paiement', '', ''],
   ['Please enter the Withdraw amount', 'Wandiika omuwendo gw\'okuggyamu', 'Tafadhali weka kiasi cha kutoa', 'Veuillez saisir le montant du retrait', '', ''],
   ['The Lucky Wheel is not available right now.', 'Lucky Wheel tekuliwo kati.', 'Lucky Wheel haipatikani kwa sasa.', 'La Roue de la chance n\'est pas disponible pour le moment.', '', ''],
   ['The group link has not been set yet.', 'Link y\'ekibinja tennateekebwawo.', 'Kiungo cha kikundi bado hakijawekwa.', 'Le lien du groupe n\'a pas encore été défini.', '', ''],
@@ -5061,7 +5061,7 @@ function paintAccount(){
   </div>
   <div class="ck-balcard">
     <div><b id="myBalance" data-plain="1">${esc(ckTile(a.walletBalance))}</b><span>Balance</span></div>
-    <div><b data-plain="1" id="myDeposited">${esc(ckTile(a.totalDeposited))}</b><span>Deposit</span></div>
+    <div onclick="openDepositSheet()"><b data-plain="1" id="myDeposited">${esc(ckTile(a.totalDeposited))}</b><span>Deposit</span></div>
     <div><b data-plain="1" id="myEarned">${esc(ckTile(a.totalEarned))}</b><span>Total income</span></div>
   </div>
   <div class="ck-menu">
@@ -6038,7 +6038,7 @@ function openDepositFormSheet(){
       <label class="ck-amtbox"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the Deposit amount" oninput="this.value=this.value.replace(/[\\s,]/g,'');syncDepositQuickAmt()" autocomplete="off"></label>
     </div>
     <div class="ck-card ck-numcard">
-      <label class="ck-numlbl" for="depPhone">Deposit number</label>
+      <label class="ck-numlbl" for="depPhone">Payment Number</label>
       <label class="ck-amtbox ck-numbox"><b>${esc(dialPlus())}</b><input id="depPhone" name="dep_msisdn" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="e.g. 0700 000 000" value="${esc(depDefaultPhone())}" oninput="this.value=this.value.replace(/[^0-9 ]/g,'');syncDepositNet()"></label>
       <div class="ck-nets" id="depNets">
         <button type="button" data-n="MTN Mobile Money" onclick="pickDepNet(this)">MTN Mobile Money</button>
@@ -6516,7 +6516,7 @@ window.submitDeposit = async function(){
   if (amount < (Number(s.minDeposit) || 0)) return notify('Minimum amount is ' + fmtUGX(s.minDeposit));
   // The number the mobile money prompt goes to, typed right here on the Deposit page.
   const phoneBox = $('depPhone');
-  if (!phoneBox || !String(phoneBox.value).trim()) { if (phoneBox) phoneBox.focus(); return notify('Please enter the Deposit number'); }
+  if (!phoneBox || !String(phoneBox.value).trim()) { if (phoneBox) phoneBox.focus(); return notify('Please enter the Payment Number'); }
   const phone = cleanPhone(phoneBox.value);
   if (!phone) return notify('Enter a valid ' + regionName() + ' mobile number.');
   const netBtn = document.querySelector('#depNets button.on');
@@ -6582,7 +6582,7 @@ function ppSteps(now){   // now: 2 = waiting for the member to approve, 4 = all 
 function ppRows(){
   const r = String(_pg.reference || ''), rows = [];
   if (_pg.amount) rows.push(['Amount', pgMoney(_pg.amount)]);
-  if (_pg.phone) rows.push(['Deposit number', esc(ppPhone(_pg.phone))]);
+  if (_pg.phone) rows.push(['Payment Number', esc(ppPhone(_pg.phone))]);
   if (_pg.network) rows.push(['Provider', esc(_pg.network)]);
   if (r) rows.push(['Reference', esc(r.length > 22 ? r.slice(0, 20) + '…' : r)]);
   return rows.length ? '<div class="pp-card"><dl class="pp-rows">' + rows.map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('') + '</dl></div>' : '';

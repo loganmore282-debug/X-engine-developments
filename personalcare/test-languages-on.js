@@ -7,7 +7,7 @@ const grab = (name) => { const a = src.indexOf('var ' + name + ' = ['), b = src.
 const ROWS = grab('LANG_ROWS'), PATS = grab('LANG_PATTERNS');
 ok(/isDefault: true, languages: \['en', 'lg', 'sw', 'fr'\]/.test(src), 'the app offers English, Luganda, Swahili and French');
 ok(/isDefault: true, languages: \['en', 'lg', 'sw', 'fr'\]/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')), 'and the server says the same');
-const need = ['Login', 'Create Account', 'Register', 'Deposit number', 'Slide to pay, or press Enter', 'Change Password', 'Sign out', 'Welcome Bonus', 'Team Bonus', 'Incorrect phone number or password.', 'Choose country', 'Search country'];
+const need = ['Login', 'Create Account', 'Register', 'Payment Number', 'Slide to pay, or press Enter', 'Change Password', 'Sign out', 'Welcome Bonus', 'Team Bonus', 'Incorrect phone number or password.', 'Choose country', 'Search country'];
 for (const k of need) { const r = ROWS.find(x => x[0] === k); ok(r && r[1] && r[2] && r[3], 'translated in all three: ' + k); }
 const seen = new Set();
 for (const r of ROWS) { ok(!seen.has(r[0]), 'no English key appears twice: ' + r[0]); seen.add(r[0]); ok(r.length === 6, 'six cells: ' + r[0]); }
