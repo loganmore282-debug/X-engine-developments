@@ -4023,11 +4023,16 @@ app.get('/public/settings', async (req, res) => {
       if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
-    // Each country has its own Group and Customer Service (Admin > Countries): a signed-in member gets THEIR country's links in place of the general ones (a blank one keeps the general link).
-    const cc = req._country && (s.countryContacts || {})[req._country];
-    if (cc) {
-      if (cc.group) { rest.telegramGroup = cc.group; rest.whatsappGroup = ''; rest.telegramChannel = ''; }
-      if (cc.service) rest.supportTelegram = cc.service;
+    // Each country has its own Group and Customer Service (Admin > Countries). The links in Settings > Support are Uganda's. A signed-in member of ANOTHER country gets only their own country's
+    // links, and where it has none the link is empty (the app then says it has not been set yet): they are never sent to Uganda's or another country's group. A Ugandan keeps the Settings
+    // links unless Uganda has its own below. Someone not signed in (the login screen) gets the Settings links.
+    if (req._country) {
+      const cc = (s.countryContacts || {})[req._country] || {};
+      if (req._country !== 'ug') { rest.telegramGroup = cc.group || ''; rest.whatsappGroup = ''; rest.telegramChannel = ''; rest.supportTelegram = cc.service || ''; }
+      else {
+        if (cc.group) { rest.telegramGroup = cc.group; rest.whatsappGroup = ''; rest.telegramChannel = ''; }
+        if (cc.service) rest.supportTelegram = cc.service;
+      }
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
     // countdown and every rate have to take effect on the next launch, not a

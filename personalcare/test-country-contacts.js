@@ -26,12 +26,13 @@ async function foreign(phone) { const su = await J('POST', '/auth/signup', { pho
     let r = await J('POST', '/admin/settings/update', { settings: gen }, null, true); eq(r.s, 200, 'the general Group and Customer Service are set');
     const U = await member(), N = await foreign('+2348012345678'), K = await foreign('+254712345678');
     const links = async tok => { const x = (await J('GET', '/public/settings', undefined, tok)).j.settings; return [x.telegramGroup, x.supportTelegram]; };
-    eq(await links(U.tok), ['https://t.me/general_group', 'https://t.me/general_service'], 'before any country has its own, everyone gets the general links');
+    eq(await links(U.tok), ['https://t.me/general_group', 'https://t.me/general_service'], 'a Ugandan gets the links from Settings');
+    eq(await links(N.tok), ['', ''], 'a Nigerian, whose country has none yet, gets NO link (not Uganda\'s)'); eq(await links(K.tok), ['', ''], 'nor does a Kenyan');
     r = await J('POST', '/admin/countries/save', { contacts: { ng: { group: 'https://t.me/ng_group', service: 'https://wa.me/2348000000000' }, ke: { group: 'https://t.me/ke_group', service: '' } } }, null, true);
     eq([r.s, Object.keys(r.j.contacts).sort()], [200, ['ke', 'ng']], 'the owner gives Nigeria and Kenya their own');
     eq(await links(N.tok), ['https://t.me/ng_group', 'https://wa.me/2348000000000'], 'a Nigerian gets the Nigerian Group and Customer Service');
-    eq(await links(K.tok), ['https://t.me/ke_group', 'https://t.me/general_service'], 'a Kenyan gets the Kenyan Group, and the general Customer Service where Kenya has none');
-    eq(await links(U.tok), ['https://t.me/general_group', 'https://t.me/general_service'], 'Uganda keeps the general ones');
+    eq(await links(K.tok), ['https://t.me/ke_group', ''], 'a Kenyan gets the Kenyan Group, and NO Customer Service (Kenya has none, and Uganda\'s is never borrowed)');
+    eq(await links(U.tok), ['https://t.me/general_group', 'https://t.me/general_service'], 'Uganda keeps the links from Settings');
     eq(await links(undefined), ['https://t.me/general_group', 'https://t.me/general_service'], 'someone not signed in (the login screen) gets the general ones');
     r = await J('POST', '/admin/countries/save', { contacts: { ug: { group: 'https://t.me/ug_group', service: 'https://t.me/ug_service' } } }, null, true); eq(r.s, 200, 'Uganda can have its own too');
     eq(await links(U.tok), ['https://t.me/ug_group', 'https://t.me/ug_service'], 'and a Ugandan then gets those');
@@ -43,7 +44,7 @@ async function foreign(phone) { const su = await J('POST', '/auth/signup', { pho
     ok(!/countryContacts/.test(JSON.stringify((await J('GET', '/public/settings', undefined, N.tok)).j)), 'the table of all countries\' links is never sent to a member');
     r = await J('POST', '/admin/settings/update', { settings: { countryContacts: { ng: { group: 'https://evil.example', service: '' } } } }, null, true);
     eq((await links(N.tok))[0], 'https://t.me/ng_group', 'the general settings route cannot change them');
-    r = await J('POST', '/admin/countries/save', { contacts: { ng: { group: '', service: '' } } }, null, true); eq(await links(N.tok), ['https://t.me/general_group', 'https://t.me/general_service'], 'clearing a country\'s links gives it the general ones again');
+    r = await J('POST', '/admin/countries/save', { contacts: { ng: { group: '', service: '' } } }, null, true); eq(await links(N.tok), ['', ''], 'clearing a country\'s links leaves it with none (still not Uganda\'s)');
     console.log('PASS: each country has its own Group and Customer Service (' + checks + ' checks)');
   } finally { try { child.kill('SIGKILL'); } catch (_) {} try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
 })().catch(e => { console.log('FAIL', e && e.stack || e); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });
