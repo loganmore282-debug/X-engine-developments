@@ -9790,6 +9790,21 @@ function payMethodOf(channels, v) {
   return c ? manualNameOf(c.network || c.name) : '';
 }
 function cleanPayText(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
+// A referral code carries the country of the member it belongs to: the invite link (or just the typed code) makes that country the default on the sign-up screen, so a link shared by a member in
+// Ethiopia opens with Ethiopia. Only the country is answered (never who it is), and only for a country that is offered; a code that does not exist, or whose owner is in a country no longer offered, answers
+// an empty country. The same existence check is what sign-up already does with a code, and the route is limited per address.
+const referralCountryLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 40, standardHeaders: false, legacyHeaders: false, message: { status: 'error', message: 'Too many requests. Slow down.' } });
+app.get('/public/referral-country', referralCountryLimiter, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const u = await findUserByReferralCode(String(req.query.code || '').slice(0, 20));
+    const phone = u ? String((u.data() || {}).phone || '') : '';
+    const sp = phone ? splitAccountPhone(phone) : null;
+    // A number kept in Uganda's own shape has no dialling code to split: it is Uganda's.
+    const iso = !phone ? '' : (sp && sp.iso ? sp.iso : (/^\+/.test(phone) ? '' : 'UG'));
+    res.json({ status: 'success', country: iso && isOfferedIso(iso) ? iso : '' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not look that up right now.' }); }
+});
 // The members only learn WHICH networks can be paid with; the numbers themselves are shown only inside an order.
 app.get('/public/pay-channels', async (req, res) => {
   try {

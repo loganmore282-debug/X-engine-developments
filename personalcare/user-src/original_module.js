@@ -1928,8 +1928,28 @@ window.filterCountryList = function(q){
   box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span>' + esc(c.name) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="ck-country-none">No country found</p>';
 };
 function closeCountryPicker(){ const w = $('ckCountryPop'); if (w) w.remove(); }
+// A referral code knows the country of the member it belongs to (the server answers it): an invite link, or a code typed in the box, makes THAT country the one on the sign-up screen, so a link
+// shared by a member in Ethiopia opens with Ethiopia. A member's own pick always wins over a code they type; a link is an explicit invitation and sets it.
+var _authCountryPicked = false, _refCountryTimer = null, _refCountryFor = '';
+async function applyReferralCountry(code, force){
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 4 || code === _refCountryFor) return;
+  if (!force && _authCountryPicked) return;
+  _refCountryFor = code;
+  try {
+    const r = await api('/public/referral-country?code=' + encodeURIComponent(code), { quiet: true });
+    if (!r || r.status !== 'success' || !r.country || OFFERED_COUNTRIES.indexOf(r.country) < 0) { _refCountryFor = ''; return; }
+    if (!force && _authCountryPicked) return;
+    if (r.country === AUTH_COUNTRY) return;
+    AUTH_COUNTRY = r.country;
+    try { localStorage.setItem('personalcare_country', r.country); } catch (_) {}
+    paintAuthCountry();
+  } catch (_) { _refCountryFor = ''; }
+}
+window.referralCountryHint = function(v){ clearTimeout(_refCountryTimer); _refCountryTimer = setTimeout(function(){ applyReferralCountry(v, false); }, 450); };
 window.pickCountry = function(iso){
   if (!ACCOUNT_COUNTRIES.some(function(c){ return c.iso === iso; })) return;
+  _authCountryPicked = true;
   AUTH_COUNTRY = iso;
   try { localStorage.setItem('personalcare_country', iso); } catch (_) {}
   closeCountryPicker(); paintAuthCountry();
@@ -2749,6 +2769,7 @@ function captureReferralFromUrl(){
     STATE.refCode = ref;
     $('regReferral').value = ref;
     showAuthTab('register');
+    applyReferralCountry(ref, true);   // the sharer's country becomes the default on this screen
   } catch (_) {}
 }
 // Pulls the public settings while the member is still on the auth screen,

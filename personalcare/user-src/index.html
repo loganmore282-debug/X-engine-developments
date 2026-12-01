@@ -3070,7 +3070,7 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
           </div>
           <div class="va-f">
             <span class="va-ic va-gift"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></span>
-            <input id="regReferral" type="text" placeholder="Enter Invitation Code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')">
+            <input id="regReferral" type="text" placeholder="Enter Invitation Code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');referralCountryHint(this.value)">
           </div>
           <button class="va-btn" id="regBtn" onclick="doRegister()">Register</button>
           <p class="va-link"><a href="#" onclick="showAuthTab('login');return false;">I already have an account</a></p>
