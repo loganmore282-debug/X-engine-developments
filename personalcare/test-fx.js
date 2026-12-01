@@ -36,7 +36,7 @@ eq(FX.COUNTRIES.map(c => c.symbol).join(' '), 'UGX ₦ Br FRw KSh TSh R ZK CFA C
   try {
     let r = await J('POST', '/admin/settings/update', { settings: { minDeposit: 10000, minWithdraw: 10000, withdrawMultiple: 5000, withdrawFeePct: 10, weekendFeePct: 20, requireInvestToWithdraw: false, maxWithdrawalsPerMonth: 0 } }, null, true); eq(r.s, 200, 'settings');
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'MTN', accountNumber: '0771 000 111', accountName: 'X' }, null, true);
-    await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'GoPay', accountNumber: '8012345678', accountName: 'Care NG', countries: ['ng'] }, null, true);
+    await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'OPay', accountNumber: '8012345678', accountName: 'Care NG', countries: ['ng'] }, null, true);
     r = await J('GET', '/admin/countries', undefined, null, true);
     eq([r.s, r.j.countries.length, r.j.countries[0].key, r.j.countries.find(c => c.key === 'ng').rate], [200, 14, 'ug', 0], 'the admin sees fourteen countries, no rate yet');
     r = await J('POST', '/admin/countries/save', { rates: { ng: -1 } }, null, true); eq(r.s, 400, 'a bad rate is refused');
@@ -54,7 +54,7 @@ eq(FX.COUNTRIES.map(c => c.symbol).join(' '), 'UGX ₦ Br FRw KSh TSh R ZK CFA C
     // money for both: the same UGX
     for (const m of [U]) { const o = await J('POST', '/deposit/manual/order', { amount: 104000, network: 'MTN', phone: '0772345678' }, m.tok); await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, m.tok); await J('POST', '/admin/deposit/force-credit', { depositId: o.j.depositId }, null, true); }
     // the Nigerian types NGN 40,000 = UGX 104,000
-    r = await J('POST', '/deposit/manual/order', { amount: 40000, network: 'GoPay', phone: '8012345678' }, N.tok);
+    r = await J('POST', '/deposit/manual/order', { amount: 40000, network: 'OPay', phone: '8012345678' }, N.tok);
     eq([r.s, r.j.amount, r.j.fx && r.j.fx.symbol], [200, 40000, '₦'], 'the Nigerian types 40,000 and the order says 40,000 naira');
     const dep = (await J('POST', '/admin/deposits/list', {}, null, true)).j.deposits.find(d => d.accountPhone === '+2348012345678');
     ok(dep && dep.amount === 104000, 'the owner sees UGX 104,000 (the stored amount)', dep && dep.amount);

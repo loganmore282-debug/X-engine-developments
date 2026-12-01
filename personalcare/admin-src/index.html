@@ -2771,13 +2771,13 @@ async function renderAdmins(){
 // Members see the gateway method plus one "Manual Pay" method (both names editable here). Inside Manual Pay they pick MTN, Airtel or a USDT network.
 let _payRows = [], _payEdit = null;
 // The countries a number or wallet is shown to. A new MTN / Airtel starts as Uganda only (they do not exist elsewhere); anything else starts for every country. The owner's own names
-// (GoPay, OPay ...) are what members of other countries pay to.
+// (OPay, a bank, a wallet ...) are what members of other countries pay to.
 const PAY_COUNTRIES = [['ug','Uganda'],['ng','Nigeria'],['et','Ethiopia'],['rw','Rwanda'],['ke','Kenya'],['tz','Tanzania'],['za','South Africa'],['zm','Zambia'],['tg','Togo'],['sn','Senegal'],['ci',"Cote d'Ivoire"],['bf','Burkina Faso'],['cm','Cameroon'],['bj','Benin']];
 function countriesBox(e){
   const mobile = /^(mtn|airtel)$/i.test(String((e && (e.name || e.network)) || ''));
   const on = new Set(e && e.shownTo ? e.shownTo : (mobile ? ['ug'] : PAY_COUNTRIES.map(c => c[0])));
   return `<div style="margin-top:12px"><label>Shown to members of</label><div id="pcCountries" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${PAY_COUNTRIES.map(([k,n]) => `<label style="display:flex;align-items:center;gap:6px;width:auto;margin:0;font-weight:400"><input type="checkbox" class="pc-ctry" value="${k}" style="width:auto"${on.has(k) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
-    <p class="muted" style="margin:6px 0 0;font-size:12px">MTN and Airtel only exist in Uganda. For another country add your own number under a name such as GoPay, and tick only that country.</p></div>`;
+    <p class="muted" style="margin:6px 0 0;font-size:12px">MTN and Airtel only exist in Uganda. For another country add your own number under any name you like (for example OPay), and tick only that country.</p></div>`;
 }
 function pickedCountries(){ return [...document.querySelectorAll('#pcCountries .pc-ctry:checked')].map(i => i.value); }
 async function renderPayMethods(){

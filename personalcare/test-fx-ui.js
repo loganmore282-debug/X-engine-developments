@@ -1,5 +1,5 @@
 'use strict';
-// A member of another country in the real app: their money and sign, the fourteen-country list, no MTN / Airtel, GoPay on the Deposit page and the Wallet page, a GoPay payout.
+// A member of another country in the real app: their money and sign, the fourteen-country list, no MTN / Airtel, Manual Pay on the Deposit page and the Wallet page, a Manual Pay payout.
 //   node test-fx-ui.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-fxui-')), BACK = 3600 + Math.floor(Math.random() * 90), FRONT = 3690 + Math.floor(Math.random() * 90), KEY = 'fxui-key-123456';
@@ -31,10 +31,10 @@ const front = http.createServer((req, res) => {
     await J('POST', '/admin/settings/update', { settings: { minDeposit: 30000, minWithdraw: 30000, withdrawMultiple: 5000, withdrawFeePct: 10, requireInvestToWithdraw: false, maxWithdrawalsPerMonth: 0, usdtRate: 3700 } }, null, true);
     await J('POST', '/admin/countries/save', { rates: { ng: 2.6 } }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'MTN', accountNumber: '0771 000 111', accountName: 'UG MTN' }, null, true);
-    await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'GoPay', accountNumber: '8012345678', accountName: 'Care NG', countries: ['ng'] }, null, true);
+    await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'OPay', accountNumber: '8012345678', accountName: 'Care NG', countries: ['ng'] }, null, true);
     await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' }, null, true);
     const su = await J('POST', '/auth/signup', { phone: '+2348012345678', password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token);
-    const o = await J('POST', '/deposit/manual/order', { amount: 60000, network: 'GoPay', phone: '8012345678' }, su.j.token);
+    const o = await J('POST', '/deposit/manual/order', { amount: 60000, network: 'OPay', phone: '8012345678' }, su.j.token);
     await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30111222333.' }, su.j.token); await J('POST', '/admin/deposit/force-credit', { depositId: o.j.depositId }, null, true);
     const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -52,28 +52,28 @@ const front = http.createServer((req, res) => {
     await p.screenshot({ path: '/tmp/pc_fx_home.png' });
     await p.evaluate(() => openDepositSheet()); await sleep(1800);
     const dep = await p.evaluate(() => ({ pays: [...document.querySelectorAll('#depPays button')].map(b => b.textContent.trim()), numcard: document.querySelector('.ck-numcard').style.display, html: document.getElementById('sheetBody').innerText }));
-    eq(dep.pays, ['GoPay'], 'the Deposit page shows only GoPay');
+    eq(dep.pays, ['Manual Pay'], 'the Deposit page shows only Manual Pay');
     ok(dep.numcard === 'none' && !/MTN|Airtel/.test(dep.html), 'no MTN, no Airtel, no Payment Number box', dep.html.slice(0, 120));
     await p.screenshot({ path: '/tmp/pc_fx_deposit.png' });
     await p.evaluate(() => { document.getElementById('depAmount').value = '12000'; syncDepositQuickAmt(); submitDeposit(); }); await sleep(2500);
     const pick = await p.evaluate(() => ({ shown: document.getElementById('pcGpPick').classList.contains('show'), cards: [...document.querySelectorAll('#pcGpPick .gp-m .gp-ml')].map(b => b.textContent.trim()), amt: document.querySelector('#pcGpPick .gp-amt-line').textContent.replace(/\s+/g, ' ') }));
-    ok(pick.shown && JSON.stringify(pick.cards) === JSON.stringify(['GoPay', 'USDT TRC20']) && /₦/.test(pick.amt), 'Pay opens the selection page: GoPay and USDT TRC20, amount in naira (' + JSON.stringify(pick) + ')');
+    ok(pick.shown && JSON.stringify(pick.cards) === JSON.stringify(['OPay', 'USDT TRC20']) && /₦/.test(pick.amt), 'Pay opens the selection page: OPay and USDT TRC20, amount in naira (' + JSON.stringify(pick) + ')');
     await p.screenshot({ path: '/tmp/pc_fx_pick.png' });
     await p.evaluate(() => { gpLeave(false); closeSheet(); }); await sleep(600);
     await p.evaluate(() => openWalletSheet()); await sleep(1800);
     const provs = await p.evaluate(() => [...document.querySelectorAll('#walProviderList .prov-opt')].map(b => b.textContent.trim()).sort());
-    eq(provs, ['GoPay', 'USDT BEP20', 'USDT TRC20'], 'the wallet page offers GoPay and USDT only');
-    await p.evaluate(() => pickProvider('GoPay')); await p.fill('#walHolder', 'Ann Member'); await p.fill('#walPhone', '8012 345 678');
+    eq(provs, ['Manual Pay', 'USDT BEP20', 'USDT TRC20'], 'the wallet page offers Manual Pay and USDT only');
+    await p.evaluate(() => pickProvider('Manual Pay')); await p.fill('#walHolder', 'Ann Member'); await p.fill('#walPhone', '8012 345 678');
     await p.evaluate(() => submitWallet()); await sleep(2200);
-    const saved = (await J('GET', '/bank/list', null, su.j.token)).j.accounts; eq([saved.length, saved[0].network, saved[0].phone], [1, 'GoPay', '8012345678'], 'a GoPay account is saved');
+    const saved = (await J('GET', '/bank/list', null, su.j.token)).j.accounts; eq([saved.length, saved[0].network, saved[0].phone], [1, 'Manual Pay', '8012345678'], 'a Manual Pay account is saved');
     await p.evaluate(() => { try { dismissNotify(); } catch (e) {} closeSheet(); }); await sleep(500);
     await p.evaluate(() => openWithdrawSheet()); await sleep(2000);
     await p.evaluate(() => { document.getElementById('witAmount').value = '12000'; syncWithdrawReceiveAmt(); }); await sleep(400);
-    ok(await p.evaluate(() => /₦/.test(document.getElementById('sheetBody').innerText) && /GoPay/.test(document.getElementById('witWallet').innerText)), 'the Withdraw page is in naira and shows the GoPay account');
+    ok(await p.evaluate(() => /₦/.test(document.getElementById('sheetBody').innerText) && /Manual Pay/.test(document.getElementById('witWallet').innerText)), 'the Withdraw page is in naira and shows the Manual Pay account');
     await p.screenshot({ path: '/tmp/pc_fx_withdraw.png' });
     await p.evaluate(() => submitWithdraw()); await sleep(2500);
     const w = (await J('POST', '/admin/withdrawals/list', {}, null, true)).j.withdrawals;
-    ok(w.length === 1 && w[0].byHand === true && w[0].network === 'GoPay' && w[0].payCurrency === 'NGN', 'the owner sees a GoPay withdrawal to send in naira: ' + (w[0] && (w[0].payCurrency + ' ' + w[0].payLocalNet)));
+    ok(w.length === 1 && w[0].byHand === true && w[0].network === 'Manual Pay' && w[0].payCurrency === 'NGN', 'the owner sees a Manual Pay withdrawal to send in naira: ' + (w[0] && (w[0].payCurrency + ' ' + w[0].payLocalNet)));
     ok(!errs.length, 'no script errors' + (errs.length ? ': ' + errs[0] : ''));
   } finally { try { child.kill('SIGKILL'); } catch (_) {} await browser.close(); front.close(); }
   console.log('\n' + (fail ? 'FAIL' : 'PASS') + ': a member of another country in the app (' + pass + ' ok)'); process.exit(fail ? 1 : 0);

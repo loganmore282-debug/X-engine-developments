@@ -5188,8 +5188,8 @@ function isCryptoNetwork(n){ return n === 'USDT TRC20' || n === 'USDT BEP20'; }
 // USDT wallets are offered once the owner has set a USDT rate (a member who already saved one keeps seeing it).
 function walCryptoOn(){ return Number((STATE.settings || {}).usdtRate) > 0 || isCryptoNetwork((currentWallet() || {}).network); }
 function walProviders(){
-  // Members of another country have no MTN, Airtel or bank: a GoPay account (the owner pays it by hand) or a USDT wallet.
-  if (isForeign()) return ['GoPay'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : []);
+  // Members of another country have no MTN, Airtel or bank: a Manual Pay account (the owner pays it by hand) or a USDT wallet.
+  if (isForeign()) return ['Manual Pay'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : []);
   return ['MTN Mobile Money', 'Airtel Money'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : [], STATE.supportedBanks || []).sort((x, y) => walShort(x).localeCompare(walShort(y))); }
 function walFull(label){
   const t = String(label || '').trim().toLowerCase();
@@ -5278,7 +5278,7 @@ function prefillWallet(){
   const prov = $('walProvider'), ph = $('walPhone'), holder = $('walHolder');
   if (prov && !prov.value) { prov.value = walShort(w.network); prov.dataset.network = w.network; }
   applyWalDestKind(!isMobileMoneyNetwork(w.network), isCryptoNetwork(w.network));
-  if (w.network === 'GoPay' && ph) ph.placeholder = 'GoPay account number';
+  if (w.network === 'Manual Pay' && ph) ph.placeholder = 'Account number';
   if (ph && !ph.value) ph.value = walletDestDisplay(w);
   if (ph) walCardNum(ph.value);
   if (holder && !holder.value) holder.value = String(w.holder || '');
@@ -5340,7 +5340,7 @@ window.pickProvider = function(name){
   const dest = $('walPhone');
   if (dest) {
     applyWalDestKind(nowBank, isCryptoNetwork(name));
-    if (name === 'GoPay') dest.placeholder = 'GoPay account number';
+    if (name === 'Manual Pay') dest.placeholder = 'Account number';
     // Crossing the mobile-money/bank boundary clears what was typed: a phone number is never a bank account number. With no provider
     // chosen yet nothing says what the box held, so a number that looks like a phone number is cleared when a bank is picked.
     const wasBank = prev ? !isMobileMoneyNetwork(prev) : false;
@@ -5350,7 +5350,7 @@ window.pickProvider = function(name){
 window.handleWalDestInput = function(el){
   if (isMobileMoneyNetwork(walNetwork())) { sanitizePhoneInput(el); walCardNum(el.value); return; }
   // A bank account number is letters and digits only (what the server accepts); anything else typed is dropped as it is typed.
-  { const bad = walNetwork() === 'GoPay' ? /[^A-Za-z0-9._@+\-]/g : /[^A-Za-z0-9]/g; if (bad.test(el.value)) el.value = el.value.replace(bad, ''); }
+  { const bad = walNetwork() === 'Manual Pay' ? /[^A-Za-z0-9._@+\-]/g : /[^A-Za-z0-9]/g; if (bad.test(el.value)) el.value = el.value.replace(bad, ''); }
   walCardNum(el.value);
 };
 // Tapping anywhere else closes it, the way a real picker behaves. Bound once
@@ -5376,8 +5376,8 @@ window.submitWallet = async function(){
     const addr = String(phone).replace(/\s+/g, '');
     if (network === 'USDT TRC20' ? !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr) : !/^0x[0-9a-fA-F]{40}$/.test(addr))
       return notify(network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).');
-  } else if (network === 'GoPay') {
-    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(String(phone).replace(/\s+/g, ''))) return notify('Enter a valid GoPay account number.');
+  } else if (network === 'Manual Pay') {
+    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(String(phone).replace(/\s+/g, ''))) return notify('Enter a valid account number.');
   } else if (isMobileMoneyNetwork(network)) {
     if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet account number.');
   } else if (String(phone).trim().length < 4) {
@@ -6590,7 +6590,7 @@ async function mwpChannels(fresh){
 }
 function mwpHasMethods(ch){ return !!ch && (((ch.manual || []).length > 0) || (Number(ch.rate) > 0 && (ch.crypto || []).length > 0)); }
 function mwpGatewayName(){ var n = String((STATE.settings || {}).payNameC || '').trim(); return n || (brandName() + ' Pay -C'); }
-function mwpManualName(){ var n = String((STATE.settings || {}).payNameManual || '').trim(); return n || (isForeign() ? 'GoPay' : 'Manual Pay'); }
+function mwpManualName(){ var n = String((STATE.settings || {}).payNameManual || '').trim(); return n || 'Manual Pay'; }
 // The deposit page: the gateway method, and Manual Pay beside it once the owner has added at least one number or wallet.
 async function mwpPaintMethods(){
   var seq = window._sheetSeq, ch = await mwpChannels(), box = $('depPays');

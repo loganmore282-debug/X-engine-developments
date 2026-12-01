@@ -6095,9 +6095,9 @@ app.post('/withdraw/request', async (req, res) => {
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     // A payout to a USDT wallet: sent by hand by the owner, in USDT at the rate set in Admin > Payment (rounded DOWN to the cent, never up).
-    const cryptoOut = cryptoNetworkOf(rawNetwork), goPayOut = rawNetwork === 'GoPay';
-    if (goPayOut && (!req._country || req._country === 'ug')) throw new Error('GoPay is for members outside Uganda.');
-    if (!cryptoOut && !goPayOut && req._country && req._country !== 'ug') throw new Error('Choose a GoPay account or a USDT wallet to withdraw to.');
+    const cryptoOut = cryptoNetworkOf(rawNetwork), goPayOut = rawNetwork === 'Manual Pay';
+    if (goPayOut && (!req._country || req._country === 'ug')) throw new Error('Manual Pay accounts are for members outside Uganda.');
+    if (!cryptoOut && !goPayOut && req._country && req._country !== 'ug') throw new Error('Choose a Manual Pay account or a USDT wallet to withdraw to.');
     const usdtRateNow = Number(sett.usdtRate) || 0;
     if (cryptoOut && !(usdtRateNow > 0)) throw new Error('USDT withdrawals are not available right now.');
     const usdtAmount = cryptoOut ? Math.floor(net / usdtRateNow * 100) / 100 : 0;
@@ -6168,7 +6168,7 @@ app.post('/withdraw/request', async (req, res) => {
     // The lock-screen Approve button is offered only when payouts are automatic (in manual mode it would record a payout that was never sent).
     // Working that out must never fail a request that is already paid for, so it is guarded on its own.
     let offerQuickApprove = true;
-    try { offerQuickApprove = !payoutIsManual(await getSettings()) && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'GoPay'; } catch (_) {}
+    try { offerQuickApprove = !payoutIsManual(await getSettings()) && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'Manual Pay'; } catch (_) {}
     sendAdminPush('New withdrawal request', `${fmtMoney(amt)} requested via ${rawNetwork}`, { type: 'withdrawal', withdrawalId: witId }, { quickApprove: offerQuickApprove }).catch(() => {});
     res.json({ status: 'success', withdrawalId: witId, reference: ref, net, ...(cryptoNetworkOf(rawNetwork) ? { usdt: true, usdtAmount: Math.floor(net / (Number(sett.usdtRate) || 1) * 100) / 100 } : {}), message: 'Withdrawal requested, processing now' });
   } catch (e) {
@@ -6745,7 +6745,7 @@ app.post('/admin/withdraw/quick-approve', quickApproveLimiter, async (req, res) 
     }
     // In MANUAL payout mode "approve" would only record the withdrawal as paid while nothing is sent (the panel's own Process route refuses a stale
     // mode the same way): the owner has to send the money by hand, then mark it paid in the panel.
-    { const w0 = await db.collection('withdrawals').doc(withdrawalId).get(); if (w0.exists && (w0.data().crypto === true || w0.data().byHand === true)) return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'This payout is sent by hand (a USDT wallet or a GoPay account). Send it yourself, then mark it as paid in the admin panel.' }); }
+    { const w0 = await db.collection('withdrawals').doc(withdrawalId).get(); if (w0.exists && (w0.data().crypto === true || w0.data().byHand === true)) return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'This payout is sent by hand (a USDT wallet or a Manual Pay account). Send it yourself, then mark it as paid in the admin panel.' }); }
     if (payoutIsManual(await getSettings()))
       return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'Payouts are set to manual. Send the money by hand, then mark it as paid in the admin panel.' });
     const result = await processWithdrawalCore(withdrawalId, username + ' (notification)');
@@ -7468,21 +7468,21 @@ app.post('/bank/save', async (req, res) => {
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
   const isMobileMoney = NETWORK_NAMES.has(rawNetwork);
-  // Members of another country (fx.js) have no MTN, Airtel or bank here: their payout account is a GoPay account (any account number or handle the owner can pay) or a USDT wallet.
+  // Members of another country (fx.js) have no MTN, Airtel or bank here: their payout account is a Manual Pay account (any account number or handle the owner can pay) or a USDT wallet.
   const foreignMember = !!req._country && req._country !== 'ug';
-  if (foreignMember && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'GoPay') return res.status(400).json({ status: 'error', message: 'Choose GoPay or a USDT wallet.' });
-  if (!foreignMember && rawNetwork === 'GoPay') return res.status(400).json({ status: 'error', message: 'GoPay is for members outside Uganda.' });
-  if (rawNetwork === 'GoPay') {
+  if (foreignMember && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'Manual Pay') return res.status(400).json({ status: 'error', message: 'Choose Manual Pay or a USDT wallet.' });
+  if (!foreignMember && rawNetwork === 'Manual Pay') return res.status(400).json({ status: 'error', message: 'Manual Pay accounts are for members outside Uganda.' });
+  if (rawNetwork === 'Manual Pay') {
     const acct = String(textOf(req.body.phone || req.body.accountNumber)).replace(/\s+/g, '').trim();
-    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(acct)) return res.status(400).json({ status: 'error', message: 'Enter a valid GoPay account number.' });
+    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(acct)) return res.status(400).json({ status: 'error', message: 'Enter a valid account number.' });
     try {
       const uSnap = await db.collection('users').doc(userId).get();
       if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
       await withLock('bank-save:' + userId, async () => {
         const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
         const rows = mine.docs || [];
-        if (rows.length) { await rows[0].ref.update({ holder, network: 'GoPay', phone: acct, kind: 'gopay', updatedAt: FieldValue.serverTimestamp() }); for (const extra of rows.slice(1)) await extra.ref.delete(); return; }
-        await db.collection('bankAccounts').add({ userId, holder, network: 'GoPay', phone: acct, kind: 'gopay', createdAt: FieldValue.serverTimestamp() });
+        if (rows.length) { await rows[0].ref.update({ holder, network: 'Manual Pay', phone: acct, kind: 'manualpay', updatedAt: FieldValue.serverTimestamp() }); for (const extra of rows.slice(1)) await extra.ref.delete(); return; }
+        await db.collection('bankAccounts').add({ userId, holder, network: 'Manual Pay', phone: acct, kind: 'manualpay', createdAt: FieldValue.serverTimestamp() });
       });
       return res.json({ status: 'success' });
     } catch (e) { return res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' }); }
@@ -9740,7 +9740,7 @@ function networkOfNumber(local9) {
   return MTN_PREFIXES.includes(p) ? 'MTN' : AIRTEL_PREFIXES.includes(p) ? 'Airtel' : '';
 }
 function isManualChannel(c) { return !!c && !!manualNameOf(c.network || c.name) && (c.kind === 'manual' || (!c.kind && !!mobileNameOf(c.network || c.name))); }
-// A payout that is always sent by hand by the owner, whatever the payout mode: a USDT wallet, or a member's GoPay account in another country.
+// A payout that is always sent by hand by the owner, whatever the payout mode: a USDT wallet, or a member's Manual Pay account in another country.
 function isByHand(w) { return !!w && (w.crypto === true || w.byHand === true); }
 // Which countries a number or wallet is shown to. The owner ticks them in Admin > Payment; a row that has never been ticked follows the old rule: MTN and Airtel are Uganda's, everything
 // else is for every country. Orders are checked against it on the server too, so a method hidden from a country cannot be used by its members.
@@ -11913,7 +11913,7 @@ async function autoApproveWithdrawalsTick() {
     for (const doc of snap.docs) {
       const wit = doc.data();
       if (cap > 0 && wit.amount > cap) continue; // above the safety cap -- left for manual review
-      if ((wit.crypto === true || wit.byHand === true)) continue;          // a USDT wallet or GoPay payout is sent by hand: never recorded as paid automatically
+      if ((wit.crypto === true || wit.byHand === true)) continue;          // a USDT wallet or Manual Pay payout is sent by hand: never recorded as paid automatically
       let due = Number(wit.autoSendAt) || 0;
       if (!due || due < since) {
         due = now + autoApproveDelayMs(sett);
