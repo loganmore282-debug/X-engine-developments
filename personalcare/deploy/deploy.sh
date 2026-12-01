@@ -38,9 +38,12 @@ done
 
 echo "==> Syncing backend (server.js, db.js, service-account.js, package files)"
 rsync -az --delete \
-  "$PERSONALCARE_DIR/server.js" "$PERSONALCARE_DIR/db.js" "$PERSONALCARE_DIR/service-account.js" "$PERSONALCARE_DIR/pay-seal.js" "$PERSONALCARE_DIR/security-guard.js" "$PERSONALCARE_DIR/session-policy.js" "$PERSONALCARE_DIR/totp.js" \
+  "$PERSONALCARE_DIR/server.js" "$PERSONALCARE_DIR/db.js" "$PERSONALCARE_DIR/service-account.js" "$PERSONALCARE_DIR/pay-seal.js" "$PERSONALCARE_DIR/security-guard.js" "$PERSONALCARE_DIR/session-policy.js" "$PERSONALCARE_DIR/totp.js" "$PERSONALCARE_DIR/fx.js" \
   "$PERSONALCARE_DIR/package.json" "$PERSONALCARE_DIR/package-lock.json" \
   "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/"
+
+echo "==> Syncing vendor/ (the QR code library)"
+rsync -az --delete "$PERSONALCARE_DIR/vendor/" "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/vendor/"
 
 echo "==> Syncing frontend bundles (user/, admin/)"
 rsync -az --delete "$PERSONALCARE_DIR/user/"  "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/user/"

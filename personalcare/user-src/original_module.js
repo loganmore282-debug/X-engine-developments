@@ -32,7 +32,9 @@ var API_BASE = '/k7x2';
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
 var REGION = { key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256', localLength: 9, prefixes: ['7'], utcOffsetMin: 180, isDefault: true, languages: ['en', 'lg', 'sw', 'fr'], defaultLang: 'en' };
-function cur(){ return (REGION && REGION.currency) || 'UGX'; }
+function cur(){ return (typeof STATE !== 'undefined' && STATE && STATE.fx && STATE.fx.symbol) || (REGION && REGION.currency) || 'UGX'; }
+// A member of another country (the server sends `fx` once the owner has set that country's rate): amounts arrive already in their money, in whole numbers.
+function isForeign(){ return typeof STATE !== 'undefined' && !!STATE && !!STATE.country && STATE.country !== 'ug'; }
 function regionName(){ return (REGION && REGION.name) || 'Uganda'; }
 // "7XXXXXXXX" for Uganda -- the region's first allowed prefix padded out to
 // its local length, used in the placeholders that show the shape to type.
@@ -607,6 +609,9 @@ var LANG_ROWS = [
   ['Cote d\'Ivoire', '', 'Pwani ya Pembe', 'Côte d\'Ivoire', '', ''],
   ['Senegal', '', 'Senegal', 'Sénégal', '', ''],
   ['Cameroon', '', 'Kamerun', 'Cameroun', '', ''],
+  ['Togo', '', 'Togo', 'Togo', '', ''],
+  ['Burkina Faso', '', 'Burkina Faso', 'Burkina Faso', '', ''],
+  ['Benin', '', 'Benin', 'B\u00e9nin', '', ''],
   ['Angola', '', 'Angola', 'Angola', '', ''],
   ['Zambia', '', 'Zambia', 'Zambie', '', ''],
   ['Zimbabwe', '', 'Zimbabwe', 'Zimbabwe', '', ''],
@@ -1255,7 +1260,8 @@ function closeLangPicker(){
 function numGroup(n, cents){
   let v = Number(n); if (!Number.isFinite(v)) v = 0;
   const neg = v < 0; v = Math.abs(v);
-  const fixed = cents ? (Math.round(v * 100) / 100).toFixed(2) : String(Math.round(v));
+  // A member of another country sees whole numbers only (the server already rounded every amount), never .00
+  const fixed = cents && !(typeof STATE !== 'undefined' && STATE && STATE.fx) ? (Math.round(v * 100) / 100).toFixed(2) : String(Math.round(v));
   const parts = fixed.split('.');
   return (neg ? '-' : '') + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts[1] ? '.' + parts[1] : '');
 }
@@ -1658,7 +1664,26 @@ async function apiRequest(path, opts){
   // happens to be first: whatever the app was doing, it stops and says so.
   if (data && data.code === 'HOST_PARKED') { showHostParked(data.message); return data; }
   if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', message: 'Session changed', stale: true };
+  if (data && typeof data === 'object' && STATE.user) fxLearn(data, path);
   return data;
+}
+// The money of a member of another country. /account says which country and, once the owner set its rate, which money (`fx`); any other answer that carries `fx` teaches it too. When it
+// changes, settings and products are asked again at once so no screen shows an old figure beside the new sign.
+var _fxSyncing = false;
+function fxLearn(d, path){
+  const fx = d.fx && d.fx.symbol ? d.fx : null;
+  const key = f => f ? f.code + '|' + f.symbol + '|' + f.tzMin : '';
+  if (path === '/account') { const before = key(STATE.fx); STATE.fx = fx; if (d.country) STATE.country = d.country; if (before !== key(fx)) fxResync(); }
+  else if (fx && !STATE.fx) { STATE.fx = fx; fxResync(); }
+}
+async function fxResync(){
+  if (_fxSyncing) return; _fxSyncing = true;
+  try {
+    const r = await Promise.all([api('/public/settings', { quiet: true }), api('/public/products', { quiet: true })]);
+    if (r[0] && r[0].status === 'success') STATE.settings = r[0].settings || {};
+    if (r[1] && r[1].status === 'success') STATE.products = r[1].products;
+    if (STATE.user && !_openSheetTitle && typeof showPage === 'function' && STATE.page) { try { showPage(STATE.page); } catch (_) {} }
+  } catch (_) {} finally { _fxSyncing = false; }
 }
 // A plain, final screen. Not notify(): a dialog with an OK button implies
 // there is something behind it to go back to, and on this address there is
@@ -1765,6 +1790,8 @@ function cleanPhone(raw){
 // ── COUNTRY OF THE ACCOUNT NUMBER (sign-up and login only) ──
 // Money, deposits and withdrawals are unchanged -- they keep the region's own mobile-money number rules (cleanPhone above). This is only
 // the number a member opens an account with. Same list as the server's ACCOUNT_COUNTRIES (test-account-countries.js keeps them equal).
+// The countries the picker offers: Uganda (the base) and the ten with their own money. The longer list stays so a member who signed up in another country earlier can still sign in.
+var OFFERED_COUNTRIES = ['UG', 'NG', 'ET', 'RW', 'KE', 'TZ', 'ZA', 'ZM', 'TG', 'SN', 'CI', 'BF', 'CM', 'BJ'];
 var ACCOUNT_COUNTRIES = [
   ['UG', 'Uganda', '256', 9, 9],
   ['KE', 'Kenya', '254', 9, 9],
@@ -1827,6 +1854,9 @@ var ACCOUNT_COUNTRIES = [
   ['NZ', 'New Zealand', '64', 8, 10],
   ['BR', 'Brazil', '55', 10, 11],
   ['MX', 'Mexico', '52', 10, 10],
+  ['TG', 'Togo', '228', 8, 8],
+  ['BF', 'Burkina Faso', '226', 8, 8],
+  ['BJ', 'Benin', '229', 8, 10],
   ['AR', 'Argentina', '54', 10, 10],
   ['CO', 'Colombia', '57', 10, 10],
 ].map(function(r){ return { iso: r[0], name: r[1], dial: r[2], min: r[3], max: r[4] }; });
@@ -1861,7 +1891,7 @@ window.openCountryPicker = function(){
 window.filterCountryList = function(q){
   q = String(q || '').trim().toLowerCase().replace(/^\+/, '');
   const box = $('ckCountryList'); if (!box) return;
-  const list = ACCOUNT_COUNTRIES.filter(function(c){ return !q || c.name.toLowerCase().indexOf(q) >= 0 || String(t(c.name)).toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q; });
+  const list = ACCOUNT_COUNTRIES.filter(function(c){ return OFFERED_COUNTRIES.indexOf(c.iso) >= 0 && (!q || c.name.toLowerCase().indexOf(q) >= 0 || String(t(c.name)).toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q); });
   box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span>' + esc(c.name) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="ck-country-none">No country found</p>';
 };
 function closeCountryPicker(){ const w = $('ckCountryPop'); if (w) w.remove(); }
@@ -2210,7 +2240,7 @@ async function performMemberLogout(opts){
   // session either.
   if (_checkinCountdownTimer) { clearInterval(_checkinCountdownTimer); _checkinCountdownTimer = null; }
   STATE.authEpoch++;
-  Object.assign(STATE, { account: null, investments: null, teamStats: null, teamMembers: {1:null,2:null,3:null}, bankAccounts: null, transactions: null, messages: null, page: 'home' }); _teamMembersAt = {}; _teamMembersFailed = {};
+  Object.assign(STATE, { account: null, investments: null, teamStats: null, teamMembers: {1:null,2:null,3:null}, bankAccounts: null, transactions: null, messages: null, fx: null, country: null, page: 'home' }); _teamMembersAt = {}; _teamMembersFailed = {};
   clearCachedState();
   // Without this, an explicit logout would immediately silently sign the
   // member right back in on the next boot via tryAutoSignIn() -- Chrome
@@ -5157,7 +5187,10 @@ function walShort(n){ n = String(n || ''); return n === 'MTN Mobile Money' ? 'MT
 function isCryptoNetwork(n){ return n === 'USDT TRC20' || n === 'USDT BEP20'; }
 // USDT wallets are offered once the owner has set a USDT rate (a member who already saved one keeps seeing it).
 function walCryptoOn(){ return Number((STATE.settings || {}).usdtRate) > 0 || isCryptoNetwork((currentWallet() || {}).network); }
-function walProviders(){ return ['MTN Mobile Money', 'Airtel Money'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : [], STATE.supportedBanks || []).sort((x, y) => walShort(x).localeCompare(walShort(y))); }
+function walProviders(){
+  // Members of another country have no MTN, Airtel or bank: a GoPay account (the owner pays it by hand) or a USDT wallet.
+  if (isForeign()) return ['GoPay'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : []);
+  return ['MTN Mobile Money', 'Airtel Money'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : [], STATE.supportedBanks || []).sort((x, y) => walShort(x).localeCompare(walShort(y))); }
 function walFull(label){
   const t = String(label || '').trim().toLowerCase();
   if (!t) return '';
@@ -5245,6 +5278,7 @@ function prefillWallet(){
   const prov = $('walProvider'), ph = $('walPhone'), holder = $('walHolder');
   if (prov && !prov.value) { prov.value = walShort(w.network); prov.dataset.network = w.network; }
   applyWalDestKind(!isMobileMoneyNetwork(w.network), isCryptoNetwork(w.network));
+  if (w.network === 'GoPay' && ph) ph.placeholder = 'GoPay account number';
   if (ph && !ph.value) ph.value = walletDestDisplay(w);
   if (ph) walCardNum(ph.value);
   if (holder && !holder.value) holder.value = String(w.holder || '');
@@ -5306,6 +5340,7 @@ window.pickProvider = function(name){
   const dest = $('walPhone');
   if (dest) {
     applyWalDestKind(nowBank, isCryptoNetwork(name));
+    if (name === 'GoPay') dest.placeholder = 'GoPay account number';
     // Crossing the mobile-money/bank boundary clears what was typed: a phone number is never a bank account number. With no provider
     // chosen yet nothing says what the box held, so a number that looks like a phone number is cleared when a bank is picked.
     const wasBank = prev ? !isMobileMoneyNetwork(prev) : false;
@@ -5315,7 +5350,7 @@ window.pickProvider = function(name){
 window.handleWalDestInput = function(el){
   if (isMobileMoneyNetwork(walNetwork())) { sanitizePhoneInput(el); walCardNum(el.value); return; }
   // A bank account number is letters and digits only (what the server accepts); anything else typed is dropped as it is typed.
-  if (/[^A-Za-z0-9]/.test(el.value)) el.value = el.value.replace(/[^A-Za-z0-9]/g, '');
+  { const bad = walNetwork() === 'GoPay' ? /[^A-Za-z0-9._@+\-]/g : /[^A-Za-z0-9]/g; if (bad.test(el.value)) el.value = el.value.replace(bad, ''); }
   walCardNum(el.value);
 };
 // Tapping anywhere else closes it, the way a real picker behaves. Bound once
@@ -5341,6 +5376,8 @@ window.submitWallet = async function(){
     const addr = String(phone).replace(/\s+/g, '');
     if (network === 'USDT TRC20' ? !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr) : !/^0x[0-9a-fA-F]{40}$/.test(addr))
       return notify(network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).');
+  } else if (network === 'GoPay') {
+    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(String(phone).replace(/\s+/g, ''))) return notify('Enter a valid GoPay account number.');
   } else if (isMobileMoneyNetwork(network)) {
     if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet account number.');
   } else if (String(phone).trim().length < 4) {
@@ -5995,7 +6032,7 @@ let _aboutScrollObserver = null;
 // counts down to that real midnight instant instead of a moving +24h target.
 // The region's own clock offset, not Kampala's -- "resets at midnight" has
 // to mean midnight where the member lives. Mirrors tzOffMs() in server.js.
-function tzOffMs(){ const m = REGION && REGION.utcOffsetMin; return (m == null ? 180 : Number(m)) * 60000; }
+function tzOffMs(){ const f = typeof STATE !== 'undefined' && STATE && STATE.fx && STATE.fx.tzMin; const m = (f !== false && f != null) ? f : (REGION && REGION.utcOffsetMin); return (m == null ? 180 : Number(m)) * 60000; }
 // Self-terminating, same idiom as startPlanCountdowns(): the tick just stops
 // itself once #checkinBtn's countdown attribute is gone (sheet closed or
 // re-rendered), no separate close-hook needed. Once the cooldown genuinely
@@ -6058,7 +6095,7 @@ function openDepositFormSheet(){
       <div class="ck-balrow"><span>Available：</span><b>${esc(cur())}</b><i id="depBalance">${esc(numGroup(0, true))}</i></div>
       <label class="ck-amtbox"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the Deposit amount" oninput="this.value=this.value.replace(/[\\s,]/g,'');syncDepositQuickAmt()" autocomplete="off"></label>
     </div>
-    <div class="ck-card ck-numcard">
+    <div class="ck-card ck-numcard"${isForeign() ? ' style="display:none"' : ''}>
       <label class="ck-numlbl" for="depPhone">Payment Number</label>
       <label class="ck-amtbox ck-numbox"><b>${esc(dialPlus())}</b><input id="depPhone" name="dep_msisdn" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="e.g. 0700 000 000" value="${esc(depDefaultPhone())}" oninput="this.value=this.value.replace(/[^0-9 ]/g,'');syncDepositNet()"></label>
       <div class="ck-nets" id="depNets">
@@ -6068,7 +6105,7 @@ function openDepositFormSheet(){
       <p class="ck-numnote">The mobile money prompt is sent to this number.</p>
     </div>
     <div class="ck-card ck-pays" id="depPays">
-      ${['C'].map((k, i) => `<button type="button" data-m="${k}" class="${i === 0 ? 'on' : ''}${k === hotKey ? ' hot' : ''}" onclick="pickPayLabel(this)">${k === hotKey ? hot : ''}<span>${esc(mwpGatewayName())}</span></button>`).join('')}
+      ${(isForeign() ? [] : ['C']).map((k, i) => `<button type="button" data-m="${k}" class="${i === 0 ? 'on' : ''}${k === hotKey ? ' hot' : ''}" onclick="pickPayLabel(this)">${k === hotKey ? hot : ''}<span>${esc(mwpGatewayName())}</span></button>`).join('')}
     </div>
     <button class="ck-pay" id="depSubmitBtn" type="button" onclick="submitDeposit()">Pay 0</button>
     <div class="ck-notes">
@@ -6081,7 +6118,7 @@ function openDepositFormSheet(){
   </div>`);
   $('sheetBg').classList.add('ck-dep-page');
   syncDepositNet();
-  _mwp.method = 'C'; _mwp.group = 'gw'; mwpPaintMethods();
+  _mwp.method = isForeign() ? 'MANUAL' : 'C'; _mwp.group = isForeign() ? 'manual' : 'gw'; mwpPaintMethods();
   { const b = $('depBalance'); if (b) { b._v = 0; ckTween(b, Number(bal) || 0, v => numGroup(v, true), ckBalanceMs()); } }
 }
 // The deposit number starts as the member's own number (they can change it to any mobile money number) and the provider is picked from its
@@ -6553,16 +6590,17 @@ async function mwpChannels(fresh){
 }
 function mwpHasMethods(ch){ return !!ch && (((ch.manual || []).length > 0) || (Number(ch.rate) > 0 && (ch.crypto || []).length > 0)); }
 function mwpGatewayName(){ var n = String((STATE.settings || {}).payNameC || '').trim(); return n || (brandName() + ' Pay -C'); }
-function mwpManualName(){ var n = String((STATE.settings || {}).payNameManual || '').trim(); return n || 'Manual Pay'; }
+function mwpManualName(){ var n = String((STATE.settings || {}).payNameManual || '').trim(); return n || (isForeign() ? 'GoPay' : 'Manual Pay'); }
 // The deposit page: the gateway method, and Manual Pay beside it once the owner has added at least one number or wallet.
 async function mwpPaintMethods(){
   var seq = window._sheetSeq, ch = await mwpChannels(), box = $('depPays');
   if (!box || seq !== window._sheetSeq || !ch) return;
   box.querySelectorAll('button[data-g]').forEach(function(b){ b.remove(); });
+  if (ch.foreign) { _mwp.group = 'manual'; _mwp.method = 'MANUAL'; }
   if (mwpHasMethods(ch)) {
     var mb = document.createElement('button'); mb.type = 'button'; mb.dataset.g = 'manual'; mb.dataset.m = 'MANUAL';
     mb.onclick = function(){ pickPayLabel(this); }; mb.innerHTML = '<span>' + esc(mwpManualName()) + '</span>'; box.appendChild(mb);
-  } else _mwp.group = 'gw';
+  } else if (!ch.foreign) _mwp.group = 'gw';
   mwpMark(); mwpApply(); mwpResumeBar();
 }
 function mwpMark(){
@@ -7463,7 +7501,7 @@ window.submitWithdraw = async function(){
   const wMin = Number((STATE.settings || {}).minWithdraw) || 0;
   // The minimum is checked first, as the server does, so the suggestions below can never be amounts under it.
   if (wMin > 0 && amount < wMin) return notify(`Minimum withdraw is ${fmtUGX(wMin)}.`);
-  if (wMult > 0 && amount % wMult !== 0) {
+  if (wMult > 0 && !STATE.fx && amount % wMult !== 0) {
     const low = Math.floor(amount / wMult) * wMult, high = low + wMult;
     return notify(`Withdraw must be a multiple of ${fmtUGX(wMult)}. Try ${fmtUGX(low || high)} or ${fmtUGX(high)}.`);
   }

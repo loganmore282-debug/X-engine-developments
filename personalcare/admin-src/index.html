@@ -373,6 +373,7 @@ window.createPersonalCareIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="deposits">Deposits</button>
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
         <button class="tab" data-tab="paymethods" id="payMethodsTab">Payment</button>
+        <button class="tab" data-tab="countries" id="countriesTab">Countries</button>
         <button class="tab" data-tab="products" id="productsTab">Products</button>
         <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
@@ -1004,7 +1005,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, countries:renderCountries, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -2224,7 +2225,7 @@ function drawDeps(){
       <td>${esc(d.accountPhone||d.phone||'Not set')}${code?`<br><span class="muted" style="font-size:11px">${esc(code)}</span>`:''}</td>
       <td>${esc(paidFrom)}</td>
       <td>${methodLabel}</td>
-      <td><b>${ugx(d.amount, d.regionKey)}</b>${isCrypto&&d.usdtAmount?`<br><span class="muted" style="font-size:11px">${esc(d.usdtAmount)} USDT</span>`:''}</td>
+      <td><b>${ugx(d.amount, d.regionKey)}</b>${d.payLocalAmount!=null?`<br><span style="font-size:11px;color:var(--ok)"><b>${esc(d.paySymbol||d.payCurrency)} ${esc(Number(d.payLocalAmount).toLocaleString('en-US'))}</b> to expect</span>`:''}${isCrypto&&d.usdtAmount?`<br><span class="muted" style="font-size:11px">${esc(d.usdtAmount)} USDT</span>`:''}</td>
       <td>${esc(d.ref||'Not set')}</td>
       <td>${depNotCredited(d)?'<span class="pill-tag t-bad">Not credited</span>':statusPill(d.status)}${reviewNote}</td>
       <td>${actions}</td></tr>${smsBlock}`;
@@ -2346,11 +2347,12 @@ function drawWits(){
     const code = w.referralCode;
     const who = esc(w.holder||'');
     const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px;word-break:break-all">${esc(w.phone||'')}</span>`
-      + (w.crypto?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.usdtAmount)} USDT</b> <span class="muted" style="font-size:11px">(1 USDT = ${esc(w.usdtRate)})</span>`:'');
+      + (w.crypto?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.usdtAmount)} USDT</b> <span class="muted" style="font-size:11px">(1 USDT = ${esc(w.usdtRate)})</span>`:'')
+      + (w.byHand&&w.payCurrency?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.payCurrency)} ${esc(w.payLocalNet)}</b> <span class="muted" style="font-size:11px">to this ${esc(w.network)} account</span>`:'');
     return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
     <td>${witStatusPill(w)}${w.status==='pending'&&_witAuto?(w.autoHold?'<br><span class="muted" style="font-size:11px">auto-send gave up: send by hand</span>':(_witAutoLimit&&w.amount>_witAutoLimit)?'<br><span class="muted" style="font-size:11px">over the automatic limit: send by hand</span>':(w.autoSendAt?`<br><span class="muted" style="font-size:11px">auto-send at ${esc(new Date(w.autoSendAt).toLocaleTimeString([], {hour12:false}))}</span>`:'<br><span class="muted" style="font-size:11px">auto-send soon</span>')):''}${w.processedBy?`<br><span class="muted" style="font-size:11px">by ${esc(w.processedBy)} · ${fdate(w.processedAt)}</span>`:w.declinedBy?`<br><span class="muted" style="font-size:11px">declined by ${esc(w.declinedBy)} · ${fdate(w.declinedAt)}</span>`:''}</td>
-    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}" ${w.crypto?'data-crypto="1"':''}>${(_witManualPayouts||w.crypto)?'Mark as paid':'Send via '+PROVIDER_LABEL[normalizeProv(_witProvider)]}</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
+    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}" ${(w.crypto||w.byHand)?'data-crypto="1"':''}>${(_witManualPayouts||w.crypto||w.byHand)?'Mark as paid':'Send via '+PROVIDER_LABEL[normalizeProv(_witProvider)]}</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
       :w.status==='processing'?`<button class="btn sky sm" data-vrf="${esc(w.id)}">Verify</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
       // subagent-audit-caught: 'sending' (MarzPay network-errored mid-send,
       // see server.js's processWithdrawalCore -- deliberately never
@@ -2373,7 +2375,7 @@ function drawWits(){
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
   }));
-  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const cry=b.dataset.crypto==='1'; if(!confirm(cry?'Only do this AFTER you have sent the USDT to the wallet address on this row, on the network shown.\n\nThis records the payout as paid and closes it. It does not send anything.':_witManualPayouts?'Only do this AFTER you have actually sent the money from an admin phone to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':`Send this payout through ${PROVIDER_LABEL[normalizeProv(_witProvider)]} now?`))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc, expectManual:cry?true:!!_witManualPayouts}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const cry=b.dataset.crypto==='1'; if(!confirm(cry?'Only do this AFTER you have sent the money (the USDT, or the amount of local money shown) to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':_witManualPayouts?'Only do this AFTER you have actually sent the money from an admin phone to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':`Send this payout through ${PROVIDER_LABEL[normalizeProv(_witProvider)]} now?`))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc, expectManual:cry?true:!!_witManualPayouts}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-rej]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
     // subagent-audit-caught: the same generic funds-refunded prompt fired for
     // a 'sending' row (MarzPay/PesaJet network-errored mid-payout, genuinely
@@ -2768,6 +2770,16 @@ async function renderAdmins(){
 // ── PAYMENT TAB: the extra ways to pay (MTN, Airtel, USDT TRC20 / BEP20) that sit under ONE method on the deposit page ──
 // Members see the gateway method plus one "Manual Pay" method (both names editable here). Inside Manual Pay they pick MTN, Airtel or a USDT network.
 let _payRows = [], _payEdit = null;
+// The countries a number or wallet is shown to. A new MTN / Airtel starts as Uganda only (they do not exist elsewhere); anything else starts for every country. The owner's own names
+// (GoPay, OPay ...) are what members of other countries pay to.
+const PAY_COUNTRIES = [['ug','Uganda'],['ng','Nigeria'],['et','Ethiopia'],['rw','Rwanda'],['ke','Kenya'],['tz','Tanzania'],['za','South Africa'],['zm','Zambia'],['tg','Togo'],['sn','Senegal'],['ci',"Cote d'Ivoire"],['bf','Burkina Faso'],['cm','Cameroon'],['bj','Benin']];
+function countriesBox(e){
+  const mobile = /^(mtn|airtel)$/i.test(String((e && (e.name || e.network)) || ''));
+  const on = new Set(e && e.shownTo ? e.shownTo : (mobile ? ['ug'] : PAY_COUNTRIES.map(c => c[0])));
+  return `<div style="margin-top:12px"><label>Shown to members of</label><div id="pcCountries" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${PAY_COUNTRIES.map(([k,n]) => `<label style="display:flex;align-items:center;gap:6px;width:auto;margin:0;font-weight:400"><input type="checkbox" class="pc-ctry" value="${k}" style="width:auto"${on.has(k) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+    <p class="muted" style="margin:6px 0 0;font-size:12px">MTN and Airtel only exist in Uganda. For another country add your own number under a name such as GoPay, and tick only that country.</p></div>`;
+}
+function pickedCountries(){ return [...document.querySelectorAll('#pcCountries .pc-ctry:checked')].map(i => i.value); }
 async function renderPayMethods(){
   const [r, st] = await Promise.all([api('/admin/pay-channels/list', {}), api('/admin/settings')]);
   if (staleTab('paymethods')) return;
@@ -2809,6 +2821,7 @@ function drawPayMethods(){
         <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
       </div>
       <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
+      ${countriesBox(e)}
       <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
     </div>` : '';
   const cryptoForm = e && !isMan(e) ? `
@@ -2823,6 +2836,7 @@ function drawPayMethods(){
         <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
       </div>
       <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
+      ${countriesBox(e)}
       <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
     </div>` : '';
   $('content').innerHTML = `
@@ -2864,17 +2878,56 @@ function drawPayMethods(){
     renderPayMethods();
   });
   const cancel = $('pcCancel'); if (cancel) cancel.onclick = () => { _payEdit = null; drawPayMethods(); };
+  // A new MTN / Airtel switches the countries to Uganda only, and any other name to every country, until the owner ticks a box by hand.
+  const pcn = $('pcName');
+  if (pcn && _payEdit && !_payEdit.id) {
+    document.querySelectorAll('.pc-ctry').forEach(i => i.addEventListener('change', () => { pcn.dataset.touched = '1'; }));
+    pcn.addEventListener('input', () => { if (pcn.dataset.touched) return; const mobile = /^(mtn|airtel)$/i.test(pcn.value.trim()); document.querySelectorAll('.pc-ctry').forEach(i => { i.checked = mobile ? i.value === 'ug' : true; }); });
+  }
   const pcNet = $('pcNet');
   if (pcNet) pcNet.onchange = () => { $('pcAccNo').placeholder = pcNet.value === 'USDT BEP20' ? '0x...' : 'T...'; $('pcLabel').placeholder = pcNet.value; };
   const save = $('pcSave');
   if (save) save.onclick = async () => {
     const body = isMan(_payEdit)
-      ? { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked }
-      : { id: _payEdit.id, network: $('pcNet').value, label: $('pcLabel').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked };
+      ? { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() }
+      : { id: _payEdit.id, network: $('pcNet').value, label: $('pcLabel').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() };
+    if (!body.countries.length) { toast('Tick at least one country this is shown to.', 'err'); return; }
     save.disabled = true;
     const d = await api('/admin/pay-channels/save', body);
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success') renderPayMethods(); else save.disabled = false;
+  };
+}
+// ── COUNTRIES TAB: the exchange rate of each country (UGX is the base), and per country the time now, the weekend and the withdrawal fee in force ──
+async function renderCountries(){
+  const r = await api('/admin/countries');
+  if (staleTab('countries')) return;
+  if (!r || r.status !== 'success') { $('content').innerHTML = '<div class="panel-card" style="color:var(--danger)">Could not load the countries. Press Refresh to try again.</div>'; return; }
+  const rows = r.countries.map(c => `<tr>
+    <td><b>${esc(c.name)}</b><br><span class="muted" style="font-size:11px">+${esc(c.dial)}</span></td>
+    <td>${esc(c.symbol)}${c.symbol !== c.code ? ' <span class="muted">(' + esc(c.code) + ')</span>' : ''}</td>
+    <td>${c.base ? '<span class="muted">UGX is the base</span>' : `<input class="cn-rate" data-k="${esc(c.key)}" type="number" min="0" step="any" inputmode="decimal" value="${c.rate ? esc(c.rate) : ''}" placeholder="not set" style="width:110px"> <span class="muted" style="font-size:11px">UGX per 1 ${esc(c.code)}</span>`}</td>
+    <td>${esc(c.localTime)}<br><span class="muted" style="font-size:11px">${esc(c.day)} &middot; UTC${c.tzMin >= 0 ? '+' : '-'}${Math.abs(c.tzMin) / 60}</span></td>
+    <td>${c.weekend ? '<span class="pill-tag t-bad">Weekend</span>' : '<span class="pill-tag t-ok">Weekday</span>'}</td>
+    <td><b>${esc(c.feePct)}%</b>${c.feeIsWeekend ? ' <span class="muted" style="font-size:11px">weekend fee</span>' : ''}</td>
+    <td>${c.window ? '<span class="pill-tag t-ok">Open</span>' : '<span class="pill-tag t-bad">Closed</span>'}</td></tr>`).join('');
+  $('content').innerHTML = `
+    <h2 class="sec">Countries</h2>
+    <p class="muted" style="margin:0 0 12px">Everything in the app is stored and paid in <b>UGX</b>. Type, for each country, how many UGX <b>one unit of its money</b> is worth (for example 1 &#8358; = 2.6 UGX). A member of that country then sees every price, balance, prize, bonus and limit in their own money, converted by the server and rounded to whole numbers (prices and prizes to a clean figure), and what they type is converted back to UGX. A country with no rate shows UGX. Members of Uganda are never changed.</p>
+    <div class="panel-card" style="overflow-x:auto">
+      <table class="tbl" style="min-width:640px"><thead><tr><th>Country</th><th>Money</th><th>Rate</th><th>Time now</th><th>Day</th><th>Withdraw fee now</th><th>Withdraw hours</th></tr></thead><tbody>${rows}</tbody></table>
+      ${r.weekendFeeSet ? '' : '<p class="muted" style="margin:10px 0 0;font-size:12px">No weekend fee is set (Settings > Weekend withdraw fee), so every day uses the normal fee.</p>'}
+      <p class="muted" style="margin:10px 0 0;font-size:12px">The weekend fee starts and ends at each country's own midnight (its own timezone), and the withdrawal hours you set in Settings are read on each member's own clock.</p>
+      <button class="btn block" id="cnSave" type="button" style="margin-top:12px">Save rates</button>
+    </div>`;
+  $('cnSave').onclick = async () => {
+    const rates = {};
+    for (const i of document.querySelectorAll('.cn-rate')) { const v = i.value.trim(); if (v !== '' && !(Number(v) > 0)) { toast('Each rate must be a number above 0 (or blank).', 'err'); i.focus(); return; } rates[i.dataset.k] = v; }
+    $('cnSave').disabled = true;
+    const d = await api('/admin/countries/save', { rates });
+    $('cnSave').disabled = false;
+    toast(d.status === 'success' ? 'Rates saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success') renderCountries();
   };
 }
 const AUDIT_LABELS = {

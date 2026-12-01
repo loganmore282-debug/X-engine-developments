@@ -27,7 +27,7 @@ ok(/function weekendFeeSet\(/.test(app) && /function isWeekendNow\(\)/.test(app)
 ok(/if \(weekendFeeSet\(s\) && isWeekendNow\(\)\) return/.test(app), 'the fee the app shows and the amount it calculates use the weekend fee on a weekend');
 ok(/Weekend fee \(Saturday and Sunday\): \$\{esc\(Number\(s\.weekendFeePct\)\)\}%/.test(app) && /rows\.push\('Weekend fee \(Saturday and Sunday\): '/.test(app), 'the Withdraw page and the welcome notice say what the weekend fee is');
 ok(/id="sWkFee"/.test(admin) && /weekendFeePct:\$\('sWkFee'\)\.value\.trim\(\)/.test(admin), 'Admin -> Settings has the weekend fee box and sends it on save');
-ok(/feeNow = withdrawFeeFor\(sett, Date\.now\(\)\)/.test(server) && /feePct, weekendFee: feeNow\.weekend/.test(server), 'the withdrawal request uses it and records which fee was charged');
+ok(/feeNow = withdrawFeeFor\(sett, Date\.now\(\), req\._fx \? req\._fx\.tzMin : undefined\)/.test(server) && /feePct, weekendFee: feeNow\.weekend/.test(server), 'the withdrawal request uses it and records which fee was charged');
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-wk-')), PORT = 5100 + Math.floor(Math.random() * 90);
   const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'test' }), stdio: 'ignore' });

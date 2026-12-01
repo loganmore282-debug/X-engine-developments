@@ -214,6 +214,37 @@ const rawJsonParser = express.json({ limit: '64kb', verify: keepRawBody });
 app.use((req, res, next) => (RAW_BODY_ROUTES.has(req.path) ? rawJsonParser : HUGE_JSON_ROUTES.has(req.path) ? hugeJsonParser : IMAGE_BODY_ROUTES.has(req.path) ? bigJsonParser : smallJsonParser)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '64kb' }));
 
+// ── COUNTRIES AND CURRENCIES (fx.js) ──
+// Everything is stored and paid in UGX. For a signed-in member of another country whose rate the owner has set (Admin > Countries), every JSON answer is converted to that member's
+// currency on its way out (money fields by name, and "UGX 1,234" inside any sentence), and the amount on the few routes that take one is converted back to UGX on its way in.
+// Uganda's members, members of a country with no rate, admins and every callback are never touched. Anything that works with the stored UGX (the ledger, the wallet, payouts) is unaware.
+const FX = require('./fx.js');
+const FX_INPUT_ROUTES = new Set(['/deposit/manual/order', '/deposit/order/create', '/deposit/marzpay', '/withdraw/request']);
+const FX_SKIP = /^\/(admin|auth|deploy|pesajet|tavupay)\b|^\/(deposit|withdraw)\/callback$/;
+app.use(async (req, res, next) => {
+  try {
+    if (/^Bearer /.test(req.headers.authorization || '') && !FX_SKIP.test(req.path)) {
+      const dec = await _decodeAuth(req);
+      const sett = dec ? await getSettings() : null;
+      const fx = dec ? FX.fxFor(dec.phone, sett.countryRates) : null;
+      if (dec) req._country = FX.countryOfPhone(dec.phone).key;   // (known even when the owner has set no rate for it)
+      if (dec && req.path === '/account') { const send0 = res.json.bind(res); res.json = body => send0(body && typeof body === 'object' && !Array.isArray(body) ? { ...body, country: req._country } : body); }
+      if (fx) {
+        req._fx = fx;
+        if (req.method === 'POST' && FX_INPUT_ROUTES.has(req.path) && req.body && req.body.amount != null && /^\d+$/.test(String(req.body.amount))) {
+          let ugx = FX.toUGX(Number(req.body.amount), fx.rate);
+          const mult = req.path === '/withdraw/request' ? Math.max(0, Math.floor(Number(sett.withdrawMultiple) || 0)) : 0;
+          if (mult > 0 && Number.isFinite(ugx)) ugx = Math.max(mult, Math.round(ugx / mult) * mult);   // the nearest amount the withdrawal rule allows
+          if (Number.isFinite(ugx) && ugx > 0) { req.body.localAmount = Number(req.body.amount); req.body.amount = ugx; }
+        }
+        const send = res.json.bind(res);
+        res.json = body => send(FX.convertBody(body, req.path, fx));
+      }
+    }
+  } catch (e) { console.error('Currency conversion skipped:', e.message); }
+  next();
+});
+
 // PersonalCare runs entirely on one Hostinger VPS -- backend (pm2, :3000) and both
 // static frontends (nginx, app./admin. subdomains) on the same box. The
 // browser still treats app./admin. as cross-origin from api. (different
@@ -685,7 +716,7 @@ const DEFAULT_SETTINGS = {
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
-  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false,
+  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {},
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -1172,17 +1203,19 @@ function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegio
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
 // The fee charged on a withdrawal made at `atMs`: the WEEKEND fee (Admin -> Settings -> Weekend withdrawal fee) on Saturday and Sunday of the member's own country,
 // the normal fee on every other day. A blank weekend fee means the normal fee all week.
-function withdrawFeeFor(sett, atMs) {
+function withdrawFeeFor(sett, atMs, tzMin) {
   const wk = sett && sett.weekendFeePct;
   if (wk !== null && wk !== undefined && wk !== '' && Number.isFinite(Number(wk))) {
-    const day = new Date((Number(atMs) || Date.now()) + tzOffMs()).getUTCDay();
+    // Saturday and Sunday on the MEMBER's own clock: a member of another country (fx.js) has its own timezone, so its weekend starts and ends at its own midnight.
+    const day = new Date((Number(atMs) || Date.now()) + (Number.isFinite(Number(tzMin)) && tzMin !== null && tzMin !== undefined ? Number(tzMin) * 60000 : tzOffMs())).getUTCDay();
     if (day === 0 || day === 6) return { pct: Number(wk), weekend: true };
   }
   return { pct: Number(sett && sett.withdrawFeePct), weekend: false };
 }
 // nowStr() is the moment of the call; nowStr(ms) is that exact moment (used so a scheduled payment is written at its scheduled second).
-function nowStr(atMs) {
-  const d = atMs ? new Date(Number(atMs) + tzOffMs()) : eatNow();
+function nowStr(atMs, tzMin) {
+  const off = tzMin !== undefined && tzMin !== null && Number.isFinite(Number(tzMin)) ? Number(tzMin) * 60000 : tzOffMs();
+  const d = atMs ? new Date(Number(atMs) + off) : new Date(Date.now() + off);
   const pad = n => String(n).padStart(2, '0');
   return {
     date: pad(d.getUTCMonth() + 1) + '/' + pad(d.getUTCDate()) + '/' + d.getUTCFullYear(),
@@ -1375,7 +1408,7 @@ function hhmmLabel(v) {
 // overlay, so a country on a different offset gets its own hours and its own
 // "is it open now" rather than Uganda's. The client uses the same offset from
 // the same published region, so the screen and this check cannot disagree.
-function withdrawWindowState(sett, ts) {
+function withdrawWindowState(sett, ts, tzMin) {
   const from = hhmmToMin(sett && sett.withdrawOpenFrom);
   const to = hhmmToMin(sett && sett.withdrawOpenTo);
   const enabled = !!(sett && sett.withdrawWindowEnabled) && from != null && to != null && from !== to;
@@ -1384,7 +1417,7 @@ function withdrawWindowState(sett, ts) {
   // `ts` is an epoch NUMBER (Date.now()): tsMillis() only understands Dates and Firestore timestamps and answers 0 for a number, which made
   // every request be judged at 00:00 UTC = 03:00 local, so a window such as 06:00-16:00 was ALWAYS closed and a member was refused all day.
   const at = typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : (tsMillis(ts) || Date.now());
-  const d = new Date(at + tzOffMs());
+  const d = new Date(at + (tzMin !== undefined && tzMin !== null && Number.isFinite(Number(tzMin)) ? Number(tzMin) * 60000 : tzOffMs()));
   const now = d.getUTCHours() * 60 + d.getUTCMinutes();
   const open = from < to ? (now >= from && now < to) : (now >= from || now < to);
   return { enabled: true, open, from: label.from, to: label.to };
@@ -1519,8 +1552,12 @@ const ACCOUNT_COUNTRIES = [
   ['JP', 'Japan', '81', 10, 10], ['KR', 'South Korea', '82', 9, 10], ['SG', 'Singapore', '65', 8, 8], ['MY', 'Malaysia', '60', 9, 10],
   ['ID', 'Indonesia', '62', 9, 11], ['PH', 'Philippines', '63', 10, 10], ['TH', 'Thailand', '66', 9, 9], ['VN', 'Vietnam', '84', 9, 9],
   ['AU', 'Australia', '61', 9, 9], ['NZ', 'New Zealand', '64', 8, 10], ['BR', 'Brazil', '55', 10, 11], ['MX', 'Mexico', '52', 10, 10],
+  ['TG', 'Togo', '228', 8, 8], ['BF', 'Burkina Faso', '226', 8, 8], ['BJ', 'Benin', '229', 8, 10],
   ['AR', 'Argentina', '54', 10, 10], ['CO', 'Colombia', '57', 10, 10],
 ].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
+// The countries a NEW member can sign up in (fx.js: Uganda, the base, and the ten the owner sets a rate for). The rest of the list above still parses, so a member who opened an account
+// in another country earlier keeps signing in; they simply see UGX.
+function isOfferedIso(iso) { return FX.COUNTRIES.some(c => c.iso === iso); }
 // The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
 function accountPhone(raw) {
   const t = String(raw == null ? '' : raw);
@@ -3545,11 +3582,11 @@ async function grantWheelSpins(userId, source, key, count) {
 // "for today" is always there and the next one comes at the next midnight. Each is its own `wheelSpins` document under a fixed id (`daily:<date>:<n>`), so asking
 // ten times in a day gives one, and a day nobody opened the app is simply not handed out (nothing is stored up). Never throws.
 const _dailySpinDay = new Map();   // uid -> the date already handled, so a busy member costs no database read
-async function grantDailySpins(uid, sett) {
+async function grantDailySpins(uid, sett, tzMin) {
   try {
     const n = wheelCount(sett && sett.wheelSpinsPerDay, 0);
     if (!sett || !sett.wheelEnabled || !uid || n <= 0) return;
-    const { date, time } = nowStr(), day = date.replace(/\//g, '-');
+    const { date, time } = nowStr(undefined, tzMin), day = date.replace(/\//g, '-');
     const stamp = day + ':' + n;   // (a changed number mid-day is picked up at once)
     if (_dailySpinDay.get(uid) === stamp) return;
     const u = await db.collection('users').doc(uid).get();
@@ -3575,7 +3612,7 @@ app.get('/wheel/status', async (req, res) => {
     const sett = await getSettings();
     res.set('Cache-Control', 'no-store');
     if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
-    await grantDailySpins(uid, sett);
+    await grantDailySpins(uid, sett, req._fx ? req._fx.tzMin : undefined);
     res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
       perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0) });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
@@ -3592,7 +3629,7 @@ app.post('/wheel/spin', async (req, res) => {
       if (!uSnap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
       if (uSnap.data().status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
       if (uSnap.data().registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
-      await grantDailySpins(uid, sett);
+      await grantDailySpins(uid, sett, req._fx ? req._fx.tzMin : undefined);
       const open = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(5).get();
       if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: wheelCount(sett.wheelSpinsPerDay, 0) > 0 ? 'You have no spins now. A new free spin comes every day at 00:00. You also earn one when you buy a Locking product or when a friend you invited buys one.' : 'You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.' } }; return; }
       // A spin that was rolled but never finished (a crash) is finished first, with the same result.
@@ -3630,6 +3667,45 @@ app.get('/admin/wheel', async (req, res) => {
     const sett = await getSettings();
     res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0), dailyNeedsPurchase: sett.wheelDailyNeedsPurchase === true });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
+});
+// ── COUNTRIES (Admin > Countries) ──
+// The owner sets, for each country, how many UGX one unit of its currency is worth. Blank or 0 = the country is not converted (its members see UGX). The list also shows, per country, the
+// time there right now, whether it is the weekend there and the withdrawal fee in force there at this moment (the weekend fee follows each country's own midnight).
+app.get('/admin/countries', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings(), now = Date.now();
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    res.json({ status: 'success', countries: FX.COUNTRIES.map(c => {
+      const d = new Date(now + c.tzMin * 60000), fee = withdrawFeeFor(sett, now, c.tzMin), pad = n => String(n).padStart(2, '0');
+      return { key: c.key, name: c.name, code: c.code, symbol: c.symbol, dial: c.dial, base: !!c.base, tzMin: c.tzMin, rate: c.base ? 1 : FX.rateOf(sett.countryRates, c.key),
+        localTime: pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()), day: days[d.getUTCDay()], weekend: d.getUTCDay() === 0 || d.getUTCDay() === 6, feePct: fee.pct, feeIsWeekend: fee.weekend,
+        window: withdrawWindowState(sett, now, c.tzMin).open };
+    }), weekendFeeSet: sett.weekendFeePct !== null && sett.weekendFeePct !== undefined && sett.weekendFeePct !== '' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the countries' }); }
+});
+app.post('/admin/countries/save', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const input = (req.body && req.body.rates) || {};
+    const rates = {};
+    for (const c of FX.COUNTRIES) {
+      if (c.base || !(c.key in input)) continue;
+      const raw = input[c.key];
+      if (raw === '' || raw === null || raw === 0 || raw === '0') continue;   // blank = off
+      const n = Number(typeof raw === 'string' ? raw.trim() : raw);
+      if (!Number.isFinite(n) || n <= 0 || n > 10000000) return res.status(400).json({ status: 'error', message: `${c.name}: the rate must be a number above 0 (how many UGX one ${c.code} is worth).` });
+      rates[c.key] = Math.round(n * 1e6) / 1e6;
+    }
+    // A request that leaves a country out keeps what is stored for it.
+    const prev = (await getSettings()).countryRates || {};
+    const next = {};
+    for (const c of FX.COUNTRIES) { if (c.base) continue; if (c.key in input) { if (c.key in rates) next[c.key] = rates[c.key]; } else if (FX.rateOf(prev, c.key) > 0) next[c.key] = FX.rateOf(prev, c.key); }
+    await db.collection('settings').doc('main').set({ countryRates: next }, { merge: true });
+    _settingsCacheTs = 0;
+    logAdminAction(req, 'country_rates_saved', { countries: Object.keys(next) });
+    res.json({ status: 'success', rates: next });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the rates' }); }
 });
 app.post('/admin/wheel/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -3927,7 +4003,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'countryRates', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -4059,7 +4135,21 @@ function publicProductView(p, sett) {
 //
 // The browser only revalidates an HTTP/1.1 response, which is fine here and
 // was a real trap in the harness -- see test-boot-speed.py's own note.
+const _fxPublicBuilt = new Map();   // converted copies of the (shared, cached) public answers, one per country + rate + source version
 function publicJson(req, res, body, cacheControl, prebuilt) {
+  // A signed-in member of another country (fx.js) gets this answer in their own currency: converted from the shared copy, never written back to it.
+  if (req._fx && !/^\/public\/(banner|announcement|loader|link-preview|personalcare-images|about-content)/.test(req.path)) {
+    try {
+      const ck = prebuilt ? req.path + '|' + prebuilt.key + '|' + req._fx.country + '|' + req._fx.rate : '';
+      let hit = ck ? _fxPublicBuilt.get(ck) : null;
+      if (!hit) {
+        const conv = FX.convertBody(prebuilt ? JSON.parse(prebuilt.raw) : body, req.path, req._fx), r = JSON.stringify(conv);
+        hit = { raw: r, etag: 'W/"' + crypto.createHash('sha1').update(r).digest('base64').slice(0, 22) + '"' };
+        if (ck) { if (_fxPublicBuilt.size > 60) _fxPublicBuilt.clear(); _fxPublicBuilt.set(ck, hit); }
+      }
+      prebuilt = hit;
+    } catch (e) { console.error('Currency conversion of a public answer skipped:', e.message); }
+  }
   let raw, etag;
   if (prebuilt) { raw = prebuilt.raw; etag = prebuilt.etag; }
   else {
@@ -5971,7 +6061,7 @@ app.post('/withdraw/request', async (req, res) => {
     // to this time." The app draws the hours on the screen, but this route is
     // a plain authenticated POST -- a rule that lives only in the client is
     // not a rule.
-    const win = withdrawWindowState(sett, Date.now());
+    const win = withdrawWindowState(sett, Date.now(), req._fx ? req._fx.tzMin : undefined);
     // A member the owner has marked "withdraw any time" (Admin > Users > the member) is not held to the hours. Read only
     // when the window is actually closed, so ordinary requests cost no extra read.
     // The same mark also lifts the daily number of withdrawals (the owner's "unrestricted" member), so it is read for every request.
@@ -5998,14 +6088,16 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
 
-    const feeNow = withdrawFeeFor(sett, Date.now()), feePct = feeNow.pct;
+    const feeNow = withdrawFeeFor(sett, Date.now(), req._fx ? req._fx.tzMin : undefined), feePct = feeNow.pct;
     if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
     if (Number(sett.maxWithdraw) > 0 && amt > Number(sett.maxWithdraw)) throw new Error(`Maximum withdraw is ${fmtMoney(sett.maxWithdraw)}`);
     const fee = Math.round(amt * feePct / 100);
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     // A payout to a USDT wallet: sent by hand by the owner, in USDT at the rate set in Admin > Payment (rounded DOWN to the cent, never up).
-    const cryptoOut = cryptoNetworkOf(rawNetwork);
+    const cryptoOut = cryptoNetworkOf(rawNetwork), goPayOut = rawNetwork === 'GoPay';
+    if (goPayOut && (!req._country || req._country === 'ug')) throw new Error('GoPay is for members outside Uganda.');
+    if (!cryptoOut && !goPayOut && req._country && req._country !== 'ug') throw new Error('Choose a GoPay account or a USDT wallet to withdraw to.');
     const usdtRateNow = Number(sett.usdtRate) || 0;
     if (cryptoOut && !(usdtRateNow > 0)) throw new Error('USDT withdrawals are not available right now.');
     const usdtAmount = cryptoOut ? Math.floor(net / usdtRateNow * 100) / 100 : 0;
@@ -6065,6 +6157,7 @@ app.post('/withdraw/request', async (req, res) => {
       // request that an administrator could still send.
       await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: feeNow.weekend, holder, network: rawNetwork, phone: destValue, ref,
         ...(cryptoOut ? { crypto: true, usdtAmount, usdtRate: usdtRateNow } : {}),
+        ...(goPayOut ? { byHand: true, payCountry: req._country, payCurrency: req._fx ? req._fx.code : 'UGX', payLocalNet: req._fx ? FX.toLocal(net, req._fx.rate, 'exact') : net } : {}),
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
       const debited = await uRef.updateIf({ walletBalance: { $gte: amt - 0.005 }, status: { $ne: 'banned' }, debitedWithdrawalIds: { $ne: witId } }, {
         walletBalance: FieldValue.increment(-amt), debitedWithdrawalIds: FieldValue.arrayUnion(witId)
@@ -6075,7 +6168,7 @@ app.post('/withdraw/request', async (req, res) => {
     // The lock-screen Approve button is offered only when payouts are automatic (in manual mode it would record a payout that was never sent).
     // Working that out must never fail a request that is already paid for, so it is guarded on its own.
     let offerQuickApprove = true;
-    try { offerQuickApprove = !payoutIsManual(await getSettings()) && !cryptoNetworkOf(rawNetwork); } catch (_) {}
+    try { offerQuickApprove = !payoutIsManual(await getSettings()) && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'GoPay'; } catch (_) {}
     sendAdminPush('New withdrawal request', `${fmtMoney(amt)} requested via ${rawNetwork}`, { type: 'withdrawal', withdrawalId: witId }, { quickApprove: offerQuickApprove }).catch(() => {});
     res.json({ status: 'success', withdrawalId: witId, reference: ref, net, ...(cryptoNetworkOf(rawNetwork) ? { usdt: true, usdtAmount: Math.floor(net / (Number(sett.usdtRate) || 1) * 100) / 100 } : {}), message: 'Withdrawal requested, processing now' });
   } catch (e) {
@@ -6292,7 +6385,7 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
     // is already final by the time we hear about it, with no 'processing'
     // stage to wait on and nothing for the reconcilers to poll.
     const settNow = await getSettings();
-    if (payoutIsManual(settNow) || wit.crypto === true) {
+    if (payoutIsManual(settNow) || (wit.crypto === true || wit.byHand === true)) {
       // (A USDT wallet payout is always sent by hand, whatever the payout mode.)
       // Atomic conditional flip, not read-then-write: this is the one place
       // a repeat call could double-count totalWithdrawn, and the status
@@ -6317,7 +6410,7 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
       await finalizeWithdrawalTransactionRecord(withdrawalId, 'processed');
       return {
         code: 200,
-        body: { status: 'success', manual: true, message: wit.crypto === true ? `Recorded as paid: ${wit.usdtAmount} USDT (${wit.network}) to ${wit.phone}` : `Recorded as paid by hand: ${fmtMoney(wit.net)} to ${wit.phone}` },
+        body: { status: 'success', manual: true, message: wit.crypto === true ? `Recorded as paid: ${wit.usdtAmount} USDT (${wit.network}) to ${wit.phone}` : wit.byHand === true ? `Recorded as paid: ${wit.payCurrency || 'UGX'} ${wit.payLocalNet != null ? wit.payLocalNet : wit.net} to ${wit.network} ${wit.phone}` : `Recorded as paid by hand: ${fmtMoney(wit.net)} to ${wit.phone}` },
         meta: { amount: wit.net, dest: wit.phone, userId: wit.userId, payoutMethod: 'manual' },
       };
     }
@@ -6598,7 +6691,7 @@ app.post('/admin/withdraw/process', async (req, res) => {
   // The panel says which mode it is showing ("Send via PesaJet" or "Mark as paid"). If the owner switched mode since, the label is stale and the
   // click would do the opposite of what it says (record a payout as paid without sending, or send when the person meant to record).
   const _wSnap = await db.collection('withdrawals').doc(withdrawalId).get().catch(() => null);
-  const _isCryptoOut = !!(_wSnap && _wSnap.exists && _wSnap.data().crypto === true);
+  const _isCryptoOut = !!(_wSnap && _wSnap.exists && (_wSnap.data().crypto === true || _wSnap.data().byHand === true));
   if (!_isCryptoOut && typeof req.body.expectManual === 'boolean' && req.body.expectManual !== payoutIsManual(await getSettings()))
     return res.status(409).json({ status: 'error', message: 'The payment mode was changed. Refresh the Withdrawals page and try again.' });
   const result = await processWithdrawalCore(withdrawalId, req.adminUser?.username || 'owner');
@@ -6652,7 +6745,7 @@ app.post('/admin/withdraw/quick-approve', quickApproveLimiter, async (req, res) 
     }
     // In MANUAL payout mode "approve" would only record the withdrawal as paid while nothing is sent (the panel's own Process route refuses a stale
     // mode the same way): the owner has to send the money by hand, then mark it paid in the panel.
-    { const w0 = await db.collection('withdrawals').doc(withdrawalId).get(); if (w0.exists && w0.data().crypto === true) return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'This is a USDT payout. Send the USDT by hand, then mark it as paid in the admin panel.' }); }
+    { const w0 = await db.collection('withdrawals').doc(withdrawalId).get(); if (w0.exists && (w0.data().crypto === true || w0.data().byHand === true)) return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'This payout is sent by hand (a USDT wallet or a GoPay account). Send it yourself, then mark it as paid in the admin panel.' }); }
     if (payoutIsManual(await getSettings()))
       return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'Payouts are set to manual. Send the money by hand, then mark it as paid in the admin panel.' });
     const result = await processWithdrawalCore(withdrawalId, username + ' (notification)');
@@ -7375,6 +7468,25 @@ app.post('/bank/save', async (req, res) => {
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
   const isMobileMoney = NETWORK_NAMES.has(rawNetwork);
+  // Members of another country (fx.js) have no MTN, Airtel or bank here: their payout account is a GoPay account (any account number or handle the owner can pay) or a USDT wallet.
+  const foreignMember = !!req._country && req._country !== 'ug';
+  if (foreignMember && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'GoPay') return res.status(400).json({ status: 'error', message: 'Choose GoPay or a USDT wallet.' });
+  if (!foreignMember && rawNetwork === 'GoPay') return res.status(400).json({ status: 'error', message: 'GoPay is for members outside Uganda.' });
+  if (rawNetwork === 'GoPay') {
+    const acct = String(textOf(req.body.phone || req.body.accountNumber)).replace(/\s+/g, '').trim();
+    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(acct)) return res.status(400).json({ status: 'error', message: 'Enter a valid GoPay account number.' });
+    try {
+      const uSnap = await db.collection('users').doc(userId).get();
+      if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+      await withLock('bank-save:' + userId, async () => {
+        const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
+        const rows = mine.docs || [];
+        if (rows.length) { await rows[0].ref.update({ holder, network: 'GoPay', phone: acct, kind: 'gopay', updatedAt: FieldValue.serverTimestamp() }); for (const extra of rows.slice(1)) await extra.ref.delete(); return; }
+        await db.collection('bankAccounts').add({ userId, holder, network: 'GoPay', phone: acct, kind: 'gopay', createdAt: FieldValue.serverTimestamp() });
+      });
+      return res.json({ status: 'success' });
+    } catch (e) { return res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' }); }
+  }
   // A USDT wallet address (TRC20 / BEP20) as the payout account: the owner sends the USDT by hand, so there is nothing to validate with a gateway.
   const cryptoNet = cryptoNetworkOf(rawNetwork);
   if (cryptoNet) {
@@ -7664,6 +7776,7 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
     const password = tidyPassword(passwordOf(req.body.password));
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
+    { const sp = splitAccountPhone(phone); if (sp.iso && !isOfferedIso(sp.iso)) return res.status(400).json({ status: 'error', code: 'COUNTRY_NOT_OPEN', message: 'Sign-up is not open in that country yet.' }); }
     const uid = newMemberUid();
     const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent({
       uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp()
@@ -7953,7 +8066,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.countryRates;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
@@ -9627,8 +9740,17 @@ function networkOfNumber(local9) {
   return MTN_PREFIXES.includes(p) ? 'MTN' : AIRTEL_PREFIXES.includes(p) ? 'Airtel' : '';
 }
 function isManualChannel(c) { return !!c && !!manualNameOf(c.network || c.name) && (c.kind === 'manual' || (!c.kind && !!mobileNameOf(c.network || c.name))); }
-async function activePayChannels() {
-  try { return (await readPayChannels()).filter(c => c.active !== false && c.accountNumber && (isManualChannel(c) || payNetworkOf(c.network || c.name))); }
+// A payout that is always sent by hand by the owner, whatever the payout mode: a USDT wallet, or a member's GoPay account in another country.
+function isByHand(w) { return !!w && (w.crypto === true || w.byHand === true); }
+// Which countries a number or wallet is shown to. The owner ticks them in Admin > Payment; a row that has never been ticked follows the old rule: MTN and Airtel are Uganda's, everything
+// else is for every country. Orders are checked against it on the server too, so a method hidden from a country cannot be used by its members.
+function channelCountries(c) {
+  if (Array.isArray(c.countries) && c.countries.length) return c.countries;
+  return isManualChannel(c) && mobileNameOf(c.network || c.name) ? ['ug'] : null;
+}
+function channelShownTo(c, country) { const l = channelCountries(c); return !l || l.includes(country || 'ug'); }
+async function activePayChannels(country) {
+  try { return (await readPayChannels()).filter(c => c.active !== false && c.accountNumber && (isManualChannel(c) || payNetworkOf(c.network || c.name)) && channelShownTo(c, country)); }
   catch (_) { return []; }
 }
 function payNetworkOf(v) { return cryptoNetworkOf(v); }   // the two USDT networks
@@ -9643,16 +9765,16 @@ function cleanPayText(v, max) { return String(v == null ? '' : v).replace(/[\u00
 // The members only learn WHICH networks can be paid with; the numbers themselves are shown only inside an order.
 app.get('/public/pay-channels', async (req, res) => {
   try {
-    const rows = await activePayChannels();
+    const rows = await activePayChannels(req._country);
     const coins = Object.keys(CRYPTO_NETWORKS).filter(n => rows.some(c => payNetworkOf(c.network || c.name) === n));
     const names = []; for (const c of rows) if (isManualChannel(c)) { const nm = manualNameOf(c.network || c.name); if (!names.some(x => x.toLowerCase() === nm.toLowerCase())) names.push(nm); }
     res.set('Cache-Control', 'no-store');
-    res.json({ status: 'success', crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain, label: ((rows.find(c => payNetworkOf(c.network || c.name) === n && cleanPayText(c.label, 40)) || {}).label) || '' })), manual: names.map(name => ({ name })), rate: Number((await getSettings()).usdtRate) || 0 });
+    res.json({ status: 'success', crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain, label: ((rows.find(c => payNetworkOf(c.network || c.name) === n && cleanPayText(c.label, 40)) || {}).label) || '' })), manual: names.map(name => ({ name })), rate: Number((await getSettings()).usdtRate) || 0, country: req._country || 'ug', foreign: !!req._country && req._country !== 'ug' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load payment options' }); }
 });
 app.post('/admin/pay-channels/list', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { dropPayChannelsCache(); res.json({ status: 'success', channels: (await readPayChannels()).map(c => isManualChannel(c) && c.kind !== 'manual' ? { ...c, kind: 'manual', name: manualNameOf(c.network || c.name) } : c) }); }
+  try { dropPayChannelsCache(); res.json({ status: 'success', channels: (await readPayChannels()).map(c => ({ ...(isManualChannel(c) && c.kind !== 'manual' ? { ...c, kind: 'manual', name: manualNameOf(c.network || c.name) } : c), shownTo: channelCountries(c) || FX.COUNTRIES.map(x => x.key) })) }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load payment numbers' }); }
 });
 app.post('/admin/pay-channels/save', async (req, res) => {
@@ -9662,6 +9784,8 @@ app.post('/admin/pay-channels/save', async (req, res) => {
     const rows = await readPayChannels();
     const id = b.id ? String(b.id) : '';
     const existing = id ? rows.find(r => r.id === id) : null;
+    // The countries this number is shown to (empty = the old rule: MTN / Airtel for Uganda only, everything else for every country).
+    const chosenCountries = Array.isArray(b.countries) ? Array.from(new Set(b.countries.map(x => String(x).toLowerCase()).filter(k => FX.countryByKey(k)))) : (existing && Array.isArray(existing.countries) ? existing.countries : []);
     if (id && !existing) return res.status(404).json({ status: 'error', message: 'That payment number no longer exists.' });
     // A method the owner names himself (kind 'manual'), or one of the two USDT networks. An existing row keeps its kind.
     const wantManual = existing ? isManualChannel(existing) : b.kind === 'manual';   // only an explicit request makes a named method (a bare "MTN" is still refused)
@@ -9674,7 +9798,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
       if (accountNumber.length < 3) return res.status(400).json({ status: 'error', message: 'Enter the number members pay to.' });
       const accountName = cleanPayText(b.accountName, 80);
       dupe = r => r.id !== id && isManualChannel(r) && manualNameOf(r.network || r.name).toLowerCase() === name.toLowerCase() && String(r.accountNumber) === accountNumber;
-      doc = { network: name, name, kind: 'manual', accountName, accountNumber };
+      doc = { network: name, name, kind: 'manual', accountName, accountNumber, countries: chosenCountries };
     } else {
       const network = payNetworkOf(b.network);
       if (!network) return res.status(400).json({ status: 'error', message: 'Choose the network: USDT TRC20 or USDT BEP20.' });
@@ -9682,7 +9806,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
       const accountNumber = cleanCryptoAddress(network, b.accountNumber);
       if (!accountNumber) return res.status(400).json({ status: 'error', message: network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters or digits).' });
       dupe = r => r.id !== id && r.accountNumber === accountNumber && payNetworkOf(r.network || r.name) === network;
-      doc = { network, name: network, kind: 'crypto', accountName, accountNumber, label: cleanPayText(b.label, 40) };
+      doc = { network, name: network, kind: 'crypto', accountName, accountNumber, label: cleanPayText(b.label, 40), countries: chosenCountries };
     }
     if (!existing && rows.length >= MAX_PAY_CHANNELS) return res.status(400).json({ status: 'error', message: `You can keep up to ${MAX_PAY_CHANNELS} payment numbers. Remove one first.` });
     if (rows.some(dupe)) return res.status(400).json({ status: 'error', message: wantManual ? 'This number is already in the list for that method.' : 'This wallet address is already in the list.' });
@@ -9731,7 +9855,7 @@ app.post('/deposit/manual/order', async (req, res) => {
   // A USDT order has no payer number: the member pays from any wallet and later gives the transaction hash. A method the owner named works the same way
   // with a number: the member pays to it and gives the transaction ID.
   try {
-    const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activePayChannels()]);
+    const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activePayChannels(req._country)]);
     let network = payMethodOf(channels, req.body.network);
     if (!network) return res.status(400).json({ status: 'error', message: 'Please select a payment method' });
     const rate = Number(sett.usdtRate) || 0;
@@ -9783,6 +9907,7 @@ app.post('/deposit/manual/order', async (req, res) => {
       await depRef.set({
         userId, method: 'manual', provider: 'manual', amount: amt, ref, status: 'pending',
         network, channelId: ch.id, channelKind: isManualChannel(ch) ? 'manual' : 'crypto', assignedNumber: ch.accountNumber, assignedName: ch.accountName, senderPhone: payerStored, label: ch.label || '', ...(usdtAmount ? { usdtAmount, usdtRate: rate } : {}),
+        ...(req._fx ? { payCountry: req._fx.country, payCurrency: req._fx.code, paySymbol: req._fx.symbol, payLocalAmount: FX.toLocal(amt, req._fx.rate, 'exact') } : {}),
         commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [],
         regionKey: currentRegionKey(), date, time,
         expiresAt: new Date(expiresMs), createdAt: FieldValue.serverTimestamp(),
@@ -11788,7 +11913,7 @@ async function autoApproveWithdrawalsTick() {
     for (const doc of snap.docs) {
       const wit = doc.data();
       if (cap > 0 && wit.amount > cap) continue; // above the safety cap -- left for manual review
-      if (wit.crypto === true) continue;          // a USDT wallet payout is sent by hand: never recorded as paid automatically
+      if ((wit.crypto === true || wit.byHand === true)) continue;          // a USDT wallet or GoPay payout is sent by hand: never recorded as paid automatically
       let due = Number(wit.autoSendAt) || 0;
       if (!due || due < since) {
         due = now + autoApproveDelayMs(sett);
