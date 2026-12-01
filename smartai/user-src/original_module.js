@@ -628,10 +628,6 @@ var ACCOUNT_COUNTRIES = [
   ['VN', 'Vietnam', '84', 9, 9],
   ['AU', 'Australia', '61', 9, 9],
   ['NZ', 'New Zealand', '64', 8, 10],
-  ['BR', 'Brazil', '55', 10, 11],
-  ['MX', 'Mexico', '52', 10, 10],
-  ['AR', 'Argentina', '54', 10, 10],
-  ['CO', 'Colombia', '57', 10, 10],
 ].map(function(r){ return { iso: r[0], name: r[1], dial: r[2], min: r[3], max: r[4] }; });
 var AUTH_COUNTRY = 'UG';
 try { var _sc = localStorage.getItem('smartai_country'); if (_sc && ACCOUNT_COUNTRIES.some(function(c){ return c.iso === _sc; })) AUTH_COUNTRY = _sc; } catch (e) {}

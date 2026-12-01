@@ -1222,13 +1222,15 @@ const ACCOUNT_COUNTRIES = [
   ['IN', 'India', '91', 10, 10], ['PK', 'Pakistan', '92', 10, 10], ['BD', 'Bangladesh', '880', 10, 10], ['CN', 'China', '86', 11, 11],
   ['JP', 'Japan', '81', 10, 10], ['KR', 'South Korea', '82', 9, 10], ['SG', 'Singapore', '65', 8, 8], ['MY', 'Malaysia', '60', 9, 10],
   ['ID', 'Indonesia', '62', 9, 11], ['PH', 'Philippines', '63', 10, 10], ['TH', 'Thailand', '66', 9, 9], ['VN', 'Vietnam', '84', 9, 9],
-  ['AU', 'Australia', '61', 9, 9], ['NZ', 'New Zealand', '64', 8, 10], ['BR', 'Brazil', '55', 10, 11], ['MX', 'Mexico', '52', 10, 10],
-  ['AR', 'Argentina', '54', 10, 10], ['CO', 'Colombia', '57', 10, 10],
+  ['AU', 'Australia', '61', 9, 9], ['NZ', 'New Zealand', '64', 8, 10],
 ].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
 // The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
-// United States / Canada (+1) was taken off the list (owner: "remove USA countries"): nobody new can open an account with a +1 number, but a member who
-// already has one keeps signing in (their number still splits and reads the same everywhere except sign-up).
-const RETIRED_COUNTRIES = [{ iso: 'US', name: 'United States / Canada', dial: '1', min: 10, max: 10 }];
+// The Americas (United States / Canada, Brazil, Mexico, Argentina, Colombia) were taken off the list (owner: "remove USA countries", then "remove" the four
+// Latin American ones too): nobody new can open an account with those numbers, but a member who already has one keeps signing in (their number still splits and reads the same everywhere except sign-up).
+const RETIRED_COUNTRIES = [
+  { iso: 'US', name: 'United States / Canada', dial: '1', min: 10, max: 10 }, { iso: 'BR', name: 'Brazil', dial: '55', min: 10, max: 11 },
+  { iso: 'MX', name: 'Mexico', dial: '52', min: 10, max: 10 }, { iso: 'AR', name: 'Argentina', dial: '54', min: 10, max: 10 }, { iso: 'CO', name: 'Colombia', dial: '57', min: 10, max: 10 },
+];
 function accountPhone(raw, opts) {
   const t = String(raw == null ? '' : raw);
   if (/[^0-9+\-\s().]/.test(t)) return null;

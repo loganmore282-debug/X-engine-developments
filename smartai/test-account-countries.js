@@ -14,7 +14,7 @@ let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); }; const eq = 
 const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'), app = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8');
 const rowsOf = (src, re) => [...re.exec(src)[1].matchAll(/\['(\w+)', ("[^"]*"|'[^']*'), '(\d+)', (\d+), (\d+)\]/g)].map(m => [m[1], m[2].slice(1, -1), m[3], +m[4], +m[5]].join('|'));
 const sRows = rowsOf(server, /const ACCOUNT_COUNTRIES = \[(.*?)\]\.map/s), cRows = rowsOf(app, /var ACCOUNT_COUNTRIES = \[(.*?)\]\.map/s);
-ok(sRows.length >= 60, 'a real list of countries');
+ok(sRows.length >= 50, 'a real list of countries');
 eq(cRows, sRows, 'the app and the server carry the same list');
 const dials = sRows.map(r => r.split('|')[2]);
 for (const a of dials) for (const b of dials) if (a !== b) ok(!b.startsWith(a), `no dialling code starts another (${a} / ${b})`);
@@ -60,11 +60,14 @@ const base = 'http://127.0.0.1:' + BACK, sleep = ms => new Promise(r => setTimeo
   r = await post('/auth/login', { phone: '+2348012345678', password: pw }); eq(r.code, 200, 'the new number works');
   r = await post('/auth/login', { email: 'zoe@example.com', password: pw }); eq(r.code, 200, 'and the e-mail still opens the account');
   // United States / Canada (+1) is off the list: no new account, but an existing +1 member keeps signing in
-  ok(!sRows.some(r => r.split('|')[0] === 'US') && !cRows.some(r => r.split('|')[0] === 'US'), 'the United States / Canada is not in the list');
+  ok(!['US', 'BR', 'MX', 'AR', 'CO'].some(c => sRows.concat(cRows).some(r => r.split('|')[0] === c)), 'the United States / Canada, Brazil, Mexico, Argentina and Colombia are not in the list');
+  for (const n of ['+5511912345678', '+525512345678', '+541112345678', '+573001234567']) { r = await post('/auth/signup', { phone: n, password: pw }); eq([r.code, r.body.code], [400, 'INVALID_PHONE'], n + ' can no longer open a new account'); }
   r = await post('/auth/signup', { phone: '+12025550123', password: pw }); eq([r.code, r.body.code], [400, 'INVALID_PHONE'], 'a +1 number can no longer open a new account');
   const hdr = { authorization: 'Bearer ' + process.env.ADMIN_KEY };
   r = await post('/admin/user/set-phone', { userId: zoeUid, phone: '+12025550123' }, hdr); eq(r.code, 200, 'an account that already has a +1 number can still be set up by the admin');
   r = await post('/auth/login', { phone: '+12025550123', password: pw }); eq(r.code, 200, 'and a member with a +1 number still signs in');
+  r = await post('/admin/user/set-phone', { userId: zoeUid, phone: '+573001234567' }, hdr); eq(r.code, 200, 'a Colombian number that already exists can still be set by the admin');
+  r = await post('/auth/login', { phone: '+573001234567', password: pw }); eq(r.code, 200, 'and that member still signs in');
   r = await post('/admin/user/set-phone', { userId: zoeUid, phone: '+2348012345678' }, hdr); eq(r.code, 200, 'put back');
   // money shows in dollars
   const tok = (await post('/auth/login', { email: 'zoe@example.com', password: pw })).body.token;
