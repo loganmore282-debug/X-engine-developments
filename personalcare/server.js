@@ -716,7 +716,7 @@ const DEFAULT_SETTINGS = {
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
-  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {},
+  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {}, countryContacts: {},
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -3683,7 +3683,7 @@ app.get('/admin/countries', async (req, res) => {
       return { key: c.key, name: c.name, code: c.code, symbol: c.symbol, dial: c.dial, base: !!c.base, tzMin: c.tzMin, rate: c.base ? 1 : FX.rateOf(sett.countryRates, c.key),
         localTime: pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()), day: days[d.getUTCDay()], weekend: d.getUTCDay() === 0 || d.getUTCDay() === 6, feePct: fee.pct, feeIsWeekend: fee.weekend,
         window: withdrawWindowState(sett, now, c.tzMin).open };
-    }), weekendFeeSet: sett.weekendFeePct !== null && sett.weekendFeePct !== undefined && sett.weekendFeePct !== '' });
+    }).map(c => ({ ...c, group: ((sett.countryContacts || {})[c.key] || {}).group || '', service: ((sett.countryContacts || {})[c.key] || {}).service || '' })), generalGroup: sett.telegramGroup || sett.whatsappGroup || sett.telegramChannel || '', generalService: sett.supportTelegram || '', weekendFeeSet: sett.weekendFeePct !== null && sett.weekendFeePct !== undefined && sett.weekendFeePct !== '' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the countries' }); }
 });
 app.post('/admin/countries/save', async (req, res) => {
@@ -3699,14 +3699,29 @@ app.post('/admin/countries/save', async (req, res) => {
       if (!Number.isFinite(n) || n <= 0 || n > 10000000) return res.status(400).json({ status: 'error', message: `${c.name}: the rate must be a number above 0 (how many UGX one ${c.code} is worth).` });
       rates[c.key] = Math.round(n * 1e6) / 1e6;
     }
+    // Each country's own Group and Customer Service links (http / https only; blank clears and the general link is used again).
+    const inContacts = (req.body && req.body.contacts) || null;
+    const sNow = await getSettings();
+    const contacts = { ...(sNow.countryContacts || {}) };
+    if (inContacts && typeof inContacts === 'object') {
+      for (const c of FX.COUNTRIES) {
+        if (!(c.key in inContacts)) continue;
+        const raw = inContacts[c.key] || {};
+        const group = String(raw.group == null ? '' : raw.group).trim(), service = String(raw.service == null ? '' : raw.service).trim();
+        for (const [v, what] of [[group, 'Group'], [service, 'Customer Service']]) {
+          if (v.length > 300 || !isSafeExternalUrl(v)) return res.status(400).json({ status: 'error', message: `${c.name}: the ${what} link must be a full web address starting with https:// (or blank).` });
+        }
+        if (group || service) contacts[c.key] = { group, service }; else delete contacts[c.key];
+      }
+    }
     // A request that leaves a country out keeps what is stored for it.
     const prev = (await getSettings()).countryRates || {};
     const next = {};
     for (const c of FX.COUNTRIES) { if (c.base) continue; if (c.key in input) { if (c.key in rates) next[c.key] = rates[c.key]; } else if (FX.rateOf(prev, c.key) > 0) next[c.key] = FX.rateOf(prev, c.key); }
-    await db.collection('settings').doc('main').set({ countryRates: next }, { merge: true });
+    await db.collection('settings').doc('main').set({ countryRates: next, countryContacts: contacts }, { merge: true });
     _settingsCacheTs = 0;
-    logAdminAction(req, 'country_rates_saved', { countries: Object.keys(next) });
-    res.json({ status: 'success', rates: next });
+    logAdminAction(req, 'country_rates_saved', { countries: Object.keys(next), contacts: Object.keys(contacts) });
+    res.json({ status: 'success', rates: next, contacts });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the rates' }); }
 });
 app.post('/admin/wheel/save', async (req, res) => {
@@ -4005,8 +4020,14 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'countryRates', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
+    }
+    // Each country has its own Group and Customer Service (Admin > Countries): a signed-in member gets THEIR country's links in place of the general ones (a blank one keeps the general link).
+    const cc = req._country && (s.countryContacts || {})[req._country];
+    if (cc) {
+      if (cc.group) { rest.telegramGroup = cc.group; rest.whatsappGroup = ''; rest.telegramChannel = ''; }
+      if (cc.service) rest.supportTelegram = cc.service;
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
     // countdown and every rate have to take effect on the next launch, not a
@@ -8068,7 +8089,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.countryRates;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)

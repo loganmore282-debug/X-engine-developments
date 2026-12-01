@@ -29,7 +29,8 @@ const front = http.createServer((req, res) => {
   const { chromium } = require('playwright'); const browser = await chromium.launch();
   try {
     await J('POST', '/admin/settings/update', { settings: { minDeposit: 30000, minWithdraw: 30000, withdrawMultiple: 5000, withdrawFeePct: 10, requireInvestToWithdraw: false, maxWithdrawalsPerMonth: 0, usdtRate: 3700 } }, null, true);
-    await J('POST', '/admin/countries/save', { rates: { ng: 2.6 } }, null, true);
+    await J('POST', '/admin/countries/save', { rates: { ng: 2.6 }, contacts: { ng: { group: 'https://t.me/ng_group', service: 'https://wa.me/2348000000000' }, ug: { group: 'https://t.me/ug_group', service: '' } } }, null, true);
+    await J('POST', '/admin/settings/update', { settings: { supportTelegram: 'https://t.me/general_service', telegramGroup: 'https://t.me/general_group' } }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'MTN', accountNumber: '0771 000 111', accountName: 'UG MTN' }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'OPay', accountNumber: '8012345678', accountName: 'Care NG', countries: ['ng'] }, null, true);
     await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' }, null, true);
@@ -52,6 +53,8 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} try { dismissNotify(); } catch (e) {} }); await sleep(500);
     const st = await p.evaluate(() => ({ cur: cur(), country: STATE.country, bal: STATE.account.walletBalance, price: (STATE.products || [])[0] && STATE.products[0].price, minDep: STATE.settings.minDeposit }));
     eq([st.cur, st.country, st.bal, st.price, st.minDep], ['₦', 'ng', Math.round(161000 / 2.6), 11500, 11600], 'the app speaks naira: sign, balance (' + st.bal + '), product price 11,500, minimum 11,600 rounded up');
+    const links = await p.evaluate(() => { let opened = []; const w = window.open; window.open = u => { opened.push(u); return null; }; openGroupLink(); openServiceLink(); window.open = w; return { group: STATE.settings.telegramGroup, service: STATE.settings.supportTelegram, opened }; });
+    eq([links.group, links.service, links.opened], ['https://t.me/ng_group', 'https://wa.me/2348000000000', ['https://t.me/ng_group', 'https://wa.me/2348000000000']], 'the Nigerian\'s Group and Customer Service buttons open the Nigerian links');
     await p.screenshot({ path: '/tmp/pc_fx_home.png' });
     await p.evaluate(() => openDepositSheet()); await sleep(1800);
     const dep = await p.evaluate(() => ({ pays: [...document.querySelectorAll('#depPays button')].map(b => b.textContent.trim()), numcard: document.querySelector('.ck-numcard').style.display, html: document.getElementById('sheetBody').innerText }));

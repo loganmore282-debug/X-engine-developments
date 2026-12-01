@@ -2918,15 +2918,26 @@ async function renderCountries(){
       <table class="tbl" style="min-width:640px"><thead><tr><th>Country</th><th>Money</th><th>Rate</th><th>Time now</th><th>Day</th><th>Withdraw fee now</th><th>Withdraw hours</th></tr></thead><tbody>${rows}</tbody></table>
       ${r.weekendFeeSet ? '' : '<p class="muted" style="margin:10px 0 0;font-size:12px">No weekend fee is set (Settings > Weekend withdraw fee), so every day uses the normal fee.</p>'}
       <p class="muted" style="margin:10px 0 0;font-size:12px">The weekend fee starts and ends at each country's own midnight (its own timezone), and the withdrawal hours you set in Settings are read on each member's own clock.</p>
-      <button class="btn block" id="cnSave" type="button" style="margin-top:12px">Save rates</button>
+    </div>
+    <h2 class="sec" style="margin-top:18px">Group and Customer Service for each country</h2>
+    <p class="muted" style="margin:0 0 10px">Each country can have its own Group and its own Customer Service. A member sees the links of THEIR country (on Home, in the Group and Service buttons and in the announcement). Leave one blank to use the general link from Settings${r.generalGroup || r.generalService ? ' (' + (r.generalGroup ? 'Group: ' + esc(r.generalGroup) : '') + (r.generalGroup && r.generalService ? ', ' : '') + (r.generalService ? 'Service: ' + esc(r.generalService) : '') + ')' : ''}. Use full web addresses, for example https://t.me/yourgroup or https://wa.me/256700000000.</p>
+    <div class="panel-card">
+      ${r.countries.map(c => `<div style="padding:10px 0;border-bottom:1px solid rgba(0,0,0,.07)"><b>${esc(c.name)}</b>
+        <div class="row" style="margin-top:6px;gap:8px"><div style="flex:1"><label style="font-size:12px">Group</label><input class="cn-group" data-k="${esc(c.key)}" type="url" inputmode="url" maxlength="300" value="${esc(c.group)}" placeholder="https://t.me/..."></div>
+        <div style="flex:1"><label style="font-size:12px">Customer Service</label><input class="cn-service" data-k="${esc(c.key)}" type="url" inputmode="url" maxlength="300" value="${esc(c.service)}" placeholder="https://wa.me/..."></div></div></div>`).join('')}
+      <button class="btn block" id="cnSave" type="button" style="margin-top:14px">Save rates and contacts</button>
     </div>`;
   $('cnSave').onclick = async () => {
     const rates = {};
     for (const i of document.querySelectorAll('.cn-rate')) { const v = i.value.trim(); if (v !== '' && !(Number(v) > 0)) { toast('Each rate must be a number above 0 (or blank).', 'err'); i.focus(); return; } rates[i.dataset.k] = v; }
+    const contacts = {};
+    for (const i of document.querySelectorAll('.cn-group')) { contacts[i.dataset.k] = contacts[i.dataset.k] || {}; contacts[i.dataset.k].group = i.value.trim(); }
+    for (const i of document.querySelectorAll('.cn-service')) { contacts[i.dataset.k] = contacts[i.dataset.k] || {}; contacts[i.dataset.k].service = i.value.trim(); }
+    for (const k of Object.keys(contacts)) for (const f of ['group', 'service']) { const v = contacts[k][f] || ''; if (v && !/^https?:\/\//i.test(v)) { toast('Each link must start with https:// (or be blank).', 'err'); return; } }
     $('cnSave').disabled = true;
-    const d = await api('/admin/countries/save', { rates });
+    const d = await api('/admin/countries/save', { rates, contacts });
     $('cnSave').disabled = false;
-    toast(d.status === 'success' ? 'Rates saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success') renderCountries();
   };
 }

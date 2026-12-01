@@ -1674,7 +1674,7 @@ var _fxSyncing = false;
 function fxLearn(d, path){
   const fx = d.fx && d.fx.symbol ? d.fx : null;
   const key = f => f ? f.code + '|' + f.symbol + '|' + f.tzMin : '';
-  if (path === '/account') { const before = key(STATE.fx); STATE.fx = fx; if (d.country) STATE.country = d.country; if (before !== key(fx)) fxResync(); }
+  if (path === '/account') { const before = key(STATE.fx), pc = STATE.country; STATE.fx = fx; if (d.country) STATE.country = d.country; if (before !== key(fx) || (d.country && d.country !== pc)) fxResync(); }
   else if (fx && !STATE.fx) { STATE.fx = fx; fxResync(); }
 }
 async function fxResync(){

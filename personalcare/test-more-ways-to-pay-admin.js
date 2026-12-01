@@ -71,6 +71,13 @@ const front = http.createServer((req, res) => {
     ok(left < btns.reject || btns.reject === 1, 'Reject works');
     const sts = [(await J('POST', '/deposit/manual/status', { depositId: o.j.depositId }, su.j.token)).j.state, (await J('POST', '/deposit/manual/status', { depositId: o2.j.depositId }, su.j.token)).j.state];
     ok(sts.includes('failed'), 'the rejected claim now shows the member as failed (' + sts.join(', ') + ')');
+    // Countries tab: a rate and the country's own Group / Customer Service
+    await p.click('[data-tab="countries"]'); await p.waitForSelector('#cnSave', { timeout: 10000 });
+    await p.fill('.cn-rate[data-k="ng"]', '2.6'); await p.fill('.cn-group[data-k="ng"]', 'https://t.me/ng_group'); await p.fill('.cn-service[data-k="ng"]', 'https://wa.me/2348000000000'); await p.click('#cnSave'); await sleep(900);
+    const cn = (await J('GET', '/admin/countries', undefined, null, true)).j.countries.find(c => c.key === 'ng');
+    eq([cn.rate, cn.group, cn.service], [2.6, 'https://t.me/ng_group', 'https://wa.me/2348000000000'], 'the Countries tab saves a rate and the country\'s own Group and Customer Service');
+    await p.fill('.cn-group[data-k="ng"]', 'ftp://bad'); await p.click('#cnSave'); await sleep(500);
+    eq((await J('GET', '/admin/countries', undefined, null, true)).j.countries.find(c => c.key === 'ng').group, 'https://t.me/ng_group', 'a link that is not https:// is not saved');
     eq(errs, [], 'no script errors in the admin panel');
   } catch (e) { fail++; console.log('  FAIL - ' + (e && e.stack || e)); }
   finally { await browser.close(); front.close(); if (child) child.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
