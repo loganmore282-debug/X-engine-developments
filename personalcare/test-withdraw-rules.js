@@ -196,6 +196,7 @@ function run(state, body) {
     sendWithdrawalSmsAlert: async () => {},
     logAdminAction: () => {},
     NETWORK_NAMES: new Set(['MTN Mobile Money', 'Airtel Money']),
+    cryptoNetworkOf: v => '',   // (USDT payouts are tested in test-usdt-withdrawal.js)
     MAX_MONEY_AMOUNT: 100000000,
     _witRequestInFlight: new Set(),
     _userBeingDeleted: new Set(),
@@ -237,7 +238,7 @@ function run(state, body) {
   const fn = new Function('sandbox', `
     const { console, crypto, verifyAuth, withLock, getSettings, pinCheck, cleanPhone,
             uniqueRef, mobileMoneyRefPrefix, textOf, nowStr, fmtMoney, logSecurityEvent, sendAdminPush,
-            sendWithdrawalSmsAlert, NETWORK_NAMES, MAX_MONEY_AMOUNT,
+            sendWithdrawalSmsAlert, NETWORK_NAMES, cryptoNetworkOf, MAX_MONEY_AMOUNT,
             _witRequestInFlight, _userBeingDeleted, FieldValue, db,
             withdrawWindowState, currentRegionKey, DEFAULT_REGION_KEY, withUserRegion } = sandbox;
     let handler;

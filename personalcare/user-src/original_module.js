@@ -5151,7 +5151,10 @@ function formatPhoneDisplay(phone){
 
 // Short names the Wallet page shows ("MTN", "Airtel"); the server still gets the full provider name.
 function walShort(n){ n = String(n || ''); return n === 'MTN Mobile Money' ? 'MTN' : n === 'Airtel Money' ? 'Airtel' : n; }
-function walProviders(){ return ['MTN Mobile Money', 'Airtel Money'].concat(STATE.supportedBanks || []).sort((x, y) => walShort(x).localeCompare(walShort(y))); }
+function isCryptoNetwork(n){ return n === 'USDT TRC20' || n === 'USDT BEP20'; }
+// USDT wallets are offered once the owner has set a USDT rate (a member who already saved one keeps seeing it).
+function walCryptoOn(){ return Number((STATE.settings || {}).usdtRate) > 0 || isCryptoNetwork((currentWallet() || {}).network); }
+function walProviders(){ return ['MTN Mobile Money', 'Airtel Money'].concat(walCryptoOn() ? ['USDT TRC20', 'USDT BEP20'] : [], STATE.supportedBanks || []).sort((x, y) => walShort(x).localeCompare(walShort(y))); }
 function walFull(label){
   const t = String(label || '').trim().toLowerCase();
   if (!t) return '';
@@ -5185,6 +5188,7 @@ function currentWallet(){ return (STATE.bankAccounts || [])[0] || null; }
 // definitional, not a lookup.
 function isMobileMoneyNetwork(network){ return network === 'MTN Mobile Money' || network === 'Airtel Money'; }
 function maskedTail(phone){
+  if (/^(T[1-9A-HJ-NP-Za-km-z]{33}|0x[0-9a-fA-F]{40})$/.test(String(phone || ''))) return String(phone).slice(0, 4) + '…' + String(phone).slice(-4);
   const d = String(phone || '').replace(/\D/g, '');
   return d ? '****' + d.slice(-4) : '****';
 }
@@ -5193,7 +5197,7 @@ function vWalletCardHtml(w){
   return `<div class="ck-bcard">
     <span class="ck-chip" aria-hidden="true">${CK_CHIP}</span>
     <div class="ck-bcard-w">${w ? esc(walShort(w.network)) : ''}</div>
-    <div class="ck-bcard-a">${w ? esc(walletDestDisplay(w)) : ''}</div>
+    <div class="ck-bcard-a"${w && isCryptoNetwork(w.network) ? ' style="font-size:12.5px;line-height:18px;word-break:break-all"' : ''}>${w ? esc(walletDestDisplay(w)) : ''}</div>
     <div class="ck-bcard-n">Real Name : ${w ? esc(String(w.holder || '')) : ''}</div>
   </div>`;
 }
@@ -5225,18 +5229,19 @@ function walRowsHtml(){
 // The one saved wallet is edited in place: its provider, number and holder
 // fill the form (only into empty fields, so nothing the member typed is lost).
 // The Account Number box is a phone box for mobile money and a plain text box for a bank (letters allowed).
-function applyWalDestKind(nowBank){
+function applyWalDestKind(nowBank, crypto){
   const dest = $('walPhone'); if (!dest) return;
   dest.type = nowBank ? 'text' : 'tel';
   dest.inputMode = nowBank ? 'text' : 'numeric';
   dest.autocomplete = nowBank ? 'off' : 'tel';
-  dest.placeholder = nowBank ? 'Account number' : phoneHintBody();
+  dest.autocapitalize = 'off'; dest.spellcheck = false;
+  dest.placeholder = crypto ? 'Wallet address' : nowBank ? 'Account number' : phoneHintBody();
 }
 function prefillWallet(){
   const w = currentWallet(); if (!w) return;
   const prov = $('walProvider'), ph = $('walPhone'), holder = $('walHolder');
   if (prov && !prov.value) { prov.value = walShort(w.network); prov.dataset.network = w.network; }
-  applyWalDestKind(!isMobileMoneyNetwork(w.network));
+  applyWalDestKind(!isMobileMoneyNetwork(w.network), isCryptoNetwork(w.network));
   if (ph && !ph.value) ph.value = walletDestDisplay(w);
   if (ph) walCardNum(ph.value);
   if (holder && !holder.value) holder.value = String(w.holder || '');
@@ -5292,11 +5297,11 @@ window.pickProvider = function(name){
   const nowBank = !isMobileMoneyNetwork(name);
   const dest = $('walPhone');
   if (dest) {
-    applyWalDestKind(nowBank);
+    applyWalDestKind(nowBank, isCryptoNetwork(name));
     // Crossing the mobile-money/bank boundary clears what was typed: a phone number is never a bank account number. With no provider
     // chosen yet nothing says what the box held, so a number that looks like a phone number is cleared when a bank is picked.
     const wasBank = prev ? !isMobileMoneyNetwork(prev) : false;
-    if (prev ? wasBank !== nowBank : (nowBank && /^0?7\d{8}$/.test(String(dest.value).replace(/\D/g, '')))) dest.value = '';
+    if (prev ? (wasBank !== nowBank || isCryptoNetwork(prev) !== isCryptoNetwork(name)) : (nowBank && /^0?7\d{8}$/.test(String(dest.value).replace(/\D/g, '')))) dest.value = '';
   }
 };
 window.handleWalDestInput = function(el){
@@ -5324,7 +5329,11 @@ window.submitWallet = async function(){
   // length -- never capped tighter than that (see handleWalDestInput()'s
   // own comment for why), the server does the real validation against
   // MarzPay before this is ever saved.
-  if (isMobileMoneyNetwork(network)) {
+  if (isCryptoNetwork(network)) {
+    const addr = String(phone).replace(/\s+/g, '');
+    if (network === 'USDT TRC20' ? !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr) : !/^0x[0-9a-fA-F]{40}$/.test(addr))
+      return notify(network === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).');
+  } else if (isMobileMoneyNetwork(network)) {
     if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet account number.');
   } else if (String(phone).trim().length < 4) {
     return notify('Enter a valid bank account number.');
@@ -7296,6 +7305,7 @@ window.openWithdrawSheet = async function(){
     // background fetch lands.
     const block = $('witWalletBlock');
     if (block) block.innerHTML = witWalletBlockHtml(s);
+    try { syncWithdrawReceiveAmt(); } catch (_) {}
     const submitBtn = $('witSubmitBtn');
     if (submitBtn) { submitBtn.disabled = _withdrawSubmitting; const ss = submitBtn.closest && submitBtn.closest('.ck-slide'); if (ss) ss.classList.toggle('ld', _withdrawSubmitting); }
   }
@@ -7362,6 +7372,7 @@ function paintWithdrawSheet(s){
         <h4>Fee: ${fee}%</h4>
         ${weekendFeeSet(s) ? `<p class="ck-wkfee">Weekend fee (Saturday and Sunday): ${esc(Number(s.weekendFeePct))}%</p>` : ''}
         <p>Withdrawals are processed within 30 minutes to 24 hours; you will receive <b>${esc(cur())}</b> <span id="witReceive">0</span>.</p>
+        <p id="witUsdt" class="ck-usdtnote" style="display:none"></p>
       </div>
       <div class="ck-slide${_withdrawSubmitting ? ' ld' : ''}" id="witSlide" data-go="submitWithdraw"><button class="ck-pay" id="witSubmitBtn" type="button" tabindex="-1" ${_withdrawSubmitting ? 'disabled' : ''}>Slide to withdraw 0</button><span class="ck-fill" id="witFill"></span><span class="ck-hint" aria-hidden="true"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg></span><span class="ck-knob" id="witKnob" role="button" tabindex="0" aria-label="Slide to withdraw, or press Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l6 6-6 6"/><path d="M12.5 6l6 6-6 6" opacity=".55"/></svg></span></div>
     </div>
@@ -7395,7 +7406,18 @@ window.syncWithdrawReceiveAmt = function(){
   const btn = $('witSubmitBtn');
   if (btn && !btn.disabled) ckTween(btn, got, v => 'Slide to withdraw ' + numGroup(Math.round(v), false), ckBalanceMs());
   const rc = $('witReceive'); if (rc) rc.textContent = ckNum(got);
+  witUsdtNote(got);
 };
+// A payout to a USDT wallet is paid in USDT at the owner's rate (rounded down to the cent).
+function witUsdtOf(got){ const rate = Number((STATE.settings || {}).usdtRate) || 0; return rate > 0 ? Math.floor(got / rate * 100) / 100 : 0; }
+function witUsdtNote(got){
+  const el = $('witUsdt'); if (!el) return;
+  const w = witSelectedWallet(), on = !!w && isCryptoNetwork(w.network);
+  el.style.display = on ? '' : 'none';
+  if (!on) return;
+  const rate = Number((STATE.settings || {}).usdtRate) || 0;
+  el.textContent = rate > 0 ? ('Paid in USDT to your ' + (w.network === 'USDT BEP20' ? 'BEP20' : 'TRC20') + ' wallet: ' + (got > 0 ? witUsdtOf(got) : 0) + ' USDT (1 USDT = ' + cur() + ' ' + numGroup(rate, false) + ').') : 'USDT withdrawals are not available right now.';
+}
 // Transaction Statement (openBalanceRecordSheet()) is cache-first: it paints from
 // whatever STATE.transactions already holds, and per Round 55's own fix,
 // deliberately does NOT repaint once its own background refetch lands (that
@@ -7492,7 +7514,8 @@ window.submitWithdraw = async function(){
   // On OK, not before: the card carries the amount they will actually receive,
   // and yanking the screen out from under it while they are still reading is
   // how that number gets missed.
-  notify(`Withdraw of ${fmtUGXCents(amount)} is processing. You will receive `
+  notify(r.usdt ? `Withdraw of ${fmtUGXCents(amount)} is processing. You will receive ${r.usdtAmount} USDT after the ${pct}% charge.`
+    : `Withdraw of ${fmtUGXCents(amount)} is processing. You will receive `
     + `${fmtUGXCents(net)} after the ${pct}% charge.`,
     () => openBalanceRecordSheet('withdraw'));
   if (_openSheetTitle === 'Withdraw' && $('witSubmitBtn') === submitBtn) closeSheet({ fromAction: true });

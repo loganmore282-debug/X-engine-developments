@@ -5972,6 +5972,12 @@ app.post('/withdraw/request', async (req, res) => {
     const fee = Math.round(amt * feePct / 100);
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
+    // A payout to a USDT wallet: sent by hand by the owner, in USDT at the rate set in Admin > Payment (rounded DOWN to the cent, never up).
+    const cryptoOut = cryptoNetworkOf(rawNetwork);
+    const usdtRateNow = Number(sett.usdtRate) || 0;
+    if (cryptoOut && !(usdtRateNow > 0)) throw new Error('USDT withdrawals are not available right now.');
+    const usdtAmount = cryptoOut ? Math.floor(net / usdtRateNow * 100) / 100 : 0;
+    if (cryptoOut && usdtAmount < 0.01) throw new Error('Withdraw amount is too small after fees.');
     const ref = await uniqueRef(await mobileMoneyRefPrefix());
     // This adapter has no real multi-document rollback. Persist the request
     // first, then charge once with a durable token that recovery can inspect.
@@ -6026,6 +6032,7 @@ app.post('/withdraw/request', async (req, res) => {
       // its token are one atomic user update; ledger failures never refund a
       // request that an administrator could still send.
       await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: feeNow.weekend, holder, network: rawNetwork, phone: destValue, ref,
+        ...(cryptoOut ? { crypto: true, usdtAmount, usdtRate: usdtRateNow } : {}),
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
       const debited = await uRef.updateIf({ walletBalance: { $gte: amt - 0.005 }, status: { $ne: 'banned' }, debitedWithdrawalIds: { $ne: witId } }, {
         walletBalance: FieldValue.increment(-amt), debitedWithdrawalIds: FieldValue.arrayUnion(witId)
@@ -6036,9 +6043,9 @@ app.post('/withdraw/request', async (req, res) => {
     // The lock-screen Approve button is offered only when payouts are automatic (in manual mode it would record a payout that was never sent).
     // Working that out must never fail a request that is already paid for, so it is guarded on its own.
     let offerQuickApprove = true;
-    try { offerQuickApprove = !payoutIsManual(await getSettings()); } catch (_) {}
+    try { offerQuickApprove = !payoutIsManual(await getSettings()) && !cryptoNetworkOf(rawNetwork); } catch (_) {}
     sendAdminPush('New withdrawal request', `${fmtMoney(amt)} requested via ${rawNetwork}`, { type: 'withdrawal', withdrawalId: witId }, { quickApprove: offerQuickApprove }).catch(() => {});
-    res.json({ status: 'success', withdrawalId: witId, reference: ref, net, message: 'Withdrawal requested, processing now' });
+    res.json({ status: 'success', withdrawalId: witId, reference: ref, net, ...(cryptoNetworkOf(rawNetwork) ? { usdt: true, usdtAmount: Math.floor(net / (Number(sett.usdtRate) || 1) * 100) / 100 } : {}), message: 'Withdrawal requested, processing now' });
   } catch (e) {
     if (witId) return res.status(503).json({ status: 'error', code: 'WITHDRAWAL_RECOVERY_PENDING', withdrawalId: witId, message: 'Your withdrawal request is being checked. Check Transaction Statement before submitting again.' });
     res.status(400).json({ status: 'error', code: e.code, message: e.message });
@@ -6253,7 +6260,8 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
     // is already final by the time we hear about it, with no 'processing'
     // stage to wait on and nothing for the reconcilers to poll.
     const settNow = await getSettings();
-    if (payoutIsManual(settNow)) {
+    if (payoutIsManual(settNow) || wit.crypto === true) {
+      // (A USDT wallet payout is always sent by hand, whatever the payout mode.)
       // Atomic conditional flip, not read-then-write: this is the one place
       // a repeat call could double-count totalWithdrawn, and the status
       // check above ran outside any lock. updateIf only matches while the
@@ -6277,7 +6285,7 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
       await finalizeWithdrawalTransactionRecord(withdrawalId, 'processed');
       return {
         code: 200,
-        body: { status: 'success', manual: true, message: `Recorded as paid by hand: ${fmtMoney(wit.net)} to ${wit.phone}` },
+        body: { status: 'success', manual: true, message: wit.crypto === true ? `Recorded as paid: ${wit.usdtAmount} USDT (${wit.network}) to ${wit.phone}` : `Recorded as paid by hand: ${fmtMoney(wit.net)} to ${wit.phone}` },
         meta: { amount: wit.net, dest: wit.phone, userId: wit.userId, payoutMethod: 'manual' },
       };
     }
@@ -6557,7 +6565,9 @@ app.post('/admin/withdraw/process', async (req, res) => {
   // was never telling the truth once more than one admin existed.
   // The panel says which mode it is showing ("Send via PesaJet" or "Mark as paid"). If the owner switched mode since, the label is stale and the
   // click would do the opposite of what it says (record a payout as paid without sending, or send when the person meant to record).
-  if (typeof req.body.expectManual === 'boolean' && req.body.expectManual !== payoutIsManual(await getSettings()))
+  const _wSnap = await db.collection('withdrawals').doc(withdrawalId).get().catch(() => null);
+  const _isCryptoOut = !!(_wSnap && _wSnap.exists && _wSnap.data().crypto === true);
+  if (!_isCryptoOut && typeof req.body.expectManual === 'boolean' && req.body.expectManual !== payoutIsManual(await getSettings()))
     return res.status(409).json({ status: 'error', message: 'The payment mode was changed. Refresh the Withdrawals page and try again.' });
   const result = await processWithdrawalCore(withdrawalId, req.adminUser?.username || 'owner');
   if (result.code === 200) logAdminAction(req, 'withdrawal_processed', { withdrawalId, ...result.meta });
@@ -6610,6 +6620,7 @@ app.post('/admin/withdraw/quick-approve', quickApproveLimiter, async (req, res) 
     }
     // In MANUAL payout mode "approve" would only record the withdrawal as paid while nothing is sent (the panel's own Process route refuses a stale
     // mode the same way): the owner has to send the money by hand, then mark it paid in the panel.
+    { const w0 = await db.collection('withdrawals').doc(withdrawalId).get(); if (w0.exists && w0.data().crypto === true) return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'This is a USDT payout. Send the USDT by hand, then mark it as paid in the admin panel.' }); }
     if (payoutIsManual(await getSettings()))
       return res.status(409).json({ status: 'error', code: 'MANUAL_MODE', message: 'Payouts are set to manual. Send the money by hand, then mark it as paid in the admin panel.' });
     const result = await processWithdrawalCore(withdrawalId, username + ' (notification)');
@@ -7332,6 +7343,34 @@ app.post('/bank/save', async (req, res) => {
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
   const isMobileMoney = NETWORK_NAMES.has(rawNetwork);
+  // A USDT wallet address (TRC20 / BEP20) as the payout account: the owner sends the USDT by hand, so there is nothing to validate with a gateway.
+  const cryptoNet = cryptoNetworkOf(rawNetwork);
+  if (cryptoNet) {
+    const addr = cleanCryptoAddress(cryptoNet, textOf(req.body.phone || req.body.address));
+    if (!addr) return res.status(400).json({ status: 'error', message: cryptoNet === 'USDT TRC20' ? 'Enter a valid Tron wallet address (starts with T, 34 characters).' : 'Enter a valid BNB Smart Chain wallet address (0x followed by 40 letters and digits).' });
+    try {
+      const uSnap = await db.collection('users').doc(userId).get();
+      if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+      // One wallet address, one member: checked under a lock keyed by the address, so two members saving it at the same moment cannot both succeed.
+      const taken = await withLock('bank-dest:usdt:' + addr, async () => {
+        const same = await db.collection('bankAccounts').where('phone', '==', addr).get();
+        if ((same.docs || []).some(d => d.data().userId !== userId && !!cryptoNetworkOf(d.data().network))) return true;
+        await withLock('bank-save:' + userId, async () => {
+          const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
+          const rows = mine.docs || [];
+          if (rows.length) {
+            await rows[0].ref.update({ holder, network: cryptoNet, phone: addr, kind: 'crypto', updatedAt: FieldValue.serverTimestamp() });
+            for (const extra of rows.slice(1)) await extra.ref.delete();
+            return;
+          }
+          await db.collection('bankAccounts').add({ userId, holder, network: cryptoNet, phone: addr, kind: 'crypto', createdAt: FieldValue.serverTimestamp() });
+        });
+        return false;
+      });
+      if (taken) return res.status(409).json({ status: 'error', code: 'WALLET_TAKEN', message: 'This wallet address is already used by another member. Please use a different one.' });
+      return res.json({ status: 'success' });
+    } catch (e) { return res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' }); }
+  }
   // Owner: "so some bank account exceed character limit so no capping of
   // characters please" -- cleanPhone() enforces this region's phone SHAPE
   // (exact digit count, dial code), which is correct for MTN/Airtel but
@@ -7387,7 +7426,7 @@ app.post('/bank/save', async (req, res) => {
       const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
       const rows = mine.docs || [];
       if (rows.length) {
-        await rows[0].ref.update({ holder: verifiedHolder, network: rawNetwork, phone: destValue, updatedAt: FieldValue.serverTimestamp() });
+        await rows[0].ref.update({ holder: verifiedHolder, network: rawNetwork, phone: destValue, kind: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
         for (const extra of rows.slice(1)) await extra.ref.delete();
         return;
       }
@@ -11717,6 +11756,7 @@ async function autoApproveWithdrawalsTick() {
     for (const doc of snap.docs) {
       const wit = doc.data();
       if (cap > 0 && wit.amount > cap) continue; // above the safety cap -- left for manual review
+      if (wit.crypto === true) continue;          // a USDT wallet payout is sent by hand: never recorded as paid automatically
       let due = Number(wit.autoSendAt) || 0;
       if (!due || due < since) {
         due = now + autoApproveDelayMs(sett);
