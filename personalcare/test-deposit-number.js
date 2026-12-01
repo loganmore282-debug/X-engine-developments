@@ -36,15 +36,13 @@ async function main(){
   phone().value='0391234567';w.syncDepositNet();ok(nets().find(b=>b.classList.contains('on')).dataset.n==='MTN Mobile Money','039 = MTN');
   w.pickDepNet(nets()[1]);ok(nets()[1].classList.contains('on')&&!nets()[0].classList.contains('on'),'the member can pick the provider by hand');
   ok(!d.getElementById('pgPayBtn')&&!d.getElementById('pgPtr'),'no separate payment page: no second form, no pull-down refresh');
-  // the Pay button is a slider: the knob has to be slid to the right end (or Enter pressed on it); a tap on the bar does nothing
-  ok(d.querySelector('#depSlide #depSubmitBtn')&&d.getElementById('depKnob')&&!d.getElementById('depSubmitBtn').getAttribute('onclick'),'Pay is a slide-to-pay control (the bar itself has no tap action)');
+  // the Pay button on the deposit page is a plain button: one tap starts the payment (the slider is gone from this page)
+  ok(!d.getElementById('depSlide')&&!d.getElementById('depKnob')&&!/ck-slide[^\n]*depSubmitBtn/.test(source),'the deposit page has no slide-to-pay control');
+  ok(d.getElementById('depSubmitBtn').getAttribute('onclick')==='submitDeposit()'&&/^Pay /.test(d.getElementById('depSubmitBtn').textContent),'Pay is a normal button: "Pay <amount>", one tap');
   { let go=0; const orig=w.submitDeposit; w.submitDeposit=async()=>{go++;};
-    d.getElementById('depKnob').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await new Promise(r=>setTimeout(r,30));
-    ok(go===1,'Enter on the knob starts the payment (keyboard way of sliding)');
-    d.getElementById('depSubmitBtn').dispatchEvent(new w.MouseEvent('click',{bubbles:true}));await new Promise(r=>setTimeout(r,30));
-    ok(go===1,'a tap on the bar does not');
+    w.eval(d.getElementById('depSubmitBtn').getAttribute('onclick'));await new Promise(r=>setTimeout(r,30));
+    ok(go===1,'a tap on it starts the payment');
     w.submitDeposit=orig; }
-  ok(d.getElementById('depSlide').getAttribute('data-go')==='submitDeposit','the deposit slider starts submitDeposit');
   { const css=fs.readFileSync(__dirname+'/user-src/index.html','utf8');
     ok(/\.ck-slide \.ck-pay\{margin:0 !important;height:49px !important;line-height:49px !important/.test(css),'the slider\'s bar has its own fixed size that no page-specific button rule (like the Withdraw page\'s) can change: the knob, chevrons and shine always line up with the bar'); }
   // the Withdraw page has the same slider

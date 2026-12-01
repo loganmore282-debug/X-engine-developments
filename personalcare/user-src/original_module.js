@@ -813,6 +813,7 @@ var LANG_PATTERNS = [
   ['Minimum withdrawal: {0}', 'Okuggyamu okusembayo obutono: {0}', 'Kiwango cha chini cha kutoa: {0}', 'Retrait minimum : {0}', '', ''],
   ['The minimum deposit amount is {0}', 'Ssente ezisembayo obutono ez\'okuteeka ze {0}', 'Kiasi cha chini cha amana ni {0}', 'Le montant minimum du dépôt est de {0}', '', ''],
   ['Slide to pay {0}', 'Tambuza okusasula {0}', 'Telezesha ili ulipe {0}', 'Glissez pour payer {0}', '', ''],
+  ['Pay {0}', 'Sasula {0}', 'Lipa {0}', 'Payer {0}', '', ''],
   ['Slide to withdraw {0}', 'Tambuza okuggyamu {0}', 'Telezesha ili utoe {0}', 'Glissez pour retirer {0}', '', ''],
   ['Balance : {0}', 'Ssente eziriwo : {0}', 'Salio : {0}', 'Solde : {0}', '', ''],
   ['Income {0}%', 'Ssente {0}%', 'Mapato {0}%', 'Revenu {0} %', '', ''],
@@ -6049,7 +6050,7 @@ function openDepositFormSheet(){
     <div class="ck-card ck-pays" id="depPays">
       ${['C'].map((k, i) => `<button type="button" data-m="${k}" class="${i === 0 ? 'on' : ''}${k === hotKey ? ' hot' : ''}" onclick="pickPayLabel(this)">${k === hotKey ? hot : ''}<span>${esc(brandName())} Pay -${k}</span></button>`).join('')}
     </div>
-    <div class="ck-slide" id="depSlide" data-go="submitDeposit"><button class="ck-pay" id="depSubmitBtn" type="button" tabindex="-1">Slide to pay 0</button><span class="ck-fill" id="depFill"></span><span class="ck-hint" aria-hidden="true"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3l7 7-7 7"/></svg></span><span class="ck-knob" id="depKnob" role="button" tabindex="0" aria-label="Slide to pay, or press Enter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l6 6-6 6"/><path d="M12.5 6l6 6-6 6" opacity=".55"/></svg></span></div>
+    <button class="ck-pay" id="depSubmitBtn" type="button" onclick="submitDeposit()">Pay 0</button>
     <div class="ck-notes">
       <p class="b">The minimum deposit amount is ${esc(cur())} ${esc(ckNum(min))}</p>
       <p class="b">Recharge time 7 x 24 hours</p>
@@ -6192,7 +6193,7 @@ function syncDepositQuickAmt(){
   const val = parseMoneyInput(($('depAmount') || {}).value);
   _depChosenAmount = val;
   const payBtn = $('depSubmitBtn');
-  if (payBtn && !payBtn.disabled) ckTween(payBtn, val > 0 ? val : 0, v => 'Slide to pay ' + numGroup(Math.round(v), false), ckBalanceMs());
+  if (payBtn && !payBtn.disabled) ckTween(payBtn, val > 0 ? val : 0, v => 'Pay ' + numGroup(Math.round(v), false), ckBalanceMs());
   const chips = $('depChips');
   if (chips) chips.querySelectorAll('.dep-chip').forEach(btn => btn.classList.toggle('sel', Number(btn.dataset.amt) === val));
 }
@@ -6530,7 +6531,7 @@ window.submitDeposit = async function(){
   let r;
   try { r = await pgSealedPost('/deposit/marzpay', { amount, phone, network }); }
   catch (_) { r = null; }
-  finally { ckLoadEnd(); ckPayLoading(submitBtn, false, 'Slide to pay ' + numGroup(amount, false)); }
+  finally { ckLoadEnd(); ckPayLoading(submitBtn, false, 'Pay ' + numGroup(amount, false)); }
   if (r && r.stale) return;
   if (!r || r.status !== 'success' || !r.depositId) return notify((r && r.message) || 'Could not start the payment. Please try again.');
   // The member backed out while the prompt was being sent: the payment still goes through on its own, so say nothing more here.

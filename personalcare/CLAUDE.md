@@ -188,3 +188,6 @@ Owner: IDs should be randomly generated. A new member's ID (`publicId`, "ID: 573
 
 ## Deposit figure opens the deposit page; "Payment Number" (cache v459)
 Owner: tapping the Deposit figure in the blue card on Me opens the deposit page, with nothing added (no button, arrow or hint: just `onclick="openDepositSheet()"` on that cell). On the deposit page (and its reference rows and its empty-number message) "Deposit number" is now **Payment Number** (English, Luganda, Swahili, French rows updated). Tests: `test-deposit-number.js`, `test-chest-wallet.js`, `test-languages-on.js`.
+
+## Deposit page: plain Pay button (cache v460)
+Owner: "remove slide to pay on deposit". The deposit page's slide-to-pay control is gone: `#depSubmitBtn` is a normal `.ck-pay` button, "Pay <amount>" (the figure still counts up as the amount is typed), one tap calls `submitDeposit()`. The withdraw page still uses the slider (not asked). Test: `test-deposit-number.js`.
