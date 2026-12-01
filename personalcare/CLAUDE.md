@@ -232,3 +232,9 @@ Owner: "make when each country has its own group and customer service". Admin > 
 
 ## A referral code sets the default country (user v469)
 Owner: "I want a referral code in a link to determine what will the default country be, so a referral code for Ethiopia when shared shows Ethiopia as country". A referral code belongs to a member, and a member has a country (from the phone's dialling code), so no new data is stored: `GET /public/referral-country?code=` (rate limited 40/min per address) answers `{country:'ET'}` for the owner of that code (`findUserByReferralCode` + `splitAccountPhone`; a number kept in Uganda's own shape is Uganda's), or `''` for an unknown / short code or an owner in a country no longer offered. It never says who the owner is. The app (`applyReferralCountry`): `captureReferralFromUrl` calls it with `force` for EVERY link form (`?ref=`, `?code=`, `#/pages/register/?ref=`, `/refCode=`...), so the sign-up screen opens with the sharer's country (dial chip, number example, saved in `personalcare_country`); a code TYPED in the referral box does the same after 450 ms, unless the member has already picked a country by hand (`_authCountryPicked`). `test-referral-country.js` (server answers + the built app on the real link forms).
+
+## Manual Pay pages in French / Swahili / Luganda (user v470)
+- Every string on the Manual Pay selection page, the Copy & Pay page (steps, toasts, dialogs, resume bar) has a `LANG_ROWS` / `LANG_PATTERNS` row.
+- Engine fix: a sentence with bold inside it that app code writes with `innerHTML` is now offered to `i18nBlock` as a WHOLE (the observer used to hand it over as fragments). Switching back to English restores such blocks.
+- The sample SMS in the "Fill in the payment SMS" box stays English on purpose (it copies the real MTN message).
+- Keep `<br>` followed by a space in sentences that are translated as a block (`minutes.<br> Click`), so the key reads as one sentence.

@@ -759,6 +759,55 @@ var LANG_ROWS = [
   ['Your session ended. Please log in again. If this repeats, check automatic date and time on your phone.', 'Ebiseera byo biwedde. Ddamu oyingire. Bwe kiddamu, kebera ennaku n\'essaawa ku ssimu yo.', 'Kipindi chako kimeisha. Tafadhali ingia tena. Ikirudia, angalia tarehe na saa za kiotomatiki kwenye simu yako.', 'Votre session s\'est terminée. Veuillez vous reconnecter. Si cela se répète, vérifiez la date et l\'heure automatiques de votre téléphone.', '', ''],
   ['Request timed out. Check Transaction Statement before trying a payment again.', 'Okusaba kuyiseewo. Kebera Ebiwandiiko bya Ssente nga tonnaddamu kusasula.', 'Ombi limechukua muda mrefu. Angalia Taarifa ya Miamala kabla ya kujaribu malipo tena.', 'La requête a expiré. Consultez le relevé des transactions avant de réessayer un paiement.', '', ''],
   ['Your login session was rejected. Please log in again. If this continues, contact support.', 'Okuyingira kwo kugaaniddwa. Ddamu oyingire. Bwe kiddamu, tuukirira obuyambi.', 'Kipindi chako cha kuingia kimekataliwa. Tafadhali ingia tena. Ikiendelea, wasiliana na msaada.', 'Votre session a été rejetée. Veuillez vous reconnecter. Si cela continue, contactez le support.', '', ''],
+  ["Send exactly:", "Weereza kyennyini:", "Tuma kiasi hiki hasa:", "Envoyez exactement :", '', ''],
+  ["The payment is expected to be successful in 2-10 minutes. Click to refresh the results.", "Okusasula kusuubirwa okutuukirira mu ddakiika 2-10.<br>Nyiga okuzza obuggya ebivuddemu.", "Malipo yanatarajiwa kufanikiwa ndani ya dakika 2-10.<br>Bofya ili kusasisha matokeo.", "Le paiement devrait aboutir dans 2 à 10 minutes.<br>Cliquez pour actualiser les résultats.", '', ''],
+  ["Get results faster!", "Funa ebivuddemu mangu!", "Pata matokeo haraka!", "Obtenez les résultats plus vite !", '', ''],
+  ["Fill in the payment SMS or transaction ID", "Wandiika SMS y'okusasula oba ennamba ya transaction", "Weka SMS ya malipo au kitambulisho cha muamala", "Saisissez le SMS de paiement ou l'identifiant de transaction", '', ''],
+  ["Paste the transaction hash (TXID) of your transfer", "Teeka transaction hash (TXID) y'okutambuza kwo", "Bandika hash ya muamala (TXID) ya uhamisho wako", "Collez le hash de transaction (TXID) de votre transfert", '', ''],
+  ["Transaction hash (TXID)", "", "Hash ya muamala (TXID)", "Hash de transaction (TXID)", '', ''],
+  ["A wrong hash, or a transfer on another network, will result in payment loss.", "Hash enkyamu, oba okutambuza ku nkola endala, kijja kuleetera okufiirwa ssente.", "Hash isiyo sahihi, au uhamisho kwenye mtandao mwingine, utasababisha kupoteza malipo.", "Un hash incorrect, ou un transfert sur un autre réseau, entraînera la perte du paiement.", '', ''],
+  ["Filling in the wrong payment SMS/transaction ID will result in payment loss.", "Okuwandiika SMS y'okusasula oba ennamba ya transaction enkyamu kijja kuleetera okufiirwa ssente.", "Kuweka SMS ya malipo/kitambulisho cha muamala kisicho sahihi kutasababisha kupoteza malipo.", "Saisir un mauvais SMS de paiement ou identifiant de transaction entraînera la perte du paiement.", '', ''],
+  ["Submitted. Our team is checking your payment. Tap Refresh to see the result.", "Kiweerezeddwa. Ttiimu yaffe ekebera okusasula kwo. Nyiga Ddamu ogezeeko olabe ekivuddemu.", "Imewasilishwa. Timu yetu inakagua malipo yako. Gusa Onyesha upya kuona matokeo.", "Envoyé. Notre équipe vérifie votre paiement. Appuyez sur Actualiser pour voir le résultat.", '', ''],
+  ["Submitted. Tap Refresh to see the result.", "Kiweerezeddwa. Nyiga Ddamu ogezeeko olabe ekivuddemu.", "Imewasilishwa. Gusa Onyesha upya kuona matokeo.", "Envoyé. Appuyez sur Actualiser pour voir le résultat.", '', ''],
+  ["The transaction has expired", "Okusasula kuweddeko", "Muamala umeisha muda", "La transaction a expiré", '', ''],
+  ["Successful replication", "Kikoppeddwa bulungi", "Imenakiliwa kwa mafanikio", "Copié avec succès", '', ''],
+  ["Please select a payment method first", "Sooka olonde engeri y'okusasula", "Tafadhali chagua njia ya malipo kwanza", "Veuillez d'abord choisir un mode de paiement", '', ''],
+  ["Please enter payment account number", "Wandiika ennamba y'akawunti y'okusasula", "Tafadhali weka namba ya akaunti ya malipo", "Veuillez saisir le numéro du compte de paiement", '', ''],
+  ["Could not start the payment", "Tetusobodde kutandika kusasula", "Imeshindwa kuanzisha malipo", "Impossible de lancer le paiement", '', ''],
+  ["Payment Not Completed", "Okusasula Tekuggwa", "Malipo Hayajakamilika", "Paiement non effectué", '', ''],
+  ["This payment was not completed.", "Okusasula kuno tekwaggwa.", "Malipo haya hayakukamilika.", "Ce paiement n'a pas été effectué.", '', ''],
+  ["Your payment was received. Your wallet has been credited.", "Okusasula kwo kufunddwa.<br>Ensawo yo eteekeddwamu ssente.", "Malipo yako yamepokelewa.<br>Pochi yako imeongezwa.", "Votre paiement a été reçu.<br>Votre portefeuille a été crédité.", '', ''],
+  ["Payment received. Your wallet has been credited.", "Okusasula kufunddwa. Ensawo yo eteekeddwamu ssente.", "Malipo yamepokelewa. Pochi yako imeongezwa.", "Paiement reçu. Votre portefeuille a été crédité.", '', ''],
+  ["Please enter payment SMS", "Wandiika SMS y'okusasula", "Tafadhali weka SMS ya malipo", "Veuillez saisir le SMS de paiement", '', ''],
+  ["Please enter the transaction hash (TXID)", "Wandiika transaction hash (TXID)", "Tafadhali weka hash ya muamala (TXID)", "Veuillez saisir le hash de transaction (TXID)", '', ''],
+  ["Could not submit. Please try again", "Tekiweereddwa. Ddamu ogezeeko", "Imeshindwa kuwasilisha. Tafadhali jaribu tena", "Envoi impossible. Veuillez réessayer", '', ''],
+  ["Could not check the payment right now", "Tetusobodde kukebera kusasula kati", "Imeshindwa kukagua malipo sasa hivi", "Impossible de vérifier le paiement pour le moment", '', ''],
+  ["You have an unfinished payment.", "Olina okusasula okutaggwa.", "Una malipo ambayo hayajakamilika.", "Vous avez un paiement en cours.", '', ''],
+  ["Continue", "Weeyongereyo", "Endelea", "Continuer", '', ''],
+  ["This payment is no longer open. Start a new one.", "Okusasula kuno tekukyaggule. Tandika kupya.", "Malipo haya hayako wazi tena. Anzisha mapya.", "Ce paiement n'est plus ouvert. Commencez-en un nouveau.", '', ''],
+  ["This payment method is not available right now.", "Engeri y'okusasula eno teriwo kati.", "Njia hii ya malipo haipatikani kwa sasa.", "Ce mode de paiement n'est pas disponible pour le moment.", '', ''],
+  ["Money added to your wallet", "Ssente ziteekeddwa mu nsawo yo", "Pesa imeongezwa kwenye pochi yako", "Argent ajouté à votre portefeuille", '', ''],
+  ["Copy the wallet address", "Koppa endagiriro y'ensawo", "Nakili anwani ya pochi", "Copier l'adresse du portefeuille", '', ''],
+  ["Copy the account name", "Koppa erinnya ly'akawunti", "Nakili jina la akaunti", "Copier le nom du compte", '', ''],
+  ["QR code of the wallet address", "QR code y'endagiriro y'ensawo", "Msimbo wa QR wa anwani ya pochi", "Code QR de l'adresse du portefeuille", '', ''],
+  ["How to transfer using （AIRTEL to AIRTEL）", "Engeri y'okutambuza ng'okozesa （AIRTEL okudda ku AIRTEL）", "Jinsi ya kuhamisha kwa （AIRTEL kwenda AIRTEL）", "Comment transférer avec （<b>AIRTEL vers AIRTEL</b>）", '', ''],
+  ["How to transfer using （MTN to MTN）", "Engeri y'okutambuza ng'okozesa （MTN okudda ku MTN）", "Jinsi ya kuhamisha kwa （MTN kwenda MTN）", "Comment transférer avec （<b>MTN vers MTN</b>）", '', ''],
+  ["1: Dial *185#", "1: Kuba <b>*185#</b>", "1: Piga <b>*185#</b>", "1 : Composez <b>*185#</b>", '', ''],
+  ["1: Dial *165#", "1: Kuba <b>*165#</b>", "1: Piga <b>*165#</b>", "1 : Composez <b>*165#</b>", '', ''],
+  ["2: Select 1 Send money", "2: Londa <b>1</b> Weereza ssente", "2: Chagua <b>1</b> Tuma pesa", "2 : Choisissez <b>1</b> Envoyer de l'argent", '', ''],
+  ["2: Select 1 Send Money", "2: Londa <b>1</b> Weereza ssente", "2: Chagua <b>1</b> Tuma pesa", "2 : Choisissez <b>1</b> Envoyer de l'argent", '', ''],
+  ["3: Select 1 Airtel Number", "3: Londa <b>1</b> Ennamba ya Airtel", "3: Chagua <b>1</b> Namba ya Airtel", "3 : Choisissez <b>1</b> Numéro Airtel", '', ''],
+  ["3: Select 1 Mobile User", "3: Londa <b>1</b> Omukozesa w'essimu", "3: Chagua <b>1</b> Mtumiaji wa simu", "3 : Choisissez <b>1</b> Utilisateur mobile", '', ''],
+  ["5: Enter Reason", "5: Wandiika ensonga", "5: Weka sababu", "5 : Saisissez le motif", '', ''],
+  ["6: Enter Reason", "6: Wandiika ensonga", "6: Weka sababu", "6 : Saisissez le motif", '', ''],
+  ["7: Enter your PIN code", "7: Wandiika koodi yo eya <b>PIN</b>", "7: Weka msimbo wako wa <b>PIN</b>", "7 : Saisissez votre code <b>PIN</b>", '', ''],
+  ["1: Open your wallet or exchange", "1: Ggulawo ensawo yo oba exchange", "1: Fungua pochi yako au exchange", "1 : Ouvrez votre portefeuille ou plateforme d'échange", '', ''],
+  ["2: Choose Send or Withdraw and the coin USDT", "2: Londa <b>Weereza</b> oba <b>Aggyayo</b> ne coin <b>USDT</b>", "2: Chagua <b>Tuma</b> au <b>Toa</b> na sarafu <b>USDT</b>", "2 : Choisissez <b>Envoyer</b> ou <b>Retirer</b> et la pièce <b>USDT</b>", '', ''],
+  ["5: Send, then copy the transaction hash (TXID) and paste it on this page", "5: Weereza, olwo koppa transaction hash (TXID) ogiteeke ku lupapula luno", "5: Tuma, kisha nakili hash ya muamala (TXID) na ubandike kwenye ukurasa huu", "5 : Envoyez, puis copiez le hash de transaction (TXID) et collez-le sur cette page", '', ''],
+  ["1: Open the app you pay with", "1: Ggulawo app gy'osasulirako", "1: Fungua programu unayolipia", "1 : Ouvrez l'application avec laquelle vous payez", '', ''],
+  ["2: Choose Send or Pay and enter the number above", "2: Londa <b>Weereza</b> oba <b>Sasula</b> owandiike ennamba eri waggulu", "2: Chagua <b>Tuma</b> au <b>Lipa</b> na uweke namba iliyo juu", "2 : Choisissez <b>Envoyer</b> ou <b>Payer</b> et saisissez le numéro ci-dessus", '', ''],
+  ["4: Send, then copy the transaction ID from the message you get", "4: Weereza, olwo koppa ennamba ya transaction okuva mu bubaka bw'ofuna", "4: Tuma, kisha nakili kitambulisho cha muamala kutoka kwenye ujumbe unaopokea", "4 : Envoyez, puis copiez l'identifiant de transaction du message reçu", '', ''],
+  ["5: Tap Refresh, then enter the transaction ID here and tap Submit", "5: Nyiga Ddamu ogezeeko, owandiike wano ennamba ya transaction olwo onyige Weereza", "5: Gusa Onyesha upya, kisha weka kitambulisho cha muamala hapa na ugonge Wasilisha", "5 : Appuyez sur Actualiser, saisissez ici l'identifiant de transaction puis appuyez sur Envoyer", '', ''],
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
 // The table above matches a WHOLE string, which by construction can never
@@ -840,6 +889,21 @@ var LANG_PATTERNS = [
   ['A mobile money prompt was sent to {0}. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa ku {0}. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa kwa {0}. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée au {0}. Saisissez votre code PIN pour approuver.', '', ''],
   ['A mobile money prompt was sent. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée. Saisissez votre code PIN pour approuver.', '', ''],
   ['If the prompt does not come up, dial {0} on that phone to find and approve the pending payment yourself.', 'Okusaba bwe kutajja, kuba {0} ku ssimu eyo oyinze okulaba n\'okukkiriza okusasula okuli mu lindirira.', 'Ikiwa ombi halionekani, piga {0} kwenye simu hiyo ili ujipatie na kuidhinisha malipo yanayosubiri mwenyewe.', 'Si la demande n\'apparaît pas, composez {0} sur ce téléphone pour trouver et approuver vous-même le paiement en attente.', '', ''],
+  ["Copy this {0} address and make payment", "Koppa endagiriro eno eya <b>{0}</b> osasule", "Nakili anwani hii ya <b>{0}</b> na ulipe", "Copiez cette adresse <b>{0}</b> et effectuez le paiement", '', ''],
+  ["Copy this {0} account and make payment", "Koppa akawunti eno eya <b>{0}</b> osasule", "Nakili akaunti hii ya <b>{0}</b> na ulipe", "Copiez ce compte <b>{0}</b> et effectuez le paiement", '', ''],
+  ["{0} Address:", "Endagiriro ya {0}:", "Anwani ya {0}:", "Adresse {0} :", '', ''],
+  ["{0} Account:", "Akawunti ya {0}:", "Akaunti ya {0}:", "Compte {0} :", '', ''],
+  ["How to pay with {0}", "Engeri y'okusasula ng'okozesa <b>{0}</b>", "Jinsi ya kulipa kwa <b>{0}</b>", "Comment payer avec <b>{0}</b>", '', ''],
+  ["3: Choose the network {0} (not any other network)", "3: Londa omukutu <b>{0}</b> (si mulala)", "3: Chagua mtandao <b>{0}</b> (si mtandao mwingine)", "3 : Choisissez le réseau <b>{0}</b> (aucun autre réseau)", '', ''],
+  ["4: Paste the address above and enter {0} USDT", "4: Teeka endagiriro eri waggulu owandiike <b>{0}</b> USDT", "4: Bandika anwani iliyo juu na uweke <b>{0}</b> USDT", "4 : Collez l'adresse ci-dessus et saisissez <b>{0}</b> USDT", '', ''],
+  ["4: Enter Airtel Number {0}", "4: Wandiika ennamba ya Airtel <b>{0}</b>", "4: Weka namba ya Airtel <b>{0}</b>", "4 : Saisissez le numéro Airtel <b>{0}</b>", '', ''],
+  ["4: Enter number {0}", "4: Wandiika ennamba <b>{0}</b>", "4: Weka namba <b>{0}</b>", "4 : Saisissez le numéro <b>{0}</b>", '', ''],
+  ["5: Enter Amount {0}", "5: Wandiika omuwendo <b>{0}</b>", "5: Weka kiasi <b>{0}</b>", "5 : Saisissez le montant <b>{0}</b>", '', ''],
+  ["6: Enter Amount {0}", "6: Wandiika omuwendo <b>{0}</b>", "6: Weka kiasi <b>{0}</b>", "6 : Saisissez le montant <b>{0}</b>", '', ''],
+  ["3: Enter the amount {0}", "3: Wandiika omuwendo <b>{0}</b>", "3: Weka kiasi <b>{0}</b>", "3 : Saisissez le montant <b>{0}</b>", '', ''],
+  ["You pay in USDT on the {0} network. 1 USDT = {1}. The next page gives the wallet address to pay to.", "Osasula mu USDT ku mukutu {0}. 1 USDT = {1}. Olupapula oluddirira lukuwa endagiriro y'ensawo gy'osasulirako.", "Unalipa kwa USDT kwenye mtandao wa {0}. 1 USDT = {1}. Ukurasa unaofuata unatoa anwani ya pochi ya kulipia.", "Vous payez en USDT sur le réseau {0}. 1 USDT = {1}. La page suivante donne l'adresse du portefeuille à payer.", '', ''],
+  ["Minimum amount is {0}", "Omuwendo ogusinga obutono gwe {0}", "Kiasi cha chini ni {0}", "Le montant minimum est de {0}", '', ''],
+  ["Enter a valid {0} mobile number.", "Wandiika ennamba y'essimu entuufu eya {0}.", "Weka namba sahihi ya simu ya {0}.", "Saisissez un numéro de mobile {0} valide.", '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
@@ -1039,6 +1103,8 @@ function i18nSetBlockHtml(el, text){
 function i18nBlock(el){
   if (!i18nBlockOk(el)) return false;
   const rec = _i18nBlock.get(el);
+  // Already written in this language and untouched since: nothing to do. The observer hands a block back here after its own write.
+  if (rec && rec.lang === LANG && el.innerHTML === rec.written) return true;
   // If app code has rewritten this block since we wrote it, what we remember
   // is stale -- translating the OLD sentence back over the new one would be
   // the wrong sentence in the right language, which no sweep looking for
@@ -1051,9 +1117,13 @@ function i18nBlock(el){
   const hit = t(key);
   // English, or nothing in the table: leave the block exactly as authored --
   // which is what keeps the English copy's own bold and code formatting.
-  if (hit === key) { _i18nBlock.delete(el); el.removeAttribute('data-i18n-b'); return false; }
+  if (hit === key) {
+    // Switching back to English (or to a language with no row for it): put the sentence back as the app wrote it.
+    if (rec && el.innerHTML === rec.written) el.innerHTML = rec.src;
+    _i18nBlock.delete(el); el.removeAttribute('data-i18n-b'); return false;
+  }
   i18nSetBlockHtml(el, hit);
-  _i18nBlock.set(el, { src: srcHtml, written: el.innerHTML });
+  _i18nBlock.set(el, { src: srcHtml, written: el.innerHTML, lang: LANG });
   // The marker is what stops the per-node pass below pulling this sentence
   // apart again, and it is an attribute the observer does not watch.
   el.setAttribute('data-i18n-b', '1');
@@ -1160,6 +1230,12 @@ function startI18nObserver(){
           if (m.target && m.target.nodeType === 1 && !m.target.closest('[data-no-i18n]'))
             i18nElementAttrs(m.target);
           continue;
+        }
+        // A sentence with bold inside it that app code writes with innerHTML arrives as its FRAGMENTS (text, <b>, text), so the
+        // block must be offered the whole sentence first, from the element that was written to.
+        if (m.addedNodes.length && m.target && m.target.nodeType === 1 && !m.target.closest('[data-no-i18n]')) {
+          let whole = false; try { whole = i18nBlock(m.target); } catch(_){}
+          if (whole) continue;
         }
         for (const node of m.addedNodes) translateTree(node);
       }
@@ -6723,7 +6799,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
       </div>
       <div class="gp-cnote" id="gpCNote" style="display:none"></div>
       <div class="gp-numbox" id="gpNumBox" style="display:none"><b id="gpDial">+256</b><input id="gpPhone" type="tel" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="Please enter your actual payment account"></div>
-      <div class="gp-warn" id="gpWarn" style="display:none"><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="10.4" y="4.6" width="3.2" height="10.2" rx="1.6"/><circle cx="12" cy="18.7" r="1.9"/></svg></i><span>Please fill in your payment account accurately,<br>incorrect filling may result in the loss of the transferred funds.</span></div>
+      <div class="gp-warn" id="gpWarn" style="display:none"><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="10.4" y="4.6" width="3.2" height="10.2" rx="1.6"/><circle cx="12" cy="18.7" r="1.9"/></svg></i><span>Please fill in your payment account accurately,<br> incorrect filling may result in the loss of the transferred funds.</span></div>
       <button type="button" class="gp-btn" id="gpConfirm" onclick="gpConfirm()"><span>Confirm</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div></div>
   </div>
@@ -6737,7 +6813,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
     <div class="gp-card2">
       <section class="gp-step"><span class="gp-ic" data-gp="card"></span>
         <h4 class="gp-h">COPY &amp; PAY</h4>
-        <p class="gp-sub gp-skel-hide" id="gpCopySub">Copy this <b id="gpNetName">USDT TRC20</b> address and make payment</p>
+        <p class="gp-sub gp-skel-hide" id="gpCopySub">Copy this <b>USDT TRC20</b> address and make payment</p>
         <div class="gp-box">
           <p class="gp-lab">Total Amount:</p>
           <div class="gp-money"><span id="gpCur2">UGX</span><b id="gpAmt2">0</b></div>
@@ -6756,7 +6832,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
           <div class="gp-paid"><span class="l">Amount paid:</span></div>
           <div class="gp-row gp-skel-hide" style="margin-top:5.1px"><div class="gp-paidv" id="gpPaid"><small id="gpCur3">UGX</small><b id="gpPaidN">0</b><span class="gp-tick" data-gp="check"></span></div><button type="button" class="gp-refresh" id="gpRefresh" onclick="gpRefresh()">Refresh</button></div>
           <hr class="gp-hr">
-          <p class="gp-note gp-skel-hide">The payment is expected to be successful in 2-10 minutes.<br>Click to refresh the results.</p>
+          <p class="gp-note gp-skel-hide">The payment is expected to be successful in 2-10 minutes.<br> Click to refresh the results.</p>
           <div id="gpFaster" style="display:none">
             <p class="gp-faster">Get results faster!</p>
             <p class="gp-fill" id="gpFillT">Paste the transaction hash (TXID) of your transfer</p>
@@ -6939,7 +7015,7 @@ function gpOpenPay(o, skeleton){
   var shown = String(o.label || net);
   gpHeadArt();
   _gp.coin = isCoin;
-  $('gpCopySub').innerHTML = isCoin ? 'Copy this <b id="gpNetName">' + esc(shown) + '</b> address and make payment' : 'Copy this <b>' + esc(shown) + '</b> account and make payment';
+  $('gpCopySub').innerHTML = isCoin ? 'Copy this <b>' + esc(shown) + '</b> address and make payment' : 'Copy this <b>' + esc(shown) + '</b> account and make payment';
   $('gpAcctLab').textContent = isCoin ? shown + ' Address:' : shown + ' Account:';
   var holder = !isCoin && o.accountName ? o.accountName : '';
   $('gpNameLab').style.display = holder ? '' : 'none'; $('gpNameRow').style.display = holder ? '' : 'none'; $('gpName').textContent = holder;
@@ -6978,7 +7054,7 @@ function gpOpenPay(o, skeleton){
   }
   $('gpSteps').innerHTML = steps.map(function(t, i){ return '<li' + (i === 1 ? ' class="gap"' : '') + '>' + t + '</li>'; }).join('');
   var paid = $('gpPaid'); paid.className = 'gp-paidv'; $('gpPaidN').textContent = '0';
-  var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'The payment is expected to be successful in 2-10 minutes.<br>Click to refresh the results.';
+  var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'The payment is expected to be successful in 2-10 minutes.<br> Click to refresh the results.';
   var rb = $('gpRefresh'); rb.textContent = 'Refresh'; rb.classList.remove('paid'); rb.disabled = false; rb.onclick = gpRefresh;
   $('gpSms').value = ''; $('gpSms').readOnly = false;
   // "Get results faster" is NOT on the page at first: it slides in after the first tap on Refresh (gpReveal)
@@ -7083,7 +7159,7 @@ function gpRefresh(){ gpCheck(true); }
 // Paid: the amount shows with a green tick and the Refresh button turns into "Paid" (a tap on it goes back to the app). The wallet is refreshed behind it.
 function gpPaidUi(amount){
   $('gpPaidN').textContent = numGroup(Number(amount) || 0, false); $('gpPaid').classList.add('ok');
-  var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'Your payment was received.<br>Your wallet has been credited.';
+  var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'Your payment was received.<br> Your wallet has been credited.';
   var b = $('gpRefresh'); b.textContent = 'Paid'; b.classList.add('paid'); b.disabled = false; b.onclick = gpFinish;
   gpToast('Payment received. Your wallet has been credited.');
   try { refreshAfterWithdraw(); } catch (_) {}
