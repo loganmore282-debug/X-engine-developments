@@ -1568,6 +1568,8 @@ function accountPhone(raw) {
   const d = t.replace(/\D/g, '');
   const c = ACCOUNT_COUNTRIES.find(x => x.iso !== 'UG' && d.startsWith(x.dial));
   if (!c) return null;
+  // The fourteen countries have exact rules (length, the digits a mobile number starts with, and whether the leading 0 belongs to the number): fx.js PHONE_RULES.
+  if (FX.PHONE_RULES[c.iso]) { const nat = FX.nationalOf(c.iso, d.slice(c.dial.length)); return nat ? '+' + c.dial + nat : null; }
   let local = d.slice(c.dial.length);
   if (local.startsWith('0')) local = local.replace(/^0+/, '');
   if (local.length < c.min || local.length > c.max) return null;

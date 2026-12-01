@@ -20,6 +20,38 @@ const COUNTRIES = [
   { key: 'cm', iso: 'CM', name: 'Cameroon', dial: '237', code: 'XAF', symbol: 'CFA', tzMin: 60, min: 9, max: 9 },
   { key: 'bj', iso: 'BJ', name: 'Benin', dial: '229', code: 'XOF', symbol: 'CFA', tzMin: 60, min: 8, max: 10 },
 ];
+
+// ---- ACCOUNT NUMBERS (sign-up and sign-in) -----------------------------------------------------------------------------------------------------------------------------------
+// For each offered country: the national number's length, the digits a MOBILE number may start with (so a landline or a typo is refused), and what to do with the leading 0 people type
+// locally. 'strip' = it is only the dialling habit (0803... is +234 803...), 'keep' = it belongs to the number (Cote d'Ivoire's 10-digit numbers all start 0: 07 12 34 56 78).
+// Benin moved to 10 digits in 2024 (01 + the old 8): a member may still type the old 8 digits, and the stored number always has the 01. Uganda is handled by the region's own cleanPhone().
+// The member app carries the same table (ACCOUNT_RULES) and test-account-numbers.js keeps the two equal.
+const PHONE_RULES = {
+  NG: { len: [10, 10], lead: '^[789]', zero: 'strip', ex: '803 123 4567' },
+  ET: { len: [9, 9], lead: '^[79]', zero: 'strip', ex: '911 234 567' },
+  RW: { len: [9, 9], lead: '^7', zero: 'strip', ex: '788 123 456' },
+  KE: { len: [9, 9], lead: '^(7|1[01])', zero: 'strip', ex: '712 345 678' },
+  TZ: { len: [9, 9], lead: '^[67]', zero: 'strip', ex: '754 123 456' },
+  ZA: { len: [9, 9], lead: '^[678]', zero: 'strip', ex: '82 123 4567' },
+  ZM: { len: [9, 9], lead: '^[79]', zero: 'strip', ex: '97 123 4567' },
+  TG: { len: [8, 8], lead: '^[79]', zero: 'strip', ex: '90 12 34 56' },
+  SN: { len: [9, 9], lead: '^7', zero: 'strip', ex: '77 123 45 67' },
+  CI: { len: [10, 10], lead: '^0[157]', zero: 'keep', ex: '07 12 34 56 78' },
+  BF: { len: [8, 8], lead: '^[567]', zero: 'strip', ex: '70 12 34 56' },
+  CM: { len: [9, 9], lead: '^6', zero: 'strip', ex: '6 71 23 45 67' },
+  BJ: { len: [10, 10], lead: '^01', zero: 'keep', legacy8: '^[4569]', ex: '01 97 12 34 56' },
+};
+// What a member typed after the dialling code, as the national digits of the stored number, or null. `raw` may carry spaces, dashes, a leading 0 or (for a country that keeps it) the zero.
+function nationalOf(iso, raw) {
+  const r = PHONE_RULES[iso];
+  if (!r) return null;
+  let d = String(raw == null ? '' : raw).replace(/\D/g, '');
+  if (r.zero === 'strip') d = d.replace(/^0+/, '');
+  else { d = d.replace(/^0{2,}/, '0'); if (r.legacy8 && d.length === 8 && new RegExp(r.legacy8).test(d)) d = '01' + d; }
+  if (d.length < r.len[0] || d.length > r.len[1]) return null;
+  return new RegExp(r.lead).test(d) ? d : null;
+}
+
 const BY_KEY = new Map(COUNTRIES.map(c => [c.key, c]));
 const BY_DIAL = COUNTRIES.slice().sort((a, b) => b.dial.length - a.dial.length);
 function countryByKey(k) { return BY_KEY.get(String(k || '').toLowerCase()) || null; }
@@ -123,4 +155,4 @@ function convertBody(body, route, fx) {
   return out;
 }
 
-module.exports = { COUNTRIES, countryByKey, countryOfPhone, rateOf, fxFor, toLocal, toUGX, group, niceStep, convertBody, convertString, MONEY_KEYS, NOT_MONEY_KEYS, NICE_ROUTES, CEIL_KEYS };
+module.exports = { PHONE_RULES, nationalOf, COUNTRIES, countryByKey, countryOfPhone, rateOf, fxFor, toLocal, toUGX, group, niceStep, convertBody, convertString, MONEY_KEYS, NOT_MONEY_KEYS, NICE_ROUTES, CEIL_KEYS };

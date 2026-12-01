@@ -1431,7 +1431,8 @@ function sanitizePhoneInput(el){
   if (!authCountryIsHome() && (el.id === 'loginPhone' || el.id === 'regPhone')) {
     const c = authCountryInfo();
     if (digits.length > c.max && digits.startsWith(c.dial)) digits = digits.slice(c.dial.length);
-    el.value = digits.slice(0, c.max + 1); return;
+    const keep = ACCOUNT_RULES[c.iso] && ACCOUNT_RULES[c.iso].zero === 'keep';   // Cote d'Ivoire / Benin: the 0 is part of the number
+    el.value = digits.slice(0, keep ? c.max : c.max + 1); return;
   }
   const len = localLen(), d = dial();
   if (digits.startsWith(d) && digits.length > len) digits = digits.slice(d.length);
@@ -1860,6 +1861,31 @@ var ACCOUNT_COUNTRIES = [
   ['AR', 'Argentina', '54', 10, 10],
   ['CO', 'Colombia', '57', 10, 10],
 ].map(function(r){ return { iso: r[0], name: r[1], dial: r[2], min: r[3], max: r[4] }; });
+// The number rules of the fourteen countries (the same table as fx.js PHONE_RULES; test-account-numbers.js keeps them equal): the national number's length, the digits a mobile number starts with,
+// and whether the leading 0 belongs to the number (Cote d'Ivoire, Benin) or is only the habit of dialling locally. `ex` is the example shown in the box.
+var ACCOUNT_RULES = {
+  NG: { len: [10, 10], lead: '^[789]', zero: 'strip', ex: '803 123 4567' },
+  ET: { len: [9, 9], lead: '^[79]', zero: 'strip', ex: '911 234 567' },
+  RW: { len: [9, 9], lead: '^7', zero: 'strip', ex: '788 123 456' },
+  KE: { len: [9, 9], lead: '^(7|1[01])', zero: 'strip', ex: '712 345 678' },
+  TZ: { len: [9, 9], lead: '^[67]', zero: 'strip', ex: '754 123 456' },
+  ZA: { len: [9, 9], lead: '^[678]', zero: 'strip', ex: '82 123 4567' },
+  ZM: { len: [9, 9], lead: '^[79]', zero: 'strip', ex: '97 123 4567' },
+  TG: { len: [8, 8], lead: '^[79]', zero: 'strip', ex: '90 12 34 56' },
+  SN: { len: [9, 9], lead: '^7', zero: 'strip', ex: '77 123 45 67' },
+  CI: { len: [10, 10], lead: '^0[157]', zero: 'keep', ex: '07 12 34 56 78' },
+  BF: { len: [8, 8], lead: '^[567]', zero: 'strip', ex: '70 12 34 56' },
+  CM: { len: [9, 9], lead: '^6', zero: 'strip', ex: '6 71 23 45 67' },
+  BJ: { len: [10, 10], lead: '^01', zero: 'keep', legacy8: '^[4569]', ex: '01 97 12 34 56' }
+};
+function accountNational(iso, raw){
+  const r = ACCOUNT_RULES[iso]; if (!r) return null;
+  let d = String(raw == null ? '' : raw).replace(/\D/g, '');
+  if (r.zero === 'strip') d = d.replace(/^0+/, '');
+  else { d = d.replace(/^0{2,}/, '0'); if (r.legacy8 && d.length === 8 && new RegExp(r.legacy8).test(d)) d = '01' + d; }
+  if (d.length < r.len[0] || d.length > r.len[1]) return null;
+  return new RegExp(r.lead).test(d) ? d : null;
+}
 var AUTH_COUNTRY = 'UG';
 try { var _pcc = localStorage.getItem('personalcare_country'); if (_pcc && ACCOUNT_COUNTRIES.some(function(c){ return c.iso === _pcc; })) AUTH_COUNTRY = _pcc; } catch (_) {}
 function authCountryInfo(iso){ iso = iso || AUTH_COUNTRY; return ACCOUNT_COUNTRIES.find(function(c){ return c.iso === iso; }) || ACCOUNT_COUNTRIES[0]; }
@@ -1871,6 +1897,7 @@ function authPhone(raw){
   const c = authCountryInfo();
   let d = t.replace(/\D/g, '');
   if (d.length > c.max && d.startsWith(c.dial)) d = d.slice(c.dial.length);
+  if (ACCOUNT_RULES[c.iso]) { const nat = accountNational(c.iso, d); return nat ? '+' + c.dial + nat : null; }
   d = d.replace(/^0+/, '');
   if (d.length < c.min || d.length > c.max) return null;
   return '+' + c.dial + d;
@@ -1878,7 +1905,13 @@ function authPhone(raw){
 function paintAuthCountry(){
   const c = authCountryInfo();
   for (const id of ['loginDial', 'regDial']) { const el = $(id); if (el) el.textContent = c.iso + ' +' + c.dial; }
-  for (const id of ['loginPhone', 'regPhone']) { const el = $(id); if (el) sanitizePhoneInput(el); }
+  for (const id of ['loginPhone', 'regPhone']) {
+    const el = $(id); if (!el) continue;
+    if (el.dataset.ph0 == null) el.dataset.ph0 = el.getAttribute('placeholder') || '';
+    const r = ACCOUNT_RULES[c.iso];
+    el.setAttribute('placeholder', r ? r.ex : el.dataset.ph0);   // the shape of a number in that country, instead of the generic words
+    sanitizePhoneInput(el);
+  }
 }
 window.openCountryPicker = function(){
   closeCountryPicker();
