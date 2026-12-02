@@ -1,0 +1,52 @@
+'use strict';
+// MORE WAYS TO PAY in the admin panel: the Payment tab (names, USDT rate, MTN / Airtel / USDT wallets), then Reject and the blockchain check in Deposits. Real server.js + built admin.
+// (old header:
+// the payment page, the SMS / transaction ID goes in after the first Refresh, and once the owner approves, Refresh turns to Paid. Real server.js (child process) +
+// the built app in a phone-sized browser.
+//   node test-more-ways-to-pay-admin.js
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-duelrm-')), BACK = 3500 + Math.floor(Math.random() * 90), FRONT = 4000 + Math.floor(Math.random() * 40), KEY = 'duelrm-admin-key-123456';
+const base = 'http://127.0.0.1:' + BACK;
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log('  ok   - ' + m); } else { fail++; console.log('  FAIL - ' + m); } };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.stringify(a) === JSON.stringify(b) ? '' : ' (got ' + JSON.stringify(a) + ')'));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let child = null;
+async function start() {
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(BACK), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development' }) });
+  child.stdout.on('data', () => {}); child.stderr.on('data', () => {});
+  for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) return; } catch (_) {} await sleep(250); }
+  throw new Error('server did not start');
+}
+const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css', '.jpg': 'image/jpeg' };
+const front = http.createServer((req, res) => {
+  if (req.url.startsWith('/k7x2/')) {
+    const p = http.request({ host: '127.0.0.1', port: BACK, path: req.url.slice(5), method: req.method, headers: Object.assign({}, req.headers, { host: '127.0.0.1:' + BACK }) }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    p.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(p); return;
+  }
+  let f = req.url.split('?')[0]; if (f === '/' || !/\.[a-z0-9]+$/i.test(f)) f = '/index.html';
+  fs.readFile(path.join(__dirname, f.startsWith('/admin/') ? '' : 'user', path.normalize(f).replace(/^(\.\.[\/\\])+/, '')), (e, buf) => { if (e) { res.writeHead(404); res.end('nf'); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(buf); });
+});
+(async () => {
+  await start(); await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
+  const { chromium } = require('playwright'); const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 1000 }, serviceWorkers: 'block' });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+    await p.goto('http://127.0.0.1:' + FRONT + '/admin/index.html', { waitUntil: 'domcontentloaded' });
+    await p.waitForSelector('#keyInput'); await p.fill('#keyInput', KEY); await p.click('#loginBtn');
+    await p.waitForSelector('[data-tab="settings"]', { state: 'visible', timeout: 15000 });
+    await p.click('[data-tab="settings"]'); await p.waitForSelector('#duelCard', { timeout: 10000 }); await sleep(900);
+    eq(await p.evaluate(() => [document.getElementById('duelOn').checked, document.getElementById('duelStakes').value, document.getElementById('duelSeconds').value, document.getElementById('duelFee').value, document.getElementById('duelTps').value, document.getElementById('duelBuy').checked]), [true, '2500, 5000, 15000, 50000, 200000, 500000', '10, 20, 30', '10', '12', true], 'the Tap Duel card shows the stakes, lengths, fee and limits in force');
+    await p.fill('#duelStakes', '2500, abc'); await p.click('#saveDuel'); await sleep(500);
+    eq((await J('GET', '/admin/tapduel', null, null, true)).j.stakes.length, 6, 'a bad stake list is refused and nothing is saved');
+    await p.fill('#duelStakes', '1000, 3000, 9000'); await p.fill('#duelSeconds', '15, 45'); await p.fill('#duelFee', '5'); await p.fill('#duelTps', '10'); await p.uncheck('#duelBuy'); await p.click('#saveDuel'); await sleep(900);
+    const d = (await J('GET', '/admin/tapduel', null, null, true)).j;
+    eq([d.stakes, d.seconds, d.feePct, d.maxTps, d.needsPurchase, d.enabled], [[1000, 3000, 9000], [15, 45], 5, 10, false, true], 'the owner\'s changes are saved');
+    await p.uncheck('#duelOn'); await p.click('#saveDuel'); await sleep(700);
+    eq((await J('GET', '/admin/tapduel', null, null, true)).j.enabled, false, 'and the switch turns Tap Duel off');
+    await p.screenshot({ path: '/tmp/pc_duel_admin.png', fullPage: false });
+    ok(!errs.length, 'no script errors' + (errs[0] || ''));
+  } finally { try { child.kill('SIGKILL'); } catch (_) {} await browser.close(); front.close(); }
+  console.log('\n' + (fail ? 'FAIL' : 'PASS') + ': Tap Duel in the admin panel (' + pass + ' ok)'); process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('ERR', e.stack); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });

@@ -238,3 +238,11 @@ Owner: "I want a referral code in a link to determine what will the default coun
 - Engine fix: a sentence with bold inside it that app code writes with `innerHTML` is now offered to `i18nBlock` as a WHOLE (the observer used to hand it over as fragments). Switching back to English restores such blocks.
 - The sample SMS in the "Fill in the payment SMS" box stays English on purpose (it copies the real MTN message).
 - Keep `<br>` followed by a space in sentences that are translated as a block (`minutes.<br> Click`), so the key reads as one sentence.
+
+## Tap Duel (user v472, admin v181)
+- Live 1v1 tapping contest for money. Icon sits just above the Lucky Wheel icon on Home (drops into the wheel's place when the wheel is off). Page = dark full-screen `#tdRoot` (lobby, searching, 3-2-1, battle, result), its own history entry (`tdPop` first in popstate).
+- Server: `tapduel.js` (mounted from server.js, shipped by deploy.sh). Stakes/lengths/fee/needs-a-purchase/tap ceiling are the owner's, saved ONLY by `/admin/tapduel/save` (Admin > Settings > Tap Duel); defaults 2,500 / 5,000 / 15,000 / 50,000 / 200,000 / 500,000, 10/20/30 s, fee 10% of the LOSER's stake, 12 taps/second.
+- Money: stake leaves the wallet at join (`ds:<seat>` key), comes back only by `dr:<seat>`, the winner is paid once (`dw:<duel>`); each key is written in the same single-document update as the balance (`users.duelKeys`, last 40 kept). The outcome is stored BEFORE paying ("settling"); a restart refunds rounds with no outcome and finishes paying the ones with one (`recover()`). Draw / nobody in 30 s / leaving = full refund, no fee. No computer opponents.
+- Taps live in memory; the app sends its running total with `/duel/sync` (about 4/s, own limiter in LIVE_POLL_ROUTES); the server caps it at `maxTps` x elapsed seconds on its own clock. An auto-tapper under the cap still cannot be told apart from a person: that is a known limit.
+- Foreign members: stakes come converted (`/duel/config` is a NICE route), joins go by stake NUMBER (`tier`), never by an amount.
+- Tests: test-tap-duel.js (real server, `TAPDUEL_FAST=1` short waits, restart recovery), -ui.js (two browsers play a round), -admin.js.

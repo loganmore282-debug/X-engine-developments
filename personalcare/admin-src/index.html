@@ -495,6 +495,7 @@ const TX_LABELS = {
   mission_deposit_reward: 'Mission Center recharge reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund', investment_return: 'Purchase price returned',
+  tapduel_stake: 'Tap Duel stake', tapduel_win: 'Tap Duel win', tapduel_refund: 'Tap Duel stake returned',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 // Keep this exact list in sync with NUMBER_FONT_OPTIONS in server.js (the
@@ -3652,6 +3653,23 @@ async function renderSettings(){
       <button class="btn block" id="saveWheel" style="margin-top:10px">Save Lucky Wheel</button>
     </div>
 
+    <h2 class="sec">Tap Duel</h2>
+    <div class="panel-card" id="duelCard">
+      <div class="switch-row"><span><b>Tap Duel on Home</b> <span class="muted">(members see the Tap Duel icon above the Lucky Wheel only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto"></label></div>
+      <p class="muted" style="margin:10px 0 6px">Two members put in the same stake and tap a big circle for the same number of seconds. The one with more taps takes both stakes, less the fee on the loser's stake. Equal taps: both stakes go back, no fee. Nobody to play against within 30 seconds: the stake goes back. There are no computer players.</p>
+      <label>Stakes in ${adminCur()} (whole numbers, comma between, up to 8)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000">
+      <label>Round lengths in seconds (comma between, up to 5)</label><input id="duelSeconds" placeholder="10, 20, 30">
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Fee % (taken from the loser's stake, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal"></div>
+        <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric"></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelBuy" type="checkbox" style="width:auto"> Only members who have bought a product can play</label>
+      <button class="btn block" id="saveDuel" style="margin-top:10px">Save Tap Duel</button>
+      <div class="kv" style="margin-top:14px"><span class="k">Players in the arena now</span><span id="duelOnline">0</span></div>
+      <div class="kv"><span class="k">Fees earned (last 40 duels)</span><span id="duelEarned">0</span></div>
+      <div id="duelList" style="margin-top:8px"></div>
+    </div>
+
     <h2 class="sec">Support contacts</h2>
     <div class="panel-card">
       <label>Telegram group</label><input id="spTgGroup" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
@@ -3711,6 +3729,27 @@ async function renderSettings(){
       const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value, perDay:+$('wheelPerDay').value, dailyNeedsPurchase:$('wheelDailyBuy').checked });
       toast(d.status==='success'?'Lucky Wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
       if (d.status==='success') draw(d.slices);
+    });
+  })();
+  // Tap Duel: the switch, the stakes, the round lengths, the fee, the tap ceiling, and the latest duels.
+  (function(){
+    if (!$('duelCard')) return;
+    const draw = (r)=>{
+      $('duelOn').checked = !!r.enabled; $('duelStakes').value = (r.stakes||[]).join(', '); $('duelSeconds').value = (r.seconds||[]).join(', ');
+      $('duelFee').value = r.feePct; $('duelTps').value = r.maxTps; $('duelBuy').checked = !!r.needsPurchase;
+      $('duelOnline').textContent = r.online||0; $('duelEarned').textContent = ugx(r.earned||0);
+      const rows = (r.duels||[]).slice(0,15).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
+      $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Stake</th><th>Round</th><th>Taps</th><th>Winner paid</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
+    };
+    api('/admin/tapduel').then(r=>{ if (r.status==='success') draw(r); else $('duelList').innerHTML='<p class="muted">Could not load Tap Duel.</p>'; });
+    $('saveDuel').addEventListener('click', async()=>{
+      const list = (s)=>String(s).split(/[,\s]+/).filter(Boolean);
+      const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
+      if (!stakes.length || stakes.some(v=>!/^\d+$/.test(v))) { toast('Stakes must be whole numbers, like 2500, 5000.','err'); return; }
+      if (!seconds.length || seconds.some(v=>!/^\d+$/.test(v))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
+      const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsPurchase: $('duelBuy').checked });
+      toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if (d.status==='success') api('/admin/tapduel').then(r=>{ if (r.status==='success') draw(r); });
     });
   })();
   $('saveDepMethod').addEventListener('click', async()=>{

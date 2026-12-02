@@ -808,6 +808,76 @@ var LANG_ROWS = [
   ["2: Choose Send or Pay and enter the number above", "2: Londa <b>Weereza</b> oba <b>Sasula</b> owandiike ennamba eri waggulu", "2: Chagua <b>Tuma</b> au <b>Lipa</b> na uweke namba iliyo juu", "2 : Choisissez <b>Envoyer</b> ou <b>Payer</b> et saisissez le numéro ci-dessus", '', ''],
   ["4: Send, then copy the transaction ID from the message you get", "4: Weereza, olwo koppa ennamba ya transaction okuva mu bubaka bw'ofuna", "4: Tuma, kisha nakili kitambulisho cha muamala kutoka kwenye ujumbe unaopokea", "4 : Envoyez, puis copiez l'identifiant de transaction du message reçu", '', ''],
   ["5: Tap Refresh, then enter the transaction ID here and tap Submit", "5: Nyiga Ddamu ogezeeko, owandiike wano ennamba ya transaction olwo onyige Weereza", "5: Gusa Onyesha upya, kisha weka kitambulisho cha muamala hapa na ugonge Wasilisha", "5 : Appuyez sur Actualiser, saisissez ici l'identifiant de transaction puis appuyez sur Envoyer", '', ''],
+  ["Tap Duel is not available right now.", "Tap Duel teriiwo kati.", "Tap Duel haipatikani kwa sasa.", "Tap Duel n'est pas disponible pour le moment.", '', ''],
+  ["Finish the duel first", "Sooka omalirize okuvuganya", "Maliza pambano kwanza", "Terminez d'abord le duel", '', ''],
+  ["How Tap Duel works", "Engeri Tap Duel gy'akola", "Jinsi Tap Duel inavyofanya kazi", "Comment fonctionne Tap Duel", '', ''],
+  ["Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.", "Londa omuwendo gw'oteeka n'obudde bw'omuzannyo. Ssente z'oteeka zivaako mu nsawo yo amangu ddala ng'onyiga Noonya omuvuganya.", "Chagua dau na muda wa raundi. Dau linatoka kwenye pochi yako mara tu unapobonyeza Tafuta mpinzani.", "Choisissez une mise et la durée de la manche. La mise quitte votre portefeuille dès que vous appuyez sur Trouver un adversaire.", '', ''],
+  ["We pair you with a real player who picked the same stake and the same length.", "Tukukwataganya n'omuzannyi ddala eyalonda omuwendo n'obudde bwe bumu.", "Tunakuunganisha na mchezaji halisi aliyechagua dau na muda sawa.", "Nous vous associons à un vrai joueur qui a choisi la même mise et la même durée.", '', ''],
+  ["After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.", "Oluvannyuma lw'okubala 3-2-1, nyiga enneekulungirivu ennene mangu nga bw'osobola okutuusa essawa lw'eyimirira.", "Baada ya kuhesabu 3-2-1, gonga duara kubwa haraka uwezavyo hadi saa isimame.", "Après le compte à rebours 3-2-1, tapez le grand cercle aussi vite que possible jusqu'à l'arrêt du chrono.", '', ''],
+  ["The most taps wins both stakes.", "Asinga okunyiga awangula ssente zombi.", "Anayegonga mara nyingi zaidi anashinda dau zote mbili.", "Celui qui a le plus de taps remporte les deux mises.", '', ''],
+  ["Same number of taps is a draw: both stakes go back, with no fee.", "Okunyiga kwe kumu kuba kugalana: ssente zombi zidda, tewali nsimbi z'obuweereza.", "Taps sawa ni sare: dau zote mbili zinarudi, bila ada.", "Le même nombre de taps est un match nul : les deux mises sont rendues, sans frais.", '', ''],
+  ["No opponent within 30 seconds: your stake goes back to your wallet.", "Bwe watabaawo muvuganya mu sekondi 30: ssente zo zidda mu nsawo yo.", "Hakuna mpinzani ndani ya sekunde 30: dau lako linarudi kwenye pochi yako.", "Aucun adversaire en 30 secondes : votre mise retourne dans votre portefeuille.", '', ''],
+  ["Taps faster than a person can tap are not counted, so auto-tappers do not help.", "Okunyiga okusinga ekyo omuntu ky'asobola tekubalibwa, n'olwekyo ebyuma ebinyiga tebiyamba.", "Taps zinazozidi kasi ya binadamu hazihesabiwi, kwa hivyo vigongaji otomatiki havisaidii.", "Les taps plus rapides que ce qu'une personne peut faire ne comptent pas : les auto-tappeurs ne servent à rien.", '', ''],
+  ["Got it", "Ntegedde", "Nimeelewa", "Compris", '', ''],
+  ["Tap faster. Take the pot.", "Nyiga mangu. Funa ssente zonna.", "Gonga haraka. Chukua zawadi.", "Tapez plus vite. Prenez la cagnotte.", '', ''],
+  ["Face a real player. Most taps wins the money.", "Vuganya n'omuzannyi ddala. Asinga okunyiga afuna ssente.", "Kabiliana na mchezaji halisi. Anayegonga zaidi anashinda pesa.", "Affrontez un vrai joueur. Le plus de taps gagne l'argent.", '', ''],
+  ["Be the first in the arena", "Beera asooka mu kisaawe", "Kuwa wa kwanza uwanjani", "Soyez le premier dans l'arène", '', ''],
+  ["players in the arena", "abazannyi mu kisaawe", "wachezaji uwanjani", "joueurs dans l'arène", '', ''],
+  ["player in the arena", "omuzannyi mu kisaawe", "mchezaji uwanjani", "joueur dans l'arène", '', ''],
+  ["Choose your stake", "Londa ssente z'oteeka", "Chagua dau lako", "Choisissez votre mise", '', ''],
+  ["Round length", "Obudde bw'omuzannyo", "Muda wa raundi", "Durée de la manche", '', ''],
+  ["sec", "sek", "sek", "s", '', ''],
+  ["Your stake", "Ssente z'oteeka", "Dau lako", "Votre mise", '', ''],
+  ["You win", "Ofuna", "Unashinda", "Vous gagnez", '', ''],
+  ["Find opponent", "Noonya omuvuganya", "Tafuta mpinzani", "Trouver un adversaire", '', ''],
+  ["Not enough balance - Add funds", "Tolina ssente zimala - Teekamu", "Salio halitoshi - Ongeza pesa", "Solde insuffisant - Ajouter des fonds", '', ''],
+  ["Your recent duels", "Okuvuganya kwo okwakaggwa", "Mapambano yako ya hivi karibuni", "Vos derniers duels", '', ''],
+  ["No duels yet. Your first one is waiting.", "Tonnaba kuvuganya. Ogwa olubereberye gukulindiridde.", "Hakuna pambano bado. La kwanza linakusubiri.", "Aucun duel pour l'instant. Le premier vous attend.", '', ''],
+  ["WIN", "WANGUDDE", "USHINDI", "GAGNÉ", '', ''],
+  ["LOSS", "OSULWA", "KUSHINDWA", "PERDU", '', ''],
+  ["DRAW", "OKUGALANA", "SARE", "NUL", '', ''],
+  ["Finding an opponent", "Tunoonya omuvuganya", "Tunatafuta mpinzani", "Recherche d'un adversaire", '', ''],
+  ["Waiting for a player with the same stake.", "Tulindirira omuzannyi alina ssente z'emu.", "Tunasubiri mchezaji mwenye dau sawa.", "En attente d'un joueur avec la même mise.", '', ''],
+  ["Stake", "Ssente z'oteeka", "Dau", "Mise", '', ''],
+  ["Round", "Omuzannyo", "Raundi", "Manche", '', ''],
+  ["s left to find a match", "s ezisigaddewo okufuna omuvuganya", "s zimebaki kupata mpinzani", "s restantes pour trouver un adversaire", '', ''],
+  ["Cancel and take my stake back", "Sazaamu ntwale ssente zange", "Ghairi na urudishe dau langu", "Annuler et récupérer ma mise", '', ''],
+  ["Search cancelled. Your stake is back.", "Okunoonya kusaziddwamu. Ssente zo zidda.", "Utafutaji umeghairiwa. Dau lako limerudi.", "Recherche annulée. Votre mise est rendue.", '', ''],
+  ["No opponent found. Your stake is back in your wallet.", "Tewali muvuganya azuuliddwa. Ssente zo zidda mu nsawo yo.", "Hakuna mpinzani aliyepatikana. Dau lako limerudi kwenye pochi yako.", "Aucun adversaire trouvé. Votre mise est rendue dans votre portefeuille.", '', ''],
+  ["That duel ended. Your balance is up to date.", "Okuvuganya okwo kuweddeko. Ssente zo zikyuse.", "Pambano hilo limeisha. Salio lako limesasishwa.", "Ce duel est terminé. Votre solde est à jour.", '', ''],
+  ["Stakes were updated", "Ssente z'okuteeka zikyusiddwa", "Dau zimesasishwa", "Les mises ont été mises à jour", '', ''],
+  ["The stakes were just updated. Please reopen Tap Duel.", "Ssente z'okuteeka zikyusiddwa. Ddamu oggulewo Tap Duel.", "Dau zimesasishwa. Tafadhali fungua Tap Duel upya.", "Les mises viennent d'être mises à jour. Veuillez rouvrir Tap Duel.", '', ''],
+  ["Buy a product first to play Tap Duel.", "Sooka ogule ekintu olyoke ozanye Tap Duel.", "Nunua bidhaa kwanza ili ucheze Tap Duel.", "Achetez d'abord un produit pour jouer à Tap Duel.", '', ''],
+  ["You are already in a duel.", "Oli mu kuvuganya dda.", "Tayari uko kwenye pambano.", "Vous êtes déjà dans un duel.", '', ''],
+  ["Choose a stake and a length.", "Londa ssente z'oteeka n'obudde.", "Chagua dau na muda.", "Choisissez une mise et une durée.", '', ''],
+  ["Could not start the duel", "Tetusobodde kutandika kuvuganya", "Imeshindwa kuanzisha pambano", "Impossible de lancer le duel", '', ''],
+  ["Could not start the duel. Please try again.", "Tetusobodde kutandika kuvuganya. Ddamu ogezeeko.", "Imeshindwa kuanzisha pambano. Tafadhali jaribu tena.", "Impossible de lancer le duel. Veuillez réessayer.", '', ''],
+  ["Could not cancel", "Tetusobodde kusazaamu", "Imeshindwa kughairi", "Impossible d'annuler", '', ''],
+  ["Could not cancel. Please try again.", "Tetusobodde kusazaamu. Ddamu ogezeeko.", "Imeshindwa kughairi. Tafadhali jaribu tena.", "Impossible d'annuler. Veuillez réessayer.", '', ''],
+  ["The duel has already started.", "Okuvuganya kutandise dda.", "Pambano limeshaanza.", "Le duel a déjà commencé.", '', ''],
+  ["This duel is not open any more.", "Okuvuganya kuno tekukyaggule.", "Pambano hili halipo tena.", "Ce duel n'est plus ouvert.", '', ''],
+  ["Could not load Tap Duel", "Tetusobodde kuggulawo Tap Duel", "Imeshindwa kupakia Tap Duel", "Impossible de charger Tap Duel", '', ''],
+  ["You", "Ggwe", "Wewe", "Vous", '', ''],
+  ["Winner takes", "Awangula atwala", "Mshindi anachukua", "Le gagnant remporte", '', ''],
+  ["Match found", "Omuvuganya alabiddwa", "Mpinzani amepatikana", "Adversaire trouvé", '', ''],
+  ["Get ready to tap the circle as fast as you can.", "Weetegeke okunyiga enneekulungirivu mangu nga bw'osobola.", "Jiandae kugonga duara haraka uwezavyo.", "Préparez-vous à taper le cercle aussi vite que possible.", '', ''],
+  ["TAP!", "NYIGA!", "GONGA!", "TAPEZ !", '', ''],
+  ["Tap the circle as fast as you can", "Nyiga enneekulungirivu mangu nga bw'osobola", "Gonga duara haraka uwezavyo", "Tapez le cercle aussi vite que possible", '', ''],
+  ["Time!", "Obudde buweddeko!", "Muda umeisha!", "Temps écoulé !", '', ''],
+  ["Counting the taps...", "Tubala okunyiga...", "Tunahesabu taps...", "Comptage des taps...", '', ''],
+  ["You won!", "Ogwanguye!", "Umeshinda!", "Vous avez gagné !", '', ''],
+  ["It's a draw", "Kugalanye", "Ni sare", "Match nul", '', ''],
+  ["You lost", "Osuuliddwa", "Umeshindwa", "Vous avez perdu", '', ''],
+  ["Your winnings are in your wallet.", "Ssente z'ogwanguye ziri mu nsawo yo.", "Ushindi wako uko kwenye pochi yako.", "Vos gains sont dans votre portefeuille.", '', ''],
+  ["Same number of taps. Your stake went back to your wallet.", "Okunyiga kwe kumu. Ssente zo zidda mu nsawo yo.", "Taps sawa. Dau lako limerudi kwenye pochi yako.", "Même nombre de taps. Votre mise est retournée dans votre portefeuille.", '', ''],
+  ["So close. Take your revenge.", "Kumpi nnyo. Weesasuze.", "Karibu sana. Lipiza kisasi.", "Si près. Prenez votre revanche.", '', ''],
+  ["Wallet balance", "Ssente mu nsawo", "Salio la pochi", "Solde du portefeuille", '', ''],
+  ["Play again", "Zannya nate", "Cheza tena", "Rejouer", '', ''],
+  ["Back to lobby", "Ddayo mu kisenge", "Rudi lobi", "Retour au salon", '', ''],
+  ["Tap Duel stake", "Ssente z'okuteeka mu Tap Duel", "Dau la Tap Duel", "Mise Tap Duel", '', ''],
+  ["Tap Duel win", "Okuwangula mu Tap Duel", "Ushindi wa Tap Duel", "Gain Tap Duel", '', ''],
+  ["Tap Duel stake returned", "Ssente za Tap Duel ziddiziddwa", "Dau la Tap Duel limerudishwa", "Mise Tap Duel rendue", '', ''],
+  ["Fee", "Ssente z'obuweereza", "Ada", "Frais", '', ''],
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
 // The table above matches a WHOLE string, which by construction can never
@@ -904,6 +974,21 @@ var LANG_PATTERNS = [
   ["You pay in USDT on the {0} network. 1 USDT = {1}. The next page gives the wallet address to pay to.", "Osasula mu USDT ku mukutu {0}. 1 USDT = {1}. Olupapula oluddirira lukuwa endagiriro y'ensawo gy'osasulirako.", "Unalipa kwa USDT kwenye mtandao wa {0}. 1 USDT = {1}. Ukurasa unaofuata unatoa anwani ya pochi ya kulipia.", "Vous payez en USDT sur le réseau {0}. 1 USDT = {1}. La page suivante donne l'adresse du portefeuille à payer.", '', ''],
   ["Minimum amount is {0}", "Omuwendo ogusinga obutono gwe {0}", "Kiasi cha chini ni {0}", "Le montant minimum est de {0}", '', ''],
   ["Enter a valid {0} mobile number.", "Wandiika ennamba y'essimu entuufu eya {0}.", "Weka namba sahihi ya simu ya {0}.", "Saisissez un numéro de mobile {0} valide.", '', ''],
+  ["The most taps wins both stakes, less {0}% of the loser's stake.", "Asinga okunyiga awangula ssente zombi, ng'ayggyeeko {0}% ku ssente z'oyo eyasuulibwa.", "Anayegonga zaidi anashinda dau zote mbili, ukiondoa {0}% ya dau la mshindwa.", "Le plus de taps remporte les deux mises, moins {0} % de la mise du perdant.", '', ''],
+  ["{0} players in the arena", "Abazannyi {0} mu kisaawe", "Wachezaji {0} uwanjani", "{0} joueurs dans l'arène", '', ''],
+  ["{0} player in the arena", "Omuzannyi {0} mu kisaawe", "Mchezaji {0} uwanjani", "{0} joueur dans l'arène", '', ''],
+  ["Win {0}", "Wangula {0}", "Shinda {0}", "Gagnez {0}", '', ''],
+  ["{0} sec", "{0} sek", "{0} sek", "{0} s", '', ''],
+  ["You {0} : {1} Player {2}", "Ggwe {0} : {1} Omuzannyi {2}", "Wewe {0} : {1} Mchezaji {2}", "Vous {0} : {1} Joueur {2}", '', ''],
+  ["Player {0}", "Omuzannyi {0}", "Mchezaji {0}", "Joueur {0}", '', ''],
+  ["Not enough balance. You need {0} to play.", "Tolina ssente zimala. Weetaaga {0} okuzannya.", "Salio halitoshi. Unahitaji {0} ili ucheze.", "Solde insuffisant. Il vous faut {0} pour jouer.", '', ''],
+  ["Tap Duel stake: {0}", "Ssente z'okuteeka mu Tap Duel: {0}", "Dau la Tap Duel: {0}", "Mise Tap Duel : {0}", '', ''],
+  ["Tap Duel win: {0}", "Okuwangula mu Tap Duel: {0}", "Ushindi wa Tap Duel: {0}", "Gain Tap Duel : {0}", '', ''],
+  ["Tap Duel stake returned: {0}", "Ssente za Tap Duel ziddiziddwa: {0}", "Dau la Tap Duel limerudishwa: {0}", "Mise Tap Duel rendue : {0}", '', ''],
+  ["Tap Duel stake returned: {0} (draw)", "Ssente za Tap Duel ziddiziddwa: {0} (kugalana)", "Dau la Tap Duel limerudishwa: {0} (sare)", "Mise Tap Duel rendue : {0} (match nul)", '', ''],
+  ["Tap Duel stake returned: {0} (no opponent)", "Ssente za Tap Duel ziddiziddwa: {0} (tewali muvuganya)", "Dau la Tap Duel limerudishwa: {0} (hakuna mpinzani)", "Mise Tap Duel rendue : {0} (aucun adversaire)", '', ''],
+  ["Tap Duel stake returned: {0} (you left)", "Ssente za Tap Duel ziddiziddwa: {0} (wavaawo)", "Dau la Tap Duel limerudishwa: {0} (uliondoka)", "Mise Tap Duel rendue : {0} (vous êtes parti)", '', ''],
+  ["Tap Duel stake returned: {0} (the server restarted)", "Ssente za Tap Duel ziddiziddwa: {0} (server yazzeemu okutandika)", "Dau la Tap Duel limerudishwa: {0} (seva ilianza upya)", "Mise Tap Duel rendue : {0} (le serveur a redémarré)", '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
@@ -3534,7 +3619,7 @@ function liveChanged(key, value){
 function stopLiveRefresh(){
   _liveGen++;
   clearTimeout(_liveTimer); _liveTimer = null; _liveBusy = false;
-  STATE.wheel = null; _wheelAt = 0;
+  STATE.wheel = null; _wheelAt = 0; _td.cfg = null; _td.cfgAt = 0; try { if (_td.open) tdLeave(true); duelFabSync(); } catch (_) {}
   _liveDelay = 0; _liveSigs = {}; _liveTeamAt = 0; _liveSettingsAt = 0; _liveSeenAt = {}; _liveAccountMoved = false;
 }
 function scheduleLive(gen, ms){
@@ -4147,6 +4232,7 @@ function ensureWheelFab(){
   return f;
 }
 function wheelFabSync(){
+  try { duelFabSync(); } catch (_) {}
   const w = STATE.wheel, f = ensureWheelFab(); if (!f) return;
   const show = !!(w && w.enabled && STATE.page === 'home');
   f.style.display = show ? '' : 'none';
@@ -4382,6 +4468,7 @@ function paintHome(){
   startProductCountdowns();
   // the spinning wheel icon: shown on Home only while the owner has the wheel on
   if (!STATE.wheel || Date.now() - _wheelAt > 20000) loadWheelStatus().catch(() => {}); else wheelFabSync();
+  loadDuelConfig(false).catch(() => {});
 }
 function patchHomeBalances(){
   const account = STATE.account || {};
@@ -5602,7 +5689,7 @@ window.closeHelpDialog = function(){
 // earnings screens.
 var STATEMENT_TURNTABLE_TYPES = new Set(['turntable','spin','spin_bonus']);
 var STATEMENT_FRUIT_TYPES = new Set(['fruit','fruit_win','fruit_bet']);
-var STATEMENT_NOT_INCOME = new Set(['deposit','admin_credit','withdraw','invest','investment','investment_refund','investment_return']);
+var STATEMENT_NOT_INCOME = new Set(['deposit','admin_credit','withdraw','invest','investment','investment_refund','investment_return','tapduel_stake','tapduel_refund']);
 function statementCategoryMatch(cat, t){
   if (cat === 'income' || cat === 'all') return !STATEMENT_NOT_INCOME.has(t.type);
   if (cat === 'deposit') return t.type === 'deposit' || t.type === 'admin_credit';
@@ -5627,6 +5714,9 @@ function statementDescription(t){
   if (t.type === 'admin_credit') return 'Deposit';
   if (t.type === 'invest' || t.type === 'investment') return 'Purchase';
   if (t.type === 'investment_refund') return 'Refund';
+  if (t.type === 'tapduel_stake') return 'Tap Duel stake';
+  if (t.type === 'tapduel_win') return 'Tap Duel win';
+  if (t.type === 'tapduel_refund') return 'Tap Duel stake returned';
   return 'Transaction';
 }
 // The pill under a row: orange while it is still moving, green once paid,
@@ -6119,6 +6209,7 @@ document.addEventListener('click', (e) => {
   const inp = box.querySelector('input'); if (inp) inp.focus();
 });
 window.addEventListener('popstate', (ev) => {
+  if (tdPop()) return;                                           // Tap Duel: Back leaves it (or backs out of a search); a round in progress stays
   if (gpPop()) return;                                           // the payment pages (Manual Pay): Back closes them and stays on Deposit
   if (_dlgIgnorePop) { _dlgIgnorePop = false; return; }       // the removal of a leftover dialog entry: nothing to close
   if (anyDialogOpen()) { closeTopDialog(); return; }            // Back closes the dialog and stays where it is
@@ -6696,6 +6787,384 @@ async function slideGo(sl){
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('ck-knob')) { e.preventDefault(); slideGo(e.target.closest('.ck-slide')); }
   });
 })();
+
+/* ====================== TAP DUEL ======================
+   Two members, the same stake, the same round length. The server pairs them, counts 3-2-1, and for the length of the round each one taps the big circle.
+   The most taps takes both stakes (less the owner's fee on the loser's). The server counts the taps it is told about (never more than a person can tap), so
+   everything on screen about the OTHER player comes from /duel/sync, about 4 times a second. The phone's own count is shown at once so a tap always feels instant. */
+var _td = { open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0,
+  maxTps: 12, busy: false, toastT: null, lastCount: -1, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0 };
+var _tdFabState = { shown: false };
+var TD_ICON = {
+  bolt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 5 13.2h5.4L9.3 22 19 9.6h-5.6L13.4 2Z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2"/><path d="M3 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M21 9.5h-5a2.2 2.2 0 0 0 0 4.4h5a.5.5 0 0 0 .5-.5v-3.4a.5.5 0 0 0-.5-.5Z"/></svg>',
+  help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.6M9.5 2.8h5"/></svg>',
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 20c.4-3.6 3-5.6 6.2-5.6s5.8 2 6.2 5.6"/><path d="M16.2 5.4a3.2 3.2 0 0 1 0 6.2M18 14.8c1.8.7 3 2.4 3.2 5.2"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+  trophy: '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tdTg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".55" stop-color="#ffb000"/><stop offset="1" stop-color="#e07b00"/></linearGradient></defs><path d="M18 8h28v14c0 9-6 15-14 15S18 31 18 22V8Z" fill="url(#tdTg)"/><path d="M18 12H8c0 9 4 15 11 16M46 12h10c0 9-4 15-11 16" fill="none" stroke="url(#tdTg)" stroke-width="4" stroke-linecap="round"/><path d="M28 37h8v8h-8z" fill="#e07b00"/><path d="M20 52h24l-2-7H22l-2 7Z" fill="url(#tdTg)"/><rect x="17" y="52" width="30" height="5" rx="2.5" fill="#c46800"/><path d="M24 11v11c0 4 2 7 5 8" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 5h11l-2 4 2 4H5"/></svg>',
+  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.2" r="4.1"/><path d="M4 21c.5-4.5 4-7 8-7s7.5 2.5 8 7Z"/></svg>'
+};
+function tdFabSvg(){
+  return '<span class="td-fab-ring"></span><span class="td-fab-core"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="tdFb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs>'
+    + '<circle cx="9" cy="20" r="4.2" fill="#2de2ff"/><circle cx="31" cy="20" r="4.2" fill="#ff4d8d"/><circle class="td-fab-p1" cx="9" cy="20" r="4.2" fill="none" stroke="#2de2ff" stroke-width="1.6"/><circle class="td-fab-p2" cx="31" cy="20" r="4.2" fill="none" stroke="#ff4d8d" stroke-width="1.6"/>'
+    + '<path d="M22.6 5 12.5 21.2h6.4L17 35l11-17.4h-6.6L22.6 5Z" fill="url(#tdFb)" stroke="#7a3d00" stroke-width=".9" stroke-linejoin="round"/></svg></span><i class="td-fab-tag">DUEL</i><b class="td-fab-live" style="display:none"></b>';
+}
+function ensureDuelFab(){
+  var f = document.getElementById('duelFab'); if (f) return f;
+  var app = $('app'); if (!app) return null;
+  f = document.createElement('button'); f.id = 'duelFab'; f.type = 'button'; f.className = 'td-fab'; f.style.display = 'none'; f.setAttribute('aria-label', 'Tap Duel');
+  f.onclick = function(){ tdOpen(); }; f.innerHTML = tdFabSvg(); app.appendChild(f); return f;
+}
+// On Home only, while the owner has Tap Duel on. Sits just above the Lucky Wheel icon (and drops into its place when the wheel is off).
+function duelFabSync(){
+  var f = ensureDuelFab(); if (!f) return;
+  var c = _td.cfg, show = !!(c && c.enabled && STATE.page === 'home' && STATE.user);
+  f.style.display = show ? '' : 'none';
+  if (!show) return;
+  var w = STATE.wheel; f.classList.toggle('low', !(w && w.enabled));
+  var live = f.querySelector('.td-fab-live'), n = Number(c.online) || 0;
+  live.style.display = n > 0 ? '' : 'none'; live.textContent = n > 99 ? '99+' : String(n);
+}
+async function loadDuelConfig(force){
+  if (!STATE.user) return null;
+  if (!force && _td.cfg && Date.now() - _td.cfgAt < 20000) { duelFabSync(); return _td.cfg; }
+  var r = await api('/duel/config', { quiet: true });
+  if (r.stale) return null;
+  if (r.status === 'success') { _td.cfg = r; _td.cfgAt = Date.now(); }
+  else if (!_td.cfg) _td.cfg = { enabled: false };
+  duelFabSync();
+  return _td.cfg;
+}
+window.loadDuelConfig = loadDuelConfig;
+
+/* ---------- the page ---------- */
+function tdEnsure(){
+  var el = $('tdRoot'); if (el) return el;
+  el = document.createElement('div'); el.id = 'tdRoot'; el.className = 'td-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tap Duel');
+  el.innerHTML = '<div class="td-bg"><i class="td-glow a"></i><i class="td-glow b"></i></div>'
+    + '<header class="td-top"><button type="button" class="td-ib" id="tdBack" aria-label="Back" onclick="tdBack()">' + TD_ICON.back + '</button>'
+    + '<h2 class="td-title"><span class="td-title-ic">' + TD_ICON.bolt + '</span>Tap Duel</h2>'
+    + '<div class="td-wal" id="tdWal">' + TD_ICON.wallet + '<b id="tdBal">0</b></div><button type="button" class="td-ib" id="tdHelp" aria-label="Rules" onclick="tdRules(true)">' + TD_ICON.help + '</button></header>'
+    + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div><div class="td-rules" id="tdRules"></div>';
+  document.body.appendChild(el); return el;
+}
+function tdMoney(n){ return numGroup(Number(n) || 0, false); }
+function tdToast(msg){
+  var t = $('tdToast'); if (!t) return; t.textContent = msg; t.classList.add('show');
+  clearTimeout(_td.toastT); _td.toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+}
+function tdSetBal(v){
+  if (typeof v === 'number' && STATE.account) { STATE.account.walletBalance = v; try { patchHomeBalances(); } catch (_) {} }
+  var b = $('tdBal'); if (b) b.textContent = tdMoney((STATE.account || {}).walletBalance);
+}
+function tdAvatar(tag, cls){
+  var h = 0, s = String(tag || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+  return '<span class="td-av ' + (cls || '') + '" style="--h:' + h + '">' + TD_ICON.person + '</span>';
+}
+window.tdOpen = async function(){
+  var c = await loadDuelConfig(true);
+  if (!c || !c.enabled) { tdFlash('Tap Duel is not available right now.'); return; }
+  var el = tdEnsure(); _td.open = true; _td.seat = null; _td.phase = 'lobby'; tdSetBal();
+  if (!_td.secs || (c.lengths || []).indexOf(_td.secs) < 0) _td.secs = (c.lengths || [])[Math.min(1, (c.lengths || []).length - 1)] || 20;
+  if (_td.tier >= (c.tiers || []).length) _td.tier = 0;
+  el.classList.add('show'); document.body.classList.add('td-open');
+  try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
+  if (c.active && c.active.seat) { _td.seat = c.active.seat; _td.tier = Math.max(0, (c.tiers || []).findIndex(function(t){ return t.stake === c.active.stake; })); _td.secs = c.active.seconds || _td.secs; tdStartPoll(); tdRender(); return; }
+  tdRender();
+};
+function tdFlash(msg){ try { notify(msg); } catch (_) {} }
+// Back closes the page and stays on Home; while waiting it backs out (the stake returns); once a round is on, it stays.
+function tdLeave(fromPop){
+  _td.open = false; tdStopPoll(); cancelAnimationFrame(_td.raf); _td.raf = 0;
+  var el = $('tdRoot'); if (el) { el.classList.remove('show'); }
+  document.body.classList.remove('td-open');
+  if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
+  loadDuelConfig(true).catch(function(){}); try { if (STATE.user) refreshAfterWithdraw(); } catch (_) {}
+}
+window.tdBack = function(){ if (!tdGuard()) return; tdLeave(false); };
+// false = the member must stay (a round is running)
+function tdGuard(){
+  if (_td.rulesOpen) { tdRules(false); return false; }
+  var p = _td.phase;
+  if (p === 'searching') { tdCancel(true); return false; }
+  if (p === 'countdown' || p === 'live' || p === 'settling') { tdToast('Finish the duel first'); return false; }
+  return true;
+}
+function tdPop(){
+  if (_td.ignorePop) { _td.ignorePop = false; return true; }
+  if (!_td.open) return false;
+  if (!tdGuard()) { try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }
+  tdLeave(true); return true;
+}
+function tdRules(open){
+  var box = $('tdRules'); if (!box) return;
+  if (!open) { box.classList.remove('show'); _td.rulesOpen = false; return; }
+  var c = _td.cfg || {}, fee = Number(c.feePct) || 0;
+  box.innerHTML = '<div class="td-rules-card"><h3>How Tap Duel works</h3><ol>'
+    + '<li>Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.</li>'
+    + '<li>We pair you with a real player who picked the same stake and the same length.</li>'
+    + '<li>After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.</li>'
+    + '<li>The most taps wins both stakes' + (fee > 0 ? ', less ' + fee + '% of the loser\'s stake.' : '.') + '</li>'
+    + '<li>Same number of taps is a draw: both stakes go back, with no fee.</li>'
+    + '<li>No opponent within 30 seconds: your stake goes back to your wallet.</li>'
+    + '<li>Taps faster than a person can tap are not counted, so auto-tappers do not help.</li></ol>'
+    + '<button type="button" class="td-btn alt" onclick="tdRules(false)">Got it</button></div>';
+  box.classList.add('show'); _td.rulesOpen = true;
+}
+window.tdRules = tdRules;
+function tdRender(){
+  var main = $('tdMain'); if (!main) return;
+  var ph = _td.phase;
+  document.getElementById('tdRoot').dataset.phase = ph;
+  var wal = $('tdWal'); if (wal) wal.style.visibility = (ph === 'live' || ph === 'countdown') ? 'hidden' : '';
+  if (ph === 'lobby') tdRenderLobby(main);
+  else if (ph === 'searching') tdRenderSearching(main);
+  else if (ph === 'countdown') tdRenderCountdown(main);
+  else if (ph === 'live' || ph === 'settling') tdRenderBattle(main);
+  else if (ph === 'done') tdRenderResult(main);
+}
+
+/* ---- lobby ---- */
+function tdRenderLobby(main){
+  var c = _td.cfg || {}, tiers = c.tiers || [], bal = Number((STATE.account || {}).walletBalance) || 0, t = tiers[_td.tier] || tiers[0] || { stake: 0, win: 0 };
+  var online = Number(c.online) || 0, fee = Number(c.feePct) || 0;
+  var stakes = tiers.map(function(x, i){
+    var can = bal + 0.5 >= x.stake;
+    return '<button type="button" class="td-stake' + (i === _td.tier ? ' on' : '') + (can ? '' : ' no') + '" onclick="tdPickTier(' + i + ')"><b>' + tdMoney(x.stake) + '</b><small>Win ' + tdMoney(x.win) + '</small>' + (can ? '' : '<i class="td-lk">' + TD_ICON.lock + '</i>') + '</button>';
+  }).join('');
+  var lens = (c.lengths || []).map(function(s){ return '<button type="button" class="td-len' + (s === _td.secs ? ' on' : '') + '" onclick="tdPickLen(' + s + ')">' + TD_ICON.clock + '<b>' + s + '</b><small>sec</small></button>'; }).join('');
+  var hist = (c.history || []).slice(0, 6).map(function(h){
+    var cls = h.result === 'win' ? 'w' : h.result === 'lose' ? 'l' : 'd', word = h.result === 'win' ? 'WIN' : h.result === 'lose' ? 'LOSS' : 'DRAW';
+    var amt = h.result === 'draw' ? '0' : (h.net > 0 ? '+' : '-') + tdMoney(Math.abs(h.net));
+    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + h.myTaps + ' : ' + h.oppTaps + ' ' + esc(h.tag || 'Player') + '</b><small>' + h.seconds + ' sec</small></div><em>' + amt + '</em></div>';
+  }).join('');
+  var can = bal + 0.5 >= t.stake;
+  main.innerHTML = '<div class="td-scroll"><section class="td-hero"><div class="td-orbs"><i class="o1"></i><i class="o2"></i><span class="td-clash">' + TD_ICON.bolt + '</span></div>'
+    + '<h3>Tap faster. Take the pot.</h3><p>Face a real player. Most taps wins the money.</p>'
+    + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
+    + '<h4 class="td-h4">Choose your stake</h4><div class="td-stakes">' + stakes + '</div>'
+    + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
+    + '<div class="td-sum"><div><small>Your stake</small><b>' + cur() + ' ' + tdMoney(t.stake) + '</b></div><div><small>You win</small><b class="g">' + cur() + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
+    + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
+    + '<h4 class="td-h4">Your recent duels</h4><div class="td-hist">' + (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') + '</div></div>';
+}
+window.tdPickTier = function(i){ _td.tier = i; tdRenderLobby($('tdMain')); };
+window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby($('tdMain')); };
+
+/* ---- join / cancel ---- */
+window.tdJoin = async function(){
+  var c = _td.cfg; if (!c || _td.busy) return;
+  var t = (c.tiers || [])[_td.tier]; if (!t) return;
+  var bal = Number((STATE.account || {}).walletBalance) || 0;
+  if (bal + 0.5 < t.stake) { tdLeave(false); setTimeout(function(){ try { openDepositSheet(); } catch (_) {} }, 400); return; }
+  _td.busy = true; var go = $('tdGo'); if (go) go.disabled = true;
+  var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
+  _td.busy = false; if (go) go.disabled = false;
+  if (r.stale) return;
+  if (r.status !== 'success') {
+    if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Stakes were updated'); tdRender(); return; }
+    if (r.code === 'ACTIVE' && r.seat) { _td.seat = r.seat; tdStartPoll(); return; }
+    if (r.code === 'FUNDS') { tdToast(r.message || 'Not enough balance'); try { await refreshAccountQuiet(); } catch (_) {} tdRender(); return; }
+    tdToast(r.message || 'Could not start the duel'); return;
+  }
+  _td.seat = r.seat; tdSetBal(r.walletBalance); tdApply(r, Date.now());
+  tdStartPoll();
+};
+async function refreshAccountQuiet(){ var a = await api('/account', { quiet: true }); if (a && a.status === 'success' && a.account) { STATE.account = a.account; tdSetBal(); } }
+window.tdCancel = async function(fromBack){
+  if (!_td.seat || _td.phase !== 'searching') return;
+  var b = $('tdCancelBtn'); if (b) b.disabled = true;
+  var r = await post('/duel/cancel', { seat: _td.seat });
+  if (r.status === 'success' || r.code === 'GONE') { tdStopPoll(); tdSetBal(r.walletBalance); _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); tdToast('Search cancelled. Your stake is back.'); if (fromBack === true && false) tdLeave(false); }
+  else if (r.code === 'STARTED') { if (b) b.disabled = false; }
+  else { if (b) b.disabled = false; tdToast(r.message || 'Could not cancel'); }
+};
+
+/* ---- the polling loop ---- */
+function tdStopPoll(){ clearTimeout(_td.poll); _td.poll = null; _td.polling = false; }
+function tdStartPoll(){ tdStopPoll(); _td.polling = true; tdSyncOnce(); }
+function tdEvery(){ var p = _td.phase; return p === 'live' ? 240 : p === 'countdown' ? 350 : p === 'searching' ? 700 : 450; }
+async function tdSyncOnce(){
+  if (!_td.polling || !_td.seat) return;
+  var sent = Date.now(), r;
+  try { r = await post('/duel/sync', { seat: _td.seat, taps: _td.taps }); } catch (_) { r = null; }
+  if (!_td.polling) return;
+  var got = Date.now();
+  if (r && r.stale) return;
+  if (!r || (r.status !== 'success' && r.code !== 'GONE')) { _td.poll = setTimeout(tdSyncOnce, 900); return; }
+  if (r.code === 'GONE') { tdGone(); return; }
+  var rtt = got - sent;
+  if (rtt <= _td.bestRtt * 1.6 + 30) { _td.ref = got - rtt / 2; _td.bestRtt = Math.min(_td.bestRtt, rtt); }
+  tdApply(r, got);
+  if (_td.polling) _td.poll = setTimeout(tdSyncOnce, tdEvery());
+}
+// The server restarted, or the round is long gone: whatever was staked came back (or the result is in the history).
+async function tdGone(){
+  tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; await refreshAccountQuiet(); await loadDuelConfig(true); tdRender(); tdToast('That duel ended. Your balance is up to date.');
+}
+function tdApply(v, got){
+  var prev = _td.phase; _td.view = v;
+  if (v.maxTps) _td.maxTps = v.maxTps;
+  var ph = v.phase;
+  if (ph === 'searching') { _td.phase = 'searching'; if (prev !== 'searching') tdRender(); tdPaintSearch(v); return; }
+  if (ph === 'cancelled') {
+    tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; tdSetBal(v.walletBalance); tdRender();
+    refreshAccountQuiet().then(function(){ return loadDuelConfig(true); }).then(function(){ if (_td.phase === 'lobby') tdRender(); });
+    tdToast(v.reason === 'nobody' ? 'No opponent found. Your stake is back in your wallet.' : 'Search cancelled. Your stake is back.'); return;
+  }
+  if (ph === 'gone') { tdGone(); return; }
+  if (ph === 'countdown' || ph === 'live' || ph === 'settling') {
+    var ref = _td.ref || got, cur0 = _td.phase;
+    if (ph === 'countdown') { _td.goAt = ref + v.startIn; _td.endAt = ref + v.left; }
+    else if (ph === 'live') { _td.endAt = ref + v.left; _td.goAt = _td.endAt - v.seconds * 1000; }
+    if (ph === 'countdown') {
+      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
+    } else if (ph === 'live') {
+      if (cur0 !== 'live' && cur0 !== 'settling') {
+        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; }   // opened mid-round (the app was closed): carry on from the server's count
+        _td.phase = 'live'; tdRender();
+      }
+    } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }
+    else _td.phase = 'settling';
+    if (_td.phase === 'countdown') tdPaintCount(); else tdPaintBattle(v);
+    if (!_td.raf) _td.raf = requestAnimationFrame(tdFrame);
+    return;
+  }
+  if (ph === 'done') {
+    _td.phase = 'done'; tdStopPoll(); cancelAnimationFrame(_td.raf); _td.raf = 0; _td.result = v; tdSetBal(v.walletBalance); tdRender(); return;
+  }
+}
+
+/* ---- searching ---- */
+function tdRenderSearching(main){
+  var v = _td.view || {};
+  main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.person + '</span></div>'
+    + '<h3>Finding an opponent</h3><p id="tdFindSub">Waiting for a player with the same stake.</p>'
+    + '<div class="td-chips"><span><small>Stake</small><b>' + cur() + ' ' + tdMoney(v.stake) + '</b></span><span><small>Round</small><b>' + (v.seconds || _td.secs) + ' sec</b></span></div>'
+    + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a match</div>'
+    + '<div class="td-online"><i></i><b id="tdFindOn">0</b> <span id="tdFindOnW">players in the arena</span></div>'
+    + '<button type="button" class="td-btn alt" id="tdCancelBtn" onclick="tdCancel()">Cancel and take my stake back</button></div>';
+}
+function tdPaintSearch(v){
+  var t = $('tdFindT'); if (!t) return;
+  t.textContent = Math.ceil((v.searchLeft || 0) / 1000);
+  var b = $('tdFindBar'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (v.searchLeft || 0) / (v.searchTotal || 30000))) + '%';
+  var o = $('tdFindOn'); if (o) o.textContent = String(v.online || 1); var ow = $('tdFindOnW'); if (ow) ow.textContent = (v.online || 1) === 1 ? 'player in the arena' : 'players in the arena';
+}
+
+/* ---- match found + 3-2-1 ---- */
+function tdRenderCountdown(main){
+  var v = _td.view || {};
+  main.innerHTML = '<div class="td-cd"><div class="td-vsrow"><div class="td-who me">' + tdAvatar('you', 'me') + '<b>You</b></div><div class="td-vs">VS</div><div class="td-who opp">' + tdAvatar((v.opp || {}).tag, 'opp') + '<b>' + esc((v.opp || {}).tag || 'Player') + '</b></div></div>'
+    + '<div class="td-pot2"><small>Winner takes</small><b>' + cur() + ' ' + tdMoney(v.win) + '</b></div>'
+    + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p></div>';
+  _td.lastCount = -1;
+}
+function tdPaintCount(){
+  var n = $('tdBigN'); if (!n) return;
+  var left = _td.goAt - Date.now(), k = left > 3000 ? 4 : Math.max(0, Math.ceil(left / 1000));
+  if (k === _td.lastCount) return; _td.lastCount = k;
+  n.textContent = k >= 4 ? 'Match found' : k > 0 ? String(k) : 'GO!';
+  n.className = k >= 4 ? 'small' : k > 0 ? 'n' : 'go'; var bc = $('tdBigCount'); if (bc) { bc.classList.remove('pop'); void bc.offsetWidth; bc.classList.add('pop'); }
+  try { if (navigator.vibrate) navigator.vibrate(k === 0 ? 40 : 12); } catch (e) {}
+}
+
+/* ---- the battle ---- */
+function tdRenderBattle(main){
+  var v = _td.view || {};
+  main.innerHTML = '<div class="td-arena"><div class="td-vsbar"><div class="td-side me">' + tdAvatar('you', 'me') + '<div><small>You</small><b id="tdMyN">0</b></div></div>'
+    + '<div class="td-clock"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" id="tdClockArc" cx="32" cy="32" r="28" pathLength="100"/></svg><b id="tdSecs">' + (v.seconds || _td.secs) + '</b></div>'
+    + '<div class="td-side opp"><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b id="tdOpN">0</b></div>' + tdAvatar((v.opp || {}).tag, 'opp') + '</div></div>'
+    + '<div class="td-tug"><i class="me" id="tdTugMe"></i><i class="opp" id="tdTugOpp"></i><u id="tdKnob">' + TD_ICON.bolt + '</u></div>'
+    + '<div class="td-pot3"><small>Winner takes</small><b>' + cur() + ' ' + tdMoney(v.win) + '</b></div>'
+    + '<div class="td-padwrap" id="tdPadWrap"><svg class="td-padring" viewBox="0 0 200 200" aria-hidden="true"><circle class="bg" cx="100" cy="100" r="94"/><circle class="fg" id="tdPadArc" cx="100" cy="100" r="94" pathLength="100"/></svg>'
+    + '<button type="button" class="td-pad" id="tdPad" aria-label="Tap"><span class="td-gloss"></span><span class="td-padbolt">' + TD_ICON.bolt + '</span><b>TAP!</b></button></div>'
+    + '<p class="td-hint" id="tdHint">Tap the circle as fast as you can</p>'
+    + '<div class="td-time" id="tdTimeUp"><span>Time!</span><small>Counting the taps...</small></div></div>';
+  var pad = $('tdPad');
+  if (_td.phase === 'settling') { var tu0 = $('tdTimeUp'); if (tu0) tu0.classList.add('show'); if (pad) pad.disabled = true; }
+  if (pad) { pad.addEventListener('pointerdown', tdTap, { passive: false }); pad.addEventListener('contextmenu', function(e){ e.preventDefault(); }); pad.addEventListener('dragstart', function(e){ e.preventDefault(); }); }
+}
+function tdPaintBattle(v){
+  if (!_td.view) return;
+  var pad = $('tdPad'); if (!pad) return;
+  if (_td.phase === 'settling') { var tu = $('tdTimeUp'); if (tu) tu.classList.add('show'); pad.disabled = true; }
+}
+// Each animation frame: the clock, the ring, the numbers and the tug-of-war follow the latest numbers smoothly.
+function tdFrame(){
+  _td.raf = 0;
+  if (!_td.open) return;
+  var now = Date.now(), ph = _td.phase;
+  if (ph === 'countdown') {
+    tdPaintCount();
+    if (now >= _td.goAt) { _td.phase = 'live'; tdRender(); }
+    _td.raf = requestAnimationFrame(tdFrame); return;
+  }
+  if (ph !== 'live' && ph !== 'settling') return;
+  var v = _td.view || {}, total = (v.seconds || _td.secs) * 1000, left = Math.max(0, _td.endAt - now);
+  if (ph === 'live' && now >= _td.endAt) { _td.phase = 'settling'; ph = 'settling'; var pad = $('tdPad'); if (pad) pad.disabled = true; var tu = $('tdTimeUp'); if (tu) tu.classList.add('show'); var hint = $('tdHint'); if (hint) hint.style.visibility = 'hidden'; }
+  var secs = $('tdSecs'); if (secs) { var s = Math.ceil(left / 1000); if (secs.textContent !== String(s)) { secs.textContent = String(s); } secs.parentNode.classList.toggle('hot', left <= 3000 && left > 0); }
+  var frac = total ? left / total : 0, a = $('tdClockArc'), pa = $('tdPadArc');
+  if (a) a.style.strokeDashoffset = String(100 - frac * 100); if (pa) pa.style.strokeDashoffset = String(100 - frac * 100);
+  var pw = $('tdPadWrap'); if (pw) pw.classList.toggle('hot', left <= 3000 && left > 0);
+  // numbers ease toward the truth
+  var mine = _td.taps, opp = Number(v.oppTaps) || 0;
+  _td.shown[0] += (mine - _td.shown[0]) * 0.5; _td.shown[1] += (opp - _td.shown[1]) * 0.28;
+  if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp;
+  var m = $('tdMyN'), o = $('tdOpN'); if (m) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
+  var sum = _td.shown[0] + _td.shown[1], share = sum > 0 ? _td.shown[0] / sum : 0.5;
+  var tm = $('tdTugMe'), to = $('tdTugOpp'), kn = $('tdKnob'); if (tm) tm.style.width = (share * 100) + '%'; if (to) to.style.width = ((1 - share) * 100) + '%'; if (kn) kn.style.left = (share * 100) + '%';
+  _td.raf = requestAnimationFrame(tdFrame);
+}
+function tdTap(ev){
+  ev.preventDefault();
+  if (_td.phase !== 'live') return;
+  var now = Date.now(); if (now < _td.goAt || now > _td.endAt) return;
+  var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
+  var pad = $('tdPad'), wrap = $('tdPadWrap');
+  if (_td.taps >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
+  _td.taps++;
+  try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
+  if (pad) { pad.classList.add('hit'); clearTimeout(pad._t); pad._t = setTimeout(function(){ pad.classList.remove('hit'); }, 60); }
+  if (wrap) {
+    var r = pad.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-rip';
+    i.style.left = (ev.clientX - r.left) + 'px'; i.style.top = (ev.clientY - r.top) + 'px'; pad.appendChild(i);
+    if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
+    setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
+  }
+  var m = $('tdMyN'); if (m) { m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
+}
+
+/* ---- the result ---- */
+function tdRenderResult(main){
+  var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw';
+  var title = w ? 'You won!' : d ? 'It\'s a draw' : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
+  var sub = w ? 'Your winnings are in your wallet.' : d ? 'Same number of taps. Your stake went back to your wallet.' : 'So close. Take your revenge.';
+  var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#2de2ff', '#ff4d8d', '#52f0a5', '#fff'][i % 5] + '"></i>';
+  var bal = Number((STATE.account || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
+  var tot = (v.myTaps || 0) + (v.oppTaps || 0), pm = tot ? Math.round(100 * v.myTaps / tot) : 50;
+  main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '"><div class="td-conf">' + conf + '</div>'
+    + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.bolt) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
+    + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + cur() + '</small><b id="tdAmt">' + amt + '</b></div>'
+    + '<div class="td-score"><div><small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div></div>'
+    + '<div class="td-newbal"><small>Wallet balance</small><b>' + cur() + ' ' + tdMoney(bal) + '</b></div>'
+    + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
+    + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
+  try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
+  if (w) tdCountUp($('tdAmt'), Number(v.net) || 0, '+');
+}
+function tdCountUp(el, to, sign){
+  if (!el || !to) return; var t0 = Date.now(), dur = 900;
+  (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
+}
+window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; _td.taps = 0; await loadDuelConfig(true); tdRender(); };
+window.tdAgain = async function(){
+  var t = ((_td.cfg || {}).tiers || [])[_td.tier], bal = Number((STATE.account || {}).walletBalance) || 0;
+  await tdLobby(); if (t && bal + 0.5 >= t.stake) tdJoin();
+};
 
 /* ====================== MORE WAYS TO PAY: "Manual Pay" (MTN, Airtel, USDT TRC20, USDT BEP20) ======================
    The Deposit page has the gateway method and ONE extra method, "Manual Pay" (the owner can rename both). Pay with Manual Pay opens the same two pages Smart AI has:

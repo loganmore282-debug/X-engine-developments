@@ -115,7 +115,7 @@ const healthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 *
 // getSettings()/getProducts()'s own 60s in-process cache (see their own
 // comments), so a flood here costs cheap memory reads, not repeated Mongo
 // hits, regardless of how generous this ceiling is.
-const LIVE_POLL_ROUTES = new Set(['/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
+const LIVE_POLL_ROUTES = new Set(['/duel/sync', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
@@ -175,7 +175,7 @@ app.use('/admin/', async (req, _res, next) => {
 // '/turntable/spin' belongs here because it
 // pays real money on an unauthenticated-body POST, so it gets the strict
 // 60/min per-user cap rather than only the 400/min global one.
-['/withdraw/request', '/invest/create', '/bonus/claim', '/wheel/spin', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
+['/withdraw/request', '/invest/create', '/bonus/claim', '/wheel/spin', '/duel/join', '/duel/cancel', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
  '/redeem', '/turntable/spin', '/deposit/manual/order', '/deposit/manual/submit']
   .forEach(p => app.use(p, p === '/deposit/marzpay'
     ? (req, res, next) => (req.path === '/status' ? next() : apiLimiter(req, res, next))   // the status poll has its own (live poll) limit above
@@ -564,7 +564,7 @@ app.use((req, res, next) => {
 });
 
 // ── MAINTENANCE GATE ──
-const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/wheel', '/redeem', '/turntable'];
+const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/wheel', '/duel', '/redeem', '/turntable'];
 const GUARD_EXEMPT = new Set(['/', '/health', '/deposit/callback', '/withdraw/callback', '/pesajet/webhook', '/tavupay/webhook']);
 // The platform's name, as the owner last set it in Admin -> Settings. Every
 // server-side string that names the app goes through here rather than
@@ -717,6 +717,8 @@ const DEFAULT_SETTINGS = {
   teamBonuses: [], bonusIdByTarget: {},
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
   wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {}, countryContacts: {},
+  // Tap Duel (Admin > Settings > Tap Duel; saved only by /admin/tapduel/save)
+  tapDuelEnabled: true, tapDuelFeePct: 10, tapDuelStakes: [2500, 5000, 15000, 50000, 200000, 500000], tapDuelSeconds: [10, 20, 30], tapDuelNeedsPurchase: true, tapDuelMaxTps: 12,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -4020,7 +4022,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'tapDuelEnabled', 'tapDuelFeePct', 'tapDuelStakes', 'tapDuelSeconds', 'tapDuelNeedsPurchase', 'tapDuelMaxTps', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Each country has its own Group and Customer Service (Admin > Countries). The links in Settings > Support are Uganda's. A signed-in member of ANOTHER country gets only their own country's
@@ -8094,7 +8096,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.tapDuelEnabled; delete updates.tapDuelFeePct; delete updates.tapDuelStakes; delete updates.tapDuelSeconds; delete updates.tapDuelNeedsPurchase; delete updates.tapDuelMaxTps; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
@@ -12004,6 +12006,9 @@ function sweepEphemeralState() {
   } catch (e) { console.error('State sweep error:', e.message); }
 }
 
+// ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
+const tapDuel = require('./tapduel.js')({ app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+
 const PORT = process.env.PORT || 3000;
 // No MongoDB: the database is a folder on this VPS (PERSONALCARE_DATA_DIR, default /srv/personalcare-data), opened by db.js / localstore.js.
 Promise.resolve().then(() => connectMongo())
@@ -12031,6 +12036,7 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGUSR2', () => { backupNow().then(r => console.log(`Backup written: ${r.file} (${r.docs} documents)`)).catch(e => console.error('Backup failed:', e.message)); });
     process.on('SIGTERM', () => gracefulStop('SIGTERM'));
     process.on('SIGINT', () => gracefulStop('SIGINT'));
+    tapDuel.start();
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (PersonalCare A to J)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);

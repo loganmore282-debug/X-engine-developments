@@ -35,6 +35,11 @@ function walk(o, p, route) { if (o === null || o === undefined) return; if (type
   const o = await J('POST', '/deposit/manual/order', { amount: 40000, network: 'MTN', phone: '0772345678' }, A.token); walk(o.j, '', 'POST /deposit/manual/order');
   const st = await J('POST', '/deposit/manual/status', { depositId: o.j.depositId }, A.token); walk(st.j, '', 'POST /deposit/manual/status');
   const ow = await J('POST', '/deposit/order/create', { amount: 40000 }, A.token); walk(ow.j, '', 'POST /deposit/order/create');
+  await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2500, 5000], seconds: [10, 20], feePct: 10, maxTps: 12, needsPurchase: false }, null, true);
+  const dc = await J('GET', '/duel/config', null, A.token); walk(dc.j, '', 'GET /duel/config');
+  const dj = await J('POST', '/duel/join', { tier: 0, seconds: 10, v: dc.j.v }, A.token); walk(dj.j, '', 'POST /duel/join');
+  const dsy = await J('POST', '/duel/sync', { seat: dj.j.seat, taps: 0 }, A.token); walk(dsy.j, '', 'POST /duel/sync');
+  const dca = await J('POST', '/duel/cancel', { seat: dj.j.seat }, A.token); walk(dca.j, '', 'POST /duel/cancel');
   const FXm = require(__dirname + '/fx.js'); const known = new Set([...FXm.MONEY_KEYS, ...FXm.NOT_MONEY_KEYS]);
   const unk = Object.keys(seen).filter(k => { const leaf = k.split(' :: ')[1].replace(/ \(string.*/, '').split('.').pop().replace(/\[\]/g, ''); return !known.has(leaf) && !/string w\/ UGX/.test(k); });
   const moneyNames = [...new Set(Object.keys(seen).map(k => k.split(' :: ')[1].replace(/ \(string.*/, '').split('.').pop().replace(/\[\]/g, '')).filter(n => FXm.MONEY_KEYS.has(n)))];

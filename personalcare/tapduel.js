@@ -1,0 +1,393 @@
+'use strict';
+// TAP DUEL: a live one-against-one tapping contest for money.
+//
+// Two members put in the same stake and pick the same length (10 / 20 / 30 seconds). The server pairs them, counts down 3-2-1, and for the length of the
+// round each one taps the big round button as fast as they can. When the clock stops, the one with MORE taps takes both stakes (less the owner's fee on the
+// loser's stake). Equal taps = a draw: both get their stake back, no fee.
+//
+// MONEY (read this before changing anything):
+//   * The stake leaves the wallet the moment a member asks to play ("ds:<seat>") and is back only through ONE of three doors, each guarded by a key that is
+//     written in the SAME atomic update as the balance change, so a retry, a crash or a second tap can never pay twice:
+//         "dw:<duel>"  the winner is paid (stake x 2 less the fee)
+//         "dr:<seat>"  a stake is handed back (draw, nobody found in time, the server restarted mid-round, the member backed out)
+//   * The outcome is written to the database BEFORE anybody is paid ("settling"). A restart finds a round still "live" (no outcome yet) and refunds both
+//     stakes; it finds a "settling" one and finishes paying exactly what was decided.
+//   * Taps live in memory only (they change 10 times a second); they reach the database once, in the outcome.
+//   * The server never plays: there are no computer opponents. Nobody to play against after 30 seconds = the stake comes back.
+//   * A phone cannot tap more than a person can: the server accepts at most `maxTps` taps per second of the round, whatever the app says.
+//
+// Everything is in UGX; the conversion layer in server.js shows a member their own currency.
+const crypto = require('node:crypto');
+
+const FAST = process.env.TAPDUEL_FAST === '1' && process.env.NODE_ENV !== 'production';   // tests only: short waits
+const SEARCH_MS = FAST ? 4000 : 30000;       // how long a member waits for an opponent
+const COUNTDOWN_MS = FAST ? (Number(process.env.TAPDUEL_COUNTDOWN_MS) || 700) : 4000;      // 3 - 2 - 1 - GO, from the moment of the match
+const GRACE_MS = FAST ? 500 : 1300;          // taps that were in the post when the clock stopped still count
+const KEEP_MS = 10 * 60 * 1000;              // finished rounds stay in memory this long (the app asks for its result)
+const MAX_STAKES = 8, MAX_SECONDS = 5;
+const DEFAULT_STAKES = [2500, 5000, 15000, 50000, 200000, 500000];
+const DEFAULT_SECONDS = [10, 20, 30];
+const MIN_SECONDS = FAST ? 1 : 5, MAX_ROUND_SECONDS = 60;
+
+function intList(v, lo, hi, max) {
+  if (!Array.isArray(v) || !v.length || v.length > max) return null;
+  const out = [];
+  for (const x of v) {
+    const n = Number(x);
+    if (!Number.isInteger(n) || n < lo || n > hi) return null;
+    out.push(n);
+  }
+  const uniq = Array.from(new Set(out)).sort((a, b) => a - b);
+  return uniq.length === out.length ? uniq : null;
+}
+// The owner's settings, always usable: a missing or broken value falls back to the default.
+function rules(sett, maxMoney) {
+  const s = sett || {};
+  const stakes = intList(s.tapDuelStakes, 100, maxMoney || 1e9, MAX_STAKES) || DEFAULT_STAKES;
+  const seconds = intList(s.tapDuelSeconds, MIN_SECONDS, MAX_ROUND_SECONDS, MAX_SECONDS) || DEFAULT_SECONDS;
+  let fee = Number(s.tapDuelFeePct); if (!Number.isFinite(fee) || fee < 0 || fee > 50) fee = 10;
+  let tps = Number(s.tapDuelMaxTps); if (!Number.isFinite(tps) || tps < 6 || tps > 20) tps = 12;
+  return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, seconds, needsPurchase: s.tapDuelNeedsPurchase !== false, maxTps: tps };
+}
+function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.seconds, r.feePct])).digest('hex').slice(0, 8); }
+// What the winner is paid: both stakes, less the fee taken from the LOSER's stake.
+function payoutFor(stake, feePct) {
+  const fee = Math.floor(stake * feePct / 100);
+  return { fee, payout: stake * 2 - fee };
+}
+
+module.exports = function mountTapDuel(ctx) {
+  const { app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney } = ctx;
+
+  const seats = new Map();        // seatId -> { id, uid, stake, seconds, tag, status, duelId, createdAt, ... }
+  const duels = new Map();        // duelId -> { id, stake, seconds, startAt, endAt, status, seats:[a,b], taps:[0,0], feePct, maxTps, ... }
+  const queue = new Map();        // 'stake:seconds' -> [seatId, ...] (oldest first)
+  const activeByUser = new Map(); // uid -> seatId
+  const setNow = () => Date.now();
+  const err = (res, code, message, extra) => res.status(code).json(Object.assign({ status: 'error', message }, extra || {}));
+
+  // ---- the wallet: every movement is keyed, and the key is written in the same single-document update as the balance ----
+  async function moveMoney(uid, key, delta, tx) {
+    return withLock('bal:' + uid, async () => {
+      const uRef = db.collection('users').doc(uid), snap = await uRef.get();
+      if (!snap.exists) return 'nouser';
+      const keys = Array.isArray(snap.data().duelKeys) ? snap.data().duelKeys : [];
+      if (keys.includes(key)) return 'dup';
+      const cond = { duelKeys: { $ne: key } };
+      if (delta < 0) { cond.walletBalance = { $gte: -delta - 0.005 }; cond.status = { $ne: 'banned' }; }
+      const ok = await uRef.updateIf(cond, { walletBalance: FieldValue.increment(delta), duelKeys: keys.slice(-39).concat(key) });
+      if (!ok) return 'refused';
+      if (tx) {
+        const { date, time } = nowStr();
+        await db.collection('transactions').doc('td:' + key).createIfAbsent(Object.assign({ userId: uid, statementId: newStatementId(), amount: delta, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() }, tx));
+      }
+      return 'ok';
+    });
+  }
+  async function balanceOf(uid) {
+    try { const s = await db.collection('users').doc(uid).get(); return s.exists ? Math.round((Number(s.data().walletBalance) || 0) * 100) / 100 : 0; } catch (_) { return 0; }
+  }
+  const refundSeat = (seat, why) => moveMoney(seat.uid, 'dr:' + seat.id, seat.stake, { type: 'tapduel_refund', description: `Tap Duel stake returned: ${fmtMoney(seat.stake)}` + (why ? ` (${why})` : '') });
+
+  function dropFromQueue(seat) {
+    const k = seat.stake + ':' + seat.seconds, q = queue.get(k);
+    if (q) { const i = q.indexOf(seat.id); if (i >= 0) q.splice(i, 1); if (!q.length) queue.delete(k); }
+  }
+  async function saveSeat(seat, fields) { Object.assign(seat, fields); try { await db.collection('tapSeats').doc(seat.id).update(fields); } catch (e) { console.error('Tap Duel: seat not saved:', e.message); } }
+
+  // ---- ending things ----
+  // A member who found nobody (or backed out): the stake comes back and the seat is closed.
+  async function cancelSeat(seat, reason) {
+    if (seat.status !== 'waiting') return false;
+    await withLock('tapduel:mm', async () => { if (seat.status === 'waiting') { dropFromQueue(seat); seat.status = 'closing'; } });
+    if (seat.status !== 'closing') return false;
+    let r; try { r = await refundSeat(seat, reason === 'left' ? 'you left' : 'no opponent'); } catch (e) { r = 'error'; console.error('Tap Duel refund failed:', e.message); }
+    if (r === 'error') { seat.status = 'waiting'; const k = seat.stake + ':' + seat.seconds; (queue.get(k) || (queue.set(k, []), queue.get(k))).unshift(seat.id); return false; }
+    seat.cancelReason = reason; seat.finishedAt = setNow();
+    await saveSeat(seat, { status: 'cancelled', result: reason === 'left' ? 'left' : 'nobody', finishedAt: seat.finishedAt });
+    if (activeByUser.get(seat.uid) === seat.id) activeByUser.delete(seat.uid);
+    return true;
+  }
+
+  // The clock has stopped: decide, write the decision, then pay it.
+  async function settleDuel(duel) {
+    await withLock('tapduel:settle:' + duel.id, async () => {
+      if (duel.status === 'live') {
+        const a = duel.taps[0], b = duel.taps[1];
+        const winnerSeat = a === b ? null : (a > b ? duel.seats[0] : duel.seats[1]);
+        const pay = payoutFor(duel.stake, duel.feePct);
+        duel.outcome = { winnerSeat, payout: winnerSeat ? pay.payout : 0, fee: winnerSeat ? pay.fee : 0, taps: [a, b] };
+        await db.collection('tapDuels').doc(duel.id).update({ status: 'settling', outcome: duel.outcome });
+        duel.status = 'settling';
+      }
+      if (duel.status !== 'settling') return;
+      await payOutcome(duel);
+    });
+  }
+  async function payOutcome(duel) {
+    const o = duel.outcome, [sa, sb] = duel.seats.map(id => seats.get(id));
+    if (o.winnerSeat) {
+      const w = seats.get(o.winnerSeat);
+      const r = await moveMoney(w.uid, 'dw:' + duel.id, o.payout, { type: 'tapduel_win', description: `Tap Duel win: ${fmtMoney(o.payout)}` });
+      if (r === 'refused') throw new Error('payout refused');
+    } else {
+      for (const s of [sa, sb]) { const r = await refundSeat(s, 'draw'); if (r === 'refused') throw new Error('refund refused'); }
+    }
+    // What each member sees is filled in FIRST and the round is marked finished LAST: a phone asking in between must get "still counting", never a half-made result.
+    const finishedAt = setNow();
+    for (const [s, other, i] of [[sa, sb, 0], [sb, sa, 1]]) {
+      const result = !o.winnerSeat ? 'draw' : (o.winnerSeat === s.id ? 'win' : 'lose');
+      s.result = result; s.myTaps = o.taps[i]; s.oppTaps = o.taps[1 - i]; s.net = result === 'win' ? o.payout - s.stake : result === 'lose' ? -s.stake : 0;
+      s.payout = result === 'win' ? o.payout : result === 'draw' ? s.stake : 0; s.finishedAt = finishedAt; s._oppTag = other.tag;
+    }
+    duel.finishedAt = finishedAt; duel.status = 'done';
+    await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
+    for (const s of [sa, sb]) {
+      await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, net: s.net, payout: s.payout, oppTag: s._oppTag, finishedAt });
+      if (activeByUser.get(s.uid) === s.id) activeByUser.delete(s.uid);
+    }
+  }
+
+  // ---- finding an opponent ----
+  async function tryMatch(seat) {
+    return withLock('tapduel:mm', async () => {
+      if (seat.status !== 'waiting') return null;
+      const k = seat.stake + ':' + seat.seconds, q = queue.get(k) || [];
+      let other = null;
+      for (let i = 0; i < q.length; i++) {
+        const c = seats.get(q[i]);
+        if (c && c !== seat && c.status === 'waiting' && c.uid !== seat.uid) { other = c; q.splice(i, 1); break; }
+      }
+      if (!other) { if (!q.includes(seat.id)) { q.push(seat.id); queue.set(k, q); } return null; }
+      dropFromQueue(seat);
+      const now = setNow(), id = crypto.randomBytes(9).toString('hex');
+      const R = rules(await getSettings(), maxMoney);
+      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
+      await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seconds: duel.seconds, startAt: duel.startAt, endAt: duel.endAt, seats: duel.seats, uids: [other.uid, seat.uid], feePct: duel.feePct, createdAt: now });
+      duels.set(id, duel);
+      for (const s of [other, seat]) { s.status = 'matched'; s.duelId = id; }
+      await Promise.all([other, seat].map(s => db.collection('tapSeats').doc(s.id).update({ status: 'matched', duelId: id }).catch(() => {})));
+      return duel;
+    });
+  }
+
+  // ---- what a member sees ----
+  function viewOf(seat, now) {
+    const base = { status: 'success', seat: seat.id, stake: seat.stake, seconds: seat.seconds };
+    if (seat.status === 'waiting' || seat.status === 'closing') {
+      const left = Math.max(0, seat.createdAt + SEARCH_MS - now);
+      return Object.assign(base, { phase: 'searching', searchLeft: left, searchTotal: SEARCH_MS, online: playersNow() });
+    }
+    if (seat.status === 'cancelled') return Object.assign(base, { phase: 'cancelled', reason: seat.cancelReason || 'left', refund: seat.stake });
+    const duel = duels.get(seat.duelId);
+    if (!duel) return Object.assign(base, { phase: 'gone' });
+    const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]);
+    const common = Object.assign(base, { duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
+    if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myTaps: seat.myTaps, oppTaps: seat.oppTaps, net: seat.net, payout: seat.payout });
+    if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
+    if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
+    return Object.assign(common, { phase: 'settling', startIn: 0, left: 0 });
+  }
+  function playersNow() {
+    let n = 0;
+    for (const q of queue.values()) n += q.length;
+    for (const d of duels.values()) if (d.status === 'live') n += 2;
+    return n;
+  }
+  // The most taps a person could have made by `now`: the server's own clock, never the phone's.
+  function tapCap(duel, now) {
+    const run = Math.min(Math.max(0, now - duel.startAt), duel.seconds * 1000);
+    return Math.floor(run / 1000 * duel.maxTps) + 3;
+  }
+
+  // ---- routes ----
+  async function memberOr401(req, res) {
+    const uid = await verifyAuth(req);
+    if (!uid) { err(res, 401, 'Please sign in again'); return null; }
+    return uid;
+  }
+  app.get('/duel/config', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    try {
+      const R = rules(await getSettings(), maxMoney);
+      res.set('Cache-Control', 'no-store');
+      if (!R.enabled) return res.json({ status: 'success', enabled: false });
+      const mine = activeByUser.get(uid), seat = mine ? seats.get(mine) : null;
+      const hist = await db.collection('tapSeats').where('userId', '==', uid).where('status', '==', 'done').orderBy('createdAt', 'desc').limit(12).get().catch(() => ({ docs: [] }));
+      res.json({ status: 'success', enabled: true, v: versionOf(R), feePct: R.feePct, tiers: R.stakes.map((s, i) => ({ tier: i, stake: s, win: payoutFor(s, R.feePct).payout })), lengths: R.seconds, online: playersNow(),
+        needsPurchase: R.needsPurchase, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake, seconds: seat.seconds } : null,
+        history: hist.docs.map(d => { const x = d.data(); return { id: d.id, result: x.result, stake: x.stake, net: x.net || 0, seconds: x.seconds, myTaps: x.myTaps || 0, oppTaps: x.oppTaps || 0, tag: x.oppTag || '', at: x.finishedAt || 0 }; }) });
+    } catch (e) { console.error('Tap Duel config:', e.message); err(res, 500, 'Could not load Tap Duel'); }
+  });
+
+  app.post('/duel/join', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    try {
+      let out = null;
+      await withLock('duel:join:' + uid, async () => {
+        const R = rules(await getSettings(), maxMoney);
+        if (!R.enabled) { out = [400, 'Tap Duel is not available right now.']; return; }
+        const b = req.body || {};
+        if (String(b.v || '') !== versionOf(R)) { out = [409, 'The stakes were just updated. Please reopen Tap Duel.', { code: 'STALE' }]; return; }
+        const tier = Number(b.tier), seconds = Number(b.seconds);
+        if (!Number.isInteger(tier) || tier < 0 || tier >= R.stakes.length || !R.seconds.includes(seconds)) { out = [400, 'Choose a stake and a length.']; return; }
+        const stake = R.stakes[tier];
+        const uSnap = await db.collection('users').doc(uid).get();
+        if (!uSnap.exists) { out = [404, 'User not found']; return; }
+        const u = uSnap.data();
+        if (u.status === 'banned') { out = [403, 'Account suspended. Contact customer service.', { code: 'BANNED' }]; return; }
+        if (u.registrationDone === false) { out = [403, 'Finish signing up first.', { code: 'REGISTRATION_REQUIRED' }]; return; }
+        if (R.needsPurchase && !((u.totalInvested || 0) > 0)) { out = [403, 'Buy a product first to play Tap Duel.', { code: 'NEEDS_PURCHASE' }]; return; }
+        const live = activeByUser.get(uid);
+        if (live && seats.get(live) && ['waiting', 'matched', 'closing'].includes(seats.get(live).status)) { out = [409, 'You are already in a duel.', { code: 'ACTIVE', seat: live }]; return; }
+        if ((Number(u.walletBalance) || 0) + 0.005 < stake) { out = [400, `Not enough balance. You need ${fmtMoney(stake)} to play.`, { code: 'FUNDS' }]; return; }
+        const id = crypto.randomBytes(9).toString('hex'), now = setNow();
+        const pid = String(u.publicId || ''), tag = 'Player ' + (pid.slice(-4) || String(1000 + crypto.randomInt(9000)));
+        const seat = { id, uid, stake, seconds, tag, status: 'new', createdAt: now };
+        await db.collection('tapSeats').doc(id).set({ userId: uid, stake, seconds, tag, status: 'new', createdAt: now });
+        const paid = await moveMoney(uid, 'ds:' + id, -stake, { type: 'tapduel_stake', description: `Tap Duel stake: ${fmtMoney(stake)}` });
+        if (paid !== 'ok') {
+          await db.collection('tapSeats').doc(id).update({ status: 'cancelled', result: 'refused', finishedAt: now }).catch(() => {});
+          out = [400, `Not enough balance. You need ${fmtMoney(stake)} to play.`, { code: 'FUNDS' }]; return;
+        }
+        seat.status = 'waiting'; seats.set(id, seat); activeByUser.set(uid, id);
+        await db.collection('tapSeats').doc(id).update({ status: 'waiting' }).catch(() => {});
+        out = [200, seat];
+      });
+      if (out[0] !== 200) return err(res, out[0], out[1], out[2]);
+      const seat = out[1];
+      try { await tryMatch(seat); } catch (e) { console.error('Tap Duel match error:', e.message); }
+      res.json(Object.assign(viewOf(seat, setNow()), { walletBalance: await balanceOf(uid) }));
+    } catch (e) { console.error('Tap Duel join:', e.message); err(res, 500, 'Could not start the duel. Please try again.'); }
+  });
+
+  // The one call the app makes about 4 times a second: it says how many taps the member has made and gets the whole picture back. Memory only.
+  app.post('/duel/sync', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    const seat = seats.get(String((req.body || {}).seat || ''));
+    if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
+    const now = setNow(), duel = seat.duelId ? duels.get(seat.duelId) : null;
+    if (duel && duel.status === 'live') {
+      const me = duel.seats[0] === seat.id ? 0 : 1, n = Math.floor(Number(req.body.taps));
+      if (Number.isFinite(n) && n > duel.taps[me] && now >= duel.startAt && now <= duel.endAt + GRACE_MS) duel.taps[me] = Math.min(n, tapCap(duel, now));
+      if (now >= duel.endAt + GRACE_MS && !duel._settling) { duel._settling = true; settleDuel(duel).catch(e => { duel._settling = false; console.error('Tap Duel settle:', e.message); }); }
+    }
+    const view = viewOf(seat, now);
+    if (view.phase === 'done') view.walletBalance = await balanceOf(uid);
+    res.set('Cache-Control', 'no-store');
+    res.json(view);
+  });
+
+  app.post('/duel/cancel', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    try {
+      const seat = seats.get(String((req.body || {}).seat || ''));
+      if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
+      if (seat.status === 'waiting') await cancelSeat(seat, 'left');
+      else if (seat.status !== 'cancelled') return err(res, 409, 'The duel has already started.', { code: 'STARTED' });
+      res.json(Object.assign(viewOf(seat, setNow()), { walletBalance: await balanceOf(uid) }));
+    } catch (e) { console.error('Tap Duel cancel:', e.message); err(res, 500, 'Could not cancel. Please try again.'); }
+  });
+
+  // ---- the owner ----
+  app.get('/admin/tapduel', async (req, res) => {
+    if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
+    try {
+      const sett = await getSettings(), R = rules(sett, maxMoney);
+      const snap = await db.collection('tapDuels').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(40).get().catch(() => ({ docs: [] }));
+      const duelsOut = snap.docs.map(d => { const x = d.data(), o = x.outcome || {}; return { id: d.id, stake: x.stake, seconds: x.seconds, taps: o.taps || [0, 0], payout: o.payout || 0, fee: o.fee || 0, draw: !o.winnerSeat, at: x.finishedAt || x.createdAt || 0 }; });
+      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsPurchase: R.needsPurchase, maxTps: R.maxTps, online: playersNow(), duels: duelsOut,
+        earned: duelsOut.reduce((n, d) => n + (d.fee || 0), 0) });
+    } catch (e) { err(res, 500, 'Could not load Tap Duel'); }
+  });
+  app.post('/admin/tapduel/save', async (req, res) => {
+    if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
+    try {
+      const b = req.body || {};
+      const stakes = intList(b.stakes, 100, maxMoney || 1e9, MAX_STAKES);
+      if (!stakes) return err(res, 400, `Stakes: whole numbers from 100 up, each different, up to ${MAX_STAKES} of them.`);
+      const seconds = intList(b.seconds, MIN_SECONDS, MAX_ROUND_SECONDS, MAX_SECONDS);
+      if (!seconds) return err(res, 400, `Lengths: whole seconds from ${MIN_SECONDS} to ${MAX_ROUND_SECONDS}, each different, up to ${MAX_SECONDS} of them.`);
+      const fee = Number(b.feePct);
+      if (!Number.isFinite(fee) || fee < 0 || fee > 50) return err(res, 400, 'The fee must be from 0 to 50 percent.');
+      const tps = Number(b.maxTps);
+      if (!Number.isFinite(tps) || tps < 6 || tps > 20) return err(res, 400, 'Most taps per second must be from 6 to 20.');
+      const doc = { tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsPurchase: b.needsPurchase !== false, tapDuelMaxTps: tps };
+      await db.collection('settings').doc('main').set(doc, { merge: true });
+      bustSettings();
+      logAdminAction(req, 'tap_duel_saved', { enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct });
+      res.json({ status: 'success', enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct, stakes, seconds, needsPurchase: doc.tapDuelNeedsPurchase, maxTps: tps });
+    } catch (e) { err(res, 500, 'Could not save Tap Duel'); }
+  });
+
+  // ---- the clock: ends rounds, gives up on waiting, retries a payment that failed ----
+  let _ticking = false;
+  async function tick() {
+    if (_ticking) return; _ticking = true;
+    try {
+      const now = setNow();
+      for (const seat of Array.from(seats.values())) {
+        if (seat.status === 'waiting' && now >= seat.createdAt + SEARCH_MS) { try { await tryMatch(seat); if (seat.status === 'waiting') await cancelSeat(seat, 'nobody'); } catch (e) { console.error('Tap Duel wait:', e.message); } }
+      }
+      for (const duel of Array.from(duels.values())) {
+        if ((duel.status === 'live' && now >= duel.endAt + GRACE_MS) || duel.status === 'settling') {
+          if (duel._settlingAt && now - duel._settlingAt < 1500) continue;
+          duel._settlingAt = now;
+          try { await settleDuel(duel); } catch (e) { console.error('Tap Duel settle retry:', e.message); }
+        }
+        if (duel.status === 'done' && now - duel.finishedAt > KEEP_MS) { duels.delete(duel.id); for (const id of duel.seats) seats.delete(id); }
+      }
+      for (const seat of Array.from(seats.values())) if (seat.status === 'cancelled' && now - (seat.finishedAt || 0) > KEEP_MS) seats.delete(seat.id);
+    } finally { _ticking = false; }
+  }
+
+  // ---- start-up: nothing may stay stuck in the middle ----
+  async function recover() {
+    let fixed = 0;
+    // 1) rounds that had no outcome yet: nobody won, both stakes go back. Rounds that had one: finish paying exactly that.
+    const live = await db.collection('tapDuels').where('status', 'in', ['live', 'settling']).get();
+    for (const d of live.docs) {
+      const x = d.data();
+      const members = [];
+      for (const sid of x.seats || []) { const s = await db.collection('tapSeats').doc(sid).get(); if (s.exists) members.push({ id: sid, uid: s.data().userId, stake: s.data().stake, tag: s.data().tag, seconds: s.data().seconds }); }
+      if (members.length !== 2) continue;
+      if (x.status === 'settling' && x.outcome) {
+        const duel = { id: d.id, stake: x.stake, seconds: x.seconds, seats: x.seats, status: 'settling', outcome: x.outcome, taps: x.outcome.taps || [0, 0], feePct: x.feePct };
+        for (const m of members) seats.set(m.id, Object.assign({ status: 'matched', duelId: d.id, createdAt: 0 }, m));
+        duels.set(d.id, duel);
+        try { await settleDuel(duel); fixed++; } catch (e) { console.error('Tap Duel recovery settle:', e.message); }
+      } else {
+        for (const m of members) { await refundSeat(m, 'the server restarted'); await db.collection('tapSeats').doc(m.id).update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {}); }
+        await d.ref.update({ status: 'done', finishedAt: Date.now(), outcome: { winnerSeat: null, payout: 0, fee: 0, taps: [0, 0], voided: true } });
+        fixed++;
+      }
+    }
+    // 2) members still waiting (or half-way through asking): stake back.
+    const open = await db.collection('tapSeats').where('status', 'in', ['new', 'waiting', 'matched']).get();
+    for (const d of open.docs) {
+      const x = d.data();
+      if (seats.has(d.id)) continue;
+      if (x.status === 'matched') {
+        // Its round was dealt with above, or finished long ago: a matched seat is NEVER refunded here (the winner may already have been paid).
+        const duelDoc = x.duelId ? await db.collection('tapDuels').doc(x.duelId).get() : null;
+        if (duelDoc && duelDoc.exists) { await d.ref.update({ status: duelDoc.data().status === 'done' ? 'done' : 'cancelled' }).catch(() => {}); continue; }
+      }
+      const seat = { id: d.id, uid: x.userId, stake: x.stake, seconds: x.seconds };
+      const u = await db.collection('users').doc(seat.uid).get();
+      const keys = u.exists && Array.isArray(u.data().duelKeys) ? u.data().duelKeys : [];
+      if (keys.includes('ds:' + d.id)) await refundSeat(seat, 'the server restarted');
+      await d.ref.update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {});
+      fixed++;
+    }
+    return fixed;
+  }
+  function start() {
+    recover().then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (stakes returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
+    setInterval(() => { tick().catch(e => console.error('Tap Duel tick:', e.message)); }, 500);
+  }
+  return { start, tick, recover, rules, payoutFor, _state: { seats, duels, queue, activeByUser } };
+};
+module.exports.rules = rules;
+module.exports.payoutFor = payoutFor;
+module.exports.DEFAULT_STAKES = DEFAULT_STAKES;
+module.exports.DEFAULT_SECONDS = DEFAULT_SECONDS;

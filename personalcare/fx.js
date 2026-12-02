@@ -103,16 +103,16 @@ function group(n) { return String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})
 const MONEY_KEYS = new Set(['walletBalance', 'totalDeposited', 'totalEarned', 'totalInvested', 'totalWithdrawn', 'commission', 'teamCommission', 'teamDeposits', 'deposited', 'invested', 'withdrawn',
   'amount', 'principal', 'dailyPayout', 'hourlyPayout', 'earnings', 'expectedReturn', 'paidOut', 'displayAmount', 'amountPaid', 'net', 'earnedProfit', 'remaining', 'balance', 'newBalance', 'fee', 'price',
   'reward', 'target', 'minDeposit', 'minWithdraw', 'maxWithdraw', 'withdrawMultiple', 'welcomeBonus', 'dailyCheckin', 'turntableDailyMin', 'turntableDailyMax', 'usdtRate', 'rate', 'prize', 'payout', 'earned', 'bonus', 'refund', 'refunded',
-  'current', 'dailyMin', 'dailyMax', 'nextMin', 'nextMax', 'slices', 'prizes']);
+  'stake', 'win', 'current', 'dailyMin', 'dailyMax', 'nextMin', 'nextMax', 'slices', 'prizes']);
 // Figures that are prices, prizes and rules: the "best fit" rounding. Minimums round UP.
-const NICE_ROUTES = [/^\/public\/products/, /^\/public\/settings/, /^\/bonus\//, /^\/wheel\//, /^\/turntable\//, /^\/invest\//];
+const NICE_ROUTES = [/^\/public\/products/, /^\/public\/settings/, /^\/bonus\//, /^\/wheel\//, /^\/duel\/config/, /^\/turntable\//, /^\/invest\//];
 const CEIL_KEYS = new Set(['minDeposit', 'minWithdraw', 'withdrawMultiple']);
 // Numbers that look like money by name but are not (kept so the test can tell "known" from "forgotten").
 const NOT_MONEY_KEYS = new Set(['checkinStreak', 'l1', 'l2', 'l3', 'vipLevel', 'localLength', 'utcOffsetMin', 'commissionPaidLevels', 'cycle', 'payoutsMade', 'payoutsTotal', 'periodMs', 'serverNow',
   'buyLimit', 'multiplier', 'order', 'spinCount', 'vip', 'authCardBlur', 'authCardOpacity', 'authHeroBlur', 'authHeroOpacity', 'balanceCountSeconds', 'bannerSlideSeconds', 'commL1', 'commL2', 'commL3',
   'cycleDays', 'innerBgBlur', 'innerBgOpacity', 'loaderBgBlur', 'loaderBgOpacity', 'maintenanceMinutes', 'maxWithdrawalsPerMonth', 'myHeroBlur', 'myHeroOpacity', 'openingCountdownAt', 'returnMultiple',
   'level', 'totalTeam', 'commissionLevel', 'spins', 'expiresAt', 'msLeft', 'usdtAmount', 'perLocked', 'perInvite', 'perDay', 'index', 'tzMin', 'withdrawFeePct', 'weekendFeePct', 'seq', 'count', 'total', 'limit', 'page',
-  'rollIndex', 'regionCount', 'earnedSpins', 'totalSpins', 'nextDailyAt', 'n', 'status', 'createdAt', 'updatedAt', 'ts', 'time', 'id', 'days', 'day', 'hours', 'minutes', 'seconds', 'lastCheckinAt', 'nextCheckinAt', 'currentStreak', 'streak']);
+  'rollIndex', 'regionCount', 'earnedSpins', 'totalSpins', 'nextDailyAt', 'n', 'status', 'createdAt', 'updatedAt', 'ts', 'time', 'id', 'days', 'day', 'hours', 'minutes', 'seconds', 'lastCheckinAt', 'nextCheckinAt', 'currentStreak', 'streak', 'tier', 'lengths', 'taps', 'myTaps', 'oppTaps', 'startIn', 'left', 'searchLeft', 'searchTotal', 'online', 'feePct', 'maxTps', 'at', 'v']);
 function modeFor(route, key) {
   if (CEIL_KEYS.has(key)) return 'ceil';
   if (key === 'usdtRate' || key === 'rate') return 'exact';   // an exchange rate is not a price: the member's own USDT sums use it as it is
