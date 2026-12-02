@@ -329,7 +329,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
            on this screen. An operator who does not read English has to be able
            to change the language BEFORE signing in, or the one screen standing
            between them and the panel is the one screen they cannot read. -->
-      <select id="langLogin" title="The language this panel is shown in" data-no-i18n></select>
+      <select id="langLogin" hidden title="The language this panel is shown in" data-no-i18n></select>
     </div>
     <p class="muted">Owner: leave username blank and enter your admin key. Staff: enter the username and password you were given.</p>
     <input id="userInput" type="text" placeholder="Username (leave blank if you're the owner)" autocomplete="off">
@@ -359,7 +359,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
              every language is offered to every operator, because which words
              the person reading the panel understands is not a property of the
              country they are administering. -->
-        <select id="langSwitch" title="The language this panel is shown in" style="max-width:150px" data-no-i18n></select>
+        <select id="langSwitch" hidden title="The language this panel is shown in" style="max-width:150px" data-no-i18n></select>
         <button class="btn ghost sm" id="liveBtn" title="Auto-refresh the current tab as new activity arrives"><span id="liveDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:middle"></span>Live</button>
         <button class="btn ghost sm" id="pushBtn" title="Enable push notifications for new deposits and withdrawal requests on this device/browser. Tapping an alert opens this panel -- it does not approve or send anything by itself.">Notify</button>
         <button class="btn ghost sm hidden" id="installBtn">Install</button>
@@ -373,12 +373,12 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="deposits">Deposits</button>
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
         <button class="tab" data-tab="paymethods" id="payMethodsTab">Payment</button>
-        <button class="tab" data-tab="countries" id="countriesTab">Countries</button>
         <button class="tab" data-tab="products" id="productsTab">Products</button>
-        <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
+        <button class="tab" data-tab="tasks">Tasks</button>
+        <button class="tab" data-tab="giftcodes">Gift codes</button>
+        <button class="tab" data-tab="banks">Banks</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
-        <button class="tab" data-tab="phonestore" id="phonestoreTab">Phone Store</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
@@ -1006,8 +1006,8 @@ function switchTab(name){
   c.inert = true; c.setAttribute('aria-busy','true');
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     products:renderProducts, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, countries:renderCountries, phonestore:renderPhoneStore, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     products:renderProducts, tasks:renderTasks, giftcodes:renderGiftCodes, banks:renderBanks, transactions:renderTransactions,
+     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1149,77 +1149,15 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
     </div>
     <div class="panel-card">
-      <h2 class="sec" style="margin-top:0">MarzPay available balance</h2>
-      <p class="muted" style="margin-top:0">The real float sitting in MarzPay's own account -- what payouts actually get sent from, distinct from members' own wallet balances above.</p>
-      <div id="marzBalance">${spinnerHtml()}</div>
-    </div>
-    <!-- PesaJet. Deliberately NOT called a balance: PesaJet publishes no
-         balance endpoint (neither of their official SDKs has one), so this is
-         what Phone Store itself has moved through them, which is exact for that and
-         silent about their float. The card is hidden entirely unless PesaJet
-         is actually in the payment path or has history, so it does not clutter
-         a panel for an operator who does not use it. -->
-    <div class="panel-card hidden" id="pesajetCard">
-      <h2 class="sec" style="margin-top:0">PesaJet money moved</h2>
-      <!-- Two paragraphs, not one with a <b> in it: the translator matches a
-           WHOLE text node, so inline markup would split this into fragments
-           that no row can ever apply to, and one 200-character sentence would
-           be over the engine's own 160-character cap. Split this way, both
-           halves translate. -->
-      <p class="muted" style="margin-top:0">PesaJet does not publish a balance endpoint, so this is our own record of what has gone through them &mdash; not the float in their account.</p>
-      <p class="muted" style="margin:4px 0 0">It cannot see PesaJet's fees, or anything settled out to a bank.</p>
-      <div id="pesajetSummary">${spinnerHtml()}</div>
-    </div>
-    <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
-  const [r, mb, pj] = await Promise.all([
-    api('/admin/transactions/list', { limit: 12 }),
-    api('/admin/marzpay/balance'),
-    api('/admin/pesajet/summary'),
-  ]);
+  const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
   const list = (r.transactions || []).slice(0, 12);
   $('dashTx').innerHTML = list.length ? list.map(t=>`
     <tr><td>${fdate(t.createdAt)}</td><td>${esc(txLabel(t.type))}</td>
     <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700">${(t.amount||0)>=0?'+':'−'}${ugx(Math.abs(t.amount||0), t.regionKey)}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">No transactions</td></tr>';
-  $('marzBalance').innerHTML = mb.status==='success'
-    ? `<div class="n" style="font-size:26px">${ugx(mb.amount)}</div>${mb.accountStatus?`<p class="muted" style="margin:4px 0 0">Account status: ${esc(mb.accountStatus)}</p>`:''}`
-    : `<p class="muted" style="margin:0">${esc(mb.message||'Could not check MarzPay balance right now.')}</p>`;
-  paintPesajetSummary(pj);
-}
-// Hidden unless PesaJet is actually selected as a gateway or has moved money
-// before -- an operator on MarzPay alone should not be shown a card of zeroes.
-function paintPesajetSummary(pj){
-  const card = $('pesajetCard'), box = $('pesajetSummary');
-  if (!card || !box) return;
-  if (!pj || pj.status !== 'success') {
-    // A failed read still shows the card IF the gateway is in use, because
-    // silence would look like "nothing has gone through" rather than "we could
-    // not read it".
-    if (pj && pj.selected) { card.classList.remove('hidden'); box.innerHTML = `<p class="muted" style="margin:0">${esc((pj && pj.message) || 'Could not read the PesaJet summary right now.')}</p>`; }
-    return;
-  }
-  const regions = Array.isArray(pj.regions) ? pj.regions : [];
-  const anyHistory = regions.some(b => b.collectedCount || b.paidOutCount || b.pendingInCount || b.pendingOutCount);
-  if (!pj.selected && !anyHistory) return;          // stays hidden
-  card.classList.remove('hidden');
-  if (!regions.length) {
-    box.innerHTML = `<p class="muted" style="margin:0">Nothing has gone through PesaJet yet.</p>`;
-    return;
-  }
-  box.innerHTML = regions.map(b => `
-    ${regions.length>1?`<h3 class="sec" style="margin:10px 0 6px;font-size:14px">${esc('Uganda')}</h3>`:''}
-    <div class="cards">
-      <div class="stat"><div class="n">${ugx(b.collected, b.regionKey)}</div><div class="l">Collected</div></div>
-      <div class="stat"><div class="n">${ugx(b.paidOut, b.regionKey)}</div><div class="l">Paid out</div></div>
-      <div class="stat"><div class="n">${ugx(b.net, b.regionKey)}</div><div class="l">Net through PesaJet</div></div>
-    </div>
-    <p class="muted" style="margin:8px 0 0">${b.pendingInCount||0} recharge(s) still arriving, worth ${ugx(b.pendingIn, b.regionKey)}</p>
-    <p class="muted" style="margin:2px 0 0">${b.pendingOutCount||0} payout(s) still sending, worth ${ugx(b.pendingOut, b.regionKey)}</p>`).join('');
-  if (pj.truncated) box.innerHTML += `<p class="muted" style="margin:8px 0 0;color:var(--danger)">These totals are incomplete &mdash; there is more history than this read can scan.</p>`;
-  if (!pj.configured) box.innerHTML += `<p class="muted" style="margin:8px 0 0">No PesaJet API key is set on the server yet.</p>`;
 }
 function statusPill(s){
   s=String(s||'success').toLowerCase();
@@ -2128,14 +2066,13 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:4px"><h2 class="sec" style="flex:1;margin:0">Deposits</h2>
-      <button class="btn sm ghost" id="depSync">Sync payments</button></div>
+</div>
     <p class="muted" style="margin:0 0 12px">Every deposit attempt, all time — through the automatic gateway (MarzPay, PesaJet or TavuPay). A stuck deposit can be force-credited once you've verified the money landed.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${l}${k==='all'?` (${_deps.length})`:` (${grp(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Paid from</th><th>Method</th><th>Amount</th><th>Ref</th><th>Status</th><th></th></tr></thead><tbody id="depRows"></tbody></table></div>`;
-  $('depSync').addEventListener('click', ()=>syncMarzPay($('depSync'), renderDeposits));
   $('depSearch').addEventListener('input', drawDeps);
   document.querySelectorAll('[data-df]').forEach(b=>b.addEventListener('click',()=>{ _depFilter=b.dataset.df; drawDeps(); document.querySelectorAll('[data-df]').forEach(x=>x.classList.toggle('active',x.dataset.df===_depFilter)); }));
   drawDeps();
@@ -2308,7 +2245,7 @@ async function renderWithdrawals(){
     <tbody>${rows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Withdrawals</h2>
-      ${_witManualPayouts?'':`<button class="btn sm ghost" id="witSync">Sync payments</button>`}</div>
+</div>
     ${_witManualPayouts?`<p class="muted" style="margin:0 0 12px"><b>Payments are set to Manual</b>, so payouts do not go through any automatic gateway. Send the money yourself from an admin mobile money phone to the destination number on the row, then tap <b>Mark as paid</b>. Marking a row paid only records a payment you have already made, it never sends anything. Auto-approve is ignored while this mode is on.</p>`:`<p class="muted" style="margin:0 0 12px">${r.autoWithdrawals?`<b>Automatic withdrawals are ON</b>: every request still appears here as <b>Pending</b>, then the server sends it to ${PROVIDER_LABEL[normalizeProv(_witProvider)]} after its own random wait (see Settings). You can still press Send or Reject at any time.`:`Every withdraw request waits here as <b>Pending</b> until an admin sends it, nothing reaches ${PROVIDER_LABEL[normalizeProv(_witProvider)]} on its own.`} Members withdraw to a bound mobile money number (see each row's destination).</p>`}
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
@@ -2316,7 +2253,6 @@ async function renderWithdrawals(){
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:(counts[k]?` (${counts[k]})`:' (0)')}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
-  if($('witSync')) $('witSync').addEventListener('click', ()=>syncMarzPay($('witSync'), renderWithdrawals));
   $('witSearch').addEventListener('input', drawWits);
   drawWits();
 }
@@ -2444,8 +2380,8 @@ async function renderProducts(){
   $('content').innerHTML = `
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Prices, payouts and the opening schedule are saved for <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> &mdash; the country in the switch at the top. Names, photos and order are shared by every country.</p>` : ''}
     <p class="muted" style="margin:0 0 12px;font-size:12px">Set each product's member-facing name, photo and display position however you want. The stable key is only the internal reference that keeps existing purchases attached to that product.</p>
-    <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products &middot; Hourly income (${incomeList.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
-      <button class="btn sm ghost" id="addStarters" title="Creates Phone Store A to Phone Store J if they are missing; never changes a product that already exists">Add Phone Store A to J</button>
+    <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products (${incomeList.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
+      <button class="btn sm ghost" id="addStarters" title="Creates VIP1 to VIP9 if they are missing; never changes a product that already exists">Add VIP1 to VIP9</button>
       <button class="btn sm ghost" id="clearProd">Clear all</button>
       <button class="btn sm" id="newProd">+ New product</button></div>
     <div class="prod-grid">${incomeList.length?incomeList.map(p=>`
@@ -2454,25 +2390,11 @@ async function renderProducts(){
         <div class="pb">
           <div class="pt">${esc(p.name||p.label)} ${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}${p.comingSoon?'<span class="pill-tag t-warn">Upcoming</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
           <div class="pp">${ugx(p.price)} · ${p.cycle||0} days · VIP ${p.vip||0}</div>
-          <div class="pr">Pays ${ugx(resolvedPayout(p))} in all, hourly${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
+          <div class="pr">Daily ${ugx(Math.round(resolvedPayout(p)/(p.cycle||1)))} &middot; total ${ugx(resolvedPayout(p))}${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
           <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
         </div>
-      </div>`).join(''):'<div class="empty">No products yet. The app catalogue reverts to defaults until you add one.</div>'}</div>
-    <div class="row" style="align-items:center;margin:22px 0 12px"><h2 class="sec" style="flex:1;margin:0">Locking products (${wageList.length})</h2>
-      <button class="btn sm" id="newTask">+ New Locking product</button></div>
-    <p class="muted" style="margin:0 0 12px;font-size:12px">Members buy these like any other product, but nothing is paid along the way: the profit and the purchase price are released together when the cycle ends. They show under Locking in the app. The other products pay their profit every hour, and the purchase price comes back with the last hour. A total payout always includes the purchase price (5,000 bought for 2 days with a total of 5,400 earns 400, which is 200 a day).</p>
-    <div class="prod-grid">${wageList.length?wageList.map(p=>`
-      <div class="prod">
-        <div class="thumb" style="${p.image?`background-image:url('${esc(p.image)}')`:''}">${p.image?'':tintSwatch()}</div>
-        <div class="pb">
-          <div class="pt">${esc(p.name||p.label)} ${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}</div>
-          <div class="pp">${ugx(p.price)} &middot; ${p.cycle||0} days &middot; VIP ${p.vip||0}</div>
-          <div class="pr">Pays ${ugx(resolvedPayout(p))} at the end${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
-          <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
-        </div>
-      </div>`).join(''):'<div class="empty">No Locking products yet.</div>'}</div>`;
+      </div>`).join(''):'<div class="empty">No products yet. The app catalogue reverts to defaults until you add one.</div>'}</div>`;
   $('newProd').addEventListener('click',()=>editProduct(null, list.reduce((m,x)=>Math.max(m, Number(x.order)||0), -1)+1));
-  $('newTask').addEventListener('click',()=>editProduct(null, list.reduce((m,x)=>Math.max(m, Number(x.order)||0), -1)+1, 'wage'));
   $('addStarters').addEventListener('click',async()=>{
     if(!confirm('Create the ten products Phone Store A to Phone Store J that are missing? Products that already exist are not changed. Their prices are placeholders: edit them afterwards.'))return;
     const b=$('addStarters'); b.disabled=true; b.textContent='Adding…';
@@ -2494,22 +2416,22 @@ function editProduct(p, order, cat){
   p = p || {};
   const task = cat ? cat==='wage' : (p.category==='wage' || (p.key && Number(p.price)===0));
   openModal(`
-    <h3>${p.key?(task?'Edit Locking product':'Edit product'):(task?'New Locking product':'New product')}</h3>
-    <label>Member-facing product name</label><input id="pLabel" value="${esc(p.name||p.label||'')}" placeholder="e.g. Phone Store A">
+    <h3>${p.key?'Edit product':'New product'}</h3>
+    <label>Member-facing product name</label><input id="pLabel" value="${esc(p.name||p.label||'')}" placeholder="e.g. VIP1">
     <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see this name. It is independent from the stable key below.</p>
-    <label>Stable key (internal; preserve for existing products)</label><input id="pKey" value="${esc(p.key||'')}" placeholder="phonestore-a">
+    <label>Stable key (internal; preserve for existing products)</label><input id="pKey" value="${esc(p.key||'')}" placeholder="vip1">
     <div class="row">
       <div><label>Price (${adminCur()})</label><input id="pPrice" type="number" value="${p.price||''}" placeholder="500000"></div>
       <div><label>Multiplier (&times;)</label><input id="pMult" type="number" step="0.01" min="0" value="${p.multiplier!=null?p.multiplier:''}" placeholder="1.08"></div>
     </div>
     <div class="row">
-      <div><label>Total payout incl. price back (${adminCur()})</label><input id="pRet" type="number" value="${p.expectedReturn||''}" placeholder="1500000"></div>
+      <div><label>Total income over the cycle (${adminCur()})</label><input id="pRet" type="number" value="${p.expectedReturn||''}" placeholder="1500000"></div>
       <div><label>Cycle (days)</label><input id="pCycle" type="number" value="${p.cycle||180}"></div>
     </div>
     <div class="row">
       <div><label>Daily profit (${adminCur()}) <span class="muted" style="font-weight:400">automatic</span></label><input id="pDaily" type="text" readonly tabindex="-1" value=""></div>
     </div>
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">${task?'A Locking product releases the profit and the purchase price together when the cycle ends.':'The profit is paid every hour, and the purchase price comes back with the last hour.'} The total payout INCLUDES the purchase price: price 5,000, total 5,400, 2 days = 400 profit = 200 a day.</p>
+    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">The daily income is paid to the member every 24 hours for the whole cycle. The purchase price is not returned.</p>
     ${`<p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Each product has its OWN multiplier — nothing is fixed globally. Type a multiplier and the total payout fills in automatically (and vice versa). If both are set, the multiplier wins, so repricing a product updates its payout on its own.</p>
     <label>VIP level (0 = none)</label><input id="pVip" type="number" min="0" max="100" step="1" value="${p.vip>0?p.vip:''}" placeholder="0">
     <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">A member's VIP is the highest VIP among the products they own, including products you give them.</p>`}
@@ -2645,73 +2567,6 @@ function editProduct(p, order, cat){
 // Phone Store has a real in-app inbox (Snow does not). Anything written here is
 // broadcast to every member's Messages screen; read state is tracked per
 // member server-side, so editing a message does not re-mark it unread.
-async function renderMessages(){
-  const r = await api('/admin/messages/list');
-  if(staleTab('messages')) return;
-  const list = r.messages||[];
-  $('content').innerHTML = `
-    <h2 class="sec">Messages</h2>
-    <div class="panel-card">
-      <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's in-app Messages inbox. Leave the ID blank to post a new message; fill it to edit an existing one.</div>
-      ${ADMIN_REGIONS.length>1?`<div class="muted" style="font-size:12px;margin-bottom:8px">${ADMIN_REGION==='all'
-        ? 'This message will go to <b>every country</b>. Pick one country in the switch above to write for that country only &mdash; useful when the wording names an amount, a currency or a payment operator.'
-        : `This message will go to <b>${esc(regionByKeyAdmin().name)}</b> members only.`}</div>`:''}
-      <div class="row">
-        <div style="flex:2"><label>Title</label><input id="mTitle" type="text" maxlength="200" placeholder="Welcome to Phone Store"></div>
-        <div><label>ID (blank = new)</label><input id="mId" type="text" placeholder="new"></div>
-      </div>
-      <div style="margin-top:6px"><label>Message</label><textarea id="mBody" rows="5" maxlength="4000" placeholder="Write the message members will read..."></textarea></div>
-      <button class="btn" id="mSave" style="margin-top:10px">Post message</button>
-    </div>
-    <h3 class="sec" style="margin-top:18px">Posted messages</h3>
-    ${list.length ? list.map(m=>`
-      <div class="panel-card" style="margin-bottom:10px">
-        <div style="font-weight:700">${esc(m.title||'')}</div>
-        <div class="muted" style="font-size:11.5px;margin:2px 0 6px">${esc(m.id)} &middot; ${esc(m.date||'')} ${esc(m.time||'')}${ADMIN_REGIONS.length>1
-          ? ' &middot; ' + (!m.regionKey || m.regionKey==='all' ? 'every country' : esc('Uganda'))
-          : ''}</div>
-        <div style="font-size:13px;white-space:pre-line">${esc(m.body||'')}</div>
-        <div style="margin-top:10px;display:flex;gap:8px">
-          <button class="btn sm" data-medit="${esc(m.id)}">Edit</button>
-          <button class="btn sm danger" data-mdel="${esc(m.id)}">Delete</button>
-        </div>
-      </div>`).join('') : '<div class="muted">No messages posted yet.</div>'}`;
-  $('mSave').addEventListener('click', async ()=>{
-    const title = $('mTitle').value.trim();
-    const body = $('mBody').value.trim();
-    if(!title) return toast('Enter a title','err');
-    if(!body) return toast('Enter the message','err');
-    const d = await api('/admin/messages/save', { id: $('mId').value.trim(), title, body });
-    toast(d.status==='success'?'Message posted':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success') renderMessages();
-  });
-  document.querySelectorAll('[data-medit]').forEach(b=>b.addEventListener('click',()=>{
-    const m = list.find(x=>x.id===b.dataset.medit); if(!m) return;
-    $('mId').value = m.id; $('mTitle').value = m.title||''; $('mBody').value = m.body||'';
-    window.scrollTo({ top:0, behavior:'smooth' });
-  }));
-  document.querySelectorAll('[data-mdel]').forEach(b=>b.addEventListener('click',async()=>{
-    if(!confirm('Delete this message? It disappears from every member\'s inbox.')) return;
-    const d = await api('/admin/messages/delete', { id: b.dataset.mdel });
-    toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success') renderMessages();
-  }));
-}
-
-// ── ADMINS (owner only) ──
-// ── COUNTRIES (REGIONS) ──
-//
-// Owner: "l wanted other subdomain to fetch other country code and
-// currency, ie fgdr.phonestore-platform.com in ugx, and country code changeable
-// to other country or created, and another can be sfhd.phonestore-platform in
-// KES shs, or any country created."
-//
-// One row per country. A country owns the subdomain(s) it is served from,
-// the currency label printed in front of every amount, the dialling code
-// and number shape its members type, and the clock its withdraw hours and
-// product windows are judged against. Its RATES and its PRODUCT PRICES are
-// edited on the Settings and Products tabs, with this country picked there.
-var ADMIN_BASE_DOMAIN = 'phonestore-platform.com';
 async function renderAdmins(){
   const r = await api('/admin/admins/list');
   if(staleTab('admins')) return;
@@ -2772,16 +2627,6 @@ async function renderAdmins(){
 // ── PAYMENT TAB: the extra ways to pay (MTN, Airtel, USDT TRC20 / BEP20) that sit under ONE method on the deposit page ──
 // Members see the gateway method plus one "Manual Pay" method (both names editable here). Inside Manual Pay they pick MTN, Airtel or a USDT network.
 let _payRows = [], _payEdit = null;
-// The countries a number or wallet is shown to. A new MTN / Airtel starts as Uganda only (they do not exist elsewhere); anything else starts for every country. The owner's own names
-// (OPay, a bank, a wallet ...) are what members of other countries pay to.
-const PAY_COUNTRIES = [['ug','Uganda'],['ng','Nigeria'],['et','Ethiopia'],['rw','Rwanda'],['ke','Kenya'],['tz','Tanzania'],['za','South Africa'],['zm','Zambia'],['tg','Togo'],['sn','Senegal'],['ci',"Cote d'Ivoire"],['bf','Burkina Faso'],['cm','Cameroon'],['bj','Benin']];
-function countriesBox(e){
-  const mobile = /^(mtn|airtel)$/i.test(String((e && (e.name || e.network)) || ''));
-  const on = new Set(e && e.shownTo ? e.shownTo : (mobile ? ['ug'] : PAY_COUNTRIES.map(c => c[0])));
-  return `<div style="margin-top:12px"><label>Shown to members of</label><div id="pcCountries" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px">${PAY_COUNTRIES.map(([k,n]) => `<label style="display:flex;align-items:center;gap:6px;width:auto;margin:0;font-weight:400"><input type="checkbox" class="pc-ctry" value="${k}" style="width:auto"${on.has(k) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
-    <p class="muted" style="margin:6px 0 0;font-size:12px">MTN and Airtel only exist in Uganda. For another country add your own number under any name you like (for example OPay), and tick only that country.</p></div>`;
-}
-function pickedCountries(){ return [...document.querySelectorAll('#pcCountries .pc-ctry:checked')].map(i => i.value); }
 async function renderPayMethods(){
   const [r, st] = await Promise.all([api('/admin/pay-channels/list', {}), api('/admin/settings')]);
   if (staleTab('paymethods')) return;
@@ -2792,155 +2637,55 @@ async function renderPayMethods(){
 }
 let _paySet = {};
 function drawPayMethods(){
-  const e = _payEdit, s = _paySet || {};
-  const NETS = ['USDT TRC20', 'USDT BEP20'];
-  const net = x => { const t = String((x && (x.network || x.name)) || '').trim().toLowerCase(); return NETS.find(n => n.toLowerCase() === t) || String((x && (x.network || x.name)) || 'USDT TRC20'); };
-  const isCry = n => /^USDT/.test(n);
-  const isMan = x => !!x && x.kind === 'manual';
-  const namesCard = `
-    <div class="panel-card" style="margin-bottom:14px">
-      <h3 style="margin:0 0 4px;font-size:15px">Names members see on the Deposit page</h3>
-      <p class="muted" style="margin:0 0 10px;font-size:12px">Type any name you like. Leave one empty to use its normal name.</p>
-      <div class="row">
-        <div><label>Gateway method (Payment Number + Pay)</label><input id="pmNameC" maxlength="30" value="${esc(s.payNameC || '')}" placeholder="Phone Store Pay -C"></div>
-        <div><label>Manual Pay (MTN, Airtel, USDT TRC20, USDT BEP20)</label><input id="pmNameMan" maxlength="30" value="${esc(s.payNameManual || '')}" placeholder="Manual Pay"></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>USDT rate: UGX for 1 USDT (0 = USDT hidden)</label><input id="pmRate" type="number" min="0" step="1" value="${esc(s.usdtRate != null ? s.usdtRate : 0)}"></div>
-        <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="pmAuto" type="checkbox" style="width:auto"${s.usdtAutoCredit === false ? '' : ' checked'}> Credit USDT automatically when the blockchain confirms it</label></div>
-      </div>
-      <div class="row" style="margin-top:12px"><button class="btn block" id="pmSaveNames" type="button">Save names and rate</button></div>
-    </div>`;
-  const manualForm = e && isMan(e) ? `
+  const e = _payEdit;
+  const form = e ? `
     <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} MTN / Airtel or your own method</h3>
+      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} payment method</h3>
       <div class="row">
-        <div><label>Name (members see it)</label><input id="pcName" maxlength="40" list="pcNames" value="${esc(e.name || e.network || '')}" placeholder="MTN or Airtel"><datalist id="pcNames"><option value="MTN"><option value="Airtel"></datalist></div>
-        <div><label>Number members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0700 000 000"></div>
+        <div><label>Name members see</label><input id="pcName" maxlength="40" value="${esc(e.name || e.network || '')}" placeholder="Deposit Bank B"></div>
+        <div><label>Number or account members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0700 000 000"></div>
       </div>
       <div class="row" style="margin-top:8px">
         <div><label>Name on the account</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Account name"></div>
         <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
       </div>
       <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
-      ${countriesBox(e)}
-      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
-    </div>` : '';
-  const cryptoForm = e && !isMan(e) ? `
-    <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} USDT wallet</h3>
-      <div class="row">
-        <div><label>Network</label><select id="pcNet">${NETS.map(n => `<option value="${n}"${net(e) === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div><label>Your wallet address (members pay to it)</label><input id="pcAccNo" maxlength="64" value="${esc(e.accountNumber || '')}" placeholder="${net(e) === 'USDT BEP20' ? '0x...' : 'T...'}" autocapitalize="off" spellcheck="false"></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>Name members see (optional, e.g. Tether Tron)</label><input id="pcLabel" maxlength="40" value="${esc(e.label || '')}" placeholder="${esc(net(e))}"></div>
-        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
-      </div>
-      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
-      ${countriesBox(e)}
       <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
     </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment</h2>
-    <p class="muted" style="margin:0 0 12px">Members see two ways to pay on the Deposit page: the gateway method and <b>Manual Pay</b>. Inside Manual Pay they choose MTN, Airtel, USDT TRC20 or USDT BEP20 from the list below. They pay your number or wallet, send the payment SMS, transaction ID or transaction hash, and you approve it in Deposits. Then their Refresh turns to Paid.</p>
-    ${namesCard}
-    ${cryptoForm}${manualForm}
-    ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:10px">Add MTN, Airtel or your own method</button><button class="btn block" id="pcAdd" type="button" style="margin-bottom:14px">Add USDT wallet (TRC20 / BEP20)</button>'}
+    <p class="muted" style="margin:0 0 12px">These are the methods members choose on the Recharge page. A member pays the number shown, then sends the transaction ID; you approve it in Deposits.</p>
+    ${form}
+    ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
     <div class="panel-card">
       ${_payRows.length ? _payRows.map(c => `
         <div class="banner-row" data-pcid="${esc(c.id)}">
           <div style="flex:1;min-width:0;font-size:13px">
-            <b data-no-i18n>${esc(isMan(c) ? (c.name || c.network) : (c.label || net(c)))}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
-            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${isCry(net(c)) && !isMan(c) ? esc(net(c)) + ' &middot; ' : ''}${c.accountName && isMan(c) ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}</div>
+            <b data-no-i18n>${esc(c.name || c.network)}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
+            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${c.accountName ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}</div>
           </div>
           <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
           <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
-        </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, Manual Pay is not shown to members.</p>'}
+        </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, members cannot recharge.</p>'}
     </div>`;
-  const sn = $('pmSaveNames');
-  if (sn) sn.onclick = async () => {
-    const rate = Math.round(Number($('pmRate').value) || 0);
-    if (rate < 0 || rate > 1000000) { toast('The USDT rate must be between 0 and 1,000,000', 'err'); return; }
-    sn.disabled = true;
-    const d = await api('/admin/settings/update', { settings: { payNameC: $('pmNameC').value, payNameManual: $('pmNameMan').value, usdtRate: rate, usdtAutoCredit: $('pmAuto').checked } });
-    sn.disabled = false;
-    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameC: $('pmNameC').value.trim(), payNameManual: $('pmNameMan').value.trim(), usdtRate: rate, usdtAutoCredit: $('pmAuto').checked }); }
-  };
-  const add = $('pcAdd'); if (add) add.onclick = () => { _payEdit = { active: true, network: 'USDT TRC20' }; drawPayMethods(); };
   const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayMethods(); };
   $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayMethods(); });
   $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
     const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
-    if (!window.confirm('Delete ' + (isMan(row) ? (row.name || row.network) : net(row)) + ' ' + row.accountNumber + '? Members will no longer be given it.')) return;
+    if (!window.confirm('Delete ' + (row.name || row.network) + ' ' + row.accountNumber + '? Members will no longer be given it.')) return;
     b.disabled = true;
     const d = await api('/admin/pay-channels/delete', { id: row.id });
     toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
     renderPayMethods();
   });
   const cancel = $('pcCancel'); if (cancel) cancel.onclick = () => { _payEdit = null; drawPayMethods(); };
-  // A new MTN / Airtel switches the countries to Uganda only, and any other name to every country, until the owner ticks a box by hand.
-  const pcn = $('pcName');
-  if (pcn && _payEdit && !_payEdit.id) {
-    document.querySelectorAll('.pc-ctry').forEach(i => i.addEventListener('change', () => { pcn.dataset.touched = '1'; }));
-    pcn.addEventListener('input', () => { if (pcn.dataset.touched) return; const mobile = /^(mtn|airtel)$/i.test(pcn.value.trim()); document.querySelectorAll('.pc-ctry').forEach(i => { i.checked = mobile ? i.value === 'ug' : true; }); });
-  }
-  const pcNet = $('pcNet');
-  if (pcNet) pcNet.onchange = () => { $('pcAccNo').placeholder = pcNet.value === 'USDT BEP20' ? '0x...' : 'T...'; $('pcLabel').placeholder = pcNet.value; };
   const save = $('pcSave');
   if (save) save.onclick = async () => {
-    const body = isMan(_payEdit)
-      ? { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() }
-      : { id: _payEdit.id, network: $('pcNet').value, label: $('pcLabel').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() };
-    if (!body.countries.length) { toast('Tick at least one country this is shown to.', 'err'); return; }
+    const body = { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked };
     save.disabled = true;
     const d = await api('/admin/pay-channels/save', body);
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success') renderPayMethods(); else save.disabled = false;
-  };
-}
-// ── COUNTRIES TAB: the exchange rate of each country (UGX is the base), and per country the time now, the weekend and the withdrawal fee in force ──
-async function renderCountries(){
-  const r = await api('/admin/countries');
-  if (staleTab('countries')) return;
-  if (!r || r.status !== 'success') { $('content').innerHTML = '<div class="panel-card" style="color:var(--danger)">Could not load the countries. Press Refresh to try again.</div>'; return; }
-  const rows = r.countries.map(c => `<tr>
-    <td><b>${esc(c.name)}</b><br><span class="muted" style="font-size:11px">+${esc(c.dial)}</span></td>
-    <td>${esc(c.symbol)}${c.symbol !== c.code ? ' <span class="muted">(' + esc(c.code) + ')</span>' : ''}</td>
-    <td>${c.base ? '<span class="muted">UGX is the base</span>' : `<input class="cn-rate" data-k="${esc(c.key)}" type="number" min="0" step="any" inputmode="decimal" value="${c.rate ? esc(c.rate) : ''}" placeholder="not set" style="width:110px"> <span class="muted" style="font-size:11px">UGX per 1 ${esc(c.code)}</span>`}</td>
-    <td>${esc(c.localTime)}<br><span class="muted" style="font-size:11px">${esc(c.day)} &middot; UTC${c.tzMin >= 0 ? '+' : '-'}${Math.abs(c.tzMin) / 60}</span></td>
-    <td>${c.weekend ? '<span class="pill-tag t-bad">Weekend</span>' : '<span class="pill-tag t-ok">Weekday</span>'}</td>
-    <td><b>${esc(c.feePct)}%</b>${c.feeIsWeekend ? ' <span class="muted" style="font-size:11px">weekend fee</span>' : ''}</td>
-    <td>${c.window ? '<span class="pill-tag t-ok">Open</span>' : '<span class="pill-tag t-bad">Closed</span>'}</td></tr>`).join('');
-  $('content').innerHTML = `
-    <h2 class="sec">Countries</h2>
-    <p class="muted" style="margin:0 0 12px">Everything in the app is stored and paid in <b>UGX</b>. Type, for each country, how many UGX <b>one unit of its money</b> is worth (for example 1 &#8358; = 2.6 UGX). A member of that country then sees every price, balance, prize, bonus and limit in their own money, converted by the server and rounded to whole numbers (prices and prizes to a clean figure), and what they type is converted back to UGX. A country with no rate shows UGX. Members of Uganda are never changed.</p>
-    <div class="panel-card" style="overflow-x:auto">
-      <table class="tbl" style="min-width:640px"><thead><tr><th>Country</th><th>Money</th><th>Rate</th><th>Time now</th><th>Day</th><th>Withdraw fee now</th><th>Withdraw hours</th></tr></thead><tbody>${rows}</tbody></table>
-      ${r.weekendFeeSet ? '' : '<p class="muted" style="margin:10px 0 0;font-size:12px">No weekend fee is set (Settings > Weekend withdraw fee), so every day uses the normal fee.</p>'}
-      <p class="muted" style="margin:10px 0 0;font-size:12px">The weekend fee starts and ends at each country's own midnight (its own timezone), and the withdrawal hours you set in Settings are read on each member's own clock.</p>
-    </div>
-    <h2 class="sec" style="margin-top:18px">Group and Customer Service for each country</h2>
-    <p class="muted" style="margin:0 0 10px">Each country can have its own Group and its own Customer Service. A member sees the links of THEIR country (on Home, in the Group and Service buttons and in the announcement). <b>A country with no link of its own shows no link</b> (the member is told it has not been set yet): nothing is ever borrowed from another country. For Uganda, a blank one uses the link from Settings${r.generalGroup || r.generalService ? ' (' + (r.generalGroup ? 'Group: ' + esc(r.generalGroup) : '') + (r.generalGroup && r.generalService ? ', ' : '') + (r.generalService ? 'Service: ' + esc(r.generalService) : '') + ')' : ''}. Use full web addresses, for example https://t.me/yourgroup or https://wa.me/256700000000.</p>
-    <div class="panel-card">
-      ${r.countries.map(c => `<div style="padding:10px 0;border-bottom:1px solid rgba(0,0,0,.07)"><b>${esc(c.name)}</b>
-        <div class="row" style="margin-top:6px;gap:8px"><div style="flex:1"><label style="font-size:12px">Group</label><input class="cn-group" data-k="${esc(c.key)}" type="url" inputmode="url" maxlength="300" value="${esc(c.group)}" placeholder="https://t.me/..."></div>
-        <div style="flex:1"><label style="font-size:12px">Customer Service</label><input class="cn-service" data-k="${esc(c.key)}" type="url" inputmode="url" maxlength="300" value="${esc(c.service)}" placeholder="https://wa.me/..."></div></div></div>`).join('')}
-      <button class="btn block" id="cnSave" type="button" style="margin-top:14px">Save rates and contacts</button>
-    </div>`;
-  $('cnSave').onclick = async () => {
-    const rates = {};
-    for (const i of document.querySelectorAll('.cn-rate')) { const v = i.value.trim(); if (v !== '' && !(Number(v) > 0)) { toast('Each rate must be a number above 0 (or blank).', 'err'); i.focus(); return; } rates[i.dataset.k] = v; }
-    const contacts = {};
-    for (const i of document.querySelectorAll('.cn-group')) { contacts[i.dataset.k] = contacts[i.dataset.k] || {}; contacts[i.dataset.k].group = i.value.trim(); }
-    for (const i of document.querySelectorAll('.cn-service')) { contacts[i.dataset.k] = contacts[i.dataset.k] || {}; contacts[i.dataset.k].service = i.value.trim(); }
-    for (const k of Object.keys(contacts)) for (const f of ['group', 'service']) { const v = contacts[k][f] || ''; if (v && !/^https?:\/\//i.test(v)) { toast('Each link must start with https:// (or be blank).', 'err'); return; } }
-    $('cnSave').disabled = true;
-    const d = await api('/admin/countries/save', { rates, contacts });
-    $('cnSave').disabled = false;
-    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success') renderCountries();
   };
 }
 // ── PHONE STORE tab: the pictures, the Task Center rewards, gift codes and the bank list ──
@@ -2958,60 +2703,45 @@ function fileToSlotImage(file, maxDim){
     fr.readAsDataURL(file);
   });
 }
-async function renderPhoneStore(){
-  const [sl, tk, gc, bk, pr] = await Promise.all([api('/admin/ps-slots'), api('/admin/tasks'), api('/admin/giftcodes'), api('/admin/banks'), api('/admin/products')]);
-  if (staleTab('phonestore')) return;
-  if (!sl || sl.status!=='success') { $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load. Press Refresh to try again.</div>'; return; }
-  const slots = sl.slots||[], vers = sl.v||{}, tasks = tk.tasks||[], codes = gc.codes||[], banks = bk.banks||[], prods = (pr.products||[]).filter(p=>!p.deleted);
-  const tile = s => `<div class="panel-card" style="padding:10px;margin:0">
-      <div style="display:flex;gap:10px;align-items:center">
-        ${vers[s.key]?`<img class="img-thumb" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" style="width:72px;height:72px;object-fit:cover;flex:none">`:'<div class="img-thumb" style="opacity:.25;width:72px;height:72px;flex:none"></div>'}
-        <div style="min-width:0;flex:1"><b style="font-size:13px">${esc(s.label)}</b><div class="muted" style="font-size:11px;margin-top:2px">${esc(s.hint)}</div></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:8px"><label class="btn sm file-btn" style="flex:1;text-align:center">Upload<input type="file" accept="image/*" data-slot="${esc(s.key)}" class="psFile" hidden></label>
-      ${vers[s.key]?`<button class="btn danger sm psClear" data-slot="${esc(s.key)}">Remove</button>`:''}</div></div>`;
+// ── TASKS, GIFT CODES, BANKS ──
+async function renderTasks(){
+  const [tk, pr] = await Promise.all([api('/admin/tasks'), api('/admin/products')]);
+  if (staleTab('tasks')) return;
+  const tasks = (tk&&tk.tasks)||[], prods = ((pr&&pr.products)||[]).filter(p=>!p.deleted);
   const typeName = {invite:'Invite investors', purchase:'Buy a product', teaminvest:'Team invests (daily salary)'};
-  const taskRow = (t,i) => `<tr class="tkRow"><td><input class="tkId" value="${esc(t.id)}" style="width:70px"></td>
-      <td><select class="tkType"><option value="invite" ${t.type==='invite'?'selected':''}>${typeName.invite}</option><option value="purchase" ${t.type==='purchase'?'selected':''}>${typeName.purchase}</option><option value="teaminvest" ${t.type==='teaminvest'?'selected':''}>${typeName.teaminvest}</option></select></td>
+  const taskRow = t => `<tr class="tkRow"><td><input class="tkId" value="${esc(t.id)}" style="width:70px"></td>
+      <td><select class="tkType">${Object.keys(typeName).map(k=>`<option value="${k}" ${t.type===k?'selected':''}>${typeName[k]}</option>`).join('')}</select></td>
       <td><input class="tkTarget" type="number" min="1" value="${t.type==='purchase'?'':esc(t.target||'')}" placeholder="target" style="width:110px"> <select class="tkProd" style="max-width:150px"><option value="">(product)</option>${prods.map(p=>`<option value="${esc(p.key)}" ${t.productKey===p.key?'selected':''}>${esc(p.name)}</option>`).join('')}</select></td>
       <td><input class="tkReward" type="number" min="1" value="${esc(t.reward)}" style="width:100px"></td><td><button class="btn danger sm tkDel">x</button></td></tr>`;
-  $('content').innerHTML = `
-    <h2 class="sec">Pictures</h2>
-    <p class="muted" style="margin:0 0 10px">Every picture in the member app is uploaded here. A slot with no picture stays plain. Members see a change the next time they open the app.</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">${slots.map(tile).join('')}</div>
-
-    <h2 class="sec" style="margin-top:22px">Task Center</h2>
-    <p class="muted" style="margin:0 0 10px">Rewards members claim in the Task Center. <b>Invite</b>: the member needs that many direct (Level 1) invited members who bought a product. <b>Buy a product</b>: the member owns that product. <b>Team invests</b>: the whole team (3 levels) invested at least the target; the reward is claimed once a day.</p>
+  $('content').innerHTML = `<h2 class="sec">Task Center</h2>
+    <p class="muted" style="margin:0 0 10px">Rewards members claim in the Task Center. <b>Invite</b>: that many direct (Level 1) members who bought a product. <b>Buy a product</b>: the member owns that product. <b>Team invests</b>: the whole team (3 levels) invested at least the target; claimed once a day.</p>
     <div class="panel-card" style="overflow-x:auto"><table class="tbl" style="min-width:640px"><thead><tr><th>Id</th><th>Type</th><th>Target / product</th><th>Reward (UGX)</th><th></th></tr></thead><tbody id="tkBody">${tasks.map(taskRow).join('')}</tbody></table>
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="tkAdd" type="button">Add a task</button><button class="btn" id="tkSave" type="button" style="flex:1">Save tasks</button></div></div>
-
-    <h2 class="sec" style="margin-top:22px">Gift codes</h2>
-    <p class="muted" style="margin:0 0 10px">Members type a code in Mine &gt; Redeem Gift. Uses: 0 means no limit.</p>
-    <div class="panel-card"><div class="row" style="gap:8px"><div><label>Code</label><input id="gcCode" maxlength="40" placeholder="WELCOME1"></div><div><label>Amount (UGX)</label><input id="gcAmt" type="number" min="1"></div><div><label>Uses</label><input id="gcUses" type="number" min="0" value="1"></div></div>
-      <button class="btn block" id="gcSave" type="button" style="margin-top:10px">Create / update code</button>
-      <table class="tbl" style="margin-top:12px"><thead><tr><th>Code</th><th>Amount</th><th>Used</th><th></th></tr></thead><tbody>${codes.map(c=>`<tr><td><b>${esc(c.code)}</b></td><td>${esc(fmtN(c.amount))}</td><td>${esc(c.used||0)} / ${c.maxUses?esc(c.maxUses):'no limit'}</td><td><button class="btn danger sm gcDel" data-c="${esc(c.code)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No codes yet</td></tr>'}</tbody></table></div>
-
-    <h2 class="sec" style="margin-top:22px">Bank list</h2>
-    <p class="muted" style="margin:0 0 10px">The banks members choose from when they bind a bank card (MTN Mobile Money and Airtel Money are always offered as well). One bank per line. Withdrawals to these are paid by hand.</p>
-    <div class="panel-card"><textarea id="bkText" rows="8" style="width:100%">${esc(banks.join('\n'))}</textarea><button class="btn block" id="bkSave" type="button" style="margin-top:10px">Save bank list</button></div>`;
-  document.querySelectorAll('.psFile').forEach(f=>f.addEventListener('change', async e=>{
-    const file=e.target.files[0]; if(!file) return; const slot=f.dataset.slot;
-    await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const image=await fileToSlotImage(file, slot==='loginbg'||slot==='cshero'||slot==='welcomebanner'?1400:1000);
-      const d=await api('/admin/phonestore-image/set',{slot,image}); toast(d.status==='success'?'Picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore();
-    }catch(err){ toast(err.message||'Could not read image','err'); } })());
-  }));
-  document.querySelectorAll('.psClear').forEach(b=>b.addEventListener('click', async()=>{ await withTabBusy((async()=>{ const d=await api('/admin/phonestore-image/clear',{slot:b.dataset.slot}); toast(d.status==='success'?'Picture removed':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore(); })()); }));
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="tkAdd" type="button">Add a task</button><button class="btn" id="tkSave" type="button" style="flex:1">Save tasks</button></div></div>`;
   const body=$('tkBody');
   const wireRow = tr => { tr.querySelector('.tkDel').onclick=()=>tr.remove(); const sync=()=>{ const p=tr.querySelector('.tkType').value==='purchase'; tr.querySelector('.tkTarget').style.display=p?'none':''; tr.querySelector('.tkProd').style.display=p?'':'none'; }; tr.querySelector('.tkType').onchange=sync; sync(); };
   body.querySelectorAll('tr').forEach(wireRow);
-  $('tkAdd').onclick=()=>{ const t=document.createElement('tbody'); t.innerHTML=taskRow({id:'task'+(body.children.length+1),type:'invite',target:1,reward:1000},0); const tr=t.firstElementChild; body.appendChild(tr); wireRow(tr); };
+  $('tkAdd').onclick=()=>{ const t=document.createElement('tbody'); t.innerHTML=taskRow({id:'task'+(body.children.length+1),type:'invite',target:1,reward:1000}); const tr=t.firstElementChild; body.appendChild(tr); wireRow(tr); };
   $('tkSave').onclick=async()=>{
     const list=[...body.querySelectorAll('tr')].map(tr=>{ const type=tr.querySelector('.tkType').value, o={id:tr.querySelector('.tkId').value.trim(), type, reward:Number(tr.querySelector('.tkReward').value)}; if(type==='purchase') o.productKey=tr.querySelector('.tkProd').value; else o.target=Number(tr.querySelector('.tkTarget').value); return o; });
     $('tkSave').disabled=true; const d=await api('/admin/tasks/save',{tasks:list}); $('tkSave').disabled=false;
-    toast(d.status==='success'?'Tasks saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore();
+    toast(d.status==='success'?'Tasks saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderTasks();
   };
-  $('gcSave').onclick=async()=>{ const d=await api('/admin/giftcodes/save',{code:$('gcCode').value.trim(), amount:Number($('gcAmt').value), maxUses:Number($('gcUses').value||0)}); toast(d.status==='success'?'Gift code saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore(); };
-  document.querySelectorAll('.gcDel').forEach(b=>b.onclick=async()=>{ if(!confirm('Delete gift code '+b.dataset.c+'?')) return; const d=await api('/admin/giftcodes/delete',{code:b.dataset.c}); toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err'); renderPhoneStore(); });
+}
+async function renderGiftCodes(){
+  const gc = await api('/admin/giftcodes'); if (staleTab('giftcodes')) return; const codes = (gc&&gc.codes)||[];
+  $('content').innerHTML = `<h2 class="sec">Gift codes</h2>
+    <p class="muted" style="margin:0 0 10px">Members type a code in Mine &rarr; Redeem Gift. Uses: 0 means no limit.</p>
+    <div class="panel-card"><div class="row" style="gap:8px"><div><label>Code</label><input id="gcCode" maxlength="40" placeholder="WELCOME1"></div><div><label>Amount (UGX)</label><input id="gcAmt" type="number" min="1"></div><div><label>Uses</label><input id="gcUses" type="number" min="0" value="1"></div></div>
+      <button class="btn block" id="gcSave" type="button" style="margin-top:10px">Create / update code</button>
+      <table class="tbl" style="margin-top:12px"><thead><tr><th>Code</th><th>Amount</th><th>Used</th><th></th></tr></thead><tbody>${codes.map(c=>`<tr><td><b>${esc(c.code)}</b></td><td>${esc(fmtN(c.amount))}</td><td>${esc(c.used||0)} / ${c.maxUses?esc(c.maxUses):'no limit'}</td><td><button class="btn danger sm gcDel" data-c="${esc(c.code)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No codes yet</td></tr>'}</tbody></table></div>`;
+  $('gcSave').onclick=async()=>{ const d=await api('/admin/giftcodes/save',{code:$('gcCode').value.trim(), amount:Number($('gcAmt').value), maxUses:Number($('gcUses').value||0)}); toast(d.status==='success'?'Gift code saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderGiftCodes(); };
+  document.querySelectorAll('.gcDel').forEach(b=>b.onclick=async()=>{ if(!confirm('Delete gift code '+b.dataset.c+'?')) return; const d=await api('/admin/giftcodes/delete',{code:b.dataset.c}); toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err'); renderGiftCodes(); });
+}
+async function renderBanks(){
+  const bk = await api('/admin/banks'); if (staleTab('banks')) return; const banks = (bk&&bk.banks)||[];
+  $('content').innerHTML = `<h2 class="sec">Bank list</h2>
+    <p class="muted" style="margin:0 0 10px">The banks members choose from when they bind a bank card (MTN Mobile Money and Airtel Money are always offered as well). One bank per line. Withdrawals are paid by hand.</p>
+    <div class="panel-card"><textarea id="bkText" rows="10" style="width:100%">${esc(banks.join('\n'))}</textarea><button class="btn block" id="bkSave" type="button" style="margin-top:10px">Save bank list</button></div>`;
   $('bkSave').onclick=async()=>{ const list=$('bkText').value.split('\n').map(x=>x.trim()).filter(Boolean); const d=await api('/admin/banks/save',{banks:list}); toast(d.status==='success'?'Bank list saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); };
 }
 function fmtN(n){ return Number(n||0).toLocaleString('en-US'); }
@@ -3194,717 +2924,102 @@ function applyAdminBrandName(name){
 // sharing renderSettings()'s, same self-contained pattern every other tab
 // already uses -- one extra round of these 4 small fetches on switching
 // tabs, in exchange for not threading one function's closure across two.
+// ── BANNERS: every picture in the member app ──
 async function renderBanners(){
-  const [r, br, cir, bar, annr, lvr] = await Promise.all([
-    api('/admin/settings'), api('/admin/banner'), api('/admin/phonestore-images'), api('/admin/brand-assets'), api('/admin/announcement-image'), api('/admin/loader-video')
-  ]);
+  const [sl, bar] = await Promise.all([api('/admin/ps-slots'), api('/admin/brand-assets')]);
   if (staleTab('banners')) return;
-  const s = r.settings||{};
-  const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
-  const bannerImage = br.image||'';
-  const authHeroImage = cir.authhero||'';
-  const homeSlide2Image = cir.banner2||'';
-  const logoImage = cir.logo||'';
-  const profileLogoImage = cir.profilelogo||'';
-  const loaderBgImage = cir.loaderbg||'';
-  const lv = (lvr && lvr.status==='success' && lvr.enabled) ? lvr : null;
-  const linkPreviewImage = cir.linkpreview||'';
-  const avatarImage = cir.avatar||'', recThumbImage = cir.recthumb||'';
-  const teamHeroImage = cir.teamhero||'', shareHeroImage = cir.sharehero||'', spinHeroImage = cir.spinhero||'', myHeroImage = cir.myhero||'', rulesHeroImage = cir.ruleshero||'';
-  const announcementImage = (annr && annr.image) || '';
-  const appIconImage = bar.appIcon||'';
-  const appIconCustom = !!bar.appIconCustom;
+  if (!sl || sl.status!=='success') { $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load. Press Refresh to try again.</div>'; return; }
+  const slots = sl.slots||[], vers = sl.v||{}, appIconImage = (bar&&bar.appIcon)||'', appIconCustom = !!(bar&&bar.appIconCustom);
+  const tile = s => `<div class="panel-card" style="padding:10px;margin:0">
+      <div style="display:flex;gap:10px;align-items:center">
+        ${vers[s.key]?`<img class="img-thumb" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" style="width:72px;height:72px;object-fit:cover;flex:none">`:'<div class="img-thumb" style="opacity:.25;width:72px;height:72px;flex:none"></div>'}
+        <div style="min-width:0;flex:1"><b style="font-size:13px">${esc(s.label)}</b><div class="muted" style="font-size:11px;margin-top:2px">${esc(s.hint)}</div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px"><label class="btn sm file-btn" style="flex:1;text-align:center">Upload<input type="file" accept="image/*" data-slot="${esc(s.key)}" class="psFile" hidden></label>
+      ${vers[s.key]?`<button class="btn danger sm psClear" data-slot="${esc(s.key)}">Remove</button>`:''}</div></div>`;
   $('content').innerHTML = `
-    <h2 class="sec">Home banner</h2>
+    <h2 class="sec">Banners</h2>
+    <p class="muted" style="margin:0 0 10px">Every picture in the member app is uploaded here. A place with no picture stays plain. Members see a change the next time they open the app.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">${slots.map(tile).join('')}</div>
+    <h2 class="sec" style="margin-top:22px">App icon</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">Home tab's top banner &mdash; a 3-slide carousel with dots.</p>
-      <div class="banner-row">
-        ${bannerImage?`<img class="img-thumb" src="${esc(bannerImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${bannerImage?'Custom image':'<span class="muted">Default artwork</span>'}</div>
-        ${bannerImage?`<button class="btn danger sm" id="homeBannerClear">Revert</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="homeBannerFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Home banner &middot; slide 2</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The second banner (the Home banner above is the first). Same size as the main banner. The app has exactly two banners.</p>
-      <div class="banner-row">
-        ${homeSlide2Image?`<img class="img-thumb" src="${esc(homeSlide2Image)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${homeSlide2Image?'Custom image':'<span class="muted">Not set &mdash; slide skipped</span>'}</div>
-        ${homeSlide2Image?`<button class="btn danger sm" id="homeSlide2Clear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload slide 2 image<input type="file" id="homeSlide2File" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Home banner slide speed</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">How many seconds each Home banner stays before the next one slides in.</p>
-      <label>Seconds (2&ndash;60)</label><input id="bannerSlideSecs" type="number" min="2" max="60" step="1" value="${esc(v('bannerSlideSeconds',5))}">
-      <button class="btn block" id="saveBannerSpeed" style="margin-top:10px">Save slide speed</button>
-    </div>
-
-    <h2 class="sec">Balance count-up speed</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">When a member opens Deposit or Withdraw, the Available / Balance figure counts up to the real amount, and the Pay / Withdraw button counts up to the amount typed. How many seconds each count takes.</p>
-      <label>Seconds (1&ndash;15)</label><input id="balCountSecs" type="number" min="1" max="15" step="1" value="${esc(v('balanceCountSeconds',3))}">
-      <button class="btn block" id="saveBalCount" style="margin-top:10px">Save count-up speed</button>
-    </div>
-
-    <h2 class="sec">Announcement banner</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The banner at the top of the announcement pop-up (for example Chat with Us / Customer Service). Wide, about 720&times;190. The lines under it come by themselves from Settings (withdrawal hours, minimum withdrawal, fee).</p>
-      <div class="banner-row">
-        ${announcementImage?`<img class="img-thumb" src="${esc(announcementImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${announcementImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${announcementImage?`<button class="btn danger sm" id="annImageClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="annImageFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Profile logo</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture on every member's My page. Square, about 400&times;400.</p>
-      <div class="banner-row">
-        ${profileLogoImage?`<img class="img-thumb" src="${esc(profileLogoImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${profileLogoImage?'Custom image':'<span class="muted">Not set &mdash; a plain person icon shows</span>'}</div>
-        ${profileLogoImage?`<button class="btn danger sm" id="profileLogoClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="profileLogoFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Loading screen picture</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture above the progress bar when the app starts. Square, about 400&times;400 (it is shown in a circle).</p>
-      <div class="banner-row">
-        ${loaderBgImage?`<img class="img-thumb" src="${esc(loaderBgImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${loaderBgImage?'Custom image':'<span class="muted">Not set &mdash; a blue circle shows</span>'}</div>
-        ${loaderBgImage?`<button class="btn danger sm" id="loaderBgClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="loaderBgFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Start-up video</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">A short video that fills the whole screen when the app opens. It starts by itself, has no sound and cannot be paused or touched; the app opens when it ends. About 3 seconds is best (never more than ${15}), MP4 (H.264) or WebM, under 10 MB, ideally in the shape of a phone screen (portrait, 9:16). If a phone cannot play it, the usual loading screen shows instead.</p>
-      ${lv?`<div class="banner-row" style="align-items:flex-start">
-        <video id="lvPreview" src="${esc(SERVER)}/public/loader-video?v=${esc(lv.version)}" muted playsinline controls preload="metadata" style="width:120px;max-height:210px;border-radius:10px;background:#000;object-fit:cover"></video>
-        <div style="flex:1;min-width:0;font-size:12px;line-height:18px">
-          <b>Custom video is live</b><br>
-          ${esc(lv.type.replace('video/','').toUpperCase())} &middot; ${(lv.size/1048576).toFixed(2)} MB${lv.seconds?` &middot; ${lv.seconds} s`:''}
-          ${lv.fastStart?'':'<br><span style="color:#b45309">This MP4 has its index at the end, so it starts only after it has fully arrived. Export it again with &ldquo;Fast start / Web optimised&rdquo; so it shows at once.</span>'}
-        </div>
-        <button class="btn danger sm" id="lvClear">Remove</button>
-      </div>`:'<div class="muted" style="font-size:12px;margin:2px 0 6px">Not set &mdash; the usual loading screen shows.</div>'}
-      <label class="btn block file-btn" style="margin-top:10px">${lv?'Replace video':'Upload video'}<input type="file" id="lvFile" accept="video/mp4,video/webm" hidden></label>
-      <div class="muted" style="font-size:11.5px;margin-top:6px">A new video shows to members the next time they open the app.</div>
-    </div>
-
-    <h2 class="sec">Link preview (Telegram)</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">What Telegram shows when someone pastes a link to the app: the title, the text and a small square picture at the right. WhatsApp and other apps show no preview at all. Telegram remembers a link for a while, so a change can take time to appear on a link that was already shared.</p>
-      <label>Title <span class="muted">(up to 70 characters)</span></label>
-      <input id="lpTitle" maxlength="70" value="${esc(v('linkPreviewTitle'))}" placeholder="${esc(v('brandName','Phone Store'))}">
-      <label>Text <span class="muted">(up to 220 characters)</span></label>
-      <textarea id="lpText" maxlength="220" rows="4" placeholder="Type the words members should see under the title">${esc(v('linkPreviewText'))}</textarea>
-      <button class="btn sm" id="saveLinkPreview" style="margin-top:8px">Save title and text</button>
-      <div class="banner-row" style="margin-top:14px">
-        ${linkPreviewImage?`<img class="img-thumb" src="${esc(linkPreviewImage)}" onerror="this.style.opacity=.3" style="aspect-ratio:1/1;object-fit:cover">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${linkPreviewImage?'Custom picture':'<span class="muted">Not set &mdash; the app icon shows</span>'}</div>
-        ${linkPreviewImage?`<button class="btn danger sm" id="linkPreviewClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload square picture<input type="file" id="linkPreviewFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Login &amp; Create Account picture</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture across the top of Login and Create Account; it fades into the page colour at the bottom. Wide, about 1080&times;700.</p>
-      <div class="banner-row">
-        ${authHeroImage?`<img class="img-thumb" src="${esc(authHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${authHeroImage?'Custom image':'<span class="muted">Brand gradient</span>'}</div>
-        ${authHeroImage?`<button class="btn danger sm" id="authHeroClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload background image<input type="file" id="authHeroFile" accept="image/*" hidden></label>
-      <div class="row" style="margin-top:10px">
-        <div><label>Opacity (0&ndash;100%)</label><input id="authHeroOp" type="number" min="0" max="100" value="${esc(v('authHeroOpacity',100))}"></div>
-        <div><label>Blur (0&ndash;40 px)</label><input id="authHeroBlur" type="number" min="0" max="40" value="${esc(v('authHeroBlur',0))}"></div>
-      </div>
-      <div class="row" style="display:none">
-        <div><label>Card opacity (0&ndash;100%)</label><input id="authCardOp" type="number" min="0" max="100" value="${esc(v('authCardOpacity',78))}"></div>
-        <div><label>Card blur (0&ndash;40 px)</label><input id="authCardBlur" type="number" min="0" max="40" value="${esc(v('authCardBlur',18))}"></div>
-      </div>
-      <button class="btn block" id="saveAuthBg" style="margin-top:14px">Save background and card appearance</button>
-    </div>
-
-    <h2 class="sec">Team page banner</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture under the Team title; it fades into white. Wide, about 1080&times;450.</p>
-      <div class="banner-row">
-        ${teamHeroImage?`<img class="img-thumb" src="${esc(teamHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${teamHeroImage?'Custom image':'<span class="muted">Not set &mdash; the Home banner shows</span>'}</div>
-        ${teamHeroImage?`<button class="btn danger sm" id="teamHeroClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="teamHeroFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Share page banner</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture under the Share title. Wide, about 1080&times;540. Without one the page is plain blue.</p>
-      <div class="banner-row">
-        ${shareHeroImage?`<img class="img-thumb" src="${esc(shareHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${shareHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${shareHeroImage?`<button class="btn danger sm" id="shareHeroClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="shareHeroFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Lucky Wheel page banner</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture at the top of the Lucky Wheel page (the same place as the Share banner). Wide, about 1080&times;540. Without one the top is plain blue.</p>
-      <div class="banner-row">
-        ${spinHeroImage?`<img class="img-thumb" src="${esc(spinHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${spinHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${spinHeroImage?`<button class="btn danger sm" id="spinHeroClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="spinHeroFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">My page background</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture behind the phone number on My (shown blurred). Wide, about 1080&times;700.</p>
-      <div class="banner-row">
-        ${myHeroImage?`<img class="img-thumb" src="${esc(myHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${myHeroImage?'Custom image':'<span class="muted">Not set &mdash; blue gradient</span>'}</div>
-        ${myHeroImage?`<button class="btn danger sm" id="myHeroClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="myHeroFile" accept="image/*" hidden></label>
-      <div class="row" style="margin-top:10px">
-        <div><label>Opacity (0&ndash;100%)</label><input id="myHeroOp" type="number" min="0" max="100" value="${esc(v('myHeroOpacity',100))}"></div>
-        <div><label>Blur (0&ndash;40 px)</label><input id="myHeroBlur" type="number" min="0" max="40" value="${esc(v('myHeroBlur',6))}"></div>
-      </div>
-      <button class="btn block" id="saveMyHero" style="margin-top:14px">Save My page picture appearance</button>
-    </div>
-
-    <h2 class="sec">Rules page picture (About us)</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture on the About us card. Wide, about 1080&times;520.</p>
-      <div class="banner-row">
-        ${rulesHeroImage?`<img class="img-thumb" src="${esc(rulesHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${rulesHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
-        ${rulesHeroImage?`<button class="btn danger sm" id="rulesHeroClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="rulesHeroFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Member picture (round)</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture beside every member in the Team list. Square, about 300&times;300.</p>
-      <div class="banner-row">
-        ${avatarImage?`<img class="img-thumb" src="${esc(avatarImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${avatarImage?'Custom image':'<span class="muted">Not set &mdash; a blue circle shows</span>'}</div>
-        ${avatarImage?`<button class="btn danger sm" id="avatarClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="avatarFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">Records picture (square)</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The square picture on the left of every line in Income, Deposit and Withdrawal records. Square, about 300&times;300.</p>
-      <div class="banner-row">
-        ${recThumbImage?`<img class="img-thumb" src="${esc(recThumbImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${recThumbImage?'Custom image':'<span class="muted">Not set &mdash; a blue square shows</span>'}</div>
-        ${recThumbImage?`<button class="btn danger sm" id="recThumbClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="recThumbFile" accept="image/*" hidden></label>
-    </div>
-
-    <h2 class="sec">App icon</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The member app icon (home screen and browser tab). Square PNG, 1024&times;1024 (transparency kept, corners rounded for you). The admin panel always keeps its own built-in icon.</p>
+      <p class="muted" style="margin-top:0">The member app icon (home screen and browser tab). Square PNG, 1024&times;1024.</p>
       <div class="banner-row">
         ${appIconImage?`<img class="img-thumb" style="border-radius:22%" src="${esc(appIconImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25;border-radius:22%"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${appIconCustom?'Custom icon':'<span class="muted">Built-in app icon</span>'}</div>
+        <div style="flex:1;min-width:0;font-size:12px">${appIconCustom?'Your icon':'<span class="muted">Built-in icon</span>'}</div>
         ${appIconCustom?`<button class="btn danger sm" id="appIconClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload icon<input type="file" id="appIconFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until reinstalled.</p>
-    </div>
-
-  `;
-  wireBannerHandlers();
-}
-function wireBannerHandlers(){
-  $('homeBannerFile').addEventListener('change', async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    await withTabBusy((async()=>{
-      try {
-        toast('Uploading…','ok');
-        const image = await fileToDataUrl(f,1280,0.82);
-        const d = await api('/admin/banner/set', { image });
-        toast(d.status==='success'?'Banner saved, live for every user':(d.message||'Failed'), d.status==='success'?'ok':'err');
-        if (d.status==='success') renderBanners();
-      } catch(err){ toast(err.message||'Could not read image','err'); }
-    })());
-  });
-  const homeBannerClear = $('homeBannerClear');
-  if (homeBannerClear) homeBannerClear.addEventListener('click', async()=>{
-    await withTabBusy((async()=>{
-      const d = await api('/admin/banner/clear', {});
-      toast(d.status==='success'?'Reverted to the default image':(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success') renderBanners();
-    })());
-  });
-  // The two Phone Store-only slots share one endpoint pair, so they share one
-  // wiring helper rather than repeating the upload/clear pair per slot.
-  function wirePhoneStoreImageSlot(slot, fileId, clearId, savedMsg, clearedMsg){
-    const file = $(fileId);
-    if (file) file.addEventListener('change', async e=>{
-      const f=e.target.files[0]; if(!f) return;
-      await withTabBusy((async()=>{
-        try {
-          toast('Uploading…','ok');
-          // The auth backdrop fills a large area, so it keeps more
-          // resolution than the banners.
-          const maxDim = slot==='logo' ? 800
-                       : (slot==='loaderbg' || slot==='avatar' || slot==='recthumb') ? 480
-                       : slot==='authhero' ? 1600
-                       : 1280;
-          const image = slot==='linkpreview' ? await fileToSquareDataUrl(f, 512, 0.85) : await fileToDataUrl(f, maxDim, slot==='loaderbg' ? 0.7 : 0.82);
-          const d = await api('/admin/phonestore-image/set', { slot, image });
-          toast(d.status==='success'?savedMsg:(d.message||'Failed'), d.status==='success'?'ok':'err');
-          if (d.status==='success') renderBanners();
-        } catch(err){ toast(err.message||'Could not read image','err'); }
-      })());
-    });
-    const clear = $(clearId);
-    if (clear) clear.addEventListener('click', async()=>{
-      await withTabBusy((async()=>{
-        const d = await api('/admin/phonestore-image/clear', { slot });
-        toast(d.status==='success'?clearedMsg:(d.message||'Failed'), d.status==='success'?'ok':'err');
-        if (d.status==='success') renderBanners();
-      })());
-    });
-  }
-  // ── App icon ── one chosen file becomes BOTH renditions Android wants, in
-  // one request, so the 512 and the 192 can never end up showing two
-  // different logos. The server validates both before writing either.
-  const appIconFile = $('appIconFile');
-  if (appIconFile) appIconFile.addEventListener('change', async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    await withTabBusy((async()=>{
-      try {
-        toast('Uploading…','ok');
-        const [png512, png192] = await Promise.all([fileToSquarePng(f,512), fileToSquarePng(f,192)]);
-        const d = await api('/admin/app-icon/set', { png512, png192 });
-        toast(d.status==='success'?'App icon saved — new installs will use it':(d.message||'Failed'), d.status==='success'?'ok':'err');
-        if (d.status==='success') renderBanners();
-      } catch(err){ toast(err.message||'Could not read that image','err'); }
-    })());
-  });
-  const appIconClear = $('appIconClear');
-  if (appIconClear) appIconClear.addEventListener('click', async()=>{
-    await withTabBusy((async()=>{
-      const d = await api('/admin/app-icon/clear', {});
-      toast(d.status==='success'?'App icon reset to the built-in app icon':(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success') renderBanners();
-    })());
-  });
-  wirePhoneStoreImageSlot('authhero', 'authHeroFile', 'authHeroClear', 'Background image saved, live on Log In and Sign Up', 'Background image removed');
-  wirePhoneStoreImageSlot('banner2', 'homeSlide2File', 'homeSlide2Clear', 'Slide 2 saved, live on Home', 'Slide 2 removed');
-  const annImageFile = $('annImageFile');
-  if (annImageFile) annImageFile.addEventListener('change', async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    await withTabBusy((async()=>{
-      try {
-        toast('Uploading…','ok');
-        const image = await fileToDataUrl(f, 1600, 0.85);
-        const d = await api('/admin/announcement-image/set', { image });
-        toast(d.status==='success'?'Announcement picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err');
-        if (d.status==='success') renderBanners();
-      } catch(err){ toast(err.message||'Could not read image','err'); }
-    })());
-  });
-  const annImageClear = $('annImageClear');
-  if (annImageClear) annImageClear.addEventListener('click', async()=>{
-    await withTabBusy((async()=>{
-      const d = await api('/admin/announcement-image/clear', {});
-      toast(d.status==='success'?'Announcement picture removed':(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success') renderBanners();
-    })());
-  });
-  wirePhoneStoreImageSlot('teamhero', 'teamHeroFile', 'teamHeroClear', 'Team banner saved', 'Team banner removed');
-  wirePhoneStoreImageSlot('sharehero', 'shareHeroFile', 'shareHeroClear', 'Share banner saved', 'Share banner removed');
-  wirePhoneStoreImageSlot('spinhero', 'spinHeroFile', 'spinHeroClear', 'Lucky Wheel banner saved', 'Lucky Wheel banner removed');
-  wirePhoneStoreImageSlot('myhero', 'myHeroFile', 'myHeroClear', 'My page background saved', 'My page background removed');
-  wirePhoneStoreImageSlot('ruleshero', 'rulesHeroFile', 'rulesHeroClear', 'Rules picture saved', 'Rules picture removed');
-  wirePhoneStoreImageSlot('loaderbg', 'loaderBgFile', 'loaderBgClear', 'Loading screen picture saved', 'Loading screen picture removed');
-  wirePhoneStoreImageSlot('linkpreview', 'linkPreviewFile', 'linkPreviewClear', 'Link preview picture saved', 'Link preview picture removed');
-  const lvFile = $('lvFile');
-  if (lvFile) lvFile.addEventListener('change', async e=>{
-    const f = e.target.files[0]; e.target.value = ''; if(!f) return;
-    await withTabBusy((async()=>{
-      try {
-        if (f.size > 10*1024*1024) throw new Error('The video is '+(f.size/1048576).toFixed(1)+' MB. Keep it under 10 MB.');
-        // Play it here first: this browser must be able to read it, and the length is checked before anything is sent.
-        const url = URL.createObjectURL(f), probe = document.createElement('video'); probe.muted = true; probe.preload = 'metadata'; probe.src = url;
-        try {
-          await new Promise((ok, no)=>{ probe.onloadedmetadata = ok; probe.onerror = ()=>no(new Error('This browser cannot play that file. Use an MP4 (H.264) or a WebM video.')); setTimeout(()=>no(new Error('Could not read the video.')), 10000); });
-          if (probe.duration > 15) throw new Error('The video is '+Math.round(probe.duration)+' seconds. Keep it under 15 seconds (3 to 5 is best).');
-        } finally { URL.revokeObjectURL(url); }
-        toast('Uploading the video…','ok');
-        const r = await fetch(SERVER+'/admin/loader-video/set', { method:'POST', headers:{ 'Content-Type': f.type || 'video/mp4', ...(SESSION_TOKEN?{ Authorization:'Bearer '+SESSION_TOKEN }:{}) }, body: f, signal: AbortSignal.timeout(120000) });
-        let d; try { d = await r.json(); } catch(_) { d = { status:'error', message: r.status===413 ? 'The video is too big for the server.' : 'Could not upload the video.' }; }
-        toast(d.status==='success'?'Start-up video saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-        if (d.status==='success') renderBanners();
-      } catch(err){ toast(err.name==='TimeoutError' ? 'The upload took too long. Try a smaller video.' : (err.message||'Could not upload the video'), 'err'); }
-    })());
-  });
-  const lvClear = $('lvClear');
-  if (lvClear) lvClear.addEventListener('click', async()=>{
-    if (!confirm('Remove the start-up video? The usual loading screen shows again.')) return;
-    const d = await api('/admin/loader-video/clear', {});
-    toast(d.status==='success'?'Start-up video removed':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if (d.status==='success') renderBanners();
-  });
-  const saveLinkPreview = $('saveLinkPreview');
-  if (saveLinkPreview) saveLinkPreview.addEventListener('click', async()=>{
-    const d = await api('/admin/settings/update', { settings: { linkPreviewTitle: $('lpTitle').value, linkPreviewText: $('lpText').value } });
-    toast(d.status==='success'?'Link preview words saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  wirePhoneStoreImageSlot('avatar', 'avatarFile', 'avatarClear', 'Member picture saved', 'Member picture removed');
-  wirePhoneStoreImageSlot('recthumb', 'recThumbFile', 'recThumbClear', 'Records picture saved', 'Records picture removed');
-  wirePhoneStoreImageSlot('profilelogo', 'profileLogoFile', 'profileLogoClear', 'Profile logo saved, live for every member', 'Profile logo removed');
-  const saveBalCount = $('saveBalCount');
-  if (saveBalCount) saveBalCount.addEventListener('click', async()=>{
-    const n = +$('balCountSecs').value;
-    if (!Number.isFinite(n) || n < 1 || n > 15) return toast('Seconds must be between 1 and 15','err');
-    const d = await api('/admin/settings/update', { settings: { balanceCountSeconds: Math.round(n) } });
-    toast(d.status==='success'?'Count-up speed saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  const saveBannerSpeed = $('saveBannerSpeed');
-  if (saveBannerSpeed) saveBannerSpeed.addEventListener('click', async()=>{
-    const n = +$('bannerSlideSecs').value;
-    if (!Number.isFinite(n) || n < 2 || n > 60) return toast('Seconds must be between 2 and 60','err');
-    const d = await api('/admin/settings/update', { settings: { bannerSlideSeconds: Math.round(n) } });
-    toast(d.status==='success'?'Slide speed saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  const saveMyHero = $('saveMyHero');
-  if (saveMyHero) saveMyHero.addEventListener('click', async()=>{
-    if ($('myHeroOp').value.trim()==='' || $('myHeroBlur').value.trim()==='') return toast('Fill in both Opacity and Blur','err');
-    const nums = { myHeroOpacity:+$('myHeroOp').value, myHeroBlur:+$('myHeroBlur').value };
-    for (const [k,val] of Object.entries(nums)) {
-      const max = k.endsWith('Blur') ? 40 : 100;
-      if (!Number.isFinite(val) || val < 0 || val > max)
-        return toast(`${k.endsWith('Blur')?'Blur':'Opacity'} must be between 0 and ${max}`,'err');
-    }
-    const d = await api('/admin/settings/update', { settings: nums });
-    toast(d.status==='success'?'My page picture appearance saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  const saveAuthBg = $('saveAuthBg');
-  if (saveAuthBg) saveAuthBg.addEventListener('click', async()=>{
-    if (['authHeroOp','authHeroBlur','authCardOp','authCardBlur'].some(id => $(id).value.trim()==='')) return toast('Fill in every Opacity and Blur box','err');
-    const nums = { authHeroOpacity:+$('authHeroOp').value, authHeroBlur:+$('authHeroBlur').value,
-      authCardOpacity:+$('authCardOp').value, authCardBlur:+$('authCardBlur').value };
-    for (const [k,val] of Object.entries(nums)) {
-      const max = k.endsWith('Blur') ? 40 : 100;
-      if (!Number.isFinite(val) || val < 0 || val > max)
-        return toast(`${k.endsWith('Blur')?'Blur':'Opacity'} must be between 0 and ${max}`,'err');
-    }
-    const d = await api('/admin/settings/update', { settings: nums });
-    toast(d.status==='success'?'Login screen background and card appearance saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-}
-async function renderSettings(){
-  // Image/banner uploads all moved to their own tab, see renderBanners() --
-  // this fetch only needs what Rates/Payments/Support/App name/About
-  // actually render now.
-  const [r] = await Promise.all([ api('/admin/settings') ]);
-  if(staleTab('settings')) return;
-  // A failed read must NEVER show the built-in defaults: pressing Save would then overwrite the real settings with them.
-  if(!r || r.status!=='success' || !r.settings){ $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the settings, so nothing is shown (saving now would overwrite them). Press Refresh to try again.</div>'; return; }
-  const s = r.settings||{};
-  applyAdminBrandName(s.brandName);
-  const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
-  $('content').innerHTML = `
-    ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Rates and payment methods apply to <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> above; the app name, domain list and images apply everywhere.</p>` : ''}
-    <h2 class="sec">Rates &amp; limits${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
-    <div class="panel-card">
-      <div class="row">
-        <div><label>Min recharge</label><input id="sMinDep" type="number" value="${v('minDeposit',30000)}"></div>
-        <div><label>Min withdraw</label><input id="sMinWit" type="number" value="${v('minWithdraw',8000)}"></div>
-        <div><label>Welcome bonus</label><input id="sWelcome" type="number" value="${v('welcomeBonus',5000)}"></div>
-      </div>
-      <div class="row" style="margin-top:6px">
-        <div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${v('withdrawFeePct',15)}"></div>
-        <div><label>Weekend withdraw fee (%)</label><input id="sWkFee" type="number" step="0.5" min="0" max="99.99" value="${s.weekendFeePct===null||s.weekendFeePct===undefined||s.weekendFeePct===''?'':esc(s.weekendFeePct)}" placeholder="same as above"></div>
-        <div><label>L1 commission (%)</label><input id="sC1" type="number" step="1" value="${v('commL1',25)}"></div>
-        <div><label>L2 commission (%)</label><input id="sC2" type="number" step="1" value="${v('commL2',2)}"></div>
-        <div><label>L3 commission (%)</label><input id="sC3" type="number" step="1" value="${v('commL3',1)}"></div>
-      </div>
-      <div class="row" style="margin-top:6px">
-        <div><label>Max withdrawals per user per month (0 = no limit)</label><input id="sMaxWitDay" type="number" min="0" value="${v('maxWithdrawalsPerMonth',0)}"></div>
-        <div><label>Payment reference starts with</label><input id="sRefPrefix" type="text" maxlength="12" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(v('referencePrefix','S'))}">
-          <div id="sRefPrefixPreview" style="font-size:12px;opacity:.7;margin-top:4px"></div></div>
-      </div>
-      <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
-      <!-- Owner: "one withdrawal time should be SETTABLE IN ADMIN, such that
-           when one tries to withdrawal he sees, that withdrawals start from
-           this time to this time, nothing much ie 6pm to 5pm." -->
-      <div class="switch-row" style="margin-top:8px"><span><b>Only allow withdraw between set hours</b> <span class="muted">(members see the hours on the Withdraw screen)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sWitWindow" ${s.withdrawWindowEnabled===true?'checked':''} style="width:auto"></label></div>
-      <div class="row" style="margin-top:6px">
-        <div><label>Withdraw opens at</label><input id="sWitFrom" type="time" value="${esc(v('withdrawOpenFrom','09:00'))}"></div>
-        <div><label>Withdraw closes at</label><input id="sWitTo" type="time" value="${esc(v('withdrawOpenTo','17:00'))}"></div>
-      </div>
-      <!-- It said "East Africa Time" and gave its example in 12-hour ("between
-           5pm and 6pm"), and both were wrong once countries existed. The window
-           is judged in THE PICKED COUNTRY'S OWN local time -- withdrawWindowState()
-           reads currentRegion().utcOffsetMin -- and every clock in this project
-           is 24-hour. Owner: "withdrawal time has problems, is it in 24hrs or,
-           please make sure every withdrawal time is reading very well on each
-           country". -->
-      <p class="muted" style="margin:6px 0 0">Uganda time. Members can withdraw only between these two times, for example 6:00 AM to 4:00 PM. One withdrawal at a time per member, always.</p>
-      <p class="muted" id="witNow" style="margin:6px 0 0;font-weight:600"></p>
-      <!-- Automatic withdrawals: requests still arrive as Pending; only while this is ON does the VPS send each one after its own random wait. -->
-      <div class="switch-row" style="margin-top:14px"><span><b>Automatic withdrawals</b> <span class="muted">(the VPS sends them; requests still arrive as Pending)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sAutoWit" ${s.autoApproveWithdrawalsEnabled===true?'checked':''} style="width:auto"></label></div>
-      <div class="row" style="margin-top:6px">
-        <div><label>Shortest wait (seconds)</label><input id="sAutoMin" type="number" min="0" max="86400" step="1" value="${v('autoApproveMinSec',10)}"></div>
-        <div><label>Longest wait (seconds)</label><input id="sAutoMax" type="number" min="0" max="86400" step="1" value="${v('autoApproveMaxSec',60)}"></div>
-        <div><label>Automatic up to (UGX, 0 = no limit)</label><input id="sAutoCap" type="number" min="0" step="1" value="${v('autoApproveMaxAmount',0)}"></div>
-      </div>
-      <p class="muted" id="autoWitNote" style="margin:6px 0 0"></p>
-      <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sMaint" ${s.maintenanceMode?'checked':''} style="width:auto"></label></div>
-      <label>Maintenance duration (minutes) &mdash; shown as "Please try again in 30 minutes."</label><input id="sMaintMin" type="number" min="1" max="10080" step="1" value="${v('maintenanceMinutes',30)}">
-      <label style="margin-top:14px">Allowed website domains</label>
-      <textarea id="sAllowedOrigins" rows="4" placeholder="phonestore-platform.com&#10;www.phonestore-platform.com">${esc((s.allowedOrigins||[]).join('\n'))}</textarea>
-      <p class="muted" style="font-size:12px;margin:6px 0 0">Only these domains may reach the backend &mdash; one per line, include www. phonestore-platform.com and this VPS's own address are always allowed.</p>
-      <button class="btn block" id="saveRates">Save rates</button>
-    </div>
-
-    <h2 class="sec">Payments</h2>
-    <div class="panel-card">
-      <label>Recharge gateway</label>
-      <div style="margin:0 0 12px">
-        <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:4px;"><input type="radio" name="depGateway" id="depGatewayMarz" value="marzpay" ${normalizeProv(v('depositMethod','marzpay'))==='marzpay'?'checked':''} style="width:auto"> MarzPay</label>
-        <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:2px;"><input type="radio" name="depGateway" id="depGatewayPesa" value="pesajet" ${normalizeProv(v('depositMethod','marzpay'))==='pesajet'?'checked':''} style="width:auto"> PesaJet</label>
-        <label style="width:auto;display:flex;align-items:center;gap:10px;margin:4px 0 2px;"><input type="radio" name="depGateway" id="depGatewayTavu" value="tavupay" ${normalizeProv(v('depositMethod','marzpay'))==='tavupay'?'checked':''} style="width:auto"> TavuPay <span class="muted" style="font-weight:400;font-size:11.5px">(recharges; with "Follow the recharge gateway" below, withdrawals are still sent by MarzPay: pick TavuPay below to send payouts through it)</span></label>
-      </div>
-      <h2 class="sec" style="margin:16px 0 4px">Withdrawals</h2>
-      <p class="muted" style="margin:0 0 8px">Follows the recharge gateway above by default &mdash; pin a different method only if recharges and withdrawals should differ.</p>
-      <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:8px;"><input type="radio" name="witMethod" id="witMethodFollow" value="follow" ${v('withdrawMethod','follow')==='follow'?'checked':''} style="width:auto"> Follow the recharge gateway above</label>
-      <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:8px;"><input type="radio" name="witMethod" id="witMethodMarz" value="marzpay" ${v('withdrawMethod','follow')==='marzpay'||v('withdrawMethod','follow')==='automatic'?'checked':''} style="width:auto"> Always automatic (MarzPay sends payouts)</label>
-      <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:8px;"><input type="radio" name="witMethod" id="witMethodPesa" value="pesajet" ${v('withdrawMethod','follow')==='pesajet'?'checked':''} style="width:auto"> Always automatic (PesaJet sends payouts)</label>
-      <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:8px;"><input type="radio" name="witMethod" id="witMethodTavu" value="tavupay" ${v('withdrawMethod','follow')==='tavupay'?'checked':''} style="width:auto"> Always automatic (TavuPay sends payouts)</label>
-      <label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:2px;"><input type="radio" name="witMethod" id="witMethodManual" value="manual" ${v('withdrawMethod','follow')==='manual'?'checked':''} style="width:auto"> Always manual (you send payouts by hand)</label>
-      <button class="btn block" id="saveDepMethod" style="margin-top:10px">Save payment method</button>
-    </div>
-
-    <h2 class="sec">Team bonuses</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">Shown to members under Home &rarr; Bonus. A member claims a bonus once, when their whole team (levels 1 to 3) has recharged the target in total. Whole numbers, in ${adminCur()}. Rows are kept in order of target.</p>
-      <div id="bonusRows"><p class="muted">Loading&hellip;</p></div>
-      <div class="row" style="margin:8px 0"><button class="btn ghost sm" id="bonusAdd" type="button">Add a bonus</button></div>
-      <button class="btn block" id="saveBonuses">Save team bonuses</button>
-    </div>
-
-    <h2 class="sec">Lucky Wheel</h2>
-    <div class="panel-card" id="wheelCard">
-      <div class="switch-row"><span><b>Lucky Wheel on Home</b> <span class="muted">(members see the spinning wheel icon only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="wheelOn" style="width:auto"></label></div>
-      <p class="muted" style="margin:10px 0 6px">Ten sections, in the order they sit around the wheel. <b>Prize</b> is what that section pays in ${adminCur()} (whole number; 0 shows as &ldquo;Try again&rdquo;). <b>Chance</b> is its share of the draw: a section with 20 wins twice as often as one with 10, and 0 never wins. Members see the prizes but never the chances.</p>
-      <div id="wheelRows"><p class="muted">Loading&hellip;</p></div>
-      <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>Spins for buying a Locking product</label><input id="wheelPerLocked" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
-        <div style="flex:1"><label>Spins when an invited member makes their first purchase</label><input id="wheelPerInvite" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
-      </div>
-      <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>Free spins every day (given at 00:00, 0 = none)</label><input id="wheelPerDay" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
-        <div style="flex:1"><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="wheelDailyBuy" type="checkbox" style="width:auto"> Only members who have bought a product</label></div>
-      </div>
-      <button class="btn block" id="saveWheel" style="margin-top:10px">Save Lucky Wheel</button>
-    </div>
-
-    <h2 class="sec">Tap Duel</h2>
-    <div class="panel-card" id="duelCard">
-      <div class="switch-row"><span><b>Tap Duel on Home</b> <span class="muted">(members see the Tap Duel icon above the Lucky Wheel only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto"></label></div>
-      <p class="muted" style="margin:10px 0 6px">Two members put in the same stake and tap a big circle for the same number of seconds. The one with more taps takes both stakes, less the fee on the loser's stake. Equal taps: both stakes go back, no fee. Nobody to play against within 30 seconds: the stake goes back. There are no computer players.</p>
-      <label>Stakes in ${adminCur()} (whole numbers, comma between, up to 8)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000">
-      <label>Round lengths in seconds (comma between, up to 5)</label><input id="duelSeconds" placeholder="10, 20, 30">
-      <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>Fee % (taken from the loser's stake, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal"></div>
-        <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric"></div>
-      </div>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelBuy" type="checkbox" style="width:auto"> Only members who have bought a product can play</label>
-      <button class="btn block" id="saveDuel" style="margin-top:10px">Save Tap Duel</button>
-      <div class="kv" style="margin-top:14px"><span class="k">Players in the arena now</span><span id="duelOnline">0</span></div>
-      <div class="kv"><span class="k">Fees earned (last 40 duels)</span><span id="duelEarned">0</span></div>
-      <div id="duelList" style="margin-top:8px"></div>
-    </div>
-
-    <h2 class="sec">Support contacts</h2>
-    <div class="panel-card">
-      <label>Telegram group</label><input id="spTgGroup" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
-      <label>Customer Service (Telegram)</label><input id="spTg" value="${esc(v('supportTelegram',''))}" placeholder="https://t.me/youragent">
-      <button class="btn block" id="saveSupport">Save support contacts</button>
-    </div>
-
-    <h2 class="sec">About us (Rules page)</h2>
-    <div class="panel-card">
-      <label>Text</label><textarea id="sAboutText" rows="8" maxlength="6000" placeholder="What members read when they open My &rarr; About us">${esc(v('aboutText',''))}</textarea>
-      <button class="btn block" id="saveAbout" style="margin-top:10px">Save About us</button>
-    </div>
-
-    <h2 class="sec">App name</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">Renames the app everywhere inside it &mdash; the browser tab and the app name. Up to 24 characters.</p>
-      <label>App name</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','Phone Store'))}" placeholder="Phone Store">
-      <button class="btn block" id="saveBrandName" style="margin-top:6px">Save app name</button>
+      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until it is installed again.</p>
     </div>`;
-  // Team bonuses: one row per bonus (target the whole team must recharge, reward paid once). A row keeps its id, so editing it never lets a member claim twice.
-  const bonusRowHtml=(b)=>`<div class="row bonus-row" data-id="${esc(b.id||'')}" style="align-items:flex-end;gap:8px;margin-bottom:8px">
-      <div style="flex:1"><label>Team recharge target (${adminCur()})</label><input class="bt-target" type="number" min="1" step="1" value="${esc(b.target||'')}" inputmode="numeric"></div>
-      <div style="flex:1"><label>Reward (${adminCur()})</label><input class="bt-reward" type="number" min="1" step="1" value="${esc(b.reward||'')}" inputmode="numeric"></div>
-      <button class="btn danger sm bt-del" type="button">Remove</button></div>`;
-  const bonusWire=()=>document.querySelectorAll('.bt-del').forEach(b=>{ b.onclick=()=>b.closest('.bonus-row').remove(); });
-  api('/admin/bonuses').then(r=>{ const box=$('bonusRows'); if(!box || box.querySelector('.bonus-row')) return;
-    box.innerHTML = r.status==='success' ? ((r.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>') : '<p class="muted">Could not load the bonuses.</p>'; bonusWire(); });
-  $('bonusAdd').addEventListener('click',()=>{ const none=$('bonusNone'); if(none) none.remove(); $('bonusRows').insertAdjacentHTML('beforeend', bonusRowHtml({})); bonusWire(); });
-  $('saveBonuses').addEventListener('click', async()=>{
-    const rows=[...document.querySelectorAll('#bonusRows .bonus-row')].map(r=>({ id:r.dataset.id, target:r.querySelector('.bt-target').value.trim(), reward:r.querySelector('.bt-reward').value.trim() }));
-    if(rows.some(r=>!/^\d+$/.test(r.target)||!/^\d+$/.test(r.reward))){ toast('Every target and reward must be a whole number.','err'); return; }
-    const d=await api('/admin/bonuses/save', { bonuses: rows.map(r=>({ id:r.id, target:+r.target, reward:+r.reward })) });
-    toast(d.status==='success'?'Team bonuses saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ $('bonusRows').innerHTML=(d.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>'; bonusWire(); }
-  });
-  // Lucky Wheel: ten sections (prize + chance), the switch, and how many spins a Locking purchase / an invite earns.
-  (function(){
-    const rowsBox = $('wheelRows'); if (!rowsBox) return;
-    const draw = (slices)=>{
-      const total = slices.reduce((n,x)=>n+(Number(x.weight)||0),0)||1;
-      rowsBox.innerHTML = slices.map((x,i)=>`<div class="wheel-row" style="display:grid;grid-template-columns:22px 1fr 1fr 46px;align-items:end;gap:8px;margin-bottom:8px">
-        <div style="padding-bottom:12px;font-weight:700">${i+1}</div>
-        <div><label>Prize (${adminCur()})</label><input class="wh-reward" type="number" min="0" step="1" inputmode="numeric" value="${esc(x.reward)}"></div>
-        <div><label>Chance</label><input class="wh-weight" type="number" min="0" step="any" inputmode="decimal" value="${esc(x.weight)}"></div>
-        <div class="muted wh-pct" style="padding-bottom:12px;text-align:right;font-size:12px">${(100*(Number(x.weight)||0)/total).toFixed(1)}%</div></div>`).join('');
-      const upd = ()=>{ const ws=[...rowsBox.querySelectorAll('.wh-weight')].map(i=>Number(i.value)||0), t=ws.reduce((a,b)=>a+b,0)||1; rowsBox.querySelectorAll('.wh-pct').forEach((el,i)=>{ el.textContent=(100*ws[i]/t).toFixed(1)+'%'; }); };
-      rowsBox.querySelectorAll('.wh-weight').forEach(i=>i.addEventListener('input',upd));
-    };
-    api('/admin/wheel').then(r=>{
-      if (r.status!=='success') { rowsBox.innerHTML='<p class="muted">Could not load the Lucky Wheel.</p>'; return; }
-      $('wheelOn').checked = !!r.enabled; $('wheelPerLocked').value = r.perLocked; $('wheelPerInvite').value = r.perInvite; $('wheelPerDay').value = r.perDay == null ? 0 : r.perDay; $('wheelDailyBuy').checked = !!r.dailyNeedsPurchase; draw(r.slices);
-    });
-    $('saveWheel').addEventListener('click', async()=>{
-      const rewards=[...rowsBox.querySelectorAll('.wh-reward')].map(i=>i.value.trim()), weights=[...rowsBox.querySelectorAll('.wh-weight')].map(i=>i.value.trim());
-      if (rewards.length!==10 || rewards.some(v=>!/^\d+$/.test(v))) { toast('Every prize must be a whole number (0 = try again).','err'); return; }
-      if (weights.some(v=>v===''||!isFinite(Number(v))||Number(v)<0) || !weights.some(v=>Number(v)>0)) { toast('Every chance must be 0 or more, and at least one above 0.','err'); return; }
-      const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value, perDay:+$('wheelPerDay').value, dailyNeedsPurchase:$('wheelDailyBuy').checked });
-      toast(d.status==='success'?'Lucky Wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success') draw(d.slices);
-    });
-  })();
-  // Tap Duel: the switch, the stakes, the round lengths, the fee, the tap ceiling, and the latest duels.
-  (function(){
-    if (!$('duelCard')) return;
-    const draw = (r)=>{
-      $('duelOn').checked = !!r.enabled; $('duelStakes').value = (r.stakes||[]).join(', '); $('duelSeconds').value = (r.seconds||[]).join(', ');
-      $('duelFee').value = r.feePct; $('duelTps').value = r.maxTps; $('duelBuy').checked = !!r.needsPurchase;
-      $('duelOnline').textContent = r.online||0; $('duelEarned').textContent = ugx(r.earned||0);
-      const rows = (r.duels||[]).slice(0,15).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
-      $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Stake</th><th>Round</th><th>Taps</th><th>Winner paid</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
-    };
-    api('/admin/tapduel').then(r=>{ if (r.status==='success') draw(r); else $('duelList').innerHTML='<p class="muted">Could not load Tap Duel.</p>'; });
-    $('saveDuel').addEventListener('click', async()=>{
-      const list = (s)=>String(s).split(/[,\s]+/).filter(Boolean);
-      const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
-      if (!stakes.length || stakes.some(v=>!/^\d+$/.test(v))) { toast('Stakes must be whole numbers, like 2500, 5000.','err'); return; }
-      if (!seconds.length || seconds.some(v=>!/^\d+$/.test(v))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
-      const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsPurchase: $('duelBuy').checked });
-      toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-      if (d.status==='success') api('/admin/tapduel').then(r=>{ if (r.status==='success') draw(r); });
-    });
-  })();
-  $('saveDepMethod').addEventListener('click', async()=>{
-    const gateway = document.querySelector('input[name="depGateway"]:checked').value;
-    const witMethod = (document.querySelector('input[name="witMethod"]:checked')||{}).value || 'follow';
-    const d = await api('/admin/settings/update', { settings: {
-      depositMethod: gateway, withdrawMethod: witMethod,
-    } });
-    const payoutProv = witMethod==='follow' ? (gateway==='tavupay'?'marzpay':gateway) : witMethod;
-    toast(d.status==='success'
-      ? `Saved. Recharges: ${PROVIDER_LABEL[normalizeProv(gateway)]}. Payouts: ${PROVIDER_LABEL[normalizeProv(payoutProv)]}.`
-      : (d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  // Says plainly, from the two times typed above, whether withdrawing is open at this moment (Uganda time, the same clock the server uses).
-  function refreshWitNow(){
-    const el=$('witNow'); if(!el) return;
-    const on=$('sWitWindow')&&$('sWitWindow').checked, f=$('sWitFrom').value, t=$('sWitTo').value;
-    const m=x=>{const r=/^(\d{1,2}):(\d{2})/.exec(x||'');return r?(+r[1])*60+(+r[2]):null;};
-    const d=new Date(Date.now()+3*3600000), now=d.getUTCHours()*60+d.getUTCMinutes(), a=m(f), b=m(t);
-    const clock=String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
-    const dayName=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getUTCDay()];
-    if(!on){ el.textContent='Right now it is '+dayName+' '+clock+' Uganda time. The hours switch is off: members can withdraw at any hour.'; return; }
-    if(a==null||b==null||a===b){ el.textContent='Pick two different times.'; return; }
-    const open=a<b?(now>=a&&now<b):(now>=a||now<b);
-    el.textContent='Right now it is '+dayName+' '+clock+' Uganda time: withdrawing is '+(open?'OPEN.':'CLOSED.');
-  }
-  const refreshAutoNote=()=>{
-    const on=$('sAutoWit').checked, lo=$('sAutoMin').value.trim(), hi=$('sAutoMax').value.trim(), cap=+$('sAutoCap').value||0, n=$('autoWitNote');
-    n.textContent = on
-      ? `ON: every new withdrawal is sent by the VPS after its own random wait of ${lo||'?'} to ${hi||'?'} seconds${cap?`, only up to ${ugx(cap)} (larger ones wait for you)`:''}. It uses the payment method chosen above; with "manual" payment nothing is sent automatically.`
-      : 'OFF: withdrawals wait in Withdrawals until you press Send.';
-    n.style.color = on ? 'var(--ok)' : '';
-  };
-  ['sAutoWit','sAutoMin','sAutoMax','sAutoCap'].forEach(id=>{ $(id).addEventListener('input',refreshAutoNote); $(id).addEventListener('change',refreshAutoNote); });
-  refreshAutoNote();
-  ['sWitWindow','sWitFrom','sWitTo'].forEach(id=>{ const e=$(id); if(e){ e.addEventListener('change',refreshWitNow); e.addEventListener('input',refreshWitNow); } });
-  refreshWitNow();
-  { const px=$('sRefPrefix'), pv=$('sRefPrefixPreview');
-    const showRef=()=>{ const t=px.value.trim(); const ok=/^[A-Za-z][A-Za-z0-9]{0,11}$/.test(t); pv.textContent = ok ? 'New payments will look like: '+t+'2610111048053568' : 'Use 1 to 12 letters or digits, starting with a letter (for example phonestore)'; pv.style.color = ok ? '' : '#c0392b'; };
-    px.addEventListener('input',showRef); showRef(); }
-  $('saveRates').addEventListener('click', async()=>{
-    // A blank number box would be read as 0 (a 0% commission or a 0 minimum would be saved silently): refuse it instead.
-    for(const id of ['sMinDep','sMinWit','sWelcome','sFee','sC1','sC2','sC3','sMaxWitDay','sAutoMin','sAutoMax','sAutoCap']){ if($(id)&&$(id).value.trim()!==''&&!/^\d+$/.test($(id).value.trim())){ toast('Use whole numbers only (no decimals or minus sign).','err'); $(id).focus(); return; } }
-    for(const [id,label] of [['sMinDep','Minimum deposit'],['sMinWit','Minimum withdrawal'],['sWelcome','Welcome bonus'],['sFee','Withdrawal fee'],['sC1','Level 1 commission'],['sC2','Level 2 commission'],['sC3','Level 3 commission'],['sMaxWitDay','Withdrawals per month'],['sAutoMin','Shortest wait'],['sAutoMax','Longest wait'],['sAutoCap','Automatic limit']]){
-      if($(id) && $(id).value.trim()===''){ toast(label+' cannot be blank. Type a number (0 is allowed).','err'); $(id).focus(); return; }
-    }
-    if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
-    const upd = {
-      minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
-      withdrawFeePct:+$('sFee').value, weekendFeePct:$('sWkFee').value.trim(),
-      commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
-      maxWithdrawalsPerMonth:+$('sMaxWitDay').value,
-      autoApproveWithdrawalsEnabled:$('sAutoWit').checked, autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
-      referencePrefix:$('sRefPrefix').value.trim(),
-      requireInvestToWithdraw:$('sReqInvest').checked,
-      withdrawWindowEnabled:$('sWitWindow').checked,
-      withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
-      // Sent as raw text; the server splits, validates and de-duplicates it,
-      // and rejects the whole save naming the bad line rather than silently
-      // dropping it.
-      allowedOrigins:$('sAllowedOrigins').value, maintenanceMode:$('sMaint').checked,
-      maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(+$('sMaintMin').value||30))),
-    };
-    const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Rates saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  $('saveSupport').addEventListener('click', async()=>{
-    const upd = { supportTelegram:$('spTg').value.trim(), telegramGroup:$('spTgGroup').value.trim() };
-    const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Support saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  $('saveAbout').addEventListener('click', async()=>{
-    const d=await api('/admin/settings/update', { settings: { aboutText:$('sAboutText').value.replace(/\r/g,'').trim() } }); toast(d.status==='success'?'About us saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  $('saveBrandName').addEventListener('click', async()=>{
-    const name = $('brandNameInput').value.trim();
-    // Checked here as well as on the server so the admin gets the answer
-    // instantly instead of a round trip; the server's own check is the one
-    // that actually protects the field.
-    if (!name) { toast('App name cannot be blank', 'err'); return; }
-    const d=await api('/admin/settings/update', { settings: { brandName:name } });
-    toast(d.status==='success'?'App name saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if (d.status==='success') applyAdminBrandName(name);
-  });
+  document.querySelectorAll('.psFile').forEach(f=>f.addEventListener('change', async e=>{
+    const file=e.target.files[0]; if(!file) return; const slot=f.dataset.slot;
+    await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const image=await fileToSlotImage(file, slot==='loginbg'||slot==='cshero'||slot==='welcomebanner'?1400:1000);
+      const d=await api('/admin/phonestore-image/set',{slot,image}); toast(d.status==='success'?'Picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners();
+    }catch(err){ toast(err.message||'Could not read image','err'); } })());
+  }));
+  document.querySelectorAll('.psClear').forEach(b=>b.addEventListener('click', async()=>{ await withTabBusy((async()=>{ const d=await api('/admin/phonestore-image/clear',{slot:b.dataset.slot}); toast(d.status==='success'?'Picture removed':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners(); })()); }));
+  const ai = $('appIconFile');
+  if (ai) ai.addEventListener('change', async e=>{ const f=e.target.files[0]; if(!f) return; await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const [png512,png192]=await Promise.all([fileToSquarePng(f,512),fileToSquarePng(f,192)]); const d=await api('/admin/app-icon/set',{png512,png192}); toast(d.status==='success'?'App icon saved':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners(); }catch(err){ toast(err.message||'Could not read that image','err'); } })()); });
+  const ac = $('appIconClear');
+  if (ac) ac.addEventListener('click', async()=>{ await withTabBusy((async()=>{ const d=await api('/admin/app-icon/clear',{}); toast(d.status==='success'?'Icon reset':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners(); })()); });
+}
+
+// ── SETTINGS: only what the member app uses ──
+async function renderSettings(){
+  const r = await api('/admin/settings');
+  if (staleTab('settings')) return;
+  if (!r || r.status!=='success' || !r.settings){ $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the settings, so nothing is shown (saving now would overwrite them). Press Refresh to try again.</div>'; return; }
+  const s = r.settings||{}; applyAdminBrandName(s.brandName);
+  const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
+  const sw = (id,label,on,note) => `<div class="switch-row" style="margin-top:8px"><span><b>${label}</b>${note?` <span class="muted">${note}</span>`:''}</span><label style="width:auto;margin:0"><input type="checkbox" id="${id}" ${on?'checked':''} style="width:auto"></label></div>`;
+  $('content').innerHTML = `
+    <h2 class="sec">Money</h2>
+    <div class="panel-card">
+      <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',5000))}"></div><div><label>Daily check-in reward (UGX)</label><input id="sCheckin" type="number" value="${esc(v('dailyCheckin',500))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',10000))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (%)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',35))}"></div><div><label>Level 2 reward (%)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',1))}"></div><div><label>Level 3 reward (%)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
+      ${sw('sReqInvest','Member must own a product before withdrawing',s.requireInvestToWithdraw!==false)}
+      ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}
+      <div class="row" style="margin-top:6px"><div><label>Opens at</label><input id="sWitFrom" type="time" value="${esc(v('withdrawOpenFrom','09:00'))}"></div><div><label>Closes at</label><input id="sWitTo" type="time" value="${esc(v('withdrawOpenTo','17:00'))}"></div></div>
+      <button class="btn block" id="saveMoney" style="margin-top:12px">Save</button>
+    </div>
+    <h2 class="sec">Welcome message</h2>
+    <div class="panel-card">
+      ${sw('sAnnOn','Show the welcome dialog when a member opens Home',s.annEnabled!==false)}
+      <label style="margin-top:8px">Message (the picture on top is set in Banners)</label><textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea>
+      <button class="btn block" id="saveAnn" style="margin-top:10px">Save</button>
+    </div>
+    <h2 class="sec">Customer Service</h2>
+    <div class="panel-card">
+      <label>Telegram channel</label><input id="spCh" value="${esc(v('telegramChannel',''))}" placeholder="https://t.me/yourchannel">
+      <label>Telegram group</label><input id="spGr" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
+      <label>Telegram service</label><input id="spSv" value="${esc(v('supportTelegram',''))}" placeholder="https://t.me/youragent">
+      <label>Online time</label><input id="spHr" value="${esc(v('supportHours','9:00 AM-7:00 PM'))}" placeholder="9:00 AM-7:00 PM">
+      <button class="btn block" id="saveSupport" style="margin-top:10px">Save</button>
+    </div>
+    <h2 class="sec">About us and Regulation</h2>
+    <div class="panel-card">
+      <label>About us</label><textarea id="sAbout" rows="6" maxlength="6000">${esc(v('aboutText',''))}</textarea>
+      <label style="margin-top:8px">Regulation</label><textarea id="sRules" rows="6" maxlength="6000">${esc(v('rulesText',''))}</textarea>
+      <button class="btn block" id="saveTexts" style="margin-top:10px">Save</button>
+    </div>
+    <h2 class="sec">App</h2>
+    <div class="panel-card">
+      <label>App name (up to 24 characters)</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','Phone Store'))}">
+      ${sw('sMaint','Maintenance mode',!!s.maintenanceMode,'(members cannot use the app)')}
+      <label style="margin-top:8px">Maintenance duration shown to members (minutes)</label><input id="sMaintMin" type="number" min="1" max="10080" value="${esc(v('maintenanceMinutes',30))}">
+      <button class="btn block" id="saveApp" style="margin-top:10px">Save</button>
+    </div>`;
+  const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
+  const num = id => Number($(id).value);
+  $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), dailyCheckin:num('sCheckin'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
+    maxWithdrawalsPerMonth:num('sMaxWit'), requireInvestToWithdraw:$('sReqInvest').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
+  $('saveAnn').onclick = () => save({ annEnabled:$('sAnnOn').checked, annBody:$('sAnnBody').value.replace(/\r/g,'').trim() }, 'Saved');
+  $('saveSupport').onclick = () => save({ telegramChannel:$('spCh').value.trim(), telegramGroup:$('spGr').value.trim(), supportTelegram:$('spSv').value.trim(), supportHours:$('spHr').value.trim() }, 'Saved');
+  $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');
+  $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };
 }
 
 // ── MODAL ──

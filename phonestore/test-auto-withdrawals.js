@@ -47,8 +47,6 @@ const tickSrc = src.slice(a, b);
   ok(/autoApproveMinSec: 10, autoApproveMaxSec: 60/.test(src) && /autoApproveMinSec: \[0, 86400\], autoApproveMaxSec: \[0, 86400\]/.test(src), 'defaults and ranges exist');
   ok(/The longest wait cannot be shorter than the shortest wait/.test(src) && /autoApproveEnabledAt = Date\.now\(\)/.test(src), 'the save checks the range and stamps when the switch is turned on');
   ok(/setInterval\(autoApproveWithdrawalsTick, 1000\)/.test(src), 'the server looks every second');
-  ok(/id="sAutoWit"/.test(admin) && /id="sAutoMin"/.test(admin) && /id="sAutoMax"/.test(admin) && /id="sAutoCap"/.test(admin), 'the admin Settings page has the switch, the two waits and the limit');
-  ok(/autoApproveWithdrawalsEnabled:\$\('sAutoWit'\)\.checked, autoApproveMinSec:\+\$\('sAutoMin'\)\.value, autoApproveMaxSec:\+\$\('sAutoMax'\)\.value/.test(admin), 'and Save rates sends them');
   ok(/autoWithdrawals: !!sett\.autoApproveWithdrawalsEnabled && !payoutIsManual\(sett\)/.test(src) && /_witAuto/.test(admin), 'the Withdrawals list tells the panel automatic mode is on, and shows each send time');
   console.log(`PASS: automatic withdrawals (${n} checks)`);
 })().catch(e => { console.error(e); process.exit(1); });
