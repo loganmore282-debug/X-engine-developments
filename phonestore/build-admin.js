@@ -82,14 +82,15 @@ for (const need of ['async function enablePush(){', 'const withTimeout = (promis
 log('main script source:', code.length, 'bytes');
 
 // Lift the member app's single source of truth for i18n into the admin build.
-const APP_JS = path.join(ROOT, 'user-src', 'original_module.js');
+// The shared language table and engine now live in their own file (the member app no longer carries them: Phone Store is English only).
+const APP_JS = path.join(ROOT, 'admin-src', 'i18n-shared.js');
 const appSrc = fs.readFileSync(APP_JS, 'utf8');
 function lift(name) {
   const b = `// ==== I18N ${name}: SHARED WITH THE ADMIN PANEL - BEGIN ====\n`;
   const e = `// ==== I18N ${name}: SHARED WITH THE ADMIN PANEL - END ====\n`;
   const i = appSrc.indexOf(b), j = appSrc.indexOf(e);
   if (i < 0 || j < 0 || j < i) {
-    console.error(`Cannot lift the i18n ${name} from user-src/original_module.js.`);
+    console.error(`Cannot lift the i18n ${name} from admin-src/i18n-shared.js.`);
     process.exit(1);
   }
   return appSrc.slice(i + b.length, j);

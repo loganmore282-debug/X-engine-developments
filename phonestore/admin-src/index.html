@@ -378,6 +378,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
+        <button class="tab" data-tab="phonestore" id="phonestoreTab">Phone Store</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
@@ -1006,7 +1007,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, countries:renderCountries, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, countries:renderCountries, phonestore:renderPhoneStore, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -2942,6 +2943,78 @@ async function renderCountries(){
     if (d.status === 'success') renderCountries();
   };
 }
+// ── PHONE STORE tab: the pictures, the Task Center rewards, gift codes and the bank list ──
+function fileToSlotImage(file, maxDim){
+  return new Promise((resolve,reject)=>{
+    if(!file) return reject(new Error('No file'));
+    if(!/^image\//.test(file.type)) return reject(new Error('Please choose an image file'));
+    const fr=new FileReader(); fr.onerror=()=>reject(new Error('Could not read the file'));
+    fr.onload=()=>{ const img=new Image(); img.onerror=()=>reject(new Error('That image could not be loaded'));
+      img.onload=()=>{ let{width:w,height:h}=img; if(w>maxDim||h>maxDim){ const s=maxDim/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s); }
+        const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const png=/png|gif|webp/.test(file.type);
+        if(!png){ x.fillStyle='#fff'; x.fillRect(0,0,w,h); } x.drawImage(img,0,0,w,h);
+        try{ resolve(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg',0.84)); }catch(e){ reject(new Error('Could not process the image')); } };
+      img.src=fr.result; };
+    fr.readAsDataURL(file);
+  });
+}
+async function renderPhoneStore(){
+  const [sl, tk, gc, bk, pr] = await Promise.all([api('/admin/ps-slots'), api('/admin/tasks'), api('/admin/giftcodes'), api('/admin/banks'), api('/admin/products')]);
+  if (staleTab('phonestore')) return;
+  if (!sl || sl.status!=='success') { $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load. Press Refresh to try again.</div>'; return; }
+  const slots = sl.slots||[], vers = sl.v||{}, tasks = tk.tasks||[], codes = gc.codes||[], banks = bk.banks||[], prods = (pr.products||[]).filter(p=>!p.deleted);
+  const tile = s => `<div class="panel-card" style="padding:10px;margin:0">
+      <div style="display:flex;gap:10px;align-items:center">
+        ${vers[s.key]?`<img class="img-thumb" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" style="width:72px;height:72px;object-fit:cover;flex:none">`:'<div class="img-thumb" style="opacity:.25;width:72px;height:72px;flex:none"></div>'}
+        <div style="min-width:0;flex:1"><b style="font-size:13px">${esc(s.label)}</b><div class="muted" style="font-size:11px;margin-top:2px">${esc(s.hint)}</div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px"><label class="btn sm file-btn" style="flex:1;text-align:center">Upload<input type="file" accept="image/*" data-slot="${esc(s.key)}" class="psFile" hidden></label>
+      ${vers[s.key]?`<button class="btn danger sm psClear" data-slot="${esc(s.key)}">Remove</button>`:''}</div></div>`;
+  const typeName = {invite:'Invite investors', purchase:'Buy a product', teaminvest:'Team invests (daily salary)'};
+  const taskRow = (t,i) => `<tr class="tkRow"><td><input class="tkId" value="${esc(t.id)}" style="width:70px"></td>
+      <td><select class="tkType"><option value="invite" ${t.type==='invite'?'selected':''}>${typeName.invite}</option><option value="purchase" ${t.type==='purchase'?'selected':''}>${typeName.purchase}</option><option value="teaminvest" ${t.type==='teaminvest'?'selected':''}>${typeName.teaminvest}</option></select></td>
+      <td><input class="tkTarget" type="number" min="1" value="${t.type==='purchase'?'':esc(t.target||'')}" placeholder="target" style="width:110px"> <select class="tkProd" style="max-width:150px"><option value="">(product)</option>${prods.map(p=>`<option value="${esc(p.key)}" ${t.productKey===p.key?'selected':''}>${esc(p.name)}</option>`).join('')}</select></td>
+      <td><input class="tkReward" type="number" min="1" value="${esc(t.reward)}" style="width:100px"></td><td><button class="btn danger sm tkDel">x</button></td></tr>`;
+  $('content').innerHTML = `
+    <h2 class="sec">Pictures</h2>
+    <p class="muted" style="margin:0 0 10px">Every picture in the member app is uploaded here. A slot with no picture stays plain. Members see a change the next time they open the app.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">${slots.map(tile).join('')}</div>
+
+    <h2 class="sec" style="margin-top:22px">Task Center</h2>
+    <p class="muted" style="margin:0 0 10px">Rewards members claim in the Task Center. <b>Invite</b>: the member needs that many direct (Level 1) invited members who bought a product. <b>Buy a product</b>: the member owns that product. <b>Team invests</b>: the whole team (3 levels) invested at least the target; the reward is claimed once a day.</p>
+    <div class="panel-card" style="overflow-x:auto"><table class="tbl" style="min-width:640px"><thead><tr><th>Id</th><th>Type</th><th>Target / product</th><th>Reward (UGX)</th><th></th></tr></thead><tbody id="tkBody">${tasks.map(taskRow).join('')}</tbody></table>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="tkAdd" type="button">Add a task</button><button class="btn" id="tkSave" type="button" style="flex:1">Save tasks</button></div></div>
+
+    <h2 class="sec" style="margin-top:22px">Gift codes</h2>
+    <p class="muted" style="margin:0 0 10px">Members type a code in Mine &gt; Redeem Gift. Uses: 0 means no limit.</p>
+    <div class="panel-card"><div class="row" style="gap:8px"><div><label>Code</label><input id="gcCode" maxlength="40" placeholder="WELCOME1"></div><div><label>Amount (UGX)</label><input id="gcAmt" type="number" min="1"></div><div><label>Uses</label><input id="gcUses" type="number" min="0" value="1"></div></div>
+      <button class="btn block" id="gcSave" type="button" style="margin-top:10px">Create / update code</button>
+      <table class="tbl" style="margin-top:12px"><thead><tr><th>Code</th><th>Amount</th><th>Used</th><th></th></tr></thead><tbody>${codes.map(c=>`<tr><td><b>${esc(c.code)}</b></td><td>${esc(fmtN(c.amount))}</td><td>${esc(c.used||0)} / ${c.maxUses?esc(c.maxUses):'no limit'}</td><td><button class="btn danger sm gcDel" data-c="${esc(c.code)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No codes yet</td></tr>'}</tbody></table></div>
+
+    <h2 class="sec" style="margin-top:22px">Bank list</h2>
+    <p class="muted" style="margin:0 0 10px">The banks members choose from when they bind a bank card (MTN Mobile Money and Airtel Money are always offered as well). One bank per line. Withdrawals to these are paid by hand.</p>
+    <div class="panel-card"><textarea id="bkText" rows="8" style="width:100%">${esc(banks.join('\n'))}</textarea><button class="btn block" id="bkSave" type="button" style="margin-top:10px">Save bank list</button></div>`;
+  document.querySelectorAll('.psFile').forEach(f=>f.addEventListener('change', async e=>{
+    const file=e.target.files[0]; if(!file) return; const slot=f.dataset.slot;
+    await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const image=await fileToSlotImage(file, slot==='loginbg'||slot==='cshero'||slot==='welcomebanner'?1400:1000);
+      const d=await api('/admin/phonestore-image/set',{slot,image}); toast(d.status==='success'?'Picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore();
+    }catch(err){ toast(err.message||'Could not read image','err'); } })());
+  }));
+  document.querySelectorAll('.psClear').forEach(b=>b.addEventListener('click', async()=>{ await withTabBusy((async()=>{ const d=await api('/admin/phonestore-image/clear',{slot:b.dataset.slot}); toast(d.status==='success'?'Picture removed':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore(); })()); }));
+  const body=$('tkBody');
+  const wireRow = tr => { tr.querySelector('.tkDel').onclick=()=>tr.remove(); const sync=()=>{ const p=tr.querySelector('.tkType').value==='purchase'; tr.querySelector('.tkTarget').style.display=p?'none':''; tr.querySelector('.tkProd').style.display=p?'':'none'; }; tr.querySelector('.tkType').onchange=sync; sync(); };
+  body.querySelectorAll('tr').forEach(wireRow);
+  $('tkAdd').onclick=()=>{ const t=document.createElement('tbody'); t.innerHTML=taskRow({id:'task'+(body.children.length+1),type:'invite',target:1,reward:1000},0); const tr=t.firstElementChild; body.appendChild(tr); wireRow(tr); };
+  $('tkSave').onclick=async()=>{
+    const list=[...body.querySelectorAll('tr')].map(tr=>{ const type=tr.querySelector('.tkType').value, o={id:tr.querySelector('.tkId').value.trim(), type, reward:Number(tr.querySelector('.tkReward').value)}; if(type==='purchase') o.productKey=tr.querySelector('.tkProd').value; else o.target=Number(tr.querySelector('.tkTarget').value); return o; });
+    $('tkSave').disabled=true; const d=await api('/admin/tasks/save',{tasks:list}); $('tkSave').disabled=false;
+    toast(d.status==='success'?'Tasks saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore();
+  };
+  $('gcSave').onclick=async()=>{ const d=await api('/admin/giftcodes/save',{code:$('gcCode').value.trim(), amount:Number($('gcAmt').value), maxUses:Number($('gcUses').value||0)}); toast(d.status==='success'?'Gift code saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderPhoneStore(); };
+  document.querySelectorAll('.gcDel').forEach(b=>b.onclick=async()=>{ if(!confirm('Delete gift code '+b.dataset.c+'?')) return; const d=await api('/admin/giftcodes/delete',{code:b.dataset.c}); toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err'); renderPhoneStore(); });
+  $('bkSave').onclick=async()=>{ const list=$('bkText').value.split('\n').map(x=>x.trim()).filter(Boolean); const d=await api('/admin/banks/save',{banks:list}); toast(d.status==='success'?'Bank list saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); };
+}
+function fmtN(n){ return Number(n||0).toLocaleString('en-US'); }
 const AUDIT_LABELS = {
   admin_created:'Admin account created', admin_deactivated:'Admin deactivated', admin_reactivated:'Admin reactivated',
   admin_password_reset:'Admin password reset', admin_deleted:'Admin account deleted',
