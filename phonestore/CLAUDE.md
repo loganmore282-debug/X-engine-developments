@@ -26,7 +26,7 @@ rewritten from scratch** and no longer shares anything with PersonalCare's UI. B
 - code `/srv/phonestore-src/phonestore` (branch **`claude/phonestore-build`**), secrets `/srv/phonestore-secrets/secrets.local.js`, pm2 **`phonestore-server`**, port **3009** (loopback),
   database folder `/srv/phonestore-data` (no MongoDB), backups `/srv/phonestore-backups`, dev ports 8106 / 8107. Never `pm2 reload all` / `restart all` / `delete all`.
 - One-time setup (owner, as root): `git clone --filter=blob:none --no-checkout --branch claude/phonestore-build "$(git -C /srv/potato-src remote get-url origin)" /srv/phonestore-src && cd /srv/phonestore-src && git sparse-checkout set phonestore && git checkout && bash phonestore/deploy/first-setup.sh`
-- Updates: `bash /srv/phonestore-src/phonestore/deploy/quick-update.sh`. Domain/nginx/webhook scripts in `deploy/` work as described in the PersonalCare notes below (replace the name).
+- Updates: a GitHub webhook (push event, `deploy/show-links.sh github` prints its values) updates Phone Store by itself on every push to `claude/phonestore-build`; by hand: `bash /srv/phonestore-src/phonestore/deploy/quick-update.sh`. Domain/nginx/webhook scripts in `deploy/` work as described in the PersonalCare notes below (replace the name).
 - Tests: `npm run test:audit` (must exit 0 before a push). Old PersonalCare tests that checked the old member screens, Tap Duel, USDT, countries and the hourly/locking plans were removed
   with those screens; `test-phonestore.js` (server) and `test-phonestore-ui.js` (real browser) replace them.
 
