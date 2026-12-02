@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // Each country has its own Group and Customer Service: a signed-in member gets the links of their country (the general ones where the country has none), the login screen the general ones.
 //   node test-country-contacts.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');

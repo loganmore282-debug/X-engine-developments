@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // A referral code carries the country of its owner: a link shared by a member in Ethiopia opens the sign-up screen with Ethiopia (in every link form), a code typed in the box does the same until the
 // member picks a country by hand. Real server.js + the built app.
 //   node test-referral-country.js

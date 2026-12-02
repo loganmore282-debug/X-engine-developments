@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // One free Lucky Wheel spin every day, handed over the first time the app asks after 00:00 on the region's clock (Uganda time). A fake clock (a preloaded Date) puts the server at 23:58, then at 00:02.
 //   node test-daily-wheel-spin.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');

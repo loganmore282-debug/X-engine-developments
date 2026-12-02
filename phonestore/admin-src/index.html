@@ -2980,6 +2980,7 @@ async function renderSettings(){
       <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',10000))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Level 1 reward (%)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',35))}"></div><div><label>Level 2 reward (%)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',1))}"></div><div><label>Level 3 reward (%)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
+      ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}
       ${sw('sReqInvest','Member must own a product before withdrawing',s.requireInvestToWithdraw!==false)}
       ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}
       <div class="row" style="margin-top:6px"><div><label>Opens at</label><input id="sWitFrom" type="time" value="${esc(v('withdrawOpenFrom','09:00'))}"></div><div><label>Closes at</label><input id="sWitTo" type="time" value="${esc(v('withdrawOpenTo','17:00'))}"></div></div>
@@ -3015,7 +3016,7 @@ async function renderSettings(){
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
   $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), dailyCheckin:num('sCheckin'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
-    maxWithdrawalsPerMonth:num('sMaxWit'), requireInvestToWithdraw:$('sReqInvest').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
+    maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, requireInvestToWithdraw:$('sReqInvest').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
   $('saveAnn').onclick = () => save({ annEnabled:$('sAnnOn').checked, annBody:$('sAnnBody').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveSupport').onclick = () => save({ telegramChannel:$('spCh').value.trim(), telegramGroup:$('spGr').value.trim(), supportTelegram:$('spSv').value.trim(), supportHours:$('spHr').value.trim() }, 'Saved');
   $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');

@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // Members of another country: no MTN / Airtel; the owner's per-country numbers (any name the owner gives), USDT, a Manual Pay or USDT payout account, payouts always by hand with the local amount to send.
 //   node test-fx-payments.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');

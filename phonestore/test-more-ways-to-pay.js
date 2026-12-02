@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // MORE WAYS TO PAY (next to the recharge through the gateways, which is unchanged): MTN, Airtel, USDT TRC20 / BEP20 and any method the owner names.
 // Pick a method, the owner's number and account name, the number the member pays FROM, the payment SMS or transaction ID, the admin approves, Refresh turns to Paid.
 // Phone Store is in shillings; USDT orders carry the USDT to send (shillings / the owner's rate, rounded up to the cent). The REAL server.js as a child process.

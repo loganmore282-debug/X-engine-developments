@@ -30,7 +30,6 @@ const admin = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8'), memb
 for (const [name, text] of [['server', src], ['admin', admin], ['app', member + html]]) {
   assert.ok(!/weekendCashbackPause|weekendWithdrawBlock|WEEKEND_CLOSED|weekendShut|weekendWithdrawShut|midnightPays/.test(text), name + ': no weekend rest or weekend withdrawal block');
   assert.ok(!/requireTradePassword|regTradeRow|openChangeTradePasswordSheet|witPin/.test(text), name + ': no Trade Password setting or screen');
-  assert.ok(!/requireReferralCode|referralRequired|referralIsRequired|REFERRAL_REQUIRED|referralRequiredNow/.test(text), name + ': the referral code is simply optional');
 }
 assert.ok(!/Rest products at the weekend|No withdrawals on Saturday and Sunday|Ask for a Trade Password|Require a referral code to sign up/.test(admin), 'the four admin switches are gone');
 assert.ok(!/transaction-pin|pinCheck|reset-payout-pin|transactionPinHash = /.test(src), 'no Trade Password code on the server');

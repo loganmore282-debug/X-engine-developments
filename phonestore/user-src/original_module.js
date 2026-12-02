@@ -29,7 +29,7 @@ function toast(msg, o) {
 }
 function authToast(msg, form) {
   var old = $('.toast.aut'); if (old) old.remove(); clearTimeout(_tt);
-  var t = document.createElement('div'); t.className = 'toast aut show'; t.style.top = U(122); t.style.left = '50%'; t.textContent = msg; form.appendChild(t);
+  var t = document.createElement('div'); t.className = 'toast aut show'; t.style.top = U(140); t.style.left = '50%'; t.textContent = msg; form.appendChild(t);
   _tt = setTimeout(function () { t.remove(); }, 2200);
 }
 function dialog(o) {
@@ -123,7 +123,7 @@ function authForm(kind) {
   var f = function (id, ph, type) { return '<div class="f"><input id="' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'a_ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
   var phone = '<div class="f ph"><div class="pre">+256</div><input id="a_ph" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel"></div>';
   return '<div class="au ' + (reg ? 'reg' : 'log') + '"><div class="hero">' + pic(reg ? 'registerbg' : 'loginbg') + '</div><div class="title">' + (reg ? 'Register' : 'Log in') + '</div><div class="form" id="aform">' +
-    phone + f('a_pw', 'Enter password', 'password') + (reg ? f('a_pw2', 'Re-enter password', 'password') + f('a_ic', 'Enter invitation code') : '') +
+    phone + f('a_pw', 'Enter password', 'password') + (reg ? f('a_pw2', 'Re-enter password', 'password') + f('a_ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
     '<button class="go" data-a="' + (reg ? 'doReg' : 'doLogin') + '">' + (reg ? 'Register' : 'Log in') + '</button>' +
     '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Go to login >' : 'Go to register >') + '</a></div></div>';
 }
@@ -152,13 +152,13 @@ async function doReg() {
   if (!pw) { authToast('Please enter your password', form); return; }
   if (pw.length < 6) { authToast('Password must be at least 6 characters', form); return; }
   if (pw !== pw2) { authToast('Passwords do not match', form); return; }
-  if (!ic2) { authToast('Invitation code is required', form); return; }
+  if (!ic2 && S.s.referralRequired !== false) { authToast('Invitation code is required', form); return; }
   _authBusy = true; _regBusy = true;
   try {
-    var c = await fetch(API_BASE + '/public/referral-country?code=' + encodeURIComponent(ic2), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; });
-    if (c && c.status === 'success' && !c.country) { authToast('Invalid invitation code', form); return; }
+    var c = ic2 ? await fetch(API_BASE + '/public/referral-country?code=' + encodeURIComponent(ic2), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }) : null;
+    if (ic2 && c && c.status === 'success' && !c.country) { authToast('Invalid invitation code', form); return; }
     try { await window.fbCreateUser('+256' + d + '@phonestore.app', pw); }
-    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'This phone number is already registered' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : 'Registration failed. Please try again.', form); return; }
+    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'Phone is already registered by other user, please confirm' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : 'Registration failed. Please try again.', form); return; }
     _regBusy = true;
     var r = await api('/register', { referralCode: ic2 });
     _regBusy = false;
@@ -489,7 +489,7 @@ PAGES.myProducts = {
 /* ---------- TEAM ---------- */
 PAGES.team = {
   html: function () {
-    var a = S.acct || {}, t = S.team || {}, code = a.referralCode || '', url = shareUrl(code), rt = t.commRates || { l1: setting('commL1', 35), l2: setting('commL2', 1), l3: setting('commL3', 1) }, tm = t.team || { l1: 0, l2: 0, l3: 0 }, lc = t.levelCommission || { l1: 0, l2: 0, l3: 0 };
+    var a = S.acct || {}, t = S.team || {}, code = String(a.referralCode || '').toLowerCase(), url = shareUrl(code), rt = t.commRates || { l1: setting('commL1', 35), l2: setting('commL2', 1), l3: setting('commL3', 1) }, tm = t.team || { l1: 0, l2: 0, l3: 0 }, lc = t.levelCommission || { l1: 0, l2: 0, l3: 0 };
     var lv = function (n) { var k = 'l' + n; return '<div class="lv"><div class="n">LV' + n + '</div><div class="c"><div><b>' + rt[k] + '%</b><span>Commission</span></div><div><b>' + (tm[k] || 0) + '</b><span>Users</span></div><div><b>' + money(lc[k] || 0) + '</b><span>Rewards</span></div></div></div>'; };
     return '<div class="pg k"><div class="tm-t">My Team<div class="tm-bd">' + pic('badge') + '</div></div><div class="tm-s">Copy link to share</div>' +
       '<div class="sh"><div class="si">' + pic('teamshare') + '</div><div class="gl"></div><div class="l1">Assemble your team</div><div class="l2">Invitation code:</div><button class="cp" style="left:' + U(244) + ';top:' + U(487) + '" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">COPY</button><div class="cd">' + esc(code) + '</div><div class="l3">Invitation link:</div><button class="cp" style="left:' + U(294) + ';top:' + U(588) + '" data-a="copy" data-v="' + esc(url) + '" data-m="Invitation link copied">COPY</button><div class="lk">' + esc(url) + '</div></div>' +

@@ -24,6 +24,15 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   const A = await member(''), B = await member(A.code), C = await member(B.code);
   let r = await J('GET', '/account', undefined, A.tok);
+  // ---- invitation codes: 6 characters, small letters with one or two digits; the first member needs none, later ones do unless the owner switches it off ----
+  for (const m of [A, B, C]) { ok(/^[a-z0-9]{6}$/.test(m.code) && /^[a-z]/.test(m.code) && (m.code.match(/[0-9]/g) || []).length >= 1 && (m.code.match(/[0-9]/g) || []).length <= 2, 'code format: small letters with one or two digits', m.code); }
+  eq((await J('GET', '/public/settings')).j.settings.referralRequired, true, 'a code is required once there are members');
+  { const su2 = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12' }); r = await J('POST', '/register', { referralCode: '' }, su2.j.token); eq([r.s, r.j.code], [400, 'REFERRAL_REQUIRED'], 'no code: refused');
+    ok((await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true)).s === 200, 'the owner switches the rule off');
+    eq((await J('GET', '/public/settings')).j.settings.referralRequired, false, 'the app is told');
+    r = await J('POST', '/register', { referralCode: '' }, su2.j.token); eq(r.s, 200, 'no code: accepted when the rule is off');
+    r = await J('POST', '/admin/settings/update', { settings: { requireReferralCode: true } }, null, true); eq(r.s, 200, 'and back on'); }
+  r = await J('GET', '/account', undefined, A.tok);
   // ---- defaults the owner's screenshots show ----
   const sett = (await J('GET', '/public/settings')).j.settings; eq([sett.withdrawFeePct, sett.minWithdraw, sett.minDeposit, sett.dailyCheckin, sett.welcomeBonus], [20, 20000, 10000, 500, 5000], 'default rules');
   eq([sett.commL1, sett.commL2, sett.commL3], [35, 1, 1], 'level 1, 2, 3 rewards');

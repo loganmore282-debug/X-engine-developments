@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // TavuPay END TO END on the real server (own database, child process) against a fake TavuPay over HTTPS (self-made certificate):
 // a recharge is accepted and shown pending, the member's own poll settles it, a SIGNED webhook credits it exactly once even when it arrives three times at once,
 // an unsigned or wrongly signed call credits nothing by itself (the payment is re-read), a failed payment is marked failed, and a payout sent through TavuPay

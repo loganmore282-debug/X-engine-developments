@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // END-TO-END on Phone Store's own database (no MongoDB): the REAL server.js is started as a child process on a temp data folder and driven over
 // HTTP -- sign-ups, a referral, an admin credit, purchases (including 5 purchases fired at the same moment against a balance that pays for 2),
 // then the process is KILLED (kill -9, no goodbye) and started again: every figure must be exactly where it was. Also a clean stop (SIGTERM).

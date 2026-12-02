@@ -689,7 +689,7 @@ const DEFAULT_SETTINGS = {
   // right after the loading screen. See the MAINTENANCE GATE section below
   // for the actual server-side enforcement.
   openingCountdownEnabled: false, openingCountdownAt: 0,
-  maxWithdrawalsPerMonth: 0, requireInvestToWithdraw: true,
+  maxWithdrawalsPerMonth: 0, requireInvestToWithdraw: true, requireReferralCode: true,
   // Owner: "remove first purchase cashback immediately". OFF: the first purchase waits like every other one (first cashback at the next midnight schedule).
   // The admin switch stays, but nothing is paid at the moment of purchase unless the owner ticks it on again.
   // The hours withdraw is open. Owner: "one withdrawal time should be
@@ -1698,13 +1698,22 @@ function finiteMoney(v) {
 // collection also has a unique index on the lower-case code). The server issues the codes; nobody can choose or change one.
 const REFERRAL_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const REFERRAL_LENGTH = 6;
-const REFERRAL_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/;
+const REFERRAL_CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ0-9]{6}$|^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{6}$/;
 function randFromAlphabet(alphabet, n) {
   let s = '';
   for (let i = 0; i < n; i++) s += alphabet[crypto.randomInt(alphabet.length)];
   return s;
 }
-function randCode(n = REFERRAL_LENGTH) { return randFromAlphabet(REFERRAL_CHARS, n); }
+// Phone Store codes: 6 characters, small letters with one or two digits (for example x10rss, k7mdqa). Stored in capitals (the registry ids and every lookup ignore case);
+// the app shows them in small letters. No i, l or o (they look like 1 and 0 when read out), and the first character is always a letter.
+const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+function randCode(n = REFERRAL_LENGTH) {
+  const out = []; for (let i = 0; i < n; i++) out.push(CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)]);
+  const digits = 1 + crypto.randomInt(2), at = new Set();
+  while (at.size < digits) at.add(1 + crypto.randomInt(n - 1));
+  for (const i of at) out[i] = String(crypto.randomInt(10));
+  return out.join('');
+}
 // What a person typed or what a link carried, made comparable: upper case, letters and digits only, at most 16 characters. Older codes (8 lower-case
 // characters) become 8 upper-case ones and are still found, through their registry entries.
 function normalizeReferralInput(raw) { return String(raw == null ? '' : raw).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16); }
@@ -3864,7 +3873,7 @@ app.get('/team/stats', async (req, res) => {
     });   // if that read failed the cards read 0.00 and the rest still loads
     res.json({
       status: 'success',
-      referralCode: u.referralCode || null,
+      referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null,
       commRates: { l1: sett.commL1, l2: sett.commL2, l3: sett.commL3 },
       team: { l1: n1, l2: n2, l3: n3 },
       totalTeam: n1 + n2 + n3,
@@ -4057,6 +4066,7 @@ app.get('/public/settings', async (req, res) => {
       depositAvailable: payAAvailable(s),
       depositHotMethod: await getHotDepositMethod(),
       shareDomain: SHARE_DOMAIN,
+      referralRequired: !(await referralCodeOptional()),
     // How many countries this platform runs in. The app only uses it to add
     // "if you signed up on another country's site, sign in there" to a
     // failed login -- an account belongs to one region and its synthetic
@@ -4513,6 +4523,17 @@ function defaultProfileDoc(phone, regionKey) {
 // already landed, wiping registrationDone/walletBalance/referralCode back
 // to defaults and letting the second call register -- and pay the welcome
 // bonus -- a second time).
+let _hasMembers = false;
+async function hasRegisteredMembers() {
+  if (_hasMembers) return true;
+  const snap = await db.collection('users').where('registrationDone', '==', true).limit(1).get();
+  if (!snap.empty) _hasMembers = true;
+  return _hasMembers;
+}
+async function referralCodeOptional() {
+  const sett = await getSettings();
+  return process.env.PHONESTORE_REFERRAL_OPTIONAL === '1' || sett.requireReferralCode === false || !(await hasRegisteredMembers());   // the env switch is for the tests only
+}
 async function completeRegistrationCore(userId, referralCode, phone) {
   return withLock('reg:' + userId, async () => {
     const userRef = db.collection('users').doc(userId);
@@ -4537,7 +4558,10 @@ async function completeRegistrationCore(userId, referralCode, phone) {
     // scrypt hash. It is never returned to the client.
     const code = String(referralCode || '').trim();
     let referrerId = null;
-    // The referral code is optional: no code, no upline.
+    // An invitation code is required unless the owner switched that off (Admin > Settings) or nobody has registered yet (the very first member has no one to ask).
+    if (!code && !(await referralCodeOptional()))
+      return { code: 400, body: { status: 'error', code: 'REFERRAL_REQUIRED', message: 'Invitation code is required' } };
+    // No code (allowed above): no upline.
     if (code) {
       const refDoc = await findUserByReferralCode(code);
       if (!refDoc)
@@ -4708,7 +4732,7 @@ app.get('/account', async (req, res) => {
       phone: u.phone, walletBalance: round2(u.walletBalance), totalDeposited: u.totalDeposited || 0,
       totalEarned: round2(u.totalEarned), totalWithdrawn: u.totalWithdrawn || 0, totalInvested: u.totalInvested || 0,
       checkinStreak: u.checkinStreak || 0, lastCheckinAt: u.lastCheckinAt || null, checkinDays: u.checkinDays || 0, checkinTotal: round2(u.checkinTotal), checkedToday: u.lastCheckinDay === nowStr().date.replace(/\//g, '-'),
-      referralCode: u.referralCode || null, publicId: u.publicId || null, registrationDone: !!u.registrationDone,
+      referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null, publicId: u.publicId || null, registrationDone: !!u.registrationDone,
       vipLevel, withdrawAnytime: u.withdrawAnytime === true,
       team: { l1: u.teamL1Count || 0, l2: u.teamL2Count || 0, l3: u.teamL3Count || 0, commission: u.teamCommission || 0 }
     // The member's OWN region, which the middleware has already put in
@@ -8072,7 +8096,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

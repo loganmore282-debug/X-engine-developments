@@ -1,4 +1,5 @@
 'use strict';
+process.env.PHONESTORE_REFERRAL_OPTIONAL = '1';   // these tests sign members up without an invitation code
 // The weekend withdrawal fee follows each country's own timezone: the admin Countries list shows, per country, its time now, whether it is the weekend there and the fee in force. A fake clock
 // (a preloaded Date) is set to Friday 23:30 UTC and Sunday 23:30 UTC, the two moments where the countries disagree.
 //   node test-fx-weekend.js
