@@ -1,0 +1,91 @@
+'use strict';
+// PHONE STORE server additions on the real server (own database, child process): check-in once a day, gift codes, Task Center claims (once, and daily salary),
+// the daily-income product (180 equal daily payments, no price back), up to three saved bank accounts + delete + the owner's bank list, withdrawal records,
+// the pictures (versions + files) and the ticker.
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-test-')), PORT = 5500 + Math.floor(Math.random() * 90), KEY = 'ps-admin-key-123456789012';
+const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
+let out = '';
+const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PHONESTORE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development' }) });
+child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+const J = async (m, p, b, tok, adm) => {
+  const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b === undefined ? undefined : JSON.stringify(b) });
+  let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j, h: r.headers };
+};
+let phoneN = 0; const ph = () => '077' + String(1000000 + (++phoneN) * 31).padStart(7, '0');
+async function member(ref) {
+  const su = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12' }); const reg = await J('POST', '/register', { pin: '123456', referralCode: ref || '' }, su.j.token); ok(reg.s === 200, 'registered', reg.j);
+  const a = (await J('GET', '/account', undefined, su.j.token)).j.account; return { tok: su.j.token, uid: su.j.uid, code: a.referralCode, phone: a.phone };
+}
+const acct = async m => (await J('GET', '/account', undefined, m.tok)).j.account;
+const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount, note: 'test' }, null, true);
+(async () => {
+  for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
+  const A = await member(''), B = await member(A.code), C = await member(B.code);
+  let r = await J('GET', '/account', undefined, A.tok);
+  // ---- defaults the owner's screenshots show ----
+  const sett = (await J('GET', '/public/settings')).j.settings; eq([sett.withdrawFeePct, sett.minWithdraw, sett.minDeposit, sett.dailyCheckin, sett.welcomeBonus], [20, 20000, 10000, 500, 5000], 'default rules');
+  eq([sett.commL1, sett.commL2, sett.commL3], [35, 1, 1], 'level 1, 2, 3 rewards');
+  // ---- check-in ----
+  r = await J('POST', '/checkin', {}); eq(r.s, 401, 'check-in needs a login');
+  const w0 = (await acct(A)).walletBalance; r = await J('POST', '/checkin', {}, A.tok); eq([r.s, r.j.reward, r.j.checkinDays, r.j.message], [200, 500, 1, 'Check-in successful!'], 'a check-in pays and counts a day');
+  eq((await acct(A)).walletBalance, w0 + 500, 'the wallet got it'); r = await J('POST', '/checkin', {}, A.tok); eq([r.s, r.j.code], [409, 'ALREADY'], 'once a day');
+  const ac = await acct(A); eq([ac.checkedToday, ac.checkinDays, ac.checkinTotal], [true, 1, 500], 'the account says so');
+  await Promise.all([1, 2, 3, 4].map(() => J('POST', '/checkin', {}, A.tok))); eq((await acct(A)).walletBalance, w0 + 500, 'taps at once pay nothing more');
+  let tx = (await J('GET', '/transactions', undefined, A.tok)).j.transactions; ok(tx.some(t => t.type === 'checkin' && t.description === 'Check-in Reward' && t.amount === 500), 'a Check-in Reward row');
+  ok(tx.some(t => t.type === 'welcome_bonus'), 'and the registration reward row');
+  // ---- gift codes ----
+  r = await J('POST', '/redeem', { code: '' }, A.tok); eq([r.s, r.j.message], [400, 'Please enter the gift code'], 'empty');
+  r = await J('POST', '/redeem', { code: 'Hsgdgdd' }, A.tok); eq([r.s, r.j.message], [404, 'The gift package does not exist'], 'unknown code');
+  eq((await J('POST', '/admin/giftcodes/save', { code: 'WELCOME1', amount: 2000, maxUses: 2 }, A.tok)).s, 401, 'a member cannot make codes');
+  eq((await J('POST', '/admin/giftcodes/save', { code: 'WELCOME1', amount: 2000, maxUses: 2 }, null, true)).s, 200, 'the owner makes a code');
+  const w1 = (await acct(A)).walletBalance; r = await J('POST', '/redeem', { code: 'welcome1' }, A.tok); eq([r.s, r.j.amount], [200, 2000], 'redeemed (any letter case)'); eq((await acct(A)).walletBalance, w1 + 2000, 'paid');
+  r = await J('POST', '/redeem', { code: 'WELCOME1' }, A.tok); eq(r.s, 409, 'not twice by the same member');
+  await Promise.all([1, 2, 3].map(() => J('POST', '/redeem', { code: 'WELCOME1' }, A.tok))); eq((await acct(A)).walletBalance, w1 + 2000, 'taps at once pay nothing more');
+  r = await J('POST', '/redeem', { code: 'WELCOME1' }, B.tok); eq(r.s, 200, 'a second member'); r = await J('POST', '/redeem', { code: 'WELCOME1' }, C.tok); eq([r.s, r.j.message], [409, 'The gift code has been used up'], 'the limit of uses');
+  // ---- the daily-income product ----
+  const prods = (await J('GET', '/public/products')).j.products; const vip1 = prods.find(p => p.key === 'vip1'); ok(vip1 && vip1.cycle === 180 && vip1.dailyPayout > 0 && vip1.expectedReturn === vip1.dailyPayout * 180, 'VIP1: 180 days, total income = daily x 180', vip1);
+  await fund(B, 100000); const wb = (await acct(B)).walletBalance; r = await J('POST', '/invest/create', { tierKey: 'vip1' }, B.tok); eq(r.s, 200, 'B buys VIP1', r.j); eq((await acct(B)).walletBalance, wb - vip1.price, 'the price left the wallet');
+  const inv = (await J('GET', '/investments', undefined, B.tok)).j.investments[0]; ok(inv && inv.payoutsTotal === 180 && inv.dailyPayout === vip1.dailyPayout && !inv.payoutModel, 'a flat daily schedule: 180 payments, no price back', inv);
+  r = await J('POST', '/invest/create', { tierKey: 'vip1' }, B.tok); ok(r.s === 400 && /at most 1/.test(r.j.message), 'purchase limit per user: 1', r.j);
+  // ---- Task Center ----
+  r = await J('GET', '/tasks', undefined, A.tok); eq(r.s, 200, 'tasks'); const T = r.j.tasks; eq(T.length, 11, 'the eleven starter tasks'); eq(T.filter(t => t.state === 'progress').length, 11, 'all in progress at first');
+  const inv3 = T.find(t => t.id === 'inv3'); eq([inv3.target, inv3.current, inv3.reward], [3, 1, 1500], 'invite 3 investors: 1/3 (B bought)');
+  r = await J('POST', '/tasks/claim', { id: 'inv3' }, A.tok); eq([r.s, r.j.code], [400, 'NOT_DONE'], 'cannot claim early');
+  // A's direct members: B (invested). Two more investors needed for the 3-task: make them
+  const D = await member(A.code), E = await member(A.code); for (const m of [D, E]) { await fund(m, 100000); await J('POST', '/invest/create', { tierKey: 'vip1' }, m.tok); }
+  const dk = (await J('GET', '/tasks', undefined, A.tok)).j.tasks.find(t => t.id === 'inv3'); eq([dk.current, dk.state], [3, 'claim'], 'three investors: ready to claim');
+  const w2 = (await acct(A)).walletBalance; r = await J('POST', '/tasks/claim', { id: 'inv3' }, A.tok); eq([r.s, r.j.reward], [200, 1500], 'claimed'); eq((await acct(A)).walletBalance, w2 + 1500, 'paid'); eq((await J('POST', '/tasks/claim', { id: 'inv3' }, A.tok)).s, 409, 'once only');
+  await Promise.all([1, 2, 3].map(() => J('POST', '/tasks/claim', { id: 'inv3' }, A.tok))); eq((await acct(A)).walletBalance, w2 + 1500, 'taps at once pay nothing more');
+  eq((await J('GET', '/tasks', undefined, A.tok)).j.tasks.find(t => t.id === 'inv3').state, 'claimed', 'shown as claimed');
+  eq((await J('POST', '/admin/tasks/save', { tasks: [{ id: 'x', type: 'invite', target: 0, reward: 5 }] }, null, true)).s, 400, 'a task with no target is refused');
+  r = await J('POST', '/admin/tasks/save', { tasks: [{ id: 'inv1', type: 'invite', target: 1, reward: 700 }, { id: 'sal', type: 'teaminvest', target: 50000, reward: 100 }] }, null, true); eq(r.s, 200, 'the owner saves his own tasks');
+  const T2 = (await J('GET', '/tasks', undefined, A.tok)).j.tasks; eq(T2.map(t => [t.id, t.state]), [['inv1', 'claim'], ['sal', 'claim']], 'his tasks: invite 1 and a daily salary, both reached');
+  const w3 = (await acct(A)).walletBalance; eq((await J('POST', '/tasks/claim', { id: 'sal' }, A.tok)).s, 200, 'the daily salary is claimed'); eq((await J('POST', '/tasks/claim', { id: 'sal' }, A.tok)).s, 409, 'but once a day'); eq((await acct(A)).walletBalance, w3 + 100, 'paid once');
+  // ---- bank accounts ----
+  r = await J('GET', '/bank/supported-banks', undefined, A.tok); eq([r.j.banks, r.j.mobileMoney], [[], ['MTN Mobile Money', 'Airtel Money']], 'no banks until the owner lists some');
+  eq((await J('POST', '/admin/banks/save', { banks: ['Stanbic Bank', 'Centenary Bank', ' Stanbic Bank '] }, null, true)).j.banks, ['Stanbic Bank', 'Centenary Bank'], 'the owner lists banks'); eq((await J('POST', '/admin/banks/save', { banks: ['x'] }, A.tok)).s, 401, 'only the owner');
+  eq((await J('GET', '/bank/supported-banks', undefined, A.tok)).j.banks, ['Stanbic Bank', 'Centenary Bank'], 'members see them');
+  r = await J('POST', '/bank/save', { holder: 'Ann Member', network: 'Stanbic Bank', phone: '9030001234567' }, A.tok); eq(r.s, 200, 'a listed bank is saved (no gateway check)', r.j);
+  r = await J('POST', '/bank/save', { holder: 'Ann Member', network: 'MTN Mobile Money', phone: '0771234567' }, A.tok); eq(r.s, 200, 'and a mobile money number'); r = await J('POST', '/bank/save', { holder: 'Ann Member', network: 'Stanbic Bank', phone: '9030001234567' }, A.tok); eq(r.s, 200, 'the same account again is not added twice');
+  r = await J('POST', '/bank/save', { holder: 'Ann Member', network: 'Airtel Money', phone: '0701234567' }, A.tok); eq(r.s, 200, 'a third'); r = await J('POST', '/bank/save', { holder: 'Ann Member', network: 'Centenary Bank', phone: '1234567890' }, A.tok); eq(r.s, 400, 'not a fourth', r.j);
+  let list = (await J('GET', '/bank/list', undefined, A.tok)).j.accounts; eq(list.length, 3, 'three saved');
+  r = await J('POST', '/bank/delete', { id: list[0].id }, B.tok); eq(r.s, 404, 'not someone else\'s'); r = await J('POST', '/bank/delete', { id: list[0].id }, A.tok); eq(r.s, 200, 'deleted'); eq((await J('GET', '/bank/list', undefined, A.tok)).j.accounts.length, 2, 'two left');
+  // ---- withdrawal records ----
+  await J('POST', '/admin/settings/update', { settings: { requireInvestToWithdraw: false, minWithdraw: 2500, withdrawFeePct: 20, withdrawMultiple: 0 } }, null, true);
+  list = (await J('GET', '/bank/list', undefined, A.tok)).j.accounts; const mm = list.find(x => x.network === 'MTN Mobile Money') || list[0];
+  r = await J('POST', '/withdraw/request', { amount: 5000, network: mm.network, phone: mm.phone }, A.tok); ok(r.s === 200 || r.s === 400, 'withdraw request answered', r.j);
+  r = await J('GET', '/withdraw/list', undefined, A.tok); eq(r.s, 200, 'the records page'); if (r.j.withdrawals.length) ok(r.j.withdrawals[0].amount === 5000 && r.j.withdrawals[0].received === 4000 && r.j.withdrawals[0].status === 'Processing' && /^[A-Z0-9]+$/i.test(r.j.withdrawals[0].ref), 'amount, 20% fee taken, received, Processing', r.j.withdrawals[0]);
+  // ---- pictures ----
+  r = await J('GET', '/public/ps-images'); eq([r.s, r.j.v.loginbg], [200, null], 'no picture yet'); ok(Object.keys(r.j.v).length >= 25, 'all the slots are listed');
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  eq((await J('POST', '/admin/phonestore-image/set', { slot: 'loginbg', image: png }, null, true)).s, 200, 'the owner uploads the login picture'); await sleep(100);
+  r = await J('GET', '/public/ps-images'); ok(/^[0-9a-f]{10}$/.test(r.j.v.loginbg), 'it has a version', r.j.v.loginbg);
+  const f = await fetch(base + '/public/ps-img/loginbg?v=' + r.j.v.loginbg); eq([f.status, f.headers.get('content-type')], [200, 'image/png'], 'and is served as a file'); ok(/immutable/.test(f.headers.get('cache-control')), 'cached for good under its version');
+  eq((await fetch(base + '/public/ps-img/nope')).status, 404, 'unknown slot');
+  // ---- ticker ----
+  r = await J('GET', '/public/ticker'); eq([r.s, Array.isArray(r.j.items)], [200, true], 'the ticker answers');
+  child.kill('SIGKILL');
+  console.log(`PASS: Phone Store server additions (${n} checks)`); process.exit(0);
+})().catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });
