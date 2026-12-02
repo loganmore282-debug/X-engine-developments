@@ -119,36 +119,42 @@ function mask(p) { return '******' + String(p || '').replace(/\D/g, '').slice(-4
 /* ---------- AUTH ---------- */
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
 function authForm(kind) {
-  var reg = kind === 'reg', code = new URLSearchParams(location.search).get('code') || '';
-  var f = function (id, ph, type) { return '<div class="f"><input id="' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'a_ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
-  var phone = '<div class="f ph"><div class="pre">+256</div><input id="a_ph" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel"></div>';
-  return '<div class="au ' + (reg ? 'reg' : 'log') + '"><div class="hero">' + pic(reg ? 'registerbg' : 'loginbg') + '</div><div class="title">' + (reg ? 'Register' : 'Log in') + '</div><div class="form" id="aform">' +
-    phone + f('a_pw', 'Enter password', 'password') + (reg ? f('a_pw2', 'Re-enter password', 'password') + f('a_ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
+  var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
+  var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
+  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel"></div>';
+  return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero">' + pic(reg ? 'registerbg' : 'loginbg') + '</div><div class="title">' + (reg ? 'Register' : 'Log in') + '</div><div class="form" id="aform_' + p + '">' +
+    phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
     '<button class="go" data-a="' + (reg ? 'doReg' : 'doLogin') + '">' + (reg ? 'Register' : 'Log in') + '</button>' +
     '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Go to login >' : 'Go to register >') + '</a></div></div>';
 }
 PAGES.login = { html: function () { return authForm('log'); } };
 PAGES.register = { html: function () { return authForm('reg'); } };
-function showAuth(kind) { S.ready = true; S.auth = kind; S.stack = []; document.body.dataset.page = kind; app.innerHTML = authForm(kind === 'reg' ? 'reg' : 'log'); window.scrollTo(0, 0); hideLoader(); }
-function phoneCheck(raw, form) {
+function showAuth(kind) {
+  S.ready = true; S.auth = kind === 'reg' ? 'reg' : 'log'; S.stack = []; document.body.dataset.page = S.auth;
+  if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
+  $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
+  window.scrollTo(0, 0); hideLoader();
+}
+function preloadAuth() { ['loginbg', 'registerbg'].forEach(function (k) { var u = img(k); if (u) { var i = new Image(); i.src = u; (S._pre = S._pre || []).push(i); } }); }
+function phoneCheck(raw, form, id) {
   var d = ph9(raw);
   if (!d) { authToast('Please enter your phone number', form); return null; }
-  if (d.charAt(0) === '0') { var inp = $('#a_ph'); if (inp) inp.value = d.replace(/^0+/, ''); authToast('Phone number cannot start with 0', form); return null; }
+  if (d.charAt(0) === '0') { var inp = $('#' + id); if (inp) inp.value = d.replace(/^0+/, ''); authToast('Phone number cannot start with 0', form); return null; }
   if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Please enter a valid phone number', form); return null; }
   return d;
 }
 var _authBusy = false, _regBusy = false;
 async function doLogin() {
-  if (_authBusy) return; var form = $('#aform'), d = phoneCheck($('#a_ph').value, form); if (!d) return;
-  var pw = $('#a_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
+  if (_authBusy) return; var form = $('#aform_l'), d = phoneCheck($('#l_ph').value, form, 'l_ph'); if (!d) return;
+  var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
   _authBusy = true;
   try { await window.fbSignIn('+256' + d + '@phonestore.app', pw); }
   catch (e) { authToast(e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
   finally { _authBusy = false; }
 }
 async function doReg() {
-  if (_authBusy) return; var form = $('#aform'), d = phoneCheck($('#a_ph').value, form); if (!d) return;
-  var pw = $('#a_pw').value, pw2 = $('#a_pw2').value, ic2 = $('#a_ic').value.trim();
+  if (_authBusy) return; var form = $('#aform_r'), d = phoneCheck($('#r_ph').value, form, 'r_ph'); if (!d) return;
+  var pw = $('#r_pw').value, pw2 = $('#r_pw2').value, ic2 = $('#r_ic').value.trim();
   if (!pw) { authToast('Please enter your password', form); return; }
   if (pw.length < 6) { authToast('Password must be at least 6 characters', form); return; }
   if (pw !== pw2) { authToast('Passwords do not match', form); return; }
@@ -170,7 +176,7 @@ async function doReg() {
 /* ---------- HOME ---------- */
 PAGES.home = {
   html: function () {
-    var t = S.tick.length ? S.tick.map(function (i) { return fmt(i.amount) + ' ' + i.phone + ' Recharge'; }).join('  ') : 'Welcome to ' + esc(setting('brandName', 'Phone Store'));
+    var t = S.tick.length ? S.tick.map(function (i) { return fmt(i.amount) + ' ' + i.phone + ' Recharge'; }).join('\u00a0\u00a0\u00a0') : 'Welcome to ' + esc(setting('brandName', 'Phone Store'));
     var logo = img('toplogo');
     return '<div class="home"><div class="top">' + (logo ? '<img src="' + logo + '" alt="">' : '<b>' + esc(setting('brandName', 'Phone Store')) + '</b>') + '</div>' +
       '<div class="tick"><span class="bell">' + ic('bell') + '</span><div class="run"><div>' + (S.tick.length ? esc(t) : t) + '</div></div></div>' +
@@ -314,7 +320,7 @@ PAGES.task = {
       var cols = '';
       if (t.type === 'invite') cols = '<div class="st"><div><b>' + (t.current || 0) + '</b><span>Current</span></div><div><b>' + t.target + '</b><span>Target</span></div><div><b>' + (t.current || 0) + '/' + t.target + '</b><span>Progress</span></div></div>';
       else if (t.type === 'teaminvest') cols = '<div class="st"><div><b>' + money(t.current || 0) + '</b><span>Current</span></div><div><b>' + CUR + ' ' + t.target + '</b><span>Target</span></div><div><b>' + (t.percent || 0) + '%</b><span>Progress</span></div></div>';
-      return '<div class="tk ' + cls + '"><span class="ti">' + ic('task_bag') + '</span><div class="tl">' + taskTitle(t) + '</div>' + cols + st + '</div>';
+      return '<div class="tk ' + cls + (t.type === 'teaminvest' ? ' team' : '') + '"><span class="ti">' + ic('task_bag') + '</span><div class="tl">' + taskTitle(t) + '</div>' + cols + st + '</div>';
     }).join('');
     return '<div class="pg">' + hdr('Task Center') + '<div class="tk-b">' + pic('taskbanner') + '</div><div class="tk-c">Complete tasks to get high rewards</div>' +
       '<div class="tk-s"><span>Cumulative rewards</span><b>' + money(total) + '</b></div>' + (S.tasks ? cards : '') + '<div class="tk-end"></div></div>';
@@ -521,7 +527,7 @@ PAGES.mine = {
       '<div class="ts"><b>Task Center</b><span>Get rich income</span><button class="go" data-a="go" data-v="task">GO</button><div class="im">' + pic('minetask') + '</div></div>' +
       '<div class="ab">' + cell('go', 'recharge', 'dollar_w', 'Recharge') + cell('go', 'withdraw', 'banknote', 'Withdraw') + cell('go', 'balance', 'book_w', 'Records') + '</div>' +
       '<div class="gd">' + cell('go', 'about', 'about', 'About us') + cell('go', 'cs', 'service', 'Customer Service') + cell('go', 'balance', 'book_b', 'Records') + cell('go', 'rules', 'regulation', 'Regulation') +
-      cell('go', 'download', 'download', 'Download APP') + cell('go', 'bankList', 'bankcard', 'Bind bank card') + cell('go', 'chpw', 'padlock', 'Change Pwd') + cell('go', 'redeem', 'gift', 'Redeem Gift') + '</div><div class="fo"></div><div class="pad"></div></div>' + nav();
+      cell('go', 'download', 'download', 'Download APP') + cell('go', 'bankList', 'bankcard', 'Bind bank card') + cell('go', 'chpw', 'padlock', 'Change Pwd') + cell('go', 'redeem', 'gift', 'Redeem Gift') + '</div><div class="pad"></div></div>' + nav();
   }
 };
 
@@ -623,6 +629,11 @@ document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-a]'); if (!el) return; var f = A[el.dataset.a]; if (f) { e.preventDefault(); f(el); }
 });
 
+/* ---------- while a dialog, sheet or the welcome message is open the page behind must not scroll ---------- */
+function syncLock() { var on = !!document.querySelector('#wel, #dlg, #sheet, #buy'); document.documentElement.classList.toggle('lock', on); }
+new MutationObserver(syncLock).observe(document.body, { childList: true });
+document.addEventListener('touchmove', function (e) { if (document.documentElement.classList.contains('lock') && !(e.target.closest && e.target.closest('.wel .bd, .sheet .ls'))) e.preventDefault(); }, { passive: false });
+
 /* ---------- start-up ---------- */
 function hideLoader() { var l = document.getElementById('ld0'); if (l) l.remove(); }
 var _pollT = null;
@@ -636,7 +647,7 @@ function startPoll() {
 }
 async function onAuth(user) {
   if (!user) { S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(); closeDialog(); closeSheet(); clearInterval(_pollT);
-    await loadPublic(); var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); showAuth(reg ? 'reg' : 'log'); return; }
+    await loadPublic(); var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log'); preloadAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
   await Promise.all([loadPublic(), loadAccount()]);
   if (!S.acct) { var r = await api('/account'); if (r.s === 409) { await api('/register', { referralCode: new URLSearchParams(location.search).get('code') || '' }); await loadAccount(); } }

@@ -747,7 +747,7 @@ const DEFAULT_SETTINGS = {
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
   // The line that scrolls across the Home screen under the four buttons. Empty = the built-in sentence.
-  tickerText: '',
+  tickerText: '', tickerGenerated: true,
   // When annTitle/annBody last actually changed -- stamped by
   // /admin/settings/update below, never set directly by an admin. Backs the
   // Home screen's inline "Latest Announcement" row (its own preview of this
@@ -8096,7 +8096,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'tickerGenerated', 'maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

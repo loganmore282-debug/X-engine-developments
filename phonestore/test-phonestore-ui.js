@@ -29,12 +29,13 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://127.0.0.1:' + WEB + '/?code=' + code, { waitUntil: 'networkidle' });
-  ok(await p.locator('.au.reg').count() === 1, 'the invitation link opens Register'); ok(await p.inputValue('#a_ic') === code, 'with the code filled in');
+  ok(await p.locator('#au_r:not(.hide)').count() === 1 && await p.locator('#au_l.hide').count() === 1, 'the invitation link opens Register (Login is ready behind it)');
+  await p.click('#au_r [data-a=toLogin]'); ok(await p.locator('#au_l:not(.hide)').count() === 1, 'Go to login switches at once'); await p.click('#au_l [data-a=toReg]'); ok(await p.locator('#au_r:not(.hide)').count() === 1, 'and back to register'); ok(await p.inputValue('#r_ic') === code, 'with the code filled in');
   const toastOf = async () => (await p.locator('.toast').first().textContent()).trim();
-  await p.fill('#a_ph', '0772000002'); await p.click('.go'); ok(/cannot start with 0/.test(await toastOf()), 'phone cannot start with 0');
-  await p.fill('#a_ph', '772000002'); await p.fill('#a_pw', 'secret12'); await p.fill('#a_pw2', 'other123'); await p.click('.go'); ok(/do not match/.test(await toastOf()), 'passwords must match');
-  await p.fill('#a_pw2', 'secret12'); await p.fill('#a_ic', ''); await p.click('.go'); ok(/Invitation code is required/.test(await toastOf()), 'code required');
-  await p.fill('#a_ic', code); await p.click('.go'); await p.waitForSelector('.home', { timeout: 15000 });
+  await p.fill('#r_ph', '0772000002'); await p.click('.au.reg .go'); ok(/cannot start with 0/.test(await toastOf()), 'phone cannot start with 0');
+  await p.fill('#r_ph', '772000002'); await p.fill('#r_pw', 'secret12'); await p.fill('#r_pw2', 'other123'); await p.click('.au.reg .go'); ok(/do not match/.test(await toastOf()), 'passwords must match');
+  await p.fill('#r_pw2', 'secret12'); await p.fill('#r_ic', ''); await p.click('.au.reg .go'); ok(/Invitation code is required/.test(await toastOf()), 'code required');
+  await p.fill('#r_ic', code); await p.click('.au.reg .go'); await p.waitForSelector('.home', { timeout: 15000 });
   ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens on Home'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it');
   ok(await p.locator('.home .top img').count() === 1, 'the uploaded logo shows in the top bar'); ok(await p.locator('.tile').count() === 6, 'six tiles');
   const uid = await p.evaluate(() => S.uid); ok((await J('POST', '/admin/deposit', { userId: uid, amount: 100000, note: 't' }, null, true)).s === 200, 'funded');
@@ -60,8 +61,8 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   // recharge: the order page
   await p.evaluate(() => { S.stack = []; go('recharge'); }); await p.waitForSelector('.mrow'); await p.click('.chip'); await p.click('#rc_go'); await p.waitForSelector('.pay', { timeout: 8000 }); ok(/0700111222/.test(await p.locator('.pay').textContent()), 'the payment page shows the number to pay');
   // log out and back in
-  await p.evaluate(() => { history.replaceState(null, '', '/'); return window.fbSignOut(); }); await p.waitForSelector('.au.log'); await p.fill('#a_ph', '772000002'); await p.fill('#a_pw', 'wrong'); await p.click('.go'); await p.waitForTimeout(600); ok(/Incorrect/.test(await toastOf()), 'wrong password');
-  await p.fill('#a_pw', 'secret12'); await p.click('.go'); await p.waitForSelector('.home', { timeout: 15000 }); ok(true, 'logged in again');
+  await p.evaluate(() => { history.replaceState(null, '', '/'); return window.fbSignOut(); }); await p.waitForSelector('#au_l:not(.hide)'); await p.fill('#l_ph', '772000002'); await p.fill('#l_pw', 'wrong'); await p.click('.au.log .go'); await p.waitForTimeout(600); ok(/Incorrect/.test(await toastOf()), 'wrong password');
+  await p.fill('#l_pw', 'secret12'); await p.click('.au.log .go'); await p.waitForSelector('.home', { timeout: 15000 }); ok(true, 'logged in again');
   ok(errs.length === 0, 'no script errors', errs);
   await b.close(); console.log('test-phonestore-ui: ' + n + ' checks passed');
 })().then(() => { child.kill(); web.close(); process.exit(0); }, e => { console.error(e); console.error(out.slice(-1500)); child.kill(); web.close(); process.exit(1); });

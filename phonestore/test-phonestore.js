@@ -95,6 +95,8 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   eq((await fetch(base + '/public/ps-img/nope')).status, 404, 'unknown slot');
   // ---- ticker ----
   r = await J('GET', '/public/ticker'); eq([r.s, Array.isArray(r.j.items)], [200, true], 'the ticker answers');
+  ok(r.j.items.length >= 6 && r.j.items.every(x => /^256\*\*\*\d{3}$/.test(x.phone) && x.amount > 0), 'the ticker is never empty: "256***676" style phones and amounts', r.j.items[0]);
+  { const off = await J('POST', '/admin/settings/update', { settings: { tickerGenerated: false } }, null, true); eq(off.s, 200, 'generated activity switched off'); const r2 = await J('GET', '/public/ticker'); ok(r2.j.items.every(x => !x.generated), 'only real recharges then'); await J('POST', '/admin/settings/update', { settings: { tickerGenerated: true } }, null, true); }
   child.kill('SIGKILL');
   console.log(`PASS: Phone Store server additions (${n} checks)`); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });

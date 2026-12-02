@@ -2989,6 +2989,7 @@ async function renderSettings(){
     <h2 class="sec">Welcome message</h2>
     <div class="panel-card">
       ${sw('sAnnOn','Show the welcome dialog when a member opens Home',s.annEnabled!==false)}
+      ${sw('sTickGen','Show recharge activity on the Home bar even when few members recharge',s.tickerGenerated!==false,'(real recharges always show first, phones masked like 256***676; turn off to show real ones only)')}
       <label style="margin-top:8px">Message (the picture on top is set in Banners)</label><textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea>
       <button class="btn block" id="saveAnn" style="margin-top:10px">Save</button>
     </div>
@@ -3017,7 +3018,7 @@ async function renderSettings(){
   const num = id => Number($(id).value);
   $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), dailyCheckin:num('sCheckin'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
     maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, requireInvestToWithdraw:$('sReqInvest').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
-  $('saveAnn').onclick = () => save({ annEnabled:$('sAnnOn').checked, annBody:$('sAnnBody').value.replace(/\r/g,'').trim() }, 'Saved');
+  $('saveAnn').onclick = () => save({ annEnabled:$('sAnnOn').checked, tickerGenerated:$('sTickGen').checked, annBody:$('sAnnBody').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveSupport').onclick = () => save({ telegramChannel:$('spCh').value.trim(), telegramGroup:$('spGr').value.trim(), supportTelegram:$('spSv').value.trim(), supportHours:$('spHr').value.trim() }, 'Saved');
   $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };

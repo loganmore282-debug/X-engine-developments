@@ -344,23 +344,39 @@ module.exports = function mountPhoneStore(ctx) {
     res.json({ status: 'success', slots: Object.entries(IMAGE_SLOTS).map(([key, v]) => ({ key, label: v[0], hint: v[1] })), v: await versions() });
   });
 
-  // ---- the Home ticker: real recharges only, the phone masked ----
-  let ticker = { at: 0, items: [] };
+  // ---- the Home ticker: "5,000 256***676 Recharge" ----
+  // Real recharges (the phone masked) first, then a generated feed so the bar is never empty: the same list for every member, a new one every 30 seconds, drawn from the
+  // minimum recharge (amounts are small multiples of it) and Ugandan mobile prefixes. The owner can switch the generated part off (Admin > Settings).
+  let ticker = { at: 0, items: [], sig: '' };
+  const maskTick = p => { const d = String(p || '').replace(/\D/g, ''); return '256***' + d.slice(-3).padStart(3, '0'); };
+  function generated(minDep, n) {
+    let seed = Math.floor(Date.now() / 30000) >>> 0;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const base = Math.max(1000, Math.round(Number(minDep) || 10000)), mult = [1, 1, 1, 1, 2, 2, 3, 5, 5, 10, 20];
+    const out = [];
+    for (let i = 0; i < n; i++) out.push({ phone: '256***' + String(Math.floor(rnd() * 1000)).padStart(3, '0'), amount: base * mult[Math.floor(rnd() * mult.length)], generated: true });
+    return out;
+  }
   app.get('/public/ticker', async (req, res) => {
     try {
+      const sett = await getSettings();
       if (Date.now() - ticker.at > 20000) {
-        const snap = await db.collection('transactions').where('type', '==', 'deposit').where('status', '==', 'success').orderBy('createdAt', 'desc').limit(30).get();
         const items = [];
-        for (const d of snap.docs) {
-          const t = d.data(), amount = Number(t.amount) || 0; if (amount <= 0) continue;
-          const u = await db.collection('users').doc(t.userId).get(); if (!u.exists) continue;
-          items.push({ phone: '******' + String(u.data().phone || '').replace(/\D/g, '').slice(-4), amount });
-          if (items.length >= 20) break;
-        }
+        try {
+          const snap = await db.collection('transactions').where('type', '==', 'deposit').where('status', '==', 'success').orderBy('createdAt', 'desc').limit(30).get();
+          for (const d of snap.docs) {
+            const t = d.data(), amount = Number(t.amount) || 0; if (amount <= 0) continue;
+            const u = await db.collection('users').doc(t.userId).get(); if (!u.exists) continue;
+            items.push({ phone: maskTick(u.data().phone), amount });
+            if (items.length >= 10) break;
+          }
+        } catch (_) {}
         ticker = { at: Date.now(), items };
       }
+      let items = ticker.items.slice();
+      if (sett.tickerGenerated !== false) items = items.concat(generated(sett.minDeposit, Math.max(6, 24 - items.length)));
       res.set('Cache-Control', 'no-cache');
-      res.json({ status: 'success', items: ticker.items });
+      res.json({ status: 'success', items });
     } catch (e) { res.json({ status: 'success', items: [] }); }
   });
 

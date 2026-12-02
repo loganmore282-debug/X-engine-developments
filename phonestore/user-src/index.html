@@ -64,7 +64,7 @@ img{display:block;-webkit-user-drag:none}
 .au.reg .hero{height:530u}
 .au.log .hero{height:850u}
 .au.log .hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:300u;background:linear-gradient(rgba(0,0,0,0),#000)}
-.au .hero img{width:100%;height:100%;object-fit:cover}
+.au .hero img{width:100%;height:100%;object-fit:cover;object-position:center top}
 .au .title{text-align:center;font-weight:300}
 .au.reg .title{height:60u;margin-top:30u;font-size:50u;line-height:60u;background:linear-gradient(#8f8f8f,#cfcfcf);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:89u}
 .au.log .title{position:absolute;left:0;right:0;top:232u;font-size:62u;line-height:70u;color:#fff;z-index:2}
@@ -216,7 +216,7 @@ img{display:block;-webkit-user-drag:none}
 .tabs{position:relative;height:150u;background:#fff;display:flex}
 .tabs button{position:relative;flex:1;text-align:center;font-size:30u;line-height:60u;padding-top:68u;color:#666}
 .tabs button.on{color:#1a73e8;font-weight:500}
-.tabs button.on::after{content:'';position:absolute;bottom:50u;width:40u;height:5u;border-radius:3px;background:currentColor;left:50%;margin-left:-20u}
+.tabs button.on::after{content:'';position:absolute;bottom:4u;width:40u;height:5u;border-radius:3px;background:currentColor;left:50%;margin-left:-20u}
 /* ---------- bank list / bind ---------- */
 .bk-add{margin:45u auto 0;width:450u;height:68u;line-height:68u;font-size:36u;font-weight:700}
 .bk-c{margin:12u 30u 0;height:173u;position:relative;border-radius:28u;background:#fff}
@@ -349,7 +349,7 @@ img{display:block;-webkit-user-drag:none}
 .mn .ab button .i{height:64u;display:flex;align-items:center}.mn .ab button span:last-child{margin-top:14u;line-height:30u}
 .mn .gd{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;padding:70u 0 34u;row-gap:36u}
 .mn .gd button{display:flex;flex-direction:column;align-items:center;font-size:24u;color:#000}
-.mn .gd button .i{height:64u;display:flex;align-items:center}.mn .gd button span:last-child{margin-top:12u;line-height:28u}
+.mn .gd button .i{height:64u;display:flex;align-items:center}.mn .gd button span:last-child{margin-top:12u;line-height:28u;white-space:nowrap}
 .mn .gd button.l2 .i{align-items:flex-start}
 .mn .fo{height:42u;background:#f0f2f6}
 /* ---------- records ---------- */
@@ -385,6 +385,11 @@ img{display:block;-webkit-user-drag:none}
 .ld0{position:fixed;inset:0;background:#000;z-index:2000;display:flex;align-items:center;justify-content:center}
 .ld0 .spin{border-color:#333;border-top-color:#fff}
 .txt{padding:30u 34u 100u;font-size:28u;line-height:46u;color:#222;white-space:pre-wrap;word-break:break-word}
+
+.tk.team .st b{font-size:30u;white-space:nowrap}.tk .st b{white-space:nowrap}
+html.lock,html.lock body{overflow:hidden}
+.wel .bd{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.bg{touch-action:none}
 
 /* ---------- additions: cards, lists and pages the screenshots only partly show ---------- */
 .card{background:#fff;border-radius:28u}
