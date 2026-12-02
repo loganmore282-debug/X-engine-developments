@@ -1,3 +1,36 @@
+# PHONE STORE — read this first (the rest of this file is the PersonalCare notes this app was copied from)
+
+**What it is:** Phone Store is an investment app built to match the owner's 53 screenshots of an existing app, EXACTLY (every curve, size, distance, icon). Uganda only
+(UGX, +256, English only). The server, database (local VPS database, no MongoDB), money rules and admin panel come from PersonalCare; **the member app (`user-src/`) was
+rewritten from scratch** and no longer shares anything with PersonalCare's UI. Branch `claude/phonestore-build`, ports 3009 / 8106 / 8107, folders `/srv/phonestore-*`.
+
+## The member app (`user-src/index.html` + `user-src/original_module.js`, built with `node build-core.js`)
+- Every size is written in **"u"**: 1u = 1 pixel of the owner's 720-px-wide screenshots. A tiny script in `index.html` turns `28u` into `calc(var(--u)*28)` before first paint
+  (`--u = min(100vw,540px)/720`), so the whole app scales as one piece on every phone and each number in the CSS is a number measured on a screenshot. Never write `px` for layout.
+- Icons: traced SVG paths from the screenshots, embedded as `ICONS` in `original_module.js` (names: nav_home, wallet, telegram, ledger, ...). Draw with `ic('name')`.
+- Screens are functions in `PAGES` (`html()` returns the markup, `after()` wires/loads); `go('page')` / `back()` / `tab('home')`; the phone's Back button works (history API).
+  One click handler runs every `data-a="action"` (the `A` object). `draw()` re-renders and keeps typed input values; loaders only run when `top` is true (otherwise they loop).
+- Pictures: **everything is uploaded in Admin > Phone Store > Pictures** (25 slots in `phonestore.js` `IMAGE_SLOTS`). The app reads `/public/ps-images` (a version per slot) and
+  shows `/public/ps-img/<slot>?v=<version>` (cached per file). Add a slot = add it to `IMAGE_SLOTS` (server) and use `pic('slot')` in the app.
+- Auth is the same `window.fbSignIn/fbCreateUser` shim (module script in `index.html`); the phone is sent as `+256...@phonestore.app`. Register = sign-up + `/register` with the
+  invitation code (required). Phone cannot start with 0; 9 digits starting with 7.
+- Money numbers are settings (defaults): registration reward, check-in reward 500, min recharge 10,000, min withdraw 20,000, fee 20%, rewards 35/1/1 %, products VIP1-9 pay a flat
+  daily income for 180 days (no price back). Task Center rewards, gift codes and the bank list are edited in Admin > Phone Store.
+- Server additions are in `phonestore.js` (check-in, gift codes, tasks, bank list, pictures, ticker, withdrawal records); tests in `test-phonestore.js`.
+- `admin-src/i18n-shared.js` holds the language table/engine the admin panel still uses (the member app has no languages any more).
+- Pages the screenshots did not show (payment page after Confirm, My Products rows, About/Regulation/Download APP, task Claim state) are designed in the same style; confirm with the owner.
+- Preview locally: start the server (`PHONESTORE_DATA_DIR=<tmp> ADMIN_KEY=... NODE_ENV=development node server.js`), serve `user/` with a small proxy for `/k7x2/*`, and render with Playwright at 360x700, deviceScaleFactor 2 (= the screenshots' 720x1400).
+
+## Hosting (same Contabo VPS as the other apps, completely separate)
+- code `/srv/phonestore-src/phonestore` (branch **`claude/phonestore-build`**), secrets `/srv/phonestore-secrets/secrets.local.js`, pm2 **`phonestore-server`**, port **3009** (loopback),
+  database folder `/srv/phonestore-data` (no MongoDB), backups `/srv/phonestore-backups`, dev ports 8106 / 8107. Never `pm2 reload all` / `restart all` / `delete all`.
+- One-time setup (owner, as root): `git clone --filter=blob:none --no-checkout --branch claude/phonestore-build "$(git -C /srv/potato-src remote get-url origin)" /srv/phonestore-src && cd /srv/phonestore-src && git sparse-checkout set phonestore && git checkout && bash phonestore/deploy/first-setup.sh`
+- Updates: `bash /srv/phonestore-src/phonestore/deploy/quick-update.sh`. Domain/nginx/webhook scripts in `deploy/` work as described in the PersonalCare notes below (replace the name).
+- Tests: `npm run test:audit` (must exit 0 before a push). Old PersonalCare tests that checked the old member screens, Tap Duel, USDT, countries and the hourly/locking plans were removed
+  with those screens; `test-phonestore.js` (server) and `test-phonestore-ui.js` (real browser) replace them.
+
+---
+
 # PersonalCare — project memory (read this first)
 
 **What it is:** PersonalCare is a copy of **Cookie** (itself Soda -> Mint -> Cookie): same app, same look, same money rules, same admin panel; only the name changed

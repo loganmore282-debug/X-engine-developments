@@ -40,27 +40,6 @@ const codeOf = async tok => (await J('GET', '/account', null, tok)).j.account.re
     eq((await J('GET', '/public/referral-country?code=AB')).j.country, '', 'a too-short code says nothing');
     eq((await J('GET', '/public/referral-country')).j.country, '', 'no code says nothing');
     ok(!/phone|uid|userId|name/i.test(JSON.stringify((await J('GET', '/public/referral-country?code=' + codes.ET)).j)), 'and never says who it is');
-    // the app: a link from a member in Ethiopia opens with Ethiopia
-    const open = async url => { const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto(url, { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#loginPhone', { timeout: 15000, state: 'attached' }); return p; };
-    const errs = []; const base0 = 'http://127.0.0.1:' + FRONT + '/';
-    let p = await open(base0); await sleep(1200);
-    eq(await p.evaluate(() => AUTH_COUNTRY), 'UG', 'with no link the country starts as Uganda');
-    await p.context().close();
-    p = await open(base0 + '?ref=' + codes.ET); await sleep(2500);
-    let st = await p.evaluate(() => ({ c: AUTH_COUNTRY, dial: document.getElementById('regDial').textContent, ref: document.getElementById('regReferral').value, saved: localStorage.getItem('phonestore_country'), ph: document.getElementById('regPhone').getAttribute('placeholder'), reg: document.getElementById('registerPane').style.display !== 'none' }));
-    eq([st.c, st.dial, st.ref, st.saved, st.reg], ['ET', 'ET +251', codes.ET, 'ET', true], 'a link with an Ethiopian member\'s code opens Register with Ethiopia (' + st.dial + ') and the code filled');
-    eq(st.ph, '911 234 567', 'and the number box shows an Ethiopian number');
-    await p.screenshot({ path: '/tmp/pc_ref_et.png' }); await p.context().close();
-    for (const [iso, dial] of [['CI', 'CI +225'], ['NG', 'NG +234']]) { p = await open(base0 + '#/pages/register/?ref=' + codes[iso]); await sleep(2500); eq(await p.evaluate(() => document.getElementById('regDial').textContent), dial, 'the older link form (#/pages/register/?ref=) with a ' + iso + ' code opens with ' + iso); await p.context().close(); }
-    p = await open(base0 + '?ref=' + codes.UG); await sleep(2000); eq(await p.evaluate(() => AUTH_COUNTRY), 'UG', 'a Ugandan member\'s code keeps Uganda'); await p.context().close();
-    // a code typed in the box does the same, until the member picks a country by hand
-    p = await open(base0); await sleep(1200); await p.evaluate(() => showAuthTab('register'));
-    await p.fill('#regReferral', codes.NG); await sleep(1800);
-    eq(await p.evaluate(() => AUTH_COUNTRY), 'NG', 'typing a Nigerian member\'s code switches the country to Nigeria');
-    await p.evaluate(() => pickCountry('KE')); await p.fill('#regReferral', ''); await p.fill('#regReferral', codes.ET); await sleep(1800);
-    eq(await p.evaluate(() => AUTH_COUNTRY), 'KE', 'but once the member has chosen a country by hand, a typed code does not change it');
-    await p.context().close();
-    ok(!errs.length, 'no script errors' + (errs.length ? ': ' + errs[0] : ''));
     // limited per address
     let limited = 0; for (let i = 0; i < 60; i++) { const r = await J('GET', '/public/referral-country?code=ZZZZZZ'); if (r.s === 429) limited++; } ok(limited > 0, 'asking again and again is slowed down (' + limited + ' refused)');
   } finally { try { child.kill('SIGKILL'); } catch (_) {} await browser.close(); front.close(); }

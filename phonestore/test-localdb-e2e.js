@@ -44,7 +44,7 @@ const account = async tok => (await J('GET', '/account', null, tok)).j.account;
     const buys = await Promise.all(Array.from({ length: 5 }, () => J('POST', '/invest/create', { tierKey: p1.key }, B.tok)));
     const okBuys = buys.filter(x => x.j && x.j.status === 'success').length;
     const bAfter = await account(B.tok);
-    const expectedBuys = Math.floor(b0 / p1.price);
+    const expectedBuys = Math.min(Math.floor(b0 / p1.price), Number(p1.buyLimit) || 99);   // Phone Store products have a purchase limit per member
     ok(okBuys === expectedBuys, `5 simultaneous purchases with money for ${expectedBuys}: exactly ${expectedBuys} succeeded`, { okBuys, b0, price: p1.price });
     const paidBack = ((await J('GET', '/transactions', null, B.tok)).j.transactions || []).filter(t => t.type === 'cashback').reduce((n, t) => n + t.amount, 0);   // a payout that fell due at midnight while the test ran is legitimate
     ok(Math.abs(bAfter.walletBalance - (b0 - okBuys * p1.price + paidBack)) < 0.01 && bAfter.walletBalance >= 0, 'and the balance is exactly the money left (no double debit, never negative)', { b0, price: p1.price, okBuys, paidBack, after: bAfter.walletBalance });

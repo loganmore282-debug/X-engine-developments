@@ -5,7 +5,7 @@ const src = fs.readFileSync(__dirname + '/server.js', 'utf8'), admin = fs.readFi
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) => { n++; assert.deepEqual(a, b, m); };
 const i = src.indexOf('function sanitizeRefPrefix(v)'); assert.ok(i > 0);
 const fn = new Function(src.slice(i, src.indexOf('async function mobileMoneyRefPrefix()')) + '\nreturn sanitizeRefPrefix;')();
-for (const good of ['S', 'phonestore', 'Phone Store', 'PERSONALCAR2', 'a1b2c3d4e5f6', ' phonestore ']) ok(fn(good) === good.trim(), 'accepted: ' + JSON.stringify(good));
+for (const good of ['S', 'phonestore', 'PhoneStore', 'PERSONALCAR2', 'a1b2c3d4e5f6', ' phonestore ']) ok(fn(good) === good.trim(), 'accepted: ' + JSON.stringify(good));
 for (const bad of ['', '  ', '2phonestore', 'so da', 'phonestore-', 'phonestore_', 'sóda', 'a1b2c3d4e5f6g', '<b>', "s'; drop", null, undefined, 12]) eq(fn(bad), '', 'refused: ' + JSON.stringify(bad));
 ok(/referencePrefix: 'S'/.test(src), 'the default stays S, so nothing changes until the owner edits it');
 ok(/stampRef\(letter\)[\s\S]{0,200}letter \+ d\.getUTCFullYear/.test(src), 'the reference is still prefix + date/time + 4 random digits');

@@ -1,0 +1,67 @@
+'use strict';
+// PHONE STORE member app, in a real browser against the real server: register with an invitation code, the welcome dialog, every tab and page opens without a script
+// error, the Task Center / Check in / Recharge / Withdraw / Bind bank / Redeem / Change password flows do their job, and the picture slots show what the admin uploaded.
+// (Skipped with a note when Playwright is not installed.)
+const { spawn } = require('child_process'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
+let chromium; try { ({ chromium } = require('playwright')); } catch (_) { console.log('SKIP test-phonestore-ui: playwright is not installed'); process.exit(0); }
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-ui-')), API = 5600 + Math.floor(Math.random() * 90), WEB = API + 100, KEY = 'ps-admin-key-123456789012', ROOT = path.join(__dirname, 'user') + path.sep;
+const base = 'http://127.0.0.1:' + API, sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); };
+const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(API), PHONESTORE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development' }) });
+let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+const web = http.createServer((req, res) => {
+  const u = req.url.split('?')[0];
+  if (u.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: API, path: req.url.replace(/^\/k7x2/, ''), method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(p); return; }
+  let f = path.join(ROOT, u === '/' ? 'index.html' : u); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = ROOT + 'index.html';
+  res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+}).listen(WEB);
+const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
+(async () => {
+  for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
+  // the owner's setup: a first member (for the invitation code), payment methods, banks, a picture
+  const su = await J('POST', '/auth/signup', { phone: '0771000001', password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token);
+  const code = (await J('GET', '/account', undefined, su.j.token)).j.account.referralCode;
+  ok((await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Deposit Bank B', accountName: 'STORE', accountNumber: '0700111222' }, null, true)).s === 200, 'a payment method');
+  ok((await J('POST', '/admin/banks/save', { banks: ['Opay', 'Kuda'] }, null, true)).s === 200, 'banks');
+  await J('POST', '/admin/giftcodes/save', { code: 'UIGIFT', amount: 1000, maxUses: 5 }, null, true);
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  ok((await J('POST', '/admin/phonestore-image/set', { slot: 'toplogo', image: png }, null, true)).s === 200, 'a picture');
+  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('http://127.0.0.1:' + WEB + '/?code=' + code, { waitUntil: 'networkidle' });
+  ok(await p.locator('.au.reg').count() === 1, 'the invitation link opens Register'); ok(await p.inputValue('#a_ic') === code, 'with the code filled in');
+  const toastOf = async () => (await p.locator('.toast').first().textContent()).trim();
+  await p.fill('#a_ph', '0772000002'); await p.click('.go'); ok(/cannot start with 0/.test(await toastOf()), 'phone cannot start with 0');
+  await p.fill('#a_ph', '772000002'); await p.fill('#a_pw', 'secret12'); await p.fill('#a_pw2', 'other123'); await p.click('.go'); ok(/do not match/.test(await toastOf()), 'passwords must match');
+  await p.fill('#a_pw2', 'secret12'); await p.fill('#a_ic', ''); await p.click('.go'); ok(/Invitation code is required/.test(await toastOf()), 'code required');
+  await p.fill('#a_ic', code); await p.click('.go'); await p.waitForSelector('.home', { timeout: 15000 });
+  ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens on Home'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it');
+  ok(await p.locator('.home .top img').count() === 1, 'the uploaded logo shows in the top bar'); ok(await p.locator('.tile').count() === 6, 'six tiles');
+  const uid = await p.evaluate(() => S.uid); ok((await J('POST', '/admin/deposit', { userId: uid, amount: 100000, note: 't' }, null, true)).s === 200, 'funded');
+  await p.evaluate(() => loadAccount().then(() => draw()));
+  // every tab and page opens
+  for (const t of ['product', 'team', 'mine', 'home']) { await p.evaluate(t => tab(t), t); await p.waitForTimeout(300); ok(await p.locator('.nav button.on').count() === 1, 'tab ' + t); }
+  for (const pg of ['cs', 'recharge', 'rechargeRec', 'task', 'checkin', 'withdraw', 'bankList', 'bind', 'myProducts', 'teamRec', 'balance', 'chpw', 'redeem', 'about', 'rules', 'download']) { await p.evaluate(pg => { S.stack = []; go(pg); }, pg); await p.waitForTimeout(350); ok(await p.locator('.hd .tt').count() === 1, 'page ' + pg); }
+  // check in
+  await p.evaluate(() => { S.stack = []; go('checkin'); }); await p.click('[data-a=doCheckin]'); await p.waitForTimeout(500); ok(/Check-in successful/.test(await toastOf()), 'check-in toast'); ok(/1 Days/.test(await p.locator('.ck-r .e').textContent()), 'Days count');
+  // redeem
+  await p.evaluate(() => { S.stack = []; go('redeem'); }); await p.fill('#rd_c', 'nope'); await p.click('[data-a=rdGo]'); await p.waitForTimeout(500); ok(/gift package does not exist/.test(await toastOf()), 'unknown gift code');
+  await p.fill('#rd_c', 'uigift'); await p.click('[data-a=rdGo]'); await p.waitForTimeout(600); ok(/Redeemed/.test(await toastOf()), 'gift code paid');
+  // buy a product
+  await p.evaluate(() => { S.stack = []; tab('product'); }); await p.waitForSelector('.pc'); await p.click('.pc .bn >> nth=0'); await p.waitForSelector('#buy'); await p.click('[data-a=buyOk]'); await p.waitForTimeout(1200);
+  const inv = (await J('GET', '/investments', undefined, (await p.evaluate(() => window.fbAuth.currentUser.getIdToken())))).j.investments; ok(inv.length === 1, 'bought one product', inv.length);
+  // bind a bank, then withdraw
+  await p.evaluate(() => { S.stack = []; go('bankList'); go('bind'); }); await p.click('[data-a=bindGo]'); ok(/select a bank/.test(await toastOf()), 'select a bank first');
+  await p.click('[data-a=pickBankName]'); await p.waitForSelector('#sheet'); await p.click('[data-a=shOk]'); await p.fill('#bd_h', 'test holder'); await p.fill('#bd_n', '0771000009'); await p.click('[data-a=bindGo]'); await p.waitForTimeout(1200); await p.waitForSelector('.bk-c', { timeout: 8000 }); ok(await p.locator('.bk-c .n').first().textContent() === 'Opay', 'the bank is listed');
+  await p.evaluate(() => { S.stack = []; go('withdraw'); }); await p.waitForTimeout(600); ok(/Opay - 0771000009/.test(await p.locator('.wd-c .sel').textContent()), 'the account is selected');
+  await p.fill('#wd_amt', '50000'); ok(/40,000/.test(await p.locator('#wd_rv').textContent()), 'received amount after the 20% fee');
+  await p.fill('#wd_amt', '9999999'); await p.click('[data-a=wdGo]'); ok(/Insufficient balance/.test(await toastOf()), 'insufficient balance');
+  await p.fill('#wd_amt', '50000'); await p.click('[data-a=wdGo]'); await p.waitForTimeout(800); ok(/submitted/.test(await toastOf()), 'withdrawal sent'); const a = (await J('GET', '/withdraw/list', undefined, (await p.evaluate(() => window.fbAuth.currentUser.getIdToken())))).j; ok(a.withdrawals.length === 1 && a.withdrawals[0].amount === 50000, 'it is in the records', a);
+  // recharge: the order page
+  await p.evaluate(() => { S.stack = []; go('recharge'); }); await p.waitForSelector('.mrow'); await p.click('.chip'); await p.click('#rc_go'); await p.waitForSelector('.pay', { timeout: 8000 }); ok(/0700111222/.test(await p.locator('.pay').textContent()), 'the payment page shows the number to pay');
+  // log out and back in
+  await p.evaluate(() => { history.replaceState(null, '', '/'); return window.fbSignOut(); }); await p.waitForSelector('.au.log'); await p.fill('#a_ph', '772000002'); await p.fill('#a_pw', 'wrong'); await p.click('.go'); await p.waitForTimeout(600); ok(/Incorrect/.test(await toastOf()), 'wrong password');
+  await p.fill('#a_pw', 'secret12'); await p.click('.go'); await p.waitForSelector('.home', { timeout: 15000 }); ok(true, 'logged in again');
+  ok(errs.length === 0, 'no script errors', errs);
+  await b.close(); console.log('test-phonestore-ui: ' + n + ' checks passed');
+})().then(() => { child.kill(); web.close(); process.exit(0); }, e => { console.error(e); console.error(out.slice(-1500)); child.kill(); web.close(); process.exit(1); });
