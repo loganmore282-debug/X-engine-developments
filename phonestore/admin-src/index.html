@@ -2671,8 +2671,8 @@ function drawPayMethods(){
     <div class="panel-card">
       <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} payment method</h3>
       <div class="row">
-        <div><label>Name members see</label><input id="pcName" maxlength="40" value="${esc(e.name || e.network || '')}" placeholder="Deposit Bank B"></div>
-        <div><label>Number or account members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0700 000 000"></div>
+        <div><label>Network</label><select id="pcName"><option value="MTN"${/^airtel$/i.test(e.name || e.network || '') ? '' : ' selected'}>MTN</option><option value="Airtel"${/^airtel$/i.test(e.name || e.network || '') ? ' selected' : ''}>Airtel</option></select></div>
+        <div><label>Number members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0770 000 000"></div>
       </div>
       <div class="row" style="margin-top:8px">
         <div><label>Name on the account</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Account name"></div>
@@ -2683,7 +2683,7 @@ function drawPayMethods(){
     </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment</h2>
-    <p class="muted" style="margin:0 0 12px">These are the methods members choose on the Recharge page. A member pays the number shown, then sends the transaction ID; you approve it in Deposits.</p>
+    <p class="muted" style="margin:0 0 12px">Members recharge with Manual Pay: they choose MTN or Airtel, type the number they pay from, then are shown the number below to pay to. They send the payment SMS or transaction ID and you approve it in Deposits. Add one or more numbers for each network.</p>
     ${form}
     ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
     <div class="panel-card">

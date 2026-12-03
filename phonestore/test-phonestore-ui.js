@@ -21,7 +21,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   // the owner's setup: a first member (for the invitation code), payment methods, banks, a picture
   const su = await J('POST', '/auth/signup', { phone: '0771000001', password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token);
   const code = (await J('GET', '/account', undefined, su.j.token)).j.account.referralCode;
-  ok((await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Deposit Bank B', accountName: 'STORE', accountNumber: '0700111222' }, null, true)).s === 200, 'a payment method');
+  ok((await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'MTN', accountName: 'PHONE STORE LTD', accountNumber: '0770111222' }, null, true)).s === 200, 'an MTN number'); ok((await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Airtel', accountName: 'PHONE STORE LTD', accountNumber: '0700333444' }, null, true)).s === 200, 'an Airtel number');
   ok((await J('POST', '/admin/banks/save', { banks: ['Opay', 'Kuda'] }, null, true)).s === 200, 'banks');
   await J('POST', '/admin/giftcodes/save', { code: 'UIGIFT', amount: 1000, maxUses: 5 }, null, true);
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -94,8 +94,20 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   await p.fill('#wd_amt', '50000'); ok(/40,000/.test(await p.locator('#wd_rv').textContent()), 'received amount after the 20% fee');
   await p.fill('#wd_amt', '9999999'); await p.click('[data-a=wdGo]'); ok(/Insufficient balance/.test(await toastOf()), 'insufficient balance');
   await p.fill('#wd_amt', '50000'); await p.click('[data-a=wdGo]'); await p.waitForTimeout(800); ok(/submitted/.test(await toastOf()), 'withdrawal sent'); const a = (await J('GET', '/withdraw/list', undefined, (await p.evaluate(() => window.fbAuth.currentUser.getIdToken())))).j; ok(a.withdrawals.length === 1 && a.withdrawals[0].amount === 50000, 'it is in the records', a);
-  // recharge: the order page
-  await p.evaluate(() => { S.stack = []; go('recharge'); }); await p.waitForSelector('.mrow'); await p.click('.chip'); await p.click('#rc_go'); await p.waitForSelector('.pay', { timeout: 8000 }); ok(/0700111222/.test(await p.locator('.pay').textContent()), 'the payment page shows the number to pay');
+  // recharge: Manual Pay (MTN and Airtel only), the two payment pages as in PersonalCare
+  await p.evaluate(() => { S.stack = []; go('recharge'); }); await p.waitForSelector('.mrow'); ok(/Manual Pay/.test(await p.locator('.mrow').textContent()), 'one method: Manual Pay'); await p.click('.chip'); await p.click('#rc_go');
+  await p.waitForSelector('#pcGpPick.show', { timeout: 8000 }); ok(await p.locator('.gp-m').count() === 2 && /MTN/.test(await p.locator('.gp-m').nth(0).textContent()) && /Airtel/.test(await p.locator('.gp-m').nth(1).textContent()), 'page 1 offers MTN and Airtel');
+  ok(!/USDT|TRC20|BEP20/i.test(await p.evaluate(() => document.body.innerText + document.body.innerHTML.replace(/data:[^"')]+/g, ''))), 'no USDT anywhere');
+  await p.click('[data-a=gpConfirm]'); await p.waitForTimeout(400); ok(/select a payment method/.test(await p.locator('#gpToast').textContent()), 'a method must be chosen first');
+  await p.click('.gp-m[data-name=MTN]'); await p.fill('#gpPhone', '123'); await p.click('[data-a=gpConfirm]'); await p.waitForTimeout(400); ok(/format is incorrect/.test(await p.locator('#gpToast').textContent()), 'the number is checked');
+  await p.fill('#gpPhone', '0769968158'); await p.click('[data-a=gpConfirm]'); await p.waitForSelector('#pcGpPay.show', { timeout: 8000 }); await p.waitForTimeout(900);
+  ok(/0770111222/.test(await p.locator('#gpAcct').textContent()) && /PHONE STORE LTD/.test(await p.locator('#gpName').textContent()) && /0769968158/.test(await p.locator('#gpMine').textContent()), 'page 2 shows the number to pay, its name and the member\'s own number');
+  ok(/30,000|10,000/.test(await p.locator('#gpAmt2').textContent()), 'and the amount'); ok(/\*165#/.test(await p.locator('#gpSteps').textContent()), 'with the MTN steps');
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('#gpRefresh')).backgroundColor) !== 'rgb(0, 102, 255)', 'the pages keep their own gold colours (not the app blue)');
+  await p.click('#gpRefresh'); await p.waitForTimeout(1200); ok(await p.locator('#gpFaster').isVisible(), 'Refresh slides in the payment SMS box');
+  await p.fill('#gpSms', 'TXN12345678'); await p.click('[data-a=gpSend]'); await p.waitForTimeout(800); ok(await p.locator('#gpSentMsg').isVisible(), 'the transaction ID is submitted for the admin to approve');
+  await p.evaluate(() => history.back()); await p.waitForSelector('#pcGpPay:not(.show)', { state: 'attached', timeout: 3000 }); ok(await p.evaluate(() => cur().name === 'recharge'), 'Back closes the payment pages and stays on Recharge'); await p.waitForSelector('#mwpResume', { timeout: 3000 }).catch(() => {});
+  await p.evaluate(() => { S.stack = []; });
   // log out and back in
   await p.evaluate(() => { history.replaceState(null, '', '/'); return window.fbSignOut(); }); await p.waitForSelector('#au_l:not(.hide)'); await p.fill('#l_ph', '772000002'); await p.fill('#l_pw', 'wrong'); await p.click('.au.log .go'); await p.waitForTimeout(600); ok(/Incorrect/.test(await toastOf()), 'wrong password');
   await p.fill('#l_pw', 'secret12'); await p.click('.au.log .go'); await p.waitForSelector('.home', { timeout: 15000 }); ok(true, 'logged in again');
