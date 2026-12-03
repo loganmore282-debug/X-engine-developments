@@ -81,6 +81,10 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   // buy a product
   await p.evaluate(() => { S.stack = []; tab('product'); }); await p.waitForSelector('.pc'); await p.click('.pc .bn >> nth=0'); await p.waitForSelector('#buy'); await p.click('[data-a=buyOk]'); await p.waitForTimeout(1200);
   const inv = (await J('GET', '/investments', undefined, (await p.evaluate(() => window.fbAuth.currentUser.getIdToken())))).j.investments; ok(inv.length === 1, 'bought one product', inv.length);
+  // My Products shows the bought device like the original: picture, Price, Daily income, Total income, Income Received, Purchase Time and the Term pill
+  await p.evaluate(() => { S.stack = []; go('myProducts'); }); await p.waitForSelector('.mpc', { timeout: 5000 });
+  { const t = await p.locator('.mpc').first().textContent(); ok(/Price:/.test(t) && /Daily income:/.test(t) && /Total income:/.test(t) && /Income Received:/.test(t) && /Purchase Time:/.test(t) && /\d\d\/\d\d\/\d{4} \d\d:\d\d:\d\d/.test(t), 'My Products card rows', t); ok(/Term: \d+\/\d+ Days/.test(await p.locator('.mpc .tm').first().textContent()), 'and the Term pill'); }
+  await p.evaluate(() => { S.stack = []; }); 
   // bind a bank, then withdraw
   await p.evaluate(() => { S.stack = []; go('bankList'); go('bind'); }); await p.click('[data-a=bindGo]'); ok(/select a bank/.test(await toastOf()), 'select a bank first');
   await p.click('[data-a=pickBankName]'); await p.waitForSelector('#sheet'); await p.click('[data-a=shOk]'); await p.fill('#bd_h', 'test holder'); await p.fill('#bd_n', '0771000009'); await p.click('[data-a=bindGo]'); await p.waitForTimeout(1200); await p.waitForSelector('.bk-c', { timeout: 8000 }); ok(await p.locator('.bk-c .n').first().textContent() === 'Opay', 'the bank is listed');

@@ -507,10 +507,14 @@ async function buyOk(key) {
 }
 PAGES.myProducts = {
   html: function () {
-    var list = S.inv.filter(function (i) { return i.status !== 'deleted'; }).sort(function (a, b) { return (b.startTime || 0) - (a.startTime || 0); }), items = list.map(function (i) {
-      var done = Number(i.payoutsDone) || 0, tot = Number(i.payoutsTotal) || 0, pct = tot ? Math.min(100, Math.round(done * 100 / tot)) : 0, over = tot && done >= tot;
-      return '<div class="mi"><b>' + esc(i.tierLabel || i.tierName || i.name || 'Product') + '</b><em class="' + (over ? 'n' : '') + '">' + (over ? 'Completed' : 'Running') + '</em>' +
-        '<div class="k"><span>Price</span><span>' + money(i.amount) + '</span></div><div class="k"><span>Daily income</span><span>' + money(i.dailyPayout) + '</span></div><div class="k"><span>Paid so far</span><span>' + (tot ? done + ' / ' + tot + ' days' : done + ' days') + '</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></div>';
+    var list = S.inv.filter(function (i) { return i.status !== 'deleted'; }).sort(function (a, b) { return (Date.parse(b.createdAt) || b.startTime || 0) - (Date.parse(a.createdAt) || a.startTime || 0); }), items = list.map(function (i) {
+      var p = S.prods.find(function (x) { return x.key === i.tierKey; }) || {}, im = p.image, tot = Number(i.cycle) || Number(i.payoutsTotal) || 0, made = Number(i.payoutsMade) || 0;
+      var total = Number(i.earnings) || (Number(i.dailyPayout) || 0) * tot;
+      return '<div class="mpc"><div class="pi ' + (im ? '' : 'shim') + '">' + (im ? '<img src="' + esc(im) + '" alt="" loading="lazy">' : '') + '<i>' + esc(i.tierLabel || p.name || 'Product') + '</i></div>' +
+        '<div class="r p"><span>Price:</span><span>' + money(i.amount) + '</span></div>' +
+        '<div class="r"><span>Daily income:</span><span>' + money(i.dailyPayout) + '</span></div><div class="r"><span>Total income:</span><span>' + money(total) + '</span></div>' +
+        '<div class="r"><span>Income Received:</span><span>' + money(i.paidOut) + '</span></div><div class="r"><span>Purchase Time:</span><span>' + esc(dateOf(i)) + '</span></div>' +
+        '<div class="tm">Term: ' + made + '/' + tot + ' Days</div></div>';
     }).join('');
     var empty0 = '<div style="height:' + U(256) + '"></div>' + emptyState().replace('class="empty-i"', 'class="empty-i at"') + '<div class="nomore" style="color:#999;margin-top:' + U(39) + '">No products yet</div>';
     return '<div class="pg k mpw">' + hdr('My Products') + '<div style="height:' + U(79) + ';padding-top:' + U(7) + ';text-align:center;color:#4a5060;font-size:' + U(22.6) + ';line-height:' + U(36) + '">Product income is settled every 24 hours<div style="font-size:' + U(18.8) + ';line-height:' + U(26) + '">You can purchase multiple devices to increase your income</div></div>' + summary(false) + (items || empty0) + '<div class="page-sp"></div></div>';
@@ -532,9 +536,12 @@ PAGES.team = {
   after: function (a, top) { if (!top) return; loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };
 function shareUrl(code) { var d = String(setting('shareDomain', '') || '').trim(); var base = d ? (/^https?:/.test(d) ? d : 'https://' + d) : location.origin; return base.replace(/\/+$/, '') + '/share.html?code=' + encodeURIComponent(code); }
+/* the blue shopping-bag picture on each Team Records card */
+var TEAM_ICON = '<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1.2" y="1.2" width="33.6" height="33.6" rx="7" fill="none" stroke="#1976d2" stroke-width="2.2"/><path d="M8.5 13.5h19l.9 13.2a2.2 2.2 0 0 1-2.2 2.3H9.8a2.2 2.2 0 0 1-2.2-2.3z" fill="#1976d2"/><path d="M13.2 13.5v-2a4.8 4.8 0 0 1 9.6 0v2" fill="none" stroke="#1976d2" stroke-width="1.9" stroke-linecap="round"/><path d="M18.2 19.2c-.9-1-2.6-.6-2.8.9-.2 1.5.8 3 1.7 3.3.5.2.8-.2 1.1-.2s.6.4 1.1.2c.9-.4 1.8-1.7 1.6-3.2-.3-1.4-1.9-1.9-2.7-1z" fill="#fff"/></svg>';
+function maskAcct(x) { var d = String(x.phoneRef || x.phoneMasked || '').replace(/\D/g, ''); return d.length >= 4 ? '******' + d.slice(-4) : (x.phoneMasked || ''); }
 PAGES.teamRec = {
   html: function (lv) {
-    lv = lv || S.tl || 1; S.tl = lv; var m = S.members[lv], rows = m ? m.map(function (x) { return '<div class="mr"><span>' + esc(x.phoneMasked || x.phoneRef || '') + '</span><span>' + money(x.deposited || 0) + '</span></div>'; }).join('') : '';
+    lv = lv || S.tl || 1; S.tl = lv; var m = S.members[lv], rows = m ? m.map(function (x) { return '<div class="tmc"><span class="ti">' + TEAM_ICON + '</span><span class="a"><i>Account:</i> ' + esc(maskAcct(x)) + '</span><span class="d"><i>Date:</i> ' + esc(trDate(Date.parse(x.createdAt) || 0)) + '</span><span class="m">' + money(x.deposited || 0) + '</span></div>'; }).join('') : '';
     var dep = m ? m.reduce(function (a, x) { return a + (Number(x.deposited) || 0); }, 0) : 0;
     return '<div class="pg g">' + hdr('Team Records') + '<div class="tr-h"><div class="tr-t">' + [1, 2, 3].map(function (n) { return '<button class="' + (n === lv ? 'on' : '') + '" data-a="tlv" data-v="' + n + '">Level ' + n + '</button>'; }).join('') + '</div><div class="tr-s"><div><span>Team Members</span><b>' + (m ? m.length : 0) + '</b></div><div><span>Team Recharge</span><b>' + money(dep) + '</b></div></div></div>' +
       (m ? (rows + empty()) : '<div class="ld">Loading...</div>') + '</div>';
@@ -558,7 +565,7 @@ PAGES.mine = {
 };
 
 /* ---------- BALANCE DETAILS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Registration Reward', checkin: 'Check-in Reward' };
+var INCOME_NAME = { welcome_bonus: 'Registration Reward', checkin: 'Check-in Reward', commission: 'Referral Reward', task_reward: 'Task Reward', task_salary: 'Daily Salary', cashback: 'Product Revenue', promocode: 'Gift Code Reward', admin_credit: 'Admin Credit' };
 PAGES.balance = {
   html: function (arg) {
     var w = S.balTab === 'w'; if (arg && arg.w) { S.balTab = 'w'; w = true; }
