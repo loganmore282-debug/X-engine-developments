@@ -6997,7 +6997,12 @@ async function tdSyncOnce(){
   if (!r || (r.status !== 'success' && r.code !== 'GONE')) { _td.poll = setTimeout(tdSyncOnce, 900); return; }
   if (r.code === 'GONE') { tdGone(); return; }
   var rtt = got - sent;
-  if (rtt <= _td.bestRtt * 1.6 + 30) { _td.ref = got - rtt / 2; _td.bestRtt = Math.min(_td.bestRtt, rtt); }
+  if (rtt <= _td.bestRtt * 1.6 + 30) _td.bestRtt = Math.min(_td.bestRtt, rtt);
+  // The server's answer says how much time is LEFT as of the moment it was made, so the time it was made (about half a trip before it arrived) is worked out for EVERY
+  // answer. A slow answer (a bad trip) is judged as if its trip had been only a little slower than the best one seen. It used to keep the time of an OLDER good answer, so the
+  // end of the round moved earlier with every slow answer: on a phone with a changing signal "Time!" came in the middle of the round, taps were switched off, and the
+  // opponent went on tapping alone.
+  _td.ref = got - Math.min(rtt, _td.bestRtt * 1.6 + 30) / 2;
   tdApply(r, got);
   if (_td.polling) _td.poll = setTimeout(tdSyncOnce, tdEvery());
 }
