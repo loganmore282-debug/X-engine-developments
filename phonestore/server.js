@@ -10085,10 +10085,15 @@ function extractManualTxId(text) {
   if (!t) return null;
   const up = x => String(x).toUpperCase().replace(/[._-]+$/, '');   // a full stop that ends the sentence is not part of the ID
   if (/^[A-Za-z0-9][A-Za-z0-9._-]{3,39}$/.test(t)) return up(t);
-  const m = /(?:transaction\s*(?:id|no\.?|number)?|trans\.?\s*id|txn\s*(?:id|no\.?)?|reference(?:\s*(?:id|no\.?|number))?|ref\.?(?:\s*(?:id|no\.?|number))?|receipt(?:\s*(?:id|no\.?|number))?|\bid)\s*[:#=-]?\s*([A-Za-z0-9][A-Za-z0-9._-]{3,39})/i.exec(t);
-  if (m) return up(m[1]);
+  // "ID :302xxx", "TID 162716585260", "Financial Transaction Id: ...", "Txn ID", "Ref", "Receipt" ... the LAST one named in the message is the transfer's own
+  const re = /(?:financial\s*transaction\s*id|transaction\s*(?:id|no\.?|number)?|trans\.?\s*id|txn\s*(?:id|no\.?)?|\btid|reference(?:\s*(?:id|no\.?|number))?|ref\.?(?:\s*(?:id|no\.?|number))?|receipt(?:\s*(?:id|no\.?|number))?|\bid)\s*[:#=-]?\s*([A-Za-z0-9][A-Za-z0-9._-]{3,39})/ig;
+  let m, last = null; while ((m = re.exec(t))) last = m[1];
+  if (last) return up(last);
   const tokens = (t.match(/[A-Za-z0-9][A-Za-z0-9._-]{7,39}/g) || []).filter(x => /\d/.test(x) && /[A-Za-z]/.test(x));
-  return tokens.length ? up(tokens[0]) : null;
+  if (tokens.length) return up(tokens[0]);
+  // nothing named and no mixed token: a long run of digits that is not a phone number or an amount (the transfer's own number)
+  const digits = (t.match(/\d{10,20}/g) || []).filter(x => !/^(256\d{9}|0\d{9})$/.test(x));
+  return digits.length ? digits[digits.length - 1] : null;
 }
 // A claim on a method the owner named: the member gives the transaction ID (or pastes the payment message); one transfer backs ONE claim, by anybody, under a lock on
 // the ID; the claim waits for the admin (Admin > Deposits > Approve), and the member's Refresh turns to Paid once it is approved.
@@ -10111,7 +10116,7 @@ async function namedMethodSubmit(req, res, userId, snap) {
     if (dupSnap.docs.some(d => d.id !== snap.id && d.data().status !== 'failed')) return 'dup';
     return (await depRef.updateIf({ status: 'pending' }, {
       status: 'review', reviewReason: 'Waiting for the admin to check the payment',
-      pastedSms: sms && !typed ? sms : ('Transaction ID: ' + txId), pastedAt: FieldValue.serverTimestamp(), pastedSmsTxId: txId, pastedSmsKind: 'manual', pastedSmsParsed: true,
+      pastedSms: sms || ('Transaction ID: ' + txId), pastedAt: FieldValue.serverTimestamp(), pastedSmsTxId: txId, pastedSmsKind: 'manual', pastedSmsParsed: true,
     })) ? 'ok' : 'gone';
   });
   if (claim === 'dup') return res.status(409).json({ status: 'error', code: 'USED', message: 'This transaction ID has already been submitted.' });

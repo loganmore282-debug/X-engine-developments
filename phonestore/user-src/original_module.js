@@ -1208,10 +1208,13 @@ async function gpSend(){
   if (!_gp.order || _gp.busy || _gp.finished) return;
   var hash = G('gpSms').value.trim();
   if (!hash) { gpToast('Please enter payment SMS'); return; }
+  // the message goes with the transaction ID read out of it (the box under the message), so the server never has to guess again
+  var id = gpExtractId(hash), body = { depositId: _gp.order.depositId };
+  if (hash.length > 40) { body.sms = hash; if (!id) { gpToast('We could not read the transaction ID in the message. Enter the transaction ID'); return; } body.txnId = id; } else body.txnId = id || hash;
   _gp.busy = true; gpLoading(true);
   var r, t0 = Date.now();
   try {
-    r = await post('/deposit/manual/submit', hash.length > 60 ? { depositId: _gp.order.depositId, sms: hash } : { depositId: _gp.order.depositId, txnId: hash });
+    r = await post('/deposit/manual/submit', body);
     // A hash that was already used does nothing at all: the Submit button loads for a moment, then simply stops.
     if (r && r.code === 'USED') await new Promise(function(ok){ setTimeout(ok, Math.max(0, 1500 - (Date.now() - t0))); });
   } catch (_) { r = null; }
