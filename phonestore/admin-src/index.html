@@ -2908,19 +2908,31 @@ function drawPayMethods(){
   };
 }
 // ── PHONE STORE tab: the pictures, the Task Center rewards, gift codes and the bank list ──
-function fileToSlotImage(file, maxDim){
-  return new Promise((resolve,reject)=>{
-    if(!file) return reject(new Error('No file'));
-    if(!/^image\//.test(file.type)) return reject(new Error('Please choose an image file'));
-    const fr=new FileReader(); fr.onerror=()=>reject(new Error('Could not read the file'));
-    fr.onload=()=>{ const img=new Image(); img.onerror=()=>reject(new Error('That image could not be loaded'));
-      img.onload=()=>{ let{width:w,height:h}=img; if(w>maxDim||h>maxDim){ const s=maxDim/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s); }
-        const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const png=/png|gif|webp/.test(file.type);
-        if(!png){ x.fillStyle='#fff'; x.fillRect(0,0,w,h); } x.drawImage(img,0,0,w,h);
-        try{ resolve(png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg',0.84)); }catch(e){ reject(new Error('Could not process the image')); } };
-      img.src=fr.result; };
-    fr.readAsDataURL(file);
-  });
+// Reads the chosen picture, shrinks it and returns it as a data URL. It decodes the picture BEFORE drawing it (createImageBitmap, else Image.decode) and then checks the
+// result is not blank: a picture that came out all white used to be saved all the same ("it shows saved but it is white"); now the admin is told and nothing is saved.
+async function fileToSlotImage(file, maxDim){
+  if(!file) throw new Error('No file');
+  if(!/^image\//.test(file.type)) throw new Error('Please choose an image file');
+  let src=null, w=0, h=0, close=()=>{};
+  try{ if(window.createImageBitmap){ const bm=await createImageBitmap(file); src=bm; w=bm.width; h=bm.height; close=()=>{ try{ bm.close(); }catch(_){} }; } }catch(_){ src=null; }
+  if(!src){
+    const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onerror=()=>rej(new Error('Could not read the file')); fr.onload=()=>res(fr.result); fr.readAsDataURL(file); });
+    const img=new Image(); img.src=url;
+    try{ await img.decode(); }catch(_){ await new Promise((res,rej)=>{ if(img.complete&&img.naturalWidth) return res(); img.onload=res; img.onerror=()=>rej(new Error('That image could not be loaded')); }); }
+    src=img; w=img.naturalWidth; h=img.naturalHeight;
+  }
+  if(!w||!h){ close(); throw new Error('That image could not be loaded'); }
+  if(w>maxDim||h>maxDim){ const k=maxDim/Math.max(w,h); w=Math.round(w*k); h=Math.round(h*k); }
+  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const png=/png|gif|webp/.test(file.type);
+  if(!png){ x.fillStyle='#fff'; x.fillRect(0,0,w,h); }
+  x.drawImage(src,0,0,w,h); close();
+  // blank check: a 16 x 16 sample of the result; all of it white (or, for a picture with see-through parts, all of it empty) means the phone drew nothing
+  try{
+    const t=document.createElement('canvas'); t.width=16; t.height=16; const tx=t.getContext('2d'); tx.drawImage(c,0,0,16,16); const d=tx.getImageData(0,0,16,16).data; let ink=0;
+    for(let k=0;k<d.length;k+=4){ if(d[k+3]>10 && (d[k]<246||d[k+1]<246||d[k+2]<246)) ink++; }
+    if(!ink && !png) throw new Error('This phone drew the picture blank (all white). Nothing was saved: choose the picture again, or open the panel in Chrome.');
+  }catch(e){ if(/blank/.test(e.message)) throw e; }
+  try{ return png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg',0.84); }catch(e){ throw new Error('Could not process the image'); }
 }
 // ── TASKS, GIFT CODES, BANKS ──
 async function renderTasks(){
