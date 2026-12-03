@@ -150,15 +150,18 @@ module.exports = function mountPhoneStore(ctx) {
       const out = await withLock('gift:' + key, async () => {
         const cRef = db.collection('giftCodes').doc(key), cSnap = await cRef.get();
         if (!cSnap.exists || cSnap.data().active === false) return [404, 'The gift package does not exist'];
-        const c = cSnap.data(), amount = Number(c.amount) || 0, max = Number(c.maxUses) || 0;
+        const c = cSnap.data(), max = Number(c.maxUses) || 0;
+        // a code carries a range: every claim rolls its own amount between the minimum and the maximum (a code from before ranges has one fixed amount)
+        const lo = Math.round(Number(c.minReward !== undefined ? c.minReward : c.amount) || 0), hi = Math.round(Number(c.maxReward !== undefined ? c.maxReward : c.amount) || 0);
         if (c.expiresAt && Number(c.expiresAt) < Date.now()) return [410, 'The gift code has expired'];
-        if (amount <= 0) return [404, 'The gift package does not exist'];
+        if (lo <= 0 || hi < lo) return [404, 'The gift package does not exist'];
         if (max > 0 && (Number(c.used) || 0) >= max) return [409, 'The gift code has been used up'];
+        const amount = lo === hi ? lo : crypto.randomInt(lo, hi + 1);
         const done = await credit(uid, 'creditedGiftKeys', 'gift:' + key, amount, {}, { id: 'gift:' + key + ':' + uid, type: 'promocode', description: 'Gift Code Reward' });
         if (done === 'dup') return [409, 'You have already redeemed this gift code'];
         if (done === 'banned') return [403, 'Account suspended. Contact customer service.'];
         if (done !== 'ok') return [500, 'Could not redeem the gift code'];
-        await cRef.update({ used: FieldValue.increment(1) }).catch(() => {});
+        await cRef.update({ used: FieldValue.increment(1), claimedTotal: FieldValue.increment(amount) }).catch(() => {});
         return [200, amount];
       });
       if (out[0] !== 200) return err(res, out[0], out[1]);
@@ -168,7 +171,9 @@ module.exports = function mountPhoneStore(ctx) {
   app.get('/admin/giftcodes', async (req, res) => {
     if (!verifyAdmin(req)) return err(res, 401, 'Unauthorized');
     const snap = await db.collection('giftCodes').get();
-    res.json({ status: 'success', codes: snap.docs.map(d => ({ code: d.data().code || d.id, amount: d.data().amount, maxUses: d.data().maxUses || 0, used: d.data().used || 0, active: d.data().active !== false, expiresAt: d.data().expiresAt || null })) });
+    const rows = snap.docs.map(d => { const c = d.data(); return { id: d.id, code: c.code || d.id, minReward: c.minReward !== undefined ? c.minReward : c.amount, maxReward: c.maxReward !== undefined ? c.maxReward : c.amount, amount: c.amount, maxUses: c.maxUses || 0, used: c.used || 0, totalClaimed: c.claimedTotal !== undefined ? c.claimedTotal : (c.minReward === undefined ? (Number(c.amount) || 0) * (c.used || 0) : 0), active: c.active !== false, expiresAt: c.expiresAt || null, createdAt: c.createdAt || 0 }; });
+    rows.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+    res.json({ status: 'success', codes: rows });
   });
   app.post('/admin/giftcodes/save', async (req, res) => {
     if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
@@ -192,20 +197,31 @@ module.exports = function mountPhoneStore(ctx) {
   };
   app.post('/admin/giftcodes/generate', async (req, res) => {
     if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
-    const b = req.body || {}, count = Number(b.count === undefined || b.count === '' ? 1 : b.count), amount = Number(b.amount), maxUses = Number(b.maxUses === undefined || b.maxUses === '' ? 1 : b.maxUses);
+    const b = req.body || {}, blank = v => v === undefined || v === null || v === '';
+    const count = Number(blank(b.count) ? 1 : b.count), minReward = Number(b.minReward), maxReward = Number(b.maxReward);
+    const maxUses = blank(b.maxUses) ? 0 : Number(b.maxUses), seconds = blank(b.durationSeconds) ? 0 : Number(b.durationSeconds);
     if (!Number.isInteger(count) || count < 1 || count > 200) return err(res, 400, 'How many codes: a whole number from 1 to 200.');
-    if (!Number.isInteger(amount) || amount < 1 || amount > (maxMoney || 1e9)) return err(res, 400, 'The amount must be a whole number above 0.');
-    if (!Number.isInteger(maxUses) || maxUses < 0 || maxUses > 1e7) return err(res, 400, 'Uses must be a whole number (0 = no limit).');
-    const made = [];
+    if (!Number.isInteger(minReward) || minReward < 1 || minReward > (maxMoney || 1e9)) return err(res, 400, 'Enter a minimum reward (a whole number above 0).');
+    if (!Number.isInteger(maxReward) || maxReward < minReward || maxReward > (maxMoney || 1e9)) return err(res, 400, 'The maximum reward must be a whole number, at least the minimum.');
+    if (!Number.isInteger(maxUses) || maxUses < 0 || maxUses > 1e7) return err(res, 400, 'Max uses must be a whole number (empty or 0 = no limit).');
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 3153600000) return err(res, 400, 'Expires after: a whole number of seconds (empty = never).');
+    const made = [], expiresAt = seconds ? Date.now() + seconds * 1000 : null;
     for (let i = 0; i < count; i++) {
       for (let tries = 0; tries < 20; tries++) {
         const code = makeGiftCode();
-        const ok = await withLock('gift:' + code, async () => { const ref = db.collection('giftCodes').doc(code); if ((await ref.get()).exists) return false; await ref.set({ code, amount, maxUses, used: 0, active: true, expiresAt: null }); return true; });
+        const ok = await withLock('gift:' + code, async () => { const ref = db.collection('giftCodes').doc(code); if ((await ref.get()).exists) return false; await ref.set({ code, minReward, maxReward, amount: minReward, maxUses, used: 0, claimedTotal: 0, active: true, expiresAt, createdAt: Date.now() }); return true; });
         if (ok) { made.push(code); break; }
       }
     }
-    logAdminAction(req, 'giftcode_generated', { count: made.length, amount, maxUses });
-    res.json({ status: 'success', codes: made });
+    logAdminAction(req, 'giftcode_generated', { count: made.length, minReward, maxReward, maxUses, seconds });
+    res.json({ status: 'success', codes: made, minReward, maxReward });
+  });
+  app.post('/admin/giftcodes/deactivate', async (req, res) => {
+    if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
+    const key = codeKey(req.body && req.body.code); if (!key) return err(res, 400, 'Which code?');
+    await db.collection('giftCodes').doc(key).set({ active: false }, { merge: true });
+    logAdminAction(req, 'giftcode_deactivated', { code: key });
+    res.json({ status: 'success' });
   });
   app.post('/admin/giftcodes/delete', async (req, res) => {
     if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');

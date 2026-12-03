@@ -50,12 +50,20 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   eq((await J('POST', '/admin/giftcodes/save', { code: 'WELCOME1', amount: 2000, maxUses: 2 }, A.tok)).s, 401, 'a member cannot make codes');
   eq((await J('POST', '/admin/giftcodes/save', { code: 'WELCOME1', amount: 2000, maxUses: 2 }, null, true)).s, 200, 'the owner makes a code');
   const w1 = (await acct(A)).walletBalance; r = await J('POST', '/redeem', { code: 'welcome1' }, A.tok); eq([r.s, r.j.amount], [200, 2000], 'redeemed (any letter case)'); eq((await acct(A)).walletBalance, w1 + 2000, 'paid');
-  // gift codes made by the server: 12 small letters and numbers
-  { eq((await J('POST', '/admin/giftcodes/generate', { count: 2, amount: 1500 }, A.tok)).s, 401, 'only the owner can generate codes'); eq((await J('POST', '/admin/giftcodes/generate', { count: 0, amount: 1500 }, null, true)).s, 400, 'how many: at least 1'); eq((await J('POST', '/admin/giftcodes/generate', { count: 5, amount: 0 }, null, true)).s, 400, 'amount above 0');
-    const g = await J('POST', '/admin/giftcodes/generate', { count: 25, amount: 1500, maxUses: 1 }, null, true); eq(g.s, 200, 'generated', g.j);
+  // gift codes made by the server like the other apps: min and max reward (a random amount per claim), how many, max uses, expiry in seconds; 12 small letters and numbers
+  { const G = b => J('POST', '/admin/giftcodes/generate', b, null, true);
+    eq((await J('POST', '/admin/giftcodes/generate', { count: 2, minReward: 1000, maxReward: 2000 }, A.tok)).s, 401, 'only the owner can generate codes'); eq((await G({ count: 0, minReward: 1000, maxReward: 2000 })).s, 400, 'how many: at least 1'); eq((await G({ count: 5, minReward: 0, maxReward: 10 })).s, 400, 'min above 0'); eq((await G({ count: 1, minReward: 2000, maxReward: 1000 })).s, 400, 'max at least min');
+    const g = await G({ count: 25, minReward: 1000, maxReward: 1200, maxUses: 1 }); eq(g.s, 200, 'generated', g.j);
     ok(g.j.codes.length === 25 && new Set(g.j.codes).size === 25, 'all different'); ok(g.j.codes.every(c => /^[a-z0-9]{12}$/.test(c) && (c.match(/[0-9]/g) || []).length >= 3 && (c.match(/[a-z]/g) || []).length >= 3), '12 small letters and numbers, both kinds in every code', g.j.codes[0]);
-    const listed = (await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes.map(c => c.code); ok(g.j.codes.every(c => listed.includes(c)), 'they are in the list');
-    const c0 = g.j.codes[0]; r = await J('POST', '/redeem', { code: c0.toUpperCase() }, B.tok); eq([r.s, r.j.amount], [200, 1500], 'a generated code redeems (any letter case)'); r = await J('POST', '/redeem', { code: c0 }, C.tok); eq(r.s, 409, 'and one use means one use'); }
+    const listed = (await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes; ok(g.j.codes.every(c => listed.some(x => x.code === c && x.minReward === 1000 && x.maxReward === 1200 && x.maxUses === 1)), 'they are in the list with their range');
+    const amounts = new Set(); for (const c of g.j.codes.slice(0, 20)) { const m = await member(A.code); const rr = await J('POST', '/redeem', { code: c.toUpperCase() }, m.tok); eq(rr.s, 200, 'redeems (any letter case)'); ok(rr.j.amount >= 1000 && rr.j.amount <= 1200, 'the reward is inside the range', rr.j.amount); amounts.add(rr.j.amount); }
+    ok(amounts.size > 3, 'every claim rolls its own amount (' + amounts.size + ' different amounts in 20)');
+    r = await J('POST', '/redeem', { code: g.j.codes[0] }, C.tok); eq(r.s, 409, 'one use means one use');
+    const fixed = (await G({ count: 1, minReward: 777, maxReward: 777, maxUses: 2 })).j.codes[0]; r = await J('POST', '/redeem', { code: fixed }, B.tok); eq([r.s, r.j.amount], [200, 777], 'min = max pays that fixed amount');
+    const free = (await G({ count: 1, minReward: 500, maxReward: 600 })).j.codes[0]; ok((await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes.find(c => c.code === free).maxUses === 0, 'empty max uses = no limit');
+    const flash = (await G({ count: 1, minReward: 500, maxReward: 600, durationSeconds: 1 })).j.codes[0]; await sleep(1300); r = await J('POST', '/redeem', { code: flash }, C.tok); eq(r.s, 410, 'a code expires after its seconds');
+    eq((await J('POST', '/admin/giftcodes/deactivate', { code: free }, null, true)).s, 200, 'deactivate'); r = await J('POST', '/redeem', { code: free }, C.tok); eq(r.s, 404, 'a deactivated code is refused');
+    const row = (await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes.find(c => c.code === fixed); eq([row.used, row.totalClaimed], [1, 777], 'the list shows uses and the total claimed'); }
   r = await J('POST', '/redeem', { code: 'WELCOME1' }, A.tok); eq(r.s, 409, 'not twice by the same member');
   await Promise.all([1, 2, 3].map(() => J('POST', '/redeem', { code: 'WELCOME1' }, A.tok))); eq((await acct(A)).walletBalance, w1 + 2000, 'taps at once pay nothing more');
   r = await J('POST', '/redeem', { code: 'WELCOME1' }, B.tok); eq(r.s, 200, 'a second member'); r = await J('POST', '/redeem', { code: 'WELCOME1' }, C.tok); eq([r.s, r.j.message], [409, 'The gift code has been used up'], 'the limit of uses');
