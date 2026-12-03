@@ -337,7 +337,7 @@ async function claim(id) {
 PAGES.checkin = {
   html: function () {
     var a = S.acct || {}, r = Number(setting('dailyCheckin', 500));
-    return '<div class="pg w">' + hdr('Check in') + '<div class="ck-b">' + pic('checkinbanner') + '</div><div class="ck-h">Cumulative bonus</div>' +
+    return '<div class="pg w">' + hdr('Check-in') + '<div class="ck-b">' + pic('checkinbanner') + '</div><div class="ck-h">Cumulative bonus</div>' +
       '<div class="ck-c"><div class="wal">' + ic('wallet') + '</div><div class="am">' + money(a.checkinTotal || 0) + '</div><button class="gw" data-a="go" data-v="withdraw">Go to withdraw</button></div>' +
       '<div class="ck-r"><div class="d">' + ic('dollar_b') + '<span>' + money(r) + '</span></div><i class="dv"></i><div class="e">' + ic('calendar') + '<span>' + (a.checkinDays || 0) + ' Days</span></div><div class="lb" style="left:' + U(66) + '">Daily Sign in Reward</div><div class="lb" style="left:' + U(494) + '">Check-in days</div></div>' +
       '<button class="btn ck-btn" data-a="doCheckin">Check in</button>' +
@@ -360,7 +360,7 @@ function acctLabel(b) { return b ? b.network + ' - ' + b.phone : ''; }
 PAGES.withdraw = {
   html: function () {
     var min = Number(setting('minWithdraw', 20000)), fee = Number(setting('withdrawFeePct', 20)), b = S.banks.find(function (x) { return x.id === S.sel.bank; }) || null;
-    return '<div class="pg">' + hdr('Withdraw', 'r', '<button class="rec" data-a="go" data-v="balance" data-w="1" aria-label="Records">' + ic('ledger') + '</button>') +
+    return '<div class="pg">' + hdr('Withdraw', 'r', '<button class="rec" data-a="go" data-v="withdrawRec" aria-label="Records">' + ic('ledger') + '</button>') +
       '<div class="ban" style="height:' + U(237) + '">' + pic('withdrawbanner') + '</div>' +
       '<div class="wd-t" style="padding-top:' + U(57) + '">' + money(bal()) + '</div><div class="wd-s">Current Balance</div><a class="wd-g" data-a="go" data-v="recharge">Go to recharge &gt;</a>' +
       '<div class="wd-c card"><div class="l1">Please select your bank card</div><div class="sel" data-a="pickBank">' + ic('card_b') + (b ? '<span>' + esc(acctLabel(b)) + '</span>' : '<span style="color:#aaa;letter-spacing:' + U(2) + '">_ _ _ _ _ - _ _ _ _ _ _ _ _ _</span>') + '<span class="ch">' + ic('chev_right') + '</span></div>' +
@@ -487,7 +487,8 @@ PAGES.myProducts = {
       return '<div class="mi"><b>' + esc(i.tierLabel || i.tierName || i.name || 'Product') + '</b><em class="' + (over ? 'n' : '') + '">' + (over ? 'Completed' : 'Running') + '</em>' +
         '<div class="k"><span>Price</span><span>' + money(i.amount) + '</span></div><div class="k"><span>Daily income</span><span>' + money(i.dailyPayout) + '</span></div><div class="k"><span>Paid so far</span><span>' + (tot ? done + ' / ' + tot + ' days' : done + ' days') + '</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></div>';
     }).join('');
-    return '<div class="pg k">' + hdr('My Products') + '<div style="padding:' + U(20) + ' 0 0;text-align:center;color:#4a5060;font-size:' + U(24) + ';line-height:' + U(36) + '">Product income is settled every 24 hours<div style="font-size:' + U(20) + ';line-height:' + U(26) + '">You can purchase multiple devices to increase your income</div></div>' + summary(false) + (items || ('<div style="text-align:center;margin-top:' + U(-10) + '">' + emptyState() + '<div class="nomore" style="color:#999;margin-top:' + U(-12) + '">No products yet</div></div>')) + '<div class="page-sp"></div></div>';
+    var empty0 = '<div style="height:' + U(256) + '"></div>' + emptyState().replace('class="empty-i"', 'class="empty-i at"') + '<div class="nomore" style="color:#999;margin-top:' + U(39) + '">No products yet</div>';
+    return '<div class="pg k mpw">' + hdr('My Products') + '<div style="height:' + U(79) + ';padding-top:' + U(7) + ';text-align:center;color:#4a5060;font-size:' + U(22.6) + ';line-height:' + U(36) + '">Product income is settled every 24 hours<div style="font-size:' + U(18.8) + ';line-height:' + U(26) + '">You can purchase multiple devices to increase your income</div></div>' + summary(false) + (items || empty0) + '<div class="page-sp"></div></div>';
   },
   after: function (a, top) { if (!top) return; loadInv().then(function () { if (cur().name === 'myProducts' && !busyInput()) draw(); }); }
 };
@@ -527,7 +528,7 @@ PAGES.mine = {
       '<div class="ts"><b>Task Center</b><span>Get rich income</span><button class="go" data-a="go" data-v="task">GO</button><div class="im">' + pic('minetask') + '</div></div>' +
       '<div class="ab">' + cell('go', 'recharge', 'dollar_w', 'Recharge') + cell('go', 'withdraw', 'banknote', 'Withdraw') + cell('go', 'balance', 'book_w', 'Records') + '</div>' +
       '<div class="gd">' + cell('go', 'about', 'about', 'About us') + cell('go', 'cs', 'service', 'Customer Service') + cell('go', 'balance', 'book_b', 'Records') + cell('go', 'rules', 'regulation', 'Regulation') +
-      cell('go', 'download', 'download', 'Download APP') + cell('go', 'bankList', 'bankcard', 'Bind bank card') + cell('go', 'chpw', 'padlock', 'Change Pwd') + cell('go', 'redeem', 'gift', 'Redeem Gift') + '</div><div class="pad"></div></div>' + nav();
+      cell('go', 'download', 'download', 'Download APP') + cell('go', 'bankList', 'bankcard', 'Bind bank card') + cell('go', 'chpw', 'padlock', 'Change Pwd') + cell('go', 'redeem', 'gift', 'Redeem Gift') + '</div><div class="fo"></div><div class="pad"></div></div>' + nav();
   }
 };
 
@@ -538,7 +539,7 @@ PAGES.balance = {
     var w = S.balTab === 'w'; if (arg && arg.w) { S.balTab = 'w'; w = true; }
     var body;
     if (w) {
-      var rows = S.wl ? S.wl.map(function (x) { var st = x.status, c = st === 'Successful' ? 'ok' : st === 'Failed' ? 'no' : 'pn'; return '<div class="wr"><div class="a1"><span>' + esc(x.ref) + '</span><span class="' + c + '">' + st + '</span></div>' + kv('Amount', money(x.amount)) + kv('Received', money(x.received)) + kv('Date', esc(x.date + ' ' + x.time)) + '</div>'; }).join('') : '';
+      var rows = S.wl ? S.wl.filter(function (x) { return x.status !== 'Failed'; }).map(function (x) { return '<div class="rec-r"><b>Withdrawal</b><span>' + esc(x.date + ' ' + x.time) + '</span><em class="n">-' + money(x.amount) + '</em></div>'; }).join('') : '';
       body = (S.wl ? rows + empty() : empty('Loading...'));
     } else {
       var inc = S.tx ? S.tx.filter(function (t) { return Number(t.amount) > 0 && t.type !== 'deposit' && t.status !== 'pending' && t.status !== 'failed'; }) : null;
@@ -549,6 +550,15 @@ PAGES.balance = {
   after: function (a, top) { if (!top) return; Promise.all([loadTx(), loadWl()]).then(function () { if (cur().name === 'balance' && !busyInput()) draw(); }); }
 };
 function cleanDesc(s) { return String(s || '').replace(/^Welcome gift$/i, 'Registration Reward'); }
+
+/* ---------- WITHDRAWAL RECORDS (opened from the icon on the Withdraw page) ---------- */
+PAGES.withdrawRec = {
+  html: function () {
+    var rows = S.wl ? S.wl.map(function (x) { var st = x.status, c = st === 'Successful' ? 'ok' : st === 'Failed' ? 'no' : 'pn'; return '<div class="wr"><div class="a1"><span>' + esc(x.ref) + '</span><span class="' + c + '">' + st + '</span></div>' + kv('Amount', money(x.amount)) + kv('Received', money(x.received)) + kv('Date', esc(x.date + ' ' + x.time)) + '</div>'; }).join('') : '';
+    return '<div class="pg w">' + hdr('Withdrawal Records') + (S.wl ? rows + empty() : empty('Loading...')) + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadWl().then(function () { if (cur().name === 'withdrawRec' && !busyInput()) draw(); }); }
+};
 
 /* ---------- CHANGE PASSWORD / REDEEM / TEXT PAGES ---------- */
 PAGES.chpw = {
@@ -573,7 +583,7 @@ async function chpwGo() {
 }
 PAGES.redeem = {
   html: function () {
-    return '<div class="pg rdm">' + hdr('Redeem Gift') + '<div class="ban" style="height:' + U(236) + '">' + pic('redeembanner') + '</div><div class="rd"><div class="l1">You can get gift code from telegram group</div><div class="tg" data-a="ext" data-v="telegramGroup"><span class="t">' + ic('telegram') + '</span><span>Official Telegram Group</span><span class="ch">' + ic('chev_right') + '</span></div><i class="s"></i><div class="gl">* Gift Code</div><input class="vv" id="rd_c" placeholder="Please enter gift code" autocomplete="off"><i class="s2"></i></div><button class="btn rdb" data-a="rdGo">Confirm</button></div>';
+    return '<div class="pg rdm">' + hdr('Redeem Gift') + '<div class="ban" style="height:' + U(288) + '">' + pic('redeembanner') + '</div><div class="rd"><div class="l1">You can get gift code from telegram group</div><div class="tg" data-a="ext" data-v="telegramGroup"><span class="t">' + ic('telegram') + '</span><span>Official Telegram Group</span><span class="ch">' + ic('chev_right') + '</span></div><i class="s"></i><div class="gl">* Gift Code</div><input class="vv" id="rd_c" placeholder="Please enter gift code" autocomplete="off"><i class="s2"></i></div><button class="btn rdb" data-a="rdGo">Confirm</button></div>';
   }
 };
 var _rdBusy = false;
