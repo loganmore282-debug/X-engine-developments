@@ -6986,7 +6986,7 @@ window.tdCancel = async function(fromBack){
 /* ---- the polling loop ---- */
 function tdStopPoll(){ clearTimeout(_td.poll); _td.poll = null; _td.polling = false; tdCloseStream(); }
 function tdStartPoll(){ tdStopPoll(); _td.polling = true; tdSyncOnce(); }
-function tdEvery(){ var p = _td.phase; return p === 'live' ? (_td.useStamps && _td.stamps.length > _td.ack ? 10 : 200) : p === 'settling' ? 150 : p === 'countdown' ? 300 : p === 'searching' ? 700 : 450; }
+function tdEvery(){ var p = _td.phase; return p === 'live' ? (_td.useStamps && _td.stamps.length > _td.ack ? 1 : 200) : p === 'settling' ? 150 : p === 'countdown' ? 300 : p === 'searching' ? 700 : 450; }
 /* ONE CLOCK: the server's time is read from every answer (Cristian's method: the server's clock was read about half a trip before the answer arrived) and the reading from the
    shortest trip of the last 15 seconds is kept. The round's start and end are absolute server times, so this phone and the opponent's show the same 3-2-1, GO and Time!
    to within a few tens of milliseconds, whatever either phone's own clock says. */
@@ -7000,7 +7000,7 @@ function tdLearnClock(r, sent, got){
   _td.off = best.off; _td.offOk = true;
 }
 // Taps go to the server as soon as they are made (not on a timer): one request at a time, the next straight after the answer.
-function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 10) return; clearTimeout(_td.poll); tdSyncOnce(); }
+function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 1) return; clearTimeout(_td.poll); tdSyncOnce(); }
 // The other player's count and the end of the round arrive the moment they happen (one JSON line per change). A phone or a server without it just polls.
 function tdOpenStream(){
   if (_td.stream || !_td.seat || _td.noStream || typeof AbortController === 'undefined') return;

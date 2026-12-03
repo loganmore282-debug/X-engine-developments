@@ -94,11 +94,11 @@ async function until(p, phase, ms) { const t0 = Date.now(); let v; while (Date.n
   r = await J('POST', '/duel/sync', { seat: sd, taps: 0 }, D.tok); ok(r.j.phase === 'searching' || r.j.phase === 'countdown', 'D asks again', r.j.phase);
   let got = null; for (let i = 0; i < 20 && !got; i++) { await J('POST', '/duel/sync', { seat: sf, taps: 0 }, F.tok); const x = (await J('POST', '/duel/sync', { seat: sd, taps: 0 }, D.tok)).j; if (x.phase === 'countdown') got = x; await sleep(150); }
   ok(got, 'now both phones are alive and they are matched without anyone pressing anything'); await J('POST', '/duel/cancel', { seat: se }, E.tok);
-  // ---- speed: a round is never cut by the general 20-a-second limit: 200 syncs in about a second all get an answer, and the stream's pushes are 10 ms apart at most ----
+  // ---- speed: a round is never cut by the general 20-a-second limit: 200 syncs in about a second all get an answer, and the stream's pushes are 1 ms apart at most ----
   { const G = await member(), H = await member(); r = await J('POST', '/duel/join', { tier: 0, seconds: 3, v }, G.tok); const sg = r.j.seat; r = await J('POST', '/duel/join', { tier: 0, seconds: 3, v }, H.tok);
     const codes = await Promise.all(Array.from({ length: 200 }, () => J('POST', '/duel/sync', { seat: sg, taps: 0 }, G.tok).then(x => x.s)));
     ok(codes.every(c => c === 200), 'a phone can call sync 200 times in a second without being told to slow down', codes.filter(c => c !== 200).length);
-    ok(/PUSH_MS = 10;/.test(fs.readFileSync(__dirname + '/tapduel.js', 'utf8')), 'the other player\'s count is pushed every 10 ms at most'); }
+    ok(/PUSH_MS = 1;/.test(fs.readFileSync(__dirname + '/tapduel.js', 'utf8')), 'the other player\'s count is pushed every 1 ms at most'); }
   ok(!/Tap Duel (settle|recovery)[^\n]*(Error|failed)/i.test(out), 'no errors in the server log', out.slice(-300));
   child.kill('SIGKILL');
   console.log('PASS: Tap Duel live and fair (' + n + ' checks)'); process.exit(0);

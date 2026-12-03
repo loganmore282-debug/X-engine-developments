@@ -34,7 +34,7 @@ const SEARCH_MS = FAST ? 4000 : 30000;       // how long a member waits for an o
 const COUNTDOWN_MS = FAST ? (Number(process.env.TAPDUEL_COUNTDOWN_MS) || 700) : 4000;      // 3 - 2 - 1 - GO, from the moment of the match
 const GRACE_MS = FAST ? 500 : 1300;          // taps that were in the post when the clock stopped still count
 const KEEP_MS = 10 * 60 * 1000;              // finished rounds stay in memory this long (the app asks for its result)
-const PUSH_MS = 10;                          // the other player's count is pushed at most every 10 ms (a burst of taps becomes one line)
+const PUSH_MS = 1;                           // the other player's count is pushed at most every 1 ms (a burst of taps becomes one line)
 const ALIVE_MS = FAST ? 1500 : 6000;                       // a waiting member whose phone has not asked for 6 seconds is not matched (the phone is closed or asleep); it is matched as soon as it asks again
 const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
 const MAX_BATCH = 240;                       // stamps taken from one request
@@ -296,7 +296,7 @@ module.exports = function mountTapDuel(ctx) {
     const line = JSON.stringify(Object.assign({ serverNow: setNow() }, obj)) + '\n';
     for (const c of set) { try { c.res.write(line); } catch (_) {} }
   }
-  // Both players' counts, coalesced to at most one line per PUSH_MS (10 ms) per round.
+  // Both players' counts, coalesced to at most one line per PUSH_MS (1 ms) per round.
   function pushCounts(duel) {
     if (duel._pushT) return;
     duel._pushT = setTimeout(() => {
