@@ -105,18 +105,19 @@ img{display:block;-webkit-user-drag:none}
 .tile{position:relative;height:300u;border-radius:16u;overflow:hidden;background:#f5f5f5;text-align:center}
 .tile .bgi{position:absolute;inset:0}
 .tile .bgi img{width:100%;height:100%;object-fit:cover}
-.tile .pic{position:absolute;left:0;right:0}
-.tile .pic img{margin:0 auto;object-fit:contain}
+.tile .pic{position:absolute;inset:0;z-index:0}
+.tile .pic img{width:100%;height:100%;object-fit:cover}
+.tile h4,.tile .pill,.tile .amt,.tile .lab{z-index:1}
 .tile h4{margin:0;position:absolute;left:0;right:0;font-size:31u;line-height:40u;font-weight:400}
 .tile .pill{position:absolute;left:105u;width:127u;height:42u;border-radius:21u;background:var(--blue);color:#fff;font-size:22u;line-height:42u}
 .tile.r h4{color:#fff;top:191u}.tile.r .pill{top:251u}
-.tile.w h4{color:#000;top:191u}.tile.w .pill{top:251u}.tile.w .pic{top:0;height:190u}.tile.w .pic img{height:100%;width:100%}
+.tile.w h4{color:#000;top:191u}.tile.w .pill{top:251u}
 .tile.t h4{color:#000;top:190u}.tile.t .pill{top:251u}
-.tile.c{background:#000}.tile.c h4{color:#fff;top:18u}.tile.c .pill{top:76u}.tile.c .pic{top:120u;bottom:0}.tile.c .pic img{height:100%;width:100%}
+.tile.c{background:#000}.tile.c h4{color:#fff;top:18u}.tile.c .pill{top:76u}
 .tile.b{background:#f4f4f3}
 .tile.b .amt{position:absolute;left:0;right:0;top:56u;font-size:40u;line-height:44u;color:#000}
 .tile.b .lab{position:absolute;left:0;right:0;top:122u;font-size:29u;line-height:38u;color:#555}
-.tile.b .pic{top:182u;bottom:0}.tile.b .pic img{height:100%;width:auto;max-width:100%}
+
 /* ---------- welcome dialog ---------- */
 .wel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:910;width:600u;max-height:995u;background:#fff;border-radius:50u;overflow:hidden;display:none;flex-direction:column}
 .wel.show{display:flex}
