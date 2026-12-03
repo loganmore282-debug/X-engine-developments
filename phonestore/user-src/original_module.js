@@ -373,7 +373,7 @@ PAGES.withdraw = {
   },
   after: function (a, top) {
     var i = $('#wd_amt'); if (i) i.addEventListener('input', wdCalc); wdCalc();
-    if (top) loadBanks().then(function () { if (cur().name === 'withdraw') { if (!S.sel.bank && S.banks.length) S.sel.bank = S.banks[0].id; if (!busyInput()) draw(); } });
+    if (top) loadBanks().then(function () { if (cur().name === 'withdraw') { if (S.sel.bank && !S.banks.some(function (x) { return x.id === S.sel.bank; })) S.sel.bank = ''; if (!busyInput()) draw(); } });
   }
 };
 function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'); if (!i || !e) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0, fee = Number(setting('withdrawFeePct', 20)); e.textContent = money(Math.floor(v * (100 - fee) / 100)); }
@@ -439,7 +439,7 @@ async function bindGo() {
   try {
     var r = await api('/bank/save', { holder: h, network: f.bank, phone: n });
     if (!r.ok) { toast(msgOf(r, 'Could not save the bank account')); return; }
-    S.bindf = {}; toast('Bank account added successfully'); await loadBanks(); S.sel.bank = S.sel.bank || (S.banks[0] && S.banks[0].id); back();
+    S.bindf = {}; toast('Bank account added successfully'); await loadBanks(); back();
   } finally { _bdBusy = false; }
 }
 

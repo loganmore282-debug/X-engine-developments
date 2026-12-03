@@ -7626,7 +7626,12 @@ app.post('/bank/save', async (req, res) => {
     // itself -- see /withdraw/request for the actual money-moving path.
     // Up to MAX_SAVED_PAYOUT_ACCOUNTS accounts per member. With an `id` the saved account is edited in place; without one a new account is added (the same
     // bank and number twice is the same account, so it is not added again).
-    let limitHit = false;
+    let limitHit = false, cardTaken = false;
+    // One bank card (the same bank and account number), one place: a card already saved by this member or by any other member says "already been added". Checked under a lock keyed by the card, so two saves at the same moment cannot both succeed.
+    await withLock('bank-dest:' + rawNetwork + ':' + destValue, async () => {
+    const sameCard = await db.collection('bankAccounts').where('phone', '==', destValue).get();
+    const editingId = String(req.body.id || '');
+    if ((sameCard.docs || []).some(d => d.data().network === rawNetwork && d.id !== editingId)) { cardTaken = true; return; }
     await withLock('bank-save:' + userId, async () => {
       const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
       const rows = mine.docs || [];
@@ -7636,6 +7641,8 @@ app.post('/bank/save', async (req, res) => {
       if (rows.length >= MAX_SAVED_PAYOUT_ACCOUNTS) { limitHit = true; return; }
       await db.collection('bankAccounts').add({ userId, holder: verifiedHolder, network: rawNetwork, phone: destValue, createdAt: FieldValue.serverTimestamp() });
     });
+    });
+    if (cardTaken) return res.status(409).json({ status: 'error', code: 'CARD_TAKEN', message: 'This bank card has already been added' });
     if (limitHit) return res.status(400).json({ status: 'error', message: `You can save up to ${MAX_SAVED_PAYOUT_ACCOUNTS} bank accounts. Delete one first.` });
     res.json({ status: 'success' });
   } catch (e) {
