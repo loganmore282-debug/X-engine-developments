@@ -91,6 +91,8 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
     font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
   button,input,select,textarea{font-family:inherit}
   .fm-bar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+  .fm-bar .fm-n{align-self:center;margin-left:6px;color:var(--sub);font-size:12.5px}
+  .fm-bar button.on{background:var(--gold);color:#fff;border-color:var(--gold)}
   .fm-bar button{padding:5px 10px;border:1.5px solid var(--line);border-radius:9px;background:#fff;color:#222;cursor:pointer;line-height:1.2}
   .fm-pv{margin-top:6px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:11px;background:#fff;color:#222;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
 
@@ -3017,7 +3019,7 @@ async function renderSettings(){
     <div class="panel-card">
       ${sw('sAnnOn','Show the welcome dialog when a member opens Home',s.annEnabled!==false)}
       ${sw('sTickGen','Show recharge activity on the Home bar even when few members recharge',s.tickerGenerated!==false,'(real recharges always show first, phones masked like 256***676; turn off to show real ones only)')}
-      <label style="margin-top:8px">Message (the picture on top is set in Banners)</label>${fmtBar('sAnnBody')}<textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea><div class="fm-pv" id="sAnnBody_pv"></div>
+      <label style="margin-top:8px">Message (the picture on top is set in Banners)</label>${fmtBar('sAnnBody','annSize',28,s.annSize)}<textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea><div class="fm-pv" id="sAnnBody_pv"></div>
       <button class="btn block" id="saveAnn" style="margin-top:10px">Save</button>
     </div>
     <h2 class="sec">Customer Service</h2>
@@ -3030,8 +3032,8 @@ async function renderSettings(){
     </div>
     <h2 class="sec">About us and Regulation</h2>
     <div class="panel-card">
-      <label>About us</label>${fmtBar('sAbout')}<textarea id="sAbout" rows="6" maxlength="6000">${esc(v('aboutText',''))}</textarea><div class="fm-pv" id="sAbout_pv"></div>
-      <label style="margin-top:8px">Regulation</label>${fmtBar('sRules')}<textarea id="sRules" rows="6" maxlength="6000">${esc(v('rulesText',''))}</textarea><div class="fm-pv" id="sRules_pv"></div>
+      <label>About us</label>${fmtBar('sAbout','aboutSize',26,s.aboutSize)}<textarea id="sAbout" rows="6" maxlength="6000">${esc(v('aboutText',''))}</textarea><div class="fm-pv" id="sAbout_pv"></div>
+      <label style="margin-top:8px">Regulation</label>${fmtBar('sRules','rulesSize',26,s.rulesSize)}<textarea id="sRules" rows="6" maxlength="6000">${esc(v('rulesText',''))}</textarea><div class="fm-pv" id="sRules_pv"></div>
       <button class="btn block" id="saveTexts" style="margin-top:10px">Save</button>
     </div>
     <h2 class="sec">App</h2>
@@ -3041,7 +3043,7 @@ async function renderSettings(){
       <label style="margin-top:8px">Maintenance duration shown to members (minutes)</label><input id="sMaintMin" type="number" min="1" max="10080" value="${esc(v('maintenanceMinutes',30))}">
       <button class="btn block" id="saveApp" style="margin-top:10px">Save</button>
     </div>`;
-  ['sAnnBody','sAbout','sRules'].forEach(bindFmt);
+  [['sAnnBody','annSize',28],['sAbout','aboutSize',26],['sRules','rulesSize',26]].forEach(a=>bindFmt(a[0],a[1],a[2],s[a[1]]));
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
   $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), dailyCheckin:num('sCheckin'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
@@ -3054,32 +3056,36 @@ async function renderSettings(){
 
 
 // ── TEXT SIZES (welcome message, About us, Regulation) ──
-// Members see [s=40]words[/s] as bigger words and [b]..[/b] as bold. The buttons wrap whatever is selected in the box; the grey box under it shows how it will look.
-const FM_SIZES = [['Small',20],['Normal',26],['Large',34],['Bigger',44],['Huge',58]];
+// The size buttons change ALL the words of that text at once, in the preview straight away and for members the moment it is saved (a tap saves it).
+// Words can still carry [s=40]..[/s] / [b]..[/b] from before; members and this preview show those too.
+const FM_SIZES = [['Small',22],['Normal',0],['Large',34],['Bigger',42],['Huge',52]];
 function fmRich(t){
   let h = esc(t), n = 0; const re = /\[s=(\d{2})\]([\s\S]*?)\[\/s\]/g;
   while (n++ < 6 && re.test(h)) { re.lastIndex = 0; h = h.replace(re, (_, s, x) => `<span style="font-size:${Math.max(12,Math.min(90,+s))/2}px;line-height:1.35">${x}</span>`); }
   n = 0; while (n++ < 6 && /\[b\]/.test(h)) h = h.replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>');
   return h;
 }
-function fmtBar(id){
-  return `<div class="fm-bar" data-for="${id}">` + FM_SIZES.map(([n,s]) => `<button type="button" data-s="${s}" style="font-size:${Math.max(11,Math.round(s/2.2))}px">${n}</button>`).join('') + `<button type="button" data-b="1"><b>B</b></button><button type="button" data-x="1">Clear</button></div>`;
+function fmtBar(id, key, dflt, now){
+  const cur = Number(now) || dflt;
+  return `<div class="fm-bar" data-for="${id}">` + FM_SIZES.map(([n,s]) => `<button type="button" data-s="${s||dflt}">${n}</button>`).join('') +
+    `<button type="button" data-d="-2" aria-label="Smaller">A&minus;</button><button type="button" data-d="2" aria-label="Bigger">A+</button><span class="fm-n" id="${id}_n">Size ${cur}</span></div>`;
 }
-function bindFmt(id){
+function bindFmt(id, key, dflt, now){
   const ta = $(id), bar = document.querySelector(`.fm-bar[data-for="${id}"]`), pv = $(id + '_pv'); if (!ta || !bar || !pv) return;
-  const draw = () => { pv.innerHTML = ta.value.trim() ? fmRich(ta.value) : '<span style="color:#999">Preview</span>'; };
-  const wrap = (open, close) => {
-    const a = ta.selectionStart, b = ta.selectionEnd; if (a === b) { toast('Select the words first, then tap a size', 'err'); return; }
-    const sel = ta.value.slice(a, b).replace(/\[\/?s(=\d+)?\]|\[\/?b\]/g, '');
-    ta.value = ta.value.slice(0, a) + open + sel + close + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a, a + open.length + sel.length + close.length); draw();
+  let size = Number(now) || dflt, saveT = null;
+  const draw = () => {
+    pv.style.fontSize = (size/2) + 'px'; pv.style.lineHeight = '1.55';
+    pv.innerHTML = ta.value.trim() ? fmRich(ta.value) : '<span style="color:#999">Preview</span>';
+    $(id + '_n').textContent = 'Size ' + size;
+    bar.querySelectorAll('button[data-s]').forEach(b => b.classList.toggle('on', Number(b.dataset.s) === size));
   };
-  bar.addEventListener('mousedown', e => e.preventDefault());
-  bar.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  const set = n => {
+    size = Math.max(14, Math.min(80, Math.round(n))); draw();
+    clearTimeout(saveT); saveT = setTimeout(async () => { const d = await api('/admin/settings/update', { settings: { [key]: size } }); toast(d.status==='success' ? 'Size saved: members see it now' : (d.message||'Failed'), d.status==='success'?'ok':'err'); }, 350);
+  };
   bar.addEventListener('click', e => {
     const bt = e.target.closest('button'); if (!bt) return;
-    if (bt.dataset.s) wrap('[s=' + bt.dataset.s + ']', '[/s]');
-    else if (bt.dataset.b) wrap('[b]', '[/b]');
-    else if (bt.dataset.x) { const a = ta.selectionStart, b = ta.selectionEnd; if (a === b) ta.value = ta.value.replace(/\[\/?s(=\d+)?\]|\[\/?b\]/g, ''); else ta.value = ta.value.slice(0, a) + ta.value.slice(a, b).replace(/\[\/?s(=\d+)?\]|\[\/?b\]/g, '') + ta.value.slice(b); draw(); }
+    if (bt.dataset.s) set(Number(bt.dataset.s)); else if (bt.dataset.d) set(size + Number(bt.dataset.d));
   });
   ta.addEventListener('input', draw); draw();
 }

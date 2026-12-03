@@ -47,6 +47,14 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     const t0 = Date.now(); await p.waitForFunction(b => bal() === b + 100000, b0, { timeout: 3000 }); ok(Date.now() - t0 < 2500, 'a credit from the admin reaches the open app by itself', Date.now() - t0);
     await J('POST', '/admin/settings/update', { settings: { annBody: 'Live text ' + Date.now() } }, null, true); await p.waitForFunction(() => /^Live text/.test(S.s.annBody || ''), null, { timeout: 3000 }); ok(true, 'a changed text reaches the open app by itself');
     ok(await p.evaluate(() => !!_rt.ctl), 'the live connection is open'); }
+  // text sizes set in the admin panel change ALL the words of a page, and reach the open app by themselves
+  { await J('POST', '/admin/settings/update', { settings: { rulesText: 'Size test', rulesSize: 40 } }, null, true);
+    await p.evaluate(() => { S.stack = []; go('rules'); }); await p.waitForFunction(() => document.querySelector('#rg_t') && /Size test/.test(document.querySelector('#rg_t').textContent), null, { timeout: 3000 });
+    const fs1 = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#rg_t')).fontSize));
+    await J('POST', '/admin/settings/update', { settings: { rulesSize: 60 } }, null, true); await p.waitForFunction(a => parseFloat(getComputedStyle(document.querySelector('#rg_t')).fontSize) > a + 1, fs1, { timeout: 3000 });
+    ok(true, 'a new Regulation size reaches the open page by itself and makes all its words bigger', fs1);
+    ok((await J('POST', '/admin/settings/update', { settings: { aboutSize: 5 } }, null, true)).s === 400, 'a size outside 14 to 80 is refused');
+    await J('POST', '/admin/settings/update', { settings: { rulesSize: 26, rulesText: '' } }, null, true); await p.evaluate(() => { S.stack = []; }); }
   // every tab and page opens
   for (const t of ['product', 'team', 'mine', 'home']) { await p.evaluate(t => tab(t), t); await p.waitForTimeout(300); ok(await p.locator('.nav button.on').count() === 1, 'tab ' + t); }
   ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens again when returning to Home from another tab'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it again');
@@ -62,7 +70,12 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   // bind a bank, then withdraw
   await p.evaluate(() => { S.stack = []; go('bankList'); go('bind'); }); await p.click('[data-a=bindGo]'); ok(/select a bank/.test(await toastOf()), 'select a bank first');
   await p.click('[data-a=pickBankName]'); await p.waitForSelector('#sheet'); await p.click('[data-a=shOk]'); await p.fill('#bd_h', 'test holder'); await p.fill('#bd_n', '0771000009'); await p.click('[data-a=bindGo]'); await p.waitForTimeout(1200); await p.waitForSelector('.bk-c', { timeout: 8000 }); ok(await p.locator('.bk-c .n').first().textContent() === 'Opay', 'the bank is listed');
-  await p.evaluate(() => { S.stack = []; go('withdraw'); }); await p.waitForTimeout(600); ok(!/Opay/.test(await p.locator('.wd-c .sel').textContent()), 'no card is chosen until the member taps the row'); await p.click('[data-a=pickBank]'); await p.waitForSelector('#sheet'); await p.click('[data-a=shOk]'); await p.waitForTimeout(400); ok(/Opay - 0771000009/.test(await p.locator('.wd-c .sel').textContent()), 'the tapped account is selected');
+  await p.evaluate(() => { S.stack = []; go('withdraw'); }); await p.waitForTimeout(600); ok(!/Opay/.test(await p.locator('.wd-c .sel').textContent()), 'no card is chosen until the member taps the row'); await p.fill('#wd_amt', '30000'); await p.click('[data-a=pickBank]'); await p.waitForSelector('.bk-c[data-a=useBank]'); ok(await p.locator('#sheet').count() === 0, 'picking a card opens the list of cards, not a slide sheet'); await p.click('.bk-c[data-a=useBank]'); await p.waitForSelector('.wd-c'); await p.waitForTimeout(400); ok(await p.inputValue('#wd_amt') === '30000', 'one tap on a card and Withdraw is back, with the amount kept'); ok(/Opay - 0771000009/.test(await p.locator('.wd-c .sel').textContent()), 'the tapped account is selected');
+  // adding a card from Withdraw jumps straight back to Withdraw with the new card chosen
+  await p.click('[data-a=pickBank]'); await p.waitForSelector('[data-a=bindPick]'); await p.click('[data-a=bindPick]'); await p.waitForSelector('[data-a=bindGo]');
+  await p.click('[data-a=pickBankName]'); await p.waitForSelector('#sheet'); await p.click('[data-a=shOk]'); await p.fill('#bd_h', 'second holder'); await p.fill('#bd_n', '0771000010'); await p.click('[data-a=bindGo]');
+  await p.waitForSelector('.wd-c', { timeout: 8000 }); await p.waitForTimeout(500); ok(/0771000010/.test(await p.locator('.wd-c .sel').textContent()), 'after adding a card the member is back on Withdraw with the new card chosen');
+  ok(await p.evaluate(() => cur().name === 'withdraw' && S.stack.length === 1), 'no leftover pages behind it');
   await p.fill('#wd_amt', '50000'); ok(/40,000/.test(await p.locator('#wd_rv').textContent()), 'received amount after the 20% fee');
   await p.fill('#wd_amt', '9999999'); await p.click('[data-a=wdGo]'); ok(/Insufficient balance/.test(await toastOf()), 'insufficient balance');
   await p.fill('#wd_amt', '50000'); await p.click('[data-a=wdGo]'); await p.waitForTimeout(800); ok(/submitted/.test(await toastOf()), 'withdrawal sent'); const a = (await J('GET', '/withdraw/list', undefined, (await p.evaluate(() => window.fbAuth.currentUser.getIdToken())))).j; ok(a.withdrawals.length === 1 && a.withdrawals[0].amount === 50000, 'it is in the records', a);

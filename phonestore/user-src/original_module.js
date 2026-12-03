@@ -89,7 +89,14 @@ function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S
 function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, ''); } catch (_) {} draw(true); }
 function back() { if (S.stack.length) { try { history.back(); } catch (_) { S.stack.pop(); draw(true); } } }
 function tab(t) { if (t === 'home' && S.tab !== 'home') S.welcomed = false; S.stack = []; S.tab = t; draw(true); }
-window.addEventListener('popstate', function () { closeSheet(); closeDialog(); if (S.stack.length) S.stack.pop(); draw(true); });
+/* leaves several pages at once (e.g. Add bank card -> back to Withdraw): one history jump, one repaint */
+function backTo(name) {
+  var i = -1; for (var k = S.stack.length - 1; k >= 0; k--) if (S.stack[k].name === name) { i = k; break; }
+  if (i < 0) { back(); return; }
+  var steps = S.stack.length - 1 - i; if (steps <= 0) return;
+  S._popTo = i + 1; try { history.go(-steps); } catch (_) { S.stack.length = i + 1; S._popTo = null; draw(true); }
+}
+window.addEventListener('popstate', function () { closeSheet(); closeDialog(); if (S._popTo != null) { S.stack.length = S._popTo; S._popTo = null; } else if (S.stack.length) S.stack.pop(); draw(true); });
 function draw(top) {
   if (!S.ready) return;
   var keep = {}; if (!top) app.querySelectorAll('input[id],textarea[id]').forEach(function (i) { keep[i.id] = i.value; });
@@ -207,7 +214,7 @@ function maybeWelcome() {
   var tg = link(setting('telegramChannel', '')) ? '<button class="tg" data-a="welTg">Telegram official channel &gt;</button>' : '';
   var bg = document.createElement('div'); bg.className = 'bg show'; bg.id = 'welBg';
   var d = document.createElement('div'); d.className = 'wel show'; d.id = 'wel';
-  d.innerHTML = '<div class="ban">' + pic('welcomebanner') + '</div><div class="bd">' + rich(body) + '</div><div class="bt">' + tg + '<button class="ok" data-a="welOk">ok</button></div>';
+  d.innerHTML = '<div class="ban">' + pic('welcomebanner') + '</div><div class="bd" style="' + sizeCss('annSize', 28) + '">' + rich(body) + '</div><div class="bt">' + tg + '<button class="ok" data-a="welOk">ok</button></div>';
   document.body.appendChild(bg); document.body.appendChild(d);
 }
 function closeWelcome() { var a = $('#wel'), b = $('#welBg'); if (a) a.remove(); if (b) b.remove(); }
@@ -369,11 +376,12 @@ function acctLabel(b) { return b ? b.network + ' - ' + b.phone : ''; }
 PAGES.withdraw = {
   html: function () {
     var min = Number(setting('minWithdraw', 20000)), fee = Number(setting('withdrawFeePct', 20)), b = S.banks.find(function (x) { return x.id === S.sel.bank; }) || null;
+    var amt0 = S.sel.amt || ''; S.sel.amt = '';   // an amount typed before choosing a card comes back with the page, once
     return '<div class="pg">' + hdr('Withdraw', 'r', '<button class="rec" data-a="go" data-v="withdrawRec" aria-label="Records">' + ic('ledger') + '</button>') +
       '<div class="ban" style="height:' + U(237) + '">' + pic('withdrawbanner') + '</div>' +
       '<div class="wd-t" style="padding-top:' + U(57) + '">' + money(bal()) + '</div><div class="wd-s">Current Balance</div><a class="wd-g" data-a="go" data-v="recharge">Go to recharge &gt;</a>' +
       '<div class="wd-c card"><div class="l1">Please select your bank card</div><div class="sel" data-a="pickBank">' + ic('card_b') + (b ? '<span>' + esc(acctLabel(b)) + '</span>' : '<span style="color:#aaa;letter-spacing:' + U(2) + '">_ _ _ _ _ - _ _ _ _ _ _ _ _ _</span>') + '<span class="ch">' + ic('chev_right') + '</span></div>' +
-      '<div class="l2">Withdrawal amount</div><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" placeholder="Please enter withdrawal amount" autocomplete="off"></div>' +
+      '<div class="l2">Withdrawal amount</div><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" placeholder="Please enter withdrawal amount" autocomplete="off" value="' + esc(amt0) + '"></div>' +
       '<div class="rv"><span>Received amount: <span id="wd_rv">' + money(0) + '</span></span><span>Fee rate: ' + fee + '%</span></div></div>' +
       '<button class="btn wd-b" data-a="wdGo">Confirm</button>' +
       '<div class="wd-n">1. The minimum withdrawal amount is ' + money(min) + '.<br>2. A withdrawal fee of ' + fee + '% of the withdrawal amount applies.<br>3. You may request a withdrawal at any time. Funds will be credited within 4-24 hours.<br>4. To protect the interests of the platform and its members, you must own at least one device to enable the withdrawal feature.</div></div>';
@@ -419,10 +427,11 @@ function pickSheet(title, items, selIdx, searchable, onOk) {
 /* ---------- BANK LIST + BIND ---------- */
 PAGES.bankList = {
   html: function () {
+    var pick = cur().arg === 'pick';
     var cards = S.banks.map(function (b) {
-      return '<div class="bk-c"><div class="t">' + ic('card_tile') + '</div><div class="n">' + esc(b.network) + '</div><div class="h" style="text-transform:uppercase">' + esc(b.holder) + '</div><div class="p">' + esc(b.phone) + '</div><button class="x" data-a="delBank" data-v="' + esc(b.id) + '" aria-label="Delete">' + ic('trash') + '</button></div>';
+      return '<div class="bk-c"' + (pick ? ' data-a="useBank" data-v="' + esc(b.id) + '"' : '') + '><div class="t">' + ic('card_tile') + '</div><div class="n">' + esc(b.network) + '</div><div class="h" style="text-transform:uppercase">' + esc(b.holder) + '</div><div class="p">' + esc(b.phone) + '</div><button class="x" data-a="delBank" data-v="' + esc(b.id) + '" aria-label="Delete">' + ic('trash') + '</button></div>';
     }).join('');
-    return '<div class="pg g">' + hdr('Bank Account List') + cards + '<button class="btn bk-add" data-a="go" data-v="bind" style="margin-top:' + U(cards ? 30 : 45) + '">Add</button></div>';
+    return '<div class="pg g">' + hdr('Bank Account List') + cards + '<button class="btn bk-add" data-a="' + (pick ? 'bindPick' : 'go') + '" data-v="bind" style="margin-top:' + U(cards ? 30 : 45) + '">Add</button></div>';
   },
   after: function (a, top) { if (!top) return; loadBanks().then(function () { if (cur().name === 'bankList') draw(); }); }
 };
@@ -444,9 +453,11 @@ async function bindGo() {
   if (!n) { toast('Please enter bank account number'); return; }
   if (_bdBusy) return; _bdBusy = true;
   try {
+    var before = S.banks.map(function (x) { return x.id; });
     var r = await api('/bank/save', { holder: h, network: f.bank, phone: n });
     if (!r.ok) { toast(msgOf(r, 'Could not save the bank account')); return; }
-    S.bindf = {}; toast('Bank account added successfully'); await loadBanks(); back();
+    var fromWithdraw = cur().arg === 'pick'; S.bindf = {}; toast('Bank account added successfully'); await loadBanks();
+    if (fromWithdraw) { var nb = S.banks.find(function (x) { return before.indexOf(x.id) < 0; }); if (nb) S.sel.bank = nb.id; backTo('withdraw'); } else back();
   } finally { _bdBusy = false; }
 }
 
@@ -604,14 +615,15 @@ async function rdGo() {
     toast('Redeemed ' + money(r.j.amount)); $('#rd_c').value = ''; await loadAccount();
   } finally { _rdBusy = false; }
 }
-function textPage(title, slot, key, dflt) {
-  return '<div class="pg g">' + hdr(title) + '<div class="rg-b">' + pic(slot) + '</div><div class="rg-t" id="rg_t">' + rich(setting(key, '') || dflt) + '</div></div>';
+function sizeCss(k, d) { var n = Math.round(Number(setting(k, d)) || d); n = Math.max(14, Math.min(80, n)); return n === d ? '' : 'font-size:calc(var(--u)*' + n + ');line-height:1.55'; }
+function textPage(title, slot, key, dflt, sizeKey) {
+  return '<div class="pg g">' + hdr(title) + '<div class="rg-b">' + pic(slot) + '</div><div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>';
 }
 PAGES.about = {
-  html: function () { return textPage('About us', 'aboutbanner', 'aboutText', ''); },
+  html: function () { return textPage('About us', 'aboutbanner', 'aboutText', '', 'aboutSize'); },
   after: function (a, top) { var t = $('#rg_t'); if (top && t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#rg_t')) $('#rg_t').innerHTML = rich(typeof x === 'string' && x ? x : 'Phone Store is a platform where members buy devices and earn a fixed income every 24 hours.'); }); } }
 };
-PAGES.rules = { html: function () { return textPage('Regulation', 'rulesbanner', 'rulesText', '1. One person may register one account.\n\n2. Income is settled every 24 hours after a device is purchased.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating or abuse of the platform leads to the account being closed.'); } };
+PAGES.rules = { html: function () { return textPage('Regulation', 'rulesbanner', 'rulesText', '1. One person may register one account.\n\n2. Income is settled every 24 hours after a device is purchased.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
 PAGES.download = {
   html: function () { return '<div class="pg w">' + hdr('Download APP') + '<div class="txt dl"><p>Add Phone Store to your home screen to open it like an app.</p><button class="btn" data-a="install" style="width:' + U(450) + ';height:' + U(80) + ';line-height:' + U(80) + ';font-size:' + U(32) + '">Add to home screen</button><p style="margin-top:' + U(30) + '">If the button does nothing, open your browser menu and choose "Add to Home screen".</p></div></div>'; }
 };
@@ -631,10 +643,12 @@ var A = {
   rcGo: rcGo, paySubmit: paySubmit, payRefresh: payRefresh, copy: function (el) { copyText(el.dataset.v, el.dataset.m || 'Copied'); },
   claim: function (el) { claim(el.dataset.v); }, doCheckin: doCheckin, wdGo: wdGo,
   pickBank: function () {
-    if (!S.banks.length) { toast('Please bind a bank card first'); go('bind'); return; }
-    var items = S.banks.map(function (b) { return { id: b.id, label: acctLabel(b) }; }), i = Math.max(0, items.findIndex(function (x) { return x.id === S.sel.bank; }));
-    pickSheet('Select Bank Card', items, i, false, function (x) { S.sel.bank = x.id; var v = ($('#wd_amt') || {}).value || ''; draw(); if ($('#wd_amt')) { $('#wd_amt').value = v; wdCalc(); } });
+    S.sel.amt = ($('#wd_amt') || {}).value || '';
+    if (!S.banks.length) { toast('Please bind a bank card first'); go('bind', 'pick'); return; }
+    go('bankList', 'pick');   // the member's saved cards: one tap on a card selects it and returns to Withdraw
   },
+  useBank: function (el) { S.sel.bank = el.dataset.v; backTo('withdraw'); },
+  bindPick: function () { go('bind', 'pick'); },
   pickBankName: async function () {
     if (!S.bankNames) await loadBankNames(); var names = S.bankNames || []; if (!names.length) { toast('No banks are available yet'); return; }
     var items = names.map(function (n) { return { label: n }; }), f = S.bindf || {}, i = Math.max(0, names.indexOf(f.bank));
