@@ -265,6 +265,13 @@ ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
         try_files $phonestore_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
+    # The invitation link members share: <origin>/reg?code=<code> (the app opens Register with the code filled in). Link previews work as on /.
+    location = /reg {
+        if ($phonestore_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        try_files $phonestore_bot_html /index.html =404;
+${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
+    }
+    # Older links (/share.html?code=...) keep working.
     location = /share.html {
         if ($phonestore_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         try_files $phonestore_bot_html /share.html =404;

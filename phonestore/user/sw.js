@@ -2,7 +2,7 @@
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely (the exact "stale build" failure mode space8/Voltra
 // both hit repeatedly before this pattern was adopted).
-const CACHE = 'phonestore-shell-v499';
+const CACHE = 'phonestore-shell-v500';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -128,7 +128,7 @@ self.addEventListener('fetch', e => {
   // The payment link /payment/<order number> is the app itself: this worker answers it with the app shell (fresh from the server, else the saved copy), so a reload works
   // even where the web server does not know that path. The app then signs in from its saved session and asks the server for the order.
   // Page addresses (/teams, /deposit ...) are the app itself too.
-  if (e.request.mode === 'navigate' && (/^\/payment\/\d{8,14}\/?$/.test(reqUrl.pathname) || /^\/(customer-service|deposit|payment|deposit-records|task-center|check-in|withdraw|bank-accounts|bind-bank-card|products|my-products|teams|team-records|mine|balance-records|withdrawal-records|change-password|redeem-gift|about-us|regulation|download)\/?$/.test(reqUrl.pathname))) {
+  if (e.request.mode === 'navigate' && (/^\/payment\/\d{8,14}\/?$/.test(reqUrl.pathname) || /^\/(reg|customer-service|deposit|payment|deposit-records|task-center|check-in|withdraw|bank-accounts|bind-bank-card|products|my-products|teams|team-records|mine|balance-records|withdrawal-records|change-password|redeem-gift|about-us|regulation|download)\/?$/.test(reqUrl.pathname))) {
     e.respondWith(
       fetch('/index.html', { cache: 'no-cache' }).then(r => r.ok ? r : Promise.reject(r)).catch(() => caches.match('/index.html').then(c => c || fetch(e.request)))
     );

@@ -152,7 +152,7 @@ const server = http.createServer((req, res) => {
   // Referral links are <origin>/h5/#/pages/login/reset?inviteCode=<code>: the app itself opens at /h5/ (the part after # never reaches the server).
   if (pathname === '/h5' || pathname === '/h5/') pathname = '/index.html';
   // A payment page address, <origin>/payment/<order number>: the app opens and shows that order (the member's own session decides whether it is theirs).
-  if (/^\/payment\/\d{8,14}\/?$/.test(pathname)) pathname = '/index.html';
+  if (/^\/payment\/\d{8,14}\/?$/.test(pathname) || /^\/reg\/?$/.test(pathname)) pathname = '/index.html';   // /reg?code=... is the invitation link
   // Page addresses such as /teams or /deposit are the app itself (the app reads the address and opens that page).
   if (require('./app-routes').PAGE_PATH_RE.test(pathname)) pathname = '/index.html';
   if (pathname === '/' || pathname.endsWith('/')) pathname += 'index.html';

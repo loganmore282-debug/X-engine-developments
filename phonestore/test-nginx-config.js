@@ -18,6 +18,7 @@ for (const [name, args] of Object.entries(variants)) {
 }
 // every page address of the app (/deposit, /teams ...) is answered with the app itself, in the preview and in a real-domain file
 { const { PAGE_PATHS } = require('./app-routes'); for (const [name, args] of Object.entries(variants)) { const out = gen(args); assert.ok(PAGE_PATHS.every(p => out.includes(p)) && /rewrite \^ \/index\.html break;/.test(out), name + ': the page addresses are in the nginx file'); } }
+for (const [name, args] of Object.entries(variants)) { const out = gen(args); assert.ok(/location = \/reg \{\s+if \(\$phonestore_tg_bot\) \{ rewrite \^ \/k7x2\/public\/link-preview-page last; \}\s+try_files \$phonestore_bot_html \/index\.html =404;/.test(out) && /location = \/share\.html \{/.test(out), name + ': the invitation link /reg (with link previews) is the app, and the older /share.html still works'); }
 let nginx = ''; try { nginx = cp.execFileSync('which', ['nginx'], { encoding: 'utf8' }).trim(); } catch (_) {}
 if (!nginx) { console.log('PASS: nginx files have no unquoted braces (nginx itself not installed here, so nginx -t was skipped)'); process.exit(0); }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ngx-')), cert = path.join(dir, 'cert'); fs.mkdirSync(cert);

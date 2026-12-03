@@ -545,7 +545,7 @@ PAGES.team = {
   },
   after: function (a, top) { if (!top) return; loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };
-function shareUrl(code) { var d = String(setting('shareDomain', '') || '').trim(); var base = d ? (/^https?:/.test(d) ? d : 'https://' + d) : location.origin; return base.replace(/\/+$/, '') + '/share.html?code=' + encodeURIComponent(code); }
+function shareUrl(code) { var d = String(setting('shareDomain', '') || '').trim(); var base = d ? (/^https?:/.test(d) ? d : 'https://' + d) : location.origin; return base.replace(/\/+$/, '') + '/reg?code=' + encodeURIComponent(code); }
 /* the blue shopping-bag picture on each Team Records card */
 var TEAM_ICON = '<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1.2" y="1.2" width="33.6" height="33.6" rx="7" fill="none" stroke="#1976d2" stroke-width="2.2"/><path d="M8.5 13.5h19l.9 13.2a2.2 2.2 0 0 1-2.2 2.3H9.8a2.2 2.2 0 0 1-2.2-2.3z" fill="#1976d2"/><path d="M13.2 13.5v-2a4.8 4.8 0 0 1 9.6 0v2" fill="none" stroke="#1976d2" stroke-width="1.9" stroke-linecap="round"/><path d="M18.2 19.2c-.9-1-2.6-.6-2.8.9-.2 1.5.8 3 1.7 3.3.5.2.8-.2 1.1-.2s.6.4 1.1.2c.9-.4 1.8-1.7 1.6-3.2-.3-1.4-1.9-1.9-2.7-1z" fill="#fff"/></svg>';
 function maskAcct(x) { var d = String(x.phoneRef || x.phoneMasked || '').replace(/\D/g, ''); return d.length >= 4 ? '******' + d.slice(-4) : (x.phoneMasked || ''); }
