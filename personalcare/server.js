@@ -115,7 +115,7 @@ const healthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 *
 // getSettings()/getProducts()'s own 60s in-process cache (see their own
 // comments), so a flood here costs cheap memory reads, not repeated Mongo
 // hits, regardless of how generous this ceiling is.
-const LIVE_POLL_ROUTES = new Set(['/duel/sync', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
+const LIVE_POLL_ROUTES = new Set(['/duel/sync', '/duel/stream', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });

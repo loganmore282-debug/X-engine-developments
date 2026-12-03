@@ -1,35 +1,34 @@
 'use strict';
-// Tap Duel on the phone: the end of the round is worked out from the server's "time left" and the time the answer was MADE. A slow answer must never leave an older answer's
-// time in use (the owner's phone said "Time!" in the middle of the round, switched the button off and the opponent kept tapping alone).
-// The real tdSyncOnce() from the app source runs here against a scripted server and a scripted clock.
+// Tap Duel on the phone: ONE clock. The real tdLearnClock() / tdClock() from the app source run against a scripted server clock and trips. A phone whose own clock is
+// wrong by many seconds still reads the server's time to within half of its best round trip, and a spell of slow trips never makes it drift (the owner's phone used to say
+// "Time!" in the middle of the round because a slow answer reused an older answer's time).
 const fs = require('node:fs'), assert = require('node:assert/strict');
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x) : '')); };
 const src = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + 1); assert.ok(i > 0 && j > i, 'markers ' + a); return src.slice(i, j); };
-const tdVar = cut('var _td = {', 'var _tdFabState'), sync = cut('function tdEvery(){', '// The server restarted, or the round is long gone');
-// the round: the server says (at each answer) how much is left; the real end is at E on the SERVER's clock, which equals the phone's clock here (no skew)
-const E = 1000000 + 4000 + 30000, START = 1000000;
-function play(trips) {   // trips: [ [clock when sent, one-way up, one-way down], ... ]
-  let clock = 0; const applied = [];
-  const sandbox = new Function('post', 'tdApply', 'tdGone', 'Date', 'setTimeout', 'clearTimeout', tdVar + '\n' + sync + '\n_td.polling = true; _td.seat = "s"; _td.phase = "live"; return { td: _td, once: tdSyncOnce };');
-  const fakeDate = { now: () => clock };
-  let pending = null;
-  const post = async () => { const t = pending; return { status: 'success', phase: 'live', seconds: 30, left: E - (t.sentAt + t.up), startIn: 0 }; };
-  const h = sandbox(post, (v, got) => applied.push([v, got, h.td.ref, h.td.bestRtt]), () => {}, fakeDate, () => 0, () => {});
-  return { h, run: async () => { for (const [sentAt, up, down] of trips) { clock = sentAt; pending = { sentAt, up }; const p = h.once(); clock = sentAt + up + down; await p; applied[applied.length - 1].push(sentAt); } return applied; } };
+const tdVar = cut('var _td = {', 'var _tdFabState'), clockFns = cut('function tdClock(){', '// Taps go to the server as soon as they are made');
+function phone(skew) {
+  let t = 0;   // true time (ms)
+  const FD = { now: () => t + skew };
+  const h = new Function('Date', tdVar + '\n' + clockFns + '\nreturn { td: _td, clock: tdClock, learn: tdLearnClock };')(FD);
+  h.td.useStamps = true;
+  return { h, set: v => { t = v; }, get: () => t, skew };
 }
-(async () => {
-  // a good trip first (80 ms), then a spell of slow trips (350 - 500 ms, one-way each way about half) for the next 12 seconds
-  const trips = [[START - 3500, 40, 40]]; for (let t = START + 500; t < START + 12000; t += 700) trips.push([t, 150 + (t % 3) * 40, 150 + (t % 5) * 20]);
-  const g = play(trips), applied = await g.run();
-  ok(applied.length === trips.length, 'every answer was used', applied.length);
-  const bad = applied.slice(1).filter(a => { const got = a[1], ref = a[2]; return got - ref > 400; });
-  ok(bad.length === 0, 'after a slow trip the time the answer was made is NOT an old one (always within 400 ms of its arrival)', bad.map(a => a[1] - a[2]));
-  // what the phone concludes the end is, at every answer, against the true end (E): never earlier than the truth by more than the trip error, never late by a second
-  const errs = applied.map(a => { const endAt = a[2] + a[0].left; return endAt - E; });
-  ok(errs.every(e => e > -300 && e < 700), 'the end of the round worked out at every answer is within a fraction of a second of the real end', errs);
-  // before the fix the end moved earlier by the time since the last good answer: this is what the old rule would have said
-  const old = (() => { let ref = 0, best = 1e9; return applied.map(a => { const sentAt = a[4], got = a[1], rtt = got - sentAt; if (rtt <= best * 1.6 + 30) { ref = got - rtt / 2; best = Math.min(best, rtt); } return ref + a[0].left - E; }); })();
-  ok(Math.min(...old) < -5000, 'the old rule would have ended the round more than 5 seconds early (this test reproduces the owner\'s phone)', Math.min(...old));
-  console.log('PASS: Tap Duel clock (' + n + ' checks)');
-})().catch(e => { console.error(e); process.exit(1); });
+// a trip: sent at true time s, travels `up` ms, the server answers with ITS time (= true time) and the answer takes `down` ms
+const trip = (P, s, up, down) => { P.set(s); const sentLocal = s + P.skew; P.set(s + up + down); P.h.learn({ serverNow: s + up }, sentLocal, P.get() + P.skew); };
+const T0 = 1700000000000;
+for (const skew of [0, 7000, -4000, 123456789]) {
+  const P = phone(skew);
+  trip(P, T0, 60, 40);                                   // one good trip (rtt 100)
+  P.set(T0 + 1000); let err = P.h.clock() - P.get(); ok(Math.abs(err) <= 25, 'skew ' + skew + ' ms: after one good trip the phone reads the server clock within 25 ms (asymmetric 60/40)', err);
+  // 12 seconds of slow, lopsided trips (rtt 300 to 900): the good reading is kept, nothing drifts
+  for (let s = T0 + 1200; s < T0 + 12000; s += 500) trip(P, s, 100 + (s % 7) * 100, 200 + (s % 5) * 80);
+  P.set(T0 + 12100); err = P.h.clock() - P.get(); ok(Math.abs(err) <= 150, 'skew ' + skew + ' ms: after a long bad spell it is still right to within 150 ms', err);
+  // once the good trip is older than 15 seconds the best of the recent ones is used: still bounded by half of THAT trip
+  for (let s = T0 + 12200; s < T0 + 30000; s += 400) trip(P, s, 90, 70);
+  P.set(T0 + 30100); err = P.h.clock() - P.get(); ok(Math.abs(err) <= 20, 'skew ' + skew + ' ms: a later spell of good trips is used (error ' + Math.round(err) + ' ms)', err);
+}
+// two phones with different skews read the same instant
+const a = phone(7000), b = phone(-4000); trip(a, T0, 80, 80); trip(b, T0, 150, 150); a.set(T0 + 5000); b.set(T0 + 5000);
+ok(Math.abs(a.h.clock() - b.h.clock()) < 10, 'a phone 7 s fast and a phone 4 s slow show the same instant of the round (to within 10 ms)', a.h.clock() - b.h.clock());
+console.log('PASS: Tap Duel clock (' + n + ' checks)');

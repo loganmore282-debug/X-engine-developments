@@ -16,6 +16,16 @@
 //   * The server never plays: there are no computer opponents. Nobody to play against after 30 seconds = the stake comes back.
 //   * A phone cannot tap more than a person can: the server accepts at most `maxTps` taps per second of the round, whatever the app says.
 //
+// FAIR AND LIVE (owner: "like Dream League Soccer, real-time on both sides"):
+//   * ONE clock. Every answer carries the server's time (`serverNow`) and the round's ABSOLUTE start and end (`startAt`, `endAt`). Each phone works out its own offset
+//     from the server's clock with the best round trip it has seen (Cristian's method), so both phones show the same 3-2-1, the same GO and the same "Time!" to within
+//     a few tens of milliseconds, whatever their own clocks say.
+//   * Taps are STAMPED by the phone in server time. The server counts a tap only if its stamp is inside [startAt, endAt] (no extra tapping time, none at all after
+//     the end) and not in the future. The short wait after the end (HOLD) is only for the last taps still on their way; a round settles as soon as both phones say
+//     they have sent everything (`fin`). A late stamp is never counted, however the network behaves.
+//   * The other player's count is PUSHED the moment it changes (a stream of one JSON line per change, /duel/stream), not fetched every quarter second.
+//   * Older phones (no stamps) keep working: they send a running total, as before.
+//
 // Everything is in UGX; the conversion layer in server.js shows a member their own currency.
 const crypto = require('node:crypto');
 
@@ -24,6 +34,8 @@ const SEARCH_MS = FAST ? 4000 : 30000;       // how long a member waits for an o
 const COUNTDOWN_MS = FAST ? (Number(process.env.TAPDUEL_COUNTDOWN_MS) || 700) : 4000;      // 3 - 2 - 1 - GO, from the moment of the match
 const GRACE_MS = FAST ? 500 : 1300;          // taps that were in the post when the clock stopped still count
 const KEEP_MS = 10 * 60 * 1000;              // finished rounds stay in memory this long (the app asks for its result)
+const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
+const MAX_BATCH = 240;                       // stamps taken from one request
 const MAX_STAKES = 8, MAX_SECONDS = 5;
 const DEFAULT_STAKES = [2500, 5000, 15000, 50000, 200000, 500000];
 const DEFAULT_SECONDS = [10, 20, 30];
@@ -162,7 +174,7 @@ module.exports = function mountTapDuel(ctx) {
       dropFromQueue(seat);
       const now = setNow(), id = crypto.randomBytes(9).toString('hex');
       const R = rules(await getSettings(), maxMoney);
-      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
+      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], stampN: [0, 0], fin: [false, false], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
       await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seconds: duel.seconds, startAt: duel.startAt, endAt: duel.endAt, seats: duel.seats, uids: [other.uid, seat.uid], feePct: duel.feePct, createdAt: now });
       duels.set(id, duel);
       for (const s of [other, seat]) { s.status = 'matched'; s.duelId = id; }
@@ -173,7 +185,7 @@ module.exports = function mountTapDuel(ctx) {
 
   // ---- what a member sees ----
   function viewOf(seat, now) {
-    const base = { status: 'success', seat: seat.id, stake: seat.stake, seconds: seat.seconds };
+    const base = { status: 'success', seat: seat.id, stake: seat.stake, seconds: seat.seconds, serverNow: now };
     if (seat.status === 'waiting' || seat.status === 'closing') {
       const left = Math.max(0, seat.createdAt + SEARCH_MS - now);
       return Object.assign(base, { phase: 'searching', searchLeft: left, searchTotal: SEARCH_MS, online: playersNow() });
@@ -182,7 +194,7 @@ module.exports = function mountTapDuel(ctx) {
     const duel = duels.get(seat.duelId);
     if (!duel) return Object.assign(base, { phase: 'gone' });
     const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]);
-    const common = Object.assign(base, { duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
+    const common = Object.assign(base, { duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myTaps: seat.myTaps, oppTaps: seat.oppTaps, net: seat.net, payout: seat.payout });
     if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
     if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
@@ -261,16 +273,72 @@ module.exports = function mountTapDuel(ctx) {
     } catch (e) { console.error('Tap Duel join:', e.message); err(res, 500, 'Could not start the duel. Please try again.'); }
   });
 
-  // The one call the app makes about 4 times a second: it says how many taps the member has made and gets the whole picture back. Memory only.
+  // ---- the live stream: one JSON line per change, so the other player's count and the end of the round arrive at once ----
+  const streams = new Map();   // seatId -> Set of { res }
+  function pushSeat(seatId, obj) {
+    const set = streams.get(seatId); if (!set || !set.size) return;
+    const line = JSON.stringify(Object.assign({ serverNow: setNow() }, obj)) + '\n';
+    for (const c of set) { try { c.res.write(line); } catch (_) {} }
+  }
+  // Both players' counts, coalesced to at most one line per 40 ms per round.
+  function pushCounts(duel) {
+    if (duel._pushT) return;
+    duel._pushT = setTimeout(() => {
+      duel._pushT = null;
+      for (let i = 0; i < 2; i++) pushSeat(duel.seats[i], { t: 'opp', oppTaps: duel.taps[1 - i] });
+    }, 40);
+  }
+  function pushDone(duel) { for (const id of duel.seats) pushSeat(id, { t: 'done' }); }
+  // The round is ready to be decided: the clock has stopped and either both phones say everything they tapped has been sent, or the short wait for the last taps is over.
+  const settleReady = (duel, now) => now >= duel.endAt && ((duel.fin && duel.fin[0] && duel.fin[1]) || now >= duel.endAt + GRACE_MS);
+  function startSettle(duel) { if (duel._settling) return; duel._settling = true; settleDuel(duel).then(() => pushDone(duel)).catch(e => { duel._settling = false; console.error('Tap Duel settle:', e.message); }); }
+
+  app.get('/duel/stream', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    const seat = seats.get(String(req.query.seat || ''));
+    if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
+    res.status(200);
+    res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive' });
+    if (res.flushHeaders) res.flushHeaders();
+    const client = { res }, set = streams.get(seat.id) || (streams.set(seat.id, new Set()), streams.get(seat.id));
+    set.add(client);
+    res.write(JSON.stringify({ t: 'hi', serverNow: setNow() }) + '\n');
+    const hb = setInterval(() => { try { res.write(JSON.stringify({ t: 'hb', serverNow: setNow() }) + '\n'); } catch (_) {} }, 10000);
+    const stop = setTimeout(() => { try { res.end(); } catch (_) {} }, 150000);   // a round never lasts this long; the phone reopens it if it must
+    const close = () => { clearInterval(hb); clearTimeout(stop); set.delete(client); if (!set.size) streams.delete(seat.id); };
+    req.on('close', close); res.on('error', close);
+  });
+
+  // The one call the phone makes while a duel is on: it hands over the taps it has stamped and gets the whole picture back (with the server's clock). Memory only.
   app.post('/duel/sync', async (req, res) => {
     const uid = await memberOr401(req, res); if (!uid) return;
     const seat = seats.get(String((req.body || {}).seat || ''));
     if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
-    const now = setNow(), duel = seat.duelId ? duels.get(seat.duelId) : null;
+    const now = setNow(), duel = seat.duelId ? duels.get(seat.duelId) : null, b = req.body || {};
     if (duel && duel.status === 'live') {
-      const me = duel.seats[0] === seat.id ? 0 : 1, n = Math.floor(Number(req.body.taps));
-      if (Number.isFinite(n) && n > duel.taps[me] && now >= duel.startAt && now <= duel.endAt + GRACE_MS) duel.taps[me] = Math.min(n, tapCap(duel, now));
-      if (now >= duel.endAt + GRACE_MS && !duel._settling) { duel._settling = true; settleDuel(duel).catch(e => { duel._settling = false; console.error('Tap Duel settle:', e.message); }); }
+      const me = duel.seats[0] === seat.id ? 0 : 1;
+      if (Array.isArray(b.stamps)) {
+        // STAMPED taps: each is the phone's own reading of the server's clock at the moment of the tap. Counted only inside the round, never from the future.
+        const from = Math.max(0, Math.floor(Number(b.from)) || 0), skip = duel.stampN[me] - from;
+        if (skip >= 0) {
+          const list = b.stamps.slice(skip, skip + MAX_BATCH); let before = duel.taps[me];
+          for (const raw of list) {
+            duel.stampN[me]++;
+            const t = Number(raw);
+            if (!Number.isFinite(t) || t < duel.startAt || t > duel.endAt || t > now + FUTURE_TOL_MS) continue;
+            if (duel.taps[me] + 1 > tapCap(duel, t)) continue;   // faster than a person can tap
+            duel.taps[me]++;
+          }
+          if (duel.taps[me] !== before) pushCounts(duel);
+        }
+        if (b.fin === true && duel.stampN[me] >= (Math.floor(Number(b.total)) || 0)) duel.fin[me] = true;
+      } else {
+        // an older phone: a running total
+        const n = Math.floor(Number(b.taps));
+        if (Number.isFinite(n) && n > duel.taps[me] && now >= duel.startAt && now <= duel.endAt + GRACE_MS) { duel.taps[me] = Math.min(n, tapCap(duel, now)); pushCounts(duel); }
+        // (it cannot say "I am finished", so only the short wait after the end decides for this round)
+      }
+      if (settleReady(duel, now)) startSettle(duel);
     }
     const view = viewOf(seat, now);
     if (view.phase === 'done') view.walletBalance = await balanceOf(uid);
@@ -330,10 +398,10 @@ module.exports = function mountTapDuel(ctx) {
         if (seat.status === 'waiting' && now >= seat.createdAt + SEARCH_MS) { try { await tryMatch(seat); if (seat.status === 'waiting') await cancelSeat(seat, 'nobody'); } catch (e) { console.error('Tap Duel wait:', e.message); } }
       }
       for (const duel of Array.from(duels.values())) {
-        if ((duel.status === 'live' && now >= duel.endAt + GRACE_MS) || duel.status === 'settling') {
+        if ((duel.status === 'live' && now >= duel.endAt + GRACE_MS) || duel.status === 'settling') {   // the longest wait; a round whose two phones both said they were finished is settled earlier, in /duel/sync
           if (duel._settlingAt && now - duel._settlingAt < 1500) continue;
           duel._settlingAt = now;
-          try { await settleDuel(duel); } catch (e) { console.error('Tap Duel settle retry:', e.message); }
+          try { await settleDuel(duel); pushDone(duel); } catch (e) { console.error('Tap Duel settle retry:', e.message); }
         }
         if (duel.status === 'done' && now - duel.finishedAt > KEEP_MS) { duels.delete(duel.id); for (const id of duel.seats) seats.delete(id); }
       }
