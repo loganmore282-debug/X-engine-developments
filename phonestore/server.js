@@ -724,6 +724,8 @@ const DEFAULT_SETTINGS = {
   rulesText: '', aboutText: '',
   // the size of ALL the words of the welcome message / About us / Regulation (design units: 28 and 26 are the original sizes), set in the admin panel with the size buttons
   annSize: 28, aboutSize: 26, rulesSize: 26,
+  // how fast the Home activity bar scrolls: 1 (slowest) to 10 (fastest)
+  tickerSpeed: 5,
   // Owner: "l would like to also to edit the app name phonestore, so make it when
   // it can be editable everywhere." The platform's own name, previously
   // written into about a dozen strings across the client by hand. It has a
@@ -8090,7 +8092,7 @@ app.get('/admin/settings', async (req, res) => {
 const SETTINGS_CRITICAL_RANGES = {
   withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   usdtRate: [0, 1000000],
-  annSize: [14, 80], aboutSize: [14, 80], rulesSize: [14, 80],
+  annSize: [14, 80], aboutSize: [14, 80], rulesSize: [14, 80], tickerSpeed: [1, 10],
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
   returnMultiple: [0, 1000], cycleDays: [1, 3650], maxWithdrawalsPerMonth: [0, 1000], maintenanceMinutes: [1, 10080],
   dailyCheckin: [0, MAX_MONEY_AMOUNT],

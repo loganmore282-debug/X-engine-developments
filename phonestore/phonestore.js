@@ -12,7 +12,7 @@ const IMAGE_SLOTS = {
   registerbg: ['Register page top picture (logo)', 'black background logo picture, about 480 wide'],
   welcomebanner: ['Welcome dialog banner', 'wide 5:2 (for example 1000 x 400)'],
   toplogo: ['Home top bar logo', 'small logo, about 36 px high'],
-  homecs: ['Home: Customer Service card picture', 'left half of the card, about 340 x 250'],
+  homecs: ['Home: Customer Service card picture', 'the whole card, wide (about 690 x 250): the phones on the left, the text sits on top of the right side'],
   tilerecharge: ['Home tile: Recharge', 'fills the whole tile, 338 x 300'],
   tilewithdraw: ['Home tile: Withdraw', 'picture on a light tile, about 300 x 200'],
   tiletask: ['Home tile: Task Center', 'light picture, about 338 x 300'],

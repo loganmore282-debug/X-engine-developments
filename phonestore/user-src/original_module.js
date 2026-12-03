@@ -190,12 +190,15 @@ async function doReg() {
 }
 
 /* ---------- HOME ---------- */
+function tickText() { return S.tick.length ? S.tick.map(function (i) { return i.phone + ' Recharge ' + fmt(i.amount); }).join('\u00a0\u00a0\u00a0') : 'Welcome to ' + setting('brandName', 'Phone Store'); }
+/* fetches the activity feed and puts it on the bar without repainting the page */
+async function refreshTick() { await loadTick(); var d = document.querySelector('.tick .run div'); if (d && d.textContent !== tickText()) { d.textContent = tickText(); runTick(); } }
 PAGES.home = {
   html: function () {
-    var t = S.tick.length ? S.tick.map(function (i) { return fmt(i.amount) + ' ' + i.phone + ' Recharge'; }).join('\u00a0\u00a0\u00a0') : 'Welcome to ' + esc(setting('brandName', 'Phone Store'));
+    var t = tickText();
     var logo = img('toplogo');
     return '<div class="home"><div class="top">' + (logo ? '<img src="' + logo + '" alt="">' : '<b>' + esc(setting('brandName', 'Phone Store')) + '</b>') + '</div>' +
-      '<div class="tick"><span class="bell">' + ic('bell') + '</span><div class="run"><div>' + (S.tick.length ? esc(t) : t) + '</div></div></div>' +
+      '<div class="tick"><span class="bell">' + ic('bell') + '</span><div class="run"><div>' + esc(t) + '</div></div></div>' +
       '<div class="cs"><div class="im">' + pic('homecs') + '</div><div class="tx"><h3>Customer Service</h3><p>Have questions? Please contact us</p><button class="pill" data-a="go" data-v="cs">Contact Now</button></div></div>' +
       '<div class="tiles">' +
       '<div class="tile r" data-a="go" data-v="recharge"><div class="bgi">' + pic('tilerecharge') + '</div><h4>Recharge</h4><span class="pill">GO &gt;</span></div>' +
@@ -206,8 +209,15 @@ PAGES.home = {
       '<div class="tile b"><div class="amt">' + money(income()) + '</div><div class="lab">Cumulative income</div><div class="pic">' + pic('balance2') + '</div></div>' +
       '</div><div class="pad"></div></div>' + nav();
   },
-  after: function (a, top) { if (top) maybeWelcome(); }
+  after: function (a, top) { runTick(); if (top) maybeWelcome(); }
 };
+/* the activity bar scrolls at a steady speed set in the admin panel (1 slowest to 10 fastest) and does not start over when the page repaints */
+function runTick() {
+  var d = document.querySelector('.tick .run div'); if (!d) return;
+  var u = Math.min(window.innerWidth, 540) / 720, w = d.scrollWidth / u, sp = Math.max(1, Math.min(10, Number(setting('tickerSpeed', 5)) || 5)), dur = Math.max(4, (640 + w) / (sp * 30));
+  if (!S.tickT0) S.tickT0 = Date.now();
+  d.style.animationDuration = dur.toFixed(2) + 's'; d.style.animationDelay = '-' + (((Date.now() - S.tickT0) / 1000) % dur).toFixed(2) + 's';
+}
 function maybeWelcome() {
   if (S.welcomed) return; S.welcomed = true;
   var body = String(setting('annBody', '')).trim(); if (S.s.annEnabled === false || !body) return;
@@ -695,7 +705,7 @@ async function rtRefresh() {
       jobs.push(loadAccount(), loadInv(), loadBanks());
       if (S.tx) jobs.push(loadTx()); if (S.wl) jobs.push(loadWl()); if (S.team) jobs.push(loadTeam()); if (S.tasks) jobs.push(loadTasks());
       Object.keys(S.members).forEach(function (l) { jobs.push(loadMembers(l)); });
-      if (cur().name === 'home') jobs.push(loadTick());
+      if (cur().name === 'home') jobs.push(refreshTick());
     }
     await Promise.all(jobs); _rt.ok = Date.now();
     if (rtSig() !== before) rtPaint();
@@ -739,7 +749,7 @@ function startPoll() {
   _pollT = setInterval(function () {
     if (document.hidden || !S.uid) return;
     loadAccount().then(function () { var n = cur().name; if (!busyInput() && (n === 'home' || n === 'mine' || n === 'withdraw')) { if (n === 'withdraw') { var e = $('#wd_rv'); } else draw(); } });
-    if (cur().name === 'home') loadTick().then(function () { /* the ticker repaints with the next home draw */ });
+    if (cur().name === 'home') refreshTick();
   }, 20000);
 }
 async function onAuth(user) {
@@ -755,7 +765,7 @@ async function onAuth(user) {
   if (early && !okAcct && !S.acct) early = false;
   if (!S.acct) { var r = await api('/account'); if (r.s === 409) { await api('/register', { referralCode: new URLSearchParams(location.search).get('code') || '' }); await loadAccount(); } }
   if (!S.acct) { showAuth('log'); return; }
-  loadInv(); loadTick(); loadBanks();
+  loadInv(); refreshTick(); loadBanks();
   try { localStorage.setItem('ps_boot', JSON.stringify({ uid: user.uid, s: S.s, v: S.v, prods: S.prods, acct: S.acct })); } catch (_) {}
   S.ready = true; if (!early) { S.tab = 'home'; S.stack = []; S.welcomed = false; } try { history.replaceState({ n: 0 }, ''); } catch (_) {} if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart();
 }
