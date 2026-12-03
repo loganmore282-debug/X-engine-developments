@@ -3977,6 +3977,10 @@ async function runAutoDeploy() {
     // the `pm2` CLI call only has to reach the separate pm2 daemon (a
     // systemd service, not a child of this process) before this process
     // itself goes away.
+    // The preview's nginx file lists the page addresses (/deposit, /teams ...); a new build can bring new ones, so it is rebuilt here too (best effort: a
+    // failure is logged and never stops the deploy; the file is checked with nginx -t and the old one put back if refused).
+    try { console.log('Auto-deploy: nginx:', String(await runDeployCmd('bash', [DEPLOY_APP_DIR + '/deploy/refresh-nginx.sh'], DEPLOY_APP_DIR)).trim().split('\n')[0]); }
+    catch (e) { console.warn('Auto-deploy: nginx refresh skipped:', e.message); }
     await runDeployCmd('pm2', ['reload', 'phonestore-server'], DEPLOY_APP_DIR);
     console.log('Auto-deploy: pulled + reloaded successfully');
   } catch (e) {

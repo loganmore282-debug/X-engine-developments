@@ -16,6 +16,8 @@ for (const [name, args] of Object.entries(variants)) {
     assert.ok(!/(^|[\s~*])[^"'\s]*\{\d+(,\d*)?\}/.test(line.replace(/"[^"]*"/g, '""')), name + ': an unquoted {n,m} in nginx config: ' + line.trim());
   }
 }
+// every page address of the app (/deposit, /teams ...) is answered with the app itself, in the preview and in a real-domain file
+{ const { PAGE_PATHS } = require('./app-routes'); for (const [name, args] of Object.entries(variants)) { const out = gen(args); assert.ok(PAGE_PATHS.every(p => out.includes(p)) && /rewrite \^ \/index\.html break;/.test(out), name + ': the page addresses are in the nginx file'); } }
 let nginx = ''; try { nginx = cp.execFileSync('which', ['nginx'], { encoding: 'utf8' }).trim(); } catch (_) {}
 if (!nginx) { console.log('PASS: nginx files have no unquoted braces (nginx itself not installed here, so nginx -t was skipped)'); process.exit(0); }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ngx-')), cert = path.join(dir, 'cert'); fs.mkdirSync(cert);

@@ -11,5 +11,5 @@ cd "$SRC/phonestore" && npm install --omit=dev --no-audit --no-fund 2>&1 | tail 
 cd "$SRC/phonestore/deploy" && pm2 reload ecosystem.config.js --only phonestore-server --update-env 2>&1 | tail -2
 # The preview's nginx file is rebuilt from the new code too (it is what lets /payment/<number> open on a reload); a bad file is put back by preview.sh itself.
 # A real domain's file is rebuilt by deploy/update-vps.sh instead.
-if [ -f /etc/nginx/conf.d/phonestore-preview.conf ] && [ ! -f /etc/nginx/conf.d/phonestore.conf ]; then bash "$SRC/phonestore/deploy/preview.sh" on 2>&1 | head -3; fi
+bash "$SRC/phonestore/deploy/refresh-nginx.sh" 2>&1 | head -3
 sleep 4; curl -s -m 8 "http://127.0.0.1:${PHONESTORE_PORT:-3009}/health"; echo
