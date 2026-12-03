@@ -659,6 +659,64 @@ function syncLock() { var on = !!document.querySelector('#wel, #dlg, #sheet, #bu
 new MutationObserver(syncLock).observe(document.body, { childList: true });
 document.addEventListener('touchmove', function (e) { if (document.documentElement.classList.contains('lock') && !(e.target.closest && e.target.closest('.wel .bd, .sheet .ls'))) e.preventDefault(); }, { passive: false });
 
+
+/* ---------- live updates ---------- */
+/* The server holds one connection open and says "g" (pictures, texts, products changed) or "u" (my balance, records, cards, team changed) the moment the
+   database changes. Then the app fetches the fresh data and repaints, so nothing waits for a timer. If the connection drops it reconnects at once. */
+var _rt = { ctl: null, retry: 1000, timer: null, flushT: null, ag: false, au: false, busy: false, again: false, ok: 0 };
+function rtSig() { try { return JSON.stringify([S.s, S.v, S.prods, S.acct, S.inv, S.banks, S.tx, S.wl, S.team, S.tasks, S.tick, S.members]); } catch (_) { return String(Math.random()); } }
+function rtMsg(blk) {
+  var line = blk.split('\n').filter(function (l) { return l.indexOf('data:') === 0; })[0]; if (!line) return;
+  var j; try { j = JSON.parse(line.slice(5)); } catch (_) { return; }
+  if (j.hello) { if (Date.now() - _rt.ok > 3000) { _rt.ag = true; _rt.au = true; } } else { if (j.g) _rt.ag = true; if (j.u) _rt.au = true; }
+  if ((_rt.ag || _rt.au) && !_rt.flushT) _rt.flushT = setTimeout(function () { _rt.flushT = null; rtRefresh(); }, 40);
+}
+async function rtRefresh() {
+  if (_rt.busy) { _rt.again = true; return; }
+  _rt.busy = true; var g = _rt.ag, u = _rt.au; _rt.ag = _rt.au = false;
+  try {
+    var before = rtSig(), jobs = [];
+    if (g) jobs.push(loadPublic());
+    if (u && S.uid) {
+      jobs.push(loadAccount(), loadInv(), loadBanks());
+      if (S.tx) jobs.push(loadTx()); if (S.wl) jobs.push(loadWl()); if (S.team) jobs.push(loadTeam()); if (S.tasks) jobs.push(loadTasks());
+      Object.keys(S.members).forEach(function (l) { jobs.push(loadMembers(l)); });
+      if (cur().name === 'home') jobs.push(loadTick());
+    }
+    await Promise.all(jobs); _rt.ok = Date.now();
+    if (rtSig() !== before) rtPaint();
+  } catch (_) {} finally { _rt.busy = false; if (_rt.again) { _rt.again = false; if (!_rt.flushT) _rt.flushT = setTimeout(function () { _rt.flushT = null; rtRefresh(); }, 40); } }
+}
+function rtPaint() {
+  if (!S.uid) { if (S.auth && typeof refreshAuth === 'function') refreshAuth(); return; }
+  if (!S.ready) return;
+  if (busyInput()) { clearTimeout(_rt.paintT); _rt.paintT = setTimeout(rtPaint, 700); return; }   // never repaint under a member who is typing
+  draw();
+}
+function rtOpen() {
+  if (_rt.ctl || document.hidden) return;
+  var ctl = new AbortController(); _rt.ctl = ctl;
+  (async function () {
+    var wait = false;
+    try {
+      var u = window.fbAuth && window.fbAuth.currentUser, tok = null;
+      if (u) { try { tok = await u.getIdToken(); } catch (_) {} }
+      var r = await fetch(API_BASE + '/events', { headers: tok ? { Authorization: 'Bearer ' + tok } : {}, cache: 'no-store', signal: ctl.signal });
+      if (!r.ok || !r.body) throw new Error('no stream');
+      _rt.retry = 1000;
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
+      for (;;) { var x = await rd.read(); if (x.done) break; buf += dec.decode(x.value, { stream: true }); var i; while ((i = buf.indexOf('\n\n')) >= 0) { var blk = buf.slice(0, i); buf = buf.slice(i + 2); rtMsg(blk); } }
+    } catch (_) { wait = true; }
+    if (_rt.ctl === ctl) { _rt.ctl = null; clearTimeout(_rt.timer); _rt.timer = setTimeout(rtOpen, wait ? _rt.retry : 300); _rt.retry = Math.min(15000, _rt.retry * 2); }
+  })();
+}
+function rtRestart() { try { if (_rt.ctl) { var c = _rt.ctl; _rt.ctl = null; c.abort(); } } catch (_) {} clearTimeout(_rt.timer); _rt.retry = 1000; rtOpen(); }
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { try { if (_rt.ctl) { var c = _rt.ctl; _rt.ctl = null; c.abort(); } } catch (_) {} clearTimeout(_rt.timer); }
+  else { _rt.ok = 0; rtOpen(); }
+});
+window.addEventListener('online', function () { rtRestart(); });
+
 /* ---------- start-up ---------- */
 function hideLoader() { var l = document.getElementById('ld0'); if (l) l.remove(); }
 var _pollT = null;
@@ -674,7 +732,7 @@ async function onAuth(user) {
   if (!user) { S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(); closeDialog(); closeSheet(); clearInterval(_pollT);
     try { localStorage.removeItem('ps_boot'); } catch (_) {}
     var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
-    await loadPublic(); refreshAuth(); preloadAuth(); return; }
+    rtRestart(); await loadPublic(); refreshAuth(); preloadAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
   var early = false;
   try { var b = JSON.parse(localStorage.getItem('ps_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.v = b.v || {}; S.prods = b.prods || []; S.acct = b.acct; S.ready = true; S.tab = 'home'; S.stack = []; S.welcomed = false; early = true; draw(true); } } catch (_) {}
@@ -685,7 +743,7 @@ async function onAuth(user) {
   if (!S.acct) { showAuth('log'); return; }
   loadInv(); loadTick(); loadBanks();
   try { localStorage.setItem('ps_boot', JSON.stringify({ uid: user.uid, s: S.s, v: S.v, prods: S.prods, acct: S.acct })); } catch (_) {}
-  S.ready = true; if (!early) { S.tab = 'home'; S.stack = []; S.welcomed = false; } try { history.replaceState({ n: 0 }, ''); } catch (_) {} if (early) draw(); else draw(true); hideLoader(); startPoll();
+  S.ready = true; if (!early) { S.tab = 'home'; S.stack = []; S.welcomed = false; } try { history.replaceState({ n: 0 }, ''); } catch (_) {} if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart();
 }
 window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._phonestoreAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);

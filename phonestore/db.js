@@ -47,6 +47,8 @@ async function connectMongo(_ignored) {
 }
 // Closes the database cleanly (used on shutdown) so the last writes are on disk.
 async function closeDb() { if (_store) { const s = _store; _store = null; await s.close(); } }
+// the live-updates module listens to every write
+function storeHandle() { return _store; }
 function dbStats() { return _store ? _store.stats() : null; }
 function backupNow(destDir) { if (!_store) throw new Error('database not open'); return _store.backup(destDir); }
 
@@ -599,4 +601,4 @@ const db = {
   },
 };
 
-module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow };
+module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow, storeHandle };

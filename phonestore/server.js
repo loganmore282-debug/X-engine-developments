@@ -115,7 +115,7 @@ const healthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 *
 // getSettings()/getProducts()'s own 60s in-process cache (see their own
 // comments), so a flood here costs cheap memory reads, not repeated Mongo
 // hits, regardless of how generous this ceiling is.
-const LIVE_POLL_ROUTES = new Set(['/duel/sync', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
+const LIVE_POLL_ROUTES = new Set(['/events', '/duel/sync', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
@@ -450,7 +450,8 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
 }
 
 // ── MONGODB ──
-const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow } = require('./db');
+const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, storeHandle } = require('./db');
+const realtime = require('./realtime');
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
@@ -4695,6 +4696,18 @@ async function memberVipLevelCached(userId) {
   _vipCache.set(userId, { v, at: Date.now() });
   return v;
 }
+// ── LIVE UPDATES ──
+// A held-open stream: the server says "something changed" the moment the database changes and the app fetches the fresh data. See realtime.js.
+// A member signs in with the normal token; a visitor who is not signed in (the login page) only hears about public changes (pictures, texts).
+app.get('/events', async (req, res) => {
+  let uid = '';
+  if (req.headers.authorization) { uid = (await verifyAuth(req).catch(() => null)) || ''; if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' }); }
+  realtime.open(req, res, { uid });
+});
+app.get('/admin/events', (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  realtime.open(req, res, { admin: true });
+});
 app.get('/account', async (req, res) => {
   const uid = await verifyAuth(req);
   if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -12048,6 +12061,12 @@ const PORT = process.env.PORT || 3000;
 // No MongoDB: the database is a folder on this VPS (PHONESTORE_DATA_DIR, default /srv/phonestore-data), opened by db.js / localstore.js.
 Promise.resolve().then(() => connectMongo())
   .then(() => {
+    try { realtime.start(storeHandle(), (c) => {
+      if (c === 'settings') _settingsCacheTs = 0;
+      if (c === 'products') { _productsCacheTs = 0; _vipCache.clear(); }
+      if (c === 'banners') { _bannerCacheTs = 0; _helpBannerCacheTs = 0; _announceImageCacheTs = 0; for (const k of Object.keys(_phonestoreImageCache)) delete _phonestoreImageCache[k]; }
+      if (c === 'content') _aboutCacheTs = 0;
+    }); } catch (e) { console.warn('Live updates could not start:', e.message); }
     // Listens on the loopback address ONLY: the whole world reaches this server through nginx (rate limits, headers, the separate admin host), never
     // directly on this port. BIND_HOST can override it for a test box; do not set it on the VPS.
     const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
@@ -12063,6 +12082,7 @@ Promise.resolve().then(() => connectMongo())
       if (_stopping) return; _stopping = true;
       console.log(sig + ': finishing the requests in flight, then stopping');
       // Requests in flight finish, THEN the database is closed (its last writes reach the disk), then the process exits.
+      try { realtime.stop(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();

@@ -97,6 +97,26 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   r = await J('GET', '/public/ticker'); eq([r.s, Array.isArray(r.j.items)], [200, true], 'the ticker answers');
   ok(r.j.items.length >= 6 && r.j.items.every(x => /^256\*\*\*\d{3}$/.test(x.phone) && x.amount > 0), 'the ticker is never empty: "256***676" style phones and amounts', r.j.items[0]);
   { const off = await J('POST', '/admin/settings/update', { settings: { tickerGenerated: false } }, null, true); eq(off.s, 200, 'generated activity switched off'); const r2 = await J('GET', '/public/ticker'); ok(r2.j.items.every(x => !x.generated), 'only real recharges then'); await J('POST', '/admin/settings/update', { settings: { tickerGenerated: true } }, null, true); }
+  // ---- live updates: the server says "changed" the moment the database changes ----
+  { const http = require('http');
+    const stream = (p, tok, adm) => new Promise(res => { const got = { text: '', status: 0, req: null }; const rq = http.get(base + p, { headers: Object.assign({}, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}) }, r2 => { got.status = r2.statusCode; got.type = r2.headers['content-type']; got.enc = r2.headers['content-encoding'] || ''; r2.setEncoding('utf8'); r2.on('data', d => { got.text += d; }); res(got); }); got.req = rq; rq.on('error', () => {}); });
+    const sA = await stream('/events', A.tok), sB = await stream('/events', B.tok), sAnon = await stream('/events'), sAdm = await stream('/admin/events', null, true);
+    await sleep(300);
+    ok([sA, sB, sAnon, sAdm].every(x => x.status === 200 && /text\/event-stream/.test(x.type) && !x.enc), 'the streams open, uncompressed', [sA.status, sA.type, sA.enc]);
+    ok((await stream('/events', 'not-a-token')).status === 401, 'a bad token is refused'); ok((await stream('/admin/events')).status === 401, 'the admin stream needs the admin key');
+    for (const x of [sA, sB, sAnon, sAdm]) { x.text = ''; }
+    await fund(A, 1000); await sleep(400);
+    ok(/"u":1/.test(sA.text), 'a recharge reaches the member at once', sA.text); ok(!/\d{3,}/.test(sA.text.replace(/"u":1/g, '')), 'a note carries no data'); ok(!/"u":1/.test(sAnon.text), 'a visitor hears nothing of a member'); ok(/"a":1/.test(sAdm.text), 'and the admin panel', sAdm.text);
+    for (const x of [sA, sB, sAnon, sAdm]) { x.text = ''; }
+    await J('POST', '/admin/settings/update', { settings: { rulesText: 'live ' + Date.now() } }, null, true); await sleep(400);
+    ok([sA, sB, sAnon].every(x => /"g":1/.test(x.text)), 'a changed text reaches every member and visitor', [sA.text, sB.text, sAnon.text]);
+    eq((await J('GET', '/public/settings')).j.settings.rulesText.slice(0, 5), 'live ', 'and the very next read already has it (no stale cache)');
+    for (const x of [sA, sB, sAnon, sAdm]) { x.text = ''; }
+    const D = await member(A.code); for (const x of [sA, sB, sAnon, sAdm]) { x.text = ''; }
+    await fund(D, 500); await sleep(400);
+    ok(/"u":1/.test(sA.text), 'the member above hears about their team member\'s recharge (team numbers move)', sA.text);
+    ok(!/"u":1/.test(sB.text) && !/"u":1/.test(sAnon.text), 'a member who is not above hears nothing of it', sB.text);
+    for (const x of [sA, sB, sAnon, sAdm]) x.req.destroy(); }
   child.kill('SIGKILL');
   console.log(`PASS: Phone Store server additions (${n} checks)`); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });

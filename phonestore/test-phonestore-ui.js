@@ -28,7 +28,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   ok((await J('POST', '/admin/phonestore-image/set', { slot: 'toplogo', image: png }, null, true)).s === 200, 'a picture');
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://127.0.0.1:' + WEB + '/?code=' + code, { waitUntil: 'networkidle' });
+  await p.goto('http://127.0.0.1:' + WEB + '/?code=' + code, { waitUntil: 'load' });
   ok(await p.locator('#au_r:not(.hide)').count() === 1 && await p.locator('#au_l.hide').count() === 1, 'the invitation link opens Register (Login is ready behind it)');
   await p.click('#au_r [data-a=toLogin]'); ok(await p.locator('#au_l:not(.hide)').count() === 1, 'Go to login switches at once'); await p.click('#au_l [data-a=toReg]'); ok(await p.locator('#au_r:not(.hide)').count() === 1, 'and back to register'); ok(await p.inputValue('#r_ic') === code, 'with the code filled in');
   const toastOf = async () => (await p.locator('.toast').first().textContent()).trim();
@@ -41,8 +41,12 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     ok(/font-size:calc\(var\(--u\)\*44\)/.test(r) && /<b>bold<\/b>/.test(r) && !/<img/.test(r) && /&lt;img/.test(r), 'sizes and bold in typed text work and nothing else gets through', r);
     ok(await p.evaluate(() => rich('[s=99]x[/s]').indexOf('*90)') > 0), 'a size is kept between 12 and 90'); }
   ok(await p.locator('.home .top img').count() === 1, 'the uploaded logo shows in the top bar'); ok(await p.locator('.tile').count() === 6, 'six tiles');
-  const uid = await p.evaluate(() => S.uid); ok((await J('POST', '/admin/deposit', { userId: uid, amount: 100000, note: 't' }, null, true)).s === 200, 'funded');
-  await p.evaluate(() => loadAccount().then(() => draw()));
+  const uid = await p.evaluate(() => S.uid);
+  // live: an admin credit and a changed text show up in the open app by themselves, with no reload and no manual refresh
+  { const b0 = await p.evaluate(() => bal()); ok((await J('POST', '/admin/deposit', { userId: uid, amount: 100000, note: 't' }, null, true)).s === 200, 'funded');
+    const t0 = Date.now(); await p.waitForFunction(b => bal() === b + 100000, b0, { timeout: 3000 }); ok(Date.now() - t0 < 2500, 'a credit from the admin reaches the open app by itself', Date.now() - t0);
+    await J('POST', '/admin/settings/update', { settings: { annBody: 'Live text ' + Date.now() } }, null, true); await p.waitForFunction(() => /^Live text/.test(S.s.annBody || ''), null, { timeout: 3000 }); ok(true, 'a changed text reaches the open app by itself');
+    ok(await p.evaluate(() => !!_rt.ctl), 'the live connection is open'); }
   // every tab and page opens
   for (const t of ['product', 'team', 'mine', 'home']) { await p.evaluate(t => tab(t), t); await p.waitForTimeout(300); ok(await p.locator('.nav button.on').count() === 1, 'tab ' + t); }
   ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens again when returning to Home from another tab'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it again');

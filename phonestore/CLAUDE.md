@@ -22,6 +22,9 @@ rewritten from scratch** and no longer shares anything with PersonalCare's UI. B
 - Pages the screenshots did not show (payment page after Confirm, My Products rows, About/Regulation/Download APP, task Claim state) are designed in the same style; confirm with the owner.
 - Preview locally: start the server (`PHONESTORE_DATA_DIR=<tmp> ADMIN_KEY=... NODE_ENV=development node server.js`), serve `user/` with a small proxy for `/k7x2/*`, and render with Playwright at 360x700, deviceScaleFactor 2 (= the screenshots' 720x1400).
 
+## Live updates (owner: "update in real time, everything")
+`realtime.js`: `localstore.js` calls `onChange(collection, id, newDoc, oldDoc)` on every write; the module works out who it matters to and sends a note (`{"g":1}` = public data changed, `{"u":1}` = this member's data changed, `{"a":1}` = admin) down a held-open stream (`GET /events`, `GET /admin/events`; the member token / admin key in the Authorization header). Notes carry no data; the app refetches through the normal routes (`rtRefresh()` in the member app, `evStart()` in the admin). Short server caches (settings, products, pictures) are dropped on the write so the refetch is never stale. Changes within 60 ms go out as one note; the member stream is closed while the tab is hidden and reopens (with a full refresh) when it is shown. nginx needs no change (`X-Accel-Buffering: no`, a heartbeat every 15 s, `text/event-stream` is not in `gzip_types`). Do not use Playwright `networkidle` against the app any more (the stream never goes idle).
+
 ## Hosting (same Contabo VPS as the other apps, completely separate)
 - code `/srv/phonestore-src/phonestore` (branch **`claude/phonestore-build`**), secrets `/srv/phonestore-secrets/secrets.local.js`, pm2 **`phonestore-server`**, port **3009** (loopback),
   database folder `/srv/phonestore-data` (no MongoDB), backups `/srv/phonestore-backups`, dev ports 8106 / 8107. Never `pm2 reload all` / `restart all` / `delete all`.
