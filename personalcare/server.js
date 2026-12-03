@@ -116,13 +116,18 @@ const healthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 *
 // comments), so a flood here costs cheap memory reads, not repeated Mongo
 // hits, regardless of how generous this ceiling is.
 const LIVE_POLL_ROUTES = new Set(['/duel/sync', '/duel/stream', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
+// Tap Duel: while a round is on the phone sends its taps the moment the last answer comes back (up to ~60 a second) and keeps a live stream open; its own, wider limits so a
+// round is never cut by the 20-a-second poll limit. Both are memory-only calls.
+const DUEL_LIVE_ROUTES = new Set(['/duel/sync', '/duel/stream']);
+const duelLimiter = rateLimit({ windowMs: 60 * 1000, max: 6000, keyGenerator: rlKeyByUser, standardHeaders: true, legacyHeaders: false, message: { status: 'error', message: 'Too many requests. Slow down.' } });
+const duelIpLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 18000, standardHeaders: false, legacyHeaders: false, message: { status: 'error', message: 'Too many requests from this network. Slow down.' } });
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
 const livePollIpLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 3600, standardHeaders: false, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests from this network. Slow down.' } });
-app.use((req, res, next) => (req.path === '/health' ? healthLimiter(req, res, next) : LIVE_POLL_ROUTES.has(req.path) ? livePollIpLimiter(req, res, next) : ipOnlyLimiter(req, res, next)));
-app.use((req, res, next) => (req.path === '/health' ? next() : LIVE_POLL_ROUTES.has(req.path) ? livePollLimiter(req, res, next) : globalLimiter(req, res, next)));
+app.use((req, res, next) => (req.path === '/health' ? healthLimiter(req, res, next) : DUEL_LIVE_ROUTES.has(req.path) ? duelIpLimiter(req, res, next) : LIVE_POLL_ROUTES.has(req.path) ? livePollIpLimiter(req, res, next) : ipOnlyLimiter(req, res, next)));
+app.use((req, res, next) => (req.path === '/health' ? next() : DUEL_LIVE_ROUTES.has(req.path) ? duelLimiter(req, res, next) : LIVE_POLL_ROUTES.has(req.path) ? livePollLimiter(req, res, next) : globalLimiter(req, res, next)));
 
 const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,

@@ -34,6 +34,7 @@ const SEARCH_MS = FAST ? 4000 : 30000;       // how long a member waits for an o
 const COUNTDOWN_MS = FAST ? (Number(process.env.TAPDUEL_COUNTDOWN_MS) || 700) : 4000;      // 3 - 2 - 1 - GO, from the moment of the match
 const GRACE_MS = FAST ? 500 : 1300;          // taps that were in the post when the clock stopped still count
 const KEEP_MS = 10 * 60 * 1000;              // finished rounds stay in memory this long (the app asks for its result)
+const PUSH_MS = 10;                          // the other player's count is pushed at most every 10 ms (a burst of taps becomes one line)
 const ALIVE_MS = FAST ? 1500 : 6000;                       // a waiting member whose phone has not asked for 6 seconds is not matched (the phone is closed or asleep); it is matched as soon as it asks again
 const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
 const MAX_BATCH = 240;                       // stamps taken from one request
@@ -295,13 +296,13 @@ module.exports = function mountTapDuel(ctx) {
     const line = JSON.stringify(Object.assign({ serverNow: setNow() }, obj)) + '\n';
     for (const c of set) { try { c.res.write(line); } catch (_) {} }
   }
-  // Both players' counts, coalesced to at most one line per 40 ms per round.
+  // Both players' counts, coalesced to at most one line per PUSH_MS (10 ms) per round.
   function pushCounts(duel) {
     if (duel._pushT) return;
     duel._pushT = setTimeout(() => {
       duel._pushT = null;
       for (let i = 0; i < 2; i++) pushSeat(duel.seats[i], { t: 'opp', oppTaps: duel.taps[1 - i] });
-    }, 40);
+    }, PUSH_MS);
   }
   function pushDone(duel) { for (const id of duel.seats) pushSeat(id, { t: 'done' }); }
   // The round is ready to be decided: the clock has stopped and either both phones say everything they tapped has been sent, or the short wait for the last taps is over.
@@ -312,6 +313,7 @@ module.exports = function mountTapDuel(ctx) {
     const uid = await memberOr401(req, res); if (!uid) return;
     const seat = seats.get(String(req.query.seat || ''));
     if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
+    try { req.socket.setNoDelay(true); } catch (_) {}   // no waiting to fill a packet: each line leaves at once
     res.status(200);
     res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive' });
     if (res.flushHeaders) res.flushHeaders();

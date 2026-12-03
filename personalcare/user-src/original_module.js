@@ -6986,7 +6986,7 @@ window.tdCancel = async function(fromBack){
 /* ---- the polling loop ---- */
 function tdStopPoll(){ clearTimeout(_td.poll); _td.poll = null; _td.polling = false; tdCloseStream(); }
 function tdStartPoll(){ tdStopPoll(); _td.polling = true; tdSyncOnce(); }
-function tdEvery(){ var p = _td.phase; return p === 'live' ? (_td.useStamps && _td.stamps.length > _td.ack ? 50 : 250) : p === 'settling' ? 150 : p === 'countdown' ? 300 : p === 'searching' ? 700 : 450; }
+function tdEvery(){ var p = _td.phase; return p === 'live' ? (_td.useStamps && _td.stamps.length > _td.ack ? 10 : 200) : p === 'settling' ? 150 : p === 'countdown' ? 300 : p === 'searching' ? 700 : 450; }
 /* ONE CLOCK: the server's time is read from every answer (Cristian's method: the server's clock was read about half a trip before the answer arrived) and the reading from the
    shortest trip of the last 15 seconds is kept. The round's start and end are absolute server times, so this phone and the opponent's show the same 3-2-1, GO and Time!
    to within a few tens of milliseconds, whatever either phone's own clock says. */
@@ -7000,7 +7000,7 @@ function tdLearnClock(r, sent, got){
   _td.off = best.off; _td.offOk = true;
 }
 // Taps go to the server as soon as they are made (not on a timer): one request at a time, the next straight after the answer.
-function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 40) return; clearTimeout(_td.poll); tdSyncOnce(); }
+function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 10) return; clearTimeout(_td.poll); tdSyncOnce(); }
 // The other player's count and the end of the round arrive the moment they happen (one JSON line per change). A phone or a server without it just polls.
 function tdOpenStream(){
   if (_td.stream || !_td.seat || _td.noStream || typeof AbortController === 'undefined') return;
@@ -7166,7 +7166,7 @@ function tdFrame(){
   var pw = $('tdPadWrap'); if (pw) pw.classList.toggle('hot', left <= 3000 && left > 0);
   // numbers ease toward the truth
   var mine = _td.taps, opp = Number(v.oppTaps) || 0;
-  _td.shown[0] += (mine - _td.shown[0]) * 0.5; _td.shown[1] += (opp - _td.shown[1]) * 0.28;
+  _td.shown[0] += (mine - _td.shown[0]) * 0.6; _td.shown[1] += (opp - _td.shown[1]) * 0.5;
   if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp;
   var m = $('tdMyN'), o = $('tdOpN'); if (m) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
   var sum = _td.shown[0] + _td.shown[1], share = sum > 0 ? _td.shown[0] / sum : 0.5;
