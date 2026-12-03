@@ -45,13 +45,23 @@ img{display:block;-webkit-user-drag:none}
 .nomore{text-align:center;color:#666;font-size:30u;line-height:40u}
 .dots{width:100%}
 /* ---------- toast + dialog ---------- */
-.toast{position:fixed;left:50%;top:50%;z-index:1000;transform:translate(-50%,-50%);width:max-content;max-width:70%;min-width:0;padding:15u 22u;border-radius:15u;background:rgba(0,0,0,.7);color:#fff;font-size:26u;line-height:37u;text-align:center;pointer-events:none;word-break:break-word;opacity:0;transition:opacity .15s}
-.toast.show{opacity:1}
+.toast{position:fixed;left:50%;top:50%;z-index:1000;transform:translate(-50%,-50%);width:max-content;max-width:70%;min-width:0;padding:15u 22u;border-radius:15u;background:rgba(0,0,0,.7);color:#fff;font-size:26u;line-height:37u;text-align:center;pointer-events:none;word-break:break-word;opacity:0;transform:translate(-50%,-50%) scale(.94);transition:opacity .5s ease,transform .5s ease}
+.toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .toast.ic2{width:225u;min-width:0;padding:30u 22u;font-size:24u;line-height:38u;word-break:break-all}
 .toast.ic2 b{display:block;font-size:64u;line-height:60u;font-weight:400;margin-bottom:4u}
-.toast.aut{position:absolute;transform:translate(-50%,-50%);background:#000;border-radius:0;padding:0 14u;width:max-content;max-width:74%;min-width:0;font-size:24u;line-height:36u;text-align:center;word-break:break-all;z-index:30}
+.toast.aut{position:absolute;background:#000;border-radius:0;padding:0 14u;width:max-content;max-width:74%;min-width:0;font-size:24u;line-height:36u;text-align:center;word-break:break-all;z-index:30}
 .bg{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.7);display:none}
 .bg.show{display:block}
+/* popups share the welcome dialog's animation: fade + slight scale, 0.5 s both ways; the dim layer fades with them */
+.bg.fade{display:block;opacity:0;transition:opacity .5s ease}
+.bg.fade.show{opacity:1}
+.bg.fade:not(.show){pointer-events:none}
+.dlg.fade,.by.fade{display:block;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s ease,transform .5s ease,visibility 0s linear .5s}
+.dlg.fade{transform:translate(-50%,-50%) scale(.94)}
+.by.fade{transform:translateX(-50%) scale(.94)}
+.dlg.fade.show,.by.fade.show{opacity:1;visibility:visible;pointer-events:auto;transition-delay:0s}
+.dlg.fade.show{transform:translate(-50%,-50%) scale(1)}
+.by.fade.show{transform:translateX(-50%) scale(1)}
 .dlg{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:910;width:600u;background:#fff;border-radius:30u;overflow:hidden;display:none}
 .dlg.show{display:block}
 .dlg h4{margin:0;padding:48u 40u 0;text-align:center;font-size:30u;line-height:44u;font-weight:700;color:#222}
@@ -611,7 +621,7 @@ html.lock,html.lock body{overflow:hidden}
   #gpFaster.sent .gp-ta{background:#fafafa;color:#777;}
   .gp-done .c .pic svg{overflow:visible;}
   /* ---- notices: the dark message box, the small "Copied." pill, and the Loading box ---- */
-  .gp-toast{position:fixed;left:50%;top:50%;z-index:420;width:50%;box-sizing:border-box;transform:translate(-50%,-50%) scale(.94);opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;
+  .gp-toast{position:fixed;left:50%;top:50%;z-index:420;width:50%;box-sizing:border-box;transform:translate(-50%,-50%) scale(.94);opacity:0;pointer-events:none;transition:opacity .5s ease,transform .5s ease;
     background:#4a4a4a;color:#fff;border-radius:10px;padding:8.3px 8px;font:400 14px/20px Roboto,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;text-align:center;}
   .gp-toast.pill{width:auto;max-width:70%;border-radius:26px;padding:9px 18px;background:rgba(112,112,112,.95);font-size:14px;line-height:20px;}
   .gp-toast.show{opacity:1;transform:translate(-50%,-50%) scale(1);}

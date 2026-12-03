@@ -27,25 +27,33 @@ function openLink(u) { u = link(u); if (!u) { toast('This link has not been set 
 
 /* ---------- toast, dialog ---------- */
 var _tt = null;
+/* every popup (notices, confirm dialogs, buy dialog) uses the welcome dialog's animation: fade + slight scale, 0.5 s, in and out */
+function fadeIn() { var a = arguments; requestAnimationFrame(function () { requestAnimationFrame(function () { for (var i = 0; i < a.length; i++) if (a[i]) a[i].classList.add('show'); }); }); }
+function fadeOut(a, b, instantly) {
+  [a, b].forEach(function (x) {
+    if (!x) return; x.removeAttribute('id');
+    if (instantly === true) { x.remove(); return; }
+    x.classList.remove('show'); x.classList.add('out'); setTimeout(function () { x.remove(); }, 520);
+  });
+}
 function toast(msg, o) {
   o = o || {}; var old = $('.toast'); if (old) old.remove(); clearTimeout(_tt);
   var t = document.createElement('div'); t.className = 'toast' + (o.icon ? ' ic2' : '');
-  t.innerHTML = (o.icon ? '<b>!</b>' : '') + esc(msg); document.body.appendChild(t);
-  requestAnimationFrame(function () { t.classList.add('show'); });
-  _tt = setTimeout(function () { t.classList.remove('show'); setTimeout(function () { t.remove(); }, 200); }, o.ms || 2000);
+  t.innerHTML = (o.icon ? '<b>!</b>' : '') + esc(msg); document.body.appendChild(t); fadeIn(t);
+  _tt = setTimeout(function () { fadeOut(t); }, o.ms || 2000);
 }
 function authToast(msg, form) {
   var old = $('.toast.aut'); if (old) old.remove(); clearTimeout(_tt);
-  var t = document.createElement('div'); t.className = 'toast aut show'; t.style.top = U(140); t.style.left = '50%'; t.textContent = msg; form.appendChild(t);
-  _tt = setTimeout(function () { t.remove(); }, 2200);
+  var t = document.createElement('div'); t.className = 'toast aut'; t.style.top = U(140); t.style.left = '50%'; t.textContent = msg; form.appendChild(t); fadeIn(t);
+  _tt = setTimeout(function () { fadeOut(t); }, 2200);
 }
 function dialog(o) {
-  closeDialog(); var bg = document.createElement('div'); bg.className = 'bg show'; bg.id = 'dlgBg';
-  var d = document.createElement('div'); d.className = 'dlg show'; d.id = 'dlg';
+  closeDialog(true); var bg = document.createElement('div'); bg.className = 'bg fade'; bg.id = 'dlgBg';
+  var d = document.createElement('div'); d.className = 'dlg fade'; d.id = 'dlg';
   d.innerHTML = '<h4>' + esc(o.title) + '</h4><p>' + esc(o.text) + '</p><div class="row"><button data-a="dlgNo">' + esc(o.no || 'Cancel') + '</button><button data-a="dlgOk">' + esc(o.ok || 'OK') + '</button></div>';
-  document.body.appendChild(bg); document.body.appendChild(d); S.dlg = o;
+  document.body.appendChild(bg); document.body.appendChild(d); S.dlg = o; fadeIn(bg, d);
 }
-function closeDialog() { var a = $('#dlg'), b = $('#dlgBg'); if (a) a.remove(); if (b) b.remove(); S.dlg = null; }
+function closeDialog(instantly) { fadeOut($('#dlg'), $('#dlgBg'), instantly); S.dlg = null; }
 
 /* ---------- server calls ---------- */
 async function api(path, body, opt) {
@@ -484,16 +492,16 @@ PAGES.product = {
   after: function (a, top) { if (!top) return; loadInv().then(function () { if (cur().name === 'product' && !busyInput()) draw(); }); }
 };
 function buyDialog(key) {
-  var p = S.prods.find(function (x) { return x.key === key; }); if (!p) return; closeBuy();
-  var bg = document.createElement('div'); bg.className = 'bg show'; bg.id = 'buyBg'; var d = document.createElement('div'); d.className = 'by show'; d.id = 'buy';
+  var p = S.prods.find(function (x) { return x.key === key; }); if (!p) return; closeBuy(true);
+  var bg = document.createElement('div'); bg.className = 'bg fade'; bg.id = 'buyBg'; var d = document.createElement('div'); d.className = 'by fade'; d.id = 'buy';
   var lim = Number(p.buyLimit) || 0;
   d.innerHTML = '<div class="tp"><div class="im">' + (p.image ? '<img src="' + esc(p.image) + '" alt="">' : '') + '</div><b>' + esc(p.name) + '</b><span>' + money(p.price) + '</span></div>' +
     (lim ? '<div class="lim">(Purchase limit per user: <b>' + lim + '</b>)</div>' : '') + '<div class="dd"></div><div class="st1">Income settled every 24h</div><div class="st2">You can buy multiple devices to increase your income</div>' +
     '<div class="ln"><span>Term:</span><span>' + (p.cycle || 180) + ' days</span></div><div class="ln"><span>Daily income:</span><span>' + money(p.dailyPayout) + '</span></div><div class="ln"><span>Total income:</span><span>' + money(p.expectedReturn) + '</span></div>' +
     '<div class="bb"><button class="c" data-a="buyNo">Cancel</button><button class="o" data-a="buyOk" data-v="' + esc(p.key) + '">Confirm</button></div>';
-  document.body.appendChild(bg); document.body.appendChild(d);
+  document.body.appendChild(bg); document.body.appendChild(d); fadeIn(bg, d);
 }
-function closeBuy() { var a = $('#buy'), b = $('#buyBg'); if (a) a.remove(); if (b) b.remove(); }
+function closeBuy(instantly) { fadeOut($('#buy'), $('#buyBg'), instantly); }
 var _buyBusy = false;
 async function buyOk(key) {
   var p = S.prods.find(function (x) { return x.key === key; }); if (!p || _buyBusy) return;
@@ -667,8 +675,8 @@ var A = {
   shCancel: closeSheet, shOk: function () { if (S.sheet) S.sheet.ok(); },
   bindGo: bindGo,
   delBank: function (el) { var id = el.dataset.v; dialog({ title: 'Delete Bank Account', text: 'Are you sure you want to delete this bank account?', ok: 'Delete', onOk: async function () { var r = await api('/bank/delete', { id: id }); if (!r.ok) { toast(msgOf(r, 'Could not delete')); return; } S.banks = S.banks.filter(function (b) { return b.id !== id; }); if (S.sel.bank === id) S.sel.bank = S.banks[0] && S.banks[0].id; toast('Bank account deleted'); draw(); } }); },
-  dlgNo: closeDialog, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
-  buy: function (el) { buyDialog(el.dataset.v); }, soldout: function () { toast('This product is sold out'); }, buyNo: closeBuy, buyOk: function (el) { buyOk(el.dataset.v); },
+  dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
+  buy: function (el) { buyDialog(el.dataset.v); }, soldout: function () { toast('This product is sold out'); }, buyNo: function () { closeBuy(); }, buyOk: function (el) { buyOk(el.dataset.v); },
   tlv: function (el) { S.tl = +el.dataset.v; draw(); if (!S.members[S.tl]) loadMembers(S.tl).then(function () { if (cur().name === 'teamRec') draw(); }); },
   balTab: function (el) { S.balTab = el.dataset.v; draw(); },
   logout: logout, chpwGo: chpwGo, rdGo: rdGo,
@@ -763,7 +771,7 @@ function startPoll() {
   }, 20000);
 }
 async function onAuth(user) {
-  if (!user) { try { if (typeof gpLeave === 'function') gpLeave(true); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = S.dr = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(true); closeDialog(); closeSheet(); clearInterval(_pollT);
+  if (!user) { try { if (typeof gpLeave === 'function') gpLeave(true); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = S.dr = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(true); closeDialog(true); closeBuy(true); closeSheet(); clearInterval(_pollT);
     try { localStorage.removeItem('ps_boot'); } catch (_) {}
     var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
     rtRestart(); await loadPublic(); refreshAuth(); preloadAuth(); return; }
