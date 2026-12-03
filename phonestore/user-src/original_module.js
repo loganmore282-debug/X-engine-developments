@@ -285,25 +285,48 @@ function rcCheck() {
   var i = $('#rc_amt'), b = $('#rc_go'); if (!i || !b) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0;
   var ok = v >= Number(setting('minDeposit', 10000)) && !!S.sel.method; b.classList.toggle('off', !ok); b.dataset.ok = ok ? '1' : '';
 }
+var _rcBusy = false;
 async function rcGo() {
   var i = $('#rc_amt'), v = Number(String(i.value).replace(/[^\d]/g, '')) || 0, min = Number(setting('minDeposit', 10000));
   if (!S.sel.method) { toast('Please select a payment method'); return; }
   if (!v) { toast('Please enter the amount'); return; }
   if (v < min) { toast('The minimum deposit amount is ' + money(min)); return; }
-  gpStart(v);   // page 1: MTN or Airtel and the number you pay from; page 2: where to pay (the payment pages at the end of this file)
+  if (_rcBusy) return; _rcBusy = true; procOn(true);
+  try {
+    var t0 = Date.now(), r = await gpStart(v);   // the payment methods are fetched while the "Processing payment..." box shows (at least 0.7 s, as in the original app)
+    await new Promise(function (ok) { setTimeout(ok, Math.max(0, 700 - (Date.now() - t0))); });
+    if (r) gpOpenPick(v, r);   // page 1: MTN or Airtel and the number you pay from; then page 2: where to pay (the payment pages at the end of this file)
+  } finally { procOn(false); _rcBusy = false; }
+}
+/* the dark "Processing payment..." box over the page, and the button reading "Processing..." */
+function procOn(on) {
+  var b = $('#rc_go'), o = document.getElementById('procBox');
+  if (b) { b.textContent = on ? 'Processing...' : 'Confirm'; b.classList.toggle('off', on || b.dataset.ok !== '1'); }
+  if (on && !o) {
+    var d = document.createElement('div'); d.id = 'procBox'; d.className = 'proc-bg';
+    var sp = ''; for (var k = 0; k < 12; k++) sp += '<rect x="11" y="1" width="2" height="6" rx="1" transform="rotate(' + k * 30 + ' 12 12)" opacity="' + (0.15 + k * 0.07).toFixed(2) + '"/>';
+    d.innerHTML = '<div class="proc-box"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">' + sp + '</svg><p>Processing payment...</p></div>'; document.body.appendChild(d);
+  } else if (!on && o) o.remove();
 }
 
+/* Recharge Records: one row per recharge attempt (order number, time, amount, where it stands) */
+async function loadDr() { var r = await api('/deposit/records'); if (r.ok) S.dr = r.j.records || []; }
+function trDate(ms) {
+  try { var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    return p.month + '/' + p.day + '/' + p.year + ' ' + (p.hour === '24' ? '00' : p.hour) + ':' + p.minute + ':' + p.second; } catch (_) { return ''; }
+}
 PAGES.rechargeRec = {
   html: function () {
-    var rows = S.tx ? S.tx.filter(function (t) { return t.type === 'deposit'; }) : null;
-    var body = rows === null ? '<div class="nomore" style="padding-top:' + U(60) + '">Loading...</div>' : rows.length ? rows.map(function (t) {
-      var st = t.status === 'success' ? 'Successful' : t.status === 'failed' ? 'Failed' : 'Processing', c = st === 'Successful' ? 'ok' : st === 'Failed' ? 'no' : 'pn';
-      return '<div class="wr"><div class="a1"><span>' + esc(t.ref || t.statementId || '') + '</span><span class="' + c + '">' + st + '</span></div>' + kv('Amount', money(t.amount)) + kv('Date', dateOf(t)) + '</div>';
-    }).join('') + empty() : empty();
+    var rows = S.dr || null, lab = { success: ['Successful', 'ok'], failed: ['Failed', 'no'], progress: ['In Progress', 'pn'] };
+    var body = rows === null ? '<div class="nomore" style="padding-top:' + U(60) + '">Loading...</div>' : (rows.length ? '<div class="rrs">' + rows.map(function (t) {
+      var s = lab[t.state] || lab.progress;
+      return '<div class="rr"><span class="n">' + esc(t.no) + '</span><span class="m">' + money(t.amount) + '</span><span class="d">' + esc(trDate(t.at)) + '</span><span class="s ' + s[1] + '">' + s[0] + '</span></div>';
+    }).join('') + '</div>' : '') + empty();
     return '<div class="pg w">' + hdr('Recharge Records') + body + '</div>';
   },
-  after: function (a, top) { if (!top) return; if (!S.tx) loadTx().then(function () { if (cur().name === 'rechargeRec') draw(); }); else loadTx().then(function () { if (cur().name === 'rechargeRec' && !busyInput()) draw(); }); }
+  after: function (a, top) { if (!top) return; loadDr().then(function () { if (cur().name === 'rechargeRec' && !busyInput()) draw(); }); }
 };
+
 function kv(k, v) { return '<div class="k"><span>' + k + '</span><span>: ' + v + '</span></div>'; }
 
 /* ---------- TASK CENTER ---------- */
@@ -622,7 +645,7 @@ var A = {
   welOk: function () { closeWelcome(); }, welTg: function () { openLink(setting('telegramChannel', '')); },
   chip: function (el) { var i = $('#rc_amt'); if (i) { i.value = el.dataset.v; rcCheck(); } },
   method: function (el) { S.sel.method = el.dataset.v; var i = $('#rc_amt'), v = i ? i.value : ''; draw(); var j = $('#rc_amt'); if (j) { j.value = v; rcCheck(); } },
-  rcGo: rcGo, gpPick: function (el) { gpPickNet(el.dataset.name); }, gpConfirm: gpConfirm, gpSend: gpSend, gpCopyAcct: function () { gpCopyId('gpAcct'); }, gpCopyName: function () { gpCopyId('gpName'); }, gpCopyMine: function (el) { gpCopy(G('gpMine').textContent, 'Copied.', true, el); }, gpExpiredClose: gpExpiredClose, mwpResume: mwpResume, copy: function (el) { copyText(el.dataset.v, el.dataset.m || 'Copied'); },
+  rcGo: rcGo, gpPick: function (el) { gpPickNet(el.dataset.name); }, gpConfirm: gpConfirm, gpSend: gpSend, gpResults: gpResults, gpCopyAcct: function () { gpCopyId('gpAcct'); }, gpCopyName: function () { gpCopyId('gpName'); }, gpCopyMine: function (el) { gpCopy(G('gpMine').textContent, 'Copied.', true, el); }, gpExpiredClose: gpExpiredClose, mwpResume: mwpResume, copy: function (el) { copyText(el.dataset.v, el.dataset.m || 'Copied'); },
   claim: function (el) { claim(el.dataset.v); }, doCheckin: doCheckin, wdGo: wdGo,
   pickBank: function () {
     S.sel.amt = ($('#wd_amt') || {}).value || '';
@@ -658,7 +681,7 @@ document.addEventListener('touchmove', function (e) { if (document.documentEleme
 /* The server holds one connection open and says "g" (pictures, texts, products changed) or "u" (my balance, records, cards, team changed) the moment the
    database changes. Then the app fetches the fresh data and repaints, so nothing waits for a timer. If the connection drops it reconnects at once. */
 var _rt = { ctl: null, retry: 1000, timer: null, flushT: null, ag: false, au: false, busy: false, again: false, ok: 0 };
-function rtSig() { try { return JSON.stringify([S.s, S.v, S.prods, S.acct, S.inv, S.banks, S.tx, S.wl, S.team, S.tasks, S.tick, S.members]); } catch (_) { return String(Math.random()); } }
+function rtSig() { try { return JSON.stringify([S.s, S.v, S.prods, S.acct, S.inv, S.banks, S.tx, S.dr, S.wl, S.team, S.tasks, S.tick, S.members]); } catch (_) { return String(Math.random()); } }
 function rtMsg(blk) {
   var line = blk.split('\n').filter(function (l) { return l.indexOf('data:') === 0; })[0]; if (!line) return;
   var j; try { j = JSON.parse(line.slice(5)); } catch (_) { return; }
@@ -673,7 +696,7 @@ async function rtRefresh() {
     if (g) jobs.push(loadPublic());
     if (u && S.uid) {
       jobs.push(loadAccount(), loadInv(), loadBanks());
-      if (S.tx) jobs.push(loadTx()); if (S.wl) jobs.push(loadWl()); if (S.team) jobs.push(loadTeam()); if (S.tasks) jobs.push(loadTasks());
+      if (S.tx) jobs.push(loadTx()); if (S.dr) jobs.push(loadDr()); if (S.wl) jobs.push(loadWl()); if (S.team) jobs.push(loadTeam()); if (S.tasks) jobs.push(loadTasks());
       Object.keys(S.members).forEach(function (l) { jobs.push(loadMembers(l)); });
       if (cur().name === 'home') jobs.push(refreshTick());
     }
@@ -733,7 +756,7 @@ function startPoll() {
   }, 20000);
 }
 async function onAuth(user) {
-  if (!user) { try { if (typeof gpLeave === 'function') gpLeave(true); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(true); closeDialog(); closeSheet(); clearInterval(_pollT);
+  if (!user) { try { if (typeof gpLeave === 'function') gpLeave(true); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = S.dr = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(true); closeDialog(); closeSheet(); clearInterval(_pollT);
     try { localStorage.removeItem('ps_boot'); } catch (_) {}
     var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
     rtRestart(); await loadPublic(); refreshAuth(); preloadAuth(); return; }
@@ -867,6 +890,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
             <p class="gp-faster">Get results faster!</p>
             <p class="gp-fill" id="gpFillT">Fill in the payment SMS or transaction ID</p>
             <textarea class="gp-ta" id="gpSms" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="Payment SMS or transaction ID"></textarea>
+            <div id="gpIdBox" style="display:none"><p class="gp-idlab">Transaction ID:</p><input class="gp-id" id="gpId" readonly tabindex="-1" aria-readonly="true"></div>
             <p class="gp-lose" id="gpLose"><i>*</i><span id="gpLoseT">Filling in the wrong payment SMS/transaction ID will result in payment loss.</span></p>
             <button type="button" class="gp-btn" id="gpSubmit" data-a="gpSend"><span>Submit</span><i data-gp="chev"></i></button>
             <p class="gp-sentmsg" id="gpSentMsg" style="display:none">Submitted. Our team is checking your payment. Tap Refresh to see the result.</p>
@@ -881,6 +905,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
         <h4 class="gp-h">Payment reminder</h4>
         <div class="gp-box"><p class="gp-how" id="gpHow"></p><ul class="gp-steps" id="gpSteps"></ul></div>
       </section>
+      <button type="button" class="gp-btn gp-res" id="gpResults" data-a="gpResults" style="display:none"><span>Get results</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </div>
   </div>
 `;
@@ -893,6 +918,7 @@ function gpEnsure(){
     + '<div class="gp-done" id="gpDone"><div class="c"><div class="pic" id="gpDonePic"></div><h3 id="gpDoneT"></h3><p id="gpDoneP"></p><button type="button" class="gp-btn" id="gpDoneBtn"><span>OK</span></button></div></div>'
     + '<div class="gp-exp" id="gpExpired" data-a="gpExpiredClose"><div class="c"><div id="geArt"></div><p>The transaction has expired</p></div></div>';
   document.body.appendChild(wrap);
+  G('gpSms').addEventListener('input', gpIdSync);
   var logo = img('paylogo') || ((document.querySelector('link[rel="icon"]') || {}).href) || '/icon-192.png';
   ['gpLogo1', 'gpLogo2'].forEach(function(id){ var el = G(id); if (el) el.src = logo; });
   var head = document.querySelector('#pcGpPay .gp-head'); if (head) head.style.backgroundImage = 'url(' + PGP_IMG.head + ')';
@@ -969,12 +995,10 @@ function gpFinish(){
 }
 /* ---- Confirm on the Recharge page -> page 1 ---- */
 async function gpStart(amount){
-  if (_gpEntering) return;
-  gpEnsure(); _gpEntering = true; gpLoading(true);
+  gpEnsure();
   var r; try { r = await mwpChannels(); } catch (_) { r = null; }
-  gpLoading(false); _gpEntering = false;
-  if (!mwpHasMethods(r)) return notify('This payment method is not available right now.');
-  gpOpenPick(amount, r);
+  if (!mwpHasMethods(r)) { notify('This payment method is not available right now.'); return null; }
+  return r;
 }
 function gpOpenPick(amt, r){
   gpEnsure();
@@ -988,18 +1012,16 @@ function gpOpenPick(amt, r){
     var low = c.net.toLowerCase(), logo = low === 'mtn' ? PGP_IMG.mtn : low === 'airtel' ? PGP_IMG.airtel : '';
     return '<button type="button" class="gp-m" data-name="' + esc(c.net) + '" data-a="gpPick">' + (logo ? '<img src="' + logo + '" alt="">' : '') + '<span class="gp-ml" data-no-i18n>' + esc(c.label) + '</span><i class="gp-tri">' + GP_ICONS.check + '</i></button>';
   }).join('');
-  gpSetMode('');
+  gpSetMode();
   gpShow('pcGpPick');
 }
 // The number box and the warning appear once a method is chosen.
-function gpSetMode(n){
-  G('gpNumBox').style.display = n ? '' : 'none'; G('gpWarn').style.display = n ? '' : 'none';
-  if (n) { G('gpNumBox').querySelector('b').style.display = ''; G('gpPhone').maxLength = 13; }
+function gpSetMode() {   // the number box and the warning are on the page from the start, beside the two methods
+  G('gpNumBox').style.display = ''; G('gpWarn').style.display = ''; G('gpNumBox').querySelector('b').style.display = ''; G('gpPhone').maxLength = 13;
 }
 function gpPickNet(n){
   _gp.network = n;
   document.querySelectorAll('#pcGpPick .gp-m').forEach(function(e){ e.classList.toggle('on', e.dataset.name === n); });
-  gpSetMode(n);
 }
 async function gpConfirm(){
   if (_gp.busy) return;
@@ -1034,7 +1056,7 @@ function gpOpenPay(o, skeleton){
   var holder = o.accountName ? o.accountName : '';
   G('gpNameLab').style.display = holder ? '' : 'none'; G('gpNameRow').style.display = holder ? '' : 'none'; G('gpName').textContent = holder;
   G('gpMineSec').style.display = o.payerPhone ? '' : 'none'; G('gpMine').textContent = o.payerPhone || '';
-  G('gpAcct').className = 'gp-big addr';
+  G('gpAcct').className = 'gp-big';
   G('gpSms').placeholder = 'You have sent ' + gpCur() + ' xxx to xxx xxx, 256xxxxx9263 on 0000-00-00 00:00:00, fee: 0. Reason: Testing. New balance: xxx. ID :302xxxxx057.';
   G('gpFillT').textContent = 'Fill in the payment SMS or transaction ID';
   G('gpLoseT').textContent = 'Filling in the wrong payment SMS/transaction ID will result in payment loss.';
@@ -1053,7 +1075,7 @@ function gpOpenPay(o, skeleton){
   var paid = G('gpPaid'); paid.className = 'gp-paidv'; G('gpPaidN').textContent = '0';
   var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'The payment is expected to be successful in 2-10 minutes.<br> Click to refresh the results.';
   var rb = G('gpRefresh'); rb.textContent = 'Refresh'; rb.classList.remove('paid'); rb.disabled = false; rb.onclick = gpRefresh;
-  G('gpSms').value = ''; G('gpSms').readOnly = false;
+  G('gpSms').value = ''; G('gpSms').readOnly = false; G('gpIdBox').style.display = 'none'; G('gpId').value = ''; G('gpResults').style.display = 'none';
   // "Get results faster" is NOT on the page at first: it slides in after the first tap on Refresh (gpReveal)
   _gp.revealed = false;
   var fs = G('gpFaster'); fs.style.display = 'none'; fs.style.maxHeight = ''; fs.style.opacity = ''; fs.style.overflow = ''; fs.style.transition = '';
@@ -1111,7 +1133,7 @@ function gpDialog(kind, title, text){
 function gpReveal(){
   if (_gp.revealed) return; _gp.revealed = true;
   var el = G('gpFaster'); if (!el) return;
-  el.style.display = '';
+  el.style.display = ''; G('gpResults').style.display = '';
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
   if (!reduce) {
     var h = el.scrollHeight;
@@ -1148,7 +1170,7 @@ async function gpCheck(manual){
     gpDialog('cross', 'Payment Not Completed', r.message || 'This payment was not completed.');
     return;
   }
-  if (r.state === 'review') { _gp.revealed = true; G('gpFaster').style.display = ''; if (!_gp.submitted) gpSent(false); if (manual && r.message) gpToast(r.message); return; }
+  if (r.state === 'review') { _gp.revealed = true; G('gpFaster').style.display = ''; G('gpResults').style.display = ''; if (!_gp.submitted) gpSent(false); if (manual && r.message) gpToast(r.message); return; }
   if (r.state === 'expired' && !_gp.submitted) { gpExpired(); return; }
   if (manual) gpReveal();   // nothing paid yet: no message, the box just slides in
 }
@@ -1162,6 +1184,20 @@ function gpPaidUi(amount){
   loadAccount();
 }
 /* ---- the transaction hash / payment SMS ---- */
+/* the transaction ID is read out of the pasted SMS and shown in its own box, which cannot be edited */
+function gpExtractId(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  var m, last = '', re = /(?:financial\s*transaction\s*id|transaction\s*(?:id|no\.?|number)?|trans\.?\s*id|txn\s*(?:id|no\.?)?|tid|reference(?:\s*(?:id|no\.?|number))?|ref\.?(?:\s*(?:id|no\.?|number))?|receipt(?:\s*(?:id|no\.?|number))?|\bid)\s*[:#=-]?\s*([A-Za-z0-9]{6,})/ig;
+  while ((m = re.exec(t))) last = m[1];
+  if (last) return last;
+  if (/^[A-Za-z0-9]{6,40}$/.test(t)) return t;
+  var d = t.match(/\d{8,}/g); return d ? d[d.length - 1] : '';
+}
+function gpIdSync() {
+  var t = G('gpSms').value, box = G('gpIdBox'); if (!box) return;
+  box.style.display = t.trim() ? '' : 'none'; G('gpId').value = gpExtractId(t);
+}
+function gpResults() { if (_gp.submitted || !G('gpSms').value.trim()) gpCheck(true); else gpSend(); }
 function gpSent(withToast){
   _gp.submitted = true; gpClearResume();
   G('gpSms').readOnly = true; G('gpLose').style.display = 'none'; G('gpSubmit').style.display = 'none';

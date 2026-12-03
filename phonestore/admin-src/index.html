@@ -2685,6 +2685,10 @@ function drawPayMethods(){
     <h2 class="sec">Payment</h2>
     <p class="muted" style="margin:0 0 12px">Members recharge with Manual Pay: they choose MTN or Airtel, type the number they pay from, then are shown the number below to pay to. They send the payment SMS or transaction ID and you approve it in Deposits. Add one or more numbers for each network.</p>
     ${form}
+    <div class="panel-card">
+      <label>Name of the recharge method members see (any name you like; empty = Manual Pay)</label>
+      <div class="row" style="gap:8px"><input id="pcMethodName" maxlength="30" value="${esc(_paySet.payNameManual || '')}" placeholder="Manual Pay"><button class="btn" id="pcMethodSave" type="button" style="flex:none">Save name</button></div>
+    </div>
     ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
     <div class="panel-card">
       ${_payRows.length ? _payRows.map(c => `
@@ -2697,6 +2701,11 @@ function drawPayMethods(){
           <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
         </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, members cannot recharge.</p>'}
     </div>`;
+  const nameBtn = $('pcMethodSave'); if (nameBtn) nameBtn.onclick = async () => {
+    nameBtn.disabled = true; const d = await api('/admin/settings/update', { settings: { payNameManual: $('pcMethodName').value.trim() } });
+    nameBtn.disabled = false; if (d.status === 'success') _paySet.payNameManual = $('pcMethodName').value.trim();
+    toast(d.status === 'success' ? 'Saved: members see this name on the Recharge page' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+  };
   const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayMethods(); };
   $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayMethods(); });
   $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {

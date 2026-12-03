@@ -446,6 +446,23 @@ html.lock,html.lock body{overflow:hidden}
 .mwp-resume{display:flex;align-items:center;justify-content:space-between;gap:14u;margin:15u 15u 0;padding:18u 24u;border-radius:20u;background:#fff;font-size:24u;line-height:32u;color:#333}
 .mwp-resume button{flex:none;border-radius:30u;background:var(--blue);color:#fff;font-size:24u;line-height:32u;padding:8u 26u}
 
+/* Recharge Records (measured on the original: rows 157u high, the order number and amount at +72u, the date and status at +116u, a 1px line under each) */
+.rrs{margin-top:-9u}
+.rr{position:relative;margin:0 30u;height:157u;border-bottom:1px solid #bdbdbd}
+.rr span{position:absolute;white-space:nowrap}
+.rr .n{left:30u;top:54u;font-size:27u;line-height:36u;color:#333}
+.rr .m{right:30u;top:54u;font-size:27u;line-height:36u;color:#000;font-weight:500}
+.rr .d{left:30u;top:101u;font-size:22u;line-height:30u;color:#777}
+.rr .s{right:30u;top:101u;font-size:22u;line-height:30u}
+.rr .s.pn{color:#e6a41a}.rr .s.no{color:#e5394c}.rr .s.ok{color:#2bb673}
+.rrs + .nomore{padding-top:60u!important}
+/* "Processing payment..." */
+.proc-bg{position:fixed;inset:0;z-index:950;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.proc-box{width:385u;height:195u;border-radius:18u;background:#1c1c1e;color:#fff;font-size:28u;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24u}
+.proc-box svg{width:62u;height:62u;animation:spk 1s steps(12) infinite}
+.proc-box p{margin:0}
+@keyframes spk{to{transform:rotate(360deg)}}
+
 </style>
 <style>
 /* the payment pages: gold and amber on black and white, exactly as in PersonalCare (NOT the app blue) */
@@ -613,6 +630,14 @@ html.lock,html.lock body{overflow:hidden}
   .gp-exp .c{width:80%;max-width:330px;background:#fff;border-radius:24px;padding:26px 14px 34px;text-align:center;animation:gpRise .35s ease both;}
   .ge-svg{display:block;width:190px;max-width:100%;height:auto;margin:0 auto;}
   .gp-exp p{margin:20px 0 0;font:500 19px/1.25 Roboto,'Segoe UI',system-ui,sans-serif;color:#3a4057;white-space:nowrap;}
+
+/* centred labels (the app's own button reset left-aligns them), the read-only Transaction ID box and the Get results button */
+.gp-ov button,.gp-done button,.gp-exp{text-align:center;}
+.gp-refresh{display:flex;align-items:center;justify-content:center;padding:0;}
+.gp-idlab{font-size:11px;line-height:15px;font-weight:500;color:#313131;margin:9px 0 4.8px;}
+.gp-id{width:100%;height:34px;box-sizing:border-box;border:1.1px solid #ccc;border-radius:8.7px;background:#fff;padding:0 7.6px;font:500 13.5px/32px Roboto,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#e58608;outline:0;display:block;-webkit-user-select:none;user-select:none;}
+.gp-btn.gp-res{width:100%;max-width:256px;height:42px;font-size:16px;color:#8a5e1b;background:linear-gradient(180deg,#e9c993 0%,#d8aa62 100%);box-shadow:none;margin:14px auto 8px;}
+.gp-btn.gp-res svg{width:18px;height:18px;opacity:.7;}
 
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>

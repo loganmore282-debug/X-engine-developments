@@ -139,6 +139,20 @@ module.exports = function mountPhoneStore(ctx) {
     } catch (e) { console.error('checkin:', e.message); err(res, 500, 'Could not check in. Please try again.'); }
   });
 
+  // ---- the member's recharge attempts, for the Recharge Records page: order number, amount, time and where it stands ----
+  app.get('/deposit/records', async (req, res) => {
+    const uid = await member(req, res); if (!uid) return;
+    try {
+      const snap = await db.collection('pendingDeposits').where('userId', '==', uid).get();
+      const ms = v => v && v.toMillis ? v.toMillis() : v && v.seconds ? v.seconds * 1000 : new Date(v || 0).getTime() || 0;
+      const rows = snap.docs.map(d => { const x = d.data(), exp = ms(x.expiresAt), at = ms(x.createdAt);
+        const state = x.status === 'matched' && !x.needsManualCredit ? 'success' : x.status === 'failed' ? 'failed' : (x.status === 'pending' && exp && Date.now() > exp + 60000) ? 'failed' : 'progress';
+        return { no: String(x.ref || d.id), amount: Number(x.amount) || 0, at, state }; })
+        .sort((a, b) => b.at - a.at).slice(0, 100);
+      res.json({ status: 'success', records: rows });
+    } catch (e) { console.error('deposit records:', e.message); err(res, 500, 'Could not load the recharge records'); }
+  });
+
   // ---- gift codes ----
   const codeKey = c => String(c || '').trim().toLowerCase();
   app.post('/redeem', async (req, res) => {
