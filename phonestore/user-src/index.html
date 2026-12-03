@@ -12,7 +12,8 @@
 <meta name="description" content="Phone Store">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+<!-- the font file loads in the background: the page never waits for it (Android already has Roboto) -->
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
 <style data-u type="text/u-css">
 /* Every size is written in "u": 1u is one pixel of the owner's 720 px wide screenshots, so the app scales as one piece on every phone (expanded to calc(var(--u)*N) at start-up). */
@@ -120,8 +121,12 @@ img{display:block;-webkit-user-drag:none}
 .tile.b .lab{position:absolute;left:0;right:0;top:122u;font-size:29u;line-height:38u;color:#555}
 
 /* ---------- welcome dialog ---------- */
-.wel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:910;width:600u;max-height:995u;background:#fff;border-radius:50u;overflow:hidden;display:none;flex-direction:column}
-.wel.show{display:flex}
+.wel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.94);z-index:910;width:600u;max-height:995u;background:#fff;border-radius:50u;overflow:hidden;display:flex;flex-direction:column;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s ease,transform .5s ease,visibility 0s linear .5s}
+.wel.show{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,-50%) scale(1);transition-delay:0s}
+/* the page behind is dimmed to 70% black (measured on the original: white 255 -> 76) except the bottom bar, which stays bright (245 -> 245) */
+#welBg{display:block;bottom:calc(140u + env(safe-area-inset-bottom));opacity:0;transition:opacity .5s ease}
+#welBg.show{opacity:1}
+#welBg:not(.show){pointer-events:none}
 .wel .ban{flex:none;height:240u;background:#000 center/cover no-repeat}
 .wel .ban img{width:100%;height:100%;object-fit:cover}
 .wel .bd{flex:1;overflow-y:auto;padding:14u 22u 12u;font-size:28u;line-height:45u;color:#000;white-space:pre-wrap;word-break:break-word;min-height:200u}
@@ -531,6 +536,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   const CODES = {
     INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
     PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email',
+    REFERRAL_REQUIRED: 'ps/referral-required', BAD_REFERRAL: 'ps/bad-referral',
   };
   async function call(path, body, token) {
     let resp, data;
@@ -558,12 +564,15 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   // _phonestoreAuthFired tells the app, if its own code unpacks AFTER this script has already announced who is signed in, that it must pick that up
   // itself (an announcement made before anyone listens is lost, which left the loading screen up for ever).
   const announce = user => { auth.currentUser = user; window._phonestoreAuthFired = true; window.dispatchEvent(new CustomEvent('snow-auth', { detail: user })); };
+  // Sign-in and sign-up answer with the member's account too (and sign-up registers in the same call), so the app opens Home after ONE trip to the server.
+  // The extras wait in window._psBoot for the app; an older server just leaves them out and the app asks for them the old way.
   const open = (data, email) => {
     const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
-    write(s); const u = makeUser(s); announce(u); return { user: u };
+    window._psBoot = { uid: data.uid, account: data.account || null, registered: data.registered === true };
+    write(s); const u = makeUser(s); announce(u); return { user: u, registered: data.registered === true };
   };
-  window.fbCreateUser = async (email, pass) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass }), email);
-  window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
+  window.fbCreateUser = async (email, pass, extra) => open(await call('/auth/signup', Object.assign({ phone: phoneOf(email), password: pass }, extra || {})), email);
+  window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass, account: true }), email);
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
   // Change Login Password (Account -> Login Password): the server checks the

@@ -27,6 +27,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
   ok((await J('POST', '/admin/phonestore-image/set', { slot: 'toplogo', image: png }, null, true)).s === 200, 'a picture');
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); const p = await ctx.newPage();
+  const closeWel = async () => { if (await p.locator('#wel').count()) { await p.waitForSelector('#wel.show'); await p.click('[data-a=welOk]'); await p.waitForSelector('#wel', { state: 'detached', timeout: 3000 }); } };
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto('http://127.0.0.1:' + WEB + '/?code=' + code, { waitUntil: 'load' });
   ok(await p.locator('#au_r:not(.hide)').count() === 1 && await p.locator('#au_l.hide').count() === 1, 'the invitation link opens Register (Login is ready behind it)');
@@ -36,7 +37,12 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   await p.fill('#r_ph', '772000002'); await p.fill('#r_pw', 'secret12'); await p.fill('#r_pw2', 'other123'); await p.click('.au.reg .go'); ok(/do not match/.test(await toastOf()), 'passwords must match');
   await p.fill('#r_pw2', 'secret12'); await p.fill('#r_ic', ''); await p.click('.au.reg .go'); ok(/Invitation code is required/.test(await toastOf()), 'code required');
   await p.fill('#r_ic', code); await p.click('.au.reg .go'); await p.waitForSelector('.home', { timeout: 15000 });
-  ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens on Home'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it');
+  await p.waitForSelector('#wel.show', { timeout: 3000 }); ok(true, 'the welcome dialog opens on Home');
+  { const mid = await p.evaluate(() => new Promise(r => setTimeout(() => r(parseFloat(getComputedStyle(document.querySelector('#wel')).opacity)), 120)));
+    await p.waitForTimeout(700);
+    const m = await p.evaluate(() => { const bg = document.querySelector('#welBg'), cs = getComputedStyle(bg), nav = document.querySelector('.nav').getBoundingClientRect(), r = bg.getBoundingClientRect(); return { col: cs.backgroundColor, op: cs.opacity, bgBottom: Math.round(r.bottom), navTop: Math.round(nav.top), dlg: getComputedStyle(document.querySelector('#wel')).opacity }; });
+    ok(mid > 0 && mid < 1, 'the dialog fades in (it is part way at 0.12 s)', mid); ok(m.col === 'rgba(0, 0, 0, 0.7)' && m.op === '1', 'the page behind is dimmed to 70% black', m); ok(Math.abs(m.bgBottom - m.navTop) <= 1, 'the bottom bar stays bright (the dimming stops at its top edge)', m); ok(m.dlg === '1', 'and the dialog ends fully visible'); }
+  await p.click('[data-a=welOk]'); await p.waitForSelector('#wel', { state: 'detached', timeout: 3000 }); ok(true, 'ok fades it away and removes it');
   { const r = await p.evaluate(() => rich('Hi [s=44]BIG <img src=x onerror=alert(1)>[/s] and [b]bold[/b]'));
     ok(/font-size:calc\(var\(--u\)\*44\)/.test(r) && /<b>bold<\/b>/.test(r) && !/<img/.test(r) && /&lt;img/.test(r), 'sizes and bold in typed text work and nothing else gets through', r);
     ok(await p.evaluate(() => rich('[s=99]x[/s]').indexOf('*90)') > 0), 'a size is kept between 12 and 90'); }
@@ -59,13 +65,13 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     await J('POST', '/admin/settings/update', { settings: { rulesSize: 26, rulesText: '' } }, null, true); await p.evaluate(() => { S.stack = []; }); }
   // every tab and page opens
   for (const t of ['product', 'team', 'mine', 'home']) { await p.evaluate(t => tab(t), t); await p.waitForTimeout(300); ok(await p.locator('.nav button.on').count() === 1, 'tab ' + t); }
-  ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens again when returning to Home from another tab'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it again');
+  await p.waitForSelector('#wel.show', { timeout: 3000 }); ok(true, 'the welcome dialog opens again when returning to Home from another tab'); await closeWel(); ok(await p.locator('#wel').count() === 0, 'ok closes it again');
   for (const pg of ['cs', 'recharge', 'rechargeRec', 'task', 'checkin', 'withdraw', 'bankList', 'bind', 'myProducts', 'teamRec', 'balance', 'chpw', 'redeem', 'about', 'rules', 'download']) { await p.evaluate(pg => { S.stack = []; go(pg); }, pg); await p.waitForTimeout(350); ok(await p.locator('.hd .tt').count() === 1, 'page ' + pg); }
   // every page has its own address in the browser bar
   { for (const [pg, url] of [['cs', '/customer-service'], ['recharge', '/deposit'], ['team', '/teams'], ['balance', '/balance-records'], ['withdrawRec', '/withdrawal-records'], ['rules', '/regulation']]) { await p.evaluate(pg => { S.stack = []; go(pg); }, pg); ok(await p.evaluate(() => location.pathname) === url, 'the address of ' + pg + ' is ' + url, await p.evaluate(() => location.pathname)); }
-    await p.evaluate(() => tab('team')); ok(await p.evaluate(() => location.pathname) === '/teams', 'the Team tab is /teams'); await p.evaluate(() => tab('home')); ok(await p.evaluate(() => location.pathname) === '/', 'Home is /'); await p.waitForTimeout(300); if (await p.locator('#wel').count()) await p.click('[data-a=welOk]');
+    await p.evaluate(() => tab('team')); ok(await p.evaluate(() => location.pathname) === '/teams', 'the Team tab is /teams'); await p.evaluate(() => tab('home')); ok(await p.evaluate(() => location.pathname) === '/', 'Home is /'); await p.waitForTimeout(300); await closeWel();
     await p.evaluate(() => { S.stack = []; go('balance'); }); await p.reload({ waitUntil: 'load' }); await p.waitForSelector('.hd .tt', { timeout: 8000 }); ok(await p.evaluate(() => cur().name === 'balance' && location.pathname === '/balance-records'), 'reloading on /balance-records opens the Balance Records page', await p.evaluate(() => location.pathname));
-    await p.evaluate(() => history.back()); await p.waitForSelector('.home', { timeout: 5000 }); ok(await p.evaluate(() => location.pathname) === '/', 'and Back goes to Home'); await p.waitForTimeout(400); if (await p.locator('#wel').count()) await p.click('[data-a=welOk]');
+    await p.evaluate(() => history.back()); await p.waitForSelector('.home', { timeout: 5000 }); ok(await p.evaluate(() => location.pathname) === '/', 'and Back goes to Home'); await p.waitForTimeout(400); await closeWel();
     await p.evaluate(() => { S.stack = []; }); }
   // check in
   await p.evaluate(() => { S.stack = []; go('checkin'); }); await p.click('[data-a=doCheckin]'); await p.waitForTimeout(500); ok(/Check-in successful/.test(await toastOf()), 'check-in toast'); ok(/1 Days/.test(await p.locator('.ck-r .e').textContent()), 'Days count');

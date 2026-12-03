@@ -117,6 +117,16 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
     ok(/"u":1/.test(sA.text), 'the member above hears about their team member\'s recharge (team numbers move)', sA.text);
     ok(!/"u":1/.test(sB.text) && !/"u":1/.test(sAnon.text), 'a member who is not above hears nothing of it', sB.text);
     for (const x of [sA, sB, sAnon, sAdm]) x.req.destroy(); }
+  // sign-up that registers in the same call, and sign-in / sign-up that bring the account (one trip each)
+  { const p1 = ph(); let r2 = await J('POST', '/auth/signup', { phone: p1, password: 'secret12', registerNow: true, referralCode: 'nope99' });
+    eq([r2.s, r2.j.code], [400, 'BAD_REFERRAL'], 'a wrong code is refused before anything is created'); r2 = await J('POST', '/auth/signup', { phone: p1, password: 'secret12', registerNow: true, referralCode: '' });
+    eq([r2.s, r2.j.code], [400, 'REFERRAL_REQUIRED'], 'no code is refused too'); 
+    r2 = await J('POST', '/auth/signup', { phone: p1, password: 'secret12', registerNow: true, referralCode: A.code }); eq([r2.s, r2.j.registered], [200, true], 'signs up and registers in one call', r2.j);
+    ok(r2.j.account && r2.j.account.account && r2.j.account.account.registrationDone === true && /^[a-z0-9]{6}$/.test(r2.j.account.account.referralCode) && r2.j.account.account.walletBalance > 0, 'and answers with the account (welcome bonus included)', r2.j.account);
+    const same = (await J('GET', '/account', undefined, r2.j.token)).j.account; eq(r2.j.account.account.walletBalance, same.walletBalance, 'the same figures /account gives'); 
+    r2 = await J('POST', '/auth/signup', { phone: p1, password: 'secret12', registerNow: true, referralCode: A.code }); eq(r2.s, 409, 'the same number again is refused');
+    const l1 = await J('POST', '/auth/login', { phone: p1, password: 'secret12', account: true }); ok(l1.s === 200 && l1.j.account && l1.j.account.account && l1.j.account.account.phone, 'sign-in with account:true brings the account', l1.j);
+    const l2 = await J('POST', '/auth/login', { phone: p1, password: 'secret12' }); ok(l2.s === 200 && !('account' in l2.j), 'and without it nothing extra is sent'); }
   // page addresses: the web server's list and the app's list are the same
   { const { PAGE_PATHS } = require('./app-routes'); const src = fs.readFileSync(path.join(__dirname, 'user-src', 'original_module.js'), 'utf8'); const m = /var ROUTES = \{([^}]*)\}/.exec(src); const inApp = [...m[1].matchAll(/:\s*'([a-z-]+)'/g)].map(x => x[1]);
     eq([...inApp].sort(), [...PAGE_PATHS].sort(), 'app and web server know the same page addresses'); const sw = fs.readFileSync(path.join(__dirname, 'user', 'sw.js'), 'utf8'); ok(PAGE_PATHS.every(p => sw.includes(p)), 'and so does the service worker'); }

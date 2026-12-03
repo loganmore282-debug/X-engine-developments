@@ -4712,10 +4712,9 @@ app.get('/admin/events', (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   realtime.open(req, res, { admin: true });
 });
-app.get('/account', async (req, res) => {
-  const uid = await verifyAuth(req);
-  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
+// The member's account as the app shows it. Built here, not inside the route, so sign-in and sign-up can hand it back in the same answer:
+// the app then opens Home after ONE trip to the server. Returns { code, body } (never touches the response itself).
+async function accountView(uid) {
     // subagent-audit-caught: this used to run settleAllForUser() (which
     // credits any due cashback) BEFORE checking banned status -- the banned
     // check only decided whether to show the result, not whether to credit
@@ -4724,10 +4723,10 @@ app.get('/account', async (req, res) => {
     // (and skips the wasted settlement work entirely for a banned account),
     // not the only thing standing between a ban and a payout.
     const preSnap = await db.collection('users').doc(uid).get();
-    if (!preSnap.exists) return res.status(404).json({ status: 'error', code: 'NOT_FOUND', message: 'User not found' });
+    if (!preSnap.exists) return { code: 404, body: { status: 'error', code: 'NOT_FOUND', message: 'User not found' } };
     if (preSnap.data().status === 'banned')
-      return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
-    if (preSnap.data().registrationDone === false) return res.status(409).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Please finish signing up and verify your phone.' });
+      return { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } };
+    if (preSnap.data().registrationDone === false) return { code: 409, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Please finish signing up and verify your phone.' } };
     // Cashback that fell due is paid by the 0.5-second sweep, so this read no longer settles it first
     // (that cost an investments query and a second user read on every refresh of every phone).
     const u = preSnap.data();
@@ -4745,7 +4744,7 @@ app.get('/account', async (req, res) => {
       } catch (e) { console.error('Referral code backfill failed:', e.message); }
     }
     const vipLevel = await memberVipLevelCached(uid);
-    res.json({ status: 'success', account: {
+    return { code: 200, body: { status: 'success', account: {
       phone: u.phone, walletBalance: round2(u.walletBalance), totalDeposited: u.totalDeposited || 0,
       totalEarned: round2(u.totalEarned), totalWithdrawn: u.totalWithdrawn || 0, totalInvested: u.totalInvested || 0,
       checkinStreak: u.checkinStreak || 0, lastCheckinAt: u.lastCheckinAt || null, checkinDays: u.checkinDays || 0, checkinTotal: round2(u.checkinTotal), checkedToday: u.lastCheckinDay === nowStr().date.replace(/\//g, '-'),
@@ -4756,12 +4755,27 @@ app.get('/account', async (req, res) => {
     // force for this request. The app re-reads its currency, dialling code
     // and number rules from here on every account load, so a member who
     // opens another country's subdomain still sees their own figures.
-    }, region: publicRegionView() });
-  } catch (e) {
+    }, region: publicRegionView() } };
+}
+app.get('/account', async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { const r = await accountView(uid); res.status(r.code).json(r.body); }
+  catch (e) {
     console.error('Account error:', e.message);
     res.status(500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not load your account' });
   }
 });
+// For sign-in / sign-up: the account (as /account would send it) for a Ugandan member, or null when the member's country needs the figures converted
+// (the normal /account route does that) or anything goes wrong: the app then simply asks /account itself.
+async function accountForAuth(uid, phone) {
+  try {
+    const sett = await getSettings();
+    if (FX.fxFor(phone, sett.countryRates)) return null;
+    const r = await accountView(uid);
+    return r.code === 200 ? { ...r.body, country: FX.countryOfPhone(phone).key } : null;
+  } catch (_) { return null; }
+}
 // The daily check-in claim (/checkin) is removed: no screen calls it and it paid money.
 
 // ═══════════════════════════════════════════
@@ -7853,7 +7867,7 @@ const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
 const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
-const sessionReply = (res, uid, sess) => res.json({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt });
+const sessionReply = (res, uid, sess, extra) => res.json(Object.assign({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt }, extra || {}));
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
     const phone = accountPhone(textOf(req.body.phone));
@@ -7862,11 +7876,28 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
     { const sp = splitAccountPhone(phone); if (sp.iso && !isOfferedIso(sp.iso)) return res.status(400).json({ status: 'error', code: 'COUNTRY_NOT_OPEN', message: 'Sign-up is not open in that country yet.' }); }
+    // registerNow: the app signs up AND registers in this one call (one trip to the server instead of three). The invitation code is checked first, so a
+    // wrong or missing code never leaves a half-made account behind.
+    const registerNow = req.body.registerNow === true, refCode = textOf(req.body.referralCode).trim();
+    if (registerNow) {
+      if (!refCode && !(await referralCodeOptional())) return res.status(400).json({ status: 'error', code: 'REFERRAL_REQUIRED', message: 'Invitation code is required' });
+      if (refCode && !(await findUserByReferralCode(refCode))) return res.status(400).json({ status: 'error', code: 'BAD_REFERRAL', message: 'That referral code does not exist.' });
+    }
     const uid = newMemberUid();
-    const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent({
+    const accountDoc = db.collection('authAccounts').doc(memberAccountId(phone));
+    const created = await accountDoc.createIfAbsent({
       uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp()
     });
     if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+    if (registerNow) {
+      const result = await completeRegistrationCore(uid, refCode, phone);
+      if (result.code !== 200) {   // refused after all (e.g. a code from another currency): take the new login back so the member can try again with the same number
+        await accountDoc.delete().catch(() => {});
+        const { referrerId, ...body } = result.body; return res.status(result.code).json(body);
+      }
+      const sess = await sessionPolicy.createMemberSession(db, uid, phone);
+      return sessionReply(res, uid, sess, { registered: true, account: await accountForAuth(uid, phone) });
+    }
     sessionReply(res, uid, await sessionPolicy.createMemberSession(db, uid, phone));
   } catch (e) {
     console.error('Signup error:', e.message);
@@ -7913,7 +7944,8 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
       message: `Too many wrong attempts. Try again in ${Math.ceil(outcome.locked / 60)} minute${outcome.locked > 60 ? 's' : ''}.` });
     if (outcome.bad) return bad();
     const acct = outcome.acct;
-    sessionReply(res, acct.uid, await sessionPolicy.createMemberSession(db, acct.uid, acct.phone));
+    const sess = await sessionPolicy.createMemberSession(db, acct.uid, acct.phone);
+    sessionReply(res, acct.uid, sess, req.body.account === true ? { account: await accountForAuth(acct.uid, acct.phone) } : null);
   } catch (e) {
     console.error('Login error:', e.message);
     res.status(500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not sign you in right now. Please try again.' });

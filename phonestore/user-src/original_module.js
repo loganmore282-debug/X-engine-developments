@@ -69,6 +69,7 @@ async function loadPublic() {
   if (a[0].ok) S.s = a[0].j.settings || {};
   if (a[1].ok) S.v = a[1].j.v || {};
   if (a[2].ok) S.prods = (a[2].j.products || []).filter(function (p) { return !p.deleted && p.active !== false; }).sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
+  if (a[0].ok && a[1].ok && a[2].ok) S.pubAt = Date.now();
 }
 async function loadAccount() { var r = await api('/account'); if (r.ok) S.acct = r.j.account; return r.ok; }
 async function loadInv() { var r = await api('/investments'); if (r.ok) S.inv = r.j.investments || []; }
@@ -181,14 +182,15 @@ async function doReg() {
   if (!ic2 && S.s.referralRequired !== false) { authToast('Invitation code is required', form); return; }
   _authBusy = true; _regBusy = true; busyBtn('#au_r .go', true);
   try {
-    var c = ic2 ? await fetch(API_BASE + '/public/referral-country?code=' + encodeURIComponent(ic2), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }) : null;
-    if (ic2 && c && c.status === 'success' && !c.country) { authToast('Invalid invitation code', form); return; }
-    try { await window.fbCreateUser('+256' + d + '@phonestore.app', pw); }
-    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'Phone is already registered by other user, please confirm' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : 'Registration failed. Please try again.', form); return; }
-    _regBusy = true;
-    var r = await api('/register', { referralCode: ic2 });
+    var made;
+    try { made = await window.fbCreateUser('+256' + d + '@phonestore.app', pw, { referralCode: ic2, registerNow: true }); }   // signs up AND registers in one trip
+    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'Phone is already registered by other user, please confirm' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'ps/bad-referral' ? 'Invalid invitation code' : e && e.code === 'ps/referral-required' ? 'Invitation code is required' : 'Registration failed. Please try again.', form); return; }
+    if (!(made && made.registered)) {   // an older server only signs up: register the old way
+      var r = await api('/register', { referralCode: ic2 });
+      if (!r.ok) { authToast(msgOf(r, 'Registration failed. Please try again.'), form); await window.fbSignOut(); return; }
+      window._psBoot = null;
+    }
     _regBusy = false;
-    if (!r.ok) { authToast(msgOf(r, 'Registration failed. Please try again.'), form); await window.fbSignOut(); return; }
     S.uid = ''; await onAuth(window.fbAuth.currentUser);
   } finally { _authBusy = false; _regBusy = false; busyBtn('#au_r .go', false); }
 }
@@ -226,12 +228,21 @@ function maybeWelcome() {
   if (S.welcomed) return; S.welcomed = true;
   var body = String(setting('annBody', '')).trim(); if (S.s.annEnabled === false || !body) return;
   var tg = link(setting('telegramChannel', '')) ? '<button class="tg" data-a="welTg">Telegram official channel &gt;</button>' : '';
-  var bg = document.createElement('div'); bg.className = 'bg show'; bg.id = 'welBg';
-  var d = document.createElement('div'); d.className = 'wel show'; d.id = 'wel';
+  var bg = document.createElement('div'); bg.className = 'bg'; bg.id = 'welBg';
+  var d = document.createElement('div'); d.className = 'wel'; d.id = 'wel';
   d.innerHTML = '<div class="ban">' + pic('welcomebanner') + '</div><div class="bd" style="' + sizeCss('annSize', 28) + '">' + rich(body) + '</div><div class="bt">' + tg + '<button class="ok" data-a="welOk">ok</button></div>';
   document.body.appendChild(bg); document.body.appendChild(d);
+  void d.offsetWidth;   // the starting (invisible) state is painted first, so the fade-in really fades
+  requestAnimationFrame(function () { requestAnimationFrame(function () { bg.classList.add('show'); d.classList.add('show'); }); });
 }
-function closeWelcome() { var a = $('#wel'), b = $('#welBg'); if (a) a.remove(); if (b) b.remove(); }
+/* the dialog fades out (the page behind brightens again) and is then removed; instantly = true removes it at once (sign-out) */
+function closeWelcome(instantly) {
+  var a = $('#wel'), b = $('#welBg'); if (!a && !b) return;
+  if (instantly === true) { if (a) a.remove(); if (b) b.remove(); return; }
+  if (a) { a.classList.remove('show'); a.classList.add('out'); } if (b) b.classList.remove('show');
+  clearTimeout(_welT); _welT = setTimeout(function () { var x = $('#wel'), y = $('#welBg'); if (x && x.classList.contains('out')) x.remove(); if (y && !y.classList.contains('show')) y.remove(); }, 520);
+}
+var _welT = null;
 
 /* ---------- CUSTOMER SERVICE ---------- */
 PAGES.cs = {
@@ -649,7 +660,7 @@ var A = {
   go: function (el) { var v = el.dataset.v; if (el.dataset.w) { go(v, { w: 1 }); } else go(v); },
   ext: function (el) { openLink(setting(el.dataset.v, '')); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
-  welOk: closeWelcome, welTg: function () { openLink(setting('telegramChannel', '')); },
+  welOk: function () { closeWelcome(); }, welTg: function () { openLink(setting('telegramChannel', '')); },
   chip: function (el) { var i = $('#rc_amt'); if (i) { i.value = el.dataset.v; rcCheck(); } },
   method: function (el) { S.sel.method = el.dataset.v; var i = $('#rc_amt'), v = i ? i.value : ''; draw(); var j = $('#rc_amt'); if (j) { j.value = v; rcCheck(); } },
   rcGo: rcGo, paySubmit: paySubmit, payRefresh: payRefresh, copy: function (el) { copyText(el.dataset.v, el.dataset.m || 'Copied'); },
@@ -763,15 +774,17 @@ function startPoll() {
   }, 20000);
 }
 async function onAuth(user) {
-  if (!user) { S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(); closeDialog(); closeSheet(); clearInterval(_pollT);
+  if (!user) { S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(true); closeDialog(); closeSheet(); clearInterval(_pollT);
     try { localStorage.removeItem('ps_boot'); } catch (_) {}
     var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
     rtRestart(); await loadPublic(); refreshAuth(); preloadAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
   var early = false;
   try { var b = JSON.parse(localStorage.getItem('ps_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.v = b.v || {}; S.prods = b.prods || []; S.acct = b.acct; S.ready = true; S.welcomed = false; early = true; applyRoute(); draw(true); } } catch (_) {}
-  var okAcct = false;
-  await Promise.all([loadPublic(), loadAccount().then(function (o) { okAcct = o; })]);
+  var okAcct = false, boot = window._psBoot; window._psBoot = null;
+  // sign-in / sign-up already brought the account, and the login page already loaded the pictures and texts: nothing more to wait for
+  if (boot && boot.uid === user.uid && boot.account && boot.account.account) { S.acct = boot.account.account; okAcct = true; }
+  await Promise.all([S.pubAt && Date.now() - S.pubAt < 120000 && S.v && Object.keys(S.s).length ? null : loadPublic(), okAcct ? null : loadAccount().then(function (o) { okAcct = o; })]);
   if (early && !okAcct && !S.acct) early = false;
   if (!S.acct) { var r = await api('/account'); if (r.s === 409) { await api('/register', { referralCode: new URLSearchParams(location.search).get('code') || '' }); await loadAccount(); } }
   if (!S.acct) { showAuth('log'); return; }
