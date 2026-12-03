@@ -606,4 +606,7 @@ const db = {
   },
 };
 
-module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, writeVersions, changes: _changes };
+// The raw MongoDB database object -- only for the owner's Delete database tool (db-wipe.js), which has to list and empty whole collections.
+function dbHandle() { return _mdb; }
+
+module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, writeVersions, changes: _changes, dbHandle };

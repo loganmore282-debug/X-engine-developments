@@ -339,6 +339,9 @@ function corsHostAllowed(host) {
 // Routes need no changes, and nothing is touched unless _decodeAuth() flagged
 // this exact request.
 // The server's clock on every reply (milliseconds since 1970): the app's clock-based checks follow the SERVER's time, not the phone's.
+// While the owner's Delete database runs (a few seconds) nothing else may write: members get "try again", the admin panel and /health still answer.
+let _dbWipeRunning = false;
+app.use((req, res, next) => (_dbWipeRunning && req.path !== '/health' && !req.path.startsWith('/admin/')) ? res.status(503).json({ status: 'error', message: 'The system is being reset. Try again in a minute.' }) : next());
 app.use((req, res, next) => { if (typeof res.setHeader === 'function') res.setHeader('X-Server-Time', String(Date.now())); next(); });
 app.use((req, res, next) => {
   const send = res.json.bind(res);
@@ -443,7 +446,8 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
 } else console.warn('Admin push alerts: off -- FIREBASE_SERVICE_ACCOUNT is not set');
 
 // ── MONGODB ──
-const { connectMongo, db, FieldValue, pingDb, writeVersions, changes: dbChanges } = require('./db');
+const { connectMongo, db, FieldValue, pingDb, writeVersions, changes: dbChanges, dbHandle } = require('./db');
+const dbWipe = require('./db-wipe');
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
@@ -7277,6 +7281,51 @@ async function recomputeTeamCounts(rootId) {
     teamL1Count: counts[0], teamL2Count: counts[1], teamL3Count: counts[2],
   }).catch(() => {});
 }
+// ═══════════════════════════════════════════
+// DELETE DATABASE (owner only)
+// ═══════════════════════════════════════════
+// Owner: "In Smart AI admin, add delete database". The browser only ASKS; what may be deleted is fixed in db-wipe.js (members' data and money
+// records, and optionally the setup the owner built; the markers in `meta`, the admin log and admin sessions are never deleted). It needs the owner
+// login AND the admin key typed again (and the authenticator code when one is configured) AND the words DELETE DATABASE. Every collection about to be
+// deleted is first saved to a compressed file on this server (SMARTAI_BACKUP_DIR, default /srv/smartai-backups); if that cannot be done nothing is deleted.
+// When it is done the process restarts itself (pm2 starts it again) so no member, balance or counter is left in memory.
+function dbWipeRestart() { setTimeout(() => process.exit(0), 1500); }
+app.get('/admin/database/preview', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { res.json({ status: 'success', collections: await dbWipe.preview(dbHandle()), phrase: dbWipe.PHRASE, needsCode: !!ADMIN_TOTP_SECRET }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the database' }); }
+});
+app.post('/admin/database/delete', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  if (!ADMIN_KEY) return res.status(500).json({ status: 'error', message: 'Admin key not configured' });
+  const b = req.body || {};
+  if (_dbWipeRunning) return res.status(409).json({ status: 'error', message: 'A delete is already running.' });
+  if (String(b.phrase || '').trim() !== dbWipe.PHRASE) return res.status(400).json({ status: 'error', message: 'Type DELETE DATABASE exactly to confirm.' });
+  const groups = [...new Set((Array.isArray(b.groups) ? b.groups : []).map(String))].filter(g => g === 'members' || g === 'setup');
+  if (!groups.length) return res.status(400).json({ status: 'error', message: 'Choose what to delete.' });
+  if (ownerKeyGuard.locked(req.ip) || ownerKeyGlobalGuard.locked('all')) return res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in 15 minutes.' });
+  if (!safeEqual(String(b.key || ''), ADMIN_KEY)) { ownerKeyGuard.fail(req.ip); ownerKeyGlobalGuard.fail('all'); return res.status(401).json({ status: 'error', message: 'The admin key is wrong.' }); }
+  if (ADMIN_TOTP_SECRET) {
+    const v = totp.verify(ADMIN_TOTP_SECRET, String(b.totp || '').replace(/\s/g, ''), Date.now(), _lastTotpStep);
+    if (!v.ok) { ownerKeyGuard.fail(req.ip); ownerKeyGlobalGuard.fail('all'); return res.status(401).json({ status: 'error', code: 'TOTP_REQUIRED', message: 'Enter the 6-digit code from your authenticator app (a new one, not used before).' }); }
+    _lastTotpStep = v.step;
+  }
+  ownerKeyGuard.clear(req.ip);
+  _dbWipeRunning = true;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  try {
+    const out = await dbWipe.backupAndDelete(dbHandle(), groups, process.env.SMARTAI_BACKUP_DIR || '/srv/smartai-backups', stamp);
+    await db.collection('adminAuditLog').add({ actor: req.adminUser?.username || 'owner-key', role: 'owner', action: 'database_deleted', meta: { groups, backupDir: out.backupDir, deleted: out.deleted }, ip: req.ip || null, createdAt: FieldValue.serverTimestamp() }).catch(() => {});
+    res.json({ status: 'success', backupDir: out.backupDir, deleted: out.deleted, restarting: true });
+    dbWipeRestart();
+  } catch (e) {
+    _dbWipeRunning = false;
+    console.error('delete database failed:', e && e.message);
+    await db.collection('adminAuditLog').add({ actor: req.adminUser?.username || 'owner-key', role: 'owner', action: 'database_delete_failed', meta: { groups, error: String(e && e.message || e).slice(0, 200) }, ip: req.ip || null, createdAt: FieldValue.serverTimestamp() }).catch(() => {});
+    res.status(500).json({ status: 'error', message: 'Nothing was deleted: the backup could not be completed (' + String(e && e.message || 'unknown error').slice(0, 120) + ').' });
+  }
+});
+
 app.post('/admin/user/delete', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = String(req.body.userId || '');
