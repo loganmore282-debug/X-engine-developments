@@ -81,7 +81,7 @@ var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
 function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, ''); } catch (_) {} draw(true); }
 function back() { if (S.stack.length) { try { history.back(); } catch (_) { S.stack.pop(); draw(true); } } }
-function tab(t) { S.stack = []; S.tab = t; draw(true); }
+function tab(t) { if (t === 'home' && S.tab !== 'home') S.welcomed = false; S.stack = []; S.tab = t; draw(true); }
 window.addEventListener('popstate', function () { closeSheet(); closeDialog(); if (S.stack.length) S.stack.pop(); draw(true); });
 function draw(top) {
   if (!S.ready) return;
@@ -144,13 +144,14 @@ function phoneCheck(raw, form, id) {
   return d;
 }
 var _authBusy = false, _regBusy = false;
+function busyBtn(sel, on) { var b = $(sel); if (b) b.classList.toggle('ld', !!on); }
 async function doLogin() {
   if (_authBusy) return; var form = $('#aform_l'), d = phoneCheck($('#l_ph').value, form, 'l_ph'); if (!d) return;
   var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
-  _authBusy = true;
+  _authBusy = true; busyBtn('#au_l .go', true);
   try { await window.fbSignIn('+256' + d + '@phonestore.app', pw); }
   catch (e) { authToast(e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
-  finally { _authBusy = false; }
+  finally { _authBusy = false; busyBtn('#au_l .go', false); }
 }
 async function doReg() {
   if (_authBusy) return; var form = $('#aform_r'), d = phoneCheck($('#r_ph').value, form, 'r_ph'); if (!d) return;
@@ -159,7 +160,7 @@ async function doReg() {
   if (pw.length < 6) { authToast('Password must be at least 6 characters', form); return; }
   if (pw !== pw2) { authToast('Passwords do not match', form); return; }
   if (!ic2 && S.s.referralRequired !== false) { authToast('Invitation code is required', form); return; }
-  _authBusy = true; _regBusy = true;
+  _authBusy = true; _regBusy = true; busyBtn('#au_r .go', true);
   try {
     var c = ic2 ? await fetch(API_BASE + '/public/referral-country?code=' + encodeURIComponent(ic2), { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; }) : null;
     if (ic2 && c && c.status === 'success' && !c.country) { authToast('Invalid invitation code', form); return; }
@@ -170,7 +171,7 @@ async function doReg() {
     _regBusy = false;
     if (!r.ok) { authToast(msgOf(r, 'Registration failed. Please try again.'), form); await window.fbSignOut(); return; }
     S.uid = ''; await onAuth(window.fbAuth.currentUser);
-  } finally { _authBusy = false; _regBusy = false; }
+  } finally { _authBusy = false; _regBusy = false; busyBtn('#au_r .go', false); }
 }
 
 /* ---------- HOME ---------- */
@@ -595,8 +596,14 @@ async function rdGo() {
     toast('Redeemed ' + money(r.j.amount)); $('#rd_c').value = ''; await loadAccount();
   } finally { _rdBusy = false; }
 }
-PAGES.about = { html: function () { return '<div class="pg w">' + hdr('About us') + '<div class="txt" id="about_t">' + esc(setting('aboutText', '')) + '</div></div>'; }, after: function () { var t = $('#about_t'); if (t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#about_t')) $('#about_t').textContent = typeof x === 'string' && x ? x : 'Phone Store is a platform where members buy devices and earn a fixed income every 24 hours.'; }); } } };
-PAGES.rules = { html: function () { return '<div class="pg w">' + hdr('Regulation') + '<div class="txt">' + esc(setting('rulesText', '') || '1. One person may register one account.\n2. Income is settled every 24 hours after a device is purchased.\n3. Withdrawals are credited within 4-24 hours.\n4. Any cheating or abuse of the platform leads to the account being closed.') + '</div></div>'; } };
+function textPage(title, slot, key, dflt) {
+  return '<div class="pg g">' + hdr(title) + '<div class="rg-b">' + pic(slot) + '</div><div class="rg-t" id="rg_t">' + esc(setting(key, '') || dflt) + '</div></div>';
+}
+PAGES.about = {
+  html: function () { return textPage('About us', 'aboutbanner', 'aboutText', ''); },
+  after: function (a, top) { var t = $('#rg_t'); if (top && t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#rg_t')) $('#rg_t').textContent = typeof x === 'string' && x ? x : 'Phone Store is a platform where members buy devices and earn a fixed income every 24 hours.'; }); } }
+};
+PAGES.rules = { html: function () { return textPage('Regulation', 'rulesbanner', 'rulesText', '1. One person may register one account.\n\n2. Income is settled every 24 hours after a device is purchased.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating or abuse of the platform leads to the account being closed.'); } };
 PAGES.download = {
   html: function () { return '<div class="pg w">' + hdr('Download APP') + '<div class="txt dl"><p>Add Phone Store to your home screen to open it like an app.</p><button class="btn" data-a="install" style="width:' + U(450) + ';height:' + U(80) + ';line-height:' + U(80) + ';font-size:' + U(32) + '">Add to home screen</button><p style="margin-top:' + U(30) + '">If the button does nothing, open your browser menu and choose "Add to Home screen".</p></div></div>'; }
 };

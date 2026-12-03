@@ -42,6 +42,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   await p.evaluate(() => loadAccount().then(() => draw()));
   // every tab and page opens
   for (const t of ['product', 'team', 'mine', 'home']) { await p.evaluate(t => tab(t), t); await p.waitForTimeout(300); ok(await p.locator('.nav button.on').count() === 1, 'tab ' + t); }
+  ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens again when returning to Home from another tab'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it again');
   for (const pg of ['cs', 'recharge', 'rechargeRec', 'task', 'checkin', 'withdraw', 'bankList', 'bind', 'myProducts', 'teamRec', 'balance', 'chpw', 'redeem', 'about', 'rules', 'download']) { await p.evaluate(pg => { S.stack = []; go(pg); }, pg); await p.waitForTimeout(350); ok(await p.locator('.hd .tt').count() === 1, 'page ' + pg); }
   // check in
   await p.evaluate(() => { S.stack = []; go('checkin'); }); await p.click('[data-a=doCheckin]'); await p.waitForTimeout(500); ok(/Check-in successful/.test(await toastOf()), 'check-in toast'); ok(/1 Days/.test(await p.locator('.ck-r .e').textContent()), 'Days count');
