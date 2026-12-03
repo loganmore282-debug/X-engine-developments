@@ -157,11 +157,12 @@ img{display:block;-webkit-user-drag:none}
 .cs-tips p{margin:6u 0 0;font-size:25u;line-height:43u;color:#555}
 /* ---------- recharge ---------- */
 .ban{height:236u;background:#ddd}.ban img{width:100%;height:100%;object-fit:cover}
-.rc-a{margin:36u 34u 0;height:315u;position:relative}
-.chip{position:absolute;left:30u;top:37u;width:137u;height:78u;border:1px solid #ddd;border-radius:20u;background:#fff;color:#0a78d0;font-size:28u;text-align:center;line-height:76u}
+.rc-a{margin:36u 34u 0;height:calc(315u + var(--ex,0px));position:relative}
+.rc-a .chips{position:absolute;left:30u;right:30u;top:37u;display:flex;flex-wrap:wrap;gap:14u}
+.chip{position:relative;min-width:137u;padding:0 17u;height:78u;border:1px solid #ddd;border-radius:20u;background:#fff;color:#0a78d0;font-size:28u;text-align:center;line-height:76u}
 .chip.on{border-color:var(--blue2);background:#e8f3ff}
-.rc-a .lb{position:absolute;left:30u;top:150u;font-size:22u;line-height:30u;color:#555}
-.rc-a .in{position:absolute;left:30u;right:30u;top:210u;height:66u;border-bottom:1px solid #888;display:flex;align-items:center}
+.rc-a .lb{position:absolute;left:30u;top:calc(150u + var(--ex,0px));font-size:22u;line-height:30u;color:#555}
+.rc-a .in{position:absolute;left:30u;right:30u;top:calc(210u + var(--ex,0px));height:66u;border-bottom:1px solid #888;display:flex;align-items:center}
 .rc-a .in b{width:141u;flex:none;font-size:30u;color:var(--blue2);font-weight:700;padding-left:0}
 .rc-a .in input{font-size:28u;height:60u}
 .rc-a .in input::placeholder{color:#aaa;opacity:1}
@@ -413,9 +414,6 @@ html.lock,html.lock body{overflow:hidden}
 .au .go.ld::after{content:'';position:absolute;left:50%;top:50%;width:30u;height:30u;margin:-15u 0 0 -15u;border:3.5u solid #141414;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
 .rg-b{height:480u;background:#ddd}.rg-b img{width:100%;height:100%;object-fit:cover}
 .rg-t{padding:48u 30u 100u;font-size:26u;line-height:40u;color:#333;white-space:pre-wrap;word-break:break-word}
-/* pictures appear whole: invisible until loaded (module.js adds .ld), then a very short fade */
-img{opacity:0}
-img.ld{opacity:1;transition:opacity .12s ease}
 
 /* ---------- additions: cards, lists and pages the screenshots only partly show ---------- */
 .card{background:#fff;border-radius:28u}

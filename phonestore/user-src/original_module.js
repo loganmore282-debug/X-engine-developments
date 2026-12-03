@@ -13,26 +13,7 @@ function money(n) { return CUR + ' ' + fmt(n); }
 function U(n) { return 'calc(var(--u)*' + n + ')'; }
 function ic(name, cls) { var i = ICONS[name]; if (!i) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 ' + i.w + ' ' + i.h + '" style="width:' + U(i.w) + ';height:' + U(i.h) + '"><path d="' + i.d + '"/></svg>'; }
 function img(slot) { return S.v[slot] ? API_BASE + '/public/ps-img/' + slot + '?v=' + S.v[slot] : ''; }
-/* Every picture appears WHOLE, never part by part: it stays invisible until the browser has all of it (the capture listener below), and a picture that was loaded before is shown at once (LOADED).
-   All the pictures are also fetched in the background right after the first screen (preloadAll), so by the time a page opens they are already in the phone's memory. */
-var LOADED = {};
-function ldc(u) { return LOADED[u] ? ' class="ld"' : ''; }
-document.addEventListener('load', function (e) { var t = e.target; if (t && t.tagName === 'IMG') { var s = t.getAttribute('src'); if (s) LOADED[s] = 1; t.classList.add('ld'); } }, true);
-function sweepImgs() { var l = document.querySelectorAll('img:not(.ld)'); for (var i = 0; i < l.length; i++) { var t = l[i]; if (t.complete && t.naturalWidth > 0) { var s = t.getAttribute('src'); if (s) LOADED[s] = 1; t.classList.add('ld'); } } }
-function pic(slot, alt) { var u = img(slot); return u ? '<img src="' + u + '" alt="' + esc(alt || '') + '" decoding="async"' + ldc(u) + '>' : ''; }
-var _pre = { q: [], n: 0, seen: {}, held: [] };
-function preloadAll() {
-  var order = ['loginbg', 'registerbg', 'toplogo'], keys = Object.keys(S.v || {}), urls = [];
-  order.concat(keys.filter(function (k) { return order.indexOf(k) < 0; })).forEach(function (k) { var u = img(k); if (u) urls.push(u); });
-  (S.prods || []).forEach(function (p) { if (p.image) urls.push(p.image); });
-  urls.forEach(function (u) { if (!LOADED[u] && !_pre.seen[u] && !/^data:/.test(u)) { _pre.seen[u] = 1; _pre.q.push(u); } });
-  while (_pre.n < 4 && _pre.q.length) preNext();
-}
-function preNext() {
-  var u = _pre.q.shift(); if (!u) return; _pre.n++;
-  var i = new Image(), done = function () { _pre.n--; LOADED[u] = 1; if (_pre.q.length) preNext(); };
-  i.onload = done; i.onerror = function () { _pre.n--; if (_pre.q.length) preNext(); }; i.src = u; _pre.held.push(i);
-}
+function pic(slot, alt) { var u = img(slot); return u ? '<img src="' + u + '" alt="' + esc(alt || '') + '" decoding="async">' : ''; }
 /* text typed in the admin panel may carry sizes: [s=40]words[/s] (size in design units, 12 to 90) and [b]bold[/b]; everything is escaped first, so nothing else can get in */
 function rich(t) {
   var h = esc(t), n = 0, re = /\[s=(\d{2})\]([\s\S]*?)\[\/s\]/g;
@@ -97,7 +78,6 @@ async function loadPublic() {
   if (a[1].ok) S.v = a[1].j.v || {};
   if (a[2].ok) S.prods = (a[2].j.products || []).filter(function (p) { return !p.deleted && p.active !== false; }).sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
   if (a[0].ok && a[1].ok && a[2].ok) S.pubAt = Date.now();
-  setTimeout(preloadAll, 50);
 }
 async function loadAccount() { var r = await api('/account'); if (r.ok) S.acct = r.j.account; return r.ok; }
 async function loadInv() { var r = await api('/investments'); if (r.ok) S.inv = r.j.investments || []; }
@@ -137,7 +117,7 @@ function draw(top) {
   var sy = window.scrollY; app.innerHTML = p.html(c.arg); document.body.dataset.page = c.name;
   Object.keys(keep).forEach(function (k) { var e = document.getElementById(k); if (e) e.value = keep[k]; });
   if (p.after) p.after(c.arg, !!top);
-  window.scrollTo(0, top ? 0 : sy); sweepImgs();
+  window.scrollTo(0, top ? 0 : sy);
 }
 function busyInput() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
 
@@ -233,7 +213,7 @@ PAGES.home = {
   html: function () {
     var t = tickText();
     var logo = img('toplogo');
-    return '<div class="home"><div class="top">' + (logo ? '<img src="' + logo + '" alt=""' + ldc(logo) + '>' : '<b>' + esc(setting('brandName', 'Phone Store')) + '</b>') + '</div>' +
+    return '<div class="home"><div class="top">' + (logo ? '<img src="' + logo + '" alt="">' : '<b>' + esc(setting('brandName', 'Phone Store')) + '</b>') + '</div>' +
       '<div class="tick"><span class="bell">' + ic('bell') + '</span><div class="run"><div>' + esc(t) + '</div></div></div>' +
       '<div class="cs"><div class="im">' + pic('homecs') + '</div><div class="tx"><h3>Customer Service</h3><p>Have questions? Please contact us</p><button class="pill" data-a="go" data-v="cs">Contact Now</button></div></div>' +
       '<div class="tiles">' +
@@ -289,14 +269,14 @@ PAGES.cs = {
 /* ---------- RECHARGE ---------- */
 PAGES.recharge = {
   html: function () {
-    var min = Number(setting('minDeposit', 10000)), ms = S.methods || [], sel = S.sel.method || (ms[0] || '');
+    var min = Number(setting('minDeposit', 10000)), ms = S.methods || [], sel = S.sel.method || (ms[0] || ''), chips = rcChips(rcAmounts(min));
     var rows = ms.map(function (m) {
       var on = m === sel;
       return '<div class="mrow ' + (on ? 'on' : '') + '" data-a="method" data-v="' + esc(m) + '"><span class="ico">' + ic(on ? 'card_w' : 'card_g') + '</span><span>' + esc(m) + '</span>' + (on ? '<span class="ck">' + ic('check_w') + '</span>' : '') + '</div>';
     }).join('') || '<div class="empty" style="padding-top:' + U(40) + '">Recharges are not available right now.</div>';
     return '<div class="pg">' + hdr('Recharge', 'r', '<button class="rec" data-a="go" data-v="rechargeRec" aria-label="Records">' + ic('ledger') + '</button>') +
       '<div class="ban">' + pic('rechargebanner') + '</div>' +
-      '<div class="rc-a card"><button class="chip" data-a="chip" data-v="' + min + '">' + fmt(min) + '</button><div class="lb">Enter other amount</div><div class="in"><b>' + CUR + '</b><input id="rc_amt" type="tel" inputmode="numeric" placeholder="Enter amount" autocomplete="off"></div></div>' +
+      '<div class="rc-a card" style="--ex:' + U(chips.rows ? (chips.rows - 1) * 92 : -100) + '">' + chips.html + '<div class="lb">Enter other amount</div><div class="in"><b>' + CUR + '</b><input id="rc_amt" type="tel" inputmode="numeric" placeholder="Enter amount" autocomplete="off"></div></div>' +
       '<div class="rc-m card">' + rows + '</div>' +
       '<button class="btn rc-b off" id="rc_go" data-a="rcGo">Confirm</button>' +
       '<a class="rc-l" data-a="go" data-v="cs">If the recharge is not entered for a long time, please click here</a>' +
@@ -314,6 +294,7 @@ async function loadMethods() {
 function rcCheck() {
   var i = $('#rc_amt'), b = $('#rc_go'); if (!i || !b) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0;
   var ok = v >= Number(setting('minDeposit', 10000)) && !!S.sel.method; b.classList.toggle('off', !ok); b.dataset.ok = ok ? '1' : '';
+  document.querySelectorAll('.rc-a .chip').forEach(function (c) { c.classList.toggle('on', Number(c.dataset.v) === v); });
 }
 var _rcBusy = false;
 async function rcGo() {
@@ -497,9 +478,21 @@ async function bindGo() {
 }
 
 /* ---------- PRODUCT ---------- */
+function prodOpen(p) { return p.isOpen !== false && !p.comingSoon; }
+/* the quick amounts on the Recharge page are the prices of the products that can be bought right now (a product marked Sold Out gives no amount); only prices the member is allowed to recharge (not under the minimum) */
+function rcAmounts(min) {
+  var seen = {}, list = [];
+  (S.prods || []).forEach(function (p) { var v = Number(p.price) || 0; if (v >= min && prodOpen(p) && !seen[v]) { seen[v] = 1; list.push(v); } });
+  return list.sort(function (a, b) { return a - b; });
+}
+function rcChips(list) {
+  var rows = 0, used = 99999;   /* design units: the row is 592 wide, a chip is at least 137 wide and grows with its number; gap 14 */
+  list.forEach(function (v) { var w = Math.max(137, 34 + fmt(v).length * 17); if (used + w + 14 > 592) { rows++; used = w; } else used += w + 14; });
+  return { rows: rows, html: list.length ? '<div class="chips">' + list.map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('') + '</div>' : '' };
+}
 function prodCard(p) {
-  var open = p.isOpen !== false && !p.comingSoon, im = p.image;
-  return '<div class="pc"><div class="pi ' + (im ? '' : 'shim') + '">' + (im ? '<img src="' + esc(im) + '" alt=""' + ldc(im) + '>' : '') + '<i>' + esc(p.name) + '</i></div><div class="pr">' + money(p.price) + '</div>' +
+  var open = prodOpen(p), im = p.image;
+  return '<div class="pc"><div class="pi ' + (im ? '' : 'shim') + '">' + (im ? '<img src="' + esc(im) + '" alt="" loading="lazy">' : '') + '<i>' + esc(p.name) + '</i></div><div class="pr">' + money(p.price) + '</div>' +
     '<div class="ln"><span>Term:</span><span>' + (p.cycle || 180) + '-day</span></div><div class="ln"><span>Daily income:</span><span>' + money(p.dailyPayout) + '</span></div><div class="ln"><span>Total income:</span><span>' + money(p.expectedReturn) + '</span></div>' +
     '<button class="bn ' + (open ? '' : 'so') + '" data-a="' + (open ? 'buy' : 'soldout') + '" data-v="' + esc(p.key) + '">' + (open ? 'BUY NOW' : 'Sold Out') + '</button></div>';
 }
@@ -517,7 +510,7 @@ function buyDialog(key) {
   var p = S.prods.find(function (x) { return x.key === key; }); if (!p) return; closeBuy(true);
   var bg = document.createElement('div'); bg.className = 'bg fade'; bg.id = 'buyBg'; var d = document.createElement('div'); d.className = 'by fade'; d.id = 'buy';
   var lim = Number(p.buyLimit) || 0;
-  d.innerHTML = '<div class="tp"><div class="im">' + (p.image ? '<img src="' + esc(p.image) + '" alt=""' + ldc(p.image) + '>' : '') + '</div><b>' + esc(p.name) + '</b><span>' + money(p.price) + '</span></div>' +
+  d.innerHTML = '<div class="tp"><div class="im">' + (p.image ? '<img src="' + esc(p.image) + '" alt="">' : '') + '</div><b>' + esc(p.name) + '</b><span>' + money(p.price) + '</span></div>' +
     (lim ? '<div class="lim">(Purchase limit per user: <b>' + lim + '</b>)</div>' : '') + '<div class="dd"></div><div class="st1">Income settled every 24h</div><div class="st2">You can buy multiple devices to increase your income</div>' +
     '<div class="ln"><span>Term:</span><span>' + (p.cycle || 180) + ' days</span></div><div class="ln"><span>Daily income:</span><span>' + money(p.dailyPayout) + '</span></div><div class="ln"><span>Total income:</span><span>' + money(p.expectedReturn) + '</span></div>' +
     '<div class="bb"><button class="c" data-a="buyNo">Cancel</button><button class="o" data-a="buyOk" data-v="' + esc(p.key) + '">Confirm</button></div>';
@@ -540,7 +533,7 @@ PAGES.myProducts = {
     var list = S.inv.filter(function (i) { return i.status !== 'deleted'; }).sort(function (a, b) { return (Date.parse(b.createdAt) || b.startTime || 0) - (Date.parse(a.createdAt) || a.startTime || 0); }), items = list.map(function (i) {
       var p = S.prods.find(function (x) { return x.key === i.tierKey; }) || {}, im = p.image, tot = Number(i.cycle) || Number(i.payoutsTotal) || 0, made = Number(i.payoutsMade) || 0;
       var total = Number(i.earnings) || (Number(i.dailyPayout) || 0) * tot;
-      return '<div class="mpc"><div class="pi ' + (im ? '' : 'shim') + '">' + (im ? '<img src="' + esc(im) + '" alt=""' + ldc(im) + '>' : '') + '<i>' + esc(i.tierLabel || p.name || 'Product') + '</i></div>' +
+      return '<div class="mpc"><div class="pi ' + (im ? '' : 'shim') + '">' + (im ? '<img src="' + esc(im) + '" alt="" loading="lazy">' : '') + '<i>' + esc(i.tierLabel || p.name || 'Product') + '</i></div>' +
         '<div class="r p"><span>Price:</span><span>' + money(i.amount) + '</span></div>' +
         '<div class="r"><span>Daily income:</span><span>' + money(i.dailyPayout) + '</span></div><div class="r"><span>Total income:</span><span>' + money(total) + '</span></div>' +
         '<div class="r"><span>Income Received:</span><span>' + money(i.paidOut) + '</span></div><div class="r"><span>Purchase Time:</span><span>' + esc(dateOf(i)) + '</span></div>' +
@@ -963,7 +956,7 @@ function gpEnsure(){
 /* the pictures the admin set for the payment pages (Admin > Payment), else the built-in ones: logo, top picture of page 2, the MTN and Airtel cards */
 function gpPics() {
   var logo = img('paylogo') || ((document.querySelector('link[rel="icon"]') || {}).href) || '/icon-192.png';
-  ['gpLogo1', 'gpLogo2'].forEach(function(id){ var el = G(id); if (el && el.getAttribute('src') !== logo) { el.classList.remove('ld'); el.src = logo; } });
+  ['gpLogo1', 'gpLogo2'].forEach(function(id){ var el = G(id); if (el) el.src = logo; });
   var head = document.querySelector('#pcGpPay .gp-head'); if (head) head.style.backgroundImage = 'url(' + (img('payhead') || PGP_IMG.head) + ')';
 }
 /* ---- notices ---- */
