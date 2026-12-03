@@ -211,6 +211,11 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
     background-image:linear-gradient(45deg,#d8dee6 25%,transparent 25%,transparent 75%,#d8dee6 75%),
                      linear-gradient(45deg,#d8dee6 25%,transparent 25%,transparent 75%,#d8dee6 75%);
     background-size:12px 12px;background-position:0 0,6px 6px}
+  /* Banner pictures sit on a darker checkerboard and are shown whole: a transparent or white picture used to look like an empty white box ("it shows saved but it is white"). */
+  .img-thumb.chk{object-fit:contain;background-color:#c5ccd8;
+    background-image:linear-gradient(45deg,#9ea7b6 25%,transparent 25%,transparent 75%,#9ea7b6 75%),
+                     linear-gradient(45deg,#9ea7b6 25%,transparent 25%,transparent 75%,#9ea7b6 75%);
+    background-size:12px 12px;background-position:0 0,6px 6px}
   .img-picker{display:flex;gap:12px;align-items:center;margin:4px 0 8px}
   .img-prev{width:72px;height:72px;border-radius:12px;background:var(--line2);flex-shrink:0;overflow:hidden;
     display:flex;align-items:center;justify-content:center;font-size:11px}
@@ -3189,7 +3194,7 @@ async function renderBanners(){
   const slots = sl.slots||[], vers = sl.v||{}, appIconImage = (bar&&bar.appIcon)||'', appIconCustom = !!(bar&&bar.appIconCustom);
   const tile = s => `<div class="panel-card" style="padding:10px;margin:0">
       <div style="display:flex;gap:10px;align-items:center">
-        ${vers[s.key]?`<img class="img-thumb" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" style="width:72px;height:72px;object-fit:cover;flex:none">`:'<div class="img-thumb" style="opacity:.25;width:72px;height:72px;flex:none"></div>'}
+        ${vers[s.key]?`<a href="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" target="_blank" rel="noopener" title="Tap to see the picture full size" style="flex:none;display:block"><img class="img-thumb chk" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" style="width:72px;height:72px;display:block"></a>`:'<div class="img-thumb" style="opacity:.25;width:72px;height:72px;flex:none"></div>'}
         <div style="min-width:0;flex:1"><b style="font-size:13px">${esc(s.label)}</b><div class="muted" style="font-size:11px;margin-top:2px">${esc(s.hint)}</div></div>
       </div>
       <div style="display:flex;gap:8px;margin-top:8px"><label class="btn sm file-btn" style="flex:1;text-align:center">Upload<input type="file" accept="image/*" data-slot="${esc(s.key)}" class="psFile" hidden></label>
