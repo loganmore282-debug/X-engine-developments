@@ -919,11 +919,14 @@ function gpEnsure(){
     + '<div class="gp-exp" id="gpExpired" data-a="gpExpiredClose"><div class="c"><div id="geArt"></div><p>The transaction has expired</p></div></div>';
   document.body.appendChild(wrap);
   G('gpSms').addEventListener('input', gpIdSync);
+  G('gpDial').textContent = dialPlus();
+  gpHeadArt(); gpPics();
+}
+/* the pictures the admin set for the payment pages (Admin > Payment), else the built-in ones: logo, top picture of page 2, the MTN and Airtel cards */
+function gpPics() {
   var logo = img('paylogo') || ((document.querySelector('link[rel="icon"]') || {}).href) || '/icon-192.png';
   ['gpLogo1', 'gpLogo2'].forEach(function(id){ var el = G(id); if (el) el.src = logo; });
-  var head = document.querySelector('#pcGpPay .gp-head'); if (head) head.style.backgroundImage = 'url(' + PGP_IMG.head + ')';
-  G('gpDial').textContent = dialPlus();
-  gpHeadArt();
+  var head = document.querySelector('#pcGpPay .gp-head'); if (head) head.style.backgroundImage = 'url(' + (img('payhead') || PGP_IMG.head) + ')';
 }
 /* ---- notices ---- */
 function gpToast(msg, pill, anchor){
@@ -1001,7 +1004,7 @@ async function gpStart(amount){
   return r;
 }
 function gpOpenPick(amt, r){
-  gpEnsure();
+  gpEnsure(); gpPics();
   _gp.amount = amt; _gp.network = ''; _gp.busy = false;
   G('gpAmt1').textContent = numGroup(amt); G('gpCur1').textContent = gpCur(); G('gpPhone').value = '';
   G('gpConfirm').disabled = false; G('pcGpPick').classList.remove('busy');
@@ -1009,7 +1012,7 @@ function gpOpenPick(amt, r){
   ((r && r.manual) || []).forEach(function(m){ var nm = String(m.name || ''); if (nm) cards.push({ net: nm, label: nm }); });
   var box = G('gpManual');
   box.innerHTML = cards.map(function(c){
-    var low = c.net.toLowerCase(), logo = low === 'mtn' ? PGP_IMG.mtn : low === 'airtel' ? PGP_IMG.airtel : '';
+    var low = c.net.toLowerCase(), logo = low === 'mtn' ? (img('paymtn') || PGP_IMG.mtn) : low === 'airtel' ? (img('payairtel') || PGP_IMG.airtel) : '';
     return '<button type="button" class="gp-m" data-name="' + esc(c.net) + '" data-a="gpPick">' + (logo ? '<img src="' + logo + '" alt="">' : '') + '<span class="gp-ml" data-no-i18n>' + esc(c.label) + '</span><i class="gp-tri">' + GP_ICONS.check + '</i></button>';
   }).join('');
   gpSetMode();
@@ -1044,7 +1047,7 @@ async function gpConfirm(){
 }
 /* ---- page 2 ---- */
 function gpOpenPay(o, skeleton){
-  gpEnsure();
+  gpEnsure(); gpPics();
   _gp.order = o; _gp.amount = Number(o.amount) || 0; _gp.network = o.network;
   _gp.skew = (Number(o.serverNow) || Date.now()) - Date.now(); _gp.expMs = Number(o.expiresAt) || (gpNow() + GP_ORDER_MS);
   _gp.submitted = false; _gp.finished = false; _gp.busy = false;

@@ -33,7 +33,10 @@ const IMAGE_SLOTS = {
   avatar: ['Mine page: member picture', 'square, about 128 x 128'],
   minecheckin: ['Mine page: black check-in banner icon', 'about 120 x 120'],
   minetask: ['Mine page: Task Center strip picture', 'right side, about 290 x 220'],
-  paylogo: ['Payment pages: logo', 'square logo at the top of the payment pages, about 200 x 200 (the app icon if empty)'],
+  paylogo: ['Payment pages: logo', 'the logo at the top of both payment pages, about 200 x 200; the background is removed automatically (the app icon if empty)'],
+  payhead: ['Payment page 2: top picture', 'the dark picture behind the clock at the top of the second payment page, about 1080 x 480 (the built-in one if empty)'],
+  paymtn: ['Payment page 1: MTN picture', 'the MTN card, a square logo about 120 x 120 (the built-in one if empty)'],
+  payairtel: ['Payment page 1: Airtel picture', 'the Airtel card, a square logo about 120 x 120 (the built-in one if empty)'],
   rulesbanner: ['Regulation page banner', 'full width, 3:2 (for example 1080 x 720); the text is written in Settings'],
   aboutbanner: ['About us page banner', 'full width, 3:2 (for example 1080 x 720); the text is written in Settings'],
 };
