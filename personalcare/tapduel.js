@@ -34,6 +34,7 @@ const SEARCH_MS = FAST ? 4000 : 30000;       // how long a member waits for an o
 const COUNTDOWN_MS = FAST ? (Number(process.env.TAPDUEL_COUNTDOWN_MS) || 700) : 4000;      // 3 - 2 - 1 - GO, from the moment of the match
 const GRACE_MS = FAST ? 500 : 1300;          // taps that were in the post when the clock stopped still count
 const KEEP_MS = 10 * 60 * 1000;              // finished rounds stay in memory this long (the app asks for its result)
+const ALIVE_MS = FAST ? 1500 : 6000;                       // a waiting member whose phone has not asked for 6 seconds is not matched (the phone is closed or asleep); it is matched as soon as it asks again
 const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
 const MAX_BATCH = 240;                       // stamps taken from one request
 const MAX_STAKES = 8, MAX_SECONDS = 5;
@@ -164,14 +165,16 @@ module.exports = function mountTapDuel(ctx) {
   async function tryMatch(seat) {
     return withLock('tapduel:mm', async () => {
       if (seat.status !== 'waiting') return null;
+      if (setNow() - (seat.seenAt || 0) > ALIVE_MS) return null;   // this member's phone has gone quiet: not matched until it asks again
       const k = seat.stake + ':' + seat.seconds, q = queue.get(k) || [];
       let other = null;
       for (let i = 0; i < q.length; i++) {
         const c = seats.get(q[i]);
-        if (c && c !== seat && c.status === 'waiting' && c.uid !== seat.uid) { other = c; q.splice(i, 1); break; }
+        if (c && c !== seat && c.status === 'waiting' && c.uid !== seat.uid && setNow() - (c.seenAt || 0) <= ALIVE_MS) { other = c; q.splice(i, 1); break; }
       }
       if (!other) { if (!q.includes(seat.id)) { q.push(seat.id); queue.set(k, q); } return null; }
       dropFromQueue(seat);
+      try {
       const now = setNow(), id = crypto.randomBytes(9).toString('hex');
       const R = rules(await getSettings(), maxMoney);
       const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], stampN: [0, 0], fin: [false, false], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
@@ -180,6 +183,11 @@ module.exports = function mountTapDuel(ctx) {
       for (const s of [other, seat]) { s.status = 'matched'; s.duelId = id; }
       await Promise.all([other, seat].map(s => db.collection('tapSeats').doc(s.id).update({ status: 'matched', duelId: id }).catch(() => {})));
       return duel;
+      } catch (e) {
+        // the round could not be made: both go back to waiting (the one taken out of the queue is put back FIRST in line) and the next 0.5 s tick tries again
+        if (other.status === 'waiting') { const q2 = queue.get(k) || []; if (!q2.includes(other.id)) q2.unshift(other.id); queue.set(k, q2); }
+        throw e;
+      }
     });
   }
 
@@ -188,7 +196,8 @@ module.exports = function mountTapDuel(ctx) {
     const base = { status: 'success', seat: seat.id, stake: seat.stake, seconds: seat.seconds, serverNow: now };
     if (seat.status === 'waiting' || seat.status === 'closing') {
       const left = Math.max(0, seat.createdAt + SEARCH_MS - now);
-      return Object.assign(base, { phase: 'searching', searchLeft: left, searchTotal: SEARCH_MS, online: playersNow() });
+      const same = waitingFor(seat), online = playersNow();
+      return Object.assign(base, { phase: 'searching', searchLeft: left, searchTotal: SEARCH_MS, online, same, others: Math.max(0, online - 1 - same) });
     }
     if (seat.status === 'cancelled') return Object.assign(base, { phase: 'cancelled', reason: seat.cancelReason || 'left', refund: seat.stake });
     const duel = duels.get(seat.duelId);
@@ -199,6 +208,12 @@ module.exports = function mountTapDuel(ctx) {
     if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
     if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
     return Object.assign(common, { phase: 'settling', startIn: 0, left: 0 });
+  }
+  // other members waiting right now for the SAME stake and the SAME round length (alive phones only)
+  function waitingFor(seat) {
+    const q = queue.get(seat.stake + ':' + seat.seconds) || [], now = setNow(); let n = 0;
+    for (const id of q) { const c = seats.get(id); if (c && c !== seat && c.status === 'waiting' && c.uid !== seat.uid && now - (c.seenAt || 0) <= ALIVE_MS) n++; }
+    return n;
   }
   function playersNow() {
     let n = 0;
@@ -255,7 +270,7 @@ module.exports = function mountTapDuel(ctx) {
         if ((Number(u.walletBalance) || 0) + 0.005 < stake) { out = [400, `Not enough balance. You need ${fmtMoney(stake)} to play.`, { code: 'FUNDS' }]; return; }
         const id = crypto.randomBytes(9).toString('hex'), now = setNow();
         const pid = String(u.publicId || ''), tag = 'Player ' + (pid.slice(-4) || String(1000 + crypto.randomInt(9000)));
-        const seat = { id, uid, stake, seconds, tag, status: 'new', createdAt: now };
+        const seat = { id, uid, stake, seconds, tag, status: 'new', createdAt: now, seenAt: now };
         await db.collection('tapSeats').doc(id).set({ userId: uid, stake, seconds, tag, status: 'new', createdAt: now });
         const paid = await moveMoney(uid, 'ds:' + id, -stake, { type: 'tapduel_stake', description: `Tap Duel stake: ${fmtMoney(stake)}` });
         if (paid !== 'ok') {
@@ -315,6 +330,7 @@ module.exports = function mountTapDuel(ctx) {
     const seat = seats.get(String((req.body || {}).seat || ''));
     if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
     const now = setNow(), duel = seat.duelId ? duels.get(seat.duelId) : null, b = req.body || {};
+    seat.seenAt = now;
     if (duel && duel.status === 'live') {
       const me = duel.seats[0] === seat.id ? 0 : 1;
       if (Array.isArray(b.stamps)) {
@@ -395,6 +411,7 @@ module.exports = function mountTapDuel(ctx) {
     try {
       const now = setNow();
       for (const seat of Array.from(seats.values())) {
+        if (seat.status === 'waiting' && now < seat.createdAt + SEARCH_MS) { try { await tryMatch(seat); } catch (e) { console.error('Tap Duel match retry:', e.message); } }   // every 0.5 s: a pair that was missed (or whose first try failed) is found here
         if (seat.status === 'waiting' && now >= seat.createdAt + SEARCH_MS) { try { await tryMatch(seat); if (seat.status === 'waiting') await cancelSeat(seat, 'nobody'); } catch (e) { console.error('Tap Duel wait:', e.message); } }
       }
       for (const duel of Array.from(duels.values())) {

@@ -83,6 +83,17 @@ async function until(p, phase, ms) { const t0 = Date.now(); let v; while (Date.n
   const L = { m: C }; const t1 = Date.now(); let lv;
   while (true) { lv = (await J('POST', '/duel/sync', { seat: sc2, taps: Math.min(30, Math.floor((Date.now() - t1) / 120)) }, C.tok)).j; await J('POST', '/duel/sync', { seat: sa2, taps: 0 }, A.tok); if (lv.phase === 'done') break; if (Date.now() - t1 > 12000) throw new Error('legacy round never finished'); await sleep(80); }
   ok(['win', 'lose', 'draw'].includes(lv.result), 'a phone without stamps finishes its round normally', lv.result);
+  // ---- matching: same stake + same length are matched even if the pair was missed at the moment of joining; different ones are told; a closed phone is never matched ----
+  const D = await member(), E = await member(), F = await member();
+  r = await J('POST', '/duel/join', { tier: 1, seconds: 5, v }, D.tok); const sd = r.j.seat; eq(r.j.phase, 'searching', 'D waits');
+  r = await J('POST', '/duel/join', { tier: 1, seconds: 3, v }, E.tok); const se = r.j.seat; eq(r.j.phase, 'searching', 'E (same stake, other length) waits too');
+  ok(r.j.online === 2 && r.j.same === 0 && r.j.others === 1, 'E is told: 2 waiting, none for the same game, 1 for another', [r.j.online, r.j.same, r.j.others]);
+  // F joins the same game as D but D's phone is closed (never asks again): no match with a ghost; F is told nobody is there; D coming back is matched at once by the 0.5 s tick
+  await sleep(1800);
+  r = await J('POST', '/duel/join', { tier: 1, seconds: 5, v }, F.tok); const sf = r.j.seat; eq(r.j.phase, 'searching', 'F is NOT matched with D whose phone has been silent (1.5 s in the test, 6 s for real)');
+  r = await J('POST', '/duel/sync', { seat: sd, taps: 0 }, D.tok); ok(r.j.phase === 'searching' || r.j.phase === 'countdown', 'D asks again', r.j.phase);
+  let got = null; for (let i = 0; i < 20 && !got; i++) { await J('POST', '/duel/sync', { seat: sf, taps: 0 }, F.tok); const x = (await J('POST', '/duel/sync', { seat: sd, taps: 0 }, D.tok)).j; if (x.phase === 'countdown') got = x; await sleep(150); }
+  ok(got, 'now both phones are alive and they are matched without anyone pressing anything'); await J('POST', '/duel/cancel', { seat: se }, E.tok);
   ok(!/Tap Duel (settle|recovery)[^\n]*(Error|failed)/i.test(out), 'no errors in the server log', out.slice(-300));
   child.kill('SIGKILL');
   console.log('PASS: Tap Duel live and fair (' + n + ' checks)'); process.exit(0);
