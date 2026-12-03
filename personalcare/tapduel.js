@@ -301,7 +301,7 @@ module.exports = function mountTapDuel(ctx) {
     if (duel._pushT) return;
     duel._pushT = setTimeout(() => {
       duel._pushT = null;
-      for (let i = 0; i < 2; i++) pushSeat(duel.seats[i], { t: 'opp', oppTaps: duel.taps[1 - i] });
+      for (let i = 0; i < 2; i++) pushSeat(duel.seats[i], { t: 'opp', oppTaps: duel.taps[1 - i], myTaps: duel.taps[i] });   // BOTH counts, stamped with the server's time (serverNow): each phone shows them as of the same server instant
     }, PUSH_MS);
   }
   function pushDone(duel) { for (const id of duel.seats) pushSeat(id, { t: 'done' }); }

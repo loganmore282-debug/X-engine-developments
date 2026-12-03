@@ -6792,7 +6792,7 @@ async function slideGo(sl){
    Two members, the same stake, the same round length. The server pairs them, counts 3-2-1, and for the length of the round each one taps the big circle.
    The most taps takes both stakes (less the owner's fee on the loser's). The server counts the taps it is told about (never more than a person can tap), so
    everything on screen about the OTHER player comes from /duel/sync, about 4 times a second. The phone's own count is shown at once so a tap always feels instant. */
-var _td = { open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
+var _td = { open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, hist: [], off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
   maxTps: 12, busy: false, toastT: null, lastCount: -1, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0 };
 var _tdFabState = { shown: false };
 var TD_ICON = {
@@ -7023,6 +7023,21 @@ function tdCloseStream(){ if (_td.stream) { try { _td.stream.abort(); } catch (_
 function tdPush(m){
   if (m.t === 'opp' && _td.view) { var n = Number(m.oppTaps) || 0; if (n >= (Number(_td.view.oppTaps) || 0)) _td.view.oppTaps = n; }
   else if (m.t === 'done') tdKick();
+  if (m.t === 'opp' && typeof m.serverNow === 'number' && typeof m.myTaps === 'number') tdSnap(m.serverNow, m.myTaps, Number(m.oppTaps) || 0);
+}
+/* SAME NUMBERS ON BOTH PHONES AT THE SAME TIME: every count that arrives (a push line or a sync answer) carries the server's time. The numbers on screen are the server's counts of BOTH
+   players as of a moment TD_SHOW_MS before the phone's reading of the server's clock now, so two phones show the same two numbers at the same instant (a count that arrives later than
+   that is shown as soon as it arrives, as close as the network allows). The tap itself is felt at once (ripple, buzz, bump); the number follows with the server. */
+var TD_SHOW_MS = 120;
+function tdSnap(at, me, opp){
+  var h = _td.hist, last = h.length ? h[h.length - 1] : null;
+  if (last && at <= last.at) { if (at === last.at) { last.me = Math.max(last.me, me); last.opp = Math.max(last.opp, opp); } return; }
+  h.push({ at: at, me: Math.max(me, last ? last.me : 0), opp: Math.max(opp, last ? last.opp : 0) }); if (h.length > 400) h.splice(0, h.length - 300);
+}
+function tdPickSnap(showAt){
+  var h = _td.hist, r = { me: 0, opp: 0 };
+  for (var i = h.length - 1; i >= 0; i--) if (h[i].at <= showAt) { r = h[i]; break; }
+  return { me: r.me, opp: r.opp };
 }
 async function tdSyncOnce(){
   if (!_td.polling || !_td.seat || _td.inflight) return;
@@ -7041,6 +7056,7 @@ async function tdSyncOnce(){
   var rtt = got - sent;
   if (rtt <= _td.bestRtt * 1.6 + 30) _td.bestRtt = Math.min(_td.bestRtt, rtt);
   tdLearnClock(r, sent, got);
+  if (typeof r.serverNow === 'number' && typeof r.myTaps === 'number' && (r.phase === 'countdown' || r.phase === 'live' || r.phase === 'settling')) tdSnap(r.serverNow, r.myTaps, Number(r.oppTaps) || 0);
   // (a server without the shared clock: the time the answer was made is worked out from this answer's own trip, as before)
   _td.ref = got - Math.min(rtt, _td.bestRtt * 1.6 + 30) / 2;
   tdApply(r, got);
@@ -7074,10 +7090,10 @@ function tdApply(v, got){
     }
     tdOpenStream();
     if (ph === 'countdown') {
-      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
+      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
     } else if (ph === 'live') {
       if (cur0 !== 'live' && cur0 !== 'settling') {
-        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }   // opened mid-round (the app was closed): carry on from the server's count
+        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }   // opened mid-round (the app was closed): carry on from the server's count
         _td.phase = 'live'; tdRender();
       }
     } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }
@@ -7164,11 +7180,11 @@ function tdFrame(){
   var frac = total ? left / total : 0, a = $('tdClockArc'), pa = $('tdPadArc');
   if (a) a.style.strokeDashoffset = String(100 - frac * 100); if (pa) pa.style.strokeDashoffset = String(100 - frac * 100);
   var pw = $('tdPadWrap'); if (pw) pw.classList.toggle('hot', left <= 3000 && left > 0);
-  // numbers ease toward the truth
-  var mine = _td.taps, opp = Number(v.oppTaps) || 0;
-  _td.shown[0] += (mine - _td.shown[0]) * 0.6; _td.shown[1] += (opp - _td.shown[1]) * 0.5;
-  if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp;
-  var m = $('tdMyN'), o = $('tdOpN'); if (m) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
+  // the numbers: the server's counts of both players as of the same server instant (see tdSnap); without the shared clock (an older server) the old behaviour
+  var mine, opp;
+  if (_td.useStamps && _td.hist.length) { var sn = tdPickSnap(now - TD_SHOW_MS); mine = sn.me; opp = sn.opp; _td.shown[0] = mine; _td.shown[1] = opp; }
+  else { mine = _td.taps; opp = Number(v.oppTaps) || 0; _td.shown[0] += (mine - _td.shown[0]) * 0.6; _td.shown[1] += (opp - _td.shown[1]) * 0.5; if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp; }
+  var m = $('tdMyN'), o = $('tdOpN'); if (m && m.textContent !== String(Math.round(_td.shown[0]))) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
   var sum = _td.shown[0] + _td.shown[1], share = sum > 0 ? _td.shown[0] / sum : 0.5;
   var tm = $('tdTugMe'), to = $('tdTugOpp'), kn = $('tdKnob'); if (tm) tm.style.width = (share * 100) + '%'; if (to) to.style.width = ((1 - share) * 100) + '%'; if (kn) kn.style.left = (share * 100) + '%';
   _td.raf = requestAnimationFrame(tdFrame);
