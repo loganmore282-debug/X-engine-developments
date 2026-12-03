@@ -56,12 +56,14 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     await p.evaluate(() => { document.querySelector('.rc-a .chip').click(); }); ok(await p.evaluate(() => document.querySelector('#rc_amt').value === document.querySelector('.rc-a .chip').dataset.v && document.querySelector('.rc-a .chip').classList.contains('on')), 'tapping an amount fills the box and marks it');
     ok(await p.evaluate(() => { var r = document.querySelector('.rc-a').getBoundingClientRect(), l = document.querySelector('.rc-a .in').getBoundingClientRect(), c = [...document.querySelectorAll('.rc-a .chip')].pop().getBoundingClientRect(); return c.bottom < document.querySelector('.rc-a .lb').getBoundingClientRect().top && l.bottom <= r.bottom + 1; }), 'the chips never run into the "Enter other amount" box (the card grows with the rows)');
     await p.evaluate(() => { S.stack = []; tab('home'); }); }
-  /* the payment pages have a round X in the corner */
-  {
-    await p.evaluate(() => { gpEnsure(); document.body.classList.add('gp-open'); });
-    const x = await p.evaluate(() => { var b = document.querySelector('.gp-x'), r = b.getBoundingClientRect(), cs = getComputedStyle(b); return { shown: cs.display, w: Math.round(r.width), right: Math.round(innerWidth - r.right), top: Math.round(r.top), round: cs.borderRadius, bg: cs.backgroundColor }; });
-    ok(x.shown === 'flex' && x.w === 30 && x.right === 15 && x.round === '50%' && x.bg === 'rgb(23, 32, 51)', 'the payment pages have a round dark X (30 px) 15 px from the right corner', x);
-    await p.evaluate(() => { document.querySelector('.gp-x').click(); }); ok(await p.evaluate(() => !document.body.classList.contains('gp-open')), 'tapping the X closes the payment pages');
+  /* the payment pages have a round X in the corner: part of the page (it scrolls away with it), one tap leaves */
+  { await p.evaluate(() => { gpEnsure(); document.body.classList.add('gp-open'); var o = document.getElementById('pcGpPay'); o.classList.add('show'); o.querySelector('.gp-card2, .gp-wrap').style.minHeight = '2400px'; });
+    const pos = () => p.evaluate(() => { var b = document.querySelector('#pcGpPay .gp-x'), r = b.getBoundingClientRect(), cs = getComputedStyle(b); return { disp: cs.display, w: Math.round(r.width), right: Math.round(innerWidth - r.right), top: Math.round(r.top), pos: cs.position, bg: cs.backgroundColor, round: cs.borderRadius }; });
+    const a = await pos(); ok(a.disp === 'flex' && a.w === 30 && a.right === 15 && a.round === '50%' && a.bg === 'rgb(23, 32, 51)' && a.pos === 'absolute', 'the round dark X (30 px) is 15 px from the right corner and is part of the page, not fixed', a);
+    await p.evaluate(() => { document.getElementById('pcGpPay').scrollTop = 300; }); const b2 = await pos(); ok(b2.top === a.top - 300, 'when the page scrolls the X scrolls with it (it does not float)', [a.top, b2.top]);
+    await p.evaluate(() => { document.getElementById('pcGpPay').scrollTop = 0; document.getElementById('pcGpPay').classList.remove('show'); document.getElementById('pcGpPick').classList.add('show'); });
+    ok(await p.evaluate(() => { var b = document.querySelector('#pcGpPick .gp-x'), r = b.getBoundingClientRect(); return Math.round(r.top) === 15 && Math.round(innerWidth - r.right) === 15; }), 'on page 1 it is in the top right corner');
+    await p.evaluate(() => { document.querySelector('#pcGpPick .gp-x').click(); }); ok(await p.evaluate(() => !document.body.classList.contains('gp-open') && !document.getElementById('pcGpPick').classList.contains('show')), 'tapping the X closes the payment pages');
     await p.evaluate(() => { document.body.classList.remove('gp-open'); }); }
   /* Go to register / Go to login show at once: the hidden page's picture is decoded ahead of time (warmAuth), and the switch itself is only a class change */
   {

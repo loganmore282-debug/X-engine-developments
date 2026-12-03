@@ -875,6 +875,7 @@ function gpHeadArt(){
 }
 function gpNow(){ return Date.now() + (_gp.skew || 0); }
 var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
+    <button type="button" class="gp-x" data-a="gpClose" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button>
     <div class="gp-wrap"><div class="gp-card1">
       <img class="gp-logo1" id="gpLogo1" alt="">
       <p class="gp-t">Please fill in your payment method and the actual payment account you will use to make the payment.</p>
@@ -890,6 +891,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
   </div>
 
   <div class="gp-ov" id="pcGpPay">
+    <button type="button" class="gp-x" data-a="gpClose" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button>
     <div class="gp-head">
       <img class="gp-logo2" id="gpLogo2" alt="">
       <div class="gp-ribbon">Transaction expires later</div>
@@ -946,8 +948,7 @@ function gpEnsure(){
     + '<div class="gp-toast" id="gpToast" role="status"></div>'
     + '<div class="gp-loading" id="gpLoading" role="status"><i></i><span>Loading...</span></div>'
     + '<div class="gp-done" id="gpDone"><div class="c"><div class="pic" id="gpDonePic"></div><h3 id="gpDoneT"></h3><p id="gpDoneP"></p><button type="button" class="gp-btn" id="gpDoneBtn"><span>OK</span></button></div></div>'
-    + '<div class="gp-exp" id="gpExpired" data-a="gpExpiredClose"><div class="c"><div id="geArt"></div><p>The transaction has expired</p></div></div>'
-    + '<button type="button" class="gp-x" data-a="gpClose" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button>';
+    + '<div class="gp-exp" id="gpExpired" data-a="gpExpiredClose"><div class="c"><div id="geArt"></div><p>The transaction has expired</p></div></div>';
   document.body.appendChild(wrap);
   G('gpSms').addEventListener('input', gpIdSync);
   G('gpDial').textContent = dialPlus();
