@@ -37,6 +37,9 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   await p.fill('#r_pw2', 'secret12'); await p.fill('#r_ic', ''); await p.click('.au.reg .go'); ok(/Invitation code is required/.test(await toastOf()), 'code required');
   await p.fill('#r_ic', code); await p.click('.au.reg .go'); await p.waitForSelector('.home', { timeout: 15000 });
   ok(await p.locator('#wel.show').count() === 1, 'the welcome dialog opens on Home'); await p.click('[data-a=welOk]'); ok(await p.locator('#wel').count() === 0, 'ok closes it');
+  { const r = await p.evaluate(() => rich('Hi [s=44]BIG <img src=x onerror=alert(1)>[/s] and [b]bold[/b]'));
+    ok(/font-size:calc\(var\(--u\)\*44\)/.test(r) && /<b>bold<\/b>/.test(r) && !/<img/.test(r) && /&lt;img/.test(r), 'sizes and bold in typed text work and nothing else gets through', r);
+    ok(await p.evaluate(() => rich('[s=99]x[/s]').indexOf('*90)') > 0), 'a size is kept between 12 and 90'); }
   ok(await p.locator('.home .top img').count() === 1, 'the uploaded logo shows in the top bar'); ok(await p.locator('.tile').count() === 6, 'six tiles');
   const uid = await p.evaluate(() => S.uid); ok((await J('POST', '/admin/deposit', { userId: uid, amount: 100000, note: 't' }, null, true)).s === 200, 'funded');
   await p.evaluate(() => loadAccount().then(() => draw()));

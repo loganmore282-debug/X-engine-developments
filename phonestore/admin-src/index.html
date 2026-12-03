@@ -90,6 +90,10 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   html,body{margin:0;background:var(--bg);color:var(--ink);
     font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
   button,input,select,textarea{font-family:inherit}
+  .fm-bar{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
+  .fm-bar button{padding:5px 10px;border:1.5px solid var(--line);border-radius:9px;background:#fff;color:#222;cursor:pointer;line-height:1.2}
+  .fm-pv{margin-top:6px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:11px;background:#fff;color:#222;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
+
   body,td,th,p,span,div,li,code,pre{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   button{-webkit-user-select:none;user-select:none}
   .hidden{display:none !important}
@@ -2992,7 +2996,7 @@ async function renderSettings(){
     <div class="panel-card">
       ${sw('sAnnOn','Show the welcome dialog when a member opens Home',s.annEnabled!==false)}
       ${sw('sTickGen','Show recharge activity on the Home bar even when few members recharge',s.tickerGenerated!==false,'(real recharges always show first, phones masked like 256***676; turn off to show real ones only)')}
-      <label style="margin-top:8px">Message (the picture on top is set in Banners)</label><textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea>
+      <label style="margin-top:8px">Message (the picture on top is set in Banners)</label>${fmtBar('sAnnBody')}<textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea><div class="fm-pv" id="sAnnBody_pv"></div>
       <button class="btn block" id="saveAnn" style="margin-top:10px">Save</button>
     </div>
     <h2 class="sec">Customer Service</h2>
@@ -3005,8 +3009,8 @@ async function renderSettings(){
     </div>
     <h2 class="sec">About us and Regulation</h2>
     <div class="panel-card">
-      <label>About us</label><textarea id="sAbout" rows="6" maxlength="6000">${esc(v('aboutText',''))}</textarea>
-      <label style="margin-top:8px">Regulation</label><textarea id="sRules" rows="6" maxlength="6000">${esc(v('rulesText',''))}</textarea>
+      <label>About us</label>${fmtBar('sAbout')}<textarea id="sAbout" rows="6" maxlength="6000">${esc(v('aboutText',''))}</textarea><div class="fm-pv" id="sAbout_pv"></div>
+      <label style="margin-top:8px">Regulation</label>${fmtBar('sRules')}<textarea id="sRules" rows="6" maxlength="6000">${esc(v('rulesText',''))}</textarea><div class="fm-pv" id="sRules_pv"></div>
       <button class="btn block" id="saveTexts" style="margin-top:10px">Save</button>
     </div>
     <h2 class="sec">App</h2>
@@ -3016,6 +3020,7 @@ async function renderSettings(){
       <label style="margin-top:8px">Maintenance duration shown to members (minutes)</label><input id="sMaintMin" type="number" min="1" max="10080" value="${esc(v('maintenanceMinutes',30))}">
       <button class="btn block" id="saveApp" style="margin-top:10px">Save</button>
     </div>`;
+  ['sAnnBody','sAbout','sRules'].forEach(bindFmt);
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
   $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), dailyCheckin:num('sCheckin'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
@@ -3024,6 +3029,38 @@ async function renderSettings(){
   $('saveSupport').onclick = () => save({ telegramChannel:$('spCh').value.trim(), telegramGroup:$('spGr').value.trim(), supportTelegram:$('spSv').value.trim(), supportHours:$('spHr').value.trim() }, 'Saved');
   $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };
+}
+
+
+// ── TEXT SIZES (welcome message, About us, Regulation) ──
+// Members see [s=40]words[/s] as bigger words and [b]..[/b] as bold. The buttons wrap whatever is selected in the box; the grey box under it shows how it will look.
+const FM_SIZES = [['Small',20],['Normal',26],['Large',34],['Bigger',44],['Huge',58]];
+function fmRich(t){
+  let h = esc(t), n = 0; const re = /\[s=(\d{2})\]([\s\S]*?)\[\/s\]/g;
+  while (n++ < 6 && re.test(h)) { re.lastIndex = 0; h = h.replace(re, (_, s, x) => `<span style="font-size:${Math.max(12,Math.min(90,+s))/2}px;line-height:1.35">${x}</span>`); }
+  n = 0; while (n++ < 6 && /\[b\]/.test(h)) h = h.replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>');
+  return h;
+}
+function fmtBar(id){
+  return `<div class="fm-bar" data-for="${id}">` + FM_SIZES.map(([n,s]) => `<button type="button" data-s="${s}" style="font-size:${Math.max(11,Math.round(s/2.2))}px">${n}</button>`).join('') + `<button type="button" data-b="1"><b>B</b></button><button type="button" data-x="1">Clear</button></div>`;
+}
+function bindFmt(id){
+  const ta = $(id), bar = document.querySelector(`.fm-bar[data-for="${id}"]`), pv = $(id + '_pv'); if (!ta || !bar || !pv) return;
+  const draw = () => { pv.innerHTML = ta.value.trim() ? fmRich(ta.value) : '<span style="color:#999">Preview</span>'; };
+  const wrap = (open, close) => {
+    const a = ta.selectionStart, b = ta.selectionEnd; if (a === b) { toast('Select the words first, then tap a size', 'err'); return; }
+    const sel = ta.value.slice(a, b).replace(/\[\/?s(=\d+)?\]|\[\/?b\]/g, '');
+    ta.value = ta.value.slice(0, a) + open + sel + close + ta.value.slice(b); ta.focus(); ta.setSelectionRange(a, a + open.length + sel.length + close.length); draw();
+  };
+  bar.addEventListener('mousedown', e => e.preventDefault());
+  bar.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  bar.addEventListener('click', e => {
+    const bt = e.target.closest('button'); if (!bt) return;
+    if (bt.dataset.s) wrap('[s=' + bt.dataset.s + ']', '[/s]');
+    else if (bt.dataset.b) wrap('[b]', '[/b]');
+    else if (bt.dataset.x) { const a = ta.selectionStart, b = ta.selectionEnd; if (a === b) ta.value = ta.value.replace(/\[\/?s(=\d+)?\]|\[\/?b\]/g, ''); else ta.value = ta.value.slice(0, a) + ta.value.slice(a, b).replace(/\[\/?s(=\d+)?\]|\[\/?b\]/g, '') + ta.value.slice(b); draw(); }
+  });
+  ta.addEventListener('input', draw); draw();
 }
 
 // ── MODAL ──

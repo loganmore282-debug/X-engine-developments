@@ -14,6 +14,13 @@ function U(n) { return 'calc(var(--u)*' + n + ')'; }
 function ic(name, cls) { var i = ICONS[name]; if (!i) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 ' + i.w + ' ' + i.h + '" style="width:' + U(i.w) + ';height:' + U(i.h) + '"><path d="' + i.d + '"/></svg>'; }
 function img(slot) { return S.v[slot] ? API_BASE + '/public/ps-img/' + slot + '?v=' + S.v[slot] : ''; }
 function pic(slot, alt) { var u = img(slot); return u ? '<img src="' + u + '" alt="' + esc(alt || '') + '" decoding="async">' : ''; }
+/* text typed in the admin panel may carry sizes: [s=40]words[/s] (size in design units, 12 to 90) and [b]bold[/b]; everything is escaped first, so nothing else can get in */
+function rich(t) {
+  var h = esc(t), n = 0, re = /\[s=(\d{2})\]([\s\S]*?)\[\/s\]/g;
+  while (n++ < 6 && re.test(h)) { re.lastIndex = 0; h = h.replace(re, function (_, s, x) { s = Math.max(12, Math.min(90, +s)); return '<span style="font-size:calc(var(--u)*' + s + ');line-height:1.35">' + x + '</span>'; }); }
+  n = 0; while (n++ < 6 && /\[b\]/.test(h)) h = h.replace(/\[b\]([\s\S]*?)\[\/b\]/g, '<b>$1</b>');
+  return h;
+}
 function setting(k, d) { var v = S.s[k]; return v == null || v === '' ? d : v; }
 function link(u) { u = String(u || '').trim(); if (!u) return ''; if (/^@/.test(u)) return 'https://t.me/' + u.slice(1); if (/^https?:\/\//i.test(u)) return u; if (/^(t\.me|wa\.me|chat\.whatsapp\.com)\//i.test(u)) return 'https://' + u; return 'https://t.me/' + u.replace(/^\/+/, ''); }
 function openLink(u) { u = link(u); if (!u) { toast('This link has not been set yet'); return; } window.open(u, '_blank', 'noopener'); }
@@ -200,7 +207,7 @@ function maybeWelcome() {
   var tg = link(setting('telegramChannel', '')) ? '<button class="tg" data-a="welTg">Telegram official channel &gt;</button>' : '';
   var bg = document.createElement('div'); bg.className = 'bg show'; bg.id = 'welBg';
   var d = document.createElement('div'); d.className = 'wel show'; d.id = 'wel';
-  d.innerHTML = '<div class="ban">' + pic('welcomebanner') + '</div><div class="bd">' + esc(body) + '</div><div class="bt">' + tg + '<button class="ok" data-a="welOk">ok</button></div>';
+  d.innerHTML = '<div class="ban">' + pic('welcomebanner') + '</div><div class="bd">' + rich(body) + '</div><div class="bt">' + tg + '<button class="ok" data-a="welOk">ok</button></div>';
   document.body.appendChild(bg); document.body.appendChild(d);
 }
 function closeWelcome() { var a = $('#wel'), b = $('#welBg'); if (a) a.remove(); if (b) b.remove(); }
@@ -598,11 +605,11 @@ async function rdGo() {
   } finally { _rdBusy = false; }
 }
 function textPage(title, slot, key, dflt) {
-  return '<div class="pg g">' + hdr(title) + '<div class="rg-b">' + pic(slot) + '</div><div class="rg-t" id="rg_t">' + esc(setting(key, '') || dflt) + '</div></div>';
+  return '<div class="pg g">' + hdr(title) + '<div class="rg-b">' + pic(slot) + '</div><div class="rg-t" id="rg_t">' + rich(setting(key, '') || dflt) + '</div></div>';
 }
 PAGES.about = {
   html: function () { return textPage('About us', 'aboutbanner', 'aboutText', ''); },
-  after: function (a, top) { var t = $('#rg_t'); if (top && t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#rg_t')) $('#rg_t').textContent = typeof x === 'string' && x ? x : 'Phone Store is a platform where members buy devices and earn a fixed income every 24 hours.'; }); } }
+  after: function (a, top) { var t = $('#rg_t'); if (top && t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#rg_t')) $('#rg_t').innerHTML = rich(typeof x === 'string' && x ? x : 'Phone Store is a platform where members buy devices and earn a fixed income every 24 hours.'); }); } }
 };
 PAGES.rules = { html: function () { return textPage('Regulation', 'rulesbanner', 'rulesText', '1. One person may register one account.\n\n2. Income is settled every 24 hours after a device is purchased.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating or abuse of the platform leads to the account being closed.'); } };
 PAGES.download = {
