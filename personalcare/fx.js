@@ -108,7 +108,7 @@ const MONEY_KEYS = new Set(['walletBalance', 'totalDeposited', 'totalEarned', 't
 const NICE_ROUTES = [/^\/public\/products/, /^\/public\/settings/, /^\/bonus\//, /^\/wheel\//, /^\/duel\/config/, /^\/turntable\//, /^\/invest\//];
 const CEIL_KEYS = new Set(['minDeposit', 'minWithdraw', 'withdrawMultiple']);
 // Numbers that look like money by name but are not (kept so the test can tell "known" from "forgotten").
-const NOT_MONEY_KEYS = new Set(['checkinStreak', 'l1', 'l2', 'l3', 'vipLevel', 'localLength', 'utcOffsetMin', 'commissionPaidLevels', 'cycle', 'payoutsMade', 'payoutsTotal', 'periodMs', 'serverNow',
+const NOT_MONEY_KEYS = new Set(['same', 'others', 'checkinStreak', 'l1', 'l2', 'l3', 'vipLevel', 'localLength', 'utcOffsetMin', 'commissionPaidLevels', 'cycle', 'payoutsMade', 'payoutsTotal', 'periodMs', 'serverNow',
   'buyLimit', 'multiplier', 'order', 'spinCount', 'vip', 'authCardBlur', 'authCardOpacity', 'authHeroBlur', 'authHeroOpacity', 'balanceCountSeconds', 'bannerSlideSeconds', 'commL1', 'commL2', 'commL3',
   'cycleDays', 'innerBgBlur', 'innerBgOpacity', 'loaderBgBlur', 'loaderBgOpacity', 'maintenanceMinutes', 'maxWithdrawalsPerMonth', 'myHeroBlur', 'myHeroOpacity', 'openingCountdownAt', 'returnMultiple',
   'level', 'totalTeam', 'commissionLevel', 'spins', 'expiresAt', 'msLeft', 'usdtAmount', 'perLocked', 'perInvite', 'perDay', 'index', 'tzMin', 'withdrawFeePct', 'weekendFeePct', 'seq', 'count', 'total', 'limit', 'page',
