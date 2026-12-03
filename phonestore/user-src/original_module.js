@@ -135,6 +135,7 @@ function showAuth(kind) {
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
   window.scrollTo(0, 0); hideLoader();
 }
+function refreshAuth() { ['l', 'r'].forEach(function (p) { var h = $('#au_' + p + ' .hero'); if (h) h.innerHTML = pic(p === 'r' ? 'registerbg' : 'loginbg'); }); var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholder = 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : ''); }
 function preloadAuth() { ['loginbg', 'registerbg'].forEach(function (k) { var u = img(k); if (u) { var i = new Image(); i.src = u; (S._pre = S._pre || []).push(i); } }); }
 function phoneCheck(raw, form, id) {
   var d = ph9(raw);
@@ -664,13 +665,20 @@ function startPoll() {
 }
 async function onAuth(user) {
   if (!user) { S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.tasks = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.methods = null; S.inv = []; closeWelcome(); closeDialog(); closeSheet(); clearInterval(_pollT);
-    await loadPublic(); var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log'); preloadAuth(); return; }
+    try { localStorage.removeItem('ps_boot'); } catch (_) {}
+    var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
+    await loadPublic(); refreshAuth(); preloadAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
-  await Promise.all([loadPublic(), loadAccount()]);
+  var early = false;
+  try { var b = JSON.parse(localStorage.getItem('ps_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.v = b.v || {}; S.prods = b.prods || []; S.acct = b.acct; S.ready = true; S.tab = 'home'; S.stack = []; S.welcomed = false; early = true; draw(true); } } catch (_) {}
+  var okAcct = false;
+  await Promise.all([loadPublic(), loadAccount().then(function (o) { okAcct = o; })]);
+  if (early && !okAcct && !S.acct) early = false;
   if (!S.acct) { var r = await api('/account'); if (r.s === 409) { await api('/register', { referralCode: new URLSearchParams(location.search).get('code') || '' }); await loadAccount(); } }
   if (!S.acct) { showAuth('log'); return; }
   loadInv(); loadTick(); loadBanks();
-  S.ready = true; S.tab = 'home'; S.stack = []; S.welcomed = false; try { history.replaceState({ n: 0 }, ''); } catch (_) {} draw(true); hideLoader(); startPoll();
+  try { localStorage.setItem('ps_boot', JSON.stringify({ uid: user.uid, s: S.s, v: S.v, prods: S.prods, acct: S.acct })); } catch (_) {}
+  S.ready = true; if (!early) { S.tab = 'home'; S.stack = []; S.welcomed = false; } try { history.replaceState({ n: 0 }, ''); } catch (_) {} if (early) draw(); else draw(true); hideLoader(); startPoll();
 }
 window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._phonestoreAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);

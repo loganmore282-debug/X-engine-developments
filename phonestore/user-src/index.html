@@ -381,8 +381,6 @@ img{display:block;-webkit-user-drag:none}
 .pay textarea{width:100%;height:160u;border:1px solid #ccc;border-radius:14u;padding:16u;font-size:26u;margin-top:20u}
 .spin{width:70u;height:70u;margin:40u auto;border:6u solid #dde;border-top-color:var(--blue2);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-.ld0{position:fixed;inset:0;background:#000;z-index:2000;display:flex;align-items:center;justify-content:center}
-.ld0 .spin{border-color:#333;border-top-color:#fff}
 .txt{padding:30u 34u 100u;font-size:28u;line-height:46u;color:#222;white-space:pre-wrap;word-break:break-word}
 
 .tk.team .st b{font-size:32u;white-space:nowrap}.tk .st b{white-space:nowrap}
@@ -507,7 +505,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
 </head>
 <body>
 <div id="app"></div>
-<div class="ld0" id="ld0"><div class="spin"></div></div>
+
 <script type="module">
   // Phone Store's own sign-in. No Firebase: passwords and sessions live in our
   // database and this talks to /auth/* on our server. It keeps the small
