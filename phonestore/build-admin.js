@@ -123,7 +123,8 @@ fs.writeFileSync('/tmp/_snow_admin_src_check.js', code);
 execSync('node --check /tmp/_snow_admin_src_check.js');
 log('module source     : syntax OK');
 
-const guardSrc = fs.readFileSync(GUARD, 'utf8');
+// the admin panel's text must be selectable and copyable (the guard keeps blocking that in the member app)
+const guardSrc = 'window.__allowCopy = true;\n' + fs.readFileSync(GUARD, 'utf8');
 const guardObf = JavaScriptObfuscator.obfuscate(guardSrc, {
   compact: true,
   identifierNamesGenerator: 'hexadecimal',

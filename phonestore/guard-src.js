@@ -29,7 +29,8 @@
   warn();
 
   // 3. BLOCK CONTEXT MENU (right-click / long-press save)
-  document.addEventListener("contextmenu", function(e){ e.preventDefault(); }, { capture:true });
+  // (the admin panel sets window.__allowCopy so its text can be selected and copied)
+  if (!window.__allowCopy) document.addEventListener("contextmenu", function(e){ e.preventDefault(); }, { capture:true });
 
   // 4. BLOCK DEV / SOURCE SHORTCUTS
   document.addEventListener("keydown", function(e){
@@ -46,7 +47,7 @@
     return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" ||
       (t.isContentEditable === true));
   }
-  ["selectstart","copy","cut","dragstart"].forEach(function(ev){
+  if (!window.__allowCopy) ["selectstart","copy","cut","dragstart"].forEach(function(ev){
     document.addEventListener(ev, function(e){
       if (!inForm(e.target)) { e.preventDefault(); }
     }, { capture:true });
