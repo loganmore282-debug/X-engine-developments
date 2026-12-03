@@ -74,10 +74,11 @@ function msgOf(r, d) { return (r && r.j && r.j.message) || d || 'Something went 
 /* ---------- data ---------- */
 async function loadPublic() {
   var a = await Promise.all([api('/public/settings'), api('/public/ps-images'), api('/public/products')]);
-  if (a[0].ok) S.s = a[0].j.settings || {};
+  if (a[0].ok) { S.s = a[0].j.settings || {}; try { if (S.s.brandName) localStorage.setItem('ps_brand', String(S.s.brandName)); } catch (_) {} }
   if (a[1].ok) S.v = a[1].j.v || {};
   if (a[2].ok) S.prods = (a[2].j.products || []).filter(function (p) { return !p.deleted && p.active !== false; }).sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
   if (a[0].ok && a[1].ok && a[2].ok) S.pubAt = Date.now();
+  setTitle(S.uid ? cur().name : 'home');   // the browser bar shows the name that was set, as soon as it is known (also on the sign-in pages)
 }
 async function loadAccount() { var r = await api('/account'); if (r.ok) S.acct = r.j.account; return r.ok; }
 async function loadInv() { var r = await api('/investments'); if (r.ok) S.inv = r.j.investments || []; }
@@ -98,7 +99,10 @@ function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S
 /* every page has its own address (shown in the browser bar): /teams, /deposit, /balance-records ... The same list is in app-routes.js for the web server. */
 var ROUTES = { cs: 'customer-service', recharge: 'deposit', pay: 'payment', rechargeRec: 'deposit-records', task: 'task-center', checkin: 'check-in', withdraw: 'withdraw', bankList: 'bank-accounts', bind: 'bind-bank-card', product: 'products', myProducts: 'my-products', team: 'teams', teamRec: 'team-records', mine: 'mine', balance: 'balance-records', withdrawRec: 'withdrawal-records', chpw: 'change-password', redeem: 'redeem-gift', about: 'about-us', rules: 'regulation', download: 'download' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
-function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? setting('brandName', 'Phone Store') : ROUTES[name]; } catch (_) {} }
+/* the app's name is the one set in Admin > Settings > App name, everywhere a name is shown: it is remembered on the phone (ps_brand) so even the first screen and the browser bar use it before the network answers */
+function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('ps_brand') || 'Phone Store'; } catch (_) { return 'Phone Store'; } }
+function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : ROUTES[name]; } catch (_) {} }
+try { var _b0 = localStorage.getItem('ps_brand'); if (_b0) document.title = _b0; } catch (_) {}
 function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, '', urlFor(name)); } catch (_) {} setTitle(name); draw(true); }
 function back() { if (S.stack.length) { try { history.back(); } catch (_) { S.stack.pop(); draw(true); } } }
 function tab(t) { if (t === 'home' && S.tab !== 'home') S.welcomed = false; S.stack = []; S.tab = t; try { history.replaceState({ n: 0 }, '', urlFor(t)); } catch (_) {} setTitle(t); draw(true); }
@@ -206,14 +210,14 @@ async function doReg() {
 }
 
 /* ---------- HOME ---------- */
-function tickText() { return S.tick.length ? S.tick.map(function (i) { return i.phone + ' Recharge ' + fmt(i.amount); }).join('\u00a0\u00a0\u00a0') : 'Welcome to ' + setting('brandName', 'Phone Store'); }
+function tickText() { return S.tick.length ? S.tick.map(function (i) { return i.phone + ' Recharge ' + fmt(i.amount); }).join('\u00a0\u00a0\u00a0') : 'Welcome to ' + brandNow(); }
 /* fetches the activity feed and puts it on the bar without repainting the page */
 async function refreshTick() { await loadTick(); var d = document.querySelector('.tick .run div'); if (d && d.textContent !== tickText()) { d.textContent = tickText(); runTick(); } }
 PAGES.home = {
   html: function () {
     var t = tickText();
     var logo = img('toplogo');
-    return '<div class="home"><div class="top">' + (logo ? '<img src="' + logo + '" alt="">' : '<b>' + esc(setting('brandName', 'Phone Store')) + '</b>') + '</div>' +
+    return '<div class="home"><div class="top">' + (logo ? '<img src="' + logo + '" alt="">' : '<b>' + esc(brandNow()) + '</b>') + '</div>' +
       '<div class="tick"><span class="bell">' + ic('bell') + '</span><div class="run"><div>' + esc(t) + '</div></div></div>' +
       '<div class="cs"><div class="im">' + pic('homecs') + '</div><div class="tx"><h3>Customer Service</h3><p>Have questions? Please contact us</p><button class="pill" data-a="go" data-v="cs">Contact Now</button></div></div>' +
       '<div class="tiles">' +
@@ -656,11 +660,11 @@ function textPage(title, slot, key, dflt, sizeKey) {
 }
 PAGES.about = {
   html: function () { return textPage('About us', 'aboutbanner', 'aboutText', '', 'aboutSize'); },
-  after: function (a, top) { var t = $('#rg_t'); if (top && t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#rg_t')) $('#rg_t').innerHTML = rich(typeof x === 'string' && x ? x : 'Phone Store is a platform where members buy devices and earn a fixed income every 24 hours.'); }); } }
+  after: function (a, top) { var t = $('#rg_t'); if (top && t && !t.textContent.trim()) { t.textContent = 'Loading...'; api('/public/about-content').then(function (r) { var x = r.ok ? (r.j.content || r.j.text || r.j.aboutText || '') : ''; if ($('#rg_t')) $('#rg_t').innerHTML = rich(typeof x === 'string' && x ? x : brandNow() + ' is a platform where members buy devices and earn a fixed income every 24 hours.'); }); } }
 };
 PAGES.rules = { html: function () { return textPage('Regulation', 'rulesbanner', 'rulesText', '1. One person may register one account.\n\n2. Income is settled every 24 hours after a device is purchased.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
 PAGES.download = {
-  html: function () { return '<div class="pg w">' + hdr('Download APP') + '<div class="txt dl"><p>Add Phone Store to your home screen to open it like an app.</p><button class="btn" data-a="install" style="width:' + U(450) + ';height:' + U(80) + ';line-height:' + U(80) + ';font-size:' + U(32) + '">Add to home screen</button><p style="margin-top:' + U(30) + '">If the button does nothing, open your browser menu and choose "Add to Home screen".</p></div></div>'; }
+  html: function () { return '<div class="pg w">' + hdr('Download APP') + '<div class="txt dl"><p>Add ' + esc(brandNow()) + ' to your home screen to open it like an app.</p><button class="btn" data-a="install" style="width:' + U(450) + ';height:' + U(80) + ';line-height:' + U(80) + ';font-size:' + U(32) + '">Add to home screen</button><p style="margin-top:' + U(30) + '">If the button does nothing, open your browser menu and choose "Add to Home screen".</p></div></div>'; }
 };
 var _deferred = null; window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); _deferred = e; });
 

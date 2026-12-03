@@ -46,6 +46,13 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   /* the invitation link looks like https://<domain>/reg?code=<code> and opens Register with the code filled in */
   { ok(await p.evaluate(() => /\/reg\?code=zq7e2e$/.test(shareUrl('zq7e2e')) && !/share\.html/.test(shareUrl('zq7e2e'))), 'the shared link is <domain>/reg?code=<code>, not share.html');
     const ctx2 = await b.newContext({ viewport: { width: 360, height: 700 }, isMobile: true, hasTouch: true }), p2 = await ctx2.newPage(); await p2.goto('http://127.0.0.1:' + WEB + '/reg?code=zq7e2e', { waitUntil: 'load' }); await p2.waitForSelector('#au_r:not(.hide)', { timeout: 15000 }); ok(await p2.inputValue('#r_ic') === 'zq7e2e', 'opening /reg?code=... shows Register with the invitation code filled in'); await ctx2.close(); }
+  /* the app name set in Admin > Settings shows in the browser bar, the home top and the texts, also on the next visit before the network answers */
+  { ok((await J('POST', '/admin/settings/update', { settings: { brandName: 'Acme Phones' } }, null, true)).s === 200, 'the owner renames the app');
+    await p.evaluate(async () => { await loadPublic(); S.stack = []; tab('home'); }); await p.waitForTimeout(300);
+    ok(await p.evaluate(() => document.title === 'Acme Phones' && brandNow() === 'Acme Phones' && localStorage.getItem('ps_brand') === 'Acme Phones'), 'the browser bar shows the new name', await p.evaluate(() => document.title));
+    const ctx3 = await b.newContext({ viewport: { width: 360, height: 700 } }), p3 = await ctx3.newPage(); await p3.addInitScript(() => { try { localStorage.setItem('ps_brand', 'Acme Phones'); } catch (_) {} });
+    await p3.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'commit' }); await p3.waitForSelector('#au_l', { state: 'attached', timeout: 15000 }); await p3.waitForTimeout(600); ok((await p3.title()) === 'Acme Phones', 'a signed-out visitor sees the new name in the browser bar too', await p3.title()); await ctx3.close();
+    await J('POST', '/admin/settings/update', { settings: { brandName: 'Phone Store' } }, null, true); await p.evaluate(async () => { await loadPublic(); S.stack = []; tab('home'); }); }
   /* the quick amounts on Recharge are the prices of the products that can be bought now: a product marked Sold Out gives no amount */
   { const chips = async () => { await p.evaluate(async () => { await loadPublic(); S.stack = []; S.tab = 'home'; go('recharge'); }); await p.waitForSelector('.rc-a'); return p.evaluate(() => [...document.querySelectorAll('.rc-a .chip')].map(c => +c.dataset.v)); };
     const pub = (await J('GET', '/public/products')).j.products, min = await p.evaluate(() => Number(setting('minDeposit', 10000)));
