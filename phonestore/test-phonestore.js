@@ -50,6 +50,12 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   eq((await J('POST', '/admin/giftcodes/save', { code: 'WELCOME1', amount: 2000, maxUses: 2 }, A.tok)).s, 401, 'a member cannot make codes');
   eq((await J('POST', '/admin/giftcodes/save', { code: 'WELCOME1', amount: 2000, maxUses: 2 }, null, true)).s, 200, 'the owner makes a code');
   const w1 = (await acct(A)).walletBalance; r = await J('POST', '/redeem', { code: 'welcome1' }, A.tok); eq([r.s, r.j.amount], [200, 2000], 'redeemed (any letter case)'); eq((await acct(A)).walletBalance, w1 + 2000, 'paid');
+  // gift codes made by the server: 12 small letters and numbers
+  { eq((await J('POST', '/admin/giftcodes/generate', { count: 2, amount: 1500 }, A.tok)).s, 401, 'only the owner can generate codes'); eq((await J('POST', '/admin/giftcodes/generate', { count: 0, amount: 1500 }, null, true)).s, 400, 'how many: at least 1'); eq((await J('POST', '/admin/giftcodes/generate', { count: 5, amount: 0 }, null, true)).s, 400, 'amount above 0');
+    const g = await J('POST', '/admin/giftcodes/generate', { count: 25, amount: 1500, maxUses: 1 }, null, true); eq(g.s, 200, 'generated', g.j);
+    ok(g.j.codes.length === 25 && new Set(g.j.codes).size === 25, 'all different'); ok(g.j.codes.every(c => /^[a-z0-9]{12}$/.test(c) && (c.match(/[0-9]/g) || []).length >= 3 && (c.match(/[a-z]/g) || []).length >= 3), '12 small letters and numbers, both kinds in every code', g.j.codes[0]);
+    const listed = (await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes.map(c => c.code); ok(g.j.codes.every(c => listed.includes(c)), 'they are in the list');
+    const c0 = g.j.codes[0]; r = await J('POST', '/redeem', { code: c0.toUpperCase() }, B.tok); eq([r.s, r.j.amount], [200, 1500], 'a generated code redeems (any letter case)'); r = await J('POST', '/redeem', { code: c0 }, C.tok); eq(r.s, 409, 'and one use means one use'); }
   r = await J('POST', '/redeem', { code: 'WELCOME1' }, A.tok); eq(r.s, 409, 'not twice by the same member');
   await Promise.all([1, 2, 3].map(() => J('POST', '/redeem', { code: 'WELCOME1' }, A.tok))); eq((await acct(A)).walletBalance, w1 + 2000, 'taps at once pay nothing more');
   r = await J('POST', '/redeem', { code: 'WELCOME1' }, B.tok); eq(r.s, 200, 'a second member'); r = await J('POST', '/redeem', { code: 'WELCOME1' }, C.tok); eq([r.s, r.j.message], [409, 'The gift code has been used up'], 'the limit of uses');

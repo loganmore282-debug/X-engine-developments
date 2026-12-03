@@ -2761,8 +2761,14 @@ async function renderGiftCodes(){
   $('content').innerHTML = `<h2 class="sec">Gift codes</h2>
     <p class="muted" style="margin:0 0 10px">Members type a code in Mine &rarr; Redeem Gift. Uses: 0 means no limit.</p>
     <div class="panel-card"><div class="row" style="gap:8px"><div><label>Code</label><input id="gcCode" maxlength="40" placeholder="WELCOME1"></div><div><label>Amount (UGX)</label><input id="gcAmt" type="number" min="1"></div><div><label>Uses</label><input id="gcUses" type="number" min="0" value="1"></div></div>
+      <div class="row" style="gap:8px;margin-top:10px;align-items:flex-end"><div><label>How many codes</label><input id="gcCount" type="number" min="1" max="200" value="1"></div><div style="flex:2"><button class="btn block" id="gcGen" type="button">Generate codes automatically</button></div></div>
+      <p class="muted" style="margin:6px 0 0">Each code is 12 small letters and numbers, made for you (uses the Amount and Uses above). Copy them from the box that appears.</p>
+      <textarea id="gcOut" rows="4" readonly style="display:none;width:100%;margin-top:8px"></textarea>
       <button class="btn block" id="gcSave" type="button" style="margin-top:10px">Create / update code</button>
       <table class="tbl" style="margin-top:12px"><thead><tr><th>Code</th><th>Amount</th><th>Used</th><th></th></tr></thead><tbody>${codes.map(c=>`<tr><td><b>${esc(c.code)}</b></td><td>${esc(fmtN(c.amount))}</td><td>${esc(c.used||0)} / ${c.maxUses?esc(c.maxUses):'no limit'}</td><td><button class="btn danger sm gcDel" data-c="${esc(c.code)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">No codes yet</td></tr>'}</tbody></table></div>`;
+  $('gcGen').onclick=async()=>{ const d=await api('/admin/giftcodes/generate',{count:Number($('gcCount').value||1), amount:Number($('gcAmt').value), maxUses:Number($('gcUses').value||0)});
+    if(d.status!=='success'){ toast(d.message||'Could not generate','err'); return; }
+    const out=$('gcOut'); out.style.display='block'; out.value=d.codes.join('\n'); out.focus(); out.select(); toast(d.codes.length+' gift code'+(d.codes.length===1?'':'s')+' made','ok'); renderGiftCodes().then(()=>{ const o=$('gcOut'); if(o){ o.style.display='block'; o.value=d.codes.join('\n'); } }); };
   $('gcSave').onclick=async()=>{ const d=await api('/admin/giftcodes/save',{code:$('gcCode').value.trim(), amount:Number($('gcAmt').value), maxUses:Number($('gcUses').value||0)}); toast(d.status==='success'?'Gift code saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderGiftCodes(); };
   document.querySelectorAll('.gcDel').forEach(b=>b.onclick=async()=>{ if(!confirm('Delete gift code '+b.dataset.c+'?')) return; const d=await api('/admin/giftcodes/delete',{code:b.dataset.c}); toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err'); renderGiftCodes(); });
 }

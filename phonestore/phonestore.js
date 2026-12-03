@@ -182,6 +182,31 @@ module.exports = function mountPhoneStore(ctx) {
     logAdminAction(req, 'giftcode_saved', { code, amount, maxUses });
     res.json({ status: 'success' });
   });
+  // Makes gift codes by itself: 12 characters, small letters and numbers (at least 3 of each), never one that already exists.
+  const GIFT_CHARS = 'abcdefghijklmnopqrstuvwxyz', GIFT_DIGITS = '0123456789';
+  const makeGiftCode = () => {
+    for (;;) {
+      let s = ''; for (let i = 0; i < 12; i++) s += (GIFT_CHARS + GIFT_DIGITS)[crypto.randomInt(36)];
+      if ((s.match(/[0-9]/g) || []).length >= 3 && (s.match(/[a-z]/g) || []).length >= 3) return s;
+    }
+  };
+  app.post('/admin/giftcodes/generate', async (req, res) => {
+    if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
+    const b = req.body || {}, count = Number(b.count === undefined || b.count === '' ? 1 : b.count), amount = Number(b.amount), maxUses = Number(b.maxUses === undefined || b.maxUses === '' ? 1 : b.maxUses);
+    if (!Number.isInteger(count) || count < 1 || count > 200) return err(res, 400, 'How many codes: a whole number from 1 to 200.');
+    if (!Number.isInteger(amount) || amount < 1 || amount > (maxMoney || 1e9)) return err(res, 400, 'The amount must be a whole number above 0.');
+    if (!Number.isInteger(maxUses) || maxUses < 0 || maxUses > 1e7) return err(res, 400, 'Uses must be a whole number (0 = no limit).');
+    const made = [];
+    for (let i = 0; i < count; i++) {
+      for (let tries = 0; tries < 20; tries++) {
+        const code = makeGiftCode();
+        const ok = await withLock('gift:' + code, async () => { const ref = db.collection('giftCodes').doc(code); if ((await ref.get()).exists) return false; await ref.set({ code, amount, maxUses, used: 0, active: true, expiresAt: null }); return true; });
+        if (ok) { made.push(code); break; }
+      }
+    }
+    logAdminAction(req, 'giftcode_generated', { count: made.length, amount, maxUses });
+    res.json({ status: 'success', codes: made });
+  });
   app.post('/admin/giftcodes/delete', async (req, res) => {
     if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
     await db.collection('giftCodes').doc(codeKey(req.body && req.body.code)).delete().catch(() => {});
