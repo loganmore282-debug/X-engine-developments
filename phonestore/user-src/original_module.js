@@ -86,9 +86,13 @@ function bal() { return Number(S.acct && S.acct.walletBalance) || 0; }
 /* ---------- router ---------- */
 var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
-function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, ''); } catch (_) {} draw(true); }
+/* every page has its own address (shown in the browser bar): /teams, /deposit, /balance-records ... The same list is in app-routes.js for the web server. */
+var ROUTES = { cs: 'customer-service', recharge: 'deposit', pay: 'payment', rechargeRec: 'deposit-records', task: 'task-center', checkin: 'check-in', withdraw: 'withdraw', bankList: 'bank-accounts', bind: 'bind-bank-card', product: 'products', myProducts: 'my-products', team: 'teams', teamRec: 'team-records', mine: 'mine', balance: 'balance-records', withdrawRec: 'withdrawal-records', chpw: 'change-password', redeem: 'redeem-gift', about: 'about-us', rules: 'regulation', download: 'download' };
+function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
+function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? setting('brandName', 'Phone Store') : ROUTES[name]; } catch (_) {} }
+function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, '', urlFor(name)); } catch (_) {} setTitle(name); draw(true); }
 function back() { if (S.stack.length) { try { history.back(); } catch (_) { S.stack.pop(); draw(true); } } }
-function tab(t) { if (t === 'home' && S.tab !== 'home') S.welcomed = false; S.stack = []; S.tab = t; draw(true); }
+function tab(t) { if (t === 'home' && S.tab !== 'home') S.welcomed = false; S.stack = []; S.tab = t; try { history.replaceState({ n: 0 }, '', urlFor(t)); } catch (_) {} setTitle(t); draw(true); }
 /* leaves several pages at once (e.g. Add bank card -> back to Withdraw): one history jump, one repaint */
 function backTo(name) {
   var i = -1; for (var k = S.stack.length - 1; k >= 0; k--) if (S.stack[k].name === name) { i = k; break; }
@@ -96,7 +100,7 @@ function backTo(name) {
   var steps = S.stack.length - 1 - i; if (steps <= 0) return;
   S._popTo = i + 1; try { history.go(-steps); } catch (_) { S.stack.length = i + 1; S._popTo = null; draw(true); }
 }
-window.addEventListener('popstate', function () { closeSheet(); closeDialog(); if (S._popTo != null) { S.stack.length = S._popTo; S._popTo = null; } else if (S.stack.length) S.stack.pop(); draw(true); });
+window.addEventListener('popstate', function () { closeSheet(); closeDialog(); if (S._popTo != null) { S.stack.length = S._popTo; S._popTo = null; } else if (S.stack.length) S.stack.pop(); setTitle(cur().name); draw(true); });
 function draw(top) {
   if (!S.ready) return;
   var keep = {}; if (!top) app.querySelectorAll('input[id],textarea[id]').forEach(function (i) { keep[i.id] = i.value; });
@@ -441,7 +445,7 @@ PAGES.bankList = {
     var cards = S.banks.map(function (b) {
       return '<div class="bk-c"' + (pick ? ' data-a="useBank" data-v="' + esc(b.id) + '"' : '') + '><div class="t">' + ic('card_tile') + '</div><div class="n">' + esc(b.network) + '</div><div class="h" style="text-transform:uppercase">' + esc(b.holder) + '</div><div class="p">' + esc(b.phone) + '</div><button class="x" data-a="delBank" data-v="' + esc(b.id) + '" aria-label="Delete">' + ic('trash') + '</button></div>';
     }).join('');
-    return '<div class="pg g">' + hdr('Bank Account List') + cards + '<button class="btn bk-add" data-a="' + (pick ? 'bindPick' : 'go') + '" data-v="bind" style="margin-top:' + U(cards ? 30 : 45) + '">Add</button></div>';
+    return '<div class="pg g">' + hdr('Bank Account List') + cards + '<button class="btn bk-add" data-a="go" data-v="bind" style="margin-top:' + U(cards ? 30 : 45) + '">Add</button></div>';
   },
   after: function (a, top) { if (!top) return; loadBanks().then(function () { if (cur().name === 'bankList') draw(); }); }
 };
@@ -463,11 +467,9 @@ async function bindGo() {
   if (!n) { toast('Please enter bank account number'); return; }
   if (_bdBusy) return; _bdBusy = true;
   try {
-    var before = S.banks.map(function (x) { return x.id; });
     var r = await api('/bank/save', { holder: h, network: f.bank, phone: n });
     if (!r.ok) { toast(msgOf(r, 'Could not save the bank account')); return; }
-    var fromWithdraw = cur().arg === 'pick'; S.bindf = {}; toast('Bank account added successfully'); await loadBanks();
-    if (fromWithdraw) { var nb = S.banks.find(function (x) { return before.indexOf(x.id) < 0; }); if (nb) S.sel.bank = nb.id; backTo('withdraw'); } else back();
+    S.bindf = {}; toast('Bank account added successfully'); await loadBanks(); back();   // stays on the Bank Account List so the member sees the new card
   } finally { _bdBusy = false; }
 }
 
@@ -654,11 +656,9 @@ var A = {
   claim: function (el) { claim(el.dataset.v); }, doCheckin: doCheckin, wdGo: wdGo,
   pickBank: function () {
     S.sel.amt = ($('#wd_amt') || {}).value || '';
-    if (!S.banks.length) { toast('Please bind a bank card first'); go('bind', 'pick'); return; }
-    go('bankList', 'pick');   // the member's saved cards: one tap on a card selects it and returns to Withdraw
+    go('bankList', 'pick');   // always the list first (even with one card): one tap on a card selects it and returns to Withdraw
   },
-  useBank: function (el) { S.sel.bank = el.dataset.v; backTo('withdraw'); },
-  bindPick: function () { go('bind', 'pick'); },
+  useBank: function (el) { S.sel.bank = el.dataset.v; back(); },
   pickBankName: async function () {
     if (!S.bankNames) await loadBankNames(); var names = S.bankNames || []; if (!names.length) { toast('No banks are available yet'); return; }
     var items = names.map(function (n) { return { label: n }; }), f = S.bindf || {}, i = Math.max(0, names.indexOf(f.bank));
@@ -741,6 +741,16 @@ document.addEventListener('visibilitychange', function () {
 });
 window.addEventListener('online', function () { rtRestart(); });
 
+/* opening an address such as /teams (or reloading on it) lands on that page, with Back going to Home */
+function applyRoute() {
+  var p = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase(), k = '';
+  for (var n in ROUTES) if (ROUTES[n] === p && n !== 'pay') k = n;
+  S.tab = 'home'; S.stack = [];
+  if (k === 'product' || k === 'team' || k === 'mine') S.tab = k;
+  try { history.replaceState({ n: 0 }, '', urlFor(S.tab)); } catch (_) {}
+  if (k && k !== S.tab) { S.stack = [{ name: k }]; try { history.pushState({ n: 1 }, '', urlFor(k)); } catch (_) {} }
+  setTitle(cur().name);
+}
 /* ---------- start-up ---------- */
 function hideLoader() { var l = document.getElementById('ld0'); if (l) l.remove(); }
 var _pollT = null;
@@ -759,7 +769,7 @@ async function onAuth(user) {
     rtRestart(); await loadPublic(); refreshAuth(); preloadAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
   var early = false;
-  try { var b = JSON.parse(localStorage.getItem('ps_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.v = b.v || {}; S.prods = b.prods || []; S.acct = b.acct; S.ready = true; S.tab = 'home'; S.stack = []; S.welcomed = false; early = true; draw(true); } } catch (_) {}
+  try { var b = JSON.parse(localStorage.getItem('ps_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.v = b.v || {}; S.prods = b.prods || []; S.acct = b.acct; S.ready = true; S.welcomed = false; early = true; applyRoute(); draw(true); } } catch (_) {}
   var okAcct = false;
   await Promise.all([loadPublic(), loadAccount().then(function (o) { okAcct = o; })]);
   if (early && !okAcct && !S.acct) early = false;
@@ -767,7 +777,7 @@ async function onAuth(user) {
   if (!S.acct) { showAuth('log'); return; }
   loadInv(); refreshTick(); loadBanks();
   try { localStorage.setItem('ps_boot', JSON.stringify({ uid: user.uid, s: S.s, v: S.v, prods: S.prods, acct: S.acct })); } catch (_) {}
-  S.ready = true; if (!early) { S.tab = 'home'; S.stack = []; S.welcomed = false; } try { history.replaceState({ n: 0 }, ''); } catch (_) {} if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart();
+  S.ready = true; if (!early) { S.welcomed = false; applyRoute(); } if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart();
 }
 window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._phonestoreAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);

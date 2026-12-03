@@ -117,6 +117,9 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
     ok(/"u":1/.test(sA.text), 'the member above hears about their team member\'s recharge (team numbers move)', sA.text);
     ok(!/"u":1/.test(sB.text) && !/"u":1/.test(sAnon.text), 'a member who is not above hears nothing of it', sB.text);
     for (const x of [sA, sB, sAnon, sAdm]) x.req.destroy(); }
+  // page addresses: the web server's list and the app's list are the same
+  { const { PAGE_PATHS } = require('./app-routes'); const src = fs.readFileSync(path.join(__dirname, 'user-src', 'original_module.js'), 'utf8'); const m = /var ROUTES = \{([^}]*)\}/.exec(src); const inApp = [...m[1].matchAll(/:\s*'([a-z-]+)'/g)].map(x => x[1]);
+    eq([...inApp].sort(), [...PAGE_PATHS].sort(), 'app and web server know the same page addresses'); const sw = fs.readFileSync(path.join(__dirname, 'user', 'sw.js'), 'utf8'); ok(PAGE_PATHS.every(p => sw.includes(p)), 'and so does the service worker'); }
   child.kill('SIGKILL');
   console.log(`PASS: Phone Store server additions (${n} checks)`); process.exit(0);
 })().catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });

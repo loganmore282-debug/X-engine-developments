@@ -153,6 +153,8 @@ const server = http.createServer((req, res) => {
   if (pathname === '/h5' || pathname === '/h5/') pathname = '/index.html';
   // A payment page address, <origin>/payment/<order number>: the app opens and shows that order (the member's own session decides whether it is theirs).
   if (/^\/payment\/\d{8,14}\/?$/.test(pathname)) pathname = '/index.html';
+  // Page addresses such as /teams or /deposit are the app itself (the app reads the address and opens that page).
+  if (require('./app-routes').PAGE_PATH_RE.test(pathname)) pathname = '/index.html';
   if (pathname === '/' || pathname.endsWith('/')) pathname += 'index.html';
 
   // Traversal. path.join can climb out of ROOT with enough ../ -- resolve

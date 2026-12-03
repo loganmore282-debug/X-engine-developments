@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { PAGE_PATHS } = require('../app-routes');
 // Generates Phone Store's nginx site: ONE host serving the member app, the API under
 // /k7x2 and the admin panel under a secret path.
 //
@@ -241,6 +242,11 @@ ${hdr(ADMIN_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;', 'add_he
     location = /h5 { return 301 /h5/; }
     # The payment page: <origin>/payment/<order number> is the app itself, which then asks the server for that order.
     location ~ "^/payment/[0-9]{8,14}/?$" {
+        rewrite ^ /index.html break;
+${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
+    }
+    # Page addresses (/teams, /deposit, /balance-records ...) are the app itself; the app reads the address and opens that page.
+    location ~ "^/(${PAGE_PATHS.join('|')})/?$" {
         rewrite ^ /index.html break;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
