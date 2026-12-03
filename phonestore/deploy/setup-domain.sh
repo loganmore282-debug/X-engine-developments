@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # ONE command for putting a bought domain on Phone Store. It asks for the domain, then does everything (the same work as set-domain.sh).
+# The member app is on the domain itself (no sub-name); only the hidden admin panel uses a sub-address.
 #   bash /srv/phonestore-src/phonestore/deploy/setup-domain.sh
 # If the DNS records are not there yet it prints them and stops without changing anything: add them, wait 5-15 minutes, run this same command again
 # (it remembers the domain you typed, so you can just press Enter).
@@ -17,11 +18,9 @@ echo
 if [ -n "$LAST" ]; then read -r -p "Type your domain [$LAST]: " DOM; DOM=${DOM:-$LAST}; else read -r -p "Type your domain (for example mybusiness.com): " DOM; fi
 DOM=$(printf '%s' "$DOM" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##; s#^www\.##; s/[[:space:]]//g')
 [ -n "$DOM" ] || { echo "No domain typed. Run the command again and type it."; exit 1; }
-read -r -p "Name for the app address, so members use  <name>.$DOM  [ug]: " LABEL
-LABEL=$(printf '%s' "${LABEL:-ug}" | tr 'A-Z' 'a-z' | sed -E 's/[[:space:]]//g')
 echo
 echo "Domain : $DOM"
-echo "App    : $LABEL.$DOM"
+echo "App    : $DOM   (the domain itself, no sub-name; the admin panel gets its own hidden sub-address)"
 echo
 read -r -p "Is that right? Press Enter to continue, or Ctrl+C to stop: " _
 mkdir -p "$SECRETS" 2>/dev/null; (umask 077; printf '%s' "$DOM" > "$MEMORY") 2>/dev/null
@@ -30,7 +29,7 @@ echo "--- Step 1 of 2: bringing Phone Store up to date ---"
 bash "$HERE/quick-update.sh" 2>&1 | tail -6
 echo
 echo "--- Step 2 of 2: the domain ---"
-bash "$HERE/set-domain.sh" "$DOM" "$LABEL"
+bash "$HERE/set-domain.sh" "$DOM" -
 RC=$?
 echo
 if [ "$RC" != 0 ]; then
