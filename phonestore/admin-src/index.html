@@ -3211,7 +3211,7 @@ async function renderBanners(){
     </div>`;
   document.querySelectorAll('.psFile').forEach(f=>f.addEventListener('change', async e=>{
     const file=e.target.files[0]; if(!file) return; const slot=f.dataset.slot;
-    await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const image=await fileToSlotImage(file, slot==='loginbg'||slot==='cshero'||slot==='welcomebanner'?1400:1000);
+    await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const image=await fileToSlotImage(file, slot==='loginbg'||slot==='cshero'||slot==='welcomebanner'?1080:1000);
       const d=await api('/admin/phonestore-image/set',{slot,image}); toast(d.status==='success'?'Picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners();
     }catch(err){ toast(err.message||'Could not read image','err'); } })());
   }));

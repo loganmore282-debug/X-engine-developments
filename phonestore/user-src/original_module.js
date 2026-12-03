@@ -160,9 +160,11 @@ function showAuth(kind) {
   S.ready = true; S.auth = kind === 'reg' ? 'reg' : 'log'; S.stack = []; document.body.dataset.page = S.auth;
   if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
-  window.scrollTo(0, 0); hideLoader();
+  window.scrollTo(0, 0); hideLoader(); warmAuth();
 }
-function refreshAuth() { ['l', 'r'].forEach(function (p) { var h = $('#au_' + p + ' .hero'); if (h) h.innerHTML = pic(p === 'r' ? 'registerbg' : 'loginbg'); }); var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholder = 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : ''); }
+/* The picture of the page that is hidden is decoded NOW, in the background, so "Go to register" / "Go to login" only has to show it (decoding a big picture on a phone is what made the switch lag) */
+function warmAuth() { ['#au_l .hero img', '#au_r .hero img'].forEach(function (s) { var im = $(s); if (im && im.decode) im.decode().catch(function () {}); }); }
+function refreshAuth() { ['l', 'r'].forEach(function (p) { var h = $('#au_' + p + ' .hero'); if (h) h.innerHTML = pic(p === 'r' ? 'registerbg' : 'loginbg'); }); var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholder = 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : ''); warmAuth(); }
 function preloadAuth() { ['loginbg', 'registerbg'].forEach(function (k) { var u = img(k); if (u) { var i = new Image(); i.src = u; (S._pre = S._pre || []).push(i); } }); }
 function phoneCheck(raw, form, id) {
   var d = ph9(raw);
