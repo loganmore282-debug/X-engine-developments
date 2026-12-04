@@ -110,7 +110,10 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   eq((await fetch(base + '/public/ps-img/nope')).status, 404, 'unknown slot');
   // ---- ticker ----
   r = await J('GET', '/public/ticker'); eq([r.s, Array.isArray(r.j.items)], [200, true], 'the ticker answers');
-  ok(r.j.items.length >= 6 && r.j.items.every(x => /^256\*\*\*\d{3}$/.test(x.phone) && x.amount > 0), 'the ticker is never empty: "256***676" style phones and amounts', r.j.items[0]);
+  ok(r.j.items.length >= 30 && r.j.items.every(x => /^\*{6}\d{4}$/.test(x.phone) && x.amount > 0), 'the ticker is never empty: "******2024" style phones (last four figures) and amounts', r.j.items[0]);
+  { const prods = ((await J('GET', '/public/products')).j.products || []).filter(p => Number(p.price) > 0).map(p => Number(p.price)), gen = r.j.items.filter(x => x.generated), fromProducts = gen.filter(x => prods.includes(x.amount)).length, kinds = new Set(gen.map(x => x.amount)).size, ends = new Set(gen.map(x => x.phone)).size;
+    ok(gen.length >= 30 && fromProducts >= gen.length * 0.3, 'generated ticker amounts use the real product prices (' + fromProducts + ' of ' + gen.length + ')');
+    ok(kinds >= 8 && ends === gen.length && gen.every((x, i) => !i || x.amount !== gen[i - 1].amount), 'ticker amounts vary (' + kinds + ' different), never the same twice in a row, every ending different'); }
   { const off = await J('POST', '/admin/settings/update', { settings: { tickerGenerated: false } }, null, true); eq(off.s, 200, 'generated activity switched off'); const r2 = await J('GET', '/public/ticker'); ok(r2.j.items.every(x => !x.generated), 'only real recharges then'); await J('POST', '/admin/settings/update', { settings: { tickerGenerated: true } }, null, true); }
   // ---- live updates: the server says "changed" the moment the database changes ----
   { const http = require('http');

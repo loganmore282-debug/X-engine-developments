@@ -405,17 +405,28 @@ module.exports = function mountPhoneStore(ctx) {
     res.json({ status: 'success', slots: Object.entries(IMAGE_SLOTS).map(([key, v]) => ({ key, label: v[0], hint: v[1] })), v: await versions() });
   });
 
-  // ---- the Home ticker: "5,000 256***676 Recharge" ----
+  // ---- the Home ticker: "******2024 Recharge 5,000" ----
   // Real recharges (the phone masked) first, then a generated feed so the bar is never empty: the same list for every member, a new one every 30 seconds, drawn from the
   // minimum recharge (amounts are small multiples of it) and Ugandan mobile prefixes. The owner can switch the generated part off (Admin > Settings).
   let ticker = { at: 0, items: [], sig: '' };
-  const maskTick = p => { const d = String(p || '').replace(/\D/g, ''); return '256***' + d.slice(-3).padStart(3, '0'); };
-  function generated(minDep, n) {
+  // Masked like the rest of the app: stars and the last four figures ("******2024").
+  const maskTick = p => { const d = String(p || '').replace(/\D/g, ''); return '******' + d.slice(-4).padStart(4, '0'); };
+  // The generated part: amounts come from the real product prices (most of them), the usual recharge steps and a few in-between round figures, never the same figure twice in a row,
+  // and four-figure endings that are never repeated inside one feed.
+  function generated(minDep, n, prices) {
     let seed = Math.floor(Date.now() / 30000) >>> 0;
     const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const base = Math.max(1000, Math.round(Number(minDep) || 10000)), mult = [1, 1, 1, 1, 2, 2, 3, 5, 5, 10, 20];
-    const out = [];
-    for (let i = 0; i < n; i++) out.push({ phone: '256***' + String(Math.floor(rnd() * 1000)).padStart(3, '0'), amount: base * mult[Math.floor(rnd() * mult.length)], generated: true });
+    const base = Math.max(1000, Math.round(Number(minDep) || 10000));
+    const prods = Array.from(new Set((prices || []).map(Number).filter(v => v >= base))).sort((a, b) => a - b);
+    const steps = [1, 2, 3, 5, 10, 20].map(m => base * m), top = Math.max(base * 2, ...(prods.length ? prods : [base * 10]));
+    const between = () => { const unit = Math.max(1000, Math.round(base / 2 / 1000) * 1000); return Math.max(base, Math.round((base + rnd() * (top - base)) / unit) * unit); };
+    const pick = () => { const r = rnd(); return r < 0.55 && prods.length ? prods[Math.floor(rnd() * prods.length)] : r < 0.8 ? steps[Math.floor(rnd() * steps.length)] : between(); };
+    const out = [], ends = new Set(); let last = 0;
+    for (let i = 0; i < n; i++) {
+      let amount = pick(), guard = 0; while (amount === last && guard++ < 8) amount = pick(); last = amount;
+      let e; do { e = String(Math.floor(rnd() * 10000)).padStart(4, '0'); } while ((ends.has(e) || /^(\d)\1{3}$/.test(e)) && ends.size < 9000); ends.add(e);
+      out.push({ phone: '******' + e, amount, generated: true });
+    }
     return out;
   }
   app.get('/public/ticker', async (req, res) => {
@@ -435,7 +446,7 @@ module.exports = function mountPhoneStore(ctx) {
         ticker = { at: Date.now(), items };
       }
       let items = ticker.items.slice();
-      if (sett.tickerGenerated !== false) items = items.concat(generated(sett.minDeposit, Math.max(6, 24 - items.length)));
+      if (sett.tickerGenerated !== false) { let prices = []; try { prices = (await getProducts()).filter(p => p.category !== 'wage' && Number(p.price) > 0).map(p => Number(p.price)); } catch (_) {} items = items.concat(generated(sett.minDeposit, Math.max(30, 40 - items.length), prices)); }
       res.set('Cache-Control', 'no-cache');
       res.json({ status: 'success', items });
     } catch (e) { res.json({ status: 'success', items: [] }); }

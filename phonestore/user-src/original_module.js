@@ -213,8 +213,10 @@ async function doReg() {
 
 /* ---------- HOME ---------- */
 function tickText() { return S.tick.length ? S.tick.map(function (i) { return i.phone + ' Recharge ' + fmt(i.amount); }).join('\u00a0\u00a0\u00a0') : 'Welcome to ' + brandNow(); }
+/* the bar is endless: the list is written twice (as many times as it takes to be wider than the bar), the animation slides exactly one copy and starts again, so there is never an empty stretch */
+function tickHtml(t) { var one = esc(t) + '\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0', run = document.querySelector('.tick .run div'), need = run && run.parentNode ? run.parentNode.clientWidth : 640, k = 1, probe = document.createElement('span'); probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap'; probe.innerHTML = one; (run || document.body).appendChild(probe); var w = probe.getBoundingClientRect().width || 1; probe.remove(); k = Math.max(1, Math.ceil(need / w)); var half = new Array(k + 1).join(one); return '<span class="h">' + half + '</span><span class="h">' + half + '</span>'; }
 /* fetches the activity feed and puts it on the bar without repainting the page */
-async function refreshTick() { await loadTick(); var d = document.querySelector('.tick .run div'); if (d && d.textContent !== tickText()) { d.textContent = tickText(); runTick(); } }
+async function refreshTick() { await loadTick(); var d = document.querySelector('.tick .run div'); if (!d) return; var t = tickText(); if (t !== d.getAttribute('data-t')) { if (!d.getAttribute('data-t')) { runTick(); } else S.tickNext = t; } }
 PAGES.home = {
   html: function () {
     var t = tickText();
@@ -236,9 +238,11 @@ PAGES.home = {
 /* the activity bar scrolls at a steady speed set in the admin panel (1 slowest to 10 fastest) and does not start over when the page repaints */
 function runTick() {
   var d = document.querySelector('.tick .run div'); if (!d) return;
-  var u = Math.min(window.innerWidth, 540) / 720, w = d.scrollWidth / u, sp = Math.max(1, Math.min(10, Number(setting('tickerSpeed', 5)) || 5)), dur = Math.max(4, (640 + w) / (sp * 30));
+  var t = S.tickNext || tickText(); S.tickNext = null; d.setAttribute('data-t', t); d.innerHTML = tickHtml(t);
+  var u = Math.min(window.innerWidth, 540) / 720, half = d.firstChild.getBoundingClientRect().width / u, sp = Math.max(1, Math.min(10, Number(setting('tickerSpeed', 5)) || 5)), dur = Math.max(4, half / (sp * 30));
   if (!S.tickT0) S.tickT0 = Date.now();
   d.style.animationDuration = dur.toFixed(2) + 's'; d.style.animationDelay = '-' + (((Date.now() - S.tickT0) / 1000) % dur).toFixed(2) + 's';
+  if (!d._it) { d._it = 1; d.addEventListener('animationiteration', function () { if (S.tickNext) { S.tickT0 = Date.now(); runTick(); } }); }
 }
 function maybeWelcome() {
   if (S.welcomed) return; S.welcomed = true;

@@ -87,7 +87,12 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   { const r = await p.evaluate(() => rich('Hi [s=44]BIG <img src=x onerror=alert(1)>[/s] and [b]bold[/b]'));
     ok(/font-size:calc\(var\(--u\)\*44\)/.test(r) && /<b>bold<\/b>/.test(r) && !/<img/.test(r) && /&lt;img/.test(r), 'sizes and bold in typed text work and nothing else gets through', r);
     ok(await p.evaluate(() => rich('[s=99]x[/s]').indexOf('*90)') > 0), 'a size is kept between 12 and 90'); }
-  await p.waitForFunction(() => /^256\*\*\*\d{3} Recharge [\d,]+/.test((document.querySelector('.tick .run div') || {}).textContent || ''), null, { timeout: 5000 }); ok(true, 'the activity bar reads "256***743 Recharge 15,000"');
+  await p.waitForFunction(() => /^\*{6}\d{4} Recharge [\d,]+/.test((document.querySelector('.tick .run div') || {}).textContent || ''), null, { timeout: 5000 }); ok(true, 'the activity bar reads "******2024 Recharge 15,000"');
+  { // endless: no empty stretch at any moment (sampled across a full loop), and the bar is two identical halves
+    const info = await p.evaluate(() => { const d = document.querySelector('.tick .run div'), hs = d.querySelectorAll('.h'); return { halves: hs.length, same: hs.length === 2 && hs[0].textContent === hs[1].textContent, wide: hs[0].getBoundingClientRect().width >= d.parentNode.clientWidth, dur: parseFloat(d.style.animationDuration) }; });
+    ok(info.halves === 2 && info.same && info.wide, 'Activity bar: two identical copies, each wider than the bar ' + JSON.stringify(info));
+    let gaps = 0; for (let k = 0; k < 14; k++) { gaps += await p.evaluate(() => { const run = document.querySelector('.tick .run'), r = run.getBoundingClientRect(), hs = document.querySelectorAll('.tick .run .h'), rr = Array.prototype.map.call(hs, h => h.getBoundingClientRect()); return rr.some(b => b.left <= r.left + 1 && b.right >= r.right - 1) || (rr[0].right >= rr[1].left - 1 && rr[0].left <= r.left + 1 && rr[1].right >= r.right - 1) ? 0 : 1; }); await p.waitForTimeout(Math.max(150, Math.round(info.dur * 1000 / 14))); }
+    ok(gaps === 0, 'Activity bar: always filled, never a breath (' + gaps + ' empty samples of 14)'); }
   ok(await p.evaluate(() => parseFloat(document.querySelector('.tick .run div').style.animationDuration) > 4), 'and scrolls at the speed set in the admin panel');
   ok(await p.locator('.home .top img').count() === 1, 'the uploaded logo shows in the top bar'); ok(await p.locator('.tile').count() === 6, 'six tiles');
   const uid = await p.evaluate(() => S.uid);
