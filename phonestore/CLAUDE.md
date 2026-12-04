@@ -315,3 +315,6 @@ Owner: the bar broke off and "took a breath" (empty stretch before it restarted)
 
 ### Register picture centred
 Owner: the picture on the Register page was not centred like their screen. `.au.reg .hero img` now uses `object-position:center center` (it was `center top` for both auth pages; Log in keeps `center top`). Verified with a test picture whose centre sits exactly in the middle of the 530u box. Cache v509.
+
+### Wording check: "Balance Adjustment" and "Processing" (owner's screenshots)
+Income Records now names an admin credit (`admin_credit`) **Balance Adjustment** (was "Admin Credit"). Withdrawal Records already said **Processing** for any withdrawal not yet paid (`/withdraw/list` in phonestore.js: processed -> Successful, declined/rejected/failed -> Failed, everything else Processing); its colour is now the reference gold (#ecbb1b) and the three status words are bold. Checked end to end: an admin credit through `/admin/deposit` writes type `admin_credit` and the member list returns it. Cache v510.

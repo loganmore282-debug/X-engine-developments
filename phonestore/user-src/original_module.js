@@ -598,7 +598,7 @@ PAGES.mine = {
 };
 
 /* ---------- BALANCE DETAILS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Registration Reward', checkin: 'Check-in Reward', commission: 'Referral Reward', task_reward: 'Task Reward', task_salary: 'Daily Salary', cashback: 'Product Revenue', promocode: 'Gift Code Reward', admin_credit: 'Admin Credit' };
+var INCOME_NAME = { welcome_bonus: 'Registration Reward', checkin: 'Check-in Reward', commission: 'Referral Reward', task_reward: 'Task Reward', task_salary: 'Daily Salary', cashback: 'Product Revenue', promocode: 'Gift Code Reward', admin_credit: 'Balance Adjustment' };
 PAGES.balance = {
   html: function (arg) {
     var w = S.balTab === 'w'; if (arg && arg.w) { S.balTab = 'w'; w = true; }
