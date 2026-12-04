@@ -305,9 +305,10 @@ img{display:block;-webkit-user-drag:none}
 .tm-t{padding:62u 58u 0;font-size:52u;line-height:70u;position:relative}
 .tm-s{padding:0 58u;font-size:36u;line-height:52u;margin-top:13u}
 .tm-bd{position:absolute;right:20u;top:55u;width:90u;height:90u;border-radius:50%;background:#fff;overflow:hidden}.tm-bd img{width:100%;height:100%;object-fit:cover}
-.sh{margin:36u 0 0 33u;width:478u;height:712u;position:relative;border-radius:48u;overflow:hidden;border:1px solid #d9d3d3;background:linear-gradient(160deg,#e8e0f0,#f3dede 60%,#e9ecf3)}
-.sh .si{height:377u;background:#ccc}.sh .si img{width:100%;height:100%;object-fit:cover}
-.sh .gl{position:absolute;left:0;right:0;top:377u;bottom:0;background:linear-gradient(135deg,rgba(255,255,255,.35),rgba(255,214,214,.45));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.sh{margin:36u 0 0 33u;width:478u;height:712u;position:relative;border-radius:48u;overflow:hidden;border:1px solid #d9d3d3;background:#bebebe}
+.sh .si{position:relative;z-index:2;height:377u;background:#ccc}.sh .si img{width:100%;height:100%;object-fit:cover}
+.sh .rf{position:absolute;left:-30u;top:353u;width:715u;height:377u;transform:scaleY(-1);filter:blur(49u);z-index:1;pointer-events:none}.sh .rf img{width:100%;height:100%;object-fit:cover;display:block}
+.sh .gl{position:absolute;left:0;right:0;top:377u;bottom:0;z-index:1;background:rgba(250,250,250,.56)}
 .sh .l1{position:absolute;left:29u;top:437u;font-size:22u;line-height:28u}
 .sh .l2{position:absolute;left:29u;top:481u;font-size:28u;line-height:40u}
 .sh .cp{position:absolute;width:108u;height:42u;border-radius:21u;background:var(--blue);color:#fff;font-size:18u;line-height:42u;text-align:center;letter-spacing:.5u}
@@ -489,6 +490,7 @@ html.lock,html.lock body{overflow:hidden}
 .tmc .a,.tmc .d{position:absolute;left:119u;font-size:22.5u;line-height:38u;color:#333;white-space:nowrap}
 .tmc .a{top:26u}.tmc .d{top:68u}.tmc i{font-style:normal;color:#777}
 .tmc .m{position:absolute;right:30u;top:46u;font-size:30u;line-height:40u;color:#333}
+.sh .l1,.sh .l2,.sh .l3,.sh .cp,.sh .cd,.sh .lk{z-index:3}
 
 </style>
 <style>
