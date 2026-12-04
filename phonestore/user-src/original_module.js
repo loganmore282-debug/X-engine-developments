@@ -13,7 +13,8 @@ function money(n) { return CUR + ' ' + fmt(n); }
 function U(n) { return 'calc(var(--u)*' + n + ')'; }
 function ic(name, cls) { var i = ICONS[name]; if (!i) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 ' + i.w + ' ' + i.h + '" style="width:' + U(i.w) + ';height:' + U(i.h) + '"><path d="' + i.d + '"/></svg>'; }
 function img(slot) { return S.v[slot] ? API_BASE + '/public/ps-img/' + slot + '?v=' + S.v[slot] : ''; }
-function fitStyle(txt, base, room) { var t = String(txt), w = 0, i; for (i = 0; i < t.length; i++) { var c = t.charAt(i); w += /[0-9]/.test(c) ? 0.565 : (c === ',' || c === '.' || c === ' ') ? 0.27 : 0.62; } var sz = Math.min(base, Math.floor(room / w * 10) / 10); return sz >= base ? '' : ' style="font-size:calc(var(--u)*' + sz + ')"'; }
+function fitSize(txt, base, room) { var t = String(txt), w = 0, i; for (i = 0; i < t.length; i++) { var c = t.charAt(i); w += /[0-9]/.test(c) ? 0.565 : (c === ',' || c === '.' || c === ' ') ? 0.27 : 0.62; } var sz = Math.min(base, Math.floor(room / w * 10) / 10); return sz >= base ? '' : 'font-size:calc(var(--u)*' + sz + ');'; }
+function fitStyle(txt, base, room) { var s = fitSize(txt, base, room); return s ? ' style="' + s + '"' : ''; }
 function pic(slot, alt) { var u = img(slot); return u ? '<img src="' + u + '" alt="' + esc(alt || '') + '" decoding="async">' : ''; }
 /* text typed in the admin panel may carry sizes: [s=40]words[/s] (size in design units, 12 to 90) and [b]bold[/b]; everything is escaped first, so nothing else can get in */
 function rich(t) {
@@ -226,8 +227,8 @@ PAGES.home = {
       '<div class="tile w" data-a="go" data-v="withdraw"><div class="pic">' + pic('tilewithdraw') + '</div><h4>Withdraw</h4><span class="pill">GO &gt;</span></div>' +
       '<div class="tile t" data-a="go" data-v="task"><div class="bgi">' + pic('tiletask') + '</div><h4>Task Center</h4><span class="pill">GO &gt;</span></div>' +
       '<div class="tile c" data-a="go" data-v="checkin"><h4>Check in</h4><span class="pill">GO &gt;</span><div class="pic">' + pic('tilecheckin') + '</div></div>' +
-      '<div class="tile b"><div class="amt">' + money(bal()) + '</div><div class="lab">My Balance</div><div class="pic">' + pic('balance1') + '</div></div>' +
-      '<div class="tile b"><div class="amt">' + money(income()) + '</div><div class="lab">Cumulative income</div><div class="pic">' + pic('balance2') + '</div></div>' +
+      '<div class="tile b"><div class="amt"' + fitStyle(money(bal()), 40, 290) + '>' + money(bal()) + '</div><div class="lab">My Balance</div><div class="pic">' + pic('balance1') + '</div></div>' +
+      '<div class="tile b"><div class="amt"' + fitStyle(money(income()), 40, 290) + '>' + money(income()) + '</div><div class="lab">Cumulative income</div><div class="pic">' + pic('balance2') + '</div></div>' +
       '</div><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { runTick(); if (top) maybeWelcome(); }
@@ -584,7 +585,7 @@ PAGES.mine = {
     var cell = function (act, v, icon, label) { return '<button data-a="' + act + '"' + (v ? ' data-v="' + v + '"' : '') + '><span class="i">' + ic(icon) + '</span><span>' + label + '</span></button>'; };
     return '<div class="mn"><div class="u"><div class="av">' + pic('avatar') + '</div><div class="ph">' + esc(disp) + '</div><div class="lv2">Lv' + Math.max(1, a.vipLevel || 0) + '</div><button class="ex" data-a="logout">' + ic('exit') + '<span>Exit</span></button></div>' +
       '<div class="bn"><div class="im">' + pic('minecheckin') + '</div><b>Exclusive daily check-in</b><span>Get generous rewards</span><button class="go" data-a="go" data-v="checkin">GO</button></div>' +
-      '<div class="wl"><b>My wallet</b><button class="rc" data-a="go" data-v="balance">Records &gt;</button><i></i><div class="a" style="left:' + U(34) + '">' + money(bal()) + '</div><div class="l" style="left:' + U(34) + '">Account Balance</div><div class="a" style="left:' + U(360) + '">' + money(income()) + '</div><div class="l" style="left:' + U(360) + '">Cumulative income</div></div>' +
+      '<div class="wl"><b>My wallet</b><button class="rc" data-a="go" data-v="balance">Records &gt;</button><i></i><div class="a" style="left:' + U(34) + ';' + fitSize(money(bal()), 38, 288) + '">' + money(bal()) + '</div><div class="l" style="left:' + U(34) + '">Account Balance</div><div class="a" style="left:' + U(360) + ';' + fitSize(money(income()), 38, 240) + '">' + money(income()) + '</div><div class="l" style="left:' + U(360) + '">Cumulative income</div></div>' +
       '<div class="ts"><b>Task Center</b><span>Get rich income</span><button class="go" data-a="go" data-v="task">GO</button><div class="im">' + pic('minetask') + '</div></div>' +
       '<div class="ab">' + cell('go', 'recharge', 'dollar_w', 'Recharge') + cell('go', 'withdraw', 'banknote', 'Withdraw') + cell('go', 'balance', 'book_w', 'Records') + '</div>' +
       '<div class="gd">' + cell('go', 'about', 'about', 'About us') + cell('go', 'cs', 'service', 'Customer Service') + cell('go', 'balance', 'book_b', 'Records') + cell('go', 'rules', 'regulation', 'Regulation') +
