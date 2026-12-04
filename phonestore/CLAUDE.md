@@ -303,3 +303,6 @@ Owner: "I want a referral code in a link to determine what will the default coun
 
 ### Team card: blurred reflection (measured from the owner's reference screenshot)
 Under the sharp picture, the card's lower area is a vertically mirrored copy of the same picture (`.sh .rf`: left -30u, top 353u, width 715u, height 377u, `scaleY(-1)`, `blur(49u)`), covered by a light overlay (`.sh .gl`: rgba(250,250,250,.56)), over a grey base (#bebebe). Fit against the reference: Gaussian sigma 49, mirrored top 353, offset -30 (checked by sweeping each value; these were the minimum-error settings). The text over it needs z-index 3. user sw cache: phonestore-shell-v505.
+
+### Team page: big amounts stay on one line
+Owner asked how 27,000 / 170,000 etc. look. "UGX 27,000" wrapped to two lines and cut off "Rewards" in the LV rows. Now `fitStyle(text, base, room)` in the member app shrinks the amount's font just enough to fit its box (LV Rewards 36u -> room 176u; Total Rewards 48u -> room 290u) and `.lv .c b`, `.st-p b` are `white-space:nowrap`. Small amounts (UGX 0) keep the exact reference size. Cache v506. Test in test-phonestore-ui.js.
