@@ -706,8 +706,8 @@ const DEFAULT_SETTINGS = {
   // Off by default: a fresh install must not lock withdraw behind hours
   // nobody has set yet.
   withdrawWindowEnabled: false, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00',
-  // What every NEW mobile-money recharge / withdrawal reference starts with (phonestore2610111048053568). Admin > Settings; existing references never change.
-  referencePrefix: 'S',
+  // What every NEW recharge reference starts with (T2612040800550045) and what every NEW withdrawal reference starts with (B2612031914570953). Existing references never change.
+  referencePrefix: 'T', withdrawReferencePrefix: 'B',
   // AUTOMATIC WITHDRAWALS (Admin > Settings > Withdrawals). Off by default. Requests always arrive as 'pending' as usual; only while this is
   // ON does the server pay them by itself, each one after its OWN random wait of autoApproveMinSec..autoApproveMaxSec seconds (so payouts do not
   // leave in one burst or on a fixed rhythm). It uses exactly the same processWithdrawalCore as the manual Send button. autoApproveMaxAmount:
@@ -1850,13 +1850,17 @@ async function uniqueRef(letter) {
   }
   return letter + Date.now() + crypto.randomInt(1000);
 }
-// The owner-chosen start of a payment reference: 1-12 letters/digits, starting with a letter. '' = not acceptable (the caller falls back to 'S').
+// The start of a payment reference: 1-12 letters/digits, starting with a letter. '' = not acceptable (the caller falls back to T for recharges, B for withdrawals).
 function sanitizeRefPrefix(v) {
   const t = String(v == null ? '' : v).trim();
   return /^[A-Za-z][A-Za-z0-9]{0,11}$/.test(t) ? t : '';
 }
 async function mobileMoneyRefPrefix() {
-  try { return sanitizeRefPrefix((await getSettings()).referencePrefix) || 'S'; } catch (_) { return 'S'; }
+  try { return sanitizeRefPrefix((await getSettings()).referencePrefix) || 'T'; } catch (_) { return 'T'; }
+}
+// Withdrawal references start with B (recharges with T).
+async function withdrawRefPrefix() {
+  try { return sanitizeRefPrefix((await getSettings()).withdrawReferencePrefix) || 'B'; } catch (_) { return 'B'; }
 }
 // The WHOLE team (L1+L2+L3): how many members sit at each level and what they have deposited --
 // powers Team's level cards and "Team deposits". The counts are read live from the same
@@ -6193,7 +6197,7 @@ app.post('/withdraw/request', async (req, res) => {
     if (cryptoOut && !(usdtRateNow > 0)) throw new Error('USDT withdrawals are not available right now.');
     const usdtAmount = cryptoOut ? Math.floor(net / usdtRateNow * 100) / 100 : 0;
     if (cryptoOut && usdtAmount < 0.01) throw new Error('Withdraw amount is too small after fees.');
-    const ref = await uniqueRef(await mobileMoneyRefPrefix());
+    const ref = await uniqueRef(await withdrawRefPrefix());
     // This adapter has no real multi-document rollback. Persist the request
     // first, then charge once with a durable token that recovery can inspect.
     await withLock('bal:' + userId, async () => {
@@ -8284,6 +8288,11 @@ app.post('/admin/settings/update', async (req, res) => {
       const px = sanitizeRefPrefix(updates.referencePrefix);
       if (!px) return res.status(400).json({ status: 'error', message: 'The reference start must be 1 to 12 letters or digits and begin with a letter, e.g. phonestore' });
       updates.referencePrefix = px;
+    }
+    if ('withdrawReferencePrefix' in updates) {
+      const px = sanitizeRefPrefix(updates.withdrawReferencePrefix);
+      if (!px) return res.status(400).json({ status: 'error', message: 'The withdrawal reference start must be 1 to 12 letters or digits and begin with a letter, e.g. B' });
+      updates.withdrawReferencePrefix = px;
     }
     // The two withdraw times. Refused rather than coerced: a silently
     // repaired time is a window the owner did not choose, on a screen whose

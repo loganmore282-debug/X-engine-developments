@@ -100,6 +100,7 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   list = (await J('GET', '/bank/list', undefined, A.tok)).j.accounts; const mm = list.find(x => x.network === 'MTN Mobile Money') || list[0];
   r = await J('POST', '/withdraw/request', { amount: 5000, network: mm.network, phone: mm.phone }, A.tok); ok(r.s === 200 || r.s === 400, 'withdraw request answered', r.j);
   r = await J('GET', '/withdraw/list', undefined, A.tok); eq(r.s, 200, 'the records page'); if (r.j.withdrawals.length) ok(r.j.withdrawals[0].amount === 5000 && r.j.withdrawals[0].received === 4000 && r.j.withdrawals[0].status === 'Processing' && /^[A-Z0-9]+$/i.test(r.j.withdrawals[0].ref), 'amount, 20% fee taken, received, Processing', r.j.withdrawals[0]);
+  if (r.j.withdrawals.length) ok(/^B\d{16}$/.test(r.j.withdrawals[0].ref), 'a new withdrawal reference starts with B (B + date, time and 4 digits)', r.j.withdrawals[0].ref);
   // ---- pictures ----
   r = await J('GET', '/public/ps-images'); eq([r.s, r.j.v.loginbg], [200, null], 'no picture yet'); ok(Object.keys(r.j.v).length >= 25, 'all the slots are listed');
   const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
