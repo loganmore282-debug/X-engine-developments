@@ -98,6 +98,17 @@ module.exports = function mountTapDuel(ctx) {
       return 'ok';
     });
   }
+  // The ranks (Ranks tab): what each player has done in duels, added once per duel and player (the key is kept on the account, the last 60).
+  async function recordStats(uid, duelId, taps, won) {
+    return withLock('bal:' + uid, async () => {
+      const uRef = db.collection('users').doc(uid), snap = await uRef.get();
+      if (!snap.exists) return 'nouser';
+      const keys = Array.isArray(snap.data().statKeys) ? snap.data().statKeys : [], key = 'st:' + duelId;
+      if (keys.includes(key)) return 'dup';
+      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), statKeys: keys.slice(-59).concat(key) });
+      return ok ? 'ok' : 'refused';
+    });
+  }
   async function balanceOf(uid) {
     try { const s = await db.collection('users').doc(uid).get(); return s.exists ? Math.round((Number(s.data().walletBalance) || 0) * 100) / 100 : 0; } catch (_) { return 0; }
   }
@@ -187,6 +198,7 @@ module.exports = function mountTapDuel(ctx) {
       s.result = result; s.myTaps = o.taps[i]; s.oppTaps = o.taps[1 - i]; s.net = result === 'win' ? o.payout - s.stake : result === 'lose' ? -s.stake : 0;
       s.payout = result === 'win' ? o.payout : result === 'draw' ? s.stake : 0; s.finishedAt = finishedAt; s._oppTag = other.tag;
     }
+    for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, o.taps[i], s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Tap Duel stats:', e.message); } }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
     payTeamRewards(duel, [sa.uid, sb.uid]).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Tap Duel team rewards:', e.message));

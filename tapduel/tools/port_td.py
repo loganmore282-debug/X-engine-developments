@@ -138,6 +138,9 @@ function tdLoadOppPhoto(){
 }""")
 src=src.replace("function tdRenderCountdown(main){\n  var v = _td.view || {};","function tdRenderCountdown(main){\n  var v = _td.view || {}; tdLoadOppPhoto();")
 src=src.replace("function tdRenderBattle(main){\n  var v = _td.view || {};","function tdRenderBattle(main){\n  var v = _td.view || {}; tdLoadOppPhoto();")
+
+# result screen: both players' pictures beside the score
+src=src.replace("""'<div class="td-score"><div><small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div>""","""'<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div>""")
 open('td_port.js','w').write(src)
 print(len(src.split('\n')),'lines')
 for k in ['STATE','duelFabSync','notify(','refreshAfterWithdraw','openDepositSheet','numGroup(','post(','$(']:

@@ -7,6 +7,7 @@ var IC = {
   team: '<circle cx="9" cy="8.4" r="3.3"/><path d="M2.8 20c.4-3.5 3-5.5 6.2-5.5s5.8 2 6.2 5.5"/><path d="M16.3 5.3a3.2 3.2 0 0 1 0 6.2"/><path d="M17.6 14.7c2.4.6 3.8 2.4 4.1 5.3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.2 20.5c.5-4 3.7-6.3 7.8-6.3s7.3 2.3 7.8 6.3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  ranks: '<path d="M12 2.2 12.94 4.61 15.52 4.76 13.52 6.39 14.17 8.89 12 7.5 9.83 8.89 10.48 6.39 8.48 4.76 11.06 4.61Z"/><path d="M3 21V16H8V12H16V17H21V21Z"/>',
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.2-2h5.6L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -125,7 +126,7 @@ function income() { return Number(S.acct && S.acct.totalEarned) || 0; }
 var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
-var ROUTES = { messages: 'messages', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
+var ROUTES = { messages: 'messages', ranks: 'ranks', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
 function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }
@@ -161,7 +162,7 @@ function busyInput() { var a = document.activeElement; return a && (a.tagName ==
 function hdr(title, right) { return '<div class="hd"><button class="bk" data-a="back" aria-label="Back">' + ic('back') + '</button><div class="tt">' + esc(title) + '</div>' + (right || '') + '</div>'; }
 function empty(msg) { return '<div class="nomore">' + esc(msg || 'No more data') + '</div>'; }
 function nav() {
-  var items = [['home', 'Home', 'home'], ['team', 'Team', 'team'], ['account', 'Account', 'user']];
+  var items = [['home', 'Home', 'home'], ['ranks', 'Ranks', 'ranks'], ['team', 'Team', 'team'], ['account', 'Account', 'user']];
   return '<div class="nav">' + items.map(function (i) { return '<button class="' + (S.tab === i[0] ? 'on' : '') + '" data-a="tab" data-v="' + i[0] + '"><span class="i">' + ic(i[2]) + '</span><span>' + i[1] + '</span></button>'; }).join('') + '</div>';
 }
 function copyText(t, msg) {

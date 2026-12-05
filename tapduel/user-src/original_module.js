@@ -7,6 +7,7 @@ var IC = {
   team: '<circle cx="9" cy="8.4" r="3.3"/><path d="M2.8 20c.4-3.5 3-5.5 6.2-5.5s5.8 2 6.2 5.5"/><path d="M16.3 5.3a3.2 3.2 0 0 1 0 6.2"/><path d="M17.6 14.7c2.4.6 3.8 2.4 4.1 5.3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.2 20.5c.5-4 3.7-6.3 7.8-6.3s7.3 2.3 7.8 6.3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  ranks: '<path d="M12 2.2 12.94 4.61 15.52 4.76 13.52 6.39 14.17 8.89 12 7.5 9.83 8.89 10.48 6.39 8.48 4.76 11.06 4.61Z"/><path d="M3 21V16H8V12H16V17H21V21Z"/>',
   camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.2-2h5.6L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -125,7 +126,7 @@ function income() { return Number(S.acct && S.acct.totalEarned) || 0; }
 var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
-var ROUTES = { messages: 'messages', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
+var ROUTES = { messages: 'messages', ranks: 'ranks', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
 function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }
@@ -161,7 +162,7 @@ function busyInput() { var a = document.activeElement; return a && (a.tagName ==
 function hdr(title, right) { return '<div class="hd"><button class="bk" data-a="back" aria-label="Back">' + ic('back') + '</button><div class="tt">' + esc(title) + '</div>' + (right || '') + '</div>'; }
 function empty(msg) { return '<div class="nomore">' + esc(msg || 'No more data') + '</div>'; }
 function nav() {
-  var items = [['home', 'Home', 'home'], ['team', 'Team', 'team'], ['account', 'Account', 'user']];
+  var items = [['home', 'Home', 'home'], ['ranks', 'Ranks', 'ranks'], ['team', 'Team', 'team'], ['account', 'Account', 'user']];
   return '<div class="nav">' + items.map(function (i) { return '<button class="' + (S.tab === i[0] ? 'on' : '') + '" data-a="tab" data-v="' + i[0] + '"><span class="i">' + ic(i[2]) + '</span><span>' + i[1] + '</span></button>'; }).join('') + '</div>';
 }
 function copyText(t, msg) {
@@ -281,6 +282,44 @@ PAGES.teamRec = {
       '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? rows + empty() : '<div class="nomore">Loading...</div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; var lv = S.tl || 1; if (!S.members[lv]) loadMembers(lv).then(function () { if (cur().name === 'teamRec') draw(); }); }
+};
+
+/* ---------- RANKS ---------- */
+var RK_MEDAL = {
+  1: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="19" fill="#ffd54a" stroke="#a86a00" stroke-width="2"/><circle cx="24" cy="26" r="14.5" fill="#ffbd1f" stroke="#e09100" stroke-width="1.5"/><path d="M13 21l5 4.5L24 14l6 11.5 5-4.5-2 13H15z" fill="#fff6c8" stroke="#a86a00" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 37h17" stroke="#a86a00" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  2: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 3l6 12M33 3l-6 12" stroke="#7b8aa3" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="29" r="16.5" fill="#dfe6f2" stroke="#6b7a90" stroke-width="2"/><circle cx="24" cy="29" r="12" fill="#b9c4d6" stroke="#8d9bb2" stroke-width="1.4"/><text x="24" y="35.5" text-anchor="middle" font-size="19" font-weight="800" fill="#44536b" font-family="Inter,Roboto,Arial,sans-serif">2</text></svg>',
+  3: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 3l6 12M33 3l-6 12" stroke="#9a5a2c" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="29" r="16.5" fill="#f0a468" stroke="#8a4a1c" stroke-width="2"/><circle cx="24" cy="29" r="12" fill="#d8844a" stroke="#b0632f" stroke-width="1.4"/><text x="24" y="35.5" text-anchor="middle" font-size="19" font-weight="800" fill="#5e2e0d" font-family="Inter,Roboto,Arial,sans-serif">3</text></svg>'
+};
+function rkBadge(n, over) {
+  if (RK_MEDAL[n]) return '<span class="rkb m' + n + '">' + RK_MEDAL[n] + '</span>';
+  var t = over ? fmt(n) + '+' : fmt(n); return '<span class="rkb n' + (t.length > 5 ? ' s2' : t.length > 3 ? ' s1' : '') + '">' + esc(t) + '</span>';
+}
+function rkAvatar(r, own) {
+  var src = own ? (S.acct || {}).photo : (r.av ? API_BASE + '/public/avatar/' + r.av + '?v=' + r.pv : '');
+  return '<span class="rav">' + ic('user') + (src ? '<img alt="" loading="lazy" src="' + esc(src) + '" onerror="this.remove()">' : '') + '</span>';
+}
+async function loadRanks(batch) {
+  var k = S.rk = S.rk || { size: 100, batch: 0, d: null }; k.busy = true;
+  var r = await api('/ranks?size=' + k.size + '&batch=' + encodeURIComponent(batch == null ? k.batch : batch)); k.busy = false;
+  if (r.ok) { k.d = r.j; k.batch = r.j.batch; k.size = r.j.size; k.err = ''; } else k.err = msgOf(r, 'Could not load the ranks.');
+  if (cur().name === 'ranks') { draw(); }
+}
+PAGES.ranks = {
+  html: function () {
+    var k = S.rk = S.rk || { size: 100, batch: 0, d: null }, d = k.d, me = d && d.me;
+    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
+      : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a duel to enter the ranks</span></div></div>';
+    var rows = d ? d.rows.map(function (r) {
+      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
+    }).join('') : '';
+    var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
+    var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
+    var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
+    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore">Loading...</div>') : d.total ? rows : '<div class="nomore">No players are ranked yet. Win the first duel and take rank 1.</div>';
+    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + meBar +
+      '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager + '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
 };
 
 /* ---------- ACCOUNT ---------- */
@@ -935,7 +974,7 @@ function tdRenderResult(main){
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '"><div class="td-conf">' + conf + '</div>'
     + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.bolt) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
-    + '<div class="td-score"><div><small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div></div>'
+    + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div></div>'
     + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>'
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
@@ -1002,6 +1041,10 @@ var A = {
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
+  rkSize: function (el) { var k = S.rk = S.rk || { size: 100, batch: 0 }; k.size = +el.dataset.v; window.scrollTo(0, 0); loadRanks(0); },
+  rkPrev: function () { var k = S.rk; if (k && k.d && k.d.batch > 0) { window.scrollTo(0, 0); loadRanks(k.d.batch - 1); } },
+  rkNext: function () { var k = S.rk; if (k && k.d && k.d.batch < k.d.pages - 1) { window.scrollTo(0, 0); loadRanks(k.d.batch + 1); } },
+  rkMe: function () { var k = S.rk; if (k && k.d && k.d.me) { window.scrollTo(0, 0); loadRanks(k.d.me.batch); } },
   photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
@@ -1088,7 +1131,7 @@ function applyRoute() {
   var p = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase(), k = '';
   for (var n in ROUTES) if (ROUTES[n] === p) k = n;
   S.tab = 'home'; S.stack = [];
-  if (k === 'team' || k === 'account') S.tab = k;
+  if (k === 'ranks' || k === 'team' || k === 'account') S.tab = k;
   try { history.replaceState({ n: 0 }, '', urlFor(S.tab)); } catch (_) {}
   if (k && k !== S.tab) { S.stack = [{ name: k }]; try { history.pushState({ n: 1 }, '', urlFor(k)); } catch (_) {} }
   setTitle(cur().name);

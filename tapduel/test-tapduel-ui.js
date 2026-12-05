@@ -32,7 +32,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p2.reload({ waitUntil: 'load' }); await p2.waitForSelector('.home .td-stake', { timeout: 15000 });
     const home = await p2.locator('.home').innerText();
     ok(/My balance/.test(home) && /Deposit/.test(home) && /Withdraw/.test(home) && /Service/.test(home) && /Channel/.test(home), 'Home has the balance, Deposit, Withdraw, Service and Channel', home.slice(0, 120));
-    eq(await p2.locator('.nav button').count(), 3, 'the bottom navigation has three buttons'); eq(await p2.locator('.nav button').allInnerTexts(), ['Home', 'Team', 'Account'], 'Home, Team, Account');
+    eq(await p2.locator('.nav button').count(), 4, 'the bottom navigation has four buttons'); eq(await p2.locator('.nav button').allInnerTexts(), ['Home', 'Ranks', 'Team', 'Account'], 'Home, Ranks, Team, Account');
     ok((await p2.locator('.home .td-stake').count()) >= 3 && (await p2.locator('#tdGo').count()) === 1, 'the duel lobby is on Home (stakes and Find opponent)');
     // the rules sheet closes (cross, dark area, Got it, Escape), sits above the bottom navigation
     for (const how of ['cross', 'backdrop', 'gotit', 'escape']) {
@@ -60,8 +60,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     eq((await J('POST', '/profile/photo', { photo: 'not a picture' }, m2.token)).s, 400, 'the server refuses a photo that is not a small JPEG');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // the other pages
-    const pages = { team: /invitation code/i, account: /Duel history/, deposit: /MTN Mobile Money/, withdraw: /mobile money number/i, depositRec: /Deposit Records/, withdrawRec: /Withdrawal Records/, balance: /Balance Records/, duels: /Duel History/, teamRec: /Team Records/, chpw: /Change Password/, cs: /Customer Service/, about: /About us/, rules: /Rules/, messages: /Messages/ };
-    for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }
+    const pages = { ranks: /Ranks[\s\S]*Not ranked yet|Ranks[\s\S]*Show/, team: /invitation code/i, account: /Duel history/, deposit: /MTN Mobile Money/, withdraw: /mobile money number/i, depositRec: /Deposit Records/, withdrawRec: /Withdrawal Records/, balance: /Balance Records/, duels: /Duel History/, teamRec: /Team Records/, chpw: /Change Password/, cs: /Customer Service/, about: /About us/, rules: /Rules/, messages: /Messages/ };
+    for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'ranks' || pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // two players, one duel, through the app
     const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
@@ -78,6 +78,16 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p1.click('.td-btn.alt'); await p1.waitForSelector('.home .td-stake', { timeout: 8000 }); ok(true, 'back to the lobby on Home');
     const w1 = (await J('GET', '/account', undefined, su.j.token)).j.account.walletBalance, w2 = (await J('GET', '/account', undefined, m2.token)).j.account.walletBalance;
     ok(w1 > 20000 && w2 < 20000, 'the winner gained and the loser paid the stake', [w1, w2]);
+    // the Ranks tab: the winner is rank 1 (above the loser), the loser sees their own place, the list is in batches the member chooses
+    await sleep(600);
+    await p1.click('.nav button:nth-child(2)'); await p1.waitForSelector('.rk-row', { timeout: 10000 });
+    eq(await p1.evaluate(() => location.pathname), '/ranks', 'Ranks has its own address');
+    const rk1 = await p1.locator('.rk-row').allInnerTexts(); ok(rk1.length >= 2 && /You/.test(rk1[0]) && /taps/.test(rk1[0]) && /UGX/.test(rk1[0]), 'the winner is first in the ranks and sees their taps and winnings', rk1[0]);
+    ok(/\+256\*{6}\d{3}/.test(rk1[0]), 'phone numbers are masked in the ranks', rk1[0]); eq(await p1.locator('.rk-row.t1 .rkb svg').count(), 1, 'rank 1 has its own icon');
+    ok(/Your rank/.test(await p1.locator('.rk-me').innerText()) && /1/.test(await p1.locator('.rk-me .rkb').innerText().catch(() => '1') || '1'), 'the member\'s own rank is shown at the top');
+    await p1.click('.rk-sz button:nth-of-type(2)'); await sleep(600); ok(await p1.locator('.rk-sz button.on').innerText() === '200', 'the batch size can be changed');
+    await p2.click('.td-btn.alt'); await p2.waitForSelector('.home .td-stake', { timeout: 8000 });
+    await p2.click('.nav button:nth-child(2)'); await p2.waitForSelector('.rk-row', { timeout: 10000 }); ok(/2/.test(await p2.locator('.rk-me .rkb').innerText()), 'the loser sees rank 2 for themselves');
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');

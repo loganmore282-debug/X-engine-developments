@@ -108,6 +108,44 @@ PAGES.teamRec = {
   after: function (a, top) { if (!top) return; var lv = S.tl || 1; if (!S.members[lv]) loadMembers(lv).then(function () { if (cur().name === 'teamRec') draw(); }); }
 };
 
+/* ---------- RANKS ---------- */
+var RK_MEDAL = {
+  1: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="19" fill="#ffd54a" stroke="#a86a00" stroke-width="2"/><circle cx="24" cy="26" r="14.5" fill="#ffbd1f" stroke="#e09100" stroke-width="1.5"/><path d="M13 21l5 4.5L24 14l6 11.5 5-4.5-2 13H15z" fill="#fff6c8" stroke="#a86a00" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 37h17" stroke="#a86a00" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  2: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 3l6 12M33 3l-6 12" stroke="#7b8aa3" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="29" r="16.5" fill="#dfe6f2" stroke="#6b7a90" stroke-width="2"/><circle cx="24" cy="29" r="12" fill="#b9c4d6" stroke="#8d9bb2" stroke-width="1.4"/><text x="24" y="35.5" text-anchor="middle" font-size="19" font-weight="800" fill="#44536b" font-family="Inter,Roboto,Arial,sans-serif">2</text></svg>',
+  3: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 3l6 12M33 3l-6 12" stroke="#9a5a2c" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="29" r="16.5" fill="#f0a468" stroke="#8a4a1c" stroke-width="2"/><circle cx="24" cy="29" r="12" fill="#d8844a" stroke="#b0632f" stroke-width="1.4"/><text x="24" y="35.5" text-anchor="middle" font-size="19" font-weight="800" fill="#5e2e0d" font-family="Inter,Roboto,Arial,sans-serif">3</text></svg>'
+};
+function rkBadge(n, over) {
+  if (RK_MEDAL[n]) return '<span class="rkb m' + n + '">' + RK_MEDAL[n] + '</span>';
+  var t = over ? fmt(n) + '+' : fmt(n); return '<span class="rkb n' + (t.length > 5 ? ' s2' : t.length > 3 ? ' s1' : '') + '">' + esc(t) + '</span>';
+}
+function rkAvatar(r, own) {
+  var src = own ? (S.acct || {}).photo : (r.av ? API_BASE + '/public/avatar/' + r.av + '?v=' + r.pv : '');
+  return '<span class="rav">' + ic('user') + (src ? '<img alt="" loading="lazy" src="' + esc(src) + '" onerror="this.remove()">' : '') + '</span>';
+}
+async function loadRanks(batch) {
+  var k = S.rk = S.rk || { size: 100, batch: 0, d: null }; k.busy = true;
+  var r = await api('/ranks?size=' + k.size + '&batch=' + encodeURIComponent(batch == null ? k.batch : batch)); k.busy = false;
+  if (r.ok) { k.d = r.j; k.batch = r.j.batch; k.size = r.j.size; k.err = ''; } else k.err = msgOf(r, 'Could not load the ranks.');
+  if (cur().name === 'ranks') { draw(); }
+}
+PAGES.ranks = {
+  html: function () {
+    var k = S.rk = S.rk || { size: 100, batch: 0, d: null }, d = k.d, me = d && d.me;
+    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
+      : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a duel to enter the ranks</span></div></div>';
+    var rows = d ? d.rows.map(function (r) {
+      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
+    }).join('') : '';
+    var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
+    var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
+    var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
+    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore">Loading...</div>') : d.total ? rows : '<div class="nomore">No players are ranked yet. Win the first duel and take rank 1.</div>';
+    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + meBar +
+      '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager + '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
+};
+
 /* ---------- ACCOUNT ---------- */
 PAGES.account = {
   html: function () {

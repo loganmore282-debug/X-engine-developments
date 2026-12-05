@@ -48,6 +48,10 @@ var A = {
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
+  rkSize: function (el) { var k = S.rk = S.rk || { size: 100, batch: 0 }; k.size = +el.dataset.v; window.scrollTo(0, 0); loadRanks(0); },
+  rkPrev: function () { var k = S.rk; if (k && k.d && k.d.batch > 0) { window.scrollTo(0, 0); loadRanks(k.d.batch - 1); } },
+  rkNext: function () { var k = S.rk; if (k && k.d && k.d.batch < k.d.pages - 1) { window.scrollTo(0, 0); loadRanks(k.d.batch + 1); } },
+  rkMe: function () { var k = S.rk; if (k && k.d && k.d.me) { window.scrollTo(0, 0); loadRanks(k.d.me.batch); } },
   photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
@@ -132,7 +136,7 @@ function applyRoute() {
   var p = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase(), k = '';
   for (var n in ROUTES) if (ROUTES[n] === p) k = n;
   S.tab = 'home'; S.stack = [];
-  if (k === 'team' || k === 'account') S.tab = k;
+  if (k === 'ranks' || k === 'team' || k === 'account') S.tab = k;
   try { history.replaceState({ n: 0 }, '', urlFor(S.tab)); } catch (_) {}
   if (k && k !== S.tab) { S.stack = [{ name: k }]; try { history.pushState({ n: 1 }, '', urlFor(k)); } catch (_) {} }
   setTitle(cur().name);
