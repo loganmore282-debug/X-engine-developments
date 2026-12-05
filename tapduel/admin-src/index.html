@@ -3167,9 +3167,9 @@ async function renderSettings(){
   $('content').innerHTML = `
     <h2 class="sec">Money</h2>
     <div class="panel-card">
-      <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',5000))}"></div></div>
+      <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',0))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',10000))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
-      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the house fee)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',35))}"></div><div><label>Level 2 reward (% of the house fee)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',1))}"></div><div><label>Level 3 reward (% of the house fee)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the house fee)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',20))}"></div><div><label>Level 2 reward (% of the house fee)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',5))}"></div><div><label>Level 3 reward (% of the house fee)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
       ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}
       ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}

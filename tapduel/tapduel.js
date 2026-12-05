@@ -138,6 +138,39 @@ module.exports = function mountTapDuel(ctx) {
       await payOutcome(duel);
     });
   }
+  // ---- team rewards: the house fee of a finished duel is shared with the players' teams ----
+  // Each of the two players "earns" half of the fee; that half pays the player's inviter (level 1), the inviter's inviter (level 2) and the next one (level 3) the
+  // percentages the owner set (Settings: Level 1/2/3 reward). A draw has no fee, so no reward. Idempotent: every reward carries its own key (duel, player, level), kept
+  // on the payee's account (the last 100), so a crash and a retry can never pay one twice.
+  async function rewardOne(payeeId, key, reward, level, duelId) {
+    return withLock('bal:' + payeeId, async () => {
+      const uRef = db.collection('users').doc(payeeId), snap = await uRef.get();
+      if (!snap.exists || snap.data().status === 'banned') return 'skip';
+      const keys = Array.isArray(snap.data().rewardKeys) ? snap.data().rewardKeys : [];
+      if (keys.includes(key)) return 'dup';
+      const ok = await uRef.updateIf({ rewardKeys: { $ne: key }, status: { $ne: 'banned' } }, { walletBalance: FieldValue.increment(reward), teamCommission: FieldValue.increment(reward), totalEarned: FieldValue.increment(reward), rewardKeys: keys.slice(-99).concat(key) });
+      if (!ok) return 'refused';
+      const { date, time } = nowStr();
+      await db.collection('transactions').doc('commission:' + key).createIfAbsent({ userId: payeeId, statementId: newStatementId(), type: 'commission', description: 'Level ' + (level + 1) + ' reward', amount: reward, status: 'success', date, time, commissionLevel: level, tapDuelId: duelId, createdAt: FieldValue.serverTimestamp() });
+      return 'ok';
+    });
+  }
+  async function payTeamRewards(duel, uids) {
+    const o = duel.outcome; if (!o || !o.winnerSeat || !(o.fee > 0)) return;
+    const sett = await getSettings(), rates = [sett.commL1, sett.commL2, sett.commL3].map(x => Math.max(0, Number(x) || 0));
+    const half = o.fee / 2;
+    for (const uid of uids) {
+      const seat = { uid }, seen = new Set([uid]); let cur = await db.collection('users').doc(uid).get();
+      for (let lv = 0; lv < 3; lv++) {
+        const up = cur.exists ? cur.data().referredBy : null;
+        if (!up || seen.has(up)) break; seen.add(up);
+        const upSnap = await db.collection('users').doc(up).get(); if (!upSnap.exists) break;
+        const reward = Math.floor(half * rates[lv] / 100);
+        if (reward > 0) { const r = await rewardOne(up, 'td:' + duel.id + ':' + seat.uid + ':' + lv, reward, lv, duel.id); if (r === 'refused') throw new Error('reward refused'); }
+        cur = upSnap;
+      }
+    }
+  }
   async function payOutcome(duel) {
     const o = duel.outcome, [sa, sb] = duel.seats.map(id => seats.get(id));
     if (o.winnerSeat) {
@@ -156,6 +189,7 @@ module.exports = function mountTapDuel(ctx) {
     }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
+    payTeamRewards(duel, [sa.uid, sb.uid]).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Tap Duel team rewards:', e.message));
     for (const s of [sa, sb]) {
       await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, net: s.net, payout: s.payout, oppTag: s._oppTag, finishedAt });
       if (activeByUser.get(s.uid) === s.id) activeByUser.delete(s.uid);
@@ -449,6 +483,11 @@ module.exports = function mountTapDuel(ctx) {
         fixed++;
       }
     }
+    // 1b) finished duels whose team rewards were not all paid (the server stopped right after the result): paid now, each reward once.
+    try {
+      const done = await db.collection('tapDuels').where('status', '==', 'done').orderBy('finishedAt', 'desc').limit(60).get();
+      for (const d of done.docs) { const x = d.data(); if (x.rewardsPaid === true || !x.outcome || !(x.outcome.fee > 0) || !Array.isArray(x.uids)) continue; await payTeamRewards({ id: d.id, outcome: x.outcome }, x.uids); await d.ref.update({ rewardsPaid: true }); fixed++; }
+    } catch (e) { console.error('Tap Duel reward recovery:', e.message); }
     // 2) members still waiting (or half-way through asking): stake back.
     const open = await db.collection('tapSeats').where('status', 'in', ['new', 'waiting', 'matched']).get();
     for (const d of open.docs) {
