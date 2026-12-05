@@ -123,7 +123,7 @@ async function onAuth(user) {
   if (early && !okAcct && !S.acct) early = false;
   if (!S.acct) { var r = await api('/account'); if (r.s === 409) { await api('/register', { referralCode: new URLSearchParams(location.search).get('code') || '' }); await loadAccount(); } }
   if (!S.acct) { showAuth('log'); return; }
-  loadBanks();
+  loadBanks(); loadMsgs();
   try { localStorage.setItem('td_boot', JSON.stringify({ uid: user.uid, s: S.s, acct: S.acct })); } catch (_) {}
   S.ready = true; if (!early) { S.welcomed = false; applyRoute(); } if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart(); tdBoot();
 }

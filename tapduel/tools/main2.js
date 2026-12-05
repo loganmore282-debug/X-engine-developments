@@ -115,7 +115,7 @@ PAGES.account = {
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
-      '<div class="menu"><h5>Help</h5>' + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
+      '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'mega', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
       '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { if (top) loadAccount().then(function () { if (cur().name === 'account' && !busyInput()) draw(); }); }
@@ -190,3 +190,11 @@ async function chpwGo() {
   } catch (e) { toast(e && e.message && e.message !== 'not-signed-in' && e.code !== 'auth/network-request-failed' ? (e.code === 'auth/invalid-credential' ? 'The current password is incorrect' : e.message) : 'Could not change the password'); }
   finally { _cpBusy = false; }
 }
+
+PAGES.messages = {
+  html: function () {
+    var rows = S.msgs ? S.msgs.map(function (x) { return '<div class="msg' + (x.read ? '' : ' un') + '"><b>' + esc(x.title) + '</b><span>' + esc((x.date || '') + ' ' + (x.time || '')) + '</span><p>' + esc(x.body) + '</p></div>'; }).join('') : null;
+    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + (S.msgs.length ? '' : '<div class="nomore">No messages yet</div>')) + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadMsgs().then(function () { if (cur().name === 'messages') { draw(); (S.msgs || []).filter(function (x) { return !x.read; }).forEach(function (x) { api('/messages/read', { messageId: x.id }); x.read = true; }); } }); }
+};

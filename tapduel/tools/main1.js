@@ -31,7 +31,7 @@ var IC = {
 function ic(name, cls) { var d = IC[name]; if (!d) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
 var API_BASE = '/k7x2';
 var CUR = 'UGX';
-var S = { s: {}, acct: null, tx: null, wl: null, dr: null, team: null, members: {}, hist: null, tab: 'home', stack: [], sel: {}, ready: false, uid: '', welcomed: false, dlg: null };
+var S = { msgs: null, s: {}, acct: null, tx: null, wl: null, dr: null, team: null, members: {}, hist: null, tab: 'home', stack: [], sel: {}, ready: false, uid: '', welcomed: false, dlg: null };
 var app = document.getElementById('app');
 function $(s, r) { return (r || document).querySelector(s); }
 function tdEl(id) { return document.getElementById(id); }
@@ -113,6 +113,7 @@ async function loadAccount() { var r = await api('/account'); if (r.ok) S.acct =
 async function loadTx() { var r = await api('/transactions'); if (r.ok) S.tx = r.j.transactions || []; }
 async function loadWl() { var r = await api('/withdraw/list'); if (r.ok) S.wl = r.j.withdrawals || []; }
 async function loadDr() { var r = await api('/deposit/records'); if (r.ok) S.dr = r.j.records || []; }
+async function loadMsgs() { var r = await api('/messages'); if (r.ok) S.msgs = r.j.messages || []; }
 async function loadTeam() { var r = await api('/team/stats'); if (r.ok) S.team = r.j; }
 async function loadMembers(l) { var r = await api('/team/members?level=' + l); if (r.ok) S.members[l] = r.j.members || []; }
 async function loadBanks() { var r = await api('/bank/list'); if (r.ok) S.banks = r.j.accounts || []; else if (!S.banks) S.banks = []; }
@@ -123,7 +124,7 @@ function income() { return Number(S.acct && S.acct.totalEarned) || 0; }
 var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
-var ROUTES = { team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
+var ROUTES = { messages: 'messages', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
 function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }

@@ -386,14 +386,11 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="deposits">Deposits</button>
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
         <button class="tab" data-tab="paymethods" id="payMethodsTab">Payment</button>
-        <button class="tab" data-tab="products" id="productsTab">Products</button>
-        <button class="tab" data-tab="tasks">Tasks</button>
-        <button class="tab" data-tab="giftcodes">Gift codes</button>
-        <button class="tab" data-tab="banks">Banks</button>
+        <button class="tab" data-tab="messages">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
+        <button class="tab" data-tab="duels">Duels</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
-        <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
       </div>
@@ -1162,7 +1159,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','messages','transactions','referrals','settings','banners','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','paymethods','messages','transactions','referrals','duels','settings','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1175,8 +1172,7 @@ function switchTab(name){
   c.inert = true; c.setAttribute('aria-busy','true');
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     products:renderProducts, tasks:renderTasks, giftcodes:renderGiftCodes, banks:renderBanks, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1248,7 +1244,7 @@ function withTabBusy(promise) {
   return Promise.resolve(promise).finally(() => { clearTimeout(safety); finish(); });
 }
 // Settings, Gift Codes and Admins are forms: a refresh every 30 s wiped what the owner was typing (once the keyboard closed and no field had focus), so they are not live tabs.
-const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals','products','transactions','referrals','auditlog']);
+const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals','transactions','referrals','duels','auditlog']);
 // The list-style tabs (Users, Deposits, Withdrawals, Transactions,
 // Referrals) get their OWN quiet*() function here instead of the full
 // render*() -- those only refetch data and patch the table body + subtab
@@ -1260,7 +1256,7 @@ const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals
 // complaint. Everything else still gets a full render on tick (no per-user
 // state to lose there beyond scroll position, which is restored below).
 const RENDERERS={ dashboard:()=>renderDashboard(), analytics:()=>renderAnalytics(true), users:()=>quietRefreshUsers(), deposits:()=>quietRefreshDeposits(),
-  withdrawals:()=>quietRefreshWithdrawals(), products:()=>renderProducts(),
+  withdrawals:()=>quietRefreshWithdrawals(), duels:()=>renderDuels(true),
   transactions:()=>quietRefreshTransactions(), referrals:()=>quietRefreshReferrals(),
   settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog() };
 function modalOpen(){ const m=$('modalRoot'); return m && !m.classList.contains('hidden'); }
@@ -1317,8 +1313,7 @@ async function renderDashboard(){
   const moneyCards = `
       <div class="stat"><div class="n">${ugx(stats.depositAmount)}</div><div class="l">Total topped up</div></div>
       <div class="stat"><div class="n">${ugx(stats.walletTotal)}</div><div class="l">Wallet balances</div></div>
-      <div class="stat"><div class="n">${ugx(stats.withdrawAmount)}</div><div class="l">Total cashed out</div></div>
-      <div class="stat"><div class="n">${ugx(stats.investedAmount)}</div><div class="l">Total invested</div></div>`;
+      <div class="stat"><div class="n">${ugx(stats.withdrawAmount)}</div><div class="l">Total cashed out</div></div>`;
   // A capped scan must SAY it was capped. Without this the figures look
   // authoritative while describing only part of the platform -- which is the
   // same "silently truncated statistics" fault the audit raised, just moved
@@ -1334,7 +1329,8 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.activeUsers||0}</div><div class="l">Active users</div></div>
       <div class="stat"><div class="n">${stats.bannedUsers||0}</div><div class="l">Banned users</div></div>
       ${moneyCards}
-      <div class="stat"><div class="n">${stats.activeInvestments||0}</div><div class="l">Active plans</div></div>
+      <div class="stat"><div class="n" id="dashOnline">-</div><div class="l">Players in the arena now</div></div>
+      <div class="stat"><div class="n" id="dashFees">-</div><div class="l">House fees (last 40 duels)</div></div>
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
     </div>
@@ -1342,6 +1338,7 @@ async function renderDashboard(){
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
+  api('/admin/tapduel').then(d=>{ if(staleTab('dashboard')||d.status!=='success') return; if($('dashOnline')) $('dashOnline').textContent=d.online||0; if($('dashFees')) $('dashFees').textContent=ugx(d.earned||0); });
   const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
   const list = (r.transactions || []).slice(0, 12);
@@ -1357,6 +1354,88 @@ function statusPill(s){
   if(['pending','processing','initiating'].includes(s)) return `<span class="pill-tag t-warn">Processing</span>`;
   if(['failed','declined','cancelled','rejected','expired'].includes(s)) return `<span class="pill-tag t-bad">Failed</span>`;
   return `<span class="pill-tag t-mut">${esc(s)}</span>`;
+}
+
+// ── DUELS ──
+async function renderDuels(silent){
+  const r = await api('/admin/tapduel');
+  if (staleTab('duels')) return;
+  if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load Tap Duel.</div>'; return; }
+  const rows = (r.duels||[]).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
+  if (silent && $('duelList') && !contentHasFocus()){
+    $('duelOnline').textContent = r.online||0; $('duelEarned').textContent = ugx(r.earned||0);
+    $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Stake</th><th>Round</th><th>Taps</th><th>Winner paid</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
+    return;
+  }
+  if (silent) return;
+  $('content').innerHTML = `
+    <h2 class="sec">Tap Duel</h2>
+    <div class="cards">
+      <div class="stat"><div class="n" id="duelOnline">${r.online||0}</div><div class="l">Players in the arena now</div></div>
+      <div class="stat"><div class="n" id="duelEarned">${ugx(r.earned||0)}</div><div class="l">House fees (last 40 duels)</div></div>
+    </div>
+    <div class="panel-card" id="duelCard">
+      <div class="switch-row"><span><b>Tap Duel is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
+      <p class="muted" style="margin:10px 0 6px">Two members put in the same stake and tap a big circle for the same number of seconds. The one with more taps takes both stakes, less the fee on the loser's stake. Equal taps: both stakes go back, no fee. Nobody to play against within 30 seconds: the stake goes back.</p>
+      <label>Stakes in UGX (whole numbers, comma between, up to 8)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000" value="${esc((r.stakes||[]).join(', '))}">
+      <label>Round lengths in seconds (comma between, up to 5)</label><input id="duelSeconds" placeholder="10, 20, 30" value="${esc((r.seconds||[]).join(', '))}">
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>House fee % (taken from the loser's stake, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
+        <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric" value="${esc(r.maxTps)}"></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelDep" type="checkbox" style="width:auto" ${r.needsDeposit?'checked':''}> Only members who have made a deposit can play</label>
+      <button class="btn block" id="saveDuel" style="margin-top:10px">Save Tap Duel</button>
+    </div>
+    <h2 class="sec">Latest duels</h2>
+    <div class="panel-card" id="duelList">${rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Stake</th><th>Round</th><th>Taps</th><th>Winner paid</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>'}</div>`;
+  $('saveDuel').addEventListener('click', async()=>{
+    const list = (x)=>String(x).split(/[,\s]+/).filter(Boolean);
+    const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
+    if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Stakes must be whole numbers, like 2500, 5000.','err'); return; }
+    if (!seconds.length || seconds.some(x=>!/^\d+$/.test(x))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked });
+    toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+  });
+}
+
+// ── MESSAGES ──
+async function renderMessages(){
+  const r = await api('/admin/messages/list');
+  if(staleTab('messages')) return;
+  const list = r.messages||[];
+  $('content').innerHTML = `
+    <h2 class="sec">Messages</h2>
+    <div class="panel-card">
+      <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's Messages inbox (Account > Messages). Leave the ID blank to post a new message; fill it to edit an existing one.</div>
+      <div class="row">
+        <div style="flex:2"><label>Title</label><input id="mTitle" type="text" maxlength="200" placeholder="Welcome to Tap Duel"></div>
+        <div><label>ID (blank = new)</label><input id="mId" type="text" placeholder="new"></div>
+      </div>
+      <div style="margin-top:6px"><label>Message</label><textarea id="mBody" rows="5" maxlength="4000" placeholder="Write the message members will read..."></textarea></div>
+      <button class="btn" id="mSave" style="margin-top:10px">Post message</button>
+    </div>
+    <h3 class="sec" style="margin-top:18px">Posted messages</h3>
+    ${list.length ? list.map(m=>`
+      <div class="panel-card" style="margin-bottom:10px">
+        <div style="font-weight:700">${esc(m.title||'')}</div>
+        <div class="muted" style="font-size:11.5px;margin:2px 0 6px">${esc(m.id)} &middot; ${esc(m.date||'')} ${esc(m.time||'')}</div>
+        <div style="font-size:13px;white-space:pre-line">${esc(m.body||'')}</div>
+        <div style="margin-top:10px;display:flex;gap:8px"><button class="btn sm" data-medit="${esc(m.id)}">Edit</button><button class="btn sm danger" data-mdel="${esc(m.id)}">Delete</button></div>
+      </div>`).join('') : '<div class="muted">No messages posted yet.</div>'}`;
+  $('mSave').addEventListener('click', async ()=>{
+    const title = $('mTitle').value.trim(), body = $('mBody').value.trim();
+    if(!title) return toast('Enter a title','err'); if(!body) return toast('Enter the message','err');
+    const d = await api('/admin/messages/save', { id: $('mId').value.trim(), title, body });
+    toast(d.status==='success'?'Message posted':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    if(d.status==='success') renderMessages();
+  });
+  document.querySelectorAll('[data-medit]').forEach(b=>b.addEventListener('click',()=>{ const m = list.find(x=>x.id===b.dataset.medit); if(!m) return; $('mId').value = m.id; $('mTitle').value = m.title||''; $('mBody').value = m.body||''; window.scrollTo({ top:0, behavior:'smooth' }); }));
+  document.querySelectorAll('[data-mdel]').forEach(b=>b.addEventListener('click',async()=>{
+    if(!confirm('Delete this message? It disappears from every member\'s inbox.')) return;
+    const d = await api('/admin/messages/delete', { id: b.dataset.mdel });
+    toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    if(d.status==='success') renderMessages();
+  }));
 }
 
 // ── ANALYTICS ──
@@ -1525,9 +1604,7 @@ async function renderAnalytics(silent){
       <div class="stat"><div class="n" style="color:var(--danger)">${ugx(k.withdrawalsAmount)}</div><div class="l">Withdrawals paid (${k.withdrawalsCount||0})</div></div>
       <div class="stat"><div class="n" style="color:${(k.netFlow||0)>=0?'var(--ok)':'var(--danger)'}">${ugx(k.netFlow)}</div><div class="l">Net flow</div></div>
       <div class="stat"><div class="n">${k.newUsers||0}</div><div class="l">New users</div></div>
-      <div class="stat"><div class="n">${k.activeInvestors||0}</div><div class="l">Active investors</div></div>
-      <div class="stat"><div class="n">${ugx(k.investedAmount)}</div><div class="l">Invested (all time)</div></div>
-      <div class="stat"><div class="n">${ugx(k.commissionsPaid)}</div><div class="l">Commissions paid (all time)</div></div>
+      <div class="stat"><div class="n">${ugx(k.commissionsPaid)}</div><div class="l">Team rewards paid (all time)</div></div>
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">When people transact, by hour of day</h2>
@@ -1541,26 +1618,7 @@ async function renderAnalytics(silent){
       <h2 class="sec" style="margin-top:0">Daily trend (last ${a.period} days)</h2>
       <div class="legend"><span><i style="background:var(--ok)"></i>Recharges</span><span><i style="background:var(--danger)"></i>Withdrawals</span></div>
       ${dayChart}
-    </div>
-    <div class="panel-card"><h2 class="sec" style="margin-top:0">Plans: active, maturity dates and most purchased</h2>
-      <div class="cards">
-        <div class="stat"><div class="n">${plAct.count||0}</div><div class="l">Active plans</div></div>
-        <div class="stat"><div class="n">${ugx(plAct.invested||0)}</div><div class="l">Invested in active plans</div></div>
-        <div class="stat"><div class="n">${ugx(plAct.remaining||0)}</div><div class="l">Cashback still to pay on active plans</div></div>
-        <div class="stat"><div class="n">${plAct.dueNow||0}</div><div class="l">Plans past their last payment time</div></div>
-      </div>
-      <h3 style="margin:16px 0 6px">Most purchased products</h3>
-      <p class="muted" style="margin-top:0">Every active or finished purchase held (the newest 10,000), most purchased first.</p>
-      <div class="table-scroll"><table><thead><tr><th>#</th><th>Product</th><th>Times purchased</th><th>Active now</th><th>Total invested</th></tr></thead><tbody>${mostRows}</tbody></table></div>
-      <h3 style="margin:16px 0 6px">Maturity dates</h3>
-      <p class="muted" style="margin-top:0">The day each active plan makes its last payment (it matures), with the cashback still to be paid to those plans. Overdue plans are counted on today.</p>
-      <div class="table-scroll"><table><thead><tr><th>Date</th><th>Plans maturing</th><th>Invested</th><th>Cashback still to pay</th></tr></thead><tbody>${matRows}</tbody></table></div>
-      <h3 style="margin:16px 0 6px">Next plans to mature</h3>
-      <div class="table-scroll"><table><thead><tr><th>Member</th><th>Product</th><th>Invested</th><th>Cashback still to pay</th><th>Matures</th></tr></thead><tbody>${nextRows}</tbody></table></div>
-    </div>
-    <div class="panel-card"><h2 class="sec" style="margin-top:0">Running products (active contracts)</h2>
-      <p class="muted" style="margin-top:0">Uses each active contract's saved purchase terms, so later catalog price or cashback edits do not rewrite past deals.</p>
-      <div class="table-scroll"><table><thead><tr><th>Product</th><th>Active plans</th><th>Invested</th><th>Paid out</th><th>Contract payout remaining</th></tr></thead><tbody>${runningRows}</tbody></table></div></div>
+    </div>></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Top referrers</h2>
       <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Direct team</th><th>Commission earned</th></tr></thead>
       <tbody>${(a.topReferrers||[]).length?a.topReferrers.map(r=>`<tr><td>${esc(r.phone)}</td><td>${r.team}</td><td><b>${ugx(r.earned)}</b></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No referrers yet</td></tr>'}</tbody></table></div></div>
@@ -2561,47 +2619,6 @@ function resolvedPayout(p){
   if (Number.isFinite(explicit) && explicit > 0) return Math.round(explicit);
   return Math.round(price*30);
 }
-async function renderProducts(){
-  const r = await api('/admin/products');
-  if(staleTab('products')) return;
-  const list = (r.products||[]).sort((a,b)=>(a.order||0)-(b.order||0)||(a.price||0)-(b.price||0));
-  const isTask = p => p.category==='wage' || Number(p.price)===0;
-  const incomeList = list.filter(p=>!isTask(p)), wageList = list.filter(isTask);
-  $('content').innerHTML = `
-    ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Prices, payouts and the opening schedule are saved for <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> &mdash; the country in the switch at the top. Names, photos and order are shared by every country.</p>` : ''}
-    <p class="muted" style="margin:0 0 12px;font-size:12px">Set each product's member-facing name, photo and display position however you want. The stable key is only the internal reference that keeps existing purchases attached to that product.</p>
-    <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products (${incomeList.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
-      <button class="btn sm ghost" id="addStarters" title="Creates VIP1 to VIP9 if they are missing; never changes a product that already exists">Add VIP1 to VIP9</button>
-      <button class="btn sm ghost" id="clearProd">Clear all</button>
-      <button class="btn sm" id="newProd">+ New product</button></div>
-    <div class="prod-grid">${incomeList.length?incomeList.map(p=>`
-      <div class="prod">
-        <div class="thumb" style="${p.image?`background-image:url('${esc(p.image)}')`:''}">${p.image?'':tintSwatch()}</div>
-        <div class="pb">
-          <div class="pt">${esc(p.name||p.label)} ${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}${p.comingSoon?'<span class="pill-tag t-warn">Upcoming</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
-          <div class="pp">${ugx(p.price)} · ${p.cycle||0} days · VIP ${p.vip||0}</div>
-          <div class="pr">Daily ${ugx(Math.round(resolvedPayout(p)/(p.cycle||1)))} &middot; total ${ugx(resolvedPayout(p))}${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
-          <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
-        </div>
-      </div>`).join(''):'<div class="empty">No products yet. The app catalogue reverts to defaults until you add one.</div>'}</div>`;
-  $('newProd').addEventListener('click',()=>editProduct(null, list.reduce((m,x)=>Math.max(m, Number(x.order)||0), -1)+1));
-  $('addStarters').addEventListener('click',async()=>{
-    if(!confirm('Create the ten products Tap Duel A to Tap Duel J that are missing? Products that already exist are not changed. Their prices are placeholders: edit them afterwards.'))return;
-    const b=$('addStarters'); b.disabled=true; b.textContent='Adding…';
-    const d=await api('/admin/products/add-starters', {});
-    toast(d.status==='success'?(d.created?`Added ${d.created} product${d.created===1?'':'s'}`:'Nothing to add, all ten already exist'):(d.message||'Failed'),d.status==='success'?'ok':'err');
-    renderProducts();
-  });
-  $('clearProd').addEventListener('click',async()=>{
-    if(!confirm('Delete EVERY product? The app catalogue reverts to the built-in defaults until you add new ones. This cannot be undone.'))return;
-    const b=$('clearProd'); b.disabled=true; b.textContent='Clearing…';
-    const d=await api('/admin/products/clear', {});
-    toast(d.status==='success'?`Removed ${d.removed} product${d.removed===1?'':'s'}`:(d.message||'Failed'),d.status==='success'?'ok':'err');
-    renderProducts();
-  });
-  document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editProduct(list.find(p=>p.key===b.dataset.edit))));
-  document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{ if(!confirm('Delete this product?'))return; const d=await api('/admin/products/delete',{key:b.dataset.del}); toast(d.status==='success'?'Deleted':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderProducts(); }));
-}
 function editProduct(p, order, cat){
   p = p || {};
   const task = cat ? cat==='wage' : (p.category==='wage' || (p.key && Number(p.price)===0));
@@ -2819,13 +2836,36 @@ async function renderAdmins(){
 let _payRows = [], _payEdit = null;
 let _paySlots = { slots: [], v: {} };
 async function renderPayMethods(){
-  const [r, st, sl] = await Promise.all([api('/admin/pay-channels/list', {}), api('/admin/settings'), api('/admin/ps-slots')]);
-  _paySlots = { slots: ((sl && sl.slots) || []).filter(s => ['paylogo','payhead','paymtn','payairtel'].includes(s.key)), v: (sl && sl.v) || {} };
+  const st = await api('/admin/settings');
   if (staleTab('paymethods')) return;
-  _payRows = (r && r.channels) || [];
-  _paySet = (st && st.settings) || {};
-  _payEdit = null;
-  drawPayMethods();
+  if (!st || st.status!=='success'){ $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the payment settings.</div>'; return; }
+  const v = (k,d)=> ((st.settings||{})[k]!=null ? st.settings[k] : d);
+  const dep = normalizeProv(v('depositMethod','marzpay')), wit = v('withdrawMethod','follow');
+  const radio = (name,id,val,checked,label,note)=>`<label style="width:auto;display:flex;align-items:center;gap:10px;margin-bottom:8px"><input type="radio" name="${name}" id="${id}" value="${val}" ${checked?'checked':''} style="width:auto"> ${label}${note?` <span class="muted" style="font-weight:400;font-size:11.5px">${note}</span>`:''}</label>`;
+  $('content').innerHTML = `
+    <h2 class="sec">Payments</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin:0 0 10px">Members deposit and withdraw with MTN and Airtel mobile money. The gateway you choose here sends the payment request to their phone and pays withdrawals out. Its keys are kept in the server's secrets, never here.</p>
+      <label>Deposit gateway</label>
+      ${radio('depGateway','depGatewayMarz','marzpay',dep==='marzpay','MarzPay')}
+      ${radio('depGateway','depGatewayPesa','pesajet',dep==='pesajet','PesaJet')}
+      ${radio('depGateway','depGatewayTavu','tavupay',dep==='tavupay','TavuPay')}
+      <h2 class="sec" style="margin:16px 0 4px">Withdrawals</h2>
+      <p class="muted" style="margin:0 0 8px">Follows the deposit gateway by default. Pin a different one only if deposits and withdrawals should differ.</p>
+      ${radio('witMethod','witMethodFollow','follow',wit==='follow','Follow the deposit gateway')}
+      ${radio('witMethod','witMethodMarz','marzpay',wit==='marzpay'||wit==='automatic','Always automatic (MarzPay sends payouts)')}
+      ${radio('witMethod','witMethodPesa','pesajet',wit==='pesajet','Always automatic (PesaJet sends payouts)')}
+      ${radio('witMethod','witMethodTavu','tavupay',wit==='tavupay','Always automatic (TavuPay sends payouts)')}
+      ${radio('witMethod','witMethodManual','manual',wit==='manual','Always by hand (you send payouts yourself)')}
+      <button class="btn block" id="saveDepMethod" style="margin-top:10px">Save payment settings</button>
+    </div>`;
+  $('saveDepMethod').addEventListener('click', async()=>{
+    const gateway = document.querySelector('input[name="depGateway"]:checked').value;
+    const witMethod = (document.querySelector('input[name="witMethod"]:checked')||{}).value || 'follow';
+    const d = await api('/admin/settings/update', { settings: { depositMethod: gateway, withdrawMethod: witMethod } });
+    const payoutProv = witMethod==='follow' ? (gateway==='tavupay'?'marzpay':gateway) : witMethod;
+    toast(d.status==='success' ? `Saved. Deposits: ${PROVIDER_LABEL[normalizeProv(gateway)]}. Payouts: ${PROVIDER_LABEL[normalizeProv(payoutProv)]}.` : (d.message||'Failed'), d.status==='success'?'ok':'err');
+  });
 }
 let _paySet = {};
 function drawPayMethods(){
@@ -2935,89 +2975,6 @@ async function fileToSlotImage(file, maxDim){
   try{ return png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg',0.84); }catch(e){ throw new Error('Could not process the image'); }
 }
 // ── TASKS, GIFT CODES, BANKS ──
-async function renderTasks(){
-  const [tk, pr] = await Promise.all([api('/admin/tasks'), api('/admin/products')]);
-  if (staleTab('tasks')) return;
-  const tasks = (tk&&tk.tasks)||[], prods = ((pr&&pr.products)||[]).filter(p=>!p.deleted);
-  const typeName = {invite:'Invite investors', purchase:'Buy a product', teaminvest:'Team invests (daily salary)'};
-  const taskRow = t => `<tr class="tkRow"><td><input class="tkId" value="${esc(t.id)}" style="width:70px"></td>
-      <td><select class="tkType">${Object.keys(typeName).map(k=>`<option value="${k}" ${t.type===k?'selected':''}>${typeName[k]}</option>`).join('')}</select></td>
-      <td><input class="tkTarget" type="number" min="1" value="${t.type==='purchase'?'':esc(t.target||'')}" placeholder="target" style="width:110px"> <select class="tkProd" style="max-width:150px"><option value="">(product)</option>${prods.map(p=>`<option value="${esc(p.key)}" ${t.productKey===p.key?'selected':''}>${esc(p.name)}</option>`).join('')}</select></td>
-      <td><input class="tkReward" type="number" min="1" value="${esc(t.reward)}" style="width:100px"></td><td><button class="btn danger sm tkDel">x</button></td></tr>`;
-  $('content').innerHTML = `<h2 class="sec">Task Center</h2>
-    <p class="muted" style="margin:0 0 10px">Rewards members claim in the Task Center. <b>Invite</b>: that many direct (Level 1) members who bought a product. <b>Buy a product</b>: the member owns that product. <b>Team invests</b>: the whole team (3 levels) invested at least the target; claimed once a day.</p>
-    <div class="panel-card" style="overflow-x:auto"><table class="tbl" style="min-width:640px"><thead><tr><th>Id</th><th>Type</th><th>Target / product</th><th>Reward (UGX)</th><th></th></tr></thead><tbody id="tkBody">${tasks.map(taskRow).join('')}</tbody></table>
-      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" id="tkAdd" type="button">Add a task</button><button class="btn" id="tkSave" type="button" style="flex:1">Save tasks</button></div></div>`;
-  const body=$('tkBody');
-  const wireRow = tr => { tr.querySelector('.tkDel').onclick=()=>tr.remove(); const sync=()=>{ const p=tr.querySelector('.tkType').value==='purchase'; tr.querySelector('.tkTarget').style.display=p?'none':''; tr.querySelector('.tkProd').style.display=p?'':'none'; }; tr.querySelector('.tkType').onchange=sync; sync(); };
-  body.querySelectorAll('tr').forEach(wireRow);
-  $('tkAdd').onclick=()=>{ const t=document.createElement('tbody'); t.innerHTML=taskRow({id:'task'+(body.children.length+1),type:'invite',target:1,reward:1000}); const tr=t.firstElementChild; body.appendChild(tr); wireRow(tr); };
-  $('tkSave').onclick=async()=>{
-    const list=[...body.querySelectorAll('tr')].map(tr=>{ const type=tr.querySelector('.tkType').value, o={id:tr.querySelector('.tkId').value.trim(), type, reward:Number(tr.querySelector('.tkReward').value)}; if(type==='purchase') o.productKey=tr.querySelector('.tkProd').value; else o.target=Number(tr.querySelector('.tkTarget').value); return o; });
-    $('tkSave').disabled=true; const d=await api('/admin/tasks/save',{tasks:list}); $('tkSave').disabled=false;
-    toast(d.status==='success'?'Tasks saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); if(d.status==='success') renderTasks();
-  };
-}
-async function renderGiftCodes(){
-  const gc = await api('/admin/giftcodes'); if (staleTab('giftcodes')) return; const list = (gc&&gc.codes)||[];
-  $('content').innerHTML = `
-    <h2 class="sec">Gift codes</h2>
-    <div class="panel-card">
-      <div class="row">
-        <div><label>Min reward (UGX)</label><input id="cMinReward" type="number" min="1" step="1" placeholder="1000"></div>
-        <div><label>Max reward (UGX)</label><input id="cMaxReward" type="number" min="1" step="1" placeholder="5000"></div>
-        <div><label>How many</label><input id="cCount" type="number" value="1" min="1" max="200"></div>
-      </div>
-      <div class="row" style="margin-top:6px">
-        <div><label>Max uses per code (optional)</label><input id="cMax" type="number" min="1" placeholder="1"></div>
-        <div><label>Expires after (seconds, optional)</label><input id="cDuration" type="number" min="1" step="1" placeholder="e.g. 30 for a flash code"></div>
-      </div>
-      <div class="muted" style="margin:4px 0 10px">Each code is made for you: 12 small letters and numbers. Every claim gets its own random reward between min and max (for example 1,234 for one member and 4,321 for another). Set min and max the same for a fixed reward. Leave max uses empty for no limit, and expiry empty for a code that never expires. Members type it in Mine &rarr; Redeem Gift.</div>
-      <button class="btn block" id="genBtn" type="button">Generate codes</button>
-      <div id="genOut"></div>
-    </div>
-    <div class="panel-card table-scroll"><table><thead><tr><th>Code</th><th>Reward range</th><th>Used</th><th>Total claimed</th><th>Status</th><th>Expires</th><th>Created</th><th></th></tr></thead>
-    <tbody>${list.length?list.map(c=>{
-      const expiredNow = c.expiresAt && tsMs(c.expiresAt) < Date.now(), usedUp = c.maxUses && c.used >= c.maxUses;
-      const statusLabel = c.active===false ? 'Off' : expiredNow ? 'Expired' : usedUp ? 'Used up' : 'Active';
-      const statusClass = statusLabel==='Active' ? 't-ok' : statusLabel==='Off' ? 't-mut' : 't-bad';
-      const rewardCol = c.minReward===c.maxReward ? ugx(c.minReward) : `${ugx(c.minReward)} &ndash; ${ugx(c.maxReward)}`;
-      return `<tr><td><b class="mono">${esc(c.code)}</b> <button class="btn sm ghost" data-copy="${esc(c.code)}" title="Copy code">Copy</button></td><td>${rewardCol}</td>
-      <td>${esc(c.used||0)} / ${c.maxUses?esc(c.maxUses):'&infin;'}</td>
-      <td>${c.used?`<b>${ugx(c.totalClaimed)}</b>`:'<span class="muted">Not claimed yet</span>'}</td>
-      <td><span class="pill-tag ${statusClass}">${statusLabel}</span></td>
-      <td>${c.expiresAt?fdate(c.expiresAt):'<span class="muted">Never</span>'}</td>
-      <td>${c.createdAt?fdate(c.createdAt):''}</td>
-      <td>${statusLabel==='Active'?`<button class="btn danger sm" data-off="${esc(c.code)}" type="button">Deactivate</button> `:''}<button class="btn sm ghost gcDel" data-c="${esc(c.code)}" type="button">Delete</button></td></tr>`;
-    }).join(''):`<tr><td colspan="8" class="empty">No codes yet</td></tr>`}
-    </tbody></table></div>`;
-  const wire=()=>{ document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(b.dataset.copy,b)); document.querySelectorAll('[data-copyall]').forEach(b=>b.onclick=()=>copyText(b.dataset.copyall,b)); };
-  $('genBtn').onclick=async()=>{
-    const minReward=parseInt($('cMinReward').value||0,10), maxReward=parseInt($('cMaxReward').value||0,10);
-    if(!minReward) return toast('Enter a minimum reward amount','err');
-    if(!maxReward||maxReward<minReward) return toast('Max reward must be at least the minimum','err');
-    const count=parseInt($('cCount').value||1,10), maxUses=parseInt($('cMax').value,10)||undefined, durationSeconds=$('cDuration').value?parseInt($('cDuration').value,10):undefined;
-    const b=$('genBtn'); b.disabled=true; b.textContent='Generating…';
-    const d=await api('/admin/giftcodes/generate',{ count, minReward, maxReward, maxUses, durationSeconds });
-    b.disabled=false; b.textContent='Generate codes';
-    if(d.status!=='success'){ toast(d.message||'Could not generate','err'); return; }
-    const codes=d.codes||[], rangeLabel = minReward===maxReward ? ugx(minReward) : `a random amount between ${ugx(minReward)} and ${ugx(maxReward)}`;
-    $('genOut').innerHTML=`<div class="codebox">${codes.map(code=>`<span class="code-chip"><b class="mono">${esc(code)}</b><button class="btn sm ghost" data-copy="${esc(code)}" type="button" title="Copy code">Copy</button></span>`).join('')}</div>
-      <button class="btn sm ghost" data-copyall="${esc(codes.join('\n'))}" type="button" style="margin-top:6px">Copy all</button>
-      <div class="muted" style="margin-top:6px">${codes.length} code${codes.length===1?'':'s'} generated, each claim paying ${rangeLabel}${durationSeconds?`, expiring in ${durationSeconds} second${durationSeconds===1?'':'s'}`:''}</div>`;
-    wire(); toast(codes.length+' gift code'+(codes.length===1?'':'s')+' made','ok');
-  };
-  document.querySelectorAll('[data-off]').forEach(b=>b.onclick=async()=>{ if(!confirm('Deactivate this gift code? It can no longer be redeemed.')) return; const d=await api('/admin/giftcodes/deactivate',{code:b.dataset.off}); toast(d.status==='success'?'Deactivated':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderGiftCodes(); });
-  document.querySelectorAll('.gcDel').forEach(b=>b.onclick=async()=>{ if(!confirm('Delete gift code '+b.dataset.c+'?')) return; const d=await api('/admin/giftcodes/delete',{code:b.dataset.c}); toast(d.status==='success'?'Deleted':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderGiftCodes(); });
-  wire();
-}
-async function renderBanks(){
-  const bk = await api('/admin/banks'); if (staleTab('banks')) return; const banks = (bk&&bk.banks)||[];
-  $('content').innerHTML = `<h2 class="sec">Bank list</h2>
-    <p class="muted" style="margin:0 0 10px">The banks members choose from when they bind a bank card (MTN Mobile Money and Airtel Money are always offered as well). One bank per line. Withdrawals are paid by hand.</p>
-    <div class="panel-card"><textarea id="bkText" rows="10" style="width:100%">${esc(banks.join('\n'))}</textarea><button class="btn block" id="bkSave" type="button" style="margin-top:10px">Save bank list</button></div>`;
-  $('bkSave').onclick=async()=>{ const list=$('bkText').value.split('\n').map(x=>x.trim()).filter(Boolean); const d=await api('/admin/banks/save',{banks:list}); toast(d.status==='success'?'Bank list saved':(d.message||'Could not save'), d.status==='success'?'ok':'err'); };
-}
 function fmtN(n){ return Number(n||0).toLocaleString('en-US'); }
 const AUDIT_LABELS = {
   admin_created:'Admin account created', admin_deactivated:'Admin deactivated', admin_reactivated:'Admin reactivated',
@@ -3199,46 +3156,6 @@ function applyAdminBrandName(name){
 // already uses -- one extra round of these 4 small fetches on switching
 // tabs, in exchange for not threading one function's closure across two.
 // ── BANNERS: every picture in the member app ──
-async function renderBanners(){
-  const [sl, bar] = await Promise.all([api('/admin/ps-slots'), api('/admin/brand-assets')]);
-  if (staleTab('banners')) return;
-  if (!sl || sl.status!=='success') { $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load. Press Refresh to try again.</div>'; return; }
-  const slots = sl.slots||[], vers = sl.v||{}, appIconImage = (bar&&bar.appIcon)||'', appIconCustom = !!(bar&&bar.appIconCustom);
-  const tile = s => `<div class="panel-card" style="padding:10px;margin:0">
-      <div style="display:flex;gap:10px;align-items:center">
-        ${vers[s.key]?`<a href="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" target="_blank" rel="noopener" title="Tap to see the picture full size" style="flex:none;display:block"><img class="img-thumb chk" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(vers[s.key])}" style="width:72px;height:72px;display:block"></a>`:'<div class="img-thumb" style="opacity:.25;width:72px;height:72px;flex:none"></div>'}
-        <div style="min-width:0;flex:1"><b style="font-size:13px">${esc(s.label)}</b><div class="muted" style="font-size:11px;margin-top:2px">${esc(s.hint)}</div></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:8px"><label class="btn sm file-btn" style="flex:1;text-align:center">Upload<input type="file" accept="image/*" data-slot="${esc(s.key)}" class="psFile" hidden></label>
-      ${vers[s.key]?`<button class="btn danger sm psClear" data-slot="${esc(s.key)}">Remove</button>`:''}</div></div>`;
-  $('content').innerHTML = `
-    <h2 class="sec">Banners</h2>
-    <p class="muted" style="margin:0 0 10px">Every picture in the member app is uploaded here. A place with no picture stays plain. Members see a change the next time they open the app.</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">${slots.map(tile).join('')}</div>
-    <h2 class="sec" style="margin-top:22px">App icon</h2>
-    <div class="panel-card">
-      <p class="muted" style="margin-top:0">The member app icon (home screen and browser tab). Square PNG, 1024&times;1024.</p>
-      <div class="banner-row">
-        ${appIconImage?`<img class="img-thumb" style="border-radius:22%" src="${esc(appIconImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25;border-radius:22%"></div>'}
-        <div style="flex:1;min-width:0;font-size:12px">${appIconCustom?'Your icon':'<span class="muted">Built-in icon</span>'}</div>
-        ${appIconCustom?`<button class="btn danger sm" id="appIconClear">Remove</button>`:''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload icon<input type="file" id="appIconFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until it is installed again.</p>
-    </div>`;
-  document.querySelectorAll('.psFile').forEach(f=>f.addEventListener('change', async e=>{
-    const file=e.target.files[0]; if(!file) return; const slot=f.dataset.slot;
-    await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const image=await fileToSlotImage(file, slot==='loginbg'||slot==='cshero'||slot==='welcomebanner'?1080:1000);
-      const d=await api('/admin/tapduel-image/set',{slot,image}); toast(d.status==='success'?'Picture saved, live for every member':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners();
-    }catch(err){ toast(err.message||'Could not read image','err'); } })());
-  }));
-  document.querySelectorAll('.psClear').forEach(b=>b.addEventListener('click', async()=>{ await withTabBusy((async()=>{ const d=await api('/admin/tapduel-image/clear',{slot:b.dataset.slot}); toast(d.status==='success'?'Picture removed':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners(); })()); }));
-  const ai = $('appIconFile');
-  if (ai) ai.addEventListener('change', async e=>{ const f=e.target.files[0]; if(!f) return; await withTabBusy((async()=>{ try{ toast('Uploading…','ok'); const [png512,png192]=await Promise.all([fileToSquarePng(f,512),fileToSquarePng(f,192)]); const d=await api('/admin/app-icon/set',{png512,png192}); toast(d.status==='success'?'App icon saved':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners(); }catch(err){ toast(err.message||'Could not read that image','err'); } })()); });
-  const ac = $('appIconClear');
-  if (ac) ac.addEventListener('click', async()=>{ await withTabBusy((async()=>{ const d=await api('/admin/app-icon/clear',{}); toast(d.status==='success'?'Icon reset':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderBanners(); })()); });
-}
-
 // ── SETTINGS: only what the member app uses ──
 async function renderSettings(){
   const r = await api('/admin/settings');
@@ -3250,30 +3167,21 @@ async function renderSettings(){
   $('content').innerHTML = `
     <h2 class="sec">Money</h2>
     <div class="panel-card">
-      <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',5000))}"></div><div><label>Daily check-in reward (UGX)</label><input id="sCheckin" type="number" value="${esc(v('dailyCheckin',500))}"></div></div>
+      <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',5000))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',10000))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
-      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (%)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',35))}"></div><div><label>Level 2 reward (%)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',1))}"></div><div><label>Level 3 reward (%)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the house fee)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',35))}"></div><div><label>Level 2 reward (% of the house fee)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',1))}"></div><div><label>Level 3 reward (% of the house fee)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
       ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}
-      ${sw('sReqInvest','Member must own a product before withdrawing',s.requireInvestToWithdraw!==false)}
       ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}
       <div class="row" style="margin-top:6px"><div><label>Opens at</label><input id="sWitFrom" type="time" value="${esc(v('withdrawOpenFrom','09:00'))}"></div><div><label>Closes at</label><input id="sWitTo" type="time" value="${esc(v('withdrawOpenTo','17:00'))}"></div></div>
       <button class="btn block" id="saveMoney" style="margin-top:12px">Save</button>
     </div>
-    <h2 class="sec">Welcome message</h2>
+    <h2 class="sec">Customer Service (the Service and Channel buttons on Home)</h2>
     <div class="panel-card">
-      ${sw('sAnnOn','Show the welcome dialog when a member opens Home',s.annEnabled!==false)}
-      <label style="margin-top:8px">Home activity bar speed (1 slowest, 10 fastest)</label><input id="sTickSpeed" type="number" min="1" max="10" step="1" value="${esc(v('tickerSpeed',5))}">
-      ${sw('sTickGen','Show recharge activity on the Home bar even when few members recharge',s.tickerGenerated!==false,'(real recharges always show first, phones masked like 256***676; turn off to show real ones only)')}
-      <label style="margin-top:8px">Message (the picture on top is set in Banners)</label>${fmtBar('sAnnBody','annSize',28,s.annSize)}<textarea id="sAnnBody" rows="8" maxlength="3000">${esc(v('annBody',''))}</textarea><div class="fm-pv" id="sAnnBody_pv"></div>
-      <button class="btn block" id="saveAnn" style="margin-top:10px">Save</button>
-    </div>
-    <h2 class="sec">Customer Service</h2>
-    <div class="panel-card">
-      <label>Telegram channel</label><input id="spCh" value="${esc(v('telegramChannel',''))}" placeholder="https://t.me/yourchannel">
-      <label>Telegram group</label><input id="spGr" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
-      <label>Telegram service</label><input id="spSv" value="${esc(v('supportTelegram',''))}" placeholder="https://t.me/youragent">
+      <label>Service link (WhatsApp or Telegram, a full https link)</label><input id="spWa" value="${esc(v('whatsappContact','')||v('supportTelegram',''))}" placeholder="https://wa.me/256700000000">
+      <label>Channel link (WhatsApp channel/group or Telegram channel)</label><input id="spCh" value="${esc(v('whatsappGroup','')||v('telegramChannel',''))}" placeholder="https://whatsapp.com/channel/...">
       <label>Online time</label><input id="spHr" value="${esc(v('supportHours','9:00 AM-7:00 PM'))}" placeholder="9:00 AM-7:00 PM">
+      <label>Support email (optional)</label><input id="spEm" value="${esc(v('supportEmail',''))}" placeholder="support@yourdomain.com">
       <button class="btn block" id="saveSupport" style="margin-top:10px">Save</button>
     </div>
     <h2 class="sec">About us and Regulation</h2>
@@ -3289,13 +3197,12 @@ async function renderSettings(){
       <label style="margin-top:8px">Maintenance duration shown to members (minutes)</label><input id="sMaintMin" type="number" min="1" max="10080" value="${esc(v('maintenanceMinutes',30))}">
       <button class="btn block" id="saveApp" style="margin-top:10px">Save</button>
     </div>`;
-  [['sAnnBody','annSize',28],['sAbout','aboutSize',26],['sRules','rulesSize',26]].forEach(a=>bindFmt(a[0],a[1],a[2],s[a[1]]));
+  [['sAbout','aboutSize',26],['sRules','rulesSize',26]].forEach(a=>bindFmt(a[0],a[1],a[2],s[a[1]]));
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
-  $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), dailyCheckin:num('sCheckin'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
-    maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, requireInvestToWithdraw:$('sReqInvest').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
-  $('saveAnn').onclick = () => save({ annEnabled:$('sAnnOn').checked, tickerGenerated:$('sTickGen').checked, tickerSpeed:Math.max(1,Math.min(10,Math.round(num('sTickSpeed')||5))), annBody:$('sAnnBody').value.replace(/\r/g,'').trim() }, 'Saved');
-  $('saveSupport').onclick = () => save({ telegramChannel:$('spCh').value.trim(), telegramGroup:$('spGr').value.trim(), supportTelegram:$('spSv').value.trim(), supportHours:$('spHr').value.trim() }, 'Saved');
+  $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
+    maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
+  $('saveSupport').onclick = () => { const wa=$('spWa').value.trim(), ch=$('spCh').value.trim(); const isTg=u=>/^(https?:\/\/)?(t\.me|telegram\.me)\//i.test(u)||/^@/.test(u); save({ whatsappContact:isTg(wa)?'':wa, supportTelegram:isTg(wa)?wa:'', whatsappGroup:isTg(ch)?'':ch, telegramChannel:isTg(ch)?ch:'', supportHours:$('spHr').value.trim(), supportEmail:$('spEm').value.trim() }, 'Saved'); };
   $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };
 }

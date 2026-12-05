@@ -31,7 +31,7 @@ var IC = {
 function ic(name, cls) { var d = IC[name]; if (!d) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
 var API_BASE = '/k7x2';
 var CUR = 'UGX';
-var S = { s: {}, acct: null, tx: null, wl: null, dr: null, team: null, members: {}, hist: null, tab: 'home', stack: [], sel: {}, ready: false, uid: '', welcomed: false, dlg: null };
+var S = { msgs: null, s: {}, acct: null, tx: null, wl: null, dr: null, team: null, members: {}, hist: null, tab: 'home', stack: [], sel: {}, ready: false, uid: '', welcomed: false, dlg: null };
 var app = document.getElementById('app');
 function $(s, r) { return (r || document).querySelector(s); }
 function tdEl(id) { return document.getElementById(id); }
@@ -113,6 +113,7 @@ async function loadAccount() { var r = await api('/account'); if (r.ok) S.acct =
 async function loadTx() { var r = await api('/transactions'); if (r.ok) S.tx = r.j.transactions || []; }
 async function loadWl() { var r = await api('/withdraw/list'); if (r.ok) S.wl = r.j.withdrawals || []; }
 async function loadDr() { var r = await api('/deposit/records'); if (r.ok) S.dr = r.j.records || []; }
+async function loadMsgs() { var r = await api('/messages'); if (r.ok) S.msgs = r.j.messages || []; }
 async function loadTeam() { var r = await api('/team/stats'); if (r.ok) S.team = r.j; }
 async function loadMembers(l) { var r = await api('/team/members?level=' + l); if (r.ok) S.members[l] = r.j.members || []; }
 async function loadBanks() { var r = await api('/bank/list'); if (r.ok) S.banks = r.j.accounts || []; else if (!S.banks) S.banks = []; }
@@ -123,7 +124,7 @@ function income() { return Number(S.acct && S.acct.totalEarned) || 0; }
 var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
-var ROUTES = { team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
+var ROUTES = { messages: 'messages', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
 function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }
@@ -288,7 +289,7 @@ PAGES.account = {
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
-      '<div class="menu"><h5>Help</h5>' + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
+      '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'mega', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
       '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { if (top) loadAccount().then(function () { if (cur().name === 'account' && !busyInput()) draw(); }); }
@@ -363,6 +364,14 @@ async function chpwGo() {
   } catch (e) { toast(e && e.message && e.message !== 'not-signed-in' && e.code !== 'auth/network-request-failed' ? (e.code === 'auth/invalid-credential' ? 'The current password is incorrect' : e.message) : 'Could not change the password'); }
   finally { _cpBusy = false; }
 }
+
+PAGES.messages = {
+  html: function () {
+    var rows = S.msgs ? S.msgs.map(function (x) { return '<div class="msg' + (x.read ? '' : ' un') + '"><b>' + esc(x.title) + '</b><span>' + esc((x.date || '') + ' ' + (x.time || '')) + '</span><p>' + esc(x.body) + '</p></div>'; }).join('') : null;
+    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + (S.msgs.length ? '' : '<div class="nomore">No messages yet</div>')) + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadMsgs().then(function () { if (cur().name === 'messages') { draw(); (S.msgs || []).filter(function (x) { return !x.read; }).forEach(function (x) { api('/messages/read', { messageId: x.id }); x.read = true; }); } }); }
+};
 
 /* ---------- DEPOSIT (MTN / Airtel through the automatic gateway; the amount, number and provider go to the server sealed) ---------- */
 var MTN_PFX = ['77', '78', '76', '39'], AIR_PFX = ['70', '75', '74', '20'];
@@ -1057,7 +1066,7 @@ async function onAuth(user) {
   if (early && !okAcct && !S.acct) early = false;
   if (!S.acct) { var r = await api('/account'); if (r.s === 409) { await api('/register', { referralCode: new URLSearchParams(location.search).get('code') || '' }); await loadAccount(); } }
   if (!S.acct) { showAuth('log'); return; }
-  loadBanks();
+  loadBanks(); loadMsgs();
   try { localStorage.setItem('td_boot', JSON.stringify({ uid: user.uid, s: S.s, acct: S.acct })); } catch (_) {}
   S.ready = true; if (!early) { S.welcomed = false; applyRoute(); } if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart(); tdBoot();
 }
