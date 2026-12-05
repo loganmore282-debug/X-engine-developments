@@ -72,8 +72,6 @@ const account = async tok => (await J('GET', '/account', undefined, tok)).j.acco
   eq(st, 'failed', 'a failed payment is shown as failed'); eq((await account(A.tok)).walletBalance - bal0, 61000, 'and credits nothing');
   // 6) a payout through TavuPay, pinned by the owner
   r = await J('POST', '/admin/settings/update', { settings: { withdrawMethod: 'tavupay', minWithdraw: 8000 } }, null, true); eq(r.s, 200, 'payouts through TavuPay can be pinned');
-  const prod = (await J('GET', '/public/products')).j.products.filter(x => x.price > 0).sort((a, b) => a.price - b.price)[0];
-  r = await J('POST', '/invest/create', { tierKey: prod.key }, A.tok); ok(r.s === 200, 'a product is bought (withdrawing needs one)', r);
   r = await J('POST', '/bank/save', { holder: 'Test Person', network: 'MTN Mobile Money', phone: '0771234567' }, A.tok); ok(r.s === 200, 'a wallet is bound', r);
   const before = (await account(A.tok)).walletBalance;
   r = await J('POST', '/withdraw/request', { amount: 20000, network: 'MTN Mobile Money', phone: '0771234567' }, A.tok); ok(r.s === 200, 'withdrawal requested', r);

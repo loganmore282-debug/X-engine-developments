@@ -13,10 +13,22 @@ A player must make one deposit before playing (`tapDuelNeedsDeposit`, was needs-
 payment post + waiting page, Withdraw), `main4.js` (actions, live updates, boot), `td_raw.js`/`td_raw.css` + `port_td.py` (the real-time duel screens from PersonalCare, converted by script:
 the lobby now lives inside Home (`#tdLobbyBox`), every other phase is a full-screen overlay `#tdRoot`). `user-src/original_module.js` and `user-src/index.html` are the assembled result and are what the build reads.
 
+## Hosting (same Contabo VPS as the other apps, completely separate)
+- code `/srv/tapduel-src/tapduel` (branch **`claude/tapduel-build`**), secrets `/srv/tapduel-secrets/secrets.local.js`, pm2 **`tapduel-server`**, port **3010** (loopback), database folder `/srv/tapduel-data` (no MongoDB),
+  backups `/srv/tapduel-backups`, dev ports 8108 / 8109. Never `pm2 reload all` / `restart all` / `delete all`.
+- One-time setup (owner, as root): `git clone --filter=blob:none --no-checkout --branch claude/tapduel-build "$(git -C /srv/potato-src remote get-url origin)" /srv/tapduel-src && cd /srv/tapduel-src && git sparse-checkout set tapduel && git checkout && bash tapduel/deploy/first-setup.sh`
+- Updates: `bash /srv/tapduel-src/tapduel/deploy/quick-update.sh`, or the GitHub webhook (`deploy/show-links.sh github`). Domain: `bash /srv/tapduel-src/tapduel/deploy/set-domain.sh yourdomain.com` (DNS records), `deploy/setup-domain.sh` (asks for the domain).
+- Payment gateway keys (MarzPay / PesaJet / TavuPay) go in the secrets file exactly as for PersonalCare; Admin > Payment picks which gateway is used for deposits and withdrawals.
+
 ## Status
-- DONE: scaffold, new member app (auth, Home, Team, Account, Deposit, Withdraw, records, duel lobby/battle/result), two-browser duel verified end to end (winner +2,250, loser -2,500).
-- TODO: prune server.js (products, wheel, bonus, countries, tasks, check-in, gift codes, manual pay, loader video, banners), team reward from the house fee, admin panel (remove Products/Countries/Banners, add Duels),
-  tests (`npm run test:audit` still lists the old Phone Store tests), deploy scripts check, notes.
+- DONE: scaffold; new member app (auth, Home with balance / Deposit / Withdraw / Service / Channel + duel lobby, Team, Account, Deposit, Withdraw, records, Messages); admin panel trimmed (Dashboard, Analytics, Users, Deposits,
+  Withdrawals, Payment = gateway choice, Messages, Transactions, Referrals, **Duels**, Settings, Admins, Activity Log); server pruned (products, wheel, bonus, countries, manual pay, USDT, loader video, banners, check-in, gift codes,
+  tasks, cashback, purchase commission all removed); **team rewards from the house fee** (`payTeamRewards` in `tapduel.js`: each player earns half of the fee for their team, Level 1/2/3 = Settings `commL1/2/3`, default 20/5/1,
+  paid once per duel/player/level, recovered after a restart); deposit gate (`tapDuelNeedsDeposit`); welcome reward default 0; `tdapp.js` is now only the deposit records, withdrawal records and remove-saved-number routes.
+- Tests: `npm run test:audit` (all of them pass): server duel tests (`test-tap-duel*.js`, incl. restart in the middle of a round and the team rewards), `test-tapduel-ui.js` (real browser: register by link, Home, every page,
+  two players in a duel), admin and money tests kept from the base (auto withdrawals, no double credit, TavuPay end to end, sessions, localstore ...).
+- Server pruning method: `acorn` parses `server.js`; whole routes/functions are cut by name (`tools/` has the helpers used), then ESLint `no-undef` / `no-unused-vars` find dangling calls and dead helpers.
+- Still open: owner's real MarzPay/PesaJet/TavuPay keys and domain; pictures/logo are the built-in Tap Duel ones; Phone Store leftovers in the admin Users PDF/analytics code are harmless but can be tidied.
 
 ---
 

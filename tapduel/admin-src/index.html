@@ -509,12 +509,6 @@ const TX_LABELS = {
   tapduel_stake: 'Tap Duel stake', tapduel_win: 'Tap Duel win', tapduel_refund: 'Tap Duel stake returned',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
-// Keep this exact list in sync with NUMBER_FONT_OPTIONS in server.js (the
-// save-time allowlist) and NUMBER_FONT_STACKS in the user app's
-// original_module.js (the client-side render lookup) -- a name here that
-// doesn't exist in both would save successfully but silently render with
-// no distinct font in the user app.
-const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Display', 'Georgia', 'Roboto Mono', 'JetBrains Mono', 'Orbitron', 'System default'];
 function dayLabel(iso){
   const now=new Date(Date.now()+3*3600000);
   const today=now.toISOString().slice(0,10);
@@ -524,55 +518,6 @@ function dayLabel(iso){
   const d=new Date(iso+'T00:00:00Z');
   return d.getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()];
 }
-// A square, centre-cropped picture (the link preview's small square thumbnail).
-function fileToSquareDataUrl(file, side=512, quality=0.85){
-  return new Promise((resolve,reject)=>{
-    if(!file) return reject(new Error('No file'));
-    if(!/^image\//.test(file.type)) return reject(new Error('Please choose an image file'));
-    const fr=new FileReader();
-    fr.onerror=()=>reject(new Error('Could not read the file'));
-    fr.onload=()=>{
-      const img=new Image();
-      img.onerror=()=>reject(new Error('That image could not be loaded'));
-      img.onload=()=>{
-        const m=Math.min(img.width,img.height), sx=Math.round((img.width-m)/2), sy=Math.round((img.height-m)/2);
-        const c=document.createElement('canvas'); c.width=side; c.height=side;
-        const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,side,side); ctx.drawImage(img,sx,sy,m,m,0,0,side,side);
-        try{ resolve(c.toDataURL('image/jpeg',quality)); }
-        catch(e){ reject(new Error('Could not process the image')); }
-      };
-      img.src=fr.result;
-    };
-    fr.readAsDataURL(file);
-  });
-}
-function fileToDataUrl(file, maxDim=900, quality=0.82){
-  return new Promise((resolve,reject)=>{
-    if(!file) return reject(new Error('No file'));
-    if(!/^image\//.test(file.type)) return reject(new Error('Please choose an image file'));
-    const fr=new FileReader();
-    fr.onerror=()=>reject(new Error('Could not read the file'));
-    fr.onload=()=>{
-      const img=new Image();
-      img.onerror=()=>reject(new Error('That image could not be loaded'));
-      img.onload=()=>{
-        let{width:w,height:h}=img;
-        if(w>maxDim||h>maxDim){ const s=maxDim/Math.max(w,h); w=Math.round(w*s); h=Math.round(h*s); }
-        const c=document.createElement('canvas'); c.width=w; c.height=h;
-        const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0,w,h);   // JPEG has no transparency: without the white a transparent PNG came out black
-        try{ resolve(c.toDataURL('image/jpeg',quality)); }
-        catch(e){ reject(new Error('Could not process the image')); }
-      };
-      img.src=fr.result;
-    };
-    fr.readAsDataURL(file);
-  });
-}
-// Mirrors MAX_SPINS_PER_PURCHASE in server.js, which refuses a bigger number
-// at save time and clamps the grant loop at purchase time. It is the input's
-// max attribute AND the typed-value check, so the hint and the refusal cannot
-// drift apart. test-product-config.js asserts the two files agree.
-const ADMIN_MAX_SPINS = 200;
 const NAME_MIME = { mp4:'video/mp4', m4v:'video/mp4', webm:'video/webm', mov:'video/quicktime',
                     png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp' };
 function guessMimeFromName(name){
@@ -611,202 +556,8 @@ function roundIconCorners(ctx, size){
   ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
 }
-// The app icon, rendered to one exact square size as a PNG.
-//
-// Three things make this its own function rather than a call to one of the
-// two above. It must CONTAIN, not cover: an icon that gets centre-cropped
-// loses the edges of the logo, which is the opposite of what a launcher
-// icon needs. It must stay PNG: manifest icons are declared image/png, and
-// a JPEG cannot hold transparency, so a logo meant to sit on the launcher's
-// own background would arrive on an opaque white tile. And the size has to
-// be EXACT -- server.js reads the PNG header and refuses anything that is
-// not precisely 512x512 / 192x192, because a wrong-sized icon is not an
-// error the owner would ever see, just a permanently blurry home screen.
-function fileToSquarePng(file, size){
-  return new Promise((resolve,reject)=>{
-    if(!file) return reject(new Error('No file'));
-    if(!/^image\//.test(file.type||guessMimeFromName(file.name))) return reject(new Error('Please choose an image file'));
-    const fr=new FileReader();
-    fr.onerror=()=>reject(new Error('Could not read the file'));
-    fr.onload=()=>{
-      const img=new Image();
-      img.onerror=()=>reject(new Error('That image could not be loaded'));
-      img.onload=()=>{
-        const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
-        if(!iw||!ih) return reject(new Error('That image could not be loaded'));
-        const s=Math.min(size/iw,size/ih);      // contain, never crop
-        const dw=iw*s, dh=ih*s;
-        const c=document.createElement('canvas'); c.width=size; c.height=size;
-        const ctx=c.getContext('2d');
-        ctx.imageSmoothingQuality='high';
-        // No fillRect: the canvas starts transparent and stays that way, so a
-        // logo with a transparent background keeps it.
-        ctx.drawImage(img,(size-dw)/2,(size-dh)/2,dw,dh);
-        roundIconCorners(ctx,size);
-        try{ resolve(c.toDataURL('image/png')); }
-        catch(e){ reject(new Error('Could not process the image')); }
-      };
-      img.src=fr.result;
-    };
-    fr.readAsDataURL(file);
-  });
-}
 
 // ── ICON CUT-OUT ─────────────────────────────────────────────────────────────────────────────────────────────────────
-// The owner uploads an icon on whatever background it came with (flat colour, a soft gradient, a photo-style backdrop) and the panel takes
-// the background away and crops the picture tight to what is left, so the payment pages can show it with no box around it.
-//   1. A picture that already has real transparency is only cropped.
-//   2. Otherwise the background is found from the picture's own border: a flood fill starts at every border pixel that looks like the border's
-//      typical colour and spreads to a neighbour only while that neighbour stays close to the pixel it came from (a gradient is followed, an
-//      icon edge stops it) and not too far from the colour it started with.
-//   3. The edge is softened: each pixel next to the removed area gets an alpha from how far it is from the background colour, and its colour is
-//      pulled away from the background (so no white halo is left around the icon).
-//   4. The result is cropped to the pixels that remain, exactly (no margin), because the app's motion is measured against this box.
-// Pure function over RGBA bytes (no canvas), so it is tested directly in test-icon-cutout.js.
-function psCutout(src, w, h, opts){
-  const N=w*h, data=new Uint8ClampedArray(src);
-  let clear=0; for(let i=3;i<data.length;i+=4) if(data[i]<250) clear++;
-  const hasAlpha = clear > N*0.02;
-  const A=new Uint8ClampedArray(N);               // final alpha
-  if(hasAlpha){
-    for(let i=0;i<N;i++) A[i]=data[i*4+3];
-  } else {
-    // border colour = per-channel median of the outer ring (2 px)
-    const ring=[]; const ringW=Math.min(2,Math.floor(Math.min(w,h)/4)||1);
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){ if(x<ringW||y<ringW||x>=w-ringW||y>=h-ringW) ring.push((y*w+x)*4); }
-    const med=c=>{ const v=ring.map(o=>data[o+c]).sort((a,b)=>a-b); return v[v.length>>1]; };
-    const bg=[med(0),med(1),med(2)];
-    const dist=(o,r,g,b)=>Math.sqrt((data[o]-r)**2+(data[o+1]-g)**2+(data[o+2]-b)**2);
-    // how mixed the border is decides how forgiving the fill is
-    let sum=0; for(const o of ring) sum+=dist(o,bg[0],bg[1],bg[2]);
-    const spread=sum/ring.length;
-    const STEP=10+Math.min(14,spread*0.6);          // largest jump between neighbours the fill follows
-    const FAR=34+Math.min(60,spread*2.2);           // largest distance from the border colour the fill goes to
-    const removed=new Uint8Array(N); const queue=new Int32Array(N); let qh=0, qt=0;
-    const push=(idx)=>{ if(!removed[idx]){ removed[idx]=1; queue[qt++]=idx; } };
-    for(const o of ring){ const idx=o/4; if(dist(o,bg[0],bg[1],bg[2])<=FAR*0.8) push(idx); }
-    while(qh<qt){
-      const idx=queue[qh++], x=idx%w, y=(idx/w)|0, o=idx*4;
-      const nb=[x>0?idx-1:-1, x<w-1?idx+1:-1, y>0?idx-w:-1, y<h-1?idx+w:-1];
-      for(const n of nb){
-        if(n<0||removed[n]) continue; const no=n*4;
-        const step=Math.sqrt((data[no]-data[o])**2+(data[no+1]-data[o+1])**2+(data[no+2]-data[o+2])**2);
-        if(step<=STEP && dist(no,bg[0],bg[1],bg[2])<=FAR) push(n);
-      }
-    }
-    // alpha: kept pixels 255, removed 0. Kept pixels within 2 px of the removed area are the antialiased rim: each is a mix of the icon's colour
-    // and the background, so its alpha is how much of the way it is from the background colour to the nearby solid icon colour, and its colour
-    // becomes that solid colour (this is what leaves no white halo).
-    for(let i=0;i<N;i++) A[i]=removed[i]?0:255;
-    const soft=new Uint8ClampedArray(A);
-    const near=new Uint8Array(N);                     // 1 = kept pixel within 2 px of the removed area
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const idx=y*w+x; if(removed[idx]) continue;
-      let t=false;
-      for(let dy=-2;dy<=2&&!t;dy++) for(let dx=-2;dx<=2;dx++){ const xx=x+dx, yy=y+dy; if(xx<0||yy<0||xx>=w||yy>=h) continue; if(removed[yy*w+xx]){ t=true; break; } }
-      if(t) near[idx]=1;
-    }
-    const fgOf=(x,y)=>{                               // mean colour of the solid (not rim) kept pixels around (x,y)
-      for(let rad=3;rad<=6;rad+=3){
-        let r=0,g=0,b=0,c=0;
-        for(let dy=-rad;dy<=rad;dy++) for(let dx=-rad;dx<=rad;dx++){ const xx=x+dx, yy=y+dy; if(xx<0||yy<0||xx>=w||yy>=h) continue; const k=yy*w+xx; if(removed[k]||near[k]) continue; r+=data[k*4]; g+=data[k*4+1]; b+=data[k*4+2]; c++; }
-        if(c) return [r/c,g/c,b/c];
-      }
-      return null;
-    };
-    const snap=new Uint8ClampedArray(data);           // read the untouched colours while writing the cleaned ones
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-      const idx=y*w+x; if(!near[idx]) continue;
-      const o=idx*4, fg=fgOf(x,y);
-      if(!fg){ continue; }
-      const vx=fg[0]-bg[0], vy=fg[1]-bg[1], vz=fg[2]-bg[2], len2=vx*vx+vy*vy+vz*vz;
-      if(len2<64) continue;                           // icon colour too close to the background to tell a rim from the icon
-      let a=((snap[o]-bg[0])*vx+(snap[o+1]-bg[1])*vy+(snap[o+2]-bg[2])*vz)/len2;
-      a=Math.max(0,Math.min(1,a));
-      if(a<0.04){ soft[idx]=0; continue; }
-      soft[idx]=Math.round(a*255);
-      data[o]=Math.round(fg[0]); data[o+1]=Math.round(fg[1]); data[o+2]=Math.round(fg[2]);
-    }
-    A.set(soft);
-    // any stray specks left behind (a few pixels that are neither background nor part of the icon) are dropped: keep only the largest piece
-    const seen=new Uint8Array(N); let bestSize=0, bestIdx=-1;
-    const stack=new Int32Array(N);
-    for(let i=0;i<N;i++){
-      if(A[i]<=8||seen[i]) continue; let sp=0, size=0; stack[sp++]=i; seen[i]=1;
-      while(sp){ const idx=stack[--sp]; size++; const x=idx%w, y=(idx/w)|0;
-        for(const n of [x>0?idx-1:-1, x<w-1?idx+1:-1, y>0?idx-w:-1, y<h-1?idx+w:-1]){ if(n>=0&&!seen[n]&&A[n]>8){ seen[n]=1; stack[sp++]=n; } } }
-      if(size>bestSize){ bestSize=size; bestIdx=i; }
-    }
-    if(bestIdx>=0){
-      // pieces are kept when they are a real part of the picture (at least 2% of the biggest piece), so an icon made of several parts survives
-      const keep=new Uint8Array(N); const sizes=[]; const seen2=new Uint8Array(N);
-      for(let i=0;i<N;i++){
-        if(A[i]<=8||seen2[i]) continue; const members=[]; let sp=0; stack[sp++]=i; seen2[i]=1;
-        while(sp){ const idx=stack[--sp]; members.push(idx); const x=idx%w, y=(idx/w)|0;
-          for(const n of [x>0?idx-1:-1, x<w-1?idx+1:-1, y>0?idx-w:-1, y<h-1?idx+w:-1]){ if(n>=0&&!seen2[n]&&A[n]>8){ seen2[n]=1; stack[sp++]=n; } } }
-        sizes.push(members);
-      }
-      for(const m of sizes) if(m.length>=bestSize*0.02) for(const idx of m) keep[idx]=1;
-      for(let i=0;i<N;i++) if(!keep[i]) A[i]=0;
-    }
-  }
-  // opts.whites (the payment page logo): EVERY white or near-white pixel goes, also the ones enclosed inside the picture (a white eye, a white plate), softly
-  // (fully clear from 240 up, fading in from 200), then stray specks are dropped. Coloured light pixels (light blue, cream) keep their colour: only low-saturation ones go.
-  if(opts && opts.whites){
-    for(let i=0;i<N;i++){
-      if(A[i]===0) continue; const o=i*4, mn=Math.min(data[o],data[o+1],data[o+2]), mx=Math.max(data[o],data[o+1],data[o+2]);
-      if(mx>0 && (mx-mn)/mx>0.12) continue;
-      const t=Math.max(0,Math.min(1,(mn-200)/40));
-      if(t>0) A[i]=Math.round(A[i]*(1-t));
-    }
-    const seenW=new Uint8Array(N), stackW=new Int32Array(N), pieces=[]; let biggest=0;
-    for(let i=0;i<N;i++){
-      if(A[i]<=8||seenW[i]) continue; const m=[]; let sp=0; stackW[sp++]=i; seenW[i]=1;
-      while(sp){ const idx=stackW[--sp]; m.push(idx); const x=idx%w, y=(idx/w)|0;
-        for(const n of [x>0?idx-1:-1, x<w-1?idx+1:-1, y>0?idx-w:-1, y<h-1?idx+w:-1]){ if(n>=0&&!seenW[n]&&A[n]>8){ seenW[n]=1; stackW[sp++]=n; } } }
-      pieces.push(m); if(m.length>biggest) biggest=m.length;
-    }
-    for(const m of pieces) if(m.length<biggest*0.02) for(const idx of m) A[idx]=0;
-  }
-  // crop exactly to what is visible
-  let x0=w, y0=h, x1=-1, y1=-1;
-  for(let y=0;y<h;y++) for(let x=0;x<w;x++){ if(A[y*w+x]>8){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
-  if(x1<0) return { data:new Uint8ClampedArray(4), w:1, h:1, empty:true };
-  const cw=x1-x0+1, ch=y1-y0+1, out=new Uint8ClampedArray(cw*ch*4);
-  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){
-    const si=(y+y0)*w+(x+x0), di=(y*cw+x)*4;
-    out[di]=data[si*4]; out[di+1]=data[si*4+1]; out[di+2]=data[si*4+2]; out[di+3]=A[si];
-  }
-  return { data:out, w:cw, h:ch, empty:false };
-}
-function fileToCutoutPng(file, maxDim, opts){
-  return new Promise((resolve,reject)=>{
-    if(!file) return reject(new Error('No file'));
-    if(!/^image\//.test(file.type||guessMimeFromName(file.name))) return reject(new Error('Please choose an image file'));
-    const fr=new FileReader();
-    fr.onerror=()=>reject(new Error('Could not read the file'));
-    fr.onload=()=>{
-      const img=new Image();
-      img.onerror=()=>reject(new Error('That image could not be loaded'));
-      img.onload=()=>{
-        const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
-        if(!iw||!ih) return reject(new Error('That image could not be loaded'));
-        const s=Math.min(1, maxDim/Math.max(iw,ih));
-        const w=Math.max(1,Math.round(iw*s)), h=Math.max(1,Math.round(ih*s));
-        const c=document.createElement('canvas'); c.width=w; c.height=h;
-        const ctx=c.getContext('2d'); ctx.imageSmoothingQuality='high'; ctx.drawImage(img,0,0,w,h);
-        let id; try{ id=ctx.getImageData(0,0,w,h); }catch(e){ return reject(new Error('Could not process the image')); }
-        const r=psCutout(id.data,w,h,opts);
-        if(r.empty) return reject(new Error('Nothing was left after removing the background. Try a picture whose background differs from the icon.'));
-        const o=document.createElement('canvas'); o.width=r.w; o.height=r.h;
-        o.getContext('2d').putImageData(new ImageData(r.data,r.w,r.h),0,0);
-        try{ resolve(o.toDataURL('image/png')); }catch(e){ reject(new Error('Could not process the image')); }
-      };
-      img.src=fr.result;
-    };
-    fr.readAsDataURL(file);
-  });
-}
 
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
@@ -897,9 +648,9 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab']
+  ['adminsTab', 'auditLogTab', 'settingsTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'banners', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['settings', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
@@ -1653,7 +1404,7 @@ async function renderUsers(){
 `:''}</div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first 10,000 members only. The platform has more; the rest cannot be searched here.</div>':''}
     <div class="panel-card"><input id="userSearch" placeholder="Search phone or referral code"></div>
-    <div class="panel-card table-scroll"><table><thead><tr><th>Phone</th><th>Referral code</th><th>Balance</th><th>Invested</th><th>Status</th></tr></thead><tbody id="userRows"></tbody></table></div>`;
+    <div class="panel-card table-scroll"><table><thead><tr><th>Phone</th><th>Referral code</th><th>Balance</th><th>Status</th></tr></thead><tbody id="userRows"></tbody></table></div>`;
   $('userSearch').addEventListener('input', drawUsers);
   if (isOwner) {
     $('recountBtn').addEventListener('click', async()=>{
@@ -1780,9 +1531,9 @@ function drawUsers(){
   $('userRows').innerHTML = (list.length ? list.map(u=>`
     <tr class="clickable" data-uid="${esc(u.id)}">
       <td><b>${esc(u.phone||'Not set')}</b></td><td>${esc(u.referralCode||'Not set')}</td>
-      <td>${ugx(u.walletBalance)}</td><td>${ugx(u.totalInvested)}</td>
+      <td>${ugx(u.walletBalance)}</td>
       <td><span class="pill-tag ${u.status==='banned'?'t-bad':'t-ok'}">${u.status==='banned'?'Banned':'Active'}</span></td>
-    </tr>`).join('') : '<tr><td colspan="5" class="empty">No matching users</td></tr>') + note;
+    </tr>`).join('') : '<tr><td colspan="4" class="empty">No matching users</td></tr>') + note;
   document.querySelectorAll('#userRows tr[data-uid]').forEach(tr=>tr.addEventListener('click',()=>openUser(tr.dataset.uid)));
 }
 // Used by the live-refresh tick instead of renderUsers(): refetches the
@@ -2603,7 +2354,6 @@ async function quietRefreshWithdrawals(){
 }
 
 // ── PRODUCTS ──
-function tintSwatch(){ return '<div class="tint-sw"></div>'; }
 // Mirrors server.js's productExpectedReturn(): the per-product multiplier
 // beats a stored total payout, which beats the global x30. /admin/products
 // deliberately returns the RAW saved fields so the editor round-trips what
@@ -2618,156 +2368,6 @@ function resolvedPayout(p){
   const explicit = Number(p.expectedReturn);
   if (Number.isFinite(explicit) && explicit > 0) return Math.round(explicit);
   return Math.round(price*30);
-}
-function editProduct(p, order, cat){
-  p = p || {};
-  const task = cat ? cat==='wage' : (p.category==='wage' || (p.key && Number(p.price)===0));
-  openModal(`
-    <h3>${p.key?'Edit product':'New product'}</h3>
-    <label>Member-facing product name</label><input id="pLabel" value="${esc(p.name||p.label||'')}" placeholder="e.g. VIP1">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see this name. It is independent from the stable key below.</p>
-    <label>Stable key (internal; preserve for existing products)</label><input id="pKey" value="${esc(p.key||'')}" placeholder="vip1">
-    <div class="row">
-      <div><label>Price (${adminCur()})</label><input id="pPrice" type="number" value="${p.price||''}" placeholder="500000"></div>
-      <div><label>Multiplier (&times;)</label><input id="pMult" type="number" step="0.01" min="0" value="${p.multiplier!=null?p.multiplier:''}" placeholder="1.08"></div>
-    </div>
-    <div class="row">
-      <div><label>Total income over the cycle (${adminCur()})</label><input id="pRet" type="number" value="${p.expectedReturn||''}" placeholder="1500000"></div>
-      <div><label>Cycle (days)</label><input id="pCycle" type="number" value="${p.cycle||180}"></div>
-    </div>
-    <div class="row">
-      <div><label>Daily profit (${adminCur()}) <span class="muted" style="font-weight:400">automatic</span></label><input id="pDaily" type="text" readonly tabindex="-1" value=""></div>
-    </div>
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">The daily income is paid to the member every 24 hours for the whole cycle. The purchase price is not returned.</p>
-    ${`<p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Each product has its OWN multiplier — nothing is fixed globally. Type a multiplier and the total payout fills in automatically (and vice versa). If both are set, the multiplier wins, so repricing a product updates its payout on its own.</p>
-    <label>VIP level (0 = none)</label><input id="pVip" type="number" min="0" max="100" step="1" value="${p.vip>0?p.vip:''}" placeholder="0">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">A member's VIP is the highest VIP among the products they own, including products you give them.</p>`}
-    <label>Purchase limit per member (0 = no limit)</label><input id="pLimit" type="number" min="0" step="1" value="${p.buyLimit>0?p.buyLimit:''}" placeholder="0">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see it on the card as owned/limit, for example 0/3.</p>
-    <div class="row">
-      <div><label>Display position (lower appears first)</label><input id="pOrder" type="number" value="${p.order!=null?p.order:(order!=null?order:0)}"></div>
-    </div>
-    <label>Product image <span class="muted" style="font-weight:400">— shown whole, in its own shape (up to 900 px)</span></label>
-    <div class="img-picker">
-      <div class="img-prev" id="pImgPrev">${p.image?`<img src="${esc(p.image)}" alt="">`:'<span class="muted">No image</span>'}</div>
-      <div class="img-picker-actions">
-        <label class="btn sm file-btn">Upload image<input type="file" id="pFile" accept="image/*" hidden></label>
-        <button class="btn sm danger" id="pImgClear" type="button"${p.image?'':' style="display:none"'}>Remove</button>
-      </div>
-    </div>
-    <label class="muted" style="font-size:11px">…or paste a hosted image URL</label>
-    <input id="pImage" value="${esc(p.image&&!/^data:/.test(p.image)?p.image:'')}" placeholder="https://…/product.png">
-    <div class="switch-row" style="margin-top:10px"><span><b>Active</b> <span class="muted">(shown in the app)</span></span>
-      <label style="width:auto;margin:0"><input type="checkbox" id="pActive" ${p.active!==false?'checked':''} style="width:auto"></label></div>
-    ${`    <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
-      <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
-    <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
-      Upcoming above overrides both. Times are Uganda time.</div>
-    <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
-    <input id="pOpenAt" type="datetime-local" value="${p.openAt?new Date(Number(p.openAt)+3*3600000).toISOString().slice(0,16):''}">
-    <div class="row2">
-      <div><label>Open daily from</label><input id="pOpenFrom" type="time" value="${esc(p.openFrom||'')}"></div>
-      <div><label>until</label><input id="pOpenTo" type="time" value="${esc(p.openTo||'')}"></div>
-    </div>`}
-    <button class="btn block" id="pSave">Save product</button>`);
-  let imgData = p.image||'';
-  // Custom upload/URL wins; otherwise fall back to the built-in default photo
-  // for this key (same fallback renderProducts()'s list thumbnail already
-  // uses) — an untouched default product should never look like it has no
-  // photo just because it's never had a custom one uploaded.
-  const setPrev = (src)=>{ $('pImgPrev').innerHTML = src?`<img src="${esc(src)}" alt="">`:'<span class="muted">No image</span>'; $('pImgClear').style.display = src?'':'none'; };
-  $('pFile').addEventListener('change', async e=>{
-    const f=e.target.files[0]; if(!f) return;
-    // 1200x900 (4:3) is the product frame, the same shape .p-card .p-img draws
-    // in the app. The old 640/0.7 here shrank his 1448x1086 uploads to 640x480
-    // and re-compressed them, so a sharp photo arrived on the phone soft.
-    try{ imgData = await fileToDataUrl(f,900,0.82); $('pImage').value=''; setPrev(imgData); toast('Image ready, tap Save product','ok'); }
-    catch(err){ toast(err.message||'Could not read image','err'); }
-  });
-  $('pImgClear').addEventListener('click', ()=>{ imgData=''; $('pImage').value=''; setPrev(''); });
-  // Multiplier and total payout are two views of the same number, so typing
-  // in either fills the other. Guarded against feeding each other in a loop.
-  let _syncing = false;
-  const syncFromMult = ()=>{
-    if(_syncing) return; _syncing = true;
-    const price = parseFloat($('pPrice').value), mult = parseFloat($('pMult').value);
-    if(price > 0 && mult > 0) $('pRet').value = Math.round(price * mult);
-    _syncing = false;
-  };
-  const syncFromRet = ()=>{
-    if(_syncing) return; _syncing = true;
-    const price = parseFloat($('pPrice').value), ret = parseFloat($('pRet').value);
-    if(price > 0 && ret > 0) $('pMult').value = Math.round((ret / price) * 100) / 100;
-    _syncing = false;
-    _retIsTruth = true;   // the Multiplier box now only shows a rounded view of the typed total
-  };
-  // The daily profit is (total payout - price) / cycle days, shown read-only and refreshed whenever any of them changes.
-  const syncDaily = ()=>{
-    const ret = parseFloat($('pRet').value), days = parseFloat($('pCycle').value);
-    const price = parseFloat($('pPrice').value) || 0;
-    $('pDaily').value = ret > price && days > 0 ? Math.round((ret - price) / days).toLocaleString('en-US') : '';
-  };
-  // The multiplier box only shows 2 decimals, so when the admin TYPED the total payout that exact total is the truth: it is saved as typed
-  // (price 30,000, total 100,000 stays 100,000, not 30,000 x 3.33 = 99,900). Typing the multiplier hands the truth back to price x multiplier.
-  let _retIsTruth = false;
-  $('pMult').addEventListener('input', ()=>{ _retIsTruth = false; syncFromMult(); syncDaily(); });
-  $('pRet').addEventListener('input', ()=>{ _retIsTruth = true; syncFromRet(); syncDaily(); });
-  $('pPrice').addEventListener('input', ()=>{ if(!_retIsTruth && parseFloat($('pMult').value) > 0) syncFromMult(); else syncFromRet(); syncDaily(); });
-  $('pCycle').addEventListener('input', syncDaily);
-  syncDaily();
-  $('pImage').addEventListener('input', ()=>{ imgData=''; setPrev($('pImage').value.trim()); });
-  $('pSave').addEventListener('click', async()=>{
-    const image = imgData || $('pImage').value.trim();
-    // BUG (found live, now fixed): this used to run the slugify regex over
-    // (p.key || ...) UNCONDITIONALLY -- so even an EXISTING key like
-    // "product-1" got fed through .replace(/[^a-z0-9]+/g,''), which strips
-    // the hyphen and silently turns it into "product1". That is a brand-new
-    // key, so the save created a SECOND product doc instead of updating the
-    // first: the untouched "product-1" default kept existing side by side
-    // with the new "product1", both named "Product-1". Whichever of the two
-    // sorted into the next slot is what looked like "Product 2" to the
-    // owner, so editing "Product 2" kept landing back on Product-1's data.
-    // The fix is NOT "never touch an existing key" (owner: "make sure all 2
-    // asset name fields are editable") -- the Key box is a real input now,
-    // not disabled. The fix is to only slugify what was actually TYPED,
-    // never re-derive from the Name field when Key already has a value. A
-    // blank Key box on an existing asset falls back to p.key untouched (so
-    // clearing it by accident can't trigger a rename), never back to
-    // slugifying the Name -- that's what caused the original bug.
-    const typedKey = $('pKey').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'').slice(0,24);
-    const key = typedKey || p.key || ($('pLabel').value.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,24)) || ('item'+Date.now());
-    const body = { key, name:$('pLabel').value, price:$('pPrice').value,
-      expectedReturn:$('pRet').value, multiplier:_retIsTruth?'':$('pMult').value, cycle:$('pCycle').value, buyLimit:$('pLimit').value, vip:$('pVip').value, order:$('pOrder').value,
-      category: task?'wage':'income',
-      image, active:$('pActive').checked, comingSoon:$('pSoon').checked,
-      // datetime-local has no zone, so the browser reads it as local time --
-      // which for the owner IS Uganda time. Sent as epoch ms so the server
-      // never has to guess a zone.
-      openAt: $('pOpenAt').value ? Date.parse($('pOpenAt').value+':00+03:00') : '',   // the box says Uganda time (UTC+3), whatever this browser's own zone is
-      openFrom: $('pOpenFrom').value, openTo: $('pOpenTo').value };
-    // A deliberate rename (the admin actually changed the Key box) -- tells
-    // the server to move the document, not create a second one alongside
-    // the old key. Omitted whenever the key didn't change, so an ordinary
-    // save of an existing asset behaves exactly as it always has.
-    if (p.key && key !== p.key) body.oldKey = p.key;
-    // A brand-new product must never land on a key that already exists (typing a name such as "Tap Duel A" slugs to a starter's key).
-    if (!p.key) body.isNew = true;
-    // Both ends or neither -- half a window would read as "opens at 14:00" and
-    // then never close.
-    if (!!body.openFrom !== !!body.openTo)
-      return toast('A daily window needs BOTH a from and an until time','err');
-    if (body.openFrom && body.openFrom === body.openTo)
-      return toast('A daily window cannot start and end at the same minute','err');
-    if(!parseFloat(body.price)) return toast('Enter a price','err');
-    { const pr=parseFloat(body.price), tot=_retIsTruth?parseFloat(body.expectedReturn):(parseFloat(body.multiplier)>0?pr*parseFloat(body.multiplier):parseFloat(body.expectedReturn));
-      if(!(tot>pr)) return toast('The total payout includes the purchase price, so it must be more than the price','err'); }
-    if(String(body.order).trim()==='') return toast('Enter a display position (a number; lower shows first)','err');
-    const restore=$('pSave').textContent; $('pSave').disabled=true; $('pSave').textContent='Saving…';
-    const d=await api('/admin/products/save', { products:[body] });
-    $('pSave').disabled=false; $('pSave').textContent=restore;
-    toast(d.status==='success'?'Saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ closeModal(); renderProducts(); }
-  });
 }
 
 // ── MESSAGES (member inbox broadcasts) ──
@@ -2832,9 +2432,6 @@ async function renderAdmins(){
 
 // ── ACTIVITY LOG (owner only) ──
 // ── PAYMENT TAB: the extra ways to pay (MTN, Airtel, USDT TRC20 / BEP20) that sit under ONE method on the deposit page ──
-// Members see the gateway method plus one "Manual Pay" method (both names editable here). Inside Manual Pay they pick MTN, Airtel or a USDT network.
-let _payRows = [], _payEdit = null;
-let _paySlots = { slots: [], v: {} };
 async function renderPayMethods(){
   const st = await api('/admin/settings');
   if (staleTab('paymethods')) return;
@@ -2867,113 +2464,7 @@ async function renderPayMethods(){
     toast(d.status==='success' ? `Saved. Deposits: ${PROVIDER_LABEL[normalizeProv(gateway)]}. Payouts: ${PROVIDER_LABEL[normalizeProv(payoutProv)]}.` : (d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }
-let _paySet = {};
-function drawPayMethods(){
-  const e = _payEdit;
-  const form = e ? `
-    <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} payment method</h3>
-      <div class="row">
-        <div><label>Network</label><select id="pcName"><option value="MTN"${/^airtel$/i.test(e.name || e.network || '') ? '' : ' selected'}>MTN</option><option value="Airtel"${/^airtel$/i.test(e.name || e.network || '') ? ' selected' : ''}>Airtel</option></select></div>
-        <div><label>Number members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0770 000 000"></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>Name on the account</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Account name"></div>
-        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
-      </div>
-      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
-      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
-    </div>` : '';
-  $('content').innerHTML = `
-    <h2 class="sec">Payment</h2>
-    <p class="muted" style="margin:0 0 12px">Members recharge with Manual Pay: they choose MTN or Airtel, type the number they pay from, then are shown the number below to pay to. They send the payment SMS or transaction ID and you approve it in Deposits. Add one or more numbers for each network.</p>
-    ${form}
-    <div class="panel-card">
-      <label>Name of the recharge method members see (any name you like; empty = Manual Pay)</label>
-      <div class="row" style="gap:8px"><input id="pcMethodName" maxlength="30" value="${esc(_paySet.payNameManual || '')}" placeholder="Manual Pay"><button class="btn" id="pcMethodSave" type="button" style="flex:none">Save name</button></div>
-    </div>
-    ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
-    <div class="panel-card">
-      ${_payRows.length ? _payRows.map(c => `
-        <div class="banner-row" data-pcid="${esc(c.id)}">
-          <div style="flex:1;min-width:0;font-size:13px">
-            <b data-no-i18n>${esc(c.name || c.network)}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
-            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${c.accountName ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}</div>
-          </div>
-          <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
-          <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
-        </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, members cannot recharge.</p>'}
-    </div>
-    <h2 class="sec" style="margin-top:22px">Pictures on the payment pages</h2>
-    <p class="muted" style="margin:0 0 10px">Change the logo and pictures members see on the two payment pages. Upload a logo and its background and every white part are taken off by itself (the logo is cropped tight). A place with no picture of yours keeps the built-in one.</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">${_paySlots.slots.map(s => `<div class="panel-card" style="padding:10px;margin:0">
-      <div style="display:flex;gap:10px;align-items:center">
-        ${_paySlots.v[s.key] ? `<img class="img-thumb alpha" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(_paySlots.v[s.key])}" style="width:72px;height:72px;object-fit:contain;flex:none">` : '<div class="img-thumb" style="width:72px;height:72px;opacity:.25;flex:none"></div>'}
-        <div style="min-width:0;flex:1"><b style="font-size:13px">${esc(s.label)}</b><div class="muted" style="font-size:11px;margin-top:2px">${esc(s.hint)}</div></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:8px"><label class="btn sm file-btn" style="flex:1;text-align:center">Upload<input type="file" accept="image/*" data-pslot="${esc(s.key)}" class="payPicFile" hidden></label>${_paySlots.v[s.key] ? `<button class="btn danger sm payPicClear" data-pslot="${esc(s.key)}" type="button">Remove</button>` : ''}</div></div>`).join('')}</div>`;
-  document.querySelectorAll('.payPicFile').forEach(f => f.addEventListener('change', async e => {
-    const file = e.target.files[0]; if (!file) return; const slot = f.dataset.pslot;
-    try {
-      toast('Uploading…', 'ok');
-      const image = slot === 'paylogo' ? await fileToCutoutPng(file, 640, { whites: true }) : await fileToSlotImage(file, slot === 'payhead' ? 1400 : 400);
-      const d = await api('/admin/tapduel-image/set', { slot, image });
-      toast(d.status === 'success' ? 'Picture saved, live for every member' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err'); if (d.status === 'success') renderPayMethods();
-    } catch (err) { toast(err.message || 'Could not read the image', 'err'); }
-  }));
-  document.querySelectorAll('.payPicClear').forEach(b => b.addEventListener('click', async () => { const d = await api('/admin/tapduel-image/clear', { slot: b.dataset.pslot }); toast(d.status === 'success' ? 'Picture removed' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err'); if (d.status === 'success') renderPayMethods(); }));
-  const nameBtn = $('pcMethodSave'); if (nameBtn) nameBtn.onclick = async () => {
-    nameBtn.disabled = true; const d = await api('/admin/settings/update', { settings: { payNameManual: $('pcMethodName').value.trim() } });
-    nameBtn.disabled = false; if (d.status === 'success') _paySet.payNameManual = $('pcMethodName').value.trim();
-    toast(d.status === 'success' ? 'Saved: members see this name on the Recharge page' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-  };
-  const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayMethods(); };
-  $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayMethods(); });
-  $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
-    const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
-    if (!window.confirm('Delete ' + (row.name || row.network) + ' ' + row.accountNumber + '? Members will no longer be given it.')) return;
-    b.disabled = true;
-    const d = await api('/admin/pay-channels/delete', { id: row.id });
-    toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
-    renderPayMethods();
-  });
-  const cancel = $('pcCancel'); if (cancel) cancel.onclick = () => { _payEdit = null; drawPayMethods(); };
-  const save = $('pcSave');
-  if (save) save.onclick = async () => {
-    const body = { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked };
-    save.disabled = true;
-    const d = await api('/admin/pay-channels/save', body);
-    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success') renderPayMethods(); else save.disabled = false;
-  };
-}
 // ── PHONE STORE tab: the pictures, the Task Center rewards, gift codes and the bank list ──
-// Reads the chosen picture, shrinks it and returns it as a data URL. It decodes the picture BEFORE drawing it (createImageBitmap, else Image.decode) and then checks the
-// result is not blank: a picture that came out all white used to be saved all the same ("it shows saved but it is white"); now the admin is told and nothing is saved.
-async function fileToSlotImage(file, maxDim){
-  if(!file) throw new Error('No file');
-  if(!/^image\//.test(file.type)) throw new Error('Please choose an image file');
-  let src=null, w=0, h=0, close=()=>{};
-  try{ if(window.createImageBitmap){ const bm=await createImageBitmap(file); src=bm; w=bm.width; h=bm.height; close=()=>{ try{ bm.close(); }catch(_){} }; } }catch(_){ src=null; }
-  if(!src){
-    const url=await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onerror=()=>rej(new Error('Could not read the file')); fr.onload=()=>res(fr.result); fr.readAsDataURL(file); });
-    const img=new Image(); img.src=url;
-    try{ await img.decode(); }catch(_){ await new Promise((res,rej)=>{ if(img.complete&&img.naturalWidth) return res(); img.onload=res; img.onerror=()=>rej(new Error('That image could not be loaded')); }); }
-    src=img; w=img.naturalWidth; h=img.naturalHeight;
-  }
-  if(!w||!h){ close(); throw new Error('That image could not be loaded'); }
-  if(w>maxDim||h>maxDim){ const k=maxDim/Math.max(w,h); w=Math.round(w*k); h=Math.round(h*k); }
-  const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const png=/png|gif|webp/.test(file.type);
-  if(!png){ x.fillStyle='#fff'; x.fillRect(0,0,w,h); }
-  x.drawImage(src,0,0,w,h); close();
-  // blank check: a 16 x 16 sample of the result; all of it white (or, for a picture with see-through parts, all of it empty) means the phone drew nothing
-  try{
-    const t=document.createElement('canvas'); t.width=16; t.height=16; const tx=t.getContext('2d'); tx.drawImage(c,0,0,16,16); const d=tx.getImageData(0,0,16,16).data; let ink=0;
-    for(let k=0;k<d.length;k+=4){ if(d[k+3]>10 && (d[k]<246||d[k+1]<246||d[k+2]<246)) ink++; }
-    if(!ink && !png) throw new Error('This phone drew the picture blank (all white). Nothing was saved: choose the picture again, or open the panel in Chrome.');
-  }catch(e){ if(/blank/.test(e.message)) throw e; }
-  try{ return png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg',0.84); }catch(e){ throw new Error('Could not process the image'); }
-}
 // ── TASKS, GIFT CODES, BANKS ──
 function fmtN(n){ return Number(n||0).toLocaleString('en-US'); }
 const AUDIT_LABELS = {
@@ -3029,7 +2520,7 @@ async function renderTransactions(){
   if(staleTab('transactions')) return;
   if(failed){ loadFailed({status:'error'},'transactions'); return; }
   _txns = merged;
-  const subs=[['all','All'],['deposit','Deposits'],['withdraw','Withdrawals'],['commission','Commissions'],['investment','Products']];
+  const subs=[['all','All'],['deposit','Deposits'],['withdraw','Withdrawals'],['commission','Commissions']];
   $('content').innerHTML = `
     <h2 class="sec">Transactions</h2>
     <div class="panel-card"><input id="txSearch" placeholder="Search description, type, user id, or a reference"></div>
