@@ -118,6 +118,26 @@ src=src.replace("if (bal + 0.5 < t.stake) { tdLeave(false); setTimeout(function(
 # the rules sheet: a close cross, tap on the dark area closes, Escape closes
 src=src.replace('<div class="td-rules-card"><h3>How Tap Duel works</h3><ol>','<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Tap Duel works</h3><ol>')
 src=src.replace("box.classList.add('show'); _td.rulesOpen = true;","box.classList.add('show'); _td.rulesOpen = true; box.onclick = function(e){ if (e.target === box) tdRules(false); };\n  var cd = box.querySelector('.td-rules-card'); if (cd) cd.scrollTop = 0;")
+
+# --- the players' profile photos in the duel ---
+src=src.replace("""function tdAvatar(tag, cls){
+  var h = 0, s = String(tag || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+  return '<span class="td-av ' + (cls || '') + '" style="--h:' + h + '">' + TD_ICON.person + '</span>';
+}""","""function tdAvatar(tag, cls){
+  var h = 0, s = String(tag || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+  var ph = cls === 'me' ? (S.acct || {}).photo : (cls === 'opp' && _td.oppPh && _td.oppPh.id === (_td.view || {}).duelId) ? _td.oppPh.photo : '';
+  return '<span class="td-av ' + (cls || '') + (ph ? ' ph' : '') + '" style="--h:' + h + '">' + (ph ? '<img alt="" src="' + esc(ph) + '">' : TD_ICON.person) + '</span>';
+}
+function tdLoadOppPhoto(){
+  var v = _td.view || {}; if (!v.duelId || !v.seat || (_td.oppPh && _td.oppPh.id === v.duelId)) return;
+  var id = v.duelId; _td.oppPh = { id: id, photo: '' };
+  getj('/duel/photo?seat=' + encodeURIComponent(v.seat)).then(function(r){
+    if (r.status !== 'success' || !r.photo || !_td.view || _td.view.duelId !== id) return; _td.oppPh = { id: id, photo: r.photo };
+    document.querySelectorAll('.td-av.opp').forEach(function(el){ el.classList.add('ph'); el.innerHTML = '<img alt="" src="' + esc(r.photo) + '">'; });
+  });
+}""")
+src=src.replace("function tdRenderCountdown(main){\n  var v = _td.view || {};","function tdRenderCountdown(main){\n  var v = _td.view || {}; tdLoadOppPhoto();")
+src=src.replace("function tdRenderBattle(main){\n  var v = _td.view || {};","function tdRenderBattle(main){\n  var v = _td.view || {}; tdLoadOppPhoto();")
 open('td_port.js','w').write(src)
 print(len(src.split('\n')),'lines')
 for k in ['STATE','duelFabSync','notify(','refreshAfterWithdraw','openDepositSheet','numGroup(','post(','$(']:

@@ -343,6 +343,16 @@ module.exports = function mountTapDuel(ctx) {
   const settleReady = (duel, now) => now >= duel.endAt && ((duel.fin && duel.fin[0] && duel.fin[1]) || now >= duel.endAt + GRACE_MS);
   function startSettle(duel) { if (duel._settling) return; duel._settling = true; settleDuel(duel).then(() => pushDone(duel)).catch(e => { duel._settling = false; console.error('Tap Duel settle:', e.message); }); }
 
+  // The other player's profile photo (shown beside their name once a match is found): only a player in that duel can ask, and only for the opponent's.
+  app.get('/duel/photo', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    const seat = seats.get(String(req.query.seat || ''));
+    if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
+    const duel = seat.duelId ? duels.get(seat.duelId) : null, opp = duel ? seats.get(duel.seats[duel.seats[0] === seat.id ? 1 : 0]) : null;
+    let photo = '';
+    if (opp && opp.uid) { try { const u = await db.collection('users').doc(opp.uid).get(); const x = u.exists ? u.data().photo : ''; if (typeof x === 'string') photo = x; } catch (_) {} }
+    res.set('Cache-Control', 'no-store'); res.json({ status: 'success', photo });
+  });
   app.get('/duel/stream', async (req, res) => {
     const uid = await memberOr401(req, res); if (!uid) return;
     const seat = seats.get(String(req.query.seat || ''));

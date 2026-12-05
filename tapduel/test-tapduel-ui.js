@@ -64,9 +64,13 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // two players, one duel, through the app
+    const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+    eq((await J('POST', '/profile/photo', { photo: PHOTO }, su.j.token)).s, 200, 'the first player saves a photo');
     const p1 = await open(); await p1.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p1.waitForSelector('#au_l:not(.hide)'); await p1.fill('#l_ph', '771000001'); await p1.fill('#l_pw', 'secret12'); await p1.click('.au.log .go'); await p1.waitForSelector('.home .td-stake', { timeout: 20000 });
     await p1.click('.td-stake >> nth=0'); await p2.click('.td-stake >> nth=0'); await p1.click('#tdGo'); await p2.click('#tdGo');
     await p1.waitForSelector('#tdPad', { timeout: 40000 }); await p2.waitForSelector('#tdPad', { timeout: 40000 });
+    await p2.waitForSelector('.td-av.opp img', { timeout: 8000 }); ok(true, 'the opponent photo is shown in the duel'); await p1.waitForSelector('.td-av.me img', { timeout: 5000 }); ok(true, 'the own photo is shown in the duel');
+    eq(await p1.locator('.td-av.opp img').count(), 0, 'a player without a photo keeps the plain icon');
     const tap = async (p, k) => { const box = await p.locator('#tdPad').boundingBox(); for (let i = 0; i < k; i++) { await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await sleep(70); } };
     await Promise.all([tap(p1, 40), tap(p2, 12)]);
     await p1.waitForSelector('.td-res', { timeout: 40000 }); await p2.waitForSelector('.td-res', { timeout: 40000 });

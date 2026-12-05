@@ -561,7 +561,16 @@ function tdSetBal(v){
 }
 function tdAvatar(tag, cls){
   var h = 0, s = String(tag || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
-  return '<span class="td-av ' + (cls || '') + '" style="--h:' + h + '">' + TD_ICON.person + '</span>';
+  var ph = cls === 'me' ? (S.acct || {}).photo : (cls === 'opp' && _td.oppPh && _td.oppPh.id === (_td.view || {}).duelId) ? _td.oppPh.photo : '';
+  return '<span class="td-av ' + (cls || '') + (ph ? ' ph' : '') + '" style="--h:' + h + '">' + (ph ? '<img alt="" src="' + esc(ph) + '">' : TD_ICON.person) + '</span>';
+}
+function tdLoadOppPhoto(){
+  var v = _td.view || {}; if (!v.duelId || !v.seat || (_td.oppPh && _td.oppPh.id === v.duelId)) return;
+  var id = v.duelId; _td.oppPh = { id: id, photo: '' };
+  getj('/duel/photo?seat=' + encodeURIComponent(v.seat)).then(function(r){
+    if (r.status !== 'success' || !r.photo || !_td.view || _td.view.duelId !== id) return; _td.oppPh = { id: id, photo: r.photo };
+    document.querySelectorAll('.td-av.opp').forEach(function(el){ el.classList.add('ph'); el.innerHTML = '<img alt="" src="' + esc(r.photo) + '">'; });
+  });
 }
 /* the duel screens other than the lobby fill the whole phone; the lobby itself is part of Home */
 function tdShow(){
@@ -833,7 +842,7 @@ function tdPaintSearch(v){
 
 /* ---- match found + 3-2-1 ---- */
 function tdRenderCountdown(main){
-  var v = _td.view || {};
+  var v = _td.view || {}; tdLoadOppPhoto();
   main.innerHTML = '<div class="td-cd"><div class="td-vsrow"><div class="td-who me">' + tdAvatar('you', 'me') + '<b>You</b></div><div class="td-vs">VS</div><div class="td-who opp">' + tdAvatar((v.opp || {}).tag, 'opp') + '<b>' + esc((v.opp || {}).tag || 'Player') + '</b></div></div>'
     + '<div class="td-pot2"><small>Winner takes</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
     + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p></div>';
@@ -850,7 +859,7 @@ function tdPaintCount(){
 
 /* ---- the battle ---- */
 function tdRenderBattle(main){
-  var v = _td.view || {};
+  var v = _td.view || {}; tdLoadOppPhoto();
   main.innerHTML = '<div class="td-arena"><div class="td-vsbar"><div class="td-side me">' + tdAvatar('you', 'me') + '<div><small>You</small><b id="tdMyN">0</b></div></div>'
     + '<div class="td-clock"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" id="tdClockArc" cx="32" cy="32" r="28" pathLength="100"/></svg><b id="tdSecs">' + (v.seconds || _td.secs) + '</b></div>'
     + '<div class="td-side opp"><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b id="tdOpN">0</b></div>' + tdAvatar((v.opp || {}).tag, 'opp') + '</div></div>'
