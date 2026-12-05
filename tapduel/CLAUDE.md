@@ -1,3 +1,25 @@
+# TAP DUEL — read this first (everything below the line is the Phone Store / PersonalCare history this app was copied from)
+
+**What it is:** a standalone live 1v1 tapping contest for real money (Uganda only, UGX, +256, English). Branch `claude/tapduel-build`, ports 3010 / 8108 / 8109, folders `/srv/tapduel-*`, pm2 `tapduel-server`.
+Server, local VPS database, sign-in and admin come from Phone Store; the duel engine (`tapduel.js`) is PersonalCare's newest. **PersonalCare and Phone Store are untouched copies.**
+Owner's plan (Dec 2026): bottom navigation Home / Team / Account; Home = balance, Deposit and Withdraw buttons, Service and Channel links, then the duel lobby (stakes, round length, Find opponent);
+Tap Duel look (navy and gold) throughout; **no Manual Pay** (deposits/withdrawals go through the automatic MTN/Airtel gateway only); no banners/pictures uploads, no loader video, no countries, no products.
+Admin tabs kept: Dashboard, Analytics, Users, Deposits, Withdrawals, Payment, Messages, Transactions, Referrals, **Duels (new)**, Settings, Admins, Activity Log. Removed: Products, Countries, Banners.
+A player must make one deposit before playing (`tapDuelNeedsDeposit`, was needs-a-purchase). Team reward = a percentage of the house fee from the invited players' duels (L1/L2/L3) - SERVER SIDE STILL TO DO.
+
+## Member app source (`user-src/`)
+`tools/` holds the pieces the app is assembled from (run `python3 tools/assemble.py` from a folder that has them, then `node build-core.js`):
+`app.css` (all sizes in "u" = 1 px of a 720 px wide design), `main1.js` (helpers, api, router), `main2.js` (auth, Home, Team, Account, records, text pages), `main3.js` (Deposit with sealed
+payment post + waiting page, Withdraw), `main4.js` (actions, live updates, boot), `td_raw.js`/`td_raw.css` + `port_td.py` (the real-time duel screens from PersonalCare, converted by script:
+the lobby now lives inside Home (`#tdLobbyBox`), every other phase is a full-screen overlay `#tdRoot`). `user-src/original_module.js` and `user-src/index.html` are the assembled result and are what the build reads.
+
+## Status
+- DONE: scaffold, new member app (auth, Home, Team, Account, Deposit, Withdraw, records, duel lobby/battle/result), two-browser duel verified end to end (winner +2,250, loser -2,500).
+- TODO: prune server.js (products, wheel, bonus, countries, tasks, check-in, gift codes, manual pay, loader video, banners), team reward from the house fee, admin panel (remove Products/Countries/Banners, add Duels),
+  tests (`npm run test:audit` still lists the old Phone Store tests), deploy scripts check, notes.
+
+---
+
 # PHONE STORE — read this first (the rest of this file is the PersonalCare notes this app was copied from)
 
 **What it is:** Phone Store is an investment app built to match the owner's 53 screenshots of an existing app, EXACTLY (every curve, size, distance, icon). Uganda only

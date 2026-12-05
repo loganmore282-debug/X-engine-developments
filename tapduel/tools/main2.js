@@ -1,0 +1,192 @@
+
+/* ---------- AUTH ---------- */
+var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
+var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tdLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="url(#tdLg)" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+function authForm(kind) {
+  var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
+  var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
+  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel"></div>';
+  return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
+    '<div class="form" id="aform_' + p + '"><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
+    phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
+    '<button class="go" data-a="' + (reg ? 'doReg' : 'doLogin') + '">' + (reg ? 'Register' : 'Log in') + '</button>' +
+    '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Already have an account? Log in' : 'No account yet? Register') + '</a></div></div>';
+}
+function showAuth(kind) {
+  S.ready = true; S.auth = kind === 'reg' ? 'reg' : 'log'; S.stack = []; document.body.dataset.page = S.auth;
+  if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
+  $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
+  window.scrollTo(0, 0); hideLoader();
+}
+function refreshAuth() { var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholder = 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : ''); var n = document.querySelectorAll('.au .hero .nm'); n.forEach(function (x) { x.textContent = brandNow(); }); }
+function phoneCheck(raw, form, id) {
+  var d = ph9(raw);
+  if (!d) { authToast('Please enter your phone number', form); return null; }
+  if (d.charAt(0) === '0') { var inp = $('#' + id); if (inp) inp.value = d.replace(/^0+/, ''); authToast('Phone number cannot start with 0', form); return null; }
+  if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Please enter a valid phone number', form); return null; }
+  return d;
+}
+var _authBusy = false, _regBusy = false;
+function busyBtn(sel, on) { var b = $(sel); if (b) b.classList.toggle('ld', !!on); }
+async function doLogin() {
+  if (_authBusy) return; var form = $('#aform_l'), d = phoneCheck($('#l_ph').value, form, 'l_ph'); if (!d) return;
+  var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
+  _authBusy = true; busyBtn('#au_l .go', true);
+  try { await window.fbSignIn('+256' + d + '@tapduel.app', pw); }
+  catch (e) { authToast(e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
+  finally { _authBusy = false; busyBtn('#au_l .go', false); }
+}
+async function doReg() {
+  if (_authBusy) return; var form = $('#aform_r'), d = phoneCheck($('#r_ph').value, form, 'r_ph'); if (!d) return;
+  var pw = $('#r_pw').value, pw2 = $('#r_pw2').value, ic2 = $('#r_ic').value.trim();
+  if (!pw) { authToast('Please enter your password', form); return; }
+  if (pw.length < 6) { authToast('Password must be at least 6 characters', form); return; }
+  if (pw !== pw2) { authToast('Passwords do not match', form); return; }
+  if (!ic2 && S.s.referralRequired !== false) { authToast('Invitation code is required', form); return; }
+  _authBusy = true; _regBusy = true; busyBtn('#au_r .go', true);
+  try {
+    var made;
+    try { made = await window.fbCreateUser('+256' + d + '@tapduel.app', pw, { referralCode: ic2, registerNow: true }); }   // signs up AND registers in one trip
+    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'Phone is already registered by other user, please confirm' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'ps/bad-referral' ? 'That invitation code is not valid' : e && e.code === 'ps/referral-required' ? 'Invitation code is required' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : (e && e.message) || 'Registration failed. Please try again.', form); _regBusy = false; return; }
+    if (!(made && made.registered)) {   // an older server only signs up: register the old way
+      var r = await api('/register', { referralCode: ic2 });
+      if (!r.ok) { authToast(msgOf(r, 'Registration failed. Please try again.'), form); await window.fbSignOut(); return; }
+      window._psBoot = null;
+    }
+    _regBusy = false;
+    S.uid = ''; await onAuth(window.fbAuth.currentUser);
+  } finally { _authBusy = false; _regBusy = false; busyBtn('#au_r .go', false); }
+}
+PAGES.login = { html: function () { return authForm('log'); } };
+PAGES.register = { html: function () { return authForm('reg'); } };
+
+/* ---------- HOME: balance, Deposit and Withdraw, Service and Channel, then the duel lobby ---------- */
+PAGES.home = {
+  html: function () {
+    var b = money(bal()), svc = serviceLink(), chn = channelLink();
+    return '<div class="home"><div class="top"><div class="lg"><span class="lgi">' + BOLT + '</span><b>' + esc(brandNow()) + '</b></div><button class="rl" data-a="tdRules">' + ic('info') + '<span>Rules</span></button></div>' +
+      '<div class="bc"><div class="bl">My balance</div><div class="ba"' + fitStyle(b, 66, 560) + '>' + b + '</div>' +
+      '<div class="bb"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div></div>' +
+      '<div class="two"><button class="tl' + (svc ? '' : ' off') + '" data-a="svc">' + ic('headset') + '<div><b>Service</b><span>Talk to our team</span></div></button><button class="tl' + (chn ? '' : ' off') + '" data-a="chn">' + ic('mega') + '<div><b>Channel</b><span>News and winners</span></div></button></div>' +
+      '<div id="tdLobbyBox" class="lobbybox"></div><div class="pad"></div></div>' + nav();
+  },
+  after: function (a, top) {
+    var box = tdEl('tdLobbyBox'); if (!box) return;
+    if (_td.cfg) tdRenderLobby(box);
+    loadDuelConfig(!!top).then(function () { var b2 = tdEl('tdLobbyBox'); if (b2 && cur().name === 'home' && _td.phase === 'lobby' && !busyInput()) tdRenderLobby(b2); });
+  }
+};
+/* the balance on Home follows the wallet at once (a duel stake leaves it, a win arrives) without repainting the page */
+function patchBal() { var e = $('.home .ba'); if (e) { var b = money(bal()); e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); } }
+
+/* ---------- TEAM ---------- */
+PAGES.team = {
+  html: function () {
+    var a = S.acct || {}, t = S.team || {}, code = String(a.referralCode || '').toLowerCase(), url = shareUrl(code), rt = t.commRates || { l1: setting('commL1', 20), l2: setting('commL2', 5), l3: setting('commL3', 1) }, tm = t.team || { l1: 0, l2: 0, l3: 0 }, lc = t.levelCommission || { l1: 0, l2: 0, l3: 0 };
+    var lv = function (n) { var k = 'l' + n; return '<div class="lv"><div class="n">LV' + n + '</div><div class="c"><div><b>' + rt[k] + '%</b><span>Reward</span></div><div><b>' + (tm[k] || 0) + '</b><span>Players</span></div><div><b' + fitStyle(money(lc[k] || 0), 34, 170) + '>' + money(lc[k] || 0) + '</b><span>Earned</span></div></div></div>'; };
+    var tot = money(t.teamCommission || 0);
+    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every duel they play</span></div>' +
+      '<div class="inv"><div class="l1">Your invitation code</div><div class="cdrow"><div class="cd">' + esc(code || '------') + '</div><button class="mini" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">' + ic('copy') + '<span>Copy</span></button></div>' +
+      '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="copy" data-v="' + esc(url) + '" data-m="Invitation link copied">' + ic('copy') + '<span>Copy</span></button></div>' +
+      '<button class="shr" data-a="share" data-v="' + esc(url) + '">' + ic('share') + '<span>Share with friends</span></button></div>' +
+      '<div class="st-p"><div data-a="go" data-v="teamRec"><span>Total players</span><b>' + (t.totalTeam || 0) + '</b></div><div data-a="go" data-v="teamRec"><span>Total rewards</span><b' + fitStyle(tot, 44, 280) + '>' + tot + '</b></div></div>' +
+      '<div class="tl-h"><b>TEAM LEVELS</b><span>Rewards from the house fee</span></div>' + lv(1) + lv(2) + lv(3) +
+      '<div class="tm-n">When a player you invited finishes a duel, you receive ' + rt.l1 + '% of the house fee of that duel. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
+  },
+  after: function (a, top) { if (!top) return; loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
+};
+function trDate(ms) { var d = new Date(Number(ms) || 0); if (!ms) return ''; var p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function maskAcct(x) { var d = String(x.phoneRef || x.phoneMasked || '').replace(/\D/g, ''); return d.length >= 4 ? '******' + d.slice(-4) : (x.phoneMasked || ''); }
+PAGES.teamRec = {
+  html: function (lv) {
+    lv = lv || S.tl || 1; S.tl = lv; var m = S.members[lv], rows = m ? m.map(function (x) { return '<div class="rrow"><div class="a"><b>' + esc(maskAcct(x)) + '</b><span>' + esc(trDate(Date.parse(x.createdAt) || 0)) + '</span></div><div class="m">' + money(x.deposited || 0) + '</div></div>'; }).join('') : '';
+    return '<div class="pg">' + hdr('Team Records') + '<div class="tabs">' + [1, 2, 3].map(function (n) { return '<button class="' + (n === lv ? 'on' : '') + '" data-a="tlv" data-v="' + n + '">Level ' + n + '</button>'; }).join('') + '</div>' +
+      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? rows + empty() : '<div class="nomore">Loading...</div>') + '</div>';
+  },
+  after: function (a, top) { if (!top) return; var lv = S.tl || 1; if (!S.members[lv]) loadMembers(lv).then(function () { if (cur().name === 'teamRec') draw(); }); }
+};
+
+/* ---------- ACCOUNT ---------- */
+PAGES.account = {
+  html: function () {
+    var a = S.acct || {}, p = String(a.phone || ''), disp = p.replace(/^\+(\d{3})(\d+)$/, '+$1 $2'), row = function (act, v, icon, label) { return '<button data-a="' + act + '" data-v="' + v + '"><span class="i">' + ic(icon) + '</span><span class="t">' + label + '</span><span class="c">' + ic('chev') + '</span></button>'; };
+    var w = (S.hist && S.hist.won) || 0;
+    return '<div class="mn"><div class="u"><div class="av">' + ic('user') + '</div><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div></div></div>' +
+      '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
+      '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
+      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
+      '<div class="menu"><h5>Help</h5>' + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
+      '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
+  },
+  after: function (a, top) { if (top) loadAccount().then(function () { if (cur().name === 'account' && !busyInput()) draw(); }); }
+};
+
+/* ---------- RECORDS ---------- */
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', duel_win: 'Duel win', duel_stake: 'Duel stake', duel_refund: 'Duel refund', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
+PAGES.balance = {
+  html: function () {
+    var rows = S.tx ? S.tx.filter(function (t) { return t.status !== 'pending' && t.status !== 'failed'; }).map(function (t) { var n = Number(t.amount) || 0; return '<div class="rrow"><div class="a"><b>' + esc(txName(t)) + '</b><span>' + esc(dateOf(t)) + '</span></div><div class="m ' + (n < 0 ? 'neg' : 'pos') + '">' + (n < 0 ? '-' : '+') + money(Math.abs(n)) + '</div></div>'; }).join('') : null;
+    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + empty()) + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadTx().then(function () { if (cur().name === 'balance' && !busyInput()) draw(); }); }
+};
+var WST = { Successful: 'ok', Failed: 'no', Processing: 'pn' };
+PAGES.withdrawRec = {
+  html: function () {
+    var rows = S.wl ? S.wl.map(function (x) { var c = WST[x.status] || 'pn'; return '<div class="wr"><div class="a1"><span>' + esc(x.ref) + '</span><span class="' + c + '">' + esc(x.status) + '</span></div>' + kv('Amount', money(x.amount)) + kv('Received', money(x.received)) + kv('Date', esc(x.date + ' ' + x.time)) + '</div>'; }).join('') : '';
+    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? rows + empty() : '<div class="nomore">Loading...</div>') + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadWl().then(function () { if (cur().name === 'withdrawRec' && !busyInput()) draw(); }); }
+};
+function kv(k, v) { return '<div class="k"><span>' + k + '</span><span>' + v + '</span></div>'; }
+PAGES.depositRec = {
+  html: function () {
+    var lab = { success: ['Successful', 'ok'], failed: ['Failed', 'no'], progress: ['In Progress', 'pn'] };
+    var rows = S.dr ? S.dr.map(function (t) { var s = lab[t.state] || lab.progress; return '<div class="wr"><div class="a1"><span>' + esc(t.no) + '</span><span class="' + s[1] + '">' + s[0] + '</span></div>' + kv('Amount', money(t.amount)) + kv('Date', esc(trDate(t.at))) + '</div>'; }).join('') : null;
+    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + empty()) + '</div>';
+  },
+  after: function (a, top) { if (!top) return; loadDr().then(function () { if (cur().name === 'depositRec' && !busyInput()) draw(); }); }
+};
+PAGES.duels = {
+  html: function () {
+    var h = (_td.cfg && _td.cfg.history) || null;
+    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
+    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore">Loading...</div>' : '<div class="td-hist pad2">' + (rows || '<div class="td-empty">No duels yet.</div>') + '</div>') + '</div>';
+  },
+  after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
+};
+
+/* ---------- TEXT PAGES, SERVICE, PASSWORD ---------- */
+function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
+function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
+PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick a stake, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same stake and round length. The most taps wins both stakes, less the house fee.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
+PAGES.cs = {
+  html: function () {
+    var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');
+    var row = function (t, k, on) { return '<button data-a="' + k + '"' + (on ? '' : ' class="off"') + '><span class="t">' + t + '</span><span class="c">' + ic('chev') + '</span></button>'; };
+    return '<div class="pg">' + hdr('Customer Service') + '<div class="cs-on">Online time: ' + esc(hrs) + '</div><div class="menu">' + row('Chat with customer service', 'svc', svc) + row('Official channel', 'chn', chn) + (em ? '<a class="mail" href="mailto:' + esc(em) + '">' + esc(em) + '</a>' : '') + '</div>' +
+      '<div class="tips"><h6>TIPS</h6><p>1. If you have any questions, contact our online customer service.<br>2. Keep your password secure and never share it. Official staff will never ask for it.</p></div></div>';
+  }
+};
+PAGES.chpw = {
+  html: function () {
+    var f = function (id, label, ph) { return '<div class="fl"><label>' + label + '</label><input id="' + id + '" type="password" placeholder="' + ph + '" autocomplete="off"></div>'; };
+    return '<div class="pg">' + hdr('Change Password') + '<div class="card2">' + f('cp_o', 'Current password', 'Enter current password') + f('cp_n', 'New password', 'Enter new password') + f('cp_c', 'Confirm new password', 'Confirm new password') + '</div><button class="bigbtn" data-a="chpwGo">Confirm</button></div>';
+  }
+};
+var _cpBusy = false;
+async function chpwGo() {
+  var o = $('#cp_o').value, n = $('#cp_n').value, c = $('#cp_c').value;
+  if (!o) { toast('Please enter the current password'); return; }
+  if (!n) { toast('Please enter the new password'); return; }
+  if (n.length < 6) { toast('Password must be at least 6 characters'); return; }
+  if (n !== c) { toast('The passwords do not match'); return; }
+  if (_cpBusy) return; _cpBusy = true;
+  try {
+    var u = window.fbAuth.currentUser; await window.fbChangePassword(u.email, o, n);
+    toast('Password changed successfully'); $('#cp_o').value = $('#cp_n').value = $('#cp_c').value = '';
+  } catch (e) { toast(e && e.message && e.message !== 'not-signed-in' && e.code !== 'auth/network-request-failed' ? (e.code === 'auth/invalid-credential' ? 'The current password is incorrect' : e.message) : 'Could not change the password'); }
+  finally { _cpBusy = false; }
+}

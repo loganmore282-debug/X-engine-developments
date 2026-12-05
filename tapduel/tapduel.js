@@ -61,7 +61,7 @@ function rules(sett, maxMoney) {
   const seconds = intList(s.tapDuelSeconds, MIN_SECONDS, MAX_ROUND_SECONDS, MAX_SECONDS) || DEFAULT_SECONDS;
   let fee = Number(s.tapDuelFeePct); if (!Number.isFinite(fee) || fee < 0 || fee > 50) fee = 10;
   let tps = Number(s.tapDuelMaxTps); if (!Number.isFinite(tps) || tps < 6 || tps > 20) tps = 12;
-  return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, seconds, needsPurchase: s.tapDuelNeedsPurchase !== false, maxTps: tps };
+  return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, seconds, needsDeposit: s.tapDuelNeedsDeposit !== false, maxTps: tps };
 }
 function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.seconds, r.feePct])).digest('hex').slice(0, 8); }
 // What the winner is paid: both stakes, less the fee taken from the LOSER's stake.
@@ -243,7 +243,7 @@ module.exports = function mountTapDuel(ctx) {
       const mine = activeByUser.get(uid), seat = mine ? seats.get(mine) : null;
       const hist = await db.collection('tapSeats').where('userId', '==', uid).where('status', '==', 'done').orderBy('createdAt', 'desc').limit(12).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', enabled: true, v: versionOf(R), feePct: R.feePct, tiers: R.stakes.map((s, i) => ({ tier: i, stake: s, win: payoutFor(s, R.feePct).payout })), lengths: R.seconds, online: playersNow(),
-        needsPurchase: R.needsPurchase, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake, seconds: seat.seconds } : null,
+        needsDeposit: R.needsDeposit, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake, seconds: seat.seconds } : null,
         history: hist.docs.map(d => { const x = d.data(); return { id: d.id, result: x.result, stake: x.stake, net: x.net || 0, seconds: x.seconds, myTaps: x.myTaps || 0, oppTaps: x.oppTaps || 0, tag: x.oppTag || '', at: x.finishedAt || 0 }; }) });
     } catch (e) { console.error('Tap Duel config:', e.message); err(res, 500, 'Could not load Tap Duel'); }
   });
@@ -265,7 +265,7 @@ module.exports = function mountTapDuel(ctx) {
         const u = uSnap.data();
         if (u.status === 'banned') { out = [403, 'Account suspended. Contact customer service.', { code: 'BANNED' }]; return; }
         if (u.registrationDone === false) { out = [403, 'Finish signing up first.', { code: 'REGISTRATION_REQUIRED' }]; return; }
-        if (R.needsPurchase && !((u.totalInvested || 0) > 0)) { out = [403, 'Buy a product first to play Tap Duel.', { code: 'NEEDS_PURCHASE' }]; return; }
+        if (R.needsDeposit && !((u.totalDeposited || 0) > 0)) { out = [403, 'Make your first deposit to play Tap Duel.', { code: 'NEEDS_DEPOSIT' }]; return; }
         const live = activeByUser.get(uid);
         if (live && seats.get(live) && ['waiting', 'matched', 'closing'].includes(seats.get(live).status)) { out = [409, 'You are already in a duel.', { code: 'ACTIVE', seat: live }]; return; }
         if ((Number(u.walletBalance) || 0) + 0.005 < stake) { out = [400, `Not enough balance. You need ${fmtMoney(stake)} to play.`, { code: 'FUNDS' }]; return; }
@@ -382,7 +382,7 @@ module.exports = function mountTapDuel(ctx) {
       const sett = await getSettings(), R = rules(sett, maxMoney);
       const snap = await db.collection('tapDuels').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(40).get().catch(() => ({ docs: [] }));
       const duelsOut = snap.docs.map(d => { const x = d.data(), o = x.outcome || {}; return { id: d.id, stake: x.stake, seconds: x.seconds, taps: o.taps || [0, 0], payout: o.payout || 0, fee: o.fee || 0, draw: !o.winnerSeat, at: x.finishedAt || x.createdAt || 0 }; });
-      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsPurchase: R.needsPurchase, maxTps: R.maxTps, online: playersNow(), duels: duelsOut,
+      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsDeposit: R.needsDeposit, maxTps: R.maxTps, online: playersNow(), duels: duelsOut,
         earned: duelsOut.reduce((n, d) => n + (d.fee || 0), 0) });
     } catch (e) { err(res, 500, 'Could not load Tap Duel'); }
   });
@@ -398,11 +398,11 @@ module.exports = function mountTapDuel(ctx) {
       if (!Number.isFinite(fee) || fee < 0 || fee > 50) return err(res, 400, 'The fee must be from 0 to 50 percent.');
       const tps = Number(b.maxTps);
       if (!Number.isFinite(tps) || tps < 6 || tps > 20) return err(res, 400, 'Most taps per second must be from 6 to 20.');
-      const doc = { tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsPurchase: b.needsPurchase !== false, tapDuelMaxTps: tps };
+      const doc = { tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false, tapDuelMaxTps: tps };
       await db.collection('settings').doc('main').set(doc, { merge: true });
       bustSettings();
       logAdminAction(req, 'tap_duel_saved', { enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct });
-      res.json({ status: 'success', enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct, stakes, seconds, needsPurchase: doc.tapDuelNeedsPurchase, maxTps: tps });
+      res.json({ status: 'success', enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct, stakes, seconds, needsDeposit: doc.tapDuelNeedsDeposit, maxTps: tps });
     } catch (e) { err(res, 500, 'Could not save Tap Duel'); }
   });
 

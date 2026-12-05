@@ -1,0 +1,130 @@
+
+/* ---------- DEPOSIT (MTN / Airtel through the automatic gateway; the amount, number and provider go to the server sealed) ---------- */
+var MTN_PFX = ['77', '78', '76', '39'], AIR_PFX = ['70', '75', '74', '20'];
+function netOf(local) { var p = String(local || '').slice(0, 2); return MTN_PFX.indexOf(p) >= 0 ? 'MTN Mobile Money' : AIR_PFX.indexOf(p) >= 0 ? 'Airtel Money' : ''; }
+function localPhone(raw) { var d = String(raw || '').replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3); return d.replace(/^0+/, ''); }
+function amountOf(id) { return Number(String(($('#' + id) || {}).value || '').replace(/[^\d]/g, '')) || 0; }
+function depChips() { var min = Number(setting('minDeposit', 10000)) || 0; return [10000, 20000, 50000, 100000, 200000, 500000].filter(function (v) { return v >= min; }).slice(0, 6); }
+PAGES.deposit = {
+  html: function () {
+    var min = Number(setting('minDeposit', 10000)), me = localPhone((S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+    var chips = depChips().map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('');
+    return '<div class="pg">' + hdr('Deposit', '<button class="rec" data-a="go" data-v="depositRec" aria-label="Records">' + ic('list') + '</button>') +
+      '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
+      '<div class="card2"><label>Amount</label><div class="in"><b>' + CUR + '</b><input id="dp_amt" type="tel" inputmode="numeric" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div><div class="chips">' + chips + '</div>' +
+      '<label>Pay with</label><div class="nets"><button class="' + (net === 'MTN Mobile Money' ? 'on' : '') + '" data-a="net" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (net === 'Airtel Money' ? 'on' : '') + '" data-a="net" data-v="Airtel Money">Airtel Money</button></div>' +
+      '<label>Mobile money number</label><div class="in"><b>+256</b><input id="dp_ph" type="tel" inputmode="numeric" placeholder="7XXXXXXXX" autocomplete="off" value="' + esc(S.sel.dph != null ? S.sel.dph : me) + '"></div></div>' +
+      '<button class="bigbtn" id="dp_go" data-a="dpGo">Pay</button>' +
+      '<div class="note">A payment request is sent to your phone. Enter your mobile money PIN to approve it and your balance is credited at once.<br>Minimum deposit ' + money(min) + '.</div></div>';
+  },
+  after: function () { var i = $('#dp_ph'); if (i) i.addEventListener('input', function () { var n = netOf(localPhone(i.value)); S.sel.dph = i.value; if (n && n !== S.sel.net) { S.sel.net = n; document.querySelectorAll('.nets button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === n); }); } }); }
+};
+var _clk = 0;
+function pgB64u(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function pgUnB64u(t) { var s = atob(String(t).replace(/-/g, '+').replace(/_/g, '/')); var u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+/* the payment details travel encrypted for this server only (a key made for each payment); the answer comes back encrypted too */
+async function sealedPost(path, body, again) {
+  var w = window, sub = w.crypto && w.crypto.subtle;
+  if (!sub || w.isSecureContext === false) return post(path, body);
+  var t0 = Date.now(), kr = await api('/pay/key'), t1 = Date.now(), k = kr.j;
+  if (!kr.ok || !k.jwk) return { status: 'error', message: msgOf(kr, 'Could not start the payment. Please try again.') };
+  if (typeof k.now === 'number') _clk = k.now - (t0 + t1) / 2;
+  var enc = new TextEncoder();
+  var server = await sub.importKey('jwk', k.jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  var mine = await sub.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  var aes = await sub.importKey('raw', await sub.digest('SHA-256', await sub.deriveBits({ name: 'ECDH', public: server }, mine.privateKey, 256)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  var epk = pgB64u(new Uint8Array(await sub.exportKey('raw', mine.publicKey)));
+  var iv = w.crypto.getRandomValues(new Uint8Array(12)), nonce = pgB64u(w.crypto.getRandomValues(new Uint8Array(18)));
+  var ct = new Uint8Array(await sub.encrypt({ name: 'AES-GCM', iv: iv, additionalData: enc.encode(k.kid + '.' + epk) }, aes, enc.encode(JSON.stringify(Object.assign({ ts: Date.now() + _clk, nonce: nonce }, body)))));
+  var r = await post(path, { sealed: { kid: k.kid, epk: epk, iv: pgB64u(iv), ct: pgB64u(ct) } });
+  if (r && r.code === 'SEAL_KEY' && !again) return sealedPost(path, body, true);   // the server restarted and has a new key
+  if (r && r.sealed) {
+    try {
+      var plain = await sub.decrypt({ name: 'AES-GCM', iv: pgUnB64u(r.sealed.iv), additionalData: enc.encode(k.kid + '.res') }, aes, pgUnB64u(r.sealed.ct));
+      return JSON.parse(new TextDecoder().decode(plain));
+    } catch (_) { return { status: 'error', message: 'Could not read the answer. Check Deposit Records before trying again.' }; }
+  }
+  return r;
+}
+var _dpBusy = false;
+async function dpGo() {
+  if (_dpBusy) return;
+  var min = Number(setting('minDeposit', 10000)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+  if (!amount) { toast('Please enter the deposit amount'); return; }
+  if (amount < min) { toast('Minimum deposit is ' + money(min)); return; }
+  if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number'); return; }
+  _dpBusy = true; busyBtn('#dp_go', true);
+  var r; try { r = await sealedPost('/deposit/marzpay', { amount: amount, phone: '+256' + me, network: net }); } catch (_) { r = null; }
+  _dpBusy = false; busyBtn('#dp_go', false);
+  if (!r || r.status !== 'success' || !r.depositId) { toast((r && r.message) || 'Could not start the payment. Please try again.'); return; }
+  S.pay = { id: r.depositId, ref: r.reference || '', amount: amount, phone: me, net: net, state: 'wait', token: ++_payTok };
+  go('pay');
+}
+/* waiting for the answer: the page asks the server about the payment every second (a first look at 0.7 s) and turns into its result */
+var _payTok = 0;
+PAGES.pay = {
+  html: function () {
+    var p = S.pay || {}, st = p.state;
+    var body = st === 'done' ? '<div class="pcirc ok">' + ic('check') + '</div><h3>Deposit received</h3><p>' + money(p.amount) + ' is in your wallet.</p><button class="bigbtn" data-a="payHome">Back to Home</button>'
+      : st === 'failed' ? '<div class="pcirc no">' + ic('x') + '</div><h3>Payment not completed</h3><p>' + esc(p.msg || 'The payment was declined or timed out.') + '</p><button class="bigbtn" data-a="payBack">Try again</button>'
+      : '<div class="pcirc wait"><i></i></div><h3>Approve on your phone</h3><p>A payment request for <b>' + money(p.amount) + '</b> was sent to <b>+256 ' + esc(p.phone) + '</b> (' + esc(p.net) + '). Enter your PIN to approve.</p><div class="note">You can leave this page. Your balance is credited as soon as the payment is approved.</div><button class="ghostbtn" data-a="payHome">Back to Home</button>';
+    return '<div class="pg payp"><div class="payc">' + body + '</div></div>';
+  },
+  after: function (a, top) { if (top && S.pay && S.pay.state === 'wait') payPoll(S.pay.token); }
+};
+async function payPoll(tok) {
+  var began = Date.now(), p = S.pay;
+  await new Promise(function (r) { setTimeout(r, 700); });
+  while (S.pay && S.pay.token === tok && Date.now() - began < 240000) {
+    var t0 = Date.now(), r = await post('/deposit/marzpay/status', { depositId: p.id });
+    if (!S.pay || S.pay.token !== tok) return;
+    if (r && r.status === 'success' && r.state === 'matched') { S.pay.state = 'done'; loadAccount().then(function () { patchBal(); }); loadDr(); if (cur().name === 'pay') draw(); return; }
+    if (r && r.status === 'success' && r.state === 'failed') { S.pay.state = 'failed'; S.pay.msg = r.message; if (cur().name === 'pay') draw(); return; }
+    var spent = Date.now() - t0; if (spent < (Date.now() - began < 70000 ? 1000 : 4000)) await new Promise(function (r2) { setTimeout(r2, (Date.now() - began < 70000 ? 1000 : 4000) - spent); });
+  }
+}
+
+/* ---------- WITHDRAW (to a saved mobile money number) ---------- */
+function acctLabel(b) { return b.network + ' - ' + b.phone; }
+PAGES.withdraw = {
+  html: function () {
+    var min = Number(setting('minWithdraw', 20000)), fee = Number(setting('withdrawFeePct', 20)), banks = S.banks || [], b = banks.find(function (x) { return x.id === S.sel.bank; }) || banks[0] || null;
+    if (b) S.sel.bank = b.id;
+    var pick = banks.length ? '<div class="accts">' + banks.map(function (x) { return '<button class="' + (b && x.id === b.id ? 'on' : '') + '" data-a="useBank" data-v="' + esc(x.id) + '"><b>' + esc(x.network) + '</b><span>' + esc(x.phone) + '</span><i data-a="delBank" data-v="' + esc(x.id) + '">' + ic('x') + '</i></button>'; }).join('') + '</div>' : '';
+    var add = '<div class="addacct"><label>' + (banks.length ? 'Add another number' : 'Where should we send your money?') + '</label><div class="nets"><button class="' + ((S.sel.wnet || 'MTN Mobile Money') === 'MTN Mobile Money' ? 'on' : '') + '" data-a="wnet" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (S.sel.wnet === 'Airtel Money' ? 'on' : '') + '" data-a="wnet" data-v="Airtel Money">Airtel Money</button></div>' +
+      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button></div>';
+    return '<div class="pg">' + hdr('Withdraw', '<button class="rec" data-a="go" data-v="withdrawRec" aria-label="Records">' + ic('list') + '</button>') +
+      '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
+      '<div class="card2"><label>Withdraw to</label>' + pick + (banks.length && !S.sel.addOpen ? '<button class="linkb" data-a="addOpen">+ Add another number</button>' : add) +
+      '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
+      '<div class="rv"><span>You receive: <span id="wd_rv">' + money(0) + '</span></span><span>Fee: ' + fee + '%</span></div></div>' +
+      '<button class="bigbtn" id="wd_go" data-a="wdGo">Confirm</button>' +
+      '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. A fee of ' + fee + '% of the amount applies.<br>3. Funds are credited within 4-24 hours.<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
+  },
+  after: function (a, top) {
+    var i = $('#wd_amt'); if (i) i.addEventListener('input', wdCalc); wdCalc();
+    if (top) loadBanks().then(function () { if (cur().name === 'withdraw' && !busyInput()) draw(); });
+  }
+};
+function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'); if (!i || !e) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0, fee = Number(setting('withdrawFeePct', 20)); e.textContent = money(Math.floor(v * (100 - fee) / 100)); }
+var _wdBusy = false;
+async function saveAcct() {
+  var ph = localPhone(($('#wd_ph') || {}).value), nm = String(($('#wd_nm') || {}).value || '').trim(), net = S.sel.wnet || 'MTN Mobile Money';
+  if (ph.length !== 9 || ph.charAt(0) !== '7') { toast('Enter a valid mobile money number'); return; }
+  if (!nm) { toast('Enter the name on the account'); return; }
+  var r = await api('/bank/save', { holder: nm, network: net, phone: '+256' + ph });
+  if (!r.ok) { toast(msgOf(r, 'Could not save the number.')); return; }
+  S.sel.addOpen = false; await loadBanks(); if (S.banks.length) S.sel.bank = S.banks[S.banks.length - 1].id; toast('Number saved'); draw();
+}
+async function wdGo() {
+  var b = (S.banks || []).find(function (x) { return x.id === S.sel.bank; }), v = amountOf('wd_amt');
+  if (!b) { toast('Save a mobile money number first'); return; }
+  if (!v) { toast('Please enter the amount'); return; }
+  if (v > bal()) { toast('Insufficient balance'); return; }
+  if (_wdBusy) return; _wdBusy = true; busyBtn('#wd_go', true);
+  try {
+    var r = await api('/withdraw/request', { amount: v, network: b.network, phone: b.phone });
+    if (!r.ok) { toast(msgOf(r, 'Withdrawal failed. Please try again.')); return; }
+    toast('Withdrawal request submitted'); var i = $('#wd_amt'); if (i) i.value = ''; await Promise.all([loadAccount(), loadWl()]); S.sel.addOpen = false; draw();
+  } finally { _wdBusy = false; busyBtn('#wd_go', false); }
+}

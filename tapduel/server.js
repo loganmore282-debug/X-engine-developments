@@ -719,7 +719,7 @@ const DEFAULT_SETTINGS = {
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
   wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {}, countryContacts: {},
   // Tap Duel (Admin > Settings > Tap Duel; saved only by /admin/tapduel/save)
-  tapDuelEnabled: false, tapDuelFeePct: 10, tapDuelStakes: [2500, 5000, 15000, 50000, 200000, 500000], tapDuelSeconds: [10, 20, 30], tapDuelNeedsPurchase: true, tapDuelMaxTps: 12,
+  tapDuelEnabled: true, tapDuelFeePct: 10, tapDuelStakes: [2500, 5000, 15000, 50000, 200000, 500000], tapDuelSeconds: [10, 20, 30], tapDuelNeedsDeposit: true, tapDuelMaxTps: 12,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '9:00 AM-7:00 PM', supportEmail: '',
   rulesText: '', aboutText: '',
   // the size of ALL the words of the welcome message / About us / Regulation (design units: 28 and 26 are the original sizes), set in the admin panel with the size buttons
@@ -4046,7 +4046,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'tapDuelEnabled', 'tapDuelFeePct', 'tapDuelStakes', 'tapDuelSeconds', 'tapDuelNeedsPurchase', 'tapDuelMaxTps', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'tapDuelEnabled', 'tapDuelFeePct', 'tapDuelStakes', 'tapDuelSeconds', 'tapDuelNeedsDeposit', 'tapDuelMaxTps', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Each country has its own Group and Customer Service (Admin > Countries). The links in Settings > Support are Uganda's. A signed-in member of ANOTHER country gets only their own country's
@@ -8192,7 +8192,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.tapDuelEnabled; delete updates.tapDuelFeePct; delete updates.tapDuelStakes; delete updates.tapDuelSeconds; delete updates.tapDuelNeedsPurchase; delete updates.tapDuelMaxTps; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.tapDuelEnabled; delete updates.tapDuelFeePct; delete updates.tapDuelStakes; delete updates.tapDuelSeconds; delete updates.tapDuelNeedsDeposit; delete updates.tapDuelMaxTps; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
