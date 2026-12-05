@@ -34,6 +34,31 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     ok(/My balance/.test(home) && /Deposit/.test(home) && /Withdraw/.test(home) && /Service/.test(home) && /Channel/.test(home), 'Home has the balance, Deposit, Withdraw, Service and Channel', home.slice(0, 120));
     eq(await p2.locator('.nav button').count(), 3, 'the bottom navigation has three buttons'); eq(await p2.locator('.nav button').allInnerTexts(), ['Home', 'Team', 'Account'], 'Home, Team, Account');
     ok((await p2.locator('.home .td-stake').count()) >= 3 && (await p2.locator('#tdGo').count()) === 1, 'the duel lobby is on Home (stakes and Find opponent)');
+    // the rules sheet closes (cross, dark area, Got it, Escape), sits above the bottom navigation
+    for (const how of ['cross', 'backdrop', 'gotit', 'escape']) {
+      await p2.click('.home .rl'); await sleep(300); ok(await p2.evaluate(() => _td.rulesOpen), 'the rules sheet opens');
+      ok(await p2.evaluate(() => { const c = document.querySelector('.td-rules-card .td-btn').getBoundingClientRect(), n = document.querySelector('.nav').getBoundingClientRect(); return c.bottom <= n.top + 1 || document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2).closest('.td-rules-card') !== null; }), 'the Got it button is not hidden behind the navigation');
+      if (how === 'cross') await p2.click('.td-x'); else if (how === 'backdrop') await p2.mouse.click(180, 30); else if (how === 'gotit') await p2.click('.td-rules-card .td-btn'); else await p2.keyboard.press('Escape');
+      await sleep(300); ok(await p2.evaluate(() => !_td.rulesOpen && !document.querySelector('#tdRules.show')), 'the rules sheet closes by ' + how);
+    }
+    // a stake the member cannot afford: the button says Add funds and opens the Deposit page
+    await p2.click('.td-stake >> nth=5'); ok(/Add funds/.test(await p2.locator('#tdGo').innerText()), 'Add funds shows for a stake that is too high');
+    await p2.click('#tdGo'); await sleep(700); eq(await p2.evaluate(() => cur().name), 'deposit', 'Add funds opens the Deposit page');
+    await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake'); await p2.click('.td-stake >> nth=0');
+    // phone number fields: digits only, 9 digits (7...) or 10 with the 0 in front
+    await p2.evaluate(() => { S.stack = []; go('withdraw'); }); await sleep(500);
+    for (const [typed, want] of [['0772000009999', '0772000009'], ['772000009999', '772000009'], ['+256772000009', '772000009'], ['77a2-00 0009', '772000009']]) { await p2.fill('#wd_ph', ''); await p2.type('#wd_ph', typed); eq(await p2.inputValue('#wd_ph'), want, 'phone field keeps ' + want + ' for ' + typed); }
+    await p2.evaluate(() => { S.stack = []; go('deposit'); }); await sleep(500); await p2.fill('#dp_amt', ''); await p2.type('#dp_amt', '12345678901'); eq((await p2.inputValue('#dp_amt')).length, 9, 'an amount field takes at most 9 digits');
+    // profile photo: choose, shown after a reload, remove
+    await p2.evaluate(() => { S.stack = []; tab('account'); }); await p2.waitForSelector('.mn .av'); await sleep(400);
+    fs.writeFileSync(dir + '/pic.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64'));
+    const [fc] = await Promise.all([p2.waitForEvent('filechooser'), p2.click('.mn .av')]); await fc.setFiles(dir + '/pic.png'); await sleep(1500);
+    eq(await p2.locator('.mn .av img').count(), 1, 'the chosen photo is shown on Account');
+    await p2.reload({ waitUntil: 'load' }); await p2.waitForSelector('.mn .av'); await sleep(600);
+    eq(await p2.locator('.mn .av img').count(), 1, 'the photo is still there after a reload (kept on the server)');
+    await p2.click('.rmp'); await sleep(900); eq(await p2.locator('.mn .av img').count(), 0, 'the photo can be removed');
+    eq((await J('POST', '/profile/photo', { photo: 'not a picture' }, m2.token)).s, 400, 'the server refuses a photo that is not a small JPEG');
+    await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // the other pages
     const pages = { team: /invitation code/i, account: /Duel history/, deposit: /MTN Mobile Money/, withdraw: /mobile money number/i, depositRec: /Deposit Records/, withdrawRec: /Withdrawal Records/, balance: /Balance Records/, duels: /Duel History/, teamRec: /Team Records/, chpw: /Change Password/, cs: /Customer Service/, about: /About us/, rules: /Rules/, messages: /Messages/ };
     for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }

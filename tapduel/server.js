@@ -3585,7 +3585,7 @@ async function accountView(uid) {
       phone: u.phone, walletBalance: round2(u.walletBalance), totalDeposited: u.totalDeposited || 0,
       totalEarned: round2(u.totalEarned), totalWithdrawn: u.totalWithdrawn || 0, totalInvested: u.totalInvested || 0,
       checkinStreak: u.checkinStreak || 0, lastCheckinAt: u.lastCheckinAt || null, checkinDays: u.checkinDays || 0, checkinTotal: round2(u.checkinTotal), checkedToday: u.lastCheckinDay === nowStr().date.replace(/\//g, '-'),
-      referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null, publicId: u.publicId || null, registrationDone: !!u.registrationDone,
+      referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null, publicId: u.publicId || null, registrationDone: !!u.registrationDone, photo: typeof u.photo === 'string' ? u.photo : '',
       vipLevel, withdrawAnytime: u.withdrawAnytime === true,
       team: { l1: u.teamL1Count || 0, l2: u.teamL2Count || 0, l3: u.teamL3Count || 0, commission: u.teamCommission || 0 }
     // The member's OWN region, which the middleware has already put in

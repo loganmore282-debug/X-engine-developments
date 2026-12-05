@@ -48,4 +48,15 @@ module.exports = function mountTapDuelRecords(ctx) {
       res.json({ status: 'success' });
     } catch (e) { err(res, 500, 'Could not remove the number'); }
   });
+
+  // ---- the member's profile photo (a small square JPEG the app makes on the phone; empty text removes it) ----
+  app.post('/profile/photo', async (req, res) => {
+    const uid = await member(req, res); if (!uid) return;
+    try {
+      const photo = String((req.body || {}).photo == null ? '' : (req.body || {}).photo);
+      if (photo !== '' && (photo.length > 40000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo))) return err(res, 400, 'Please choose a smaller picture.');
+      await db.collection('users').doc(uid).update({ photo });
+      res.json({ status: 'success', photo });
+    } catch (e) { err(res, 500, 'Could not save the picture'); }
+  });
 };

@@ -11,9 +11,9 @@ PAGES.deposit = {
     var chips = depChips().map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('');
     return '<div class="pg">' + hdr('Deposit', '<button class="rec" data-a="go" data-v="depositRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
-      '<div class="card2"><label>Amount</label><div class="in"><b>' + CUR + '</b><input id="dp_amt" type="tel" inputmode="numeric" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div><div class="chips">' + chips + '</div>' +
+      '<div class="card2"><label>Amount</label><div class="in"><b>' + CUR + '</b><input id="dp_amt" type="tel" inputmode="numeric" maxlength="9" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div><div class="chips">' + chips + '</div>' +
       '<label>Pay with</label><div class="nets"><button class="' + (net === 'MTN Mobile Money' ? 'on' : '') + '" data-a="net" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (net === 'Airtel Money' ? 'on' : '') + '" data-a="net" data-v="Airtel Money">Airtel Money</button></div>' +
-      '<label>Mobile money number</label><div class="in"><b>+256</b><input id="dp_ph" type="tel" inputmode="numeric" placeholder="7XXXXXXXX" autocomplete="off" value="' + esc(S.sel.dph != null ? S.sel.dph : me) + '"></div></div>' +
+      '<label>Mobile money number</label><div class="in"><b>+256</b><input id="dp_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="7XXXXXXXX" autocomplete="off" value="' + esc(S.sel.dph != null ? S.sel.dph : me) + '"></div></div>' +
       '<button class="bigbtn" id="dp_go" data-a="dpGo">Pay</button>' +
       '<div class="note">A payment request is sent to your phone. Enter your mobile money PIN to approve it and your balance is credited at once.<br>Minimum deposit ' + money(min) + '.</div></div>';
   },
@@ -52,7 +52,7 @@ async function dpGo() {
   var min = Number(setting('minDeposit', 10000)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
   if (!amount) { toast('Please enter the deposit amount'); return; }
   if (amount < min) { toast('Minimum deposit is ' + money(min)); return; }
-  if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number'); return; }
+  if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }
   _dpBusy = true; busyBtn('#dp_go', true);
   var r; try { r = await sealedPost('/deposit/marzpay', { amount: amount, phone: '+256' + me, network: net }); } catch (_) { r = null; }
   _dpBusy = false; busyBtn('#dp_go', false);
@@ -92,11 +92,11 @@ PAGES.withdraw = {
     if (b) S.sel.bank = b.id;
     var pick = banks.length ? '<div class="accts">' + banks.map(function (x) { return '<button class="' + (b && x.id === b.id ? 'on' : '') + '" data-a="useBank" data-v="' + esc(x.id) + '"><b>' + esc(x.network) + '</b><span>' + esc(x.phone) + '</span><i data-a="delBank" data-v="' + esc(x.id) + '">' + ic('x') + '</i></button>'; }).join('') + '</div>' : '';
     var add = '<div class="addacct"><label>' + (banks.length ? 'Add another number' : 'Where should we send your money?') + '</label><div class="nets"><button class="' + ((S.sel.wnet || 'MTN Mobile Money') === 'MTN Mobile Money' ? 'on' : '') + '" data-a="wnet" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (S.sel.wnet === 'Airtel Money' ? 'on' : '') + '" data-a="wnet" data-v="Airtel Money">Airtel Money</button></div>' +
-      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button></div>';
+      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button></div>';
     return '<div class="pg">' + hdr('Withdraw', '<button class="rec" data-a="go" data-v="withdrawRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
       '<div class="card2"><label>Withdraw to</label>' + pick + (banks.length && !S.sel.addOpen ? '<button class="linkb" data-a="addOpen">+ Add another number</button>' : add) +
-      '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
+      '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" maxlength="9" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
       '<div class="rv"><span>You receive: <span id="wd_rv">' + money(0) + '</span></span><span>Fee: ' + fee + '%</span></div></div>' +
       '<button class="bigbtn" id="wd_go" data-a="wdGo">Confirm</button>' +
       '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. A fee of ' + fee + '% of the amount applies.<br>3. Funds are credited within 4-24 hours.<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
@@ -110,7 +110,7 @@ function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'); if (!i || !e) return;
 var _wdBusy = false;
 async function saveAcct() {
   var ph = localPhone(($('#wd_ph') || {}).value), nm = String(($('#wd_nm') || {}).value || '').trim(), net = S.sel.wnet || 'MTN Mobile Money';
-  if (ph.length !== 9 || ph.charAt(0) !== '7') { toast('Enter a valid mobile money number'); return; }
+  if (ph.length !== 9 || ph.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }
   if (!nm) { toast('Enter the name on the account'); return; }
   var r = await api('/bank/save', { holder: nm, network: net, phone: '+256' + ph });
   if (!r.ok) { toast(msgOf(r, 'Could not save the number.')); return; }

@@ -109,6 +109,15 @@ src=src.replace('<button type="button" class="td-btn alt" onclick="tdRules(false
 src=src.replace("main.innerHTML = '<div class=\"td-scroll\"><section class=\"td-hero\">","main.innerHTML = '<div class=\"td-lobby\"><section class=\"td-hero\">")
 src=src.replace("tdRenderLobby(tdEl('tdMain'))","tdRenderLobby(tdEl('tdLobbyBox'))")
 src=src.replace("if (r.code === 'FUNDS') {","if (r.code === 'NEEDS_DEPOSIT') { tdToast(r.message || 'Make your first deposit to play'); setTimeout(function(){ go('deposit'); }, 700); return; }\n    if (r.code === 'FUNDS') {")
+
+# --- review fixes ---
+# the Add funds button: the local `var go` hid the page function go(), so go('deposit') crashed
+src=src.replace("_td.busy = true; var go = tdEl('tdGo'); if (go) go.disabled = true;","_td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;")
+src=src.replace("_td.busy = false; if (go) go.disabled = false;","_td.busy = false; if (gob) gob.disabled = false;")
+src=src.replace("if (bal + 0.5 < t.stake) { tdLeave(false); setTimeout(function(){ go('deposit'); }, 400); return; }","if (bal + 0.5 < t.stake) { go('deposit'); return; }")
+# the rules sheet: a close cross, tap on the dark area closes, Escape closes
+src=src.replace('<div class="td-rules-card"><h3>How Tap Duel works</h3><ol>','<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Tap Duel works</h3><ol>')
+src=src.replace("box.classList.add('show'); _td.rulesOpen = true;","box.classList.add('show'); _td.rulesOpen = true; box.onclick = function(e){ if (e.target === box) tdRules(false); };\n  var cd = box.querySelector('.td-rules-card'); if (cd) cd.scrollTop = 0;")
 open('td_port.js','w').write(src)
 print(len(src.split('\n')),'lines')
 for k in ['STATE','duelFabSync','notify(','refreshAfterWithdraw','openDepositSheet','numGroup(','post(','$(']:

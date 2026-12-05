@@ -1,11 +1,11 @@
 
 /* ---------- AUTH ---------- */
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
-var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tdLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="url(#tdLg)" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
   var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
-  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel"></div>';
+  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="tel"></div>';
   return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
     '<div class="form" id="aform_' + p + '"><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
     phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
@@ -22,8 +22,10 @@ function refreshAuth() { var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholde
 function phoneCheck(raw, form, id) {
   var d = ph9(raw);
   if (!d) { authToast('Please enter your phone number', form); return null; }
-  if (d.charAt(0) === '0') { var inp = $('#' + id); if (inp) inp.value = d.replace(/^0+/, ''); authToast('Phone number cannot start with 0', form); return null; }
-  if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Please enter a valid phone number', form); return null; }
+  if (d.indexOf('256') === 0) d = d.slice(3);
+  if (d.charAt(0) === '0') d = d.slice(1);
+  if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Enter 9 digits like 7XXXXXXXX, or 10 digits with the 0 in front', form); return null; }
+  var inp = $('#' + id); if (inp) inp.value = d;
   return d;
 }
 var _authBusy = false, _regBusy = false;
@@ -111,7 +113,7 @@ PAGES.account = {
   html: function () {
     var a = S.acct || {}, p = String(a.phone || ''), disp = p.replace(/^\+(\d{3})(\d+)$/, '+$1 $2'), row = function (act, v, icon, label) { return '<button data-a="' + act + '" data-v="' + v + '"><span class="i">' + ic(icon) + '</span><span class="t">' + label + '</span><span class="c">' + ic('chev') + '</span></button>'; };
     var w = (S.hist && S.hist.won) || 0;
-    return '<div class="mn"><div class="u"><div class="av">' + ic('user') + '</div><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div></div></div>' +
+    return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +

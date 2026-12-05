@@ -1,4 +1,42 @@
 
+/* ---------- profile photo + number fields ---------- */
+var _photoBusy = false;
+function pickPhoto() {
+  if (_photoBusy) return; var f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+  f.onchange = function () {
+    var file = f.files && f.files[0]; if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('Please choose a picture'); return; }
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onerror = function () { URL.revokeObjectURL(url); toast('This picture cannot be opened'); };
+    im.onload = function () {
+      URL.revokeObjectURL(url);
+      var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, side = Math.min(w, h), N = 192, c = document.createElement('canvas'); c.width = c.height = N;
+      var x = c.getContext('2d'); x.fillStyle = '#10205a'; x.fillRect(0, 0, N, N); x.drawImage(im, (w - side) / 2, (h - side) / 2, side, side, 0, 0, N, N);
+      var q = 0.82, out = c.toDataURL('image/jpeg', q); while (out.length > 30000 && q > 0.35) { q -= 0.12; out = c.toDataURL('image/jpeg', q); }
+      savePhoto(out);
+    };
+    im.src = url;
+  };
+  f.click();
+}
+async function savePhoto(data) {
+  if (_photoBusy) return; _photoBusy = true;
+  var r = await api('/profile/photo', { photo: data }); _photoBusy = false;
+  if (!r.ok) { toast(msgOf(r, 'Could not save the picture.')); return; }
+  if (S.acct) S.acct.photo = data; toast(data ? 'Photo saved' : 'Photo removed'); if (cur().name === 'account') draw();
+}
+/* a phone number field takes digits only: 9 digits (7XXXXXXXX) or 10 with the 0 in front; an amount field takes up to 9 digits */
+document.addEventListener('input', function (e) {
+  var i = e.target; if (!i || i.tagName !== 'INPUT' || !i.id) return;
+  if (/_ph$/.test(i.id)) {
+    var d = i.value.replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3);
+    d = d.slice(0, d.charAt(0) === '0' ? 10 : 9); if (i.value !== d) i.value = d;
+  } else if (/_amt$/.test(i.id)) {
+    var a = i.value.replace(/\D/g, '').slice(0, 9); if (i.value !== a) i.value = a;
+  }
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window._td && _td.rulesOpen) tdRules(false); });
+
 /* ---------- actions ---------- */
 function logout() { dialog({ title: 'Log out', text: 'Are you sure you want to log out?', ok: 'Log out', onOk: function () { window.fbSignOut(); } }); }
 function signedOut() { if (window.fbAuth && window.fbAuth.currentUser) window.fbSignOut(); }
@@ -10,6 +48,7 @@ var A = {
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
+  photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
   tlv: function (el) { S.tl = +el.dataset.v; draw(); if (!S.members[S.tl]) loadMembers(S.tl).then(function () { if (cur().name === 'teamRec') draw(); }); },

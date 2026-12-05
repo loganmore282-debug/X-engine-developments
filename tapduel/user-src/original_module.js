@@ -7,6 +7,7 @@ var IC = {
   team: '<circle cx="9" cy="8.4" r="3.3"/><path d="M2.8 20c.4-3.5 3-5.5 6.2-5.5s5.8 2 6.2 5.5"/><path d="M16.3 5.3a3.2 3.2 0 0 1 0 6.2"/><path d="M17.6 14.7c2.4.6 3.8 2.4 4.1 5.3"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.2 20.5c.5-4 3.7-6.3 7.8-6.3s7.3 2.3 7.8 6.3"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  camera: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.2-2h5.6L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.8" r="3.3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   wallet: '<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2"/><path d="M3 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M21 9.5h-5a2.5 2.5 0 0 0 0 5h5z"/>',
@@ -175,11 +176,11 @@ function shareUrl(code) { return location.origin + '/reg?code=' + encodeURICompo
 
 /* ---------- AUTH ---------- */
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
-var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tdLg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="url(#tdLg)" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
   var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
-  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel"></div>';
+  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="tel"></div>';
   return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
     '<div class="form" id="aform_' + p + '"><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
     phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
@@ -196,8 +197,10 @@ function refreshAuth() { var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholde
 function phoneCheck(raw, form, id) {
   var d = ph9(raw);
   if (!d) { authToast('Please enter your phone number', form); return null; }
-  if (d.charAt(0) === '0') { var inp = $('#' + id); if (inp) inp.value = d.replace(/^0+/, ''); authToast('Phone number cannot start with 0', form); return null; }
-  if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Please enter a valid phone number', form); return null; }
+  if (d.indexOf('256') === 0) d = d.slice(3);
+  if (d.charAt(0) === '0') d = d.slice(1);
+  if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Enter 9 digits like 7XXXXXXXX, or 10 digits with the 0 in front', form); return null; }
+  var inp = $('#' + id); if (inp) inp.value = d;
   return d;
 }
 var _authBusy = false, _regBusy = false;
@@ -285,7 +288,7 @@ PAGES.account = {
   html: function () {
     var a = S.acct || {}, p = String(a.phone || ''), disp = p.replace(/^\+(\d{3})(\d+)$/, '+$1 $2'), row = function (act, v, icon, label) { return '<button data-a="' + act + '" data-v="' + v + '"><span class="i">' + ic(icon) + '</span><span class="t">' + label + '</span><span class="c">' + ic('chev') + '</span></button>'; };
     var w = (S.hist && S.hist.won) || 0;
-    return '<div class="mn"><div class="u"><div class="av">' + ic('user') + '</div><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div></div></div>' +
+    return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
@@ -385,9 +388,9 @@ PAGES.deposit = {
     var chips = depChips().map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('');
     return '<div class="pg">' + hdr('Deposit', '<button class="rec" data-a="go" data-v="depositRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
-      '<div class="card2"><label>Amount</label><div class="in"><b>' + CUR + '</b><input id="dp_amt" type="tel" inputmode="numeric" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div><div class="chips">' + chips + '</div>' +
+      '<div class="card2"><label>Amount</label><div class="in"><b>' + CUR + '</b><input id="dp_amt" type="tel" inputmode="numeric" maxlength="9" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div><div class="chips">' + chips + '</div>' +
       '<label>Pay with</label><div class="nets"><button class="' + (net === 'MTN Mobile Money' ? 'on' : '') + '" data-a="net" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (net === 'Airtel Money' ? 'on' : '') + '" data-a="net" data-v="Airtel Money">Airtel Money</button></div>' +
-      '<label>Mobile money number</label><div class="in"><b>+256</b><input id="dp_ph" type="tel" inputmode="numeric" placeholder="7XXXXXXXX" autocomplete="off" value="' + esc(S.sel.dph != null ? S.sel.dph : me) + '"></div></div>' +
+      '<label>Mobile money number</label><div class="in"><b>+256</b><input id="dp_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="7XXXXXXXX" autocomplete="off" value="' + esc(S.sel.dph != null ? S.sel.dph : me) + '"></div></div>' +
       '<button class="bigbtn" id="dp_go" data-a="dpGo">Pay</button>' +
       '<div class="note">A payment request is sent to your phone. Enter your mobile money PIN to approve it and your balance is credited at once.<br>Minimum deposit ' + money(min) + '.</div></div>';
   },
@@ -426,7 +429,7 @@ async function dpGo() {
   var min = Number(setting('minDeposit', 10000)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
   if (!amount) { toast('Please enter the deposit amount'); return; }
   if (amount < min) { toast('Minimum deposit is ' + money(min)); return; }
-  if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number'); return; }
+  if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }
   _dpBusy = true; busyBtn('#dp_go', true);
   var r; try { r = await sealedPost('/deposit/marzpay', { amount: amount, phone: '+256' + me, network: net }); } catch (_) { r = null; }
   _dpBusy = false; busyBtn('#dp_go', false);
@@ -466,11 +469,11 @@ PAGES.withdraw = {
     if (b) S.sel.bank = b.id;
     var pick = banks.length ? '<div class="accts">' + banks.map(function (x) { return '<button class="' + (b && x.id === b.id ? 'on' : '') + '" data-a="useBank" data-v="' + esc(x.id) + '"><b>' + esc(x.network) + '</b><span>' + esc(x.phone) + '</span><i data-a="delBank" data-v="' + esc(x.id) + '">' + ic('x') + '</i></button>'; }).join('') + '</div>' : '';
     var add = '<div class="addacct"><label>' + (banks.length ? 'Add another number' : 'Where should we send your money?') + '</label><div class="nets"><button class="' + ((S.sel.wnet || 'MTN Mobile Money') === 'MTN Mobile Money' ? 'on' : '') + '" data-a="wnet" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (S.sel.wnet === 'Airtel Money' ? 'on' : '') + '" data-a="wnet" data-v="Airtel Money">Airtel Money</button></div>' +
-      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button></div>';
+      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button></div>';
     return '<div class="pg">' + hdr('Withdraw', '<button class="rec" data-a="go" data-v="withdrawRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
       '<div class="card2"><label>Withdraw to</label>' + pick + (banks.length && !S.sel.addOpen ? '<button class="linkb" data-a="addOpen">+ Add another number</button>' : add) +
-      '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
+      '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" maxlength="9" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
       '<div class="rv"><span>You receive: <span id="wd_rv">' + money(0) + '</span></span><span>Fee: ' + fee + '%</span></div></div>' +
       '<button class="bigbtn" id="wd_go" data-a="wdGo">Confirm</button>' +
       '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. A fee of ' + fee + '% of the amount applies.<br>3. Funds are credited within 4-24 hours.<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
@@ -484,7 +487,7 @@ function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'); if (!i || !e) return;
 var _wdBusy = false;
 async function saveAcct() {
   var ph = localPhone(($('#wd_ph') || {}).value), nm = String(($('#wd_nm') || {}).value || '').trim(), net = S.sel.wnet || 'MTN Mobile Money';
-  if (ph.length !== 9 || ph.charAt(0) !== '7') { toast('Enter a valid mobile money number'); return; }
+  if (ph.length !== 9 || ph.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }
   if (!nm) { toast('Enter the name on the account'); return; }
   var r = await api('/bank/save', { holder: nm, network: net, phone: '+256' + ph });
   if (!r.ok) { toast(msgOf(r, 'Could not save the number.')); return; }
@@ -604,7 +607,7 @@ function tdRules(open){
   tdEnsure(); var box = tdEl('tdRules'); if (!box) return;
   if (!open) { box.classList.remove('show'); _td.rulesOpen = false; return; }
   var c = _td.cfg || {}, fee = Number(c.feePct) || 0;
-  box.innerHTML = '<div class="td-rules-card"><h3>How Tap Duel works</h3><ol>'
+  box.innerHTML = '<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Tap Duel works</h3><ol>'
     + '<li>Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.</li>'
     + '<li>We pair you with a real player who picked the same stake and the same length.</li>'
     + '<li>After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.</li>'
@@ -613,7 +616,8 @@ function tdRules(open){
     + '<li>No opponent within 30 seconds: your stake goes back to your wallet.</li>'
     + '<li>Taps faster than a person can tap are not counted, so auto-tappers do not help.</li></ol>'
     + '<button type="button" class="td-btn alt" data-a="tdRulesClose">Got it</button></div>';
-  box.classList.add('show'); _td.rulesOpen = true;
+  box.classList.add('show'); _td.rulesOpen = true; box.onclick = function(e){ if (e.target === box) tdRules(false); };
+  var cd = box.querySelector('.td-rules-card'); if (cd) cd.scrollTop = 0;
 }
 window.tdRules = tdRules;
 function tdRender(){
@@ -660,10 +664,10 @@ window.tdJoin = async function(){
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((S.acct || {}).walletBalance) || 0;
-  if (bal + 0.5 < t.stake) { tdLeave(false); setTimeout(function(){ go('deposit'); }, 400); return; }
-  _td.busy = true; var go = tdEl('tdGo'); if (go) go.disabled = true;
+  if (bal + 0.5 < t.stake) { go('deposit'); return; }
+  _td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;
   var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
-  _td.busy = false; if (go) go.disabled = false;
+  _td.busy = false; if (gob) gob.disabled = false;
   if (r.stale) return;
   if (r.status !== 'success') {
     if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Stakes were updated'); tdRender(); return; }
@@ -940,6 +944,44 @@ window.tdAgain = async function(){
 };
 
 
+/* ---------- profile photo + number fields ---------- */
+var _photoBusy = false;
+function pickPhoto() {
+  if (_photoBusy) return; var f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*';
+  f.onchange = function () {
+    var file = f.files && f.files[0]; if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('Please choose a picture'); return; }
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onerror = function () { URL.revokeObjectURL(url); toast('This picture cannot be opened'); };
+    im.onload = function () {
+      URL.revokeObjectURL(url);
+      var w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, side = Math.min(w, h), N = 192, c = document.createElement('canvas'); c.width = c.height = N;
+      var x = c.getContext('2d'); x.fillStyle = '#10205a'; x.fillRect(0, 0, N, N); x.drawImage(im, (w - side) / 2, (h - side) / 2, side, side, 0, 0, N, N);
+      var q = 0.82, out = c.toDataURL('image/jpeg', q); while (out.length > 30000 && q > 0.35) { q -= 0.12; out = c.toDataURL('image/jpeg', q); }
+      savePhoto(out);
+    };
+    im.src = url;
+  };
+  f.click();
+}
+async function savePhoto(data) {
+  if (_photoBusy) return; _photoBusy = true;
+  var r = await api('/profile/photo', { photo: data }); _photoBusy = false;
+  if (!r.ok) { toast(msgOf(r, 'Could not save the picture.')); return; }
+  if (S.acct) S.acct.photo = data; toast(data ? 'Photo saved' : 'Photo removed'); if (cur().name === 'account') draw();
+}
+/* a phone number field takes digits only: 9 digits (7XXXXXXXX) or 10 with the 0 in front; an amount field takes up to 9 digits */
+document.addEventListener('input', function (e) {
+  var i = e.target; if (!i || i.tagName !== 'INPUT' || !i.id) return;
+  if (/_ph$/.test(i.id)) {
+    var d = i.value.replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3);
+    d = d.slice(0, d.charAt(0) === '0' ? 10 : 9); if (i.value !== d) i.value = d;
+  } else if (/_amt$/.test(i.id)) {
+    var a = i.value.replace(/\D/g, '').slice(0, 9); if (i.value !== a) i.value = a;
+  }
+});
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window._td && _td.rulesOpen) tdRules(false); });
+
 /* ---------- actions ---------- */
 function logout() { dialog({ title: 'Log out', text: 'Are you sure you want to log out?', ok: 'Log out', onOk: function () { window.fbSignOut(); } }); }
 function signedOut() { if (window.fbAuth && window.fbAuth.currentUser) window.fbSignOut(); }
@@ -951,6 +993,7 @@ var A = {
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
+  photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
   tlv: function (el) { S.tl = +el.dataset.v; draw(); if (!S.members[S.tl]) loadMembers(S.tl).then(function () { if (cur().name === 'teamRec') draw(); }); },
