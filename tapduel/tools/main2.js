@@ -139,11 +139,12 @@ PAGES.ranks = {
     var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
     var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
     var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
-    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore">Loading...</div>') : d.total ? rows : '<div class="nomore">No players are ranked yet. Win the first duel and take rank 1.</div>';
-    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + meBar +
-      '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager + '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
+    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore">Loading...</div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a duel to take rank 1.</div>';
+    var ctl = d && !d.total ? '' : '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager;
+    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
+      '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
   },
-  after: function (a, top) { if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
+  after: function (a, top) { rkStuck(); if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
 };
 
 /* ---------- ACCOUNT ---------- */

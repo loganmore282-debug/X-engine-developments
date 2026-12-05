@@ -35,6 +35,8 @@ document.addEventListener('input', function (e) {
     var a = i.value.replace(/\D/g, '').slice(0, 9); if (i.value !== a) i.value = a;
   }
 });
+function rkStuck() { var e = document.querySelector('.rk-stk'); if (e) e.classList.toggle('stuck', e.getBoundingClientRect().top <= 0.5); }
+window.addEventListener('scroll', rkStuck, { passive: true });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window._td && _td.rulesOpen) tdRules(false); });
 
 /* ---------- actions ---------- */

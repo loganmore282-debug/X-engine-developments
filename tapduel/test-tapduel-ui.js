@@ -85,6 +85,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const rk1 = await p1.locator('.rk-row').allInnerTexts(); ok(rk1.length >= 2 && /You/.test(rk1[0]) && /taps/.test(rk1[0]) && /UGX/.test(rk1[0]), 'the winner is first in the ranks and sees their taps and winnings', rk1[0]);
     ok(/\+256\*{6}\d{3}/.test(rk1[0]), 'phone numbers are masked in the ranks', rk1[0]); eq(await p1.locator('.rk-row.t1 .rkb svg').count(), 1, 'rank 1 has its own icon');
     ok(/Your rank/.test(await p1.locator('.rk-me').innerText()) && /1/.test(await p1.locator('.rk-me .rkb').innerText().catch(() => '1') || '1'), 'the member\'s own rank is shown at the top');
+    ok(await p1.evaluate(() => [...document.querySelectorAll('.rk-sz button, .rkb')].every(b => { const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), x = b.getBoundingClientRect(); return Math.abs((t.left + t.width / 2) - (x.left + x.width / 2)) <= 4; })), 'the numbers in the size buttons and rank badges are centred');
+    eq(await p1.locator('.rk-stk .rk-me').count(), 1, 'the member\'s own rank sits in a solid band that stays at the top');
     await p1.click('.rk-sz button:nth-of-type(2)'); await sleep(600); ok(await p1.locator('.rk-sz button.on').innerText() === '200', 'the batch size can be changed');
     await p2.click('.td-btn.alt'); await p2.waitForSelector('.home .td-stake', { timeout: 8000 });
     await p2.click('.nav button:nth-child(2)'); await p2.waitForSelector('.rk-row', { timeout: 10000 }); ok(/2/.test(await p2.locator('.rk-me .rkb').innerText()), 'the loser sees rank 2 for themselves');
