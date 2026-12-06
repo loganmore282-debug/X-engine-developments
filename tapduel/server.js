@@ -3784,6 +3784,9 @@ app.post('/deposit/marzpay', async (req, res) => {
     // pendingDeposit is written and before the debounce and abuse counters, so
     // a misconfiguration cannot leave rows behind or ban anybody. The message
     // names the country, because the person who has to fix this is the admin.
+    // No keys for the chosen gateway yet (the owner has not put them in the secrets file): say so at once instead of letting the member watch a spinner for a request that was never sent.
+    const keyOk = provider === 'pesajet' ? !!PESAJET_KEY : provider === 'tavupay' ? !!(typeof TAVUPAY_KEY !== 'undefined' && TAVUPAY_KEY) : !!MARZPAY_KEY;
+    if (!keyOk) return res.status(503).json({ status: 'error', code: 'GATEWAY_OFF', message: 'Recharging is not switched on yet. Please try again later or contact customer service.' });
     if (!gatewayServesRegion(provider, currentRegion())) {
       return res.status(400).json({
         status: 'error', code: 'GATEWAY_REGION',

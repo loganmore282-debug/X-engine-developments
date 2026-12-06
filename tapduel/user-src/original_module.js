@@ -746,6 +746,7 @@ function tdLiveStart(){
   _td.liveT = setInterval(function(){
     if (document.hidden) return;
     if (!tdEl('tdHomeList')) { clearInterval(_td.liveT); _td.liveT = 0; return; }
+    var bc = tdEl('tdBchipBox'); if (bc) bc.innerHTML = tdBoostChip();
     if (_td.homeTab === 'my' || _td.phase !== 'lobby') return;
     tdLiveLoad();
   }, 2000);
@@ -772,7 +773,7 @@ function tdRenderLobby(main){
     + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
     + '<div class="td-sum"><div><small>Your entry fee</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>You earn</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
     + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
-    + tdBoostChip()
+    + '<div id="tdBchipBox">' + tdBoostChip() + '</div>'
     + '<div class="td-tabs2"><button type="button" class="' + (_td.homeTab !== 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'live\')">Live Duels</button><button type="button" class="' + (_td.homeTab === 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'my\')">My Duels</button></div>'
     + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
   tdLiveStart();
@@ -1157,7 +1158,8 @@ var A = {
   boostBuy: function (el) {
     var lv = +el.dataset.v, c = (window._td && _td.cfg) || {}, row = (c.boosts || []).find(function (x) { return x.level === lv; }); if (!row) return;
     dialog({ title: 'Buy +' + lv + ' boost', text: 'Pay ' + money(row.price) + ' for a +' + lv + ' boost? Every tap counts ' + lv + ' for ' + (c.boostHours || 24) + ' hours.', ok: 'Buy', onOk: async function () {
-      var r = await api('/boost/buy', { level: lv });
+      if (window._bsBusy) return; window._bsBusy = true;
+      var r; try { r = await api('/boost/buy', { level: lv }); } finally { window._bsBusy = false; }
       if (!r.ok) { toast(msgOf(r, 'Could not buy the boost.')); if (r.j && r.j.code === 'FUNDS') setTimeout(function () { go('deposit'); }, 900); return; }
       toast('+' + lv + ' boost is on for ' + r.j.hours + ' hours'); await Promise.all([loadAccount(), loadDuelConfig(true)]); if (cur().name === 'boosts') draw();
     } });

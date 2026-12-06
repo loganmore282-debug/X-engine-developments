@@ -28,7 +28,7 @@ src=src.replace(a,"  tdBoostTick(now);\n"+a,1)
 # --- Home: Live Duels | My Duels
 a="""    + '<h4 class="td-h4">Your recent duels</h4><div class="td-hist">' + (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') + '</div></div>';"""
 assert a in src
-src=src.replace(a,"""    + tdBoostChip()
+src=src.replace(a,"""    + '<div id="tdBchipBox">' + tdBoostChip() + '</div>'
     + '<div class="td-tabs2"><button type="button" class="' + (_td.homeTab !== 'my' ? 'on' : '') + '" onclick="tdHomeTab(\\'live\\')">Live Duels</button><button type="button" class="' + (_td.homeTab === 'my' ? 'on' : '') + '" onclick="tdHomeTab(\\'my\\')">My Duels</button></div>'
     + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
   tdLiveStart();""",1)
@@ -60,6 +60,7 @@ function tdLiveStart(){
   _td.liveT = setInterval(function(){
     if (document.hidden) return;
     if (!tdEl('tdHomeList')) { clearInterval(_td.liveT); _td.liveT = 0; return; }
+    var bc = tdEl('tdBchipBox'); if (bc) bc.innerHTML = tdBoostChip();
     if (_td.homeTab === 'my' || _td.phase !== 'lobby') return;
     tdLiveLoad();
   }, 2000);

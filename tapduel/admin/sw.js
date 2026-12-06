@@ -1,5 +1,5 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons.
-const CACHE = 'tapduel-admin-shell-v200';
+const CACHE = 'tapduel-admin-shell-v201';
 // The panel lives under a secret path on the SAME host as the member app, so
 // everything it owns is addressed relative to this worker (never from '/'),
 // and its cache name has its own prefix so neither worker ever clears the
@@ -19,15 +19,12 @@ importScripts('vendor/firebase-messaging-compat.js');
 // Keep this in step with FIREBASE_CONFIG in admin-src/index.html. A service
 // worker cannot import page variables, so the public web config is duplicated
 // here deliberately for background messaging.
-firebase.initializeApp({
-  apiKey: "AIzaSyCOij0DRicI7MKDEibIlFfm0n3dl_faOnM",
-  authDomain: "chnpetrol.firebaseapp.com",
-  projectId: "chnpetrol",
-  storageBucket: "chnpetrol.firebasestorage.app",
-  messagingSenderId: "969724557876",
-  appId: "1:969724557876:web:553284e329bdfd146a2861",
-});
-const messaging = firebase.messaging();
+// Tap Duel has no Firebase project, so the settings are empty and background pushes are simply off (the old settings here belonged to another app's project).
+let messaging;
+try {
+  firebase.initializeApp({ apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: "" });
+  messaging = firebase.messaging();
+} catch (_) { messaging = { onBackgroundMessage() {} }; }
 // The API is on the same host, under /api.
 const API_ORIGIN = self.location.origin + '/k7x2';
 
