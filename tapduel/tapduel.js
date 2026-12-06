@@ -99,7 +99,33 @@ module.exports = function mountTapDuel(ctx) {
     });
   }
   // The ranks (Ranks tab): what each player has done in duels, added once per duel and player (the key is kept on the account, the last 60).
+  // ONE TIME, at start-up: count every duel played before the ranks existed. The finished rounds on file are the source of truth, so each player's duel counters and "Total earned" are
+  // SET (not added to) to: their duel profit + their team rewards. The old winning rows also get the profit figure the integrity audit reads. Safe to repeat; it runs once (a flag is kept).
+  let statsReady = Promise.resolve();
+  async function backfillStats() {
+    const flag = db.collection('meta').doc('tapduelStatsV2');
+    if ((await flag.get()).exists) return;
+    const done = await db.collection('tapSeats').where('status', '==', 'done').get();
+    const by = new Map(), winRows = [];
+    done.docs.forEach(d => { const x = d.data(); if (!x.userId || !['win', 'lose', 'draw'].includes(x.result)) return;
+      const u = by.get(x.userId) || { played: 0, taps: 0, won: 0 }; u.played++; u.taps += Math.max(0, Number(x.myTaps) || 0);
+      if (x.result === 'win') { const p = Math.max(0, Number(x.net) || 0); u.won += p; if (x.duelId) winRows.push([x.duelId, p]); }
+      by.set(x.userId, u); });
+    for (const [duelId, p] of winRows) await db.collection('transactions').doc('td:dw:' + duelId).update({ profit: p }).catch(() => {});
+    const com = new Map();
+    (await db.collection('transactions').where('type', '==', 'commission').get()).docs.forEach(d => { const t = d.data(); if (by.has(t.userId)) com.set(t.userId, (com.get(t.userId) || 0) + (Number(t.amount) || 0)); });
+    let n = 0;
+    for (const [uid, u] of by) {
+      await withLock('bal:' + uid, async () => {
+        const ref = db.collection('users').doc(uid); if (!(await ref.get()).exists) return;
+        await ref.update({ duelPlayed: u.played, duelTaps: u.taps, duelWon: Math.round(u.won * 100) / 100, totalEarned: Math.round(((com.get(uid) || 0) + u.won) * 100) / 100 }); n++;
+      });
+    }
+    await flag.set({ at: Date.now(), users: n });
+    if (n) console.log(`Tap Duel: counted the earlier duels of ${n} player(s) in their ranks and Total earned`);
+  }
   async function recordStats(uid, duelId, taps, won) {
+    await statsReady;
     return withLock('bal:' + uid, async () => {
       const uRef = db.collection('users').doc(uid), snap = await uRef.get();
       if (!snap.exists) return 'nouser';
@@ -530,7 +556,8 @@ module.exports = function mountTapDuel(ctx) {
     return fixed;
   }
   function start() {
-    recover().then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (stakes returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
+    statsReady = backfillStats().catch(e => console.error('Tap Duel earlier duels not counted:', e.message));
+    statsReady.then(() => recover()).then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (stakes returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
     setInterval(() => { tick().catch(e => console.error('Tap Duel tick:', e.message)); }, 500);
   }
   return { start, tick, recover, rules, payoutFor, _state: { seats, duels, queue, activeByUser } };
