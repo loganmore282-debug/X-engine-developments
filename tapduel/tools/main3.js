@@ -86,9 +86,21 @@ async function payPoll(tok) {
 
 /* ---------- WITHDRAW (to a saved mobile money number) ---------- */
 function acctLabel(b) { return b.network + ' - ' + b.phone; }
+var STD_FEES = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200], [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]];
+/* the withdrawal fee table (set by the owner; the server charges exactly these) */
+function feeBands() { var b = setting('withdrawFeeBands', null); return Array.isArray(b) && b.length ? b.map(function (x) { return { min: +x.min, max: +x.max, fee: +x.fee }; }) : STD_FEES.map(function (x) { return { min: x[0], max: x[1], fee: x[2] }; }); }
+function feeFor(v) { var b = feeBands(); for (var i = 0; i < b.length; i++) if (v >= b[i].min && v <= b[i].max) return b[i].fee; return null; }
+function wdMin() { var b = feeBands(); return Math.max(Number(setting('minWithdraw', 1000)) || 0, b[0].min); }
+PAGES.fees = {
+  html: function () {
+    var rows = feeBands().map(function (b) { return '<tr><td>' + fmt(b.min) + '</td><td>' + fmt(b.max) + '</td><td>' + fmt(b.fee) + '</td></tr>'; }).join('');
+    return '<div class="pg">' + hdr('Withdrawal Fee Rates') + '<div class="ftab"><table><thead><tr><th>Min Amount<br><i>(UGX)</i></th><th>Max Amount<br><i>(UGX)</i></th><th>Transfer Fee<br><i>(UGX)</i></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="note">The fee is taken from the amount you withdraw: you receive the amount less the fee in the row your amount falls in.</div></div>';
+  }
+};
 PAGES.withdraw = {
   html: function () {
-    var min = Number(setting('minWithdraw', 20000)), fee = Number(setting('withdrawFeePct', 20)), banks = S.banks || [], b = banks.find(function (x) { return x.id === S.sel.bank; }) || banks[0] || null;
+    var min = wdMin(), banks = S.banks || [], b = banks.find(function (x) { return x.id === S.sel.bank; }) || banks[0] || null;
     if (b) S.sel.bank = b.id;
     var pick = banks.length ? '<div class="accts">' + banks.map(function (x) { return '<button class="' + (b && x.id === b.id ? 'on' : '') + '" data-a="useBank" data-v="' + esc(x.id) + '"><b>' + esc(x.network) + '</b><span>' + esc(x.phone) + '</span><i data-a="delBank" data-v="' + esc(x.id) + '">' + ic('x') + '</i></button>'; }).join('') + '</div>' : '';
     var add = '<div class="addacct"><label>' + (banks.length ? 'Add another number' : 'Where should we send your money?') + '</label><div class="nets"><button class="' + ((S.sel.wnet || 'MTN Mobile Money') === 'MTN Mobile Money' ? 'on' : '') + '" data-a="wnet" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (S.sel.wnet === 'Airtel Money' ? 'on' : '') + '" data-a="wnet" data-v="Airtel Money">Airtel Money</button></div>' +
@@ -97,16 +109,16 @@ PAGES.withdraw = {
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
       '<div class="card2"><label>Withdraw to</label>' + pick + (banks.length && !S.sel.addOpen ? '<button class="linkb" data-a="addOpen">+ Add another number</button>' : add) +
       '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" maxlength="9" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
-      '<div class="rv"><span>You receive: <span id="wd_rv">' + money(0) + '</span></span><span>Fee: ' + fee + '%</span></div></div>' +
+      '<div class="rv"><span>You receive: <span id="wd_rv">' + money(0) + '</span></span><span>Fee: <span id="wd_fee">' + money(0) + '</span></span></div><button class="linkb" data-a="go" data-v="fees">Tap to see the fee rates</button></div>' +
       '<button class="bigbtn" id="wd_go" data-a="wdGo">Confirm</button>' +
-      '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. A fee of ' + fee + '% of the amount applies.<br>3. Funds are credited within 4-24 hours.<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
+      '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. The fee depends on the amount (tap the fee rates link to see them).<br>3. Funds are credited within 4-24 hours.<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
   },
   after: function (a, top) {
     var i = $('#wd_amt'); if (i) i.addEventListener('input', wdCalc); wdCalc();
     if (top) loadBanks().then(function () { if (cur().name === 'withdraw' && !busyInput()) draw(); });
   }
 };
-function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'); if (!i || !e) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0, fee = Number(setting('withdrawFeePct', 20)); e.textContent = money(Math.floor(v * (100 - fee) / 100)); }
+function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'), f = $('#wd_fee'); if (!i || !e) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0, fee = v ? feeFor(v) : 0; if (fee === null) { e.textContent = money(0); if (f) f.textContent = '-'; return; } e.textContent = money(Math.max(0, v - fee)); if (f) f.textContent = money(fee); }
 var _wdBusy = false;
 async function saveAcct() {
   var ph = localPhone(($('#wd_ph') || {}).value), nm = String(($('#wd_nm') || {}).value || '').trim(), net = S.sel.wnet || 'MTN Mobile Money';
@@ -121,6 +133,8 @@ async function wdGo() {
   if (!b) { toast('Save a mobile money number first'); return; }
   if (!v) { toast('Please enter the amount'); return; }
   if (v > bal()) { toast('Insufficient balance'); return; }
+  if (v < wdMin()) { toast('Minimum withdrawal is ' + money(wdMin())); return; }
+  if (feeFor(v) === null) { toast('The most you can withdraw at once is ' + money(feeBands()[feeBands().length - 1].max)); return; }
   if (_wdBusy) return; _wdBusy = true; busyBtn('#wd_go', true);
   try {
     var r = await api('/withdraw/request', { amount: v, network: b.network, phone: b.phone });

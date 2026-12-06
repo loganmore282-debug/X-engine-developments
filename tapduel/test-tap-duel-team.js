@@ -52,5 +52,14 @@ const rewards = async m => ((await J('GET', '/transactions', undefined, m.tok)).
   // X wins the next one: X has no team, P's team gets nothing for P's losing half? (each player earns half of the fee for their own team: P's half goes to R3, R2, R1 again)
   const [x1] = await duel(X, P, 9, 3, v); eq(x1.result, 'win', 'X wins this time'); await sleep(800);
   eq([await wallet(R3), await wallet(R2), await wallet(R1)], [w0[2] + 100, w0[1] + 24, w0[0] + 4], 'P\'s team earns its share of every decisive duel P plays, win or lose');
+  // EVERY decisive duel pays, not only the first: P plays four more decisive duels (wins and losses); the team's totals count each one
+  const rwBefore = (await rewards(R3)).length; let owed = 0;
+  for (let i = 0; i < 4; i++) { const [q1] = await duel(i % 2 ? X : P, i % 2 ? P : X, 9, 3, v); eq(q1.result, 'win', 'decisive duel ' + (i + 1)); owed++; await sleep(600); }
+  eq((await rewards(R3)).length - rwBefore, owed, 'R3 got a reward for each of the ' + owed + ' decisive duels');
+  const t3 = (await J('GET', '/team/stats', undefined, R3.tok)).j, t2 = (await J('GET', '/team/stats', undefined, R2.tok)).j, t1 = (await J('GET', '/team/stats', undefined, R1.tok)).j;
+  eq([t3.totalTeam, t2.totalTeam, t1.totalTeam], [1, 2, 3], 'Total players counts the whole team: R3 has 1 (P), R2 has 2, R1 has 3');
+  const sum = async m => (await rewards(m)).reduce((a, r) => a + r.amount, 0);
+  eq([t3.teamCommission, t2.teamCommission, t1.teamCommission], [await sum(R3), await sum(R2), await sum(R1)], 'Total rewards equals the rewards actually paid, at every level');
+  eq([t3.levelCommission.l1, t2.levelCommission.l2, t1.levelCommission.l3], [await sum(R3), await sum(R2), await sum(R1)], 'each level card shows what that level paid');
   console.log('PASS: Tap Duel team rewards (' + n + ' checks)');
 })().then(() => { child.kill('SIGKILL'); process.exit(0); }).catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); child.kill('SIGKILL'); process.exit(1); });

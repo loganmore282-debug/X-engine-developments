@@ -151,6 +151,7 @@ function startPoll() {
   _pollT = setInterval(function () {
     if (document.hidden || !S.uid) return;
     loadAccount().then(function () { var n = cur().name; if (!busyInput() && (n === 'home')) patchBal(); else if (!busyInput() && (n === 'account')) draw(); });
+    if (cur().name === 'team') loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); });   // the team's players and rewards follow every duel
   }, 20000);
 }
 async function onAuth(user) {

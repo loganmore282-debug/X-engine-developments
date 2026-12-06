@@ -608,8 +608,10 @@ app.use(async (req, res, next) => {
 // Owner-supplied 2026-08-26 (see snow/CLAUDE.md "Platform rates" / "Product
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
+const DEFAULT_FEE_BANDS = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200],
+  [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]].map(([min, max, fee]) => ({ min, max, fee }));
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 20, weekendFeePct: null, minWithdraw: 20000, minDeposit: 2500, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
+  withdrawFeeBands: DEFAULT_FEE_BANDS, minWithdraw: 1000, minDeposit: 2500, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
   welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
@@ -1011,17 +1013,25 @@ function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g
 // only region with data in it.
 function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
-// The fee charged on a withdrawal made at `atMs`: the WEEKEND fee (Admin -> Settings -> Weekend withdrawal fee) on Saturday and Sunday of the member's own country,
-// the normal fee on every other day. A blank weekend fee means the normal fee all week.
-function withdrawFeeFor(sett, atMs, tzMin) {
-  const wk = sett && sett.weekendFeePct;
-  if (wk !== null && wk !== undefined && wk !== '' && Number.isFinite(Number(wk))) {
-    // Saturday and Sunday on the MEMBER's own clock: a member of another country (fx.js) has its own timezone, so its weekend starts and ends at its own midnight.
-    const day = new Date((Number(atMs) || Date.now()) + (Number.isFinite(Number(tzMin)) && tzMin !== null && tzMin !== undefined ? Number(tzMin) * 60000 : tzOffMs())).getUTCDay();
-    if (day === 0 || day === 6) return { pct: Number(wk), weekend: true };
+// WITHDRAWAL FEE: a table of amount bands (Admin > Settings > Withdrawal fees), like the mobile-money transfer fees: the band the amount falls in sets the fee in UGX.
+// There is no percentage fee and no weekend fee any more. Members see the same table in the app (Withdraw > Fee rates).
+// The owner's table, checked: whole numbers, each band starts after the one before, the fee is smaller than the smallest amount in its band. Returns the clean table or an error text.
+function cleanFeeBands(raw) {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 40) return { error: 'The withdrawal fee table needs between 1 and 40 rows.' };
+  const out = []; let prevMax = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const min = Number(raw[i] && raw[i].min), max = Number(raw[i] && raw[i].max), fee = Number(raw[i] && raw[i].fee), row = 'Row ' + (i + 1) + ': ';
+    if (![min, max, fee].every(Number.isInteger) || min < 1 || max > MAX_MONEY_AMOUNT || fee < 0) return { error: row + 'use whole numbers (the fee can be 0).' };
+    if (max < min) return { error: row + 'the biggest amount is smaller than the smallest.' };
+    if (min <= prevMax) return { error: row + 'the smallest amount must come after the previous row\'s biggest (' + prevMax.toLocaleString('en-US') + ').' };
+    if (fee >= min) return { error: row + 'the fee must be less than the smallest amount in the row.' };
+    out.push({ min, max, fee }); prevMax = max;
   }
-  return { pct: Number(sett && sett.withdrawFeePct), weekend: false };
+  return { bands: out };
 }
+function feeBandsOf(sett) { const c = cleanFeeBands(sett && sett.withdrawFeeBands); return c.bands || DEFAULT_FEE_BANDS; }
+// The fee for withdrawing `amt`, or null when no row covers it.
+function withdrawFeeFor(sett, amt) { const b = feeBandsOf(sett).find(x => amt >= x.min && amt <= x.max); return b ? { fee: b.fee, band: b } : null; }
 // nowStr() is the moment of the call; nowStr(ms) is that exact moment (used so a scheduled payment is written at its scheduled second).
 function nowStr(atMs, tzMin) {
   const off = tzMin !== undefined && tzMin !== null && Number.isFinite(Number(tzMin)) ? Number(tzMin) * 60000 : tzOffMs();
@@ -4466,10 +4476,10 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
 
-    const feeNow = withdrawFeeFor(sett, Date.now(), req._fx ? req._fx.tzMin : undefined), feePct = feeNow.pct;
-    if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
+    const bands = feeBandsOf(sett), feeNow = withdrawFeeFor(sett, amt);
+    if (!feeNow) throw new Error(amt < bands[0].min ? `Minimum withdraw is ${fmtMoney(bands[0].min)}` : `Maximum withdraw is ${fmtMoney(bands[bands.length - 1].max)}`);
     if (Number(sett.maxWithdraw) > 0 && amt > Number(sett.maxWithdraw)) throw new Error(`Maximum withdraw is ${fmtMoney(sett.maxWithdraw)}`);
-    const fee = Math.round(amt * feePct / 100);
+    const fee = feeNow.fee, feePct = Math.round(fee / amt * 10000) / 100;
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     // A payout to a USDT wallet: sent by hand by the owner, in USDT at the rate set in Admin > Payment (rounded DOWN to the cent, never up).
@@ -4531,7 +4541,7 @@ app.post('/withdraw/request', async (req, res) => {
       // Persist a non-payable recovery record before the debit. The debit and
       // its token are one atomic user update; ledger failures never refund a
       // request that an administrator could still send.
-      await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: feeNow.weekend, holder, network: rawNetwork, phone: destValue, ref,
+      await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: false, holder, network: rawNetwork, phone: destValue, ref,
         ...(cryptoOut ? { crypto: true, usdtAmount, usdtRate: usdtRateNow } : {}),
         ...(goPayOut ? { byHand: true, payCountry: req._country, payCurrency: req._fx ? req._fx.code : 'UGX', payLocalNet: req._fx ? FX.toLocal(net, req._fx.rate, 'exact') : net } : {}),
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
@@ -6478,15 +6488,11 @@ app.post('/admin/settings/update', async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
       return res.status(400).json({ status: 'error', message: 'Only Uganda settings are supported.' });
-    // The weekend fee: blank = the normal fee all week; otherwise 0 up to (not including) 100.
-    if ('weekendFeePct' in updates) {
-      const raw = updates.weekendFeePct;
-      if (raw === '' || raw === null || raw === undefined) updates.weekendFeePct = null;
-      else {
-        const n = Number(raw);
-        if (!Number.isFinite(n) || n < 0 || n >= 100) return res.status(400).json({ status: 'error', message: 'The weekend withdrawal fee must be from 0 to 99.99 percent, or empty.' });
-        updates.weekendFeePct = Math.round(n * 100) / 100;
-      }
+    delete updates.withdrawFeePct; delete updates.weekendFeePct;   // retired: the fee table replaces them
+    if ('withdrawFeeBands' in updates) {
+      const c = cleanFeeBands(updates.withdrawFeeBands);
+      if (c.error) return res.status(400).json({ status: 'error', message: c.error });
+      updates.withdrawFeeBands = c.bands;
     }
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
@@ -8262,7 +8268,7 @@ app.post('/admin/analytics', async (req, res) => {
     // (unless marked unrestricted), and a balance that reaches the minimum once cut down to the allowed multiple and the maximum.
     const wSett = await getSettings();
     const wMin = Number(wSett.minWithdraw) || 0, wMax = Number(wSett.maxWithdraw) || 0, wMult = Math.max(0, Math.floor(Number(wSett.withdrawMultiple) || 0));
-    const wFee = Number(wSett.withdrawFeePct) || 0, wPerMonth = Number(wSett.maxWithdrawalsPerMonth) || 0, wNeedProduct = wSett.requireInvestToWithdraw !== false;
+    const wPerMonth = Number(wSett.maxWithdrawalsPerMonth) || 0, wNeedProduct = wSett.requireInvestToWithdraw !== false;
     const monthStartMs = (() => { const e = new Date(nowMs + tzOffMs()); return Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), 1) - tzOffMs(); })();
     const runningUsers = new Set(); activeInvSnap.forEach(d => runningUsers.add(d.data().userId));
     const openUsers = new Set(), usedMonth = new Map();
@@ -8293,13 +8299,13 @@ app.post('/admin/analytics', async (req, res) => {
       let amt = Math.min(bal, wMax > 0 ? wMax : bal);
       amt = wMult > 0 ? Math.floor(amt / wMult) * wMult : Math.floor(amt);
       if (amt < wMin || amt <= 0) { blocked.belowMin++; return; }
-      const net = amt - Math.round(amt * wFee / 100);
+      const net = amt - ((withdrawFeeFor(wSett, amt) || {}).fee || 0);
       canDo.count++; canDo.gross += amt; canDo.net += net;
       if (runningUsers.has(d.id)) { canDo.runningCount++; canDo.runningNet += net; }
     });
     const withdrawToday = {
       waiting, canDo, blocked,
-      rules: { min: wMin, max: wMax, multiple: wMult, feePct: wFee, weekendFeePct: (wSett.weekendFeePct === null || wSett.weekendFeePct === undefined || wSett.weekendFeePct === '') ? null : Number(wSett.weekendFeePct), perMonth: wPerMonth, needProduct: wNeedProduct,
+      rules: { min: wMin, max: wMax, multiple: wMult, bands: feeBandsOf(wSett), perMonth: wPerMonth, needProduct: wNeedProduct,
         hours: wSett.withdrawWindowEnabled ? `${wSett.withdrawOpenFrom || ''} to ${wSett.withdrawOpenTo || ''}` : '' },
     };
     plans.nextMaturing = plans._upcoming.map(u => ({ phone: (accounts.get(u.userId) || {}).phone || '', product: u.product, amount: u.amount, cashback: u.cashback, at: u.at })); delete plans._upcoming;

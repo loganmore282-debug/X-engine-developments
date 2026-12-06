@@ -1345,7 +1345,7 @@ async function renderAnalytics(silent){
       </div><p class="muted">Open requests can complete, fail or be cancelled; no completion date is guaranteed. Cashback due and withdrawal requests are separate figures and must not be added as a prediction of today's withdrawals. All withdrawal amounts shown are net payouts.</p>
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Withdrawals to be processed today</h2>
-      <p class="muted">Follows your withdrawal rules (Settings): ${wt.rules.needProduct?'a member must have bought a product, ':''}minimum ${ugx(wt.rules.min)}${wt.rules.multiple?', multiples of '+ugx(wt.rules.multiple):''}${wt.rules.max?', at most '+ugx(wt.rules.max)+' each':''}, fee ${wt.rules.feePct||0}%, ${wt.rules.perMonth?wt.rules.perMonth+' withdrawal'+(wt.rules.perMonth===1?'':'s')+' a month':'no monthly limit'}, one unpaid request at a time${wt.rules.hours?', open '+esc(wt.rules.hours):''}. Banned members and unrestricted members are handled as the server handles them.</p>
+      <p class="muted">Follows your withdrawal rules (Settings): ${wt.rules.needProduct?'a member must have bought a product, ':''}minimum ${ugx(wt.rules.min)}${wt.rules.multiple?', multiples of '+ugx(wt.rules.multiple):''}${wt.rules.max?', at most '+ugx(wt.rules.max)+' each':''}, fees from the table in Settings, ${wt.rules.perMonth?wt.rules.perMonth+' withdrawal'+(wt.rules.perMonth===1?'':'s')+' a month':'no monthly limit'}, one unpaid request at a time${wt.rules.hours?', open '+esc(wt.rules.hours):''}. Banned members and unrestricted members are handled as the server handles them.</p>
       <div class="cards">
         <div class="stat"><div class="n">${ugx(wt.waiting.net)}</div><div class="l">Requests waiting to be paid today, net (${wt.waiting.count||0})</div></div>
         <div class="stat"><div class="n">${ugx(wt.canDo.net)}</div><div class="l">Most that could still be requested today, net payout (${wt.canDo.count||0} members)</div></div>
@@ -2665,13 +2665,20 @@ async function renderSettings(){
     <h2 class="sec">Money</h2>
     <div class="panel-card">
       <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',0))}"></div></div>
-      <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',2500))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',2500))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',1000))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the house fee)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',20))}"></div><div><label>Level 2 reward (% of the house fee)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',5))}"></div><div><label>Level 3 reward (% of the house fee)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
       ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}
       ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}
       <div class="row" style="margin-top:6px"><div><label>Opens at</label><input id="sWitFrom" type="time" value="${esc(v('withdrawOpenFrom','09:00'))}"></div><div><label>Closes at</label><input id="sWitTo" type="time" value="${esc(v('withdrawOpenTo','17:00'))}"></div></div>
       <button class="btn block" id="saveMoney" style="margin-top:12px">Save</button>
+    </div>
+    <h2 class="sec">Withdrawal fees</h2>
+    <div class="panel-card" id="feeCard">
+      <p class="muted" style="margin:0 0 8px">The fee a member pays depends on how much they withdraw: the row the amount falls in sets the fee in UGX. Members see this table in the app (Withdraw, then Fee rates) and the server charges exactly these fees. Rows must not overlap and go from the smallest amount up.</p>
+      <div class="table-scroll"><table><thead><tr><th>Smallest amount</th><th>Biggest amount</th><th>Fee</th><th></th></tr></thead><tbody id="feeBody"></tbody></table></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost sm" id="feeAdd" type="button">Add a row</button><button class="btn ghost sm" id="feeReset" type="button">Standard mobile-money rates</button></div>
+      <button class="btn block" id="saveFees" style="margin-top:10px">Save fee table</button>
     </div>
     <h2 class="sec">Customer Service (the Service and Channel buttons on Home)</h2>
     <div class="panel-card">
@@ -2697,8 +2704,18 @@ async function renderSettings(){
   [['sAbout','aboutSize',26],['sRules','rulesSize',26]].forEach(a=>bindFmt(a[0],a[1],a[2],s[a[1]]));
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
-  $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), withdrawFeePct:num('sFee'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
+  $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
     maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
+  // the withdrawal fee table
+  const STD_FEES = [[1000,2500,350],[2501,5000,500],[5001,15000,750],[15001,30000,950],[30001,45000,1250],[45001,60000,1600],[60001,125000,2200],[125001,250000,4000],[250001,500000,7500],[500001,1000000,13500],[1000001,2000000,17000],[2000001,4000000,21000],[4000001,7000000,25000]];
+  const feeRowHtml = (a) => `<tr><td><input type="number" data-f="min" min="1" value="${esc(a[0])}"></td><td><input type="number" data-f="max" min="1" value="${esc(a[1])}"></td><td><input type="number" data-f="fee" min="0" value="${esc(a[2])}"></td><td><button class="btn ghost sm" type="button" data-rm>Remove</button></td></tr>`;
+  const feeFill = (rows) => { $('feeBody').innerHTML = rows.map(feeRowHtml).join(''); };
+  const feeNow = Array.isArray(s.withdrawFeeBands) && s.withdrawFeeBands.length ? s.withdrawFeeBands.map(b=>[b.min,b.max,b.fee]) : STD_FEES;
+  feeFill(feeNow);
+  $('feeBody').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) b.closest('tr').remove(); });
+  $('feeAdd').onclick = () => { const last = [...$('feeBody').querySelectorAll('tr')].pop(); const mx = last ? Number(last.querySelector('[data-f=max]').value)||0 : 0; $('feeBody').insertAdjacentHTML('beforeend', feeRowHtml([mx+1, mx+1000, 0])); };
+  $('feeReset').onclick = () => { feeFill(STD_FEES); toast('Standard rates loaded. Press Save fee table to keep them.','ok'); };
+  $('saveFees').onclick = () => { const rows = [...$('feeBody').querySelectorAll('tr')].map(tr => ({ min:Number(tr.querySelector('[data-f=min]').value), max:Number(tr.querySelector('[data-f=max]').value), fee:Number(tr.querySelector('[data-f=fee]').value) })); save({ withdrawFeeBands: rows }, 'Fee table saved'); };
   $('saveSupport').onclick = () => { const wa=$('spWa').value.trim(), ch=$('spCh').value.trim(); const isTg=u=>/^(https?:\/\/)?(t\.me|telegram\.me)\//i.test(u)||/^@/.test(u); save({ whatsappContact:isTg(wa)?'':wa, supportTelegram:isTg(wa)?wa:'', whatsappGroup:isTg(ch)?'':ch, telegramChannel:isTg(ch)?ch:'', supportHours:$('spHr').value.trim(), supportEmail:$('spEm').value.trim() }, 'Saved'); };
   $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };

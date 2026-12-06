@@ -66,6 +66,12 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'ranks' || pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }
     await p2.evaluate(() => { S.stack = []; go('deposit'); }); await sleep(500);
     eq(await p2.locator('.chips .chip').allInnerTexts(), ['2,500', '5,000', '15,000', '50,000', '200,000', '500,000'], 'the quick amounts on Deposit are the six duel stakes');
+    // withdrawal fees: the amount's row sets the fee; the rates are one tap away
+    await p2.evaluate(() => { S.stack = []; go('withdraw'); }); await sleep(500); await p2.type('#wd_amt', '20000');
+    eq([await p2.locator('#wd_fee').innerText(), await p2.locator('#wd_rv').innerText()], ['UGX 950', 'UGX 19,050'], '20,000 costs 950 and pays 19,050');
+    await p2.fill('#wd_amt', '2500'); await p2.dispatchEvent('#wd_amt', 'input'); eq(await p2.locator('#wd_fee').innerText(), 'UGX 350', '2,500 costs 350');
+    await p2.click('[data-v=fees]'); await sleep(400); eq(await p2.evaluate(() => location.pathname), '/fee-rates', 'the rates have their own address');
+    eq(await p2.locator('.ftab tbody tr').count(), 13, 'the fee table lists all 13 rows'); ok(/Min Amount/.test(await p2.locator('.ftab').innerText()) && /25,000/.test(await p2.locator('.ftab').innerText()), 'with Min, Max and Transfer Fee');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // two players, one duel, through the app
     const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
