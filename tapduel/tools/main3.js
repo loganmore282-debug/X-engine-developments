@@ -1,6 +1,7 @@
 
 /* ---------- DEPOSIT (MTN / Airtel through the automatic gateway; the amount, number and provider go to the server sealed) ---------- */
-var MTN_PFX = ['77', '78', '76', '39'], AIR_PFX = ['70', '75', '74', '20'];
+/* the network follows the NUMBER (the gateway refuses a number on the wrong network). 73 is on both, so it keeps the member's choice. */
+var MTN_PFX = ['77', '78', '76', '79', '86', '31', '39'], AIR_PFX = ['70', '75', '74', '20'];
 function netOf(local) { var p = String(local || '').slice(0, 2); return MTN_PFX.indexOf(p) >= 0 ? 'MTN Mobile Money' : AIR_PFX.indexOf(p) >= 0 ? 'Airtel Money' : ''; }
 function localPhone(raw) { var d = String(raw || '').replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3); return d.replace(/^0+/, ''); }
 function amountOf(id) { return Number(String(($('#' + id) || {}).value || '').replace(/[^\d]/g, '')) || 0; }
@@ -49,7 +50,7 @@ async function sealedPost(path, body, again) {
 var _dpBusy = false;
 async function dpGo() {
   if (_dpBusy) return;
-  var min = Number(setting('minDeposit', 2500)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+  var min = Number(setting('minDeposit', 2500)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = netOf(me) || S.sel.net || 'MTN Mobile Money';
   if (!amount) { toast('Please enter the deposit amount'); return; }
   if (amount < min) { toast('Minimum deposit is ' + money(min)); return; }
   if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }
@@ -137,13 +138,14 @@ PAGES.withdraw = {
   },
   after: function (a, top) {
     var i = $('#wd_amt'); if (i) i.addEventListener('input', wdCalc); wdCalc();
+    var wp = $('#wd_ph'); if (wp) wp.addEventListener('input', function () { var n = netOf(localPhone(wp.value)); if (n && n !== S.sel.wnet) { S.sel.wnet = n; document.querySelectorAll('.addacct .nets button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === n); }); } });
     if (top) loadBanks().then(function () { if (cur().name === 'withdraw' && !busyInput()) draw(); });
   }
 };
 function wdCalc() { var i = $('#wd_amt'), e = $('#wd_rv'), f = $('#wd_fee'); if (!i || !e) return; var v = Number(String(i.value).replace(/[^\d]/g, '')) || 0, fee = v ? feeFor(v) : 0; if (fee === null) { e.textContent = money(0); if (f) f.textContent = '-'; return; } e.textContent = money(Math.max(0, v - fee)); if (f) f.textContent = money(fee); }
 var _wdBusy = false;
 async function saveAcct() {
-  var ph = localPhone(($('#wd_ph') || {}).value), nm = String(($('#wd_nm') || {}).value || '').trim(), net = S.sel.wnet || 'MTN Mobile Money';
+  var ph = localPhone(($('#wd_ph') || {}).value), nm = String(($('#wd_nm') || {}).value || '').trim(), net = netOf(ph) || S.sel.wnet || 'MTN Mobile Money';
   if (ph.length !== 9 || ph.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }
   if (!nm) { toast('Enter the name on the account'); return; }
   var r = await api('/bank/save', { holder: nm, network: net, phone: '+256' + ph });

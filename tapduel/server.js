@@ -2497,11 +2497,14 @@ function pesajetPhone(raw) {
 // different decision from this one. The stored network wins where there is
 // one; only the fallback consults prefixes.
 function pesajetProviderFor(network, phone) {
+  // THE NUMBER DECIDES (owner: "make when network auto selects itself"): PesaJet itself refuses a number on the wrong network ("Phone number prefix 75 is not supported
+  // by mtn"), so the operator is taken from the number's first digits whenever they are known, whatever the member ticked. Only a number on both networks (73) or an
+  // unknown prefix falls back to the stored choice.
+  const local = String(phone || '').replace(/^\+?256/, '').replace(/^0/, '');
+  if (/^(77|78|76|79|86|31|39)\d{7}$/.test(local)) return 'mtn';
+  if (/^(70|75|74|20)\d{7}$/.test(local)) return 'airtel';
   if (network === 'MTN Mobile Money') return 'mtn';
   if (network === 'Airtel Money') return 'airtel';
-  const local = String(phone || '').replace(/^\+?256/, '').replace(/^0/, '');
-  if (/^(77|78|76|79|39)\d{7}$/.test(local)) return 'mtn';
-  if (/^(70|75|74)\d{7}$/.test(local)) return 'airtel';
   return null;
 }
 // Every call in one place. Returns a plain object rather than throwing, the

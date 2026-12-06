@@ -17,7 +17,7 @@ const fake = http.createServer((req, res) => {
     if ((key !== KA && key !== KB) || (refuseA && key === KA)) return send(401, { error: { code: 'UNAUTHORIZED', message: 'bad key' } });
     if (req.method === 'POST' && u.pathname === '/api/v1/payments') {
       for (const [id, t] of txs) if (t.idem && t.idem === body.idempotencyKey && t.key === key) return send(200, { data: { transactionId: id, status: t.status, reference: t.reference } });
-      const id = 'TX' + (txs.size + 1) + crypto.randomBytes(2).toString('hex'); txs.set(id, { key, reference: body.reference, type: body.type, amount: body.amount, status: 'PENDING', idem: body.idempotencyKey }); created.push({ id, acct: who(key), type: body.type });
+      const id = 'TX' + (txs.size + 1) + crypto.randomBytes(2).toString('hex'); txs.set(id, { key, reference: body.reference, type: body.type, amount: body.amount, status: 'PENDING', idem: body.idempotencyKey }); created.push({ id, acct: who(key), type: body.type, provider: body.provider });
       return send(200, { data: { transactionId: id, status: 'PENDING', reference: body.reference } });
     }
     if (req.method === 'GET' && u.pathname === '/api/v1/payments') return send(200, { data: [...txs].filter(([, t]) => t.key === key).map(([id, t]) => ({ transactionId: id, reference: t.reference, status: t.status })) });
@@ -69,6 +69,11 @@ const poll = async (tok, depId, want) => { let st = ''; for (let i = 0; i < 40 &
   for (const p of payouts) { txs.get(p.id).status = 'COMPLETED'; const h = await hook({ transactionId: p.id, reference: txs.get(p.id).reference, status: 'COMPLETED', type: 'DISBURSEMENT' }, p.acct === 'A' ? SA : SB); ok(h.s < 300, 'the webhook of account ' + p.acct + ' is accepted', h.s); }
   await sleep(1500);
   const wl3 = await J('POST', '/admin/withdrawals/list', {}, null, true); ok(wl3.j.withdrawals.filter(x => wid.includes(x.id)).every(x => x.status === 'processed'), 'both payouts are Processed after the signed webhooks', wl3.j.withdrawals.map(x => x.status));
+  // 4b) the operator comes from the NUMBER, whatever network the member ticked (PesaJet refuses a number on the wrong network)
+  const W1 = await mk(); created.length = 0;
+  r = await J('POST', '/deposit/marzpay', { amount: 30000, phone: '0751234567', network: 'MTN Mobile Money' }, W1.tok); ok(r.s === 200, 'recharge started', r); await sleep(600);
+  const W2 = await mk(); r = await J('POST', '/deposit/marzpay', { amount: 30000, phone: '0761234567', network: 'Airtel Money' }, W2.tok); ok(r.s === 200, 'recharge started', r); await sleep(600);
+  eq(created.map(c => c.provider), ['airtel', 'mtn'], 'a 075 number goes to Airtel and a 076 number to MTN, even when the other network was ticked');
   // 5) account A's key is refused: the payment goes to B instead (and is read with B)
   refuseA = true; created.length = 0;
   const V = await mk(); r = await J('POST', '/deposit/marzpay', { amount: 31000, phone: '0771234567', network: 'MTN Mobile Money' }, V.tok); ok(r.s === 200, 'recharge started', r); await sleep(700);

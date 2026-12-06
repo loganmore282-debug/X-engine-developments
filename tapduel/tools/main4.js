@@ -212,20 +212,43 @@ async function npOff() {
   var tok = ''; try { tok = localStorage.getItem(NP.TOK) || ''; localStorage.removeItem(NP.TOK); } catch (_) {}
   if (tok) { try { await post('/push/unregister', { token: tok }); } catch (_) {} }
 }
+function npHelp(blocked) {
+  dialog({ title: blocked ? 'Notifications are blocked' : 'Allow notifications in your browser',
+    text: (blocked ? 'This browser is blocking notifications for this app.' : 'Your browser did not show its permission box.') + ' Tap the lock or (i) icon next to the address, then Permissions, then Notifications, then Subscribe or Allow. If the app is on your Home Screen: touch and hold its icon, App info, Notifications, turn on. We switch them on here by ourselves as soon as you do.',
+    ok: 'Got it', no: 'Later' });
+}
 function npAsk() {
-  if (!npSupported() || !S.uid || !S.ready || Notification.permission !== 'default' || !npDue() || document.hidden || S.dlg || (window._td && _td.open)) return;
+  if (!npSupported() || !S.uid || !S.ready || !npDue() || document.hidden || S.dlg || (window._td && _td.open)) return;
+  var perm = Notification.permission; if (perm === 'granted') return;
   npMark();   // whatever the answer, the next question is 6 hours away
+  if (perm === 'denied') { npHelp(true); return; }
   dialog({ title: 'Turn on notifications?', text: 'Get a ping when players are waiting, when your rewards arrive, and when your wallet is ready to play or withdraw.', ok: 'Allow', no: 'Not now',
     onOk: function () {
-      try { Notification.requestPermission().then(function (p) { if (p === 'granted') npRegister().then(function (ok) { if (ok) toast('Notifications are on'); }); }); } catch (_) {}
+      var done = false, finish = function (p) {
+        if (done) return; done = true;
+        if (p === 'granted') npRegister().then(function (ok) { if (ok) toast('Notifications are on'); }); else npHelp(p === 'denied');
+      };
+      try { var pr = Notification.requestPermission(function (p) { finish(p); }); if (pr && pr.then) pr.then(finish, function () { finish('default'); }); } catch (_) { finish('default'); }
+      // Chrome sometimes shows NO box (its quiet mode): the site then only gets a "Subscribe" button in its settings. Say how, instead of leaving the member waiting.
+      setTimeout(function () { if (!done && Notification.permission !== 'granted') finish(Notification.permission); }, 8000);
     } });
+}
+// The member may switch notifications on in the browser's own settings (the "Subscribe" button): register this phone the moment that happens.
+function npCatchUp() {
+  if (!npSupported() || !S.uid || !S.ready || Notification.permission !== 'granted') return;
+  var had = ''; try { had = localStorage.getItem(NP.TOK) || ''; } catch (_) {}
+  if (!had) npRegister().then(function (ok) { if (ok) toast('Notifications are on'); });
 }
 function npOpen(q) { if (q === 'home' || q === 'ranks' || q === 'team' || q === 'account') tab(q); else go(q); }
 function npBoot() {
   if (!npSupported()) return;
   if (Notification.permission === 'granted') setTimeout(npRegister, 2500);
-  else if (Notification.permission === 'default') setTimeout(npAsk, 6000);
-  if (!NP.timer) NP.timer = setInterval(function () { if (Notification.permission === 'default') npAsk(); }, 5 * 60000);
+  else setTimeout(npAsk, 6000);
+  if (!NP.timer) {
+    NP.timer = setInterval(function () { if (Notification.permission !== 'granted') npAsk(); }, 5 * 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) npCatchUp(); });
+    try { navigator.permissions.query({ name: 'notifications' }).then(function (st) { st.onchange = npCatchUp; }); } catch (_) {}
+  }
   try {
     var q = new URLSearchParams(location.search).get('go'); if (q && PAGES[q]) { history.replaceState(history.state, '', location.pathname); setTimeout(function () { npOpen(q); }, 400); }
   } catch (_) {}

@@ -137,6 +137,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // invitation links: a new random first word each time (4 characters, a letter first, never a reserved word) once the share domain is set; the app's own address otherwise
     const lab = await p3.evaluate(() => { const o = []; for (let i = 0; i < 300; i++) o.push(shareLabel()); return o; });
     ok(lab.every(x => /^[a-z][a-z0-9]{3}$/.test(x) && !['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'].includes(x)) && new Set(lab).size > 250, 'invitation addresses use random 4-character first words', lab.slice(0, 5));
+    ok(await p3.evaluate(() => netOf('751234567') === 'Airtel Money' && netOf('761234567') === 'MTN Mobile Money' && netOf('791234567') === 'MTN Mobile Money' && netOf('201234567') === 'Airtel Money' && netOf('731234567') === ''), 'the network follows the number (75 Airtel, 76 and 79 MTN, 73 is on both so the choice stays)');
     ok(await p3.evaluate((o) => shareUrl('abc12') === o + '/reg?code=abc12', 'http://127.0.0.1:' + WEB), 'without the share domain the link keeps the address the app is open on');
     await p3.waitForSelector('#dlg', { timeout: 10000 }); ok(/Turn on notifications/.test(await p3.locator('#dlg').innerText()), 'a sheet asks to turn on notifications');
     await p3.click('#dlg [data-a=dlgNo]'); await sleep(300); ok(await p3.evaluate(() => window.__asks === 0 && !!localStorage.getItem('td_np_at')), 'Not now does not ask the phone, and remembers the time');
@@ -146,6 +147,16 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p3.click('.nav button:nth-child(4)'); await sleep(400); ok(!/notification/i.test(await p3.innerText('body')), 'there is no notifications entry in the Account page');
     await p3.click('[data-a=logout]'); await p3.waitForSelector('#dlg'); await p3.click('#dlg [data-a=dlgOk]'); await sleep(2000);
     ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 0, 'logging out takes the phone off the list');
+    // Chrome's quiet mode: it shows no permission box and leaves "Not allowed / Subscribe" in the site settings. We say how to turn it on, then register by ourselves once the member does.
+    const p4 = await open();
+    await p4.addInitScript(() => { let perm = 'default'; window.__setPerm = v => { perm = v; }; window.Notification = function () {}; Object.defineProperty(Notification, 'permission', { get: () => perm }); Notification.requestPermission = () => Promise.resolve('default');
+      window.firebase = { apps: [], initializeApp(c) { this.apps.push(c); }, messaging() { return { getToken: async () => 'quiettoken-' + 'y'.repeat(50) }; } }; });
+    await p4.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p4.waitForSelector('#au_l:not(.hide)'); await p4.fill('#l_ph', '771000001'); await p4.fill('#l_pw', 'secret12'); await p4.click('.au.log .go'); await p4.waitForSelector('.home .td-stake', { timeout: 20000 });
+    await p4.waitForSelector('#dlg', { timeout: 10000 }); await p4.click('#dlg [data-a=dlgOk]');
+    await p4.waitForFunction(() => /Allow notifications in your browser/.test((document.querySelector('#dlg') || {}).innerText || ''), null, { timeout: 12000 }); ok(/Subscribe or Allow/.test(await p4.locator('#dlg').innerText()), 'when the browser shows no box the member is told how to allow notifications');
+    await p4.click('#dlg [data-a=dlgOk]'); await sleep(300); ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 0, 'nothing is registered while notifications are still not allowed');
+    await p4.evaluate(() => { window.__setPerm('granted'); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(2500);
+    ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 1, 'allowed in the browser settings: the phone is registered by itself');
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');
