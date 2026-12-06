@@ -647,6 +647,45 @@ function tdEnsure(){
   var r = document.createElement('div'); r.id = 'tdRules'; r.className = 'td-rules'; document.body.appendChild(r);
   return el;
 }
+/* ---- WebSocket (wss on https): logs in with its first message, then every sync is one small message; the other player's count and the end of the round are pushed down it. A phone or a network that
+   refuses it just keeps using POST /duel/sync (same answers), and the connection is tried again later. ---- */
+function tdWsUrl(){ var u = new URL(API_BASE + '/duel/ws', location.href); u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; return u.href; }
+function tdWsOpen(){
+  if (_td.ws || typeof WebSocket === 'undefined' || Date.now() < (_td.wsRetryAt || 0)) return;
+  var ws; try { ws = new WebSocket(tdWsUrl()); } catch (_) { _td.wsRetryAt = Date.now() + 30000; return; }
+  var w = { s: ws, ready: false, ever: false, pend: {}, k: 0, closing: false }; _td.ws = w;
+  ws.onopen = async function(){ var tok = ''; try { if (window.fbAuth && window.fbAuth.currentUser) tok = await window.fbAuth.currentUser.getIdToken(); } catch (_) {} try { ws.send(JSON.stringify({ t: 'auth', token: tok })); } catch (_) {} };
+  ws.onmessage = function(e){
+    var m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    if (m.t === 'hi') { w.ready = w.ever = true; _td.wsFails = 0; tdCloseStream(); return; }
+    if ((m.t === 'view' || m.t === 'gone') && w.pend[m.n]) { var f = w.pend[m.n]; delete w.pend[m.n]; f(m); return; }
+    if (m.t === 'opp' || m.t === 'done') tdPush(m);
+  };
+  ws.onclose = function(){
+    if (_td.ws === w) _td.ws = null; w.ready = false;
+    Object.keys(w.pend).forEach(function(k){ var f = w.pend[k]; delete w.pend[k]; f(null); });
+    if (w.closing) return;
+    if (!w.ever) { _td.wsFails = (_td.wsFails || 0) + 1; _td.wsRetryAt = Date.now() + 15000 * Math.min(4, _td.wsFails); }   // never got in (a network that refuses it): try again later, not every sync
+    else _td.wsRetryAt = Date.now() + 300;
+    if (_td.polling) tdOpenStream();   // the live counts keep coming the old way meanwhile
+  };
+  ws.onerror = function(){};
+}
+function tdWsClose(){ var w = _td.ws; if (!w) return; w.closing = true; _td.ws = null; try { w.s.close(); } catch (_) {} }
+function tdWsCall(body){
+  var w = _td.ws; if (!w || !w.ready || w.s.readyState !== 1) return null;
+  return new Promise(function(res){
+    var id = ++w.k, to = setTimeout(function(){ if (w.pend[id]) { delete w.pend[id]; res(null); } }, 3500);
+    w.pend[id] = function(m){ clearTimeout(to); res(m); };
+    try { w.s.send(JSON.stringify(Object.assign({ t: 'sync', n: id }, body))); } catch (_) { clearTimeout(to); delete w.pend[id]; res(null); }
+  });
+}
+async function tdSyncVia(body){
+  tdWsOpen();
+  var p = tdWsCall(body);
+  if (p) { var m = await p; if (m) { if (m.t === 'gone') return { status: 'error', code: 'GONE' }; delete m.t; delete m.n; return m; } }
+  return post('/duel/sync', body);   // (a repeated sync is harmless: the server counts every stamped tap once)
+}
 function tdMoney(n){ return numGroup(Number(n) || 0, false); }
 function tdToast(msg){
   var t = tdEl('tdToast'); if (!t || !_td.open) { toast(msg); return; } t.textContent = msg; t.classList.add('show');
@@ -676,7 +715,7 @@ function tdShow(){
   try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
 }
 function tdHide(fromPop){
-  if (!_td.open) return; _td.open = false; tdStopPoll(); cancelAnimationFrame(_td.raf); _td.raf = 0;
+  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); cancelAnimationFrame(_td.raf); _td.raf = 0;
   var el = tdEl('tdRoot'); if (el) el.classList.remove('show');
   document.body.classList.remove('td-open');
   if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
@@ -690,7 +729,7 @@ function tdBoot(){
     } else if (cur().name === 'home') { var b = tdEl('tdLobbyBox'); if (b && _td.phase === 'lobby') tdRenderLobby(b); }
   });
 }
-function tdReset(){ tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; _td.cfg = null; _td.cfgAt = 0; if (_td.open) tdHide(true); }
+function tdReset(){ tdStopPoll(); tdWsClose(); _td.seat = null; _td.phase = 'lobby'; _td.cfg = null; _td.cfgAt = 0; if (_td.open) tdHide(true); }
 function tdFlash(msg){ toast(msg); }
 // Back closes the page and stays on Home; while waiting it backs out (the stake returns); once a round is on, it stays.
 function tdLeave(fromPop){ tdHide(fromPop); loadDuelConfig(true).catch(function(){}); loadAccount(); }
@@ -870,6 +909,7 @@ function tdLearnClock(r, sent, got){
 function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 1) return; clearTimeout(_td.poll); tdSyncOnce(); }
 // The other player's count and the end of the round arrive the moment they happen (one JSON line per change). A phone or a server without it just polls.
 function tdOpenStream(){
+  if (_td.ws && _td.ws.ready) return;   // the WebSocket carries the live counts
   if (_td.stream || !_td.seat || _td.noStream || typeof AbortController === 'undefined') return;
   var ac = new AbortController(), seat = _td.seat; _td.stream = ac;
   (async function(){
@@ -912,7 +952,7 @@ async function tdSyncOnce(){
   var sent = Date.now(), r, n = _td.stamps.length, body = { seat: _td.seat, taps: _td.taps };
   _td.lastSend = sent;
   if (_td.useStamps) { body.stamps = _td.stamps.slice(_td.ack, _td.ack + 240); body.from = _td.ack; body.total = n; body.fin = !!_td.over; body.pos = _td.pos.slice(_td.ack * 2, (_td.ack + 240) * 2); body.meta = { tr: _td.synth ? 0 : 1, pt: _td.ptype || '', wd: navigator.webdriver ? 1 : 0, mt: _td.multi || 0 }; }
-  try { r = await post('/duel/sync', body); } catch (_) { r = null; }
+  try { r = await tdSyncVia(body); } catch (_) { r = null; }
   _td.inflight = false;
   if (!_td.polling) return;
   var got = Date.now();

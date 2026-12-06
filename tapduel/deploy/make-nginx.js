@@ -71,7 +71,7 @@ if (HOOK_HOST && (!HOOK_TOKEN || mode !== 'prod' || !/^[a-z0-9]([a-z0-9-]*[a-z0-
 const ROOT = process.env.TAPDUEL_ROOT || '/srv/tapduel-src/tapduel';
 const prod = mode === 'prod';
 
-const MEMBER_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+const MEMBER_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com wss://$host; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 // The panel's push (Firebase Cloud Messaging, until Web Push replaces it) talks to Google.
 const ADMIN_CSP = MEMBER_CSP;   // both talk to Google for push (Firebase Cloud Messaging)
 const PERMS = 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()';
@@ -159,7 +159,7 @@ ${tls ? `    listen 443 ssl http2;
     # ── walls against scanners and slow-connection attacks ──
     if ($tapduel_bad_ua) { return 444; }   # a hacking tool in the User-Agent: close the connection without any answer
     if ($request_method !~ ^(GET|HEAD|POST|OPTIONS)$) { return 405; }   # PUT, DELETE, TRACE, CONNECT... are never used here
-    limit_conn tapduel_conn 150;           # at most 150 simultaneous connections from one address
+    limit_conn tapduel_conn ${role === 'member' ? 600 : 150};           # at most this many simultaneous connections from one address (many phones share one carrier address; every duel holds one WebSocket)
     limit_conn_status 429;
     limit_req_status 429;
     client_header_timeout 15s;          # slow-connection attacks (slowloris) are cut off
@@ -196,7 +196,23 @@ ${proxy()}
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
-` : ''}    location /${API}/ {
+` : ''}    # Tap Duel over WebSocket (wss on https): one connection stays open for the whole round, so it is not counted as a stream of requests and may be quiet for a while.
+    location = /${API}/duel/ws {
+        limit_req zone=tapduel_api burst=20 nodelay;       # the upgrade request only: one per round
+        rewrite ^/${API}/(.*)$ /$1 break;
+        proxy_pass http://tapduel_node;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+    }
+    location /${API}/ {
         limit_req zone=tapduel_api burst=200 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}

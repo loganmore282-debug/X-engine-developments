@@ -471,11 +471,16 @@ module.exports = function mountTapDuel(ctx) {
   });
 
   // ---- the live stream: one JSON line per change, so the other player's count and the end of the round arrive at once ----
-  const streams = new Map();   // seatId -> Set of { res }
+  const streams = new Map();   // seatId -> Set of { res } (the NDJSON stream) or { ws } (a WebSocket)
   function pushSeat(seatId, obj) {
     const set = streams.get(seatId); if (!set || !set.size) return;
-    const line = JSON.stringify(Object.assign({ serverNow: setNow() }, obj)) + '\n';
-    for (const c of set) { try { c.res.write(line); } catch (_) {} }
+    const json = JSON.stringify(Object.assign({ serverNow: setNow() }, obj)), line = json + '\n';
+    for (const c of set) {
+      try {
+        if (c.ws) { if (c.ws.readyState === 1 && c.ws.bufferedAmount < 1e6) c.ws.send(json); }
+        else c.res.write(line);
+      } catch (_) {}
+    }
   }
   // Both players' counts, coalesced to at most one line per PUSH_MS (1 ms) per round.
   function pushCounts(duel) {
@@ -518,11 +523,12 @@ module.exports = function mountTapDuel(ctx) {
   });
 
   // The one call the phone makes while a duel is on: it hands over the taps it has stamped and gets the whole picture back (with the server's clock). Memory only.
-  app.post('/duel/sync', async (req, res) => {
-    const uid = await memberOr401(req, res); if (!uid) return;
-    const seat = seats.get(String((req.body || {}).seat || ''));
-    if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
-    const now = setNow(), duel = seat.duelId ? duels.get(seat.duelId) : null, b = req.body || {};
+  // The whole of one sync: the taps a phone hands over in, the whole picture out. The HTTP route and the WebSocket both call it, so they can never disagree.
+  async function syncCore(uid, b) {
+    const seat = seats.get(String((b || {}).seat || ''));
+    if (!seat || seat.uid !== uid) return { gone: true };
+    b = b || {};
+    const now = setNow(), duel = seat.duelId ? duels.get(seat.duelId) : null;
     seat.seenAt = now;
     if (duel && duel.status === 'live') {
       const me = duel.seats[0] === seat.id ? 0 : 1;
@@ -557,9 +563,71 @@ module.exports = function mountTapDuel(ctx) {
     }
     const view = viewOf(seat, now);
     if (view.phase === 'done') view.walletBalance = await balanceOf(uid);
+    return { seat, view };
+  }
+  app.post('/duel/sync', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    const out = await syncCore(uid, req.body);
+    if (out.gone) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
     res.set('Cache-Control', 'no-store');
-    res.json(view);
+    res.json(out.view);
   });
+
+  // ---- the same sync over a WebSocket: one connection per phone, one login (the first message), then small messages both ways. The server also pushes the other player's count down it. ----
+  // Messages from the phone: {t:'auth', token}, then {t:'sync', n, ...the same body as POST /duel/sync}, {t:'ping', n}. From the server: {t:'hi'}, {t:'view', n, ...the same answer}, {t:'gone', n},
+  // {t:'opp', ...}, {t:'done'}, {t:'pong', n}, {t:'err', code}. Nothing here is the only way in: a phone whose network refuses WebSockets keeps using POST /duel/sync.
+  const sockets = new Set();
+  function attachWs(httpServer) {
+    let WSS; try { WSS = require('ws').WebSocketServer; } catch (e) { console.warn('WebSockets are off (the ws package is missing):', e.message); return null; }
+    const wss = new WSS({ noServer: true, perMessageDeflate: false, maxPayload: 96 * 1024 });
+    httpServer.on('upgrade', (req, socket, head) => {
+      if (String(req.url || '').split('?')[0] !== '/duel/ws') { socket.destroy(); return; }
+      wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
+    });
+    wss.on('connection', ws => {
+      try { ws._socket.setNoDelay(true); } catch (_) {}
+      const st = { uid: '', token: '', subs: new Map(), alive: true, tokens: 200, at: Date.now(), slow: 0 }; sockets.add(ws);
+      const send = o => { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (_) {} };
+      const authT = setTimeout(() => { if (!st.uid) ws.close(4401, 'auth'); }, 5000);
+      const hb = setInterval(() => { if (!st.alive) { ws.terminate(); return; } st.alive = false; try { ws.ping(); } catch (_) {} }, 15000);
+      // the member's session is looked at again now and then (logout, ban, password change end it)
+      const recheck = setInterval(async () => { if (!st.uid) return; const u = await verifyAuth({ headers: { authorization: 'Bearer ' + st.token }, path: '/duel/ws' }).catch(() => st.uid); if (!u) ws.close(4401, 'signed out'); }, 60000);
+      const sub = seatId => {
+        if (st.subs.has(seatId)) return;
+        const client = { ws }, set = streams.get(seatId) || (streams.set(seatId, new Set()), streams.get(seatId)); set.add(client); st.subs.set(seatId, client);
+      };
+      ws.on('pong', () => { st.alive = true; });
+      ws.on('message', async raw => {
+        st.alive = true;
+        const now = Date.now(); st.tokens = Math.min(200, st.tokens + (now - st.at) * 0.1); st.at = now;   // 100 messages a second, bursts up to 200: a phone sends about 10
+        if (st.tokens < 1) { if (++st.slow > 100) ws.close(4429, 'slow down'); else send({ t: 'err', code: 'SLOW' }); return; }
+        st.tokens--;
+        let m; try { m = JSON.parse(raw); } catch (_) { return; }
+        if (!m || typeof m !== 'object') return;
+        try {
+          if (!st.uid) {
+            if (m.t !== 'auth') return;
+            const tok = String(m.token || ''), uid = await verifyAuth({ headers: { authorization: 'Bearer ' + tok }, path: '/duel/ws' });
+            if (!uid) { send({ t: 'err', code: 'AUTH' }); ws.close(4401, 'auth'); return; }
+            st.uid = uid; st.token = tok; clearTimeout(authT); send({ t: 'hi', serverNow: setNow() }); return;
+          }
+          if (m.t === 'sync') {
+            const out = await syncCore(st.uid, m);
+            if (out.gone) { send({ t: 'gone', n: m.n }); return; }
+            sub(out.seat.id); out.view.t = 'view'; out.view.n = m.n; send(out.view);
+          } else if (m.t === 'ping') send({ t: 'pong', n: m.n, serverNow: setNow() });
+        } catch (e) { console.error('Tap Duel ws:', e.message); }
+      });
+      ws.on('error', () => {});
+      ws.on('close', () => {
+        clearTimeout(authT); clearInterval(hb); clearInterval(recheck); sockets.delete(ws);
+        for (const [seatId, client] of st.subs) { const set = streams.get(seatId); if (set) { set.delete(client); if (!set.size) streams.delete(seatId); } }
+      });
+    });
+    return wss;
+  }
+  function closeWs() { for (const ws of sockets) { try { ws.close(1001, 'restart'); } catch (_) {} } }
+
 
   app.post('/duel/cancel', async (req, res) => {
     const uid = await memberOr401(req, res); if (!uid) return;
@@ -691,7 +759,7 @@ module.exports = function mountTapDuel(ctx) {
     statsReady.then(() => recover()).then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (entry fees returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
     setInterval(() => { tick().catch(e => console.error('Tap Duel tick:', e.message)); }, 500);
   }
-  return { start, tick, recover, rules, payoutFor, playersNow, _state: { seats, duels, queue, activeByUser } };
+  return { start, tick, recover, rules, payoutFor, playersNow, attachWs, closeWs, _state: { seats, duels, queue, activeByUser } };
 };
 module.exports.rules = rules;
 module.exports.payoutFor = payoutFor;

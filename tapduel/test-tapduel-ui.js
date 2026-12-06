@@ -11,6 +11,8 @@ const web = http.createServer((req, res) => { const u = req.url.split('?')[0];
   if (u.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: API, path: req.url.replace(/^\/k7x2/, ''), method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => res.end()); req.pipe(p); return; }
   let f = path.join(ROOT, u === '/' ? 'index.html' : u); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = ROOT + 'index.html';
   res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); }).listen(WEB);
+// the test web server also tunnels WebSocket upgrades to the API, as nginx does
+web.on('upgrade', (req, socket, head) => { const up = require('net').connect(API, '127.0.0.1', () => { up.write(req.method + ' ' + req.url.replace(/^\/k7x2/, '') + ' HTTP/1.1\r\n' + Object.entries(req.headers).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\n\r\n'); if (head.length) up.write(head); socket.pipe(up); up.pipe(socket); }); up.on('error', () => socket.destroy()); socket.on('error', () => up.destroy()); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r = await fetch(B + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b === undefined ? undefined : JSON.stringify(b) }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
 (async () => {
@@ -22,7 +24,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const code = (await J('GET', '/account', undefined, su.j.token)).j.account.referralCode;
     await J('POST', '/admin/deposit', { userId: su.j.uid, amount: 20000, note: 'test' }, null, true);
     eq((await J('POST', '/admin/settings/update', { settings: { whatsappContact: 'https://wa.me/256700000001', whatsappGroup: 'https://whatsapp.com/channel/abc' } }, null, true)).s, 200, 'Service and Channel links saved');
-    const open = async () => { const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); return p; };
+    const open = async () => { const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage(); await p.addInitScript(() => { const OW = window.WebSocket; window.__wsViews = 0; window.WebSocket = function (u, pr) { const w = new OW(u, pr); w.addEventListener('message', e => { try { if (JSON.parse(e.data).t === 'view') window.__wsViews++; } catch (_) {} }); return w; }; }); p.on('pageerror', e => errs.push(e.message)); return p; };
     // second member registers through the invitation link in the app
     const p2 = await open(); await p2.goto('http://127.0.0.1:' + WEB + '/reg?code=' + code, { waitUntil: 'load' }); await p2.waitForSelector('#au_r:not(.hide)');
     eq(await p2.inputValue('#r_ic'), code, 'the invitation code is filled in from the link');
@@ -119,6 +121,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p1.click('.rk-sz button:nth-of-type(2)'); await sleep(600); ok(await p1.locator('.rk-sz button.on').innerText() === '200', 'the batch size can be changed');
     await p2.click('.td-btn.alt'); await p2.waitForSelector('.home .td-stake', { timeout: 8000 });
     await p2.click('.nav button:nth-child(2)'); await p2.waitForSelector('.rk-row', { timeout: 10000 }); ok(/2/.test(await p2.locator('.rk-me .rkb').innerText()), 'the loser sees rank 2 for themselves');
+    ok((await p1.evaluate(() => window.__wsViews)) > 20 && (await p2.evaluate(() => window.__wsViews)) > 20, 'the duels ran over the WebSocket (many answers came down it)', [await p1.evaluate(() => window.__wsViews), await p2.evaluate(() => window.__wsViews)]);
     // speed: the lobby paints from the last known entry fees, and Find opponent answers at once even when the server is slow
     await p2.route('**/duel/config*', async r => { await sleep(1800); r.continue().catch(() => {}); });
     const tw = Date.now(); await p2.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'commit' }); await p2.waitForSelector('.home .td-stake', { timeout: 1700 });
@@ -157,6 +160,9 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p4.click('#dlg [data-a=dlgOk]'); await sleep(300); ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 0, 'nothing is registered while notifications are still not allowed');
     await p4.evaluate(() => { window.__setPerm('granted'); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(2500);
     ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 1, 'allowed in the browser settings: the phone is registered by itself');
+    // no WebSocket (a phone or a network that refuses it): the very same sync goes over plain HTTP and answers the same
+    const fb = await p4.evaluate(async () => { const keep = window.WebSocket; window.WebSocket = undefined; if (_td.ws) tdWsClose(); _td.wsRetryAt = 0; const r = await tdSyncVia({ seat: 'nope' }); window.WebSocket = keep; return r; });
+    eq(fb && fb.code, 'GONE', 'without WebSockets the sync falls back to HTTP and still answers');
     // Withdraw page: choosing a saved number folds the add-a-number form away; the form's network follows the number typed in it
     const m1 = (await J('POST', '/auth/login', { phone: '+256771000001', password: 'secret12' })).j; await J('POST', '/bank/save', { holder: 'Saved Person', network: 'MTN Mobile Money', phone: '+256771234500' }, m1.token);
     await p4.evaluate(async () => { await loadBanks(); go('withdraw'); }); await p4.waitForSelector('[data-a=useBank]', { timeout: 8000 });

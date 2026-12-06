@@ -119,7 +119,8 @@ const LIVE_POLL_ROUTES = new Set(['/events', '/duel/sync', '/account', '/public/
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
-const livePollIpLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 3600, standardHeaders: false, legacyHeaders: false,
+// 12000 a minute (200 a second) per address: many phones share one carrier address in Uganda, and a duel played over the HTTP fallback sends about 9 a second. (Each member still has their own 1200 a minute.)
+const livePollIpLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 12000, standardHeaders: false, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests from this network. Slow down.' } });
 const isLivePoll = p => LIVE_POLL_ROUTES.has(p) || p.startsWith('/public/avatar/');   // a page of the ranks loads up to a few hundred small pictures
 app.use((req, res, next) => (req.path === '/health' ? healthLimiter(req, res, next) : isLivePoll(req.path) ? livePollIpLimiter(req, res, next) : ipOnlyLimiter(req, res, next)));
@@ -9283,6 +9284,7 @@ Promise.resolve().then(() => connectMongo())
     const httpServer = app.listen(PORT, BIND_HOST, () => console.log(`Tap Duel backend listening on ${BIND_HOST}:${PORT}`));
     // nginx keeps connections to Node open (upstream keepalive); Node's own 5-second default would close them
     // under nginx's feet and now and then turn a request into a 502.
+    try { tapDuel.attachWs(httpServer); } catch (e) { console.warn('WebSockets could not start:', e.message); }   // Tap Duel over WebSockets (the HTTP way still works)
     httpServer.keepAliveTimeout = 65 * 1000;
     httpServer.headersTimeout = 66 * 1000;
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then exits: members no
@@ -9293,6 +9295,7 @@ Promise.resolve().then(() => connectMongo())
       console.log(sig + ': finishing the requests in flight, then stopping');
       // Requests in flight finish, THEN the database is closed (its last writes reach the disk), then the process exits.
       try { realtime.stop(); } catch (_) {}
+      try { tapDuel.closeWs(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
