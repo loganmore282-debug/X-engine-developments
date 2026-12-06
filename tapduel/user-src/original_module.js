@@ -150,7 +150,8 @@ window.addEventListener('popstate', function () {
 function draw(top) {
   if (!S.ready) return;
   var keep = {}; if (!top) app.querySelectorAll('input[id],textarea[id]').forEach(function (i) { keep[i.id] = i.value; });
-  var c = cur(), p = PAGES[c.name]; if (!p) { S.tab = 'home'; S.stack = []; p = PAGES.home; c = { name: 'home' }; }
+  var c = cur(), p = PAGES[c.name]; if (c.name !== 'withdraw' && S.sel.addOpen) S.sel.addOpen = false;   // leaving the Withdraw page folds its add-a-number form away
+  if (!p) { S.tab = 'home'; S.stack = []; p = PAGES.home; c = { name: 'home' }; }
   var sy = window.scrollY; app.innerHTML = p.html(c.arg); document.body.dataset.page = c.name;
   Object.keys(keep).forEach(function (k) { var e = document.getElementById(k); if (e) e.value = keep[k]; });
   if (p.after) p.after(c.arg, !!top);

@@ -165,6 +165,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p4.fill('#wd_ph', '0771234567'); await sleep(200); ok(/MTN/.test(await p4.locator('.addacct .nets button.on').innerText()), 'and an MTN number selects MTN');
     await p4.click('[data-a=useBank]'); await sleep(300); eq(await p4.locator('.addacct').count(), 0, 'tapping a saved number folds the add-a-number form away');
     await p4.click('[data-a=addOpen]'); await p4.waitForSelector('.addacct'); await p4.click('[data-a=addClose]'); await sleep(300); eq(await p4.locator('.addacct').count(), 0, 'Cancel folds it away too');
+    await p4.click('[data-a=addOpen]'); await p4.waitForSelector('.addacct'); await p4.evaluate(() => go('fees')); await sleep(300); await p4.evaluate(() => back()); await p4.waitForSelector('[data-a=useBank]'); await sleep(300);
+    eq(await p4.locator('.addacct').count(), 0, 'going away from the Withdraw page folds the add-a-number form away');
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');
