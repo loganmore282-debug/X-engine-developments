@@ -72,7 +72,8 @@ var A = {
   net: function (el) { S.sel.net = el.dataset.v; document.querySelectorAll('.nets button').forEach(function (b) { b.classList.toggle('on', b === el); }); },
   wnet: function (el) { S.sel.wnet = el.dataset.v; document.querySelectorAll('.addacct .nets button').forEach(function (b) { b.classList.toggle('on', b === el); }); },
   addOpen: function () { S.sel.addOpen = true; draw(); },
-  saveAcct: saveAcct, useBank: function (el) { S.sel.bank = el.dataset.v; draw(); },
+  saveAcct: saveAcct, useBank: function (el) { S.sel.bank = el.dataset.v; S.sel.addOpen = false; draw(); },   // choosing a saved number folds the add-a-number form away
+  addClose: function () { S.sel.addOpen = false; draw(); },
   delBank: function (el) { var id = el.dataset.v; dialog({ title: 'Remove number', text: 'Remove this mobile money number?', ok: 'Remove', onOk: async function () { var r = await api('/bank/delete', { id: id }); if (!r.ok) { toast(msgOf(r, 'Could not remove it.')); return; } await loadBanks(); if (S.sel.bank === id) S.sel.bank = ''; draw(); } }); },
   dpGo: dpGo, wdGo: wdGo, chpwGo: chpwGo, logout: logout,
   payHome: function () { S.pay = null; tab('home'); }, payBack: function () { S.pay = null; back(); }

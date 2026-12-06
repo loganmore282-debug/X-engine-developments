@@ -562,7 +562,7 @@ PAGES.withdraw = {
     if (b) S.sel.bank = b.id;
     var pick = banks.length ? '<div class="accts">' + banks.map(function (x) { return '<button class="' + (b && x.id === b.id ? 'on' : '') + '" data-a="useBank" data-v="' + esc(x.id) + '"><b>' + esc(x.network) + '</b><span>' + esc(x.phone) + '</span><i data-a="delBank" data-v="' + esc(x.id) + '">' + ic('x') + '</i></button>'; }).join('') + '</div>' : '';
     var add = '<div class="addacct"><label>' + (banks.length ? 'Add another number' : 'Where should we send your money?') + '</label><div class="nets"><button class="' + ((S.sel.wnet || 'MTN Mobile Money') === 'MTN Mobile Money' ? 'on' : '') + '" data-a="wnet" data-v="MTN Mobile Money">MTN Mobile Money</button><button class="' + (S.sel.wnet === 'Airtel Money' ? 'on' : '') + '" data-a="wnet" data-v="Airtel Money">Airtel Money</button></div>' +
-      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button></div>';
+      '<div class="in"><b>+256</b><input id="wd_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="7XXXXXXXX" autocomplete="off"></div><div class="in"><input id="wd_nm" type="text" placeholder="Name on the mobile money account" autocomplete="off"></div><button class="ghostbtn" data-a="saveAcct">Save number</button>' + (banks.length ? '<button class="linkb" data-a="addClose">Cancel</button>' : '') + '</div>';
     return '<div class="pg">' + hdr('Withdraw', '<button class="rec" data-a="go" data-v="withdrawRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
       '<div class="card2"><label>Withdraw to</label>' + pick + (banks.length && !S.sel.addOpen ? '<button class="linkb" data-a="addOpen">+ Add another number</button>' : add) +
@@ -1211,7 +1211,8 @@ var A = {
   net: function (el) { S.sel.net = el.dataset.v; document.querySelectorAll('.nets button').forEach(function (b) { b.classList.toggle('on', b === el); }); },
   wnet: function (el) { S.sel.wnet = el.dataset.v; document.querySelectorAll('.addacct .nets button').forEach(function (b) { b.classList.toggle('on', b === el); }); },
   addOpen: function () { S.sel.addOpen = true; draw(); },
-  saveAcct: saveAcct, useBank: function (el) { S.sel.bank = el.dataset.v; draw(); },
+  saveAcct: saveAcct, useBank: function (el) { S.sel.bank = el.dataset.v; S.sel.addOpen = false; draw(); },   // choosing a saved number folds the add-a-number form away
+  addClose: function () { S.sel.addOpen = false; draw(); },
   delBank: function (el) { var id = el.dataset.v; dialog({ title: 'Remove number', text: 'Remove this mobile money number?', ok: 'Remove', onOk: async function () { var r = await api('/bank/delete', { id: id }); if (!r.ok) { toast(msgOf(r, 'Could not remove it.')); return; } await loadBanks(); if (S.sel.bank === id) S.sel.bank = ''; draw(); } }); },
   dpGo: dpGo, wdGo: wdGo, chpwGo: chpwGo, logout: logout,
   payHome: function () { S.pay = null; tab('home'); }, payBack: function () { S.pay = null; back(); }

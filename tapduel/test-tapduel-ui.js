@@ -157,6 +157,14 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p4.click('#dlg [data-a=dlgOk]'); await sleep(300); ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 0, 'nothing is registered while notifications are still not allowed');
     await p4.evaluate(() => { window.__setPerm('granted'); document.dispatchEvent(new Event('visibilitychange')); }); await sleep(2500);
     ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 1, 'allowed in the browser settings: the phone is registered by itself');
+    // Withdraw page: choosing a saved number folds the add-a-number form away; the form's network follows the number typed in it
+    const m1 = (await J('POST', '/auth/login', { phone: '+256771000001', password: 'secret12' })).j; await J('POST', '/bank/save', { holder: 'Saved Person', network: 'MTN Mobile Money', phone: '+256771234500' }, m1.token);
+    await p4.evaluate(async () => { await loadBanks(); go('withdraw'); }); await p4.waitForSelector('[data-a=useBank]', { timeout: 8000 });
+    await p4.click('[data-a=addOpen]'); await p4.waitForSelector('.addacct'); ok(true, 'the add-a-number form opens on request');
+    await p4.fill('#wd_ph', '0751234567'); await sleep(200); ok(/Airtel/.test(await p4.locator('.addacct .nets button.on').innerText()), 'typing an Airtel number selects Airtel by itself');
+    await p4.fill('#wd_ph', '0771234567'); await sleep(200); ok(/MTN/.test(await p4.locator('.addacct .nets button.on').innerText()), 'and an MTN number selects MTN');
+    await p4.click('[data-a=useBank]'); await sleep(300); eq(await p4.locator('.addacct').count(), 0, 'tapping a saved number folds the add-a-number form away');
+    await p4.click('[data-a=addOpen]'); await p4.waitForSelector('.addacct'); await p4.click('[data-a=addClose]'); await sleep(300); eq(await p4.locator('.addacct').count(), 0, 'Cancel folds it away too');
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');
