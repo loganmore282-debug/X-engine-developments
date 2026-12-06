@@ -5,7 +5,7 @@
 const { spawn } = require('child_process'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-ui-')), API = 5500 + Math.floor(Math.random() * 40), WEB = API + 50, KEY = 'ui-admin-key-123456789012', ROOT = __dirname + '/user/';
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
-const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(API), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_FAST: '1' }) });
+const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(API), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0', TAPDUEL_FAST: '1' }) });
 let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
 const web = http.createServer((req, res) => { const u = req.url.split('?')[0];
   if (u.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: API, path: req.url.replace(/^\/k7x2/, ''), method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => res.end()); req.pipe(p); return; }
@@ -59,6 +59,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p2.click('.rmp'); await sleep(900); eq(await p2.locator('.mn .av img').count(), 0, 'the photo can be removed');
     eq((await J('POST', '/profile/photo', { photo: 'not a picture' }, m2.token)).s, 400, 'the server refuses a photo that is not a small JPEG');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
+    const lob = await p2.locator('.home').innerText();
+    ok(/Earn/i.test(lob) && /Your entry fee/i.test(lob) && /You earn/i.test(lob) && /Choose your entry fee/i.test(lob) && !/\bStake\b|You win|\bWin\b/i.test(lob), 'the lobby says Entry fee and Earn, not Stake and Win', lob.slice(0, 200));
     // the other pages
     const pages = { ranks: /Ranks[\s\S]*Not ranked yet|Ranks[\s\S]*Show/, team: /invitation code/i, account: /Duel history/, deposit: /MTN Mobile Money/, withdraw: /mobile money number/i, depositRec: /Deposit Records/, withdrawRec: /Withdrawal Records/, balance: /Balance Records/, duels: /Duel History/, teamRec: /Team Records/, chpw: /Change Password/, cs: /Customer Service/, about: /About us/, rules: /Rules/, messages: /Messages/ };
     for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'ranks' || pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }
@@ -73,6 +75,15 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p1.waitForSelector('#tdPad', { timeout: 40000 }); await p2.waitForSelector('#tdPad', { timeout: 40000 });
     await p2.waitForSelector('.td-av.opp img', { timeout: 8000 }); ok(true, 'the opponent photo is shown in the duel'); await p1.waitForSelector('.td-av.me img', { timeout: 5000 }); ok(true, 'the own photo is shown in the duel');
     eq(await p1.locator('.td-av.opp img').count(), 0, 'a player without a photo keeps the plain icon');
+    // wording: Entry fee / Earn; one finger only; the +1 flies to the live number; the own number follows the taps at once
+    const cdp = await p2.context().newCDPSession(p2), bx = await p2.locator('#tdPad').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
+    const t0 = await p2.evaluate(() => _td.taps);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy, id: 1 }, { x: cx + 40, y: cy + 12, id: 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(120);
+    eq((await p2.evaluate(() => _td.taps)) - t0, 1, 'two fingers at once count as ONE tap');
+    ok((await p2.locator('.td-plus').count()) >= 1, 'a +1 flies up from the tap');
+    eq(await p2.locator('#tdMyN').innerText(), String(await p2.evaluate(() => _td.taps)), 'the own number follows the taps at once');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy, id: 1 }] }); await sleep(30); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy, id: 1 }, { x: cx + 50, y: cy + 5, id: 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(120);
+    eq((await p2.evaluate(() => _td.taps)) - t0, 2, 'a second finger put down while one is already on the circle is not counted');
     const tap = async (p, k) => { const box = await p.locator('#tdPad').boundingBox(); for (let i = 0; i < k; i++) { await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await sleep(70); } };
     await Promise.all([tap(p1, 40), tap(p2, 12)]);
     await p1.waitForSelector('.td-res', { timeout: 40000 }); await p2.waitForSelector('.td-res', { timeout: 40000 });

@@ -12,7 +12,7 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let child = null;
 async function start() {
-  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(BACK), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development' }) });
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(BACK), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0' }) });
   child.stdout.on('data', () => {}); child.stderr.on('data', () => {});
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) return; } catch (_) {} await sleep(250); }
   throw new Error('server did not start');

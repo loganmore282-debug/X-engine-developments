@@ -78,7 +78,7 @@ PAGES.home = {
     loadDuelConfig(!!top).then(function () { var b2 = tdEl('tdLobbyBox'); if (b2 && cur().name === 'home' && _td.phase === 'lobby' && !busyInput()) tdRenderLobby(b2); });
   }
 };
-/* the balance on Home follows the wallet at once (a duel stake leaves it, a win arrives) without repainting the page */
+/* the balance on Home follows the wallet at once (a duel entry fee leaves it, earnings arrive) without repainting the page */
 function patchBal() { var e = $('.home .ba'); if (e) { var b = money(bal()); e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); } }
 
 /* ---------- TEAM ---------- */
@@ -163,7 +163,7 @@ PAGES.account = {
 };
 
 /* ---------- RECORDS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', duel_win: 'Duel win', duel_stake: 'Duel stake', duel_refund: 'Duel refund', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Duel earnings', tapduel_stake: 'Duel entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
 function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
 PAGES.balance = {
   html: function () {
@@ -201,8 +201,8 @@ PAGES.duels = {
 /* ---------- TEXT PAGES, SERVICE, PASSWORD ---------- */
 function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
 function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
-PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick a stake, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
-PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same stake and round length. The most taps wins both stakes, less the house fee.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
+PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick an entry fee, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same entry fee and round length. The most taps earns both entry fees, less the house fee.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
 PAGES.cs = {
   html: function () {
     var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');

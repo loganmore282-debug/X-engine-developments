@@ -141,6 +141,88 @@ src=src.replace("function tdRenderBattle(main){\n  var v = _td.view || {};","fun
 
 # result screen: both players' pictures beside the score
 src=src.replace("""'<div class="td-score"><div><small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div>""","""'<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div>""")
+
+# --- wording: "stake" is "entry fee", "win" is "earn" ---
+for a,b in [
+ ("<li>Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.</li>","<li>Pick an entry fee and how long the round lasts. The entry fee leaves your wallet as soon as you press Find opponent.</li>"),
+ ("<li>We pair you with a real player who picked the same stake and the same length.</li>","<li>We pair you with a real player who picked the same entry fee and the same length.</li>"),
+ ("<li>The most taps wins both stakes' + (fee > 0 ? ', less ' + fee + '% of the loser\\'s stake.' : '.') + '</li>","<li>The most taps earns both entry fees' + (fee > 0 ? ', less ' + fee + '% of the loser\\'s entry fee.' : '.') + '</li>"),
+ ("<li>Same number of taps is a draw: both stakes go back, with no fee.</li>","<li>Same number of taps is a draw: both entry fees go back, with no fee.</li>"),
+ ("<li>No opponent within 30 seconds: your stake goes back to your wallet.</li>","<li>No opponent within 30 seconds: your entry fee goes back to your wallet.</li>"),
+ ("<small>Win ' + tdMoney(x.win)","<small>Earn ' + tdMoney(x.win)"),
+ ("<h4 class=\"td-h4\">Choose your stake</h4>","<h4 class=\"td-h4\">Choose your entry fee</h4>"),
+ ("<small>Your stake</small>","<small>Your entry fee</small>"),
+ ("<small>You win</small>","<small>You earn</small>"),
+ ("'Stakes were updated'","'Entry fees were updated'"),
+ ("Search cancelled. Your st","Search cancelled. Your entry fee"),
+ ("No opponent found. Your stake is back in your wallet.","No opponent found. Your entry fee is back in your wallet."),
+ ("Search cancelled. Your stake is back.","Search cancelled. Your entry fee is back."),
+ ("Waiting for a player with the same stake.","Waiting for a player with the same entry fee."),
+ ("<span><small>Stake</small>","<span><small>Entry fee</small>"),
+ ("Cancel and take my stake back","Cancel and take my entry fee back"),
+ ("but for a different stake or round length. Pick the same stake and the same seconds","but for a different entry fee or round length. Pick the same entry fee and the same seconds"),
+ ("<small>Winner takes</small>","<small>Winner earns</small>"),
+ ("Your winnings are in your wallet.","Your earnings are in your wallet."),
+ ("Same number of taps. Your stake went back to your wallet.","Same number of taps. Your entry fee went back to your wallet."),
+ ]:
+    src=src.replace(a,b)
+
+# --- one finger, +1 animation, own number never waits for the network, input facts for the auto-tapper check ---
+NEWTAP = """var _tdPtr = {};
+function tdPtrUp(e){ delete _tdPtr[e.pointerId]; }
+window.addEventListener('pointerup', tdPtrUp, true); window.addEventListener('pointercancel', tdPtrUp, true); window.addEventListener('blur', function(){ _tdPtr = {}; });
+function tdPlusFly(x, y){
+  var host = tdEl('tdRoot'), tgt = tdEl('tdMyN'); if (!host || !tgt) return;
+  var live = host.querySelectorAll('.td-plus'); if (live.length > 14) host.removeChild(live[0]);
+  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus'; i.textContent = '+1';
+  i.style.left = x + 'px'; i.style.top = y + 'px'; i.style.setProperty('--dx', Math.round(r.left + r.width / 2 - x) + 'px'); i.style.setProperty('--dy', Math.round(r.top + r.height / 2 - y) + 'px');
+  host.appendChild(i); setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 640);
+}
+function tdTap(ev){
+  ev.preventDefault();
+  // ONE finger only: while one finger is down, a second one on the circle is not a tap
+  var id = ev.pointerId, t0 = Date.now(), k, other = false;
+  for (k in _tdPtr) { if (t0 - _tdPtr[k] > 1500) delete _tdPtr[k]; else if (String(k) !== String(id)) other = true; }
+  _tdPtr[id] = t0;
+  if (other || ev.isPrimary === false) { _td.multi = (_td.multi || 0) + 1; return; }
+  // a tap made by a script (not a real touch or click) is never counted
+  if (ev.isTrusted === false) { _td.synth = (_td.synth || 0) + 1; return; }
+  if (_td.phase !== 'live') return;
+  var now = tdClock(); if (now < _td.goAt || now > _td.endAt) return;
+  var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
+  var pad = tdEl('tdPad'), wrap = tdEl('tdPadWrap');
+  if (_td.taps >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
+  _td.taps++;
+  var r = pad.getBoundingClientRect();
+  if (_td.useStamps) { _td.stamps.push(Math.round(now)); _td.pos.push(Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)); _td.ptype = ev.pointerType || ''; tdKick(); }
+  try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
+  if (pad) { pad.classList.add('hit'); clearTimeout(pad._t); pad._t = setTimeout(function(){ pad.classList.remove('hit'); }, 60); }
+  if (wrap) {
+    var i = document.createElement('i'); i.className = 'td-rip';
+    i.style.left = (ev.clientX - r.left) + 'px'; i.style.top = (ev.clientY - r.top) + 'px'; pad.appendChild(i);
+    if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
+    setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
+  }
+  tdPlusFly(ev.clientX, ev.clientY);
+  var m = tdEl('tdMyN'); if (m) { m.textContent = String(_td.taps); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
+}"""
+src=repl_fn(src,'function tdTap(',NEWTAP)
+# my own number is the number of MY taps, at once (it used to wait for the server's count, and froze when the network was slow)
+assert "mine = sn.me; opp = sn.opp;" in src
+src=src.replace("mine = sn.me; opp = sn.opp;","mine = _td.taps; opp = sn.opp;")
+# the facts about the input go with the stamps
+a="body.stamps = _td.stamps.slice(_td.ack, _td.ack + 240); body.from = _td.ack; body.total = n; body.fin = !!_td.over;"
+assert a in src
+src=src.replace(a,a+" body.pos = _td.pos.slice(_td.ack * 2, (_td.ack + 240) * 2); body.meta = { tr: _td.synth ? 0 : 1, pt: _td.ptype || '', wd: navigator.webdriver ? 1 : 0, mt: _td.multi || 0 };")
+a="_td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false;"
+assert src.count(a)>=1
+src=src.replace(a,"_td.taps = 0; _td.stamps = []; _td.pos = []; _td.multi = 0; _td.synth = 0; _td.ack = 0; _td.over = false;")
+a="_td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }"
+assert a in src
+src=src.replace(a,"_td.stamps = []; _td.pos = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) { _td.stamps.push(0); _td.pos.push(0, 0); } }")
+src=src.replace("var _td = { open: false,","var _td = { pos: [], multi: 0, synth: 0, ptype: '', open: false,",1)
+
+src=src.replace("var sub = w ? ","var sub = v.flag ? (d ? 'Auto-tapping was detected on both sides, so the entry fees went back.' : 'Auto-tapping was detected on your side, so this duel was lost.') : w ? ",1)
 open('td_port.js','w').write(src)
 print(len(src.split('\n')),'lines')
 for k in ['STATE','duelFabSync','notify(','refreshAfterWithdraw','openDepositSheet','numGroup(','post(','$(']:

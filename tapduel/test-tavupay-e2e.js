@@ -27,7 +27,7 @@ const fake = https.createServer({ key: fs.readFileSync(dir + '/k.pem'), cert: fs
   });
 }).listen(FAKE);
 let out = '';
-const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAVUPAY_API_KEY: TKEY, TAVUPAY_API_SECRET: TSECRET, TAVUPAY_BASE_URL: 'https://127.0.0.1:' + FAKE, NODE_TLS_REJECT_UNAUTHORIZED: '0' }) });
+const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0', TAVUPAY_API_KEY: TKEY, TAVUPAY_API_SECRET: TSECRET, TAVUPAY_BASE_URL: 'https://127.0.0.1:' + FAKE, NODE_TLS_REJECT_UNAUTHORIZED: '0' }) });
 child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
 const J = async (m, p, b, tok, adm, headers) => {
   const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}, headers || {}), body: b === undefined || m === 'GET' ? undefined : (typeof b === 'string' ? b : JSON.stringify(b)) });

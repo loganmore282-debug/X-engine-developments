@@ -506,7 +506,7 @@ const TX_LABELS = {
   mission_deposit_reward: 'Mission Center recharge reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund', investment_return: 'Purchase price returned',
-  tapduel_stake: 'Tap Duel stake', tapduel_win: 'Tap Duel win', tapduel_refund: 'Tap Duel stake returned',
+  tapduel_stake: 'Tap Duel entry fee', tapduel_win: 'Tap Duel earnings', tapduel_refund: 'Tap Duel entry fee returned',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 function dayLabel(iso){
@@ -1115,10 +1115,11 @@ async function renderDuels(silent){
   const rows = (r.duels||[]).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
   if (silent && $('duelList') && !contentHasFocus()){
     $('duelOnline').textContent = r.online||0; $('duelEarned').textContent = ugx(r.earned||0);
-    $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Stake</th><th>Round</th><th>Taps</th><th>Winner paid</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
+    $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Entry fee</th><th>Round</th><th>Taps</th><th>Winner earned</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
     return;
   }
   if (silent) return;
+  const flaggedRows = (r.flagged||[]).map(f=>`<tr><td>${esc(f.phone)}</td><td>${esc(f.strikes)}</td><td>${esc(f.why)}</td><td>${esc(f.at?fdate(f.at):'')}</td><td><button class="btn ghost sm" data-clear="${esc(f.id)}">Clear</button></td></tr>`).join('');
   $('content').innerHTML = `
     <h2 class="sec">Tap Duel</h2>
     <div class="cards">
@@ -1127,24 +1128,29 @@ async function renderDuels(silent){
     </div>
     <div class="panel-card" id="duelCard">
       <div class="switch-row"><span><b>Tap Duel is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
-      <p class="muted" style="margin:10px 0 6px">Two members put in the same stake and tap a big circle for the same number of seconds. The one with more taps takes both stakes, less the fee on the loser's stake. Equal taps: both stakes go back, no fee. Nobody to play against within 30 seconds: the stake goes back.</p>
-      <label>Stakes in UGX (whole numbers up to 999,999,999, comma between, up to 9; the first six smallest also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000" value="${esc((r.stakes||[]).join(', '))}">
+      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and tap a big circle for the same number of seconds. The one with more taps earns both entry fees, less the fee on the loser's entry fee. Equal taps: both entry fees go back, no fee. Nobody to play against within 30 seconds: the entry fee goes back.</p>
+      <label>Entry fees in UGX (whole numbers up to 999,999,999, comma between, up to 9; the first six also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000" value="${esc((r.stakes||[]).join(', '))}">
       <label>Round lengths in seconds (comma between, up to 5)</label><input id="duelSeconds" placeholder="10, 20, 30" value="${esc((r.seconds||[]).join(', '))}">
       <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>House fee % (taken from the loser's stake, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
+        <div style="flex:1"><label>House fee % (taken from the loser's entry fee, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
         <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric" value="${esc(r.maxTps)}"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelDep" type="checkbox" style="width:auto" ${r.needsDeposit?'checked':''}> Only members who have made a deposit can play</label>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelBot" type="checkbox" style="width:auto" ${r.botCheck!==false?'checked':''}> Catch auto-tappers (a player whose taps look like a machine loses that duel and gets a strike)</label>
+      <label>Strikes before a player is blocked from duels (0 = never block)</label><input id="duelBotLimit" type="number" min="0" max="20" step="1" inputmode="numeric" value="${esc(r.botLimit==null?3:r.botLimit)}">
       <button class="btn block" id="saveDuel" style="margin-top:10px">Save Tap Duel</button>
     </div>
+    <h2 class="sec">Flagged players (auto-tapping)</h2>
+    <div class="panel-card" id="duelFlagged">${flaggedRows ? `<div class="table-scroll"><table><thead><tr><th>Player</th><th>Strikes</th><th>Last reason</th><th>When</th><th></th></tr></thead><tbody>${flaggedRows}</tbody></table></div>` : '<p class="muted">Nobody has been caught.</p>'}</div>
     <h2 class="sec">Latest duels</h2>
-    <div class="panel-card" id="duelList">${rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Stake</th><th>Round</th><th>Taps</th><th>Winner paid</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>'}</div>`;
+    <div class="panel-card" id="duelList">${rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Entry fee</th><th>Round</th><th>Taps</th><th>Winner earned</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>'}</div>`;
+  document.querySelectorAll('[data-clear]').forEach(b=>b.addEventListener('click', async()=>{ const d = await api('/admin/tapduel/clear-strikes', { userId: b.dataset.clear }); toast(d.status==='success'?'Strikes cleared':(d.message||'Failed'), d.status==='success'?'ok':'err'); if (d.status==='success') renderDuels(); }));
   $('saveDuel').addEventListener('click', async()=>{
     const list = (x)=>String(x).split(/[,\s]+/).filter(Boolean);
     const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
-    if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Stakes must be whole numbers, like 2500, 5000.','err'); return; }
+    if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2500, 5000.','err'); return; }
     if (!seconds.length || seconds.some(x=>!/^\d+$/.test(x))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked });
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value });
     toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }

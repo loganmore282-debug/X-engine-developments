@@ -254,7 +254,7 @@ PAGES.home = {
     loadDuelConfig(!!top).then(function () { var b2 = tdEl('tdLobbyBox'); if (b2 && cur().name === 'home' && _td.phase === 'lobby' && !busyInput()) tdRenderLobby(b2); });
   }
 };
-/* the balance on Home follows the wallet at once (a duel stake leaves it, a win arrives) without repainting the page */
+/* the balance on Home follows the wallet at once (a duel entry fee leaves it, earnings arrive) without repainting the page */
 function patchBal() { var e = $('.home .ba'); if (e) { var b = money(bal()); e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); } }
 
 /* ---------- TEAM ---------- */
@@ -339,7 +339,7 @@ PAGES.account = {
 };
 
 /* ---------- RECORDS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', duel_win: 'Duel win', duel_stake: 'Duel stake', duel_refund: 'Duel refund', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Duel earnings', tapduel_stake: 'Duel entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
 function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
 PAGES.balance = {
   html: function () {
@@ -377,8 +377,8 @@ PAGES.duels = {
 /* ---------- TEXT PAGES, SERVICE, PASSWORD ---------- */
 function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
 function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
-PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick a stake, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
-PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same stake and round length. The most taps wins both stakes, less the house fee.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
+PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick an entry fee, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same entry fee and round length. The most taps earns both entry fees, less the house fee.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
 PAGES.cs = {
   html: function () {
     var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');
@@ -551,7 +551,7 @@ async function wdGo() {
    Two members, the same stake, the same round length. The server pairs them, counts 3-2-1, and for the length of the round each one taps the big circle.
    The most taps takes both stakes (less the owner's fee on the loser's). The server counts the taps it is told about (never more than a person can tap), so
    everything on screen about the OTHER player comes from /duel/sync, about 4 times a second. The phone's own count is shown at once so a tap always feels instant. */
-var _td = { open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, hist: [], off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
+var _td = { pos: [], multi: 0, synth: 0, ptype: '', open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, hist: [], off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
   maxTps: 12, busy: false, toastT: null, lastCount: -1, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0 };
 var TD_ICON = {
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 5 13.2h5.4L9.3 22 19 9.6h-5.6L13.4 2Z"/></svg>',
@@ -657,12 +657,12 @@ function tdRules(open){
   if (!open) { box.classList.remove('show'); _td.rulesOpen = false; return; }
   var c = _td.cfg || {}, fee = Number(c.feePct) || 0;
   box.innerHTML = '<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Tap Duel works</h3><ol>'
-    + '<li>Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.</li>'
-    + '<li>We pair you with a real player who picked the same stake and the same length.</li>'
+    + '<li>Pick an entry fee and how long the round lasts. The entry fee leaves your wallet as soon as you press Find opponent.</li>'
+    + '<li>We pair you with a real player who picked the same entry fee and the same length.</li>'
     + '<li>After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.</li>'
-    + '<li>The most taps wins both stakes' + (fee > 0 ? ', less ' + fee + '% of the loser\'s stake.' : '.') + '</li>'
-    + '<li>Same number of taps is a draw: both stakes go back, with no fee.</li>'
-    + '<li>No opponent within 30 seconds: your stake goes back to your wallet.</li>'
+    + '<li>The most taps earns both entry fees' + (fee > 0 ? ', less ' + fee + '% of the loser\'s entry fee.' : '.') + '</li>'
+    + '<li>Same number of taps is a draw: both entry fees go back, with no fee.</li>'
+    + '<li>No opponent within 30 seconds: your entry fee goes back to your wallet.</li>'
     + '<li>Taps faster than a person can tap are not counted, so auto-tappers do not help.</li></ol>'
     + '<button type="button" class="td-btn alt" data-a="tdRulesClose">Got it</button></div>';
   box.classList.add('show'); _td.rulesOpen = true; box.onclick = function(e){ if (e.target === box) tdRules(false); };
@@ -687,7 +687,7 @@ function tdRenderLobby(main){
   var online = Number(c.online) || 0, fee = Number(c.feePct) || 0;
   var stakes = tiers.map(function(x, i){
     var can = bal + 0.5 >= x.stake;
-    return '<button type="button" class="td-stake' + (i === _td.tier ? ' on' : '') + (can ? '' : ' no') + '" onclick="tdPickTier(' + i + ')"><b>' + tdMoney(x.stake) + '</b><small>Win ' + tdMoney(x.win) + '</small>' + (can ? '' : '<i class="td-lk">' + TD_ICON.lock + '</i>') + '</button>';
+    return '<button type="button" class="td-stake' + (i === _td.tier ? ' on' : '') + (can ? '' : ' no') + '" onclick="tdPickTier(' + i + ')"><b>' + tdMoney(x.stake) + '</b><small>Earn ' + tdMoney(x.win) + '</small>' + (can ? '' : '<i class="td-lk">' + TD_ICON.lock + '</i>') + '</button>';
   }).join('');
   var lens = (c.lengths || []).map(function(s){ return '<button type="button" class="td-len' + (s === _td.secs ? ' on' : '') + '" onclick="tdPickLen(' + s + ')">' + TD_ICON.clock + '<b>' + s + '</b><small>sec</small></button>'; }).join('');
   var hist = (c.history || []).slice(0, 6).map(function(h){
@@ -699,9 +699,9 @@ function tdRenderLobby(main){
   main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="td-orbs"><i class="o1"></i><i class="o2"></i><span class="td-clash">' + TD_ICON.bolt + '</span></div>'
     + '<h3>Tap faster. Take the pot.</h3><p>Face a real player. Most taps wins the money.</p>'
     + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
-    + '<h4 class="td-h4">Choose your stake</h4><div class="td-stakes">' + stakes + '</div>'
+    + '<h4 class="td-h4">Choose your entry fee</h4><div class="td-stakes">' + stakes + '</div>'
     + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
-    + '<div class="td-sum"><div><small>Your stake</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>You win</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
+    + '<div class="td-sum"><div><small>Your entry fee</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>You earn</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
     + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
     + '<h4 class="td-h4">Your recent duels</h4><div class="td-hist">' + (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') + '</div></div>';
 }
@@ -719,7 +719,7 @@ window.tdJoin = async function(){
   _td.busy = false; if (gob) gob.disabled = false;
   if (r.stale) return;
   if (r.status !== 'success') {
-    if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Stakes were updated'); tdRender(); return; }
+    if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Entry fees were updated'); tdRender(); return; }
     if (r.code === 'ACTIVE' && r.seat) { _td.seat = r.seat; tdStartPoll(); return; }
     if (r.code === 'NEEDS_DEPOSIT') { tdToast(r.message || 'Make your first deposit to play'); setTimeout(function(){ go('deposit'); }, 700); return; }
     if (r.code === 'FUNDS') { tdToast(r.message || 'Not enough balance'); try { await refreshAccountQuiet(); } catch (_) {} tdRender(); return; }
@@ -733,7 +733,7 @@ window.tdCancel = async function(fromBack){
   if (!_td.seat || _td.phase !== 'searching') return;
   var b = tdEl('tdCancelBtn'); if (b) b.disabled = true;
   var r = await post('/duel/cancel', { seat: _td.seat });
-  if (r.status === 'success' || r.code === 'GONE') { tdStopPoll(); tdSetBal(r.walletBalance); _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); tdToast('Search cancelled. Your stake is back.'); if (fromBack === true && false) tdLeave(false); }
+  if (r.status === 'success' || r.code === 'GONE') { tdStopPoll(); tdSetBal(r.walletBalance); _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); tdToast('Search cancelled. Your entry feeake is back.'); if (fromBack === true && false) tdLeave(false); }
   else if (r.code === 'STARTED') { if (b) b.disabled = false; }
   else { if (b) b.disabled = false; tdToast(r.message || 'Could not cancel'); }
 };
@@ -799,7 +799,7 @@ async function tdSyncOnce(){
   _td.inflight = true;
   var sent = Date.now(), r, n = _td.stamps.length, body = { seat: _td.seat, taps: _td.taps };
   _td.lastSend = sent;
-  if (_td.useStamps) { body.stamps = _td.stamps.slice(_td.ack, _td.ack + 240); body.from = _td.ack; body.total = n; body.fin = !!_td.over; }
+  if (_td.useStamps) { body.stamps = _td.stamps.slice(_td.ack, _td.ack + 240); body.from = _td.ack; body.total = n; body.fin = !!_td.over; body.pos = _td.pos.slice(_td.ack * 2, (_td.ack + 240) * 2); body.meta = { tr: _td.synth ? 0 : 1, pt: _td.ptype || '', wd: navigator.webdriver ? 1 : 0, mt: _td.multi || 0 }; }
   try { r = await post('/duel/sync', body); } catch (_) { r = null; }
   _td.inflight = false;
   if (!_td.polling) return;
@@ -832,7 +832,7 @@ function tdApply(v, got){
   if (ph === 'cancelled') {
     tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; tdSetBal(v.walletBalance); tdRender();
     refreshAccountQuiet().then(function(){ return loadDuelConfig(true); }).then(function(){ if (_td.phase === 'lobby') tdRender(); });
-    tdToast(v.reason === 'nobody' ? 'No opponent found. Your stake is back in your wallet.' : 'Search cancelled. Your stake is back.'); return;
+    tdToast(v.reason === 'nobody' ? 'No opponent found. Your entry fee is back in your wallet.' : 'Search cancelled. Your entry feeake is back.'); return;
   }
   if (ph === 'gone') { tdGone(); return; }
   if (ph === 'countdown' || ph === 'live' || ph === 'settling') {
@@ -845,10 +845,10 @@ function tdApply(v, got){
     }
     tdOpenStream();
     if (ph === 'countdown') {
-      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
+      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.pos = []; _td.multi = 0; _td.synth = 0; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
     } else if (ph === 'live') {
       if (cur0 !== 'live' && cur0 !== 'settling') {
-        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }   // opened mid-round (the app was closed): carry on from the server's count
+        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.pos = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) { _td.stamps.push(0); _td.pos.push(0, 0); } }   // opened mid-round (the app was closed): carry on from the server's count
         _td.phase = 'live'; tdRender();
       }
     } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }
@@ -866,17 +866,17 @@ function tdApply(v, got){
 function tdRenderSearching(main){
   var v = _td.view || {};
   main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.person + '</span></div>'
-    + '<h3>Finding an opponent</h3><p id="tdFindSub">Waiting for a player with the same stake.</p>'
-    + '<div class="td-chips"><span><small>Stake</small><b>' + CUR + ' ' + tdMoney(v.stake) + '</b></span><span><small>Round</small><b>' + (v.seconds || _td.secs) + ' sec</b></span></div>'
+    + '<h3>Finding an opponent</h3><p id="tdFindSub">Waiting for a player with the same entry fee.</p>'
+    + '<div class="td-chips"><span><small>Entry fee</small><b>' + CUR + ' ' + tdMoney(v.stake) + '</b></span><span><small>Round</small><b>' + (v.seconds || _td.secs) + ' sec</b></span></div>'
     + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a match</div>'
     + '<div class="td-online"><i></i><b id="tdFindOn">0</b> <span id="tdFindOnW">players in the arena</span></div>'
-    + '<button type="button" class="td-btn alt" id="tdCancelBtn" onclick="tdCancel()">Cancel and take my stake back</button></div>';
+    + '<button type="button" class="td-btn alt" id="tdCancelBtn" onclick="tdCancel()">Cancel and take my entry fee back</button></div>';
 }
 function tdPaintSearch(v){
   var t = tdEl('tdFindT'); if (!t) return;
   t.textContent = Math.ceil((v.searchLeft || 0) / 1000);
   var b = tdEl('tdFindBar'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (v.searchLeft || 0) / (v.searchTotal || 30000))) + '%';
-  var sub = tdEl('tdFindSub'); if (sub) sub.textContent = (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different stake or round length. Pick the same stake and the same seconds as them to be matched.' : 'Waiting for a player with the same stake.';
+  var sub = tdEl('tdFindSub'); if (sub) sub.textContent = (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different entry fee or round length. Pick the same entry fee and the same seconds as them to be matched.' : 'Waiting for a player with the same entry fee.';
   var o = tdEl('tdFindOn'); if (o) o.textContent = String(v.online || 1); var ow = tdEl('tdFindOnW'); if (ow) ow.textContent = (v.online || 1) === 1 ? 'player in the arena' : 'players in the arena';
 }
 
@@ -884,7 +884,7 @@ function tdPaintSearch(v){
 function tdRenderCountdown(main){
   var v = _td.view || {}; tdLoadOppPhoto();
   main.innerHTML = '<div class="td-cd"><div class="td-vsrow"><div class="td-who me">' + tdAvatar('you', 'me') + '<b>You</b></div><div class="td-vs">VS</div><div class="td-who opp">' + tdAvatar((v.opp || {}).tag, 'opp') + '<b>' + esc((v.opp || {}).tag || 'Player') + '</b></div></div>'
-    + '<div class="td-pot2"><small>Winner takes</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
+    + '<div class="td-pot2"><small>Winner earns</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
     + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p></div>';
   _td.lastCount = -1;
 }
@@ -904,7 +904,7 @@ function tdRenderBattle(main){
     + '<div class="td-clock"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" id="tdClockArc" cx="32" cy="32" r="28" pathLength="100"/></svg><b id="tdSecs">' + (v.seconds || _td.secs) + '</b></div>'
     + '<div class="td-side opp"><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b id="tdOpN">0</b></div>' + tdAvatar((v.opp || {}).tag, 'opp') + '</div></div>'
     + '<div class="td-tug"><i class="me" id="tdTugMe"></i><i class="opp" id="tdTugOpp"></i><u id="tdKnob">' + TD_ICON.bolt + '</u></div>'
-    + '<div class="td-pot3"><small>Winner takes</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
+    + '<div class="td-pot3"><small>Winner earns</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
     + '<div class="td-padwrap" id="tdPadWrap"><svg class="td-padring" viewBox="0 0 200 200" aria-hidden="true"><circle class="bg" cx="100" cy="100" r="94"/><circle class="fg" id="tdPadArc" cx="100" cy="100" r="94" pathLength="100"/></svg>'
     + '<button type="button" class="td-pad" id="tdPad" aria-label="Tap"><span class="td-gloss"></span><span class="td-padbolt">' + TD_ICON.bolt + '</span><b>TAP!</b></button></div>'
     + '<p class="td-hint" id="tdHint">Tap the circle as fast as you can</p>'
@@ -937,38 +937,57 @@ function tdFrame(){
   var pw = tdEl('tdPadWrap'); if (pw) pw.classList.toggle('hot', left <= 3000 && left > 0);
   // the numbers: the server's counts of both players as of the same server instant (see tdSnap); without the shared clock (an older server) the old behaviour
   var mine, opp;
-  if (_td.useStamps && _td.hist.length) { var sn = tdPickSnap(now - TD_SHOW_MS); mine = sn.me; opp = sn.opp; _td.shown[0] = mine; _td.shown[1] = opp; }
+  if (_td.useStamps && _td.hist.length) { var sn = tdPickSnap(now - TD_SHOW_MS); mine = _td.taps; opp = sn.opp; _td.shown[0] = mine; _td.shown[1] = opp; }
   else { mine = _td.taps; opp = Number(v.oppTaps) || 0; _td.shown[0] += (mine - _td.shown[0]) * 0.6; _td.shown[1] += (opp - _td.shown[1]) * 0.5; if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp; }
   var m = tdEl('tdMyN'), o = tdEl('tdOpN'); if (m && m.textContent !== String(Math.round(_td.shown[0]))) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
   var sum = _td.shown[0] + _td.shown[1], share = sum > 0 ? _td.shown[0] / sum : 0.5;
   var tm = tdEl('tdTugMe'), to = tdEl('tdTugOpp'), kn = tdEl('tdKnob'); if (tm) tm.style.width = (share * 100) + '%'; if (to) to.style.width = ((1 - share) * 100) + '%'; if (kn) kn.style.left = (share * 100) + '%';
   _td.raf = requestAnimationFrame(tdFrame);
 }
+var _tdPtr = {};
+function tdPtrUp(e){ delete _tdPtr[e.pointerId]; }
+window.addEventListener('pointerup', tdPtrUp, true); window.addEventListener('pointercancel', tdPtrUp, true); window.addEventListener('blur', function(){ _tdPtr = {}; });
+function tdPlusFly(x, y){
+  var host = tdEl('tdRoot'), tgt = tdEl('tdMyN'); if (!host || !tgt) return;
+  var live = host.querySelectorAll('.td-plus'); if (live.length > 14) host.removeChild(live[0]);
+  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus'; i.textContent = '+1';
+  i.style.left = x + 'px'; i.style.top = y + 'px'; i.style.setProperty('--dx', Math.round(r.left + r.width / 2 - x) + 'px'); i.style.setProperty('--dy', Math.round(r.top + r.height / 2 - y) + 'px');
+  host.appendChild(i); setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 640);
+}
 function tdTap(ev){
   ev.preventDefault();
+  // ONE finger only: while one finger is down, a second one on the circle is not a tap
+  var id = ev.pointerId, t0 = Date.now(), k, other = false;
+  for (k in _tdPtr) { if (t0 - _tdPtr[k] > 1500) delete _tdPtr[k]; else if (String(k) !== String(id)) other = true; }
+  _tdPtr[id] = t0;
+  if (other || ev.isPrimary === false) { _td.multi = (_td.multi || 0) + 1; return; }
+  // a tap made by a script (not a real touch or click) is never counted
+  if (ev.isTrusted === false) { _td.synth = (_td.synth || 0) + 1; return; }
   if (_td.phase !== 'live') return;
   var now = tdClock(); if (now < _td.goAt || now > _td.endAt) return;
   var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
   var pad = tdEl('tdPad'), wrap = tdEl('tdPadWrap');
   if (_td.taps >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
   _td.taps++;
-  if (_td.useStamps) { _td.stamps.push(Math.round(now)); tdKick(); }
+  var r = pad.getBoundingClientRect();
+  if (_td.useStamps) { _td.stamps.push(Math.round(now)); _td.pos.push(Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)); _td.ptype = ev.pointerType || ''; tdKick(); }
   try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
   if (pad) { pad.classList.add('hit'); clearTimeout(pad._t); pad._t = setTimeout(function(){ pad.classList.remove('hit'); }, 60); }
   if (wrap) {
-    var r = pad.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-rip';
+    var i = document.createElement('i'); i.className = 'td-rip';
     i.style.left = (ev.clientX - r.left) + 'px'; i.style.top = (ev.clientY - r.top) + 'px'; pad.appendChild(i);
     if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
     setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
   }
-  var m = tdEl('tdMyN'); if (m) { m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
+  tdPlusFly(ev.clientX, ev.clientY);
+  var m = tdEl('tdMyN'); if (m) { m.textContent = String(_td.taps); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
 }
 
 /* ---- the result ---- */
 function tdRenderResult(main){
   var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw';
   var title = w ? 'You won!' : d ? 'It\'s a draw' : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
-  var sub = w ? 'Your winnings are in your wallet.' : d ? 'Same number of taps. Your stake went back to your wallet.' : 'So close. Take your revenge.';
+  var sub = v.flag ? (d ? 'Auto-tapping was detected on both sides, so the entry fees went back.' : 'Auto-tapping was detected on your side, so this duel was lost.') : w ? 'Your earnings are in your wallet.' : d ? 'Same number of taps. Your entry fee went back to your wallet.' : 'So close. Take your revenge.';
   var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#2de2ff', '#ff4d8d', '#52f0a5', '#fff'][i % 5] + '"></i>';
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var tot = (v.myTaps || 0) + (v.oppTaps || 0), pm = tot ? Math.round(100 * v.myTaps / tot) : 50;
