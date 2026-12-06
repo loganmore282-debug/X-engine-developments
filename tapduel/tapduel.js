@@ -40,6 +40,19 @@ const FUTURE_TOL_MS = 600;                   // a stamp may not be later than th
 const MAX_BATCH = 240;                       // stamps taken from one request
 const MAX_STAKES = 9, MAX_SECONDS = 5;
 const DEFAULT_STAKES = [2500, 5000, 15000, 50000, 200000, 500000];
+// BOOSTS: a member who buys "+N" has every tap count N for the hours the owner set (24 by default). One per level from +2 to +20, each with a price and an on/off switch.
+const BOOST_MIN = 2, BOOST_MAX = 20;
+const DEFAULT_BOOSTS = Array.from({ length: BOOST_MAX - BOOST_MIN + 1 }, (_, i) => ({ level: BOOST_MIN + i, price: (i + 1) * 50000, on: true }));
+function cleanBoosts(raw, maxMoney) {
+  if (!Array.isArray(raw) || !raw.length || raw.length > BOOST_MAX - BOOST_MIN + 1) return null;
+  const seen = new Set(), out = [];
+  for (const b of raw) {
+    const level = Number(b && b.level), price = Number(b && b.price);
+    if (!Number.isInteger(level) || level < BOOST_MIN || level > BOOST_MAX || seen.has(level) || !Number.isInteger(price) || price < 1 || price > (maxMoney || 1e9)) return null;
+    seen.add(level); out.push({ level, price, on: b.on !== false });
+  }
+  return out.sort((a, b) => a.level - b.level);
+}
 const DEFAULT_SECONDS = [10, 20, 30];
 const MIN_SECONDS = FAST ? 1 : 5, MAX_ROUND_SECONDS = 60;
 
@@ -88,6 +101,7 @@ function rules(sett, maxMoney) {
   let fee = Number(s.tapDuelFeePct); if (!Number.isFinite(fee) || fee < 0 || fee > 50) fee = 10;
   let tps = Number(s.tapDuelMaxTps); if (!Number.isFinite(tps) || tps < 6 || tps > 20) tps = 12;
   return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, seconds, needsDeposit: s.tapDuelNeedsDeposit !== false, maxTps: tps,
+    boosts: cleanBoosts(s.tapDuelBoosts, maxMoney) || DEFAULT_BOOSTS, boostHours: Number.isInteger(Number(s.tapDuelBoostHours)) && Number(s.tapDuelBoostHours) >= 1 && Number(s.tapDuelBoostHours) <= 720 ? Number(s.tapDuelBoostHours) : 24,
     botCheck: process.env.TAPDUEL_BOTCHECK !== '0' && s.tapDuelBotCheck !== false, botLimit: Number.isInteger(Number(s.tapDuelBotLimit)) && Number(s.tapDuelBotLimit) >= 0 && Number(s.tapDuelBotLimit) <= 20 ? Number(s.tapDuelBotLimit) : 3 };
 }
 function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.seconds, r.feePct])).digest('hex').slice(0, 8); }
@@ -185,6 +199,8 @@ module.exports = function mountTapDuel(ctx) {
   }
   async function saveSeat(seat, fields) { Object.assign(seat, fields); try { await db.collection('tapSeats').doc(seat.id).update(fields); } catch (e) { console.error('Tap Duel: seat not saved:', e.message); } }
 
+  const boostOf = (u, now) => (u && Number(u.boostUntil) > now && Number(u.boostLevel) >= BOOST_MIN ? { level: Number(u.boostLevel), until: Number(u.boostUntil) } : null);
+  const multAt = (duel, i, t) => { const b = duel.boost && duel.boost[i]; return b && t < b.until ? b.level : 1; };
   // ---- ending things ----
   // A member who found nobody (or backed out): the stake comes back and the seat is closed.
   async function cancelSeat(seat, reason) {
@@ -293,7 +309,8 @@ module.exports = function mountTapDuel(ctx) {
       try {
       const now = setNow(), id = crypto.randomBytes(9).toString('hex');
       const R = rules(await getSettings(), maxMoney);
-      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], stampN: [0, 0], fin: [false, false], rec: [{ t: [], x: [], y: [] }, { t: [], x: [], y: [] }], meta: [{}, {}], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
+      const [bu0, bu1] = await Promise.all([db.collection('users').doc(other.uid).get(), db.collection('users').doc(seat.uid).get()]);
+      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], phys: [0, 0], boost: [boostOf(bu0.exists ? bu0.data() : null, now), boostOf(bu1.exists ? bu1.data() : null, now)], stampN: [0, 0], fin: [false, false], rec: [{ t: [], x: [], y: [] }, { t: [], x: [], y: [] }], meta: [{}, {}], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
       await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seconds: duel.seconds, startAt: duel.startAt, endAt: duel.endAt, seats: duel.seats, uids: [other.uid, seat.uid], feePct: duel.feePct, createdAt: now });
       duels.set(id, duel);
       for (const s of [other, seat]) { s.status = 'matched'; s.duelId = id; }
@@ -319,7 +336,7 @@ module.exports = function mountTapDuel(ctx) {
     const duel = duels.get(seat.duelId);
     if (!duel) return Object.assign(base, { phase: 'gone' });
     const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]);
-    const common = Object.assign(base, { duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
+    const common = Object.assign(base, { boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myTaps: seat.myTaps, oppTaps: seat.oppTaps, net: seat.net, payout: seat.payout, flag: seat.botFlag || '' });
     if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
     if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
@@ -349,6 +366,51 @@ module.exports = function mountTapDuel(ctx) {
     if (!uid) { err(res, 401, 'Please sign in again'); return null; }
     return uid;
   }
+  // ---- BOOSTS: bought with the wallet, valid for the owner's number of hours from the second of purchase, every tap counts N ----
+  app.post('/boost/buy', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    try {
+      const level = Number((req.body || {}).level); let out = null;
+      await withLock('bal:' + uid, async () => {
+        const R = rules(await getSettings(), maxMoney), row = R.boosts.find(b => b.level === level && b.on);
+        if (!row) { out = [400, 'This boost is not on sale right now.']; return; }
+        const uRef = db.collection('users').doc(uid), snap = await uRef.get();
+        if (!snap.exists) { out = [404, 'User not found']; return; }
+        const u = snap.data(), now = setNow(), cur = boostOf(u, now);
+        if (u.status === 'banned') { out = [403, 'Account suspended. Contact customer service.', { code: 'BANNED' }]; return; }
+        if (cur && level <= cur.level) { out = [409, `You already have a +${cur.level} boost running. You can buy a higher one.`, { code: 'BOOST_ACTIVE' }]; return; }
+        if ((Number(u.walletBalance) || 0) + 0.005 < row.price) { out = [400, `Not enough balance. You need ${fmtMoney(row.price)}.`, { code: 'FUNDS' }]; return; }
+        const id = crypto.randomBytes(8).toString('hex'), until = now + (Number(process.env.TAPDUEL_BOOST_MS) > 0 ? Number(process.env.TAPDUEL_BOOST_MS) : R.boostHours * 3600000), keys = Array.isArray(u.boostKeys) ? u.boostKeys : [];
+        const ok = await uRef.updateIf({ walletBalance: { $gte: row.price - 0.005 }, status: { $ne: 'banned' }, boostKeys: { $ne: id } }, { walletBalance: FieldValue.increment(-row.price), boostLevel: level, boostUntil: until, boostKeys: keys.slice(-19).concat(id) });
+        if (!ok) { out = [409, 'Your balance changed. Please try again.']; return; }
+        const { date, time } = nowStr();
+        await db.collection('transactions').doc('td:bb:' + id).createIfAbsent({ userId: uid, statementId: newStatementId(), type: 'tapduel_boost', description: `Tap Duel boost +${level}: ${fmtMoney(row.price)}`, amount: -row.price, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
+        out = [200, { level, until, price: row.price, hours: R.boostHours, now }];
+      });
+      if (out[0] !== 200) return err(res, out[0], out[1], out[2]);
+      res.json(Object.assign({ status: 'success' }, out[1], { walletBalance: await balanceOf(uid) }));
+    } catch (e) { console.error('Tap Duel boost:', e.message); err(res, 500, 'Could not buy the boost. Please try again.'); }
+  });
+
+  // ---- LIVE DUELS: the rounds being played right now and the latest finished ones (player tags only, never phone numbers) ----
+  let liveCache = { at: 0, data: null };
+  app.get('/duel/live', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    try {
+      const now = setNow(); res.set('Cache-Control', 'no-store');
+      if (liveCache.data && now - liveCache.at < 1000) return res.json(liveCache.data);
+      const tagOf = id => { const x = seats.get(id); return x ? x.tag : 'Player'; };
+      const live = [...duels.values()].filter(d => d.status === 'live' && now < d.endAt + 1500).sort((a, b) => b.startAt - a.startAt).slice(0, 30)
+        .map(d => ({ id: d.id, stake: d.stake, earn: payoutFor(d.stake, d.feePct).payout, seconds: d.seconds, startsIn: Math.max(0, d.startAt - now), left: Math.max(0, d.endAt - now), a: { tag: tagOf(d.seats[0]), taps: d.taps[0], boost: d.boost && d.boost[0] ? d.boost[0].level : 0 }, b: { tag: tagOf(d.seats[1]), taps: d.taps[1], boost: d.boost && d.boost[1] ? d.boost[1].level : 0 } }));
+      const snap = await db.collection('tapSeats').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(120).get().catch(() => ({ docs: [] }));
+      const seen = new Set(), recent = [];
+      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || seen.has(x.duelId) || !['win', 'draw'].includes(x.result)) continue; seen.add(x.duelId);
+        recent.push({ id: x.duelId, stake: x.stake, seconds: x.seconds, draw: x.result === 'draw', winner: x.tag || 'Player', loser: x.oppTag || 'Player', taps: [x.myTaps || 0, x.oppTaps || 0], earned: x.result === 'win' ? Math.max(0, Number(x.net) || 0) : 0, at: x.finishedAt || 0 });
+        if (recent.length >= 15) break; }
+      liveCache = { at: now, data: { status: 'success', live, recent, online: playersNow() } };
+      res.json(liveCache.data);
+    } catch (e) { console.error('Tap Duel live:', e.message); err(res, 500, 'Could not load the live duels'); }
+  });
   app.get('/duel/config', async (req, res) => {
     const uid = await memberOr401(req, res); if (!uid) return;
     try {
@@ -358,6 +420,7 @@ module.exports = function mountTapDuel(ctx) {
       const mine = activeByUser.get(uid), seat = mine ? seats.get(mine) : null;
       const hist = await db.collection('tapSeats').where('userId', '==', uid).where('status', '==', 'done').orderBy('createdAt', 'desc').limit(12).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', enabled: true, v: versionOf(R), feePct: R.feePct, tiers: R.stakes.map((s, i) => ({ tier: i, stake: s, win: payoutFor(s, R.feePct).payout })), lengths: R.seconds, online: playersNow(),
+        boosts: R.boosts.filter(b => b.on).map(b => ({ level: b.level, price: b.price })), boostHours: R.boostHours, myBoost: boostOf((await db.collection('users').doc(uid).get().catch(() => ({ data: () => null }))).data(), setNow()),
         needsDeposit: R.needsDeposit, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake, seconds: seat.seconds } : null,
         history: hist.docs.map(d => { const x = d.data(); return { id: d.id, result: x.result, stake: x.stake, net: x.net || 0, seconds: x.seconds, myTaps: x.myTaps || 0, oppTaps: x.oppTaps || 0, tag: x.oppTag || '', at: x.finishedAt || 0 }; }) });
     } catch (e) { console.error('Tap Duel config:', e.message); err(res, 500, 'Could not load Tap Duel'); }
@@ -474,8 +537,9 @@ module.exports = function mountTapDuel(ctx) {
             duel.stampN[me]++;
             const t = Number(raw);
             if (!Number.isFinite(t) || t < duel.startAt || t > duel.endAt || t > now + FUTURE_TOL_MS) continue;
-            if (duel.taps[me] + 1 > tapCap(duel, t)) continue;   // faster than a person can tap
-            duel.taps[me]++;
+            if ((duel.phys[me] || 0) + 1 > tapCap(duel, t)) continue;   // faster than a person can tap
+            duel.phys[me] = (duel.phys[me] || 0) + 1;
+            duel.taps[me] += multAt(duel, me, t);
             if (rec.t.length < 3000) { rec.t.push(t); rec.x.push(Number(pos[idx * 2])); rec.y.push(Number(pos[idx * 2 + 1])); }
           }
           if (b.meta && typeof b.meta === 'object') { const mm = duel.meta[me], q = b.meta; if (Number(q.tr) === 0) mm.tr = 0; else if (mm.tr === undefined) mm.tr = 1; if (Number(q.wd) === 1) mm.wd = 1; mm.mt = Math.max(Number(mm.mt) || 0, Math.min(1e6, Number(q.mt) || 0)); mm.pt = String(q.pt || '').slice(0, 12); }
@@ -516,7 +580,8 @@ module.exports = function mountTapDuel(ctx) {
       const duelsOut = snap.docs.map(d => { const x = d.data(), o = x.outcome || {}; return { id: d.id, stake: x.stake, seconds: x.seconds, taps: o.taps || [0, 0], payout: o.payout || 0, fee: o.fee || 0, draw: !o.winnerSeat, at: x.finishedAt || x.createdAt || 0 }; });
       const fl = await db.collection('users').where('botStrikes', '>', 0).get().catch(() => ({ docs: [] }));
       const flagged = fl.docs.slice(0, 200).map(d => { const u = d.data(), l = (u.botLog || []).slice(-1)[0] || {}; return { id: d.id, phone: u.phone || '', strikes: Number(u.botStrikes) || 0, why: l.why || '', at: l.at || 0 }; }).sort((a, b) => b.at - a.at);
-      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsDeposit: R.needsDeposit, maxTps: R.maxTps, botCheck: R.botCheck, botLimit: R.botLimit, flagged, online: playersNow(), duels: duelsOut,
+      const boostsNow = await db.collection('users').where('boostUntil', '>', Date.now()).get().catch(() => ({ docs: [] }));
+      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsDeposit: R.needsDeposit, maxTps: R.maxTps, boosts: R.boosts, boostHours: R.boostHours, boostsRunning: boostsNow.docs.length, botCheck: R.botCheck, botLimit: R.botLimit, flagged, online: playersNow(), duels: duelsOut,
         earned: duelsOut.reduce((n, d) => n + (d.fee || 0), 0) });
     } catch (e) { err(res, 500, 'Could not load Tap Duel'); }
   });
@@ -532,7 +597,10 @@ module.exports = function mountTapDuel(ctx) {
       if (!Number.isFinite(fee) || fee < 0 || fee > 50) return err(res, 400, 'The fee must be from 0 to 50 percent.');
       const tps = Number(b.maxTps);
       if (!Number.isFinite(tps) || tps < 6 || tps > 20) return err(res, 400, 'Most taps per second must be from 6 to 20.');
-      const doc = { tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false, tapDuelMaxTps: tps, tapDuelBotCheck: b.botCheck !== false, tapDuelBotLimit: Number.isInteger(Number(b.botLimit)) && Number(b.botLimit) >= 0 && Number(b.botLimit) <= 20 ? Number(b.botLimit) : 3 };
+      let boosts = undefined, boostHours = undefined;
+      if (b.boosts !== undefined) { boosts = cleanBoosts(b.boosts, maxMoney); if (!boosts) return err(res, 400, `Boosts: each level from +${BOOST_MIN} to +${BOOST_MAX} once, with a whole-number price.`); }
+      if (b.boostHours !== undefined) { boostHours = Number(b.boostHours); if (!Number.isInteger(boostHours) || boostHours < 1 || boostHours > 720) return err(res, 400, 'A boost lasts from 1 to 720 hours.'); }
+      const doc = { tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false, tapDuelMaxTps: tps, ...(boosts ? { tapDuelBoosts: boosts } : {}), ...(boostHours ? { tapDuelBoostHours: boostHours } : {}), tapDuelBotCheck: b.botCheck !== false, tapDuelBotLimit: Number.isInteger(Number(b.botLimit)) && Number(b.botLimit) >= 0 && Number(b.botLimit) <= 20 ? Number(b.botLimit) : 3 };
       await db.collection('settings').doc('main').set(doc, { merge: true });
       bustSettings();
       logAdminAction(req, 'tap_duel_saved', { enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct });

@@ -54,6 +54,14 @@ var A = {
   rkPrev: function () { var k = S.rk; if (k && k.d && k.d.batch > 0) { window.scrollTo(0, 0); loadRanks(k.d.batch - 1); } },
   rkNext: function () { var k = S.rk; if (k && k.d && k.d.batch < k.d.pages - 1) { window.scrollTo(0, 0); loadRanks(k.d.batch + 1); } },
   rkMe: function () { var k = S.rk; if (k && k.d && k.d.me) { window.scrollTo(0, 0); loadRanks(k.d.me.batch); } },
+  boostBuy: function (el) {
+    var lv = +el.dataset.v, c = (window._td && _td.cfg) || {}, row = (c.boosts || []).find(function (x) { return x.level === lv; }); if (!row) return;
+    dialog({ title: 'Buy +' + lv + ' boost', text: 'Pay ' + money(row.price) + ' for a +' + lv + ' boost? Every tap counts ' + lv + ' for ' + (c.boostHours || 24) + ' hours.', ok: 'Buy', onOk: async function () {
+      var r = await api('/boost/buy', { level: lv });
+      if (!r.ok) { toast(msgOf(r, 'Could not buy the boost.')); if (r.j && r.j.code === 'FUNDS') setTimeout(function () { go('deposit'); }, 900); return; }
+      toast('+' + lv + ' boost is on for ' + r.j.hours + ' hours'); await Promise.all([loadAccount(), loadDuelConfig(true)]); if (cur().name === 'boosts') draw();
+    } });
+  },
   photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },

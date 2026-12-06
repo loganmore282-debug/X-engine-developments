@@ -91,6 +91,28 @@ var STD_FEES = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001
 function feeBands() { var b = setting('withdrawFeeBands', null); return Array.isArray(b) && b.length ? b.map(function (x) { return { min: +x.min, max: +x.max, fee: +x.fee }; }) : STD_FEES.map(function (x) { return { min: x[0], max: x[1], fee: x[2] }; }); }
 function feeFor(v) { var b = feeBands(); for (var i = 0; i < b.length; i++) if (v >= b[i].min && v <= b[i].max) return b[i].fee; return null; }
 function wdMin() { var b = feeBands(); return Math.max(Number(setting('minWithdraw', 1000)) || 0, b[0].min); }
+var _bsT = 0;
+PAGES.boosts = {
+  html: function () {
+    var c = (window._td && _td.cfg) || null, list = c ? (c.boosts || []) : null, a = S.acct || {}, b = a.boost, now = Date.now();
+    var left = b && b.until ? b.until - (b.now + (now - (S.acctAt || now))) : 0, run = left > 0 ? b.level : 0, hrs = c ? c.boostHours : 24;
+    var card = run ? '<div class="bs-run"><span>' + ic('bolt') + '</span><div><b>+' + run + ' boost is running</b><small id="bsLeft">' + tdLeft(left) + ' left</small></div></div>' : '<div class="bs-run off"><span>' + ic('bolt') + '</span><div><b>No boost running</b><small>Buy one below, then play.</small></div></div>';
+    var rows = list === null ? '<div class="nomore">Loading...</div>' : list.length ? list.map(function (x) {
+      var can = x.level > run;
+      return '<div class="bs-row' + (x.level === run ? ' on' : '') + '"><div class="bs-n">+' + x.level + '</div><div class="bs-t"><b>+' + x.level + ' on every tap</b><small>' + hrs + ' hours</small></div><div class="bs-p"><b>' + money(x.price) + '</b><button data-a="boostBuy" data-v="' + x.level + '"' + (can ? '' : ' disabled') + '>' + (x.level === run ? 'Running' : can ? 'Buy' : 'Lower') + '</button></div></div>';
+    }).join('') : '<div class="nomore">No boosts are on sale right now.</div>';
+    return '<div class="pg">' + hdr('Boosts') + card + '<div class="note">A boost makes every tap in a duel count for more. Buy one, then play: for ' + hrs + ' hours from the moment you buy, each tap you make counts as the number on the boost (+2 means every tap counts 2). A higher boost can replace a running one.</div><div class="bs-list">' + rows + '</div><div class="pad"></div></div>';
+  },
+  after: function (a, top) {
+    if (top || !(window._td && _td.cfg)) loadDuelConfig(true).then(function () { if (cur().name === 'boosts' && !busyInput()) draw(); });
+    clearInterval(_bsT);
+    _bsT = setInterval(function () {
+      if (cur().name !== 'boosts') { clearInterval(_bsT); return; }
+      var e = $('#bsLeft'), b = (S.acct || {}).boost; if (!e || !b) return;
+      var l = b.until - (b.now + (Date.now() - (S.acctAt || Date.now()))); if (l <= 0) { draw(); return; } e.textContent = tdLeft(l) + ' left';
+    }, 1000);
+  }
+};
 PAGES.fees = {
   html: function () {
     var rows = feeBands().map(function (b) { return '<tr><td>' + fmt(b.min) + '</td><td>' + fmt(b.max) + '</td><td>' + fmt(b.fee) + '</td></tr>'; }).join('');

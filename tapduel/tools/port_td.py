@@ -171,10 +171,10 @@ for a,b in [
 NEWTAP = """var _tdPtr = {};
 function tdPtrUp(e){ delete _tdPtr[e.pointerId]; }
 window.addEventListener('pointerup', tdPtrUp, true); window.addEventListener('pointercancel', tdPtrUp, true); window.addEventListener('blur', function(){ _tdPtr = {}; });
-function tdPlusFly(x, y){
+function tdPlusFly(x, y, n){
   var host = tdEl('tdRoot'), tgt = tdEl('tdMyN'); if (!host || !tgt) return;
   var live = host.querySelectorAll('.td-plus'); if (live.length > 14) host.removeChild(live[0]);
-  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus'; i.textContent = '+1';
+  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus' + (n > 1 ? ' big' : ''); i.textContent = '+' + (n || 1);
   i.style.left = x + 'px'; i.style.top = y + 'px'; i.style.setProperty('--dx', Math.round(r.left + r.width / 2 - x) + 'px'); i.style.setProperty('--dy', Math.round(r.top + r.height / 2 - y) + 'px');
   host.appendChild(i); setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 640);
 }
@@ -191,8 +191,9 @@ function tdTap(ev){
   var now = tdClock(); if (now < _td.goAt || now > _td.endAt) return;
   var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
   var pad = tdEl('tdPad'), wrap = tdEl('tdPadWrap');
-  if (_td.taps >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
-  _td.taps++;
+  var phys = _td.useStamps ? _td.stamps.length : _td.taps;
+  if (phys >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
+  var mult = (_td.boost && now < _td.boost.until) ? _td.boost.level : 1; _td.taps += mult;
   var r = pad.getBoundingClientRect();
   if (_td.useStamps) { _td.stamps.push(Math.round(now)); _td.pos.push(Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)); _td.ptype = ev.pointerType || ''; tdKick(); }
   try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
@@ -203,7 +204,7 @@ function tdTap(ev){
     if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
     setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
   }
-  tdPlusFly(ev.clientX, ev.clientY);
+  tdPlusFly(ev.clientX, ev.clientY, mult);
   var m = tdEl('tdMyN'); if (m) { m.textContent = String(_td.taps); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
 }"""
 src=repl_fn(src,'function tdTap(',NEWTAP)
@@ -223,6 +224,7 @@ src=src.replace(a,"_td.stamps = []; _td.pos = []; _td.ack = Number(v.ack) || 0; 
 src=src.replace("var _td = { open: false,","var _td = { pos: [], multi: 0, synth: 0, ptype: '', open: false,",1)
 
 src=src.replace("var sub = w ? ","var sub = v.flag ? (d ? 'Auto-tapping was detected on both sides, so the entry fees went back.' : 'Auto-tapping was detected on your side, so this duel was lost.') : w ? ",1)
+exec(open('boost_patch.py').read())
 open('td_port.js','w').write(src)
 print(len(src.split('\n')),'lines')
 for k in ['STATE','duelFabSync','notify(','refreshAfterWithdraw','openDepositSheet','numGroup(','post(','$(']:

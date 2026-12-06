@@ -77,6 +77,14 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
     eq((await J('POST', '/profile/photo', { photo: PHOTO }, su.j.token)).s, 200, 'the first player saves a photo');
     const p1 = await open(); await p1.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p1.waitForSelector('#au_l:not(.hide)'); await p1.fill('#l_ph', '771000001'); await p1.fill('#l_pw', 'secret12'); await p1.click('.au.log .go'); await p1.waitForSelector('.home .td-stake', { timeout: 20000 });
+    // Home: Live Duels | My Duels
+    eq(await p1.locator('.td-tabs2 button').allInnerTexts(), ['Live Duels', 'My Duels'], 'Home has the two tabs'); eq(await p1.locator('.td-tabs2 button.on').innerText(), 'Live Duels', 'Live Duels comes first and is open');
+    await p1.click('.td-tabs2 button >> nth=1'); ok(/No duels yet|WIN|LOSS|DRAW/.test(await p1.locator('#tdHomeList').innerText()), 'My Duels shows the member\'s own duels'); await p1.click('.td-tabs2 button >> nth=0');
+    // a boost: the owner prices +2 at 1,000; the member buys it from Account > Boosts; every tap counts 2; the bar shows it
+    eq((await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2500, 5000, 15000, 50000, 200000, 500000], seconds: [10, 20, 30], feePct: 10, maxTps: 12, needsDeposit: true, boostHours: 24, boosts: [{ level: 2, price: 1000, on: true }, { level: 3, price: 2000, on: false }] }, null, true)).s, 200, 'the owner prices +2 at 1,000 and switches +3 off');
+    await p1.reload({ waitUntil: 'load' }); await p1.waitForSelector('.home .td-stake'); await p1.evaluate(() => { S.stack = []; tab('account'); }); await p1.waitForSelector('.mn .av'); await p1.click('[data-v=boosts]'); await p1.waitForSelector('.bs-row');
+    eq(await p1.locator('.bs-row').count(), 1, 'only the boosts that are on sale are listed (+3 is off)'); await p1.click('[data-a=boostBuy][data-v="2"]'); await p1.waitForSelector('#dlg'); await p1.click('[data-a=dlgOk]'); await sleep(900);
+    ok(/\+2 boost is running/.test(await p1.locator('.bs-run').innerText()), 'the +2 boost is running after the purchase'); await p1.evaluate(() => { S.stack = []; tab('home'); }); await p1.waitForSelector('.home .td-stake');
     await p1.click('.td-stake >> nth=0'); await p2.click('.td-stake >> nth=0'); await p1.click('#tdGo'); await p2.click('#tdGo');
     await p1.waitForSelector('#tdPad', { timeout: 40000 }); await p2.waitForSelector('#tdPad', { timeout: 40000 });
     await p2.waitForSelector('.td-av.opp img', { timeout: 8000 }); ok(true, 'the opponent photo is shown in the duel'); await p1.waitForSelector('.td-av.me img', { timeout: 5000 }); ok(true, 'the own photo is shown in the duel');
@@ -91,7 +99,9 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy, id: 1 }] }); await sleep(30); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx, y: cy, id: 1 }, { x: cx + 50, y: cy + 5, id: 2 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(120);
     eq((await p2.evaluate(() => _td.taps)) - t0, 2, 'a second finger put down while one is already on the circle is not counted');
     const tap = async (p, k) => { const box = await p.locator('#tdPad').boundingBox(); for (let i = 0; i < k; i++) { await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await sleep(70); } };
+    ok(/\+2/.test(await p1.locator('#tdBoost').innerText()), 'the boost bar with +2 is under the circle'); eq(await p2.locator('#tdBoost').count(), 0, 'the other player has no bar');
     await Promise.all([tap(p1, 40), tap(p2, 12)]);
+    eq(await p1.evaluate(() => [_td.taps, _td.stamps.length * 2]).then(x => x[0] === x[1]), true, 'every tap of the boosted player counted 2');
     await p1.waitForSelector('.td-res', { timeout: 40000 }); await p2.waitForSelector('.td-res', { timeout: 40000 });
     eq([await p1.locator('.td-res h2').innerText(), await p2.locator('.td-res h2').innerText()], ['You won!', 'You lost'], 'the faster player won, both saw the result');
     await p1.click('.td-btn.alt'); await p1.waitForSelector('.home .td-stake', { timeout: 8000 }); ok(true, 'back to the lobby on Home');

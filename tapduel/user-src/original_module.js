@@ -111,7 +111,7 @@ async function loadPublic() {
   if (a.ok) { S.s = a.j.settings || {}; S.pubAt = Date.now(); try { if (S.s.brandName) localStorage.setItem('td_brand', String(S.s.brandName)); } catch (_) {} }
   setTitle(S.uid ? cur().name : 'home');
 }
-async function loadAccount() { var r = await api('/account'); if (r.ok) S.acct = r.j.account; return r.ok; }
+async function loadAccount() { var r = await api('/account'); if (r.ok) { S.acct = r.j.account; S.acctAt = Date.now(); } return r.ok; }
 async function loadTx() { var r = await api('/transactions'); if (r.ok) S.tx = r.j.transactions || []; }
 async function loadWl() { var r = await api('/withdraw/list'); if (r.ok) S.wl = r.j.withdrawals || []; }
 async function loadDr() { var r = await api('/deposit/records'); if (r.ok) S.dr = r.j.records || []; }
@@ -126,7 +126,7 @@ function income() { return Number(S.acct && S.acct.totalEarned) || 0; }
 var PAGES = {};
 function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S.tab }; }
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
-var ROUTES = { messages: 'messages', ranks: 'ranks', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', fees: 'fee-rates', cs: 'customer-service', about: 'about', rules: 'rules' };
+var ROUTES = { messages: 'messages', ranks: 'ranks', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', fees: 'fee-rates', boosts: 'boosts', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
 function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }
@@ -332,6 +332,7 @@ PAGES.account = {
     return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
+      '<div class="menu"><h5>Boost</h5>' + row('go', 'boosts', 'bolt', 'Boosts' + (a.boost && a.boost.until && a.boost.until - (a.boost.now + (Date.now() - (S.acctAt || Date.now()))) > 0 ? ' <i class="dot"></i>' : '')) + '</div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
       '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'mega', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
       '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
@@ -340,7 +341,7 @@ PAGES.account = {
 };
 
 /* ---------- RECORDS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Duel earnings', tapduel_stake: 'Duel entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_boost: 'Boost purchase', tapduel_win: 'Duel earnings', tapduel_stake: 'Duel entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
 function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
 PAGES.balance = {
   html: function () {
@@ -509,6 +510,28 @@ var STD_FEES = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001
 function feeBands() { var b = setting('withdrawFeeBands', null); return Array.isArray(b) && b.length ? b.map(function (x) { return { min: +x.min, max: +x.max, fee: +x.fee }; }) : STD_FEES.map(function (x) { return { min: x[0], max: x[1], fee: x[2] }; }); }
 function feeFor(v) { var b = feeBands(); for (var i = 0; i < b.length; i++) if (v >= b[i].min && v <= b[i].max) return b[i].fee; return null; }
 function wdMin() { var b = feeBands(); return Math.max(Number(setting('minWithdraw', 1000)) || 0, b[0].min); }
+var _bsT = 0;
+PAGES.boosts = {
+  html: function () {
+    var c = (window._td && _td.cfg) || null, list = c ? (c.boosts || []) : null, a = S.acct || {}, b = a.boost, now = Date.now();
+    var left = b && b.until ? b.until - (b.now + (now - (S.acctAt || now))) : 0, run = left > 0 ? b.level : 0, hrs = c ? c.boostHours : 24;
+    var card = run ? '<div class="bs-run"><span>' + ic('bolt') + '</span><div><b>+' + run + ' boost is running</b><small id="bsLeft">' + tdLeft(left) + ' left</small></div></div>' : '<div class="bs-run off"><span>' + ic('bolt') + '</span><div><b>No boost running</b><small>Buy one below, then play.</small></div></div>';
+    var rows = list === null ? '<div class="nomore">Loading...</div>' : list.length ? list.map(function (x) {
+      var can = x.level > run;
+      return '<div class="bs-row' + (x.level === run ? ' on' : '') + '"><div class="bs-n">+' + x.level + '</div><div class="bs-t"><b>+' + x.level + ' on every tap</b><small>' + hrs + ' hours</small></div><div class="bs-p"><b>' + money(x.price) + '</b><button data-a="boostBuy" data-v="' + x.level + '"' + (can ? '' : ' disabled') + '>' + (x.level === run ? 'Running' : can ? 'Buy' : 'Lower') + '</button></div></div>';
+    }).join('') : '<div class="nomore">No boosts are on sale right now.</div>';
+    return '<div class="pg">' + hdr('Boosts') + card + '<div class="note">A boost makes every tap in a duel count for more. Buy one, then play: for ' + hrs + ' hours from the moment you buy, each tap you make counts as the number on the boost (+2 means every tap counts 2). A higher boost can replace a running one.</div><div class="bs-list">' + rows + '</div><div class="pad"></div></div>';
+  },
+  after: function (a, top) {
+    if (top || !(window._td && _td.cfg)) loadDuelConfig(true).then(function () { if (cur().name === 'boosts' && !busyInput()) draw(); });
+    clearInterval(_bsT);
+    _bsT = setInterval(function () {
+      if (cur().name !== 'boosts') { clearInterval(_bsT); return; }
+      var e = $('#bsLeft'), b = (S.acct || {}).boost; if (!e || !b) return;
+      var l = b.until - (b.now + (Date.now() - (S.acctAt || Date.now()))); if (l <= 0) { draw(); return; } e.textContent = tdLeft(l) + ' left';
+    }, 1000);
+  }
+};
 PAGES.fees = {
   html: function () {
     var rows = feeBands().map(function (b) { return '<tr><td>' + fmt(b.min) + '</td><td>' + fmt(b.max) + '</td><td>' + fmt(b.fee) + '</td></tr>'; }).join('');
@@ -697,6 +720,37 @@ function tdRender(){
 }
 
 /* ---- lobby ---- */
+function tdBoostChip(){
+  var b = (S.acct || {}).boost, now = Date.now(); if (!b || !b.until) return '';
+  var left = b.until - (b.now + (now - (S.acctAt || now))); if (!(left > 0)) return '';
+  return '<button type="button" class="td-bchip" onclick="go(\'boosts\')"><span>' + TD_ICON.bolt + '</span><b>+' + b.level + ' boost</b><em>' + tdLeft(left) + ' left</em></button>';
+}
+/* Live Duels: rounds being played now and the latest finished ones, refreshed every 2 seconds while it is on screen */
+function tdLiveHtml(){
+  var d = _td.live; if (!d) return '<div class="td-empty">Loading the live duels...</div>';
+  var rows = (d.live || []).map(function(x){
+    var st = x.startsIn > 0 ? 'Starts in ' + Math.ceil(x.startsIn / 1000) + 's' : Math.ceil(x.left / 1000) + 's left';
+    var bd = function(q){ return q.boost ? ' <u>+' + q.boost + '</u>' : ''; };
+    return '<div class="td-h live"><span class="td-hc">LIVE</span><div><b>' + esc(x.a.tag) + bd(x.a) + ' ' + x.a.taps + ' : ' + x.b.taps + ' ' + esc(x.b.tag) + bd(x.b) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - ' + x.seconds + ' sec - ' + st + '</small></div><em>Earn ' + tdMoney(x.earn) + '</em></div>';
+  }).join('');
+  var done = (d.recent || []).map(function(x){
+    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + ' ' + x.taps[0] + ' : ' + x.taps[1] + ' ' + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - ' + x.seconds + ' sec' + (x.draw ? ' - draw' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
+  }).join('');
+  if (!rows && !done) return '<div class="td-empty">No duels yet. Be the first to play.</div>';
+  return rows + (rows && done ? '<div class="td-sep">Finished</div>' : '') + done;
+}
+function tdLiveLoad(){ getj('/duel/live').then(function(r){ if (r.status !== 'success') return; _td.live = r; var l = tdEl('tdHomeList'); if (l && _td.homeTab !== 'my') l.innerHTML = tdLiveHtml(); }); }
+function tdLiveStart(){
+  if (_td.homeTab !== 'my') tdLiveLoad();
+  if (_td.liveT) return;
+  _td.liveT = setInterval(function(){
+    if (document.hidden) return;
+    if (!tdEl('tdHomeList')) { clearInterval(_td.liveT); _td.liveT = 0; return; }
+    if (_td.homeTab === 'my' || _td.phase !== 'lobby') return;
+    tdLiveLoad();
+  }, 2000);
+}
+window.tdHomeTab = function(t){ _td.homeTab = t; var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); };
 function tdRenderLobby(main){
   var c = _td.cfg || {}, tiers = c.tiers || [], bal = Number((S.acct || {}).walletBalance) || 0, t = tiers[_td.tier] || tiers[0] || { stake: 0, win: 0 };
   var online = Number(c.online) || 0, fee = Number(c.feePct) || 0;
@@ -718,7 +772,10 @@ function tdRenderLobby(main){
     + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
     + '<div class="td-sum"><div><small>Your entry fee</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>You earn</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
     + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
-    + '<h4 class="td-h4">Your recent duels</h4><div class="td-hist">' + (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') + '</div></div>';
+    + tdBoostChip()
+    + '<div class="td-tabs2"><button type="button" class="' + (_td.homeTab !== 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'live\')">Live Duels</button><button type="button" class="' + (_td.homeTab === 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'my\')">My Duels</button></div>'
+    + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
+  tdLiveStart();
 }
 window.tdPickTier = function(i){ _td.tier = i; tdRenderLobby(tdEl('tdLobbyBox')); };
 window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby(tdEl('tdLobbyBox')); };
@@ -748,7 +805,7 @@ window.tdCancel = async function(fromBack){
   if (!_td.seat || _td.phase !== 'searching') return;
   var b = tdEl('tdCancelBtn'); if (b) b.disabled = true;
   var r = await post('/duel/cancel', { seat: _td.seat });
-  if (r.status === 'success' || r.code === 'GONE') { tdStopPoll(); tdSetBal(r.walletBalance); _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); tdToast('Search cancelled. Your entry feeake is back.'); if (fromBack === true && false) tdLeave(false); }
+  if (r.status === 'success' || r.code === 'GONE') { tdStopPoll(); tdSetBal(r.walletBalance); _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); tdToast('Search cancelled. Your entry fee is back.'); if (fromBack === true && false) tdLeave(false); }
   else if (r.code === 'STARTED') { if (b) b.disabled = false; }
   else { if (b) b.disabled = false; tdToast(r.message || 'Could not cancel'); }
 };
@@ -842,12 +899,13 @@ function tdApply(v, got){
   var po = _td.view && _td.view.duelId && _td.view.duelId === v.duelId ? Number(_td.view.oppTaps) || 0 : 0; if (po > (Number(v.oppTaps) || 0)) v.oppTaps = po;
   _td.view = v;
   if (v.maxTps) _td.maxTps = v.maxTps;
+  if (v.duelId) _td.boost = v.boost && v.boost.until ? v.boost : null;
   var ph = v.phase;
   if (ph === 'searching') { _td.phase = 'searching'; if (prev !== 'searching') tdRender(); tdPaintSearch(v); return; }
   if (ph === 'cancelled') {
     tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; tdSetBal(v.walletBalance); tdRender();
     refreshAccountQuiet().then(function(){ return loadDuelConfig(true); }).then(function(){ if (_td.phase === 'lobby') tdRender(); });
-    tdToast(v.reason === 'nobody' ? 'No opponent found. Your entry fee is back in your wallet.' : 'Search cancelled. Your entry feeake is back.'); return;
+    tdToast(v.reason === 'nobody' ? 'No opponent found. Your entry fee is back in your wallet.' : 'Search cancelled. Your entry fee is back.'); return;
   }
   if (ph === 'gone') { tdGone(); return; }
   if (ph === 'countdown' || ph === 'live' || ph === 'settling') {
@@ -922,11 +980,23 @@ function tdRenderBattle(main){
     + '<div class="td-pot3"><small>Winner earns</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
     + '<div class="td-padwrap" id="tdPadWrap"><svg class="td-padring" viewBox="0 0 200 200" aria-hidden="true"><circle class="bg" cx="100" cy="100" r="94"/><circle class="fg" id="tdPadArc" cx="100" cy="100" r="94" pathLength="100"/></svg>'
     + '<button type="button" class="td-pad" id="tdPad" aria-label="Tap"><span class="td-gloss"></span><span class="td-padbolt">' + TD_ICON.bolt + '</span><b>TAP!</b></button></div>'
+    + tdBoostBar()
     + '<p class="td-hint" id="tdHint">Tap the circle as fast as you can</p>'
     + '<div class="td-time" id="tdTimeUp"><span>Time!</span><small>Counting the taps...</small></div></div>';
   var pad = tdEl('tdPad');
   if (_td.phase === 'settling') { var tu0 = tdEl('tdTimeUp'); if (tu0) tu0.classList.add('show'); if (pad) pad.disabled = true; }
   if (pad) { pad.addEventListener('pointerdown', tdTap, { passive: false }); pad.addEventListener('contextmenu', function(e){ e.preventDefault(); }); pad.addEventListener('dragstart', function(e){ e.preventDefault(); }); }
+}
+function tdLeft(ms){ var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h > 0 ? h + 'h ' + (m < 10 ? '0' : '') + m + 'm' : m > 0 ? m + 'm ' + (s % 60 < 10 ? '0' : '') + (s % 60) + 's' : s + 's'; }
+function tdBoostBar(){
+  var b = _td.boost; if (!b || !(b.until > tdClock())) return '';
+  return '<div class="td-boost" id="tdBoost"><span class="td-bb-ic">' + TD_ICON.bolt + '</span><b>+' + b.level + '</b><i><u id="tdBoostFill"></u></i><em id="tdBoostLeft"></em></div>';
+}
+function tdBoostTick(now){
+  var el = tdEl('tdBoost'), b = _td.boost; if (!el) return;
+  var left = b ? b.until - now : 0; if (!(left > 0)) { el.parentNode.removeChild(el); _td.boost = null; return; }
+  var total = (Number((_td.cfg || {}).boostHours) || 24) * 3600000, f = tdEl('tdBoostFill'), t = tdEl('tdBoostLeft');
+  if (f) f.style.width = Math.max(2, Math.min(100, left / total * 100)) + '%'; var txt = tdLeft(left); if (t && t.textContent !== txt) t.textContent = txt;
 }
 function tdPaintBattle(v){
   if (!_td.view) return;
@@ -946,6 +1016,7 @@ function tdFrame(){
   if (ph !== 'live' && ph !== 'settling') return;
   var v = _td.view || {}, total = (v.seconds || _td.secs) * 1000, left = Math.max(0, _td.endAt - now);
   if (ph === 'live' && now >= _td.endAt) { _td.phase = 'settling'; ph = 'settling'; _td.over = true; tdKick(); var pad = tdEl('tdPad'); if (pad) pad.disabled = true; var tu = tdEl('tdTimeUp'); if (tu) tu.classList.add('show'); var hint = tdEl('tdHint'); if (hint) hint.style.visibility = 'hidden'; }
+  tdBoostTick(now);
   var secs = tdEl('tdSecs'); if (secs) { var s = Math.ceil(left / 1000); if (secs.textContent !== String(s)) { secs.textContent = String(s); } secs.parentNode.classList.toggle('hot', left <= 3000 && left > 0); }
   var frac = total ? left / total : 0, a = tdEl('tdClockArc'), pa = tdEl('tdPadArc');
   if (a) a.style.strokeDashoffset = String(100 - frac * 100); if (pa) pa.style.strokeDashoffset = String(100 - frac * 100);
@@ -962,10 +1033,10 @@ function tdFrame(){
 var _tdPtr = {};
 function tdPtrUp(e){ delete _tdPtr[e.pointerId]; }
 window.addEventListener('pointerup', tdPtrUp, true); window.addEventListener('pointercancel', tdPtrUp, true); window.addEventListener('blur', function(){ _tdPtr = {}; });
-function tdPlusFly(x, y){
+function tdPlusFly(x, y, n){
   var host = tdEl('tdRoot'), tgt = tdEl('tdMyN'); if (!host || !tgt) return;
   var live = host.querySelectorAll('.td-plus'); if (live.length > 14) host.removeChild(live[0]);
-  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus'; i.textContent = '+1';
+  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus' + (n > 1 ? ' big' : ''); i.textContent = '+' + (n || 1);
   i.style.left = x + 'px'; i.style.top = y + 'px'; i.style.setProperty('--dx', Math.round(r.left + r.width / 2 - x) + 'px'); i.style.setProperty('--dy', Math.round(r.top + r.height / 2 - y) + 'px');
   host.appendChild(i); setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 640);
 }
@@ -982,8 +1053,9 @@ function tdTap(ev){
   var now = tdClock(); if (now < _td.goAt || now > _td.endAt) return;
   var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
   var pad = tdEl('tdPad'), wrap = tdEl('tdPadWrap');
-  if (_td.taps >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
-  _td.taps++;
+  var phys = _td.useStamps ? _td.stamps.length : _td.taps;
+  if (phys >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
+  var mult = (_td.boost && now < _td.boost.until) ? _td.boost.level : 1; _td.taps += mult;
   var r = pad.getBoundingClientRect();
   if (_td.useStamps) { _td.stamps.push(Math.round(now)); _td.pos.push(Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)); _td.ptype = ev.pointerType || ''; tdKick(); }
   try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
@@ -994,7 +1066,7 @@ function tdTap(ev){
     if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
     setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
   }
-  tdPlusFly(ev.clientX, ev.clientY);
+  tdPlusFly(ev.clientX, ev.clientY, mult);
   var m = tdEl('tdMyN'); if (m) { m.textContent = String(_td.taps); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
 }
 
@@ -1082,6 +1154,14 @@ var A = {
   rkPrev: function () { var k = S.rk; if (k && k.d && k.d.batch > 0) { window.scrollTo(0, 0); loadRanks(k.d.batch - 1); } },
   rkNext: function () { var k = S.rk; if (k && k.d && k.d.batch < k.d.pages - 1) { window.scrollTo(0, 0); loadRanks(k.d.batch + 1); } },
   rkMe: function () { var k = S.rk; if (k && k.d && k.d.me) { window.scrollTo(0, 0); loadRanks(k.d.me.batch); } },
+  boostBuy: function (el) {
+    var lv = +el.dataset.v, c = (window._td && _td.cfg) || {}, row = (c.boosts || []).find(function (x) { return x.level === lv; }); if (!row) return;
+    dialog({ title: 'Buy +' + lv + ' boost', text: 'Pay ' + money(row.price) + ' for a +' + lv + ' boost? Every tap counts ' + lv + ' for ' + (c.boostHours || 24) + ' hours.', ok: 'Buy', onOk: async function () {
+      var r = await api('/boost/buy', { level: lv });
+      if (!r.ok) { toast(msgOf(r, 'Could not buy the boost.')); if (r.j && r.j.code === 'FUNDS') setTimeout(function () { go('deposit'); }, 900); return; }
+      toast('+' + lv + ' boost is on for ' + r.j.hours + ' hours'); await Promise.all([loadAccount(), loadDuelConfig(true)]); if (cur().name === 'boosts') draw();
+    } });
+  },
   photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },

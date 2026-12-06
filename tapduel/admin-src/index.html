@@ -506,7 +506,7 @@ const TX_LABELS = {
   mission_deposit_reward: 'Mission Center recharge reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund', investment_return: 'Purchase price returned',
-  tapduel_stake: 'Tap Duel entry fee', tapduel_win: 'Tap Duel earnings', tapduel_refund: 'Tap Duel entry fee returned',
+  tapduel_boost: 'Tap Duel boost', tapduel_stake: 'Tap Duel entry fee', tapduel_win: 'Tap Duel earnings', tapduel_refund: 'Tap Duel entry fee returned',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 function dayLabel(iso){
@@ -1136,6 +1136,9 @@ async function renderDuels(silent){
         <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric" value="${esc(r.maxTps)}"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelDep" type="checkbox" style="width:auto" ${r.needsDeposit?'checked':''}> Only members who have made a deposit can play</label>
+      <h3 style="margin:16px 0 4px;font-size:15px">Boosts <span class="muted" style="font-weight:400">(a member buys +N: every tap counts N for the hours below; ${r.boostsRunning||0} running now)</span></h3>
+      <label>How many hours a boost lasts (1 to 720)</label><input id="boostHours" type="number" min="1" max="720" step="1" inputmode="numeric" value="${esc(r.boostHours||24)}">
+      <div class="table-scroll"><table><thead><tr><th>Boost</th><th>Price (UGX)</th><th>On sale</th></tr></thead><tbody id="boostRows">${(r.boosts||[]).map(b=>`<tr data-level="${esc(b.level)}"><td><b>+${esc(b.level)}</b></td><td><input type="number" min="1" step="1" data-p value="${esc(b.price)}"></td><td><input type="checkbox" data-on style="width:auto" ${b.on?'checked':''}></td></tr>`).join('')}</tbody></table></div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelBot" type="checkbox" style="width:auto" ${r.botCheck!==false?'checked':''}> Catch auto-tappers (a player whose taps look like a machine loses that duel and gets a strike)</label>
       <label>Strikes before a player is blocked from duels (0 = never block)</label><input id="duelBotLimit" type="number" min="0" max="20" step="1" inputmode="numeric" value="${esc(r.botLimit==null?3:r.botLimit)}">
       <button class="btn block" id="saveDuel" style="margin-top:10px">Save Tap Duel</button>
@@ -1150,7 +1153,7 @@ async function renderDuels(silent){
     const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
     if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2500, 5000.','err'); return; }
     if (!seconds.length || seconds.some(x=>!/^\d+$/.test(x))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value });
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value, boostHours: +$('boostHours').value, boosts: [...$('boostRows').querySelectorAll('tr')].map(tr=>({ level:+tr.dataset.level, price:+tr.querySelector('[data-p]').value, on:tr.querySelector('[data-on]').checked })) });
     toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }
