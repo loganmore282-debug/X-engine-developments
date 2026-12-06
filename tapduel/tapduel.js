@@ -38,7 +38,7 @@ const PUSH_MS = 1;                           // the other player's count is push
 const ALIVE_MS = FAST ? 1500 : 6000;                       // a waiting member whose phone has not asked for 6 seconds is not matched (the phone is closed or asleep); it is matched as soon as it asks again
 const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
 const MAX_BATCH = 240;                       // stamps taken from one request
-const MAX_STAKES = 8, MAX_SECONDS = 5;
+const MAX_STAKES = 9, MAX_SECONDS = 5;
 const DEFAULT_STAKES = [2500, 5000, 15000, 50000, 200000, 500000];
 const DEFAULT_SECONDS = [10, 20, 30];
 const MIN_SECONDS = FAST ? 1 : 5, MAX_ROUND_SECONDS = 60;
@@ -105,7 +105,7 @@ module.exports = function mountTapDuel(ctx) {
       if (!snap.exists) return 'nouser';
       const keys = Array.isArray(snap.data().statKeys) ? snap.data().statKeys : [], key = 'st:' + duelId;
       if (keys.includes(key)) return 'dup';
-      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), statKeys: keys.slice(-59).concat(key) });
+      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), totalEarned: FieldValue.increment(Math.max(0, Number(won) || 0)), statKeys: keys.slice(-59).concat(key) });
       return ok ? 'ok' : 'refused';
     });
   }
@@ -186,7 +186,7 @@ module.exports = function mountTapDuel(ctx) {
     const o = duel.outcome, [sa, sb] = duel.seats.map(id => seats.get(id));
     if (o.winnerSeat) {
       const w = seats.get(o.winnerSeat);
-      const r = await moveMoney(w.uid, 'dw:' + duel.id, o.payout, { type: 'tapduel_win', description: `Tap Duel win: ${fmtMoney(o.payout)}` });
+      const r = await moveMoney(w.uid, 'dw:' + duel.id, o.payout, { type: 'tapduel_win', description: `Tap Duel win: ${fmtMoney(o.payout)}`, profit: o.payout - w.stake });
       if (r === 'refused') throw new Error('payout refused');
     } else {
       for (const s of [sa, sb]) { const r = await refundSeat(s, 'draw'); if (r === 'refused') throw new Error('refund refused'); }

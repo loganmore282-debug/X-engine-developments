@@ -4,10 +4,10 @@ var MTN_PFX = ['77', '78', '76', '39'], AIR_PFX = ['70', '75', '74', '20'];
 function netOf(local) { var p = String(local || '').slice(0, 2); return MTN_PFX.indexOf(p) >= 0 ? 'MTN Mobile Money' : AIR_PFX.indexOf(p) >= 0 ? 'Airtel Money' : ''; }
 function localPhone(raw) { var d = String(raw || '').replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3); return d.replace(/^0+/, ''); }
 function amountOf(id) { return Number(String(($('#' + id) || {}).value || '').replace(/[^\d]/g, '')) || 0; }
-function depChips() { var min = Number(setting('minDeposit', 10000)) || 0; return [10000, 20000, 50000, 100000, 200000, 500000].filter(function (v) { return v >= min; }).slice(0, 6); }
+function depChips() { var t = (window._td && _td.cfg && _td.cfg.tiers) || [], v = t.map(function (x) { return Number(x.stake) || 0; }).filter(Boolean); return (v.length ? v : [2500, 5000, 15000, 50000, 200000, 500000]).slice(0, 6); }
 PAGES.deposit = {
   html: function () {
-    var min = Number(setting('minDeposit', 10000)), me = localPhone((S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+    var min = Number(setting('minDeposit', 2500)), me = localPhone((S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
     var chips = depChips().map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('');
     return '<div class="pg">' + hdr('Deposit', '<button class="rec" data-a="go" data-v="depositRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
@@ -17,7 +17,7 @@ PAGES.deposit = {
       '<button class="bigbtn" id="dp_go" data-a="dpGo">Pay</button>' +
       '<div class="note">A payment request is sent to your phone. Enter your mobile money PIN to approve it and your balance is credited at once.<br>Minimum deposit ' + money(min) + '.</div></div>';
   },
-  after: function () { var i = $('#dp_ph'); if (i) i.addEventListener('input', function () { var n = netOf(localPhone(i.value)); S.sel.dph = i.value; if (n && n !== S.sel.net) { S.sel.net = n; document.querySelectorAll('.nets button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === n); }); } }); }
+  after: function () { if (!(window._td && _td.cfg)) loadDuelConfig().then(function () { if (cur().name === 'deposit' && !busyInput()) draw(); }); var i = $('#dp_ph'); if (i) i.addEventListener('input', function () { var n = netOf(localPhone(i.value)); S.sel.dph = i.value; if (n && n !== S.sel.net) { S.sel.net = n; document.querySelectorAll('.nets button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === n); }); } }); }
 };
 var _clk = 0;
 function pgB64u(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -49,7 +49,7 @@ async function sealedPost(path, body, again) {
 var _dpBusy = false;
 async function dpGo() {
   if (_dpBusy) return;
-  var min = Number(setting('minDeposit', 10000)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+  var min = Number(setting('minDeposit', 2500)), amount = amountOf('dp_amt'), me = localPhone(($('#dp_ph') || {}).value), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
   if (!amount) { toast('Please enter the deposit amount'); return; }
   if (amount < min) { toast('Minimum deposit is ' + money(min)); return; }
   if (me.length !== 9 || me.charAt(0) !== '7') { toast('Enter a valid mobile money number: 9 digits like 7XXXXXXXX, or 10 with the 0 in front'); return; }

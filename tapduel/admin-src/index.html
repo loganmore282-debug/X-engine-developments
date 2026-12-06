@@ -1128,7 +1128,7 @@ async function renderDuels(silent){
     <div class="panel-card" id="duelCard">
       <div class="switch-row"><span><b>Tap Duel is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
       <p class="muted" style="margin:10px 0 6px">Two members put in the same stake and tap a big circle for the same number of seconds. The one with more taps takes both stakes, less the fee on the loser's stake. Equal taps: both stakes go back, no fee. Nobody to play against within 30 seconds: the stake goes back.</p>
-      <label>Stakes in UGX (whole numbers, comma between, up to 8)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000" value="${esc((r.stakes||[]).join(', '))}">
+      <label>Stakes in UGX (whole numbers up to 999,999,999, comma between, up to 9; the first six smallest also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000" value="${esc((r.stakes||[]).join(', '))}">
       <label>Round lengths in seconds (comma between, up to 5)</label><input id="duelSeconds" placeholder="10, 20, 30" value="${esc((r.seconds||[]).join(', '))}">
       <div class="row" style="gap:8px;margin-top:6px">
         <div style="flex:1"><label>House fee % (taken from the loser's stake, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
@@ -2659,7 +2659,7 @@ async function renderSettings(){
     <h2 class="sec">Money</h2>
     <div class="panel-card">
       <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',0))}"></div></div>
-      <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',10000))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',2500))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',20000))}"></div><div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${esc(v('withdrawFeePct',20))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the house fee)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',20))}"></div><div><label>Level 2 reward (% of the house fee)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',5))}"></div><div><label>Level 3 reward (% of the house fee)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
       ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}

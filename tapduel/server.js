@@ -609,7 +609,7 @@ app.use(async (req, res, next) => {
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 20, weekendFeePct: null, minWithdraw: 20000, minDeposit: 10000, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
+  withdrawFeePct: 20, weekendFeePct: null, minWithdraw: 20000, minDeposit: 2500, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
   welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
@@ -6762,7 +6762,7 @@ app.post('/admin/user/detail', async (req, res) => {
     EARNING_TX_TYPES.forEach(t => { earnedBreakdown[t] = 0; });
     earnedTxSnap.forEach(d => {
       const t = d.data();
-      if (EARNING_TX_TYPES.includes(t.type)) earnedBreakdown[t.type] += finiteMoney(t.amount);
+      if (EARNING_TX_TYPES.includes(t.type)) earnedBreakdown[t.type] += earnedOf(t);
     });
     res.json({
       status: 'success', user: { id: uSnap.id, ...userSafe },
@@ -8531,7 +8531,9 @@ app.get('/admin/integrity', async (req, res) => {
 // earned" label is a real misnomer -- this field is cashback PLUS
 // referral commission PLUS checkin/gift-code/Task-Center/Mission-Center
 // bonuses, all folded into one number.
-const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable'];
+const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable', 'tapduel_win'];
+// What a ledger row adds to "Total earned": team rewards and the like count in full; a duel win counts only the PROFIT (the winner's payout less their own stake), which the win row carries.
+const earnedOf = t => (t.type === 'tapduel_win' ? finiteMoney(t.profit) : EARNING_TX_TYPES.includes(t.type) ? finiteMoney(t.amount) : 0);
 async function computeUserRealTotals(userId) {
   const [txSnap, invSnap, witSnap] = await Promise.all([
     db.collection('transactions').where('userId', '==', userId).limit(50000).get(),
@@ -8545,7 +8547,7 @@ async function computeUserRealTotals(userId) {
     // and must be included here or a later "Recalculate totals" run would
     // silently wipe the correction back out.
     if (t.type === 'deposit' || t.type === 'admin_credit' || t.type === 'deposit_reversal') deposited += walletLedgerAmount(t);
-    else if (EARNING_TX_TYPES.includes(t.type)) earned += finiteMoney(t.amount);
+    else earned += earnedOf(t);
   });
   let invested = 0;
   invSnap.forEach(d => { invested += finiteMoney(d.data().amount); });
@@ -8583,7 +8585,7 @@ async function computeRealTotals() {
     // here too, or a "Recalculate totals" run silently wipes it back to
     // zero — cashback/commission/team_reward (Task Center)/promocode
     // (gift codes)/checkin.
-    if (EARNING_TX_TYPES.includes(t.type)) row.earned += finiteMoney(t.amount);
+    row.earned += earnedOf(t);
     if (t.type === 'checkin') (checkinTimestamps[t.userId] || (checkinTimestamps[t.userId] = new Set())).add(tsMillis(t.createdAt));
   });
   const invested = {};

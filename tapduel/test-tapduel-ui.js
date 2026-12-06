@@ -62,6 +62,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // the other pages
     const pages = { ranks: /Ranks[\s\S]*Not ranked yet|Ranks[\s\S]*Show/, team: /invitation code/i, account: /Duel history/, deposit: /MTN Mobile Money/, withdraw: /mobile money number/i, depositRec: /Deposit Records/, withdrawRec: /Withdrawal Records/, balance: /Balance Records/, duels: /Duel History/, teamRec: /Team Records/, chpw: /Change Password/, cs: /Customer Service/, about: /About us/, rules: /Rules/, messages: /Messages/ };
     for (const [pg, re] of Object.entries(pages)) { await p2.evaluate((pg) => { S.stack = []; if (pg === 'ranks' || pg === 'team' || pg === 'account') tab(pg); else go(pg); }, pg); await sleep(500); ok(re.test(await p2.locator('#app').innerText()), 'page ' + pg + ' shows', (await p2.locator('#app').innerText()).slice(0, 80)); }
+    await p2.evaluate(() => { S.stack = []; go('deposit'); }); await sleep(500);
+    eq(await p2.locator('.chips .chip').allInnerTexts(), ['2,500', '5,000', '15,000', '50,000', '200,000', '500,000'], 'the quick amounts on Deposit are the six duel stakes');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // two players, one duel, through the app
     const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';

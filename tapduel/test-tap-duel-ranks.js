@@ -55,6 +55,8 @@ async function duel(A, B, rateA, rateB, v) {
   eq((await J('GET', '/ranks?size=77', undefined, A.tok)).j.size, 100, 'an unknown size becomes 100'); eq((await J('GET', '/ranks?size=500&batch=99', undefined, A.tok)).j.batch, 0, 'a batch past the end is clamped');
   // a duel adds to a player exactly once (play again: one more duel, taps added)
   const [rc] = await duel(A, B, 9, 3, v); await sleep(500);
+  const acA = (await J('GET', '/account', undefined, A.tok)).j.account; eq(acA.totalEarned, 9000, 'Total earned counts the profit of both wins (4,500 + 4,500), not the stake that came back');
+  const acB = (await J('GET', '/account', undefined, B.tok)).j.account; eq(acB.totalEarned, 0, 'a loser has earned nothing');
   const r2 = (await J('GET', '/ranks?size=1000', undefined, A.tok)).j; await sleep(100);
   eq([r2.me.won, r2.me.taps], [9000, ra.myTaps + rc.myTaps], 'the second duel was added once (4,500 + 4,500; taps added)');
   // pictures
@@ -63,5 +65,10 @@ async function duel(A, B, rateA, rateB, v) {
   const b = Buffer.from(await img.arrayBuffer()); ok(b[0] === 0xff && b[1] === 0xd8, 'real JPEG bytes');
   eq((await fetch(base + '/public/avatar/0123456789abcdef0123')).status, 404, 'a made-up picture code is refused');
   ok(!(await J('GET', '/ranks?size=100', undefined, A.tok)).j.rows.some(x => x.phone.endsWith('012') && x.av), 'players without a picture have no picture code');
+  // stakes: up to nine of them, each up to nine figures
+  eq((await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2500, 5000, 15000, 50000, 200000, 500000, 1000000, 100000000, 999999999], seconds: [10], feePct: 10, maxTps: 12, needsDeposit: true }, null, true)).s, 200, 'nine stakes, the largest with nine figures, are accepted');
+  eq((await J('GET', '/duel/config', undefined, A.tok)).j.tiers.length, 9, 'players see all nine');
+  eq((await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000], seconds: [10], feePct: 10, maxTps: 12, needsDeposit: true }, null, true)).s, 400, 'ten stakes are refused');
+  eq((await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [1000000000], seconds: [10], feePct: 10, maxTps: 12, needsDeposit: true }, null, true)).s, 400, 'a stake of ten figures is refused');
   console.log('PASS: Tap Duel ranks (' + n + ' checks)');
 })().then(() => { child.kill('SIGKILL'); process.exit(0); }).catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); child.kill('SIGKILL'); process.exit(1); });
