@@ -5,7 +5,7 @@
 const { spawn } = require('child_process'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-ui-')), API = 5500 + Math.floor(Math.random() * 40), WEB = API + 50, KEY = 'ui-admin-key-123456789012', ROOT = __dirname + '/user/';
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
-const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(API), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0', TAPDUEL_FAST: '1' }) });
+const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(API), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0', TAPDUEL_FAST: '1', TAPDUEL_PUSH_FAKE: '1' }) });
 let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
 const web = http.createServer((req, res) => { const u = req.url.split('?')[0];
   if (u.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: API, path: req.url.replace(/^\/k7x2/, ''), method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => res.end()); req.pipe(p); return; }
@@ -129,6 +129,19 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const tj = Date.now(); await p1.click('#tdGo'); await p1.waitForSelector('#tdRoot.show .td-find', { timeout: 1200 });
     ok(Date.now() - tj < 700, 'Find opponent opens the searching screen at once while the server is still answering', Date.now() - tj);
     await sleep(1800); await p1.unroute('**/duel/join'); await p1.click('#tdCancelBtn'); await p1.waitForSelector('#tdGo', { timeout: 6000 });
+    // notifications: a sheet of our own asks (nothing in Account); Not now = asked again after 6 hours; Allow = the phone's token reaches the server; logging out takes it away
+    const p3 = await open();
+    await p3.addInitScript(() => { let perm = 'default'; window.__asks = 0; window.Notification = function () {}; Object.defineProperty(Notification, 'permission', { get: () => perm }); Notification.requestPermission = () => { window.__asks++; perm = 'granted'; return Promise.resolve(perm); };
+      window.firebase = { apps: [], initializeApp(c) { this.apps.push(c); }, messaging() { return { getToken: async () => 'faketoken-' + 'x'.repeat(50) }; } }; });
+    await p3.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p3.waitForSelector('#au_l:not(.hide)'); await p3.fill('#l_ph', '771000001'); await p3.fill('#l_pw', 'secret12'); await p3.click('.au.log .go'); await p3.waitForSelector('.home .td-stake', { timeout: 20000 });
+    await p3.waitForSelector('#dlg', { timeout: 10000 }); ok(/Turn on notifications/.test(await p3.locator('#dlg').innerText()), 'a sheet asks to turn on notifications');
+    await p3.click('#dlg [data-a=dlgNo]'); await sleep(300); ok(await p3.evaluate(() => window.__asks === 0 && !!localStorage.getItem('td_np_at')), 'Not now does not ask the phone, and remembers the time');
+    await p3.evaluate(() => localStorage.setItem('td_np_at', String(Date.now() - 6.2 * 3600000))); await p3.reload(); await p3.waitForSelector('#dlg', { timeout: 10000 }); ok(true, 'six hours later the sheet comes back');
+    await p3.click('#dlg [data-a=dlgOk]'); await sleep(2500);
+    const np = await J('GET', '/admin/push', undefined, null, true); ok(np.j.devices === 1 && np.j.members === 1, 'Allow: the phone is registered on the server', [np.j.devices, np.j.members]);
+    await p3.click('.nav button:nth-child(4)'); await sleep(400); ok(!/notification/i.test(await p3.innerText('body')), 'there is no notifications entry in the Account page');
+    await p3.click('[data-a=logout]'); await p3.waitForSelector('#dlg'); await p3.click('#dlg [data-a=dlgOk]'); await sleep(2000);
+    ok((await J('GET', '/admin/push', undefined, null, true)).j.devices === 0, 'logging out takes the phone off the list');
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');

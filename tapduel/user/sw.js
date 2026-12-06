@@ -2,7 +2,7 @@
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely (the exact "stale build" failure mode space8/Voltra
 // both hit repeatedly before this pattern was adopted).
-const CACHE = 'tapduel-shell-v13';
+const CACHE = 'tapduel-shell-v14';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -150,4 +150,29 @@ self.addEventListener('fetch', e => {
       return resp;
     }).catch(() => cached))
   );
+});
+
+// ---- notifications ----
+// The VPS sends DATA-ONLY pushes (title and body in `data`), so this is the only place a notification is made: one event, one notification.
+// If the app is open and in front the words are handed to it (a small message on screen) instead of a second alert on top of it.
+self.addEventListener('push', e => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (_) { try { p = { data: { body: e.data.text() } }; } catch (__) {} }
+  const d = (p && (p.data || p.notification)) || p || {};
+  const title = String(d.title || 'Tap Duel').slice(0, 80), body = String(d.body || '').slice(0, 200), url = String(d.url || '/');
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const front = wins.find(c => c.visibilityState === 'visible');
+    if (front) { try { front.postMessage({ type: 'td-push', title, body, url }); } catch (_) {} return; }
+    await self.registration.showNotification(title, { body, icon: '/icon-192.png', badge: '/icon-192.png', tag: String(d.tag || 'td'), data: { url }, timestamp: Date.now() });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of wins) { if ('focus' in c) { try { await c.focus(); c.postMessage({ type: 'td-go', url }); } catch (_) {} return; } }
+    if (self.clients.openWindow) await self.clients.openWindow(url);
+  })());
 });

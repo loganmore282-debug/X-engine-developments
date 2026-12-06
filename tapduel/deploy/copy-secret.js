@@ -1,11 +1,14 @@
 'use strict';
 // Copies ONE secret from another app's secrets file into Tap Duel's, without it ever appearing on screen or in the shell history.
-//   node deploy/copy-secret.js FIREBASE_SERVICE_ACCOUNT [/srv/soda-secrets/secrets.local.js]
+//   node deploy/copy-secret.js FIREBASE_SERVICE_ACCOUNT [/srv/personalcare-secrets/secrets.local.js]
 // Used to give Tap Duel the same push-notification (Firebase) key Soda and Petro use. Only the name and the length are printed.
 const fs = require('fs');
 const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/tapduel-secrets/secrets.local.js';
 const name = process.argv[2] || '';
-const from = process.argv[3] || '/srv/soda-secrets/secrets.local.js';
+// No file named: the same push key is looked for in PersonalCare's secrets first, then Soda's, then Petro's (the first one that has it is used).
+const CANDIDATES = ['/srv/personalcare-secrets/secrets.local.js', '/srv/soda-secrets/secrets.local.js', '/srv/petro-secrets/secrets.local.js'];
+const hasIt = f => { try { const v = require(require('path').resolve(f))[name]; return !!(v && String(typeof v === 'object' ? JSON.stringify(v) : v).trim()); } catch (_) { return false; } };
+const from = process.argv[3] || CANDIDATES.find(hasIt) || CANDIDATES[0];
 if (!/^[A-Z][A-Z0-9_]{2,60}$/.test(name)) { console.error('Give the secret\'s name in capitals, e.g. FIREBASE_SERVICE_ACCOUNT'); process.exit(1); }
 let value;
 try { value = require(require('path').resolve(from))[name]; } catch (e) { console.error('Cannot read ' + from + ' (' + e.code + '). Nothing was changed.'); process.exit(1); }

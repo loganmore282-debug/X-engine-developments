@@ -396,6 +396,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="duels">Duels</button>
+        <button class="tab" data-tab="notifications">Notifications</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
@@ -702,9 +703,13 @@ $('installBtn').addEventListener('click', async ()=>{
 
 // ── PUSH NOTIFICATIONS ──
 const FIREBASE_CONFIG = {
-  // Tap Duel has no Firebase project (members and the owner sign in with the VPS's own login), so there is nothing to put here and the Notify button stays hidden.
-  // (This file used to carry ANOTHER app's project settings; they are gone so this panel can never register a browser with a project that is not Tap Duel's.)
-  apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: "", measurementId: ""
+  // The shared push project (the same Firebase project PersonalCare uses for notifications). Only the notification service is used: members and the owner sign in with the VPS's own login.
+  apiKey: "AIzaSyCOij0DRicI7MKDEibIlFfm0n3dl_faOnM",
+  authDomain: "chnpetrol.firebaseapp.com",
+  projectId: "chnpetrol",
+  storageBucket: "chnpetrol.firebasestorage.app",
+  messagingSenderId: "969724557876",
+  appId: "1:969724557876:web:553284e329bdfd146a2861"
 };
 try { if (!FIREBASE_CONFIG.apiKey) document.getElementById('pushBtn').classList.add('hidden'); } catch (_) {}
 // Bumped when what a registration carries changes, so devices registered by an
@@ -900,7 +905,7 @@ function switchTab(name){
   c.inert = true; c.setAttribute('aria-busy','true');
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, notifications:renderNotifications, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1132,6 +1137,72 @@ async function renderDuels(silent){
     if (!seconds.length || seconds.some(x=>!/^\d+$/.test(x))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
     const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value, boostHours: +$('boostHours').value, boosts: [...$('boostRows').querySelectorAll('tr')].map(tr=>({ level:+tr.dataset.level, price:+tr.querySelector('[data-p]').value, on:tr.querySelector('[data-on]').checked })) });
     toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+  });
+}
+
+
+// ── NOTIFICATIONS (to members' phones) ──
+const NK = { arena:['Players in the arena','Sent when at least the number below are waiting or playing right now.'], deposit:['Call to deposit','Members whose wallet is below the smallest entry fee.'], play:['Call to play','Members with enough for a duel who have been away for a while.'], withdraw:['Call to withdraw','Members whose wallet has reached the amount below.'] };
+async function renderNotifications(){
+  const r = await api('/admin/push');
+  if (staleTab('notifications')) return;
+  if (!r || r.status!=='success'){ $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load notifications.</div>'; return; }
+  const s = r.settings, t = s.texts;
+  const kinds = Object.keys(NK).map(k=>`
+    <div class="panel-card" style="margin-bottom:10px">
+      <div class="switch-row"><span><b>${esc(NK[k][0])}</b> <span class="muted">${esc(NK[k][1])}</span></span><label style="width:auto;margin:0"><input type="checkbox" data-on="${k}" style="width:auto" ${s[k]?'checked':''}></label></div>
+      <label>Title</label><input data-t="${k}" data-f="title" maxlength="60" value="${esc(t[k].title)}">
+      <label>Message <span class="muted">(you can use {n} for the players in the arena, {balance} for the member's wallet)</span></label><input data-t="${k}" data-f="body" maxlength="160" value="${esc(t[k].body)}">
+    </div>`).join('');
+  const log = (r.log||[]).map(x=>`<tr><td>${esc(fdate(x.at))}</td><td>${esc(x.type)}</td><td>${esc(x.title)}</td><td>${esc(x.sent)}</td><td>${esc(x.failed||0)}</td></tr>`).join('');
+  $('content').innerHTML = `
+    <h2 class="sec">Notifications</h2>
+    <div class="cards">
+      <div class="stat"><div class="n">${r.members||0}</div><div class="l">Members who allowed notifications</div></div>
+      <div class="stat"><div class="n">${r.devices||0}</div><div class="l">Phones registered</div></div>
+      <div class="stat"><div class="n">${r.online||0}</div><div class="l">Players in the arena now</div></div>
+    </div>
+    ${r.ready?'':'<div class="panel-card" style="border-color:var(--danger);color:var(--danger)"><b>Notifications are not set up on this server yet.</b> The Firebase key is missing. On the VPS run: <code>bash /srv/tapduel-src/tapduel/deploy/copy-secret.sh FIREBASE_SERVICE_ACCOUNT /srv/personalcare-secrets/secrets.local.js</code></div>'}
+    <div class="panel-card">
+      <div class="switch-row"><span><b>Notifications are on</b> <span class="muted">(project: ${esc(r.project)}; members are asked inside the app, and asked again after 6 hours if they say Not now)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="npOn" style="width:auto" ${s.enabled?'checked':''}></label></div>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Arena: at least this many players</label><input id="npArena" type="number" min="1" max="1000" step="1" inputmode="numeric" value="${esc(s.arenaMin)}"></div>
+        <div style="flex:1"><label>Withdraw call at wallet (UGX)</label><input id="npWd" type="number" min="100" step="1" inputmode="numeric" value="${esc(s.withdrawAt)}"></div>
+      </div>
+      <div class="row" style="gap:8px">
+        <div style="flex:1"><label>Play call after hours away</label><input id="npIdle" type="number" min="0" max="168" step="1" inputmode="numeric" value="${esc(s.playIdleHours)}"></div>
+        <div style="flex:1"><label>Calls per member per day (1 to 20)</label><input id="npCap" type="number" min="1" max="20" step="1" inputmode="numeric" value="${esc(s.dailyCap)}"></div>
+      </div>
+      <div class="row" style="gap:8px">
+        <div style="flex:1"><label>No calls from (hour, Kampala)</label><input id="npQf" type="number" min="0" max="23" step="1" inputmode="numeric" value="${esc(s.quietFrom)}"></div>
+        <div style="flex:1"><label>until (hour)</label><input id="npQt" type="number" min="0" max="23" step="1" inputmode="numeric" value="${esc(s.quietTo)}"></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="npRew" type="checkbox" style="width:auto" ${s.reward?'checked':''}> Tell members about team rewards earned from the duels their team played (bundled, a few minutes apart)</label>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:6px"><input id="npDep" type="checkbox" style="width:auto" ${s.depositDone?'checked':''}> Tell members when a deposit or credit reaches their wallet</label>
+    </div>
+    ${kinds}
+    <button class="btn block" id="npSave">Save notifications</button>
+    <h2 class="sec" style="margin-top:18px">Send a message now</h2>
+    <div class="panel-card">
+      <label>Title</label><input id="npST" maxlength="60" placeholder="Weekend challenge">
+      <label>Message</label><input id="npSB" maxlength="160" placeholder="Play today and earn more">
+      <label>Only to this phone number (blank = everybody who allowed notifications)</label><input id="npSP" placeholder="e.g. 0771234567" inputmode="tel">
+      <button class="btn" id="npSend" style="margin-top:10px">Send</button>
+    </div>
+    <h2 class="sec" style="margin-top:18px">Recently sent</h2>
+    <div class="panel-card">${log?`<div class="table-scroll"><table><thead><tr><th>When</th><th>Kind</th><th>Title</th><th>Sent</th><th>Failed</th></tr></thead><tbody>${log}</tbody></table></div>`:'<p class="muted">Nothing sent yet.</p>'}</div>`;
+  $('npSave').addEventListener('click', async()=>{
+    const texts = {}; document.querySelectorAll('[data-t]').forEach(i=>{ (texts[i.dataset.t] = texts[i.dataset.t]||{})[i.dataset.f] = i.value; });
+    const st = { enabled:$('npOn').checked, reward:$('npRew').checked, depositDone:$('npDep').checked, arenaMin:+$('npArena').value, withdrawAt:+$('npWd').value, playIdleHours:+$('npIdle').value, dailyCap:+$('npCap').value, quietFrom:+$('npQf').value, quietTo:+$('npQt').value, texts };
+    document.querySelectorAll('[data-on]').forEach(i=>{ st[i.dataset.on] = i.checked; });
+    const d = await api('/admin/push/save', { settings: st });
+    toast(d.status==='success'?'Notifications saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+  });
+  $('npSend').addEventListener('click', async()=>{
+    const title = $('npST').value.trim(), body = $('npSB').value.trim(); if (!title || !body) { toast('Write a title and a message.','err'); return; }
+    const d = await api('/admin/push/send', { title, body, phone: $('npSP').value.trim() });
+    toast(d.status==='success'?('Sent to '+d.sent+' phone'+(d.sent===1?'':'s')):(d.message||'Failed'), d.status==='success'?'ok':'err');
+    if (d.status==='success') renderNotifications();
   });
 }
 

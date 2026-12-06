@@ -1161,7 +1161,7 @@ window.addEventListener('scroll', rkStuck, { passive: true });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && window._td && _td.rulesOpen) tdRules(false); });
 
 /* ---------- actions ---------- */
-function logout() { dialog({ title: 'Log out', text: 'Are you sure you want to log out?', ok: 'Log out', onOk: function () { window.fbSignOut(); } }); }
+function logout() { dialog({ title: 'Log out', text: 'Are you sure you want to log out?', ok: 'Log out', onOk: function () { Promise.race([npOff(), new Promise(function (r) { setTimeout(r, 900); })]).then(function () { window.fbSignOut(); }); } }); }
 function signedOut() { if (window.fbAuth && window.fbAuth.currentUser) window.fbSignOut(); }
 var A = {
   back: back, tab: function (el) { tab(el.dataset.v); },
@@ -1186,7 +1186,7 @@ var A = {
   },
   photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
-  dlgNo: function () { closeDialog(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
+  dlgNo: function () { var o = S.dlg; closeDialog(); if (o && o.onNo) o.onNo(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
   tlv: function (el) { S.tl = +el.dataset.v; draw(); if (!S.members[S.tl]) loadMembers(S.tl).then(function () { if (cur().name === 'teamRec') draw(); }); },
   chip: function (el) { var i = $('#dp_amt'); if (i) i.value = el.dataset.v; },
   net: function (el) { S.sel.net = el.dataset.v; document.querySelectorAll('.nets button').forEach(function (b) { b.classList.toggle('on', b === el); }); },
@@ -1304,8 +1304,59 @@ async function onAuth(user) {
   if (!S.acct) { showAuth('log'); return; }
   loadBanks(); loadMsgs();
   try { localStorage.setItem('td_boot', JSON.stringify({ uid: user.uid, s: S.s, acct: S.acct })); } catch (_) {}
-  S.ready = true; if (!early) { S.welcomed = false; applyRoute(); } if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart(); tdBoot();
+  S.ready = true; if (!early) { S.welcomed = false; applyRoute(); } if (early) draw(); else draw(true); hideLoader(); startPoll(); _rt.ok = Date.now(); rtRestart(); tdBoot(); npBoot();
 }
+
+/* ---------- notifications (push) ----------
+   The member is asked once, in a small sheet of our own (nothing in the Account page): "Allow" opens the phone's own permission box, "Not now" asks again after 6 hours.
+   When they allow, the phone's token is sent to the VPS, which sends the notifications (players in the arena, deposits, calls to play / deposit / withdraw, team rewards).
+   If the phone's own box was refused ("Block") nothing more can be asked: the browser keeps that choice. */
+var NP = { KEY: 'td_np_at', TOK: 'td_pt', EVERY: 6 * 3600000, busy: false, timer: 0 };
+function npSupported() { return 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window; }
+function npDue() { try { var t = Number(localStorage.getItem(NP.KEY) || 0); return !t || Date.now() - t >= NP.EVERY; } catch (_) { return true; } }
+function npMark() { try { localStorage.setItem(NP.KEY, String(Date.now())); } catch (_) {} }
+function npScript(src) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+async function npRegister() {
+  if (!npSupported() || Notification.permission !== 'granted' || !S.uid || NP.busy) return false;
+  NP.busy = true;
+  try {
+    var c = await getj('/public/push-config'); if (!c || c.status !== 'success' || !c.enabled) return false;
+    if (!window.firebase || !firebase.messaging) { await npScript('/vendor/firebase-app-compat.js'); await npScript('/vendor/firebase-messaging-compat.js'); }
+    if (!firebase.apps.length) firebase.initializeApp(c.config);
+    var reg = await navigator.serviceWorker.ready;
+    var tok = await firebase.messaging().getToken({ vapidKey: c.vapidKey, serviceWorkerRegistration: reg });
+    if (!tok) return false;
+    try { localStorage.setItem(NP.TOK, tok); } catch (_) {}
+    var r = await post('/push/register', { token: tok }); return !!(r && r.status === 'success');
+  } catch (_) { return false; } finally { NP.busy = false; }
+}
+async function npOff() {
+  var tok = ''; try { tok = localStorage.getItem(NP.TOK) || ''; localStorage.removeItem(NP.TOK); } catch (_) {}
+  if (tok) { try { await post('/push/unregister', { token: tok }); } catch (_) {} }
+}
+function npAsk() {
+  if (!npSupported() || !S.uid || !S.ready || Notification.permission !== 'default' || !npDue() || document.hidden || S.dlg || (window._td && _td.open)) return;
+  npMark();   // whatever the answer, the next question is 6 hours away
+  dialog({ title: 'Turn on notifications?', text: 'Get a ping when players are waiting, when your rewards arrive, and when your wallet is ready to play or withdraw.', ok: 'Allow', no: 'Not now',
+    onOk: function () {
+      try { Notification.requestPermission().then(function (p) { if (p === 'granted') npRegister().then(function (ok) { if (ok) toast('Notifications are on'); }); }); } catch (_) {}
+    } });
+}
+function npOpen(q) { if (q === 'home' || q === 'ranks' || q === 'team' || q === 'account') tab(q); else go(q); }
+function npBoot() {
+  if (!npSupported()) return;
+  if (Notification.permission === 'granted') setTimeout(npRegister, 2500);
+  else if (Notification.permission === 'default') setTimeout(npAsk, 6000);
+  if (!NP.timer) NP.timer = setInterval(function () { if (Notification.permission === 'default') npAsk(); }, 5 * 60000);
+  try {
+    var q = new URLSearchParams(location.search).get('go'); if (q && PAGES[q]) { history.replaceState(history.state, '', location.pathname); setTimeout(function () { npOpen(q); }, 400); }
+  } catch (_) {}
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+  var m = e.data || {};
+  if (m.type === 'td-push') toast((m.title ? m.title + ': ' : '') + (m.body || ''), { ms: 4200 });
+  else if (m.type === 'td-go') { try { var q = new URL(m.url || '/', location.href).searchParams.get('go'); if (q && PAGES[q] && S.ready) npOpen(q); } catch (_) {} }
+});
 window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._tapduelAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && S.uid) { loadAccount().then(function () { if (!busyInput() && cur().name === 'home') patchBal(); }); } });

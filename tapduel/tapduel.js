@@ -184,7 +184,7 @@ module.exports = function mountTapDuel(ctx) {
       if (!snap.exists) return 'nouser';
       const keys = Array.isArray(snap.data().statKeys) ? snap.data().statKeys : [], key = 'st:' + duelId;
       if (keys.includes(key)) return 'dup';
-      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), totalEarned: FieldValue.increment(Math.max(0, Number(won) || 0)), statKeys: keys.slice(-59).concat(key) });
+      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), duelLastAt: Date.now(), totalEarned: FieldValue.increment(Math.max(0, Number(won) || 0)), statKeys: keys.slice(-59).concat(key) });
       return ok ? 'ok' : 'refused';
     });
   }
@@ -247,6 +247,7 @@ module.exports = function mountTapDuel(ctx) {
       if (!ok) return 'refused';
       const { date, time } = nowStr();
       await db.collection('transactions').doc('commission:' + key).createIfAbsent({ userId: payeeId, statementId: newStatementId(), type: 'commission', description: 'Level ' + (level + 1) + ' reward', amount: reward, status: 'success', date, time, commissionLevel: level, tapDuelId: duelId, createdAt: FieldValue.serverTimestamp() });
+      try { if (ctx.onReward) ctx.onReward(payeeId, reward); } catch (_) {}
       return 'ok';
     });
   }
@@ -690,7 +691,7 @@ module.exports = function mountTapDuel(ctx) {
     statsReady.then(() => recover()).then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (entry fees returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
     setInterval(() => { tick().catch(e => console.error('Tap Duel tick:', e.message)); }, 500);
   }
-  return { start, tick, recover, rules, payoutFor, _state: { seats, duels, queue, activeByUser } };
+  return { start, tick, recover, rules, payoutFor, playersNow, _state: { seats, duels, queue, activeByUser } };
 };
 module.exports.rules = rules;
 module.exports.payoutFor = payoutFor;

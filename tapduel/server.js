@@ -441,6 +441,7 @@ app.use((req, _res, next) => { try { stripMongoOperators(req.body); } catch (_) 
 // until Web Push replaces them, and only when a service account is supplied --
 // the server starts and members sign in with no Firebase at all.
 let pushAdminReady = false;
+let memberPush = null;   // set where tdpush.js is mounted (near the end of this file)
 if (process.env.FIREBASE_SERVICE_ACCOUNT) {
   try {
     const { sa: pushSa, fatal: pushFatal } = require('./service-account').loadServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT);
@@ -4204,6 +4205,7 @@ async function _creditDepositNow(depDoc, source) {
     // retried webhook/poll must never fire a duplicate push for the same money.
     if (justCredited) {
       markDepositAttemptSucceeded(dep.userId);
+      try { if (memberPush) memberPush.onDeposit(String(dep.userId), creditedAmount); } catch (_) {}
       // One timing line per real credit, so the pm2 log shows where any delay is: how long after the member submitted it, how long after the
       // gateway accepted it, and which path (webhook / server watcher / the member's poll / the reconciler) got there first.
       try {
@@ -7279,6 +7281,7 @@ app.post('/admin/deposit', async (req, res) => {
       await db.collection('transactions').doc().set({ userId, statementId: newStatementId(), type: 'admin_credit', description: creditDesc, amount: amt, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
     });
     logAdminAction(req, 'manual_credit', { userId, amount: amt, note });
+    try { if (memberPush) memberPush.onDeposit(userId, amt); } catch (_) {}
     res.json({ status: 'success', message: `Credited ${fmtMoney(amt)}` });
   } catch (e) {
     if (walletMoved) {   // the wallet WAS credited and only the record failed: do not invite a second credit
@@ -9205,10 +9208,18 @@ function sweepEphemeralState() {
 }
 
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
-const tapDuel = require('./tapduel.js')({ app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+const tapDuel = require('./tapduel.js')({ onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──
 require('./tdapp.js')({ app, db, verifyAuth });
+
+// ── member notifications (tdpush.js): the phone's token, the calls to play / deposit / withdraw, deposit and team-reward alerts ──
+memberPush = require('./tdpush.js')({ app, db, verifyAuth, verifyOwner, getSettings, fmtMoney, logAdminAction,
+  getMessaging: () => (pushAdminReady ? admin.messaging() : null),
+  playersNow: () => tapDuel.playersNow(),
+  lowestStake: sett => Math.min.apply(null, require('./tapduel.js').rules(sett, MAX_MONEY_AMOUNT).stakes),
+  minWithdraw: sett => Math.max(Number(sett.minWithdraw) || 0, (feeBandsOf(sett)[0] || {}).min || 0) });
+memberPush.start();
 
 const PORT = process.env.PORT || 3000;
 // No MongoDB: the database is a folder on this VPS (TAPDUEL_DATA_DIR, default /srv/tapduel-data), opened by db.js / localstore.js.
