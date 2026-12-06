@@ -173,4 +173,20 @@ function copyText(t, msg) {
 }
 function dateOf(t) { return (t.date || '') + ' ' + (t.time || ''); }
 function mask(p) { return '******' + String(p || '').replace(/\D/g, '').slice(-4); }
-function shareUrl(code) { return location.origin + '/reg?code=' + encodeURIComponent(code || ''); }
+/* Invitation links on endless random addresses (mt3c.yourdomain.com, once.yourdomain.com ...): a new 4-character first word on every open of the page and every Copy / Share.
+   Every such address serves the same app (wildcard DNS + certificate: deploy/set-wildcard.sh). Without the domain set, or when the app is open on another address
+   (the IP preview), the link keeps the address the app is open on, which always works. */
+var SHARE_RESERVED = ['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'];
+function shareRand(n) { try { var a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] % n; } catch (_) { return Math.floor(Math.random() * n); } }
+function shareLabel() {
+  var L = 'abcdefghijklmnopqrstuvwxyz', all = L + '0123456789', out = L.charAt(shareRand(L.length));
+  for (var i = 1; i < 4; i++) out += all.charAt(shareRand(all.length));
+  return SHARE_RESERVED.indexOf(out) >= 0 ? shareLabel() : out;
+}
+function shareOrigin() {
+  var d = String((S.s || {}).shareDomain || '').toLowerCase(), h = location.hostname.toLowerCase();
+  if (!d || location.protocol !== 'https:' || !(h === d || h.endsWith('.' + d))) return location.origin;
+  return 'https://' + (S.shLabel || (S.shLabel = shareLabel())) + '.' + d;
+}
+function shareUrl(code) { return shareOrigin() + '/reg?code=' + encodeURIComponent(code || ''); }
+function shareNew() { S.shLabel = shareLabel(); var u = shareUrl(String((S.acct || {}).referralCode || '').toLowerCase()), e = $('.lk'); if (e) e.textContent = u; return u; }

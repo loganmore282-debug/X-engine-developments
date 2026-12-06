@@ -134,6 +134,10 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p3.addInitScript(() => { let perm = 'default'; window.__asks = 0; window.Notification = function () {}; Object.defineProperty(Notification, 'permission', { get: () => perm }); Notification.requestPermission = () => { window.__asks++; perm = 'granted'; return Promise.resolve(perm); };
       window.firebase = { apps: [], initializeApp(c) { this.apps.push(c); }, messaging() { return { getToken: async () => 'faketoken-' + 'x'.repeat(50) }; } }; });
     await p3.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p3.waitForSelector('#au_l:not(.hide)'); await p3.fill('#l_ph', '771000001'); await p3.fill('#l_pw', 'secret12'); await p3.click('.au.log .go'); await p3.waitForSelector('.home .td-stake', { timeout: 20000 });
+    // invitation links: a new random first word each time (4 characters, a letter first, never a reserved word) once the share domain is set; the app's own address otherwise
+    const lab = await p3.evaluate(() => { const o = []; for (let i = 0; i < 300; i++) o.push(shareLabel()); return o; });
+    ok(lab.every(x => /^[a-z][a-z0-9]{3}$/.test(x) && !['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'].includes(x)) && new Set(lab).size > 250, 'invitation addresses use random 4-character first words', lab.slice(0, 5));
+    ok(await p3.evaluate((o) => shareUrl('abc12') === o + '/reg?code=abc12', 'http://127.0.0.1:' + WEB), 'without the share domain the link keeps the address the app is open on');
     await p3.waitForSelector('#dlg', { timeout: 10000 }); ok(/Turn on notifications/.test(await p3.locator('#dlg').innerText()), 'a sheet asks to turn on notifications');
     await p3.click('#dlg [data-a=dlgNo]'); await sleep(300); ok(await p3.evaluate(() => window.__asks === 0 && !!localStorage.getItem('td_np_at')), 'Not now does not ask the phone, and remembers the time');
     await p3.evaluate(() => localStorage.setItem('td_np_at', String(Date.now() - 6.2 * 3600000))); await p3.reload(); await p3.waitForSelector('#dlg', { timeout: 10000 }); ok(true, 'six hours later the sheet comes back');

@@ -89,13 +89,13 @@ PAGES.team = {
     var tot = money(t.teamCommission || 0);
     return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every duel they play</span></div>' +
       '<div class="inv"><div class="l1">Your invitation code</div><div class="cdrow"><div class="cd">' + esc(code || '------') + '</div><button class="mini" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">' + ic('copy') + '<span>Copy</span></button></div>' +
-      '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="copy" data-v="' + esc(url) + '" data-m="Invitation link copied">' + ic('copy') + '<span>Copy</span></button></div>' +
-      '<button class="shr" data-a="share" data-v="' + esc(url) + '">' + ic('share') + '<span>Share with friends</span></button></div>' +
+      '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="lkCopy">' + ic('copy') + '<span>Copy</span></button></div>' +
+      '<button class="shr" data-a="share">' + ic('share') + '<span>Share with friends</span></button></div>' +
       '<div class="st-p"><div data-a="go" data-v="teamRec"><span>Total players</span><b>' + (t.totalTeam || 0) + '</b></div><div data-a="go" data-v="teamRec"><span>Total rewards</span><b' + fitStyle(tot, 44, 280) + '>' + tot + '</b></div></div>' +
       '<div class="tl-h"><b>TEAM LEVELS</b><span>Rewards from the house fee</span></div>' + lv(1) + lv(2) + lv(3) +
       '<div class="tm-n">When a player you invited finishes a duel, you receive ' + rt.l1 + '% of the house fee of that duel. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
   },
-  after: function (a, top) { if (!top) return; loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
+  after: function (a, top) { if (!top) return; S.shLabel = shareLabel(); loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };
 function trDate(ms) { var d = new Date(Number(ms) || 0); if (!ms) return ''; var p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 function maskAcct(x) { var d = String(x.phoneRef || x.phoneMasked || '').replace(/\D/g, ''); return d.length >= 4 ? '******' + d.slice(-4) : (x.phoneMasked || ''); }

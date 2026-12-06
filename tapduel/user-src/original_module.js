@@ -173,7 +173,23 @@ function copyText(t, msg) {
 }
 function dateOf(t) { return (t.date || '') + ' ' + (t.time || ''); }
 function mask(p) { return '******' + String(p || '').replace(/\D/g, '').slice(-4); }
-function shareUrl(code) { return location.origin + '/reg?code=' + encodeURIComponent(code || ''); }
+/* Invitation links on endless random addresses (mt3c.yourdomain.com, once.yourdomain.com ...): a new 4-character first word on every open of the page and every Copy / Share.
+   Every such address serves the same app (wildcard DNS + certificate: deploy/set-wildcard.sh). Without the domain set, or when the app is open on another address
+   (the IP preview), the link keeps the address the app is open on, which always works. */
+var SHARE_RESERVED = ['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'];
+function shareRand(n) { try { var a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] % n; } catch (_) { return Math.floor(Math.random() * n); } }
+function shareLabel() {
+  var L = 'abcdefghijklmnopqrstuvwxyz', all = L + '0123456789', out = L.charAt(shareRand(L.length));
+  for (var i = 1; i < 4; i++) out += all.charAt(shareRand(all.length));
+  return SHARE_RESERVED.indexOf(out) >= 0 ? shareLabel() : out;
+}
+function shareOrigin() {
+  var d = String((S.s || {}).shareDomain || '').toLowerCase(), h = location.hostname.toLowerCase();
+  if (!d || location.protocol !== 'https:' || !(h === d || h.endsWith('.' + d))) return location.origin;
+  return 'https://' + (S.shLabel || (S.shLabel = shareLabel())) + '.' + d;
+}
+function shareUrl(code) { return shareOrigin() + '/reg?code=' + encodeURIComponent(code || ''); }
+function shareNew() { S.shLabel = shareLabel(); var u = shareUrl(String((S.acct || {}).referralCode || '').toLowerCase()), e = $('.lk'); if (e) e.textContent = u; return u; }
 
 /* ---------- AUTH ---------- */
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
@@ -265,13 +281,13 @@ PAGES.team = {
     var tot = money(t.teamCommission || 0);
     return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every duel they play</span></div>' +
       '<div class="inv"><div class="l1">Your invitation code</div><div class="cdrow"><div class="cd">' + esc(code || '------') + '</div><button class="mini" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">' + ic('copy') + '<span>Copy</span></button></div>' +
-      '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="copy" data-v="' + esc(url) + '" data-m="Invitation link copied">' + ic('copy') + '<span>Copy</span></button></div>' +
-      '<button class="shr" data-a="share" data-v="' + esc(url) + '">' + ic('share') + '<span>Share with friends</span></button></div>' +
+      '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="lkCopy">' + ic('copy') + '<span>Copy</span></button></div>' +
+      '<button class="shr" data-a="share">' + ic('share') + '<span>Share with friends</span></button></div>' +
       '<div class="st-p"><div data-a="go" data-v="teamRec"><span>Total players</span><b>' + (t.totalTeam || 0) + '</b></div><div data-a="go" data-v="teamRec"><span>Total rewards</span><b' + fitStyle(tot, 44, 280) + '>' + tot + '</b></div></div>' +
       '<div class="tl-h"><b>TEAM LEVELS</b><span>Rewards from the house fee</span></div>' + lv(1) + lv(2) + lv(3) +
       '<div class="tm-n">When a player you invited finishes a duel, you receive ' + rt.l1 + '% of the house fee of that duel. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
   },
-  after: function (a, top) { if (!top) return; loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
+  after: function (a, top) { if (!top) return; S.shLabel = shareLabel(); loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };
 function trDate(ms) { var d = new Date(Number(ms) || 0); if (!ms) return ''; var p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 function maskAcct(x) { var d = String(x.phoneRef || x.phoneMasked || '').replace(/\D/g, ''); return d.length >= 4 ? '******' + d.slice(-4) : (x.phoneMasked || ''); }
@@ -1167,7 +1183,8 @@ var A = {
   back: back, tab: function (el) { tab(el.dataset.v); },
   go: function (el) { go(el.dataset.v); },
   copy: function (el) { if (el.dataset.v) copyText(el.dataset.v, el.dataset.m); },
-  share: function (el) { var u = el.dataset.v; if (navigator.share) { navigator.share({ title: brandNow(), text: 'Join me on ' + brandNow() + ' - tap faster, take the pot.', url: u }).catch(function () {}); } else copyText(u, 'Invitation link copied'); },
+  lkCopy: function () { copyText(shareNew(), 'Invitation link copied'); },
+  share: function () { var u = shareNew(); if (navigator.share) { navigator.share({ title: brandNow(), text: 'Join me on ' + brandNow() + ' - tap faster, take the pot.', url: u }).catch(function () {}); } else copyText(u, 'Invitation link copied'); },
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
