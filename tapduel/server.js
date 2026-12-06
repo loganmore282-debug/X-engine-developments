@@ -2444,8 +2444,19 @@ function marzEventTypeFallback(eventType) {
 //     "you did not approve it in time" and "the payment failed" send a member
 //     to two different places.
 const PESAJET_BASE = (process.env.PESAJET_BASE_URL || 'https://payments.pesajet.com/api/v1').replace(/\/+$/, '');
-const PESAJET_KEY = (process.env.PESAJET_API_KEY || '').trim();
-const PESAJET_WEBHOOK_SECRET = process.env.PESAJET_WEBHOOK_SECRET || '';
+// TWO PesaJet accounts can be used side by side (secrets PESAJET_API_KEY + PESAJET_WEBHOOK_SECRET for account A, PESAJET_API_KEY_2 + PESAJET_WEBHOOK_SECRET_2 for
+// account B). Every new payment, deposit or withdrawal alike, goes to the account that was NOT used for the one before (A, B, A, B ...), so the work is shared
+// evenly and the two can be busy at the same moment. The account that took a payment is written on it (`pesajetAcct`), because only that account can be asked about it
+// later. With one key set, everything simply goes to it.
+const PESAJET_ACCTS = [
+  { id: 'a', key: (process.env.PESAJET_API_KEY || '').trim(), secret: process.env.PESAJET_WEBHOOK_SECRET || '' },
+  { id: 'b', key: (process.env.PESAJET_API_KEY_2 || '').trim(), secret: process.env.PESAJET_WEBHOOK_SECRET_2 || '' },
+].filter(a => a.key);
+const PESAJET_KEY = PESAJET_ACCTS.length ? PESAJET_ACCTS[0].key : '';
+const pesajetAcctOf = id => PESAJET_ACCTS.find(a => a.id === id) || PESAJET_ACCTS[0] || { id: 'a', key: '', secret: '' };
+if (PESAJET_ACCTS.length) console.log('PesaJet: ' + PESAJET_ACCTS.length + ' account' + (PESAJET_ACCTS.length === 1 ? '' : 's (payments alternate A, B, A, B)') + ' with a key');
+let _pjTurn = 0;
+function pesajetNextAcct() { if (PESAJET_ACCTS.length < 2) return pesajetAcctOf().id; return PESAJET_ACCTS[(_pjTurn++) % PESAJET_ACCTS.length].id; }
 // TWO timeouts, because the two call shapes have opposite needs.
 //
 // Creating a payment is a one-off that raises a prompt on a phone; 20s is what
@@ -2458,7 +2469,7 @@ const PESAJET_WEBHOOK_SECRET = process.env.PESAJET_WEBHOOK_SECRET || '';
 // answered in 7s is better abandoned -- the next poll IS the retry.
 const PESAJET_TIMEOUT = 20000;
 const PESAJET_READ_TIMEOUT = 7000;
-function pesajetConfigured() { return !!PESAJET_KEY; }
+function pesajetConfigured() { return PESAJET_ACCTS.length > 0; }
 // E.164 with a leading '+', which is what PesaJet wants and what cleanPhone()
 // already produces. Kept anyway, and shaped exactly like the SDK's own
 // formatPhoneNumber, so a legacy document holding a bare local number cannot
@@ -2501,8 +2512,8 @@ function pesajetProviderFor(network, phone) {
 // said no" and "we could not reach PesaJet" must never be collapsed, because
 // the first is safe to report as a failure and the second is ambiguous and
 // must leave the row alone for the reconciler.
-async function _pesajetRequest(path, { method = 'GET', body, idempotencyKey, timeoutMs } = {}) {
-  const headers = { 'X-API-Key': PESAJET_KEY };
+async function _pesajetRequest(path, { method = 'GET', body, idempotencyKey, timeoutMs, acct } = {}) {
+  const headers = { 'X-API-Key': pesajetAcctOf(acct).key };
   if (body) headers['Content-Type'] = 'application/json';
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   let resp;
@@ -2543,7 +2554,8 @@ async function _pesajetRequest(path, { method = 'GET', body, idempotencyKey, tim
   return { ok: resp.ok, providerDown: !resp.ok && down, conflict: resp.status === 409,
            httpStatus: resp.status, data };
 }
-async function pesajetCreate({ type, amount, phone, network, reference, description, idempotencyKey }) {
+async function pesajetCreate({ type, amount, phone, network, reference, description, idempotencyKey, acct }) {
+  acct = pesajetAcctOf(acct || pesajetNextAcct()).id;
   const payload = {
     type: type === 'DISBURSEMENT' ? 'DISBURSEMENT' : 'COLLECTION',
     amount: Number(amount),
@@ -2561,16 +2573,23 @@ async function pesajetCreate({ type, amount, phone, network, reference, descript
   // stated anywhere, and the cost of guessing wrong is a DUPLICATE PAYMENT on
   // a retry -- so send both and let whichever they honour do its job.
   if (idempotencyKey) payload.idempotencyKey = idempotencyKey;
-  const r = await _pesajetRequest('/payments', { method: 'POST', body: payload, idempotencyKey });
+  let r = await _pesajetRequest('/payments', { method: 'POST', body: payload, idempotencyKey, acct });
+  // A refused KEY (401/403) is a clean "no": nothing was created, so the other account may take it instead.
+  if (!r.ok && (r.httpStatus === 401 || r.httpStatus === 403) && PESAJET_ACCTS.length > 1) {
+    const other = PESAJET_ACCTS.find(a => a.id !== acct);
+    console.error(`PesaJet account ${acct.toUpperCase()} refused its key (HTTP ${r.httpStatus}); trying account ${other.id.toUpperCase()}`);
+    acct = other.id; r = await _pesajetRequest('/payments', { method: 'POST', body: payload, idempotencyKey, acct });
+  }
+  r.acct = acct;
   if (!r.conflict) return r;
   // A 409 IS NOT A REFUSAL, and treating it as one is how a live payment gets
   // marked failed. PesaJet's own error table says of a conflict: "Reuse the
   // original response for an idempotency conflict" -- the transaction already
   // exists, so the prompt may be ringing on the member's phone right now, or
   // a payout may already be on its way.
-  const hit = await pesajetFindByReference(payload.reference, { sinceMs: Date.now() - 6 * 3600 * 1000 });
+  const hit = await pesajetFindByReference(payload.reference, { sinceMs: Date.now() - 6 * 3600 * 1000, acct });
   if (hit.found && hit.transactionId) {
-    return { ok: true, providerDown: false, conflict: true, recovered: true, httpStatus: 200,
+    return { ok: true, providerDown: false, conflict: true, recovered: true, httpStatus: 200, acct: hit.acct || acct,
              data: { transactionId: hit.transactionId,
                      status: (hit.status || 'pending').toUpperCase(),
                      reference: payload.reference } };
@@ -2579,7 +2598,7 @@ async function pesajetCreate({ type, amount, phone, network, reference, descript
   // caller then leaves a deposit pending for the reconciler and does not hand
   // a payout back for a retry that would pay twice.
   console.error('PesaJet 409 and the transaction could not be found by reference:', payload.reference);
-  return { ...r, providerDown: true };
+  return { ...r, providerDown: true, acct };
 }
 async function pesajetCollect(opts)  { return pesajetCreate({ ...opts, type: 'COLLECTION' }); }
 async function pesajetDisburse(opts) { return pesajetCreate({ ...opts, type: 'DISBURSEMENT' }); }
@@ -2614,7 +2633,7 @@ const PESAJET_FIND_PAGES = 4;     // at most 400 rows scanned per lookup
 const PESAJET_LOST_PER_TICK = 5;
 const PESAJET_LOST_MIN_AGE_MS = 10 * 60 * 1000;
 const PESAJET_LOST_WINDOW_MS = 6 * 3600 * 1000;
-async function pesajetFindByReference(reference, { sinceMs } = {}) {
+async function _pesajetFindOne(reference, { sinceMs, acct } = {}) {
   const ref = String(reference || '');
   if (!ref) return { found: false, complete: false, providerDown: false };
   // A minute of slack either side of our own timestamp: their clock is not
@@ -2623,7 +2642,7 @@ async function pesajetFindByReference(reference, { sinceMs } = {}) {
   for (let page = 1; page <= PESAJET_FIND_PAGES; page++) {
     const qs = new URLSearchParams({ page: String(page), limit: String(PESAJET_FIND_LIMIT) });
     if (since) qs.set('startDate', since);
-    const r = await _pesajetRequest(`/payments?${qs.toString()}`, { timeoutMs: PESAJET_READ_TIMEOUT });
+    const r = await _pesajetRequest(`/payments?${qs.toString()}`, { timeoutMs: PESAJET_READ_TIMEOUT, acct });
     if (!r.ok) return { found: false, complete: false, providerDown: !!r.providerDown, httpStatus: r.httpStatus };
     const body = r.data || {};
     const rows = Array.isArray(body) ? body
@@ -2639,7 +2658,7 @@ async function pesajetFindByReference(reference, { sinceMs } = {}) {
       return { found: false, complete: false, providerDown: false, unreadable: true };
     }
     const hit = rows.find(t => t && String(t.reference || '') === ref);
-    if (hit) return { found: true, complete: true, providerDown: false,
+    if (hit) return { found: true, complete: true, providerDown: false, acct,
                       transactionId: hit.transactionId || null,
                       status: String(hit.status || '').toLowerCase() };
     // Only an EMPTY page proves the window was fully seen. A short page used to be taken as the end, but if PesaJet caps `limit` below what we
@@ -2648,11 +2667,23 @@ async function pesajetFindByReference(reference, { sinceMs } = {}) {
   }
   return { found: false, complete: false, providerDown: false };
 }
-async function pesajetGetTx(transactionId, { attempts = 2 } = {}) {
+// With the account named, only that account is searched; with none named (a payment whose account was never written down) both are, and the first hit wins.
+// "Not found" is only complete when EVERY account searched said so.
+async function pesajetFindByReference(reference, opts = {}) {
+  if (opts.acct || PESAJET_ACCTS.length < 2) return _pesajetFindOne(reference, Object.assign({}, opts, { acct: opts.acct || pesajetAcctOf().id }));
+  let all = { found: false, complete: true, providerDown: false };
+  for (const a of PESAJET_ACCTS) {
+    const r = await _pesajetFindOne(reference, Object.assign({}, opts, { acct: a.id }));
+    if (r.found) return r;
+    all = { found: false, complete: all.complete && !!r.complete, providerDown: all.providerDown || !!r.providerDown, unreadable: all.unreadable || !!r.unreadable };
+  }
+  return all;
+}
+async function pesajetGetTx(transactionId, { attempts = 2, acct } = {}) {
   let last = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const r = await _pesajetRequest(`/payments/${encodeURIComponent(transactionId)}`,
-      { timeoutMs: PESAJET_READ_TIMEOUT });
+      { timeoutMs: PESAJET_READ_TIMEOUT, acct });
     if (r.ok) {
       const t = r.data?.data || r.data || {};
       return {
@@ -2713,7 +2744,7 @@ function watchPesajetDeposit(depositId) {
     try {
       const began = Date.now();
       let down = 0;                                  // consecutive "gateway unavailable" answers
-      let txId = '', cycleStart = Date.now();
+      let txId = '', pjAcct, cycleStart = Date.now();
       while (Date.now() - began < PESAJET_WATCH_BUDGET_MS) {
         const backoff = down ? Math.min(PESAJET_WATCH_BACKOFF_MAX_MS, PESAJET_WATCH_BACKOFF_MS * 2 ** (down - 1)) * (0.75 + Math.random() * 0.5) : 0;
         // SPEED: the gap is counted from the START of the previous check (a slow gateway answer no longer adds to it), and PesaJet is asked at the same
@@ -2721,15 +2752,15 @@ function watchPesajetDeposit(depositId) {
         await _pesajetSleep(Math.max(0, Math.max(PESAJET_WATCH_EVERY_MS, _pesajetWatchers.size * PESAJET_WATCH_SPREAD_MS) - (Date.now() - cycleStart)) + backoff);
         cycleStart = Date.now();
         const snapP = db.collection('pendingDeposits').doc(depositId).get();
-        const askP = txId ? pesajetGetTx(txId, { attempts: 1 }) : null;
+        const askP = txId ? pesajetGetTx(txId, { attempts: 1, acct: pjAcct }) : null;
         if (askP) askP.catch(() => {});
         const snap = await snapP;
         if (!snap.exists) return;
         const dep = snap.data();
         if (dep.status !== 'pending' && dep.status !== 'initiating') return;   // a webhook, a poll or the reconciler already settled it
         if (!dep.pesajetTxId) continue;
-        txId = dep.pesajetTxId;
-        const t = await (askP || pesajetGetTx(txId, { attempts: 1 }));
+        txId = dep.pesajetTxId; pjAcct = dep.pesajetAcct;
+        const t = await (askP || pesajetGetTx(txId, { attempts: 1, acct: pjAcct }));
         _pesajetWatchers.set(depositId, Date.now());
         if (t.providerDown) { down++; continue; }
         down = 0;
@@ -2794,7 +2825,8 @@ function pesajetUserMsg(r, fallback) {
 // GET /payments/{transactionId} and acts on THAT. A failed or impossible
 // verification downgrades the webhook to a hint; it does not invent one.
 function pesajetVerifyWebhook(body, headerSig, rawBody) {
-  if (!PESAJET_WEBHOOK_SECRET) return { verified: false, reason: 'no-secret' };
+  const secrets = PESAJET_ACCTS.map(a => a.secret).filter(Boolean);
+  if (!secrets.length) return { verified: false, reason: 'no-secret' };
   const obj = (body && typeof body === 'object') ? body : {};
   const sig = String(headerSig || obj.signature || '');
   if (!sig) return { verified: false, reason: 'no-signature' };
@@ -2817,8 +2849,9 @@ function pesajetVerifyWebhook(body, headerSig, rawBody) {
   const candidates = [];
   if (rawBody && rawBody.length) candidates.push(rawBody);
   candidates.push(Buffer.from(JSON.stringify(clean), 'utf8'));
-  const expected = candidates.map(buf => crypto.createHmac('sha256', PESAJET_WEBHOOK_SECRET)
-    .update(buf).digest('hex'));
+  // each account signs with its own secret: a call is genuine if either account's secret makes the signature
+  const expected = [];
+  for (const sec of secrets) for (const buf of candidates) expected.push(crypto.createHmac('sha256', sec).update(buf).digest('hex'));
   const b = Buffer.from(sig, 'utf8');
   for (const exp of expected) {
     const a = Buffer.from(exp, 'utf8');
@@ -3787,7 +3820,7 @@ app.post('/deposit/marzpay', async (req, res) => {
     // a misconfiguration cannot leave rows behind or ban anybody. The message
     // names the country, because the person who has to fix this is the admin.
     // No keys for the chosen gateway yet (the owner has not put them in the secrets file): say so at once instead of letting the member watch a spinner for a request that was never sent.
-    const keyOk = provider === 'pesajet' ? !!PESAJET_KEY : provider === 'tavupay' ? !!(typeof TAVUPAY_KEY !== 'undefined' && TAVUPAY_KEY) : !!MARZPAY_KEY;
+    const keyOk = provider === 'pesajet' ? pesajetConfigured() : provider === 'tavupay' ? !!(typeof TAVUPAY_KEY !== 'undefined' && TAVUPAY_KEY) : !!MARZPAY_KEY;
     if (!keyOk) return res.status(503).json({ status: 'error', code: 'GATEWAY_OFF', message: 'Recharging is not switched on yet. Please try again later or contact customer service.' });
     if (!gatewayServesRegion(provider, currentRegion())) {
       return res.status(400).json({
@@ -3914,10 +3947,13 @@ app.post('/deposit/marzpay', async (req, res) => {
       // comes back on the webhook and lets a row be found without trusting
       // any id the caller supplied.
       let pj;
+      // The account is chosen and written on the deposit BEFORE the call, so a lost reply can still be found on the right account.
+      const dAcct = pesajetNextAcct();
+      await depRef.update({ pesajetAcct: dAcct }).catch(() => {});
       try {
         pj = await pesajetCollect({
           amount: amt, phone, network, reference: ref, description: 'Mobile Money',
-          idempotencyKey: depRef.id,
+          idempotencyKey: depRef.id, acct: dAcct,
         });
       } catch (netErr) {
         // Unreachable in practice (_pesajetRequest never throws), kept so a
@@ -3943,9 +3979,9 @@ app.post('/deposit/marzpay', async (req, res) => {
       await withLock('dep:' + depRef.id, async () => {
         const fresh = await depRef.get();
         if (fresh.exists && fresh.data().status === 'initiating') {
-          await depRef.update({ status: 'pending', pesajetTxId, pesajetAcceptedAtMs: Date.now() });
+          await depRef.update({ status: 'pending', pesajetTxId, pesajetAcct: pj.acct || dAcct, pesajetAcceptedAtMs: Date.now() });
         } else {
-          await depRef.update({ pesajetTxId, pesajetAcceptedAtMs: Date.now() }).catch(() => {});
+          await depRef.update({ pesajetTxId, pesajetAcct: pj.acct || dAcct, pesajetAcceptedAtMs: Date.now() }).catch(() => {});
         }
       });
       if (pesajetTxId) watchPesajetDeposit(depRef.id);   // credit the moment PesaJet confirms (see the note at watchPesajetDeposit)
@@ -4288,7 +4324,7 @@ app.post('/deposit/marzpay/status', async (req, res) => {
       if (pesajetWatcherFresh(depSnap.id)) return res.json({ status: 'success', state: 'pending' });
       // One attempt: a member is watching this, and their next poll is 2.5s
       // away and is itself the retry.
-      const t = await pesajetGetTx(dep.pesajetTxId, { attempts: 1 });
+      const t = await pesajetGetTx(dep.pesajetTxId, { acct: dep.pesajetAcct, attempts: 1 });
       if (t.providerDown) return res.json({ status: 'success', state: 'pending' });
       const realStatus = pesajetStatusLabel(t.status);
       if (realStatus === 'success') { await creditDeposit(depSnap, "member's poll"); return res.json({ status: 'success', state: 'matched' }); }
@@ -4945,12 +4981,13 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
       // retry of the same withdrawal is de-duplicated by PesaJet rather than
       // by anything in here.
       const sendingMarker = withdrawalId;
-      const sendingClaimed = await witRef.updateIf({ status: 'pending' }, { status: 'sending', sendingReference: sendingMarker, pesajetRef: sendingMarker, sendingBy: processedBy, sendingAt: FieldValue.serverTimestamp() });
+      const wAcct = pesajetNextAcct();   // chosen and written on the withdrawal in the same step that claims it
+      const sendingClaimed = await witRef.updateIf({ status: 'pending' }, { status: 'sending', sendingReference: sendingMarker, pesajetRef: sendingMarker, pesajetAcct: wAcct, sendingBy: processedBy, sendingAt: FieldValue.serverTimestamp() });
       if (!sendingClaimed) return { code: 409, body: { status: 'error', message: 'Withdrawal status changed. Refresh the list.' } };
       const pj = await pesajetDisburse({
         amount: wit.net, phone: wit.phone, network: wit.network,
         reference: sendingMarker, description: 'Withdrawal',
-        idempotencyKey: withdrawalId,
+        idempotencyKey: withdrawalId, acct: wAcct,
       });
       // 429 is PesaJet answering 'too many requests': it did NOT take the payout, so it is a clean refusal (handled below), not a lost reply.
       if (pj.providerDown && pj.httpStatus !== 429) {
@@ -4972,7 +5009,7 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
         return { code: 500, body: { status: 'error', message: 'PesaJet accepted the payout but did not return its id. It stays on "Sending" and is checked automatically in a few minutes; do not reject it.' } };
       }
       await withLock('bal:' + wit.userId, async () => {
-        await witRef.update({ pesajetRef: sendingMarker, pesajetTxId });
+        await witRef.update({ pesajetRef: sendingMarker, pesajetTxId, pesajetAcct: pj.acct || wAcct });
         const claimed = await witRef.updateIf({ status: 'sending' }, { status: 'processing', processedBy, processedAt: FieldValue.serverTimestamp() });
         if (!claimed) return;
         try {
@@ -5197,8 +5234,8 @@ app.post('/admin/withdraw/verify', async (req, res) => {
     if (w.pesajetRef) {
       if (!w.pesajetTxId) {
         // The id was never saved: look the payout up by OUR reference. Found = remember its id and carry on with the normal check below.
-        const f = await pesajetFindByReference(w.pesajetRef, { sinceMs: tsMillis(w.createdAt) }).catch(() => null);
-        if (f && f.found && f.transactionId) { w.pesajetTxId = f.transactionId; await snap.ref.update({ pesajetTxId: f.transactionId }).catch(() => {}); }
+        const f = await pesajetFindByReference(w.pesajetRef, { sinceMs: tsMillis(w.createdAt), acct: w.pesajetAcct }).catch(() => null);
+        if (f && f.found && f.transactionId) { w.pesajetTxId = f.transactionId; w.pesajetAcct = f.acct || w.pesajetAcct; await snap.ref.update({ pesajetTxId: f.transactionId, pesajetAcct: w.pesajetAcct || null }).catch(() => {}); }
       }
       if (!w.pesajetTxId) {
         return res.json({
@@ -5206,7 +5243,7 @@ app.post('/admin/withdraw/verify', async (req, res) => {
           message: `A send attempt WAS made via PesaJet (reference: ${w.pesajetRef}) but we never recorded a PesaJet transaction id to check against -- this does NOT mean nothing was sent. Check PesaJet's own dashboard for that reference before rejecting; rejecting a payout that already went out will refund the member on top of it.`,
         });
       }
-      const t = await pesajetGetTx(w.pesajetTxId);
+      const t = await pesajetGetTx(w.pesajetTxId, { acct: w.pesajetAcct });
       if (t.providerDown) {
         return res.json({ status: 'success', ourStatus: w.status, marzStatus: 'unverifiable', message: `A send attempt WAS made via PesaJet (transaction ${w.pesajetTxId}) but PesaJet did not respond just now. Try Verify again in a moment -- this does NOT mean nothing was sent.` });
       }
@@ -5441,7 +5478,7 @@ async function pesajetWebhookWork(body, verified) {
         else await markDepositFailed(doc.ref, dep.userId, pesajetFailureMsg(claim.status));
         return;
       }
-      const t = await pesajetGetTx(dep.pesajetTxId);
+      const t = await pesajetGetTx(dep.pesajetTxId, { acct: dep.pesajetAcct });
       if (t.providerDown) return;   // unverifiable -- the reconciler and the member's own poll both retry
       const realStatus = pesajetStatusLabel(t.status);
       if (realStatus === 'success') await creditDeposit(doc, 'PesaJet webhook');
@@ -5454,7 +5491,7 @@ async function pesajetWebhookWork(body, verified) {
     if (wit.pesajetRef !== reference) return;          // not a PesaJet-routed payout
     if (wit.status !== 'processing' && wit.status !== 'sending') return;
     if (!wit.pesajetTxId) return;
-    const t = await pesajetGetTx(wit.pesajetTxId);
+    const t = await pesajetGetTx(wit.pesajetTxId, { acct: wit.pesajetAcct });
     if (t.providerDown) return;
     const realStatus = pesajetStatusLabel(t.status);
     if (realStatus === 'success') {
@@ -7577,12 +7614,12 @@ async function payoutRejectGuard(witId, w, { confirmedNotSent } = {}) {
   }
   if (w.pesajetTxId || w.pesajetRef) {
     if (w.pesajetTxId) {
-      const t = await pesajetGetTx(w.pesajetTxId);
+      const t = await pesajetGetTx(w.pesajetTxId, { acct: w.pesajetAcct });
       if (t.providerDown) return busy('PesaJet');
       if (!t.notFound && !FINAL_FAIL.includes(t.status)) return live('PesaJet', t.status);
       return null;
     }
-    const f = await pesajetFindByReference(w.pesajetRef, { sinceMs: tsMillis(w.createdAt) });
+    const f = await pesajetFindByReference(w.pesajetRef, { sinceMs: tsMillis(w.createdAt), acct: w.pesajetAcct });
     if (f.providerDown || (!f.found && !f.complete)) return { code: 503, message: 'PesaJet could not confirm whether this payout was sent (no transaction id was saved). Try again in a moment, or check PesaJet\'s own dashboard first.' };
     if (f.found && !FINAL_FAIL.includes(f.status)) return live('PesaJet', f.status);
     return null;
@@ -7779,6 +7816,7 @@ app.get('/admin/pesajet/summary', async (req, res) => {
     res.json({
       status: 'success', truncated, regions: [summary],
       configured: pesajetConfigured(),
+      accounts: PESAJET_ACCTS.length,   // how many PesaJet accounts have a key (2 = payments alternate A, B, A, B)
       // Whether this gateway is actually in the path right now, so the panel
       // can keep the card out of the way of an operator who does not use it.
       selected: depositProvider(sett) === 'pesajet' || withdrawProvider(sett) === 'pesajet',
@@ -8839,7 +8877,7 @@ async function reconcilePendingDeposits() {
     const pjSnap = await db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating']).where('provider', '==', 'pesajet').where('pesajetTxId', '>', '').orderBy('createdAt', 'asc').limit(50).get();
     await inChunks(pjSnap.docs, 5, async (doc) => {
       const dep = doc.data();
-      const t = await pesajetGetTx(dep.pesajetTxId);
+      const t = await pesajetGetTx(dep.pesajetTxId, { acct: dep.pesajetAcct });
       if (t.providerDown) return;
       const realStatus = pesajetStatusLabel(t.status);
       if (realStatus === 'success') { await creditDeposit(doc, 'reconciler'); settled++; }
@@ -8871,10 +8909,10 @@ async function reconcilePendingDeposits() {
       // window is past what a lookup can see.
       if (age < PESAJET_LOST_MIN_AGE_MS || age > PESAJET_LOST_WINDOW_MS) continue;
       lookedUp++;
-      const hit = await pesajetFindByReference(dep.ref || doc.id, { sinceMs: madeMs });
+      const hit = await pesajetFindByReference(dep.ref || doc.id, { sinceMs: madeMs, acct: dep.pesajetAcct });
       if (hit.providerDown || hit.unreadable) continue;
       if (hit.found && hit.transactionId) {
-        await doc.ref.update({ pesajetTxId: hit.transactionId }).catch(() => {});
+        await doc.ref.update({ pesajetTxId: hit.transactionId, pesajetAcct: hit.acct || dep.pesajetAcct || null }).catch(() => {});
         const realStatus = pesajetStatusLabel(hit.status);
         if (realStatus === 'success') { await creditDeposit(doc, 'reconciler'); settled++; }
         else if (realStatus === 'failed') await markDepositFailed(doc.ref, dep.userId, pesajetFailureMsg(hit.status));
@@ -8920,13 +8958,13 @@ async function resolveSendingPesajetPayouts() {
     const sentMs = tsMillis(w.sendingAt) || tsMillis(w.createdAt);
     if (!sentMs || Date.now() - sentMs < SENDING_RECOVER_AFTER_MS) continue;
     looked++;
-    const f = await pesajetFindByReference(w.pesajetRef, { sinceMs: tsMillis(w.createdAt) }).catch(() => null);
+    const f = await pesajetFindByReference(w.pesajetRef, { sinceMs: tsMillis(w.createdAt), acct: w.pesajetAcct }).catch(() => null);
     if (!f || f.providerDown || f.unreadable) continue;
     _withdrawInFlight.add(doc.id);
     try {
       if (f.found && f.transactionId) {
         await withLock('bal:' + w.userId, async () => {
-          await doc.ref.update({ pesajetTxId: f.transactionId });
+          await doc.ref.update({ pesajetTxId: f.transactionId, pesajetAcct: f.acct || w.pesajetAcct || null });
           const claimed = await doc.ref.updateIf({ status: 'sending', pesajetTxId: f.transactionId }, { status: 'processing', processedBy: w.sendingBy || 'recovered', processedAt: FieldValue.serverTimestamp() });
           if (!claimed) return;
           await db.collection('users').doc(w.userId).update({ totalWithdrawn: FieldValue.increment(w.net) }).catch(e => console.error(`MONEY-SAFETY: totalWithdrawn increment failed for recovered withdrawal ${doc.id}:`, e.message));
@@ -9015,7 +9053,7 @@ async function reconcilePendingWithdrawals() {
     for (const doc of pjSnap.docs) {
       const wit = doc.data();
       if (!wit.pesajetTxId) continue;
-      const t = await pesajetGetTx(wit.pesajetTxId);
+      const t = await pesajetGetTx(wit.pesajetTxId, { acct: wit.pesajetAcct });
       if (t.providerDown) continue;
       const realStatus = pesajetStatusLabel(t.status);
       if (realStatus === 'success') {
