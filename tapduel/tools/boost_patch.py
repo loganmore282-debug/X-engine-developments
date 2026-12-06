@@ -67,3 +67,46 @@ function tdLiveStart(){
 }
 window.tdHomeTab = function(t){ _td.homeTab = t; var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); };
 """+a,1)
+
+# ---- SPEED: Find opponent answers at once; the lobby paints from the last known entry fees ----
+a="""  _td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;
+  var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
+  _td.busy = false; if (gob) gob.disabled = false;
+  if (r.stale) return;
+  if (r.status !== 'success') {"""
+b="""  _td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;
+  // the searching screen opens at once; the server's answer fills it in (and puts the lobby back if it said no)
+  _td.pend = true; _td.cancelAsk = false;
+  _td.view = { phase: 'searching', stake: t.stake, seconds: _td.secs, searchLeft: 30000, searchTotal: 30000, online: 1 };
+  _td.phase = 'searching'; tdRender(); tdPaintSearch(_td.view);
+  var cb = tdEl('tdCancelBtn'); if (cb) cb.classList.add('wait');
+  var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
+  _td.busy = false; _td.pend = false; if (gob) gob.disabled = false;
+  if (r.stale || r.status !== 'success') {
+    if (!(r.status !== 'success' && r.code === 'ACTIVE' && r.seat)) { _td.phase = 'lobby'; _td.view = null; _td.cancelAsk = false; tdRender(); }
+  }
+  if (r.stale) return;
+  if (r.status !== 'success') {"""
+assert a in src; src=src.replace(a,b,1)
+a="  _td.seat = r.seat; tdSetBal(r.walletBalance); tdApply(r, Date.now());\n  tdStartPoll();\n};"
+b="  _td.seat = r.seat; tdSetBal(r.walletBalance); tdApply(r, Date.now());\n  if (_td.cancelAsk && r.phase === 'searching') { _td.cancelAsk = false; _td.phase = 'searching'; tdCancel(); return; }\n  _td.cancelAsk = false; var cb2 = tdEl('tdCancelBtn'); if (cb2) cb2.classList.remove('wait');\n  tdStartPoll();\n};"
+assert a in src; src=src.replace(a,b,1)
+a="  if (!_td.seat || _td.phase !== 'searching') return;\n  var b = tdEl('tdCancelBtn');"
+assert a in src
+src=src.replace(a,"  if (!_td.seat && _td.pend && _td.phase === 'searching') { _td.cancelAsk = true; var cw = tdEl('tdCancelBtn'); if (cw) cw.disabled = true; return; }\n"+a,1)
+# remember the entry fees on this phone
+a="function tdRender(){"
+assert a in src
+src=src.replace(a,"""function tdCfgSave(){ try { if (_td.cfg && S.uid) localStorage.setItem('td_cfg', JSON.stringify({ uid: S.uid, c: _td.cfg })); } catch (_) {} }
+function tdCfgLoad(){
+  try {
+    var b = JSON.parse(localStorage.getItem('td_cfg') || 'null'), c = b && b.c;
+    if (!c || b.uid !== S.uid || !c.enabled || !(c.tiers || []).length || _td.cfg) return;
+    delete c.active; _td.cfg = c; _td.cfgAt = 0;
+    var ls = c.lengths || []; if (!_td.secs || ls.indexOf(_td.secs) < 0) _td.secs = ls[Math.min(1, ls.length - 1)] || 20; if (_td.tier >= c.tiers.length) _td.tier = 0;
+  } catch (_) {}
+}
+"""+a,1)
+a="_td.cfg = r; _td.cfgAt = Date.now();"
+assert a in src
+src=src.replace(a,"_td.cfg = r; _td.cfgAt = Date.now(); tdCfgSave();",1)

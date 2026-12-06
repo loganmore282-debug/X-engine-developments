@@ -119,6 +119,16 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p1.click('.rk-sz button:nth-of-type(2)'); await sleep(600); ok(await p1.locator('.rk-sz button.on').innerText() === '200', 'the batch size can be changed');
     await p2.click('.td-btn.alt'); await p2.waitForSelector('.home .td-stake', { timeout: 8000 });
     await p2.click('.nav button:nth-child(2)'); await p2.waitForSelector('.rk-row', { timeout: 10000 }); ok(/2/.test(await p2.locator('.rk-me .rkb').innerText()), 'the loser sees rank 2 for themselves');
+    // speed: the lobby paints from the last known entry fees, and Find opponent answers at once even when the server is slow
+    await p2.route('**/duel/config*', async r => { await sleep(1800); r.continue().catch(() => {}); });
+    const tw = Date.now(); await p2.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'commit' }); await p2.waitForSelector('.home .td-stake', { timeout: 1700 });
+    ok(Date.now() - tw < 1700, 'the lobby is on screen before the entry fees have been asked for again');
+    await p2.unroute('**/duel/config*');
+    await p1.click('.nav button:nth-child(1)'); await p1.waitForSelector('#tdGo'); await p1.click('.td-stake >> nth=0');
+    await p1.route('**/duel/join', async r => { await sleep(1500); r.continue().catch(() => {}); });
+    const tj = Date.now(); await p1.click('#tdGo'); await p1.waitForSelector('#tdRoot.show .td-find', { timeout: 1200 });
+    ok(Date.now() - tj < 700, 'Find opponent opens the searching screen at once while the server is still answering', Date.now() - tj);
+    await sleep(1800); await p1.unroute('**/duel/join'); await p1.click('#tdCancelBtn'); await p1.waitForSelector('#tdGo', { timeout: 6000 });
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');

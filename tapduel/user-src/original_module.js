@@ -609,7 +609,7 @@ async function loadDuelConfig(force){
   if (!force && _td.cfg && Date.now() - _td.cfgAt < 20000) { return _td.cfg; }
   var r = await getj('/duel/config');
   if (r.stale) return null;
-  if (r.status === 'success') { _td.cfg = r; _td.cfgAt = Date.now(); var ls = r.lengths || []; if (!_td.secs || ls.indexOf(_td.secs) < 0) _td.secs = ls[Math.min(1, ls.length - 1)] || 20; if (_td.tier >= (r.tiers || []).length) _td.tier = 0; }
+  if (r.status === 'success') { _td.cfg = r; _td.cfgAt = Date.now(); tdCfgSave(); var ls = r.lengths || []; if (!_td.secs || ls.indexOf(_td.secs) < 0) _td.secs = ls[Math.min(1, ls.length - 1)] || 20; if (_td.tier >= (r.tiers || []).length) _td.tier = 0; }
   else if (!_td.cfg) _td.cfg = { enabled: false };
   return _td.cfg;
 }
@@ -707,6 +707,15 @@ function tdRules(open){
   var cd = box.querySelector('.td-rules-card'); if (cd) cd.scrollTop = 0;
 }
 window.tdRules = tdRules;
+function tdCfgSave(){ try { if (_td.cfg && S.uid) localStorage.setItem('td_cfg', JSON.stringify({ uid: S.uid, c: _td.cfg })); } catch (_) {} }
+function tdCfgLoad(){
+  try {
+    var b = JSON.parse(localStorage.getItem('td_cfg') || 'null'), c = b && b.c;
+    if (!c || b.uid !== S.uid || !c.enabled || !(c.tiers || []).length || _td.cfg) return;
+    delete c.active; _td.cfg = c; _td.cfgAt = 0;
+    var ls = c.lengths || []; if (!_td.secs || ls.indexOf(_td.secs) < 0) _td.secs = ls[Math.min(1, ls.length - 1)] || 20; if (_td.tier >= c.tiers.length) _td.tier = 0;
+  } catch (_) {}
+}
 function tdRender(){
   var ph = _td.phase;
   if (ph === 'lobby') { if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
@@ -788,8 +797,16 @@ window.tdJoin = async function(){
   var bal = Number((S.acct || {}).walletBalance) || 0;
   if (bal + 0.5 < t.stake) { go('deposit'); return; }
   _td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;
+  // the searching screen opens at once; the server's answer fills it in (and puts the lobby back if it said no)
+  _td.pend = true; _td.cancelAsk = false;
+  _td.view = { phase: 'searching', stake: t.stake, seconds: _td.secs, searchLeft: 30000, searchTotal: 30000, online: 1 };
+  _td.phase = 'searching'; tdRender(); tdPaintSearch(_td.view);
+  var cb = tdEl('tdCancelBtn'); if (cb) cb.classList.add('wait');
   var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
-  _td.busy = false; if (gob) gob.disabled = false;
+  _td.busy = false; _td.pend = false; if (gob) gob.disabled = false;
+  if (r.stale || r.status !== 'success') {
+    if (!(r.status !== 'success' && r.code === 'ACTIVE' && r.seat)) { _td.phase = 'lobby'; _td.view = null; _td.cancelAsk = false; tdRender(); }
+  }
   if (r.stale) return;
   if (r.status !== 'success') {
     if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Entry fees were updated'); tdRender(); return; }
@@ -799,10 +816,13 @@ window.tdJoin = async function(){
     tdToast(r.message || 'Could not start the duel'); return;
   }
   _td.seat = r.seat; tdSetBal(r.walletBalance); tdApply(r, Date.now());
+  if (_td.cancelAsk && r.phase === 'searching') { _td.cancelAsk = false; _td.phase = 'searching'; tdCancel(); return; }
+  _td.cancelAsk = false; var cb2 = tdEl('tdCancelBtn'); if (cb2) cb2.classList.remove('wait');
   tdStartPoll();
 };
 async function refreshAccountQuiet(){ var a = await getj('/account'); if (a && a.status === 'success' && a.account) { S.acct = a.account; tdSetBal(); } }
 window.tdCancel = async function(fromBack){
+  if (!_td.seat && _td.pend && _td.phase === 'searching') { _td.cancelAsk = true; var cw = tdEl('tdCancelBtn'); if (cw) cw.disabled = true; return; }
   if (!_td.seat || _td.phase !== 'searching') return;
   var b = tdEl('tdCancelBtn'); if (b) b.disabled = true;
   var r = await post('/duel/cancel', { seat: _td.seat });
@@ -1269,12 +1289,12 @@ function startPoll() {
 }
 async function onAuth(user) {
   if (!user) { try { tdReset(); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.dr = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.ready = false;
-    try { localStorage.removeItem('td_boot'); } catch (_) {}
+    try { localStorage.removeItem('td_boot'); localStorage.removeItem('td_cfg'); } catch (_) {}
     var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
     rtRestart(); await loadPublic(); refreshAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
   var early = false;
-  try { var b = JSON.parse(localStorage.getItem('td_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.acct = b.acct; S.ready = true; S.welcomed = false; early = true; applyRoute(); draw(true); hideLoader(); } } catch (_) {}
+  try { var b = JSON.parse(localStorage.getItem('td_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.acct = b.acct; try { tdCfgLoad(); } catch (_) {} S.ready = true; S.welcomed = false; early = true; applyRoute(); draw(true); hideLoader(); } } catch (_) {}
   var okAcct = false, boot = window._psBoot; window._psBoot = null;
   // sign-in / sign-up already brought the account, and the login page already loaded the settings: nothing more to wait for
   if (boot && boot.uid === user.uid && boot.account && boot.account.account) { S.acct = boot.account.account; okAcct = true; }

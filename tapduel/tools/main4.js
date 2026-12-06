@@ -166,12 +166,12 @@ function startPoll() {
 }
 async function onAuth(user) {
   if (!user) { try { tdReset(); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.dr = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.ready = false;
-    try { localStorage.removeItem('td_boot'); } catch (_) {}
+    try { localStorage.removeItem('td_boot'); localStorage.removeItem('td_cfg'); } catch (_) {}
     var reg = /\/reg(\?|$)/.test(location.pathname + location.search) || new URLSearchParams(location.search).get('code'); app.innerHTML = ''; showAuth(reg ? 'reg' : 'log');
     rtRestart(); await loadPublic(); refreshAuth(); return; }
   if (_regBusy) return; if (S.uid === user.uid && S.ready && S.acct) return; S.uid = user.uid;
   var early = false;
-  try { var b = JSON.parse(localStorage.getItem('td_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.acct = b.acct; S.ready = true; S.welcomed = false; early = true; applyRoute(); draw(true); hideLoader(); } } catch (_) {}
+  try { var b = JSON.parse(localStorage.getItem('td_boot') || 'null'); if (b && b.uid === user.uid && b.acct) { S.s = b.s || {}; S.acct = b.acct; try { tdCfgLoad(); } catch (_) {} S.ready = true; S.welcomed = false; early = true; applyRoute(); draw(true); hideLoader(); } } catch (_) {}
   var okAcct = false, boot = window._psBoot; window._psBoot = null;
   // sign-in / sign-up already brought the account, and the login page already loaded the settings: nothing more to wait for
   if (boot && boot.uid === user.uid && boot.account && boot.account.account) { S.acct = boot.account.account; okAcct = true; }
