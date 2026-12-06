@@ -150,6 +150,13 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .topbar b{font-size:16px}
   .spacer{flex:1}
   .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px}
+  @media (max-width:900px){
+    .topbar{position:static}                                   /* the header moves away with the page: nothing hides behind it */
+    .topbar-inner{flex-wrap:wrap;row-gap:8px}
+    .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -2px;padding-bottom:10px}   /* all the tabs in ONE row you swipe */
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{flex:0 0 auto;white-space:nowrap}
+  }
   .tab{background:transparent;border:1px solid transparent;padding:8px 13px;border-radius:9px;font-size:13px;font-weight:700;
     color:var(--sub);cursor:pointer}
   .tab.active{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
@@ -2634,6 +2641,9 @@ async function renderSettings(){
       ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}
       ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}
       <div class="row" style="margin-top:6px"><div><label>Opens at</label><input id="sWitFrom" type="time" value="${esc(v('withdrawOpenFrom','09:00'))}"></div><div><label>Closes at</label><input id="sWitTo" type="time" value="${esc(v('withdrawOpenTo','17:00'))}"></div></div>
+      ${sw('sAutoWit','Automatic withdrawals',s.autoApproveWithdrawalsEnabled!==false,'(the VPS sends each request by itself after its own wait; members are told it takes 1 to 5 minutes. Off = you send each one by hand)')}
+      <div class="row" style="margin-top:6px"><div><label>Shortest wait (seconds)</label><input id="sAutoMin" type="number" min="0" max="86400" step="1" value="${esc(v('autoApproveMinSec',60))}"></div><div><label>Longest wait (seconds)</label><input id="sAutoMax" type="number" min="0" max="86400" step="1" value="${esc(v('autoApproveMaxSec',300))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Automatic up to (UGX, 0 = no limit; bigger ones wait for you)</label><input id="sAutoCap" type="number" min="0" step="1" value="${esc(v('autoApproveMaxAmount',0))}"></div></div>
       <button class="btn block" id="saveMoney" style="margin-top:12px">Save</button>
     </div>
     <h2 class="sec">Withdrawal fees</h2>
@@ -2667,8 +2677,8 @@ async function renderSettings(){
   [['sAbout','aboutSize',26],['sRules','rulesSize',26]].forEach(a=>bindFmt(a[0],a[1],a[2],s[a[1]]));
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
-  $('saveMoney').onclick = () => save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
-    maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved');
+  $('saveMoney').onclick = () => { if (num('sAutoMax') < num('sAutoMin')) { toast('The longest wait cannot be shorter than the shortest wait.','err'); return; } return save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
+    maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, autoApproveWithdrawalsEnabled:$('sAutoWit').checked, autoApproveMinSec:num('sAutoMin'), autoApproveMaxSec:num('sAutoMax'), autoApproveMaxAmount:num('sAutoCap'), withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved'); };
   // the withdrawal fee table
   const STD_FEES = [[1000,2500,350],[2501,5000,500],[5001,15000,750],[15001,30000,950],[30001,45000,1250],[45001,60000,1600],[60001,125000,2200],[125001,250000,4000],[250001,500000,7500],[500001,1000000,13500],[1000001,2000000,17000],[2000001,4000000,21000],[4000001,7000000,25000]];
   const feeRowHtml = (a) => `<tr><td><input type="number" data-f="min" min="1" value="${esc(a[0])}"></td><td><input type="number" data-f="max" min="1" value="${esc(a[1])}"></td><td><input type="number" data-f="fee" min="0" value="${esc(a[2])}"></td><td><button class="btn ghost sm" type="button" data-rm>Remove</button></td></tr>`;

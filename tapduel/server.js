@@ -716,7 +716,7 @@ const DEFAULT_SETTINGS = {
   // ON does the server pay them by itself, each one after its OWN random wait of autoApproveMinSec..autoApproveMaxSec seconds (so payouts do not
   // leave in one burst or on a fixed rhythm). It uses exactly the same processWithdrawalCore as the manual Send button. autoApproveMaxAmount:
   // 0 = no limit; a nonzero value leaves anything above it for manual review. autoApproveEnabledAt is stamped by the server when the switch is turned on.
-  autoApproveWithdrawalsEnabled: false, autoApproveMinSec: 10, autoApproveMaxSec: 60, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0,
+  autoApproveWithdrawalsEnabled: true, autoApproveMinSec: 60, autoApproveMaxSec: 300, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0,
   // TEAM BONUSES (Home > Bonus): a one-time reward when the member's WHOLE team (levels 1 to 3) has recharged a cumulative amount. The owner adds the rows in
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
@@ -3132,6 +3132,7 @@ app.get('/public/settings', async (req, res) => {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       payoutManual: payoutIsManual(s),
+      withdrawEta: withdrawEta(s),
       // RESOLVED, not a raw setting: deposits are only real if a gateway can
       // actually reach this country's phone numbers. Sending an unresolved
       // flag would show a Kenyan member a recharge option that fails at the
@@ -4562,7 +4563,7 @@ app.post('/withdraw/request', async (req, res) => {
     let offerQuickApprove = true;
     try { offerQuickApprove = !payoutIsManual(await getSettings()) && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'Manual Pay'; } catch (_) {}
     sendAdminPush('New withdrawal request', `${fmtMoney(amt)} requested via ${rawNetwork}`, { type: 'withdrawal', withdrawalId: witId }, { quickApprove: offerQuickApprove }).catch(() => {});
-    res.json({ status: 'success', withdrawalId: witId, reference: ref, net, ...(cryptoNetworkOf(rawNetwork) ? { usdt: true, usdtAmount: Math.floor(net / (Number(sett.usdtRate) || 1) * 100) / 100 } : {}), message: 'Withdrawal requested, processing now' });
+    res.json({ status: 'success', withdrawalId: witId, reference: ref, net, ...(cryptoNetworkOf(rawNetwork) ? { usdt: true, usdtAmount: Math.floor(net / (Number(sett.usdtRate) || 1) * 100) / 100 } : {}), message: (() => { const e = withdrawEta(sett); return e ? 'Withdrawal requested. It will be processed in ' + e + '.' : 'Withdrawal requested. We will process it shortly.'; })() });
   } catch (e) {
     if (witId) return res.status(503).json({ status: 'error', code: 'WITHDRAWAL_RECOVERY_PENDING', withdrawalId: witId, message: 'Your withdrawal request is being checked. Check Transaction Statement before submitting again.' });
     res.status(400).json({ status: 'error', code: e.code, message: e.message });
@@ -9132,6 +9133,12 @@ function runReconciler() {
 // idempotent. A wait chosen before the switch was last turned on (autoSendAt < autoApproveEnabledAt) is thrown away and picked again.
 // Requests are never held back: they appear as pending the moment they are made, whether this is on or off.
 let _autoTickRunning = false;
+// "1 to 5 minutes": what members are told, worked out from the owner's shortest and longest wait while automatic withdrawals are on ('' when a person sends them).
+function withdrawEta(sett) {
+  if (!sett || !sett.autoApproveWithdrawalsEnabled || payoutIsManual(sett)) return '';
+  const lo = Math.max(1, Math.ceil((Number(sett.autoApproveMinSec) || 0) / 60)), hi = Math.max(lo, Math.ceil((Number(sett.autoApproveMaxSec) || 0) / 60));
+  return lo === hi ? lo + (lo === 1 ? ' minute' : ' minutes') : lo + ' to ' + hi + ' minutes';
+}
 function autoApproveDelayMs(sett) {
   const lo = Math.max(0, Number(sett.autoApproveMinSec) || 0), hi = Math.max(lo, Number(sett.autoApproveMaxSec) || 0);
   return Math.round((lo + Math.random() * (hi - lo)) * 1000);

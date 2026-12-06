@@ -43,5 +43,13 @@ const mine = async m => ((await J('POST', '/admin/withdrawals/list', {}, null, t
   const pub2 = (await J('GET', '/public/settings')).j.settings; eq(pub2.withdrawFeeBands.length, 2, 'members now see the owner\'s table');
   const m2 = await member(60000); eq((await ask(m2, 20000)).s, 200, 'withdrawing 20,000 under the new table'); eq((await mine(m2)).fee, 600, 'costs the new row\'s fee');
   const m3 = await member(60000); r = await ask(m3, 60000); ok(r.s >= 400 && /Maximum withdraw is UGX 50,000/.test(r.j.message || ''), 'the new table\'s top is the new maximum', r.j);
+  // automatic withdrawals are on by default and members are told "1 to 5 minutes"
+  const pub3 = (await J('GET', '/public/settings')).j.settings; eq(pub3.withdrawEta, '1 to 5 minutes', 'members are told withdrawals take 1 to 5 minutes');
+  ok(!('autoApproveMinSec' in pub3), 'the owner\'s wait limits are never sent to phones');
+  const m4 = await member(60000); r = await ask(m4, 20000); ok(/processed in 1 to 5 minutes/.test(r.j.message || ''), 'the request answer says it is processed in 1 to 5 minutes', r.j);
+  const st = (await J('GET', '/admin/settings', undefined, null, true)).j.settings; ok(st.autoApproveWithdrawalsEnabled === true && st.autoApproveMinSec === 60 && st.autoApproveMaxSec === 300, 'automatic withdrawals: on, 60 to 300 seconds', [st.autoApproveWithdrawalsEnabled, st.autoApproveMinSec, st.autoApproveMaxSec]);
+  await J('POST', '/admin/settings/update', { settings: { autoApproveWithdrawalsEnabled: false } }, null, true);
+  eq((await J('GET', '/public/settings')).j.settings.withdrawEta, '', 'with automatic withdrawals off no promise of minutes is made');
+  const m5 = await member(60000); r = await ask(m5, 20000); ok(!/minutes/.test(r.j.message || '') && r.s === 200, 'and the answer says we will process it shortly', r.j);
   console.log('PASS: withdrawal fee table (' + n + ' checks)');
 })().then(() => { child.kill('SIGKILL'); process.exit(0); }).catch(e => { console.log('FAIL', e.stack || e); console.log(out.slice(-1500)); child.kill('SIGKILL'); process.exit(1); });

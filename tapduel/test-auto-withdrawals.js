@@ -44,7 +44,7 @@ const tickSrc = src.slice(a, b);
   ok(r.ctx.delay({ autoApproveMinSec: 0, autoApproveMaxSec: 0 }) === 0, '0 to 0 = send at once');
 
   // settings plumbing and the admin panel
-  ok(/autoApproveMinSec: 10, autoApproveMaxSec: 60/.test(src) && /autoApproveMinSec: \[0, 86400\], autoApproveMaxSec: \[0, 86400\]/.test(src), 'defaults and ranges exist');
+  ok(/autoApproveWithdrawalsEnabled: true, autoApproveMinSec: 60, autoApproveMaxSec: 300/.test(src) && /autoApproveMinSec: \[0, 86400\], autoApproveMaxSec: \[0, 86400\]/.test(src), 'defaults and ranges exist');
   ok(/The longest wait cannot be shorter than the shortest wait/.test(src) && /autoApproveEnabledAt = Date\.now\(\)/.test(src), 'the save checks the range and stamps when the switch is turned on');
   ok(/setInterval\(autoApproveWithdrawalsTick, 1000\)/.test(src), 'the server looks every second');
   ok(/autoWithdrawals: !!sett\.autoApproveWithdrawalsEnabled && !payoutIsManual\(sett\)/.test(src) && /_witAuto/.test(admin), 'the Withdrawals list tells the panel automatic mode is on, and shows each send time');

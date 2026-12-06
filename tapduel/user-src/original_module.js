@@ -380,7 +380,7 @@ PAGES.duels = {
 function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
 function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
 PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick an entry fee, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
-PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same entry fee and round length. The most taps earns both entry fees, less the house fee.\n\n3. Withdrawals are credited within 4-24 hours.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same entry fee and round length. The most taps earns both entry fees, less the house fee.\n\n3. Withdrawals are processed in 1 to 5 minutes.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
 PAGES.cs = {
   html: function () {
     var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');
@@ -552,7 +552,7 @@ PAGES.withdraw = {
       '<label>Amount</label><div class="in"><b>' + CUR + '</b><input id="wd_amt" type="tel" inputmode="numeric" maxlength="9" placeholder="Minimum ' + fmt(min) + '" autocomplete="off"></div>' +
       '<div class="rv"><span>You receive: <span id="wd_rv">' + money(0) + '</span></span><span>Fee: <span id="wd_fee">' + money(0) + '</span></span></div><button class="linkb" data-a="go" data-v="fees">Tap to see the fee rates</button></div>' +
       '<button class="bigbtn" id="wd_go" data-a="wdGo">Confirm</button>' +
-      '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. The fee depends on the amount (tap the fee rates link to see them).<br>3. Funds are credited within 4-24 hours.<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
+      '<div class="note">1. The minimum withdrawal is ' + money(min) + '.<br>2. The fee depends on the amount (tap the fee rates link to see them).<br>3. ' + ((S.s || {}).withdrawEta ? 'Withdrawals are processed in ' + S.s.withdrawEta + '.' : 'Withdrawals are processed shortly.') + '<br>4. Withdrawals go only to a mobile money number you have saved here.</div></div>';
   },
   after: function (a, top) {
     var i = $('#wd_amt'); if (i) i.addEventListener('input', wdCalc); wdCalc();
