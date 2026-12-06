@@ -125,8 +125,9 @@ function rkAvatar(r, own) {
 async function loadRanks(batch) {
   var k = S.rk = S.rk || { size: 100, batch: 0, d: null }; k.busy = true;
   var r = await api('/ranks?size=' + k.size + '&batch=' + encodeURIComponent(batch == null ? k.batch : batch)); k.busy = false;
+  var before = k.d ? JSON.stringify(k.d) : '';
   if (r.ok) { k.d = r.j; k.batch = r.j.batch; k.size = r.j.size; k.err = ''; } else k.err = msgOf(r, 'Could not load the ranks.');
-  if (cur().name === 'ranks') { draw(); }
+  if (cur().name === 'ranks' && (!before || JSON.stringify(k.d) !== before || k.err)) { draw(); }
 }
 PAGES.ranks = {
   html: function () {

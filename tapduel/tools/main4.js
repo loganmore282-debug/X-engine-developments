@@ -84,7 +84,7 @@ function rtMsg(blk) {
   var line = blk.split('\n').filter(function (l) { return l.indexOf('data:') === 0; })[0]; if (!line) return;
   var j; try { j = JSON.parse(line.slice(5)); } catch (_) { return; }
   if (j.hello) { if (Date.now() - _rt.ok > 3000) { _rt.ag = true; _rt.au = true; } } else { if (j.g) _rt.ag = true; if (j.u) _rt.au = true; }
-  if ((_rt.ag || _rt.au) && !_rt.flushT) _rt.flushT = setTimeout(function () { _rt.flushT = null; rtRefresh(); }, 40);
+  if ((_rt.ag || _rt.au) && !_rt.flushT) _rt.flushT = setTimeout(function () { _rt.flushT = null; rtRefresh(); }, 10);
 }
 async function rtRefresh() {
   if (_rt.busy) { _rt.again = true; return; }
@@ -99,7 +99,7 @@ async function rtRefresh() {
     }
     await Promise.all(jobs); _rt.ok = Date.now();
     if (rtSig() !== before) rtPaint();
-  } catch (_) {} finally { _rt.busy = false; if (_rt.again) { _rt.again = false; if (!_rt.flushT) _rt.flushT = setTimeout(function () { _rt.flushT = null; rtRefresh(); }, 40); } }
+  } catch (_) {} finally { _rt.busy = false; if (_rt.again) { _rt.again = false; if (!_rt.flushT) _rt.flushT = setTimeout(function () { _rt.flushT = null; rtRefresh(); }, 10); } }
 }
 function rtPaint() {
   if (!S.uid) { if (S.auth) refreshAuth(); return; }
@@ -151,8 +151,9 @@ function startPoll() {
   _pollT = setInterval(function () {
     if (document.hidden || !S.uid) return;
     loadAccount().then(function () { var n = cur().name; if (!busyInput() && (n === 'home')) patchBal(); else if (!busyInput() && (n === 'account')) draw(); });
-    if (cur().name === 'team') loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); });   // the team's players and rewards follow every duel
-  }, 20000);
+    if (cur().name === 'team') loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); });   // (safety net only: every change is already pushed to the phone the moment it happens, see realtime.js)
+    if (cur().name === 'ranks' && S.rk && S.rk.d) loadRanks(S.rk.d.batch);
+  }, 3000);
 }
 async function onAuth(user) {
   if (!user) { try { tdReset(); } catch (_) {} S.uid = ''; S.acct = null; S.welcomed = false; S.stack = []; S.tx = S.wl = S.team = S.dr = null; S.members = {}; S.banks = []; S.sel = {}; S.pay = null; S.ready = false;

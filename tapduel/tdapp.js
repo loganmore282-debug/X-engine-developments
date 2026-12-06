@@ -62,7 +62,7 @@ module.exports = function mountTapDuelRecords(ctx) {
 
   // ---- the ranks: players by what they won in duels (then taps), the top 50,000, in batches of 100 / 200 / 500 / 1,000 ----
   const crypto = require('crypto');
-  const RANK_MAX = 50000, RANK_SIZES = [100, 200, 500, 1000], RANK_FRESH_MS = Number(process.env.TAPDUEL_RANKS_FRESH_MS) >= 0 && process.env.TAPDUEL_RANKS_FRESH_MS ? Number(process.env.TAPDUEL_RANKS_FRESH_MS) : 20000;
+  const RANK_MAX = 50000, RANK_SIZES = [100, 200, 500, 1000], RANK_FRESH_MS = Number(process.env.TAPDUEL_RANKS_FRESH_MS) >= 0 && process.env.TAPDUEL_RANKS_FRESH_MS ? Number(process.env.TAPDUEL_RANKS_FRESH_MS) : 2000;
   const AV_SECRET = String(process.env.ADMIN_KEY || '') + crypto.randomBytes(16).toString('hex');
   const avId = uid => crypto.createHmac('sha256', AV_SECRET).update(String(uid)).digest('hex').slice(0, 20);
   let ranks = { at: 0, rows: [], byUid: new Map(), byAv: new Map() }, ranksBuilding = null;

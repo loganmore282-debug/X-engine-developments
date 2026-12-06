@@ -12,7 +12,7 @@ const GLOBAL_COLLECTIONS = new Set(['settings', 'banners', 'products', 'content'
 const USER_COLLECTIONS = new Set(['transactions', 'withdrawals', 'investments', 'bankAccounts', 'pendingDeposits', 'paymentOrders', 'purchaseIntents', 'wheelSpins', 'turntableSpins', 'messages', 'messageReads', 'promoRedemptions']);
 const ADMIN_COLLECTIONS = new Set([...GLOBAL_COLLECTIONS, ...USER_COLLECTIONS, 'users', 'giftCodes']);
 const NOISE_FIELDS = new Set(['lastActiveAt', 'lastLoginAt', 'updatedAt', 'lastSeenAt']);   // written all the time, never worth a refresh
-const FLUSH_MS = 60;            // changes made within this window go out as ONE note
+const FLUSH_MS = 15;            // changes made within this window go out as ONE note
 const BEAT_MS = 15000;          // keeps proxies and phones from closing an idle connection
 const PER_MEMBER = 4, PER_IP = 12, MAX_ALL = 20000;
 
