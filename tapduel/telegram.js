@@ -76,6 +76,7 @@ module.exports = function createBot(ctx) {
   async function ticketNumber() { return withLock('bot:ticketno', async () => { const r = db.collection('botMeta').doc('tickets'), s = await r.get(), n = (s.exists ? Number(s.data().n) || 0 : 0) + 1; await r.set({ n }, { merge: true }); return n; }); }
 
   // ---------- agents (tickets) ----------
+  const closeKeys = ticketId => ({ reply_markup: { inline_keyboard: [[{ text: 'Close ticket', callback_data: 'tk:x:' + ticketId }]] } });
   async function openTicket(chatId, from, why) {
     const cfg = await config(), c = await getChat(chatId), targets = targetsOf(cfg).filter(t => t !== String(chatId));
     if (!targets.length) { await say(chatId, targetsOf(cfg).includes(String(chatId)) ? 'You are one of the agents of this bot, so you cannot open a chat with yourself. To test it, write to the bot from another Telegram account.' : 'Our agents are not connected to this bot yet. Please try again later.'); return null; }
@@ -84,7 +85,7 @@ module.exports = function createBot(ctx) {
     const t = { id, no, chatId: String(chatId), userName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' ').slice(0, 60), username: (from && from.username) || '', status: 'open', openedAt: Date.now(), why: why || '', heads: {} };
     await putChat(chatId, { ticketId: id, flow: '', step: '', data: {} });
     const text = `<b>Ticket #${no}</b> opened by ${esc(t.userName || 'a member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}${why ? '\n' + esc(why) : ''}\n<i>Reply to any message of this ticket to answer. Reply /close to end it.</i>`;
-    for (const tg_ of targets) { const head = await say(tg_, text); if (head) { t.heads[tg_] = head.message_id; await db.collection('botRelay').doc(tg_ + ':' + head.message_id).set({ ticketId: id, chatId: String(chatId) }); } }
+    for (const tg_ of targets) { const head = await say(tg_, text, closeKeys(id)); if (head) { t.heads[tg_] = head.message_id; await db.collection('botRelay').doc(tg_ + ':' + head.message_id).set({ ticketId: id, chatId: String(chatId) }); } }
     await db.collection('botTickets').doc(id).set(t);
     if (!Object.keys(t.heads).length) { await db.collection('botTickets').doc(id).update({ status: 'closed', closedAt: Date.now(), closedBy: 'nobody reachable' }); await putChat(chatId, { ticketId: '' }); await say(chatId, 'Our agents cannot be reached right now. Please try again later.'); return null; }
     await say(chatId, `An agent will join you here shortly (ticket #${no}). Write your message now. Send /end when you are done.`);
@@ -95,7 +96,7 @@ module.exports = function createBot(ctx) {
     const t = await db.collection('botTickets').doc(c.ticketId).get(); if (!t.exists || t.data().status !== 'open') return false;
     const heads = t.data().heads || {};
     for (const tg_ of Object.keys(heads)) {
-      const copy = await tg('copyMessage', { chat_id: tg_, from_chat_id: chatId, message_id: msg.message_id, reply_to_message_id: heads[tg_], allow_sending_without_reply: true }).catch(e => { log.warn && log.warn('copy to an agent failed: ' + e.message); return null; });
+      const copy = await tg('copyMessage', { chat_id: tg_, from_chat_id: chatId, message_id: msg.message_id, reply_to_message_id: heads[tg_], allow_sending_without_reply: true, reply_markup: closeKeys(c.ticketId).reply_markup }).catch(e => { log.warn && log.warn('copy to an agent failed: ' + e.message); return null; });
       if (copy) await db.collection('botRelay').doc(tg_ + ':' + copy.message_id).set({ ticketId: c.ticketId, chatId: String(chatId) });
     }
     await db.collection('botTickets').doc(c.ticketId).update({ lastUserAt: Date.now() }); return true;
@@ -105,17 +106,36 @@ module.exports = function createBot(ctx) {
     const r = db.collection('botTickets').doc(ticketId), s = await r.get(); if (!s.exists || s.data().status !== 'open') return null;
     await r.update({ status: 'closed', closedAt: Date.now(), closedBy: byLabel || '' }); await putChat(s.data().chatId, { ticketId: '' }); return s.data();
   }
+  // closing a ticket from anywhere (button, /close as a reply, plain /close, /tickets): the member is told, the buttons disappear, every agent sees who closed it
+  async function closeFull(ticketId, who, replyChat) {
+    const t = await closeTicket(ticketId, who);
+    if (!t) { if (replyChat) await say(replyChat, 'That ticket is already closed.'); return false; }
+    await say(t.chatId, 'This conversation was closed by our team. Send /start any time if you need us again.');
+    for (const [tg_, id] of Object.entries(t.heads || {})) tg('editMessageReplyMarkup', { chat_id: tg_, message_id: id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    await tellAgents(`Ticket #${t.no} closed by ${esc(who)}.`); return true;
+  }
+  async function listTickets(chatId) {
+    const open = (await db.collection('botTickets').where('status', '==', 'open').get()).docs.map(d => d.data()).sort((a, b) => a.openedAt - b.openedAt).slice(0, 20);
+    if (!open.length) return say(chatId, 'No open tickets.');
+    return say(chatId, '<b>Open tickets</b>\n' + open.map(t => `#${t.no} ${esc(t.userName || 'member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}`).join('\n'), { reply_markup: { inline_keyboard: open.map(t => [{ text: 'Close #' + t.no, callback_data: 'tk:x:' + t.id }]) } });
+  }
+  async function closePlain(msg, who) {   // "/close" without replying to a message of a ticket
+    const cfg = await config(); if (!targetsOf(cfg).includes(String(msg.chat.id))) return false;
+    const c = await getChat(msg.chat.id);
+    if (c.lastTicket) { const t = await db.collection('botTickets').doc(c.lastTicket).get(); if (t.exists && t.data().status === 'open') { await closeFull(c.lastTicket, who, msg.chat.id); return true; } }
+    const open = (await db.collection('botTickets').where('status', '==', 'open').get()).docs.map(d => d.data());
+    if (open.length === 1) { await closeFull(open[0].id, who, msg.chat.id); return true; }
+    if (!open.length) { await say(msg.chat.id, 'No open tickets.'); return true; }
+    await say(msg.chat.id, 'There is more than one open ticket. Tap the one to close, or reply /close to that member\'s message.'); await listTickets(msg.chat.id); return true;
+  }
   async function fromStaff(msg) {
     const cfg = await config(); if (!targetsOf(cfg).includes(String(msg.chat.id))) return false;
     const rep = msg.reply_to_message; if (!rep) return false;
     const link = await db.collection('botRelay').doc(String(msg.chat.id) + ':' + rep.message_id).get(); if (!link.exists) return false;
     const { ticketId, chatId } = link.data(), t = await db.collection('botTickets').doc(ticketId).get();
     const who = (msg.from && (msg.from.username || msg.from.first_name)) || 'agent';
-    if (/^\/close(@\w+)?\b/i.test(msg.text || '')) {
-      const closed = await closeTicket(ticketId, who);
-      if (closed) { await say(chatId, 'This conversation was closed by our team. Send /start any time if you need us again.'); await tellAgents(`Ticket #${t.exists ? t.data().no : ''} closed by ${esc(who)}.`); }
-      return true;
-    }
+    if (/^\/close(@\w+)?\b/i.test(msg.text || '')) { await closeFull(ticketId, who, msg.chat.id); return true; }
+    await putChat(msg.chat.id, { lastTicket: ticketId });
     if (!t.exists || t.data().status !== 'open') { await say(msg.chat.id, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
     await tg('copyMessage', { chat_id: chatId, from_chat_id: msg.chat.id, message_id: msg.message_id }).catch(e => log.warn && log.warn('copy to member failed: ' + e.message));
     await db.collection('botTickets').doc(ticketId).update({ lastAgentAt: Date.now(), lastAgent: who }); return true;
@@ -144,11 +164,11 @@ module.exports = function createBot(ctx) {
     const c = await getChat(chatId); await putChat(chatId, { resetFails: recent(c.resetFails).concat(Date.now()) });
     if (uid) { const r = db.collection('botGuard').doc('u:' + uid), s = await r.get(); await r.set({ fails: recent(s.exists ? s.data().fails : []).concat(Date.now()) }, { merge: true }); }
   }
-  async function resetStart(chatId) { await putChat(chatId, { flow: 'reset', step: 'acct', data: {} }); await say(chatId, 'To reset your password I need to check it is really you.\n\n<b>Step 1 of 3</b> - send your <b>account number</b> (the number you log in with), for example <code>0742730382</code>.\n\nSend /cancel to stop.'); }
+  async function resetStart(chatId) { await putChat(chatId, { flow: 'reset', step: 'acct', data: {} }); await say(chatId, 'To reset your password I need to check it is really you.\n\n<b>Step 1 of 3</b> - send your <b>account number</b> (the number you log in with), for example <code>0795676789</code>.\n\nSend /cancel to stop.'); }
   async function resetStep(chatId, from, text) {
     const c = await getChat(chatId), d = c.data || {};
     if (c.step === 'acct') {
-      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0742730382</code>.');
+      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0795676789</code>.');
       await putChat(chatId, { step: 'wnum', data: { phone: p } }); return say(chatId, '<b>Step 2 of 3</b> - send the <b>withdrawal account number</b> that is saved on your account (the mobile money number you withdraw to).');
     }
     if (c.step === 'wnum') {
@@ -381,6 +401,8 @@ module.exports = function createBot(ctx) {
       { const fc = (await config()).feedChatId; if (fc && String(chat.id) === String(fc) && (await moderate(msg))) return; }   // the feed group is looked after
       // groups: only /link, /chatid and the agent replies
       const cmd = (text.match(/^\/(\w+)(?:@\w+)?(?:\s+(\S+))?/) || []);
+      if (!msg.reply_to_message && cmd[1] === 'close' && (await closePlain(msg, (msg.from && (msg.from.username || msg.from.first_name)) || 'agent'))) return;
+      if (cmd[1] === 'tickets' && targetsOf(await config()).includes(String(chat.id))) return listTickets(chat.id);
       if (cmd[1] === 'chatid') return say(chat.id, `This chat's ID: <code>${esc(chat.id)}</code>`);
       if (cmd[1] === 'link') return linkGroup(chat, cmd[2]);
       return fromStaff(msg);
@@ -391,12 +413,15 @@ module.exports = function createBot(ctx) {
       if (codes.length) return say(chat.id, 'Animated emoji code' + (codes.length > 1 ? 's' : '') + ' - copy and paste into your welcome message:\n' + codes.join(' ')); }
     if (/^\/myid\b/i.test(text)) return say(chat.id, `Your Telegram ID: <code>${esc(from.id)}</code>`);
     if (msg.reply_to_message && (await fromStaff(msg))) return;   // an agent answering a member in a private chat with the bot
+    if (/^\/close(@\w+)?\s*$/i.test(text) && (await closePlain(msg, from.username || from.first_name || 'agent'))) return;
+    if (/^\/tickets(@\w+)?\b/i.test(text) && targetsOf(await config()).includes(String(chat.id))) return listTickets(chat.id);
     const c = await getChat(chat.id);
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
     await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
     if (/^\/start\b/i.test(text) || /^\/menu\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, `Welcome to <b>${esc(await brand())}</b> customer service. How can we help?`, menuKeys()); }
     if (/^\/cancel\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, 'Cancelled.', menuKeys()); }
     if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); if (t) await tellAgents(`Ticket #${t.no} was ended by the member.`); } return say(chat.id, 'Conversation ended. Send /start any time.', menuKeys()); }
+    if ((c.flow === 'reset' || c.flow === 'reward') && /^\//.test(text)) return say(chat.id, 'I am waiting for the information I asked for. Send it, or send /cancel to stop.');   // a command is never taken as an answer
     if (c.flow === 'reset' && text) return resetStep(chat.id, from, text);
     if (c.flow === 'reward' && text) return rewardClaim(chat.id, text);
     if (c.ticketId && (await toStaff(chat.id, msg))) return;
@@ -410,6 +435,10 @@ module.exports = function createBot(ctx) {
       const cfg = await config(); if (!targetsOf(cfg).includes(String(chat.id))) return;
       const [, act, rid] = data.split(':'); const r = await decideReset(rid, act === 'ok', from.username ? '@' + from.username : from.first_name || 'staff');
       if (!r.ok && r.message) await say(chat.id, r.message); return;
+    }
+    if (data.startsWith('tk:x:')) {
+      const cfg = await config(); if (!targetsOf(cfg).includes(String(chat.id))) return;
+      const ok = await closeFull(data.slice(5), from.username || from.first_name || 'agent', chat.id); if (ok) await putChat(chat.id, { lastTicket: '' }); return;
     }
     if (chat.type !== 'private') return;
     if (data === 'm:reset') return resetStart(chat.id);
