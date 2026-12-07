@@ -47,7 +47,7 @@ function authLockTick() {
   var run = function () {
     var o = lockInfo(), typed = localPhone(inp ? inp.value : '');
     var mine = o && (o.scope === 'network' || !o.phone || localPhone(o.phone) === typed || !typed);
-    if (!b.dataset.t) b.dataset.t = b.textContent;
+    if (!b.dataset.t) b.dataset.t = (b.textContent === 'Processing' ? 'Log in' : b.textContent);
     if (!o) { clearInterval(_lockT); try { localStorage.removeItem('td_lock'); } catch (_) {} b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }
     if (!mine) { b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }   // a different number is not locked
     var left = Math.ceil((o.until - Date.now()) / 1000);
@@ -66,7 +66,11 @@ function phoneCheck(raw, form, id) {
   return d;
 }
 var _authBusy = false, _regBusy = false;
-function busyBtn(sel, on) { var b = $(sel); if (b) b.classList.toggle('ld', !!on); }
+function busyBtn(sel, on) {
+  var b = $(sel); if (!b) return;
+  if (on) { b._was = b.innerHTML; b.textContent = 'Processing'; b.classList.add('ld'); }
+  else { b.classList.remove('ld'); if (b._was != null) { if (b.textContent === 'Processing') b.innerHTML = b._was; b._was = null; } }   // the old label comes back, unless something (the lock countdown) has already written a new one
+}
 async function doLogin() {
   if (_authBusy) return; var form = $('#aform_l'), d = phoneCheck($('#l_ph').value, form, 'l_ph'); if (!d) return;
   var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }

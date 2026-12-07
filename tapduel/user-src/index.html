@@ -73,8 +73,7 @@ svg.ic{display:block;flex:none}
 .au .f input{height:100u;font-size:31u}
 .au .f .pre{flex:none;padding-right:20u;margin-right:20u;border-right:1px solid var(--line);font-size:31u;color:var(--gold);font-weight:700}
 .au .go{position:relative;width:100%;height:104u;margin-top:14u;border-radius:34u;color:#3a2000;font-size:34u;font-weight:800;text-align:center;background:linear-gradient(180deg,#ffd45a 0,#ffb000 48%,#ff8a00 100%);box-shadow:0 16u 36u rgba(255,150,0,.35)}
-.au .go.ld{pointer-events:none;color:transparent}
-.au .go.ld::after{content:'';position:absolute;left:50%;top:50%;width:40u;height:40u;margin:-20u 0 0 -20u;border:4u solid #3a2000;border-top-color:transparent;border-radius:50%;animation:spn .8s linear infinite}
+.au .go.ld{pointer-events:none}
 @keyframes spn{to{transform:rotate(360deg)}}
 .au .lnk{display:block;margin:40u auto 0;text-align:center;font-size:28u;color:#ffd24a;font-weight:600;text-decoration:none;width:max-content;cursor:pointer}
 /* Home */
@@ -179,8 +178,7 @@ svg.ic{display:block;flex:none}
 .nets button.on{border-color:var(--gold);color:var(--gold);background:rgba(255,176,0,.12)}
 .fl{margin-bottom:6u}.fl input{height:96u;padding:0 28u;border-radius:28u;background:rgba(255,255,255,.08);border:1px solid var(--line);font-size:30u}
 .bigbtn{position:relative;display:block;width:calc(100% - 56u);height:104u;margin:34u 28u 0;border-radius:36u;text-align:center;font-size:34u;font-weight:800;color:#3a2000;background:linear-gradient(180deg,#ffd45a,#ffb000 50%,#ff8a00);box-shadow:0 16u 36u rgba(255,150,0,.3)}
-.bigbtn.ld{pointer-events:none;color:transparent}
-.bigbtn.ld::after{content:'';position:absolute;left:50%;top:50%;width:40u;height:40u;margin:-20u 0 0 -20u;border:4u solid #3a2000;border-top-color:transparent;border-radius:50%;animation:spn .8s linear infinite}
+.bigbtn.ld{pointer-events:none}
 .ghostbtn{display:block;width:100%;height:92u;margin-top:24u;border-radius:32u;text-align:center;font-size:30u;font-weight:700;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.3)}
 .note{margin:28u 36u 0;font-size:24u;line-height:1.6;color:var(--mut)}
 .rv{display:flex;justify-content:space-between;margin:12u 8u 0;font-size:24u;color:var(--mut)}
@@ -253,6 +251,10 @@ svg.ic{display:block;flex:none}
 .bs-t{flex:1;min-width:0}.bs-t b{display:block;font-size:28u;font-weight:800}.bs-t small{display:block;margin-top:6u;font-size:23u;color:var(--mut)}
 .bs-p{flex:none;text-align:right}.bs-p b{display:block;font-size:27u;font-weight:800;color:#7bf0b4;white-space:nowrap}
 .bs-p button{margin-top:10u;min-width:150u;height:60u;padding:0 24u;display:flex;align-items:center;justify-content:center;text-align:center;margin-left:auto;border-radius:30u;background:var(--gold);color:#2b1700;font-size:26u;font-weight:800}.bs-p button:disabled{background:rgba(255,255,255,.12);color:var(--mut)}
+
+/* a button that is working: the word "Processing" stays, dim, and the spinner turns in the exact middle of the button */
+.au .go.ld,.bigbtn.ld{pointer-events:none;color:rgba(58,32,0,.38)}
+.au .go.ld::before,.bigbtn.ld::before{content:'';position:absolute;left:50%;top:50%;width:42u;height:42u;margin:-21u 0 0 -21u;border:5u solid #3a2000;border-top-color:transparent;border-radius:50%;animation:spn .8s linear infinite}
 
 /* ===== MOTION: pages arrive, lists rise one after another, buttons press, the balance counts, the human check pulses ===== */
 @keyframes tdPage{from{opacity:0;transform:translateY(22px) scale(.985)}}

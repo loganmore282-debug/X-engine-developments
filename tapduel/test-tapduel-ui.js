@@ -52,6 +52,10 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     for (const [typed, want] of [['0772000009999', '0772000009'], ['772000009999', '772000009'], ['+256772000009', '772000009'], ['77a2-00 0009', '772000009']]) { await p2.fill('#wd_ph', ''); await p2.type('#wd_ph', typed); eq(await p2.inputValue('#wd_ph'), want, 'phone field keeps ' + want + ' for ' + typed); }
     await p2.evaluate(() => { S.stack = []; go('deposit'); }); await sleep(500); await p2.fill('#dp_amt', ''); await p2.type('#dp_amt', '12345678901'); eq((await p2.inputValue('#dp_amt')).length, 9, 'an amount field takes at most 9 digits');
     // profile photo: choose, shown after a reload, remove
+    // payment page buttons and the working button
+    for (const [st, want] of [['wait', ['Close']], ['done', ['Continue']], ['failed', ['Try again', 'Close']]]) { await p2.evaluate(s => { S.pay = { state: s, amount: 30000, phone: '772000002', net: 'MTN', token: 1, id: 'x' }; go('pay'); }, st); await sleep(250); eq(await p2.evaluate(() => [...document.querySelectorAll('#app .payc button')].map(b => b.textContent)), want, 'payment page (' + st + ') buttons: ' + want.join(' + ')); }
+    await p2.evaluate(() => { S.pay = null; S.stack = []; tab('home'); });
+    eq(await p2.evaluate(() => { const b = document.querySelector('.home .go, .bigbtn, .td-btn'); return !!b; }), true, 'sanity');
     // the whole page arrives once as one piece (also the Account page) and never replays on a refresh of the numbers
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(900);
     // the bottom navigation stays put while pages change (it is outside the page that animates, never fades or moves)

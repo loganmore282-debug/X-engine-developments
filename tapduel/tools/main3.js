@@ -66,9 +66,9 @@ var _payTok = 0;
 PAGES.pay = {
   html: function () {
     var p = S.pay || {}, st = p.state;
-    var body = st === 'done' ? '<div class="pcirc ok">' + ic('check') + '</div><h3>Deposit received</h3><p>' + money(p.amount) + ' is in your wallet.</p><button class="bigbtn" data-a="payHome">Back to Home</button>'
-      : st === 'failed' ? '<div class="pcirc no">' + ic('x') + '</div><h3>Payment not completed</h3><p>' + esc(p.msg || 'The payment was declined or timed out.') + '</p><button class="bigbtn" data-a="payBack">Try again</button>'
-      : '<div class="pcirc wait"><i></i></div><h3>Approve on your phone</h3><p>A payment request for <b>' + money(p.amount) + '</b> was sent to <b>+256 ' + esc(p.phone) + '</b> (' + esc(p.net) + '). Enter your PIN to approve.</p><div class="note">You can leave this page. Your balance is credited as soon as the payment is approved.</div><button class="ghostbtn" data-a="payHome">Back to Home</button>';
+    var body = st === 'done' ? '<div class="pcirc ok">' + ic('check') + '</div><h3>Deposit received</h3><p>' + money(p.amount) + ' is in your wallet.</p><button class="bigbtn" data-a="payHome">Continue</button>'
+      : st === 'failed' ? '<div class="pcirc no">' + ic('x') + '</div><h3>Payment not completed</h3><p>' + esc(p.msg || 'The payment was declined or timed out.') + '</p><button class="bigbtn" data-a="payBack">Try again</button><button class="ghostbtn" data-a="payHome">Close</button>'
+      : '<div class="pcirc wait"><i></i></div><h3>Approve on your phone</h3><p>A payment request for <b>' + money(p.amount) + '</b> was sent to <b>+256 ' + esc(p.phone) + '</b> (' + esc(p.net) + '). Enter your PIN to approve.</p><div class="note">You can leave this page. Your balance is credited as soon as the payment is approved.</div><button class="ghostbtn" data-a="payHome">Close</button>';
     return '<div class="pg payp"><div class="payc">' + body + '</div></div>';
   },
   after: function (a, top) { if (top && S.pay && S.pay.state === 'wait') payPoll(S.pay.token); }
