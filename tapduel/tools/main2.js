@@ -13,6 +13,8 @@ function authForm(kind) {
     '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Already have an account? Log in' : 'No account yet? Register') + '</a></div></div>';
 }
 function showAuth(kind) {
+  _pageKey = '';   // the next page after signing in arrives with its entrance again
+  var nh0 = document.getElementById('tdnav'); if (nh0) { nh0.hidden = true; nh0.innerHTML = ''; }
   S.ready = true; S.auth = kind === 'reg' ? 'reg' : 'log'; S.stack = []; document.body.dataset.page = S.auth;
   if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');

@@ -270,7 +270,6 @@ svg.ic{display:block;flex:none}
 @media (prefers-reduced-motion:no-preference){
   /* the whole page arrives ONCE as one piece (class set only when the page really changes, never on a refresh of the numbers) */
   #app.enter{animation:tdPage .5s cubic-bezier(.2,.8,.2,1) backwards}
-  .nav{transition:opacity .3s ease}
   button:not(.td-pad),.mini,.td-stake,.tl,.shr,.td-cta{transition:transform .14s ease,filter .14s ease,box-shadow .2s ease}
   button:not(.td-pad):active,.td-stake:active,.tl:active,.td-cta:active{transform:scale(.955);filter:brightness(1.08)}   /* (the tap circle has its own press) */
   .nav button.on svg{animation:tdNavPop .45s ease}
@@ -305,6 +304,8 @@ svg.ic{display:block;flex:none}
 #hc .hc-bar i{display:block;width:38%;height:100%;border-radius:6px;background:linear-gradient(90deg,#ffb300,#ffd24a);animation:hcBar 1.2s ease-in-out infinite}
 #hc.ok .hc-bar i{animation:none;width:100%;background:#59f0a0;transition:width .4s ease}
 .go.locked{opacity:.75;filter:grayscale(.3)}
+
+#tdnav[hidden]{display:none}
 
 </style>
 <style>

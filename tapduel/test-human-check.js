@@ -35,6 +35,8 @@ async function human(m, p, b) { let r = await J(m, p, b); if (r.s === 428) r = a
   r = await J('POST', '/auth/login', { phone, password: 'secret12' }); eq([r.s, r.j.code], [428, 'HUMAN_CHECK'], 'a login without the puzzle is asked for it');
   r = await human('POST', '/auth/login', { phone, password: 'wrong' }); eq(r.s, 401, 'with the puzzle solved a wrong password is still refused');
   r = await human('POST', '/auth/login', { phone, password: 'secret12' }); eq(r.s, 200, 'solved, the right password logs in');
+  // the 'solve the puzzle' answer must not count as a failed attempt: a busy shared address (school, phone company address) logs many people in
+  { let bad = 0; for (let i = 0; i < 70; i++) { const x = await human('POST', '/auth/login', { phone, password: 'secret12' }); if (x.s !== 200) bad++; } eq(bad, 0, 'seventy logins in a row from one address are all let in (the puzzle answer is not counted as a failed attempt)'); }
   // ---- 3) six wrong passwords lock the number for 15 minutes, with the time left shown ----
   const victim = ph(); r = await human('POST', '/auth/signup', { phone: victim, password: 'secret12' }); const vuid = r.j.uid; eq(r.s, 200, 'a second account');
   let last; for (let i = 0; i < 6; i++) last = await human('POST', '/auth/login', { phone: victim, password: 'nope' + i });

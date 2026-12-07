@@ -153,12 +153,22 @@ function draw(top) {
   var c = cur(), p = PAGES[c.name]; if (c.name !== 'withdraw' && S.sel.addOpen) S.sel.addOpen = false;   // leaving the Withdraw page folds its add-a-number form away
   if (!p) { S.tab = 'home'; S.stack = []; p = PAGES.home; c = { name: 'home' }; }
   var sy = window.scrollY; app.innerHTML = p.html(c.arg); document.body.dataset.page = c.name;
+  // the bottom bar lives outside the page, so it stays still while the page changes (it used to be rebuilt and faded with every page)
+  var nv = app.querySelector('.nav'), nh = document.getElementById('tdnav');
+  if (!nh) { nh = document.createElement('div'); nh.id = 'tdnav'; document.body.appendChild(nh); }
+  if (nv) {
+    var have = nh.querySelectorAll('.nav button'), want = nv.querySelectorAll('button');
+    if (have.length && have.length === want.length) { for (var bi = 0; bi < want.length; bi++) have[bi].className = want[bi].className; }   // same bar, only the highlighted tab changes
+    else nh.innerHTML = nv.outerHTML;
+    nv.parentNode.removeChild(nv); nh.hidden = false;
+  }
+  else { nh.hidden = true; nh.innerHTML = ''; }
   Object.keys(keep).forEach(function (k) { var e = document.getElementById(k); if (e) e.value = keep[k]; });
   if (p.after) p.after(c.arg, !!top);
   window.scrollTo(0, top ? 0 : sy);
   // the whole page arrives once, as one piece: only when it is a different page than the one already on screen
   // (the first quick paint and the draw that follows it, or a refresh of the numbers, are the same page and do not replay it)
-  var key = c.name + '|' + JSON.stringify(c.arg == null ? '' : c.arg);
+  var key; try { key = c.name + '|' + JSON.stringify(c.arg == null ? '' : c.arg); } catch (_) { key = c.name + '|' + Date.now(); }
   if (key !== _pageKey) { _pageKey = key; app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); clearTimeout(_enterT); _enterT = setTimeout(function () { app.classList.remove('enter'); }, 700); }
 }
 var _enterT = 0, _pageKey = '';
@@ -211,6 +221,8 @@ function authForm(kind) {
     '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Already have an account? Log in' : 'No account yet? Register') + '</a></div></div>';
 }
 function showAuth(kind) {
+  _pageKey = '';   // the next page after signing in arrives with its entrance again
+  var nh0 = document.getElementById('tdnav'); if (nh0) { nh0.hidden = true; nh0.innerHTML = ''; }
   S.ready = true; S.auth = kind === 'reg' ? 'reg' : 'log'; S.stack = []; document.body.dataset.page = S.auth;
   if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');

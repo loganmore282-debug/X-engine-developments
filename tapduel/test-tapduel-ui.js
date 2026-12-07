@@ -54,6 +54,12 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // profile photo: choose, shown after a reload, remove
     // the whole page arrives once as one piece (also the Account page) and never replays on a refresh of the numbers
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(900);
+    // the bottom navigation stays put while pages change (it is outside the page that animates, never fades or moves)
+    ok(await p2.evaluate(() => !document.querySelector('#app .nav') && !!document.querySelector('#tdnav .nav')), 'the bottom navigation lives outside the page');
+    await p2.evaluate(() => { window.__nv = document.querySelector('#tdnav .nav'); tab('ranks'); });
+    { const seen = await p2.evaluate(async () => { const o = []; for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 60)); const n = document.querySelector('#tdnav .nav'); const r = n.getBoundingClientRect(); o.push([n === window.__nv, getComputedStyle(n).opacity, Math.round(r.bottom)]); } return o; });
+      ok(seen.every(x => x[0] && x[1] === '1' && x[2] === seen[0][2]), 'switching tabs keeps the same navigation bar, fully visible and not moving', seen); }
+    await p2.evaluate(() => { tab('home'); }); await sleep(300);
     await p2.evaluate(() => { S.stack = []; tab('account'); window.__an = getComputedStyle(document.getElementById('app')).animationName; });
     eq(await p2.evaluate(() => window.__an), 'tdPage', 'the Account page arrives with the whole-page animation');
     await sleep(900); await p2.evaluate(() => { draw(); draw(true); }); eq(await p2.evaluate(() => getComputedStyle(document.getElementById('app')).animationName), 'none', 'a refresh of the same page does not play the animation a second time');
