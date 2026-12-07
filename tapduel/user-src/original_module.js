@@ -248,6 +248,7 @@ function authForm(kind) {
   return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
     '<div class="form" id="aform_' + p + '"><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
     phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
+    '<input class="tdx" name="tdx_' + p + '" tabindex="-1" autocomplete="off" aria-hidden="true">' +
     '<button class="go" data-a="' + (reg ? 'doReg' : 'doLogin') + '">' + (reg ? 'Register' : 'Log in') + '</button>' +
     '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Already have an account? Log in' : 'No account yet? Register') + '</a></div></div>';
 }
@@ -258,6 +259,7 @@ function showAuth(kind) {
   if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
   window.scrollTo(0, 0); hideLoader();
+  window._tdFormAt = Date.now();   // (the human check reads how long the form has been on screen)
   try { var nt = sessionStorage.getItem('td_notice'); if (nt) { sessionStorage.removeItem('td_notice'); setTimeout(function () { toast(nt); }, 350); } } catch (_) {}   // why the login screen is back (a reset at noon or midnight, or a login ended elsewhere)
   if (lockInfo()) authLockTick();
 }

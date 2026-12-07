@@ -6221,22 +6221,32 @@ async function recordLoginFailure(id) {
 // fraction of a second and a bot farm real money per account, and each puzzle works once and only for a few minutes. Sign-up always asks for it; login asks only after the same
 // address has got a few passwords wrong. It is on in production (NODE_ENV=production) and off in development unless TAPDUEL_HUMAN_CHECK=1 (TAPDUEL_HUMAN_CHECK=0 switches it off anywhere).
 const humanCheckOn = () => process.env.TAPDUEL_HUMAN_CHECK === '1' || (process.env.NODE_ENV === 'production' && process.env.TAPDUEL_HUMAN_CHECK !== '0');
-const _puzzles = new Map(), _signupTries = new Map();
-function newPuzzle(bits) {
-  const now = Date.now();
-  if (_puzzles.size > 20000) for (const [k, v] of _puzzles) { if (v.exp < now || _puzzles.size > 15000) _puzzles.delete(k); else break; }
-  const id = crypto.randomBytes(12).toString('hex'), salt = crypto.randomBytes(16).toString('hex');
-  _puzzles.set(id, { salt, bits, exp: now + 3 * 60 * 1000 });
-  return { id, salt, bits };
+const _spent = new Map(), _signupTries = new Map(), _loginPhoneTries = new Map(), _issueLog = new Map();
+// ---- the human check: a small proof-of-work puzzle, signed by the server, bound to ONE kind of request, ONE network address and (for a login) ONE phone number ----
+// Nothing is kept for an unsolved puzzle (the id is a signed text), so flooding the server with requests cannot push real people's puzzles out;
+// a puzzle can be used once, within 3 minutes, only for what it was issued for. Besides the work, small signals add bits: a form filled in impossibly fast,
+// a hidden field that only a script fills in, a browser that says it is automated, or a request that does not look like it came from our page.
+const HC_SECRET = crypto.randomBytes(32), HC_TTL_MS = (process.env.NODE_ENV !== 'production' && Number(process.env.TAPDUEL_PUZZLE_TTL_MS)) || 3 * 60 * 1000;
+const hcMac = text => crypto.createHmac('sha256', HC_SECRET).update(text).digest('hex').slice(0, 32);
+const hcBind = (req, kind, who) => hcMac('bind|' + kind + '|' + ipKey(req.ip) + '|' + (who || ''));
+function newPuzzle(bits, req, kind, who) {
+  const salt = crypto.randomBytes(16).toString('hex'), payload = [Date.now() + HC_TTL_MS, bits, kind, hcBind(req, kind, who), salt].join('.');
+  return { id: payload + '.' + hcMac(payload), salt, bits };
 }
 function leadingZeroBits(buf) { let n = 0; for (const b of buf) { if (b === 0) { n += 8; continue; } n += Math.clz32(b) - 24; break; } return n; }
-// true when the answer {id, nonce} solves a puzzle this server gave out (and spends it)
-function puzzleSolved(pow) {
+// true when the answer {id, nonce} solves a puzzle THIS server signed for this kind of request, from this address, for this phone (and spends it)
+function puzzleSolved(pow, req, kind, who) {
   if (!pow || typeof pow !== 'object') return false;
-  const id = String(pow.id || ''), nonce = String(pow.nonce == null ? '' : pow.nonce), q = _puzzles.get(id);
-  if (!q || q.exp < Date.now() || !/^\d{1,12}$/.test(nonce)) return false;
-  _puzzles.delete(id);
-  return leadingZeroBits(crypto.createHash('sha256').update(q.salt + ':' + nonce).digest()) >= q.bits;
+  const id = String(pow.id || ''), nonce = String(pow.nonce == null ? '' : pow.nonce);
+  if (id.length > 300 || !/^\d{1,12}$/.test(nonce)) return false;
+  const i = id.lastIndexOf('.'); if (i < 0) return false;
+  const payload = id.slice(0, i), mac = id.slice(i + 1), want = hcMac(payload);
+  if (mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return false;
+  const [exp, bits, k, bind, salt] = payload.split('.');
+  if (Number(exp) < Date.now() || k !== kind || bind !== hcBind(req, kind, who) || _spent.has(id)) return false;
+  _spent.set(id, Number(exp));
+  if (_spent.size > 50000) { const now = Date.now(); for (const [key, ex] of _spent) { if (ex < now) _spent.delete(key); } }
+  return leadingZeroBits(crypto.createHash('sha256').update(salt + ':' + nonce).digest()) >= Number(bits);
 }
 // The work asked of this address: 17 bits is a fraction of a second on a phone; each recent sign-up from the same address adds one bit (up to 19, still only a few seconds on a slow phone).
 function signupBits(ip) {
@@ -6244,7 +6254,41 @@ function signupBits(ip) {
   if (_signupTries.size > 50000) for (const k of _signupTries.keys()) { _signupTries.delete(k); if (_signupTries.size < 40000) break; }
   return Math.min(19, 16 + list.length);
 }
-const humanAsk = (res, bits) => res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are human.', challenge: newPuzzle(bits) });
+// wrong passwords tried on ONE number (whether or not it exists: nothing is revealed) make the next puzzle for that number harder, a bit at a time
+const phoneFailCount = phone => { const now = Date.now(); return (_loginPhoneTries.get(phone) || []).filter(t => now - t < 10 * 60 * 1000).length; };
+function phoneFailed(phone) {
+  const now = Date.now(), list = (_loginPhoneTries.get(phone) || []).filter(t => now - t < 10 * 60 * 1000); list.push(now); _loginPhoneTries.set(phone, list);
+  if (_loginPhoneTries.size > 50000) for (const k of _loginPhoneTries.keys()) { _loginPhoneTries.delete(k); if (_loginPhoneTries.size < 40000) break; }
+}
+// what the request itself says about who sent it: { bot: true } for something no person's page can send, else extra bits of work
+function humanSignals(req) {
+  const b = req.body || {}, h = req.headers || {};
+  if (typeof b.hp === 'string' && b.hp.length) return { bot: 'hidden field filled' };
+  const ft = Number(b.ft);
+  if (b.ft !== undefined && (!Number.isFinite(ft) || ft < 300)) return { bot: 'form submitted impossibly fast' };
+  let extra = 0;
+  if (b.ft === undefined) extra += 2;                                  // an older page, a script, or a bot that does not know about it
+  if (b.wd === 1 || b.wd === true) extra += 3;                         // the browser says it is being driven by automation
+  const origin = String(h.origin || ''), site = String(h['sec-fetch-site'] || '');
+  if (origin) { try { if (new URL(origin).host !== String(h.host || '')) return { bot: 'another origin' }; } catch (_) { return { bot: 'bad origin' }; } }
+  else if (!site) extra += 2;                                          // a browser always sends one of the two
+  else if (site !== 'same-origin' && site !== 'none') return { bot: 'another site' };
+  return { extra };
+}
+// one place for both sign-up and login: returns true when the request may go on, else it has answered (a puzzle, a refusal) and the caller must stop
+function humanGuard(req, res, kind, who, baseBits) {
+  if (!humanCheckOn()) return true;
+  const sig = humanSignals(req);
+  if (sig.bot) { console.warn('Human check refused (' + kind + '): ' + sig.bot + ' from ' + ipKey(req.ip)); res.status(403).json({ status: 'error', code: 'HUMAN_REFUSED', message: 'We could not confirm this request. Please reload the page and try again.' }); return false; }
+  if (puzzleSolved(req.body && req.body.pow, req, kind, who)) return true;
+  // puzzles are handed out at a sensible rate per address (a person needs a few a minute; farming them to solve in bulk is refused)
+  const now = Date.now(), cap = Number(process.env.TAPDUEL_HC_ISSUE_PER_MIN) || 120, ip = ipKey(req.ip), list = (_issueLog.get(ip) || []).filter(t => now - t < 60000);
+  if (list.length >= cap) { _issueLog.set(ip, list); res.status(429).json({ status: 'error', code: 'TOO_MANY_REQUESTS', retryAfterSec: Math.max(1, Math.ceil((60000 - (now - list[0])) / 1000)), message: 'Too many attempts. Please wait a minute and try again.' }); return false; }
+  list.push(now); _issueLog.set(ip, list);
+  if (_issueLog.size > 50000) for (const k of _issueLog.keys()) { _issueLog.delete(k); if (_issueLog.size < 40000) break; }
+  res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are human.', challenge: newPuzzle(Math.min(22, (typeof baseBits === 'function' ? baseBits() : baseBits) + sig.extra), req, kind, who) });
+  return false;
+}
 const waitText = sec => { const m = Math.max(1, Math.ceil(sec / 60)); return m + ' minute' + (m === 1 ? '' : 's'); };
 const tooManyHandler = (req, res) => { const sec = Math.max(1, Math.ceil(((req.rateLimit && req.rateLimit.resetTime ? req.rateLimit.resetTime.getTime() : Date.now() + 60000) - Date.now()) / 1000)); res.status(429).json({ status: 'error', code: 'TOO_MANY_REQUESTS', retryAfterSec: sec, message: 'Too many attempts. Try again in ' + waitText(sec) + '.' }); };
 const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, requestWasSuccessful: (_q, r) => r.statusCode < 400 || r.statusCode === 428,   /* the 'solve the puzzle' answer is not a failure: every login gets one */ handler: tooManyHandler });
@@ -6252,7 +6296,7 @@ const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs
 const sessionReply = (res, uid, sess, extra) => res.json(Object.assign({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt }, extra || {}));
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
-    if (humanCheckOn() && !puzzleSolved(req.body.pow)) return humanAsk(res, signupBits(ipKey(req.ip)));
+    if (humanCheckOn() && !humanGuard(req, res, 'signup', '', () => signupBits(ipKey(req.ip)))) return;
     const phone = accountPhone(textOf(req.body.phone));
     if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: 'That phone number is not valid for the country you chose.' });
     const password = tidyPassword(passwordOf(req.body.password));
@@ -6295,7 +6339,7 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
     const ipLeft = memberLoginIpGuard.locked(ipKey(req.ip));
     // every login: the phone first solves the little puzzle (a person never notices; a password-guessing bot pays for every guess), a bit harder after a few wrong passwords from this address
-    if (!ipLeft && humanCheckOn() && !puzzleSolved(req.body.pow)) return humanAsk(res, 17 + Math.min(3, Math.max(0, memberLoginIpGuard.recent(ipKey(req.ip)) - 2)));
+    if (!ipLeft && humanCheckOn() && !humanGuard(req, res, 'login', phone, () => 17 + Math.min(3, Math.max(0, memberLoginIpGuard.recent(ipKey(req.ip)) - 2)) + Math.min(3, Math.max(0, phoneFailCount(phone) - 2)))) return;
     if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', scope: 'network', retryAfterSec: Math.ceil(ipLeft / 1000),
       message: `Too many wrong attempts from this network. Try again in ${Math.ceil(ipLeft / 60000)} minutes.` });
     const id = memberAccountId(phone);
@@ -6318,6 +6362,7 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
       if (retried) console.warn(`Login ok after tidying the password (stray space or invisible character at an end) number ***${phone.slice(-3)}`);
       if (!acct || !ok) {
         memberLoginIpGuard.fail(ipKey(req.ip));
+        phoneFailed(phone);
         const justLocked = acct ? await recordLoginFailure(id) : false;
         logLoginFailure(acct ? 'wrong password' : 'no account for this number', phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
         if (justLocked) return { locked: Math.ceil(LOGIN_LOCK_MS / 1000) };   // that was the last try: say so now, not on the next one

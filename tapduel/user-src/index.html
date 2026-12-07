@@ -357,6 +357,9 @@ body:has(#tdnav:not([hidden])) #inst{bottom:132u}
 #tdnav[hidden]{display:none}
 
 
+/* the human check's hidden field: invisible to a person, tempting to a script */
+.tdx{position:absolute!important;left:-9999px!important;top:auto!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}
+
 </style>
 <style>
 /* ===== TAP DUEL ===== */
@@ -763,8 +766,10 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
     write(s); const u = makeUser(s); announce(u); return { user: u, registered: data.registered === true };
   };
   const finish = r => { tell({ on: false }); return r; };
-  window.fbCreateUser = async (email, pass, extra) => finish(open(await callHuman('/auth/signup', Object.assign({ phone: phoneOf(email), password: pass }, extra || {})), email));
-  window.fbSignIn     = async (email, pass) => finish(open(await callHuman('/auth/login', { phone: phoneOf(email), password: pass, account: true }), email));
+  // what the page itself can say about who is typing: the hidden field (empty for a person), how long the form has been on screen, and whether the browser is driven by automation
+  const signals = () => { let hp = ''; try { document.querySelectorAll('.tdx').forEach(e => { hp += String(e.value || ''); }); } catch (_) {} return { hp, ft: window._tdFormAt ? Math.max(0, Math.round(Date.now() - window._tdFormAt)) : undefined, wd: navigator.webdriver ? 1 : 0 }; };
+  window.fbCreateUser = async (email, pass, extra) => finish(open(await callHuman('/auth/signup', Object.assign({ phone: phoneOf(email), password: pass }, extra || {}, signals())), email));
+  window.fbSignIn     = async (email, pass) => finish(open(await callHuman('/auth/login', Object.assign({ phone: phoneOf(email), password: pass, account: true }, signals())), email));
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
   // Change Login Password (Account -> Login Password): the server checks the
