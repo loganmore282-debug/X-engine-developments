@@ -3,7 +3,17 @@ const crypto = require('crypto');
 const IDLE_MS = 4 * 60 * 60 * 1000;
 const ADMIN_IDLE_MS = 2 * 60 * 60 * 1000;
 const MAX_MS = 8 * 60 * 60 * 1000; // admin sessions
-const MEMBER_MAX_MS = 4 * 60 * 60 * 1000;
+const MEMBER_MAX_MS = 12 * 60 * 60 * 1000;   // the longest a member login can last: it ends at the next reset anyway (below)
+// RESETS: every member login ends at 12:00 noon and at 00:00 midnight, Kampala time (East Africa Time, UTC+3, no daylight saving).
+// A login made at 11:59 therefore ends a minute later, and one made at 12:01 lasts until midnight.
+const RESET_OFFSET_MS = 3 * 60 * 60 * 1000, RESET_EVERY_MS = 12 * 60 * 60 * 1000;
+const lastReset = (now = Date.now()) => Math.floor((now + RESET_OFFSET_MS) / RESET_EVERY_MS) * RESET_EVERY_MS - RESET_OFFSET_MS;
+const nextReset = (now = Date.now()) => lastReset(now) + RESET_EVERY_MS;
+// A member in the middle of a duel (waiting for an opponent, counting down, tapping) is not signed out by a reset: the login is carried
+// on for a few minutes at a time until the duel is over, so no round is lost and no stake is stranded.
+const RESET_GRACE_MS = 3 * 60 * 1000;
+let _busy = null;
+const setBusyCheck = fn => { _busy = typeof fn === 'function' ? fn : null; };
 const millis = value => value instanceof Date ? value.getTime() : Number(value) || Date.parse(value) || 0;
 function validSession(session, now = Date.now(), idleMs = IDLE_MS) {
   return !!session && !session.revoked && millis(session.expiresAt) > now &&
@@ -20,9 +30,9 @@ async function createMemberSession(db, uid, phone, now = Date.now()) {
   const token = newToken();
   await db.collection('memberSessions').doc(tokenKey(token)).set({
     uid, phone: phone || '', authTime: Math.floor(now / 1000),
-    lastActiveAt: new Date(now), expiresAt: new Date(now + MEMBER_MAX_MS), revoked: false,
+    lastActiveAt: new Date(now), expiresAt: new Date(nextReset(now)), revoked: false,
   });
-  return { token, authTime: Math.floor(now / 1000), expiresAt: now + MEMBER_MAX_MS };
+  return { token, authTime: Math.floor(now / 1000), expiresAt: nextReset(now) };
 }
 // A live session is remembered in this process for a short while, so a request does not have to read the
 // database again just to be recognised (a member's phone asks for fresh data every few seconds). It is
@@ -48,7 +58,17 @@ async function checkMemberSession(db, token, touch = false, clock) {
     if (!snap.exists) { cache.delete(key); return null; }
     s = snap.data();
   }
-  if (!validSession(s, now)) { cache.delete(key); return null; }
+  // the login must have been made since the last reset (a login from before it has ended, whatever its own expiry says), unless a duel keeps it alive
+  const live = x => validSession(x, now) && ((Number(x.authTime) || 0) * 1000 >= lastReset(now) || millis(x.graceUntil) > now);
+  if (!live(s) && _busy && s && !s.revoked && millis(s.lastActiveAt) > now - IDLE_MS) {
+    let busy = false; try { busy = !!(await _busy(s.uid)); } catch (_) {}
+    if (busy) {
+      const until = now + RESET_GRACE_MS, exp = Math.max(millis(s.expiresAt), until);
+      await ref.update({ graceUntil: new Date(until), expiresAt: new Date(exp) }).catch(() => {});
+      s = Object.assign({}, s, { graceUntil: new Date(until), expiresAt: new Date(exp) });
+    }
+  }
+  if (!live(s)) { cache.delete(key); return null; }
   if (touch) {
     if (!(await ref.updateIf({ revoked: false, expiresAt: { $gt: new Date(now) },
       lastActiveAt: { $gt: new Date(now - IDLE_MS) } }, { lastActiveAt: new Date(now) }))) { cache.delete(key); return null; }
@@ -77,4 +97,4 @@ async function revokeAllMemberSessions(db, uid, exceptKey) {
   const snap = await db.collection('memberSessions').where('uid', '==', uid).get();
   await Promise.all(snap.docs.filter(d => d.id !== exceptKey && !d.data().revoked).map(d => d.ref.update({ revoked: true })));
 }
-module.exports = { forgetSession, IDLE_MS, ADMIN_IDLE_MS, MAX_MS, MEMBER_MAX_MS, validSession, tokenKey, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions };
+module.exports = { lastReset, nextReset, RESET_EVERY_MS, RESET_GRACE_MS, setBusyCheck, forgetSession, IDLE_MS, ADMIN_IDLE_MS, MAX_MS, MEMBER_MAX_MS, validSession, tokenKey, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions };

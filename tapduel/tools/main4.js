@@ -41,7 +41,15 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && wi
 
 /* ---------- actions ---------- */
 function logout() { dialog({ title: 'Log out', text: 'Are you sure you want to log out?', ok: 'Log out', onOk: function () { Promise.race([npOff(), new Promise(function (r) { setTimeout(r, 900); })]).then(function () { window.fbSignOut(); }); } }); }
-function signedOut() { if (window.fbAuth && window.fbAuth.currentUser) window.fbSignOut(); }
+/* Logins end at 12:00 noon and 00:00 midnight, Kampala time (UTC+3): the server refuses an older login, and the screen says why */
+function tdLastReset(now) { var H = 12 * 3600000, O = 3 * 3600000; return Math.floor(((now == null ? Date.now() : now) + O) / H) * H - O; }
+function signedOut() {
+  if (!(window.fbAuth && window.fbAuth.currentUser)) return;
+  var msg = 'Your session has ended. Please log in again.';
+  try { var st = JSON.parse(localStorage.getItem('tapduel_auth_session') || 'null'); if (st && Number(st.authTime) * 1000 < tdLastReset()) msg = 'Sessions end at 12:00 noon and 00:00 midnight. Please log in again.'; } catch (_) {}
+  try { sessionStorage.setItem('td_notice', msg); } catch (_) {}
+  window.fbSignOut();
+}
 var A = {
   back: back, tab: function (el) { tab(el.dataset.v); },
   go: function (el) { go(el.dataset.v); },

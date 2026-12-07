@@ -257,6 +257,11 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p4.evaluate(() => { draw(); draw(true); loadAccount().then(function () { draw(); }); }); await sleep(1500);
     ok(await p4.evaluate(() => !!document.querySelector('#au_l:not(.hide)') && !document.querySelector('.mn') && !document.querySelector('.lo') && !document.querySelector('#tdnav .nav:not([hidden])')), 'after Log out the login screen stays (no page is painted over it by a late answer)');
     await p4.fill('#l_ph', '0771000001').catch(() => {}); 
+    // a login from before the last noon / midnight reset: the app signs out and says why
+    eq(await p4.evaluate(() => [tdLastReset(Date.UTC(2027, 0, 15, 8, 59, 59)), tdLastReset(Date.UTC(2027, 0, 15, 9, 0, 0)), tdLastReset(Date.UTC(2027, 0, 15, 20, 59, 59))]), [Date.UTC(2027, 0, 14, 21, 0, 0), Date.UTC(2027, 0, 15, 9, 0, 0), Date.UTC(2027, 0, 15, 9, 0, 0)], 'the app knows the reset moments: 00:00 and 12:00 Kampala time');
+    await p4.evaluate(() => { localStorage.setItem('tapduel_auth_session', JSON.stringify({ token: 'x'.repeat(43), uid: 'u', authTime: Math.floor((tdLastReset() - 3600000) / 1000), expiresAt: Date.now() + 3600000 })); sessionStorage.removeItem('td_notice'); });
+    await p4.evaluate(() => { window.fbAuth.currentUser = { uid: 'u' }; signedOut(); }); await p4.waitForSelector('#au_l:not(.hide)', { timeout: 8000 });
+    await p4.waitForSelector('.toast.show', { timeout: 4000 }).catch(() => {}); ok(/12:00 noon and 00:00 midnight/.test(await p4.evaluate(() => (document.querySelector('.toast') || {}).textContent || '')), 'the login screen says that sessions end at 12:00 noon and 00:00 midnight');
     ok(errs.length === 0, 'no script errors in the app', errs.slice(0, 2));
   } finally { await browser.close(); }
   console.log('PASS: Tap Duel member app (' + n + ' checks)');

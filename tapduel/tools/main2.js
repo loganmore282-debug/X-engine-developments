@@ -21,6 +21,7 @@ function showAuth(kind) {
   if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
   window.scrollTo(0, 0); hideLoader();
+  try { var nt = sessionStorage.getItem('td_notice'); if (nt) { sessionStorage.removeItem('td_notice'); setTimeout(function () { toast(nt); }, 350); } } catch (_) {}   // why the login screen is back (a reset at noon or midnight, or a login ended elsewhere)
   if (lockInfo()) authLockTick();
 }
 /* ---------- the human check: an animated shield while the phone solves the little puzzle the server sent ---------- */

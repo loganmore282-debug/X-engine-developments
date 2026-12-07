@@ -9313,6 +9313,7 @@ function sweepEphemeralState() {
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
 const tapDuel = require('./tapduel.js')({ onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 
+sessionPolicy.setBusyCheck(uid => { try { return tapDuel.isBusy(uid); } catch (_) { return false; } });   // a duel in progress carries a login past the noon / midnight reset
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──
 require('./tdapp.js')({ app, db, verifyAuth });
 

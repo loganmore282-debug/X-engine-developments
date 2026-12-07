@@ -2,11 +2,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, MEMBER_MAX_MS, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions, tokenKey, validSession } = require('./session-policy');
+const { lastReset, nextReset, RESET_GRACE_MS, setBusyCheck, IDLE_MS, ADMIN_IDLE_MS, MAX_MS, MEMBER_MAX_MS, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions, tokenKey, validSession } = require('./session-policy');
 assert.equal(IDLE_MS, 4 * 60 * 60 * 1000, 'member inactivity limit is exactly four hours');
 assert.equal(ADMIN_IDLE_MS, 2 * 60 * 60 * 1000, 'admin inactivity is two hours');
 assert.equal(MAX_MS, 8 * 60 * 60 * 1000, 'admin absolute lifetime remains eight hours');
-assert.equal(MEMBER_MAX_MS, 4 * 60 * 60 * 1000, 'member sessions end after four hours');
+assert.equal(MEMBER_MAX_MS, 12 * 60 * 60 * 1000, 'a member login can never last longer than twelve hours: it ends at the next reset (noon or midnight)');
 function fakeDb(){
   const rows = new Map();
   const mk = key => ({ id: key, data: () => rows.get(key), ref: { update: async v => { Object.assign(rows.get(key), v); } } });
@@ -25,15 +25,15 @@ function fakeDb(){
   }) };
 }
 async function serverChecks(){
-  const now = 1800000000000;
+  const now = Date.UTC(2027, 0, 15, 9, 0, 1);   // 12:00:01 in Kampala (UTC+3): a second after a reset
   let db = fakeDb();
   const { token, authTime, expiresAt } = await createMemberSession(db, 'member-a', '0770000001', now);
   assert(token.length >= 40, 'tokens are long random strings');
-  assert.equal(expiresAt, now + MEMBER_MAX_MS); assert.equal(authTime, now / 1000);
+  assert.equal(expiresAt, nextReset(now)); assert.equal(expiresAt, Date.UTC(2027, 0, 15, 21, 0, 0), 'a login after noon ends at midnight Kampala time'); assert.equal(authTime, Math.floor(now / 1000));
   assert(!db.rows.has(token) && db.rows.has(tokenKey(token)), 'only a hash of the token is stored, never the token');
   assert.equal(JSON.stringify([...db.rows.values()]).includes(token), false, 'the token appears nowhere in the stored record');
   const ok = await checkMemberSession(db, token, false, now);
-  assert.deepEqual([ok.uid, ok.phone, ok.auth_time], ['member-a', '0770000001', now / 1000]);
+  assert.deepEqual([ok.uid, ok.phone, ok.auth_time], ['member-a', '0770000001', Math.floor(now / 1000)]);
   assert(await checkMemberSession(db, token, false, now + 16 * 60 * 1000), 'member remains signed in past the old 15-minute limit');
   assert(await checkMemberSession(db, token, false, now + IDLE_MS - 1));
   assert.equal(+db.rows.get(tokenKey(token)).lastActiveAt, now, 'polling cannot extend idle time');
@@ -42,11 +42,12 @@ async function serverChecks(){
   // activity renews the idle window, never the absolute lifetime
   db = fakeDb(); const a = await createMemberSession(db, 'active-member', '0770000002', now), touch = now + 45 * 60 * 1000;
   assert(await checkMemberSession(db, a.token, true, touch), 'interaction after 45 minutes renews a member session');
-  assert(await checkMemberSession(db, a.token, false, now + MEMBER_MAX_MS - 1));
-  assert.equal(await checkMemberSession(db, a.token, true, now + MEMBER_MAX_MS), null, 'late activity cannot revive an ended session');
+  for (let t = touch; t + 3 * 3600000 < nextReset(now); ) { t += 3 * 3600000; assert(await checkMemberSession(db, a.token, true, t), 'activity every three hours keeps it'); }
+  assert(await checkMemberSession(db, a.token, false, nextReset(now) - 1), 'still signed in one millisecond before the reset');
+  assert.equal(await checkMemberSession(db, a.token, true, nextReset(now)), null, 'late activity cannot revive an ended session');
   db = fakeDb(); const b = await createMemberSession(db, 'long', '0770000003', now);
-  for (let t = now + 60000; t < now + MEMBER_MAX_MS; t += 60000) assert(await checkMemberSession(db, b.token, true, t));
-  assert.equal(await checkMemberSession(db, b.token, true, now + MEMBER_MAX_MS), null, 'activity never extends the 4-hour maximum');
+  for (let t = now + 60000; t < nextReset(now); t += 60000) assert(await checkMemberSession(db, b.token, true, t));
+  assert.equal(await checkMemberSession(db, b.token, true, nextReset(now)), null, 'activity never extends a login past the midnight reset');
   // revocation
   db = fakeDb(); const r = await createMemberSession(db, 'member-b', '0770000004', now), r2 = await createMemberSession(db, 'member-b', '0770000004', now), other = await createMemberSession(db, 'member-c', '0770000005', now);
   await revokeMemberSession(db, r.token);
@@ -61,6 +62,32 @@ async function serverChecks(){
   for (const bad of ['', null, undefined, 'short', 'x'.repeat(300), {}, 42, 'a'.repeat(43)])
     assert.equal(await checkMemberSession(db, bad, false, now), null, 'unknown or malformed token is refused: ' + String(bad).slice(0, 10));
   assert.equal(validSession({expiresAt:new Date(now+MAX_MS)},now),false,'old admin sessions without activity metadata expire');
+  // ---- the 12:00 / 00:00 resets (Kampala time) ----
+  { const at = (h, m, sec) => Date.UTC(2027, 0, 15, h - 3, m, sec || 0);   // wall-clock Kampala time on 15 Jan 2027
+    assert.equal(lastReset(at(11, 59, 59)), at(0, 0), 'before noon the last reset was midnight'); assert.equal(nextReset(at(11, 59, 59)), at(12, 0));
+    assert.equal(lastReset(at(12, 0, 0)), at(12, 0), 'at exactly noon the reset has just happened'); assert.equal(nextReset(at(12, 0, 0)), at(24, 0));
+    assert.equal(lastReset(at(23, 59, 59)), at(12, 0)); assert.equal(nextReset(at(0, 0, 0)), at(12, 0));
+    // a login made at 06:00 lasts until noon, and not a second more, however active the member is
+    db = fakeDb(); const m = await createMemberSession(db, 'morning', '0770000010', at(6, 0)); assert.equal(m.expiresAt, at(12, 0), 'a morning login ends at noon');
+    assert(await checkMemberSession(db, m.token, true, at(9, 30)), 'active at 09:30'); assert(await checkMemberSession(db, m.token, true, at(11, 59, 59)), 'still signed in one second before noon');
+    assert.equal(await checkMemberSession(db, m.token, true, at(12, 0, 0)), null, 'at 12:00 the login has ended');
+    assert.equal(await checkMemberSession(db, m.token, false, at(12, 0, 1)), null, 'and stays ended');
+    // a login made at 11:59:30 ends thirty seconds later; one at 12:01 lasts until midnight
+    db = fakeDb(); const e = await createMemberSession(db, 'edge', '0770000011', at(11, 59, 30)); assert.equal(await checkMemberSession(db, e.token, false, at(12, 0, 1)), null, 'an 11:59:30 login is over at noon');
+    const n = await createMemberSession(db, 'noon', '0770000012', at(12, 1)); for (const h of [15, 18, 21]) assert(await checkMemberSession(db, n.token, true, at(h, 0)), 'active at ' + h + ':00'); assert(await checkMemberSession(db, n.token, true, at(23, 59, 59)), 'a 12:01 login lasts until midnight'); assert.equal(await checkMemberSession(db, n.token, true, at(24, 0, 0)), null, 'and ends at 00:00');
+    // a login that was made BEFORE this rule existed (it has a long expiry of its own) is still ended by the reset
+    db = fakeDb(); const old = await createMemberSession(db, 'old', '0770000013', at(10, 0)); db.rows.get(tokenKey(old.token)).expiresAt = new Date(at(14, 0));
+    assert.equal(await checkMemberSession(db, old.token, false, at(12, 30)), null, 'an older login with a later expiry is still ended at noon');
+    // idle time still ends a login on its own (four hours without a tap)
+    db = fakeDb(); const idle = await createMemberSession(db, 'idle', '0770000014', at(12, 1)); assert.equal(await checkMemberSession(db, idle.token, false, at(12, 1) + IDLE_MS), null, 'four idle hours still end a login');
+    // a duel in progress carries the login past the reset, a few minutes at a time, and lets go when it is over
+    db = fakeDb(); const d = await createMemberSession(db, 'duelist', '0770000015', at(11, 0)); let busy = true; setBusyCheck(async uid => busy && uid === 'duelist');
+    assert(await checkMemberSession(db, d.token, false, at(12, 0, 5)), 'a member in a duel stays signed in past noon');
+    assert(await checkMemberSession(db, d.token, false, at(12, 0, 5) + RESET_GRACE_MS - 1000), 'the carry-on lasts a few minutes');
+    assert(await checkMemberSession(db, d.token, false, at(12, 0, 5) + RESET_GRACE_MS + 5000), 'and is renewed while the duel goes on'); busy = false;
+    assert.equal(await checkMemberSession(db, d.token, false, at(12, 0, 5) + 3 * RESET_GRACE_MS), null, 'once the duel is over the reset applies');
+    db = fakeDb(); const other = await createMemberSession(db, 'not-in-a-duel', '0770000016', at(11, 0)); setBusyCheck(async uid => uid === 'duelist'); assert.equal(await checkMemberSession(db, other.token, false, at(12, 0, 5)), null, 'a member who is not in a duel is signed out at noon');
+    setBusyCheck(null); }
 }
 function clientChecks(panel, idleMs, maxMs){
   const built = process.argv.includes('--built');

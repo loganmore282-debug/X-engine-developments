@@ -787,7 +787,7 @@ module.exports = function mountTapDuel(ctx) {
     statsReady.then(() => recover()).then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (entry fees returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
     setInterval(() => { tick().catch(e => console.error('Tap Duel tick:', e.message)); }, 500);
   }
-  return { start, tick, recover, rules, payoutFor, playersNow, attachWs, closeWs, _state: { seats, duels, queue, activeByUser } };
+  return { start, tick, recover, rules, payoutFor, playersNow, attachWs, closeWs, isBusy: uid => activeByUser.has(uid), _state: { seats, duels, queue, activeByUser } };
 };
 module.exports.rules = rules;
 module.exports.payoutFor = payoutFor;
