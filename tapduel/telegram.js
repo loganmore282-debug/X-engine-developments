@@ -22,7 +22,7 @@ const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.TAPDUEL_T
 const POLL_SECS = Number(process.env.TAPDUEL_TELEGRAM_POLL_SECS) || 25;
 const DAY = 24 * 3600 * 1000;
 const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';   // no 0 O 1 l I: nobody mistypes it
-const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '', welcomeEnabled: false, welcomeText: 'Welcome {name} to {group}! Finished duels are posted here live.', welcomeDeleteSecs: 60 };
+const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '', welcomeEnabled: false, welcomeText: 'Welcome {name} to {group}! Finished duels are posted here live.', welcomeDeleteSecs: 60, welcomeButtons: [] };
 const DEFAULTS = Object.assign({ agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' }, MOD_DEFAULTS);
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -47,6 +47,11 @@ module.exports = function createBot(ctx) {
       if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; throw e; }
       return j.result;
     } finally { clearTimeout(t); }
+  }
+  async function tgForm(method, fd, ms) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 60000);
+    try { const r = await fetch(API_BASE + '/bot' + TOKEN() + '/' + method, { method: 'POST', body: fd, signal: ac.signal }); const j = await r.json().catch(() => null); if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; throw e; } return j.result; }
+    finally { clearTimeout(t); }
   }
   const say = (chatId, text, extra) => tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, extra || {})).catch(e => { log.warn && log.warn('Telegram send failed: ' + e.message); return null; });
   const menuKeys = () => ({ reply_markup: { inline_keyboard: [[{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }]] } });
@@ -297,6 +302,28 @@ module.exports = function createBot(ctx) {
     if (cfg.modWarn) await warnTemp(chatId, `${esc(u.first_name || 'Member')}, your message was removed: ${esc(reason)}.${muted ? ` You are muted for ${cfg.muteMinutes} minutes.` : ''}`);
     await audit('bot_group_removed', { chat: String(chatId), user: String(u.id || ''), reason }); return true;
   }
+  // the welcome can carry a picture (uploaded in the admin panel; sent once as a file, then by Telegram's file_id) and link buttons ("Register now" ...)
+  const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+  const buttonsOf = cfg => (Array.isArray(cfg.welcomeButtons) ? cfg.welcomeButtons : []).filter(b => b && b.text && /^https?:\/\/\S+$/.test(String(b.url || ''))).slice(0, 4).map(b => [{ text: String(b.text).slice(0, 40), url: String(b.url).slice(0, 500) }]);
+  async function sendWelcome(chatId, text, cfg) {
+    const kb = buttonsOf(cfg), markup = kb.length ? { inline_keyboard: kb } : undefined;
+    let media = null; try { const d = await db.collection('botMedia').doc('welcome').get(); media = d.exists ? d.data() : null; } catch (_) {}
+    if (media && media.b64) {
+      const gif = media.mime === 'image/gif', field = gif ? 'animation' : 'photo', method = gif ? 'sendAnimation' : 'sendPhoto', short = text.length <= 1000;
+      try {
+        let r;
+        if (media.fileId) r = await tg(method, Object.assign({ chat_id: chatId, [field]: media.fileId }, short ? { caption: text, parse_mode: 'HTML' } : {}, short && markup ? { reply_markup: markup } : {}));
+        else {
+          const fd = new FormData(); fd.append('chat_id', String(chatId)); if (short) { fd.append('caption', text); fd.append('parse_mode', 'HTML'); if (markup) fd.append('reply_markup', JSON.stringify(markup)); }
+          fd.append(field, new Blob([Buffer.from(media.b64, 'base64')], { type: media.mime }), 'welcome.' + (EXT[media.mime] || 'jpg')); r = await tgForm(method, fd);
+          const id = gif ? (r.animation && r.animation.file_id) : (Array.isArray(r.photo) && r.photo.length ? r.photo[r.photo.length - 1].file_id : ''); if (id) await db.collection('botMedia').doc('welcome').update({ fileId: id }).catch(() => {});
+        }
+        if (!short) return (await say(chatId, text, markup ? { reply_markup: markup } : {})) || r;
+        return r;
+      } catch (e) { log.warn && log.warn('welcome picture failed, sending the text only: ' + e.message); if (media.fileId) await db.collection('botMedia').doc('welcome').update({ fileId: '' }).catch(() => {}); }
+    }
+    return say(chatId, text, markup ? { reply_markup: markup } : {});
+  }
   let welcomeBuf = [], welcomeTimer = null;
   function welcomeLater(chatId, names) {
     welcomeBuf = welcomeBuf.concat(names);
@@ -304,7 +331,7 @@ module.exports = function createBot(ctx) {
       welcomeTimer = null; const list = Array.from(new Set(welcomeBuf)).slice(0, 8); welcomeBuf = []; const cfg = await config(); if (!cfg.welcomeEnabled || !list.length) return;
       let title = 'this group'; try { title = (await tg('getChat', { chat_id: chatId })).title || title; } catch (_) {}
       const text = esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText)).replace(/\{name\}/g, '<b>' + list.map(esc).join(', ') + '</b>').replace(/\{group\}/g, esc(title));
-      const m = await say(chatId, text); if (m && cfg.welcomeDeleteSecs > 0) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), cfg.welcomeDeleteSecs * 1000); t.unref && t.unref(); }
+      const m = await sendWelcome(chatId, text, cfg); if (m && cfg.welcomeDeleteSecs > 0) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), cfg.welcomeDeleteSecs * 1000); t.unref && t.unref(); }
     }, 2500);
   }
   async function moderate(msg) {
@@ -419,7 +446,7 @@ module.exports = function createBot(ctx) {
       const cfg = await config(true), pend = await db.collection('botResetRequests').where('status', '==', 'pending').get(), open = await db.collection('botTickets').where('status', '==', 'open').get();
       const recentReq = await db.collection('botResetRequests').orderBy('createdAt', 'desc').limit(15).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, lastOkAt: st.lastOkAt,
-        agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, mod: Object.fromEntries(Object.keys(MOD_DEFAULTS).map(k => [k, cfg[k]])), staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
+        welcomeImage: await (async () => { try { const d = await db.collection('botMedia').doc('welcome').get(); return d.exists && d.data().b64 ? { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) } : null; } catch (_) { return null; } })(), agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, mod: Object.fromEntries(Object.keys(MOD_DEFAULTS).map(k => [k, cfg[k]])), staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, role: cfg.pairRole, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         pendingResets: pend.docs.length, openTickets: open.docs.length,
         resets: recentReq.docs.map(d => { const x = d.data(); return { id: x.id, phone: maskPhone(x.phone), status: x.status, at: x.createdAt, who: x.tgUsername ? '@' + x.tgUsername : x.tgName || '' }; }) });
@@ -434,6 +461,11 @@ module.exports = function createBot(ctx) {
       if ('rewardEnabled' in b) p.rewardEnabled = b.rewardEnabled === true;
       if ('feedEnabled' in b) p.feedEnabled = b.feedEnabled === true;
       for (const k of ['modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn', 'welcomeEnabled']) if (k in b) p[k] = b[k] === true;
+      if ('welcomeButtons' in b) {
+        if (!Array.isArray(b.welcomeButtons) || b.welcomeButtons.length > 4) return res.status(400).json({ status: 'error', message: 'At most 4 buttons.' });
+        const out = []; for (const x of b.welcomeButtons) { const text = String((x && x.text) || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40), url = String((x && x.url) || '').trim(); if (!text && !url) continue; if (!text) return res.status(400).json({ status: 'error', message: 'Every button needs a name.' }); if (!/^https?:\/\/[^\s]{3,480}$/.test(url)) return res.status(400).json({ status: 'error', message: 'The link of "' + text + '" must start with https://' }); out.push({ text, url }); }
+        p.welcomeButtons = out;
+      }
       for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['welcomeText', 1000]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
       for (const [k, lo, hi] of [['rewardAmount', 1, 1000000], ['rewardMaxAgeDays', 1, 365], ['rewardPerDay', 1, 100], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080], ['welcomeDeleteSecs', 0, 3600]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number between ${lo} and ${hi}` }); p[k] = n; }
       await saveConfig(p); await audit('bot_settings_saved', p); res.json({ status: 'success' });
@@ -451,6 +483,27 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/agent/remove', async (req, res) => {
     if (!owner(req, res)) return; const id = String((req.body || {}).id || ''); const cfg = await config(true);
     await saveConfig({ agentIds: (cfg.agentIds || []).map(String).filter(x => x !== id) }); await audit('bot_agent_removed', { id }); res.json({ status: 'success' });
+  });
+  // the welcome picture: sent as base64 from the admin panel, checked by its first bytes, kept in its own document
+  app.post('/admin/bot/welcome-image', async (req, res) => {
+    if (!owner(req, res)) return;
+    const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).data || ''));
+    if (!m) return res.status(400).json({ status: 'error', message: 'Choose a JPG, PNG, WEBP or GIF picture.' });
+    const buf = Buffer.from(m[2], 'base64'); if (buf.length < 100) return res.status(400).json({ status: 'error', message: 'That picture is empty.' }); if (buf.length > 3 * 1024 * 1024) return res.status(400).json({ status: 'error', message: 'The picture is too big (3 MB at most).' });
+    const head = buf.subarray(0, 12), okMagic = (m[1] === 'image/jpeg' && head[0] === 0xff && head[1] === 0xd8) || (m[1] === 'image/png' && head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) || (m[1] === 'image/webp' && head.subarray(0, 4).toString() === 'RIFF' && head.subarray(8, 12).toString() === 'WEBP') || (m[1] === 'image/gif' && head.subarray(0, 3).toString() === 'GIF');
+    if (!okMagic) return res.status(400).json({ status: 'error', message: 'That file is not really a ' + m[1].split('/')[1].toUpperCase() + ' picture.' });
+    await db.collection('botMedia').doc('welcome').set({ mime: m[1], b64: m[2], size: buf.length, fileId: '', at: Date.now() }); await audit('bot_welcome_image_set', { size: buf.length }); res.json({ status: 'success', kb: Math.round(buf.length / 1024) });
+  });
+  app.get('/admin/bot/welcome-image', async (req, res) => {
+    if (!owner(req, res)) return; const d = await db.collection('botMedia').doc('welcome').get();
+    res.json(d.exists && d.data().b64 ? { status: 'success', dataUrl: 'data:' + d.data().mime + ';base64,' + d.data().b64 } : { status: 'success', dataUrl: '' });
+  });
+  app.post('/admin/bot/welcome-image/remove', async (req, res) => { if (!owner(req, res)) return; await db.collection('botMedia').doc('welcome').set({ mime: '', b64: '', size: 0, fileId: '', at: Date.now() }); res.json({ status: 'success' }); });
+  app.post('/admin/bot/welcome-test', async (req, res) => {
+    if (!owner(req, res)) return; const cfg = await config(true); if (!TOKEN()) return res.status(400).json({ status: 'error', message: 'The bot token is not set on the server yet.' }); if (!cfg.feedChatId) return res.status(400).json({ status: 'error', message: 'The duel feed group is not linked yet.' });
+    let title = 'this group'; try { title = (await tg('getChat', { chat_id: cfg.feedChatId })).title || title; } catch (_) {}
+    const text = esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText)).replace(/\{name\}/g, '<b>Test member</b>').replace(/\{group\}/g, esc(title)), r = await sendWelcome(cfg.feedChatId, text, cfg);
+    res.status(r ? 200 : 400).json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot an admin of the group?' });
   });
   app.post('/admin/bot/pair', async (req, res) => {
     if (!owner(req, res)) return;
