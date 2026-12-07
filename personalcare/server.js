@@ -125,11 +125,10 @@ const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, keyGenerator: rlKey
 //    It used to be ONE global lock, so anybody on the internet could lock the owner out of the panel just by guessing wrongly.
 //  * ownerKeyGlobalGuard: only if 200 wrong keys arrive from everywhere (a botnet) does the key screen close, for 5 minutes.
 //  * adminBadCredGuard: a wrong master key sent to any other admin route, or a wrong staff login: 20 in 15 minutes locks the address.
-//  * memberLoginIpGuard: 40 wrong member logins from one address in 10 minutes (credential stuffing) locks LOGIN from it for 15 minutes.
+//  * Members are NEVER locked out: a member who forgot the password can try as often as needed (see /auth/login). Wrong guesses are only slowed down.
 const ownerKeyGuard = createFailGuard({ max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
 const ownerKeyGlobalGuard = createFailGuard({ max: 200, windowMs: 15 * 60 * 1000, lockMs: 5 * 60 * 1000 });
 const adminBadCredGuard = createFailGuard({ max: 20, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
-const memberLoginIpGuard = createFailGuard({ max: 40, windowMs: 10 * 60 * 1000, lockMs: 15 * 60 * 1000 });
 // Optional second factor for the owner's admin key: set ADMIN_TOTP_SECRET (base32) in the secrets file and the key alone is no longer enough.
 const ADMIN_TOTP_SECRET = (() => {
   const raw = String(process.env.ADMIN_TOTP_SECRET || '').trim();
@@ -4205,8 +4204,7 @@ app.post('/admin/login', async (req, res) => {
 // is the whole uniqueness guarantee, with no index to forget. The password is
 // scrypt-hashed (same helper as admin passwords); the plain password is never
 // stored or logged. Sessions are in `memberSessions` (see session-policy.js).
-const LOGIN_MAX_FAILS = 6;
-const LOGIN_LOCK_MS = 15 * 60 * 1000;
+// A member is never locked out of their own account: wrong guesses are only SLOWED (see slowWrongGuess), the right password always works at once.
 const MEMBER_PASSWORD_MIN = 6, MEMBER_PASSWORD_MAX = 128;
 function passwordLengthMessage(p) { return String(p).length > MEMBER_PASSWORD_MAX ? `Password must be at most ${MEMBER_PASSWORD_MAX} characters.` : `Password must be at least ${MEMBER_PASSWORD_MIN} characters.`; }
 const DUMMY_MEMBER_HASH = scryptHash(crypto.randomBytes(24).toString('hex'));
@@ -4231,20 +4229,25 @@ async function deleteMemberLogin(uid) {
   await sessionPolicy.revokeAllMemberSessions(db, uid);
 }
 async function recordLoginFailure(id) {
-  await withLock('login:' + id, async () => {
+  return withLock('login:' + id, async () => {
     const ref = db.collection('authAccounts').doc(id);
     const snap = await ref.get();
     if (!snap.exists) return;
     const fails = (Number(snap.data().failCount) || 0) + 1;
-    if (fails >= LOGIN_MAX_FAILS) await ref.update({ failCount: 0, lockedUntil: new Date(Date.now() + LOGIN_LOCK_MS) });
-    else await ref.update({ failCount: fails });
+    await ref.update({ failCount: fails });
+    return fails;
   });
 }
-// Brute-force limits: this per-IP ceiling on top of the per-phone lockout in
-// the document (which survives a restart). Generous because many members share
-// one mobile-carrier address.
+// Guessing is made slow, never blocked: after 5 wrong tries in a row each further wrong answer is held back a little (up to 3 s). It happens AFTER
+// the check and outside the per-account lock, so the right password is never delayed, not even right behind someone else's wrong guesses.
+async function slowWrongGuess(fails) {
+  const f = Number(fails) || 0;
+  if (f > 5) await new Promise(r => setTimeout(r, Math.min(3000, (f - 5) * 500)));
+}
+// Only a very high per-address ceiling remains (it protects the server, not accounts): many members share one mobile-carrier address and a member who
+// forgot the password must be able to keep trying.
 // Only FAILED attempts count: many honest members share one carrier address, and a correct login must never use up the allowance.
-const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
+const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 1000, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
 const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
@@ -4274,19 +4277,12 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     const password = passwordOf(req.body.password);
     const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
-    const ipLeft = memberLoginIpGuard.locked(ipKey(req.ip));
-    if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', retryAfterSec: Math.ceil(ipLeft / 1000),
-      message: `Too many wrong attempts from this network. Try again in ${Math.ceil(ipLeft / 60000)} minutes.` });
     const id = memberAccountId(phone);
     // One guess at a time per login: the lock check, the password check and the failure count must not interleave, or a burst
     // of parallel guesses is all checked before the first failure is counted and the lockout never bites.
     const outcome = await withLock('loginflow:' + id, async () => {
       const snap = await db.collection('authAccounts').doc(id).get();
       const acct = snap.exists ? snap.data() : null;
-      if (acct && acct.lockedUntil && tsMillis(acct.lockedUntil) > Date.now()) {
-        const wait = Math.ceil((tsMillis(acct.lockedUntil) - Date.now()) / 1000);
-        return { locked: wait };
-      }
       // The dummy hash makes an unknown phone cost the same as a wrong password,
       // so the answer's timing cannot be used to find which numbers have accounts.
       let ok = await scryptVerifyAsync(password, acct ? acct.passwordHash : DUMMY_MEMBER_HASH);
@@ -4296,17 +4292,14 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
       }
       if (retried) console.warn(`Login ok after tidying the password (stray space or invisible character at an end) number ***${phone.slice(-3)}`);
       if (!acct || !ok) {
-        memberLoginIpGuard.fail(ipKey(req.ip));
-        if (acct) await recordLoginFailure(id);
+        const fails = acct ? await recordLoginFailure(id) : 0;
         logLoginFailure(acct ? 'wrong password' : 'no account for this number', phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
-        return { bad: true };
+        return { bad: true, fails };
       }
       if (Number(acct.failCount) > 0) await snap.ref.update({ failCount: 0 }).catch(() => {});
       return { acct };
     });
-    if (outcome.locked) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', retryAfterSec: outcome.locked,
-      message: `Too many wrong attempts. Try again in ${Math.ceil(outcome.locked / 60)} minute${outcome.locked > 60 ? 's' : ''}.` });
-    if (outcome.bad) return bad();
+    if (outcome.bad) { await slowWrongGuess(outcome.fails); return bad(); }
     const acct = outcome.acct;
     sessionReply(res, acct.uid, await sessionPolicy.createMemberSession(db, acct.uid, acct.phone));
   } catch (e) {
@@ -4323,12 +4316,10 @@ app.post('/auth/password/change', memberAuthLimiter, async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(newPassword) });
     const acct = await findAccountByUid(decoded.uid);
     if (!acct) return res.status(404).json({ status: 'error', message: 'Account not found' });
-    if (acct.lockedUntil && tsMillis(acct.lockedUntil) > Date.now())
-      return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong attempts. Try again in a few minutes.' });
     let oldOk = await scryptVerifyAsync(oldPassword, acct.passwordHash);
     if (!oldOk) { for (const alt of passwordRetries(oldPassword)) { if (await scryptVerifyAsync(alt, acct.passwordHash)) { oldOk = true; break; } } }
     if (!oldOk) {
-      await recordLoginFailure(acct.id);
+      await slowWrongGuess(await recordLoginFailure(acct.id));
       return res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Your current password is incorrect.' });
     }
     await setMemberPassword(decoded.uid, newPassword, decoded.key);

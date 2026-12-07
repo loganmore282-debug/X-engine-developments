@@ -10,7 +10,7 @@ const sessionPolicy = require('./session-policy');
 const hashSrc = cut('function scryptHash(password) {', 'const _loginFails = new Map();');
 const lockSrc = cut('function withLock(key, fn) {', 'const _userBeingDeleted');
 const authSrc = cut('async function _decodeAuth(req) {', 'function paymentAmount(value) {');
-const loginSrc = cut('const LOGIN_MAX_FAILS = 6;', "app.post('/auth/session/activity'");
+const loginSrc = cut('// A member is never locked out of their own account', "app.post('/auth/session/activity'");
 const helpSrc = cut('const _pwEdge', 'function cleanPhone(raw, region)');
 
 const DEL = { __del: 1 };
@@ -82,16 +82,13 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
   const unknown = await E.call('/auth/login', { phone: '0770009999', password: 'nope123' });
   eq([wrong.code, wrong.body.code, wrong.body.message], [unknown.code, unknown.body.code, unknown.body.message], 'a wrong password and an unknown phone are indistinguishable');
   eq(wrong.code, 401);
-  // lockout: 6 wrong -> locked, even the right password is refused during it
+  // NO lockout: a member who forgot the password can keep trying and the right password always works at once
   E = makeEnv(); await E.call('/auth/signup', { phone: '0770000003', password: 'abcdef7391xy' });
-  for (let i = 0; i < 5; i++) { r = await E.call('/auth/login', { phone: '0770000003', password: 'bad' + i + 'xx' }); eq(r.code, 401); }
-  r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); eq(r.code, 200, 'five wrong attempts do not lock a member who then gets it right');
-  for (let i = 0; i < 5; i++) await E.call('/auth/login', { phone: '0770000003', password: 'bad' + i + 'xx' });
-  r = await E.call('/auth/login', { phone: '0770000003', password: 'bad6xxx' }); eq(r.code, 401, 'sixth consecutive wrong attempt (the success reset the count)');
-  r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); ok(r.code === 429 && r.body.code === 'TOO_MANY_ATTEMPTS' && r.body.retryAfterSec > 0, 'locked: even the right password is refused: ' + r.code);
-  const a3 = [...E.store.authAccounts.values()][0]; ok(!JSON.stringify(a3).includes('"abcdef7391xy"'), 'no plain password anywhere');
-  a3.lockedUntil = new Date(Date.now() - 1000); E.store.authAccounts.set([...E.store.authAccounts.keys()][0], a3);
-  r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); eq(r.code, 200, 'works again once the lock has passed');
+  for (let i = 0; i < 8; i++) { r = await E.call('/auth/login', { phone: '0770000003', password: 'bad' + i + 'xx' }); eq(r.code, 401, 'wrong guess ' + (i + 1) + ' is just refused, never blocked'); }
+  { const t0 = Date.now(); r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); eq(r.code, 200, 'after many wrong guesses the right password still signs in'); ok(Date.now() - t0 < 1500, 'and is not slowed down'); }
+  const a3 = [...E.store.authAccounts.values()][0]; ok(!JSON.stringify(a3).includes('"abcdef7391xy"'), 'no plain password anywhere'); ok(!a3.lockedUntil, 'the account carries no lock');
+  a3.lockedUntil = new Date(Date.now() + 3600 * 1000); E.store.authAccounts.set([...E.store.authAccounts.keys()][0], a3);
+  r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); eq(r.code, 200, 'an old lock left in the database from before is ignored');
   // ── sessions through the request check ──
   const req = t => ({ headers: bearer(t), path: '/account' });
   let d = await E.fn.verifyAuthWithEmail(req(r.body.token)); ok(d && d.uid && d.phone === '0770000003', 'a valid token resolves to the member and the account phone');
@@ -168,7 +165,7 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
     eq(await rej(w.fbSignIn('0770000099@personalcare-platform.com', 'wrong1')), 'auth/invalid-credential', 'unknown number: same code');
     w.netDown = true; eq(await rej(w.fbSignIn(email, 'abcdef7391xy')), 'auth/network-request-failed', 'offline'); w.netDown = false;
     for (let i = 0; i < 6; i++) await rej(w.fbSignIn(email, 'wrong' + i));
-    eq(await rej(w.fbSignIn(email, 'abcdef7391xy')), 'auth/too-many-requests', 'locked out: the app shows its "too many attempts" message');
+    ok((await w.fbSignIn(email, 'abcdef7391xy')).user.uid === created.user.uid, 'no lockout: after six wrong tries the right password still signs in');
     // change password through the module
     E = makeEnv(); w = boot(); await w.fbCreateUser('0770000010@personalcare-platform.com', 'oldpass1234');
     eq(await rej(w.fbChangePassword('x', 'WRONG', 'newpass1234')), 'auth/invalid-credential', 'wrong current password');
