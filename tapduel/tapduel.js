@@ -34,6 +34,7 @@ const SEARCH_MS = FAST ? 4000 : 30000;       // how long a member waits for an o
 const COUNTDOWN_MS = FAST ? (Number(process.env.TAPDUEL_COUNTDOWN_MS) || 700) : 4000;      // 3 - 2 - 1 - GO, from the moment of the match
 const GRACE_MS = FAST ? 500 : 1300;          // taps that were in the post when the clock stopped still count
 const KEEP_MS = 10 * 60 * 1000;              // finished rounds stay in memory this long (the app asks for its result)
+const ASOF_MS = FAST ? 150 : 300;            // the counts the phones SHOW are the taps made up to this long ago (by the time on each tap), so a tap that is still on its way over a slow network is already in the number
 const PUSH_MS = 1;                           // the other player's count is pushed at most every 1 ms (a burst of taps becomes one line)
 const ALIVE_MS = FAST ? 1500 : 6000;                       // a waiting member whose phone has not asked for 6 seconds is not matched (the phone is closed or asleep); it is matched as soon as it asks again
 const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
@@ -200,6 +201,9 @@ module.exports = function mountTapDuel(ctx) {
   async function saveSeat(seat, fields) { Object.assign(seat, fields); try { await db.collection('tapSeats').doc(seat.id).update(fields); } catch (e) { console.error('Tap Duel: seat not saved:', e.message); } }
 
   const boostOf = (u, now) => (u && Number(u.boostUntil) > now && Number(u.boostLevel) >= BOOST_MIN ? { level: Number(u.boostLevel), until: Number(u.boostUntil) } : null);
+  // taps made up to the instant X, by the time the phone stamped on each (not by when it arrived): what the phones show, so a slow network cannot make the lead look different from the final count
+  const countAt = (duel, i, X) => { let n = 0; for (const e of (duel.ev && duel.ev[i]) || []) if (e[0] <= X) n += e[1]; return n; };
+  const asOfOf = (duel, now) => Math.min(now - ASOF_MS, duel.endAt);
   const multAt = (duel, i, t) => { const b = duel.boost && duel.boost[i]; return b && t < b.until ? b.level : 1; };
   // ---- ending things ----
   // A member who found nobody (or backed out): the stake comes back and the seat is closed.
@@ -311,7 +315,7 @@ module.exports = function mountTapDuel(ctx) {
       const now = setNow(), id = crypto.randomBytes(9).toString('hex');
       const R = rules(await getSettings(), maxMoney);
       const [bu0, bu1] = await Promise.all([db.collection('users').doc(other.uid).get(), db.collection('users').doc(seat.uid).get()]);
-      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], phys: [0, 0], boost: [boostOf(bu0.exists ? bu0.data() : null, now), boostOf(bu1.exists ? bu1.data() : null, now)], stampN: [0, 0], fin: [false, false], rec: [{ t: [], x: [], y: [] }, { t: [], x: [], y: [] }], meta: [{}, {}], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
+      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt: now + COUNTDOWN_MS, endAt: now + COUNTDOWN_MS + seat.seconds * 1000, status: 'live', seats: [other.id, seat.id], taps: [0, 0], phys: [0, 0], boost: [boostOf(bu0.exists ? bu0.data() : null, now), boostOf(bu1.exists ? bu1.data() : null, now)], stampN: [0, 0], ev: [[], []], fin: [false, false], rec: [{ t: [], x: [], y: [] }, { t: [], x: [], y: [] }], meta: [{}, {}], feePct: R.feePct, maxTps: R.maxTps, createdAt: now };
       await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seconds: duel.seconds, startAt: duel.startAt, endAt: duel.endAt, seats: duel.seats, uids: [other.uid, seat.uid], feePct: duel.feePct, createdAt: now });
       duels.set(id, duel);
       for (const s of [other, seat]) { s.status = 'matched'; s.duelId = id; }
@@ -337,7 +341,7 @@ module.exports = function mountTapDuel(ctx) {
     const duel = duels.get(seat.duelId);
     if (!duel) return Object.assign(base, { phase: 'gone' });
     const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]);
-    const common = Object.assign(base, { boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
+    const common = Object.assign(base, { boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, asOf: asOfOf(duel, now), aMe: countAt(duel, me, asOfOf(duel, now)), aOpp: countAt(duel, 1 - me, asOfOf(duel, now)), ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myTaps: seat.myTaps, oppTaps: seat.oppTaps, net: seat.net, payout: seat.payout, flag: seat.botFlag || '' });
     if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
     if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
@@ -483,12 +487,17 @@ module.exports = function mountTapDuel(ctx) {
     }
   }
   // Both players' counts, coalesced to at most one line per PUSH_MS (1 ms) per round.
+  function sendCounts(duel) {
+    const X = asOfOf(duel, setNow());
+    for (let i = 0; i < 2; i++) pushSeat(duel.seats[i], { t: 'opp', oppTaps: duel.taps[1 - i], myTaps: duel.taps[i], asOf: X, aMe: countAt(duel, i, X), aOpp: countAt(duel, 1 - i, X) });   // BOTH counts as they arrived (older phones), and as of the same instant by tap time (asOf): each phone shows them as of the same server instant
+  }
   function pushCounts(duel) {
+    duel._lastTapAt = setNow();
+    // once more ASOF_MS after the last arrival, so the taps that were too fresh for the first line are in the number even when nothing else arrives
+    const again = () => { duel._flushT = null; const wait = duel._lastTapAt + ASOF_MS + 5 - setNow(); if (wait > 0) { duel._flushT = setTimeout(again, wait); return; } sendCounts(duel); };
+    if (!duel._flushT) duel._flushT = setTimeout(again, ASOF_MS + 5);
     if (duel._pushT) return;
-    duel._pushT = setTimeout(() => {
-      duel._pushT = null;
-      for (let i = 0; i < 2; i++) pushSeat(duel.seats[i], { t: 'opp', oppTaps: duel.taps[1 - i], myTaps: duel.taps[i] });   // BOTH counts, stamped with the server's time (serverNow): each phone shows them as of the same server instant
-    }, PUSH_MS);
+    duel._pushT = setTimeout(() => { duel._pushT = null; sendCounts(duel); }, PUSH_MS);
   }
   function pushDone(duel) { for (const id of duel.seats) pushSeat(id, { t: 'done' }); }
   // The round is ready to be decided: the clock has stopped and either both phones say everything they tapped has been sent, or the short wait for the last taps is over.
@@ -546,7 +555,7 @@ module.exports = function mountTapDuel(ctx) {
             if (!Number.isFinite(t) || t < duel.startAt || t > duel.endAt || t > now + FUTURE_TOL_MS) continue;
             if ((duel.phys[me] || 0) + 1 > tapCap(duel, t)) continue;   // faster than a person can tap
             duel.phys[me] = (duel.phys[me] || 0) + 1;
-            duel.taps[me] += multAt(duel, me, t);
+            const mu = multAt(duel, me, t); duel.taps[me] += mu; (duel.ev || (duel.ev = [[], []]))[me].push([t, mu]);
             if (rec.t.length < 3000) { rec.t.push(t); rec.x.push(Number(pos[idx * 2])); rec.y.push(Number(pos[idx * 2 + 1])); }
           }
           if (b.meta && typeof b.meta === 'object') { const mm = duel.meta[me], q = b.meta; if (Number(q.tr) === 0) mm.tr = 0; else if (mm.tr === undefined) mm.tr = 1; if (Number(q.wd) === 1) mm.wd = 1; mm.mt = Math.max(Number(mm.mt) || 0, Math.min(1e6, Number(q.mt) || 0)); mm.pt = String(q.pt || '').slice(0, 12); }

@@ -237,7 +237,8 @@ function tdCloseStream(){ if (_td.stream) { try { _td.stream.abort(); } catch (_
 function tdPush(m){
   if (m.t === 'opp' && _td.view) { var n = Number(m.oppTaps) || 0; if (n >= (Number(_td.view.oppTaps) || 0)) _td.view.oppTaps = n; }
   else if (m.t === 'done') tdKick();
-  if (m.t === 'opp' && typeof m.serverNow === 'number' && typeof m.myTaps === 'number') tdSnap(m.serverNow, m.myTaps, Number(m.oppTaps) || 0);
+  if (m.t === 'opp' && typeof m.asOf === 'number' && typeof m.aMe === 'number') tdSnap(m.asOf, m.aMe, Number(m.aOpp) || 0);   // counted by the time of each tap: a slow network cannot make the lead look different from the final count
+  else if (m.t === 'opp' && typeof m.serverNow === 'number' && typeof m.myTaps === 'number') tdSnap(m.serverNow, m.myTaps, Number(m.oppTaps) || 0);
 }
 /* SAME NUMBERS ON BOTH PHONES AT THE SAME TIME: every count that arrives (a push line or a sync answer) carries the server's time. The numbers on screen are the server's counts of BOTH
    players as of a moment TD_SHOW_MS before the phone's reading of the server's clock now, so two phones show the same two numbers at the same instant (a count that arrives later than
@@ -270,7 +271,7 @@ async function tdSyncOnce(){
   var rtt = got - sent;
   if (rtt <= _td.bestRtt * 1.6 + 30) _td.bestRtt = Math.min(_td.bestRtt, rtt);
   tdLearnClock(r, sent, got);
-  if (typeof r.serverNow === 'number' && typeof r.myTaps === 'number' && (r.phase === 'countdown' || r.phase === 'live' || r.phase === 'settling')) tdSnap(r.serverNow, r.myTaps, Number(r.oppTaps) || 0);
+  if (r.phase === 'countdown' || r.phase === 'live' || r.phase === 'settling') { if (typeof r.asOf === 'number' && typeof r.aMe === 'number') tdSnap(r.asOf, r.aMe, Number(r.aOpp) || 0); else if (typeof r.serverNow === 'number' && typeof r.myTaps === 'number') tdSnap(r.serverNow, r.myTaps, Number(r.oppTaps) || 0); }
   // (a server without the shared clock: the time the answer was made is worked out from this answer's own trip, as before)
   _td.ref = got - Math.min(rtt, _td.bestRtt * 1.6 + 30) / 2;
   tdApply(r, got);
