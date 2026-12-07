@@ -76,6 +76,13 @@ var A = {
   addClose: function () { S.sel.addOpen = false; draw(); },
   delBank: function (el) { var id = el.dataset.v; dialog({ title: 'Remove number', text: 'Remove this mobile money number?', ok: 'Remove', onOk: async function () { var r = await api('/bank/delete', { id: id }); if (!r.ok) { toast(msgOf(r, 'Could not remove it.')); return; } await loadBanks(); if (S.sel.bank === id) S.sel.bank = ''; draw(); } }); },
   dpGo: dpGo, wdGo: wdGo, chpwGo: chpwGo, logout: logout,
+  instNo: function () { instMark(); instHide(); },
+  instAdd: function () {
+    instMark(); instHide();
+    if (_instEv) { var ev = _instEv; _instEv = null; try { ev.prompt(); if (ev.userChoice) ev.userChoice.then(function (c) { if (c && c.outcome === 'accepted') { try { localStorage.setItem('td_inst', String(Date.now() + 365 * 86400000)); } catch (_) {} } }); } catch (_) { instHelp(); } }
+    else instHelp();
+  },
+  eye: function (el) { var box = el.parentNode, i = box && box.querySelector('input'); if (!i) return; var show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.classList.toggle('on', show); el.setAttribute('aria-pressed', show ? 'true' : 'false'); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); try { i.focus(); var n = i.value.length; i.setSelectionRange(n, n); } catch (_) {} },
   payHome: function () { S.pay = null; tab('home'); }, payBack: function () { S.pay = null; back(); }
 };
 document.addEventListener('click', function (e) {
@@ -220,7 +227,7 @@ function npHelp(blocked) {
 }
 function npAsk() {
   // never in the middle of something: only on a main tab, with nothing open and nobody typing (it is tried again every 5 minutes)
-  if (!npSupported() || !S.uid || !S.ready || !npDue() || document.hidden || S.dlg || S.stack.length || busyInput() || (window._td && _td.open)) return;
+  if (!npSupported() || !S.uid || document.getElementById('inst') || !S.ready || !npDue() || document.hidden || S.dlg || S.stack.length || busyInput() || (window._td && _td.open)) return;
   var perm = Notification.permission; if (perm === 'granted') return;
   npMark();   // whatever the answer, the next question is 6 hours away
   if (perm === 'denied') { npHelp(true); return; }
@@ -264,3 +271,26 @@ window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._tapduelAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && S.uid) { loadAccount().then(function () { if (!busyInput() && cur().name === 'home') patchBal(); }); } });
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }
+
+
+/* ---------- INSTALL THE APP: a bar at the bottom ("Add the Tap Duel app to your Home Screen for quick access"), with X and ADD ---------- */
+var _instEv = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); _instEv = e; setTimeout(instAsk, 800); });
+window.addEventListener('appinstalled', function () { try { localStorage.setItem('td_inst', String(Date.now() + 365 * 86400000)); } catch (_) {} instHide(); _instEv = null; });
+function instStandalone() { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (_) { return false; } }
+function instDue() { try { var t = Number(localStorage.getItem('td_inst') || 0), n = Date.now(); return !t || (t <= n && n - t > 12 * 3600000); } catch (_) { return true; } }
+function instMark() { try { localStorage.setItem('td_inst', String(Date.now())); } catch (_) {} }
+function instHide() { var b = document.getElementById('inst'); if (!b) return; b.classList.remove('on'); setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b); }, 350); }
+function instAsk() {
+  if (document.getElementById('inst') || instStandalone() || document.hidden || S.dlg || busyInput() || (window._td && _td.open)) return;
+  if (navigator.webdriver && !window.__instForce) return;   // test browsers
+  if (!instDue()) return;
+  var b = document.createElement('div'); b.id = 'inst';
+  b.innerHTML = '<button class="x" data-a="instNo" aria-label="Close">' + ic('x') + '</button><img alt="" src="' + API_BASE + '/public/app-icon-192.png" onerror="this.style.display=\'none\'"><div class="tx">Add the ' + esc(brandNow()) + ' app to your Home Screen for quick access.</div><button class="add" data-a="instAdd">ADD</button>';
+  document.body.appendChild(b); void b.offsetWidth; b.classList.add('on');
+}
+function instHelp() {
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  dialog({ title: 'Add to Home Screen', text: ios ? 'Tap the Share button at the bottom of Safari, then choose "Add to Home Screen".' : 'Open the browser menu (the three dots at the top), then choose "Install app" or "Add to Home screen".', ok: 'Got it', no: 'Close' });
+}
+setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && !instStandalone() && instDue()) setTimeout(tick, 30000); }, 4000);

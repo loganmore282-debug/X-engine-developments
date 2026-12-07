@@ -28,7 +28,11 @@ var IC = {
   trophy: '<path d="M8 4.5h8v5a4 4 0 0 1-8 0z"/><path d="M8 6.5H4.8c0 3 1.4 4.6 3.4 4.8M16 6.5h3.2c0 3-1.4 4.6-3.4 4.8"/><path d="M12 13.5V17M8.5 20h7M10 17h4"/>',
   swords: '<path d="M5 5l9 9M19 5l-9 9"/><path d="M4 16.5l3.5 3.5M20 16.5L16.5 20"/><path d="M9.2 12.2l-2.4 2.4M14.8 12.2l2.4 2.4"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>'
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  depo: '<rect x="3" y="3.5" width="18" height="4.2" rx="2.1"/><path d="M5.2 7.7 3.9 18.4a2 2 0 0 0 2 2.1h12.2a2 2 0 0 0 2-2.1L18.8 7.7"/><path d="M12 10.3v6.4M9.2 14l2.8 2.8 2.8-2.8"/>',
+  wdraw: '<rect x="3" y="3.5" width="18" height="4.2" rx="2.1"/><path d="M5.2 7.7 3.9 18.4a2 2 0 0 0 2 2.1h12.2a2 2 0 0 0 2-2.1L18.8 7.7"/><path d="M12 16.7v-6.4M9.2 13l2.8-2.8 2.8 2.8"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3.1"/>',
+  eyeoff: '<path d="M10.7 5.1A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 4M6.6 6.7C3.9 8.5 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.3-1"/><path d="M9.9 9.9a3.1 3.1 0 0 0 4.2 4.2"/><path d="M3.5 3.5l17 17"/>'
 };
 function ic(name, cls) { var d = IC[name]; if (!d) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
 var API_BASE = '/k7x2';

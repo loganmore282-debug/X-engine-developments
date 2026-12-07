@@ -28,6 +28,16 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // second member registers through the invitation link in the app
     const p2 = await open(); await p2.goto('http://127.0.0.1:' + WEB + '/reg?code=' + code, { waitUntil: 'load' }); await p2.waitForSelector('#au_r:not(.hide)');
     eq(await p2.inputValue('#r_ic'), code, 'the invitation code is filled in from the link');
+    // password eye: shows and hides the password, in a proper button
+    eq(await p2.evaluate(() => document.querySelectorAll('#au_r .eye').length), 2, 'both password fields on Register have an eye');
+    await p2.fill('#r_pw', 'secret12'); await p2.click('#au_r .f:has(#r_pw) .eye'); eq(await p2.evaluate(() => document.querySelector('#r_pw').type), 'text', 'the eye shows the password');
+    eq(await p2.evaluate(() => document.querySelector('#au_r .f:has(#r_pw) .eye').getAttribute('aria-pressed')), 'true', 'and says so for screen readers');
+    await p2.click('#au_r .f:has(#r_pw) .eye'); eq(await p2.evaluate(() => document.querySelector('#r_pw').type), 'password', 'a second tap hides it again');
+    // the install-the-app bar (test browsers stay quiet unless forced): X closes it and it stays away for 12 hours
+    await p2.evaluate(() => { document.activeElement && document.activeElement.blur(); window.__instForce = true; localStorage.removeItem('td_inst'); instAsk(); });
+    await p2.waitForSelector('#inst.on'); ok(/Add the Tap Duel app to your Home Screen for quick access/.test(await p2.locator('#inst .tx').innerText()), 'the install bar says to add the app to the Home Screen'); ok(/ADD/.test(await p2.locator('#inst .add').innerText()), 'with an ADD button');
+    await p2.click('#inst .x'); await sleep(500); eq(await p2.evaluate(() => !document.getElementById('inst') && !instDue()), true, 'X closes the bar and it does not come back for 12 hours');
+    await p2.evaluate(() => { window.__instForce = false; });
     await p2.fill('#r_ph', '772000002'); await p2.fill('#r_pw', 'secret12'); await p2.fill('#r_pw2', 'secret12'); await p2.click('.au.reg .go'); await p2.waitForSelector('.home', { timeout: 20000 });
     const m2 = (await J('POST', '/auth/login', { phone: '+256772000002', password: 'secret12' })).j; await J('POST', '/admin/deposit', { userId: m2.uid, amount: 20000, note: 'test' }, null, true);
     // Home
@@ -56,6 +66,9 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     for (const [st, want] of [['wait', ['Close']], ['done', ['Continue']], ['failed', ['Try again', 'Close']]]) { await p2.evaluate(s => { S.pay = { state: s, amount: 30000, phone: '772000002', net: 'MTN', token: 1, id: 'x' }; go('pay'); }, st); await sleep(250); eq(await p2.evaluate(() => [...document.querySelectorAll('#app .payc button')].map(b => b.textContent)), want, 'payment page (' + st + ') buttons: ' + want.join(' + ')); }
     await p2.evaluate(() => { S.pay = null; S.stack = []; tab('home'); });
     eq(await p2.evaluate(() => { const b = document.querySelector('.home .go, .bigbtn, .td-btn'); return !!b; }), true, 'sanity');
+    // the new deposit / withdraw icons, and no ring loaders left in the page styles
+    ok(await p2.evaluate(() => !!document.querySelector('.home .dp svg rect') && !!document.querySelector('.home .wd svg rect')), 'Deposit and Withdraw use the slot-and-arrow icons');
+    ok(await p2.evaluate(() => { const css = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].map(r => r.cssText); } catch (_) { return []; } }).join('\n'); return !/border-top-color:\s*transparent/.test(css) && /spk12/.test(css); }), 'there are no ring loaders in the styles, only the spoke loader');
     // the whole page arrives once as one piece (also the Account page) and never replays on a refresh of the numbers
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(900);
     // the bottom navigation stays put while pages change (it is outside the page that animates, never fades or moves)

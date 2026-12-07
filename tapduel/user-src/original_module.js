@@ -28,7 +28,11 @@ var IC = {
   trophy: '<path d="M8 4.5h8v5a4 4 0 0 1-8 0z"/><path d="M8 6.5H4.8c0 3 1.4 4.6 3.4 4.8M16 6.5h3.2c0 3-1.4 4.6-3.4 4.8"/><path d="M12 13.5V17M8.5 20h7M10 17h4"/>',
   swords: '<path d="M5 5l9 9M19 5l-9 9"/><path d="M4 16.5l3.5 3.5M20 16.5L16.5 20"/><path d="M9.2 12.2l-2.4 2.4M14.8 12.2l2.4 2.4"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>'
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  depo: '<rect x="3" y="3.5" width="18" height="4.2" rx="2.1"/><path d="M5.2 7.7 3.9 18.4a2 2 0 0 0 2 2.1h12.2a2 2 0 0 0 2-2.1L18.8 7.7"/><path d="M12 10.3v6.4M9.2 14l2.8 2.8 2.8-2.8"/>',
+  wdraw: '<rect x="3" y="3.5" width="18" height="4.2" rx="2.1"/><path d="M5.2 7.7 3.9 18.4a2 2 0 0 0 2 2.1h12.2a2 2 0 0 0 2-2.1L18.8 7.7"/><path d="M12 16.7v-6.4M9.2 13l2.8-2.8 2.8 2.8"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3.1"/>',
+  eyeoff: '<path d="M10.7 5.1A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.1 4M6.6 6.7C3.9 8.5 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.3-1"/><path d="M9.9 9.9a3.1 3.1 0 0 0 4.2 4.2"/><path d="M3.5 3.5l17 17"/>'
 };
 function ic(name, cls) { var d = IC[name]; if (!d) return ''; return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
 var API_BASE = '/k7x2';
@@ -208,11 +212,13 @@ function shareUrl(code) { return shareOrigin() + '/reg?code=' + encodeURICompone
 function shareNew() { S.shLabel = shareLabel(); var u = shareUrl(String((S.acct || {}).referralCode || '').toLowerCase()), e = $('.lk'); if (e) e.textContent = u; return u; }
 
 /* ---------- AUTH ---------- */
+/* the show / hide eye inside every password field */
+function eyeBtn() { return '<button type="button" class="eye" data-a="eye" aria-label="Show password" aria-pressed="false"><span class="e1">' + ic('eye') + '</span><span class="e2">' + ic('eyeoff') + '</span></button>'; }
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
 var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
-  var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="off"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '></div>'; };
+  var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
   var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="tel"></div>';
   return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
     '<div class="form" id="aform_' + p + '"><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
@@ -317,7 +323,7 @@ PAGES.home = {
     var b = money(bal()), svc = serviceLink(), chn = channelLink();
     return '<div class="home"><div class="top"><div class="lg"><span class="lgi">' + BOLT + '</span><b>' + esc(brandNow()) + '</b></div><button class="rl" data-a="tdRules">' + ic('info') + '<span>Rules</span></button></div>' +
       '<div class="bc"><div class="bl">My balance</div><div class="ba"' + fitStyle(b, 66, 560) + '>' + b + '</div>' +
-      '<div class="bb"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div></div>' +
+      '<div class="bb"><button class="dp" data-a="go" data-v="deposit">' + ic('depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('wdraw') + '<span>Withdraw</span></button></div></div>' +
       '<div class="two"><button class="tl' + (svc ? '' : ' off') + '" data-a="svc">' + ic('headset') + '<div><b>Service</b><span>Talk to our team</span></div></button><button class="tl' + (chn ? '' : ' off') + '" data-a="chn">' + ic('mega') + '<div><b>Channel</b><span>News and winners</span></div></button></div>' +
       '<div id="tdLobbyBox" class="lobbybox"></div><div class="pad"></div></div>' + nav();
   },
@@ -366,7 +372,7 @@ PAGES.teamRec = {
   html: function (lv) {
     lv = lv || S.tl || 1; S.tl = lv; var m = S.members[lv], rows = m ? m.map(function (x) { return '<div class="rrow"><div class="a"><b>' + esc(maskAcct(x)) + '</b><span>' + esc(trDate(Date.parse(x.createdAt) || 0)) + '</span></div><div class="m">' + money(x.deposited || 0) + '</div></div>'; }).join('') : '';
     return '<div class="pg">' + hdr('Team Records') + '<div class="tabs">' + [1, 2, 3].map(function (n) { return '<button class="' + (n === lv ? 'on' : '') + '" data-a="tlv" data-v="' + n + '">Level ' + n + '</button>'; }).join('') + '</div>' +
-      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? rows + empty() : '<div class="nomore">Loading...</div>') + '</div>';
+      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? rows + empty() : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; var lv = S.tl || 1; if (!S.members[lv]) loadMembers(lv).then(function () { if (cur().name === 'teamRec') draw(); }); }
 };
@@ -403,7 +409,7 @@ PAGES.ranks = {
     var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
     var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
     var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
-    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore">Loading...</div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a duel to take rank 1.</div>';
+    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore"><i class="spk"></i></div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a duel to take rank 1.</div>';
     var ctl = d && !d.total ? '' : '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager;
     return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
       '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
@@ -418,7 +424,7 @@ PAGES.account = {
     var w = (S.hist && S.hist.won) || 0;
     return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
-      '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('plus') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('up') + '<span>Withdraw</span></button></div>' +
+      '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('wdraw') + '<span>Withdraw</span></button></div>' +
       '<div class="menu"><h5>Boost</h5>' + row('go', 'boosts', 'bolt', 'Boosts' + (a.boost && a.boost.until && a.boost.until - (a.boost.now + (Date.now() - (S.acctAt || Date.now()))) > 0 ? ' <i class="dot"></i>' : '')) + '</div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
       '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'mega', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
@@ -433,7 +439,7 @@ function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.typ
 PAGES.balance = {
   html: function () {
     var rows = S.tx ? S.tx.filter(function (t) { return t.status !== 'pending' && t.status !== 'failed'; }).map(function (t) { var n = Number(t.amount) || 0; return '<div class="rrow"><div class="a"><b>' + esc(txName(t)) + '</b><span>' + esc(dateOf(t)) + '</span></div><div class="m ' + (n < 0 ? 'neg' : 'pos') + '">' + (n < 0 ? '-' : '+') + money(Math.abs(n)) + '</div></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + empty()) + '</div>';
+    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + empty()) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadTx().then(function () { if (cur().name === 'balance' && !busyInput()) draw(); }); }
 };
@@ -441,7 +447,7 @@ var WST = { Successful: 'ok', Failed: 'no', Processing: 'pn' };
 PAGES.withdrawRec = {
   html: function () {
     var rows = S.wl ? S.wl.map(function (x) { var c = WST[x.status] || 'pn'; return '<div class="wr"><div class="a1"><span>' + esc(x.ref) + '</span><span class="' + c + '">' + esc(x.status) + '</span></div>' + kv('Amount', money(x.amount)) + kv('Received', money(x.received)) + kv('Date', esc(x.date + ' ' + x.time)) + '</div>'; }).join('') : '';
-    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? rows + empty() : '<div class="nomore">Loading...</div>') + '</div>';
+    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? rows + empty() : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; loadWl().then(function () { if (cur().name === 'withdrawRec' && !busyInput()) draw(); }); }
 };
@@ -450,7 +456,7 @@ PAGES.depositRec = {
   html: function () {
     var lab = { success: ['Successful', 'ok'], failed: ['Failed', 'no'], progress: ['In Progress', 'pn'] };
     var rows = S.dr ? S.dr.map(function (t) { var s = lab[t.state] || lab.progress; return '<div class="wr"><div class="a1"><span>' + esc(t.no) + '</span><span class="' + s[1] + '">' + s[0] + '</span></div>' + kv('Amount', money(t.amount)) + kv('Date', esc(trDate(t.at))) + '</div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + empty()) + '</div>';
+    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + empty()) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadDr().then(function () { if (cur().name === 'depositRec' && !busyInput()) draw(); }); }
 };
@@ -458,7 +464,7 @@ PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
     var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore">Loading...</div>' : '<div class="td-hist pad2">' + (rows || '<div class="td-empty">No duels yet.</div>') + '</div>') + '</div>';
+    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : '<div class="td-hist pad2">' + (rows || '<div class="td-empty">No duels yet.</div>') + '</div>') + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
 };
@@ -478,7 +484,7 @@ PAGES.cs = {
 };
 PAGES.chpw = {
   html: function () {
-    var f = function (id, label, ph) { return '<div class="fl"><label>' + label + '</label><input id="' + id + '" type="password" placeholder="' + ph + '" autocomplete="off"></div>'; };
+    var f = function (id, label, ph) { return '<div class="fl"><label>' + label + '</label><div class="pwbox"><input id="' + id + '" type="password" placeholder="' + ph + '" autocomplete="' + (id === 'cp_o' ? 'current-password' : 'new-password') + '">' + eyeBtn() + '</div></div>'; };
     return '<div class="pg">' + hdr('Change Password') + '<div class="card2">' + f('cp_o', 'Current password', 'Enter current password') + f('cp_n', 'New password', 'Enter new password') + f('cp_c', 'Confirm new password', 'Confirm new password') + '</div><button class="bigbtn" data-a="chpwGo">Confirm</button></div>';
   }
 };
@@ -500,7 +506,7 @@ async function chpwGo() {
 PAGES.messages = {
   html: function () {
     var rows = S.msgs ? S.msgs.map(function (x) { return '<div class="msg' + (x.read ? '' : ' un') + '"><b>' + esc(x.title) + '</b><span>' + esc((x.date || '') + ' ' + (x.time || '')) + '</span><p>' + esc(x.body) + '</p></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore">Loading...</div>' : rows + (S.msgs.length ? '' : '<div class="nomore">No messages yet</div>')) + '</div>';
+    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + (S.msgs.length ? '' : '<div class="nomore">No messages yet</div>')) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadMsgs().then(function () { if (cur().name === 'messages') { draw(); (S.msgs || []).filter(function (x) { return !x.read; }).forEach(function (x) { api('/messages/read', { messageId: x.id }); x.read = true; }); } }); }
 };
@@ -1326,6 +1332,13 @@ var A = {
   addClose: function () { S.sel.addOpen = false; draw(); },
   delBank: function (el) { var id = el.dataset.v; dialog({ title: 'Remove number', text: 'Remove this mobile money number?', ok: 'Remove', onOk: async function () { var r = await api('/bank/delete', { id: id }); if (!r.ok) { toast(msgOf(r, 'Could not remove it.')); return; } await loadBanks(); if (S.sel.bank === id) S.sel.bank = ''; draw(); } }); },
   dpGo: dpGo, wdGo: wdGo, chpwGo: chpwGo, logout: logout,
+  instNo: function () { instMark(); instHide(); },
+  instAdd: function () {
+    instMark(); instHide();
+    if (_instEv) { var ev = _instEv; _instEv = null; try { ev.prompt(); if (ev.userChoice) ev.userChoice.then(function (c) { if (c && c.outcome === 'accepted') { try { localStorage.setItem('td_inst', String(Date.now() + 365 * 86400000)); } catch (_) {} } }); } catch (_) { instHelp(); } }
+    else instHelp();
+  },
+  eye: function (el) { var box = el.parentNode, i = box && box.querySelector('input'); if (!i) return; var show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.classList.toggle('on', show); el.setAttribute('aria-pressed', show ? 'true' : 'false'); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); try { i.focus(); var n = i.value.length; i.setSelectionRange(n, n); } catch (_) {} },
   payHome: function () { S.pay = null; tab('home'); }, payBack: function () { S.pay = null; back(); }
 };
 A.tdBack = function(){ window.tdBack(); };
@@ -1472,7 +1485,7 @@ function npHelp(blocked) {
 }
 function npAsk() {
   // never in the middle of something: only on a main tab, with nothing open and nobody typing (it is tried again every 5 minutes)
-  if (!npSupported() || !S.uid || !S.ready || !npDue() || document.hidden || S.dlg || S.stack.length || busyInput() || (window._td && _td.open)) return;
+  if (!npSupported() || !S.uid || document.getElementById('inst') || !S.ready || !npDue() || document.hidden || S.dlg || S.stack.length || busyInput() || (window._td && _td.open)) return;
   var perm = Notification.permission; if (perm === 'granted') return;
   npMark();   // whatever the answer, the next question is 6 hours away
   if (perm === 'denied') { npHelp(true); return; }
@@ -1516,3 +1529,26 @@ window.addEventListener('snow-auth', function (e) { onAuth(e.detail); });
 if (window._tapduelAuthFired) onAuth(window.fbAuth && window.fbAuth.currentUser);
 document.addEventListener('visibilitychange', function () { if (!document.hidden && S.uid) { loadAccount().then(function () { if (!busyInput() && cur().name === 'home') patchBal(); }); } });
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }
+
+
+/* ---------- INSTALL THE APP: a bar at the bottom ("Add the Tap Duel app to your Home Screen for quick access"), with X and ADD ---------- */
+var _instEv = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); _instEv = e; setTimeout(instAsk, 800); });
+window.addEventListener('appinstalled', function () { try { localStorage.setItem('td_inst', String(Date.now() + 365 * 86400000)); } catch (_) {} instHide(); _instEv = null; });
+function instStandalone() { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (_) { return false; } }
+function instDue() { try { var t = Number(localStorage.getItem('td_inst') || 0), n = Date.now(); return !t || (t <= n && n - t > 12 * 3600000); } catch (_) { return true; } }
+function instMark() { try { localStorage.setItem('td_inst', String(Date.now())); } catch (_) {} }
+function instHide() { var b = document.getElementById('inst'); if (!b) return; b.classList.remove('on'); setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b); }, 350); }
+function instAsk() {
+  if (document.getElementById('inst') || instStandalone() || document.hidden || S.dlg || busyInput() || (window._td && _td.open)) return;
+  if (navigator.webdriver && !window.__instForce) return;   // test browsers
+  if (!instDue()) return;
+  var b = document.createElement('div'); b.id = 'inst';
+  b.innerHTML = '<button class="x" data-a="instNo" aria-label="Close">' + ic('x') + '</button><img alt="" src="' + API_BASE + '/public/app-icon-192.png" onerror="this.style.display=\'none\'"><div class="tx">Add the ' + esc(brandNow()) + ' app to your Home Screen for quick access.</div><button class="add" data-a="instAdd">ADD</button>';
+  document.body.appendChild(b); void b.offsetWidth; b.classList.add('on');
+}
+function instHelp() {
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  dialog({ title: 'Add to Home Screen', text: ios ? 'Tap the Share button at the bottom of Safari, then choose "Add to Home Screen".' : 'Open the browser menu (the three dots at the top), then choose "Install app" or "Add to Home screen".', ok: 'Got it', no: 'Close' });
+}
+setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && !instStandalone() && instDue()) setTimeout(tick, 30000); }, 4000);

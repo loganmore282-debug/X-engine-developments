@@ -75,6 +75,7 @@ svg.ic{display:block;flex:none}
 .au .go{position:relative;width:100%;height:104u;margin-top:14u;border-radius:34u;color:#3a2000;font-size:34u;font-weight:800;text-align:center;background:linear-gradient(180deg,#ffd45a 0,#ffb000 48%,#ff8a00 100%);box-shadow:0 16u 36u rgba(255,150,0,.35)}
 .au .go.ld{pointer-events:none}
 @keyframes spn{to{transform:rotate(360deg)}}
+@keyframes spk12{to{transform:rotate(360deg)}}
 .au .lnk{display:block;margin:40u auto 0;text-align:center;font-size:28u;color:#ffd24a;font-weight:600;text-decoration:none;width:max-content;cursor:pointer}
 /* Home */
 .home{padding:0 28u}
@@ -89,7 +90,7 @@ svg.ic{display:block;flex:none}
 .bc .ba{margin:8u 0 30u;font-size:66u;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bc .bb{display:flex;gap:20u}
 .bc .bb button,.ab button{flex:1;height:92u;border-radius:30u;display:flex;align-items:center;justify-content:center;gap:12u;font-size:30u;font-weight:800}
-.bc .bb button svg,.ab button svg{width:36u;height:36u}
+.bc .bb button svg,.ab button svg{width:44u;height:44u}
 .dp{color:#3a2000;background:linear-gradient(180deg,#ffd45a,#ffb000 50%,#ff8a00)}
 .wd{background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.32)}
 .two{display:flex;gap:20u;margin-top:24u}
@@ -197,7 +198,6 @@ svg.ic{display:block;flex:none}
 .pcirc svg{width:60%;height:60%}
 .pcirc.ok{background:var(--green)}.pcirc.no{background:var(--red)}
 .pcirc.wait{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2)}
-.pcirc.wait i{width:78u;height:78u;border:7u solid var(--gold);border-top-color:transparent;border-radius:50%;animation:spn .9s linear infinite}
 .payc h3{margin:0 0 14u;font-size:44u;font-weight:900}.payc p{margin:0 0 22u;font-size:28u;line-height:1.5;color:var(--mut)}.payc p b{color:#fff}
 .payc .bigbtn{width:100%;margin:36u 0 0}
 .rg-t{padding:34u 36u;white-space:pre-wrap;color:rgba(255,255,255,.85)}
@@ -254,7 +254,35 @@ svg.ic{display:block;flex:none}
 
 /* a button that is working: the word "Processing" stays, dim, and the spinner turns in the exact middle of the button */
 .au .go.ld,.bigbtn.ld{pointer-events:none;color:rgba(58,32,0,.38)}
-.au .go.ld::before,.bigbtn.ld::before{content:'';position:absolute;left:50%;top:50%;width:42u;height:42u;margin:-21u 0 0 -21u;border:5u solid #3a2000;border-top-color:transparent;border-radius:50%;animation:spn .8s linear infinite}
+
+/* ===== the loader: twelve rounded spokes, the leading one dark and the rest fading behind it (no rings anywhere) ===== */
+.spk,.pcirc.wait i{display:inline-block;width:64u;height:64u;background:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%221.0%22%20transform=%22rotate%280%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.925%22%20transform=%22rotate%28330%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.85%22%20transform=%22rotate%28300%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.775%22%20transform=%22rotate%28270%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.7%22%20transform=%22rotate%28240%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.625%22%20transform=%22rotate%28210%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.55%22%20transform=%22rotate%28180%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.475%22%20transform=%22rotate%28150%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.4%22%20transform=%22rotate%28120%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.325%22%20transform=%22rotate%2890%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.25%22%20transform=%22rotate%2860%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.175%22%20transform=%22rotate%2830%2050%2050%29%22/%3E%3C/svg%3E") center/contain no-repeat;animation:spk12 1s steps(12) infinite}
+.pcirc.wait i{width:110u;height:110u}
+.nomore .spk{margin:10u auto}
+.au .go.ld::before,.bigbtn.ld::before{content:'';position:absolute;left:50%;top:50%;width:56u;height:56u;margin:-28u 0 0 -28u;background:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%221.0%22%20transform=%22rotate%280%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.925%22%20transform=%22rotate%28330%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.85%22%20transform=%22rotate%28300%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.775%22%20transform=%22rotate%28270%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.7%22%20transform=%22rotate%28240%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.625%22%20transform=%22rotate%28210%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.55%22%20transform=%22rotate%28180%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.475%22%20transform=%22rotate%28150%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.4%22%20transform=%22rotate%28120%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.325%22%20transform=%22rotate%2890%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.25%22%20transform=%22rotate%2860%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%233a2000%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.175%22%20transform=%22rotate%2830%2050%2050%29%22/%3E%3C/svg%3E") center/contain no-repeat;animation:spk12 1s steps(12) infinite}
+
+/* ===== the password eye ===== */
+.au .f .eye,.pwbox .eye{flex:none;width:72u;height:72u;margin-right:-14u;border-radius:50%;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.62);background:transparent;-webkit-tap-highlight-color:transparent}
+.au .f .eye svg,.pwbox .eye svg{width:44u;height:44u;display:block}
+.eye .e2{display:none}.eye.on .e1{display:none}.eye.on .e2{display:flex}.eye .e1{display:flex}
+.eye.on{color:var(--gold)}
+.eye:active{background:rgba(255,255,255,.1)}
+.pwbox{position:relative;display:flex;align-items:center}
+.pwbox input{flex:1;min-width:0;padding-right:92u!important}
+.pwbox .eye{position:absolute;right:10u;top:50%;margin:-36u 0 0 0}
+.au .f input{flex:1;min-width:0}
+/* Chrome autofill paints a pale blue block over the field: keep the field dark and the text white */
+.au .f input:-webkit-autofill,.au .f input:-webkit-autofill:focus,.fl input:-webkit-autofill,.fl input:-webkit-autofill:focus{-webkit-text-fill-color:#fff;caret-color:#fff;-webkit-box-shadow:0 0 0 1000px #141c3e inset;box-shadow:0 0 0 1000px #141c3e inset;transition:background-color 99999s ease 0s;border-radius:28u}
+
+/* ===== install-the-app bar ===== */
+#inst{position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);z-index:420;width:100%;max-width:540px;display:flex;align-items:center;gap:20u;padding:22u 24u calc(22u + env(safe-area-inset-bottom));background:rgba(9,16,42,.98);border-top:1px solid rgba(255,255,255,.14);box-shadow:0 -14u 40u rgba(0,0,0,.45);transition:transform .38s cubic-bezier(.2,.9,.2,1)}
+#inst.on{transform:translate(-50%,0)}
+body:has(#tdnav:not([hidden])) #inst{bottom:132u}
+#inst .x{flex:none;width:64u;height:64u;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}
+#inst .x svg{width:40u;height:40u}
+#inst img{flex:none;width:84u;height:84u;border-radius:22u;object-fit:cover}
+#inst .tx{flex:1;min-width:0;font-size:26u;line-height:1.35;color:#fff;font-weight:500}
+#inst .add{flex:none;padding:0 34u;height:84u;border-radius:24u;background:rgba(255,255,255,.14);color:#fff;font-size:28u;font-weight:800;letter-spacing:.5u}
 
 /* ===== MOTION: pages arrive, lists rise one after another, buttons press, the balance counts, the human check pulses ===== */
 @keyframes tdPage{from{opacity:0;transform:translateY(22px) scale(.985)}}
@@ -308,6 +336,10 @@ svg.ic{display:block;flex:none}
 .go.locked{opacity:.75;filter:grayscale(.3)}
 
 #tdnav[hidden]{display:none}
+
+/* finding an opponent: the same spoke loader turns around the player (no pulsing rings) */
+.td-radar i{display:none}
+.td-radar::before{content:'';position:absolute;inset:-18px;background:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%221.0%22%20transform=%22rotate%280%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.925%22%20transform=%22rotate%28330%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.85%22%20transform=%22rotate%28300%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.775%22%20transform=%22rotate%28270%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.7%22%20transform=%22rotate%28240%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.625%22%20transform=%22rotate%28210%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.55%22%20transform=%22rotate%28180%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.475%22%20transform=%22rotate%28150%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.4%22%20transform=%22rotate%28120%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.325%22%20transform=%22rotate%2890%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.25%22%20transform=%22rotate%2860%2050%2050%29%22/%3E%3Cline%20x1=%2250%22%20y1=%2210%22%20x2=%2250%22%20y2=%2228%22%20stroke=%22%23ffc21f%22%20stroke-width=%229%22%20stroke-linecap=%22round%22%20opacity=%220.175%22%20transform=%22rotate%2830%2050%2050%29%22/%3E%3C/svg%3E") center/contain no-repeat;animation:spk12 1s steps(12) infinite}
 
 </style>
 <style>
