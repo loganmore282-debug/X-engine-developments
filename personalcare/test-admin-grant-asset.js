@@ -51,8 +51,8 @@ function setup({ users, products }) {
   eq(r.code, 200); ok(r.body.status === 'success' && !r.body.alreadyGiven, 'given');
   eq(t.store.investments.size, 1, 'one plan'); const inv = [...t.store.investments.values()][0];
   eq([inv.userId, inv.tierKey, inv.amount, inv.status, inv.expectedReturn, inv.payoutsTotal, inv.payoutsMade, inv.paidOut, inv.granted, inv.grantedBy],
-     ['u1', 'volt', 30000, 'active', 60000, 192, 0, 0, true, 'boss'], 'an hourly plan (8 days = 192 hourly payments), flagged as granted, paying only the 60,000 profit: a gift never returns the price');
-  eq([inv.payoutModel, inv.principal, inv.periodMs, inv.earnings], ['principal-last', 0, 3600000, 60000], 'new rule, no purchase price to give back');
+     ['u1', 'volt', 30000, 'active', 60000, 8, 0, 0, true, 'boss'], 'a daily plan (8 days = 8 payments at 00:00), flagged as granted, paying only the 60,000 profit: a gift never returns the price');
+  eq([inv.payoutModel, inv.principal, inv.periodMs, inv.earnings], ['principal-last', 0, 86400000, 60000], 'new rule, no purchase price to give back');
   eq([inv.isFirstInvestment, inv.commissionPending, inv.commissionPaidLevels], [false, false, []], 'no referral commission can come from a gift');
   const u = t.store.users.get('u1');
   eq(u.walletBalance, 5000, 'wallet untouched: nothing is debited'); eq(u.totalInvested, 30000, 'counts as invested, matching Recalculate totals');

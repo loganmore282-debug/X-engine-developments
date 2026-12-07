@@ -470,6 +470,7 @@ var LANG_ROWS = [
   ['Welcome to the PersonalCare App', 'Tukwaniriza ku PersonalCare App', 'Karibu kwenye Programu ya PersonalCare', 'Bienvenue sur l\'application PersonalCare', '', ''],
   ['Daily income, daily withdrawal', 'Ssente buli lunaku, okuggyamu buli lunaku', 'Mapato ya kila siku, kutoa kila siku', 'Revenus quotidiens, retraits quotidiens', '', ''],
   ['Earnings every hour', 'Ssente buli ssaawa', 'Mapato kila saa', 'Gains chaque heure', '', ''],
+  ['Earnings every day at 00:00', 'Ssente buli lunaku ku 00:00', 'Mapato kila siku saa 00:00', 'Gains chaque jour à 00h00', '', ''],
   ['Official customer service will never proactively ask for your password or screenshots of your deposits; please remain vigilant.', 'Obuyambi obwannannyini tebujja kukusaba kisumuluzo kyo wadde ebifaananyi by\'ebyo by\'oteeka mu ssente; tukusaba obeere mulamu.', 'Huduma rasmi kwa wateja haitakuomba kamwe nenosiri lako wala picha za skrini za amana zako; tafadhali kuwa makini.', 'Le service client officiel ne vous demandera jamais votre mot de passe ni des captures d\'écran de vos dépôts ; restez vigilant.', '', ''],
   ['NO DATA', 'TEWALI BIKOLWA', 'HAKUNA DATA', 'AUCUNE DONNÉE', '', ''],
   ['Team size', 'Obunene bw\'ekibiina', 'Ukubwa wa timu', 'Taille de l\'équipe', '', ''],
@@ -3673,7 +3674,7 @@ function showAnnouncementNow(){
   const hours = s.withdrawWindowEnabled && s.withdrawOpenFrom && s.withdrawOpenTo ? s.withdrawOpenFrom + '\u2013' + s.withdrawOpenTo : '24 hours';
   const rows = [
     'Daily income, daily withdrawal',
-    'Earnings every hour',
+    'Earnings every day at 00:00',
     'Withdrawal hours: ' + hours,
     'Minimum withdrawal: ' + money(s.minWithdraw),
     'Taxes and fees: ' + (Number(s.withdrawFeePct) || 0) + '%'
@@ -3947,7 +3948,7 @@ function openServiceLink(){
   else notify('The service link has not been set yet.');
 }
 window.openServiceLink = openServiceLink;
-// Every product pays hourly. A product with no price cannot be bought, so it is never listed.
+// Every product pays daily at 00:00. A product with no price cannot be bought, so it is never listed.
 function homeTabProducts(){
   return (STATE.products || []).filter(p => p.active !== false && Number(p.price) > 0);
 }

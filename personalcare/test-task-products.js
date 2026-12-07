@@ -1,5 +1,5 @@
 'use strict';
-// The Locking category is REMOVED (nobody bought one): every product pays its profit every hour and returns the purchase price with the last one.
+// The Locking category is REMOVED (nobody bought one): every product pays its profit every day at 00:00 and returns the purchase price with the last one.
 // A product saved as Locking ('wage') is saved as a normal hourly product.
 
 const fs = require('node:fs'), assert = require('node:assert/strict'), vm = require('node:vm');
@@ -22,9 +22,9 @@ const pa = src.indexOf('function planSchedule('), pb = src.indexOf('\n}\n', pa) 
 const pc = { productExpectedReturn: (p) => Math.round(p.price * p.multiplier) }; vm.createContext(pc); vm.runInContext(src.slice(pa, pb), pc);
 const plan = (p) => vm.runInContext('planSchedule', pc)(p, { cycleDays: 8 });
 let h = plan({ price: 5000, cycle: 2, multiplier: 1.08 });
-ok(h.expectedReturn === 5400 && h.earnings === 400 && h.dailyPayout === 200 && h.total === 48 && h.periodMs === 3600000 && !h.locked, '5,000 for 2 days, total 5,400: 400 profit, 200 a day, 48 hourly payments');
+ok(h.expectedReturn === 5400 && h.earnings === 400 && h.dailyPayout === 200 && h.total === 2 && h.periodMs === 86400000 && !h.locked, '5,000 for 2 days, total 5,400: 400 profit, 200 a day, 2 daily payments at 00:00');
 let k = plan({ price: 5000, cycle: 2, multiplier: 1.08, category: 'wage' });
-ok(!k.locked && k.total === 48 && k.periodMs === 3600000 && k.expectedReturn === 5400, 'planSchedule has no Locking branch: even a product marked wage pays hourly');
+ok(!k.locked && k.total === 2 && k.periodMs === 86400000 && k.expectedReturn === 5400, 'planSchedule has no Locking branch: even a product marked wage pays daily');
 // the purchase route and the admin activation
 ok(/if \(!\(Number\(tier\.price\) > 0\)\) return res\.status\(400\)\.json\(\{ status: 'error', code: 'SOLD_OUT'/.test(src) && !/category === 'wage'/.test(src), 'a product with no price is refused; the server has no Locking rule');
 ok(/payoutModel: 'principal-last', periodMs: plan\.periodMs, principal: liveTier\.price/.test(src), 'a purchase stores the new rule, its period and the price to give back');
@@ -37,7 +37,7 @@ ok(/limit > 0 \? `<em class="v-badge">Times/.test(cli), 'the Times x/limit badge
 ok(/activated\$\/i\.test\(String\(t\.description/.test(cli) && /return 'Free \( '/.test(cli), 'a product the admin gave still reads "Free ( Gold )" in Balance Details');
 ok(!/STATE\.homeTab|STATE\.incomeTab/.test(cli), 'there is no tab state any more');
 ok(!/data-move/.test(adm), 'no manual moving: the category decides itself');
-ok(/merged\.forEach\(p => \{ p\.category = 'income'; \}\);/.test(src), 'the server makes every product hourly');
+ok(/merged\.forEach\(p => \{ p\.category = 'income'; \}\);/.test(src), 'the server makes every product the same daily kind');
 ok(!/ckIsWage|invCategory/.test(cli), 'the app has no Locking rule');
 ok(/const list = homeTabProducts\(\);\n\s+\$\('homeProducts'\)\.innerHTML/.test(cli), 'the live refresh of Home uses the same list as the page');
 ok(/vOwnedCount\(p\.key\) >= limit\) return `<button class="v-buy" type="button" onclick="notify\('Investment Limit\.\.\.'\)"/.test(cli), 'at the purchase limit the Buy now button stays blue and says "Investment Limit..."');

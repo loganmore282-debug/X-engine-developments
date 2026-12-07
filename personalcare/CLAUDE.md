@@ -229,3 +229,7 @@ Owner: "I want a referral code in a link to determine what will the default coun
 
 ## Admin menu is one swipe row on phones, like Tap Duel (owner, Dec 2026) (admin v190)
 - Under 900 px wide the admin tab menu (Dashboard, Users, Deposits ...) is ONE horizontal row you swipe sideways (no wrapping, no scroll bar); the header scrolls away with the page. On wide screens it wraps as before. Same CSS as Tap Duel.
+
+## Daily income at 00:00 Senegal time (owner, Dec 2026: "Make daily income to arrive at midnight 00:00 senegal time") (user v485, admin v191)
+- `planSchedule()` now makes every NEW purchase pay once a day: `total = cycle` payments, `periodMs = 86400000`, profit `earnings / cycle` a day, the purchase price returned with the last one (`payoutModel:'principal-last'` unchanged). The first payment is at the first 00:00 Senegal time after the purchase (`payoutFirstAt = eatNextMidnight(boughtAt)`), then every midnight; the 0.5 s sweep plus `armMidnightSweep()` (a timer aimed at the next midnight) credit it the moment 00:00 arrives. The admin gives a free product the same way.
+- Investments bought BEFORE this change keep the schedule stored on them (`periodMs` 3600000 = hourly) and finish as they were: nothing is converted or paid twice. A ledger row of a daily payment reads "<product> daily reward" (shown as "Daily Earnings"). The member app line is "Earnings every day at 00:00"; the admin Products screen says "Daily income" / "daily at 00:00".

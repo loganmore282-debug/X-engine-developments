@@ -719,7 +719,7 @@ async function getProductsRaw() {
     const touchedKeys = new Set(saved.map(p => p.key));
     const merged = saved.filter(p => !p.deleted)
       .concat(DEFAULT_PRODUCTS.filter(p => !touchedKeys.has(p.key)));
-    // Every product is the same kind (it pays its profit every hour). A product that costs nothing cannot be bought.
+    // Every product is the same kind (it pays its profit every day at 00:00 Senegal time). A product that costs nothing cannot be bought.
     merged.forEach(p => { p.category = 'income'; });
     merged.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
     _productsCache = merged;
@@ -1135,8 +1135,8 @@ function invPeriodMs(inv) { return Number(inv && inv.periodMs) > 0 ? Number(inv.
 // ── The payout plan of a bought product (owner: "if one buys a product of 5k for 2 days then total will be 5400, so 200 daily, so the
 // last day he gets 200 and the last hour gets his purchase price back") ──
 // The product's total payout INCLUDES the purchase price: 5,000 bought for 2 days with a total of 5,400 earns 400 (200 a day).
-//   * Hourly products pay that profit in equal hourly shares straight into the wallet, 24 shares a day, and the purchase price comes back
-//     together with the very last share (the last hour of the cycle).
+//   * Every product pays that profit in equal daily shares straight into the wallet, each at 00:00 Senegal time (the first at the first midnight after the
+//     purchase), and the purchase price comes back together with the very last share (the last midnight of the cycle).
 // Rows written before this rule have no `payoutModel` and keep the old schedule exactly (the whole total paid daily, no price back).
 function planSchedule(p, sett) {
   const price = Number(p && p.price) || 0;
@@ -1145,10 +1145,9 @@ function planSchedule(p, sett) {
   const earnings = Math.max(0, expectedReturn - price);
   return {
     price, cycle, expectedReturn, earnings,
-    total: cycle * 24,
-    periodMs: 3600000,
+    total: cycle,                  // one payment a day, at 00:00 Senegal time
+    periodMs: 86400000,
     dailyPayout: Math.round(earnings / cycle),
-    hourlyPayout: Math.round(earnings * 100 / (cycle * 24)) / 100,
   };
 }
 function eatParts(ts) {
@@ -2004,7 +2003,7 @@ async function _settleDueInvestmentNow(doc) {
           if (earnedPart > 0 || !newRule) {
             await db.collection('transactions').doc(`cashback:${payoutKey}`).createIfAbsent({
               userId: f.userId, statementId: newStatementId(), type: 'cashback',
-              description: !newRule ? `${f.tierLabel} daily cashback` : (fPeriod === 3600000 ? `${f.tierLabel} hourly reward` : `${f.tierLabel} reward released`),
+              description: !newRule ? `${f.tierLabel} daily cashback` : (fPeriod === 3600000 ? `${f.tierLabel} hourly reward` : `${f.tierLabel} daily reward`),
               amount: newRule ? earnedPart : amount, status: 'success', date, time, investmentId: doc.id, createdAt: dueAt
             });
           }
@@ -2740,7 +2739,7 @@ function publicProductView(p, sett) {
   const plan = planSchedule(p, sett);
   const st = productOpenState(p, Date.now());
   // expectedReturn is the TOTAL the member gets back (price + profit); dailyPayout / hourlyPayout are the profit shares.
-  return { ...p, cycle, expectedReturn, dailyPayout: plan.dailyPayout, hourlyPayout: plan.hourlyPayout, earnings: plan.earnings,
+  return { ...p, cycle, expectedReturn, dailyPayout: plan.dailyPayout, earnings: plan.earnings,
     isOpen: st.open, openMode: st.mode, opensAt: st.opensAt || null, closesAt: st.closesAt || null };
 }
 // ── WHY THESE READS CARRY AN ETag ──
@@ -3350,10 +3349,10 @@ app.post('/invest/create', async (req, res) => {
       });
       if (!debited) { await intentRef.delete().catch(() => {}); throw new Error('Could not complete the purchase. Please try again.'); }
       const { date, time } = nowStr();
-      // The first reward is one period after the purchase (one hour). The old "first purchase pays at once" rule does not apply: the last payment must land exactly when the cycle ends.
+      // The first reward arrives at the first 00:00 (Senegal time) after the purchase and then every midnight. The old "first purchase pays at once" rule does not apply.
       const boughtAtMs = Date.now();
       cashbackNow = false;   // (the old "first purchase pays at once" switch is gone: the schedule is the same for every purchase)
-      const payoutFirstAt = new Date(boughtAtMs + plan.periodMs);
+      const payoutFirstAt = new Date(eatNextMidnight(boughtAtMs));
       try {
         await invRef.set({
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
@@ -4784,7 +4783,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
   if (p?.name != null && typeof p.name !== 'string') return refuse('Name', 'must be text');
   const name = String(p?.name || '').trim().slice(0, 100);
   if (!name) return refuse('Name', 'cannot be blank');
-  const category = 'income';   // every product pays its profit every hour
+  const category = 'income';   // every product pays its profit every day at 00:00 Senegal time
   if (!plain(p?.price)) return refuse('Price', 'must be a number');
   const priceRaw = Number(p?.price);
   const price = Math.round(priceRaw);
@@ -5318,14 +5317,14 @@ app.post('/admin/user/grant-asset', async (req, res) => {
       if (u.data().status === 'banned') throw new Error('This account is suspended. Unban it before giving a product.');
       const price = Number(tier.price) || 0;
       if (!(price > 0)) throw new Error('This product has no price set');
-      // A free product earns its profit hourly like a bought one, but the member paid nothing, so no purchase price comes back.
+      // A free product earns its profit daily like a bought one, but the member paid nothing, so no purchase price comes back.
       const plan = planSchedule(tier, sett);
       const cycle = plan.cycle;
       const expectedReturn = plan.earnings;
       const { date, time } = nowStr();
       const created = await invRef.createIfAbsent({
         userId, tierKey: tier.key, tierLabel: tier.name, amount: price, cycle, expectedReturn,
-        status: 'active', payoutFirstAt: new Date(Date.now() + plan.periodMs), nextPayoutAt: new Date(Date.now() + plan.periodMs), dailyPayout: plan.dailyPayout, payoutsTotal: plan.total, payoutsMade: 0, paidOut: 0,
+        status: 'active', payoutFirstAt: new Date(eatNextMidnight(Date.now())), nextPayoutAt: new Date(eatNextMidnight(Date.now())), dailyPayout: plan.dailyPayout, payoutsTotal: plan.total, payoutsMade: 0, paidOut: 0,
         payoutModel: 'principal-last', periodMs: plan.periodMs, principal: 0, earnings: plan.earnings,
         isFirstInvestment: false, commissionBasis: 'deposit', commissionPaidLevels: [], commissionPending: false,
         category: 'income', granted: true, grantedBy: (req.adminUser && req.adminUser.username) || 'owner', requestId,
