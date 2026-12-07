@@ -501,6 +501,15 @@ var LANG_ROWS = [
   ['Slide to withdraw, or press Enter', 'Tambuza okuggyamu, oba nyiga Enter', 'Telezesha ili utoe, au bonyeza Enter', 'Glissez pour retirer, ou appuyez sur Entrée', '', ''],
   ['Invite friends to join by sharing investment links, complete cumulative tasks and receive high rewards', 'Yita mikwano okwegatta ng\'ogabana links z\'okusiga ssente, kola emirimu egy\'okugatta ofune empeera ennene', 'Alika marafiki kujiunga kwa kushiriki viungo vya uwekezaji, kamilisha kazi za jumla na upokee zawadi kubwa', 'Invitez vos amis en partageant des liens d\'investissement, accomplissez les tâches cumulatives et recevez de grandes récompenses', '', ''],
   ['Team Bonus', 'Bonasi y\'Ekibiina', 'Bonasi ya Timu', 'Bonus d\'équipe', '', ''],
+  ['Referral Bonus', 'Bonasi y\'Okuleeta', 'Bonasi ya Rufaa', 'Bonus de parrainage', '', ''],
+  ['Product Bonus', 'Bonasi y\'Ekintu', 'Bonasi ya Bidhaa', 'Bonus produit', '', ''],
+  ['Team deposit bonuses', 'Bonasi z\'okuteeka ssente z\'ekibiina', 'Bonasi za amana za timu', 'Bonus de recharge d\'équipe', '', ''],
+  ['Referral bonuses', 'Bonasi z\'okuleeta', 'Bonasi za rufaa', 'Bonus de parrainage', '', ''],
+  ['Product bonuses', 'Bonasi z\'ebintu', 'Bonasi za bidhaa', 'Bonus produit', '', ''],
+  ['Invite level 1 members', 'Gonza bammemba aba layini 1', 'Alika wanachama wa ngazi ya 1', 'Invitez des membres de niveau 1', '', ''],
+  ['Invite level 1 members who buy a product', 'Gonza bammemba aba layini 1 abagula ekintu', 'Alika wanachama wa ngazi ya 1 wanaonunua bidhaa', 'Invitez des membres de niveau 1 qui achètent un produit', '', ''],
+  ['Buy', 'Gula', 'Nunua', 'Acheter', '', ''],
+  ['Buy one of these products', 'Gula emu ku bintu bino', 'Nunua moja ya bidhaa hizi', 'Achetez l\'un de ces produits', '', ''],
   ['Complete tasks to earn', 'Kola emirimu ofune', 'Kamilisha kazi ili upate', 'Accomplissez des tâches pour gagner', '', ''],
   ['Bind Wallet Address', 'Gatta Endagiriro y\'Ensawo', 'Unganisha Anwani ya Pochi', 'Lier l\'adresse du portefeuille', '', ''],
   ['Real Name :', 'Erinnya lyo ddala :', 'Jina Halisi :', 'Nom réel :', '', ''],
@@ -3910,19 +3919,26 @@ async function loadBonuses(){
   const r = await api('/bonus/list');
   if (seq !== _bonusSeq || r.stale || !$('bnList')) return;
   if (r.status !== 'success') { $('bnList').innerHTML = '<div class="v-empty" onclick="loadBonuses()">Could not load the bonuses</div>'; return; }
-  $('bnList').innerHTML = r.bonuses.length ? r.bonuses.map(bonusCardHtml).join('') : '<div class="v-empty">NO DATA</div>';
+  const team = (r.bonuses || []).map(b => bonusCardHtml(b, 'team')), refs = (r.referralBonuses || []).map(b => bonusCardHtml(b, 'referral')), prods = (r.productBonuses || []).map(b => bonusCardHtml(b, 'product'));
+  const head = t => `<div class="bn-sec">${t}</div>`;
+  const parts = [];
+  if (team.length) parts.push((refs.length || prods.length ? head('<span>Team deposit bonuses</span>') : '') + team.join(''));
+  if (refs.length) parts.push(head('<span>Referral bonuses</span>') + refs.join(''));
+  if (prods.length) parts.push(head('<span>Product bonuses</span>') + prods.join(''));
+  $('bnList').innerHTML = parts.length ? parts.join('') : '<div class="v-empty">NO DATA</div>';
 }
 window.loadBonuses = loadBonuses;
-function bonusCardHtml(b){
+function bonusCardHtml(b, kind){
   const nf = v => Number(v).toLocaleString('en-US'), money = cur() + ' ' + nf(b.reward);
   const action = b.claimed ? '<div class="bn-prog bn-done">Claimed</div>'
     : b.achieved ? `<button type="button" class="bn-claim" onclick="claimBonus('${esc(b.id)}',this)">Claim</button>`
+    : kind === 'product' ? '<div class="bn-prog">Buy one of these products</div>'
     : `<div class="bn-prog" data-no-i18n>${esc(nf(b.current))} / ${esc(nf(b.target))}</div>`;
   return `<div class="bn-card">
     <div class="bn-amt" data-no-i18n>${esc(nf(b.reward))}</div>
     <div class="bn-body">
-      <div class="bn-row"><b class="bn-title"><span>Team Bonus</span><span data-no-i18n>-${esc(b.n)}</span></b><button type="button" class="bn-share" onclick="navigatePage('share')">Share</button></div>
-      <div class="bn-sub"><span>Complete tasks to earn</span> <b data-no-i18n>${esc(money)}</b></div>
+      <div class="bn-row"><b class="bn-title"><span>${kind === 'referral' ? 'Referral Bonus' : kind === 'product' ? 'Product Bonus' : 'Team Bonus'}</span><span data-no-i18n>-${esc(b.n)}</span></b>${kind === 'product' ? '' : `<button type="button" class="bn-share" onclick="navigatePage('share')">Share</button>`}</div>
+      <div class="bn-sub">${kind === 'referral' ? `<span>${b.needBought ? 'Invite level 1 members who buy a product' : 'Invite level 1 members'}</span> <b data-no-i18n>${esc(nf(b.target))}</b>` : kind === 'product' ? `<span>Buy</span> <b data-no-i18n>${esc((b.products || []).map(x => x.name).join(', '))}</b>` : '<span>Complete tasks to earn</span>'} <b data-no-i18n>${esc(money)}</b></div>
       ${action}
     </div>
   </div>`;

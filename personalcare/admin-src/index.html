@@ -3221,11 +3221,18 @@ async function renderSettings(){
       <button class="btn block" id="saveRates">Save rates</button>
     </div>
 
-    <h2 class="sec">Team bonuses</h2>
+    <h2 class="sec">Bonuses</h2>
     <div class="panel-card">
+      <h3 style="margin:0 0 8px;font-size:15px">Team deposit bonuses</h3>
       <div id="bonusRows"><p class="muted">Loading&hellip;</p></div>
-      <div class="row" style="margin:8px 0"><button class="btn ghost sm" id="bonusAdd" type="button">Add a bonus</button></div>
-      <button class="btn block" id="saveBonuses">Save team bonuses</button>
+      <div class="row" style="margin:8px 0 16px"><button class="btn ghost sm" id="bonusAdd" type="button">Add a team deposit bonus</button></div>
+      <h3 style="margin:0 0 8px;font-size:15px">Referral bonuses</h3>
+      <div id="refBonusRows"></div>
+      <div class="row" style="margin:8px 0 16px"><button class="btn ghost sm" id="refBonusAdd" type="button">Add a referral bonus</button></div>
+      <h3 style="margin:0 0 8px;font-size:15px">Product bonuses</h3>
+      <div id="prodBonusRows"></div>
+      <div class="row" style="margin:8px 0 16px"><button class="btn ghost sm" id="prodBonusAdd" type="button">Add a product bonus</button></div>
+      <button class="btn block" id="saveBonuses">Save bonuses</button>
     </div>
 
     <h2 class="sec">Support contacts</h2>
@@ -3250,21 +3257,49 @@ async function renderSettings(){
     <div class="panel-card" id="dbWipeCard" style="border:1px solid var(--danger)">
       <button class="btn danger block" id="dbWipeOpen">Reset database&hellip;</button>
     </div>`:''}`;
-  // Team bonuses: one row per bonus (target the whole team must recharge, reward paid once). A row keeps its id, so editing it never lets a member claim twice.
+  // Bonuses: one row per bonus, three kinds (team recharge target / number of level 1 referrals / bought one of the picked products). A row keeps its id, so editing it never lets a member claim twice.
+  let _bonusProducts = [];
   const bonusRowHtml=(b)=>`<div class="row bonus-row" data-id="${esc(b.id||'')}" style="align-items:flex-end;gap:8px;margin-bottom:8px">
       <div style="flex:1"><label>Team recharge target (${adminCur()})</label><input class="bt-target" type="number" min="1" step="1" value="${esc(b.target||'')}" inputmode="numeric"></div>
       <div style="flex:1"><label>Reward (${adminCur()})</label><input class="bt-reward" type="number" min="1" step="1" value="${esc(b.reward||'')}" inputmode="numeric"></div>
       <button class="btn danger sm bt-del" type="button">Remove</button></div>`;
+  const refRowHtml=(b)=>`<div class="bonus-row ref-row" data-id="${esc(b.id||'')}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div class="row" style="align-items:flex-end;gap:8px">
+        <div style="flex:1"><label>Number of level 1 referrals</label><input class="bt-target" type="number" min="1" step="1" value="${esc(b.target||'')}" inputmode="numeric"></div>
+        <div style="flex:1"><label>Reward (${adminCur()})</label><input class="bt-reward" type="number" min="1" step="1" value="${esc(b.reward||'')}" inputmode="numeric"></div>
+        <button class="btn danger sm bt-del" type="button">Remove</button></div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:8px;width:auto"><input class="bt-bought" type="checkbox" style="width:auto" ${b.needBought?'checked':''}> Count only referrals who bought a product</label></div>`;
+  const prodRowHtml=(b)=>`<div class="bonus-row prod-row" data-id="${esc(b.id||'')}" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div class="row" style="align-items:flex-end;gap:8px">
+        <div style="flex:1"><label>Reward (${adminCur()})</label><input class="bt-reward" type="number" min="1" step="1" value="${esc(b.reward||'')}" inputmode="numeric"></div>
+        <button class="btn danger sm bt-del" type="button">Remove</button></div>
+      <label style="margin-top:8px">Paid when the member buys any of these products</label>
+      <div class="bt-prods" style="display:flex;flex-wrap:wrap;gap:6px 14px">${(_bonusProducts.length?_bonusProducts:(b.productKeys||[]).map(k=>({key:k,name:k}))).map(p=>`<label style="display:flex;align-items:center;gap:6px;width:auto;margin:0"><input type="checkbox" class="bt-prod" value="${esc(p.key)}" style="width:auto" ${(b.productKeys||[]).includes(p.key)?'checked':''}> <span data-no-i18n>${esc(p.name)}</span></label>`).join('')}</div></div>`;
   const bonusWire=()=>document.querySelectorAll('.bt-del').forEach(b=>{ b.onclick=()=>b.closest('.bonus-row').remove(); });
-  api('/admin/bonuses').then(r=>{ const box=$('bonusRows'); if(!box || box.querySelector('.bonus-row')) return;
-    box.innerHTML = r.status==='success' ? ((r.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>') : '<p class="muted">Could not load the bonuses.</p>'; bonusWire(); });
-  $('bonusAdd').addEventListener('click',()=>{ const none=$('bonusNone'); if(none) none.remove(); $('bonusRows').insertAdjacentHTML('beforeend', bonusRowHtml({})); bonusWire(); });
+  const fillBonuses=r=>{
+    $('bonusRows').innerHTML = (r.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No team deposit bonuses yet.</p>';
+    $('refBonusRows').innerHTML = (r.referralBonuses||[]).map(refRowHtml).join('') || '<p class="muted" id="refBonusNone">No referral bonuses yet.</p>';
+    $('prodBonusRows').innerHTML = (r.productBonuses||[]).map(prodRowHtml).join('') || '<p class="muted" id="prodBonusNone">No product bonuses yet.</p>';
+    bonusWire();
+  };
+  api('/admin/bonuses').then(r=>{ if(!$('bonusRows')) return;
+    if(r.status!=='success'){ $('bonusRows').innerHTML='<p class="muted">Could not load the bonuses.</p>'; return; }
+    _bonusProducts = r.products||[]; fillBonuses(r); });
+  const addRow=(boxId,noneId,html)=>{ const none=$(noneId); if(none) none.remove(); $(boxId).insertAdjacentHTML('beforeend', html); bonusWire(); };
+  $('bonusAdd').addEventListener('click',()=>addRow('bonusRows','bonusNone',bonusRowHtml({})));
+  $('refBonusAdd').addEventListener('click',()=>addRow('refBonusRows','refBonusNone',refRowHtml({})));
+  $('prodBonusAdd').addEventListener('click',()=>addRow('prodBonusRows','prodBonusNone',prodRowHtml({})));
   $('saveBonuses').addEventListener('click', async()=>{
-    const rows=[...document.querySelectorAll('#bonusRows .bonus-row')].map(r=>({ id:r.dataset.id, target:r.querySelector('.bt-target').value.trim(), reward:r.querySelector('.bt-reward').value.trim() }));
-    if(rows.some(r=>!/^\d+$/.test(r.target)||!/^\d+$/.test(r.reward))){ toast('Every target and reward must be a whole number.','err'); return; }
-    const d=await api('/admin/bonuses/save', { bonuses: rows.map(r=>({ id:r.id, target:+r.target, reward:+r.reward })) });
-    toast(d.status==='success'?'Team bonuses saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ $('bonusRows').innerHTML=(d.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>'; bonusWire(); }
+    const num=/^\d+$/;
+    const team=[...document.querySelectorAll('#bonusRows .bonus-row')].map(r=>({ id:r.dataset.id, target:r.querySelector('.bt-target').value.trim(), reward:r.querySelector('.bt-reward').value.trim() }));
+    const refs=[...document.querySelectorAll('#refBonusRows .bonus-row')].map(r=>({ id:r.dataset.id, target:r.querySelector('.bt-target').value.trim(), reward:r.querySelector('.bt-reward').value.trim(), needBought:r.querySelector('.bt-bought').checked }));
+    const prods=[...document.querySelectorAll('#prodBonusRows .bonus-row')].map(r=>({ id:r.dataset.id, reward:r.querySelector('.bt-reward').value.trim(), productKeys:[...r.querySelectorAll('.bt-prod:checked')].map(x=>x.value) }));
+    if([...team,...refs].some(r=>!num.test(r.target)||!num.test(r.reward)) || prods.some(r=>!num.test(r.reward))){ toast('Every target and reward must be a whole number.','err'); return; }
+    if(prods.some(r=>!r.productKeys.length)){ toast('Pick at least one product for every product bonus.','err'); return; }
+    const d=await api('/admin/bonuses/save', { bonuses: team.map(r=>({ id:r.id, target:+r.target, reward:+r.reward })),
+      referralBonuses: refs.map(r=>({ id:r.id, target:+r.target, reward:+r.reward, needBought:r.needBought })), productBonuses: prods.map(r=>({ id:r.id, reward:+r.reward, productKeys:r.productKeys })) });
+    toast(d.status==='success'?'Bonuses saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    if(d.status==='success') fillBonuses(d);
   });
   // Says plainly, from the two times typed above, whether withdrawing is open at this moment (Senegal time, the same clock the server uses).
   function refreshWitNow(){

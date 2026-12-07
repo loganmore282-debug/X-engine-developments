@@ -629,6 +629,8 @@ const DEFAULT_SETTINGS = {
   // TEAM BONUSES (Home > Bonus): a one-time reward when the member's WHOLE team (levels 1 to 3) has recharged a cumulative amount. The owner adds the rows in
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
+  // REFERRAL BONUSES (a reward when the member has N level-1 referrals) and PRODUCT BONUSES (a reward when the member has bought one of the products the owner picked). Same one-claim rules as the team bonuses.
+  referralBonuses: [], productBonuses: [],
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -2248,7 +2250,7 @@ app.use(async (req, res, next) => {
 // here (the app's own figure is never trusted), and the credit, the "already claimed" token and the totals land in ONE atomic user update, so a double tap,
 // two phones or a retry after a crash can never pay the same bonus twice. The ledger row (type team_reward) is written, or repaired, afterwards.
 const BONUS_MAX_ROWS = 50;
-function sanitizeBonusRows(rows, history) {
+function sanitizeBonusRows(rows, history, usedExt) {
   if (!Array.isArray(rows)) return { error: 'Send a list of bonuses.' };
   if (rows.length > BONUS_MAX_ROWS) return { error: `At most ${BONUS_MAX_ROWS} bonuses.` };
   const out = [], targets = new Set();
@@ -2263,7 +2265,7 @@ function sanitizeBonusRows(rows, history) {
   }
   // A row keeps the id it has. A row without a usable id gets back the id its target ever had (`history`), so deleting a bonus and typing it again cannot turn it
   // into a new, claimable one; only a target that never existed gets a fresh id.
-  const used = new Set();
+  const used = new Set(usedExt || []);
   for (const r of out) { if (/^[a-z0-9]{1,16}$/.test(r.id) && !used.has(r.id)) used.add(r.id); else r.id = ''; }
   for (const r of out) {
     if (r.id) continue;
@@ -2275,22 +2277,124 @@ function sanitizeBonusRows(rows, history) {
   out.sort((x, y) => x.target - y.target);
   return { rows: out };
 }
+// Referral bonuses: the reward is paid once the member has `target` level-1 referrals (needBought: only members who bought a product count).
+// Product bonuses: the reward is paid once the member has bought ANY of the picked products. An id is remembered for good per target / per set of products.
+function assignBonusIds(out, keyOf, history, used) {
+  for (const r of out) { if (/^[a-z0-9]{1,16}$/.test(r.id) && !used.has(r.id)) used.add(r.id); else r.id = ''; }
+  for (const r of out) {
+    if (r.id) continue;
+    const old = history && history[keyOf(r)];
+    if (typeof old === 'string' && /^[a-z0-9]{1,16}$/.test(old) && !used.has(old)) r.id = old;
+    else { do { r.id = 'b' + crypto.randomBytes(4).toString('hex'); } while (used.has(r.id)); }
+    used.add(r.id);
+  }
+}
+const refBonusKey = r => 'r' + r.target;
+const prodBonusKey = r => 'p' + r.productKeys.join(',');
+function sanitizeReferralBonusRows(rows, history, usedExt) {
+  if (!Array.isArray(rows)) return { error: 'Send a list of referral bonuses.' };
+  if (rows.length > BONUS_MAX_ROWS) return { error: `At most ${BONUS_MAX_ROWS} referral bonuses.` };
+  const out = [], targets = new Set();
+  for (const r of rows) {
+    const target = strictAdminAmount(r && r.target), reward = strictAdminAmount(r && r.reward);
+    if (!Number.isInteger(target) || target < 1 || target > 100000) return { error: 'Every referral target must be a whole number of members from 1 to 100000.' };
+    if (!Number.isInteger(reward) || reward < 1 || reward > MAX_MONEY_AMOUNT) return { error: `Every reward must be a whole number from 1 to ${MAX_MONEY_AMOUNT}.` };
+    if (targets.has(target)) return { error: `Two referral bonuses have the same number of referrals (${target}).` };
+    targets.add(target);
+    out.push({ id: String((r && r.id) || ''), target, reward, needBought: !!(r && (r.needBought === true || r.needBought === 'true' || r.needBought === 1)) });
+  }
+  assignBonusIds(out, refBonusKey, history, new Set(usedExt || []));
+  out.sort((x, y) => x.target - y.target);
+  return { rows: out };
+}
+function sanitizeProductBonusRows(rows, history, usedExt) {
+  if (!Array.isArray(rows)) return { error: 'Send a list of product bonuses.' };
+  if (rows.length > BONUS_MAX_ROWS) return { error: `At most ${BONUS_MAX_ROWS} product bonuses.` };
+  const out = [], sets = new Set();
+  for (const r of rows) {
+    const reward = strictAdminAmount(r && r.reward);
+    if (!Number.isInteger(reward) || reward < 1 || reward > MAX_MONEY_AMOUNT) return { error: `Every reward must be a whole number from 1 to ${MAX_MONEY_AMOUNT}.` };
+    const keys = Array.from(new Set((Array.isArray(r && r.productKeys) ? r.productKeys : []).map(k => String(k || '').trim().slice(0, 60)).filter(Boolean))).sort();
+    if (!keys.length) return { error: 'Pick at least one product for every product bonus.' };
+    if (keys.length > 30) return { error: 'At most 30 products in one product bonus.' };
+    const k = keys.join(',');
+    if (sets.has(k)) return { error: 'Two product bonuses have exactly the same products.' };
+    sets.add(k);
+    out.push({ id: String((r && r.id) || ''), productKeys: keys, reward });
+  }
+  assignBonusIds(out, prodBonusKey, history, new Set(usedExt || []));
+  return { rows: out };
+}
+function referralBonusRows(rows) {
+  const ok = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.id === 'string' && Number(r.target) > 0 && Number(r.reward) > 0);
+  return sanitizeReferralBonusRows(ok).rows || [];
+}
+function productBonusRows(rows) {
+  const ok = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.id === 'string' && Number(r.reward) > 0 && Array.isArray(r.productKeys) && r.productKeys.length);
+  return sanitizeProductBonusRows(ok).rows || [];
+}
+// Progress read live from the database (the app's own figures are never trusted).
+async function directReferralCount(userId, needBought) {
+  const snap = await db.collection('users').where('referredBy', '==', userId).get();
+  let n = 0;
+  snap.forEach(d => {
+    if (d.id === userId) return;
+    const v = d.data();
+    if (v.status === 'banned' || v.registrationDone === false) return;
+    if (needBought && !(finiteMoney(v.totalInvested) > 0)) return;
+    n++;
+  });
+  return n;
+}
+async function boughtProductKeys(userId) {
+  const snap = await db.collection('investments').where('userId', '==', userId).get();
+  const keys = new Set();
+  snap.forEach(d => { const v = d.data(); if (v && v.tierKey && finiteMoney(v.amount) > 0) keys.add(String(v.tierKey)); });
+  return keys;
+}
 function bonusRows(rows) {
   const ok = (Array.isArray(rows) ? rows : []).filter(r => r && typeof r.id === 'string' && Number(r.target) > 0 && Number(r.reward) > 0);
   return sanitizeBonusRows(ok).rows || [];
+}
+// Product names by key for the bonus screens (a product the owner later deleted shows under its key).
+async function productNameMap() {
+  const m = {};
+  try { for (const p of await getProductsRaw()) if (p && p.key) m[p.key] = String(p.name || p.label || p.key); } catch (_) {}
+  return m;
+}
+// Every kind of bonus in one list: kind 'team' (team recharge), 'referral' (level-1 referrals), 'product' (bought one of the picked products).
+function allBonusRows(sett) {
+  return [
+    ...bonusRows(sett.teamBonuses).map((r, i) => ({ ...r, kind: 'team', idx: i })),
+    ...referralBonusRows(sett.referralBonuses).map((r, i) => ({ ...r, kind: 'referral', idx: i })),
+    ...productBonusRows(sett.productBonuses).map((r, i) => ({ ...r, kind: 'product', idx: i })),
+  ];
 }
 app.get('/bonus/list', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [uSnap, sett, team] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), wholeTeamStats(userId)]);
+    const sett0 = await getSettings();
+    const refRows = referralBonusRows(sett0.referralBonuses), prodRows = productBonusRows(sett0.productBonuses);
+    const [uSnap, team, refAll, refBought, bought, names] = await Promise.all([
+      db.collection('users').doc(userId).get(), wholeTeamStats(userId),
+      refRows.length ? directReferralCount(userId, false) : 0,
+      refRows.some(r => r.needBought) ? directReferralCount(userId, true) : 0,
+      prodRows.length ? boughtProductKeys(userId) : new Set(),
+      prodRows.length ? productNameMap() : {},
+    ]);
     if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
     const u = uSnap.data();
     if (u.status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
     const claimed = new Set(u.creditedBonusKeys || []);
+    const sett = sett0;
     const bonuses = bonusRows(sett.teamBonuses).map((b, i) => ({ id: b.id, n: i + 1, target: b.target, reward: b.reward,
       current: Math.min(team.deposits, b.target), achieved: team.deposits >= b.target, claimed: claimed.has('bonus:' + b.id) }));
-    res.json({ status: 'success', teamDeposits: team.deposits, bonuses });
+    const referralBonuses = refRows.map((b, i) => { const have = b.needBought ? refBought : refAll;
+      return { id: b.id, n: i + 1, target: b.target, reward: b.reward, needBought: !!b.needBought, current: Math.min(have, b.target), achieved: have >= b.target, claimed: claimed.has('bonus:' + b.id) }; });
+    const productBonuses = prodRows.map((b, i) => { const has = b.productKeys.filter(k => bought.has(k));
+      return { id: b.id, n: i + 1, reward: b.reward, products: b.productKeys.map(k => ({ key: k, name: names[k] || k })), achieved: has.length > 0, claimed: claimed.has('bonus:' + b.id) }; });
+    res.json({ status: 'success', teamDeposits: team.deposits, bonuses, referralBonuses, productBonuses });
   } catch (e) {
     console.error('Bonus list error:', e.message);
     res.status(500).json({ status: 'error', message: 'Could not load the bonuses' });
@@ -2303,7 +2407,7 @@ app.post('/bonus/claim', async (req, res) => {
   if (!id) return res.status(400).json({ status: 'error', message: 'Unknown bonus' });
   try {
     const sett = await getSettings();
-    const rows = bonusRows(sett.teamBonuses), idx = rows.findIndex(r => r.id === id), row = rows[idx];
+    const row = allBonusRows(sett).find(r => r.id === id), idx = row ? row.idx : -1;
     if (!row) return res.status(400).json({ status: 'error', code: 'BONUS_GONE', message: 'This bonus is no longer available.' });
     const key = 'bonus:' + row.id;
     const out = await withLock('bonusclaim:' + userId, async () => {
@@ -2312,16 +2416,27 @@ app.post('/bonus/claim', async (req, res) => {
       if (!first.exists) return { code: 404, body: { status: 'error', message: 'User not found' } };
       if (first.data().status === 'banned') return { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } };
       const { date, time } = nowStr();
+      let described = `Team Bonus-${idx + 1}: team recharge ${fmtMoney(row.target)}`;
+      if (row.kind === 'referral') described = `Referral Bonus-${idx + 1}: ${row.target} level 1 referral${row.target === 1 ? '' : 's'}`;
+      if (row.kind === 'product') { const nm = await productNameMap(); described = `Product Bonus-${idx + 1}: bought ${row.productKeys.map(k => nm[k] || k).join(', ')}`; }
       const ledger = () => db.collection('transactions').doc(`team-bonus:${userId}:${row.id}`).createIfAbsent({
-        userId, statementId: newStatementId(), type: 'team_reward', description: `Team Bonus-${idx + 1}: team recharge ${fmtMoney(row.target)}`,
+        userId, statementId: newStatementId(), type: 'team_reward', description: described,
         amount: row.reward, bonusKey: key, status: 'success', date, time, createdAt: FieldValue.serverTimestamp(),
       });
       if ((first.data().creditedBonusKeys || []).includes(key)) {
         await ledger();   // repairs a ledger row a crash left behind; never pays again
         return { code: 409, body: { status: 'error', code: 'ALREADY_CLAIMED', message: 'Already claimed' } };
       }
-      const have = (await wholeTeamStats(userId)).deposits;
-      if (have < row.target) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: `Your team has recharged ${fmtMoney(have)}. You need ${fmtMoney(row.target)} to claim this.` } };
+      if (row.kind === 'team') {
+        const have = (await wholeTeamStats(userId)).deposits;
+        if (have < row.target) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: `Your team has recharged ${fmtMoney(have)}. You need ${fmtMoney(row.target)} to claim this.` } };
+      } else if (row.kind === 'referral') {
+        const have = await directReferralCount(userId, !!row.needBought);
+        if (have < row.target) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: `You have ${have} level 1 referral${have === 1 ? '' : 's'}${row.needBought ? ' who bought a product' : ''}. You need ${row.target} to claim this.` } };
+      } else {
+        const bought = await boughtProductKeys(userId);
+        if (!row.productKeys.some(k => bought.has(k))) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: 'Buy one of the products of this bonus to claim it.' } };
+      }
       let balance = 0, applied = false;
       await withLock('bal:' + userId, async () => {
         applied = await uRef.updateIf({ creditedBonusKeys: { $ne: key }, status: { $ne: 'banned' } }, {
@@ -2332,7 +2447,7 @@ app.post('/bonus/claim', async (req, res) => {
       });
       if (!applied) return { code: 409, body: { status: 'error', code: 'ALREADY_CLAIMED', message: 'Already claimed' } };
       // The money is already in the wallet: if only the history row fails to write, still say success (a retry repairs the row).
-      try { await ledger(); } catch (_) { try { await ledger(); } catch (e2) { console.error('Team bonus ledger row failed (credit applied, a retry repairs it):', e2.message); } }
+      try { await ledger(); } catch (_) { try { await ledger(); } catch (e2) { console.error('Bonus ledger row failed (credit applied, a retry repairs it):', e2.message); } }
       return { code: 200, body: { status: 'success', amount: row.reward, walletBalance: balance, message: `${fmtMoney(row.reward)} added to your wallet` } };
     });
     res.status(out.code).json(out.body);
@@ -2340,22 +2455,42 @@ app.post('/bonus/claim', async (req, res) => {
 });
 app.get('/admin/bonuses', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { res.json({ status: 'success', bonuses: bonusRows((await getSettings()).teamBonuses) }); }
+  try {
+    const sett = await getSettings();
+    const names = await productNameMap();
+    res.json({ status: 'success', bonuses: bonusRows(sett.teamBonuses), referralBonuses: referralBonusRows(sett.referralBonuses), productBonuses: productBonusRows(sett.productBonuses),
+      products: Object.keys(names).map(k => ({ key: k, name: names[k] })) });
+  }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the bonuses' }); }
 });
 app.post('/admin/bonuses/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const stored = await getSettings();
+    const body = req.body || {};
     // Every target's id is remembered for good (a removed bonus keeps its id on record), so the same target typed again later is the same bonus.
-    const hist = Object.assign({}, stored.bonusIdByTarget); for (const r of bonusRows(stored.teamBonuses)) hist[String(r.target)] = r.id;
-    const r = sanitizeBonusRows(req.body && req.body.bonuses, hist);
-    if (r.error) return res.status(400).json({ status: 'error', message: r.error });
-    const remember = Object.assign({}, hist); for (const b of r.rows) remember[String(b.target)] = b.id;
-    await db.collection('settings').doc('main').set({ teamBonuses: r.rows, bonusIdByTarget: remember }, { merge: true });
+    const hist = Object.assign({}, stored.bonusIdByTarget);
+    for (const r of bonusRows(stored.teamBonuses)) hist[String(r.target)] = r.id;
+    for (const r of referralBonusRows(stored.referralBonuses)) hist[refBonusKey(r)] = r.id;
+    for (const r of productBonusRows(stored.productBonuses)) hist[prodBonusKey(r)] = r.id;
+    // A list that is not sent stays as it is; the ids of the other lists are kept apart so no two bonuses ever share an id.
+    const used = new Set();
+    const team = body.bonuses !== undefined ? sanitizeBonusRows(body.bonuses, hist, used) : { rows: bonusRows(stored.teamBonuses) };
+    if (team.error) return res.status(400).json({ status: 'error', message: team.error });
+    team.rows.forEach(r => used.add(r.id));
+    const refs = body.referralBonuses !== undefined ? sanitizeReferralBonusRows(body.referralBonuses, hist, used) : { rows: referralBonusRows(stored.referralBonuses) };
+    if (refs.error) return res.status(400).json({ status: 'error', message: refs.error });
+    refs.rows.forEach(r => used.add(r.id));
+    const prods = body.productBonuses !== undefined ? sanitizeProductBonusRows(body.productBonuses, hist, used) : { rows: productBonusRows(stored.productBonuses) };
+    if (prods.error) return res.status(400).json({ status: 'error', message: prods.error });
+    const remember = Object.assign({}, hist);
+    for (const b of team.rows) remember[String(b.target)] = b.id;
+    for (const b of refs.rows) remember[refBonusKey(b)] = b.id;
+    for (const b of prods.rows) remember[prodBonusKey(b)] = b.id;
+    await db.collection('settings').doc('main').set({ teamBonuses: team.rows, referralBonuses: refs.rows, productBonuses: prods.rows, bonusIdByTarget: remember }, { merge: true });
     _settingsCacheTs = 0;
-    logAdminAction(req, 'team_bonuses_saved', { count: r.rows.length });
-    res.json({ status: 'success', bonuses: r.rows });
+    logAdminAction(req, 'team_bonuses_saved', { count: team.rows.length, referral: refs.rows.length, product: prods.rows.length });
+    res.json({ status: 'success', bonuses: team.rows, referralBonuses: refs.rows, productBonuses: prods.rows });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the bonuses' }); }
 });
 // The owner's check of the referral codes: how many accounts have the new format, how many still wait to be changed, whether any code is shared by two
@@ -2644,7 +2779,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (['teamBonuses', 'bonusIdByTarget', 'referencePrefix', 'parkedHosts', 'baseDomain'].includes(k)) continue;
+      if (['teamBonuses', 'bonusIdByTarget', 'referralBonuses', 'productBonuses', 'referencePrefix', 'parkedHosts', 'baseDomain'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -4487,7 +4622,7 @@ app.post('/admin/settings/update', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const updates = req.body.settings || {};
-    delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
+    delete updates.teamBonuses; delete updates.bonusIdByTarget; delete updates.referralBonuses; delete updates.productBonuses;   // only /admin/bonuses/save may change them (it checks every row)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
