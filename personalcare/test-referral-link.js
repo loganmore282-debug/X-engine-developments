@@ -3,8 +3,8 @@
 const fs = require('node:fs'), assert = require('node:assert/strict'), vm = require('node:vm');
 const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
-ok(/return code \? `\$\{shareOrigin\(\)\}\/\?ref=\$\{encodeURIComponent\(String\(code\)\.toUpperCase\(\)\)\}` : ''/.test(mod) && /const link = shareLinkFor\(code\)/.test(mod), 'the Share page builds the new link: <address>/?ref=CODE');
-ok(!/share\.html\?v=\$\{/.test(mod), 'and no longer the old share.html form');
+ok(/return code \? `\$\{shareOrigin\(\)\}\/share\.html\?v=\$\{Math\.floor\(Date\.now\(\) \/ 1000\)\}&code=\$\{encodeURIComponent\(String\(code\)\.toUpperCase\(\)\)\}` : ''/.test(mod) && /const link = shareLinkFor\(code\)/.test(mod), 'the Share page builds the link: <address>/share.html?v=<time>&code=CODE');
+ok(/share\.html\?v=\$\{Math/.test(mod), 'the link carries the share.html page and a time stamp');
 // the real capture function, run against each link form
 const a = mod.indexOf('function captureReferralFromUrl(){'); let d = 0, i = mod.indexOf('{', a); for (; i < mod.length; i++) { if (mod[i] === '{') d++; else if (mod[i] === '}' && --d === 0) break; }
 const fnSrc = mod.slice(a, i + 1);

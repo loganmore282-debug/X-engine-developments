@@ -217,3 +217,6 @@ Owner: "I want a referral code in a link to determine what will the default coun
 - ALL spin code is REMOVED: the Lucky Wheel (floating icon, page, rules, sound, `/wheel/*`, `/admin/wheel*`, `/admin/user/grant-spins`, `remove-spins`, `wheelSpins` collection, `wheel*` settings), the older Turntable (`/turntable/*`, `turntableSpins`, per-product `spinMin/spinMax/spinCount`, `turntable*` settings) and the `spinhero` banner slot. Old transactions of type `turntable` still show as "Lucky Wheel" in history and still count in `EARNING_TX_TYPES`, so past prizes keep counting in members' totals. Old `wheelSpins` / `turntableSpins` documents stay in the database, unused.
 - Caches: user v481, admin v184. Tests removed: test-weekend-fee, test-weekend, test-spin-wheel, test-daily-wheel-spin, test-spin-sources, test-wheel-sound.
 
+
+## Invite link format (owner, Dec 2026)
+- The invite link is `https://<random 4 characters>.<domain>/share.html?v=<unix seconds>&code=<CODE>` (e.g. `https://4uq5.mydomain.com/share.html?v=1796672171&code=FH1OK`), made by `shareLinkFor()`; the random address needs `deploy/set-wildcard.sh <domain>` (Hostinger DNS + wildcard certificate). Older forms (`/?ref=`, `inviteCode`, `/refCode=`) still work. Cache user v482.

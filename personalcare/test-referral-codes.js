@@ -60,9 +60,9 @@ async function member(ref) {
   const again = await J('POST', '/register', { pin: '123456', referralCode: '' }, A.tok); eq((await J('GET', '/account', undefined, A.tok)).j.account.referralCode, before, 'registering again keeps the same code ' + again.s);
   // 8b) the owner's check: everything is in the new format, one code per account, nothing shared
   eq((await J('POST', '/admin/referral-codes/check', {}, A.tok)).s, 401, 'a member cannot run the check');
-  // 9) the app: the link is the address plus ?ref=CODE, and a link in any older form is still read
+  // 9) the app: the link is <random>.domain/share.html?v=<time>&code=CODE, and a link in any older form is still read
   const mod = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8'), html = fs.readFileSync(path.join(__dirname, 'user-src/index.html'), 'utf8');
-  ok(/function shareLinkFor\(code\)\{ return code \? `\$\{shareOrigin\(\)\}\/\?ref=\$\{encodeURIComponent\(String\(code\)\.toUpperCase\(\)\)\}`/.test(mod), 'the shared link is <address>/?ref=CODE');
+  ok(/function shareLinkFor\(code\)\{ return code \? `\$\{shareOrigin\(\)\}\/share\.html\?v=\$\{Math\.floor\(Date\.now\(\) \/ 1000\)\}&code=\$\{encodeURIComponent\(String\(code\)\.toUpperCase\(\)\)\}`/.test(mod), 'the shared link is <address>/share.html?v=<time>&code=CODE');
   ok(/search\.get\('inviteCode'\) \|\| search\.get\('ref'\)/.test(mod) && /\/refCode=/.test(mod) && /hp\.get\('inviteCode'\)/.test(mod), 'links in the older forms are still read');
   ok(/id="regReferral"[^>]*text-transform:uppercase/.test(html), 'the invitation code box writes capitals');
   console.log(`PASS: referral codes (${n} checks)`); child.kill('SIGKILL'); process.exit(0);

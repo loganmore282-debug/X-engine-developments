@@ -4234,8 +4234,9 @@ function shareOrigin(){
   if (!d || location.protocol !== 'https:' || !(h === d || h.endsWith('.' + d))) return location.origin;
   return 'https://' + shareLabel() + '.' + d;
 }
-// The invite link is the address plus ?ref=CODE (for example https://ug.example.com/?ref=58E6BX). Links made in the older forms keep working (captureReferralFromUrl).
-function shareLinkFor(code){ return code ? `${shareOrigin()}/?ref=${encodeURIComponent(String(code).toUpperCase())}` : ''; }
+// The invite link is a random 4-character address, the page share.html, a time stamp (so no two links are the same) and the code, for example
+// https://4uq5.example.com/share.html?v=1796672171&code=FH1OK. Links made in the older forms (?ref=CODE ...) keep working (captureReferralFromUrl).
+function shareLinkFor(code){ return code ? `${shareOrigin()}/share.html?v=${Math.floor(Date.now() / 1000)}&code=${encodeURIComponent(String(code).toUpperCase())}` : ''; }
 window.copyShareLink = function(btn){
   const t = STATE.teamStats || {}, a = STATE.account || {};
   const link = shareLinkFor(a.referralCode || t.referralCode || '');
