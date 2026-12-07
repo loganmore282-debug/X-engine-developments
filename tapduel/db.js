@@ -38,7 +38,7 @@ let _mdb    = null;
 
 async function connectMongo(_ignored) {
   const dir = process.env.TAPDUEL_DATA_DIR || '/srv/tapduel-data';
-  _store = openStore({ dir, backupDir: process.env.TAPDUEL_BACKUP_DIR || undefined, keepBackups: Number(process.env.TAPDUEL_KEEP_BACKUPS) || 14, sync: process.env.TAPDUEL_SYNC, log: console });
+  _store = openStore({ dir, backupDir: process.env.TAPDUEL_BACKUP_DIR || undefined, keepBackups: Number(process.env.TAPDUEL_KEEP_BACKUPS) || 14, sync: process.env.TAPDUEL_SYNC, log: console, afterBackup: f => require('./offsite').shipIfConfigured(f, console) });
   _mdb = _store;
   const st = _store.stats();
   console.log(`Tap Duel database opened (${dir}): ${st.docs} document(s) in ${Object.keys(st.collections).length} collection(s)`);

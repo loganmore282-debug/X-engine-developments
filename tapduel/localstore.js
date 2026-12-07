@@ -446,7 +446,7 @@ class Cursor {
 class LocalStore {
   // opts: { dir, keepBackups = 14, compactBytes = 64 MB, log = console }
   constructor(opts) {
-    this.dir = opts.dir; this.backupDir = opts.backupDir || path.join(opts.dir, 'backups'); this.keep = opts.keepBackups || 14; this.compactBytes = opts.compactBytes || 64 * 1024 * 1024;
+    this.afterBackup = opts.afterBackup || null; this.dir = opts.dir; this.backupDir = opts.backupDir || path.join(opts.dir, 'backups'); this.keep = opts.keepBackups || 14; this.compactBytes = opts.compactBytes || 64 * 1024 * 1024;
     this.log = opts.log || console;
     this.cols = new Map(); this.gen = 0; this.fd = null; this.journalBytes = 0;
     this.buf = []; this.waiters = []; this.flushing = false; this.broken = null; this.closed = false; this.lockPath = path.join(this.dir, 'LOCK');
@@ -686,6 +686,7 @@ class LocalStore {
     fs.unlinkSync(raw);
     const all = fs.readdirSync(dir).filter(f => /^backup-.*\.jsonl\.gz$/.test(f)).sort();
     for (const f of all.slice(0, Math.max(0, all.length - this.keep))) { try { fs.unlinkSync(path.join(dir, f)); } catch (_) {} }
+    if (this.afterBackup) { try { Promise.resolve(this.afterBackup(out)).catch(() => {}); } catch (_) {} }   // e.g. the encrypted off-site copy (offsite.js); never holds up or breaks the backup
     return { file: out, docs: n };
   }
   static restoreFromBackup(backupFile, dir) {
