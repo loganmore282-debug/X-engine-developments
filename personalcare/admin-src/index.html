@@ -3542,7 +3542,12 @@ async function renderSettings(){
       <p class="muted" style="margin-top:0">Renames the app everywhere inside it &mdash; the browser tab and the app name. Up to 24 characters.</p>
       <label>App name</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','PersonalCare'))}" placeholder="PersonalCare">
       <button class="btn block" id="saveBrandName" style="margin-top:6px">Save app name</button>
-    </div>`;
+    </div>
+    ${SESSION_ROLE==='owner'?`<h2 class="sec" style="color:var(--danger)">Reset database</h2>
+    <div class="panel-card" id="dbWipeCard" style="border:1px solid var(--danger)">
+      <p class="muted" style="margin-top:0">Empties the database so the app starts fresh. You choose what goes, see the numbers first, and must type the admin key and the words <b>RESET DATABASE</b>. Everything that is deleted is first saved in a backup file on the server. This cannot be undone from this panel.</p>
+      <button class="btn danger block" id="dbWipeOpen">Reset database&hellip;</button>
+    </div>`:''}`;
   // Team bonuses: one row per bonus (target the whole team must recharge, reward paid once). A row keeps its id, so editing it never lets a member claim twice.
   const bonusRowHtml=(b)=>`<div class="row bonus-row" data-id="${esc(b.id||'')}" style="align-items:flex-end;gap:8px;margin-bottom:8px">
       <div style="flex:1"><label>Team recharge target (${adminCur()})</label><input class="bt-target" type="number" min="1" step="1" value="${esc(b.target||'')}" inputmode="numeric"></div>
@@ -3639,7 +3644,39 @@ async function renderSettings(){
     toast(d.status==='success'?'App name saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if (d.status==='success') applyAdminBrandName(name);
   });
+  if($('dbWipeOpen')) $('dbWipeOpen').addEventListener('click', openDbWipe);
 }
+
+// ── RESET DATABASE (owner only) ──
+async function openDbWipe(){
+  const b=$('dbWipeOpen'); b.disabled=true; b.textContent='Loading...';
+  const r=await api('/admin/database/preview'); b.disabled=false; b.innerHTML='Reset database&hellip;';
+  if(r.status!=='success'){ toast(r.message||'Could not read the database','err'); return; }
+  const cols=r.collections||[], sum=g=>cols.filter(c=>c.group===g).reduce((a,c)=>a+c.count,0), names=g=>cols.filter(c=>c.group===g&&c.count).map(c=>esc(c.name)+' ('+c.count+')').join(', ')||'nothing';
+  openModal(`<h3 style="margin-top:0;color:var(--danger)">Reset database</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="dwMembers" checked style="width:auto;margin-top:3px"><span><b>Members and money</b> &mdash; ${sum('members')} records<br><span class="muted" style="font-size:12px">Accounts, balances, recharges, withdrawals, purchases, records, teams, chat, gift-code use. ${names('members')}</span></span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="dwSetup" style="width:auto;margin-top:3px"><span><b>Setup too</b> &mdash; ${sum('setup')} records<br><span class="muted" style="font-size:12px">Settings, products, pictures, texts, payment methods, chat profiles, staff accounts. ${names('setup')}</span></span></label>
+    <p class="muted" style="font-size:12px;margin:10px 0">Never deleted: the system markers, the admin log and admin sessions. A backup of everything deleted is saved on the server first.</p>
+    <label>Admin key</label><input id="dwKey" type="password" autocomplete="off" placeholder="Type the admin key again">
+    ${r.needsCode?'<label style="margin-top:8px">Authenticator code</label><input id="dwCode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6-digit code">':''}
+    <label style="margin-top:8px">Type <b>${esc(r.phrase)}</b> to confirm</label><input id="dwPhrase" autocomplete="off" placeholder="${esc(r.phrase)}">
+    <div id="dwMsg" class="muted" style="margin-top:8px"></div>
+    <button class="btn danger block" id="dwGo" style="margin-top:10px" disabled>Delete now</button>`);
+  const go=$('dwGo'), ph=$('dwPhrase');
+  const ready=()=>{ go.disabled = ph.value.trim()!==r.phrase || !$('dwKey').value || (!$('dwMembers').checked && !$('dwSetup').checked); };
+  ['dwPhrase','dwKey','dwMembers','dwSetup'].forEach(id=>{ $(id).addEventListener('input',ready); $(id).addEventListener('change',ready); });
+  go.addEventListener('click', async()=>{
+    const groups=[]; if($('dwMembers').checked) groups.push('members'); if($('dwSetup').checked) groups.push('setup');
+    go.disabled=true; go.textContent='Saving backup and deleting...'; $('dwMsg').textContent='';
+    const d=await api('/admin/database/delete',{ key:$('dwKey').value, totp:$('dwCode')?$('dwCode').value:'', phrase:ph.value.trim(), groups });
+    if(d.status==='success'){
+      const total=Object.values(d.deleted||{}).reduce((a,n)=>a+n,0);
+      $('dwMsg').innerHTML='<b style="color:var(--ok,#1a9c3c)">Deleted '+total+' records.</b><br>Backup saved on the server in <code>'+esc(d.backupDir)+'</code>.<br>The system is restarting; this page reloads in a few seconds.';
+      go.style.display='none'; setTimeout(()=>location.reload(),6000);
+    } else { $('dwMsg').innerHTML='<span style="color:var(--danger)">'+esc(d.message||'Failed')+'</span>'; go.textContent='Delete now'; ready(); }
+  });
+}
+
 
 // ── MODAL ──
 function openModal(html){ const r=$('modalRoot'); r.innerHTML=`<div class="modal-bg" data-close></div><div class="modal"><button class="modal-close" data-close>&times;</button>${html}</div>`; r.classList.remove('hidden'); r.querySelectorAll('[data-close]').forEach(e=>e.addEventListener('click',closeModal)); }

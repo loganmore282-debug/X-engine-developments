@@ -220,3 +220,8 @@ Owner: "I want a referral code in a link to determine what will the default coun
 
 ## Invite link format (owner, Dec 2026)
 - The invite link is `https://<random 4 characters>.<domain>/share.html?v=<unix seconds>&code=<CODE>` (e.g. `https://4uq5.mydomain.com/share.html?v=1796672171&code=FH1OK`), made by `shareLinkFor()`; the random address needs `deploy/set-wildcard.sh <domain>` (Hostinger DNS + wildcard certificate). Older forms (`/?ref=`, `inviteCode`, `/refCode=`) still work. Cache user v482.
+
+## Reset database (owner only, Admin > Settings, last card) (owner, Dec 2026)
+- `db-wipe.js` + `/admin/database/preview` and `/admin/database/delete` (ported from Smart AI, adapted to the local database). Groups decided by the SERVER by collection name: `members` (everything not listed, so a new collection is counted and named in the preview), `setup` (settings, products, banners, content, payChannels, adminUsers, adminPushTokens), `system` (meta, adminAuditLog, adminSessions, securityEvents: never deleted).
+- Needs the owner login + the admin key typed again (+ the authenticator code if set) + the words `RESET DATABASE`. Before deleting, a backup of the WHOLE database is written to `/srv/personalcare-backups/before-reset/<time>/backup-*.jsonl.gz` (README inside; put back with `deploy/restore-backup.sh <file>`) and read back; if that fails nothing is deleted. While it runs, non-admin routes answer 503; afterwards the process exits (pm2 restarts it) so no memory is left. Written in the admin log as `database_reset`.
+- Test: `test-db-wipe.js`. Admin cache v185. `db-wipe.js` is in `deploy/deploy.sh`'s file list.

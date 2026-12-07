@@ -48,6 +48,8 @@ async function connectMongo(_ignored) {
 // Closes the database cleanly (used on shutdown) so the last writes are on disk.
 async function closeDb() { if (_store) { const s = _store; _store = null; await s.close(); } }
 function dbStats() { return _store ? _store.stats() : null; }
+// The open database itself (db-wipe.js reads its collection list and deletes through it).
+function dbHandle() { return _store; }
 function backupNow(destDir) { if (!_store) throw new Error('database not open'); return _store.backup(destDir); }
 
 // Every field server.js filters on via .where() needs an index here -- without
@@ -599,4 +601,4 @@ const db = {
   },
 };
 
-module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow };
+module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow, dbHandle };
