@@ -226,3 +226,6 @@ Owner: "I want a referral code in a link to determine what will the default coun
 ## No link previews at all (owner, Dec 2026: "Remove link previews") (admin v189)
 - Removed the Telegram preview card completely: `/public/link-preview-page`, `/public/link-preview-image`, the `linkpreview` picture slot, the settings `linkPreviewTitle` / `linkPreviewText`, the "Link preview (Telegram)" block in Admin > Pictures, the nginx rule that sent Telegram's crawler to the app (`$personalcare_tg_bot`) and `test-link-preview.js`.
 - Every link-preview crawler (WhatsApp, Telegram, Facebook, Twitter, Slack, Discord ...) now gets `/no-preview.html`, an empty page, so a pasted link shows no card; real browsers get the app.
+
+## Admin menu is one swipe row on phones, like Tap Duel (owner, Dec 2026) (admin v190)
+- Under 900 px wide the admin tab menu (Dashboard, Users, Deposits ...) is ONE horizontal row you swipe sideways (no wrapping, no scroll bar); the header scrolls away with the page. On wide screens it wraps as before. Same CSS as Tap Duel.

@@ -136,6 +136,13 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .topbar b{font-size:16px}
   .spacer{flex:1}
   .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px}
+  @media (max-width:900px){
+    .topbar{position:static}                                   /* the header moves away with the page: nothing hides behind it */
+    .topbar-inner{flex-wrap:wrap;row-gap:8px}
+    .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -2px;padding-bottom:10px}   /* all the tabs in ONE row you swipe */
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{flex:0 0 auto;white-space:nowrap}
+  }
   .tab{background:transparent;border:1px solid transparent;padding:8px 13px;border-radius:9px;font-size:13px;font-weight:700;
     color:var(--sub);cursor:pointer}
   .tab.active{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
