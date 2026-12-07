@@ -155,8 +155,8 @@ svg.ic{display:block;flex:none}
 .card2 .in{display:flex;align-items:center;height:96u;padding:0 28u;border-radius:28u;background:rgba(255,255,255,.08);border:1px solid var(--line);margin-bottom:6u}
 .card2 .in b{flex:none;margin-right:20u;padding-right:20u;border-right:1px solid var(--line);font-size:28u;color:var(--gold)}
 .card2 .in input{height:96u;font-size:31u}
-.chips{display:flex;flex-wrap:wrap;gap:14u;margin-top:16u}
-.chip{height:68u;padding:0 26u;border-radius:34u;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:26u;font-weight:700}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:14u;margin-top:16u}
+.chip{height:72u;padding:0 8u;text-align:center;white-space:nowrap;border-radius:36u;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:26u;font-weight:700}
 .nets{display:flex;gap:14u}.nets button{flex:1;height:84u;border-radius:26u;text-align:center;font-size:26u;font-weight:700;background:rgba(255,255,255,.08);border:1.5px solid var(--line)}
 .nets button.on{border-color:var(--gold);color:var(--gold);background:rgba(255,176,0,.12)}
 .fl{margin-bottom:6u}.fl input{height:96u;padding:0 28u;border-radius:28u;background:rgba(255,255,255,.08);border:1px solid var(--line);font-size:30u}
