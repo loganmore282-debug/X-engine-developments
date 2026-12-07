@@ -115,6 +115,5 @@ assert.match(out,/location = \/h5\/ \{\n\s+if \(\$personalcare_tg_bot\)/,'and on
 assert.ok(/id="lpTitle"/.test(adm) && /id="lpText"/.test(adm) && /linkPreviewTitle: \$\('lpTitle'\)\.value, linkPreviewText: \$\('lpText'\)\.value/.test(adm), 'the admin edits the title and the text and saves them');
 assert.ok(/\[\['linkPreviewTitle', 70\], \['linkPreviewText', 220\]\]/.test(srv) && /linkPreviewTitle: '', linkPreviewText: ''/.test(srv), 'the server trims and caps them, and defaults are empty');
 assert.ok(/id="linkPreviewFile"/.test(adm)&&/wirePersonalCareImageSlot\('linkpreview'/.test(adm)&&/fileToSquareDataUrl/.test(adm),'and uploads a square picture');
-assert.ok(/WhatsApp and other apps show no preview at all/.test(adm),'the panel says WhatsApp shows none');
 assert.ok(/'linkPreviewTitle', 'linkPreviewText'\]\.includes\(k\)/.test(srv)&&/'avatar', 'recthumb', 'linkpreview'\]/.test(srv),'the words stay out of the public settings; the picture is a normal admin slot');
 console.log('PASS: link preview wiring (nginx, admin)');

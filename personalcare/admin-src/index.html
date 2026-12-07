@@ -331,7 +331,6 @@ window.createPersonalCareIdleSession = function(key, onExpire, onActivity){
            between them and the panel is the one screen they cannot read. -->
       <select id="langLogin" title="The language this panel is shown in" data-no-i18n></select>
     </div>
-    <p class="muted">Owner: leave username blank and enter your admin key. Staff: enter the username and password you were given.</p>
     <input id="userInput" type="text" placeholder="Username (leave blank if you're the owner)" autocomplete="off">
     <input id="keyInput" type="password" placeholder="Admin key / password" autocomplete="off">
     <input id="totpInput" class="hidden" type="text" inputmode="numeric" maxlength="7" placeholder="6-digit code from your authenticator app" autocomplete="one-time-code">
@@ -1221,14 +1220,12 @@ async function renderAnalytics(silent){
       'No accounts repeatedly trying to withdraw more than their balance.');
     return `
     <div class="row" style="align-items:center;margin:18px 0 6px"><h2 class="sec" style="flex:1;margin:0">Suspicious activity (${ab.period}-day, ${ab.minCount}+ to appear)</h2></div>
-    <p class="muted" style="margin:0 0 10px">Owner-only. Patterns worth a look, not automatic accusations -- a slow connection or a genuine mistake can also produce a repeat or two.</p>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Repeated failed recharges</h2>
       <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Failures</th><th>Recent amounts</th><th>Last seen</th></tr></thead><tbody>${failedDepRows}</tbody></table></div></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Repeated insufficient-funds withdraw attempts</h2>
       <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Attempts</th><th>Recent tries</th><th>Last seen</th></tr></thead><tbody>${insufficientRows}</tbody></table></div></div>`;
   })() : '';
   const staffTable = sa.byStaff.length ? `<div class="panel-card"><h2 class="sec" style="margin-top:0">Staff withdrawal approvals (${a.period}-day)</h2>
-    <p class="muted" style="margin-top:0">Who's actually approving/declining payouts, and how much of the workload each person carries.</p>
     <div class="table-scroll"><table><thead><tr><th>Staff</th><th>Approved</th><th>Declined</th><th>Handled</th><th>Share</th><th>Amount approved</th><th>Last action</th></tr></thead>
     <tbody>${sa.byStaff.map(s=>`<tr><td><b>${esc(s.actor)}</b></td><td style="color:var(--ok)">${s.approvals}</td><td style="color:var(--danger)">${s.declines}</td>
       <td>${s.totalHandled}</td><td>${s.sharePct}%</td><td>${ugx(s.amountApproved)}</td><td>${s.lastAt?fdate(s.lastAt):'—'}</td></tr>`).join('')}</tbody></table></div></div>
@@ -1259,7 +1256,6 @@ async function renderAnalytics(silent){
     return `<div class="panel-card">
       <div class="row" style="align-items:center;margin-top:0"><h2 class="sec" style="flex:1;margin:0">VPS health</h2>
         <span style="display:flex;align-items:center;gap:6px;font-weight:700;color:${dotColor}"><i style="width:8px;height:8px;border-radius:50%;background:${dotColor};display:inline-block"></i>${label}</span></div>
-      <p class="muted" style="margin-top:0">Live, updates automatically -- no need to refresh the page.</p>
       <div class="cards">
         <div class="stat"><div class="n" style="color:${dbUp?'var(--ok)':'var(--danger)'}">${dbUp ? sh.db.pingMs + ' ms' : 'Down'}</div><div class="l">Database ping</div></div>
         <div class="stat"><div class="n" style="color:${lagOk?'var(--ok)':lagWarn?'var(--gold)':'var(--danger)'}">${sh.eventLoopLagMs} ms</div><div class="l">Callback lag (responsiveness)</div></div>
@@ -1276,7 +1272,6 @@ async function renderAnalytics(silent){
     <div class="seg">${[7,30,90].map(d=>`<button class="${_anPeriod===d?'on':''}" data-per="${d}">${d} days</button>`).join('')}</div>
     <div class="panel-card">
       <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><h2 class="sec" style="margin:0;flex:1">Transactions for a day</h2><label class="muted">Select day <input id="analytics-day" type="date" value="${esc(selected.day||a.today)}" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"></label><button id="analytics-today" class="btn">Today</button></div>
-      <p class="muted" style="margin:8px 0 12px">Senegal time (UTC+0). Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
       <div class="cards">
         <div class="stat"><div class="n" style="color:var(--ok)">${ugx(selected.depositsCompletedAmount)}</div><div class="l">Deposits credited (${selected.depositsCompletedCount||0})</div></div>
         <div class="stat"><div class="n" style="color:var(--danger)">${ugx(selected.withdrawalsCompletedAmount)}</div><div class="l">Withdrawals paid (${selected.withdrawalsCompletedCount||0})</div></div>
@@ -1285,14 +1280,12 @@ async function renderAnalytics(silent){
       </div>
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Cashback schedule for ${esc(selected.day||a.today)}</h2>
-      <p class="muted">Saved purchase terms, paid every 24 hours from the purchase (a member's first purchase pays its first cashback at once; products bought before this rule are paid at midnight 00:00 Senegal time), with the same rounding as settlement. Scheduled cashback is credited to wallets; members decide when to withdraw. Future purchases and deposits are unknown.</p>
       <div class="cards">
         <div class="stat"><div class="n">${ugx(schedule.scheduledAmount)}</div><div class="l">Contract cashback scheduled for this day</div></div>
         <div class="stat"><div class="n">${ugx(schedule.unpaidAmount)}</div><div class="l">This day's cashback still unpaid (eligible accounts)</div></div>
         <div class="stat"><div class="n">${schedule.maturingCount||0}</div><div class="l">Contracts scheduled to finish this day</div></div>
         <div class="stat"><div class="n">${ugx(schedule.pausedUnpaidAmount)}</div><div class="l">This day's unpaid cashback on banned or unavailable accounts</div></div>
       </div>
-      <p class="muted">Historical dates show contractual schedules, including contracts that have since matured. Unpaid figures reflect current settlement progress, not a historical balance snapshot. Scheduled returns include the contract's full return; principal is not added again.</p>
       ${schedule.invalidContracts?`<p class="muted" style="color:var(--gold)">${schedule.invalidContracts} contract(s) have incomplete schedule data and are excluded from these calculations.</p>`:''}
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Outstanding now (all request dates)</h2>
@@ -1301,7 +1294,7 @@ async function renderAnalytics(silent){
         <div class="stat"><div class="n">${ugx(open.withdrawalsAmount)}</div><div class="l">Requested withdrawals awaiting payout, net (${open.withdrawalsCount||0})</div></div>
         <div class="stat"><div class="n">${ugx(schedule.overdueNowAmount)}</div><div class="l">Cashback due now, awaiting settlement (eligible accounts)</div></div>
         <div class="stat"><div class="n">${ugx(schedule.pausedOverdueAmount)}</div><div class="l">Cashback due on banned or unavailable accounts</div></div>
-      </div><p class="muted">Open requests can complete, fail or be cancelled; no completion date is guaranteed. Cashback due and withdrawal requests are separate figures and must not be added as a prediction of today's withdrawals. All withdrawal amounts shown are net payouts.</p>
+      </div>
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Withdrawals to be processed today</h2>
       <p class="muted">Follows your withdrawal rules (Settings): ${wt.rules.needProduct?'a member must have bought a product, ':''}minimum ${ugx(wt.rules.min)}${wt.rules.multiple?', multiples of '+ugx(wt.rules.multiple):''}${wt.rules.max?', at most '+ugx(wt.rules.max)+' each':''}, fee ${wt.rules.feePct||0}%, ${wt.rules.perMonth?wt.rules.perMonth+' withdrawal'+(wt.rules.perMonth===1?'':'s')+' a month':'no monthly limit'}, one unpaid request at a time${wt.rules.hours?', open '+esc(wt.rules.hours):''}. Banned members and unrestricted members are handled as the server handles them.</p>
@@ -1312,7 +1305,6 @@ async function renderAnalytics(silent){
         <div class="stat"><div class="n">${ugx(wt.canDo.gross)}</div><div class="l">Same members, wallet amount before the fee</div></div>
       </div>
       <p class="muted">Not counted because a rule stops them: ${wt.blocked.noProduct||0} with no product bought, ${wt.blocked.hasRequest||0} with a request already waiting, ${wt.blocked.monthlyUsed||0} who used this month's number of withdrawals, ${wt.blocked.belowMin||0} below the minimum once cut to the allowed multiple, ${wt.blocked.banned||0} banned.${wt.waiting.heldCount?` ${wt.waiting.heldCount} waiting request(s) (${ugx(wt.waiting.heldNet)}) belong to banned members.`:''}</p>
-      <p class="muted">The second figure is a ceiling, not a forecast: it assumes every member who is allowed to withdraw asks for the most they can, once, today.</p>
     </div>
     ${a.truncated?'<p class="muted" style="color:var(--gold)">Some totals may be incomplete because an analytics scan reached its record limit. Use transaction records and database reconciliation for a complete total.</p>':''}
     <div class="cards">
@@ -1345,16 +1337,13 @@ async function renderAnalytics(silent){
         <div class="stat"><div class="n">${plAct.dueNow||0}</div><div class="l">Plans past their last payment time</div></div>
       </div>
       <h3 style="margin:16px 0 6px">Most purchased products</h3>
-      <p class="muted" style="margin-top:0">Every active or finished purchase held (the newest 10,000), most purchased first.</p>
       <div class="table-scroll"><table><thead><tr><th>#</th><th>Product</th><th>Times purchased</th><th>Active now</th><th>Total invested</th></tr></thead><tbody>${mostRows}</tbody></table></div>
       <h3 style="margin:16px 0 6px">Maturity dates</h3>
-      <p class="muted" style="margin-top:0">The day each active plan makes its last payment (it matures), with the cashback still to be paid to those plans. Overdue plans are counted on today.</p>
       <div class="table-scroll"><table><thead><tr><th>Date</th><th>Plans maturing</th><th>Invested</th><th>Cashback still to pay</th></tr></thead><tbody>${matRows}</tbody></table></div>
       <h3 style="margin:16px 0 6px">Next plans to mature</h3>
       <div class="table-scroll"><table><thead><tr><th>Member</th><th>Product</th><th>Invested</th><th>Cashback still to pay</th><th>Matures</th></tr></thead><tbody>${nextRows}</tbody></table></div>
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Running products (active contracts)</h2>
-      <p class="muted" style="margin-top:0">Uses each active contract's saved purchase terms, so later catalog price or cashback edits do not rewrite past deals.</p>
       <div class="table-scroll"><table><thead><tr><th>Product</th><th>Active plans</th><th>Invested</th><th>Paid out</th><th>Contract payout remaining</th></tr></thead><tbody>${runningRows}</tbody></table></div></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Top referrers</h2>
       <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Direct team</th><th>Commission earned</th></tr></thead>
@@ -1799,19 +1788,16 @@ async function openUser(uid){
       <button class="btn sky sm" id="pwBtn" title="Set a new login password for this user">Reset password</button>
     </div>
     <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+(2217\d{8}|(?!221)\d{8,15})$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
-    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This CHANGES the number they log in with (their old number stops working) and signs them out everywhere. Tell them the new number.</div>
     <div class="row">
       <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX, or +254XXXXXXXXX for another country"></div>
       <button class="btn sky sm" id="phoneFixBtn">Save phone</button>
     </div>
     ${u.registrationDone===false?`<label style="margin-top:14px">Complete registration</label>
-    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This account signed up (their login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them and, if you know who invited them, enter their referrer's code.</div>
     <div class="row">
       <div style="flex:2"><input id="completeRegCode" type="text" placeholder="Referrer's code"></div>
       <button class="btn sky sm" id="completeRegBtn">Complete</button>
     </div>`:''}
     ${!u.referredBy?`<label style="margin-top:14px">Attach referrer</label>
-    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Attach the member's referrer once. If this member has already bought their first product, the Level 1 / 2 / 3 reward on it is paid now. A reward already paid is never paid again; a recharge pays nothing.</div>
     <div class="row">
       <div style="flex:2"><input id="attachRefCode" type="text" placeholder="Referrer's code"></div>
       <button class="btn sky sm" id="attachRefBtn">Attach</button>
@@ -1827,7 +1813,7 @@ async function openUser(uid){
       <div style="flex:3"><select id="grantAsset"><option value="">Loading products…</option></select></div>
       <button class="btn sky sm" id="grantAssetBtn" disabled>Activate</button>
     </div>
-    <div class="muted" style="font-size:11.5px;margin-top:4px">Free for the member: nothing is taken from their wallet. It runs like a bought product and pays its full return.</div>`:''}
+    `:''}
     <h4 style="margin:18px 0 8px;font-size:14px">Saved withdrawal accounts</h4>
     ${(r.bankAccounts||[]).length?(r.bankAccounts).map(a=>`<div class="kv"><span class="k">${esc(a.holder||'Account')}</span><span>${esc(a.network||'')} · ${esc(a.phone||'')}${SESSION_ROLE==='owner'?` <button class="btn danger sm" data-rmbank="${esc(a.id)}" style="margin-left:8px">Remove</button>`:''}</span></div>`).join(''):'<p class="muted" style="margin:0">None saved.</p>'}
     ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal limits</h4>
@@ -2008,7 +1994,6 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:4px"><h2 class="sec" style="flex:1;margin:0">Deposits</h2></div>
-    <p class="muted" style="margin:0 0 12px">Every Manual Pay claim, all time. Check the payment landed in your account, then press Force-credit; press Reject if it did not.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
@@ -2159,7 +2144,6 @@ async function renderWithdrawals(){
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Withdrawals</h2>
 </div>
-    <p class="muted" style="margin:0 0 12px">Every payout is sent by hand: send the money from your own account to the Manual Pay account on the row, then tap <b>Mark as paid</b>. Marking a row paid only records a payment you have already made, it never sends anything.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
@@ -2250,7 +2234,6 @@ async function renderProducts(){
   const incomeList = list;
   $('content').innerHTML = `
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Prices, payouts and the opening schedule are saved for <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> &mdash; the country in the switch at the top. Names, photos and order are shared by every country.</p>` : ''}
-    <p class="muted" style="margin:0 0 12px;font-size:12px">Set each product's member-facing name, photo and display position however you want. The stable key is only the internal reference that keeps existing purchases attached to that product.</p>
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products &middot; Hourly income (${incomeList.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
       <button class="btn sm ghost" id="addStarters" title="Creates PersonalCare A to PersonalCare J if they are missing; never changes a product that already exists">Add PersonalCare A to J</button>
       <button class="btn sm ghost" id="clearProd">Clear all</button>
@@ -2289,7 +2272,6 @@ function editProduct(p, order){
   openModal(`
     <h3>${p.key?'Edit product':'New product'}</h3>
     <label>Member-facing product name</label><input id="pLabel" value="${esc(p.name||p.label||'')}" placeholder="e.g. PersonalCare A">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see this name. It is independent from the stable key below.</p>
     <label>Stable key (internal; preserve for existing products)</label><input id="pKey" value="${esc(p.key||'')}" placeholder="personalcare-a">
     <div class="row">
       <div><label>Price (${adminCur()})</label><input id="pPrice" type="number" value="${p.price||''}" placeholder="500000"></div>
@@ -2302,12 +2284,10 @@ function editProduct(p, order){
     <div class="row">
       <div><label>Daily profit (${adminCur()}) <span class="muted" style="font-weight:400">automatic</span></label><input id="pDaily" type="text" readonly tabindex="-1" value=""></div>
     </div>
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">The profit is paid every hour, and the purchase price comes back with the last hour. The total payout INCLUDES the purchase price: price 5,000, total 5,400, 2 days = 400 profit = 200 a day.</p>
-    ${`<p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Each product has its OWN multiplier — nothing is fixed globally. Type a multiplier and the total payout fills in automatically (and vice versa). If both are set, the multiplier wins, so repricing a product updates its payout on its own.</p>
+    ${`
     <label>VIP level (0 = none)</label><input id="pVip" type="number" min="0" max="100" step="1" value="${p.vip>0?p.vip:''}" placeholder="0">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">A member's VIP is the highest VIP among the products they own, including products you give them.</p>`}
+    `}
     <label>Purchase limit per member (0 = no limit)</label><input id="pLimit" type="number" min="0" step="1" value="${p.buyLimit>0?p.buyLimit:''}" placeholder="0">
-    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">Members see it on the card as owned/limit, for example 0/3.</p>
     <div class="row">
       <div><label>Display position (lower appears first)</label><input id="pOrder" type="number" value="${p.order!=null?p.order:(order!=null?order:0)}"></div>
     </div>
@@ -2325,8 +2305,6 @@ function editProduct(p, order){
       <label style="width:auto;margin:0"><input type="checkbox" id="pActive" ${p.active!==false?'checked':''} style="width:auto"></label></div>
     ${`    <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
-    <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
-      Upcoming above overrides both. Times are Senegal time.</div>
     <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
     <input id="pOpenAt" type="datetime-local" value="${p.openAt?new Date(Number(p.openAt)).toISOString().slice(0,16):''}">
     <div class="row2">
@@ -2445,7 +2423,6 @@ async function renderMessages(){
   $('content').innerHTML = `
     <h2 class="sec">Messages</h2>
     <div class="panel-card">
-      <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's in-app Messages inbox. Leave the ID blank to post a new message; fill it to edit an existing one.</div>
       ${ADMIN_REGIONS.length>1?`<div class="muted" style="font-size:12px;margin-bottom:8px">${ADMIN_REGION==='all'
         ? 'This message will go to <b>every country</b>. Pick one country in the switch above to write for that country only &mdash; useful when the wording names an amount, a currency or a payment operator.'
         : `This message will go to <b>${esc(regionByKeyAdmin().name)}</b> members only.`}</div>`:''}
@@ -2512,7 +2489,6 @@ async function renderAdmins(){
   $('content').innerHTML = `
     <h2 class="sec">Admin accounts</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">You (the owner) always sign in with the master admin key. It's never given to anyone below. Create a separate username + password for each other person who needs access.</p>
       <div class="row">
         <div><label>Username</label><input id="aaUser" placeholder="e.g. mary" autocomplete="off"></div>
         <div><label>Password</label><input id="aaPass" type="password" placeholder="Password" autocomplete="new-password"></div>
@@ -2585,7 +2561,6 @@ function drawPayMethods(){
   const namesCard = `
     <div class="panel-card" style="margin-bottom:14px">
       <h3 style="margin:0 0 4px;font-size:15px">Name members see on the Deposit page</h3>
-      <p class="muted" style="margin:0 0 10px;font-size:12px">Type any name you like. Leave one empty to use its normal name.</p>
       <div class="row">
         <div><label>Manual Pay (the name of the method on the Deposit page)</label><input id="pmNameMan" maxlength="30" value="${esc(s.payNameManual || '')}" placeholder="Manual Pay"></div>
       </div>
@@ -2608,7 +2583,6 @@ function drawPayMethods(){
     </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment</h2>
-    <p class="muted" style="margin:0 0 12px">Members pay with <b>Manual Pay</b> on the Deposit page. Inside it they choose one of the methods you add below (Wave, Orange Money ...). They pay your number, send you the transaction ID, and you approve it in <b>Deposits</b> (Force-credit) or reject it.</p>
     ${namesCard}
     ${manualForm}
     ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
@@ -2621,7 +2595,7 @@ function drawPayMethods(){
           </div>
           <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
           <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
-        </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, Manual Pay is not shown to members.</p>'}
+        </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet.</p>'}
     </div>`;
   const sn = $('pmSaveNames');
   if (sn) sn.onclick = async () => {
@@ -2682,7 +2656,7 @@ async function renderAuditLog(){
   const list = r.log||[];
   $('content').innerHTML = `
     <h2 class="sec">Activity log</h2>
-    <div class="panel-card"><p class="muted" style="margin-top:0">The most recent 200 sensitive actions across the panel, newest first.</p></div>
+    <div class="panel-card"></div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead>
     <tbody>${list.length?list.map(e=>`
       <tr><td style="white-space:nowrap">${fdate(e.createdAt)}</td><td><b>${esc(e.actor||'?')}</b></td>
@@ -2776,7 +2750,7 @@ async function renderReferrals(){
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0" id="refsCount">Referrals (${_refs.length}${r.truncated?'+':''})</h2></div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_refs.length+' referrals only. The platform has more than this list can currently display.</div>':''}
     <div class="panel-card" style="margin-bottom:6px"><input id="refSearch" placeholder="Search any phone number or referral code"></div>
-    <p class="muted" id="refSearchHint" style="margin:0 0 12px">Find any member here -- tap the result to see their team size and their team's total deposits.</p>
+    <p class="muted" id="refSearchHint" style="margin:0 0 12px"></p>
     <div id="refTableWrap"></div>`;
   $('refSearch').addEventListener('input', drawRefs);
   drawRefs();
@@ -2788,7 +2762,7 @@ function drawRefs(){
   const hint = $('refSearchHint');
   if (!raw) {
     // No search term -- the original relationship table (who referred whom).
-    if (hint) hint.textContent = "Find any member here -- tap the result to see their team size and their team's total deposits.";
+    if (hint) hint.textContent = "";
     wrap.innerHTML = `<div class="panel-card table-scroll"><table><thead><tr><th>Referred user</th><th>Referrer's code</th><th>Invested</th><th>Status</th></tr></thead>
       <tbody>${_refs.length?_refs.map(x=>`<tr class="clickable" data-uid="${esc(x.id)}"><td><b>${esc(x.phone||'')}</b></td><td>${esc(x.referrerCode||'None')}</td><td>${ugx(x.invested)}</td><td><span class="pill-tag ${x.status==='banned'?'t-bad':'t-ok'}">${x.status==='banned'?'Banned':'Active'}</span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No referrals yet</td></tr>'}</tbody></table></div>`;
   } else {
@@ -2860,7 +2834,6 @@ async function renderBanners(){
   $('content').innerHTML = `
     <h2 class="sec">Home banner</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">Home tab's top banner &mdash; a 3-slide carousel with dots.</p>
       <div class="banner-row">
         ${bannerImage?`<img class="img-thumb" src="${esc(bannerImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${bannerImage?'Custom image':'<span class="muted">Default artwork</span>'}</div>
@@ -2871,7 +2844,6 @@ async function renderBanners(){
 
     <h2 class="sec">Home banner &middot; slide 2</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The second banner (the Home banner above is the first). Same size as the main banner. The app has exactly two banners.</p>
       <div class="banner-row">
         ${homeSlide2Image?`<img class="img-thumb" src="${esc(homeSlide2Image)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${homeSlide2Image?'Custom image':'<span class="muted">Not set &mdash; slide skipped</span>'}</div>
@@ -2882,21 +2854,18 @@ async function renderBanners(){
 
     <h2 class="sec">Home banner slide speed</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">How many seconds each Home banner stays before the next one slides in.</p>
       <label>Seconds (2&ndash;60)</label><input id="bannerSlideSecs" type="number" min="2" max="60" step="1" value="${esc(v('bannerSlideSeconds',5))}">
       <button class="btn block" id="saveBannerSpeed" style="margin-top:10px">Save slide speed</button>
     </div>
 
     <h2 class="sec">Balance count-up speed</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">When a member opens Deposit or Withdraw, the Available / Balance figure counts up to the real amount, and the Pay / Withdraw button counts up to the amount typed. How many seconds each count takes.</p>
       <label>Seconds (1&ndash;15)</label><input id="balCountSecs" type="number" min="1" max="15" step="1" value="${esc(v('balanceCountSeconds',3))}">
       <button class="btn block" id="saveBalCount" style="margin-top:10px">Save count-up speed</button>
     </div>
 
     <h2 class="sec">Announcement banner</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The banner at the top of the announcement pop-up (for example Chat with Us / Customer Service). Wide, about 720&times;190. The lines under it come by themselves from Settings (withdrawal hours, minimum withdrawal, fee).</p>
       <div class="banner-row">
         ${announcementImage?`<img class="img-thumb" src="${esc(announcementImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${announcementImage?'Custom image':'<span class="muted">Not set</span>'}</div>
@@ -2907,7 +2876,6 @@ async function renderBanners(){
 
     <h2 class="sec">Profile logo</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture on every member's My page. Square, about 400&times;400.</p>
       <div class="banner-row">
         ${profileLogoImage?`<img class="img-thumb" src="${esc(profileLogoImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${profileLogoImage?'Custom image':'<span class="muted">Not set &mdash; a plain person icon shows</span>'}</div>
@@ -2918,7 +2886,6 @@ async function renderBanners(){
 
     <h2 class="sec">Loading screen picture</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture above the progress bar when the app starts. Square, about 400&times;400 (it is shown in a circle).</p>
       <div class="banner-row">
         ${loaderBgImage?`<img class="img-thumb" src="${esc(loaderBgImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${loaderBgImage?'Custom image':'<span class="muted">Not set &mdash; a blue circle shows</span>'}</div>
@@ -2929,7 +2896,6 @@ async function renderBanners(){
 
     <h2 class="sec">Start-up video</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">A short video that fills the whole screen when the app opens. It starts by itself, has no sound and cannot be paused or touched; the app opens when it ends. About 3 seconds is best (never more than ${15}), MP4 (H.264) or WebM, under 10 MB, ideally in the shape of a phone screen (portrait, 9:16). If a phone cannot play it, the usual loading screen shows instead.</p>
       ${lv?`<div class="banner-row" style="align-items:flex-start">
         <video id="lvPreview" src="${esc(SERVER)}/public/loader-video?v=${esc(lv.version)}" muted playsinline controls preload="metadata" style="width:120px;max-height:210px;border-radius:10px;background:#000;object-fit:cover"></video>
         <div style="flex:1;min-width:0;font-size:12px;line-height:18px">
@@ -2940,12 +2906,10 @@ async function renderBanners(){
         <button class="btn danger sm" id="lvClear">Remove</button>
       </div>`:'<div class="muted" style="font-size:12px;margin:2px 0 6px">Not set &mdash; the usual loading screen shows.</div>'}
       <label class="btn block file-btn" style="margin-top:10px">${lv?'Replace video':'Upload video'}<input type="file" id="lvFile" accept="video/mp4,video/webm" hidden></label>
-      <div class="muted" style="font-size:11.5px;margin-top:6px">A new video shows to members the next time they open the app.</div>
     </div>
 
     <h2 class="sec">Link preview (Telegram)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">What Telegram shows when someone pastes a link to the app: the title, the text and a small square picture at the right. WhatsApp and other apps show no preview at all. Telegram remembers a link for a while, so a change can take time to appear on a link that was already shared.</p>
       <label>Title <span class="muted">(up to 70 characters)</span></label>
       <input id="lpTitle" maxlength="70" value="${esc(v('linkPreviewTitle'))}" placeholder="${esc(v('brandName','PersonalCare'))}">
       <label>Text <span class="muted">(up to 220 characters)</span></label>
@@ -2961,7 +2925,6 @@ async function renderBanners(){
 
     <h2 class="sec">Login &amp; Create Account picture</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture across the top of Login and Create Account; it fades into the page colour at the bottom. Wide, about 1080&times;700.</p>
       <div class="banner-row">
         ${authHeroImage?`<img class="img-thumb" src="${esc(authHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${authHeroImage?'Custom image':'<span class="muted">Brand gradient</span>'}</div>
@@ -2981,7 +2944,6 @@ async function renderBanners(){
 
     <h2 class="sec">Team page banner</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture under the Team title; it fades into white. Wide, about 1080&times;450.</p>
       <div class="banner-row">
         ${teamHeroImage?`<img class="img-thumb" src="${esc(teamHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${teamHeroImage?'Custom image':'<span class="muted">Not set &mdash; the Home banner shows</span>'}</div>
@@ -2992,7 +2954,6 @@ async function renderBanners(){
 
     <h2 class="sec">Share page banner</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture under the Share title. Wide, about 1080&times;540. Without one the page is plain blue.</p>
       <div class="banner-row">
         ${shareHeroImage?`<img class="img-thumb" src="${esc(shareHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${shareHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
@@ -3003,7 +2964,6 @@ async function renderBanners(){
 
     <h2 class="sec">My page background</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture behind the phone number on My (shown blurred). Wide, about 1080&times;700.</p>
       <div class="banner-row">
         ${myHeroImage?`<img class="img-thumb" src="${esc(myHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${myHeroImage?'Custom image':'<span class="muted">Not set &mdash; blue gradient</span>'}</div>
@@ -3019,7 +2979,6 @@ async function renderBanners(){
 
     <h2 class="sec">Rules page picture (About us)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The picture on the About us card. Wide, about 1080&times;520.</p>
       <div class="banner-row">
         ${rulesHeroImage?`<img class="img-thumb" src="${esc(rulesHeroImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${rulesHeroImage?'Custom image':'<span class="muted">Not set</span>'}</div>
@@ -3030,7 +2989,6 @@ async function renderBanners(){
 
     <h2 class="sec">Member picture (round)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The round picture beside every member in the Team list. Square, about 300&times;300.</p>
       <div class="banner-row">
         ${avatarImage?`<img class="img-thumb" src="${esc(avatarImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${avatarImage?'Custom image':'<span class="muted">Not set &mdash; a blue circle shows</span>'}</div>
@@ -3041,7 +2999,6 @@ async function renderBanners(){
 
     <h2 class="sec">Records picture (square)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The square picture on the left of every line in Income, Deposit and Withdrawal records. Square, about 300&times;300.</p>
       <div class="banner-row">
         ${recThumbImage?`<img class="img-thumb" src="${esc(recThumbImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${recThumbImage?'Custom image':'<span class="muted">Not set &mdash; a blue square shows</span>'}</div>
@@ -3052,14 +3009,12 @@ async function renderBanners(){
 
     <h2 class="sec">App icon</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The member app icon (home screen and browser tab). Square PNG, 1024&times;1024 (transparency kept, corners rounded for you). The admin panel always keeps its own built-in icon.</p>
       <div class="banner-row">
         ${appIconImage?`<img class="img-thumb" style="border-radius:22%" src="${esc(appIconImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25;border-radius:22%"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${appIconCustom?'Custom icon':'<span class="muted">Built-in app icon</span>'}</div>
         ${appIconCustom?`<button class="btn danger sm" id="appIconClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload icon<input type="file" id="appIconFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until reinstalled.</p>
     </div>
 
   `;
@@ -3294,20 +3249,17 @@ async function renderSettings(){
            is 24-hour. Owner: "withdrawal time has problems, is it in 24hrs or,
            please make sure every withdrawal time is reading very well on each
            country". -->
-      <p class="muted" style="margin:6px 0 0">Senegal time. Members can withdraw only between these two times, for example 6:00 AM to 4:00 PM. One withdrawal at a time per member, always.</p>
       <p class="muted" id="witNow" style="margin:6px 0 0;font-weight:600"></p>
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sMaint" ${s.maintenanceMode?'checked':''} style="width:auto"></label></div>
       <label>Maintenance duration (minutes) &mdash; shown as "Please try again in 30 minutes."</label><input id="sMaintMin" type="number" min="1" max="10080" step="1" value="${v('maintenanceMinutes',30)}">
       <label style="margin-top:14px">Allowed website domains</label>
       <textarea id="sAllowedOrigins" rows="4" placeholder="personalcare-platform.com&#10;www.personalcare-platform.com">${esc((s.allowedOrigins||[]).join('\n'))}</textarea>
-      <p class="muted" style="font-size:12px;margin:6px 0 0">Only these domains may reach the backend &mdash; one per line, include www. personalcare-platform.com and this VPS's own address are always allowed.</p>
       <button class="btn block" id="saveRates">Save rates</button>
     </div>
 
     <h2 class="sec">Team bonuses</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">Shown to members under Home &rarr; Bonus. A member claims a bonus once, when their whole team (levels 1 to 3) has recharged the target in total. Whole numbers, in ${adminCur()}. Rows are kept in order of target.</p>
       <div id="bonusRows"><p class="muted">Loading&hellip;</p></div>
       <div class="row" style="margin:8px 0"><button class="btn ghost sm" id="bonusAdd" type="button">Add a bonus</button></div>
       <button class="btn block" id="saveBonuses">Save team bonuses</button>
@@ -3328,13 +3280,11 @@ async function renderSettings(){
 
     <h2 class="sec">App name</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">Renames the app everywhere inside it &mdash; the browser tab and the app name. Up to 24 characters.</p>
       <label>App name</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','PersonalCare'))}" placeholder="PersonalCare">
       <button class="btn block" id="saveBrandName" style="margin-top:6px">Save app name</button>
     </div>
     ${SESSION_ROLE==='owner'?`<h2 class="sec" style="color:var(--danger)">Reset database</h2>
     <div class="panel-card" id="dbWipeCard" style="border:1px solid var(--danger)">
-      <p class="muted" style="margin-top:0">Empties the database so the app starts fresh. You choose what goes, see the numbers first, and must type the admin key and the words <b>RESET DATABASE</b>. Everything that is deleted is first saved in a backup file on the server. This cannot be undone from this panel.</p>
       <button class="btn danger block" id="dbWipeOpen">Reset database&hellip;</button>
     </div>`:''}`;
   // Team bonuses: one row per bonus (target the whole team must recharge, reward paid once). A row keeps its id, so editing it never lets a member claim twice.
@@ -3423,7 +3373,6 @@ async function openDbWipe(){
   openModal(`<h3 style="margin-top:0;color:var(--danger)">Reset database</h3>
     <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="dwMembers" checked style="width:auto;margin-top:3px"><span><b>Members and money</b> &mdash; ${sum('members')} records<br><span class="muted" style="font-size:12px">Accounts, balances, recharges, withdrawals, purchases, records, teams, chat, gift-code use. ${names('members')}</span></span></label>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="dwSetup" style="width:auto;margin-top:3px"><span><b>Setup too</b> &mdash; ${sum('setup')} records<br><span class="muted" style="font-size:12px">Settings, products, pictures, texts, payment methods, chat profiles, staff accounts. ${names('setup')}</span></span></label>
-    <p class="muted" style="font-size:12px;margin:10px 0">Never deleted: the system markers, the admin log and admin sessions. A backup of everything deleted is saved on the server first.</p>
     <label>Admin key</label><input id="dwKey" type="password" autocomplete="off" placeholder="Type the admin key again">
     ${r.needsCode?'<label style="margin-top:8px">Authenticator code</label><input id="dwCode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6-digit code">':''}
     <label style="margin-top:8px">Type <b>${esc(r.phrase)}</b> to confirm</label><input id="dwPhrase" autocomplete="off" placeholder="${esc(r.phrase)}">
