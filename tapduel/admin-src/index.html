@@ -407,6 +407,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="duels">Duels</button>
+        <button class="tab" data-tab="bot">Telegram <span class="badge-n hidden" id="botBadge"></span></button>
         <button class="tab" data-tab="notifications">Notifications</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
@@ -927,7 +928,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','paymethods','messages','transactions','referrals','duels','settings','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','paymethods','messages','transactions','referrals','duels','bot','settings','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -940,7 +941,7 @@ function switchTab(name){
   c.inert = true; c.setAttribute('aria-busy','true');
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
-     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, notifications:renderNotifications, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     transactions:renderTransactions, referrals:renderReferrals, duels:renderDuels, bot:renderBot, notifications:renderNotifications, messages:renderMessages, settings:renderSettings, paymethods:renderPayMethods, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -958,6 +959,7 @@ async function refreshBadges(){
   const s = await api('/admin/badges');
   if(s.status==='success' && s.pendingWithdrawals>0){ $('wBadge').textContent=s.pendingWithdrawals; $('wBadge').classList.remove('hidden'); }
   else $('wBadge').classList.add('hidden');
+  const bb=$('botBadge'); if(bb){ if(s.status==='success' && s.pendingBotResets>0){ bb.textContent=s.pendingBotResets; bb.classList.remove('hidden'); } else bb.classList.add('hidden'); }
 }
 
 // ── LIVE AUTO-REFRESH ──
@@ -1024,7 +1026,7 @@ const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals
 // complaint. Everything else still gets a full render on tick (no per-user
 // state to lose there beyond scroll position, which is restored below).
 const RENDERERS={ dashboard:()=>renderDashboard(), analytics:()=>renderAnalytics(true), users:()=>quietRefreshUsers(), deposits:()=>quietRefreshDeposits(),
-  withdrawals:()=>quietRefreshWithdrawals(), duels:()=>renderDuels(true),
+  withdrawals:()=>quietRefreshWithdrawals(), duels:()=>renderDuels(true), bot:()=>renderBot(true),
   transactions:()=>quietRefreshTransactions(), referrals:()=>quietRefreshReferrals(),
   settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog() };
 function modalOpen(){ const m=$('modalRoot'); return m && !m.classList.contains('hidden'); }
@@ -1125,6 +1127,56 @@ function statusPill(s){
 }
 
 // ── DUELS ──
+async function renderBot(silent){
+  const r = await api('/admin/bot/status');
+  if (staleTab('bot')) return;
+  if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the Telegram bot.</div>'; return; }
+  if (silent && contentHasFocus()) return;
+  const c = r.config||{}, pend = (r.resets||[]).filter(x=>x.status==='pending');
+  const bd=$('botBadge'); if(bd){ bd.textContent=r.pendingResets||''; bd.classList.toggle('hidden',!r.pendingResets); }
+  const grp=(role,label,linked)=>`<div class="switch-row" style="align-items:center"><span><b>${label}</b> <span class="muted">${linked?'(linked)':'(not linked)'}</span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-pair="${role}">${linked?'Link another group':'Link group'}</button>${linked?`<button class="btn ghost sm" data-test="${role}">Send test</button><button class="btn ghost sm" data-unlink="${role}">Unlink</button>`:''}</span></div>`;
+  const code = r.pairCode ? `<div class="panel-card" style="border:1px dashed var(--line);margin:8px 0"><b>Link the ${r.pairCode.role==='feed'?'duel feed':'staff'} group:</b> add the bot to that Telegram group, then send this message in the group:<br><code style="font-size:18px;user-select:all">/link ${esc(r.pairCode.code)}</code><br><span class="muted">Valid for ${Math.ceil(r.pairCode.secondsLeft/60)} more minute(s).</span></div>` : '';
+  const rows = (r.resets||[]).map(x=>`<tr><td>${esc(fdate(x.at))}</td><td>${esc(x.phone)}</td><td>${esc(x.who||'')}</td><td>${esc(x.status)}</td><td>${x.status==='pending'?`<button class="btn sm" data-ok="${esc(x.id)}">Approve</button> <button class="btn ghost sm" data-no="${esc(x.id)}">Reject</button>`:''}</td></tr>`).join('');
+  $('content').innerHTML = `
+    <h2 class="sec">Telegram customer service bot</h2>
+    <div class="cards">
+      <div class="stat"><div class="n">${r.running?'Running':(r.tokenSet?(c.enabled?'Starting':'Off'):'No token')}</div><div class="l">${r.botUsername?`<a href="https://t.me/${esc(r.botUsername)}" target="_blank" rel="noopener">@${esc(r.botUsername)}</a>`:'Bot'}</div></div>
+      <div class="stat"><div class="n">${r.openTickets||0}</div><div class="l">Open agent chats</div></div>
+      <div class="stat"><div class="n">${r.pendingResets||0}</div><div class="l">Password resets waiting for you</div></div>
+    </div>
+    ${!r.tokenSet?`<div class="panel-card" style="color:var(--danger)"><b>The bot token is not set on the server.</b> Make a bot with @BotFather in Telegram, then on the VPS run <code>bash /srv/tapduel-src/tapduel/deploy/set-secret.sh TELEGRAM_BOT_TOKEN</code> and paste the token.</div>`:''}
+    ${r.lastError?`<div class="panel-card" style="color:var(--danger)">Telegram said: ${esc(r.lastError)}</div>`:''}
+    <div class="panel-card" id="botCard">
+      <div class="switch-row"><span><b>The bot is on</b> <span class="muted">(members can write to it)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="botOn" style="width:auto" ${c.enabled?'checked':''}></label></div>
+      <h3 style="margin:14px 0 4px;font-size:15px">Password reset through the bot</h3>
+      <p class="muted" style="margin:0 0 6px">The member sends the account number, the saved withdrawal account number and the saved name exactly as it was saved (capitals count). Only when all match is a reset possible.</p>
+      <select id="botReset"><option value="auto" ${c.resetMode==='auto'?'selected':''}>Automatic: the bot sends the new password at once</option><option value="manual" ${c.resetMode==='manual'?'selected':''}>Ask me first: I approve or reject each request</option><option value="off" ${c.resetMode==='off'?'selected':''}>Off: the member is sent to an agent</option></select>
+      <h3 style="margin:14px 0 4px;font-size:15px">Reward for a withdrawal ID</h3>
+      <label style="display:flex;align-items:center;gap:8px"><input id="botRew" type="checkbox" style="width:auto" ${c.rewardEnabled?'checked':''}> Members can send a completed withdrawal's ID and get a reward</label>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Reward (UGX)</label><input id="botAmt" type="number" min="1" step="1" inputmode="numeric" value="${esc(c.rewardAmount)}"></div>
+        <div style="flex:1"><label>Only withdrawals from the last (days)</label><input id="botAge" type="number" min="1" max="365" step="1" inputmode="numeric" value="${esc(c.rewardMaxAgeDays)}"></div>
+        <div style="flex:1"><label>Most rewards per member per day</label><input id="botDay" type="number" min="1" max="100" step="1" inputmode="numeric" value="${esc(c.rewardPerDay)}"></div>
+      </div>
+      <h3 style="margin:14px 0 4px;font-size:15px">Live duel feed</h3>
+      <label style="display:flex;align-items:center;gap:8px"><input id="botFeed" type="checkbox" style="width:auto" ${c.feedEnabled?'checked':''}> Post every finished duel to the feed group (masked numbers, duel ID, taps, winnings)</label>
+      <button class="btn block" id="botSave" style="margin-top:12px">Save</button>
+    </div>
+    <h2 class="sec">Groups</h2>
+    <div class="panel-card">${grp('staff','Staff group (agents chat here; reset requests arrive here)',c.staffLinked)}${grp('feed','Duel feed group',c.feedLinked)}${code}</div>
+    <h2 class="sec">Password reset requests</h2>
+    <div class="panel-card">${rows?`<div class="table-scroll"><table><thead><tr><th>When</th><th>Member</th><th>Asked by</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<span class="muted">No requests yet.</span>'}</div>`;
+  $('botSave').addEventListener('click', async()=>{
+    const d=await api('/admin/bot/save',{enabled:$('botOn').checked,resetMode:$('botReset').value,rewardEnabled:$('botRew').checked,rewardAmount:$('botAmt').value,rewardMaxAgeDays:$('botAge').value,rewardPerDay:$('botDay').value,feedEnabled:$('botFeed').checked});
+    toast(d.status==='success'?'Saved':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot();
+  });
+  document.querySelectorAll('[data-pair]').forEach(b=>b.addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{role:b.dataset.pair}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); }));
+  document.querySelectorAll('[data-unlink]').forEach(b=>b.addEventListener('click', async()=>{ if(!await askOk('Unlink this group? The bot stops writing there.')) return; const d=await api('/admin/bot/unlink',{role:b.dataset.unlink}); toast(d.status==='success'?'Unlinked':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderBot(); }));
+  document.querySelectorAll('[data-test]').forEach(b=>b.addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{role:b.dataset.test}); toast(d.status==='success'?'Test message sent':(d.message||'Failed'),d.status==='success'?'ok':'err'); }));
+  const decide=async(id,approve)=>{ if(!await askOk(approve?'Approve this request? The member gets a new password in Telegram right now.':'Reject this request?')) return; const d=await api('/admin/bot/reset/decide',{id,approve}); toast(d.status==='success'?(approve?'Approved, the member has the new password':'Rejected'):(d.message||'Failed'),d.status==='success'?'ok':'err'); renderBot(); };
+  document.querySelectorAll('[data-ok]').forEach(b=>b.addEventListener('click',()=>decide(b.dataset.ok,true)));
+  document.querySelectorAll('[data-no]').forEach(b=>b.addEventListener('click',()=>decide(b.dataset.no,false)));
+}
 async function renderDuels(silent){
   const r = await api('/admin/tapduel');
   if (staleTab('duels')) return;

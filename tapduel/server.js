@@ -8134,11 +8134,12 @@ app.post('/admin/user/referral-chain', async (req, res) => {
 app.get('/admin/badges', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [pendingDep, pendingWit] = await Promise.all([
+    const [pendingDep, pendingWit, pendingBot] = await Promise.all([
       db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating', 'review']).limit(5000).get(),
       db.collection('withdrawals').where('status', '==', 'pending').limit(5000).get(),
+      db.collection('botResetRequests').where('status', '==', 'pending').limit(500).get().catch(() => ({ size: 0 })),
     ]);
-    res.json({ status: 'success', pendingDeposits: pendingDep.size, pendingWithdrawals: pendingWit.size });
+    res.json({ status: 'success', pendingDeposits: pendingDep.size, pendingWithdrawals: pendingWit.size, pendingBotResets: pendingBot.size });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Owner: "also all analytics were removed, see space8 analytics are not
@@ -9382,7 +9383,8 @@ function sweepEphemeralState() {
 }
 
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
-const tapDuel = require('./tapduel.js')({ onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, log: console, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); } });
+const tapDuel = require('./tapduel.js')({ onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 
 sessionPolicy.setBusyCheck(uid => { try { return tapDuel.isBusy(uid); } catch (_) { return false; } });   // a duel in progress carries a login past the noon / midnight reset
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──
@@ -9422,6 +9424,7 @@ Promise.resolve().then(() => connectMongo())
       // Requests in flight finish, THEN the database is closed (its last writes reach the disk), then the process exits.
       try { realtime.stop(); } catch (_) {}
       try { tapDuel.closeWs(); } catch (_) {}
+      try { telegramBot.stop(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
@@ -9431,6 +9434,7 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGTERM', () => gracefulStop('SIGTERM'));
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     tapDuel.start();
+    telegramBot.start();   // the Telegram customer-service bot: reads Telegram only when TELEGRAM_BOT_TOKEN is set and the owner switched it on
     // (Tap Duel's own routes are mounted below, before listen.)
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);

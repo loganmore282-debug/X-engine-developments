@@ -61,6 +61,11 @@ const front = http.createServer((req, res) => {
       await p.click('#delBtn'); await p.fill('#askInput', 'nope'); await p.keyboard.press('Enter'); await sleep(700); eq((await J('POST', '/auth/login', { phone: '+256771000456', password: 'secret12' })).s, 200, 'a wrong word deletes nothing');
       await p.click('#delBtn'); await p.fill('#askInput', 'DELETE'); await p.click('#askYes'); await sleep(1500); eq((await J('POST', '/auth/login', { phone: '+256771000456', password: 'secret12' })).s, 401, 'typing DELETE deletes the login');
       if (await p.locator('.modal-bg').count()) { await p.mouse.click(5, 5); await sleep(400); } }
+    // the Telegram tab: shows that the token is missing, saves the switches, makes a link code
+    { await p.click('[data-tab="bot"]'); await p.waitForSelector('#botCard', { timeout: 10000 }); ok(/token is not set/.test(await p.locator('#content').innerText()), 'the Telegram tab says the bot token is not set on the server');
+      await p.check('#botOn'); await p.selectOption('#botReset', 'auto'); await p.check('#botRew'); await p.fill('#botAmt', '75'); await p.click('#botSave'); await sleep(900);
+      const bs = (await J('GET', '/admin/bot/status', undefined, null, true)).j.config; eq([bs.enabled, bs.resetMode, bs.rewardEnabled, bs.rewardAmount], [true, 'auto', true, 75], 'Save stores the bot switches');
+      await p.click('[data-pair="staff"]'); await p.waitForFunction(() => /\/link [0-9A-F]{8}/.test((document.getElementById('content') || {}).innerText || ''), null, { timeout: 8000 }); ok(/\/link [0-9A-F]{8}/.test(await p.locator('#content').innerText()), 'Link group shows the code to send in the group'); }
     await p.click('[data-tab="duels"]'); await p.waitForSelector('#duelCard', { timeout: 10000 }); await sleep(900);
     eq(await p.evaluate(() => [document.getElementById('duelOn').checked, document.getElementById('duelStakes').value, document.getElementById('duelSeconds').value, document.getElementById('duelFee').value, document.getElementById('duelTps').value, document.getElementById('duelDep').checked]), [true, '2500, 5000, 15000, 50000, 200000, 500000', '10, 20, 30', '10', '12', true], 'the Tap Duel card shows the stakes, lengths, fee and limits in force');
     await p.fill('#duelStakes', '2500, abc'); await p.click('#saveDuel'); await sleep(500);

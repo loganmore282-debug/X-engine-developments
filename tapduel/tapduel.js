@@ -291,6 +291,7 @@ module.exports = function mountTapDuel(ctx) {
     for (const [s, i] of [[sa, 0], [sb, 1]]) { s.botFlag = (o.flag && o.flag[i]) || ''; if (s.botFlag) { try { await recordStrike(s.uid, duel.id, s.botFlag); } catch (e) { console.error('Tap Duel strike:', e.message); } } }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
+    try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: duel.seconds, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {}   // e.g. the Telegram duel feed
     payTeamRewards(duel, [sa.uid, sb.uid]).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Tap Duel team rewards:', e.message));
     for (const s of [sa, sb]) {
       await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, net: s.net, payout: s.payout, oppTag: s._oppTag, botFlag: s.botFlag || '', finishedAt });

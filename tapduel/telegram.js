@@ -1,0 +1,370 @@
+'use strict';
+// THE TELEGRAM CUSTOMER-SERVICE BOT.
+//
+//   * Members talk to the bot in a private chat. Buttons: Reset password / Claim a withdrawal reward / Talk to an agent.
+//   * AGENTS: every message from a member who asked for an agent is copied into the STAFF GROUP under a ticket line; an agent answers by REPLYING to
+//     it in the group and the answer is copied back to the member (any kind of message: text, photo, voice ...). "/close" (as a reply) ends the ticket.
+//   * PASSWORD RESET: the member sends the account number, then the withdrawal account number saved on that account, then the name saved with it
+//     EXACTLY as it was saved (capitals count). Everything must match ONE saved withdrawal account. Then, by the owner's setting,
+//       auto   -> the bot sets a new random password and sends it to the member;
+//       manual -> a request with Approve / Reject buttons goes to the staff group (and the admin panel) and the member gets the password once approved;
+//       off    -> the member is handed to an agent.
+//     Guards: 5 wrong tries per Telegram account and 6 per member account in 24 h, one bot reset per member per 24 h, never for a banned member, the new
+//     password message deletes itself, every reset is written to the admin audit log.
+//   * REWARD: the member sends a withdrawal ID (the "ref" shown in Withdrawal Records). If that withdrawal is completed, not older than the owner's limit,
+//     not rewarded before and the member is under the daily cap, the reward is added to the account that made it:  "256****678 your reward of UGX 50 has been added to your account."
+//   * FEED: every finished duel is posted to the FEED GROUP (masked numbers, duel ID, taps, stake, winnings), several duels per message so Telegram's limits are never hit.
+// It reads Telegram with long polling (no webhook, no domain, nothing to open on the firewall) and starts only when TELEGRAM_BOT_TOKEN is set.
+// Groups are linked from the admin panel (Bot tab): it shows a code, the owner sends  /link CODE  in the group.
+const crypto = require('node:crypto');
+
+const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.TAPDUEL_TELEGRAM_API) || 'https://api.telegram.org';
+const POLL_SECS = Number(process.env.TAPDUEL_TELEGRAM_POLL_SECS) || 25;
+const DAY = 24 * 3600 * 1000;
+const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';   // no 0 O 1 l I: nobody mistypes it
+const DEFAULTS = { enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' };
+
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
+const digitsOf = s => String(s || '').replace(/\D/g, '');
+const nfc = s => String(s == null ? '' : s).normalize('NFC').trim();
+const newPassword = () => { let s = ''; for (let i = 0; i < 8; i++) s += PW_ALPHABET[crypto.randomInt(PW_ALPHABET.length)]; return s; };
+
+module.exports = function createBot(ctx) {
+  const { app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney } = ctx;
+  const log = ctx.log || console;
+  const TOKEN = () => String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const st = { running: false, stop: false, offset: 0, me: null, lastError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0 };
+  let cfgCache = null, cfgAt = 0;
+
+  // ---------- Telegram ----------
+  async function tg(method, params, ms) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 30000);
+    try {
+      const r = await fetch(API_BASE + '/bot' + TOKEN() + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params || {}), signal: ac.signal });
+      const j = await r.json().catch(() => null);
+      if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; throw e; }
+      return j.result;
+    } finally { clearTimeout(t); }
+  }
+  const say = (chatId, text, extra) => tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, extra || {})).catch(e => { log.warn && log.warn('Telegram send failed: ' + e.message); return null; });
+  const menuKeys = () => ({ reply_markup: { inline_keyboard: [[{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }]] } });
+
+  // ---------- settings (owner's switches, kept in their own document) ----------
+  async function config(force) {
+    if (!force && cfgCache && Date.now() - cfgAt < 3000) return cfgCache;
+    let d = {}; try { const s = await db.collection('botConfig').doc('main').get(); d = s.exists ? s.data() : {}; } catch (_) {}
+    cfgCache = Object.assign({}, DEFAULTS, d); cfgAt = Date.now(); return cfgCache;
+  }
+  const saveConfig = async patch => { await db.collection('botConfig').doc('main').set(patch, { merge: true }); cfgCache = null; return config(true); };
+  const brand = async () => { try { return String((await getSettings()).brandName || 'Tap Duel'); } catch (_) { return 'Tap Duel'; } };
+
+  // ---------- small stores ----------
+  const chatDoc = id => db.collection('botChats').doc(String(id));
+  const getChat = async id => { const s = await chatDoc(id).get(); return s.exists ? s.data() : {}; };
+  const putChat = (id, patch) => chatDoc(id).set(Object.assign({ updatedAt: Date.now() }, patch), { merge: true });
+  const recent = (arr, ms) => (Array.isArray(arr) ? arr : []).filter(t => Date.now() - t < (ms || DAY));
+  async function audit(action, meta) { try { await db.collection('adminAuditLog').add({ actor: 'telegram-bot', role: 'bot', action, meta: meta || {}, ip: null, createdAt: FieldValue.serverTimestamp() }); } catch (_) {} }
+  async function ticketNumber() { return withLock('bot:ticketno', async () => { const r = db.collection('botMeta').doc('tickets'), s = await r.get(), n = (s.exists ? Number(s.data().n) || 0 : 0) + 1; await r.set({ n }, { merge: true }); return n; }); }
+
+  // ---------- agents (tickets) ----------
+  async function openTicket(chatId, from, why) {
+    const cfg = await config(), c = await getChat(chatId);
+    if (!cfg.staffChatId) { await say(chatId, 'Our agents are not connected to this bot yet. Please try again later.'); return null; }
+    if (c.ticketId) { const t = await db.collection('botTickets').doc(c.ticketId).get(); if (t.exists && t.data().status === 'open') return t.data(); }
+    const no = await ticketNumber(), id = 'T' + no;
+    const t = { id, no, chatId: String(chatId), userName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' ').slice(0, 60), username: (from && from.username) || '', status: 'open', openedAt: Date.now(), why: why || '' };
+    await db.collection('botTickets').doc(id).set(t); await putChat(chatId, { ticketId: id, flow: '', step: '', data: {} });
+    const head = await say(cfg.staffChatId, `<b>Ticket #${no}</b> opened by ${esc(t.userName || 'a member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}${why ? '\n' + esc(why) : ''}\n<i>Reply to any message of this ticket to answer. Reply /close to end it.</i>`);
+    if (head) { await db.collection('botRelay').doc(cfg.staffChatId + ':' + head.message_id).set({ ticketId: id, chatId: String(chatId) }); await db.collection('botTickets').doc(id).update({ headMsgId: head.message_id }); }
+    await say(chatId, `An agent will join you here shortly (ticket #${no}). Write your message now. Send /end when you are done.`);
+    return t;
+  }
+  async function toStaff(chatId, msg) {
+    const c = await getChat(chatId), cfg = await config(); if (!c.ticketId || !cfg.staffChatId) return false;
+    const t = await db.collection('botTickets').doc(c.ticketId).get(); if (!t.exists || t.data().status !== 'open') return false;
+    const copy = await tg('copyMessage', { chat_id: cfg.staffChatId, from_chat_id: chatId, message_id: msg.message_id, reply_to_message_id: t.data().headMsgId || undefined, allow_sending_without_reply: true }).catch(e => { log.warn && log.warn('copy to staff failed: ' + e.message); return null; });
+    if (copy) { await db.collection('botRelay').doc(cfg.staffChatId + ':' + copy.message_id).set({ ticketId: c.ticketId, chatId: String(chatId) }); await db.collection('botTickets').doc(c.ticketId).update({ lastUserAt: Date.now() }); }
+    return true;
+  }
+  async function closeTicket(ticketId, byLabel) {
+    const r = db.collection('botTickets').doc(ticketId), s = await r.get(); if (!s.exists || s.data().status !== 'open') return null;
+    await r.update({ status: 'closed', closedAt: Date.now(), closedBy: byLabel || '' }); await putChat(s.data().chatId, { ticketId: '' }); return s.data();
+  }
+  async function fromStaff(msg) {
+    const cfg = await config(); if (!cfg.staffChatId || String(msg.chat.id) !== String(cfg.staffChatId)) return false;
+    const rep = msg.reply_to_message; if (!rep) return false;
+    const link = await db.collection('botRelay').doc(cfg.staffChatId + ':' + rep.message_id).get(); if (!link.exists) return false;
+    const { ticketId, chatId } = link.data(), t = await db.collection('botTickets').doc(ticketId).get();
+    if (/^\/close(@\w+)?\b/i.test(msg.text || '')) {
+      const closed = await closeTicket(ticketId, (msg.from && (msg.from.username || msg.from.first_name)) || 'agent');
+      if (closed) { await say(chatId, 'This conversation was closed by our team. Send /start any time if you need us again.'); await say(cfg.staffChatId, `Ticket #${t.exists ? t.data().no : ''} closed.`, { reply_to_message_id: msg.message_id }); }
+      return true;
+    }
+    if (!t.exists || t.data().status !== 'open') { await say(cfg.staffChatId, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
+    await tg('copyMessage', { chat_id: chatId, from_chat_id: msg.chat.id, message_id: msg.message_id }).catch(e => log.warn && log.warn('copy to member failed: ' + e.message));
+    await db.collection('botTickets').doc(ticketId).update({ lastAgentAt: Date.now() }); return true;
+  }
+
+  // ---------- who is this member ----------
+  async function findMember(phoneNorm) {
+    if (!phoneNorm) return null;
+    const a = await db.collection('authAccounts').doc(memberAccountId(phoneNorm)).get(); if (!a.exists) return null;
+    const u = await db.collection('users').doc(a.data().uid).get(); if (!u.exists) return null;
+    return { uid: a.data().uid, phone: a.data().phone || phoneNorm, user: u.data() };
+  }
+  const sameAccountNumber = (saved, typed) => {
+    const a = String(saved || '').trim(), b = String(typed || '').trim(); if (!a || !b) return false;
+    const da = digitsOf(a), db_ = digitsOf(b);
+    if (da.length >= 9 && db_.length >= 9 && /^[+\d\s()-]+$/.test(a) && /^[+\d\s()-]+$/.test(b)) return da.slice(-9) === db_.slice(-9);
+    return a === b;   // anything else (a wallet address) must be exactly the same
+  };
+
+  // ---------- password reset ----------
+  async function guardFails(chatId, uid) {
+    const c = await getChat(chatId), g = recent(c.resetFails), m = uid ? await db.collection('botGuard').doc('u:' + uid).get() : null;
+    return { chatFails: g.length, uidFails: m && m.exists ? recent(m.data().fails).length : 0 };
+  }
+  async function noteFail(chatId, uid) {
+    const c = await getChat(chatId); await putChat(chatId, { resetFails: recent(c.resetFails).concat(Date.now()) });
+    if (uid) { const r = db.collection('botGuard').doc('u:' + uid), s = await r.get(); await r.set({ fails: recent(s.exists ? s.data().fails : []).concat(Date.now()) }, { merge: true }); }
+  }
+  async function resetStart(chatId) { await putChat(chatId, { flow: 'reset', step: 'acct', data: {} }); await say(chatId, 'To reset your password I need to check it is really you.\n\n<b>Step 1 of 3</b> - send your <b>account number</b> (the number you log in with), for example <code>0742730382</code>.\n\nSend /cancel to stop.'); }
+  async function resetStep(chatId, from, text) {
+    const c = await getChat(chatId), d = c.data || {};
+    if (c.step === 'acct') {
+      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0742730382</code>.');
+      await putChat(chatId, { step: 'wnum', data: { phone: p } }); return say(chatId, '<b>Step 2 of 3</b> - send the <b>withdrawal account number</b> that is saved on your account (the mobile money number you withdraw to).');
+    }
+    if (c.step === 'wnum') {
+      const v = nfc(text).slice(0, 120); if (!v) return say(chatId, 'Please send the withdrawal account number.');
+      await putChat(chatId, { step: 'wname', data: Object.assign({}, d, { wnum: v }) }); return say(chatId, '<b>Step 3 of 3</b> - send the <b>name saved with that withdrawal account</b>, <b>exactly</b> as it was saved: capital and small letters must be the same.');
+    }
+    if (c.step === 'wname') return resetVerify(chatId, from, d, nfc(text).slice(0, 120));
+  }
+  async function resetVerify(chatId, from, d, name) {
+    await putChat(chatId, { flow: '', step: '', data: {} });
+    const mem = await findMember(d.phone), before = await guardFails(chatId, mem && mem.uid);
+    if (before.chatFails >= 5 || before.uidFails >= 6) { await say(chatId, 'Too many unsuccessful tries. An agent will help you instead.'); return openTicket(chatId, from, 'Password reset: too many unsuccessful tries' + (mem ? ' (' + maskPhone(mem.phone) + ')' : '')); }
+    let okRow = null;
+    if (mem) { const rows = await db.collection('bankAccounts').where('userId', '==', mem.uid).get(); okRow = rows.docs.map(x => x.data()).find(b => sameAccountNumber(b.phone, d.wnum) && nfc(b.holder) === name) || null; }
+    if (!mem || !okRow) {
+      await noteFail(chatId, mem && mem.uid);
+      const left = Math.max(0, 5 - (before.chatFails + 1));
+      await say(chatId, 'We could not verify those details. Check the account number, the withdrawal account number and the name (capitals and small letters count) and try again.' + (left ? `\n\n${left} more ${left === 1 ? 'try' : 'tries'} left.` : '\n\nNo more tries. An agent will help you.'), menuKeys());
+      if (!left) await openTicket(chatId, from, 'Password reset: could not verify' + (mem ? ' (' + maskPhone(mem.phone) + ')' : ''));
+      return;
+    }
+    if (mem.user.status === 'banned') { await say(chatId, 'This account needs a person to look at it. An agent will help you.'); return openTicket(chatId, from, 'Password reset asked for a restricted account ' + maskPhone(mem.phone)); }
+    const gd = await db.collection('botGuard').doc('u:' + mem.uid).get();
+    if (gd.exists && Date.now() - (Number(gd.data().lastResetAt) || 0) < DAY) { await say(chatId, 'The password of this account was already reset through the bot in the last 24 hours. An agent will help you.'); return openTicket(chatId, from, 'Second reset within 24 h for ' + maskPhone(mem.phone)); }
+    const cfg = await config(true);
+    if (cfg.resetMode === 'off' || !cfg.staffChatId && cfg.resetMode === 'manual') { await say(chatId, 'Your details are correct. Password resets are handled by our agents.'); return openTicket(chatId, from, 'Password reset (details verified) ' + maskPhone(mem.phone)); }
+    if (cfg.resetMode === 'auto') return doReset(chatId, mem, { how: 'auto', tgUser: from && from.id });
+    // manual: the owner / an agent decides
+    const rid = 'R' + Date.now().toString(36) + crypto.randomInt(100, 999);
+    await db.collection('botResetRequests').doc(rid).set({ id: rid, uid: mem.uid, phone: mem.phone, chatId: String(chatId), tgUser: (from && from.id) || 0, tgName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' '), tgUsername: (from && from.username) || '', status: 'pending', createdAt: Date.now() });
+    await say(chatId, 'Your details are correct. Your request was sent to our team. You will receive your new password here as soon as it is approved.');
+    const m = await say(cfg.staffChatId, `<b>Password reset request</b> ${esc(rid)}\nMember: ${esc(maskPhone(mem.phone))}\nVerified: account number, withdrawal account number and its saved name all match.\nRequested by Telegram ${esc([from && from.first_name, from && from.username ? '@' + from.username : ''].filter(Boolean).join(' '))}`, { reply_markup: { inline_keyboard: [[{ text: 'Approve', callback_data: 'rs:ok:' + rid }, { text: 'Reject', callback_data: 'rs:no:' + rid }]] } });
+    if (m) await db.collection('botResetRequests').doc(rid).update({ staffMsgId: m.message_id });
+  }
+  async function doReset(chatId, mem, by) {
+    const pw = newPassword();
+    await setMemberPassword(mem.uid, pw);
+    await db.collection('botGuard').doc('u:' + mem.uid).set({ lastResetAt: Date.now(), fails: [] }, { merge: true });
+    await audit('bot_password_reset', { userId: mem.uid, phone: maskPhone(mem.phone), how: by.how, by: by.by || '', tgUser: by.tgUser || 0 });
+    const m = await say(chatId, `Your password has been reset.\n\nLog in with:\nNumber: <code>${esc(mem.phone)}</code>\nNew password: <code>${esc(pw)}</code>\n\nCapital and small letters count. Please change it in Account, Login Password, after you log in. For your safety this message deletes itself in 15 minutes.`);
+    if (m) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), 15 * 60 * 1000); t.unref && t.unref(); }
+    return pw;
+  }
+  async function decideReset(rid, approve, byLabel) {
+    return withLock('bot:reset:' + rid, async () => {
+      const r = db.collection('botResetRequests').doc(rid), s = await r.get(); if (!s.exists) return { ok: false, message: 'Request not found.' };
+      const q = s.data(); if (q.status !== 'pending') return { ok: false, message: 'That request was already ' + q.status + '.' };
+      const cfg = await config();
+      if (!approve) { await r.update({ status: 'rejected', decidedAt: Date.now(), decidedBy: byLabel || '' }); await say(q.chatId, 'Your password reset request was not approved. An agent can help you if you send /start and choose Talk to an agent.'); await audit('bot_reset_rejected', { id: rid, by: byLabel || '' }); }
+      else {
+        const mem = await findMember(q.phone); if (!mem) { await r.update({ status: 'failed', decidedAt: Date.now() }); return { ok: false, message: 'The account no longer exists.' }; }
+        await r.update({ status: 'approved', decidedAt: Date.now(), decidedBy: byLabel || '' }); await doReset(q.chatId, mem, { how: 'approved', by: byLabel || '', tgUser: q.tgUser });
+      }
+      if (cfg.staffChatId && q.staffMsgId) await tg('editMessageText', { chat_id: cfg.staffChatId, message_id: q.staffMsgId, parse_mode: 'HTML', text: `<b>Password reset request</b> ${esc(rid)} - ${esc(maskPhone(q.phone))}\n${approve ? 'Approved' : 'Rejected'}${byLabel ? ' by ' + esc(byLabel) : ''}.` }).catch(() => {});
+      return { ok: true };
+    });
+  }
+
+  // ---------- withdrawal-ID reward ----------
+  async function rewardStart(chatId) {
+    const cfg = await config(); if (!cfg.rewardEnabled) return say(chatId, 'Withdrawal rewards are not available right now.', menuKeys());
+    await putChat(chatId, { flow: 'reward', step: 'id', data: {} });
+    return say(chatId, `Send the <b>withdrawal ID</b> of your completed withdrawal (you find it in Withdrawal Records, it starts with a letter and has numbers).\n\nReward: <b>${esc(fmtMoney(cfg.rewardAmount))}</b> per completed withdrawal.\n\nSend /cancel to stop.`);
+  }
+  async function rewardClaim(chatId, text) {
+    await putChat(chatId, { flow: '', step: '', data: {} });
+    const cfg = await config(true); if (!cfg.rewardEnabled) return say(chatId, 'Withdrawal rewards are not available right now.', menuKeys());
+    const ref = String(text || '').trim().replace(/\s+/g, '').slice(0, 40); if (!/^[A-Za-z0-9-]{6,40}$/.test(ref)) return say(chatId, 'That is not a withdrawal ID. It looks like <code>B2612061234567</code>.', menuKeys());
+    let snap = await db.collection('withdrawals').where('ref', '==', ref).limit(1).get(); if (snap.empty && ref !== ref.toUpperCase()) snap = await db.collection('withdrawals').where('ref', '==', ref.toUpperCase()).limit(1).get();
+    if (snap.empty) return say(chatId, 'We could not find that withdrawal ID. Check it in Withdrawal Records and try again.', menuKeys());
+    const wd = snap.docs[0].data(), wid = snap.docs[0].id, who = maskPhone((await findPhoneOf(wd.userId)) || '');
+    if (wd.status !== 'processed') return say(chatId, `${esc(who)} that withdrawal is not completed yet. Come back when it shows Successful.`, menuKeys());
+    const when = wd.processedAt && wd.processedAt.toMillis ? wd.processedAt.toMillis() : (wd.processedAt ? new Date(wd.processedAt).getTime() : (wd.createdAt && wd.createdAt.toMillis ? wd.createdAt.toMillis() : (wd.createdAt ? new Date(wd.createdAt).getTime() : Date.now())));
+    if (Date.now() - when > cfg.rewardMaxAgeDays * DAY) return say(chatId, `${esc(who)} that withdrawal is older than ${cfg.rewardMaxAgeDays} days, so it no longer earns a reward.`, menuKeys());
+    const out = await withLock('bal:' + wd.userId, async () => {
+      const u = db.collection('users').doc(wd.userId), us = await u.get(); if (!us.exists || us.data().status === 'banned') return 'refused';
+      const day = await db.collection('botRewards').where('userId', '==', wd.userId).get(); if (day.docs.filter(x => Date.now() - (Number(x.data().at) || 0) < DAY).length >= cfg.rewardPerDay) return 'cap';
+      const first = await db.collection('botRewards').doc(wid).createIfAbsent({ userId: wd.userId, ref: wd.ref, amount: cfg.rewardAmount, at: Date.now(), chatId: String(chatId) });
+      if (!first) return 'dup';
+      await u.update({ walletBalance: FieldValue.increment(cfg.rewardAmount), totalEarned: FieldValue.increment(cfg.rewardAmount) });
+      const { date, time } = nowStr();
+      await db.collection('transactions').doc('wreward:' + wid).createIfAbsent({ userId: wd.userId, statementId: newStatementId(), type: 'withdrawal_reward', description: 'Withdrawal reward', amount: cfg.rewardAmount, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
+      return 'ok';
+    });
+    if (out === 'dup') return say(chatId, `${esc(who)} the reward for that withdrawal was already added.`, menuKeys());
+    if (out === 'cap') return say(chatId, `${esc(who)} this account reached today's reward limit (${cfg.rewardPerDay}). Try again tomorrow.`, menuKeys());
+    if (out !== 'ok') return say(chatId, 'This account cannot receive the reward. An agent can help you.', menuKeys());
+    try { if (ctx.onReward) ctx.onReward(wd.userId, cfg.rewardAmount); } catch (_) {}
+    await audit('bot_withdrawal_reward', { userId: wd.userId, ref: wd.ref, amount: cfg.rewardAmount });
+    return say(chatId, `<b>${esc(who)}</b> your reward of <b>${esc(fmtMoney(cfg.rewardAmount))}</b> has been added to your account.`, menuKeys());
+  }
+  async function findPhoneOf(uid) { try { const u = await db.collection('users').doc(uid).get(); return u.exists ? u.data().phone : ''; } catch (_) { return ''; } }
+
+  // ---------- the live duel feed ----------
+  let feedBuf = [], feedTimer = null;
+  const FEED_MS = Number(process.env.TAPDUEL_TELEGRAM_FEED_MS) || 4000;
+  async function feedDuel(info) {
+    try {
+      const cfg = await config(); if (!TOKEN() || !cfg.enabled || !cfg.feedEnabled || !cfg.feedChatId || !info) return;
+      const ph = await Promise.all((info.uids || []).map(findPhoneOf)), t = info.taps || [0, 0], id = String(info.id || '').slice(0, 8).toUpperCase();
+      const head = `<b>Duel #${esc(id)}</b> - ${esc(info.seconds)}s - stake ${esc(fmtMoney(info.stake))}`;
+      let body;
+      if (!info.winnerIndex && info.winnerIndex !== 0) body = `Draw: ${esc(maskPhone(ph[0]))} ${t[0]} : ${t[1]} ${esc(maskPhone(ph[1]))}`;
+      else { const w = info.winnerIndex, l = 1 - w; body = `Winner ${esc(maskPhone(ph[w]))} - ${t[w]} taps\nBeat ${esc(maskPhone(ph[l]))} - ${t[l]} taps\nWon ${esc(fmtMoney(info.payout))}`; }
+      feedBuf.push(head + '\n' + body);
+      if (!feedTimer) feedTimer = setTimeout(flushFeed, FEED_MS);
+    } catch (e) { log.warn && log.warn('feed: ' + e.message); }
+  }
+  async function flushFeed() {
+    feedTimer = null; const cfg = await config(); const lines = feedBuf; feedBuf = [];
+    if (!lines.length || !cfg.feedChatId) return;
+    let chunk = [], len = 0; const out = [];
+    for (const l of lines) { if (len + l.length > 3500 && chunk.length) { out.push(chunk.join('\n\n')); chunk = []; len = 0; } chunk.push(l); len += l.length + 2; }
+    if (chunk.length) out.push(chunk.join('\n\n'));
+    for (const text of out) { await say(cfg.feedChatId, text); await new Promise(r => setTimeout(r, 1100)); }
+  }
+
+  // ---------- one update ----------
+  async function onMessage(msg) {
+    const chat = msg.chat || {}, from = msg.from || {}, text = typeof msg.text === 'string' ? msg.text : '';
+    if (chat.type !== 'private') {
+      // groups: only /link, /chatid and the agent replies
+      const cmd = (text.match(/^\/(\w+)(?:@\w+)?(?:\s+(\S+))?/) || []);
+      if (cmd[1] === 'chatid') return say(chat.id, `This chat's ID: <code>${esc(chat.id)}</code>`);
+      if (cmd[1] === 'link') return linkGroup(chat, cmd[2]);
+      return fromStaff(msg);
+    }
+    if (from.is_bot) return;
+    const c = await getChat(chat.id);
+    const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
+    await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
+    if (/^\/start\b/i.test(text) || /^\/menu\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, `Welcome to <b>${esc(await brand())}</b> customer service. How can we help?`, menuKeys()); }
+    if (/^\/cancel\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, 'Cancelled.', menuKeys()); }
+    if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); const cfg = await config(); if (t && cfg.staffChatId) await say(cfg.staffChatId, `Ticket #${t.no} was ended by the member.`); } return say(chat.id, 'Conversation ended. Send /start any time.', menuKeys()); }
+    if (c.flow === 'reset' && text) return resetStep(chat.id, from, text);
+    if (c.flow === 'reward' && text) return rewardClaim(chat.id, text);
+    if (c.ticketId && (await toStaff(chat.id, msg))) return;
+    return say(chat.id, 'Please choose what you need:', menuKeys());
+  }
+  async function onCallback(cb) {
+    const data = String(cb.data || ''), chat = cb.message && cb.message.chat, from = cb.from || {};
+    tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
+    if (!chat) return;
+    if (data.startsWith('rs:')) {
+      const cfg = await config(); if (String(chat.id) !== String(cfg.staffChatId)) return;
+      const [, act, rid] = data.split(':'); const r = await decideReset(rid, act === 'ok', from.username ? '@' + from.username : from.first_name || 'staff');
+      if (!r.ok && r.message) await say(chat.id, r.message); return;
+    }
+    if (chat.type !== 'private') return;
+    if (data === 'm:reset') return resetStart(chat.id);
+    if (data === 'm:reward') return rewardStart(chat.id);
+    if (data === 'm:agent') return openTicket(chat.id, from, '');
+  }
+  async function linkGroup(chat, code) {
+    const cfg = await config(true), p = cfg.pairCode && cfg.pairExpires > Date.now() && code && code === cfg.pairCode ? cfg.pairRole : '';
+    if (!p) return say(chat.id, 'That link code is not valid, or it expired. Make a new one in the admin panel (Bot tab).');
+    await saveConfig({ [p === 'staff' ? 'staffChatId' : 'feedChatId']: String(chat.id), pairCode: '', pairRole: '', pairExpires: 0 });
+    return say(chat.id, p === 'staff' ? 'This group is now the <b>staff group</b>: member messages and password reset requests arrive here. Reply to a ticket message to answer the member.' : 'This group is now the <b>duel feed</b>: finished duels are posted here.');
+  }
+  async function handle(u) {
+    try { st.lastUpdateAt = Date.now(); if (u.message) await onMessage(u.message); else if (u.callback_query) await onCallback(u.callback_query); }
+    catch (e) { log.error && log.error('Telegram update failed: ' + e.message); }
+  }
+
+  // ---------- the loop ----------
+  async function loop() {
+    if (st.running) return; st.running = true; st.stop = false; let wait = 1000;
+    while (!st.stop) {
+      try {
+        if (!TOKEN()) { st.lastError = 'TELEGRAM_BOT_TOKEN is not set'; await new Promise(r => setTimeout(r, 10000)); continue; }
+        const cfg = await config(true); if (!cfg.enabled) { await new Promise(r => setTimeout(r, 3000)); continue; }
+        if (!st.me) { st.me = await tg('getMe', {}); await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {}); }
+        const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query'] }, (POLL_SECS + 15) * 1000);
+        st.polls++; st.lastOkAt = Date.now(); st.lastError = ''; wait = 1000;
+        for (const u of ups) { st.offset = u.update_id + 1; await handle(u); }
+      } catch (e) {
+        st.lastError = e.message; if (e.code === 401) { st.me = null; wait = 30000; } else wait = Math.min(30000, wait * 2);
+        await new Promise(r => setTimeout(r, wait));
+      }
+    }
+    st.running = false;
+  }
+  function start() { if (!st.running) loop().catch(e => { st.running = false; log.error && log.error('Telegram loop: ' + e.message); }); }
+  async function stop() { st.stop = true; if (feedBuf.length) { try { await flushFeed(); } catch (_) {} } }
+
+  // ---------- the owner's panel ----------
+  const owner = (req, res) => { if (!verifyOwner(req)) { res.status(401).json({ status: 'error', message: 'Unauthorized' }); return false; } return true; };
+  app.get('/admin/bot/status', async (req, res) => {
+    if (!owner(req, res)) return;
+    try {
+      const cfg = await config(true), pend = await db.collection('botResetRequests').where('status', '==', 'pending').get(), open = await db.collection('botTickets').where('status', '==', 'open').get();
+      const recentReq = await db.collection('botResetRequests').orderBy('createdAt', 'desc').limit(15).get().catch(() => ({ docs: [] }));
+      res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, lastOkAt: st.lastOkAt,
+        config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
+        pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, role: cfg.pairRole, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
+        pendingResets: pend.docs.length, openTickets: open.docs.length,
+        resets: recentReq.docs.map(d => { const x = d.data(); return { id: x.id, phone: maskPhone(x.phone), status: x.status, at: x.createdAt, who: x.tgUsername ? '@' + x.tgUsername : x.tgName || '' }; }) });
+    } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+  });
+  app.post('/admin/bot/save', async (req, res) => {
+    if (!owner(req, res)) return;
+    try {
+      const b = req.body || {}, p = {};
+      if ('enabled' in b) p.enabled = b.enabled === true;
+      if ('resetMode' in b) { if (!['auto', 'manual', 'off'].includes(b.resetMode)) return res.status(400).json({ status: 'error', message: 'Password reset must be auto, manual or off.' }); p.resetMode = b.resetMode; }
+      if ('rewardEnabled' in b) p.rewardEnabled = b.rewardEnabled === true;
+      if ('feedEnabled' in b) p.feedEnabled = b.feedEnabled === true;
+      for (const [k, lo, hi] of [['rewardAmount', 1, 1000000], ['rewardMaxAgeDays', 1, 365], ['rewardPerDay', 1, 100]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number between ${lo} and ${hi}` }); p[k] = n; }
+      await saveConfig(p); await audit('bot_settings_saved', p); res.json({ status: 'success' });
+    } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+  });
+  app.post('/admin/bot/pair', async (req, res) => {
+    if (!owner(req, res)) return;
+    const role = (req.body || {}).role === 'feed' ? 'feed' : 'staff', code = crypto.randomBytes(4).toString('hex').toUpperCase();
+    await saveConfig({ pairCode: code, pairRole: role, pairExpires: Date.now() + 10 * 60 * 1000 });
+    res.json({ status: 'success', code, role, command: '/link ' + code, expiresInSec: 600 });
+  });
+  app.post('/admin/bot/unlink', async (req, res) => {
+    if (!owner(req, res)) return; const role = (req.body || {}).role === 'feed' ? 'feedChatId' : 'staffChatId';
+    await saveConfig({ [role]: '' }); res.json({ status: 'success' });
+  });
+  app.post('/admin/bot/test', async (req, res) => {
+    if (!owner(req, res)) return; const cfg = await config(true), role = (req.body || {}).role === 'feed' ? 'feedChatId' : 'staffChatId';
+    if (!TOKEN()) return res.status(400).json({ status: 'error', message: 'The bot token is not set on the server yet.' });
+    if (!cfg[role]) return res.status(400).json({ status: 'error', message: 'That group is not linked yet.' });
+    const r = await say(cfg[role], 'Test message from the admin panel. The bot can write in this group.'); res.json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot still in the group?' });
+  });
+  app.post('/admin/bot/reset/decide', async (req, res) => {
+    if (!owner(req, res)) return; const b = req.body || {};
+    const r = await decideReset(String(b.id || ''), b.approve === true, 'admin panel'); res.status(r.ok ? 200 : 400).json(r.ok ? { status: 'success' } : { status: 'error', message: r.message || 'Could not do that.' });
+  });
+
+  return { start, stop, feedDuel, config, _state: st, _decideReset: decideReset };
+};
