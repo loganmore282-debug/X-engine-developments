@@ -162,8 +162,10 @@ function tdRenderLobby(main){
     + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
     + '<h4 class="td-h4">Your recent duels</h4><div class="td-hist">' + (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') + '</div></div>';
 }
-window.tdPickTier = function(i){ _td.tier = i; tdRenderLobby($('tdMain')); };
-window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby($('tdMain')); };
+window.tdPickTier = function(i){ var ch = _td.tier !== i; _td.tier = i; tdRenderLobby($('tdMain')); if (ch) { try { sndPlay('sel'); } catch (e) {} tdPopEl('.td-stake', i); } };
+window.tdPickLen = function(s){ var ch = _td.secs !== s; _td.secs = s; tdRenderLobby($('tdMain')); if (ch) { try { sndPlay('dur'); } catch (e) {} tdPopEl('.td-len', ((_td.cfg || {}).lengths || []).indexOf(s)); } };
+/* the card you just picked pops and sends out a ring once (the lobby is repainted on every pick, so it is added after the paint) */
+function tdPopEl(sel, i){ var el = document.querySelectorAll(sel)[i]; if (!el) return; el.classList.add('pop'); setTimeout(function(){ try { el.classList.remove('pop'); } catch (e) {} }, 700); }
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){

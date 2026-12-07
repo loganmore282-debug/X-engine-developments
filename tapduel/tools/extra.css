@@ -2,6 +2,8 @@
 @keyframes tdPage{from{opacity:0;transform:translateY(22px) scale(.985)}}
 @keyframes tdRise{from{opacity:0;transform:translateY(16px)}}
 @keyframes tdFade{from{opacity:0}}
+@keyframes tdSelPop{0%{transform:scale(.9)}45%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes tdSelRing{0%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1.3)}}
 @keyframes tdPop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
 @keyframes tdNavPop{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-5px) scale(1.18)}100%{transform:translateY(0) scale(1)}}
 @keyframes tdGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,179,0,.0)}50%{box-shadow:0 0 22px 2px rgba(255,179,0,.38)}}
@@ -20,6 +22,12 @@
   .td-stake.on{animation:tdGlow 2.6s ease-in-out infinite}
   .td-cta:not(:disabled){animation:tdGlow 3.2s ease-in-out infinite}
   .ba.pop{animation:tdPop .5s ease}
+  /* picking an entry fee or a round length: the card pops and sends out one ring */
+  .td-stake.pop,.td-len.pop{position:relative;animation:tdSelPop .45s cubic-bezier(.2,.9,.3,1.35)}
+  .td-stake.on.pop{animation:tdSelPop .45s cubic-bezier(.2,.9,.3,1.35),tdGlow 2.6s ease-in-out infinite}
+  .td-stake.pop::after,.td-len.pop::after{content:'';position:absolute;inset:-3px;border-radius:20px;border:2px solid rgba(45,226,255,.85);animation:tdSelRing .6s ease-out forwards;pointer-events:none}
+  .td-len.pop::after{border-color:rgba(255,194,31,.9)}
+
   .ba.up{color:#6dffb0}.ba.dn{color:#ff8a8a}
   .toast{transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
   .dlg.fade,.dlg{transition:opacity .22s ease,transform .3s cubic-bezier(.2,.9,.2,1.1)}

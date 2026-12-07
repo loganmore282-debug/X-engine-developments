@@ -26,7 +26,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     eq((await J('POST', '/admin/settings/update', { settings: { whatsappContact: 'https://wa.me/256700000001', whatsappGroup: 'https://whatsapp.com/channel/abc' } }, null, true)).s, 200, 'Service and Channel links saved');
     const open = async () => { const ctx = await browser.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true }); const p = await ctx.newPage(); await p.addInitScript(() => { const OW = window.WebSocket; window.__wsViews = 0; window.WebSocket = function (u, pr) { const w = new OW(u, pr); w.addEventListener('message', e => { try { if (JSON.parse(e.data).t === 'view') window.__wsViews++; } catch (_) {} }); return w; }; }); p.on('pageerror', e => errs.push(e.message)); return p; };
     // second member registers through the invitation link in the app
-    const p2 = await open(); await p2.goto('http://127.0.0.1:' + WEB + '/reg?code=' + code, { waitUntil: 'load' }); await p2.waitForSelector('#au_r:not(.hide)');
+    const p2 = await open(); await p2.addInitScript(() => { try { if (!localStorage.getItem('td_np_at')) localStorage.setItem('td_np_at', String(Date.now())); } catch (e) {} });   // the duel tests are not interrupted by the notification question (it has its own tests below)
+    await p2.goto('http://127.0.0.1:' + WEB + '/reg?code=' + code, { waitUntil: 'load' }); await p2.waitForSelector('#au_r:not(.hide)');
     eq(await p2.inputValue('#r_ic'), code, 'the invitation code is filled in from the link');
     // password eye: shows and hides the password, in a proper button
     eq(await p2.evaluate(() => document.querySelectorAll('#au_r .eye').length), 2, 'both password fields on Register have an eye');
@@ -57,6 +58,12 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       await sleep(300); ok(await p2.evaluate(() => !_td.rulesOpen && !document.querySelector('#tdRules.show')), 'the rules sheet closes by ' + how);
     }
     // a stake the member cannot afford: the button says Add funds and opens the Deposit page
+    // picking an entry fee or a round length makes a sound and the card pops (once)
+    await p2.evaluate(() => { window.__sel = []; const o = window.sndPlay; window.sndPlay = (n, v) => { window.__sel.push(n); return o(n, v); }; });
+    await p2.click('.td-stake >> nth=1'); ok(await p2.evaluate(() => document.querySelectorAll('.td-stake')[1].classList.contains('pop') && document.querySelectorAll('.td-stake')[1].classList.contains('on')), 'the picked entry fee card pops'); await sleep(800);
+    ok(await p2.evaluate(() => !document.querySelector('.td-stake.pop')), 'and the pop ends by itself');
+    const lensN = await p2.locator('.td-len').count(); if (lensN > 1) { for (let k = 0; k < 2; k++) { await p2.evaluate(n => document.querySelectorAll('.td-len')[n].click(), lensN - 1); await sleep(120); } }
+    eq(await p2.evaluate(() => window.__sel), lensN > 1 ? ['sel', 'dur'] : ['sel'], 'one selecting sound for an entry fee and one for a round length (picking the same one again is silent)');
     await p2.click('.td-stake >> nth=5'); ok(/Add funds/.test(await p2.locator('#tdGo').innerText()), 'Add funds shows for a stake that is too high');
     await p2.click('#tdGo'); await sleep(700); eq(await p2.evaluate(() => cur().name), 'deposit', 'Add funds opens the Deposit page');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake'); await p2.click('.td-stake >> nth=0');
@@ -121,7 +128,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // two players, one duel, through the app
     const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
     eq((await J('POST', '/profile/photo', { photo: PHOTO }, su.j.token)).s, 200, 'the first player saves a photo');
-    const p1 = await open(); await p1.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p1.waitForSelector('#au_l:not(.hide)'); await p1.fill('#l_ph', '771000001'); await p1.fill('#l_pw', 'secret12'); await p1.click('.au.log .go'); await p1.waitForSelector('.home .td-stake', { timeout: 20000 });
+    const p1 = await open(); await p1.addInitScript(() => { try { if (!localStorage.getItem('td_np_at')) localStorage.setItem('td_np_at', String(Date.now())); } catch (e) {} });
+    await p1.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' }); await p1.waitForSelector('#au_l:not(.hide)'); await p1.fill('#l_ph', '771000001'); await p1.fill('#l_pw', 'secret12'); await p1.click('.au.log .go'); await p1.waitForSelector('.home .td-stake', { timeout: 20000 });
     // Home: Live Duels | My Duels
     eq(await p1.locator('.td-tabs2 button').allInnerTexts(), ['Live Duels', 'My Duels'], 'Home has the two tabs'); eq(await p1.locator('.td-tabs2 button.on').innerText(), 'Live Duels', 'Live Duels comes first and is open');
     await p1.click('.td-tabs2 button >> nth=1'); ok(/No duels yet|WIN|LOSS|DRAW/.test(await p1.locator('#tdHomeList').innerText()), 'My Duels shows the member\'s own duels'); await p1.click('.td-tabs2 button >> nth=0');
@@ -133,7 +141,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // sounds: the files load and decode, Find opponent plays the trade blip, a win plays the coins while the winnings count up
     for (const pp of [p1, p2]) await pp.evaluate(() => { window.__snd = []; const o = window.sndPlay; window.sndPlay = (n, v) => { window.__snd.push([n, Date.now()]); return o(n, v); }; });
     ok(await p1.evaluate(async () => { sndLoad('m30'); sndLoad('m60'); for (let i = 0; i < 80 && !(SND.buf.m30 && SND.buf.m60); i++) await new Promise(r => setTimeout(r, 100)); return !!(SND.buf.m30 && SND.buf.m60 && Math.abs(SND.buf.m30.duration - 34) < 0.2 && Math.abs(SND.buf.m60.duration - 64) < 0.2); }), 'the two duel songs load: 34 s for the 30-second round and 64 s for the 60-second round (4-second build-up first)');
-    ok(await p1.evaluate(async () => { sndUnlock(); for (let i = 0; i < 40 && !(SND.buf.win && SND.buf.trade); i++) await new Promise(r => setTimeout(r, 100)); return !!(SND.buf.win && SND.buf.trade && SND.buf.win.duration > 2.5 && SND.buf.trade.duration < 1); }), 'the win and trade sounds load and decode');
+    ok(await p1.evaluate(async () => { sndUnlock(); for (let i = 0; i < 40 && !(SND.buf.win && SND.buf.trade && SND.buf.sel && SND.buf.dur); i++) await new Promise(r => setTimeout(r, 100)); return !!(SND.buf.win && SND.buf.trade && SND.buf.sel && SND.buf.dur && SND.buf.win.duration > 2.5 && SND.buf.trade.duration < 1 && SND.buf.sel.duration < 0.5 && SND.buf.dur.duration < 0.5); }), 'the win, trade and selecting sounds load and decode');
     await p1.click('.td-stake >> nth=0'); await p2.click('.td-stake >> nth=0'); await p1.click('#tdGo'); await p2.click('#tdGo');
     await p1.waitForSelector('#tdPad', { timeout: 40000 }); await p2.waitForSelector('#tdPad', { timeout: 40000 });
     { const k = [await p1.evaluate(() => MUS.key), await p2.evaluate(() => MUS.key)]; const q = k.map(x => String(x).split(':')); ok(/^m(30|60)$/.test(q[0][0]) && q[0][0] === q[1][0] && Math.abs(Number(q[0][1]) - Number(q[1][1])) < 400, 'the song started on both phones at the match: the same song, and the drop is due within a fraction of a second of the same moment', k); }
@@ -155,7 +163,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p1.waitForSelector('.td-res', { timeout: 40000 }); await p2.waitForSelector('.td-res', { timeout: 40000 });
     eq([await p1.locator('.td-res h2').innerText(), await p2.locator('.td-res h2').innerText()], ['You won!', 'You lost'], 'the faster player won, both saw the result');
     eq([await p1.evaluate(() => [!!MUS.src, MUS.key, _td.phase]), await p2.evaluate(() => [!!MUS.src, MUS.key, _td.phase])], [[false, '', 'done'], [false, '', 'done']], 'the song is stopped once the result is showing');
-    eq([await p1.evaluate(() => window.__snd.map(x => x[0])), await p2.evaluate(() => window.__snd.map(x => x[0]))], [['trade', 'win'], ['trade']], 'Find opponent played the trade sound for both, and only the winner heard the coins');
+    eq([await p1.evaluate(() => window.__snd.map(x => x[0]).filter(n => n === 'trade' || n === 'win')), await p2.evaluate(() => window.__snd.map(x => x[0]).filter(n => n === 'trade' || n === 'win'))], [['trade', 'win'], ['trade']], 'Find opponent played the trade sound for both, and only the winner heard the coins');
     { const t0 = Date.now(); const v1 = await p1.evaluate(() => document.getElementById('tdAmt').textContent); await sleep(500); const v2 = await p1.evaluate(() => document.getElementById('tdAmt').textContent); await sleep(2400); const v3 = await p1.evaluate(() => document.getElementById('tdAmt').textContent);
       ok(v1 !== v3 && v2 !== v3, 'the winnings count up over a couple of seconds while the coins pour', [v1, v2, v3]); }
     await p1.click('.td-btn.alt'); await p1.waitForSelector('.home .td-stake', { timeout: 8000 }); ok(true, 'back to the lobby on Home');

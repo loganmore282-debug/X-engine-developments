@@ -946,8 +946,10 @@ function tdRenderLobby(main){
     + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
   tdLiveStart();
 }
-window.tdPickTier = function(i){ _td.tier = i; tdRenderLobby(tdEl('tdLobbyBox')); };
-window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby(tdEl('tdLobbyBox')); };
+window.tdPickTier = function(i){ var ch = _td.tier !== i; _td.tier = i; tdRenderLobby(tdEl('tdLobbyBox')); if (ch) { try { sndPlay('sel'); } catch (e) {} tdPopEl('.td-stake', i); } };
+window.tdPickLen = function(s){ var ch = _td.secs !== s; _td.secs = s; tdRenderLobby(tdEl('tdLobbyBox')); if (ch) { try { sndPlay('dur'); } catch (e) {} tdPopEl('.td-len', ((_td.cfg || {}).lengths || []).indexOf(s)); } };
+/* the card you just picked pops and sends out a ring once (the lobby is repainted on every pick, so it is added after the paint) */
+function tdPopEl(sel, i){ var el = document.querySelectorAll(sel)[i]; if (!el) return; el.classList.add('pop'); setTimeout(function(){ try { el.classList.remove('pop'); } catch (e) {} }, 700); }
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){
@@ -1581,7 +1583,7 @@ setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && 
 
 
 /* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
-var SND_V = 3;   // bump when a sound file is replaced (the phone keeps the files for good)
+var SND_V = 4;   // bump when a sound file is replaced (the phone keeps the files for good)
 var SND = { ctx: null, buf: {}, loading: {} };
 function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
 function sndCtx() {
@@ -1600,7 +1602,7 @@ function sndLoad(name) {
 function sndUnlock() {
   var c = sndCtx(); if (!c) return;
   try { if (c.state === 'suspended') c.resume(); } catch (_) {}
-  sndLoad('trade'); sndLoad('win');
+  sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur');
 }
 ['touchstart', 'pointerdown', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, sndUnlock, { passive: true }); });
 function sndPlay(name, vol) {
@@ -1612,7 +1614,7 @@ function sndPlay(name, vol) {
     src.connect(g); g.connect(c.destination); src.start(0);
   } catch (_) {}
 }
-setTimeout(function () { sndLoad('trade'); sndLoad('win'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
+setTimeout(function () { sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
 
 
 /* ---------- THE DUEL MUSIC: starts the moment the two players are matched (the 4-second countdown is the song's build-up, the drop lands on GO) and ends with the round ---------- */
