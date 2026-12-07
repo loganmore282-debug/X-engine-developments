@@ -472,7 +472,6 @@ var LANG_ROWS = [
   ['Bonus', 'Bonasi', 'Bonasi', 'Bonus', '', ''],
   ['Group', 'Ekibinja', 'Kikundi', 'Groupe', '', ''],
   ['Hourly Income', 'Ssente za Buli Ssaawa', 'Mapato ya Kila Saa', 'Revenu horaire', '', ''],
-  ['Locking', 'Okuggalira', 'Kufunga', 'Verrouillé', '', ''],
   ['Daily profit', 'Amagoba ga lunaku', 'Faida ya Kila Siku', 'Profit quotidien', '', ''],
   ['Total return', 'Ezizzaawo zonna', 'Jumla ya Mapato', 'Rendement total', '', ''],
   ['Buy now', 'Gula Kati', 'Nunua Sasa', 'Acheter maintenant', '', ''],
@@ -571,7 +570,8 @@ var LANG_ROWS = [
   ['Bind a withdrawal account first.', 'Sooka ogatte akawunti y\'okuggyamu.', 'Unganisha akaunti ya kutoa kwanza.', 'Liez d\'abord un compte de retrait.', '', ''],
   ['Invalid amount', 'Omuwendo si mutuufu', 'Kiasi si sahihi', 'Montant invalide', '', ''],
   ['No spins left. Come back after midnight for your free daily spin.', 'Tewali kuzungusa kusigaddewo. Komawo ekiro ekikeesezza olyoke ofune okuzungusa okw\'obwereere okwa buli lunaku.', 'Hakuna mizunguko iliyobaki. Rudi baada ya usiku wa manane kupata mzunguko wako wa bure wa kila siku.', 'Aucun tour restant. Revenez après minuit pour votre tour gratuit quotidien.', '', ''],
-  ['You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.', 'Tolina kuzungusa. Gula ekintu eky\'okuggalira oba yita mukwano gwo agule okufuna okuzungusa.', 'Huna mizunguko. Nunua bidhaa ya Kufunga au mwalike rafiki anayenunua ili upate mzunguko.', 'Vous n\'avez aucun tour. Achetez un produit Verrouillé ou invitez un ami qui en achète un pour gagner un tour.', '', ''],
+  ['You have no spins. Invite a friend who buys a product to earn a spin.', '', '', 'Vous n\'avez aucun tour. Invitez un ami qui achète un produit pour gagner un tour.', '', ''],
+  ['You have no spins now. A new free spin comes every day at 00:00. You also earn one when a friend you invited buys a product.', '', '', 'Vous n\'avez aucun tour pour le moment. Un nouveau tour gratuit arrive chaque jour à 00:00. Vous en gagnez aussi un quand un ami que vous avez invité achète un produit.', '', ''],
   ['The spin could not be completed. Please try again.', 'Okuzungusa tekusobose kuggwa. Ddamu ogezeeko.', 'Mzunguko haukukamilika. Tafadhali jaribu tena.', 'Le tour n\'a pas pu être terminé. Veuillez réessayer.', '', ''],
   ['The spin could not be completed. Your balance is unchanged.', 'Okuzungusa tekusobose kuggwa. Ssente zo tezikyuse.', 'Mzunguko haukukamilika. Salio lako halijabadilika.', 'Le tour n\'a pas pu être terminé. Votre solde est inchangé.', '', ''],
   ['This product is not open right now.', 'Ekintu kino tekiguddwawo kati.', 'Bidhaa hii haijafunguliwa kwa sasa.', 'Ce produit n\'est pas ouvert pour le moment.', '', ''],
@@ -930,14 +930,12 @@ var LANG_PATTERNS = [
   ['Team LV.{0}', 'Ekibiina LV.{0}', 'Timu LV.{0}', 'Équipe LV.{0}', '', ''],
   ['Withdrawal hours: {0} hours', 'Essaawa z\'okuggyamu: essaawa {0}', 'Saa za kutoa pesa: saa {0}', 'Heures de retrait : {0} heures', '', ''],
   ['Withdrawal time: {0} hours', 'Obudde bw\'okuggyamu: essaawa {0}', 'Muda wa kutoa: saa {0}', 'Heures de retrait : {0} heures', '', ''],
-  ['Weekend fee (Saturday and Sunday): {0}%', 'Ebisale bya wiikendi (Lwamukaaga ne Ssande): {0}%', 'Ada ya wikendi (Jumamosi na Jumapili): {0}%', 'Frais du week-end (samedi et dimanche) : {0} %', '', ''],
   ['Taxes and fees: {0}%', 'Omusolo n\'ebisale: {0}%', 'Kodi na ada: {0}%', 'Taxes et frais : {0} %', '', ''],
   ['Recharge time {0} x 24 hours', 'Obudde bw\'okuteekamu {0} x essaawa 24', 'Muda wa kuweka pesa {0} x saa 24', 'Heures de recharge {0} x 24 h', '', ''],
   // ---- pass 2 ----
   ['Day {0} of {1}', 'Olunaku {0} ku {1}', 'Siku ya {0} kati ya {1}', 'Jour {0} sur {1}', '', ''],
   ['Coming soon in {0}', 'Kijja mu {0}', 'Inakuja baada ya {0}', 'Bientôt disponible dans {0}', '', ''],
   ['No {0} link is set yet.', 'Tewali link ya {0} eteekeddwawo.', 'Bado hakuna kiungo cha {0}.', 'Aucun lien {0} n\'est encore défini.', '', ''],
-  ['{0}. Buy a Locking product: {1} spin(s) for every one you buy.', '{0}. Gula ekintu eky\'okuggalira: okuzungusa {1} buli ky\'ogula.', '{0}. Nunua bidhaa ya Kufunga: mzunguko/mizunguko {1} kwa kila unachonunua.', '{0}. Achetez un produit Verrouillé : {1} tour(s) pour chaque achat.', '', ''],
   ['{0}. Invite a friend: {1} spin(s) when a friend you invited makes their first purchase.', '{0}. Yita mukwano: okuzungusa {1} mukwano gwo gwe wayise bw\'agula omulundi ogwasooka.', '{0}. Mwalike rafiki: mzunguko/mizunguko {1} rafiki uliyemwalika anaponunua kwa mara ya kwanza.', '{0}. Invitez un ami : {1} tour(s) quand un ami invité fait son premier achat.', '', ''],
   ['A mobile money prompt was sent to {0}. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa ku {0}. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa kwa {0}. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée au {0}. Saisissez votre code PIN pour approuver.', '', ''],
   ['A mobile money prompt was sent. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée. Saisissez votre code PIN pour approuver.', '', ''],
@@ -3545,7 +3543,7 @@ async function liveRefreshVisible(){
     if (pr.status === 'success') {
       STATE.products = pr.products;
       if (!_openSheetTitle && STATE.page === 'home' && liveChanged('products', pr.products) && $('homeProducts')) {
-        // The same list as the page itself: only the products of the tab that is open (Hourly income or Locking).
+        // The same list as the page itself.
         const list = homeTabProducts();
         $('homeProducts').innerHTML = list.length ? list.map(vProductCardHtml).join('') : '<div class="v-empty">NO DATA</div>';
         startProductCountdowns();
@@ -3661,8 +3659,6 @@ window.showPage = async function(name){
   else if (name === 'catalog') name = 'assets';
   else if (name === 'team' || name === 'referral') { name = 'network'; }
   // Daily income is always the first view of Home and of Income: coming from another tab never keeps Daily wage.
-  if (name === 'home' && prevPage !== 'home') STATE.homeTab = 'income';
-  if (name === 'assets' && prevPage !== 'assets') STATE.incomeTab = 'income';
   STATE.page = name;
   window.scrollTo(0, 0);   // every tab opens at its top, not wherever the previous one was scrolled
   updateNavIcons();
@@ -3738,7 +3734,6 @@ function showAnnouncementNow(){
     'Minimum withdrawal: ' + money(s.minWithdraw),
     'Taxes and fees: ' + (Number(s.withdrawFeePct) || 0) + '%'
   ];
-  if (weekendFeeSet(s)) rows.push('Weekend fee (Saturday and Sunday): ' + Number(s.weekendFeePct) + '%');
   const title = 'Welcome to the ' + brandName() + ' App';
   const para = 'Official customer service will never proactively ask for your password or screenshots of your deposits; please remain vigilant.';
   sheet.className = 'ann-sheet ck-ann';
@@ -4065,7 +4060,7 @@ async function loadWheelStatus(){
   _wheelAt = Date.now();
   const r = await api('/wheel/status', { quiet: true });
   if (r.stale) return null;
-  if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perLocked: r.perLocked, perInvite: r.perInvite, perDay: r.perDay }; }
+  if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perInvite: r.perInvite, perDay: r.perDay }; }
   else if (!STATE.wheel) STATE.wheel = { enabled: false, spins: 0, slices: [] };
   wheelFabSync();
   // the page may already be open (it opens from the icon's own numbers): bring it up to date, and redraw the wheel only if the owner changed a prize
@@ -4120,8 +4115,7 @@ window.openWheelRules = function(){
   wheelPrompt('Rules', `
     <h4>How to get spins</h4>
     ${Number(w.perDay) > 0 ? `<div class="wh-p-row"><p><b>Every day:</b> <span>${esc(w.perDay)}</span> free spin(s), given at 00:00.</p></div>` : ''}
-    <div class="wh-p-row"><p><b>1.</b> Buy a Locking product: <span>${esc(w.perLocked)}</span> spin(s) for every one you buy.</p><button type="button" onclick="closeConfirm();wheelGoLocking()">Locking</button></div>
-    <div class="wh-p-row"><p><b>2.</b> Invite a friend: <span>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
+    <div class="wh-p-row"><p><b>1.</b> Invite a friend: <span>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
     <h4>How it works</h4>
     <p>Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.</p>
     <p>A prize is added to your wallet at once and shows in your records as a Lucky Wheel prize.</p>
@@ -4138,7 +4132,6 @@ function wheelBtnSync(){
   b.textContent = _wheelSpinning ? 'Spinning…' : (n < 1 ? 'No spins left' : 'SPIN');
   const l = $('whLeft'); if (l) l.textContent = String(n);
 }
-window.wheelGoLocking = function(){ closeSheet(); STATE.homeTab = 'wage'; showPage('home'); };
 window.wheelGoShare = function(){ closeSheet(); navigatePage('share'); };
 window.spinWheel = async function(){
   if (_wheelSpinning) return;
@@ -4245,22 +4238,12 @@ function openServiceLink(){
   else notify('The service link has not been set yet.');
 }
 window.openServiceLink = openServiceLink;
-// Leaving the app and coming back lands on Daily income again, never on Daily wage.
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
-  if (STATE.homeTab === 'wage') { STATE.homeTab = 'income'; if (STATE.page === 'home' && $('pageHost') && $('pageHost').querySelector('.v-home')) paintHome(); }
-  if (STATE.incomeTab === 'wage') { STATE.incomeTab = 'income'; if (STATE.page === 'assets' && $('pageHost') && $('pageHost').querySelector('.ck-income')) paintAssets(); }
-});
-// Locking products are the ones saved as such; the rest are Hourly income. A product with no price cannot be bought, so it is never listed.
+// Every product pays hourly (the Locking category is gone). A product with no price cannot be bought, so it is never listed.
 function homeTabProducts(){
-  const tab = STATE.homeTab === 'wage' ? 'wage' : 'income';
-  return (STATE.products || []).filter(p => p.active !== false && Number(p.price) > 0 && (ckIsWage(p) ? 'wage' : 'income') === tab);
+  return (STATE.products || []).filter(p => p.active !== false && Number(p.price) > 0 && !ckIsWage(p));
 }
 function ckIsWage(p){ return !!p && p.category === 'wage'; }
-function setHomeTab(t){ STATE.homeTab = t === 'wage' ? 'wage' : 'income'; if (STATE.page === 'home') paintHome(); }
-window.setHomeTab = setHomeTab;
 function paintHome(){
-  const tab = STATE.homeTab === 'wage' ? 'wage' : 'income';
   // A product the admin switched off (Active unticked) is not offered on Home; owners still see it on Income.
   const products = homeTabProducts();
   const html = `
@@ -4272,10 +4255,6 @@ function paintHome(){
     <button onclick="openBonusSheet()"><span class="ck-ic" style="--c:#e0486f">${CK_ICONS.bonus}</span><b>Bonus</b></button>
     <button onclick="openServiceLink()"><span class="ck-ic" style="--c:#4b8afe">${CK_ICONS.service}</span><b>Service</b></button>
     <button onclick="openGroupLink()"><span class="ck-ic" style="--c:#7f59fa">${CK_ICONS.group}</span><b>Group</b></button>
-  </div>
-  <div class="ck-tabs" role="tablist">
-    <button type="button" role="tab" class="${tab === 'income' ? 'on' : ''}" onclick="setHomeTab('income')">Hourly Income</button>
-    <button type="button" role="tab" class="${tab === 'wage' ? 'on' : ''}" onclick="setHomeTab('wage')">Locking</button>
   </div>
   <div id="homeProducts">${products.length ? products.map(vProductCardHtml).join('') : (STATE.products ? '<div class="v-empty">NO DATA</div>' : '')}</div>
 </div>`;
@@ -4468,7 +4447,6 @@ function startIncomeCountdowns(){
 }
 // Coming back to the app: the timers were frozen while it was away, so the figure is corrected at once.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && _incTimer && STATE.page === 'assets') { clearTimeout(_incTimer); startIncomeCountdowns(); } });
-window.setIncomeTab = function(t){ STATE.incomeTab = t === 'wage' ? 'wage' : 'income'; if (STATE.page === 'assets') paintAssets(); };
 function statementStampMs(ms){
   const d = new Date(ms);
   if (isNaN(d.getTime())) return '—';
@@ -4479,20 +4457,15 @@ function statementStampMs(ms){
 // cost: a task product costs nothing), never by the product's current settings, so it cannot move if the admin edits or removes the product.
 function invCategory(i){ return i && (i.category === 'wage' || i.category === 'income') ? i.category : ((Number(i && i.amount) || 0) === 0 ? 'wage' : 'income'); }
 function paintAssets(){
-  const tab = STATE.incomeTab === 'wage' ? 'wage' : 'income';
   // Running products first, newest first inside each group; the id is the last tie-break so the order never shuffles between refreshes.
-  const owned = (STATE.investments || []).filter(i => (i.status === 'active' || i.status === 'matured')
-    && invCategory(i) === tab).sort((x, y) =>
+  // One list: a plan bought before the Locking category was retired is still shown here until it is paid.
+  const owned = (STATE.investments || []).filter(i => (i.status === 'active' || i.status === 'matured')).sort((x, y) =>
     (x.status === 'active' ? 0 : 1) - (y.status === 'active' ? 0 : 1)
     || (new Date(y.createdAt || 0).getTime() || 0) - (new Date(x.createdAt || 0).getTime() || 0)
     || String(x.id || '').localeCompare(String(y.id || '')));
   const html = `
 <div class="ck-sub ck-income v-income">
   ${ckHeader('Income')}
-  <div class="ck-tabs ck-inc-tabs" role="tablist">
-    <button type="button" role="tab" class="${tab === 'income' ? 'on' : ''}" onclick="setIncomeTab('income')">Hourly Income</button>
-    <button type="button" role="tab" class="${tab === 'wage' ? 'on' : ''}" onclick="setIncomeTab('wage')">Locking</button>
-  </div>
   <div class="ck-inc-list" id="ownedAssets">${owned.length ? owned.map(vOwnedCardHtml).join('') : '<div class="v-empty ck-nodata">NO DATA</div>'}</div>
 </div>`;
   $('pageHost').innerHTML = html;
@@ -7448,7 +7421,6 @@ function paintWithdrawSheet(s){
       <div class="ck-balrow ck-balrow2"><span>Balance：</span><b>${esc(cur())}</b><i id="witBalance">${esc(numGroup(0, true))}</i></div>
       <div class="ck-feebox">
         <h4>Fee: ${fee}%</h4>
-        ${weekendFeeSet(s) ? `<p class="ck-wkfee">Weekend fee (Saturday and Sunday): ${esc(Number(s.weekendFeePct))}%</p>` : ''}
         <p>Withdrawals are processed within 30 minutes to 24 hours; you will receive <b>${esc(cur())}</b> <span id="witReceive">0</span>.</p>
         <p id="witUsdt" class="ck-usdtnote" style="display:none"></p>
       </div>
@@ -7469,12 +7441,7 @@ function withdrawTimeText(s){
   const ap = t => t + (Number(String(t).split(':')[0]) >= 12 ? 'pm' : 'am');
   return ap(s.withdrawOpenFrom) + '-' + ap(s.withdrawOpenTo);
 }
-// The weekend fee is set (not blank) in Admin -> Settings.
-function weekendFeeSet(s){ const w = s && s.weekendFeePct; return w !== null && w !== undefined && w !== '' && Number.isFinite(Number(w)); }
-// Saturday or Sunday on the member's own country's clock (the same day the server uses to pick the fee).
-function isWeekendNow(){ const d = new Date(Date.now() + tzOffMs()).getUTCDay(); return d === 0 || d === 6; }
 function withdrawalFeePct(s){
-  if (weekendFeeSet(s) && isWeekendNow()) return Math.max(0, Math.min(100, Number(s.weekendFeePct)));
   const value = Number(s && s.withdrawFeePct);
   return s && s.withdrawFeePct != null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 15;
 }
@@ -7658,7 +7625,7 @@ window.openInvestConfirm = function(tierKey, btn){
       return;
     }
     closeConfirm();
-    _wheelAt = 0;   // a Locking purchase may have earned a spin
+    _wheelAt = 0;   // a purchase may have earned a spin for the one who invited the buyer
     showPage('home');
     ckSuccessToast('Success');
   };

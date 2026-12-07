@@ -229,3 +229,9 @@ Owner: "I want a referral code in a link to determine what will the default coun
 - Payments: MarzPay/PesaJet/TavuPay only serve Uganda (256), so members pay by **Manual Pay** (channels the owner names in Admin > Payment, e.g. Wave / Orange Money) or **USDT**; withdrawals go only to Manual Pay / USDT accounts (`isByHand`).
 - Update: `bash /srv/personalcare-src/personalcare/deploy/quick-update.sh`. Caches user v479 / admin v182.
 
+
+## No weekend fee, no Locking category (owner, Dec 2026: "Remove weekend fees and ... locking category")
+- The weekend withdrawal fee is gone: one fee (`withdrawFeePct`) every day. `withdrawFeeFor(sett)` returns `{pct}`; `/admin/settings/update` ignores `weekendFeePct`; no box in Admin > Settings, no line in the app.
+- The Locking category (`category: 'wage'`) is RETIRED: product save always makes `income`; the product cache switches any old 'wage' product off (admin lists them as "Old Locking products - no longer sold"); no Locking tab on Home or Income (Income is one list). A member who already owns a Locking plan is still paid by the same settlement (`planSchedule` still understands `locked`), so DO NOT delete that code until no such plan is active.
+- The wheel no longer earns spins from a purchase: only an invited member's first purchase (`wheelSpinsPerInvite`), the daily free spins and admin-given spins. `wheelSpinsPerLocked` is gone.
+- Caches: user v480, admin v183. Tests removed: test-weekend-fee, test-weekend.

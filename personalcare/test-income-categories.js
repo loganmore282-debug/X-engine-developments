@@ -1,6 +1,6 @@
 'use strict';
-// Income page: a bought hourly product lives in Hourly income, a bought Locking product lives in Locking, never mixed, whatever
-// later happens to the product (edited, switched off, removed).
+// Income page: one list. A plan bought before the Locking category was retired is still shown (and still paid); its badge reads from the plan itself,
+// whatever later happens to the product (edited, switched off, removed).
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'), src = fs.readFileSync(__dirname + '/server.js', 'utf8');
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
@@ -16,10 +16,10 @@ ok(cat(null) === 'wage' || cat(null) === 'income', 'no crash on nothing');
 // the Income page uses the plan's own category and nothing else
 const p = mod.indexOf('function paintAssets(){'), pe = mod.indexOf('\n}\n', p);
 const body = mod.slice(p, pe);
-ok(/invCategory\(i\) === tab/.test(body) && !/ckIsWage|STATE\.products/.test(body), 'Income lists a plan by its own category, not by the current product settings');
+ok(!/=== tab/.test(body) && !/ckIsWage|STATE\.products/.test(body) && /STATE\.investments/.test(body), 'Income is one list of the member\'s own plans (no tabs), not read from the current product settings');
 // the server stamps it when the plan is made and reports it
 ok(/commissionPending: isFirstInvestment, category: plan\.locked \? 'wage' : 'income'/.test(src), 'a purchase is stamped by its product kind');
-ok(/category: 'income', granted: true/.test(src), 'an admin activation is always hourly income (Locking cannot be given)');
+ok(/category: 'income', granted: true/.test(src), 'an admin activation is always hourly income');
 ok(/category: data\.category === 'wage' \|\| data\.category === 'income' \? data\.category : \(\(Number\(data\.amount\) \|\| 0\) === 0 \? 'wage' : 'income'\)/.test(src), '/investments reports it (older plans from their cost)');
 // the Locking badge: taller, green, Running (or Completed) over Locked (or Released)
 const html = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8');

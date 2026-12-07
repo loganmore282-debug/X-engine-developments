@@ -588,7 +588,7 @@ app.use(async (req, res, next) => {
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 15, weekendFeePct: null, minWithdraw: 8000, minDeposit: 30000, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
+  withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
   welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
@@ -697,7 +697,7 @@ const DEFAULT_SETTINGS = {
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
-  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false,
+  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -890,8 +890,9 @@ async function getProductsRaw() {
     const touchedKeys = new Set(saved.map(p => p.key));
     const merged = saved.filter(p => !p.deleted)
       .concat(DEFAULT_PRODUCTS.filter(p => !touchedKeys.has(p.key)));
-    // The category is never left to chance: a product saved as Locking is 'wage', and so is any old product that costs nothing (it cannot be bought).
-    merged.forEach(p => { p.category = (p.category === 'wage' || Number(p.price) === 0) ? 'wage' : 'income'; });
+    // The Locking category is retired: an old Locking product ('wage') stays in the list for the admin but is switched off, so nobody can buy it any more.
+    // Members who already own one keep it and are paid by the same settlement as before. An old product that costs nothing cannot be bought either.
+    merged.forEach(p => { p.category = (p.category === 'wage' || Number(p.price) === 0) ? 'wage' : 'income'; if (p.category === 'wage') p.active = false; });
     merged.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
     _productsCache = merged;
   } catch (_) { _productsCache = _productsCache || DEFAULT_PRODUCTS.slice(); }
@@ -1180,16 +1181,9 @@ function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g
 // not nine in Kampala. Still named eatNow() (the app began in East Africa); it is Dakar time now.
 function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 0) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
-// The fee charged on a withdrawal made at `atMs`: the WEEKEND fee (Admin -> Settings -> Weekend withdrawal fee) on Saturday and Sunday of the member's own country,
-// the normal fee on every other day. A blank weekend fee means the normal fee all week.
-function withdrawFeeFor(sett, atMs, tzMin) {
-  const wk = sett && sett.weekendFeePct;
-  if (wk !== null && wk !== undefined && wk !== '' && Number.isFinite(Number(wk))) {
-    // Saturday and Sunday on the MEMBER's own clock: a member of another country (fx.js) has its own timezone, so its weekend starts and ends at its own midnight.
-    const day = new Date((Number(atMs) || Date.now()) + (Number.isFinite(Number(tzMin)) && tzMin !== null && tzMin !== undefined ? Number(tzMin) * 60000 : tzOffMs())).getUTCDay();
-    if (day === 0 || day === 6) return { pct: Number(wk), weekend: true };
-  }
-  return { pct: Number(sett && sett.withdrawFeePct), weekend: false };
+// The fee charged on a withdrawal: the one fee set in Admin -> Settings, the same every day of the week (there is no weekend fee).
+function withdrawFeeFor(sett) {
+  return { pct: Number(sett && sett.withdrawFeePct) };
 }
 // nowStr() is the moment of the call; nowStr(ms) is that exact moment (used so a scheduled payment is written at its scheduled second).
 function nowStr(atMs, tzMin) {
@@ -3488,7 +3482,7 @@ app.post('/admin/bonuses/save', async (req, res) => {
 // SPIN WHEEL (Home > the wheel icon)
 // ═══════════════════════════════════════════
 // Ten sections the owner edits in Admin > Settings > Spin wheel: each pays an amount (0 = "try again") and has a chance (its share of the draw).
-// A member spins with a SPIN: one is earned when they buy a Locking product, and one when someone they invited makes their first purchase (how many
+// A member spins with a SPIN: one is earned when someone they invited makes their first purchase, and the owner can add free spins every day (how many
 // each gives is the owner's setting). Every spin is its own `wheelSpins` document, created under a fixed id, so a retry can never grant it twice.
 // The roll is crypto (not Math.random), is made on the server and stored on the spin BEFORE any money moves; the prize is credited once under a token
 // (`creditedWheelKeys`), so a crash half way is finished by the next tap with the SAME result, never paid twice and never re-rolled.
@@ -3566,7 +3560,7 @@ app.get('/wheel/status', async (req, res) => {
     if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
     await grantDailySpins(uid, sett, undefined);
     res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
-      perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0) });
+      perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0) });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
 });
 app.post('/wheel/spin', async (req, res) => {
@@ -3583,7 +3577,7 @@ app.post('/wheel/spin', async (req, res) => {
       if (uSnap.data().registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
       await grantDailySpins(uid, sett, undefined);
       const open = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(5).get();
-      if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: wheelCount(sett.wheelSpinsPerDay, 0) > 0 ? 'You have no spins now. A new free spin comes every day at 00:00. You also earn one when you buy a Locking product or when a friend you invited buys one.' : 'You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.' } }; return; }
+      if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: wheelCount(sett.wheelSpinsPerDay, 0) > 0 ? 'You have no spins now. A new free spin comes every day at 00:00. You also earn one when a friend you invited buys a product.' : 'You have no spins. Invite a friend who buys a product to earn a spin.' } }; return; }
       // A spin that was rolled but never finished (a crash) is finished first, with the same result.
       const tDoc = open.docs.find(d => d.data().rollIndex != null) || open.docs[0];
       const slices = wheelSlicesOf(sett);
@@ -3617,7 +3611,7 @@ app.get('/admin/wheel', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const sett = await getSettings();
-    res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0), dailyNeedsPurchase: sett.wheelDailyNeedsPurchase === true });
+    res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0), dailyNeedsPurchase: sett.wheelDailyNeedsPurchase === true });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
 });
 app.post('/admin/wheel/save', async (req, res) => {
@@ -3626,8 +3620,8 @@ app.post('/admin/wheel/save', async (req, res) => {
     const b = req.body || {};
     const slices = normalizeWheelSlices(b.slices);
     if (!slices) return res.status(400).json({ status: 'error', message: `The wheel needs exactly ${WHEEL_SECTIONS} sections, each with a whole-number prize (0 = try again) and a chance of 0 or more, and at least one chance above 0.` });
-    const perLocked = Number(b.perLocked), perInvite = Number(b.perInvite);
-    for (const [v, what] of [[perLocked, 'Spins for a Locking purchase'], [perInvite, 'Spins for a successful invite']])
+    const perInvite = Number(b.perInvite);
+    for (const [v, what] of [[perInvite, 'Spins for a successful invite']])
       if (!Number.isInteger(v) || v < 0 || v > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `${what} must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
     // Free spins every day (0 = none); a request that does not send the field leaves the stored one as it is.
     let perDay = null;
@@ -3636,10 +3630,10 @@ app.post('/admin/wheel/save', async (req, res) => {
       if (!Number.isInteger(perDay) || perDay < 0 || perDay > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `Free spins every day must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
     }
     const dailyNeedsPurchase = b.dailyNeedsPurchase === true;
-    await db.collection('settings').doc('main').set({ wheelEnabled: b.enabled === true, wheelSlices: slices, wheelSpinsPerLocked: perLocked, wheelSpinsPerInvite: perInvite, ...(perDay !== null ? { wheelSpinsPerDay: perDay, wheelDailyNeedsPurchase: dailyNeedsPurchase } : {}) }, { merge: true });
+    await db.collection('settings').doc('main').set({ wheelEnabled: b.enabled === true, wheelSlices: slices, wheelSpinsPerInvite: perInvite, ...(perDay !== null ? { wheelSpinsPerDay: perDay, wheelDailyNeedsPurchase: dailyNeedsPurchase } : {}) }, { merge: true });
     _settingsCacheTs = 0;
     logAdminAction(req, 'spin_wheel_saved', { enabled: b.enabled === true, perDay });
-    res.json({ status: 'success', enabled: b.enabled === true, slices, perLocked, perInvite, perDay, dailyNeedsPurchase });
+    res.json({ status: 'success', enabled: b.enabled === true, slices, perInvite, perDay, dailyNeedsPurchase });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the Lucky Wheel' }); }
 });
 // Spins handed to ONE member by the owner (a gift, a correction). Each batch has its own request id, so a double tap or a retry cannot give them twice.
@@ -5114,9 +5108,8 @@ app.post('/invest/create', async (req, res) => {
     // A spin is a bonus, and failing to grant one must never fail a purchase the member
     // has already paid for.
     grantTurntableSpins(userId, liveTier, invId);
-    // Spin wheel: a Locking product earns spins, and so does the buyer's first purchase for the member who invited them (the invite counts when it is a real
+    // Spin wheel: the buyer's first purchase earns a spin for the member who invited them (the invite counts when it is a real
     // purchase, not just a sign-up). Both are fire-and-forget and idempotent.
-    if (plan.locked) grantWheelSpins(userId, 'locked', invId, (await getSettings()).wheelSpinsPerLocked);
     if (isFirstInvestment) db.collection('users').doc(userId).get().then(async d => { const ref = d.exists && d.data().referredBy; if (ref) await grantWheelSpins(ref, 'invite', userId, (await getSettings()).wheelSpinsPerInvite); }).catch(e => console.error('Spin wheel invite grant:', e.message));
     _vipCache.delete(userId);
     // A first purchase's first cashback is due at this very moment: pay it now instead of waiting for the next sweep tick (a failure here is
@@ -5987,7 +5980,7 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
 
-    const feeNow = withdrawFeeFor(sett, Date.now(), undefined), feePct = feeNow.pct;
+    const feeNow = withdrawFeeFor(sett), feePct = feeNow.pct;
     if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
     if (Number(sett.maxWithdraw) > 0 && amt > Number(sett.maxWithdraw)) throw new Error(`Maximum withdraw is ${fmtMoney(sett.maxWithdraw)}`);
     const fee = Math.round(amt * feePct / 100);
@@ -6054,7 +6047,7 @@ app.post('/withdraw/request', async (req, res) => {
       // Persist a non-payable recovery record before the debit. The debit and
       // its token are one atomic user update; ledger failures never refund a
       // request that an administrator could still send.
-      await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: feeNow.weekend, holder, network: rawNetwork, phone: destValue, ref,
+      await witRef.set({ userId, amount: amt, fee, net, feePct, holder, network: rawNetwork, phone: destValue, ref,
         ...(cryptoOut ? { crypto: true, usdtAmount, usdtRate: usdtRateNow } : {}),
         ...(goPayOut ? { byHand: true } : {}),
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
@@ -7970,16 +7963,7 @@ app.post('/admin/settings/update', async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
       return res.status(400).json({ status: 'error', message: 'Only Senegal settings are supported.' });
-    // The weekend fee: blank = the normal fee all week; otherwise 0 up to (not including) 100.
-    if ('weekendFeePct' in updates) {
-      const raw = updates.weekendFeePct;
-      if (raw === '' || raw === null || raw === undefined) updates.weekendFeePct = null;
-      else {
-        const n = Number(raw);
-        if (!Number.isFinite(n) || n < 0 || n >= 100) return res.status(400).json({ status: 'error', message: 'The weekend withdrawal fee must be from 0 to 99.99 percent, or empty.' });
-        updates.weekendFeePct = Math.round(n * 100) / 100;
-      }
-    }
+    delete updates.weekendFeePct;   // there is no weekend fee any more
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -8301,9 +8285,8 @@ function sanitizeProductInput(p, fallbackOrder, out) {
   if (p?.name != null && typeof p.name !== 'string') return refuse('Name', 'must be text');
   const name = String(p?.name || '').trim().slice(0, 100);
   if (!name) return refuse('Name', 'cannot be blank');
-  // 'wage' is the stored name of the Locking category: a product the member buys whose money (price + profit) is released only when the
-  // cycle ends. The other category ('income') pays its profit every hour.
-  const category = p?.category === 'wage' ? 'wage' : 'income';
+  // There is no Locking category any more ('wage' was its stored name): every product pays its profit every hour. Saving a product always makes it 'income'.
+  const category = 'income';
   if (!plain(p?.price)) return refuse('Price', 'must be a number');
   const priceRaw = Number(p?.price);
   const price = Math.round(priceRaw);
@@ -10856,7 +10839,7 @@ app.post('/admin/analytics', async (req, res) => {
     });
     const withdrawToday = {
       waiting, canDo, blocked,
-      rules: { min: wMin, max: wMax, multiple: wMult, feePct: wFee, weekendFeePct: (wSett.weekendFeePct === null || wSett.weekendFeePct === undefined || wSett.weekendFeePct === '') ? null : Number(wSett.weekendFeePct), perMonth: wPerMonth, needProduct: wNeedProduct,
+      rules: { min: wMin, max: wMax, multiple: wMult, feePct: wFee, perMonth: wPerMonth, needProduct: wNeedProduct,
         hours: wSett.withdrawWindowEnabled ? `${wSett.withdrawOpenFrom || ''} to ${wSett.withdrawOpenTo || ''}` : '' },
     };
     plans.nextMaturing = plans._upcoming.map(u => ({ phone: (accounts.get(u.userId) || {}).phone || '', product: u.product, amount: u.amount, cashback: u.cashback, at: u.at })); delete plans._upcoming;

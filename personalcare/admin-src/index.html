@@ -2454,10 +2454,9 @@ async function renderProducts(){
           <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
         </div>
       </div>`).join(''):'<div class="empty">No products yet. The app catalogue reverts to defaults until you add one.</div>'}</div>
-    <div class="row" style="align-items:center;margin:22px 0 12px"><h2 class="sec" style="flex:1;margin:0">Locking products (${wageList.length})</h2>
-      <button class="btn sm" id="newTask">+ New Locking product</button></div>
-    <p class="muted" style="margin:0 0 12px;font-size:12px">Members buy these like any other product, but nothing is paid along the way: the profit and the purchase price are released together when the cycle ends. They show under Locking in the app. The other products pay their profit every hour, and the purchase price comes back with the last hour. A total payout always includes the purchase price (5,000 bought for 2 days with a total of 5,400 earns 400, which is 200 a day).</p>
-    <div class="prod-grid">${wageList.length?wageList.map(p=>`
+    ${wageList.length?`<div class="row" style="align-items:center;margin:22px 0 12px"><h2 class="sec" style="flex:1;margin:0">Old Locking products &middot; no longer sold (${wageList.length})</h2></div>
+    <p class="muted" style="margin:0 0 12px;font-size:12px">The Locking category is retired: these cannot be bought and members do not see them. Members who already own one are still paid as before. Delete one when nobody owns it any more, or Edit and Save to turn it into a normal hourly product.</p>`:''}
+    ${wageList.length?`<div class="prod-grid">${wageList.map(p=>`
       <div class="prod">
         <div class="thumb" style="${p.image?`background-image:url('${esc(p.image)}')`:''}">${p.image?'':tintSwatch()}</div>
         <div class="pb">
@@ -2466,9 +2465,8 @@ async function renderProducts(){
           <div class="pr">Pays ${ugx(resolvedPayout(p))} at the end${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
           <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
         </div>
-      </div>`).join(''):'<div class="empty">No Locking products yet.</div>'}</div>`;
+      </div>`).join('')}</div>`:''}`;
   $('newProd').addEventListener('click',()=>editProduct(null, list.reduce((m,x)=>Math.max(m, Number(x.order)||0), -1)+1));
-  $('newTask').addEventListener('click',()=>editProduct(null, list.reduce((m,x)=>Math.max(m, Number(x.order)||0), -1)+1, 'wage'));
   $('addStarters').addEventListener('click',async()=>{
     if(!confirm('Create the ten products PersonalCare A to PersonalCare J that are missing? Products that already exist are not changed. Their prices are placeholders: edit them afterwards.'))return;
     const b=$('addStarters'); b.disabled=true; b.textContent='Adding…';
@@ -2486,9 +2484,9 @@ async function renderProducts(){
   document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editProduct(list.find(p=>p.key===b.dataset.edit))));
   document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{ if(!confirm('Delete this product?'))return; const d=await api('/admin/products/delete',{key:b.dataset.del}); toast(d.status==='success'?'Deleted':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderProducts(); }));
 }
-function editProduct(p, order, cat){
+function editProduct(p, order){
   p = p || {};
-  const task = cat ? cat==='wage' : (p.category==='wage' || (p.key && Number(p.price)===0));
+  const task = false;   // every product pays hourly: there is no Locking category
   openModal(`
     <h3>${p.key?(task?'Edit Locking product':'Edit product'):(task?'New Locking product':'New product')}</h3>
     <label>Member-facing product name</label><input id="pLabel" value="${esc(p.name||p.label||'')}" placeholder="e.g. PersonalCare A">
@@ -2605,7 +2603,7 @@ function editProduct(p, order, cat){
     const key = typedKey || p.key || ($('pLabel').value.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,24)) || ('item'+Date.now());
     const body = { key, name:$('pLabel').value, price:$('pPrice').value,
       expectedReturn:$('pRet').value, multiplier:_retIsTruth?'':$('pMult').value, cycle:$('pCycle').value, buyLimit:$('pLimit').value, vip:$('pVip').value, order:$('pOrder').value,
-      category: task?'wage':'income',
+      category: 'income',
       image, active:$('pActive').checked, comingSoon:$('pSoon').checked,
       // datetime-local has no zone, so the browser reads it as local time --
       // which for the owner IS Senegal time. Sent as epoch ms so the server
@@ -3512,7 +3510,6 @@ async function renderSettings(){
       </div>
       <div class="row" style="margin-top:6px">
         <div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${v('withdrawFeePct',15)}"></div>
-        <div><label>Weekend withdraw fee (%)</label><input id="sWkFee" type="number" step="0.5" min="0" max="99.99" value="${s.weekendFeePct===null||s.weekendFeePct===undefined||s.weekendFeePct===''?'':esc(s.weekendFeePct)}" placeholder="same as above"></div>
         <div><label>L1 commission (%)</label><input id="sC1" type="number" step="1" value="${v('commL1',25)}"></div>
         <div><label>L2 commission (%)</label><input id="sC2" type="number" step="1" value="${v('commL2',2)}"></div>
         <div><label>L3 commission (%)</label><input id="sC3" type="number" step="1" value="${v('commL3',1)}"></div>
@@ -3592,7 +3589,6 @@ async function renderSettings(){
       <p class="muted" style="margin:10px 0 6px">Ten sections, in the order they sit around the wheel. <b>Prize</b> is what that section pays in ${adminCur()} (whole number; 0 shows as &ldquo;Try again&rdquo;). <b>Chance</b> is its share of the draw: a section with 20 wins twice as often as one with 10, and 0 never wins. Members see the prizes but never the chances.</p>
       <div id="wheelRows"><p class="muted">Loading&hellip;</p></div>
       <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>Spins for buying a Locking product</label><input id="wheelPerLocked" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
         <div style="flex:1"><label>Spins when an invited member makes their first purchase</label><input id="wheelPerInvite" type="number" min="0" max="20" step="1" inputmode="numeric"></div>
       </div>
       <div class="row" style="gap:8px;margin-top:6px">
@@ -3637,7 +3633,7 @@ async function renderSettings(){
     toast(d.status==='success'?'Team bonuses saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ $('bonusRows').innerHTML=(d.bonuses||[]).map(bonusRowHtml).join('') || '<p class="muted" id="bonusNone">No bonuses yet. Tap Add a bonus.</p>'; bonusWire(); }
   });
-  // Lucky Wheel: ten sections (prize + chance), the switch, and how many spins a Locking purchase / an invite earns.
+  // Lucky Wheel: ten sections (prize + chance), the switch, and how many spins an invite earns.
   (function(){
     const rowsBox = $('wheelRows'); if (!rowsBox) return;
     const draw = (slices)=>{
@@ -3652,13 +3648,13 @@ async function renderSettings(){
     };
     api('/admin/wheel').then(r=>{
       if (r.status!=='success') { rowsBox.innerHTML='<p class="muted">Could not load the Lucky Wheel.</p>'; return; }
-      $('wheelOn').checked = !!r.enabled; $('wheelPerLocked').value = r.perLocked; $('wheelPerInvite').value = r.perInvite; $('wheelPerDay').value = r.perDay == null ? 0 : r.perDay; $('wheelDailyBuy').checked = !!r.dailyNeedsPurchase; draw(r.slices);
+      $('wheelOn').checked = !!r.enabled; $('wheelPerInvite').value = r.perInvite; $('wheelPerDay').value = r.perDay == null ? 0 : r.perDay; $('wheelDailyBuy').checked = !!r.dailyNeedsPurchase; draw(r.slices);
     });
     $('saveWheel').addEventListener('click', async()=>{
       const rewards=[...rowsBox.querySelectorAll('.wh-reward')].map(i=>i.value.trim()), weights=[...rowsBox.querySelectorAll('.wh-weight')].map(i=>i.value.trim());
       if (rewards.length!==10 || rewards.some(v=>!/^\d+$/.test(v))) { toast('Every prize must be a whole number (0 = try again).','err'); return; }
       if (weights.some(v=>v===''||!isFinite(Number(v))||Number(v)<0) || !weights.some(v=>Number(v)>0)) { toast('Every chance must be 0 or more, and at least one above 0.','err'); return; }
-      const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perLocked:+$('wheelPerLocked').value, perInvite:+$('wheelPerInvite').value, perDay:+$('wheelPerDay').value, dailyNeedsPurchase:$('wheelDailyBuy').checked });
+      const d = await api('/admin/wheel/save', { enabled: $('wheelOn').checked, slices: rewards.map((r,i)=>({ reward:+r, weight:+weights[i] })), perInvite:+$('wheelPerInvite').value, perDay:+$('wheelPerDay').value, dailyNeedsPurchase:$('wheelDailyBuy').checked });
       toast(d.status==='success'?'Lucky Wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
       if (d.status==='success') draw(d.slices);
     });
@@ -3710,7 +3706,7 @@ async function renderSettings(){
     if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
-      withdrawFeePct:+$('sFee').value, weekendFeePct:$('sWkFee').value.trim(),
+      withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerMonth:+$('sMaxWitDay').value,
       autoApproveWithdrawalsEnabled:$('sAutoWit').checked, autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,

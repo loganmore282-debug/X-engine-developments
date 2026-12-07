@@ -1,6 +1,6 @@
 'use strict';
-// SPIN WHEEL on the real server (own database, child process): the owner saves ten sections (checked whole), spins are earned by buying a Locking product and
-// by an invited member's first purchase (once each), a spin pays exactly the section it lands on, five taps at once spend one spin, a spin with no ticket is
+// SPIN WHEEL on the real server (own database, child process): the owner saves ten sections (checked whole), spins are earned by an invited member's first purchase (once)
+// and given by the owner (there is no Locking category any more, so a purchase itself earns nothing), a spin pays exactly the section it lands on, five taps at once spend one spin, a spin with no ticket is
 // refused, the chances stay private, only the owner can save.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-wheel-')), PORT = 5000 + Math.floor(Math.random() * 90), KEY = 'wheel-admin-key-1234567890';
@@ -27,8 +27,8 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   let r = await J('GET', '/wheel/status', undefined, A.tok); eq([r.s, r.j.enabled, r.j.spins], [200, false, 0], 'the wheel is off until the owner switches it on');
   eq((await J('POST', '/wheel/spin', {}, A.tok)).s, 400, 'a spin is refused while it is off'); eq((await J('GET', '/wheel/status')).s, 401, 'the status needs a login');
   // the owner's settings are checked whole, and only the owner can save
-  const good = { enabled: true, slices: slices([500, 0, 1000, 200, 2000, 0, 5000, 300, 1500, 10000], [18, 16, 10, 22, 5, 12, 2, 10, 4, 1]), perLocked: 1, perInvite: 1, perDay: 0 };
-  for (const bad of [{ ...good, slices: good.slices.slice(0, 9) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, -1]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 1.5]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [1, 1, 1, 1, 1, 1, 1, 1, 1, -2]) }, { ...good, slices: slices(['x', 2, 3, 4, 5, 6, 7, 8, 9, 10]) }, { ...good, perLocked: -1 }, { ...good, perInvite: 99 }, { ...good, perInvite: 1.5 }, { enabled: true }]) {
+  const good = { enabled: true, slices: slices([500, 0, 1000, 200, 2000, 0, 5000, 300, 1500, 10000], [18, 16, 10, 22, 5, 12, 2, 10, 4, 1]), perInvite: 1, perDay: 0 };
+  for (const bad of [{ ...good, slices: good.slices.slice(0, 9) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, -1]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 1.5]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }, { ...good, slices: slices([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [1, 1, 1, 1, 1, 1, 1, 1, 1, -2]) }, { ...good, slices: slices(['x', 2, 3, 4, 5, 6, 7, 8, 9, 10]) }, { ...good, perInvite: 99 }, { ...good, perInvite: 1.5 }, { enabled: true }]) {
     r = await J('POST', '/admin/wheel/save', bad, null, true); ok(r.s === 400, 'refused: ' + JSON.stringify(bad).slice(0, 70), r.s);
   }
   eq((await J('POST', '/admin/wheel/save', good, A.tok)).s, 401, 'a member cannot save the wheel');
@@ -39,21 +39,20 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   ok(!/weight|chance/i.test(JSON.stringify(r.j)), 'but not the chances');
   ok(!/wheelSlices|wheelEnabled/.test(JSON.stringify((await J('GET', '/public/settings')).j)), 'public settings do not carry the wheel');
   r = await J('POST', '/wheel/spin', {}, A.tok); eq([r.s, r.j.code], [400, 'NO_SPINS'], 'no spin, no prize');
-  // spins are earned: a Locking product, and an invited member's first purchase
+  // spins are earned: an invited member's first purchase
   const pubs = (await J('GET', '/public/products')).j.products.filter(p => p.price > 0).sort((a, b) => a.price - b.price);
-  const save = [...pubs.slice(0, 3)].map((p, i) => Object.assign({}, p, i === 0 ? { category: 'wage' } : {}));
-  r = await J('POST', '/admin/products/save', { products: save }, null, true); ok(r.s === 200, 'one product is made a Locking product', r);
-  const locked = save[0], plain = save[1];
+  const plain = pubs[1];
+  r = await J('POST', '/admin/products/save', { products: pubs.slice(0, 3).map((p, i) => Object.assign({}, p, i === 0 ? { category: 'wage' } : {})) }, null, true); ok(r.s === 200, 'a product saved as Locking is accepted but saved as a normal one', r);
+  eq((await J('GET', '/public/products')).j.products.filter(p => p.category === 'wage').length, 0, 'no product is Locking');
   for (const m of [A, B, X]) await J('POST', '/admin/deposit', { userId: m.uid, amount: 200000, note: 'wheel test' }, null, true);
   r = await J('POST', '/invest/create', { tierKey: plain.key }, A.tok); ok(r.s === 200, 'A buys an ordinary product', r); await sleep(300);
   eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 0, 'an ordinary product earns no spin');
-  r = await J('POST', '/invest/create', { tierKey: locked.key }, A.tok); ok(r.s === 200, 'A buys a Locking product', r); await sleep(300);
-  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 1, 'a Locking product earns one spin');
   r = await J('POST', '/invest/create', { tierKey: plain.key }, B.tok); ok(r.s === 200, 'B (invited by A) makes a first purchase', r); await sleep(500);
-  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 2, "the invited member's first purchase earns A a spin");
+  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 1, "the invited member's first purchase earns A a spin");
   eq((await J('GET', '/wheel/status', undefined, B.tok)).j.spins, 0, 'and earns B nothing');
   r = await J('POST', '/invest/create', { tierKey: plain.key }, B.tok); ok(r.s === 200, 'B buys again', r); await sleep(400);
-  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 2, "a second purchase by B does not earn A another spin");
+  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 1, "a second purchase by B does not earn A another spin");
+  r = await J('POST', '/admin/user/grant-spins', { userId: A.uid, count: 1, requestId: 'req-wheelA0001' }, null, true); eq(r.s, 200, 'the owner gives A one more spin');
   r = await J('POST', '/invest/create', { tierKey: plain.key }, X.tok); await sleep(300); eq((await J('GET', '/wheel/status', undefined, X.tok)).j.spins, 0, 'a member nobody invited earns no one anything');
   // a spin pays exactly what it shows; five taps at once spend one spin
   await J('POST', '/admin/wheel/save', { ...good, slices: slices([0, 0, 0, 0, 7777, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]) }, null, true);
@@ -65,9 +64,9 @@ const slices = (rewards, weights) => rewards.map((reward, i) => ({ reward, weigh
   r = await J('POST', '/wheel/spin', {}, A.tok); eq([r.s, r.j.code], [400, 'NO_SPINS'], 'a spin with none left is refused');
   const hist = (await J('GET', '/transactions', undefined, A.tok)).j.transactions.filter(t => /Lucky Wheel/.test(t.description)); eq(hist.length, 2, 'two history rows, one per prize');
   // chances: over many spins a section with chance 0 never wins and the shares are about right
-  await J('POST', '/admin/wheel/save', { ...good, perLocked: 20, slices: slices([100, 200, 0, 0, 0, 0, 0, 0, 0, 0], [3, 1, 0, 0, 0, 0, 0, 0, 0, 0]) }, null, true);
-  r = await J('POST', '/invest/create', { tierKey: locked.key }, A.tok); ok(r.s === 200, 'another Locking purchase', r); await sleep(500);
-  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 20, 'twenty spins from one purchase when the owner says so');
+  await J('POST', '/admin/wheel/save', { ...good, slices: slices([100, 200, 0, 0, 0, 0, 0, 0, 0, 0], [3, 1, 0, 0, 0, 0, 0, 0, 0, 0]) }, null, true);
+  r = await J('POST', '/admin/user/grant-spins', { userId: A.uid, count: 20, requestId: 'req-wheelA0002' }, null, true); eq(r.s, 200, 'the owner gives A twenty spins');
+  eq((await J('GET', '/wheel/status', undefined, A.tok)).j.spins, 20, 'twenty spins');
   const res = []; for (let i = 0; i < 20; i++) res.push((await J('POST', '/wheel/spin', {}, A.tok)).j.reward);
   ok(res.every(x => x === 100 || x === 200), 'only sections with a chance ever win', res); ok(res.filter(x => x === 100).length >= 5, 'the more likely section wins most of the time', res);
   // the owner gives spins to ONE member, and can take unused ones back
