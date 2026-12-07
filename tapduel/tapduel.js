@@ -582,11 +582,20 @@ module.exports = function mountTapDuel(ctx) {
     const wss = new WSS({ noServer: true, perMessageDeflate: false, maxPayload: 96 * 1024 });
     httpServer.on('upgrade', (req, socket, head) => {
       if (String(req.url || '').split('?')[0] !== '/duel/ws') { socket.destroy(); return; }
+      // a page of ANOTHER website may not open this socket (the token is not a cookie, so it could not log in, but nothing else has a reason to connect): a browser's Origin must be this host
+      const origin = String(req.headers.origin || '');
+      if (origin) {
+        let oh = ''; try { oh = new URL(origin).hostname.toLowerCase(); } catch (_) {}
+        const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+        if (!oh || oh !== host) { try { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); } catch (_) {} socket.destroy(); return; }
+      }
+      if (sockets.size >= 20000) { try { socket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); } catch (_) {} socket.destroy(); return; }
       wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
     });
     wss.on('connection', ws => {
       try { ws._socket.setNoDelay(true); } catch (_) {}
       const st = { uid: '', token: '', subs: new Map(), alive: true, tokens: 200, at: Date.now(), slow: 0 }; sockets.add(ws);
+      const byUid = () => { let k = 0; for (const o of sockets) if (o !== ws && o._tdUid === st.uid) k++; return k; };
       const send = o => { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (_) {} };
       const authT = setTimeout(() => { if (!st.uid) ws.close(4401, 'auth'); }, 5000);
       const hb = setInterval(() => { if (!st.alive) { ws.terminate(); return; } st.alive = false; try { ws.ping(); } catch (_) {} }, 15000);
@@ -609,7 +618,10 @@ module.exports = function mountTapDuel(ctx) {
             if (m.t !== 'auth') return;
             const tok = String(m.token || ''), uid = await verifyAuth({ headers: { authorization: 'Bearer ' + tok }, path: '/duel/ws' });
             if (!uid) { send({ t: 'err', code: 'AUTH' }); ws.close(4401, 'auth'); return; }
-            st.uid = uid; st.token = tok; clearTimeout(authT); send({ t: 'hi', serverNow: setNow() }); return;
+            st.uid = uid; st.token = tok; ws._tdUid = uid;
+            // one member may hold at most 6 sockets (a few tabs, a reconnect in progress); the oldest ones beyond that are closed
+            if (byUid() >= 6) { let oldest = null; for (const o of sockets) if (o !== ws && o._tdUid === uid && (!oldest || o._tdAt < oldest._tdAt)) oldest = o; if (oldest) try { oldest.close(4409, 'too many connections'); } catch (_) {} }
+            ws._tdAt = Date.now(); clearTimeout(authT); send({ t: 'hi', serverNow: setNow() }); return;
           }
           if (m.t === 'sync') {
             const out = await syncCore(st.uid, m);

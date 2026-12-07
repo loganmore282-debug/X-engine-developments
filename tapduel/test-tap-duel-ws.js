@@ -26,6 +26,11 @@ function phone(tok, wrong) {
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(150); }
   await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
   const A = await member(), B = await member(), C = await member();
+  // 0) a page of another website may not open the socket; this host's own page may
+  const evil = await new Promise(res => { const w = new WebSocket('ws://127.0.0.1:' + PORT + '/duel/ws', { headers: { Origin: 'https://evil.example.com' } }); w.on('unexpected-response', (rq, rs) => res(rs.statusCode)); w.on('open', () => res('open')); w.on('error', () => {}); setTimeout(() => res('none'), 3000); });
+  eq(evil, 403, 'a socket opened from another website is refused');
+  const own = await new Promise(res => { const w = new WebSocket('ws://127.0.0.1:' + PORT + '/duel/ws', { headers: { Origin: 'http://127.0.0.1:' + PORT } }); w.on('open', () => { w.close(); res('open'); }); w.on('unexpected-response', (rq, rs) => res(rs.statusCode)); w.on('error', () => {}); setTimeout(() => res('none'), 3000); });
+  eq(own, 'open', 'and one from this host\'s own page is accepted');
   // 1) login: the first message; a wrong token is refused and the socket is closed
   const bad = await phone('x', true); await sleep(300); eq(bad.closed, 4401, 'a wrong token is refused and the connection is closed');
   const wa = await phone(A.tok), wb = await phone(B.tok); ok(wa.ws.readyState === 1 && wb.ws.readyState === 1, 'two phones are logged in over WebSockets');
@@ -58,6 +63,10 @@ function phone(tok, wrong) {
   // 4) a flood is slowed down, not allowed to run the server
   let slow = 0; wc.ws.on('message', raw => { const m = JSON.parse(raw); if (m.t === 'err' && m.code === 'SLOW') slow++; });
   for (let i = 0; i < 600; i++) wc.ws.send(JSON.stringify({ t: 'ping', n: i })); await sleep(800); ok(slow > 0, 'a flood of messages is answered with SLOW', slow);
+  // 4b) one member cannot hold more than 6 sockets: the oldest are closed
+  const many = []; for (let i = 0; i < 9; i++) many.push(await phone(C.tok)); await sleep(500);
+  eq(many.filter(w => w.ws.readyState === 1).length, 6, 'a member keeps at most 6 sockets open (the oldest are closed)');
+  many.forEach(w => { try { w.ws.close(); } catch (_) {} });
   // 5) the connection survives and the server is still healthy
   eq((await fetch(base + '/health')).ok, true, 'the server is healthy after all that');
   console.log('PASS: Tap Duel over WebSockets (' + n + ' checks)'); child.kill('SIGKILL'); process.exit(0);
