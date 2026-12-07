@@ -6291,8 +6291,8 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
     const ipLeft = memberLoginIpGuard.locked(ipKey(req.ip));
-    // after a few wrong passwords from this address the phone must also solve the little puzzle (a person never notices; a password-guessing bot pays for every guess)
-    if (!ipLeft && humanCheckOn() && memberLoginIpGuard.recent(ipKey(req.ip)) >= 3 && !puzzleSolved(req.body.pow)) return humanAsk(res, 17);
+    // every login: the phone first solves the little puzzle (a person never notices; a password-guessing bot pays for every guess), a bit harder after a few wrong passwords from this address
+    if (!ipLeft && humanCheckOn() && !puzzleSolved(req.body.pow)) return humanAsk(res, 17 + Math.min(3, Math.max(0, memberLoginIpGuard.recent(ipKey(req.ip)) - 2)));
     if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', scope: 'network', retryAfterSec: Math.ceil(ipLeft / 1000),
       message: `Too many wrong attempts from this network. Try again in ${Math.ceil(ipLeft / 60000)} minutes.` });
     const id = memberAccountId(phone);

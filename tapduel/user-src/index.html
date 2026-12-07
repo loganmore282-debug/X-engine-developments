@@ -254,48 +254,12 @@ svg.ic{display:block;flex:none}
 .bs-p{flex:none;text-align:right}.bs-p b{display:block;font-size:27u;font-weight:800;color:#7bf0b4;white-space:nowrap}
 .bs-p button{margin-top:10u;min-width:150u;height:60u;padding:0 24u;display:flex;align-items:center;justify-content:center;text-align:center;margin-left:auto;border-radius:30u;background:var(--gold);color:#2b1700;font-size:26u;font-weight:800}.bs-p button:disabled{background:rgba(255,255,255,.12);color:var(--mut)}
 
-/* ===== MOTION: pages arrive, lists rise one after another, buttons press, the balance counts, the human check pulses ===== */
-@keyframes tdRise{from{opacity:0;transform:translateY(16px)}}
-@keyframes tdFade{from{opacity:0}}
-@keyframes tdPop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
-@keyframes tdNavPop{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-5px) scale(1.18)}100%{transform:translateY(0) scale(1)}}
-@keyframes tdGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,179,0,.0)}50%{box-shadow:0 0 22px 2px rgba(255,179,0,.38)}}
-@keyframes tdShimmer{from{background-position:-200% 0}to{background-position:200% 0}}
+/* ===== the human check shield ===== */
 @keyframes hcRing{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.9);opacity:0}}
 @keyframes hcScan{0%{transform:translateY(-70%)}100%{transform:translateY(70%)}}
 @keyframes hcBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
 @keyframes hcDraw{to{stroke-dashoffset:0}}
 @keyframes hcIn{from{opacity:0;transform:translateY(18px) scale(.94)}}
-@media (prefers-reduced-motion:no-preference){
-  .enter .pg>*,.enter .home>*{animation:tdRise .5s cubic-bezier(.2,.8,.2,1) backwards}
-  .enter .pg>*:nth-child(1),.enter .home>*:nth-child(1){animation-delay:.00s}
-  .enter .pg>*:nth-child(2),.enter .home>*:nth-child(2){animation-delay:.05s}
-  .enter .pg>*:nth-child(3),.enter .home>*:nth-child(3){animation-delay:.10s}
-  .enter .pg>*:nth-child(4),.enter .home>*:nth-child(4){animation-delay:.15s}
-  .enter .pg>*:nth-child(5),.enter .home>*:nth-child(5){animation-delay:.20s}
-  .enter .pg>*:nth-child(6),.enter .home>*:nth-child(6){animation-delay:.25s}
-  .enter .pg>*:nth-child(n+7),.enter .home>*:nth-child(n+7){animation-delay:.30s}
-  .enter .nav{animation:tdFade .6s ease backwards .1s}
-  .enter .td-stake,.enter .accts>button,.enter .rk-row,.enter .td-h{animation:tdRise .45s cubic-bezier(.2,.8,.2,1) backwards}
-  .enter .td-stake:nth-child(2),.enter .rk-row:nth-child(2),.enter .td-h:nth-child(2){animation-delay:.04s}
-  .enter .td-stake:nth-child(3),.enter .rk-row:nth-child(3),.enter .td-h:nth-child(3){animation-delay:.08s}
-  .enter .td-stake:nth-child(4),.enter .rk-row:nth-child(4),.enter .td-h:nth-child(4){animation-delay:.12s}
-  .enter .td-stake:nth-child(5),.enter .rk-row:nth-child(5),.enter .td-h:nth-child(5){animation-delay:.16s}
-  .enter .td-stake:nth-child(n+6),.enter .rk-row:nth-child(n+6),.enter .td-h:nth-child(n+6){animation-delay:.2s}
-  button:not(.td-pad),.mini,.td-stake,.tl,.shr,.td-cta{transition:transform .14s ease,filter .14s ease,box-shadow .2s ease}
-  button:not(.td-pad):active,.td-stake:active,.tl:active,.td-cta:active{transform:scale(.955);filter:brightness(1.08)}   /* (the tap circle has its own press) */
-  .nav button.on svg{animation:tdNavPop .45s ease}
-  .td-stake.on{animation:tdGlow 2.6s ease-in-out infinite}
-  .td-cta:not(:disabled){animation:tdGlow 3.2s ease-in-out infinite}
-  .ba.pop{animation:tdPop .5s ease}
-  .ba.up{color:#6dffb0}.ba.dn{color:#ff8a8a}
-  .toast{transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
-  .dlg.fade,.dlg{transition:opacity .22s ease,transform .3s cubic-bezier(.2,.9,.2,1.1)}
-  .td-medal{animation:tdPop .8s ease .15s backwards}
-  .td-res h2{animation:tdRise .6s cubic-bezier(.2,.8,.2,1) .25s backwards}
-  .td-amt{animation:tdRise .6s cubic-bezier(.2,.8,.2,1) .4s backwards}
-}
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* the human check: an animated shield while the phone works out the little puzzle */
 #hc{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background:rgba(3,8,28,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .3s ease;pointer-events:none}
 #hc.show{opacity:1;pointer-events:auto}

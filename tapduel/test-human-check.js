@@ -31,9 +31,9 @@ async function human(m, p, b) { let r = await J(m, p, b); if (r.s === 428) r = a
   r = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12', pow: { id: r.j.challenge.id, nonce: '1' } }); eq(r.s, 428, 'a wrong answer is refused (and a new puzzle is given)');
   r = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12', pow: { id: 'made-up', nonce: '5' } }); eq(r.s, 428, 'a made-up puzzle number is refused');
   r = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12', pow: { id: { $ne: 1 }, nonce: { $gt: 0 } } }); eq(r.s, 428, 'operator tricks in the answer are refused');
-  // ---- 2) login: no puzzle at first, one after three wrong passwords from the address ----
-  for (let i = 0; i < 3; i++) { r = await J('POST', '/auth/login', { phone, password: 'wrong' + i }); eq(r.s, 401, 'a wrong password is refused (try ' + (i + 1) + ')'); }
-  r = await J('POST', '/auth/login', { phone, password: 'secret12' }); eq([r.s, r.j.code], [428, 'HUMAN_CHECK'], 'after three wrong passwords even a login is asked for the puzzle');
+  // ---- 2) login: every login is asked for the puzzle too ----
+  r = await J('POST', '/auth/login', { phone, password: 'secret12' }); eq([r.s, r.j.code], [428, 'HUMAN_CHECK'], 'a login without the puzzle is asked for it');
+  r = await human('POST', '/auth/login', { phone, password: 'wrong' }); eq(r.s, 401, 'with the puzzle solved a wrong password is still refused');
   r = await human('POST', '/auth/login', { phone, password: 'secret12' }); eq(r.s, 200, 'solved, the right password logs in');
   // ---- 3) six wrong passwords lock the number for 15 minutes, with the time left shown ----
   const victim = ph(); r = await human('POST', '/auth/signup', { phone: victim, password: 'secret12' }); const vuid = r.j.uid; eq(r.s, 200, 'a second account');

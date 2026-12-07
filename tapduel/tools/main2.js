@@ -114,21 +114,7 @@ PAGES.home = {
   }
 };
 /* the balance on Home follows the wallet at once (a duel entry fee leaves it, earnings arrive) without repainting the page */
-function patchBal() {
-  var e = $('.home .ba'); if (!e) return;
-  var nb = bal(), old = e.dataset.v === undefined ? NaN : Number(e.dataset.v), b = money(nb);
-  e.dataset.v = nb;
-  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!isFinite(old) || old === nb || calm) { e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); return; }
-  // the wallet counts up (or down) to its new figure, and flashes green or red for a moment
-  var t0 = Date.now(), dur = 650, up = nb > old; clearInterval(e._cnt);
-  e.classList.remove('up', 'dn', 'pop'); void e.offsetWidth; e.classList.add('pop', up ? 'up' : 'dn');
-  e._cnt = setInterval(function () {
-    var k = Math.min(1, (Date.now() - t0) / dur), v = old + (nb - old) * (1 - Math.pow(1 - k, 3));
-    var txt = money(k >= 1 ? nb : Math.round(v)); e.textContent = txt; e.setAttribute('style', fitSize(txt, 66, 560));
-    if (k >= 1) { clearInterval(e._cnt); setTimeout(function () { e.classList.remove('up', 'dn', 'pop'); }, 500); }
-  }, 30);
-}
+function patchBal() { var e = $('.home .ba'); if (e) { var b = money(bal()); e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); } }
 
 /* ---------- TEAM ---------- */
 PAGES.team = {
