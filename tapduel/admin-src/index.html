@@ -1132,7 +1132,7 @@ async function renderBot(silent){
   if (staleTab('bot')) return;
   if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the Telegram bot.</div>'; return; }
   if (silent && contentHasFocus()) return;
-  const c = r.config||{}, pend = (r.resets||[]).filter(x=>x.status==='pending');
+  const c = r.config||{}, m = c.mod||{}, pend = (r.resets||[]).filter(x=>x.status==='pending');
   const bd=$('botBadge'); if(bd){ bd.textContent=r.pendingResets||''; bd.classList.toggle('hidden',!r.pendingResets); }
   const grp=(role,label,linked)=>`<div class="switch-row" style="align-items:center"><span><b>${label}</b> <span class="muted">${linked?'(linked)':'(not linked)'}</span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-pair="${role}">${linked?'Link another group':'Link group'}</button>${linked?`<button class="btn ghost sm" data-test="${role}">Send test</button><button class="btn ghost sm" data-unlink="${role}">Unlink</button>`:''}</span></div>`;
   const code = r.pairCode ? `<div class="panel-card" style="border:1px dashed var(--line);margin:8px 0"><b>Link the ${r.pairCode.role==='feed'?'duel feed':'staff'} group:</b> add the bot to that Telegram group, then send this message in the group:<br><code style="font-size:18px;user-select:all">/link ${esc(r.pairCode.code)}</code><br><span class="muted">Valid for ${Math.ceil(r.pairCode.secondsLeft/60)} more minute(s).</span></div>` : '';
@@ -1160,6 +1160,25 @@ async function renderBot(silent){
       </div>
       <h3 style="margin:14px 0 4px;font-size:15px">Live duel feed</h3>
       <label style="display:flex;align-items:center;gap:8px"><input id="botFeed" type="checkbox" style="width:auto" ${c.feedEnabled?'checked':''}> Post every finished duel to the feed group (masked numbers, duel ID, taps, winnings)</label>
+      <h3 style="margin:18px 0 4px;font-size:15px">Looking after the duel feed group</h3>
+      <p class="muted" style="margin:0 0 6px">Make the bot an <b>admin</b> of the feed group with <b>Delete messages</b> (and <b>Restrict members</b> so it can mute). Admins of the group are never touched.</p>
+      <label style="display:flex;align-items:center;gap:8px"><input id="modOn" type="checkbox" style="width:auto" ${m.modEnabled?'checked':''}> <b>Moderation is on</b></label>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:6px"><input id="modLinks" type="checkbox" style="width:auto" ${m.modLinks?'checked':''}> Delete messages with links</label>
+      <label style="display:flex;align-items:center;gap:8px"><input id="modSpam" type="checkbox" style="width:auto" ${m.modSpam?'checked':''}> Delete spam (the same message again and again, forwarded messages, many mentions, very long messages)</label>
+      <label style="display:flex;align-items:center;gap:8px"><input id="modFlood" type="checkbox" style="width:auto" ${m.modFlood?'checked':''}> Delete flood (too many messages too fast)</label>
+      <label style="display:flex;align-items:center;gap:8px"><input id="modJL" type="checkbox" style="width:auto" ${m.modJoinLeave?'checked':''}> Delete "joined" and "left" messages</label>
+      <label style="display:flex;align-items:center;gap:8px"><input id="modWarn" type="checkbox" style="width:auto" ${m.modWarn?'checked':''}> Tell the member why the message was removed (the note disappears by itself)</label>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Flood: most messages</label><input id="floodMax" type="number" min="2" max="30" step="1" inputmode="numeric" value="${esc(m.floodMax)}"></div>
+        <div style="flex:1"><label>in how many seconds</label><input id="floodSecs" type="number" min="3" max="60" step="1" inputmode="numeric" value="${esc(m.floodSecs)}"></div>
+        <div style="flex:1"><label>Removed messages before a mute (0 = never mute)</label><input id="strikeLimit" type="number" min="0" max="20" step="1" inputmode="numeric" value="${esc(m.strikeLimit)}"></div>
+        <div style="flex:1"><label>Mute for (minutes)</label><input id="muteMinutes" type="number" min="0" max="10080" step="1" inputmode="numeric" value="${esc(m.muteMinutes)}"></div>
+      </div>
+      <label>Banned words and phrases (one per line, or separated by commas; capitals and accents do not matter)</label><textarea id="bannedWords" rows="4" placeholder="word one&#10;another phrase">${esc(m.bannedWords)}</textarea>
+      <label>Links that ARE allowed (websites, one per line, for example your own)</label><textarea id="linkAllow" rows="2" placeholder="example.com">${esc(m.linkAllow)}</textarea>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="welOn" type="checkbox" style="width:auto" ${m.welcomeEnabled?'checked':''}> <b>Welcome new members</b></label>
+      <label>Welcome message (<code>{name}</code> becomes the new member's name, <code>{group}</code> the group name)</label><textarea id="welText" rows="3">${esc(m.welcomeText)}</textarea>
+      <label>Remove the welcome message after (seconds, 0 = keep it)</label><input id="welSecs" type="number" min="0" max="3600" step="1" inputmode="numeric" value="${esc(m.welcomeDeleteSecs)}">
       <button class="btn block" id="botSave" style="margin-top:12px">Save</button>
     </div>
     <h2 class="sec">Agents (chat with members through the bot, in your own Telegram inbox)</h2>
@@ -1173,7 +1192,7 @@ async function renderBot(silent){
     <h2 class="sec">Password reset requests</h2>
     <div class="panel-card">${rows?`<div class="table-scroll"><table><thead><tr><th>When</th><th>Member</th><th>Asked by</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<span class="muted">No requests yet.</span>'}</div>`;
   $('botSave').addEventListener('click', async()=>{
-    const d=await api('/admin/bot/save',{enabled:$('botOn').checked,resetMode:$('botReset').value,rewardEnabled:$('botRew').checked,rewardAmount:$('botAmt').value,rewardMaxAgeDays:$('botAge').value,rewardPerDay:$('botDay').value,feedEnabled:$('botFeed').checked});
+    const d=await api('/admin/bot/save',{enabled:$('botOn').checked,resetMode:$('botReset').value,rewardEnabled:$('botRew').checked,rewardAmount:$('botAmt').value,rewardMaxAgeDays:$('botAge').value,rewardPerDay:$('botDay').value,feedEnabled:$('botFeed').checked,modEnabled:$('modOn').checked,modLinks:$('modLinks').checked,modSpam:$('modSpam').checked,modFlood:$('modFlood').checked,modJoinLeave:$('modJL').checked,modWarn:$('modWarn').checked,floodMax:$('floodMax').value,floodSecs:$('floodSecs').value,strikeLimit:$('strikeLimit').value,muteMinutes:$('muteMinutes').value,bannedWords:$('bannedWords').value,linkAllow:$('linkAllow').value,welcomeEnabled:$('welOn').checked,welcomeText:$('welText').value,welcomeDeleteSecs:$('welSecs').value});
     toast(d.status==='success'?'Saved':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot();
   });
   $('botAgentAdd').addEventListener('click', async()=>{ const d=await api('/admin/bot/agent/add',{id:$('botAgentId').value}); toast(d.status==='success'?'Agent added, check Telegram':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot(); });

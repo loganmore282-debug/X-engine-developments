@@ -22,7 +22,8 @@ const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.TAPDUEL_T
 const POLL_SECS = Number(process.env.TAPDUEL_TELEGRAM_POLL_SECS) || 25;
 const DAY = 24 * 3600 * 1000;
 const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';   // no 0 O 1 l I: nobody mistypes it
-const DEFAULTS = { agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' };
+const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '', welcomeEnabled: false, welcomeText: 'Welcome {name} to {group}! Finished duels are posted here live.', welcomeDeleteSecs: 60 };
+const DEFAULTS = Object.assign({ agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' }, MOD_DEFAULTS);
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -261,10 +262,89 @@ module.exports = function createBot(ctx) {
     for (const text of out) { await say(cfg.feedChatId, text); await new Promise(r => setTimeout(r, 1100)); }
   }
 
+  // ---------- moderating the FEED GROUP (the bot must be an admin there with "Delete messages", and "Restrict members" for the mutes) ----------
+  // Removes links, flood, spam, banned words and the "joined / left" lines, welcomes newcomers, mutes repeat offenders. Admins of the group, the owner's agents and the bot itself are never touched.
+  const exemptCache = new Map(), floodMap = new Map(), dupMap = new Map(), strikeMap = new Map(); let wordsKey = '', wordsRe = [];
+  const normText = t => String(t || '').normalize('NFKD').replace(/[̀-ͯ​-‍﻿]/g, '').toLowerCase();
+  const escRe = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const listOf = txt => Array.from(new Set(String(txt || '').split(/[\n,;]+/).map(x => normText(x).replace(/\s+/g, ' ').trim()).filter(x => x.length >= 2))).slice(0, 300);
+  function bannedRegexes(cfg) {
+    if (wordsKey !== cfg.bannedWords) { wordsKey = cfg.bannedWords; wordsRe = listOf(cfg.bannedWords).map(w => new RegExp('(^|[^\\p{L}\\p{N}])' + escRe(w).replace(/ /g, '\\s+') + '(?=$|[^\\p{L}\\p{N}])', 'u')); }
+    return wordsRe;
+  }
+  async function isExempt(chatId, userId, cfg) {
+    if ((cfg.agentIds || []).map(String).includes(String(userId))) return true;
+    const k = chatId + ':' + userId, c = exemptCache.get(k); if (c && Date.now() - c.t < 5 * 60 * 1000) return c.v;
+    let v = false; try { const m = await tg('getChatMember', { chat_id: chatId, user_id: userId }); v = m.status === 'creator' || m.status === 'administrator'; } catch (_) {}
+    exemptCache.set(k, { t: Date.now(), v }); if (exemptCache.size > 5000) exemptCache.clear(); return v;
+  }
+  const hostsIn = msg => {
+    const text = msg.text || msg.caption || '', ents = msg.entities || msg.caption_entities || [], hosts = [];
+    for (const e of ents) { if (e.type === 'text_link' && e.url) { try { hosts.push(new URL(e.url).hostname.toLowerCase()); } catch (_) { hosts.push('?'); } } else if (e.type === 'url') hosts.push(text.slice(e.offset, e.offset + e.length).toLowerCase().replace(/^[a-z]+:\/\//, '').split(/[\/?#:]/)[0]); }
+    const re = /(?:https?:\/\/|www\.|t\.me\/|wa\.me\/|bit\.ly\/)[^\s]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|me|ug|co|app|link|xyz|ly|to|gg|info|biz|top|site|online|club|vip|click|cc|tv|ru|in|ke|tz)\b/gi;
+    for (const m of text.matchAll(re)) hosts.push(m[0].toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[\/?#:]/)[0]);
+    return hosts.map(h => h.replace(/^www\./, ''));
+  };
+  const allowed = (h, cfg) => { const al = listOf(cfg.linkAllow).map(x => x.replace(/^www\./, '')); return al.some(a => h === a || h.endsWith('.' + a)); };
+  const warnTemp = async (chatId, text) => { if (!text) return; const m = await say(chatId, text); if (m) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), 8000); t.unref && t.unref(); } };
+  const del = (chatId, id) => tg('deleteMessage', { chat_id: chatId, message_id: id }).catch(e => { log.warn && log.warn('Telegram could not delete a message (is the bot an admin with Delete messages?): ' + e.message); return null; });
+  async function punish(chatId, msg, cfg, reason, extraIds) {
+    const u = msg.from || {};
+    await del(chatId, msg.message_id); for (const id of extraIds || []) await del(chatId, id);
+    const key = chatId + ':' + u.id, strikes = recent((strikeMap.get(key) || []), DAY).concat(Date.now()); strikeMap.set(key, strikes); if (strikeMap.size > 5000) strikeMap.clear();
+    let muted = false;
+    if (cfg.strikeLimit > 0 && cfg.muteMinutes > 0 && strikes.length >= cfg.strikeLimit) { muted = !!(await tg('restrictChatMember', { chat_id: chatId, user_id: u.id, permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + cfg.muteMinutes * 60 }).catch(e => { log.warn && log.warn('Telegram could not mute (is "Restrict members" allowed?): ' + e.message); return null; })); if (muted) strikeMap.set(key, []); }
+    if (cfg.modWarn) await warnTemp(chatId, `${esc(u.first_name || 'Member')}, your message was removed: ${esc(reason)}.${muted ? ` You are muted for ${cfg.muteMinutes} minutes.` : ''}`);
+    await audit('bot_group_removed', { chat: String(chatId), user: String(u.id || ''), reason }); return true;
+  }
+  let welcomeBuf = [], welcomeTimer = null;
+  function welcomeLater(chatId, names) {
+    welcomeBuf = welcomeBuf.concat(names);
+    if (!welcomeTimer) welcomeTimer = setTimeout(async () => {
+      welcomeTimer = null; const list = Array.from(new Set(welcomeBuf)).slice(0, 8); welcomeBuf = []; const cfg = await config(); if (!cfg.welcomeEnabled || !list.length) return;
+      let title = 'this group'; try { title = (await tg('getChat', { chat_id: chatId })).title || title; } catch (_) {}
+      const text = esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText)).replace(/\{name\}/g, '<b>' + list.map(esc).join(', ') + '</b>').replace(/\{group\}/g, esc(title));
+      const m = await say(chatId, text); if (m && cfg.welcomeDeleteSecs > 0) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), cfg.welcomeDeleteSecs * 1000); t.unref && t.unref(); }
+    }, 2500);
+  }
+  async function moderate(msg) {
+    const cfg = await config(); if (!cfg.modEnabled) return false;
+    const chatId = msg.chat.id;
+    if (msg.new_chat_members || msg.left_chat_member) {
+      if (msg.new_chat_members) { const humans = msg.new_chat_members.filter(m => !m.is_bot); if (cfg.welcomeEnabled && humans.length) welcomeLater(chatId, humans.map(m => m.first_name || 'friend')); }
+      if (cfg.modJoinLeave) await del(chatId, msg.message_id);
+      return true;
+    }
+    const u = msg.from; if (!u || u.is_bot) return false;
+    if (msg.sender_chat && String(msg.sender_chat.id) === String(chatId)) return false;   // an anonymous admin
+    if (await isExempt(chatId, u.id, cfg)) return false;
+    const text = msg.text || msg.caption || '', norm = normText(text), now = Date.now(), key = chatId + ':' + u.id;
+    // flood: more than floodMax messages in floodSecs from one member - the extra ones go (and the member is warned / muted by the strikes)
+    if (cfg.modFlood) {
+      const list = (floodMap.get(key) || []).filter(x => now - x.t < cfg.floodSecs * 1000); list.push({ t: now, id: msg.message_id }); floodMap.set(key, list); if (floodMap.size > 5000) floodMap.clear();
+      if (list.length > cfg.floodMax) { const extra = list.slice(cfg.floodMax, -1).map(x => x.id); floodMap.set(key, list.slice(0, cfg.floodMax)); return punish(chatId, msg, cfg, 'too many messages too fast', extra); }
+    }
+    if (cfg.modLinks) { const bad = hostsIn(msg).filter(h => !allowed(h, cfg)); if (bad.length) return punish(chatId, msg, cfg, 'links are not allowed here'); }
+    const res = bannedRegexes(cfg); if (norm && res.some(r => r.test(norm))) return punish(chatId, msg, cfg, 'a word that is not allowed here');
+    if (cfg.modSpam) {
+      let why = '';
+      if (msg.forward_origin || msg.forward_from || msg.forward_from_chat || msg.forward_date) why = 'forwarded messages are not allowed here';
+      else if ((msg.entities || []).filter(e => e.type === 'mention' || e.type === 'text_mention').length > 3) why = 'too many mentions';
+      else if (text.length > 1500) why = 'message too long';
+      else if (norm.length >= 6) {
+        const dk = chatId + '|' + norm, seen = recent(dupMap.get(dk) || [], 60000).concat(now); dupMap.set(dk, seen); if (dupMap.size > 5000) dupMap.clear();
+        if (seen.length >= 3) why = 'the same message again and again';
+      }
+      if (why) return punish(chatId, msg, cfg, why);
+    }
+    return false;
+  }
+
   // ---------- one update ----------
   async function onMessage(msg) {
     const chat = msg.chat || {}, from = msg.from || {}, text = typeof msg.text === 'string' ? msg.text : '';
     if (chat.type !== 'private') {
+      { const fc = (await config()).feedChatId; if (fc && String(chat.id) === String(fc) && (await moderate(msg))) return; }   // the feed group is looked after
       // groups: only /link, /chatid and the agent replies
       const cmd = (text.match(/^\/(\w+)(?:@\w+)?(?:\s+(\S+))?/) || []);
       if (cmd[1] === 'chatid') return say(chat.id, `This chat's ID: <code>${esc(chat.id)}</code>`);
@@ -339,7 +419,7 @@ module.exports = function createBot(ctx) {
       const cfg = await config(true), pend = await db.collection('botResetRequests').where('status', '==', 'pending').get(), open = await db.collection('botTickets').where('status', '==', 'open').get();
       const recentReq = await db.collection('botResetRequests').orderBy('createdAt', 'desc').limit(15).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, lastOkAt: st.lastOkAt,
-        agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
+        agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, mod: Object.fromEntries(Object.keys(MOD_DEFAULTS).map(k => [k, cfg[k]])), staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, role: cfg.pairRole, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         pendingResets: pend.docs.length, openTickets: open.docs.length,
         resets: recentReq.docs.map(d => { const x = d.data(); return { id: x.id, phone: maskPhone(x.phone), status: x.status, at: x.createdAt, who: x.tgUsername ? '@' + x.tgUsername : x.tgName || '' }; }) });
@@ -353,7 +433,9 @@ module.exports = function createBot(ctx) {
       if ('resetMode' in b) { if (!['auto', 'manual', 'off'].includes(b.resetMode)) return res.status(400).json({ status: 'error', message: 'Password reset must be auto, manual or off.' }); p.resetMode = b.resetMode; }
       if ('rewardEnabled' in b) p.rewardEnabled = b.rewardEnabled === true;
       if ('feedEnabled' in b) p.feedEnabled = b.feedEnabled === true;
-      for (const [k, lo, hi] of [['rewardAmount', 1, 1000000], ['rewardMaxAgeDays', 1, 365], ['rewardPerDay', 1, 100]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number between ${lo} and ${hi}` }); p[k] = n; }
+      for (const k of ['modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn', 'welcomeEnabled']) if (k in b) p[k] = b[k] === true;
+      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['welcomeText', 1000]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
+      for (const [k, lo, hi] of [['rewardAmount', 1, 1000000], ['rewardMaxAgeDays', 1, 365], ['rewardPerDay', 1, 100], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080], ['welcomeDeleteSecs', 0, 3600]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number between ${lo} and ${hi}` }); p[k] = n; }
       await saveConfig(p); await audit('bot_settings_saved', p); res.json({ status: 'success' });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });

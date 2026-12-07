@@ -6,7 +6,7 @@ const { spawn } = require('child_process'), http = require('http'), fs = require
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-tgb-')), API = 7400 + Math.floor(Math.random() * 40), TG = API + 50, KEY = 'tg-admin-key-1234567890', base = 'http://127.0.0.1:' + API, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0, child, out = ''; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); }, ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 400) : '')); };
 // ---- the fake Telegram ----
-const sent = [], calls = []; let queue = [], mid = 100;
+const sent = [], calls = [], admins = new Set(['900']); let queue = [], mid = 100;
 const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
   const method = req.url.split('/').pop(); let p = {}; try { p = JSON.parse(b || '{}'); } catch (_) {}
   const reply = r => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, result: r })); };
@@ -15,12 +15,14 @@ const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => {
   calls.push({ method, p });
   if (method === 'sendMessage') { const m = { message_id: ++mid, chat: { id: p.chat_id } }; sent.push({ chat: String(p.chat_id), text: p.text, id: m.message_id, kb: p.reply_markup, reply_to: p.reply_to_message_id }); return reply(m); }
   if (method === 'copyMessage') { const id = ++mid; sent.push({ chat: String(p.chat_id), copyOf: p.message_id, from: String(p.from_chat_id), id, reply_to: p.reply_to_message_id }); return reply({ message_id: id }); }
+  if (method === 'getChatMember') return reply({ status: admins.has(String(p.user_id)) ? 'administrator' : 'member', user: { id: p.user_id } });
+  if (method === 'getChat') return reply({ id: p.chat_id, title: 'Duel Feed' });
   if (method === 'editMessageText') { sent.push({ chat: String(p.chat_id), edit: p.message_id, text: p.text }); return reply(true); }
   return reply(true);
 }); }).listen(TG);
 let uid_ = 1000; const nextUpdate = o => Object.assign({ update_id: ++uid_ }, o);
 let msgNo = 5000;
-const say = (chat, text, o) => queue.push(nextUpdate({ message: Object.assign({ message_id: ++msgNo, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' }, from: { id: (o && o.fromId) || Math.abs(chat), first_name: (o && o.name) || 'Joe', username: o && o.username }, text }, o && o.reply ? { reply_to_message: { message_id: o.reply } } : {}) }));
+const say = (chat, text, o) => { const id = msgNo + 1; queue.push(nextUpdate({ message: Object.assign({ message_id: ++msgNo, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' }, from: { id: (o && o.fromId) || Math.abs(chat), first_name: (o && o.name) || 'Joe', username: o && o.username }, text }, o && o.reply ? { reply_to_message: { message_id: o.reply } } : {}, o && o.extra ? o.extra : {}) })); return id; };
 const tap = (chat, data, o) => queue.push(nextUpdate({ callback_query: { id: 'cb' + uid_, data, from: { id: (o && o.fromId) || 1, first_name: 'Boss', username: 'boss' }, message: { message_id: 1, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' } } } }));
 const waitFor = async (pred, what, ms) => { const t0 = Date.now(); for (;;) { const f = sent.find(pred); if (f) return f; if (Date.now() - t0 > (ms || 8000)) throw new Error('never saw: ' + what + '\n' + sent.slice(-6).map(s => JSON.stringify(s).slice(0, 200)).join('\n')); await sleep(40); } };
 const mark = () => sent.length; const since = i => sent.slice(i);
@@ -142,6 +144,24 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
   ok(/Duel #[0-9A-F]{8}/.test(feed.text) && /256\*\*\*\*333/.test(feed.text) && /256\*\*\*\*444/.test(feed.text) && /Winner/.test(feed.text) && /taps/.test(feed.text) && /Won UGX/.test(feed.text) && /3s/.test(feed.text) && /stake UGX 2,500/.test(feed.text), 'with the duel ID, both masked numbers, the taps, the stake and the winnings', feed.text);
   ok(!/\+256|2567/.test(feed.text), 'and never a full number');
   eq((await J('POST', '/admin/bot/save', { feedEnabled: false }, true)).s, 200, 'the owner switches the feed off');
+  // ---- 8b) looking after the feed group ----
+  { eq((await J('POST', '/admin/bot/save', { floodMax: 1 }, true)).s, 400, 'a flood limit of 1 is refused'); eq((await J('POST', '/admin/bot/save', { modEnabled: true, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 3, floodSecs: 10, strikeLimit: 3, muteMinutes: 15, bannedWords: 'badword\nfoul phrase, Café', linkAllow: 'tapduel.example', welcomeEnabled: true, welcomeText: 'Hi {name} - {group} <b>', welcomeDeleteSecs: 1 }, true)).s, 200, 'the owner saves the moderation settings');
+    const st = (await J('GET', '/admin/bot/status', null, true)).j.config.mod; eq([st.modEnabled, st.floodMax, st.bannedWords.split('\n')[0], st.welcomeEnabled], [true, 3, 'badword', true], 'and they are stored');
+    const gone = id => calls.some(c => c.method === 'deleteMessage' && String(c.p.chat_id) === String(FEED) && c.p.message_id === id), muted = uid => calls.some(c => c.method === 'restrictChatMember' && String(c.p.user_id) === String(uid));
+    const waitGone = async (id, what) => { const t0 = Date.now(); while (!gone(id)) { if (Date.now() - t0 > 6000) throw new Error('not deleted: ' + what); await sleep(40); } };
+    const stays = async (id, what) => { await sleep(500); eq(gone(id), false, what); };
+    const G = (text, fromId, extra) => say(FEED, text, { group: true, fromId, name: 'Member' + fromId, extra });
+    let m1 = G('visit http://spam.example now', 500); await waitGone(m1, 'a link'); await waitFor(s => s.chat === String(FEED) && /links are not allowed/.test(s.text || ''), 'the member is told why');
+    await stays(G('see https://tapduel.example/rules', 503), 'an allowed website is not removed'); await waitGone(G('get it at www.winbig.com', 504), 'a bare website'); await stays(G('hello.world is just words', 505), 'words with a dot are not a link');
+    await waitGone(G('this is a BADWORD!', 506), 'banned word'); await stays(G('badwords are different', 507), 'a banned word inside another word is not removed (whole words only)'); await waitGone(G('what a FOUL   phrase', 508), 'banned phrase'); await stays(G('foul play', 509), 'half a phrase is not removed'); await waitGone(G('i love CAFE', 510), 'accents and capitals do not matter');
+    await stays(G('http://spam.example', 900), 'admins of the group are never touched'); await stays(say(STAFF, 'http://spam.example', { group: true, fromId: 511 }), 'other groups are not moderated');
+    const j1 = say(FEED, '', { group: true, extra: { new_chat_members: [{ id: 600, first_name: 'Ann' }] } }); await waitGone(j1, 'the joined line'); const wel = await waitFor(s => s.chat === String(FEED) && /Hi <b>Ann<\/b> - Duel Feed &lt;b&gt;/.test(s.text || ''), 'the newcomer is welcomed by name, the text is safe'); const t1 = Date.now(); while (!calls.some(c => c.method === 'deleteMessage' && c.p.message_id === wel.id)) { if (Date.now() - t1 > 6000) throw new Error('welcome not removed'); await sleep(40); } ok(true, 'the welcome removes itself after the time set');
+    await waitGone(say(FEED, '', { group: true, extra: { left_chat_member: { id: 601, first_name: 'Bob' } } }), 'the left line');
+    const f = []; for (let k = 0; k < 6; k++) f.push(G('hello number ' + k, 520)); await waitGone(f[3], 'flood 4'); await waitGone(f[4], 'flood 5'); await stays(f[0], 'the first messages stay'); await stays(f[2], 'up to the limit is fine'); await waitGone(f[5], 'flood 6');
+    const t2 = Date.now(); while (!muted(520)) { if (Date.now() - t2 > 6000) throw new Error('not muted'); await sleep(40); } const mc = calls.find(c => c.method === 'restrictChatMember' && String(c.p.user_id) === '520'); eq([mc.p.permissions.can_send_messages, mc.p.until_date > Date.now() / 1000 + 14 * 60], [false, true], 'after three removals the member is muted for the minutes set');
+    const sp = []; for (let k = 0; k < 3; k++) sp.push(G('buy my stuff now please', 530)); await stays(sp[0], 'the same message once is fine'); await waitGone(sp[2], 'the same message the third time');
+    await waitGone(G('look at this', 531, { forward_origin: { type: 'channel' } }), 'forwarded'); await waitGone(G('@a @b @c @d hello', 532, { entities: [0, 3, 6, 9].map(o => ({ type: 'mention', offset: o * 1 + (o ? o / 3 * 0 : 0), length: 2 })) }), 'many mentions');
+    eq((await J('POST', '/admin/bot/save', { modEnabled: false }, true)).s, 200, 'the owner switches moderation off'); await sleep(3300); await stays(G('http://spam.example again', 540), 'with moderation off nothing is removed'); }
   // ---- 9) unlink + test message ----
   r = await J('POST', '/admin/bot/test', { role: 'staff' }, true); eq(r.s, 200, 'the test message works'); await waitFor(s => s.chat === String(STAFF) && /Test message/.test(s.text || ''), 'and arrives');
   eq((await J('POST', '/admin/bot/unlink', { role: 'feed' }, true)).s, 200, 'a group can be unlinked'); eq((await J('POST', '/admin/bot/test', { role: 'feed' }, true)).s, 400, 'and then it cannot be written to');

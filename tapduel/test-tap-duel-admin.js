@@ -63,7 +63,8 @@ const front = http.createServer((req, res) => {
       if (await p.locator('.modal-bg').count()) { await p.mouse.click(5, 5); await sleep(400); } }
     // the Telegram tab: shows that the token is missing, saves the switches, makes a link code
     { await p.click('[data-tab="bot"]'); await p.waitForSelector('#botCard', { timeout: 10000 }); ok(/token is not set/.test(await p.locator('#content').innerText()), 'the Telegram tab says the bot token is not set on the server');
-      await p.check('#botOn'); await p.selectOption('#botReset', 'auto'); await p.check('#botRew'); await p.fill('#botAmt', '75'); await p.click('#botSave'); await sleep(900);
+      await p.check('#botOn'); await p.selectOption('#botReset', 'auto'); await p.check('#botRew'); await p.fill('#botAmt', '75'); await p.check('#modOn'); await p.fill('#bannedWords', 'spamword\nbad phrase'); await p.fill('#welText', 'Welcome {name}'); await p.check('#welOn'); await p.click('#botSave'); await sleep(900);
+      { const md = (await J('GET', '/admin/bot/status', undefined, null, true)).j.config.mod; eq([md.modEnabled, md.bannedWords, md.welcomeEnabled, md.welcomeText], [true, 'spamword\nbad phrase', true, 'Welcome {name}'], 'the moderation switches, banned words and welcome message are saved from the Telegram tab'); }
       const bs = (await J('GET', '/admin/bot/status', undefined, null, true)).j.config; eq([bs.enabled, bs.resetMode, bs.rewardEnabled, bs.rewardAmount], [true, 'auto', true, 75], 'Save stores the bot switches');
       await p.click('[data-pair="staff"]'); await p.waitForFunction(() => /\/link [0-9A-F]{8}/.test((document.getElementById('content') || {}).innerText || ''), null, { timeout: 8000 }); ok(/\/link [0-9A-F]{8}/.test(await p.locator('#content').innerText()), 'Link group shows the code to send in the group'); }
     await p.click('[data-tab="duels"]'); await p.waitForSelector('#duelCard', { timeout: 10000 }); await sleep(900);
