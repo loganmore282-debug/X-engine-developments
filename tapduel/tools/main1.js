@@ -172,7 +172,7 @@ window.addEventListener('popstate', function () {
   setTitle(cur().name); draw(true);
 });
 function draw(top) {
-  if (!S.ready) return;
+  if (!S.ready || !S.uid) return;   // signed out (or not yet signed in): a request that finishes late must never paint a page over the login screen
   var keep = {}; if (!top) app.querySelectorAll('input[id],textarea[id]').forEach(function (i) { keep[i.id] = i.value; });
   var c = cur(), p = PAGES[c.name]; if (c.name !== 'withdraw' && S.sel.addOpen) S.sel.addOpen = false;   // leaving the Withdraw page folds its add-a-number form away
   if (!p) { S.tab = 'home'; S.stack = []; p = PAGES.home; c = { name: 'home' }; }

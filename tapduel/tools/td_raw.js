@@ -439,7 +439,7 @@ function tdRenderResult(main){
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp($('tdAmt'), Number(v.net) || 0, '+', 2380); }   // the coins pour while the winnings count up, and the last coin lands on the final number
+  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp($('tdAmt'), Number(v.net) || 0, '+', 2400); }   // the coins pour while the winnings count up; the rain fades out as the final number lands
 }
 function tdCountUp(el, to, sign, ms){
   if (!el || !to) return; var t0 = Date.now(), dur = ms || 900;
