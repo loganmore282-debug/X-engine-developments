@@ -305,7 +305,14 @@ module.exports = function createBot(ctx) {
   // the welcome can carry a picture (uploaded in the admin panel; sent once as a file, then by Telegram's file_id) and link buttons ("Register now" ...)
   const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
   const buttonsOf = cfg => (Array.isArray(cfg.welcomeButtons) ? cfg.welcomeButtons : []).filter(b => b && b.text && /^https?:\/\/\S+$/.test(String(b.url || ''))).slice(0, 4).map(b => [{ text: String(b.text).slice(0, 40), url: String(b.url).slice(0, 500) }]);
-  async function sendWelcome(chatId, text, cfg) {
+  // Telegram's animated (custom) emoji: the owner writes [[ID|🔥]] in the welcome text; it is sent as <tg-emoji>. If Telegram does not let this bot use them, the plain emoji is sent instead.
+  const richEmoji = escaped => escaped.replace(/\[\[(\d{5,25})\|([^\]\[|<>&]{1,12})\]\]/g, '<tg-emoji emoji-id="$1">$2</tg-emoji>');
+  async function sendWelcome(chatId, rich, cfg) {
+    const plain = rich.replace(/<tg-emoji[^>]*>([^<]*)<\/tg-emoji>/g, '$1');
+    for (const text of (rich === plain ? [rich] : [rich, plain])) { const r = await sendWelcomeOnce(chatId, text, cfg); if (r) return r; }
+    return null;
+  }
+  async function sendWelcomeOnce(chatId, text, cfg) {
     const kb = buttonsOf(cfg), markup = kb.length ? { inline_keyboard: kb } : undefined;
     let media = null; try { const d = await db.collection('botMedia').doc('welcome').get(); media = d.exists ? d.data() : null; } catch (_) {}
     if (media && media.b64) {
@@ -330,7 +337,7 @@ module.exports = function createBot(ctx) {
     if (!welcomeTimer) welcomeTimer = setTimeout(async () => {
       welcomeTimer = null; const list = Array.from(new Set(welcomeBuf)).slice(0, 8); welcomeBuf = []; const cfg = await config(); if (!cfg.welcomeEnabled || !list.length) return;
       let title = 'this group'; try { title = (await tg('getChat', { chat_id: chatId })).title || title; } catch (_) {}
-      const text = esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText)).replace(/\{name\}/g, '<b>' + list.map(esc).join(', ') + '</b>').replace(/\{group\}/g, esc(title));
+      const text = richEmoji(esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText))).replace(/\{name\}/g, '<b>' + list.map(esc).join(', ') + '</b>').replace(/\{group\}/g, esc(title));
       const m = await sendWelcome(chatId, text, cfg); if (m && cfg.welcomeDeleteSecs > 0) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), cfg.welcomeDeleteSecs * 1000); t.unref && t.unref(); }
     }, 2500);
   }
@@ -379,6 +386,9 @@ module.exports = function createBot(ctx) {
       return fromStaff(msg);
     }
     if (from.is_bot) return;
+    { const ents = (msg.entities || []).filter(e => e.type === 'custom_emoji'), codes = ents.map(e => `<code>[[${esc(e.custom_emoji_id)}|${esc(text.slice(e.offset, e.offset + e.length) || '*')}]]</code>`);
+      if (msg.sticker && msg.sticker.custom_emoji_id) codes.push(`<code>[[${esc(msg.sticker.custom_emoji_id)}|${esc(msg.sticker.emoji || '*')}]]</code>`);
+      if (codes.length) return say(chat.id, 'Animated emoji code' + (codes.length > 1 ? 's' : '') + ' - copy and paste into your welcome message:\n' + codes.join(' ')); }
     if (/^\/myid\b/i.test(text)) return say(chat.id, `Your Telegram ID: <code>${esc(from.id)}</code>`);
     if (msg.reply_to_message && (await fromStaff(msg))) return;   // an agent answering a member in a private chat with the bot
     const c = await getChat(chat.id);
@@ -502,7 +512,7 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/welcome-test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true); if (!TOKEN()) return res.status(400).json({ status: 'error', message: 'The bot token is not set on the server yet.' }); if (!cfg.feedChatId) return res.status(400).json({ status: 'error', message: 'The duel feed group is not linked yet.' });
     let title = 'this group'; try { title = (await tg('getChat', { chat_id: cfg.feedChatId })).title || title; } catch (_) {}
-    const text = esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText)).replace(/\{name\}/g, '<b>Test member</b>').replace(/\{group\}/g, esc(title)), r = await sendWelcome(cfg.feedChatId, text, cfg);
+    const text = richEmoji(esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText))).replace(/\{name\}/g, '<b>Test member</b>').replace(/\{group\}/g, esc(title)), r = await sendWelcome(cfg.feedChatId, text, cfg);
     res.status(r ? 200 : 400).json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot an admin of the group?' });
   });
   app.post('/admin/bot/pair', async (req, res) => {
