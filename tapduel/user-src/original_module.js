@@ -699,8 +699,38 @@ async function wdGo() {
   try {
     var r = await api('/withdraw/request', { amount: v, network: b.network, phone: b.phone });
     if (!r.ok) { toast(msgOf(r, 'Withdrawal failed. Please try again.')); return; }
-    toast('Withdrawal request submitted'); var i = $('#wd_amt'); if (i) i.value = ''; await Promise.all([loadAccount(), loadWl()]); S.sel.addOpen = false; draw();
+    var i = $('#wd_amt'); if (i) i.value = ''; await Promise.all([loadAccount(), loadWl()]); S.sel.addOpen = false;
+    // the answer arrives on its own page: "Withdrawal processing" with the loader, which turns into "Withdrawal successful" when the money is sent
+    var fee = feeFor(v) || 0; S.wdp = { id: r.j.withdrawalId, ref: r.j.reference, state: 'wait', amount: v, got: Number(r.j.net) || Math.max(0, v - fee), fee: fee, net: b.network, phone: b.phone, tok: Date.now() };
+    go('wdres');
   } finally { _wdBusy = false; busyBtn('#wd_go', false); }
+}
+
+
+/* ---------- WITHDRAWAL RESULT: processing (loader + OK) -> successful (tick + View records) ---------- */
+function wdLine(n, p) { var d = String(p || '').replace(/\D/g, '').slice(-9); return (n ? esc(n) + ' ' : '') + '+256 ' + d; }
+PAGES.wdres = {
+  html: function () {
+    var w = S.wdp || {}, st = w.state, eta = (S.s || {}).withdrawEta, body;
+    if (st === 'done') body = '<div class="pcirc ok">' + ic('check') + '</div><h3>Withdrawal successful</h3><div class="wdamt">' + money(w.got) + '</div><p>' + money(w.amount) + ' withdrawn, fee ' + money(w.fee) + '.<br>Click View records to see order information.</p><button class="bigbtn" data-a="wdRec">View records</button>';
+    else if (st === 'failed') body = '<div class="pcirc no">' + ic('x') + '</div><h3>Withdrawal not completed</h3><p>' + money(w.amount) + ' has been returned to your wallet.</p><button class="bigbtn" data-a="wdOk">OK</button>';
+    else body = '<div class="pcirc wait"><i></i></div><h3>Withdrawal processing</h3><p>Your withdrawal of <b>' + money(w.amount) + '</b> is being processed. You will receive <b>' + money(w.got) + '</b> on <b>' + wdLine(w.net, w.phone) + '</b> ' + (eta ? 'in about <b>' + esc(eta) + '</b>' : 'shortly') + '. You can leave this page; the order stays in your withdrawal records.</p><button class="bigbtn" data-a="wdOk">OK</button>';
+    return '<div class="pg payp"><div class="payc">' + body + '</div></div>';
+  },
+  after: function (a, top) { if (top && S.wdp && S.wdp.state === 'wait') wdPoll(S.wdp.tok); }
+};
+async function wdPoll(tok) {
+  var began = Date.now();
+  while (S.wdp && S.wdp.tok === tok && S.wdp.state === 'wait' && Date.now() - began < 20 * 60000) {
+    await new Promise(function (r) { setTimeout(r, 3000); });
+    if (!S.wdp || S.wdp.tok !== tok || cur().name !== 'wdres') return;
+    await loadWl(); if (!S.wdp || S.wdp.tok !== tok) return;
+    var x = (S.wl || []).find(function (q) { return q.id === S.wdp.id || q.ref === S.wdp.ref; });
+    if (x && (x.status === 'Successful' || x.status === 'Failed')) {
+      S.wdp.state = x.status === 'Successful' ? 'done' : 'failed'; if (x.received) S.wdp.got = x.received;
+      await loadAccount(); if (cur().name === 'wdres' && !busyInput()) draw(); return;
+    }
+  }
 }
 
 /* ====================== TAP DUEL (the real-time duel screens from PersonalCare) ====================== */
@@ -1367,6 +1397,8 @@ var A = {
     else instHelp();
   },
   eye: function (el) { var box = el.parentNode, i = box && box.querySelector('input'); if (!i) return; var show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.classList.toggle('on', show); el.setAttribute('aria-pressed', show ? 'true' : 'false'); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); try { i.focus(); var n = i.value.length; i.setSelectionRange(n, n); } catch (_) {} },
+  wdOk: function () { S.wdp = null; S.stack = []; tab('home'); },
+  wdRec: function () { S.wdp = null; S.stack = []; tab('account'); go('withdrawRec'); },
   payHome: function () { S.pay = null; tab('home'); }, payBack: function () { S.pay = null; back(); }
 };
 A.tdBack = function(){ window.tdBack(); };

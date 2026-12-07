@@ -124,6 +124,20 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p2.fill('#wd_amt', '2500'); await p2.dispatchEvent('#wd_amt', 'input'); eq(await p2.locator('#wd_fee').innerText(), 'UGX 400', '2,500 costs 400');
     await p2.click('[data-v=fees]'); await sleep(400); eq(await p2.evaluate(() => location.pathname), '/fee-rates', 'the rates have their own address');
     eq(await p2.locator('.ftab tbody tr').count(), 13, 'the fee table lists all 13 rows'); ok(/Min Amount/.test(await p2.locator('.ftab').innerText()) && /25,000/.test(await p2.locator('.ftab').innerText()), 'with Min, Max and Transfer Fee');
+    // after sending a withdrawal: a page of its own. Processing (our loader, the wording, OK) -> Successful (the tick, the amount, View records)
+    await J('POST', '/admin/settings/update', { settings: { withdrawMethod: 'manual', autoApproveWithdrawalsEnabled: false } }, null, true);   // the owner marks it as paid (no gateway in the test)
+    eq((await J('POST', '/bank/save', { holder: 'Test Holder', network: 'MTN Mobile Money', phone: '+256772000002' }, m2.token)).s, 200, 'a mobile money number is saved for the withdrawal');
+    await p2.evaluate(() => { S.stack = []; go('withdraw'); }); await sleep(900); await p2.fill('#wd_amt', '5000'); await p2.dispatchEvent('#wd_amt', 'input'); await p2.click('#wd_go');
+    await p2.waitForSelector('.pcirc.wait', { timeout: 10000 }); { const tx = await p2.locator('.payc').innerText();
+      ok(/Withdrawal processing/.test(tx) && /UGX 5,000/.test(tx) && /UGX 4,450/.test(tx) && /\+256 772000002/.test(tx) && /OK/.test(tx), 'a Withdrawal processing page opens: the amount, what you will receive, the number and OK', tx); }
+    ok(await p2.evaluate(() => getComputedStyle(document.querySelector('.pcirc.wait i')).backgroundImage.indexOf('svg') > 0 && getComputedStyle(document.querySelector('.pcirc.wait i')).animationName === 'spk12'), 'it shows our spoke loader (not a ring, not an hourglass)');
+    { const w = (await J('GET', '/withdraw/list', undefined, m2.token)).j.withdrawals[0]; ok(w && w.status === 'Processing', 'the withdrawal is in the records as Processing', w);
+      const pr = await J('POST', '/admin/withdraw/process', { withdrawalId: w.id }, null, true); eq(pr.s, 200, 'the owner sends it', pr.j); }
+    await p2.waitForSelector('.pcirc.ok', { timeout: 15000 }); { const tx = await p2.locator('.payc').innerText();
+      ok(/Withdrawal successful/.test(tx) && /UGX 4,450/.test(tx) && /Click View records to see order information/.test(tx) && /View records/.test(tx), 'when it is sent the page turns into Withdrawal successful with the tick, the amount and View records', tx); }
+    await p2.click('[data-a=wdRec]'); await sleep(600); eq(await p2.evaluate(() => cur().name), 'withdrawRec', 'View records opens the withdrawal records');
+    await p2.evaluate(() => { S.stack = []; go('withdraw'); }); await sleep(500); await p2.fill('#wd_amt', '1000'); await p2.dispatchEvent('#wd_amt', 'input'); await p2.click('#wd_go'); await p2.waitForSelector('.pcirc.wait', { timeout: 10000 });
+    await p2.click('[data-a=wdOk]'); await sleep(500); eq(await p2.evaluate(() => cur().name), 'home', 'OK on the processing page goes back Home');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
     // two players, one duel, through the app
     const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';

@@ -83,6 +83,8 @@ var A = {
     else instHelp();
   },
   eye: function (el) { var box = el.parentNode, i = box && box.querySelector('input'); if (!i) return; var show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.classList.toggle('on', show); el.setAttribute('aria-pressed', show ? 'true' : 'false'); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); try { i.focus(); var n = i.value.length; i.setSelectionRange(n, n); } catch (_) {} },
+  wdOk: function () { S.wdp = null; S.stack = []; tab('home'); },
+  wdRec: function () { S.wdp = null; S.stack = []; tab('account'); go('withdrawRec'); },
   payHome: function () { S.pay = null; tab('home'); }, payBack: function () { S.pay = null; back(); }
 };
 document.addEventListener('click', function (e) {

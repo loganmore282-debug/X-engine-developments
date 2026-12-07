@@ -272,3 +272,6 @@ body:has(#tdnav:not([hidden])) #inst{bottom:132u}
 .emp .empart.rec{color:rgba(150,168,210,.62)}
 .emp b{margin-top:30u;font-size:36u;font-weight:800;color:#fff}
 .emp span{margin-top:12u;font-size:26u;color:var(--mut)}
+
+/* withdrawal result page */
+.payc .wdamt{margin-top:14u;font-size:64u;font-weight:900;color:#fff;letter-spacing:-.5u}
