@@ -6970,6 +6970,7 @@ app.post('/admin/user/reset-password', async (req, res) => {
     if (!target.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
     await setMemberPassword(userId, newPassword);
     logAdminAction(req, 'user_password_reset', { userId });
+    console.log('Admin reset the password for number ***' + String((target.data() || {}).phone || '').slice(-3) + ' (length ' + newPassword.length + ')');   // so a "the reset did not work" report can be checked against the log
     res.json({ status: 'success', message: 'Password reset' });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
