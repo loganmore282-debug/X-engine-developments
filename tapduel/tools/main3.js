@@ -97,6 +97,7 @@ PAGES.boosts = {
   html: function () {
     var c = (window._td && _td.cfg) || null, list = c ? (c.boosts || []) : null, a = S.acct || {}, b = a.boost, now = Date.now();
     var left = b && b.until ? b.until - (b.now + (now - (S.acctAt || now))) : 0, run = left > 0 ? b.level : 0, hrs = c ? c.boostHours : 24;
+    if (list && !list.length && !run) return '<div class="pg">' + hdr('Boosts') + emptyArt('soon', 'Coming soon', 'Boosts are on their way.') + '</div>';   // boosts switched off: the big Coming soon sign
     var card = run ? '<div class="bs-run"><span>' + ic('bolt') + '</span><div><b>+' + run + ' boost is running</b><small id="bsLeft">' + tdLeft(left) + ' left</small></div></div>' : '<div class="bs-run off"><span>' + ic('bolt') + '</span><div><b>No boost running</b><small>Buy one below, then play.</small></div></div>';
     var rows = list === null ? '<div class="nomore">Loading...</div>' : list.length ? list.map(function (x) {
       var can = x.level > run;

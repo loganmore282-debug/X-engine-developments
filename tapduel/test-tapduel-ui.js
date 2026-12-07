@@ -89,6 +89,11 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       ok(await p2.evaluate(k => { const e = document.querySelector('.emp .empart'), r = e.getBoundingClientRect(); return r.width > 100 && (k === 'rec') === e.classList.contains('rec'); }, kind), pg + ': the big empty picture is shown');
       ok(word.test(await p2.locator('.emp').innerText()), pg + ': it says ' + word);
     }
+    // boosts switched off by the owner: the big Coming soon sign
+    { const cf = (await J('GET', '/admin/tapduel', undefined, null, true)).j, keep = { enabled: cf.enabled, stakes: cf.stakes, seconds: cf.seconds, feePct: cf.feePct, needsDeposit: cf.needsDeposit, maxTps: cf.maxTps, boostHours: cf.boostHours };
+      eq((await J('POST', '/admin/tapduel/save', Object.assign({}, keep, { boosts: cf.boosts.map(x => ({ level: x.level, price: x.price, on: false })) }), null, true)).s, 200, 'the owner switches every boost off');
+      await p2.evaluate(() => { S.stack = []; go('boosts'); }); await p2.waitForSelector('.emp .soon', { timeout: 8000 }); ok(/Coming soon/.test(await p2.locator('.emp').innerText()) && !(await p2.locator('.bs-row').count()), 'Boosts shows the big Coming soon sign');
+      eq((await J('POST', '/admin/tapduel/save', Object.assign({}, keep, { boosts: cf.boosts.map(x => ({ level: x.level, price: x.price, on: true })) }), null, true)).s, 200, 'and the boosts are switched on again'); }
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(300);
     // the whole page arrives once as one piece (also the Account page) and never replays on a refresh of the numbers
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(900);
