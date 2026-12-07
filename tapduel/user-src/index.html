@@ -710,13 +710,15 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   }
   const hex = () => Array.from(H, v => (v >>> 0).toString(16).padStart(8, '0')).join('');
   function hashOf(str) { const m = new TextEncoder().encode(str), b = new Uint8Array(64); b.set(m); b[m.length] = 0x80; const bits = m.length * 8; b[62] = (bits >>> 8) & 255; b[63] = bits & 255; compress(b); return hex(); }
+  // a breath between slices: a message to ourselves is not slowed down like setTimeout (which waits at least 4 ms after a few rounds, and about a second when the page is in the background)
+  const yieldNow = (() => { try { const mc = new MessageChannel(); let f = null; mc.port1.onmessage = () => { const g = f; f = null; if (g) g(); }; return fn => { f = fn; mc.port2.postMessage(0); }; } catch (_) { return fn => setTimeout(fn, 0); } })();
   function solvePuzzle(ch) {
     return new Promise(resolve => {
       const pre = new TextEncoder().encode(String(ch.salt) + ':'), need = Number(ch.bits) || 17, b = new Uint8Array(64);
       let n = Math.floor(Math.random() * 1e6);
       const zeros = () => (H[0] !== 0 ? Math.clz32(H[0]) : 32 + Math.clz32(H[1]));
       const step = () => {
-        const end = performance.now() + 14;   // a slice of work, then a breath: the animation on screen stays smooth
+        const end = performance.now() + 24;   // a slice of work, then a breath: the animation on screen stays smooth
         while (performance.now() < end) {
           for (let k = 0; k < 400; k++) {
             n++; b.fill(0); b.set(pre); let len = pre.length; const d = String(n);
@@ -725,7 +727,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
             compress(b); if (zeros() >= need) return resolve(n);
           }
         }
-        setTimeout(step, 0);
+        yieldNow(step);
       };
       step();
     });
@@ -733,7 +735,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   const tell = d => { try { window.dispatchEvent(new CustomEvent('td-human', { detail: d })); } catch (_) {} };
   async function callHuman(path, body) {
     let pow = null;
-    for (let tries = 0; tries < 3; tries++) {
+    for (let tries = 0; tries < 4; tries++) {
       try { return await call(path, pow ? Object.assign({}, body, { pow }) : body); }
       catch (e) {
         if (!(e && e.srv === 'HUMAN_CHECK' && e.challenge)) { if (pow) tell({ on: false }); throw e; }

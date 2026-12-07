@@ -6228,9 +6228,10 @@ const _spent = new Map(), _signupTries = new Map(), _loginPhoneTries = new Map()
 // Nothing is kept for an unsolved puzzle (the id is a signed text), so flooding the server with requests cannot push real people's puzzles out;
 // a puzzle can be used once, within 3 minutes, only for what it was issued for. Besides the work, small signals add bits: a form filled in impossibly fast,
 // a hidden field that only a script fills in, a browser that says it is automated, or a request that does not look like it came from our page.
-const HC_SECRET = crypto.randomBytes(32), HC_TTL_MS = (process.env.NODE_ENV !== 'production' && Number(process.env.TAPDUEL_PUZZLE_TTL_MS)) || 3 * 60 * 1000;
+const HC_SECRET = crypto.randomBytes(32), HC_TTL_MS = (process.env.NODE_ENV !== 'production' && Number(process.env.TAPDUEL_PUZZLE_TTL_MS)) || 6 * 60 * 1000;
 const hcMac = text => crypto.createHmac('sha256', HC_SECRET).update(text).digest('hex').slice(0, 32);
-const hcBind = (req, kind, who) => hcMac('bind|' + kind + '|' + ipKey(req.ip) + '|' + (who || ''));
+// (NOT tied to the network address any more: a phone on mobile data often changes its public address between two requests, and a puzzle solved for the first address was then refused on the second - the "checking" went round again and the login failed. The puzzle stays single-use, signed, short-lived and tied to the kind of request and the phone number.)
+const hcBind = (req, kind, who) => hcMac('bind|' + kind + '|' + (who || ''));
 function newPuzzle(bits, req, kind, who) {
   const salt = crypto.randomBytes(16).toString('hex'), payload = [Date.now() + HC_TTL_MS, bits, kind, hcBind(req, kind, who), salt].join('.');
   return { id: payload + '.' + hcMac(payload), salt, bits };
@@ -6254,7 +6255,7 @@ function puzzleSolved(pow, req, kind, who) {
 function signupBits(ip) {
   const now = Date.now(), list = (_signupTries.get(ip) || []).filter(t => now - t < 10 * 60 * 1000); list.push(now); _signupTries.set(ip, list);
   if (_signupTries.size > 50000) for (const k of _signupTries.keys()) { _signupTries.delete(k); if (_signupTries.size < 40000) break; }
-  return Math.min(19, 16 + list.length);
+  return Math.min(18, 15 + list.length);
 }
 // wrong passwords tried on ONE number (whether or not it exists: nothing is revealed) make the next puzzle for that number harder, a bit at a time
 const phoneFailCount = phone => { const now = Date.now(); return (_loginPhoneTries.get(phone) || []).filter(t => now - t < 10 * 60 * 1000).length; };
@@ -6288,7 +6289,7 @@ function humanGuard(req, res, kind, who, baseBits) {
   if (list.length >= cap) { _issueLog.set(ip, list); res.status(429).json({ status: 'error', code: 'TOO_MANY_REQUESTS', retryAfterSec: Math.max(1, Math.ceil((60000 - (now - list[0])) / 1000)), message: 'Too many attempts. Please wait a minute and try again.' }); return false; }
   list.push(now); _issueLog.set(ip, list);
   if (_issueLog.size > 50000) for (const k of _issueLog.keys()) { _issueLog.delete(k); if (_issueLog.size < 40000) break; }
-  res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are human.', challenge: newPuzzle(Math.min(22, (typeof baseBits === 'function' ? baseBits() : baseBits) + sig.extra), req, kind, who) });
+  res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are human.', challenge: newPuzzle(Math.min(20, (typeof baseBits === 'function' ? baseBits() : baseBits) + sig.extra), req, kind, who) });
   return false;
 }
 const waitText = sec => { const m = Math.max(1, Math.ceil(sec / 60)); return m + ' minute' + (m === 1 ? '' : 's'); };
@@ -6341,7 +6342,7 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
     const ipLeft = memberLoginIpGuard.locked(ipKey(req.ip));
     // every login: the phone first solves the little puzzle (a person never notices; a password-guessing bot pays for every guess), a bit harder after a few wrong passwords from this address
-    if (!ipLeft && humanCheckOn() && !humanGuard(req, res, 'login', phone, () => 17 + Math.min(3, Math.max(0, memberLoginIpGuard.recent(ipKey(req.ip)) - 2)) + Math.min(3, Math.max(0, phoneFailCount(phone) - 2)))) return;
+    if (!ipLeft && humanCheckOn() && !humanGuard(req, res, 'login', phone, () => 16 + Math.min(2, Math.max(0, memberLoginIpGuard.recent(ipKey(req.ip)) - 2)) + Math.min(2, Math.max(0, phoneFailCount(phone) - 2)))) return;
     if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', scope: 'network', retryAfterSec: Math.ceil(ipLeft / 1000),
       message: `Too many wrong attempts from this network. Try again in ${Math.ceil(ipLeft / 60000)} minutes.` });
     const id = memberAccountId(phone);

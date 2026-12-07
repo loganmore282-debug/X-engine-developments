@@ -25,7 +25,7 @@ async function human(m, p, b) { b = Object.assign({ ft: 3000 }, b); let r = awai
   // ---- 1) sign-up needs the puzzle ----
   const phone = ph();
   let r = await J('POST', '/auth/signup', { phone, password: 'secret12' }); eq([r.s, r.j.code], [428, 'HUMAN_CHECK'], 'sign-up without the puzzle is asked for it');
-  ok(r.j.challenge && r.j.challenge.id && r.j.challenge.salt && r.j.challenge.bits >= 17, 'the answer carries a puzzle (id, salt, bits)', r.j);
+  ok(r.j.challenge && r.j.challenge.id && r.j.challenge.salt && r.j.challenge.bits >= 15 && r.j.challenge.bits <= 20, 'the answer carries a puzzle (id, salt, bits)', r.j);
   const ch = r.j.challenge, pow = solve(ch);
   r = await J('POST', '/auth/signup', { phone, password: 'secret12', pow }); eq(r.s, 200, 'with the puzzle solved the account is made'); ok(r.j.token, 'and the member gets a session');
   r = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12', pow }); eq(r.s, 428, 'the same answer cannot be used a second time');
@@ -51,6 +51,10 @@ async function human(m, p, b) { b = Object.assign({ ft: 3000 }, b); let r = awai
     const sig2 = parts.slice(); sig2[sig2.length - 1] = 'a'.repeat(32); x = await J('POST', '/auth/signup', Object.assign({ pow: { id: sig2.join('.'), nonce: '1' } }, sb), null, false, SAME); eq(x.s, 428, 'a puzzle with a forged signature is refused');
     const exp2 = parts.slice(); exp2[0] = String(Date.now() + 99999999); x = await J('POST', '/auth/signup', Object.assign({ pow: { id: exp2.join('.'), nonce: '1' } }, sb), null, false, SAME); eq(x.s, 428, 'a puzzle whose expiry was extended is refused');
     x = await J('POST', '/auth/signup', Object.assign({ pow: { id: ch2.id, nonce: '-1' } }, sb), null, false, SAME); eq(x.s, 428, 'a nonce that is not a plain number is refused');
+    // a phone on mobile data can change its public address between two requests: the answer still counts (the puzzle is not tied to the address)
+    { const lg3 = await J('POST', '/auth/login', { phone, password: 'secret12', ft: 3000 }, null, false, Object.assign({ 'x-forwarded-for': '41.210.1.1' }, SAME)); eq(lg3.s, 428, 'a puzzle is issued to one address');
+      const x3 = await J('POST', '/auth/login', { phone, password: 'secret12', ft: 3000, pow: solve(lg3.j.challenge) }, null, false, Object.assign({ 'x-forwarded-for': '102.80.9.9' }, SAME)); eq(x3.s, 200, 'and its answer is accepted from another address (mobile data changes address between requests)'); }
+    ok((await J('POST', '/auth/login', { phone: ph(), password: 'x12345678', ft: 3000 }, null, false, SAME)).j.challenge.bits <= 18, 'the first puzzle for a login is small (a slow phone solves it in a few seconds)');
     // hidden field, form time
     const good = solve(ch2);
     x = await J('POST', '/auth/signup', Object.assign({ pow: good, hp: 'http://spam' }, sb), null, false, SAME); eq([x.s, x.j.code], [403, 'HUMAN_REFUSED'], 'a filled hidden field is refused even with a correct puzzle');
