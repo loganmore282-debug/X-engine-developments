@@ -22,7 +22,7 @@ svg.ic{display:block;flex:none}
 /* bottom navigation */
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:540px;height:132u;display:flex;z-index:30;padding-bottom:env(safe-area-inset-bottom);background:rgba(6,15,50,.9);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid rgba(255,255,255,.1)}
 .nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8u;font-size:24u;font-weight:600;color:rgba(255,255,255,.55)}
-.nav button .i svg{width:48u;height:48u}
+.nav button .i svg{width:56u;height:56u}
 .nav button.on{color:var(--gold)}
 .nav button.on .i{filter:drop-shadow(0 0 10px rgba(255,176,0,.55))}
 /* toast + dialog */
@@ -66,18 +66,18 @@ svg.ic{display:block;flex:none}
 .home .lg .lgi{width:62u;height:62u;border-radius:20u;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#ffe27a,#ff8a00)}
 .home .lg .lgi svg{width:70%;height:70%}
 .home .rl{display:flex;align-items:center;gap:10u;height:64u;padding:0 24u;border-radius:32u;background:var(--glass);border:1px solid var(--line);font-size:24u;font-weight:700}
-.home .rl svg{width:30u;height:30u}
+.home .rl svg{width:36u;height:36u}
 .bc{position:relative;padding:36u 34u 34u;border-radius:44u;background:linear-gradient(160deg,rgba(255,255,255,.18),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.2);box-shadow:0 20px 50px rgba(0,0,0,.35)}
 .bc .bl{font-size:26u;color:var(--mut);font-weight:600}
 .bc .ba{margin:8u 0 30u;font-size:66u;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bc .bb{display:flex;gap:20u}
 .bc .bb button,.ab button{flex:1;height:92u;border-radius:30u;display:flex;align-items:center;justify-content:center;gap:12u;font-size:30u;font-weight:800}
-.bc .bb button svg,.ab button svg{width:44u;height:44u}
+.bc .bb button svg,.ab button svg{width:50u;height:50u}
 .dp{color:#3a2000;background:linear-gradient(180deg,#ffd45a,#ffb000 50%,#ff8a00)}
 .wd{background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.32)}
 .two{display:flex;gap:20u;margin-top:24u}
 .two .tl{flex:1;height:128u;border-radius:34u;display:flex;align-items:center;gap:20u;padding:0 26u;background:var(--glass);border:1px solid var(--line);text-align:left}
-.two .tl svg{width:52u;height:52u;color:var(--gold)}
+.two .tl svg{width:62u;height:62u;color:var(--gold)}
 .two .tl b{display:block;font-size:30u}.two .tl span{display:block;font-size:22u;color:var(--mut);margin-top:4u}
 .two .tl.off{opacity:.55}
 .lobbybox{margin:26u -12u 0}
@@ -126,7 +126,7 @@ svg.ic{display:block;flex:none}
 .menu h5{margin:0;padding:24u 30u 8u;font-size:22u;letter-spacing:1.4u;color:var(--mut);text-transform:uppercase}
 .menu button,.menu a.mail{width:100%;display:flex;align-items:center;gap:22u;min-height:102u;padding:0 30u;font-size:30u;font-weight:600;border-top:1px solid rgba(255,255,255,.07)}
 .menu h5+button{border-top:0}
-.menu button .i svg{width:42u;height:42u;color:var(--gold)}
+.menu button .i svg{width:52u;height:52u;color:var(--gold)}
 .menu button .t{flex:1}.menu button .c svg{width:30u;height:30u;color:var(--mut)}
 .menu button.off{opacity:.55}
 .menu a.mail{color:#8fb4ff;font-size:26u}

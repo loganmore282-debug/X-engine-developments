@@ -29,12 +29,12 @@ window.addEventListener('td-human', function (ev) {
   if (!d.on) { if (el) { el.classList.remove('show'); setTimeout(function () { var x = document.getElementById('hc'); if (x && !x.classList.contains('show')) x.remove(); }, 450); } return; }
   if (!el) {
     el = document.createElement('div'); el.id = 'hc'; el.setAttribute('role', 'status');
-    el.innerHTML = '<div class="hc-card"><div class="hc-shield"><i></i><i></i><i></i><svg viewBox="0 0 24 24"><path class="sh" d="M12 2.6 19.6 5.4v5.7c0 4.7-3.2 8.8-7.6 10.3-4.4-1.5-7.6-5.6-7.6-10.3V5.4L12 2.6z"/><path class="ck" d="M8.3 12.3l2.7 2.7 4.9-5.4"/></svg><b class="scan"></b></div><h4>Checking that you are a person</h4><p>One moment. This keeps bots out.</p><div class="hc-bar"><i></i></div></div>';
+    el.innerHTML = '<div class="hc-card"><div class="hc-shield"><i></i><i></i><i></i><svg viewBox="0 0 24 24"><path class="sh" d="M12 2.6 19.6 5.4v5.7c0 4.7-3.2 8.8-7.6 10.3-4.4-1.5-7.6-5.6-7.6-10.3V5.4L12 2.6z"/><path class="ck" d="M8.3 12.3l2.7 2.7 4.9-5.4"/></svg><b class="scan"></b></div><h4>Checking that you are human</h4><p>One moment. This keeps bots out.</p><div class="hc-bar"><i></i></div></div>';
     document.body.appendChild(el); void el.offsetWidth;
   }
   el.classList.add('show');
   if (d.ok) { el.classList.add('ok'); el.querySelector('h4').textContent = 'You are verified'; el.querySelector('p').textContent = 'Welcome in.'; }
-  else { el.classList.remove('ok'); el.querySelector('h4').textContent = 'Checking that you are a person'; el.querySelector('p').textContent = 'One moment. This keeps bots out.'; }
+  else { el.classList.remove('ok'); el.querySelector('h4').textContent = 'Checking that you are human'; el.querySelector('p').textContent = 'One moment. This keeps bots out.'; }
 });
 /* ---------- too many wrong passwords: the Log in button counts down the time left (it survives a reload) ---------- */
 var _lockT = 0;
@@ -49,7 +49,7 @@ function authLockTick() {
   var run = function () {
     var o = lockInfo(), typed = localPhone(inp ? inp.value : '');
     var mine = o && (o.scope === 'network' || !o.phone || localPhone(o.phone) === typed || !typed);
-    if (!b.dataset.t) b.dataset.t = (b.textContent === 'Processing' ? 'Log in' : b.textContent);
+    if (!b.dataset.t) b.dataset.t = (b.classList.contains('ld') ? 'Log in' : b.textContent);
     if (!o) { clearInterval(_lockT); try { localStorage.removeItem('td_lock'); } catch (_) {} b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }
     if (!mine) { b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }   // a different number is not locked
     var left = Math.ceil((o.until - Date.now()) / 1000);
@@ -68,15 +68,15 @@ function phoneCheck(raw, form, id) {
   return d;
 }
 var _authBusy = false, _regBusy = false;
-function busyBtn(sel, on) {
+function busyBtn(sel, on, word) {
   var b = $(sel); if (!b) return;
-  if (on) { b._was = b.innerHTML; b.textContent = 'Processing'; b.classList.add('ld'); }
-  else { b.classList.remove('ld'); if (b._was != null) { if (b.textContent === 'Processing') b.innerHTML = b._was; b._was = null; } }   // the old label comes back, unless something (the lock countdown) has already written a new one
+  if (on) { b._was = b.innerHTML; b._word = word || 'Processing'; b.textContent = b._word; b.classList.add('ld'); }
+  else { b.classList.remove('ld'); if (b._was != null) { if (b.textContent === b._word) b.innerHTML = b._was; b._was = null; } }   // the old label comes back, unless something (the lock countdown) has already written a new one
 }
 async function doLogin() {
   if (_authBusy) return; var form = $('#aform_l'), d = phoneCheck($('#l_ph').value, form, 'l_ph'); if (!d) return;
   var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
-  _authBusy = true; busyBtn('#au_l .go', true);
+  _authBusy = true; busyBtn('#au_l .go', true, 'Logging in');
   try { await window.fbSignIn('+256' + d + '@tapduel.app', pw); }
   catch (e) { if (e && e.code === 'auth/too-many-requests' && e.retryAfterSec > 0) authLock(e.retryAfterSec, e.scope, d); authToast(e && e.code === 'auth/too-many-requests' ? (e.message && e.retryAfterSec ? e.message : 'Too many attempts. Try again later') : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
   finally { _authBusy = false; busyBtn('#au_l .go', false); }
@@ -88,7 +88,7 @@ async function doReg() {
   if (pw.length < 6) { authToast('Password must be at least 6 characters', form); return; }
   if (pw !== pw2) { authToast('Passwords do not match', form); return; }
   if (!ic2 && S.s.referralRequired !== false) { authToast('Invitation code is required', form); return; }
-  _authBusy = true; _regBusy = true; busyBtn('#au_r .go', true);
+  _authBusy = true; _regBusy = true; busyBtn('#au_r .go', true, 'Registering');
   try {
     var made;
     try { made = await window.fbCreateUser('+256' + d + '@tapduel.app', pw, { referralCode: ic2, registerNow: true }); }   // signs up AND registers in one trip
@@ -109,10 +109,10 @@ PAGES.register = { html: function () { return authForm('reg'); } };
 PAGES.home = {
   html: function () {
     var b = money(bal()), svc = serviceLink(), chn = channelLink();
-    return '<div class="home"><div class="top"><div class="lg"><span class="lgi">' + BOLT + '</span><b>' + esc(brandNow()) + '</b></div><button class="rl" data-a="tdRules">' + ic('info') + '<span>Rules</span></button></div>' +
+    return '<div class="home"><div class="top"><div class="lg"><span class="lgi">' + BOLT + '</span><b>' + esc(brandNow()) + '</b></div><button class="rl" data-a="tdRules">' + ic('i_rules') + '<span>Rules</span></button></div>' +
       '<div class="bc"><div class="bl">My balance</div><div class="ba"' + fitStyle(b, 66, 560) + '>' + b + '</div>' +
-      '<div class="bb"><button class="dp" data-a="go" data-v="deposit">' + ic('depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('wdraw') + '<span>Withdraw</span></button></div></div>' +
-      '<div class="two"><button class="tl' + (svc ? '' : ' off') + '" data-a="svc">' + ic('headset') + '<div><b>Service</b><span>Talk to our team</span></div></button><button class="tl' + (chn ? '' : ' off') + '" data-a="chn">' + ic('mega') + '<div><b>Channel</b><span>News and winners</span></div></button></div>' +
+      '<div class="bb"><button class="dp" data-a="go" data-v="deposit">' + ic('i_depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('i_wd') + '<span>Withdraw</span></button></div></div>' +
+      '<div class="two"><button class="tl' + (svc ? '' : ' off') + '" data-a="svc">' + ic('i_cs') + '<div><b>Service</b><span>Talk to our team</span></div></button><button class="tl' + (chn ? '' : ' off') + '" data-a="chn">' + ic('i_chan') + '<div><b>Channel</b><span>News and winners</span></div></button></div>' +
       '<div id="tdLobbyBox" class="lobbybox"></div><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) {
@@ -177,7 +177,7 @@ function rkBadge(n, over) {
 }
 function rkAvatar(r, own) {
   var src = own ? (S.acct || {}).photo : (r.av ? API_BASE + '/public/avatar/' + r.av + '?v=' + r.pv : '');
-  return '<span class="rav">' + ic('user') + (src ? '<img alt="" loading="lazy" src="' + esc(src) + '" onerror="this.remove()">' : '') + '</span>';
+  return '<span class="rav">' + ic('i_user') + (src ? '<img alt="" loading="lazy" src="' + esc(src) + '" onerror="this.remove()">' : '') + '</span>';
 }
 async function loadRanks(batch) {
   var k = S.rk = S.rk || { size: 100, batch: 0, d: null }; k.busy = true;
@@ -210,12 +210,12 @@ PAGES.account = {
   html: function () {
     var a = S.acct || {}, p = String(a.phone || ''), disp = p.replace(/^\+(\d{3})(\d+)$/, '+$1 $2'), row = function (act, v, icon, label) { return '<button data-a="' + act + '" data-v="' + v + '"><span class="i">' + ic(icon) + '</span><span class="t">' + label + '</span><span class="c">' + ic('chev') + '</span></button>'; };
     var w = (S.hist && S.hist.won) || 0;
-    return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
+    return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('i_user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
-      '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('wdraw') + '<span>Withdraw</span></button></div>' +
-      '<div class="menu"><h5>Boost</h5>' + row('go', 'boosts', 'bolt', 'Boosts' + (a.boost && a.boost.until && a.boost.until - (a.boost.now + (Date.now() - (S.acctAt || Date.now()))) > 0 ? ' <i class="dot"></i>' : '')) + '</div>' +
-      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'swords', 'Duel history') + row('go', 'balance', 'list', 'Balance records') + row('go', 'depositRec', 'down', 'Deposit records') + row('go', 'withdrawRec', 'up', 'Withdrawal records') + '</div>' +
-      '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'mega', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'headset', 'Customer service') + row('go', 'about', 'info', 'About us') + row('go', 'rules', 'book', 'Rules') + row('go', 'chpw', 'lock', 'Change password') + '</div>' +
+      '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('i_depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('i_wd') + '<span>Withdraw</span></button></div>' +
+      '<div class="menu"><h5>Boost</h5>' + row('go', 'boosts', 'i_boost', 'Boosts' + (a.boost && a.boost.until && a.boost.until - (a.boost.now + (Date.now() - (S.acctAt || Date.now()))) > 0 ? ' <i class="dot"></i>' : '')) + '</div>' +
+      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'i_duel', 'Duel history') + row('go', 'balance', 'i_bal', 'Balance records') + row('go', 'depositRec', 'i_depo', 'Deposit records') + row('go', 'withdrawRec', 'i_wd', 'Withdrawal records') + '</div>' +
+      '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'i_msg', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'i_cs', 'Customer service') + row('go', 'about', 'i_about', 'About us') + row('go', 'rules', 'i_rules', 'Rules') + row('go', 'chpw', 'i_chpw', 'Change password') + '</div>' +
       '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { if (top) loadAccount().then(function () { if (cur().name === 'account' && !busyInput()) draw(); }); }

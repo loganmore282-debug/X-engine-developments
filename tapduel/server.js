@@ -6241,7 +6241,7 @@ function signupBits(ip) {
   if (_signupTries.size > 50000) for (const k of _signupTries.keys()) { _signupTries.delete(k); if (_signupTries.size < 40000) break; }
   return Math.min(19, 16 + list.length);
 }
-const humanAsk = (res, bits) => res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are a person.', challenge: newPuzzle(bits) });
+const humanAsk = (res, bits) => res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are human.', challenge: newPuzzle(bits) });
 const waitText = sec => { const m = Math.max(1, Math.ceil(sec / 60)); return m + ' minute' + (m === 1 ? '' : 's'); };
 const tooManyHandler = (req, res) => { const sec = Math.max(1, Math.ceil(((req.rateLimit && req.rateLimit.resetTime ? req.rateLimit.resetTime.getTime() : Date.now() + 60000) - Date.now()) / 1000)); res.status(429).json({ status: 'error', code: 'TOO_MANY_REQUESTS', retryAfterSec: sec, message: 'Too many attempts. Try again in ' + waitText(sec) + '.' }); };
 const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, requestWasSuccessful: (_q, r) => r.statusCode < 400 || r.statusCode === 428,   /* the 'solve the puzzle' answer is not a failure: every login gets one */ handler: tooManyHandler });
