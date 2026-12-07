@@ -22,7 +22,7 @@ const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.TAPDUEL_T
 const POLL_SECS = Number(process.env.TAPDUEL_TELEGRAM_POLL_SECS) || 25;
 const DAY = 24 * 3600 * 1000;
 const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';   // no 0 O 1 l I: nobody mistypes it
-const DEFAULTS = { enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' };
+const DEFAULTS = { agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' };
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -57,6 +57,8 @@ module.exports = function createBot(ctx) {
     cfgCache = Object.assign({}, DEFAULTS, d); cfgAt = Date.now(); return cfgCache;
   }
   const saveConfig = async patch => { await db.collection('botConfig').doc('main').set(patch, { merge: true }); cfgCache = null; return config(true); };
+  // where tickets and reset requests are delivered: the agents' own private chats with the bot (their Telegram user ID is their chat ID) and, if linked, the staff group
+  const targetsOf = cfg => { const t = (Array.isArray(cfg.agentIds) ? cfg.agentIds : []).map(String); if (cfg.staffChatId) t.push(String(cfg.staffChatId)); return Array.from(new Set(t)); };
   const brand = async () => { try { return String((await getSettings()).brandName || 'Tap Duel'); } catch (_) { return 'Tap Duel'; } };
 
   // ---------- small stores ----------
@@ -69,41 +71,48 @@ module.exports = function createBot(ctx) {
 
   // ---------- agents (tickets) ----------
   async function openTicket(chatId, from, why) {
-    const cfg = await config(), c = await getChat(chatId);
-    if (!cfg.staffChatId) { await say(chatId, 'Our agents are not connected to this bot yet. Please try again later.'); return null; }
+    const cfg = await config(), c = await getChat(chatId), targets = targetsOf(cfg).filter(t => t !== String(chatId));
+    if (!targets.length) { await say(chatId, targetsOf(cfg).includes(String(chatId)) ? 'You are one of the agents of this bot, so you cannot open a chat with yourself. To test it, write to the bot from another Telegram account.' : 'Our agents are not connected to this bot yet. Please try again later.'); return null; }
     if (c.ticketId) { const t = await db.collection('botTickets').doc(c.ticketId).get(); if (t.exists && t.data().status === 'open') return t.data(); }
     const no = await ticketNumber(), id = 'T' + no;
-    const t = { id, no, chatId: String(chatId), userName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' ').slice(0, 60), username: (from && from.username) || '', status: 'open', openedAt: Date.now(), why: why || '' };
-    await db.collection('botTickets').doc(id).set(t); await putChat(chatId, { ticketId: id, flow: '', step: '', data: {} });
-    const head = await say(cfg.staffChatId, `<b>Ticket #${no}</b> opened by ${esc(t.userName || 'a member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}${why ? '\n' + esc(why) : ''}\n<i>Reply to any message of this ticket to answer. Reply /close to end it.</i>`);
-    if (head) { await db.collection('botRelay').doc(cfg.staffChatId + ':' + head.message_id).set({ ticketId: id, chatId: String(chatId) }); await db.collection('botTickets').doc(id).update({ headMsgId: head.message_id }); }
+    const t = { id, no, chatId: String(chatId), userName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' ').slice(0, 60), username: (from && from.username) || '', status: 'open', openedAt: Date.now(), why: why || '', heads: {} };
+    await putChat(chatId, { ticketId: id, flow: '', step: '', data: {} });
+    const text = `<b>Ticket #${no}</b> opened by ${esc(t.userName || 'a member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}${why ? '\n' + esc(why) : ''}\n<i>Reply to any message of this ticket to answer. Reply /close to end it.</i>`;
+    for (const tg_ of targets) { const head = await say(tg_, text); if (head) { t.heads[tg_] = head.message_id; await db.collection('botRelay').doc(tg_ + ':' + head.message_id).set({ ticketId: id, chatId: String(chatId) }); } }
+    await db.collection('botTickets').doc(id).set(t);
+    if (!Object.keys(t.heads).length) { await db.collection('botTickets').doc(id).update({ status: 'closed', closedAt: Date.now(), closedBy: 'nobody reachable' }); await putChat(chatId, { ticketId: '' }); await say(chatId, 'Our agents cannot be reached right now. Please try again later.'); return null; }
     await say(chatId, `An agent will join you here shortly (ticket #${no}). Write your message now. Send /end when you are done.`);
     return t;
   }
   async function toStaff(chatId, msg) {
-    const c = await getChat(chatId), cfg = await config(); if (!c.ticketId || !cfg.staffChatId) return false;
+    const c = await getChat(chatId), cfg = await config(); if (!c.ticketId) return false;
     const t = await db.collection('botTickets').doc(c.ticketId).get(); if (!t.exists || t.data().status !== 'open') return false;
-    const copy = await tg('copyMessage', { chat_id: cfg.staffChatId, from_chat_id: chatId, message_id: msg.message_id, reply_to_message_id: t.data().headMsgId || undefined, allow_sending_without_reply: true }).catch(e => { log.warn && log.warn('copy to staff failed: ' + e.message); return null; });
-    if (copy) { await db.collection('botRelay').doc(cfg.staffChatId + ':' + copy.message_id).set({ ticketId: c.ticketId, chatId: String(chatId) }); await db.collection('botTickets').doc(c.ticketId).update({ lastUserAt: Date.now() }); }
-    return true;
+    const heads = t.data().heads || {};
+    for (const tg_ of Object.keys(heads)) {
+      const copy = await tg('copyMessage', { chat_id: tg_, from_chat_id: chatId, message_id: msg.message_id, reply_to_message_id: heads[tg_], allow_sending_without_reply: true }).catch(e => { log.warn && log.warn('copy to an agent failed: ' + e.message); return null; });
+      if (copy) await db.collection('botRelay').doc(tg_ + ':' + copy.message_id).set({ ticketId: c.ticketId, chatId: String(chatId) });
+    }
+    await db.collection('botTickets').doc(c.ticketId).update({ lastUserAt: Date.now() }); return true;
   }
+  async function tellAgents(text, except) { const cfg = await config(); for (const t of targetsOf(cfg)) if (t !== String(except || '')) await say(t, text); }
   async function closeTicket(ticketId, byLabel) {
     const r = db.collection('botTickets').doc(ticketId), s = await r.get(); if (!s.exists || s.data().status !== 'open') return null;
     await r.update({ status: 'closed', closedAt: Date.now(), closedBy: byLabel || '' }); await putChat(s.data().chatId, { ticketId: '' }); return s.data();
   }
   async function fromStaff(msg) {
-    const cfg = await config(); if (!cfg.staffChatId || String(msg.chat.id) !== String(cfg.staffChatId)) return false;
+    const cfg = await config(); if (!targetsOf(cfg).includes(String(msg.chat.id))) return false;
     const rep = msg.reply_to_message; if (!rep) return false;
-    const link = await db.collection('botRelay').doc(cfg.staffChatId + ':' + rep.message_id).get(); if (!link.exists) return false;
+    const link = await db.collection('botRelay').doc(String(msg.chat.id) + ':' + rep.message_id).get(); if (!link.exists) return false;
     const { ticketId, chatId } = link.data(), t = await db.collection('botTickets').doc(ticketId).get();
+    const who = (msg.from && (msg.from.username || msg.from.first_name)) || 'agent';
     if (/^\/close(@\w+)?\b/i.test(msg.text || '')) {
-      const closed = await closeTicket(ticketId, (msg.from && (msg.from.username || msg.from.first_name)) || 'agent');
-      if (closed) { await say(chatId, 'This conversation was closed by our team. Send /start any time if you need us again.'); await say(cfg.staffChatId, `Ticket #${t.exists ? t.data().no : ''} closed.`, { reply_to_message_id: msg.message_id }); }
+      const closed = await closeTicket(ticketId, who);
+      if (closed) { await say(chatId, 'This conversation was closed by our team. Send /start any time if you need us again.'); await tellAgents(`Ticket #${t.exists ? t.data().no : ''} closed by ${esc(who)}.`); }
       return true;
     }
-    if (!t.exists || t.data().status !== 'open') { await say(cfg.staffChatId, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
+    if (!t.exists || t.data().status !== 'open') { await say(msg.chat.id, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
     await tg('copyMessage', { chat_id: chatId, from_chat_id: msg.chat.id, message_id: msg.message_id }).catch(e => log.warn && log.warn('copy to member failed: ' + e.message));
-    await db.collection('botTickets').doc(ticketId).update({ lastAgentAt: Date.now() }); return true;
+    await db.collection('botTickets').doc(ticketId).update({ lastAgentAt: Date.now(), lastAgent: who }); return true;
   }
 
   // ---------- who is this member ----------
@@ -159,14 +168,15 @@ module.exports = function createBot(ctx) {
     const gd = await db.collection('botGuard').doc('u:' + mem.uid).get();
     if (gd.exists && Date.now() - (Number(gd.data().lastResetAt) || 0) < DAY) { await say(chatId, 'The password of this account was already reset through the bot in the last 24 hours. An agent will help you.'); return openTicket(chatId, from, 'Second reset within 24 h for ' + maskPhone(mem.phone)); }
     const cfg = await config(true);
-    if (cfg.resetMode === 'off' || !cfg.staffChatId && cfg.resetMode === 'manual') { await say(chatId, 'Your details are correct. Password resets are handled by our agents.'); return openTicket(chatId, from, 'Password reset (details verified) ' + maskPhone(mem.phone)); }
+    if (cfg.resetMode === 'off' || !targetsOf(cfg).length && cfg.resetMode === 'manual') { await say(chatId, 'Your details are correct. Password resets are handled by our agents.'); return openTicket(chatId, from, 'Password reset (details verified) ' + maskPhone(mem.phone)); }
     if (cfg.resetMode === 'auto') return doReset(chatId, mem, { how: 'auto', tgUser: from && from.id });
     // manual: the owner / an agent decides
     const rid = 'R' + Date.now().toString(36) + crypto.randomInt(100, 999);
     await db.collection('botResetRequests').doc(rid).set({ id: rid, uid: mem.uid, phone: mem.phone, chatId: String(chatId), tgUser: (from && from.id) || 0, tgName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' '), tgUsername: (from && from.username) || '', status: 'pending', createdAt: Date.now() });
     await say(chatId, 'Your details are correct. Your request was sent to our team. You will receive your new password here as soon as it is approved.');
-    const m = await say(cfg.staffChatId, `<b>Password reset request</b> ${esc(rid)}\nMember: ${esc(maskPhone(mem.phone))}\nVerified: account number, withdrawal account number and its saved name all match.\nRequested by Telegram ${esc([from && from.first_name, from && from.username ? '@' + from.username : ''].filter(Boolean).join(' '))}`, { reply_markup: { inline_keyboard: [[{ text: 'Approve', callback_data: 'rs:ok:' + rid }, { text: 'Reject', callback_data: 'rs:no:' + rid }]] } });
-    if (m) await db.collection('botResetRequests').doc(rid).update({ staffMsgId: m.message_id });
+    const staffMsgs = {};
+    for (const t_ of targetsOf(cfg)) { const m = await say(t_, `<b>Password reset request</b> ${esc(rid)}\nMember: ${esc(maskPhone(mem.phone))}\nVerified: account number, withdrawal account number and its saved name all match.\nRequested by Telegram ${esc([from && from.first_name, from && from.username ? '@' + from.username : ''].filter(Boolean).join(' '))}`, { reply_markup: { inline_keyboard: [[{ text: 'Approve', callback_data: 'rs:ok:' + rid }, { text: 'Reject', callback_data: 'rs:no:' + rid }]] } }); if (m) staffMsgs[t_] = m.message_id; }
+    await db.collection('botResetRequests').doc(rid).update({ staffMsgs });
   }
   async function doReset(chatId, mem, by) {
     const pw = newPassword();
@@ -187,7 +197,7 @@ module.exports = function createBot(ctx) {
         const mem = await findMember(q.phone); if (!mem) { await r.update({ status: 'failed', decidedAt: Date.now() }); return { ok: false, message: 'The account no longer exists.' }; }
         await r.update({ status: 'approved', decidedAt: Date.now(), decidedBy: byLabel || '' }); await doReset(q.chatId, mem, { how: 'approved', by: byLabel || '', tgUser: q.tgUser });
       }
-      if (cfg.staffChatId && q.staffMsgId) await tg('editMessageText', { chat_id: cfg.staffChatId, message_id: q.staffMsgId, parse_mode: 'HTML', text: `<b>Password reset request</b> ${esc(rid)} - ${esc(maskPhone(q.phone))}\n${approve ? 'Approved' : 'Rejected'}${byLabel ? ' by ' + esc(byLabel) : ''}.` }).catch(() => {});
+      for (const [t_, mid] of Object.entries(q.staffMsgs || {})) await tg('editMessageText', { chat_id: t_, message_id: mid, parse_mode: 'HTML', text: `<b>Password reset request</b> ${esc(rid)} - ${esc(maskPhone(q.phone))}\n${approve ? 'Approved' : 'Rejected'}${byLabel ? ' by ' + esc(byLabel) : ''}.` }).catch(() => {});
       return { ok: true };
     });
   }
@@ -262,12 +272,14 @@ module.exports = function createBot(ctx) {
       return fromStaff(msg);
     }
     if (from.is_bot) return;
+    if (/^\/myid\b/i.test(text)) return say(chat.id, `Your Telegram ID: <code>${esc(from.id)}</code>`);
+    if (msg.reply_to_message && (await fromStaff(msg))) return;   // an agent answering a member in a private chat with the bot
     const c = await getChat(chat.id);
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
     await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
     if (/^\/start\b/i.test(text) || /^\/menu\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, `Welcome to <b>${esc(await brand())}</b> customer service. How can we help?`, menuKeys()); }
     if (/^\/cancel\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, 'Cancelled.', menuKeys()); }
-    if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); const cfg = await config(); if (t && cfg.staffChatId) await say(cfg.staffChatId, `Ticket #${t.no} was ended by the member.`); } return say(chat.id, 'Conversation ended. Send /start any time.', menuKeys()); }
+    if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); if (t) await tellAgents(`Ticket #${t.no} was ended by the member.`); } return say(chat.id, 'Conversation ended. Send /start any time.', menuKeys()); }
     if (c.flow === 'reset' && text) return resetStep(chat.id, from, text);
     if (c.flow === 'reward' && text) return rewardClaim(chat.id, text);
     if (c.ticketId && (await toStaff(chat.id, msg))) return;
@@ -278,7 +290,7 @@ module.exports = function createBot(ctx) {
     tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
     if (!chat) return;
     if (data.startsWith('rs:')) {
-      const cfg = await config(); if (String(chat.id) !== String(cfg.staffChatId)) return;
+      const cfg = await config(); if (!targetsOf(cfg).includes(String(chat.id))) return;
       const [, act, rid] = data.split(':'); const r = await decideReset(rid, act === 'ok', from.username ? '@' + from.username : from.first_name || 'staff');
       if (!r.ok && r.message) await say(chat.id, r.message); return;
     }
@@ -327,7 +339,7 @@ module.exports = function createBot(ctx) {
       const cfg = await config(true), pend = await db.collection('botResetRequests').where('status', '==', 'pending').get(), open = await db.collection('botTickets').where('status', '==', 'open').get();
       const recentReq = await db.collection('botResetRequests').orderBy('createdAt', 'desc').limit(15).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, lastOkAt: st.lastOkAt,
-        config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
+        agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, feedEnabled: cfg.feedEnabled, staffLinked: !!cfg.staffChatId, feedLinked: !!cfg.feedChatId },
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, role: cfg.pairRole, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         pendingResets: pend.docs.length, openTickets: open.docs.length,
         resets: recentReq.docs.map(d => { const x = d.data(); return { id: x.id, phone: maskPhone(x.phone), status: x.status, at: x.createdAt, who: x.tgUsername ? '@' + x.tgUsername : x.tgName || '' }; }) });
@@ -345,6 +357,19 @@ module.exports = function createBot(ctx) {
       await saveConfig(p); await audit('bot_settings_saved', p); res.json({ status: 'success' });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
+  // agents: Telegram user IDs the bot writes to privately (the ID is the chat ID); each must have pressed Start in the bot once
+  app.post('/admin/bot/agent/add', async (req, res) => {
+    if (!owner(req, res)) return; const id = String((req.body || {}).id || '').replace(/\s+/g, '');
+    if (!/^\d{5,15}$/.test(id)) return res.status(400).json({ status: 'error', message: 'A Telegram ID is only digits (send /myid to the bot to see yours).' });
+    if (!TOKEN()) return res.status(400).json({ status: 'error', message: 'The bot token is not set on the server yet.' });
+    try { await tg('sendMessage', { chat_id: id, parse_mode: 'HTML', text: 'You are now a <b>customer service agent</b> of this bot. Member messages and password reset requests will arrive here. Reply to a member message to answer them; reply /close to end a ticket.' }); }
+    catch (e) { return res.status(400).json({ status: 'error', message: /blocked|chat not found|forbidden|initiate/i.test(e.message) ? 'The bot cannot write to that ID yet. Open the bot in Telegram, press Start, then add the ID again.' : ('Telegram said: ' + e.message) }); }
+    const cfg = await config(true); await saveConfig({ agentIds: Array.from(new Set((cfg.agentIds || []).map(String).concat(id))) }); await audit('bot_agent_added', { id }); res.json({ status: 'success' });
+  });
+  app.post('/admin/bot/agent/remove', async (req, res) => {
+    if (!owner(req, res)) return; const id = String((req.body || {}).id || ''); const cfg = await config(true);
+    await saveConfig({ agentIds: (cfg.agentIds || []).map(String).filter(x => x !== id) }); await audit('bot_agent_removed', { id }); res.json({ status: 'success' });
+  });
   app.post('/admin/bot/pair', async (req, res) => {
     if (!owner(req, res)) return;
     const role = (req.body || {}).role === 'feed' ? 'feed' : 'staff', code = crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -358,6 +383,7 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true), role = (req.body || {}).role === 'feed' ? 'feedChatId' : 'staffChatId';
     if (!TOKEN()) return res.status(400).json({ status: 'error', message: 'The bot token is not set on the server yet.' });
+    if ((req.body || {}).role === 'agent') { const ids = (cfg.agentIds || []).map(String); if (!ids.length) return res.status(400).json({ status: 'error', message: 'No agent added yet.' }); let bad = 0; for (const a of ids) { const r = await say(a, 'Test message from the admin panel. You will receive tickets here.'); if (!r) bad++; } return res.status(bad ? 400 : 200).json(bad ? { status: 'error', message: bad + ' agent(s) could not be reached. They must press Start in the bot.' } : { status: 'success' }); }
     if (!cfg[role]) return res.status(400).json({ status: 'error', message: 'That group is not linked yet.' });
     const r = await say(cfg[role], 'Test message from the admin panel. The bot can write in this group.'); res.json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot still in the group?' });
   });

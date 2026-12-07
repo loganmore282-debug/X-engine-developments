@@ -1162,14 +1162,23 @@ async function renderBot(silent){
       <label style="display:flex;align-items:center;gap:8px"><input id="botFeed" type="checkbox" style="width:auto" ${c.feedEnabled?'checked':''}> Post every finished duel to the feed group (masked numbers, duel ID, taps, winnings)</label>
       <button class="btn block" id="botSave" style="margin-top:12px">Save</button>
     </div>
-    <h2 class="sec">Groups</h2>
-    <div class="panel-card">${grp('staff','Staff group (agents chat here; reset requests arrive here)',c.staffLinked)}${grp('feed','Duel feed group',c.feedLinked)}${code}</div>
+    <h2 class="sec">Agents (chat with members through the bot, in your own Telegram inbox)</h2>
+    <div class="panel-card" id="botAgents">
+      <p class="muted" style="margin:0 0 8px">Tickets and password reset requests are sent to each agent's private chat with the bot. <b>To add yourself:</b> open the bot in Telegram, press Start, send <code>/myid</code>, then type the number it shows here. Reply to a member's message to answer them; reply <code>/close</code> to end the chat.</p>
+      ${(r.agents||[]).length?(r.agents||[]).map(a=>`<div class="switch-row" style="align-items:center"><span><b>${esc(a)}</b></span><button class="btn ghost sm" data-agentdel="${esc(a)}">Remove</button></div>`).join(''):'<span class="muted">No agent yet.</span>'}
+      <div class="row" style="gap:8px;margin-top:10px;align-items:flex-end"><div style="flex:1"><label>Telegram ID</label><input id="botAgentId" inputmode="numeric" placeholder="for example 123456789"></div><button class="btn sm" id="botAgentAdd">Add agent</button>${(r.agents||[]).length?'<button class="btn ghost sm" id="botAgentTest">Send test</button>':''}</div>
+    </div>
+    <h2 class="sec">Groups (optional)</h2>
+    <div class="panel-card">${grp('staff','Staff group (also gets tickets and reset requests)',c.staffLinked)}${grp('feed','Duel feed group',c.feedLinked)}${code}</div>
     <h2 class="sec">Password reset requests</h2>
     <div class="panel-card">${rows?`<div class="table-scroll"><table><thead><tr><th>When</th><th>Member</th><th>Asked by</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<span class="muted">No requests yet.</span>'}</div>`;
   $('botSave').addEventListener('click', async()=>{
     const d=await api('/admin/bot/save',{enabled:$('botOn').checked,resetMode:$('botReset').value,rewardEnabled:$('botRew').checked,rewardAmount:$('botAmt').value,rewardMaxAgeDays:$('botAge').value,rewardPerDay:$('botDay').value,feedEnabled:$('botFeed').checked});
     toast(d.status==='success'?'Saved':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot();
   });
+  $('botAgentAdd').addEventListener('click', async()=>{ const d=await api('/admin/bot/agent/add',{id:$('botAgentId').value}); toast(d.status==='success'?'Agent added, check Telegram':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot(); });
+  document.querySelectorAll('[data-agentdel]').forEach(b=>b.addEventListener('click', async()=>{ if(!await askOk('Remove this agent? They stop receiving tickets.')) return; const d=await api('/admin/bot/agent/remove',{id:b.dataset.agentdel}); toast(d.status==='success'?'Removed':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderBot(); }));
+  if($('botAgentTest')) $('botAgentTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{role:'agent'}); toast(d.status==='success'?'Test message sent':(d.message||'Failed'),d.status==='success'?'ok':'err'); });
   document.querySelectorAll('[data-pair]').forEach(b=>b.addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{role:b.dataset.pair}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); }));
   document.querySelectorAll('[data-unlink]').forEach(b=>b.addEventListener('click', async()=>{ if(!await askOk('Unlink this group? The bot stops writing there.')) return; const d=await api('/admin/bot/unlink',{role:b.dataset.unlink}); toast(d.status==='success'?'Unlinked':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderBot(); }));
   document.querySelectorAll('[data-test]').forEach(b=>b.addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{role:b.dataset.test}); toast(d.status==='success'?'Test message sent':(d.message||'Failed'),d.status==='success'?'ok':'err'); }));

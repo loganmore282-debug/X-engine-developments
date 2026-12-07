@@ -673,7 +673,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   const write = s => { try { keep().setItem(KEY, JSON.stringify(s)); } catch (_) {} };
   const wipe = () => { try { keep().removeItem(KEY); } catch (_) {} try { sessionStorage.removeItem(KEY); } catch (_) {} };
   const CODES = {
-    INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
+    INVALID_CREDENTIAL: 'auth/invalid-credential', OLD_PASSWORD: 'auth/old-password', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
     PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email',
     REFERRAL_REQUIRED: 'ps/referral-required', BAD_REFERRAL: 'ps/bad-referral',
   };

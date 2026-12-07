@@ -6193,7 +6193,8 @@ async function setMemberPassword(uid, newPassword, exceptKey) {
   const snap = await db.collection('authAccounts').where('uid', '==', String(uid)).get();
   if (snap.empty) { const e = new Error('No login exists for this member'); e.code = 'NO_ACCOUNT'; throw e; }
   const hash = await scryptHashAsync(newPassword);
-  for (const d of snap.docs) await d.ref.update({ passwordHash: hash, failCount: 0, lockedUntil: FieldValue.delete(), passwordChangedAt: FieldValue.serverTimestamp() });
+  // the hash it replaces is kept (one generation), so a member who still types the OLD password (a browser that autofills the saved one) is told so instead of just "incorrect"
+  for (const d of snap.docs) await d.ref.update({ passwordHash: hash, prevPasswordHash: d.data().passwordHash || '', failCount: 0, lockedUntil: FieldValue.delete(), passwordChangedAt: FieldValue.serverTimestamp() });
   await sessionPolicy.revokeAllMemberSessions(db, uid, exceptKey);
 }
 async function deleteMemberLogin(uid) {
@@ -6367,15 +6368,17 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
         memberLoginIpGuard.fail(ipKey(req.ip));
         phoneFailed(phone);
         const justLocked = acct ? await recordLoginFailure(id) : false;
-        logLoginFailure(acct ? 'wrong password' : 'no account for this number', phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
+        let usedOld = false; if (acct && acct.prevPasswordHash) { usedOld = await scryptVerifyAsync(password, acct.prevPasswordHash); if (!usedOld) for (const alt of passwordRetries(password)) { if (await scryptVerifyAsync(alt, acct.prevPasswordHash)) { usedOld = true; break; } } }
+        logLoginFailure(acct ? (usedOld ? 'the OLD password (from before the last reset)' : 'wrong password') : 'no account for this number', phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
         if (justLocked) return { locked: Math.ceil(LOGIN_LOCK_MS / 1000) };   // that was the last try: say so now, not on the next one
-        return { bad: true };
+        return { bad: true, old: usedOld };
       }
       if (Number(acct.failCount) > 0) await snap.ref.update({ failCount: 0 }).catch(() => {});
       return { acct };
     });
     if (outcome.locked) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', scope: 'phone', retryAfterSec: outcome.locked,
       message: `Too many wrong attempts. Try again in ${Math.ceil(outcome.locked / 60)} minute${outcome.locked > 60 ? 's' : ''}.` });
+    if (outcome.bad && outcome.old) return res.status(401).json({ status: 'error', code: 'OLD_PASSWORD', message: 'That is your previous password. Please use the new password you were given.' });
     if (outcome.bad) return bad();
     const acct = outcome.acct;
     const sess = await sessionPolicy.createMemberSession(db, acct.uid, acct.phone);

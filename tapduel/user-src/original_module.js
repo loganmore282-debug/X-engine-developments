@@ -318,7 +318,7 @@ async function doLogin() {
   var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
   _authBusy = true; busyBtn('#au_l .go', true, 'Logging in');
   try { await window.fbSignIn('+256' + d + '@tapduel.app', pw); }
-  catch (e) { if (e && e.code === 'auth/too-many-requests' && e.retryAfterSec > 0) authLock(e.retryAfterSec, e.scope, d); authToast(e && e.code === 'auth/too-many-requests' ? (e.message && e.retryAfterSec ? e.message : 'Too many attempts. Try again later') : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
+  catch (e) { if (e && e.code === 'auth/too-many-requests' && e.retryAfterSec > 0) authLock(e.retryAfterSec, e.scope, d); authToast(e && e.code === 'auth/too-many-requests' ? (e.message && e.retryAfterSec ? e.message : 'Too many attempts. Try again later') : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : e && e.code === 'auth/old-password' ? 'That is your previous password. Use the new password you were given.' : 'Incorrect phone number or password', form); if (e && (e.code === 'auth/invalid-credential' || e.code === 'auth/old-password')) { var pwi = $('#l_pw'); if (pwi) { pwi.value = ''; try { pwi.focus(); } catch (_) {} } } }
   finally { _authBusy = false; busyBtn('#au_l .go', false); }
 }
 async function doReg() {

@@ -173,7 +173,7 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
     E = makeEnv(); w = boot(); await w.fbCreateUser('0770000010@tapduel-platform.com', 'oldpass1234');
     eq(await rej(w.fbChangePassword('x', 'WRONG', 'newpass1234')), 'auth/invalid-credential', 'wrong current password');
     await w.fbChangePassword('x', 'oldpass1234', 'newpass1234'); await w.fbSignOut();
-    eq(await rej(w.fbSignIn('0770000010@tapduel-platform.com', 'oldpass1234')), 'auth/invalid-credential'); await w.fbSignIn('0770000010@tapduel-platform.com', 'newpass1234');
+    eq(await rej(w.fbSignIn('0770000010@tapduel-platform.com', 'oldpass1234')), 'auth/old-password', 'the password from before the change is refused and recognised as the previous one'); await w.fbSignIn('0770000010@tapduel-platform.com', 'newpass1234');
     await w.fbSignOut(); let thrown = null; try { await w.fbChangePassword('x', 'a', 'bbbbbb'); } catch (e) { thrown = e.message; } eq(thrown, 'not-signed-in', 'changing a password needs a session')
     ok(!/gstatic\.com\/firebasejs|firebase-app\.js|firebaseConfig/.test(html.replace(/<!--[\s\S]*?-->/g, '')), 'the page loads no Firebase script and carries no Firebase config');
   }

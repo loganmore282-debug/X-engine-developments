@@ -80,6 +80,19 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
   say(U1, 'one more thing'); await waitFor(s => s.chat === String(U1) && /Please choose what you need/.test(s.text || ''), 'after the ticket is closed the member gets the menu again');
   // the member asks for an agent by the button, and ends it themselves
   const U2 = 7002; tap(U2, 'm:agent'); await waitFor(s => s.chat === String(STAFF) && /Ticket #2/.test(s.text || ''), 'the button opens a ticket'); say(U2, '/end'); await waitFor(s => s.chat === String(STAFF) && /ended by the member/.test(s.text || ''), 'the member can end it');
+  // ---- 5b) agents in their own private chat with the bot (no group needed) ----
+  { const AG = 80010; eq((await J('POST', '/admin/bot/agent/add', { id: AG })).s, 401, 'adding an agent needs the owner key'); eq((await J('POST', '/admin/bot/agent/add', { id: 'abc' }, true)).s, 400, 'an agent ID is only digits');
+    say(AG, '/myid', { fromId: AG }); await waitFor(s => s.chat === String(AG) && new RegExp('Your Telegram ID: <code>' + AG + '</code>').test(s.text || ''), '/myid tells a person their Telegram ID');
+    eq((await J('POST', '/admin/bot/agent/add', { id: String(AG) }, true)).s, 200, 'the owner adds their ID as an agent'); await waitFor(s => s.chat === String(AG) && /customer service agent/.test(s.text || ''), 'the bot greets the new agent in their own chat');
+    eq((await J('GET', '/admin/bot/status', null, true)).j.agents, [String(AG)], 'the panel lists the agent');
+    const U9 = 7009; tap(U9, 'm:agent'); const ah = await waitFor(s => s.chat === String(AG) && /Ticket #/.test(s.text || '') && /opened by/.test(s.text), 'the ticket arrives in the agent\'s own chat (not only the group)');
+    say(U9, 'good evening'); const ac = await waitFor(s => s.chat === String(AG) && s.copyOf && s.from === String(U9), 'the member\'s message is copied to the agent'); eq(ac.reply_to, ah.id, 'under the ticket line');
+    say(AG, 'Hello, I am here', { fromId: AG, reply: ac.id }); await waitFor(s => s.chat === String(U9) && s.from === String(AG) && s.copyOf, 'the agent\'s reply in the private chat reaches the member');
+    say(AG, '/close', { fromId: AG, reply: ac.id }); await waitFor(s => s.chat === String(U9) && /closed by our team/.test(s.text || ''), 'the agent closes it from the private chat');
+    say(AG, 'random text, not a reply', { fromId: AG }); await waitFor(s => s.chat === String(AG) && /Please choose what you need/.test(s.text || ''), 'a plain message from an agent just shows the menu');
+    { tap(AG, 'm:agent'); await waitFor(s => s.chat === String(STAFF) && /Ticket #4/.test(s.text || ''), 'an agent who opens a chat themselves reaches the other targets (the group), never themselves'); eq(sent.some(s => s.chat === String(AG) && /Ticket #4/.test(s.text || '')), false, 'and gets no ticket of their own'); say(AG, '/end', { fromId: AG }); await waitFor(s => s.chat === String(STAFF) && /Ticket #4 was ended/.test(s.text || ''), 'ended'); }
+    eq((await J('POST', '/admin/bot/test', { role: 'agent' }, true)).s, 200, 'Send test reaches the agents'); eq((await J('POST', '/admin/bot/agent/add', { id: '99999999' }, true)).s, 200, 'another agent');
+    eq((await J('POST', '/admin/bot/agent/remove', { id: '99999999' }, true)).s, 200, 'and can be removed'); }
   // ---- 6) manual approval ----
   eq((await J('POST', '/admin/bot/save', { resetMode: 'manual' }, true)).s, 200, 'the owner turns on manual approval');
   const U3 = 7003; i0 = mark(); tap(U3, 'm:reset'); say(U3, '0751000222'); say(U3, '0751000222'); say(U3, 'Mary Atim');
@@ -93,6 +106,7 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
   const U4 = 7004; tap(U4, 'm:reset'); say(U4, '0751000222'); say(U4, '0751000222'); say(U4, 'Mary Atim');
   await waitFor(s => s.chat === String(U4) && /already reset/.test(s.text || ''), 'a member reset an hour ago is not reset again');
   // a fresh request that the owner rejects in the panel: use a different member whose details are right (M1 was reset by the bot already, so use the guard reset path through status)
+  { const reqA = sent.filter(s => s.chat === '80010' && /Password reset request/.test(s.text || '') && s.kb); ok(reqA.length >= 1 && reqA[0].kb.inline_keyboard[0][0].callback_data.startsWith('rs:ok:'), 'the reset request also arrived in the agent\'s own chat with the buttons'); }
   // a request the owner rejects from the admin panel (a saved number written the other way round still matches: 0752000333 = +256752000333)
   { const U6 = 7006; tap(U6, 'm:reset'); say(U6, '0752000333'); say(U6, '+256 752 000 333'); say(U6, 'Sam Opio'); const rq = await waitFor(s => s.chat === String(STAFF) && /Password reset request/.test(s.text || '') && /256\*\*\*\*333/.test(s.text), 'a number saved as 0752000333 matches +256752000333');
     const rid6 = rq.kb.inline_keyboard[0][1].callback_data.split(':')[2]; eq((await J('POST', '/admin/bot/reset/decide', { id: rid6, approve: false })).s, 401, 'deciding needs the owner key'); eq((await J('POST', '/admin/bot/reset/decide', { id: rid6, approve: false }, true)).s, 200, 'the owner rejects it in the admin panel');
