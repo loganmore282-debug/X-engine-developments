@@ -160,7 +160,7 @@ PAGES.teamRec = {
   html: function (lv) {
     lv = lv || S.tl || 1; S.tl = lv; var m = S.members[lv], rows = m ? m.map(function (x) { return '<div class="rrow"><div class="a"><b>' + esc(maskAcct(x)) + '</b><span>' + esc(trDate(Date.parse(x.createdAt) || 0)) + '</span></div><div class="m">' + money(x.deposited || 0) + '</div></div>'; }).join('') : '';
     return '<div class="pg">' + hdr('Team Records') + '<div class="tabs">' + [1, 2, 3].map(function (n) { return '<button class="' + (n === lv ? 'on' : '') + '" data-a="tlv" data-v="' + n + '">Level ' + n + '</button>'; }).join('') + '</div>' +
-      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? rows + empty() : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
+      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? (rows ? rows + empty() : emptyArt('rec', 'No players yet')) : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; var lv = S.tl || 1; if (!S.members[lv]) loadMembers(lv).then(function () { if (cur().name === 'teamRec') draw(); }); }
 };
@@ -227,7 +227,7 @@ function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.typ
 PAGES.balance = {
   html: function () {
     var rows = S.tx ? S.tx.filter(function (t) { return t.status !== 'pending' && t.status !== 'failed'; }).map(function (t) { var n = Number(t.amount) || 0; return '<div class="rrow"><div class="a"><b>' + esc(txName(t)) + '</b><span>' + esc(dateOf(t)) + '</span></div><div class="m ' + (n < 0 ? 'neg' : 'pos') + '">' + (n < 0 ? '-' : '+') + money(Math.abs(n)) + '</div></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + empty()) + '</div>';
+    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? rows + empty() : emptyArt('rec', 'No balance records')) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadTx().then(function () { if (cur().name === 'balance' && !busyInput()) draw(); }); }
 };
@@ -235,7 +235,7 @@ var WST = { Successful: 'ok', Failed: 'no', Processing: 'pn' };
 PAGES.withdrawRec = {
   html: function () {
     var rows = S.wl ? S.wl.map(function (x) { var c = WST[x.status] || 'pn'; return '<div class="wr"><div class="a1"><span>' + esc(x.ref) + '</span><span class="' + c + '">' + esc(x.status) + '</span></div>' + kv('Amount', money(x.amount)) + kv('Received', money(x.received)) + kv('Date', esc(x.date + ' ' + x.time)) + '</div>'; }).join('') : '';
-    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? rows + empty() : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
+    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? (rows ? rows + empty() : emptyArt('rec', 'No withdrawal records')) : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; loadWl().then(function () { if (cur().name === 'withdrawRec' && !busyInput()) draw(); }); }
 };
@@ -244,7 +244,7 @@ PAGES.depositRec = {
   html: function () {
     var lab = { success: ['Successful', 'ok'], failed: ['Failed', 'no'], progress: ['In Progress', 'pn'] };
     var rows = S.dr ? S.dr.map(function (t) { var s = lab[t.state] || lab.progress; return '<div class="wr"><div class="a1"><span>' + esc(t.no) + '</span><span class="' + s[1] + '">' + s[0] + '</span></div>' + kv('Amount', money(t.amount)) + kv('Date', esc(trDate(t.at))) + '</div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + empty()) + '</div>';
+    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? rows + empty() : emptyArt('rec', 'No deposit records')) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadDr().then(function () { if (cur().name === 'depositRec' && !busyInput()) draw(); }); }
 };
@@ -252,7 +252,7 @@ PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
     var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : '<div class="td-hist pad2">' + (rows || '<div class="td-empty">No duels yet.</div>') + '</div>') + '</div>';
+    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No duel history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
 };
@@ -294,7 +294,7 @@ async function chpwGo() {
 PAGES.messages = {
   html: function () {
     var rows = S.msgs ? S.msgs.map(function (x) { return '<div class="msg' + (x.read ? '' : ' un') + '"><b>' + esc(x.title) + '</b><span>' + esc((x.date || '') + ' ' + (x.time || '')) + '</span><p>' + esc(x.body) + '</p></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + (S.msgs.length ? '' : '<div class="nomore">No messages yet</div>')) + '</div>';
+    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + (S.msgs.length ? '' : emptyArt('msg', 'No messages'))) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadMsgs().then(function () { if (cur().name === 'messages') { draw(); (S.msgs || []).filter(function (x) { return !x.read; }).forEach(function (x) { api('/messages/read', { messageId: x.id }); x.read = true; }); } }); }
 };

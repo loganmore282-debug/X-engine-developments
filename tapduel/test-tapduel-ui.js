@@ -76,6 +76,13 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(300);
     ok(await p2.evaluate(() => { const css = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].map(r => r.cssText); } catch (_) { return []; } }).join('\n'); return !/border-top-color:\s*transparent/.test(css) && /spk12/.test(css); }), 'there are no ring loaders in the styles, only the spoke loader');
     ok(await p2.evaluate(() => { const css = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].map(r => r.cssText); } catch (_) { return []; } }).join('\n'); return /\.td-radar i/.test(css) && !/\.td-radar i\{display:\s*none/.test(css) && !/td-radar::before/.test(css); }), 'finding an opponent keeps its pulsing rings');
+    // empty lists show the big pictures: sad bubbles for Messages, a page with a cross for the records
+    for (const [pg, kind, word] of [['messages', 'msg', /No messages/], ['depositRec', 'rec', /No deposit records/], ['withdrawRec', 'rec', /No withdrawal records/]]) {
+      await p2.evaluate(n => { S.stack = []; go(n); }, pg); await p2.waitForSelector('.emp .empart', { timeout: 8000 });
+      ok(await p2.evaluate(k => { const e = document.querySelector('.emp .empart'), r = e.getBoundingClientRect(); return r.width > 100 && (k === 'rec') === e.classList.contains('rec'); }, kind), pg + ': the big empty picture is shown');
+      ok(word.test(await p2.locator('.emp').innerText()), pg + ': it says ' + word);
+    }
+    await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(300);
     // the whole page arrives once as one piece (also the Account page) and never replays on a refresh of the numbers
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await sleep(900);
     // the bottom navigation stays put while pages change (it is outside the page that animates, never fades or moves)
@@ -106,8 +113,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     eq(await p2.locator('.chips .chip').allInnerTexts(), ['2,500', '5,000', '15,000', '50,000', '200,000', '500,000'], 'the quick amounts on Deposit are the six duel stakes');
     // withdrawal fees: the amount's row sets the fee; the rates are one tap away
     await p2.evaluate(() => { S.stack = []; go('withdraw'); }); await sleep(500); await p2.type('#wd_amt', '20000');
-    eq([await p2.locator('#wd_fee').innerText(), await p2.locator('#wd_rv').innerText()], ['UGX 950', 'UGX 19,050'], '20,000 costs 950 and pays 19,050');
-    await p2.fill('#wd_amt', '2500'); await p2.dispatchEvent('#wd_amt', 'input'); eq(await p2.locator('#wd_fee').innerText(), 'UGX 350', '2,500 costs 350');
+    eq([await p2.locator('#wd_fee').innerText(), await p2.locator('#wd_rv').innerText()], ['UGX 1,050', 'UGX 18,950'], '20,000 costs 1,050 and pays 18,950');
+    await p2.fill('#wd_amt', '2500'); await p2.dispatchEvent('#wd_amt', 'input'); eq(await p2.locator('#wd_fee').innerText(), 'UGX 400', '2,500 costs 400');
     await p2.click('[data-v=fees]'); await sleep(400); eq(await p2.evaluate(() => location.pathname), '/fee-rates', 'the rates have their own address');
     eq(await p2.locator('.ftab tbody tr').count(), 13, 'the fee table lists all 13 rows'); ok(/Min Amount/.test(await p2.locator('.ftab').innerText()) && /25,000/.test(await p2.locator('.ftab').innerText()), 'with Min, Max and Transfer Fee');
     await p2.evaluate(() => { S.stack = []; tab('home'); }); await p2.waitForSelector('.home .td-stake');
@@ -125,9 +132,11 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     ok(/\+2 boost is running/.test(await p1.locator('.bs-run').innerText()), 'the +2 boost is running after the purchase'); await p1.evaluate(() => { S.stack = []; tab('home'); }); await p1.waitForSelector('.home .td-stake');
     // sounds: the files load and decode, Find opponent plays the trade blip, a win plays the coins while the winnings count up
     for (const pp of [p1, p2]) await pp.evaluate(() => { window.__snd = []; const o = window.sndPlay; window.sndPlay = (n, v) => { window.__snd.push([n, Date.now()]); return o(n, v); }; });
+    ok(await p1.evaluate(async () => { sndLoad('m30'); sndLoad('m60'); for (let i = 0; i < 80 && !(SND.buf.m30 && SND.buf.m60); i++) await new Promise(r => setTimeout(r, 100)); return !!(SND.buf.m30 && SND.buf.m60 && Math.abs(SND.buf.m30.duration - 34) < 0.2 && Math.abs(SND.buf.m60.duration - 64) < 0.2); }), 'the two duel songs load: 34 s for the 30-second round and 64 s for the 60-second round (4-second build-up first)');
     ok(await p1.evaluate(async () => { sndUnlock(); for (let i = 0; i < 40 && !(SND.buf.win && SND.buf.trade); i++) await new Promise(r => setTimeout(r, 100)); return !!(SND.buf.win && SND.buf.trade && SND.buf.win.duration > 2.5 && SND.buf.trade.duration < 1); }), 'the win and trade sounds load and decode');
     await p1.click('.td-stake >> nth=0'); await p2.click('.td-stake >> nth=0'); await p1.click('#tdGo'); await p2.click('#tdGo');
     await p1.waitForSelector('#tdPad', { timeout: 40000 }); await p2.waitForSelector('#tdPad', { timeout: 40000 });
+    { const k = [await p1.evaluate(() => MUS.key), await p2.evaluate(() => MUS.key)]; const q = k.map(x => String(x).split(':')); ok(/^m(30|60)$/.test(q[0][0]) && q[0][0] === q[1][0] && Math.abs(Number(q[0][1]) - Number(q[1][1])) < 400, 'the song started on both phones at the match: the same song, and the drop is due within a fraction of a second of the same moment', k); }
     await p2.waitForSelector('.td-av.opp img', { timeout: 8000 }); ok(true, 'the opponent photo is shown in the duel'); await p1.waitForSelector('.td-av.me img', { timeout: 5000 }); ok(true, 'the own photo is shown in the duel');
     eq(await p1.locator('.td-av.opp img').count(), 0, 'a player without a photo keeps the plain icon');
     // wording: Entry fee / Earn; one finger only; the +1 flies to the live number; the own number follows the taps at once
@@ -145,6 +154,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     eq(await p1.evaluate(() => [_td.taps, _td.stamps.length * 2]).then(x => x[0] === x[1]), true, 'every tap of the boosted player counted 2');
     await p1.waitForSelector('.td-res', { timeout: 40000 }); await p2.waitForSelector('.td-res', { timeout: 40000 });
     eq([await p1.locator('.td-res h2').innerText(), await p2.locator('.td-res h2').innerText()], ['You won!', 'You lost'], 'the faster player won, both saw the result');
+    eq([await p1.evaluate(() => [!!MUS.src, MUS.key, _td.phase]), await p2.evaluate(() => [!!MUS.src, MUS.key, _td.phase])], [[false, '', 'done'], [false, '', 'done']], 'the song is stopped once the result is showing');
     eq([await p1.evaluate(() => window.__snd.map(x => x[0])), await p2.evaluate(() => window.__snd.map(x => x[0]))], [['trade', 'win'], ['trade']], 'Find opponent played the trade sound for both, and only the winner heard the coins');
     { const t0 = Date.now(); const v1 = await p1.evaluate(() => document.getElementById('tdAmt').textContent); await sleep(500); const v2 = await p1.evaluate(() => document.getElementById('tdAmt').textContent); await sleep(2400); const v3 = await p1.evaluate(() => document.getElementById('tdAmt').textContent);
       ok(v1 !== v3 && v2 !== v3, 'the winnings count up over a couple of seconds while the coins pour', [v1, v2, v3]); }

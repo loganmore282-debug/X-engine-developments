@@ -3,7 +3,7 @@ process.env.TAPDUEL_REFERRAL_OPTIONAL = '1';
 // TAP DUEL OVER WEBSOCKETS on the real server: a phone logs in with its first message, a wrong token is refused, a full round is played with both players only on WebSockets (taps in, both counts
 // pushed out, the result and the payout the same as over HTTP), a seat that is not yours is "gone", the old HTTP sync still works at the same time, and a flood of messages is slowed down.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict'), WebSocket = require('ws');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-ws-')), PORT = 6000 + Math.floor(Math.random() * 90), KEY = 'ws-admin-key-1234567890';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-ws-')), PORT = 22000 + Math.floor(Math.random() * 90), KEY = 'ws-admin-key-1234567890';
 const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
 const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0' }) });

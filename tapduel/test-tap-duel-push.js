@@ -4,7 +4,7 @@
 // words are honoured; a member is never called twice in a row, more than the daily cap, or in the quiet hours; a banned member and a signed-out device get nothing.
 //   node test-tap-duel-push.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-push-')), PORT = 5700 + Math.floor(Math.random() * 90), KEY = 'push-admin-key-1234567890';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-push-')), PORT = 23000 + Math.floor(Math.random() * 90), KEY = 'push-admin-key-1234567890';
 const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
 const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_BOTCHECK: '0', TAPDUEL_FAST: '1', TAPDUEL_PUSH_FAKE: '1', TAPDUEL_PUSH_REWARD_MS: '1000', TAPDUEL_PUSH_TICK_MS: '3600000' }) });

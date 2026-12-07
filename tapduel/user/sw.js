@@ -2,7 +2,7 @@
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely (the exact "stale build" failure mode space8/Voltra
 // both hit repeatedly before this pattern was adopted).
-const CACHE = 'tapduel-shell-v36';
+const CACHE = 'tapduel-shell-v38';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -141,6 +141,11 @@ self.addEventListener('fetch', e => {
       fetch(e.request, { cache: 'no-cache' })
         .catch(() => fetch(e.request).catch(() => caches.match('/index.html')))
     );
+    return;
+  }
+  // The short sounds and the duel songs: kept for good (their own cache, not wiped with each new app version). The address carries ?v=N, so a replaced file is fetched again.
+  if (reqUrl.pathname.indexOf('/sound/') === 0) {
+    e.respondWith(caches.open('tapduel-sound-v1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r && r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; }))));
     return;
   }
   e.respondWith(

@@ -87,7 +87,7 @@ async function payPoll(tok) {
 
 /* ---------- WITHDRAW (to a saved mobile money number) ---------- */
 function acctLabel(b) { return b.network + ' - ' + b.phone; }
-var STD_FEES = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200], [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]];
+var STD_FEES = [[1000, 2500, 400], [2501, 5000, 550], [5001, 15000, 800], [15001, 30000, 1050], [30001, 45000, 1400], [45001, 60000, 1800], [60001, 125000, 2600], [125001, 250000, 4500], [250001, 500000, 8500], [500001, 1000000, 15000], [1000001, 2000000, 19000], [2000001, 4000000, 23000], [4000001, 7000000, 28000]];
 /* the withdrawal fee table (set by the owner; the server charges exactly these) */
 function feeBands() { var b = setting('withdrawFeeBands', null); return Array.isArray(b) && b.length ? b.map(function (x) { return { min: +x.min, max: +x.max, fee: +x.fee }; }) : STD_FEES.map(function (x) { return { min: x[0], max: x[1], fee: x[2] }; }); }
 function feeFor(v) { var b = feeBands(); for (var i = 0; i < b.length; i++) if (v >= b[i].min && v <= b[i].max) return b[i].fee; return null; }

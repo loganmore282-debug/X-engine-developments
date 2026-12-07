@@ -91,6 +91,7 @@ src=repl_fn(src,"function tdPop(",r"""function tdPop(){
 }""")
 src=repl_fn(src,"function tdRender(",r"""function tdRender(){
   var ph = _td.phase;
+  if (ph !== 'countdown' && ph !== 'live' && ph !== 'settling') { try { musStop(true); } catch (e) {} }   // the music belongs to a duel in progress only
   if (ph === 'lobby') { if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
   tdShow(); var main = tdEl('tdMain'); if (!main) return;
   tdEl('tdRoot').dataset.phase = ph;

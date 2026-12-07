@@ -200,6 +200,10 @@ function busyInput() { var a = document.activeElement; return a && (a.tagName ==
 
 /* ---------- shared pieces ---------- */
 function hdr(title, right) { return '<div class="hd"><button class="bk" data-a="back" aria-label="Back">' + ic('back') + '</button><div class="tt">' + esc(title) + '</div>' + (right || '') + '</div>'; }
+/* big empty-state pictures (traced from the owner's artwork): sad speech bubbles for Messages, a page with a cross for every list of records */
+var EMP_MSG = '<svg class="empart" viewBox="0 0 100 100" aria-hidden="true"><path fill="#b8c4d8" fill-rule="evenodd" d="M56.6 6C51.5 6.6 47.6 7.7 43.6 9.7C42 10.5 39.9 11.7 39.4 12.1C39.3 12.2 38.6 12.7 37.9 13.2C36.5 14.3 32.4 18.3 31.4 19.6C30.9 20.2 30.6 20.4 29.6 20.6C26.4 21.4 20 24.6 18.6 26.1C18.6 26.2 18.1 26.5 17.7 26.9C14.6 29.2 12 32.1 9.8 35.5C8.7 37.2 6.8 40.7 6.6 41.7C6.5 41.9 6.4 42.2 6.3 42.3C5.8 42.9 4.7 47.5 4.3 50.3C3.9 52.9 4 59.3 4.5 61.6C4.7 62.4 4.9 63.4 5 63.8C5.4 65.9 6.8 69.6 8 71.9C9.2 74.2 12 78.3 12.3 78.3C12.4 78.3 12.6 78.4 12.6 78.6C12.7 79 15.7 82 16.4 82.5C16.6 82.7 17.1 83.1 17.5 83.4L18.3 84.1 17.6 85.4C17.1 86.6 14.9 90.2 14.6 90.4C14.6 90.5 14.2 90.9 13.8 91.4C13.4 92 12.9 92.6 12.6 92.9C12.4 93.1 12.2 93.4 12.2 93.4C12.2 93.6 14.4 94 16.1 94.1C19.1 94.4 24.3 93.1 26.9 91.6C28.1 90.8 29.1 90.1 29.3 90C29.3 89.9 30.1 90 31.1 90.2C35.4 91.2 41.6 91.6 45 91C47.8 90.5 50.7 89.8 52.9 89C54.3 88.5 59.3 86 59.6 85.7C59.6 85.6 60 85.3 60.3 85.1C60.7 84.8 61 84.6 61.1 84.5C61.1 84.5 61.3 84.3 61.5 84.2C62.8 83.5 65.3 81.2 67.2 79C68.8 77.2 69 77 69.7 76.8C70.2 76.7 70.5 76.8 70.8 77.1C72.1 78.3 76.1 80.1 78.9 80.6C81.7 81.2 87.7 80.9 87.7 80.3C87.7 80.1 87.6 80 87.5 79.9C87.3 79.8 84.6 76.6 84.6 76.5C84.6 76.4 84.4 76 84.1 75.7C83.5 74.8 81.8 71.5 81.8 71.1C81.8 70.9 82.2 70.4 82.7 70C84.9 68.4 89.2 63.5 90.4 61.3C90.5 61.1 90.9 60.5 91.2 60C94.6 54.2 96.4 46.3 95.8 39.6C95.5 35.7 94.2 30.2 93.2 28.3C93.1 28.1 92.7 27.3 92.4 26.5C90 21.1 85.1 15.5 79.6 11.8C77.9 10.7 74 8.6 73.6 8.6C73.4 8.6 73.2 8.6 73.1 8.5C72.6 8 67.1 6.5 64.5 6.2C62.3 5.9 58.3 5.8 56.6 6"/><path fill="#d3dde9" fill-rule="evenodd" d="M35.2 19.4C34.2 19.5 33.2 19.7 32.9 19.7C32.6 19.8 32.2 19.9 32.1 19.9C31.9 20 31.6 20.1 31.4 20.1C31.1 20.3 31.1 20.2 31.2 20C31.3 19.8 31.3 19.8 31 20C30.8 20.2 30.1 20.5 29.5 20.7C26.4 21.5 20 24.6 18.6 26.1C18.6 26.2 18.1 26.5 17.7 26.9C14.6 29.2 12 32.1 9.8 35.5C8.7 37.2 6.8 40.7 6.6 41.7C6.5 41.9 6.4 42.2 6.3 42.3C6 42.7 5.1 45.9 5.2 46.1C5.3 46.3 5.2 46.4 5.1 46.4C4.9 46.4 4.7 47.7 4.3 50.4C3.9 52.9 4 59.4 4.5 61.6C4.7 62.4 4.9 63.4 5 63.8C5.4 65.9 6.8 69.6 8 71.9C9.2 74.2 12 78.3 12.3 78.3C12.4 78.3 12.6 78.4 12.6 78.6C12.8 79.2 16.5 82.7 17 82.8C17.1 82.8 17.2 82.9 17.2 83C17.2 83.1 17.4 83.4 17.7 83.6L18.3 84.1 17.6 85.4C17.1 86.6 14.9 90.2 14.6 90.4C14.6 90.5 14.2 90.9 13.8 91.4C13.4 92 12.9 92.6 12.6 92.9C12.4 93.1 12.2 93.4 12.2 93.4C12.2 93.6 14.4 94 16.1 94.1C19.1 94.4 24.3 93.1 26.9 91.6C28.1 90.8 29.1 90.1 29.3 90C29.3 89.9 30.1 90 31.1 90.2C35.4 91.2 41.6 91.6 45 91C47.8 90.5 50.7 89.8 52.9 89C54.3 88.5 59.3 86 59.6 85.7C59.6 85.6 60 85.3 60.3 85.1C60.7 84.8 61 84.6 61.1 84.5C61.1 84.5 61.3 84.3 61.5 84.2C62.8 83.5 65.3 81.2 67.2 79C67.8 78.3 68.4 77.6 68.6 77.4C68.9 77.1 69.1 76.9 69.1 76.9C69.1 76.8 69.5 76.1 70.1 75.2C70.7 74.4 71.5 73 71.9 72.2C72.2 71.4 72.6 70.7 72.7 70.7C72.8 70.7 72.9 70.5 72.9 70.4C72.9 70.3 73.1 69.7 73.3 69.2C73.6 68.7 73.8 68.1 73.8 68C73.8 67.9 73.9 67.5 74.1 67.2C74.2 66.9 74.4 66.2 74.6 65.7C74.7 65.3 74.9 64.5 75 64C75.7 61.7 76.1 58.3 76.1 54.7C76.1 52.5 75.8 49.2 75.6 49.1C75.5 49 75.4 48.7 75.4 48.3C75.3 47.1 74.2 43 73.6 41.7C73.5 41.5 73.3 40.9 73 40.4C72.5 39.3 70.2 35.2 69.3 34C69 33.6 68.7 33.1 68.7 33.1C68.7 33 68.2 32.5 67.7 31.9C65.3 29.3 63.7 27.8 63.3 28C63.2 28 63.1 27.9 63.1 27.7C62.9 27.3 60.2 25.1 59.3 24.6C58.9 24.5 58.5 24.2 58.3 24C58.1 23.8 57.8 23.6 57.7 23.6C57.6 23.6 55.2 22.5 55 22.3C54.7 22 49.6 20.3 48 19.9C43.8 19.1 38.8 18.9 35.2 19.4"/><path fill="#4d6283" fill-rule="evenodd" d="M61.1 25.7C61.1 25.8 61.3 26 61.5 26.2C61.8 26.3 62.7 27 63.5 27.7L64.9 29 72.6 28.9L80.3 28.8 80.7 28.4C81.4 27.5 81 26.1 79.9 25.7C79.3 25.5 61.1 25.5 61.1 25.7M70.4 35.5C70.4 35.5 70.6 35.9 70.8 36.3C71.1 36.7 71.5 37.4 71.8 37.9L72.3 38.8 76 38.8C80.6 38.8 81 38.7 81 37.1C81 36.3 80.7 35.8 80 35.6C79.4 35.4 70.4 35.3 70.4 35.5M27.5 44.4C26.6 45.2 26.8 46.3 28.4 47.7L29.3 48.5 28.1 49.7C26.8 51.1 26.6 51.7 27.4 52.6C28.2 53.5 29 53.3 30.4 52L31.5 50.9 32.5 51.9C33.8 53.1 34.3 53.3 35.2 52.9C36.5 52.4 36.5 51 35 49.7C33.8 48.6 33.8 48.6 35 47.3C36.4 46 36.5 45.2 35.6 44.4C34.7 43.6 34.1 43.8 32.7 45.1L31.5 46.3 30.3 45.1C29 43.8 28.5 43.6 27.5 44.4M44.7 44.1C44.2 44.4 43.8 45.4 43.9 45.9C44 46.1 44.5 46.8 45.1 47.4C45.6 47.9 46.1 48.5 46.1 48.5C46.1 48.6 45.7 49.2 45.1 49.7C44 50.8 43.8 51.3 44 52C44.3 53.1 46.2 53.5 46.8 52.6C46.9 52.5 47.3 52 47.8 51.6L48.6 50.9 49.6 51.8C51.2 53.4 51.9 53.5 52.8 52.5C53.4 51.7 53.3 51 52 49.7L50.9 48.6 52 47.4C53.3 46 53.5 45.2 52.6 44.4C51.8 43.6 51.1 43.8 49.8 45.1L48.6 46.3 47.4 45.1C46.1 43.9 45.5 43.7 44.7 44.1M74.9 45.5C74.9 45.6 75.1 46.4 75.3 47.2L75.6 48.7 77.5 48.7C80.3 48.7 81 48.3 81 47C81 45.5 80.4 45.3 77.3 45.3C75.5 45.3 74.9 45.3 74.9 45.5M76.2 55.7C76.1 56 76.1 56.8 76.1 57.4L76.1 58.5 77.8 58.5C80.3 58.5 81 58.2 81 56.9C81 55.5 80.4 55.1 78 55.1L76.3 55.1 76.2 55.7M37.3 60C33.8 60.7 30.7 62.8 28.7 65.8C27.8 67.1 27.7 67.8 28.2 68.6C29 69.7 30.2 69.4 31.1 68C35.2 61.3 44.8 61.3 49 67.9C50 69.5 51.5 69.7 52.1 68.3C52.4 67.7 52.4 67.6 52 66.6C49.5 61.7 42.9 58.7 37.3 60"/></svg>';
+var EMP_REC = '<svg class="empart rec" viewBox="0 0 100 100" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M64.9 4.2C58.3 4.9 52 8.8 48.4 14.3L47.2 16 30.2 16C11.2 16 12.4 16 11 17.2C10.6 17.5 10.1 18.2 9.9 18.6L9.5 19.4 9.4 55.7C9.4 79.1 9.4 92.2 9.5 92.5C10 94.1 11.5 95.5 13.1 95.8C14.5 96.1 72.7 96.1 73.8 95.8C75.3 95.4 76.4 94.5 77 93.1L77.4 92.3 77.4 70.2L77.5 48 78.4 47.5C84.5 44.2 88.6 38.7 90.2 31.6C90.9 28.3 90.6 23.7 89.5 20.1C86.1 9.6 75.8 2.9 64.9 4.2M58.9 18.9L56.4 21.4 59.3 24.3C61 25.9 62.3 27.3 62.3 27.4C62.3 27.6 61.2 28.7 58.5 31.5L56.5 33.5 59 36.1L61.4 38.6 64.4 35.6L67.4 32.5 70.4 35.5L73.4 38.6 75.9 36L78.4 33.5 76.4 31.5C75.3 30.3 73.9 29 73.4 28.4L72.5 27.4 75.5 24.4L78.5 21.4 76 18.9L73.5 16.4 70.4 19.4L67.4 22.4 64.5 19.4C62.9 17.7 61.5 16.4 61.5 16.4C61.5 16.4 60.3 17.5 58.9 18.9M13.7 20.3C13.4 20.6 13.4 91.5 13.7 91.7C14 92.1 72.8 92 73.1 91.7C73.4 91.5 73.4 89.3 73.4 70.5C73.4 59 73.4 49.5 73.3 49.5C73.3 49.5 72.7 49.7 72.1 49.8C70.7 50.2 64.8 50.2 63.3 49.9C53.2 47.7 46.1 40.2 44.7 30.3C44.2 27.1 44.6 22.7 45.5 20.4C45.6 20.1 44.8 20.1 29.7 20.1C17.6 20.1 13.8 20.2 13.7 20.3M27.8 44C26 44.5 25.5 46.7 27 47.7C27.7 48.2 43.7 48.2 44.3 47.7C45.8 46.8 45.3 44.4 43.6 44C42.9 43.9 28.5 43.9 27.8 44M27.1 58.9C25.8 59.6 25.8 61.5 27.1 62.3C27.9 62.8 57.3 62.8 58 62.3C59.1 61.4 59.2 60 58.3 59.1L57.7 58.6 42.6 58.6C28.9 58.6 27.4 58.6 27.1 58.9M27.5 73.2C27.1 73.4 26.8 73.5 26.8 73.5C26.8 73.5 26.6 73.7 26.5 74C25.9 74.9 26.1 76 27 76.7C27.4 77.1 27.5 77.1 42.6 77.1L57.8 77.1 58.3 76.5C59.2 75.6 59.1 74.2 58 73.4C57.6 73.1 57.4 73.1 42.8 73C30.3 73 28 73 27.5 73.2"/></svg>';
+function emptyArt(kind, title, sub) { return '<div class="emp">' + (kind === 'msg' ? EMP_MSG : EMP_REC) + '<b>' + esc(title) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>'; }
 function empty(msg) { return '<div class="nomore">' + esc(msg || 'No more data') + '</div>'; }
 function nav() {
   var items = [['home', 'Home', 'i_home'], ['ranks', 'Ranks', 'i_rank'], ['team', 'Team', 'i_team'], ['account', 'Account', 'i_user']];
@@ -392,7 +396,7 @@ PAGES.teamRec = {
   html: function (lv) {
     lv = lv || S.tl || 1; S.tl = lv; var m = S.members[lv], rows = m ? m.map(function (x) { return '<div class="rrow"><div class="a"><b>' + esc(maskAcct(x)) + '</b><span>' + esc(trDate(Date.parse(x.createdAt) || 0)) + '</span></div><div class="m">' + money(x.deposited || 0) + '</div></div>'; }).join('') : '';
     return '<div class="pg">' + hdr('Team Records') + '<div class="tabs">' + [1, 2, 3].map(function (n) { return '<button class="' + (n === lv ? 'on' : '') + '" data-a="tlv" data-v="' + n + '">Level ' + n + '</button>'; }).join('') + '</div>' +
-      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? rows + empty() : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
+      '<div class="sm2"><div><span>Players</span><b>' + (m ? m.length : 0) + '</b></div></div>' + (m ? (rows ? rows + empty() : emptyArt('rec', 'No players yet')) : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; var lv = S.tl || 1; if (!S.members[lv]) loadMembers(lv).then(function () { if (cur().name === 'teamRec') draw(); }); }
 };
@@ -459,7 +463,7 @@ function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.typ
 PAGES.balance = {
   html: function () {
     var rows = S.tx ? S.tx.filter(function (t) { return t.status !== 'pending' && t.status !== 'failed'; }).map(function (t) { var n = Number(t.amount) || 0; return '<div class="rrow"><div class="a"><b>' + esc(txName(t)) + '</b><span>' + esc(dateOf(t)) + '</span></div><div class="m ' + (n < 0 ? 'neg' : 'pos') + '">' + (n < 0 ? '-' : '+') + money(Math.abs(n)) + '</div></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + empty()) + '</div>';
+    return '<div class="pg">' + hdr('Balance Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? rows + empty() : emptyArt('rec', 'No balance records')) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadTx().then(function () { if (cur().name === 'balance' && !busyInput()) draw(); }); }
 };
@@ -467,7 +471,7 @@ var WST = { Successful: 'ok', Failed: 'no', Processing: 'pn' };
 PAGES.withdrawRec = {
   html: function () {
     var rows = S.wl ? S.wl.map(function (x) { var c = WST[x.status] || 'pn'; return '<div class="wr"><div class="a1"><span>' + esc(x.ref) + '</span><span class="' + c + '">' + esc(x.status) + '</span></div>' + kv('Amount', money(x.amount)) + kv('Received', money(x.received)) + kv('Date', esc(x.date + ' ' + x.time)) + '</div>'; }).join('') : '';
-    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? rows + empty() : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
+    return '<div class="pg">' + hdr('Withdrawal Records') + (S.wl ? (rows ? rows + empty() : emptyArt('rec', 'No withdrawal records')) : '<div class="nomore"><i class="spk"></i></div>') + '</div>';
   },
   after: function (a, top) { if (!top) return; loadWl().then(function () { if (cur().name === 'withdrawRec' && !busyInput()) draw(); }); }
 };
@@ -476,7 +480,7 @@ PAGES.depositRec = {
   html: function () {
     var lab = { success: ['Successful', 'ok'], failed: ['Failed', 'no'], progress: ['In Progress', 'pn'] };
     var rows = S.dr ? S.dr.map(function (t) { var s = lab[t.state] || lab.progress; return '<div class="wr"><div class="a1"><span>' + esc(t.no) + '</span><span class="' + s[1] + '">' + s[0] + '</span></div>' + kv('Amount', money(t.amount)) + kv('Date', esc(trDate(t.at))) + '</div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + empty()) + '</div>';
+    return '<div class="pg">' + hdr('Deposit Records') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? rows + empty() : emptyArt('rec', 'No deposit records')) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadDr().then(function () { if (cur().name === 'depositRec' && !busyInput()) draw(); }); }
 };
@@ -484,7 +488,7 @@ PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
     var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : '<div class="td-hist pad2">' + (rows || '<div class="td-empty">No duels yet.</div>') + '</div>') + '</div>';
+    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No duel history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
 };
@@ -526,7 +530,7 @@ async function chpwGo() {
 PAGES.messages = {
   html: function () {
     var rows = S.msgs ? S.msgs.map(function (x) { return '<div class="msg' + (x.read ? '' : ' un') + '"><b>' + esc(x.title) + '</b><span>' + esc((x.date || '') + ' ' + (x.time || '')) + '</span><p>' + esc(x.body) + '</p></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + (S.msgs.length ? '' : '<div class="nomore">No messages yet</div>')) + '</div>';
+    return '<div class="pg">' + hdr('Messages') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows + (S.msgs.length ? '' : emptyArt('msg', 'No messages'))) + '</div>';
   },
   after: function (a, top) { if (!top) return; loadMsgs().then(function () { if (cur().name === 'messages') { draw(); (S.msgs || []).filter(function (x) { return !x.read; }).forEach(function (x) { api('/messages/read', { messageId: x.id }); x.read = true; }); } }); }
 };
@@ -619,7 +623,7 @@ async function payPoll(tok) {
 
 /* ---------- WITHDRAW (to a saved mobile money number) ---------- */
 function acctLabel(b) { return b.network + ' - ' + b.phone; }
-var STD_FEES = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200], [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]];
+var STD_FEES = [[1000, 2500, 400], [2501, 5000, 550], [5001, 15000, 800], [15001, 30000, 1050], [30001, 45000, 1400], [45001, 60000, 1800], [60001, 125000, 2600], [125001, 250000, 4500], [250001, 500000, 8500], [500001, 1000000, 15000], [1000001, 2000000, 19000], [2000001, 4000000, 23000], [4000001, 7000000, 28000]];
 /* the withdrawal fee table (set by the owner; the server charges exactly these) */
 function feeBands() { var b = setting('withdrawFeeBands', null); return Array.isArray(b) && b.length ? b.map(function (x) { return { min: +x.min, max: +x.max, fee: +x.fee }; }) : STD_FEES.map(function (x) { return { min: x[0], max: x[1], fee: x[2] }; }); }
 function feeFor(v) { var b = feeBands(); for (var i = 0; i < b.length; i++) if (v >= b[i].min && v <= b[i].max) return b[i].fee; return null; }
@@ -872,6 +876,7 @@ function tdCfgLoad(){
 }
 function tdRender(){
   var ph = _td.phase;
+  if (ph !== 'countdown' && ph !== 'live' && ph !== 'settling') { try { musStop(true); } catch (e) {} }   // the music belongs to a duel in progress only
   if (ph === 'lobby') { if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
   tdShow(); var main = tdEl('tdMain'); if (!main) return;
   tdEl('tdRoot').dataset.phase = ph;
@@ -946,7 +951,7 @@ window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby(tdEl('tdLobbyBox'));
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){
-  try { sndPlay('trade'); } catch (e) {}   // the 'order placed' blip, right on the tap
+  try { sndPlay('trade'); musWarm(_td.secs); } catch (e) {}   // the 'order placed' blip, right on the tap; the song for this round length starts downloading now so it is ready at the match
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((S.acct || {}).walletBalance) || 0;
@@ -1095,10 +1100,10 @@ function tdApply(v, got){
     }
     tdOpenStream();
     if (ph === 'countdown') {
-      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.pos = []; _td.multi = 0; _td.synth = 0; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
+      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { try { musStart(v.seconds || _td.secs, _td.goAt, _td.endAt, tdClock); } catch (e) {} _td.taps = 0; _td.stamps = []; _td.pos = []; _td.multi = 0; _td.synth = 0; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
     } else if (ph === 'live') {
       if (cur0 !== 'live' && cur0 !== 'settling') {
-        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.pos = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) { _td.stamps.push(0); _td.pos.push(0, 0); } }   // opened mid-round (the app was closed): carry on from the server's count
+        if (cur0 !== 'countdown') { try { musStart(v.seconds || _td.secs, _td.goAt, _td.endAt, tdClock); } catch (e) {} _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.pos = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) { _td.stamps.push(0); _td.pos.push(0, 0); } }   // opened mid-round (the app was closed): carry on from the server's count
         _td.phase = 'live'; tdRender();
       }
     } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }
@@ -1576,6 +1581,7 @@ setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && 
 
 
 /* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
+var SND_V = 3;   // bump when a sound file is replaced (the phone keeps the files for good)
 var SND = { ctx: null, buf: {}, loading: {} };
 function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
 function sndCtx() {
@@ -1586,7 +1592,7 @@ function sndCtx() {
 function sndLoad(name) {
   var c = sndCtx(); if (!c || SND.buf[name] || SND.loading[name]) return;
   SND.loading[name] = true;
-  fetch('/sound/' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(); }).then(function (ab) {
+  fetch('/sound/' + name + '.mp3?v=' + SND_V).then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(); }).then(function (ab) {
     return new Promise(function (ok, no) { var p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
   }).then(function (b) { SND.buf[name] = b; }, function () {}).then(function () { SND.loading[name] = false; });
 }
@@ -1607,3 +1613,46 @@ function sndPlay(name, vol) {
   } catch (_) {}
 }
 setTimeout(function () { sndLoad('trade'); sndLoad('win'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
+
+
+/* ---------- THE DUEL MUSIC: starts the moment the two players are matched (the 4-second countdown is the song's build-up, the drop lands on GO) and ends with the round ---------- */
+/* Both phones work out the same place in the song from the SERVER's clock, so they hear the same beat at the same time even if one of them was a moment late hearing about the match. */
+var MUS = { src: null, gain: null, key: '', timer: 0 };
+function musName(secs) { return Number(secs) > 45 ? 'm60' : 'm30'; }
+function musWarm(secs) { try { if (sndOn()) sndLoad(musName(secs)); } catch (_) {} }
+function musStop(quick) {
+  clearTimeout(MUS.timer); MUS.timer = 0; MUS.key = '';
+  var s = MUS.src, g = MUS.gain, c = SND.ctx; MUS.src = null; MUS.gain = null;
+  if (!s || !c) return;
+  try { var t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + (quick ? 0.25 : 0.5)); s.stop(t + (quick ? 0.3 : 0.55)); } catch (_) {}
+}
+/* goAt / endAt are on the same clock as clockNow(); the song's own drop sits exactly 4000 ms after its first sample */
+function musStart(secs, goAt, endAt, clockNow) {
+  if (!sndOn()) return; var c = sndCtx(); if (!c) return;
+  var name = musName(secs), key = name + ':' + goAt;
+  if (MUS.key === key) return; musStop(true); MUS.key = key;
+  var tries = 0;
+  (function go() {
+    if (MUS.key !== key) return;
+    var b = SND.buf[name];
+    if (!b) { if (tries++ < 40) { sndLoad(name); MUS.timer = setTimeout(go, 250); } return; }   // still downloading: it joins in at the right place when it arrives
+    var now = clockNow(), at = (now - (goAt - 4000)) / 1000, left = (endAt - now) / 1000;
+    if (at >= b.duration - 0.3 || left < 0.3) return;
+    try { if (c.state === 'suspended') c.resume(); } catch (_) {}
+    try {
+      var s = c.createBufferSource(), g = c.createGain(), t0 = c.currentTime;
+      s.buffer = b; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.8, t0 + (at < 0.1 ? 0.03 : 0.25));
+      var fo = Math.max(0.05, left - 0.45); g.gain.setValueAtTime(0.8, t0 + fo); g.gain.linearRampToValueAtTime(0, t0 + left);   // whatever the round length, it fades out as the round ends
+      s.connect(g); g.connect(c.destination); s.start(0, Math.max(0, at)); s.stop(t0 + left + 0.05);
+      MUS.src = s; MUS.gain = g;
+    } catch (_) {}
+  })();
+}
+
+document.addEventListener('visibilitychange', function () {
+  try {
+    if (document.hidden) { musStop(true); return; }
+    var p = window._td && _td.phase;
+    if ((p === 'countdown' || p === 'live') && _td.goAt && _td.endAt) musStart((_td.view && _td.view.seconds) || _td.secs, _td.goAt, _td.endAt, tdClock);   // back from another app mid-round: the song rejoins at the right place
+  } catch (_) {}
+});

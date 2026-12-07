@@ -297,6 +297,7 @@ setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && 
 
 
 /* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
+var SND_V = 3;   // bump when a sound file is replaced (the phone keeps the files for good)
 var SND = { ctx: null, buf: {}, loading: {} };
 function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
 function sndCtx() {
@@ -307,7 +308,7 @@ function sndCtx() {
 function sndLoad(name) {
   var c = sndCtx(); if (!c || SND.buf[name] || SND.loading[name]) return;
   SND.loading[name] = true;
-  fetch('/sound/' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(); }).then(function (ab) {
+  fetch('/sound/' + name + '.mp3?v=' + SND_V).then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(); }).then(function (ab) {
     return new Promise(function (ok, no) { var p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
   }).then(function (b) { SND.buf[name] = b; }, function () {}).then(function () { SND.loading[name] = false; });
 }
@@ -328,3 +329,46 @@ function sndPlay(name, vol) {
   } catch (_) {}
 }
 setTimeout(function () { sndLoad('trade'); sndLoad('win'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
+
+
+/* ---------- THE DUEL MUSIC: starts the moment the two players are matched (the 4-second countdown is the song's build-up, the drop lands on GO) and ends with the round ---------- */
+/* Both phones work out the same place in the song from the SERVER's clock, so they hear the same beat at the same time even if one of them was a moment late hearing about the match. */
+var MUS = { src: null, gain: null, key: '', timer: 0 };
+function musName(secs) { return Number(secs) > 45 ? 'm60' : 'm30'; }
+function musWarm(secs) { try { if (sndOn()) sndLoad(musName(secs)); } catch (_) {} }
+function musStop(quick) {
+  clearTimeout(MUS.timer); MUS.timer = 0; MUS.key = '';
+  var s = MUS.src, g = MUS.gain, c = SND.ctx; MUS.src = null; MUS.gain = null;
+  if (!s || !c) return;
+  try { var t = c.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + (quick ? 0.25 : 0.5)); s.stop(t + (quick ? 0.3 : 0.55)); } catch (_) {}
+}
+/* goAt / endAt are on the same clock as clockNow(); the song's own drop sits exactly 4000 ms after its first sample */
+function musStart(secs, goAt, endAt, clockNow) {
+  if (!sndOn()) return; var c = sndCtx(); if (!c) return;
+  var name = musName(secs), key = name + ':' + goAt;
+  if (MUS.key === key) return; musStop(true); MUS.key = key;
+  var tries = 0;
+  (function go() {
+    if (MUS.key !== key) return;
+    var b = SND.buf[name];
+    if (!b) { if (tries++ < 40) { sndLoad(name); MUS.timer = setTimeout(go, 250); } return; }   // still downloading: it joins in at the right place when it arrives
+    var now = clockNow(), at = (now - (goAt - 4000)) / 1000, left = (endAt - now) / 1000;
+    if (at >= b.duration - 0.3 || left < 0.3) return;
+    try { if (c.state === 'suspended') c.resume(); } catch (_) {}
+    try {
+      var s = c.createBufferSource(), g = c.createGain(), t0 = c.currentTime;
+      s.buffer = b; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.8, t0 + (at < 0.1 ? 0.03 : 0.25));
+      var fo = Math.max(0.05, left - 0.45); g.gain.setValueAtTime(0.8, t0 + fo); g.gain.linearRampToValueAtTime(0, t0 + left);   // whatever the round length, it fades out as the round ends
+      s.connect(g); g.connect(c.destination); s.start(0, Math.max(0, at)); s.stop(t0 + left + 0.05);
+      MUS.src = s; MUS.gain = g;
+    } catch (_) {}
+  })();
+}
+
+document.addEventListener('visibilitychange', function () {
+  try {
+    if (document.hidden) { musStop(true); return; }
+    var p = window._td && _td.phase;
+    if ((p === 'countdown' || p === 'live') && _td.goAt && _td.endAt) musStart((_td.view && _td.view.seconds) || _td.secs, _td.goAt, _td.endAt, tdClock);   // back from another app mid-round: the song rejoins at the right place
+  } catch (_) {}
+});

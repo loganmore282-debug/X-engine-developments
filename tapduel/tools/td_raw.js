@@ -129,6 +129,7 @@ function tdRender(){
   var main = $('tdMain'); if (!main) return;
   var ph = _td.phase;
   document.getElementById('tdRoot').dataset.phase = ph;
+  if (ph !== 'countdown' && ph !== 'live' && ph !== 'settling') { try { musStop(true); } catch (e) {} }   // the music belongs to a duel in progress only
   var wal = $('tdWal'); if (wal) wal.style.visibility = (ph === 'live' || ph === 'countdown') ? 'hidden' : '';
   if (ph === 'lobby') tdRenderLobby(main);
   else if (ph === 'searching') tdRenderSearching(main);
@@ -166,7 +167,7 @@ window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby($('tdMain')); };
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){
-  try { sndPlay('trade'); } catch (e) {}   // the 'order placed' blip, right on the tap
+  try { sndPlay('trade'); musWarm(_td.secs); } catch (e) {}   // the 'order placed' blip, right on the tap; the song for this round length starts downloading now so it is ready at the match
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((STATE.account || {}).walletBalance) || 0;
@@ -301,10 +302,10 @@ function tdApply(v, got){
     }
     tdOpenStream();
     if (ph === 'countdown') {
-      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
+      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { try { musStart(v.seconds || _td.secs, _td.goAt, _td.endAt, tdClock); } catch (e) {} _td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
     } else if (ph === 'live') {
       if (cur0 !== 'live' && cur0 !== 'settling') {
-        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }   // opened mid-round (the app was closed): carry on from the server's count
+        if (cur0 !== 'countdown') { try { musStart(v.seconds || _td.secs, _td.goAt, _td.endAt, tdClock); } catch (e) {} _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }   // opened mid-round (the app was closed): carry on from the server's count
         _td.phase = 'live'; tdRender();
       }
     } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }

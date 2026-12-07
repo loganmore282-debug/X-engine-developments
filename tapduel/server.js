@@ -610,8 +610,7 @@ app.use(async (req, res, next) => {
 // Owner-supplied 2026-08-26 (see snow/CLAUDE.md "Platform rates" / "Product
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
-const DEFAULT_FEE_BANDS = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200],
-  [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]].map(([min, max, fee]) => ({ min, max, fee }));
+const DEFAULT_FEE_BANDS = [[1000, 2500, 400], [2501, 5000, 550], [5001, 15000, 800], [15001, 30000, 1050], [30001, 45000, 1400], [45001, 60000, 1800], [60001, 125000, 2600], [125001, 250000, 4500], [250001, 500000, 8500], [500001, 1000000, 15000], [1000001, 2000000, 19000], [2000001, 4000000, 23000], [4000001, 7000000, 28000]].map(([min, max, fee]) => ({ min, max, fee }));
 const DEFAULT_SETTINGS = {
   withdrawFeeBands: DEFAULT_FEE_BANDS, minWithdraw: 1000, minDeposit: 2500, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
   welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1,
@@ -810,6 +809,7 @@ async function getSettings() {
   try {
     const snap = await db.collection('settings').doc('main').get();
     const stored = snap.exists ? snap.data() : {};
+    if (sameBands(stored.withdrawFeeBands, OLD_STD_FEE_BANDS)) { stored.withdrawFeeBands = DEFAULT_FEE_BANDS; db.collection('settings').doc('main').set({ withdrawFeeBands: DEFAULT_FEE_BANDS }, { merge: true }).catch(() => {}); }   // one-time upgrade of an untouched old table; a table the owner changed is left alone
     _settingsCache = Object.assign({}, DEFAULT_SETTINGS, stored);
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
     refreshHostPolicy(_settingsCache);
@@ -1018,6 +1018,9 @@ function eatNow()  { return new Date(Date.now() + tzOffMs()); }
 // WITHDRAWAL FEE: a table of amount bands (Admin > Settings > Withdrawal fees), like the mobile-money transfer fees: the band the amount falls in sets the fee in UGX.
 // There is no percentage fee and no weekend fee any more. Members see the same table in the app (Withdraw > Fee rates).
 // The owner's table, checked: whole numbers, each band starts after the one before, the fee is smaller than the smallest amount in its band. Returns the clean table or an error text.
+// the table that shipped before 2026-12 (350 ... 25,000): a copy of it that was saved untouched in the settings is replaced by the current standard table
+const OLD_STD_FEE_BANDS = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200], [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]].map(([min, max, fee]) => ({ min, max, fee }));
+const sameBands = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x && b[i] && Number(x.min) === b[i].min && Number(x.max) === b[i].max && Number(x.fee) === b[i].fee);
 function cleanFeeBands(raw) {
   if (!Array.isArray(raw) || !raw.length || raw.length > 40) return { error: 'The withdrawal fee table needs between 1 and 40 rows.' };
   const out = []; let prevMax = 0;

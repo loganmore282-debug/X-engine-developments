@@ -22,10 +22,10 @@ const mine = async m => ((await J('POST', '/admin/withdrawals/list', {}, null, t
   for (let i = 0; i < 100; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
   // the standard table is what members see
-  const pub = (await J('GET', '/public/settings')).j.settings; eq(pub.withdrawFeeBands.length, 13, 'the standard table has 13 rows'); eq(pub.withdrawFeeBands[0], { min: 1000, max: 2500, fee: 350 }, 'first row'); eq(pub.withdrawFeeBands[12], { min: 4000001, max: 7000000, fee: 25000 }, 'last row');
+  const pub = (await J('GET', '/public/settings')).j.settings; eq(pub.withdrawFeeBands.length, 13, 'the standard table has 13 rows'); eq(pub.withdrawFeeBands[0], { min: 1000, max: 2500, fee: 400 }, 'first row'); eq(pub.withdrawFeeBands[12], { min: 4000001, max: 7000000, fee: 28000 }, 'last row');
   ok(pub.withdrawFeePct === undefined, 'no percentage fee is published any more');
   // every band charges its own fee (checked at both ends of three of them)
-  const cases = [[1000, 350], [2500, 350], [2501, 500], [20000, 950], [30000, 950], [30001, 1250], [1000000, 13500], [4000001, 25000]];
+  const cases = [[1000, 400], [2500, 400], [2501, 550], [20000, 1050], [30000, 1050], [30001, 1400], [1000000, 15000], [4000001, 28000]];
   for (const [amt, fee] of cases) {
     const m = await member(amt + 1000); const r = await ask(m, amt); eq(r.s, 200, 'withdrawing ' + amt + ' is accepted'); const w = await mine(m);
     eq([w.amount, w.fee, w.net], [amt, fee, amt - fee], amt + ' costs ' + fee + ' and pays ' + (amt - fee));
@@ -33,8 +33,12 @@ const mine = async m => ((await J('POST', '/admin/withdrawals/list', {}, null, t
   // outside the table
   const lo = await member(5000); let r = await ask(lo, 500); eq(r.s >= 400, true, 'below the first row is refused'); ok(/Minimum withdraw/.test(r.j.message || ''), 'with the minimum named', r.j);
   const hi = await member(9000000); r = await ask(hi, 7000001); ok(r.s >= 400 && /Maximum withdraw/.test(r.j.message || ''), 'above the last row is refused with the maximum named', r.j);
-  eq((await ask(hi, 7000000)).s, 200, 'the biggest amount in the table is accepted'); eq((await mine(hi)).fee, 25000, 'and costs the last row\'s fee');
+  eq((await ask(hi, 7000000)).s, 200, 'the biggest amount in the table is accepted'); eq((await mine(hi)).fee, 28000, 'and costs the last row\'s fee');
   // the owner edits the table: bad tables are refused, a good one is used at once
+  { const OLD = [[1000, 2500, 350], [2501, 5000, 500], [5001, 15000, 750], [15001, 30000, 950], [30001, 45000, 1250], [45001, 60000, 1600], [60001, 125000, 2200], [125001, 250000, 4000], [250001, 500000, 7500], [500001, 1000000, 13500], [1000001, 2000000, 17000], [2000001, 4000000, 21000], [4000001, 7000000, 25000]].map(([min, max, fee]) => ({ min, max, fee }));
+    eq((await J('POST', '/admin/settings/update', { settings: { withdrawFeeBands: OLD } }, null, true)).s, 200, 'the previous standard table can still be saved');
+    let up = null; for (let i = 0; i < 40; i++) { up = (await J('GET', '/public/settings')).j.settings.withdrawFeeBands; if (up && up[0] && up[0].fee === 400) break; await sleep(300); }
+    eq([up[0].fee, up[12].fee], [400, 28000], 'an untouched copy of the previous standard table is replaced by the current standard table'); }
   const bad = async rows => (await J('POST', '/admin/settings/update', { settings: { withdrawFeeBands: rows } }, null, true)).s;
   eq(await bad([]), 400, 'an empty table is refused'); eq(await bad([{ min: 1000, max: 500, fee: 10 }]), 400, 'a row whose biggest is below its smallest is refused');
   eq(await bad([{ min: 1000, max: 5000, fee: 10 }, { min: 4000, max: 9000, fee: 20 }]), 400, 'overlapping rows are refused'); eq(await bad([{ min: 1000, max: 5000, fee: 1000 }]), 400, 'a fee that eats the whole amount is refused');
