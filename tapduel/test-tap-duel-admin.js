@@ -43,8 +43,13 @@ const front = http.createServer((req, res) => {
       await p.click('[data-tab="users"]'); await p.waitForSelector('#userRows tr[data-uid]', { timeout: 10000 });
       await p.waitForSelector('#userRows tr[data-uid="' + su.j.uid + '"]', { timeout: 10000 }); await p.click('#userRows tr[data-uid="' + su.j.uid + '"]');
       await p.waitForSelector('#rmBoostBtn', { timeout: 10000 }); ok(/Remove boost \(\+2\)/.test(await p.locator('#rmBoostBtn').innerText()) && /Duel boost/.test(await p.locator('#modalRoot').innerText()), 'the member\'s page shows the boost and a Remove boost (+2) button');
-      await p.click('#rmBoostBtn'); await sleep(900);
-      eq((await J('GET', '/account', undefined, su.j.token)).j.account.boost, null, 'after Remove boost the member has no boost'); }
+      await p.click('#rmBoostBtn'); await p.waitForSelector('#askYes', { timeout: 5000 }); ok(/boost away/.test(await p.locator('#askText').innerText()), 'the owner is asked first, in a box on the page (not a browser pop-up)'); await p.click('#askNo'); await sleep(300); eq((await J('GET', '/account', undefined, su.j.token)).j.account.boost !== null, true, 'Cancel keeps the boost'); await p.click('#rmBoostBtn'); await p.click('#askYes'); await sleep(900);
+      eq((await J('GET', '/account', undefined, su.j.token)).j.account.boost, null, 'after Remove boost the member has no boost');
+      // the owner resets the member's password from the same window: asked in a box on the page, then the NEW password logs in and the old one does not
+      await sleep(700); if (!(await p.locator('.modal-bg').count())) { await p.click('#userRows tr[data-uid="' + su.j.uid + '"]'); }
+      await p.waitForSelector('#pwNew', { timeout: 10000 }); await p.fill('#pwNew', 'FAHAD8800'); await p.click('#pwBtn');
+      await p.waitForSelector('#askYes', { timeout: 5000 }); ok(/Reset password for \+256771000123/.test(await p.locator('#askText').innerText()), 'Reset password asks first, in a box on the page'); await p.click('#askYes'); await sleep(1500);
+      eq((await J('POST', '/auth/login', { phone: '+256771000123', password: 'FAHAD8800' })).s === 200, true, 'the new password logs the member in'); eq((await J('POST', '/auth/login', { phone: '+256771000123', password: 'secret12' })).s, 401, 'and the old one no longer does'); if (await p.locator('.modal-bg').count()) { await p.mouse.click(5, 5); await sleep(400); } }
     await p.click('[data-tab="duels"]'); await p.waitForSelector('#duelCard', { timeout: 10000 }); await sleep(900);
     eq(await p.evaluate(() => [document.getElementById('duelOn').checked, document.getElementById('duelStakes').value, document.getElementById('duelSeconds').value, document.getElementById('duelFee').value, document.getElementById('duelTps').value, document.getElementById('duelDep').checked]), [true, '2500, 5000, 15000, 50000, 200000, 500000', '10, 20, 30', '10', '12', true], 'the Tap Duel card shows the stakes, lengths, fee and limits in force');
     await p.fill('#duelStakes', '2500, abc'); await p.click('#saveDuel'); await sleep(500);

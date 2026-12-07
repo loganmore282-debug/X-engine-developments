@@ -579,6 +579,22 @@ function roundIconCorners(ctx, size){
 
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
+/* An in-page "Are you sure?" box instead of the browser's own pop-up: some phone browsers block those pop-ups, and then the button silently did nothing. Use:  if(!await askOk('text')) return; */
+function askOk(msg){ return new Promise(res=>{
+  const old=document.getElementById('askBg'); if(old) old.remove();
+  const bg=document.createElement('div'); bg.id='askBg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-modal','true');
+  bg.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(2,6,20,.72);display:flex;align-items:center;justify-content:center;padding:18px';
+  const box=document.createElement('div'); box.style.cssText='background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px 18px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.5)';
+  const t=document.createElement('div'); t.id='askText'; t.style.cssText='font-size:15px;line-height:1.5;white-space:pre-line;word-break:break-word;margin-bottom:16px'; t.textContent=String(msg);
+  const row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;justify-content:flex-end';
+  const no=document.createElement('button'); no.id='askNo'; no.type='button'; no.className='btn ghost'; no.textContent='Cancel';
+  const yes=document.createElement('button'); yes.id='askYes'; yes.type='button'; yes.className='btn'; yes.textContent='OK';
+  const done=v=>{ document.removeEventListener('keydown',key,true); bg.remove(); res(v); };
+  const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); done(false); } };
+  no.addEventListener('click',()=>done(false)); yes.addEventListener('click',()=>done(true)); bg.addEventListener('click',e=>{ if(e.target===bg) done(false); });
+  document.addEventListener('keydown',key,true);
+  row.append(no,yes); box.append(t,row); bg.append(box); document.body.appendChild(bg); yes.focus();
+}); }
 
 // All amounts in this panel are Ugandan shillings.
 const ADMIN_REGIONS = [{ key: 'ug', name: 'Uganda', currency: 'UGX' }];
@@ -1250,7 +1266,7 @@ async function renderMessages(){
   });
   document.querySelectorAll('[data-medit]').forEach(b=>b.addEventListener('click',()=>{ const m = list.find(x=>x.id===b.dataset.medit); if(!m) return; $('mId').value = m.id; $('mTitle').value = m.title||''; $('mBody').value = m.body||''; window.scrollTo({ top:0, behavior:'smooth' }); }));
   document.querySelectorAll('[data-mdel]').forEach(b=>b.addEventListener('click',async()=>{
-    if(!confirm('Delete this message? It disappears from every member\'s inbox.')) return;
+    if(!await askOk('Delete this message? It disappears from every member\'s inbox.')) return;
     const d = await api('/admin/messages/delete', { id: b.dataset.mdel });
     toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success') renderMessages();
@@ -1552,7 +1568,7 @@ async function renderUsers(){
         <button class="btn block" data-close>Close</button>`);
       document.querySelectorAll('[data-openuser]').forEach(b=>b.addEventListener('click', ()=>{ closeModal(); openUser(b.dataset.openuser); }));
       document.querySelectorAll('[data-repairwallet]').forEach(b=>b.addEventListener('click', async()=>{
-        if(!confirm('Recharge this wallet to match the real ledger total? Only do this after you understand why the gap exists -- this only adds to the wallet, it never reduces one.'))return;
+        if(!await askOk('Recharge this wallet to match the real ledger total? Only do this after you understand why the gap exists -- this only adds to the wallet, it never reduces one.'))return;
         b.disabled=true; b.textContent='Repairing…';
         const rd=await api('/admin/user/repair-wallet',{userId:b.dataset.repairwallet});
         toast(rd.message||rd.status, rd.status==='success'?'ok':'err');
@@ -1916,7 +1932,7 @@ async function openUser(uid){
     <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700;white-space:nowrap;text-align:right">${(t.amount||0)>=0?'+':'−'}${ugx(Math.abs(t.amount||0))}</td></tr>`).join(''):'<tr><td class="empty">No transactions</td></tr>';
   document.querySelectorAll('[data-rmbank]').forEach(btn=>btn.addEventListener('click', async()=>{
     const a=(r.bankAccounts||[]).find(x=>x.id===btn.dataset.rmbank); if(!a) return;
-    if(!confirm(`Remove ${a.network||'this'} account ${a.phone||''} (${a.holder||'no name'}) from ${u.phone}?\n\nThey will have no withdrawal account until they add a new one on their Wallet page. Withdrawals already requested are not changed.`)) return;
+    if(!await askOk(`Remove ${a.network||'this'} account ${a.phone||''} (${a.holder||'no name'}) from ${u.phone}?\n\nThey will have no withdrawal account until they add a new one on their Wallet page. Withdrawals already requested are not changed.`)) return;
     if(btn.disabled) return; btn.disabled=true; const lbl=btn.textContent; btn.innerHTML=btnBusyHtml('Removing…');
     const d=await api('/admin/user/remove-bank-account',{userId:uid,accountId:a.id});
     toast(d.message||d.status, d.status==='success'?'ok':'err');
@@ -1932,7 +1948,7 @@ async function openUser(uid){
   // in the first place.
   $('creditBtn')?.addEventListener('click', async()=>{
     if(!amt())return toast('Enter an amount','err');
-    if(!confirm(`Credit ${ugx(amt())} to ${u.phone}'s wallet? This immediately increases their real balance.`)) return;
+    if(!await askOk(`Credit ${ugx(amt())} to ${u.phone}'s wallet? This immediately increases their real balance.`)) return;
     const b=$('creditBtn'); if(b.disabled)return; b.disabled=true; const lbl=b.textContent; b.innerHTML=btnBusyHtml('Crediting…');
     const d=await api('/admin/deposit',{userId:uid,amount:amt(),note:note()});
     toast(d.message||d.status, d.status==='success'?'ok':'err');
@@ -1940,19 +1956,19 @@ async function openUser(uid){
   });
   $('debitBtn')?.addEventListener('click', async()=>{
     if(!amt())return toast('Enter an amount','err');
-    if(!confirm(`Debit ${ugx(amt())} from ${u.phone}'s wallet? This immediately reduces their real balance.`)) return;
+    if(!await askOk(`Debit ${ugx(amt())} from ${u.phone}'s wallet? This immediately reduces their real balance.`)) return;
     const b=$('debitBtn'); if(b.disabled)return; b.disabled=true; const lbl=b.textContent; b.innerHTML=btnBusyHtml('Debiting…');
     const d=await api('/admin/debit',{userId:uid,amount:amt(),note:note()});
     toast(d.message||d.status, d.status==='success'?'ok':'err');
     if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } else { b.disabled=false; b.textContent=lbl; }
   });
-  $('rmBoostBtn')?.addEventListener('click', async()=>{ if(!confirm(`Take the +${Number(u.boostLevel)} boost away from ${u.phone}? The money they paid for it is not refunded.`)) return; const d=await api('/admin/tapduel/remove-boost',{userId:uid}); toast(d.status==='success'?(d.message||'Boost removed'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
+  $('rmBoostBtn')?.addEventListener('click', async()=>{ if(!await askOk(`Take the +${Number(u.boostLevel)} boost away from ${u.phone}? The money they paid for it is not refunded.`)) return; const d=await api('/admin/tapduel/remove-boost',{userId:uid}); toast(d.status==='success'?(d.message||'Boost removed'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
   $('unlockBtn')?.addEventListener('click', async()=>{ const d=await api('/admin/unlock-login',{userId:uid}); toast(d.status==='success'?'Login unlocked':(d.message||'Failed'), d.status==='success'?'ok':'err'); });
-  $('banBtn')?.addEventListener('click', async()=>{ const action=u.status==='banned'?'unban':'ban'; if(action==='ban' && !confirm(`Suspend ${u.phone}? This immediately blocks their deposits, withdrawals, purchases, and cashback.`)) return; const d=await api('/admin/ban',{userId:uid,action}); toast(d.status==='success'?('User '+action+'ned'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
+  $('banBtn')?.addEventListener('click', async()=>{ const action=u.status==='banned'?'unban':'ban'; if(action==='ban' && !await askOk(`Suspend ${u.phone}? This immediately blocks their deposits, withdrawals, purchases, and cashback.`)) return; const d=await api('/admin/ban',{userId:uid,action}); toast(d.status==='success'?('User '+action+'ned'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
   $('pwBtn')?.addEventListener('click', async()=>{
     const np=$('pwNew').value.trim();
     if(np.length<6) return toast('New password must be at least 6 characters','err');
-    if(!confirm(`Reset password for ${u.phone}? They will need to use the new password to log in.`)) return;
+    if(!await askOk(`Reset password for ${u.phone}? They will need to use the new password to log in.`)) return;
     const b=$('pwBtn'); b.disabled=true; b.textContent='Resetting…';
     const d=await api('/admin/user/reset-password',{userId:uid,newPassword:np});
     b.disabled=false; b.textContent='Reset password';
@@ -1962,7 +1978,7 @@ async function openUser(uid){
   $('phoneFixBtn')?.addEventListener('click', async()=>{
     const np=$('phoneFix').value.trim();
     if(!np) return toast('Enter the real phone number','err');
-    if(!confirm('Change this member\'s login phone number to '+np+'?\nThe old number will stop working and they will be signed out everywhere.')) return;
+    if(!await askOk('Change this member\'s login phone number to '+np+'?\nThe old number will stop working and they will be signed out everywhere.')) return;
     const b=$('phoneFixBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Saving…';
     const d=await api('/admin/user/set-phone',{userId:uid,phone:np});
     b.disabled=false; b.textContent=lbl;
@@ -1971,7 +1987,7 @@ async function openUser(uid){
   });
   $('completeRegBtn')?.addEventListener('click', async()=>{
     const code=($('completeRegCode').value||'').trim();
-    if(!confirm(`Finish registration for ${u.phone}? This assigns their referral code and credits the current welcome bonus${code?' and counts them toward '+code+'\'s team':''}.`)) return;
+    if(!await askOk(`Finish registration for ${u.phone}? This assigns their referral code and credits the current welcome bonus${code?' and counts them toward '+code+'\'s team':''}.`)) return;
     const b=$('completeRegBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Completing…';
     const d=await api('/admin/user/complete-registration',{userId:uid,referralCode:code});
     b.disabled=false; b.textContent=lbl;
@@ -1981,7 +1997,7 @@ async function openUser(uid){
   $('attachRefBtn')?.addEventListener('click', async()=>{
     const code=$('attachRefCode').value.trim();
     if(!code) return toast('Enter the referral code','err');
-    if(!confirm(`Attach ${code} as this member's referrer? This updates their team and pays the reward on their first purchase if they have already made one.`)) return;
+    if(!await askOk(`Attach ${code} as this member's referrer? This updates their team and pays the reward on their first purchase if they have already made one.`)) return;
     const b=$('attachRefBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Attaching…';
     const d=await api('/admin/user/attach-referrer',{userId:uid,referralCode:code});
     b.disabled=false; b.textContent=lbl;
@@ -1991,7 +2007,7 @@ async function openUser(uid){
   $('viewChainBtn')?.addEventListener('click', ()=>openReferralChain(uid));
   $('anyTimeBtn')?.addEventListener('click', async()=>{
     const on=u.withdrawAnytime!==true;
-    if(!confirm(on?`Make ${u.phone} unrestricted: any hour, and any number of withdrawals a day?`:`Make ${u.phone} follow the withdrawal hours and the daily number again?`)) return;
+    if(!await askOk(on?`Make ${u.phone} unrestricted: any hour, and any number of withdrawals a day?`:`Make ${u.phone} follow the withdrawal hours and the daily number again?`)) return;
     const b=$('anyTimeBtn'); b.disabled=true;
     const d=await api('/admin/user/withdraw-anytime',{userId:uid,enabled:on});
     toast(d.status==='success'?(on?'Unrestricted: any hour, any number a day':'Follows the withdrawal limits again'):(d.message||'Failed'), d.status==='success'?'ok':'err');
@@ -2173,13 +2189,13 @@ function drawDeps(){
   }));
   document.querySelectorAll('[data-dep-reject]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
-    if(!confirm('Reject this recharge? The member sees it as failed and nothing is credited.'))return;
+    if(!await askOk('Reject this recharge? The member sees it as failed and nothing is credited.'))return;
     b.disabled=true;b.textContent='…'; const d=await api('/admin/deposit/reject',{depositId:b.dataset.depReject});
     toast(d.message||d.status,d.status==='success'?'ok':'err'); renderDeposits(); refreshBadges();
   }));
   document.querySelectorAll('[data-force]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
-    if(!confirm('Credit this deposit? Only do this if you have verified the money actually landed.'))return;
+    if(!await askOk('Credit this deposit? Only do this if you have verified the money actually landed.'))return;
     b.disabled=true;b.textContent='…'; const d=await api('/admin/deposit/force-credit',{depositId:b.dataset.force});
     toast(d.message||d.status,d.status==='success'?'ok':'err'); renderDeposits();
   }));
@@ -2297,7 +2313,7 @@ function drawWits(){
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
   }));
-  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const cry=b.dataset.crypto==='1'; if(!confirm(cry?'Only do this AFTER you have sent the money (the USDT, or the amount of local money shown) to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':_witManualPayouts?'Only do this AFTER you have actually sent the money from an admin phone to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':`Send this payout through ${PROVIDER_LABEL[normalizeProv(_witProvider)]} now?`))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc, expectManual:cry?true:!!_witManualPayouts}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const cry=b.dataset.crypto==='1'; if(!await askOk(cry?'Only do this AFTER you have sent the money (the USDT, or the amount of local money shown) to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':_witManualPayouts?'Only do this AFTER you have actually sent the money from an admin phone to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':`Send this payout through ${PROVIDER_LABEL[normalizeProv(_witProvider)]} now?`))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc, expectManual:cry?true:!!_witManualPayouts}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-rej]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
     // subagent-audit-caught: the same generic funds-refunded prompt fired for
     // a 'sending' row (MarzPay/PesaJet network-errored mid-payout, genuinely
@@ -2314,7 +2330,7 @@ function drawWits(){
       : 'Reason for rejection? (funds are refunded to the user)', 'Rejected by admin');
     if(reason===null)return; let d=await api('/admin/withdraw/reject',{withdrawalId:b.dataset.rej,reason});
     // A gateway that cannot be asked (TavuPay) leaves it to the owner: only after checking its own dashboard, and confirming here, is it refunded.
-    if(d.needsConfirm && confirm(d.message+'\n\nI have checked and this payout did NOT go out. Reject it and refund the member?')) d=await api('/admin/withdraw/reject',{withdrawalId:b.dataset.rej,reason,confirmedNotSent:true});
+    if(d.needsConfirm && await askOk(d.message+'\n\nI have checked and this payout did NOT go out. Reject it and refund the member?')) d=await api('/admin/withdraw/reject',{withdrawalId:b.dataset.rej,reason,confirmedNotSent:true});
     toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-vrf]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const t=b.textContent; b.disabled=true;b.textContent='Checking…'; const d=await api('/admin/withdraw/verify',{withdrawalId:b.dataset.vrf}); b.disabled=false;b.textContent=t; if(d.status==='success'){ alert(`Payout verify\n\nOur record: ${d.ourStatus}\nProvider says: ${d.marzStatus}\n\n${d.message}`); } else { toast(d.message||'Verify failed','err'); } }));
 }
@@ -2393,12 +2409,12 @@ async function renderAdmins(){
     if(d.status==='success'){ toast('Admin account created','ok'); renderAdmins(); } else toast(d.message||'Failed','err');
   });
   document.querySelectorAll('[data-deact]').forEach(b=>b.addEventListener('click', async()=>{
-    if(!confirm(`Deactivate "${b.dataset.deact}"? Their access ends immediately, including any device they're already signed in on.`)) return;
+    if(!await askOk(`Deactivate "${b.dataset.deact}"? Their access ends immediately, including any device they're already signed in on.`)) return;
     const d=await api('/admin/admins/deactivate',{username:b.dataset.deact});
     toast(d.status==='success'?'Deactivated':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderAdmins();
   }));
   document.querySelectorAll('[data-react]').forEach(b=>b.addEventListener('click', async()=>{
-    if(!confirm(`Reactivate "${b.dataset.react}"? They will be able to sign in again immediately.`)) return;
+    if(!await askOk(`Reactivate "${b.dataset.react}"? They will be able to sign in again immediately.`)) return;
     const d=await api('/admin/admins/reactivate',{username:b.dataset.react});
     toast(d.status==='success'?'Reactivated':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderAdmins();
   }));
@@ -2409,7 +2425,7 @@ async function renderAdmins(){
     toast(d.status==='success'?'Password reset, they are signed out everywhere and must log in again':(d.message||'Failed'),d.status==='success'?'ok':'err');
   }));
   document.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click', async()=>{
-    if(!confirm(`Permanently delete "${b.dataset.del}"? This cannot be undone.`)) return;
+    if(!await askOk(`Permanently delete "${b.dataset.del}"? This cannot be undone.`)) return;
     const d=await api('/admin/admins/delete',{username:b.dataset.del});
     toast(d.status==='success'?'Deleted':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderAdmins();
   }));
