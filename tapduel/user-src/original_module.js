@@ -243,15 +243,17 @@ var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
 var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
-  var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
-  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="tel"></div>';
+  var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" ' + (type === 'password' ? 'name="' + (id === 'pw2' ? 'password2' : 'password') + '" ' : '') + 'autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
+  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" name="username" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="username"></div>';
   return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
-    '<div class="form" id="aform_' + p + '"><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
+    '<form class="form" id="aform_' + p + '" method="post" action="#" autocomplete="on" novalidate><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
     phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
     '<input class="tdx" name="tdx_' + p + '" tabindex="-1" autocomplete="off" aria-hidden="true">' +
     '<button class="go" data-a="' + (reg ? 'doReg' : 'doLogin') + '">' + (reg ? 'Register' : 'Log in') + '</button>' +
-    '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Already have an account? Log in' : 'No account yet? Register') + '</a></div></div>';
+    '<a class="lnk" data-a="' + (reg ? 'toLogin' : 'toReg') + '">' + (reg ? 'Already have an account? Log in' : 'No account yet? Register') + '</a></form></div>';
 }
+/* A real <form> with a "username" field and a "password" field is what lets the phone offer the saved accounts when the PHONE box is tapped, and offer to save the login afterwards. The page itself never navigates: the button's own action does the work. */
+document.addEventListener('submit', function (e) { var t = e.target; if (t && t.id && /^aform_/.test(t.id)) e.preventDefault(); }, true);
 function showAuth(kind) {
   _pageKey = '';   // the next page after signing in arrives with its entrance again
   var nh0 = document.getElementById('tdnav'); if (nh0) { nh0.hidden = true; nh0.innerHTML = ''; }
