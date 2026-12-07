@@ -6189,9 +6189,11 @@ async function findAccountByUid(uid) {
 // (except the one that made the change). Used by self-service change, the
 // SMS-code reset and the owner's reset.
 async function setMemberPassword(uid, newPassword, exceptKey) {
-  const acct = await findAccountByUid(uid);
-  if (!acct) { const e = new Error('No login exists for this member'); e.code = 'NO_ACCOUNT'; throw e; }
-  await acct.ref.update({ passwordHash: await scryptHashAsync(newPassword), failCount: 0, lockedUntil: FieldValue.delete(), passwordChangedAt: FieldValue.serverTimestamp() });
+  // EVERY login that belongs to this member gets the new password (normally exactly one; if a member ever has two, resetting only the first would leave the other with the old password)
+  const snap = await db.collection('authAccounts').where('uid', '==', String(uid)).get();
+  if (snap.empty) { const e = new Error('No login exists for this member'); e.code = 'NO_ACCOUNT'; throw e; }
+  const hash = await scryptHashAsync(newPassword);
+  for (const d of snap.docs) await d.ref.update({ passwordHash: hash, failCount: 0, lockedUntil: FieldValue.delete(), passwordChangedAt: FieldValue.serverTimestamp() });
   await sessionPolicy.revokeAllMemberSessions(db, uid, exceptKey);
 }
 async function deleteMemberLogin(uid) {
@@ -6970,8 +6972,30 @@ app.post('/admin/user/reset-password', async (req, res) => {
     if (!target.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
     await setMemberPassword(userId, newPassword);
     logAdminAction(req, 'user_password_reset', { userId });
+    // read it back: the new password must now open the login that belongs to this member, and the owner is told which number to log in with
+    const after = await db.collection('authAccounts').where('uid', '==', String(userId)).get();
+    const checked = after.docs.length > 0 && (await Promise.all(after.docs.map(d => scryptVerifyAsync(newPassword, d.data().passwordHash)))).every(Boolean);
+    const loginPhone = after.docs.length ? String(after.docs[0].data().phone || '') : '';
     console.log('Admin reset the password for number ***' + String((target.data() || {}).phone || '').slice(-3) + ' (length ' + newPassword.length + ')');   // so a "the reset did not work" report can be checked against the log
-    res.json({ status: 'success', message: 'Password reset' });
+    if (!checked) return res.status(500).json({ status: 'error', message: 'The password was saved but could not be confirmed. Press Reset password once more, then use Check login.' });
+    res.json({ status: 'success', message: 'Password reset and checked', verified: true, loginPhone, passwordLength: newPassword.length });
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+// Owner-only: says exactly what the login of ONE member looks like, and (when a password is given) whether that password opens it. Nothing is changed.
+app.post('/admin/user/check-login', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const userId = String(req.body.userId || ''), password = tidyPassword(passwordOf(req.body.password));
+  if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
+  try {
+    const profile = await db.collection('users').doc(userId).get();
+    const snap = await db.collection('authAccounts').where('uid', '==', userId).get();
+    const logins = [];
+    for (const d of snap.docs) {
+      const a = d.data(), lockedMs = a.lockedUntil ? new Date(a.lockedUntil).getTime() - Date.now() : 0;
+      let matches = null; if (password) { matches = await scryptVerifyAsync(password, a.passwordHash); if (!matches) for (const alt of passwordRetries(password)) { if (await scryptVerifyAsync(alt, a.passwordHash)) { matches = true; break; } } }
+      logins.push({ loginPhone: String(a.phone || ''), passwordChangedAt: a.passwordChangedAt || null, failedTries: Number(a.failCount) || 0, lockedMinutesLeft: lockedMs > 0 ? Math.ceil(lockedMs / 60000) : 0, passwordMatches: matches });
+    }
+    res.json({ status: 'success', profilePhone: profile.exists ? String((profile.data() || {}).phone || '') : null, profileExists: profile.exists, loginCount: logins.length, logins });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/user/set-phone', async (req, res) => {

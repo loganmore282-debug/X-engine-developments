@@ -1884,6 +1884,7 @@ async function openUser(uid){
       ${SESSION_ROLE==='owner'?`<button class="btn ok sm" id="creditBtn">Credit</button>
       <button class="btn danger sm" id="debitBtn">Debit</button>
       <button class="btn ${u.status==='banned'?'ghost':'danger'} sm" id="banBtn">${u.status==='banned'?'Unban':'Ban'}</button>
+      <button class="btn ghost sm" id="chkBtn" title="Shows exactly how this member's login looks to the server, and whether a password you type opens it. Changes nothing.">Check login</button>
       <button class="btn ghost sm" id="unlockBtn" title="Lets this member log in again at once after too many wrong passwords (the lock ends by itself after 15 minutes)">Unlock login</button>
       ${Number(u.boostUntil)>Date.now()&&Number(u.boostLevel)>0?`<button class="btn ghost sm" id="rmBoostBtn" title="Takes the running boost away from this member (no refund)">Remove boost (+${Number(u.boostLevel)})</button>`:''}
       <button class="btn danger sm" id="delBtn" title="Permanently deletes the login and personal data. Duels/transactions/withdrawals are kept as financial records.">Delete account</button>`:'<p class="muted" style="margin:0">Credit, debit, ban and delete are owner-only.</p>'}
@@ -1971,6 +1972,14 @@ async function openUser(uid){
     if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } else { b.disabled=false; b.textContent=lbl; }
   });
   $('rmBoostBtn')?.addEventListener('click', async()=>{ if(!await askOk(`Take the +${Number(u.boostLevel)} boost away from ${u.phone}? The money they paid for it is not refunded.`)) return; const d=await api('/admin/tapduel/remove-boost',{userId:uid}); toast(d.status==='success'?(d.message||'Boost removed'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
+  $('chkBtn')?.addEventListener('click', async()=>{
+    const pw=await askText('Check this member\'s login.\n\nType the password you want to test (leave empty to only look at the login):', '', {ok:'Check'}); if(pw===null) return;
+    const d=await api('/admin/user/check-login',{userId:uid,password:pw});
+    if(d.status!=='success') return toast(d.message||'Check failed','err');
+    const when=v=>{ if(!v) return 'never'; const t=new Date(v&&v._seconds?v._seconds*1000:v); return isNaN(t)?'never':t.toLocaleString(); };
+    const L=d.logins.map((l,i)=>`Login ${d.logins.length>1?(i+1):''}\n  Log in with the number: ${l.loginPhone}\n  Password last changed: ${when(l.passwordChangedAt)}\n  Wrong tries counted: ${l.failedTries}${l.lockedMinutesLeft?`\n  LOCKED for ${l.lockedMinutesLeft} more minute(s) (use Unlock login)`:''}${pw?`\n  The password you typed ${l.passwordMatches?'OPENS this login':'does NOT open this login'}`:''}`).join('\n\n');
+    await askInfo(`Profile number: ${d.profilePhone||'none'}\nLogins found: ${d.loginCount}${d.loginCount!==1?'  (a member should have exactly one)':''}\n\n${L||'This member has NO login: they cannot log in until you set a number.'}`);
+  });
   $('unlockBtn')?.addEventListener('click', async()=>{ const d=await api('/admin/unlock-login',{userId:uid}); toast(d.status==='success'?'Login unlocked':(d.message||'Failed'), d.status==='success'?'ok':'err'); });
   $('banBtn')?.addEventListener('click', async()=>{ const action=u.status==='banned'?'unban':'ban'; if(action==='ban' && !await askOk(`Suspend ${u.phone}? This immediately blocks their deposits, withdrawals, purchases, and cashback.`)) return; const d=await api('/admin/ban',{userId:uid,action}); toast(d.status==='success'?('User '+action+'ned'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
   $('pwBtn')?.addEventListener('click', async()=>{
@@ -1980,7 +1989,7 @@ async function openUser(uid){
     const b=$('pwBtn'); b.disabled=true; b.textContent='Resetting…';
     const d=await api('/admin/user/reset-password',{userId:uid,newPassword:np});
     b.disabled=false; b.textContent='Reset password';
-    toast(d.status==='success'?'Password reset, give it to the user':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    if(d.status==='success'){ await askInfo(`Password reset and checked.\n\nThe member logs in with:\n  Number: ${d.loginPhone}\n  Password: ${np}  (${d.passwordLength} characters, capitals count)\n\nThey were signed out everywhere.`); } else toast(d.message||'Failed','err');
     if(d.status==='success') $('pwNew').value='';
   });
   $('phoneFixBtn')?.addEventListener('click', async()=>{
