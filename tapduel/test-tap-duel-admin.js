@@ -36,6 +36,15 @@ const front = http.createServer((req, res) => {
     await p.goto('http://127.0.0.1:' + FRONT + '/admin/index.html', { waitUntil: 'domcontentloaded' });
     await p.waitForSelector('#keyInput'); await p.fill('#keyInput', KEY); await p.click('#loginBtn');
     await p.waitForSelector('[data-tab="settings"]', { state: 'visible', timeout: 15000 });
+    // the owner removes a boost from a member (Users > the member > Remove boost)
+    { const su = await J('POST', '/auth/signup', { phone: '+256771000123', password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token);
+      await J('POST', '/admin/deposit', { userId: su.j.uid, amount: 2000000, note: 'test' }, null, true);
+      eq((await J('POST', '/boost/buy', { level: 2 }, su.j.token)).s, 200, 'a member buys a boost');
+      await p.click('[data-tab="users"]'); await p.waitForSelector('#userRows tr[data-uid]', { timeout: 10000 });
+      await p.waitForSelector('#userRows tr[data-uid="' + su.j.uid + '"]', { timeout: 10000 }); await p.click('#userRows tr[data-uid="' + su.j.uid + '"]');
+      await p.waitForSelector('#rmBoostBtn', { timeout: 10000 }); ok(/Remove boost \(\+2\)/.test(await p.locator('#rmBoostBtn').innerText()) && /Duel boost/.test(await p.locator('#modalRoot').innerText()), 'the member\'s page shows the boost and a Remove boost (+2) button');
+      await p.click('#rmBoostBtn'); await sleep(900);
+      eq((await J('GET', '/account', undefined, su.j.token)).j.account.boost, null, 'after Remove boost the member has no boost'); }
     await p.click('[data-tab="duels"]'); await p.waitForSelector('#duelCard', { timeout: 10000 }); await sleep(900);
     eq(await p.evaluate(() => [document.getElementById('duelOn').checked, document.getElementById('duelStakes').value, document.getElementById('duelSeconds').value, document.getElementById('duelFee').value, document.getElementById('duelTps').value, document.getElementById('duelDep').checked]), [true, '2500, 5000, 15000, 50000, 200000, 500000', '10, 20, 30', '10', '12', true], 'the Tap Duel card shows the stakes, lengths, fee and limits in force');
     await p.fill('#duelStakes', '2500, abc'); await p.click('#saveDuel'); await sleep(500);

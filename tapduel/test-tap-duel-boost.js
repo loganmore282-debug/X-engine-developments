@@ -50,6 +50,13 @@ async function untilPhase(m, seat, phase, ms) { const t0 = Date.now(); let r; wh
   ok(live3.recent.length === 1 && live3.recent[0].taps[0] === worth && live3.recent[0].earned === 4500 && !live3.recent[0].draw && /^Player /.test(live3.recent[0].winner), 'the finished round is in the feed: the winner, the taps, what was earned', live3.recent[0]); void live2;
   // an upgrade while one runs: allowed, full price, new period
   r = await J('POST', '/boost/buy', { level: 4 }, A.tok); eq(r.s, 200, '+4 is bought'); r = await J('POST', '/boost/buy', { level: 5 }, A.tok); eq(r.s, 200, 'a higher one can replace a running one'); eq((await acct(A)).boost.level, 5, 'now +5');
+  // the owner takes a boost away from one member
+  ok((await acct(A)).boost && (await acct(A)).boost.level === 5, 'A has the +5 boost running');
+  eq((await J('POST', '/admin/tapduel/remove-boost', { userId: A.uid })).s, 401, 'removing a boost needs the owner key');
+  r = await J('POST', '/admin/tapduel/remove-boost', { userId: A.uid }, null, true); eq([r.s, r.j.removed, r.j.level], [200, true, 5], 'the owner removes the +5 boost');
+  eq((await acct(A)).boost, null, 'the member no longer has a boost'); eq((await J('GET', '/duel/config', undefined, A.tok)).j.myBoost, null, 'and the duel screen shows none');
+  r = await J('POST', '/admin/tapduel/remove-boost', { userId: A.uid }, null, true); eq([r.s, r.j.removed], [200, false], 'removing again changes nothing');
+  eq((await J('POST', '/admin/tapduel/remove-boost', { userId: 'nobody-here' }, null, true)).s, 404, 'an unknown member is refused');
   // the owner: switch a level off, re-price another, change the hours
   const sv = async (boosts, hours) => J('POST', '/admin/tapduel/save', { enabled: true, stakes: [5000], seconds: [3], feePct: 10, maxTps: 12, needsDeposit: true, boosts, boostHours: hours }, null, true);
   const all = (await J('GET', '/admin/tapduel', undefined, null, true)).j.boosts; eq(all.length, 19, 'the owner sees all 19');

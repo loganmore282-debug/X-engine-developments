@@ -689,6 +689,22 @@ module.exports = function mountTapDuel(ctx) {
     } catch (e) { err(res, 500, 'Could not save Tap Duel'); }
   });
   // The owner forgives a player: their strikes are cleared (a wrongly caught player can play again).
+  // the owner takes a boost away from one member (no refund: the money stays spent; credit it back from the user's page if it should be returned)
+  app.post('/admin/tapduel/remove-boost', async (req, res) => {
+    if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
+    try {
+      const uid = String((req.body || {}).userId || '');
+      if (!uid) return err(res, 400, 'userId required');
+      const ref = db.collection('users').doc(uid), snap = await ref.get();
+      if (!snap.exists) return err(res, 404, 'No such member');
+      const cur = boostOf(snap.data(), Date.now());
+      if (!cur) return res.json({ status: 'success', removed: false, message: 'This member has no boost running.' });
+      await ref.update({ boostUntil: 0, boostLevel: 0 });
+      logAdminAction(req, 'tap_duel_boost_removed', { userId: uid, level: cur.level, until: cur.until });
+      res.json({ status: 'success', removed: true, level: cur.level, message: 'The +' + cur.level + ' boost was removed.' });
+    } catch (e) { err(res, 500, 'Could not remove the boost'); }
+  });
+
   app.post('/admin/tapduel/clear-strikes', async (req, res) => {
     if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
     try {
