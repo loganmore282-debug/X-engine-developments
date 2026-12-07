@@ -6196,27 +6196,60 @@ async function deleteMemberLogin(uid) {
   if (acct) await acct.ref.delete();
   await sessionPolicy.revokeAllMemberSessions(db, uid);
 }
+// Counts one wrong password; returns true when this one was the last allowed (the number is locked from now on, so the member is told at once).
 async function recordLoginFailure(id) {
+  let nowLocked = false;
   await withLock('login:' + id, async () => {
     const ref = db.collection('authAccounts').doc(id);
     const snap = await ref.get();
     if (!snap.exists) return;
     const fails = (Number(snap.data().failCount) || 0) + 1;
-    if (fails >= LOGIN_MAX_FAILS) await ref.update({ failCount: 0, lockedUntil: new Date(Date.now() + LOGIN_LOCK_MS) });
+    if (fails >= LOGIN_MAX_FAILS) { await ref.update({ failCount: 0, lockedUntil: new Date(Date.now() + LOGIN_LOCK_MS) }); nowLocked = true; }
     else await ref.update({ failCount: fails });
   });
+  return nowLocked;
 }
 // Brute-force limits: this per-IP ceiling on top of the per-phone lockout in
 // the document (which survives a restart). Generous because many members share
 // one mobile-carrier address.
 // Only FAILED attempts count: many honest members share one carrier address, and a correct login must never use up the allowance.
-const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
-  message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
-const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false,
-  message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
+// ── HUMAN CHECK (against bots): a small puzzle the PHONE solves by itself, with no typing for the member ──
+// The server hands out a random salt and a number of bits; the phone must find a number n so that SHA-256(salt + ":" + n) starts with that many zero bits. That costs a phone a
+// fraction of a second and a bot farm real money per account, and each puzzle works once and only for a few minutes. Sign-up always asks for it; login asks only after the same
+// address has got a few passwords wrong. It is on in production (NODE_ENV=production) and off in development unless TAPDUEL_HUMAN_CHECK=1 (TAPDUEL_HUMAN_CHECK=0 switches it off anywhere).
+const humanCheckOn = () => process.env.TAPDUEL_HUMAN_CHECK === '1' || (process.env.NODE_ENV === 'production' && process.env.TAPDUEL_HUMAN_CHECK !== '0');
+const _puzzles = new Map(), _signupTries = new Map();
+function newPuzzle(bits) {
+  const now = Date.now();
+  if (_puzzles.size > 20000) for (const [k, v] of _puzzles) { if (v.exp < now || _puzzles.size > 15000) _puzzles.delete(k); else break; }
+  const id = crypto.randomBytes(12).toString('hex'), salt = crypto.randomBytes(16).toString('hex');
+  _puzzles.set(id, { salt, bits, exp: now + 3 * 60 * 1000 });
+  return { id, salt, bits };
+}
+function leadingZeroBits(buf) { let n = 0; for (const b of buf) { if (b === 0) { n += 8; continue; } n += Math.clz32(b) - 24; break; } return n; }
+// true when the answer {id, nonce} solves a puzzle this server gave out (and spends it)
+function puzzleSolved(pow) {
+  if (!pow || typeof pow !== 'object') return false;
+  const id = String(pow.id || ''), nonce = String(pow.nonce == null ? '' : pow.nonce), q = _puzzles.get(id);
+  if (!q || q.exp < Date.now() || !/^\d{1,12}$/.test(nonce)) return false;
+  _puzzles.delete(id);
+  return leadingZeroBits(crypto.createHash('sha256').update(q.salt + ':' + nonce).digest()) >= q.bits;
+}
+// The work asked of this address: 17 bits is a fraction of a second on a phone; each recent sign-up from the same address adds one bit (up to 22).
+function signupBits(ip) {
+  const now = Date.now(), list = (_signupTries.get(ip) || []).filter(t => now - t < 10 * 60 * 1000); list.push(now); _signupTries.set(ip, list);
+  if (_signupTries.size > 50000) for (const k of _signupTries.keys()) { _signupTries.delete(k); if (_signupTries.size < 40000) break; }
+  return Math.min(22, 16 + list.length);
+}
+const humanAsk = (res, bits) => res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are a person.', challenge: newPuzzle(bits) });
+const waitText = sec => { const m = Math.max(1, Math.ceil(sec / 60)); return m + ' minute' + (m === 1 ? '' : 's'); };
+const tooManyHandler = (req, res) => { const sec = Math.max(1, Math.ceil(((req.rateLimit && req.rateLimit.resetTime ? req.rateLimit.resetTime.getTime() : Date.now() + 60000) - Date.now()) / 1000)); res.status(429).json({ status: 'error', code: 'TOO_MANY_REQUESTS', retryAfterSec: sec, message: 'Too many attempts. Try again in ' + waitText(sec) + '.' }); };
+const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, handler: tooManyHandler });
+const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false, handler: tooManyHandler });
 const sessionReply = (res, uid, sess, extra) => res.json(Object.assign({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt }, extra || {}));
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
+    if (humanCheckOn() && !puzzleSolved(req.body.pow)) return humanAsk(res, signupBits(ipKey(req.ip)));
     const phone = accountPhone(textOf(req.body.phone));
     if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: 'That phone number is not valid for the country you chose.' });
     const password = tidyPassword(passwordOf(req.body.password));
@@ -6258,7 +6291,9 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
     const ipLeft = memberLoginIpGuard.locked(ipKey(req.ip));
-    if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', retryAfterSec: Math.ceil(ipLeft / 1000),
+    // after a few wrong passwords from this address the phone must also solve the little puzzle (a person never notices; a password-guessing bot pays for every guess)
+    if (!ipLeft && humanCheckOn() && memberLoginIpGuard.recent(ipKey(req.ip)) >= 3 && !puzzleSolved(req.body.pow)) return humanAsk(res, 17);
+    if (ipLeft) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', scope: 'network', retryAfterSec: Math.ceil(ipLeft / 1000),
       message: `Too many wrong attempts from this network. Try again in ${Math.ceil(ipLeft / 60000)} minutes.` });
     const id = memberAccountId(phone);
     // One guess at a time per login: the lock check, the password check and the failure count must not interleave, or a burst
@@ -6280,14 +6315,15 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
       if (retried) console.warn(`Login ok after tidying the password (stray space or invisible character at an end) number ***${phone.slice(-3)}`);
       if (!acct || !ok) {
         memberLoginIpGuard.fail(ipKey(req.ip));
-        if (acct) await recordLoginFailure(id);
+        const justLocked = acct ? await recordLoginFailure(id) : false;
         logLoginFailure(acct ? 'wrong password' : 'no account for this number', phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
+        if (justLocked) return { locked: Math.ceil(LOGIN_LOCK_MS / 1000) };   // that was the last try: say so now, not on the next one
         return { bad: true };
       }
       if (Number(acct.failCount) > 0) await snap.ref.update({ failCount: 0 }).catch(() => {});
       return { acct };
     });
-    if (outcome.locked) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', retryAfterSec: outcome.locked,
+    if (outcome.locked) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', scope: 'phone', retryAfterSec: outcome.locked,
       message: `Too many wrong attempts. Try again in ${Math.ceil(outcome.locked / 60)} minute${outcome.locked > 60 ? 's' : ''}.` });
     if (outcome.bad) return bad();
     const acct = outcome.acct;
@@ -7382,6 +7418,21 @@ function maskTeamPhone(phone) {
 }
 // An admin action aimed at something that does not exist is a "not found", not a server error.
 const adminFailCode = e => /matched no document|not found/i.test(String((e && e.message) || '')) ? 404 : 500;
+// Lets a member in again at once after too many wrong passwords (the lock otherwise ends by itself after 15 minutes).
+app.post('/admin/unlock-login', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const userId = typeof (req.body || {}).userId === 'string' ? req.body.userId : '';
+  if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
+  try {
+    // the login record is found by the member's id (a member who only signed up and never registered has no profile yet, but always has a login)
+    const found = await db.collection('authAccounts').where('uid', '==', userId).get();
+    if (found.empty) return res.status(404).json({ status: 'error', message: 'This member has no login' });
+    const ref = found.docs[0].ref;
+    await ref.update({ failCount: 0, lockedUntil: FieldValue.delete() });
+    logAdminAction(req, 'unlock_login', { userId });
+    res.json({ status: 'success', message: 'Login unlocked' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not unlock the login' }); }
+});
 app.post('/admin/ban', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const { userId, action } = req.body, reason = textOf(req.body.reason).slice(0, 200);

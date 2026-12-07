@@ -17,6 +17,8 @@ function createFailGuard({ max, windowMs, lockMs, maxKeys = 50000 }) {
     const e = table.get(key);
     return e && e.lockedUntil > now ? e.lockedUntil - now : 0;
   }
+  // How many failures this key has had inside the window (the human check asks for more work once an address has a few).
+  function recent(key, now = Date.now()) { const e = table.get(key); return e ? e.times.filter(t => now - t < windowMs).length : 0; }
   // Record one failure; returns the lock time left if this one tripped the lock.
   function fail(key, now = Date.now()) {
     const e = table.get(key) || { times: [], lockedUntil: 0 };
@@ -27,6 +29,6 @@ function createFailGuard({ max, windowMs, lockMs, maxKeys = 50000 }) {
     if (table.size > maxKeys) prune(now);
     return locked(key, now);
   }
-  return { locked, fail, clear: key => table.delete(key), size: () => table.size, prune };
+  return { locked, fail, recent, clear: key => table.delete(key), size: () => table.size, prune };
 }
 module.exports = { createFailGuard };

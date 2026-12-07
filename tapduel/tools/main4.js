@@ -219,7 +219,8 @@ function npHelp(blocked) {
     ok: 'Got it', no: 'Later' });
 }
 function npAsk() {
-  if (!npSupported() || !S.uid || !S.ready || !npDue() || document.hidden || S.dlg || (window._td && _td.open)) return;
+  // never in the middle of something: only on a main tab, with nothing open and nobody typing (it is tried again every 5 minutes)
+  if (!npSupported() || !S.uid || !S.ready || !npDue() || document.hidden || S.dlg || S.stack.length || busyInput() || (window._td && _td.open)) return;
   var perm = Notification.permission; if (perm === 'granted') return;
   npMark();   // whatever the answer, the next question is 6 hours away
   if (perm === 'denied') { npHelp(true); return; }

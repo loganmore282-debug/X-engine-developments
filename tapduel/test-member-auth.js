@@ -87,7 +87,7 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
   for (let i = 0; i < 5; i++) { r = await E.call('/auth/login', { phone: '0770000003', password: 'bad' + i + 'xx' }); eq(r.code, 401); }
   r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); eq(r.code, 200, 'five wrong attempts do not lock a member who then gets it right');
   for (let i = 0; i < 5; i++) await E.call('/auth/login', { phone: '0770000003', password: 'bad' + i + 'xx' });
-  r = await E.call('/auth/login', { phone: '0770000003', password: 'bad6xxx' }); eq(r.code, 401, 'sixth consecutive wrong attempt (the success reset the count)');
+  r = await E.call('/auth/login', { phone: '0770000003', password: 'bad6xxx' }); ok(r.code === 429 && r.body.code === 'TOO_MANY_ATTEMPTS' && r.body.scope === 'phone' && r.body.retryAfterSec > 800, 'the sixth consecutive wrong attempt (the success reset the count) already says the number is locked, and for how long');
   r = await E.call('/auth/login', { phone: '0770000003', password: 'abcdef7391xy' }); ok(r.code === 429 && r.body.code === 'TOO_MANY_ATTEMPTS' && r.body.retryAfterSec > 0, 'locked: even the right password is refused: ' + r.code);
   const a3 = [...E.store.authAccounts.values()][0]; ok(!JSON.stringify(a3).includes('"abcdef7391xy"'), 'no plain password anywhere');
   a3.lockedUntil = new Date(Date.now() - 1000); E.store.authAccounts.set([...E.store.authAccounts.keys()][0], a3);

@@ -156,7 +156,9 @@ function draw(top) {
   Object.keys(keep).forEach(function (k) { var e = document.getElementById(k); if (e) e.value = keep[k]; });
   if (p.after) p.after(c.arg, !!top);
   window.scrollTo(0, top ? 0 : sy);
+  if (top) { app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); clearTimeout(_enterT); _enterT = setTimeout(function () { app.classList.remove('enter'); }, 900); }   // pages arrive with a little motion, but only when the page CHANGES (not on every refresh of the numbers)
 }
+var _enterT = 0;
 function busyInput() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
 
 /* ---------- shared pieces ---------- */

@@ -17,6 +17,41 @@ function showAuth(kind) {
   if (!$('#au_l')) { app.innerHTML = authForm('log') + authForm('reg'); }
   $('#au_l').classList.toggle('hide', S.auth !== 'log'); $('#au_r').classList.toggle('hide', S.auth !== 'reg');
   window.scrollTo(0, 0); hideLoader();
+  if (lockInfo()) authLockTick();
+}
+/* ---------- the human check: an animated shield while the phone solves the little puzzle the server sent ---------- */
+window.addEventListener('td-human', function (ev) {
+  var d = ev.detail || {}, el = document.getElementById('hc');
+  if (!d.on) { if (el) { el.classList.remove('show'); setTimeout(function () { var x = document.getElementById('hc'); if (x && !x.classList.contains('show')) x.remove(); }, 450); } return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'hc'; el.setAttribute('role', 'status');
+    el.innerHTML = '<div class="hc-card"><div class="hc-shield"><i></i><i></i><i></i><svg viewBox="0 0 24 24"><path class="sh" d="M12 2.6 19.6 5.4v5.7c0 4.7-3.2 8.8-7.6 10.3-4.4-1.5-7.6-5.6-7.6-10.3V5.4L12 2.6z"/><path class="ck" d="M8.3 12.3l2.7 2.7 4.9-5.4"/></svg><b class="scan"></b></div><h4>Checking that you are a person</h4><p>One moment. This keeps bots out.</p><div class="hc-bar"><i></i></div></div>';
+    document.body.appendChild(el); void el.offsetWidth;
+  }
+  el.classList.add('show');
+  if (d.ok) { el.classList.add('ok'); el.querySelector('h4').textContent = 'You are verified'; el.querySelector('p').textContent = 'Welcome in.'; }
+  else { el.classList.remove('ok'); el.querySelector('h4').textContent = 'Checking that you are a person'; el.querySelector('p').textContent = 'One moment. This keeps bots out.'; }
+});
+/* ---------- too many wrong passwords: the Log in button counts down the time left (it survives a reload) ---------- */
+var _lockT = 0;
+function lockInfo() { try { var o = JSON.parse(localStorage.getItem('td_lock') || 'null'); return o && o.until > Date.now() ? o : null; } catch (_) { return null; } }
+function authLock(sec, scope, phone) {
+  try { localStorage.setItem('td_lock', JSON.stringify({ until: Date.now() + sec * 1000, scope: scope || 'phone', phone: phone || '' })); } catch (_) {}
+  authLockTick();
+}
+function authLockTick() {
+  clearInterval(_lockT);
+  var b = $('#au_l .go'), inp = $('#l_ph'); if (!b) return;
+  var run = function () {
+    var o = lockInfo(), typed = localPhone(inp ? inp.value : '');
+    var mine = o && (o.scope === 'network' || !o.phone || localPhone(o.phone) === typed || !typed);
+    if (!b.dataset.t) b.dataset.t = b.textContent;
+    if (!o) { clearInterval(_lockT); try { localStorage.removeItem('td_lock'); } catch (_) {} b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }
+    if (!mine) { b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }   // a different number is not locked
+    var left = Math.ceil((o.until - Date.now()) / 1000);
+    b.disabled = true; b.classList.add('locked'); b.textContent = 'Try again in ' + Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2);
+  };
+  run(); _lockT = setInterval(run, 1000);
 }
 function refreshAuth() { var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholder = 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : ''); var n = document.querySelectorAll('.au .hero .nm'); n.forEach(function (x) { x.textContent = brandNow(); }); }
 function phoneCheck(raw, form, id) {
@@ -35,7 +70,7 @@ async function doLogin() {
   var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
   _authBusy = true; busyBtn('#au_l .go', true);
   try { await window.fbSignIn('+256' + d + '@tapduel.app', pw); }
-  catch (e) { authToast(e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
+  catch (e) { if (e && e.code === 'auth/too-many-requests' && e.retryAfterSec > 0) authLock(e.retryAfterSec, e.scope, d); authToast(e && e.code === 'auth/too-many-requests' ? (e.message && e.retryAfterSec ? e.message : 'Too many attempts. Try again later') : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : 'Incorrect phone number or password', form); }
   finally { _authBusy = false; busyBtn('#au_l .go', false); }
 }
 async function doReg() {
@@ -79,7 +114,21 @@ PAGES.home = {
   }
 };
 /* the balance on Home follows the wallet at once (a duel entry fee leaves it, earnings arrive) without repainting the page */
-function patchBal() { var e = $('.home .ba'); if (e) { var b = money(bal()); e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); } }
+function patchBal() {
+  var e = $('.home .ba'); if (!e) return;
+  var nb = bal(), old = e.dataset.v === undefined ? NaN : Number(e.dataset.v), b = money(nb);
+  e.dataset.v = nb;
+  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!isFinite(old) || old === nb || calm) { e.textContent = b; e.setAttribute('style', fitSize(b, 66, 560)); return; }
+  // the wallet counts up (or down) to its new figure, and flashes green or red for a moment
+  var t0 = Date.now(), dur = 650, up = nb > old; clearInterval(e._cnt);
+  e.classList.remove('up', 'dn', 'pop'); void e.offsetWidth; e.classList.add('pop', up ? 'up' : 'dn');
+  e._cnt = setInterval(function () {
+    var k = Math.min(1, (Date.now() - t0) / dur), v = old + (nb - old) * (1 - Math.pow(1 - k, 3));
+    var txt = money(k >= 1 ? nb : Math.round(v)); e.textContent = txt; e.setAttribute('style', fitSize(txt, 66, 560));
+    if (k >= 1) { clearInterval(e._cnt); setTimeout(function () { e.classList.remove('up', 'dn', 'pop'); }, 500); }
+  }, 30);
+}
 
 /* ---------- TEAM ---------- */
 PAGES.team = {

@@ -1855,6 +1855,7 @@ async function openUser(uid){
       ${SESSION_ROLE==='owner'?`<button class="btn ok sm" id="creditBtn">Credit</button>
       <button class="btn danger sm" id="debitBtn">Debit</button>
       <button class="btn ${u.status==='banned'?'ghost':'danger'} sm" id="banBtn">${u.status==='banned'?'Unban':'Ban'}</button>
+      <button class="btn ghost sm" id="unlockBtn" title="Lets this member log in again at once after too many wrong passwords (the lock ends by itself after 15 minutes)">Unlock login</button>
       <button class="btn danger sm" id="delBtn" title="Permanently deletes the login and personal data. Duels/transactions/withdrawals are kept as financial records.">Delete account</button>`:'<p class="muted" style="margin:0">Credit, debit, ban and delete are owner-only.</p>'}
     </div>
     ${SESSION_ROLE==='owner'?`<label style="margin-top:14px">Reset password</label>
@@ -1939,6 +1940,7 @@ async function openUser(uid){
     toast(d.message||d.status, d.status==='success'?'ok':'err');
     if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } else { b.disabled=false; b.textContent=lbl; }
   });
+  $('unlockBtn')?.addEventListener('click', async()=>{ const d=await api('/admin/unlock-login',{userId:uid}); toast(d.status==='success'?'Login unlocked':(d.message||'Failed'), d.status==='success'?'ok':'err'); });
   $('banBtn')?.addEventListener('click', async()=>{ const action=u.status==='banned'?'unban':'ban'; if(action==='ban' && !confirm(`Suspend ${u.phone}? This immediately blocks their deposits, withdrawals, purchases, and cashback.`)) return; const d=await api('/admin/ban',{userId:uid,action}); toast(d.status==='success'?('User '+action+'ned'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
   $('pwBtn')?.addEventListener('click', async()=>{
     const np=$('pwNew').value.trim();
