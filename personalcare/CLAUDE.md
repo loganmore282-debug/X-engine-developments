@@ -222,3 +222,7 @@ Owner: "I want a referral code in a link to determine what will the default coun
 - Guessing is **slowed, never blocked**: from the 6th wrong answer in a row each wrong answer waits 0.5 s longer (up to 3 s) before the reply (`slowWrongGuess`), after the check and outside the per-account lock, so the right password is never delayed and `failCount` resets on a correct login.
 - The only things that stop a member are the owner's explicit **Ban** and **Delete** in Admin > Users. A member who forgot the password is helped by the owner (Admin > Users > the member > Reset password); there is no SMS reset (no SMS provider).
 - Admin sign-in locks (owner key, staff logins) are unchanged.
+
+## No link previews at all (owner, Dec 2026: "Remove link previews") (admin v189)
+- Removed the Telegram preview card completely: `/public/link-preview-page`, `/public/link-preview-image`, the `linkpreview` picture slot, the settings `linkPreviewTitle` / `linkPreviewText`, the "Link preview (Telegram)" block in Admin > Pictures, the nginx rule that sent Telegram's crawler to the app (`$personalcare_tg_bot`) and `test-link-preview.js`.
+- Every link-preview crawler (WhatsApp, Telegram, Facebook, Twitter, Slack, Discord ...) now gets `/no-preview.html`, an empty page, so a pasted link shows no card; real browsers get the app.

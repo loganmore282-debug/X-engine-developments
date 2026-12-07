@@ -5,7 +5,7 @@ const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:a
 const server = fs.readFileSync(__dirname + '/server.js', 'utf8'), idx = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8');
 const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'), adm = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
-const a = server.indexOf('// ── START-UP LOADER VIDEO'), b = server.indexOf("// The path nginx puts in front of this server's routes");
+const a = server.indexOf('// ── START-UP LOADER VIDEO'), b = server.indexOf('// PersonalCare artwork needed by the current member surfaces');
 assert(a > 0 && b > a);
 // ── test videos: boxes built by hand ──
 const box = (type, payload) => { const h = Buffer.alloc(8); h.writeUInt32BE(8 + payload.length, 0); h.write(type, 4, 'latin1'); return Buffer.concat([h, payload]); };

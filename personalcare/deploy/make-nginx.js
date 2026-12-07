@@ -178,22 +178,18 @@ ${hdr(ADMIN_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;', 'add_he
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = /h5/ {
-        if ($personalcare_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         try_files $personalcare_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = / {
-        if ($personalcare_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         try_files $personalcare_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = /index.html {
-        if ($personalcare_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         try_files $personalcare_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = /share.html {
-        if ($personalcare_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         try_files $personalcare_bot_html /share.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
@@ -259,14 +255,8 @@ map $http_user_agent $personalcare_bad_ua {
     ~*(sqlmap|nikto|nmap|masscan|zgrab|zmap|hydra|medusa|ncrack|patator|gobuster|dirbuster|dirb/|wfuzz|ffuf|feroxbuster|nuclei|acunetix|nessus|openvas|netsparker|havij|w3af|wpscan|joomscan|whatweb|metasploit|msfconsole|appscan|skipfish|arachni|paros|grabber|httprint|webshag|nessus|burpcollaborator|zaproxy|owasp) 1;
 }
 
-# Link-preview crawlers (WhatsApp, Telegram, ...) get an empty page, every real
+# Link-preview crawlers (WhatsApp, Telegram, ...) get an empty page, so no link shows a preview card; every real
 # browser gets the real one (see no-preview.html and personalcare/CLAUDE.md).
-# Telegram's crawler alone is shown a link preview (title, text and a small square picture, all set in Admin > Pictures). It is sent to the app's
-# own server, which builds the page from those settings. WhatsApp and every other crawler stay on the empty page above.
-map $http_user_agent $personalcare_tg_bot {
-    default 0;
-    ~*TelegramBot 1;
-}
 map $http_user_agent $personalcare_bot_html {
     default '';
     ~*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|redditbot|Pinterest|vkShare|Viber|line-poker) '/no-preview.html';
