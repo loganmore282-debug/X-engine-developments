@@ -115,19 +115,14 @@ const healthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 *
 // getSettings()/getProducts()'s own 60s in-process cache (see their own
 // comments), so a flood here costs cheap memory reads, not repeated Mongo
 // hits, regardless of how generous this ceiling is.
-const LIVE_POLL_ROUTES = new Set(['/duel/sync', '/duel/stream', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
-// Tap Duel: while a round is on the phone sends its taps the moment the last answer comes back (up to ~60 a second) and keeps a live stream open; its own, wider limits so a
-// round is never cut by the 20-a-second poll limit. Both are memory-only calls.
-const DUEL_LIVE_ROUTES = new Set(['/duel/sync', '/duel/stream']);
-const duelLimiter = rateLimit({ windowMs: 60 * 1000, max: 6000, keyGenerator: rlKeyByUser, standardHeaders: true, legacyHeaders: false, message: { status: 'error', message: 'Too many requests. Slow down.' } });
-const duelIpLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 18000, standardHeaders: false, legacyHeaders: false, message: { status: 'error', message: 'Too many requests from this network. Slow down.' } });
+const LIVE_POLL_ROUTES = new Set(['/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages', '/deposit/marzpay/status']);   // the payment page asks about once a second: it must not use up the 60/min money bucket
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
 const livePollIpLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 60 * 1000, max: 3600, standardHeaders: false, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests from this network. Slow down.' } });
-app.use((req, res, next) => (req.path === '/health' ? healthLimiter(req, res, next) : DUEL_LIVE_ROUTES.has(req.path) ? duelIpLimiter(req, res, next) : LIVE_POLL_ROUTES.has(req.path) ? livePollIpLimiter(req, res, next) : ipOnlyLimiter(req, res, next)));
-app.use((req, res, next) => (req.path === '/health' ? next() : DUEL_LIVE_ROUTES.has(req.path) ? duelLimiter(req, res, next) : LIVE_POLL_ROUTES.has(req.path) ? livePollLimiter(req, res, next) : globalLimiter(req, res, next)));
+app.use((req, res, next) => (req.path === '/health' ? healthLimiter(req, res, next)  : LIVE_POLL_ROUTES.has(req.path) ? livePollIpLimiter(req, res, next) : ipOnlyLimiter(req, res, next)));
+app.use((req, res, next) => (req.path === '/health' ? next()  : LIVE_POLL_ROUTES.has(req.path) ? livePollLimiter(req, res, next) : globalLimiter(req, res, next)));
 
 const apiLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
@@ -180,7 +175,7 @@ app.use('/admin/', async (req, _res, next) => {
 // '/turntable/spin' belongs here because it
 // pays real money on an unauthenticated-body POST, so it gets the strict
 // 60/min per-user cap rather than only the 400/min global one.
-['/withdraw/request', '/invest/create', '/bonus/claim', '/wheel/spin', '/duel/join', '/duel/cancel', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
+['/withdraw/request', '/invest/create', '/bonus/claim', '/wheel/spin', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
  '/redeem', '/turntable/spin', '/deposit/manual/order', '/deposit/manual/submit']
   .forEach(p => app.use(p, p === '/deposit/marzpay'
     ? (req, res, next) => (req.path === '/status' ? next() : apiLimiter(req, res, next))   // the status poll has its own (live poll) limit above
@@ -218,37 +213,11 @@ const keepRawBody = (req, res, buf) => { if (RAW_BODY_ROUTES.has(req.path)) req.
 const rawJsonParser = express.json({ limit: '64kb', verify: keepRawBody });
 app.use((req, res, next) => (RAW_BODY_ROUTES.has(req.path) ? rawJsonParser : HUGE_JSON_ROUTES.has(req.path) ? hugeJsonParser : IMAGE_BODY_ROUTES.has(req.path) ? bigJsonParser : smallJsonParser)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '64kb' }));
+app.use((req, res, next) => { req._country = MEMBER_COUNTRY; next(); });   // every request belongs to the one country
 
-// ── COUNTRIES AND CURRENCIES (fx.js) ──
-// Everything is stored and paid in UGX. For a signed-in member of another country whose rate the owner has set (Admin > Countries), every JSON answer is converted to that member's
-// currency on its way out (money fields by name, and "UGX 1,234" inside any sentence), and the amount on the few routes that take one is converted back to UGX on its way in.
-// Uganda's members, members of a country with no rate, admins and every callback are never touched. Anything that works with the stored UGX (the ledger, the wallet, payouts) is unaware.
-const FX = require('./fx.js');
-const FX_INPUT_ROUTES = new Set(['/deposit/manual/order', '/deposit/order/create', '/deposit/marzpay', '/withdraw/request']);
-const FX_SKIP = /^\/(admin|auth|deploy|pesajet|tavupay)\b|^\/(deposit|withdraw)\/callback$/;
-app.use(async (req, res, next) => {
-  try {
-    if (/^Bearer /.test(req.headers.authorization || '') && !FX_SKIP.test(req.path)) {
-      const dec = await _decodeAuth(req);
-      const sett = dec ? await getSettings() : null;
-      const fx = dec ? FX.fxFor(dec.phone, sett.countryRates) : null;
-      if (dec) req._country = FX.countryOfPhone(dec.phone).key;   // (known even when the owner has set no rate for it)
-      if (dec && req.path === '/account') { const send0 = res.json.bind(res); res.json = body => send0(body && typeof body === 'object' && !Array.isArray(body) ? { ...body, country: req._country } : body); }
-      if (fx) {
-        req._fx = fx;
-        if (req.method === 'POST' && FX_INPUT_ROUTES.has(req.path) && req.body && req.body.amount != null && /^\d+$/.test(String(req.body.amount))) {
-          let ugx = FX.toUGX(Number(req.body.amount), fx.rate);
-          const mult = req.path === '/withdraw/request' ? Math.max(0, Math.floor(Number(sett.withdrawMultiple) || 0)) : 0;
-          if (mult > 0 && Number.isFinite(ugx)) ugx = Math.max(mult, Math.round(ugx / mult) * mult);   // the nearest amount the withdrawal rule allows
-          if (Number.isFinite(ugx) && ugx > 0) { req.body.localAmount = Number(req.body.amount); req.body.amount = ugx; }
-        }
-        const send = res.json.bind(res);
-        res.json = body => send(FX.convertBody(body, req.path, fx));
-      }
-    }
-  } catch (e) { console.error('Currency conversion skipped:', e.message); }
-  next();
-});
+// ── ONE COUNTRY: SENEGAL ──
+// Everything is stored, paid and shown in FCFA (XOF), account numbers are Senegal's (+221, 9 digits), the clock is Africa/Dakar (UTC+0). There is no conversion layer.
+const MEMBER_COUNTRY = (process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production') ? 'ug' : 'sn'; // 'ug' only in the gateway tests
 
 // PersonalCare runs entirely on one Hostinger VPS -- backend (pm2, :3000) and both
 // static frontends (nginx, app./admin. subdomains) on the same box. The
@@ -490,13 +459,20 @@ const MARZ_TIMEOUT = 20000;
 const MARZSMS_BASE = 'https://sms.wearemarz.com/api/v1';
 const MARZSMS_KEY  = process.env.MARZSMS_KEY || '';
 
-// Uganda is the only supported currency and phone market. Historical accounts
-// with another currency remain in storage for review, but cannot transact.
-const DEFAULT_REGION_KEY = 'ug';
-const DEFAULT_REGION = Object.freeze({
+// Senegal is the only supported country: money is FCFA (XOF), numbers are +221 with 9 digits, the clock is Africa/Dakar (UTC+0).
+// Historical accounts of another country remain in storage for review, but cannot sign in.
+// TEST SWITCH ONLY: the automatic gateways (MarzPay / PesaJet / TavuPay) still live in this file and serve Uganda (dial 256) only. Their
+// own tests run the server with PERSONALCARE_TEST_REGION=ug so the gateway code keeps being checked. Ignored in production.
+const _TEST_UGANDA = process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production';
+const DEFAULT_REGION_KEY = _TEST_UGANDA ? 'ug' : 'sn';
+const DEFAULT_REGION = Object.freeze(_TEST_UGANDA ? {
   key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256',
   localLength: 9, prefixes: ['7'], utcOffsetMin: 180,
-  active: true, isDefault: true, languages: ['en', 'lg', 'sw', 'fr'], defaultLang: 'en',
+  active: true, isDefault: true, languages: ['en'], defaultLang: 'en',
+} : {
+  key: 'sn', name: 'Senegal', currency: 'FCFA', dialCode: '221',
+  localLength: 9, prefixes: ['7'], utcOffsetMin: 0,
+  active: true, isDefault: true, languages: ['fr', 'en'], defaultLang: 'fr',
 });
 let _mainAllowedHosts = [];
 let _baseDomain = 'personalcare-platform.com';
@@ -569,7 +545,7 @@ app.use((req, res, next) => {
 });
 
 // ── MAINTENANCE GATE ──
-const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/wheel', '/duel', '/redeem', '/turntable'];
+const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/wheel', '/redeem', '/turntable'];
 const GUARD_EXEMPT = new Set(['/', '/health', '/deposit/callback', '/withdraw/callback', '/pesajet/webhook', '/tavupay/webhook']);
 // The platform's name, as the owner last set it in Admin -> Settings. Every
 // server-side string that names the app goes through here rather than
@@ -721,9 +697,7 @@ const DEFAULT_SETTINGS = {
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
-  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {}, countryContacts: {},
-  // Tap Duel (Admin > Settings > Tap Duel; saved only by /admin/tapduel/save)
-  tapDuelEnabled: true, tapDuelFeePct: 10, tapDuelStakes: [2500, 5000, 15000, 50000, 200000, 500000], tapDuelSeconds: [10, 20, 30], tapDuelNeedsPurchase: true, tapDuelMaxTps: 12,
+  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -1200,13 +1174,11 @@ function fmtMoney(n, currency) {
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 // Cut the text first: the tag-stripping pattern is quadratic on a long run of '<' with no '>', so an unbounded string could freeze the one-process server.
 function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g, '').trim(); }
-// The region's own wall clock. Kampala (UTC+3) for Uganda, and whatever
+// The region's own wall clock: Dakar (UTC+0, no daylight saving) for Senegal, and whatever
 // utcOffsetMin the admin set for any other country -- a withdraw window of
 // "09:00 to 17:00" has to mean nine in the morning where the member lives,
-// not nine in Kampala. Named eatNow() still because every caller and every
-// stored date/time field was written against EAT and Uganda is still the
-// only region with data in it.
-function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180) * 60000; }
+// not nine in Kampala. Still named eatNow() (the app began in East Africa); it is Dakar time now.
+function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 0) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
 // The fee charged on a withdrawal made at `atMs`: the WEEKEND fee (Admin -> Settings -> Weekend withdrawal fee) on Saturday and Sunday of the member's own country,
 // the normal fee on every other day. A blank weekend fee means the normal fee all week.
@@ -1543,44 +1515,15 @@ function cleanPhone(raw, region) {
 // 0.../256.../+256... shapes every existing member uses keep working untouched; every other country must be typed internationally.
 // The member app carries the same list (ACCOUNT_COUNTRIES in user-src/original_module.js); test-account-countries.js keeps them equal.
 const ACCOUNT_COUNTRIES = [
-  ['UG', 'Uganda', '256', 9, 9], ['KE', 'Kenya', '254', 9, 9], ['TZ', 'Tanzania', '255', 9, 9], ['RW', 'Rwanda', '250', 9, 9],
-  ['BI', 'Burundi', '257', 8, 8], ['SS', 'South Sudan', '211', 9, 9], ['CD', 'DR Congo', '243', 9, 9], ['ET', 'Ethiopia', '251', 9, 9],
-  ['SO', 'Somalia', '252', 7, 9], ['SD', 'Sudan', '249', 9, 9], ['NG', 'Nigeria', '234', 10, 10], ['GH', 'Ghana', '233', 9, 9],
-  ['CI', "Cote d'Ivoire", '225', 10, 10], ['SN', 'Senegal', '221', 9, 9], ['CM', 'Cameroon', '237', 9, 9], ['AO', 'Angola', '244', 9, 9],
-  ['ZM', 'Zambia', '260', 9, 9], ['ZW', 'Zimbabwe', '263', 9, 9], ['MW', 'Malawi', '265', 7, 9], ['MZ', 'Mozambique', '258', 9, 9],
-  ['BW', 'Botswana', '267', 7, 8], ['NA', 'Namibia', '264', 7, 9], ['ZA', 'South Africa', '27', 9, 9], ['EG', 'Egypt', '20', 10, 10],
-  ['MA', 'Morocco', '212', 9, 9], ['DZ', 'Algeria', '213', 9, 9], ['TN', 'Tunisia', '216', 8, 8],
-  ['US', 'United States / Canada', '1', 10, 10], ['GB', 'United Kingdom', '44', 10, 10], ['IE', 'Ireland', '353', 9, 9],
-  ['FR', 'France', '33', 9, 9], ['DE', 'Germany', '49', 10, 11], ['ES', 'Spain', '34', 9, 9], ['IT', 'Italy', '39', 9, 10],
-  ['NL', 'Netherlands', '31', 9, 9], ['BE', 'Belgium', '32', 9, 9], ['SE', 'Sweden', '46', 7, 9], ['NO', 'Norway', '47', 8, 8],
-  ['DK', 'Denmark', '45', 8, 8], ['CH', 'Switzerland', '41', 9, 9], ['TR', 'Turkey', '90', 10, 10],
-  ['AE', 'United Arab Emirates', '971', 9, 9], ['SA', 'Saudi Arabia', '966', 9, 9], ['QA', 'Qatar', '974', 8, 8], ['KW', 'Kuwait', '965', 8, 8],
-  ['IN', 'India', '91', 10, 10], ['PK', 'Pakistan', '92', 10, 10], ['BD', 'Bangladesh', '880', 10, 10], ['CN', 'China', '86', 11, 11],
-  ['JP', 'Japan', '81', 10, 10], ['KR', 'South Korea', '82', 9, 10], ['SG', 'Singapore', '65', 8, 8], ['MY', 'Malaysia', '60', 9, 10],
-  ['ID', 'Indonesia', '62', 9, 11], ['PH', 'Philippines', '63', 10, 10], ['TH', 'Thailand', '66', 9, 9], ['VN', 'Vietnam', '84', 9, 9],
-  ['AU', 'Australia', '61', 9, 9], ['NZ', 'New Zealand', '64', 8, 10], ['BR', 'Brazil', '55', 10, 11], ['MX', 'Mexico', '52', 10, 10],
-  ['TG', 'Togo', '228', 8, 8], ['BF', 'Burkina Faso', '226', 8, 8], ['BJ', 'Benin', '229', 8, 10],
-  ['AR', 'Argentina', '54', 10, 10], ['CO', 'Colombia', '57', 10, 10],
+  (process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production') ? ['UG', 'Uganda', '256', 9, 9] : ['SN', 'Senegal', '221', 9, 9],
 ].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
-// The countries a NEW member can sign up in (fx.js: Uganda, the base, and the ten the owner sets a rate for). The rest of the list above still parses, so a member who opened an account
-// in another country earlier keeps signing in; they simply see UGX.
-function isOfferedIso(iso) { return FX.COUNTRIES.some(c => c.iso === iso); }
-// The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
+function isOfferedIso(iso) { return iso === ACCOUNT_COUNTRIES[0].iso; }
+// The canonical form of a member's account number: "+221" + the 9 digits of a Senegalese mobile number (they start with 7: 70, 75, 76, 77, 78), or null.
+// Typed as 77 123 45 67, 0771234567, 221771234567 or +221 77 123 45 67 - all the same account.
 function accountPhone(raw) {
   const t = String(raw == null ? '' : raw);
   if (/[^0-9+\-\s().]/.test(t)) return null;
-  const ug = cleanPhone(raw);
-  if (ug) return ug;
-  if (!/^\s*\+/.test(t)) return null;
-  const d = t.replace(/\D/g, '');
-  const c = ACCOUNT_COUNTRIES.find(x => x.iso !== 'UG' && d.startsWith(x.dial));
-  if (!c) return null;
-  // The fourteen countries have exact rules (length, the digits a mobile number starts with, and whether the leading 0 belongs to the number): fx.js PHONE_RULES.
-  if (FX.PHONE_RULES[c.iso]) { const nat = FX.nationalOf(c.iso, d.slice(c.dial.length)); return nat ? '+' + c.dial + nat : null; }
-  let local = d.slice(c.dial.length);
-  if (local.startsWith('0')) local = local.replace(/^0+/, '');
-  if (local.length < c.min || local.length > c.max) return null;
-  return '+' + c.dial + local;
+  return cleanPhone(raw);
 }
 // A stored number split into its dialling code and national digits (for masking and display).
 function splitAccountPhone(phone) {
@@ -3621,7 +3564,7 @@ app.get('/wheel/status', async (req, res) => {
     const sett = await getSettings();
     res.set('Cache-Control', 'no-store');
     if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
-    await grantDailySpins(uid, sett, req._fx ? req._fx.tzMin : undefined);
+    await grantDailySpins(uid, sett, undefined);
     res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
       perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0) });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
@@ -3638,7 +3581,7 @@ app.post('/wheel/spin', async (req, res) => {
       if (!uSnap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
       if (uSnap.data().status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
       if (uSnap.data().registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
-      await grantDailySpins(uid, sett, req._fx ? req._fx.tzMin : undefined);
+      await grantDailySpins(uid, sett, undefined);
       const open = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(5).get();
       if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: wheelCount(sett.wheelSpinsPerDay, 0) > 0 ? 'You have no spins now. A new free spin comes every day at 00:00. You also earn one when you buy a Locking product or when a friend you invited buys one.' : 'You have no spins. Buy a Locking product or invite a friend who buys one to earn a spin.' } }; return; }
       // A spin that was rolled but never finished (a crash) is finished first, with the same result.
@@ -3676,60 +3619,6 @@ app.get('/admin/wheel', async (req, res) => {
     const sett = await getSettings();
     res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perLocked: wheelCount(sett.wheelSpinsPerLocked, 1), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0), dailyNeedsPurchase: sett.wheelDailyNeedsPurchase === true });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
-});
-// ── COUNTRIES (Admin > Countries) ──
-// The owner sets, for each country, how many UGX one unit of its currency is worth. Blank or 0 = the country is not converted (its members see UGX). The list also shows, per country, the
-// time there right now, whether it is the weekend there and the withdrawal fee in force there at this moment (the weekend fee follows each country's own midnight).
-app.get('/admin/countries', async (req, res) => {
-  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const sett = await getSettings(), now = Date.now();
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    res.json({ status: 'success', countries: FX.COUNTRIES.map(c => {
-      const d = new Date(now + c.tzMin * 60000), fee = withdrawFeeFor(sett, now, c.tzMin), pad = n => String(n).padStart(2, '0');
-      return { key: c.key, name: c.name, code: c.code, symbol: c.symbol, dial: c.dial, base: !!c.base, tzMin: c.tzMin, rate: c.base ? 1 : FX.rateOf(sett.countryRates, c.key),
-        localTime: pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()), day: days[d.getUTCDay()], weekend: d.getUTCDay() === 0 || d.getUTCDay() === 6, feePct: fee.pct, feeIsWeekend: fee.weekend,
-        window: withdrawWindowState(sett, now, c.tzMin).open };
-    }).map(c => ({ ...c, group: ((sett.countryContacts || {})[c.key] || {}).group || '', service: ((sett.countryContacts || {})[c.key] || {}).service || '' })), generalGroup: sett.telegramGroup || sett.whatsappGroup || sett.telegramChannel || '', generalService: sett.supportTelegram || '', weekendFeeSet: sett.weekendFeePct !== null && sett.weekendFeePct !== undefined && sett.weekendFeePct !== '' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the countries' }); }
-});
-app.post('/admin/countries/save', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const input = (req.body && req.body.rates) || {};
-    const rates = {};
-    for (const c of FX.COUNTRIES) {
-      if (c.base || !(c.key in input)) continue;
-      const raw = input[c.key];
-      if (raw === '' || raw === null || raw === 0 || raw === '0') continue;   // blank = off
-      const n = Number(typeof raw === 'string' ? raw.trim() : raw);
-      if (!Number.isFinite(n) || n <= 0 || n > 10000000) return res.status(400).json({ status: 'error', message: `${c.name}: the rate must be a number above 0 (how many UGX one ${c.code} is worth).` });
-      rates[c.key] = Math.round(n * 1e6) / 1e6;
-    }
-    // Each country's own Group and Customer Service links (http / https only; blank clears and the general link is used again).
-    const inContacts = (req.body && req.body.contacts) || null;
-    const sNow = await getSettings();
-    const contacts = { ...(sNow.countryContacts || {}) };
-    if (inContacts && typeof inContacts === 'object') {
-      for (const c of FX.COUNTRIES) {
-        if (!(c.key in inContacts)) continue;
-        const raw = inContacts[c.key] || {};
-        const group = String(raw.group == null ? '' : raw.group).trim(), service = String(raw.service == null ? '' : raw.service).trim();
-        for (const [v, what] of [[group, 'Group'], [service, 'Customer Service']]) {
-          if (v.length > 300 || !isSafeExternalUrl(v)) return res.status(400).json({ status: 'error', message: `${c.name}: the ${what} link must be a full web address starting with https:// (or blank).` });
-        }
-        if (group || service) contacts[c.key] = { group, service }; else delete contacts[c.key];
-      }
-    }
-    // A request that leaves a country out keeps what is stored for it.
-    const prev = (await getSettings()).countryRates || {};
-    const next = {};
-    for (const c of FX.COUNTRIES) { if (c.base) continue; if (c.key in input) { if (c.key in rates) next[c.key] = rates[c.key]; } else if (FX.rateOf(prev, c.key) > 0) next[c.key] = FX.rateOf(prev, c.key); }
-    await db.collection('settings').doc('main').set({ countryRates: next, countryContacts: contacts }, { merge: true });
-    _settingsCacheTs = 0;
-    logAdminAction(req, 'country_rates_saved', { countries: Object.keys(next), contacts: Object.keys(contacts) });
-    res.json({ status: 'success', rates: next, contacts });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the rates' }); }
 });
 app.post('/admin/wheel/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -4027,19 +3916,8 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'tapDuelEnabled', 'tapDuelFeePct', 'tapDuelStakes', 'tapDuelSeconds', 'tapDuelNeedsPurchase', 'tapDuelMaxTps', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
-    }
-    // Each country has its own Group and Customer Service (Admin > Countries). The links in Settings > Support are Uganda's. A signed-in member of ANOTHER country gets only their own country's
-    // links, and where it has none the link is empty (the app then says it has not been set yet): they are never sent to Uganda's or another country's group. A Ugandan keeps the Settings
-    // links unless Uganda has its own below. Someone not signed in (the login screen) gets the Settings links.
-    if (req._country) {
-      const cc = (s.countryContacts || {})[req._country] || {};
-      if (req._country !== 'ug') { rest.telegramGroup = cc.group || ''; rest.whatsappGroup = ''; rest.telegramChannel = ''; rest.supportTelegram = cc.service || ''; }
-      else {
-        if (cc.group) { rest.telegramGroup = cc.group; rest.whatsappGroup = ''; rest.telegramChannel = ''; }
-        if (cc.service) rest.supportTelegram = cc.service;
-      }
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
     // countdown and every rate have to take effect on the next launch, not a
@@ -4057,7 +3935,7 @@ app.get('/public/settings', async (req, res) => {
       // depositPayAEnabled before manual deposit collection -- PAY B -- was
       // removed outright; renamed since "PAY A" no longer means anything
       // once there is no PAY B to contrast it with.)
-      depositAvailable: payAAvailable(s),
+      depositAvailable: payAAvailable(s) || !gatewayServesRegion(depositAutomaticProvider(s), currentRegion()),   // no automatic gateway reaches Senegal: deposits go through Manual Pay / USDT, which the Deposit page itself lists
       depositHotMethod: await getHotDepositMethod(),
       shareDomain: SHARE_DOMAIN,
     // How many countries this platform runs in. The app only uses it to add
@@ -4170,21 +4048,7 @@ function publicProductView(p, sett) {
 //
 // The browser only revalidates an HTTP/1.1 response, which is fine here and
 // was a real trap in the harness -- see test-boot-speed.py's own note.
-const _fxPublicBuilt = new Map();   // converted copies of the (shared, cached) public answers, one per country + rate + source version
 function publicJson(req, res, body, cacheControl, prebuilt) {
-  // A signed-in member of another country (fx.js) gets this answer in their own currency: converted from the shared copy, never written back to it.
-  if (req._fx && !/^\/public\/(banner|announcement|loader|link-preview|personalcare-images|about-content)/.test(req.path)) {
-    try {
-      const ck = prebuilt ? req.path + '|' + prebuilt.key + '|' + req._fx.country + '|' + req._fx.rate : '';
-      let hit = ck ? _fxPublicBuilt.get(ck) : null;
-      if (!hit) {
-        const conv = FX.convertBody(prebuilt ? JSON.parse(prebuilt.raw) : body, req.path, req._fx), r = JSON.stringify(conv);
-        hit = { raw: r, etag: 'W/"' + crypto.createHash('sha1').update(r).digest('base64').slice(0, 22) + '"' };
-        if (ck) { if (_fxPublicBuilt.size > 60) _fxPublicBuilt.clear(); _fxPublicBuilt.set(ck, hit); }
-      }
-      prebuilt = hit;
-    } catch (e) { console.error('Currency conversion of a public answer skipped:', e.message); }
-  }
   let raw, etag;
   if (prebuilt) { raw = prebuilt.raw; etag = prebuilt.etag; }
   else {
@@ -4564,8 +4428,8 @@ async function completeRegistrationCore(userId, referralCode, phone) {
       // the whole country was shut. Reported as "make sure referrals are
       // working". Two regions sharing a currency have no arithmetic problem,
       // which is the only thing this rule was ever protecting.
-      if (String(refDoc.data().regionKey || DEFAULT_REGION_KEY) !== DEFAULT_REGION_KEY)
-        return { code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Uganda referral code.' } };
+      if (!['sn', 'ug'].includes(String(refDoc.data().regionKey || DEFAULT_REGION_KEY)))
+        return { code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a valid referral code.' } };
       referrerId = refDoc.id;
     }
 
@@ -6096,7 +5960,7 @@ app.post('/withdraw/request', async (req, res) => {
     // to this time." The app draws the hours on the screen, but this route is
     // a plain authenticated POST -- a rule that lives only in the client is
     // not a rule.
-    const win = withdrawWindowState(sett, Date.now(), req._fx ? req._fx.tzMin : undefined);
+    const win = withdrawWindowState(sett, Date.now(), undefined);
     // A member the owner has marked "withdraw any time" (Admin > Users > the member) is not held to the hours. Read only
     // when the window is actually closed, so ordinary requests cost no extra read.
     // The same mark also lifts the daily number of withdrawals (the owner's "unrestricted" member), so it is read for every request.
@@ -6123,7 +5987,7 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
 
-    const feeNow = withdrawFeeFor(sett, Date.now(), req._fx ? req._fx.tzMin : undefined), feePct = feeNow.pct;
+    const feeNow = withdrawFeeFor(sett, Date.now(), undefined), feePct = feeNow.pct;
     if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
     if (Number(sett.maxWithdraw) > 0 && amt > Number(sett.maxWithdraw)) throw new Error(`Maximum withdraw is ${fmtMoney(sett.maxWithdraw)}`);
     const fee = Math.round(amt * feePct / 100);
@@ -6192,7 +6056,7 @@ app.post('/withdraw/request', async (req, res) => {
       // request that an administrator could still send.
       await witRef.set({ userId, amount: amt, fee, net, feePct, weekendFee: feeNow.weekend, holder, network: rawNetwork, phone: destValue, ref,
         ...(cryptoOut ? { crypto: true, usdtAmount, usdtRate: usdtRateNow } : {}),
-        ...(goPayOut ? { byHand: true, payCountry: req._country, payCurrency: req._fx ? req._fx.code : 'UGX', payLocalNet: req._fx ? FX.toLocal(net, req._fx.rate, 'exact') : net } : {}),
+        ...(goPayOut ? { byHand: true } : {}),
         status: 'creating', regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp() });
       const debited = await uRef.updateIf({ walletBalance: { $gte: amt - 0.005 }, status: { $ne: 'banned' }, debitedWithdrawalIds: { $ne: witId } }, {
         walletBalance: FieldValue.increment(-amt), debitedWithdrawalIds: FieldValue.arrayUnion(witId)
@@ -7503,8 +7367,8 @@ app.post('/bank/save', async (req, res) => {
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
   const isMobileMoney = NETWORK_NAMES.has(rawNetwork);
-  // Members of another country (fx.js) have no MTN, Airtel or bank here: their payout account is a Manual Pay account (any account number or handle the owner can pay) or a USDT wallet.
-  const foreignMember = !!req._country && req._country !== 'ug';
+  // Senegal has no MTN, Airtel or bank gateway here: the payout account is a Manual Pay account (any account number or handle the owner can pay, e.g. a Wave or Orange Money number) or a USDT wallet.
+  const foreignMember = !!req._country && req._country !== 'ug';   // always true in production (Senegal); false only under PERSONALCARE_TEST_REGION=ug
   if (foreignMember && !cryptoNetworkOf(rawNetwork) && rawNetwork !== 'Manual Pay') return res.status(400).json({ status: 'error', message: 'Choose Manual Pay or a USDT wallet.' });
   if (!foreignMember && rawNetwork === 'Manual Pay') return res.status(400).json({ status: 'error', message: 'Manual Pay accounts are for members outside Uganda.' });
   if (rawNetwork === 'Manual Pay') {
@@ -8101,11 +7965,11 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.tapDuelEnabled; delete updates.tapDuelFeePct; delete updates.tapDuelStakes; delete updates.tapDuelSeconds; delete updates.tapDuelNeedsPurchase; delete updates.tapDuelMaxTps; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Uganda settings are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Senegal settings are supported.' });
     // The weekend fee: blank = the normal fee all week; otherwise 0 up to (not including) 100.
     if ('weekendFeePct' in updates) {
       const raw = updates.weekendFeePct;
@@ -8612,7 +8476,7 @@ app.post('/admin/products/save', async (req, res) => {
   try {
     const list = Array.isArray(req.body.products) ? req.body.products : [];
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Uganda products are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Senegal products are supported.' });
     const sanitized = [];
     // Owner: "make sure all 2 asset name fields are editable" -- Key is no
     // longer locked once an asset exists, so a save can now be a RENAME
@@ -9783,7 +9647,7 @@ function channelCountries(c) {
   if (Array.isArray(c.countries) && c.countries.length) return c.countries;
   return isManualChannel(c) && mobileNameOf(c.network || c.name) ? ['ug'] : null;
 }
-function channelShownTo(c, country) { const l = channelCountries(c); return !l || l.includes(country || 'ug'); }
+function channelShownTo(c, country) { const l = channelCountries(c); return !l || l.includes(country || MEMBER_COUNTRY); }
 async function activePayChannels(country) {
   try { return (await readPayChannels()).filter(c => c.active !== false && c.accountNumber && (isManualChannel(c) || payNetworkOf(c.network || c.name)) && channelShownTo(c, country)); }
   catch (_) { return []; }
@@ -9808,18 +9672,18 @@ app.get('/public/referral-country', referralCountryLimiter, async (req, res) => 
     const phone = u ? String((u.data() || {}).phone || '') : '';
     const sp = phone ? splitAccountPhone(phone) : null;
     // A number kept in Uganda's own shape has no dialling code to split: it is Uganda's.
-    const iso = !phone ? '' : (sp && sp.iso ? sp.iso : (/^\+/.test(phone) ? '' : 'UG'));
+    const iso = !phone ? '' : (sp && sp.iso ? sp.iso : '');
     res.json({ status: 'success', country: iso && isOfferedIso(iso) ? iso : '' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not look that up right now.' }); }
 });
 // The members only learn WHICH networks can be paid with; the numbers themselves are shown only inside an order.
 app.get('/public/pay-channels', async (req, res) => {
   try {
-    const rows = await activePayChannels(req._country);
+    const rows = await activePayChannels(MEMBER_COUNTRY);
     const coins = Object.keys(CRYPTO_NETWORKS).filter(n => rows.some(c => payNetworkOf(c.network || c.name) === n));
     const names = []; for (const c of rows) if (isManualChannel(c)) { const nm = manualNameOf(c.network || c.name); if (!names.some(x => x.toLowerCase() === nm.toLowerCase())) names.push(nm); }
     res.set('Cache-Control', 'no-store');
-    res.json({ status: 'success', crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain, label: ((rows.find(c => payNetworkOf(c.network || c.name) === n && cleanPayText(c.label, 40)) || {}).label) || '' })), manual: names.map(name => ({ name })), rate: Number((await getSettings()).usdtRate) || 0, country: req._country || 'ug', foreign: !!req._country && req._country !== 'ug' });
+    res.json({ status: 'success', crypto: coins.map(n => ({ network: n, chain: CRYPTO_NETWORKS[n].chain, label: ((rows.find(c => payNetworkOf(c.network || c.name) === n && cleanPayText(c.label, 40)) || {}).label) || '' })), manual: names.map(name => ({ name })), rate: Number((await getSettings()).usdtRate) || 0, country: MEMBER_COUNTRY || 'ug', foreign: !!MEMBER_COUNTRY && MEMBER_COUNTRY !== 'ug' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load payment options' }); }
 });
 app.post('/admin/pay-channels/list', async (req, res) => {
@@ -9835,7 +9699,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
     const id = b.id ? String(b.id) : '';
     const existing = id ? rows.find(r => r.id === id) : null;
     // The countries this number is shown to (empty = the old rule: MTN / Airtel for Uganda only, everything else for every country).
-    const chosenCountries = Array.isArray(b.countries) ? Array.from(new Set(b.countries.map(x => String(x).toLowerCase()).filter(k => FX.countryByKey(k)))) : (existing && Array.isArray(existing.countries) ? existing.countries : []);
+    const chosenCountries = Array.isArray(b.countries) ? Array.from(new Set(b.countries.map(x => String(x).toLowerCase()).filter(k => k === MEMBER_COUNTRY))) : (existing && Array.isArray(existing.countries) ? existing.countries : []);
     if (id && !existing) return res.status(404).json({ status: 'error', message: 'That payment number no longer exists.' });
     // A method the owner names himself (kind 'manual'), or one of the two USDT networks. An existing row keeps its kind.
     const wantManual = existing ? isManualChannel(existing) : b.kind === 'manual';   // only an explicit request makes a named method (a bare "MTN" is still refused)
@@ -9905,7 +9769,7 @@ app.post('/deposit/manual/order', async (req, res) => {
   // A USDT order has no payer number: the member pays from any wallet and later gives the transaction hash. A method the owner named works the same way
   // with a number: the member pays to it and gives the transaction ID.
   try {
-    const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activePayChannels(req._country)]);
+    const [uSnap, sett, channels] = await Promise.all([db.collection('users').doc(userId).get(), getSettings(), activePayChannels(MEMBER_COUNTRY)]);
     let network = payMethodOf(channels, req.body.network);
     if (!network) return res.status(400).json({ status: 'error', message: 'Please select a payment method' });
     const rate = Number(sett.usdtRate) || 0;
@@ -9957,7 +9821,6 @@ app.post('/deposit/manual/order', async (req, res) => {
       await depRef.set({
         userId, method: 'manual', provider: 'manual', amount: amt, ref, status: 'pending',
         network, channelId: ch.id, channelKind: isManualChannel(ch) ? 'manual' : 'crypto', assignedNumber: ch.accountNumber, assignedName: ch.accountName, senderPhone: payerStored, label: ch.label || '', ...(usdtAmount ? { usdtAmount, usdtRate: rate } : {}),
-        ...(req._fx ? { payCountry: req._fx.country, payCurrency: req._fx.code, paySymbol: req._fx.symbol, payLocalAmount: FX.toLocal(amt, req._fx.rate, 'exact') } : {}),
         commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [],
         regionKey: currentRegionKey(), date, time,
         expiresAt: new Date(expiresMs), createdAt: FieldValue.serverTimestamp(),
@@ -10437,7 +10300,7 @@ app.get('/admin/pesajet/summary', async (req, res) => {
     const truncated = depSnap.size >= PESAJET_SUMMARY_SCAN || witSnap.size >= PESAJET_SUMMARY_SCAN;
     const zero = () => ({ collected: 0, collectedCount: 0, paidOut: 0, paidOutCount: 0,
                           pendingIn: 0, pendingInCount: 0, pendingOut: 0, pendingOutCount: 0 });
-    const summary = Object.assign({ regionKey: 'ug', currency: 'UGX' }, zero());
+    const summary = Object.assign({ regionKey: 'sn', currency: 'FCFA' }, zero());
     for (const d of depSnap.docs) {
       const row = d.data();
       const amt = finiteMoney(row.displayAmount != null ? row.displayAmount : row.amount);
@@ -12011,9 +11874,6 @@ function sweepEphemeralState() {
   } catch (e) { console.error('State sweep error:', e.message); }
 }
 
-// ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
-const tapDuel = require('./tapduel.js')({ app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
-
 const PORT = process.env.PORT || 3000;
 // No MongoDB: the database is a folder on this VPS (PERSONALCARE_DATA_DIR, default /srv/personalcare-data), opened by db.js / localstore.js.
 Promise.resolve().then(() => connectMongo())
@@ -12041,7 +11901,6 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGUSR2', () => { backupNow().then(r => console.log(`Backup written: ${r.file} (${r.docs} documents)`)).catch(e => console.error('Backup failed:', e.message)); });
     process.on('SIGTERM', () => gracefulStop('SIGTERM'));
     process.on('SIGINT', () => gracefulStop('SIGINT'));
-    tapDuel.start();
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (PersonalCare A to J)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);

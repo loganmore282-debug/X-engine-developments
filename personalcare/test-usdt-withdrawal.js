@@ -1,3 +1,4 @@
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 'use strict';
 // USDT wallet addresses (TRC20 / BEP20) as the payout account, and withdrawals to them: the member saves an address on the Wallet page, withdraws, the owner sends the USDT by hand
 // and marks it paid. Nothing ever sends or auto-approves it. The real server.js as a child process.

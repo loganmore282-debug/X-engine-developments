@@ -179,13 +179,14 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
   }
   // ── the REAL cleanPhone: every way the app can spell one number is one account ──
   {
-    const phoneSrc = cut('const DEFAULT_REGION_KEY', 'function currentRegionKey()') + 'function currentRegionKey(){}\n' + cut('function localDigits(raw, region) {', '// Synthetic login email') + cut('function cleanPhone(raw, region) {', '// The two shapes a number may be typed in');
+    const phoneSrc = cut('const _TEST_UGANDA', 'function currentRegionKey()') + 'function currentRegionKey(){}\n' + cut('function localDigits(raw, region) {', '// Synthetic login email') + cut('function cleanPhone(raw, region) {', '// The two shapes a number may be typed in');
     const real = new Function(phoneSrc + '\nreturn cleanPhone;')();
-    const forms = ['771234567@personalcare-platform.com'.split('@')[0], '256771234567', '0771234567', '+256771234567', '07 71 23 45 67'];
+    const forms = ['771234567', '221771234567', '0771234567', '+221771234567', '77 123 45 67', '(+221) 77-123.45.67'];
     eq(new Set(forms.map(x => real(x))).size, 1, 'the national, international and bare forms are one number: ' + forms.map(x => real(x)).join(' '));
-    eq(real('771234567'), '+256771234567'); eq(real('12345'), null, 'junk is not a number'); eq(real(''), null);
+    eq(real('771234567'), '+221771234567'); eq(real('12345'), null, 'junk is not a number'); eq(real(''), null);
     eq(real('0771234567; drop'), null, 'text around a number makes it not a number (it used to be read as 0771234567)');
-    eq(real('(+256) 771-234.567'), '+256771234567', 'spaces, dashes, dots, brackets and a leading + are still fine');
+    eq(real('+256771234567'), null, 'a Ugandan number is not a Senegalese one');
+    eq(real('331234567'), null, 'a Senegalese number that does not start with 7 is not a mobile number');
   }
   // wiring
   ok(!/admin\.auth\(\)/.test(src), 'no Firebase Auth call is left in the server');

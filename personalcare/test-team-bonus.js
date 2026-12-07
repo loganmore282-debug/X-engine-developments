@@ -1,3 +1,4 @@
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 'use strict';
 // Team bonuses (Home > Bonus) on the REAL server (own database, child process): rows saved by the admin only, progress from the team's recharges (levels 1-3, banned left
 // out), a claim pays once even when fired five times at once, a deleted bonus typed again cannot be claimed twice, bad rows are refused, and the rows are not public.

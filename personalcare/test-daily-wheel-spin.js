@@ -1,3 +1,4 @@
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 'use strict';
 // One free Lucky Wheel spin every day, handed over the first time the app asks after 00:00 on the region's clock (Uganda time). A fake clock (a preloaded Date) puts the server at 23:58, then at 00:02.
 //   node test-daily-wheel-spin.js

@@ -1,3 +1,4 @@
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 'use strict';
 // Regression tests for the deposit/withdrawal review fixes, run against the real
 // server.js source with stubs:

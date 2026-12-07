@@ -8,6 +8,7 @@ const html = fs.readFileSync(__dirname + (built ? '/user/index.html' : '/user-sr
 const source = fs.readFileSync(__dirname + '/user-src/original_module.js','utf8');
 const dom = new JSDOM(html,{url:'http://161.97.98.107:8104/',runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window, d=w.document;
+try{w.localStorage.setItem('personalcare_lang','en')}catch(_){}
 w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
 w.matchMedia=()=>({matches:true,addListener(){},removeListener(){}});
 w.fetch=async()=>({json:async()=>({status:'success',settings:{},products:[],messages:[]})});
@@ -46,7 +47,7 @@ async function main(){
   assert.match(d.querySelector('#homeProducts').textContent,/Test Asset|NO DATA/,'Home lists the catalogue');
   w.eval('STATE.products=[{key:"a1",name:"Test Asset",price:15000,cycle:30,expectedReturn:45000,dailyPayout:1500,isOpen:true}]');w.paintHome();
   assert.match(d.querySelector('.v-card-img').textContent,/Test Asset/,'a product with no picture shows its name in the picture frame');
-  assert.match(d.querySelector('.v-rows').textContent,/UGX 15000/,'prices read as on the owner screens: the currency, a space, the plain number');
+  assert.match(d.querySelector('.v-rows').textContent,/FCFA 15000/,'prices read as on the owner screens: the currency, a space, the plain number');
   assert.equal(d.querySelectorAll('.v-quick button').length,5,'Home has Deposit, Withdraw, Bonus, Service and Group');
   assert.equal(d.querySelectorAll('.bottom-nav .navitem').length,5,'five tabs: Home, Income, Team, Share, My');
   assert.deepEqual([...d.querySelectorAll('.bottom-nav .lbl')].map(e=>e.textContent),['Home','Income','Team','Share','My']);
@@ -89,13 +90,10 @@ async function main(){
   payment.resolve({status:'success',net:5000});await first;
   assert(d.querySelector('#lpOld'),'late withdrawal response must not close another form');
   w.openDepositSheet();assert.equal(d.querySelectorAll('.ck-notes p').length,5);
-  assert.match(d.querySelector('.ck-notes').textContent,/The minimum deposit amount is UGX 15000/);assert.equal(d.querySelectorAll('#depPays button').length,1,'only Pay -C');assert.match(d.querySelector('#depPays button').textContent,/Pay -C$/);
-  d.querySelector('#depAmount').value='15000';d.querySelector('#depPhone').value='0772123456';w.syncDepositNet();
-  const deposit=deferred();posts=0;w.post=()=>{posts++;return deposit.promise};
-  const sending=w.submitDeposit();await w.submitDeposit();assert.equal(posts,1);
+  assert.match(d.querySelector('.ck-notes').textContent,/The minimum deposit amount is FCFA 15000/);assert.equal(d.querySelectorAll('#depPays button').length,0,'Senegal has no automatic gateway button: Manual Pay is added from the owner channels');
   w.openChangeLoginPasswordSheet();
-  deposit.resolve({status:'error',message:'Test request rejected'});await sending;
-  assert(d.querySelector('#lpOld'),'deposit cleanup must tolerate the original button being removed');
+  assert(d.querySelector('#lpOld'),'the deposit page can be replaced by another sheet');
+  await new Promise(r=>setTimeout(r,60)); // let the deposit page's own channel lookup finish before the window closes
   console.log('PASS '+(built?'guarded bundle':'source')+': Home refresh, reward dialog, wallet races, zero fees, repeat taps, navigation, and payment guidance');
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

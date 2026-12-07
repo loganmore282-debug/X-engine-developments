@@ -31,12 +31,12 @@ var API_BASE = '/k7x2';
 // The values below are Uganda's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256', localLength: 9, prefixes: ['7'], utcOffsetMin: 180, isDefault: true, languages: ['en', 'lg', 'sw', 'fr'], defaultLang: 'en' };
-function cur(){ return (typeof STATE !== 'undefined' && STATE && STATE.fx && STATE.fx.symbol) || (REGION && REGION.currency) || 'UGX'; }
-// A member of another country (the server sends `fx` once the owner has set that country's rate): amounts arrive already in their money, in whole numbers.
-function isForeign(){ return typeof STATE !== 'undefined' && !!STATE && !!STATE.country && STATE.country !== 'ug'; }
-function regionName(){ return (REGION && REGION.name) || 'Uganda'; }
-// "7XXXXXXXX" for Uganda -- the region's first allowed prefix padded out to
+var REGION = { key: 'sn', name: 'Senegal', currency: 'FCFA', dialCode: '221', localLength: 9, prefixes: ['7'], utcOffsetMin: 0, isDefault: true, languages: ['fr', 'en'], defaultLang: 'fr' };
+function cur(){ return (REGION && REGION.currency) || 'FCFA'; }
+// Senegal only: a Manual Pay account or a USDT wallet is how a member is paid (there is no MTN / Airtel / bank gateway here).
+function isForeign(){ return true; }
+function regionName(){ return (REGION && REGION.name) || 'Senegal'; }
+// "7XXXXXXXX" for Senegal -- the region's first allowed prefix padded out to
 // its local length, used in the placeholders that show the shape to type.
 function phoneHintBody(){
   const pfx = regionPrefixes();
@@ -127,11 +127,11 @@ var LANGS = [
   { code: 'nyn', name: 'Runyankole',  native: 'Runyankore' },
 ];
 var LANG_CODES = LANGS.map(l => l.code);
-var LANG = 'en';
+var LANG = 'fr';   // French is the default (Senegal); English stays one tap away
 // What this country allows, from the region. Until the region lands it is
 // English alone -- one option is not a choice, so the button stays hidden
 // rather than flashing a list that is about to change.
-var LANG_ALLOWED = ['en'];
+var LANG_ALLOWED = ['fr', 'en'];
 var LANG_STORE_KEY = 'personalcare_lang';
 // ── THE TABLE ──
 // One row per English string: [english, lg, sw, fr, rw, nyn].
@@ -808,9 +808,6 @@ var LANG_ROWS = [
   ["2: Choose Send or Pay and enter the number above", "2: Londa <b>Weereza</b> oba <b>Sasula</b> owandiike ennamba eri waggulu", "2: Chagua <b>Tuma</b> au <b>Lipa</b> na uweke namba iliyo juu", "2 : Choisissez <b>Envoyer</b> ou <b>Payer</b> et saisissez le numéro ci-dessus", '', ''],
   ["4: Send, then copy the transaction ID from the message you get", "4: Weereza, olwo koppa ennamba ya transaction okuva mu bubaka bw'ofuna", "4: Tuma, kisha nakili kitambulisho cha muamala kutoka kwenye ujumbe unaopokea", "4 : Envoyez, puis copiez l'identifiant de transaction du message reçu", '', ''],
   ["5: Tap Refresh, then enter the transaction ID here and tap Submit", "5: Nyiga Ddamu ogezeeko, owandiike wano ennamba ya transaction olwo onyige Weereza", "5: Gusa Onyesha upya, kisha weka kitambulisho cha muamala hapa na ugonge Wasilisha", "5 : Appuyez sur Actualiser, saisissez ici l'identifiant de transaction puis appuyez sur Envoyer", '', ''],
-  ["Tap Duel is not available right now.", "Tap Duel teriiwo kati.", "Tap Duel haipatikani kwa sasa.", "Tap Duel n'est pas disponible pour le moment.", '', ''],
-  ["Finish the duel first", "Sooka omalirize okuvuganya", "Maliza pambano kwanza", "Terminez d'abord le duel", '', ''],
-  ["How Tap Duel works", "Engeri Tap Duel gy'akola", "Jinsi Tap Duel inavyofanya kazi", "Comment fonctionne Tap Duel", '', ''],
   ["Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.", "Londa omuwendo gw'oteeka n'obudde bw'omuzannyo. Ssente z'oteeka zivaako mu nsawo yo amangu ddala ng'onyiga Noonya omuvuganya.", "Chagua dau na muda wa raundi. Dau linatoka kwenye pochi yako mara tu unapobonyeza Tafuta mpinzani.", "Choisissez une mise et la durée de la manche. La mise quitte votre portefeuille dès que vous appuyez sur Trouver un adversaire.", '', ''],
   ["We pair you with a real player who picked the same stake and the same length.", "Tukukwataganya n'omuzannyi ddala eyalonda omuwendo n'obudde bwe bumu.", "Tunakuunganisha na mchezaji halisi aliyechagua dau na muda sawa.", "Nous vous associons à un vrai joueur qui a choisi la même mise et la même durée.", '', ''],
   ["After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.", "Oluvannyuma lw'okubala 3-2-1, nyiga enneekulungirivu ennene mangu nga bw'osobola okutuusa essawa lw'eyimirira.", "Baada ya kuhesabu 3-2-1, gonga duara kubwa haraka uwezavyo hadi saa isimame.", "Après le compte à rebours 3-2-1, tapez le grand cercle aussi vite que possible jusqu'à l'arrêt du chrono.", '', ''],
@@ -831,8 +828,6 @@ var LANG_ROWS = [
   ["You win", "Ofuna", "Unashinda", "Vous gagnez", '', ''],
   ["Find opponent", "Noonya omuvuganya", "Tafuta mpinzani", "Trouver un adversaire", '', ''],
   ["Not enough balance - Add funds", "Tolina ssente zimala - Teekamu", "Salio halitoshi - Ongeza pesa", "Solde insuffisant - Ajouter des fonds", '', ''],
-  ["Your recent duels", "Okuvuganya kwo okwakaggwa", "Mapambano yako ya hivi karibuni", "Vos derniers duels", '', ''],
-  ["No duels yet. Your first one is waiting.", "Tonnaba kuvuganya. Ogwa olubereberye gukulindiridde.", "Hakuna pambano bado. La kwanza linakusubiri.", "Aucun duel pour l'instant. Le premier vous attend.", '', ''],
   ["WIN", "WANGUDDE", "USHINDI", "GAGNÉ", '', ''],
   ["LOSS", "OSULWA", "KUSHINDWA", "PERDU", '', ''],
   ["DRAW", "OKUGALANA", "SARE", "NUL", '', ''],
@@ -844,19 +839,10 @@ var LANG_ROWS = [
   ["Cancel and take my stake back", "Sazaamu ntwale ssente zange", "Ghairi na urudishe dau langu", "Annuler et récupérer ma mise", '', ''],
   ["Search cancelled. Your stake is back.", "Okunoonya kusaziddwamu. Ssente zo zidda.", "Utafutaji umeghairiwa. Dau lako limerudi.", "Recherche annulée. Votre mise est rendue.", '', ''],
   ["No opponent found. Your stake is back in your wallet.", "Tewali muvuganya azuuliddwa. Ssente zo zidda mu nsawo yo.", "Hakuna mpinzani aliyepatikana. Dau lako limerudi kwenye pochi yako.", "Aucun adversaire trouvé. Votre mise est rendue dans votre portefeuille.", '', ''],
-  ["That duel ended. Your balance is up to date.", "Okuvuganya okwo kuweddeko. Ssente zo zikyuse.", "Pambano hilo limeisha. Salio lako limesasishwa.", "Ce duel est terminé. Votre solde est à jour.", '', ''],
   ["Stakes were updated", "Ssente z'okuteeka zikyusiddwa", "Dau zimesasishwa", "Les mises ont été mises à jour", '', ''],
-  ["The stakes were just updated. Please reopen Tap Duel.", "Ssente z'okuteeka zikyusiddwa. Ddamu oggulewo Tap Duel.", "Dau zimesasishwa. Tafadhali fungua Tap Duel upya.", "Les mises viennent d'être mises à jour. Veuillez rouvrir Tap Duel.", '', ''],
-  ["Buy a product first to play Tap Duel.", "Sooka ogule ekintu olyoke ozanye Tap Duel.", "Nunua bidhaa kwanza ili ucheze Tap Duel.", "Achetez d'abord un produit pour jouer à Tap Duel.", '', ''],
-  ["You are already in a duel.", "Oli mu kuvuganya dda.", "Tayari uko kwenye pambano.", "Vous êtes déjà dans un duel.", '', ''],
   ["Choose a stake and a length.", "Londa ssente z'oteeka n'obudde.", "Chagua dau na muda.", "Choisissez une mise et une durée.", '', ''],
-  ["Could not start the duel", "Tetusobodde kutandika kuvuganya", "Imeshindwa kuanzisha pambano", "Impossible de lancer le duel", '', ''],
-  ["Could not start the duel. Please try again.", "Tetusobodde kutandika kuvuganya. Ddamu ogezeeko.", "Imeshindwa kuanzisha pambano. Tafadhali jaribu tena.", "Impossible de lancer le duel. Veuillez réessayer.", '', ''],
   ["Could not cancel", "Tetusobodde kusazaamu", "Imeshindwa kughairi", "Impossible d'annuler", '', ''],
   ["Could not cancel. Please try again.", "Tetusobodde kusazaamu. Ddamu ogezeeko.", "Imeshindwa kughairi. Tafadhali jaribu tena.", "Impossible d'annuler. Veuillez réessayer.", '', ''],
-  ["The duel has already started.", "Okuvuganya kutandise dda.", "Pambano limeshaanza.", "Le duel a déjà commencé.", '', ''],
-  ["This duel is not open any more.", "Okuvuganya kuno tekukyaggule.", "Pambano hili halipo tena.", "Ce duel n'est plus ouvert.", '', ''],
-  ["Could not load Tap Duel", "Tetusobodde kuggulawo Tap Duel", "Imeshindwa kupakia Tap Duel", "Impossible de charger Tap Duel", '', ''],
   ["You", "Ggwe", "Wewe", "Vous", '', ''],
   ["Winner takes", "Awangula atwala", "Mshindi anachukua", "Le gagnant remporte", '', ''],
   ["Match found", "Omuvuganya alabiddwa", "Mpinzani amepatikana", "Adversaire trouvé", '', ''],
@@ -874,9 +860,6 @@ var LANG_ROWS = [
   ["Wallet balance", "Ssente mu nsawo", "Salio la pochi", "Solde du portefeuille", '', ''],
   ["Play again", "Zannya nate", "Cheza tena", "Rejouer", '', ''],
   ["Back to lobby", "Ddayo mu kisenge", "Rudi lobi", "Retour au salon", '', ''],
-  ["Tap Duel stake", "Ssente z'okuteeka mu Tap Duel", "Dau la Tap Duel", "Mise Tap Duel", '', ''],
-  ["Tap Duel win", "Okuwangula mu Tap Duel", "Ushindi wa Tap Duel", "Gain Tap Duel", '', ''],
-  ["Tap Duel stake returned", "Ssente za Tap Duel ziddiziddwa", "Dau la Tap Duel limerudishwa", "Mise Tap Duel rendue", '', ''],
   ["Fee", "Ssente z'obuweereza", "Ada", "Frais", '', ''],
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
@@ -982,13 +965,6 @@ var LANG_PATTERNS = [
   ["You {0} : {1} Player {2}", "Ggwe {0} : {1} Omuzannyi {2}", "Wewe {0} : {1} Mchezaji {2}", "Vous {0} : {1} Joueur {2}", '', ''],
   ["Player {0}", "Omuzannyi {0}", "Mchezaji {0}", "Joueur {0}", '', ''],
   ["Not enough balance. You need {0} to play.", "Tolina ssente zimala. Weetaaga {0} okuzannya.", "Salio halitoshi. Unahitaji {0} ili ucheze.", "Solde insuffisant. Il vous faut {0} pour jouer.", '', ''],
-  ["Tap Duel stake: {0}", "Ssente z'okuteeka mu Tap Duel: {0}", "Dau la Tap Duel: {0}", "Mise Tap Duel : {0}", '', ''],
-  ["Tap Duel win: {0}", "Okuwangula mu Tap Duel: {0}", "Ushindi wa Tap Duel: {0}", "Gain Tap Duel : {0}", '', ''],
-  ["Tap Duel stake returned: {0}", "Ssente za Tap Duel ziddiziddwa: {0}", "Dau la Tap Duel limerudishwa: {0}", "Mise Tap Duel rendue : {0}", '', ''],
-  ["Tap Duel stake returned: {0} (draw)", "Ssente za Tap Duel ziddiziddwa: {0} (kugalana)", "Dau la Tap Duel limerudishwa: {0} (sare)", "Mise Tap Duel rendue : {0} (match nul)", '', ''],
-  ["Tap Duel stake returned: {0} (no opponent)", "Ssente za Tap Duel ziddiziddwa: {0} (tewali muvuganya)", "Dau la Tap Duel limerudishwa: {0} (hakuna mpinzani)", "Mise Tap Duel rendue : {0} (aucun adversaire)", '', ''],
-  ["Tap Duel stake returned: {0} (you left)", "Ssente za Tap Duel ziddiziddwa: {0} (wavaawo)", "Dau la Tap Duel limerudishwa: {0} (uliondoka)", "Mise Tap Duel rendue : {0} (vous êtes parti)", '', ''],
-  ["Tap Duel stake returned: {0} (the server restarted)", "Ssente za Tap Duel ziddiziddwa: {0} (server yazzeemu okutandika)", "Dau la Tap Duel limerudishwa: {0} (seva ilianza upya)", "Mise Tap Duel rendue : {0} (le serveur a redémarré)", '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
@@ -1421,8 +1397,8 @@ function closeLangPicker(){
 function numGroup(n, cents){
   let v = Number(n); if (!Number.isFinite(v)) v = 0;
   const neg = v < 0; v = Math.abs(v);
-  // A member of another country sees whole numbers only (the server already rounded every amount), never .00
-  const fixed = cents && !(typeof STATE !== 'undefined' && STATE && STATE.fx) ? (Math.round(v * 100) / 100).toFixed(2) : String(Math.round(v));
+  // FCFA has no cents: whole numbers only, never .00
+  const fixed = String(Math.round(v));
   const parts = fixed.split('.');
   return (neg ? '-' : '') + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts[1] ? '.' + parts[1] : '');
 }
@@ -1826,26 +1802,7 @@ async function apiRequest(path, opts){
   // happens to be first: whatever the app was doing, it stops and says so.
   if (data && data.code === 'HOST_PARKED') { showHostParked(data.message); return data; }
   if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', message: 'Session changed', stale: true };
-  if (data && typeof data === 'object' && STATE.user) fxLearn(data, path);
   return data;
-}
-// The money of a member of another country. /account says which country and, once the owner set its rate, which money (`fx`); any other answer that carries `fx` teaches it too. When it
-// changes, settings and products are asked again at once so no screen shows an old figure beside the new sign.
-var _fxSyncing = false;
-function fxLearn(d, path){
-  const fx = d.fx && d.fx.symbol ? d.fx : null;
-  const key = f => f ? f.code + '|' + f.symbol + '|' + f.tzMin : '';
-  if (path === '/account') { const before = key(STATE.fx), pc = STATE.country; STATE.fx = fx; if (d.country) STATE.country = d.country; if (before !== key(fx) || (d.country && d.country !== pc)) fxResync(); }
-  else if (fx && !STATE.fx) { STATE.fx = fx; fxResync(); }
-}
-async function fxResync(){
-  if (_fxSyncing) return; _fxSyncing = true;
-  try {
-    const r = await Promise.all([api('/public/settings', { quiet: true }), api('/public/products', { quiet: true })]);
-    if (r[0] && r[0].status === 'success') STATE.settings = r[0].settings || {};
-    if (r[1] && r[1].status === 'success') STATE.products = r[1].products;
-    if (STATE.user && !_openSheetTitle && typeof showPage === 'function' && STATE.page) { try { showPage(STATE.page); } catch (_) {} }
-  } catch (_) {} finally { _fxSyncing = false; }
 }
 // A plain, final screen. Not notify(): a dialog with an OK button implies
 // there is something behind it to go back to, and on this address there is
@@ -1949,172 +1906,32 @@ function cleanPhone(raw){
   if (pfx.length && !pfx.some(p => local.startsWith(p))) return null;
   return dialPlus() + local;
 }
-// ── COUNTRY OF THE ACCOUNT NUMBER (sign-up and login only) ──
-// Money, deposits and withdrawals are unchanged -- they keep the region's own mobile-money number rules (cleanPhone above). This is only
-// the number a member opens an account with. Same list as the server's ACCOUNT_COUNTRIES (test-account-countries.js keeps them equal).
-// The countries the picker offers: Uganda (the base) and the ten with their own money. The longer list stays so a member who signed up in another country earlier can still sign in.
-var OFFERED_COUNTRIES = ['UG', 'NG', 'ET', 'RW', 'KE', 'TZ', 'ZA', 'ZM', 'TG', 'SN', 'CI', 'BF', 'CM', 'BJ'];
-var ACCOUNT_COUNTRIES = [
-  ['UG', 'Uganda', '256', 9, 9],
-  ['KE', 'Kenya', '254', 9, 9],
-  ['TZ', 'Tanzania', '255', 9, 9],
-  ['RW', 'Rwanda', '250', 9, 9],
-  ['BI', 'Burundi', '257', 8, 8],
-  ['SS', 'South Sudan', '211', 9, 9],
-  ['CD', 'DR Congo', '243', 9, 9],
-  ['ET', 'Ethiopia', '251', 9, 9],
-  ['SO', 'Somalia', '252', 7, 9],
-  ['SD', 'Sudan', '249', 9, 9],
-  ['NG', 'Nigeria', '234', 10, 10],
-  ['GH', 'Ghana', '233', 9, 9],
-  ['CI', "Cote d'Ivoire", '225', 10, 10],
-  ['SN', 'Senegal', '221', 9, 9],
-  ['CM', 'Cameroon', '237', 9, 9],
-  ['AO', 'Angola', '244', 9, 9],
-  ['ZM', 'Zambia', '260', 9, 9],
-  ['ZW', 'Zimbabwe', '263', 9, 9],
-  ['MW', 'Malawi', '265', 7, 9],
-  ['MZ', 'Mozambique', '258', 9, 9],
-  ['BW', 'Botswana', '267', 7, 8],
-  ['NA', 'Namibia', '264', 7, 9],
-  ['ZA', 'South Africa', '27', 9, 9],
-  ['EG', 'Egypt', '20', 10, 10],
-  ['MA', 'Morocco', '212', 9, 9],
-  ['DZ', 'Algeria', '213', 9, 9],
-  ['TN', 'Tunisia', '216', 8, 8],
-  ['US', 'United States / Canada', '1', 10, 10],
-  ['GB', 'United Kingdom', '44', 10, 10],
-  ['IE', 'Ireland', '353', 9, 9],
-  ['FR', 'France', '33', 9, 9],
-  ['DE', 'Germany', '49', 10, 11],
-  ['ES', 'Spain', '34', 9, 9],
-  ['IT', 'Italy', '39', 9, 10],
-  ['NL', 'Netherlands', '31', 9, 9],
-  ['BE', 'Belgium', '32', 9, 9],
-  ['SE', 'Sweden', '46', 7, 9],
-  ['NO', 'Norway', '47', 8, 8],
-  ['DK', 'Denmark', '45', 8, 8],
-  ['CH', 'Switzerland', '41', 9, 9],
-  ['TR', 'Turkey', '90', 10, 10],
-  ['AE', 'United Arab Emirates', '971', 9, 9],
-  ['SA', 'Saudi Arabia', '966', 9, 9],
-  ['QA', 'Qatar', '974', 8, 8],
-  ['KW', 'Kuwait', '965', 8, 8],
-  ['IN', 'India', '91', 10, 10],
-  ['PK', 'Pakistan', '92', 10, 10],
-  ['BD', 'Bangladesh', '880', 10, 10],
-  ['CN', 'China', '86', 11, 11],
-  ['JP', 'Japan', '81', 10, 10],
-  ['KR', 'South Korea', '82', 9, 10],
-  ['SG', 'Singapore', '65', 8, 8],
-  ['MY', 'Malaysia', '60', 9, 10],
-  ['ID', 'Indonesia', '62', 9, 11],
-  ['PH', 'Philippines', '63', 10, 10],
-  ['TH', 'Thailand', '66', 9, 9],
-  ['VN', 'Vietnam', '84', 9, 9],
-  ['AU', 'Australia', '61', 9, 9],
-  ['NZ', 'New Zealand', '64', 8, 10],
-  ['BR', 'Brazil', '55', 10, 11],
-  ['MX', 'Mexico', '52', 10, 10],
-  ['TG', 'Togo', '228', 8, 8],
-  ['BF', 'Burkina Faso', '226', 8, 8],
-  ['BJ', 'Benin', '229', 8, 10],
-  ['AR', 'Argentina', '54', 10, 10],
-  ['CO', 'Colombia', '57', 10, 10],
-].map(function(r){ return { iso: r[0], name: r[1], dial: r[2], min: r[3], max: r[4] }; });
-// The number rules of the fourteen countries (the same table as fx.js PHONE_RULES; test-account-numbers.js keeps them equal): the national number's length, the digits a mobile number starts with,
-// and whether the leading 0 belongs to the number (Cote d'Ivoire, Benin) or is only the habit of dialling locally. `ex` is the example shown in the box.
-var ACCOUNT_RULES = {
-  NG: { len: [10, 10], lead: '^[789]', zero: 'strip', ex: '803 123 4567' },
-  ET: { len: [9, 9], lead: '^[79]', zero: 'strip', ex: '911 234 567' },
-  RW: { len: [9, 9], lead: '^7', zero: 'strip', ex: '788 123 456' },
-  KE: { len: [9, 9], lead: '^(7|1[01])', zero: 'strip', ex: '712 345 678' },
-  TZ: { len: [9, 9], lead: '^[67]', zero: 'strip', ex: '754 123 456' },
-  ZA: { len: [9, 9], lead: '^[678]', zero: 'strip', ex: '82 123 4567' },
-  ZM: { len: [9, 9], lead: '^[79]', zero: 'strip', ex: '97 123 4567' },
-  TG: { len: [8, 8], lead: '^[79]', zero: 'strip', ex: '90 12 34 56' },
-  SN: { len: [9, 9], lead: '^7', zero: 'strip', ex: '77 123 45 67' },
-  CI: { len: [10, 10], lead: '^0[157]', zero: 'keep', ex: '07 12 34 56 78' },
-  BF: { len: [8, 8], lead: '^[567]', zero: 'strip', ex: '70 12 34 56' },
-  CM: { len: [9, 9], lead: '^6', zero: 'strip', ex: '6 71 23 45 67' },
-  BJ: { len: [10, 10], lead: '^01', zero: 'keep', legacy8: '^[4569]', ex: '01 97 12 34 56' }
-};
+// ── THE ACCOUNT NUMBER: SENEGAL ONLY ──
+// +221 and 9 digits that start with 7 (70, 75, 76, 77, 78). Typed as 77 123 45 67, 0771234567, 221771234567 or +221 77 123 45 67: all the same account. The server (accountPhone) agrees.
+var ACCOUNT_COUNTRIES = [{ iso: 'SN', name: 'Senegal', dial: '221', min: 9, max: 9 }];
+var ACCOUNT_RULES = { SN: { len: [9, 9], lead: '^7', zero: 'strip', ex: '77 123 45 67' } };
 function accountNational(iso, raw){
   const r = ACCOUNT_RULES[iso]; if (!r) return null;
   let d = String(raw == null ? '' : raw).replace(/\D/g, '');
   if (r.zero === 'strip') d = d.replace(/^0+/, '');
-  else { d = d.replace(/^0{2,}/, '0'); if (r.legacy8 && d.length === 8 && new RegExp(r.legacy8).test(d)) d = '01' + d; }
   if (d.length < r.len[0] || d.length > r.len[1]) return null;
   return new RegExp(r.lead).test(d) ? d : null;
 }
-var AUTH_COUNTRY = 'UG';
-try { var _pcc = localStorage.getItem('personalcare_country'); if (_pcc && ACCOUNT_COUNTRIES.some(function(c){ return c.iso === _pcc; })) AUTH_COUNTRY = _pcc; } catch (_) {}
-function authCountryInfo(iso){ iso = iso || AUTH_COUNTRY; return ACCOUNT_COUNTRIES.find(function(c){ return c.iso === iso; }) || ACCOUNT_COUNTRIES[0]; }
-function authCountryIsHome(){ return authCountryInfo().iso === 'UG'; }
-// What a member typed in the number box, for the chosen country, as the canonical "+code digits" -- or null.
-function authPhone(raw){
-  const t = String(raw == null ? '' : raw);
-  if (authCountryIsHome()) return cleanPhone(t);
-  const c = authCountryInfo();
-  let d = t.replace(/\D/g, '');
-  if (d.length > c.max && d.startsWith(c.dial)) d = d.slice(c.dial.length);
-  if (ACCOUNT_RULES[c.iso]) { const nat = accountNational(c.iso, d); return nat ? '+' + c.dial + nat : null; }
-  d = d.replace(/^0+/, '');
-  if (d.length < c.min || d.length > c.max) return null;
-  return '+' + c.dial + d;
-}
+var AUTH_COUNTRY = 'SN';
+function authCountryInfo(){ return ACCOUNT_COUNTRIES[0]; }
+function authCountryIsHome(){ return true; }
+function authPhone(raw){ return cleanPhone(String(raw == null ? '' : raw)); }
 function paintAuthCountry(){
   const c = authCountryInfo();
   for (const id of ['loginDial', 'regDial']) { const el = $(id); if (el) el.textContent = c.iso + ' +' + c.dial; }
   for (const id of ['loginPhone', 'regPhone']) {
     const el = $(id); if (!el) continue;
-    if (el.dataset.ph0 == null) el.dataset.ph0 = el.getAttribute('placeholder') || '';
-    const r = ACCOUNT_RULES[c.iso];
-    el.setAttribute('placeholder', r ? r.ex : el.dataset.ph0);   // the shape of a number in that country, instead of the generic words
+    el.setAttribute('placeholder', ACCOUNT_RULES.SN.ex);   // the shape of a Senegalese number
     sanitizePhoneInput(el);
   }
 }
-window.openCountryPicker = function(){
-  closeCountryPicker();
-  const wrap = document.createElement('div'); wrap.id = 'ckCountryPop'; wrap.className = 'ck-langpop ck-countrypop';
-  wrap.onclick = e => { if (e.target === wrap) closeCountryPicker(); };
-  wrap.innerHTML = '<div class="ck-langcard ck-countrycard"><input id="ckCountrySearch" type="text" placeholder="Search country" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="filterCountryList(this.value)"><div id="ckCountryList"></div></div>';
-  document.body.appendChild(wrap);
-  filterCountryList('');
-};
-window.filterCountryList = function(q){
-  q = String(q || '').trim().toLowerCase().replace(/^\+/, '');
-  const box = $('ckCountryList'); if (!box) return;
-  const list = ACCOUNT_COUNTRIES.filter(function(c){ return OFFERED_COUNTRIES.indexOf(c.iso) >= 0 && (!q || c.name.toLowerCase().indexOf(q) >= 0 || String(t(c.name)).toLowerCase().indexOf(q) >= 0 || c.dial.indexOf(q) === 0 || c.iso.toLowerCase() === q); });
-  box.innerHTML = list.length ? list.map(function(c){ return '<button type="button" class="' + (c.iso === AUTH_COUNTRY ? 'on' : '') + '" onclick="pickCountry(\'' + c.iso + '\')"><span>' + esc(c.name) + '</span><b>+' + c.dial + '</b></button>'; }).join('') : '<p class="ck-country-none">No country found</p>';
-};
-function closeCountryPicker(){ const w = $('ckCountryPop'); if (w) w.remove(); }
-// A referral code knows the country of the member it belongs to (the server answers it): an invite link, or a code typed in the box, makes THAT country the one on the sign-up screen, so a link
-// shared by a member in Ethiopia opens with Ethiopia. A member's own pick always wins over a code they type; a link is an explicit invitation and sets it.
-var _authCountryPicked = false, _refCountryTimer = null, _refCountryFor = '';
-async function applyReferralCountry(code, force){
-  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length < 4 || code === _refCountryFor) return;
-  if (!force && _authCountryPicked) return;
-  _refCountryFor = code;
-  try {
-    const r = await api('/public/referral-country?code=' + encodeURIComponent(code), { quiet: true });
-    if (!r || r.status !== 'success' || !r.country || OFFERED_COUNTRIES.indexOf(r.country) < 0) { _refCountryFor = ''; return; }
-    if (!force && _authCountryPicked) return;
-    if (r.country === AUTH_COUNTRY) return;
-    AUTH_COUNTRY = r.country;
-    try { localStorage.setItem('personalcare_country', r.country); } catch (_) {}
-    paintAuthCountry();
-  } catch (_) { _refCountryFor = ''; }
-}
-window.referralCountryHint = function(v){ clearTimeout(_refCountryTimer); _refCountryTimer = setTimeout(function(){ applyReferralCountry(v, false); }, 450); };
-window.pickCountry = function(iso){
-  if (!ACCOUNT_COUNTRIES.some(function(c){ return c.iso === iso; })) return;
-  _authCountryPicked = true;
-  AUTH_COUNTRY = iso;
-  try { localStorage.setItem('personalcare_country', iso); } catch (_) {}
-  closeCountryPicker(); paintAuthCountry();
-};
+window.referralCountryHint = function(){};
+function applyReferralCountry(){}
 function showAuthTab(tab){
   $('loginPane').style.display = tab === 'login' ? '' : 'none';
   $('registerPane').style.display = tab === 'register' ? '' : 'none';
@@ -3619,7 +3436,7 @@ function liveChanged(key, value){
 function stopLiveRefresh(){
   _liveGen++;
   clearTimeout(_liveTimer); _liveTimer = null; _liveBusy = false;
-  STATE.wheel = null; _wheelAt = 0; _td.cfg = null; _td.cfgAt = 0; try { if (_td.open) tdLeave(true); duelFabSync(); } catch (_) {}
+  STATE.wheel = null; _wheelAt = 0;
   _liveDelay = 0; _liveSigs = {}; _liveTeamAt = 0; _liveSettingsAt = 0; _liveSeenAt = {}; _liveAccountMoved = false;
 }
 function scheduleLive(gen, ms){
@@ -4232,7 +4049,6 @@ function ensureWheelFab(){
   return f;
 }
 function wheelFabSync(){
-  try { duelFabSync(); } catch (_) {}
   const w = STATE.wheel, f = ensureWheelFab(); if (!f) return;
   const show = !!(w && w.enabled && STATE.page === 'home');
   f.style.display = show ? '' : 'none';
@@ -4468,7 +4284,6 @@ function paintHome(){
   startProductCountdowns();
   // the spinning wheel icon: shown on Home only while the owner has the wheel on
   if (!STATE.wheel || Date.now() - _wheelAt > 20000) loadWheelStatus().catch(() => {}); else wheelFabSync();
-  loadDuelConfig(false).catch(() => {});
 }
 function patchHomeBalances(){
   const account = STATE.account || {};
@@ -5714,9 +5529,6 @@ function statementDescription(t){
   if (t.type === 'admin_credit') return 'Deposit';
   if (t.type === 'invest' || t.type === 'investment') return 'Purchase';
   if (t.type === 'investment_refund') return 'Refund';
-  if (t.type === 'tapduel_stake') return 'Tap Duel stake';
-  if (t.type === 'tapduel_win') return 'Tap Duel win';
-  if (t.type === 'tapduel_refund') return 'Tap Duel stake returned';
   return 'Transaction';
 }
 // The pill under a row: orange while it is still moving, green once paid,
@@ -6209,7 +6021,6 @@ document.addEventListener('click', (e) => {
   const inp = box.querySelector('input'); if (inp) inp.focus();
 });
 window.addEventListener('popstate', (ev) => {
-  if (tdPop()) return;                                           // Tap Duel: Back leaves it (or backs out of a search); a round in progress stays
   if (gpPop()) return;                                           // the payment pages (Manual Pay): Back closes them and stays on Deposit
   if (_dlgIgnorePop) { _dlgIgnorePop = false; return; }       // the removal of a leftover dialog entry: nothing to close
   if (anyDialogOpen()) { closeTopDialog(); return; }            // Back closes the dialog and stays where it is
@@ -6253,7 +6064,7 @@ let _aboutScrollObserver = null;
 // counts down to that real midnight instant instead of a moving +24h target.
 // The region's own clock offset, not Kampala's -- "resets at midnight" has
 // to mean midnight where the member lives. Mirrors tzOffMs() in server.js.
-function tzOffMs(){ const f = typeof STATE !== 'undefined' && STATE && STATE.fx && STATE.fx.tzMin; const m = (f !== false && f != null) ? f : (REGION && REGION.utcOffsetMin); return (m == null ? 180 : Number(m)) * 60000; }
+function tzOffMs(){ const m = REGION && REGION.utcOffsetMin; return (m == null ? 0 : Number(m)) * 60000; }
 // Self-terminating, same idiom as startPlanCountdowns(): the tick just stops
 // itself once #checkinBtn's countdown attribute is gone (sheet closed or
 // re-rendered), no separate close-hook needed. Once the cooldown genuinely
@@ -6787,455 +6598,6 @@ async function slideGo(sl){
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('ck-knob')) { e.preventDefault(); slideGo(e.target.closest('.ck-slide')); }
   });
 })();
-
-/* ====================== TAP DUEL ======================
-   Two members, the same stake, the same round length. The server pairs them, counts 3-2-1, and for the length of the round each one taps the big circle.
-   The most taps takes both stakes (less the owner's fee on the loser's). The server counts the taps it is told about (never more than a person can tap), so
-   everything on screen about the OTHER player comes from /duel/sync, about 4 times a second. The phone's own count is shown at once so a tap always feels instant. */
-var _td = { open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, hist: [], off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
-  maxTps: 12, busy: false, toastT: null, lastCount: -1, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0 };
-var _tdFabState = { shown: false };
-var TD_ICON = {
-  bolt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 5 13.2h5.4L9.3 22 19 9.6h-5.6L13.4 2Z"/></svg>',
-  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2"/><path d="M3 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M21 9.5h-5a2.2 2.2 0 0 0 0 4.4h5a.5.5 0 0 0 .5-.5v-3.4a.5.5 0 0 0-.5-.5Z"/></svg>',
-  help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>',
-  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.6M9.5 2.8h5"/></svg>',
-  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 20c.4-3.6 3-5.6 6.2-5.6s5.8 2 6.2 5.6"/><path d="M16.2 5.4a3.2 3.2 0 0 1 0 6.2M18 14.8c1.8.7 3 2.4 3.2 5.2"/></svg>',
-  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
-  trophy: '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tdTg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".55" stop-color="#ffb000"/><stop offset="1" stop-color="#e07b00"/></linearGradient></defs><path d="M18 8h28v14c0 9-6 15-14 15S18 31 18 22V8Z" fill="url(#tdTg)"/><path d="M18 12H8c0 9 4 15 11 16M46 12h10c0 9-4 15-11 16" fill="none" stroke="url(#tdTg)" stroke-width="4" stroke-linecap="round"/><path d="M28 37h8v8h-8z" fill="#e07b00"/><path d="M20 52h24l-2-7H22l-2 7Z" fill="url(#tdTg)"/><rect x="17" y="52" width="30" height="5" rx="2.5" fill="#c46800"/><path d="M24 11v11c0 4 2 7 5 8" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.6" stroke-linecap="round"/></svg>',
-  flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 5h11l-2 4 2 4H5"/></svg>',
-  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.2" r="4.1"/><path d="M4 21c.5-4.5 4-7 8-7s7.5 2.5 8 7Z"/></svg>'
-};
-function tdFabSvg(){
-  return '<span class="td-fab-ring"></span><span class="td-fab-core"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="tdFb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffc21f"/><stop offset="1" stop-color="#ff8a00"/></linearGradient></defs>'
-    + '<circle cx="9" cy="20" r="4.2" fill="#2de2ff"/><circle cx="31" cy="20" r="4.2" fill="#ff4d8d"/><circle class="td-fab-p1" cx="9" cy="20" r="4.2" fill="none" stroke="#2de2ff" stroke-width="1.6"/><circle class="td-fab-p2" cx="31" cy="20" r="4.2" fill="none" stroke="#ff4d8d" stroke-width="1.6"/>'
-    + '<path d="M22.6 5 12.5 21.2h6.4L17 35l11-17.4h-6.6L22.6 5Z" fill="url(#tdFb)" stroke="#7a3d00" stroke-width=".9" stroke-linejoin="round"/></svg></span><i class="td-fab-tag">DUEL</i><b class="td-fab-live" style="display:none"></b>';
-}
-function ensureDuelFab(){
-  var f = document.getElementById('duelFab'); if (f) return f;
-  var app = $('app'); if (!app) return null;
-  f = document.createElement('button'); f.id = 'duelFab'; f.type = 'button'; f.className = 'td-fab'; f.style.display = 'none'; f.setAttribute('aria-label', 'Tap Duel');
-  f.onclick = function(){ tdOpen(); }; f.innerHTML = tdFabSvg(); app.appendChild(f); return f;
-}
-// On Home only, while the owner has Tap Duel on. Sits just above the Lucky Wheel icon (and drops into its place when the wheel is off).
-function duelFabSync(){
-  var f = ensureDuelFab(); if (!f) return;
-  var c = _td.cfg, show = !!(c && c.enabled && STATE.page === 'home' && STATE.user);
-  f.style.display = show ? '' : 'none';
-  if (!show) return;
-  var w = STATE.wheel; f.classList.toggle('low', !(w && w.enabled));
-  var live = f.querySelector('.td-fab-live'), n = Number(c.online) || 0;
-  live.style.display = n > 0 ? '' : 'none'; live.textContent = n > 99 ? '99+' : String(n);
-}
-async function loadDuelConfig(force){
-  if (!STATE.user) return null;
-  if (!force && _td.cfg && Date.now() - _td.cfgAt < 20000) { duelFabSync(); return _td.cfg; }
-  var r = await api('/duel/config', { quiet: true });
-  if (r.stale) return null;
-  if (r.status === 'success') { _td.cfg = r; _td.cfgAt = Date.now(); }
-  else if (!_td.cfg) _td.cfg = { enabled: false };
-  duelFabSync();
-  return _td.cfg;
-}
-window.loadDuelConfig = loadDuelConfig;
-
-/* ---------- the page ---------- */
-function tdEnsure(){
-  var el = $('tdRoot'); if (el) return el;
-  el = document.createElement('div'); el.id = 'tdRoot'; el.className = 'td-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tap Duel');
-  el.innerHTML = '<div class="td-bg"><i class="td-glow a"></i><i class="td-glow b"></i></div>'
-    + '<header class="td-top"><button type="button" class="td-ib" id="tdBack" aria-label="Back" onclick="tdBack()">' + TD_ICON.back + '</button>'
-    + '<h2 class="td-title"><span class="td-title-ic">' + TD_ICON.bolt + '</span>Tap Duel</h2>'
-    + '<div class="td-wal" id="tdWal">' + TD_ICON.wallet + '<b id="tdBal">0</b></div><button type="button" class="td-ib" id="tdHelp" aria-label="Rules" onclick="tdRules(true)">' + TD_ICON.help + '</button></header>'
-    + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div><div class="td-rules" id="tdRules"></div>';
-  document.body.appendChild(el); return el;
-}
-function tdMoney(n){ return numGroup(Number(n) || 0, false); }
-function tdToast(msg){
-  var t = $('tdToast'); if (!t) return; t.textContent = msg; t.classList.add('show');
-  clearTimeout(_td.toastT); _td.toastT = setTimeout(function(){ t.classList.remove('show'); }, 2600);
-}
-function tdSetBal(v){
-  if (typeof v === 'number' && STATE.account) { STATE.account.walletBalance = v; try { patchHomeBalances(); } catch (_) {} }
-  var b = $('tdBal'); if (b) b.textContent = tdMoney((STATE.account || {}).walletBalance);
-}
-function tdAvatar(tag, cls){
-  var h = 0, s = String(tag || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
-  return '<span class="td-av ' + (cls || '') + '" style="--h:' + h + '">' + TD_ICON.person + '</span>';
-}
-window.tdOpen = async function(){
-  var c = await loadDuelConfig(true);
-  if (!c || !c.enabled) { tdFlash('Tap Duel is not available right now.'); return; }
-  var el = tdEnsure(); _td.open = true; _td.seat = null; _td.phase = 'lobby'; tdSetBal();
-  if (!_td.secs || (c.lengths || []).indexOf(_td.secs) < 0) _td.secs = (c.lengths || [])[Math.min(1, (c.lengths || []).length - 1)] || 20;
-  if (_td.tier >= (c.tiers || []).length) _td.tier = 0;
-  el.classList.add('show'); document.body.classList.add('td-open');
-  try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
-  if (c.active && c.active.seat) { _td.seat = c.active.seat; _td.tier = Math.max(0, (c.tiers || []).findIndex(function(t){ return t.stake === c.active.stake; })); _td.secs = c.active.seconds || _td.secs; tdStartPoll(); tdRender(); return; }
-  tdRender();
-};
-function tdFlash(msg){ try { notify(msg); } catch (_) {} }
-// Back closes the page and stays on Home; while waiting it backs out (the stake returns); once a round is on, it stays.
-function tdLeave(fromPop){
-  _td.open = false; tdStopPoll(); cancelAnimationFrame(_td.raf); _td.raf = 0;
-  var el = $('tdRoot'); if (el) { el.classList.remove('show'); }
-  document.body.classList.remove('td-open');
-  if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
-  loadDuelConfig(true).catch(function(){}); try { if (STATE.user) refreshAfterWithdraw(); } catch (_) {}
-}
-window.tdBack = function(){ if (!tdGuard()) return; tdLeave(false); };
-// false = the member must stay (a round is running)
-function tdGuard(){
-  if (_td.rulesOpen) { tdRules(false); return false; }
-  var p = _td.phase;
-  if (p === 'searching') { tdCancel(true); return false; }
-  if (p === 'countdown' || p === 'live' || p === 'settling') { tdToast('Finish the duel first'); return false; }
-  return true;
-}
-function tdPop(){
-  if (_td.ignorePop) { _td.ignorePop = false; return true; }
-  if (!_td.open) return false;
-  if (!tdGuard()) { try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }
-  tdLeave(true); return true;
-}
-function tdRules(open){
-  var box = $('tdRules'); if (!box) return;
-  if (!open) { box.classList.remove('show'); _td.rulesOpen = false; return; }
-  var c = _td.cfg || {}, fee = Number(c.feePct) || 0;
-  box.innerHTML = '<div class="td-rules-card"><h3>How Tap Duel works</h3><ol>'
-    + '<li>Pick a stake and how long the round lasts. The stake leaves your wallet as soon as you press Find opponent.</li>'
-    + '<li>We pair you with a real player who picked the same stake and the same length.</li>'
-    + '<li>After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.</li>'
-    + '<li>The most taps wins both stakes' + (fee > 0 ? ', less ' + fee + '% of the loser\'s stake.' : '.') + '</li>'
-    + '<li>Same number of taps is a draw: both stakes go back, with no fee.</li>'
-    + '<li>No opponent within 30 seconds: your stake goes back to your wallet.</li>'
-    + '<li>Taps faster than a person can tap are not counted, so auto-tappers do not help.</li></ol>'
-    + '<button type="button" class="td-btn alt" onclick="tdRules(false)">Got it</button></div>';
-  box.classList.add('show'); _td.rulesOpen = true;
-}
-window.tdRules = tdRules;
-function tdRender(){
-  var main = $('tdMain'); if (!main) return;
-  var ph = _td.phase;
-  document.getElementById('tdRoot').dataset.phase = ph;
-  var wal = $('tdWal'); if (wal) wal.style.visibility = (ph === 'live' || ph === 'countdown') ? 'hidden' : '';
-  if (ph === 'lobby') tdRenderLobby(main);
-  else if (ph === 'searching') tdRenderSearching(main);
-  else if (ph === 'countdown') tdRenderCountdown(main);
-  else if (ph === 'live' || ph === 'settling') tdRenderBattle(main);
-  else if (ph === 'done') tdRenderResult(main);
-}
-
-/* ---- lobby ---- */
-function tdRenderLobby(main){
-  var c = _td.cfg || {}, tiers = c.tiers || [], bal = Number((STATE.account || {}).walletBalance) || 0, t = tiers[_td.tier] || tiers[0] || { stake: 0, win: 0 };
-  var online = Number(c.online) || 0, fee = Number(c.feePct) || 0;
-  var stakes = tiers.map(function(x, i){
-    var can = bal + 0.5 >= x.stake;
-    return '<button type="button" class="td-stake' + (i === _td.tier ? ' on' : '') + (can ? '' : ' no') + '" onclick="tdPickTier(' + i + ')"><b>' + tdMoney(x.stake) + '</b><small>Win ' + tdMoney(x.win) + '</small>' + (can ? '' : '<i class="td-lk">' + TD_ICON.lock + '</i>') + '</button>';
-  }).join('');
-  var lens = (c.lengths || []).map(function(s){ return '<button type="button" class="td-len' + (s === _td.secs ? ' on' : '') + '" onclick="tdPickLen(' + s + ')">' + TD_ICON.clock + '<b>' + s + '</b><small>sec</small></button>'; }).join('');
-  var hist = (c.history || []).slice(0, 6).map(function(h){
-    var cls = h.result === 'win' ? 'w' : h.result === 'lose' ? 'l' : 'd', word = h.result === 'win' ? 'WIN' : h.result === 'lose' ? 'LOSS' : 'DRAW';
-    var amt = h.result === 'draw' ? '0' : (h.net > 0 ? '+' : '-') + tdMoney(Math.abs(h.net));
-    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + h.myTaps + ' : ' + h.oppTaps + ' ' + esc(h.tag || 'Player') + '</b><small>' + h.seconds + ' sec</small></div><em>' + amt + '</em></div>';
-  }).join('');
-  var can = bal + 0.5 >= t.stake;
-  main.innerHTML = '<div class="td-scroll"><section class="td-hero"><div class="td-orbs"><i class="o1"></i><i class="o2"></i><span class="td-clash">' + TD_ICON.bolt + '</span></div>'
-    + '<h3>Tap faster. Take the pot.</h3><p>Face a real player. Most taps wins the money.</p>'
-    + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
-    + '<h4 class="td-h4">Choose your stake</h4><div class="td-stakes">' + stakes + '</div>'
-    + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
-    + '<div class="td-sum"><div><small>Your stake</small><b>' + cur() + ' ' + tdMoney(t.stake) + '</b></div><div><small>You win</small><b class="g">' + cur() + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
-    + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
-    + '<h4 class="td-h4">Your recent duels</h4><div class="td-hist">' + (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') + '</div></div>';
-}
-window.tdPickTier = function(i){ _td.tier = i; tdRenderLobby($('tdMain')); };
-window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby($('tdMain')); };
-
-/* ---- join / cancel ---- */
-window.tdJoin = async function(){
-  var c = _td.cfg; if (!c || _td.busy) return;
-  var t = (c.tiers || [])[_td.tier]; if (!t) return;
-  var bal = Number((STATE.account || {}).walletBalance) || 0;
-  if (bal + 0.5 < t.stake) { tdLeave(false); setTimeout(function(){ try { openDepositSheet(); } catch (_) {} }, 400); return; }
-  _td.busy = true; var go = $('tdGo'); if (go) go.disabled = true;
-  var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
-  _td.busy = false; if (go) go.disabled = false;
-  if (r.stale) return;
-  if (r.status !== 'success') {
-    if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Stakes were updated'); tdRender(); return; }
-    if (r.code === 'ACTIVE' && r.seat) { _td.seat = r.seat; tdStartPoll(); return; }
-    if (r.code === 'FUNDS') { tdToast(r.message || 'Not enough balance'); try { await refreshAccountQuiet(); } catch (_) {} tdRender(); return; }
-    tdToast(r.message || 'Could not start the duel'); return;
-  }
-  _td.seat = r.seat; tdSetBal(r.walletBalance); tdApply(r, Date.now());
-  tdStartPoll();
-};
-async function refreshAccountQuiet(){ var a = await api('/account', { quiet: true }); if (a && a.status === 'success' && a.account) { STATE.account = a.account; tdSetBal(); } }
-window.tdCancel = async function(fromBack){
-  if (!_td.seat || _td.phase !== 'searching') return;
-  var b = $('tdCancelBtn'); if (b) b.disabled = true;
-  var r = await post('/duel/cancel', { seat: _td.seat });
-  if (r.status === 'success' || r.code === 'GONE') { tdStopPoll(); tdSetBal(r.walletBalance); _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); tdToast('Search cancelled. Your stake is back.'); if (fromBack === true && false) tdLeave(false); }
-  else if (r.code === 'STARTED') { if (b) b.disabled = false; }
-  else { if (b) b.disabled = false; tdToast(r.message || 'Could not cancel'); }
-};
-
-/* ---- the polling loop ---- */
-function tdStopPoll(){ clearTimeout(_td.poll); _td.poll = null; _td.polling = false; tdCloseStream(); }
-function tdStartPoll(){ tdStopPoll(); _td.polling = true; tdSyncOnce(); }
-function tdEvery(){ var p = _td.phase; return p === 'live' ? (_td.useStamps && _td.stamps.length > _td.ack ? 1 : 200) : p === 'settling' ? 150 : p === 'countdown' ? 300 : p === 'searching' ? 700 : 450; }
-/* ONE CLOCK: the server's time is read from every answer (Cristian's method: the server's clock was read about half a trip before the answer arrived) and the reading from the
-   shortest trip of the last 15 seconds is kept. The round's start and end are absolute server times, so this phone and the opponent's show the same 3-2-1, GO and Time!
-   to within a few tens of milliseconds, whatever either phone's own clock says. */
-function tdClock(){ return _td.useStamps ? Date.now() + _td.off : Date.now(); }
-function tdLearnClock(r, sent, got){
-  if (!r || typeof r.serverNow !== 'number') return;
-  var rtt = got - sent, s = _td.samples; s.push({ rtt: rtt, off: r.serverNow + rtt / 2 - got, at: got });
-  while (s.length && got - s[0].at > 15000) s.shift();
-  if (s.length > 20) s.shift();
-  var best = s[0]; for (var i = 1; i < s.length; i++) if (s[i].rtt < best.rtt) best = s[i];
-  _td.off = best.off; _td.offOk = true;
-}
-// Taps go to the server as soon as they are made (not on a timer): one request at a time, the next straight after the answer.
-function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 1) return; clearTimeout(_td.poll); tdSyncOnce(); }
-// The other player's count and the end of the round arrive the moment they happen (one JSON line per change). A phone or a server without it just polls.
-function tdOpenStream(){
-  if (_td.stream || !_td.seat || _td.noStream || typeof AbortController === 'undefined') return;
-  var ac = new AbortController(), seat = _td.seat; _td.stream = ac;
-  (async function(){
-    try {
-      var tok = ''; try { if (window.fbAuth && window.fbAuth.currentUser) tok = await window.fbAuth.currentUser.getIdToken(); } catch (_) {}
-      var resp = await fetch(API_BASE + '/duel/stream?seat=' + encodeURIComponent(seat), { headers: tok ? { Authorization: 'Bearer ' + tok } : {}, signal: ac.signal, cache: 'no-store' });
-      if (!resp.ok || !resp.body || !resp.body.getReader || typeof TextDecoder === 'undefined') { if (resp.status === 404 || !resp.body) _td.noStream = true; return; }
-      var rd = resp.body.getReader(), dec = new TextDecoder(), buf = '';
-      for (;;) {
-        var x = await rd.read(); if (x.done) break;
-        buf += dec.decode(x.value, { stream: true }); var i;
-        while ((i = buf.indexOf('\n')) >= 0) { var line = buf.slice(0, i); buf = buf.slice(i + 1); if (line) { try { tdPush(JSON.parse(line)); } catch (_) {} } }
-      }
-    } catch (_) {} finally { if (_td.stream === ac) _td.stream = null; }
-  })();
-}
-function tdCloseStream(){ if (_td.stream) { try { _td.stream.abort(); } catch (_) {} _td.stream = null; } }
-function tdPush(m){
-  if (m.t === 'opp' && _td.view) { var n = Number(m.oppTaps) || 0; if (n >= (Number(_td.view.oppTaps) || 0)) _td.view.oppTaps = n; }
-  else if (m.t === 'done') tdKick();
-  if (m.t === 'opp' && typeof m.serverNow === 'number' && typeof m.myTaps === 'number') tdSnap(m.serverNow, m.myTaps, Number(m.oppTaps) || 0);
-}
-/* SAME NUMBERS ON BOTH PHONES AT THE SAME TIME: every count that arrives (a push line or a sync answer) carries the server's time. The numbers on screen are the server's counts of BOTH
-   players as of a moment TD_SHOW_MS before the phone's reading of the server's clock now, so two phones show the same two numbers at the same instant (a count that arrives later than
-   that is shown as soon as it arrives, as close as the network allows). The tap itself is felt at once (ripple, buzz, bump); the number follows with the server. */
-var TD_SHOW_MS = 120;
-function tdSnap(at, me, opp){
-  var h = _td.hist, last = h.length ? h[h.length - 1] : null;
-  if (last && at <= last.at) { if (at === last.at) { last.me = Math.max(last.me, me); last.opp = Math.max(last.opp, opp); } return; }
-  h.push({ at: at, me: Math.max(me, last ? last.me : 0), opp: Math.max(opp, last ? last.opp : 0) }); if (h.length > 400) h.splice(0, h.length - 300);
-}
-function tdPickSnap(showAt){
-  var h = _td.hist, r = { me: 0, opp: 0 };
-  for (var i = h.length - 1; i >= 0; i--) if (h[i].at <= showAt) { r = h[i]; break; }
-  return { me: r.me, opp: r.opp };
-}
-async function tdSyncOnce(){
-  if (!_td.polling || !_td.seat || _td.inflight) return;
-  _td.inflight = true;
-  var sent = Date.now(), r, n = _td.stamps.length, body = { seat: _td.seat, taps: _td.taps };
-  _td.lastSend = sent;
-  if (_td.useStamps) { body.stamps = _td.stamps.slice(_td.ack, _td.ack + 240); body.from = _td.ack; body.total = n; body.fin = !!_td.over; }
-  try { r = await post('/duel/sync', body); } catch (_) { r = null; }
-  _td.inflight = false;
-  if (!_td.polling) return;
-  var got = Date.now();
-  if (r && r.stale) return;
-  if (!r || (r.status !== 'success' && r.code !== 'GONE')) { _td.poll = setTimeout(tdSyncOnce, 900); return; }
-  if (r.code === 'GONE') { tdGone(); return; }
-  if (typeof r.ack === 'number' && r.ack > _td.ack) _td.ack = Math.min(r.ack, n);
-  var rtt = got - sent;
-  if (rtt <= _td.bestRtt * 1.6 + 30) _td.bestRtt = Math.min(_td.bestRtt, rtt);
-  tdLearnClock(r, sent, got);
-  if (typeof r.serverNow === 'number' && typeof r.myTaps === 'number' && (r.phase === 'countdown' || r.phase === 'live' || r.phase === 'settling')) tdSnap(r.serverNow, r.myTaps, Number(r.oppTaps) || 0);
-  // (a server without the shared clock: the time the answer was made is worked out from this answer's own trip, as before)
-  _td.ref = got - Math.min(rtt, _td.bestRtt * 1.6 + 30) / 2;
-  tdApply(r, got);
-  if (_td.polling) { clearTimeout(_td.poll); _td.poll = setTimeout(tdSyncOnce, tdEvery()); }
-}
-// The server restarted, or the round is long gone: whatever was staked came back (or the result is in the history).
-async function tdGone(){
-  tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; await refreshAccountQuiet(); await loadDuelConfig(true); tdRender(); tdToast('That duel ended. Your balance is up to date.');
-}
-function tdApply(v, got){
-  var prev = _td.phase;
-  // a count that arrived on the live stream is never replaced by an older one from a slower answer
-  var po = _td.view && _td.view.duelId && _td.view.duelId === v.duelId ? Number(_td.view.oppTaps) || 0 : 0; if (po > (Number(v.oppTaps) || 0)) v.oppTaps = po;
-  _td.view = v;
-  if (v.maxTps) _td.maxTps = v.maxTps;
-  var ph = v.phase;
-  if (ph === 'searching') { _td.phase = 'searching'; if (prev !== 'searching') tdRender(); tdPaintSearch(v); return; }
-  if (ph === 'cancelled') {
-    tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; tdSetBal(v.walletBalance); tdRender();
-    refreshAccountQuiet().then(function(){ return loadDuelConfig(true); }).then(function(){ if (_td.phase === 'lobby') tdRender(); });
-    tdToast(v.reason === 'nobody' ? 'No opponent found. Your stake is back in your wallet.' : 'Search cancelled. Your stake is back.'); return;
-  }
-  if (ph === 'gone') { tdGone(); return; }
-  if (ph === 'countdown' || ph === 'live' || ph === 'settling') {
-    var ref = _td.ref || got, cur0 = _td.phase;
-    if (typeof v.startAt === 'number' && typeof v.endAt === 'number' && _td.offOk) { _td.useStamps = true; _td.goAt = v.startAt; _td.endAt = v.endAt; }   // ONE clock: absolute server times
-    else {
-      _td.useStamps = false;
-      if (ph === 'countdown') { _td.goAt = ref + v.startIn; _td.endAt = ref + v.left; }
-      else if (ph === 'live') { _td.endAt = ref + v.left; _td.goAt = _td.endAt - v.seconds * 1000; }
-    }
-    tdOpenStream();
-    if (ph === 'countdown') {
-      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { _td.taps = 0; _td.stamps = []; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
-    } else if (ph === 'live') {
-      if (cur0 !== 'live' && cur0 !== 'settling') {
-        if (cur0 !== 'countdown') { _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) _td.stamps.push(0); }   // opened mid-round (the app was closed): carry on from the server's count
-        _td.phase = 'live'; tdRender();
-      }
-    } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }
-    else _td.phase = 'settling';
-    if (_td.phase === 'countdown') tdPaintCount(); else tdPaintBattle(v);
-    if (!_td.raf) _td.raf = requestAnimationFrame(tdFrame);
-    return;
-  }
-  if (ph === 'done') {
-    _td.phase = 'done'; tdStopPoll(); cancelAnimationFrame(_td.raf); _td.raf = 0; _td.result = v; tdSetBal(v.walletBalance); tdRender(); return;
-  }
-}
-
-/* ---- searching ---- */
-function tdRenderSearching(main){
-  var v = _td.view || {};
-  main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.person + '</span></div>'
-    + '<h3>Finding an opponent</h3><p id="tdFindSub">Waiting for a player with the same stake.</p>'
-    + '<div class="td-chips"><span><small>Stake</small><b>' + cur() + ' ' + tdMoney(v.stake) + '</b></span><span><small>Round</small><b>' + (v.seconds || _td.secs) + ' sec</b></span></div>'
-    + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a match</div>'
-    + '<div class="td-online"><i></i><b id="tdFindOn">0</b> <span id="tdFindOnW">players in the arena</span></div>'
-    + '<button type="button" class="td-btn alt" id="tdCancelBtn" onclick="tdCancel()">Cancel and take my stake back</button></div>';
-}
-function tdPaintSearch(v){
-  var t = $('tdFindT'); if (!t) return;
-  t.textContent = Math.ceil((v.searchLeft || 0) / 1000);
-  var b = $('tdFindBar'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (v.searchLeft || 0) / (v.searchTotal || 30000))) + '%';
-  var sub = $('tdFindSub'); if (sub) sub.textContent = (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different stake or round length. Pick the same stake and the same seconds as them to be matched.' : 'Waiting for a player with the same stake.';
-  var o = $('tdFindOn'); if (o) o.textContent = String(v.online || 1); var ow = $('tdFindOnW'); if (ow) ow.textContent = (v.online || 1) === 1 ? 'player in the arena' : 'players in the arena';
-}
-
-/* ---- match found + 3-2-1 ---- */
-function tdRenderCountdown(main){
-  var v = _td.view || {};
-  main.innerHTML = '<div class="td-cd"><div class="td-vsrow"><div class="td-who me">' + tdAvatar('you', 'me') + '<b>You</b></div><div class="td-vs">VS</div><div class="td-who opp">' + tdAvatar((v.opp || {}).tag, 'opp') + '<b>' + esc((v.opp || {}).tag || 'Player') + '</b></div></div>'
-    + '<div class="td-pot2"><small>Winner takes</small><b>' + cur() + ' ' + tdMoney(v.win) + '</b></div>'
-    + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p></div>';
-  _td.lastCount = -1;
-}
-function tdPaintCount(){
-  var n = $('tdBigN'); if (!n) return;
-  var left = _td.goAt - tdClock(), k = left > 3000 ? 4 : Math.max(0, Math.ceil(left / 1000));
-  if (k === _td.lastCount) return; _td.lastCount = k;
-  n.textContent = k >= 4 ? 'Match found' : k > 0 ? String(k) : 'GO!';
-  n.className = k >= 4 ? 'small' : k > 0 ? 'n' : 'go'; var bc = $('tdBigCount'); if (bc) { bc.classList.remove('pop'); void bc.offsetWidth; bc.classList.add('pop'); }
-  try { if (navigator.vibrate) navigator.vibrate(k === 0 ? 40 : 12); } catch (e) {}
-}
-
-/* ---- the battle ---- */
-function tdRenderBattle(main){
-  var v = _td.view || {};
-  main.innerHTML = '<div class="td-arena"><div class="td-vsbar"><div class="td-side me">' + tdAvatar('you', 'me') + '<div><small>You</small><b id="tdMyN">0</b></div></div>'
-    + '<div class="td-clock"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" id="tdClockArc" cx="32" cy="32" r="28" pathLength="100"/></svg><b id="tdSecs">' + (v.seconds || _td.secs) + '</b></div>'
-    + '<div class="td-side opp"><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b id="tdOpN">0</b></div>' + tdAvatar((v.opp || {}).tag, 'opp') + '</div></div>'
-    + '<div class="td-tug"><i class="me" id="tdTugMe"></i><i class="opp" id="tdTugOpp"></i><u id="tdKnob">' + TD_ICON.bolt + '</u></div>'
-    + '<div class="td-pot3"><small>Winner takes</small><b>' + cur() + ' ' + tdMoney(v.win) + '</b></div>'
-    + '<div class="td-padwrap" id="tdPadWrap"><svg class="td-padring" viewBox="0 0 200 200" aria-hidden="true"><circle class="bg" cx="100" cy="100" r="94"/><circle class="fg" id="tdPadArc" cx="100" cy="100" r="94" pathLength="100"/></svg>'
-    + '<button type="button" class="td-pad" id="tdPad" aria-label="Tap"><span class="td-gloss"></span><span class="td-padbolt">' + TD_ICON.bolt + '</span><b>TAP!</b></button></div>'
-    + '<p class="td-hint" id="tdHint">Tap the circle as fast as you can</p>'
-    + '<div class="td-time" id="tdTimeUp"><span>Time!</span><small>Counting the taps...</small></div></div>';
-  var pad = $('tdPad');
-  if (_td.phase === 'settling') { var tu0 = $('tdTimeUp'); if (tu0) tu0.classList.add('show'); if (pad) pad.disabled = true; }
-  if (pad) { pad.addEventListener('pointerdown', tdTap, { passive: false }); pad.addEventListener('contextmenu', function(e){ e.preventDefault(); }); pad.addEventListener('dragstart', function(e){ e.preventDefault(); }); }
-}
-function tdPaintBattle(v){
-  if (!_td.view) return;
-  var pad = $('tdPad'); if (!pad) return;
-  if (_td.phase === 'settling') { var tu = $('tdTimeUp'); if (tu) tu.classList.add('show'); pad.disabled = true; }
-}
-// Each animation frame: the clock, the ring, the numbers and the tug-of-war follow the latest numbers smoothly.
-function tdFrame(){
-  _td.raf = 0;
-  if (!_td.open) return;
-  var now = tdClock(), ph = _td.phase;
-  if (ph === 'countdown') {
-    tdPaintCount();
-    if (now >= _td.goAt) { _td.phase = 'live'; tdRender(); }
-    _td.raf = requestAnimationFrame(tdFrame); return;
-  }
-  if (ph !== 'live' && ph !== 'settling') return;
-  var v = _td.view || {}, total = (v.seconds || _td.secs) * 1000, left = Math.max(0, _td.endAt - now);
-  if (ph === 'live' && now >= _td.endAt) { _td.phase = 'settling'; ph = 'settling'; _td.over = true; tdKick(); var pad = $('tdPad'); if (pad) pad.disabled = true; var tu = $('tdTimeUp'); if (tu) tu.classList.add('show'); var hint = $('tdHint'); if (hint) hint.style.visibility = 'hidden'; }
-  var secs = $('tdSecs'); if (secs) { var s = Math.ceil(left / 1000); if (secs.textContent !== String(s)) { secs.textContent = String(s); } secs.parentNode.classList.toggle('hot', left <= 3000 && left > 0); }
-  var frac = total ? left / total : 0, a = $('tdClockArc'), pa = $('tdPadArc');
-  if (a) a.style.strokeDashoffset = String(100 - frac * 100); if (pa) pa.style.strokeDashoffset = String(100 - frac * 100);
-  var pw = $('tdPadWrap'); if (pw) pw.classList.toggle('hot', left <= 3000 && left > 0);
-  // the numbers: the server's counts of both players as of the same server instant (see tdSnap); without the shared clock (an older server) the old behaviour
-  var mine, opp;
-  if (_td.useStamps && _td.hist.length) { var sn = tdPickSnap(now - TD_SHOW_MS); mine = sn.me; opp = sn.opp; _td.shown[0] = mine; _td.shown[1] = opp; }
-  else { mine = _td.taps; opp = Number(v.oppTaps) || 0; _td.shown[0] += (mine - _td.shown[0]) * 0.6; _td.shown[1] += (opp - _td.shown[1]) * 0.5; if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp; }
-  var m = $('tdMyN'), o = $('tdOpN'); if (m && m.textContent !== String(Math.round(_td.shown[0]))) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
-  var sum = _td.shown[0] + _td.shown[1], share = sum > 0 ? _td.shown[0] / sum : 0.5;
-  var tm = $('tdTugMe'), to = $('tdTugOpp'), kn = $('tdKnob'); if (tm) tm.style.width = (share * 100) + '%'; if (to) to.style.width = ((1 - share) * 100) + '%'; if (kn) kn.style.left = (share * 100) + '%';
-  _td.raf = requestAnimationFrame(tdFrame);
-}
-function tdTap(ev){
-  ev.preventDefault();
-  if (_td.phase !== 'live') return;
-  var now = tdClock(); if (now < _td.goAt || now > _td.endAt) return;
-  var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
-  var pad = $('tdPad'), wrap = $('tdPadWrap');
-  if (_td.taps >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
-  _td.taps++;
-  if (_td.useStamps) { _td.stamps.push(Math.round(now)); tdKick(); }
-  try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
-  if (pad) { pad.classList.add('hit'); clearTimeout(pad._t); pad._t = setTimeout(function(){ pad.classList.remove('hit'); }, 60); }
-  if (wrap) {
-    var r = pad.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-rip';
-    i.style.left = (ev.clientX - r.left) + 'px'; i.style.top = (ev.clientY - r.top) + 'px'; pad.appendChild(i);
-    if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
-    setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
-  }
-  var m = $('tdMyN'); if (m) { m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
-}
-
-/* ---- the result ---- */
-function tdRenderResult(main){
-  var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw';
-  var title = w ? 'You won!' : d ? 'It\'s a draw' : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
-  var sub = w ? 'Your winnings are in your wallet.' : d ? 'Same number of taps. Your stake went back to your wallet.' : 'So close. Take your revenge.';
-  var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#2de2ff', '#ff4d8d', '#52f0a5', '#fff'][i % 5] + '"></i>';
-  var bal = Number((STATE.account || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
-  var tot = (v.myTaps || 0) + (v.oppTaps || 0), pm = tot ? Math.round(100 * v.myTaps / tot) : 50;
-  main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '"><div class="td-conf">' + conf + '</div>'
-    + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.bolt) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
-    + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + cur() + '</small><b id="tdAmt">' + amt + '</b></div>'
-    + '<div class="td-score"><div><small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div></div>'
-    + '<div class="td-newbal"><small>Wallet balance</small><b>' + cur() + ' ' + tdMoney(bal) + '</b></div>'
-    + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
-    + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
-  try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) tdCountUp($('tdAmt'), Number(v.net) || 0, '+');
-}
-function tdCountUp(el, to, sign){
-  if (!el || !to) return; var t0 = Date.now(), dur = 900;
-  (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
-}
-window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; _td.taps = 0; await loadDuelConfig(true); tdRender(); };
-window.tdAgain = async function(){
-  var t = ((_td.cfg || {}).tiers || [])[_td.tier], bal = Number((STATE.account || {}).walletBalance) || 0;
-  await tdLobby(); if (t && bal + 0.5 >= t.stake) tdJoin();
-};
 
 /* ====================== MORE WAYS TO PAY: "Manual Pay" (MTN, Airtel, USDT TRC20, USDT BEP20) ======================
    The Deposit page has the gateway method and ONE extra method, "Manual Pay" (the owner can rename both). Pay with Manual Pay opens the same two pages Smart AI has:
@@ -8171,7 +7533,7 @@ window.submitWithdraw = async function(){
   const wMin = Number((STATE.settings || {}).minWithdraw) || 0;
   // The minimum is checked first, as the server does, so the suggestions below can never be amounts under it.
   if (wMin > 0 && amount < wMin) return notify(`Minimum withdraw is ${fmtUGX(wMin)}.`);
-  if (wMult > 0 && !STATE.fx && amount % wMult !== 0) {
+  if (wMult > 0 && amount % wMult !== 0) {
     const low = Math.floor(amount / wMult) * wMult, high = low + wMult;
     return notify(`Withdraw must be a multiple of ${fmtUGX(wMult)}. Try ${fmtUGX(low || high)} or ${fmtUGX(high)}.`);
   }

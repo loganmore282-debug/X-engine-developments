@@ -1,3 +1,4 @@
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 'use strict';
 // TavuPay END TO END on the real server (own database, child process) against a fake TavuPay over HTTPS (self-made certificate):
 // a recharge is accepted and shown pending, the member's own poll settles it, a SIGNED webhook credits it exactly once even when it arrives three times at once,

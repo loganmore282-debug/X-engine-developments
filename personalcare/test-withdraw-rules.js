@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 /**
  * One cash-out at a time, and only inside the hours the admin sets.
  *

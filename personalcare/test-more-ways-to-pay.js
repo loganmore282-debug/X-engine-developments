@@ -1,3 +1,4 @@
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 'use strict';
 // MORE WAYS TO PAY (next to the recharge through the gateways, which is unchanged): MTN, Airtel, USDT TRC20 / BEP20 and any method the owner names.
 // Pick a method, the owner's number and account name, the number the member pays FROM, the payment SMS or transaction ID, the admin approves, Refresh turns to Paid.

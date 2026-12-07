@@ -31,7 +31,7 @@ ok(/limit\(2\)\.get\(\);\s*if \(!depQ\.empty\) \{/.test(server) && /const sameTx
   vm.runInContext(mfn('balLedger'), c); const l = c.balLedger();
   ok(l[0].after === 20415.5 && l[1].after === 20415.5 && l[2].after === 16415.5, 'a deposit still waiting for payment is not taken off the balances of the rows below it (' + l.map(x => x.after) + ')');
   const c2 = vm.createContext({ numGroup: undefined }); vm.runInContext(mfn('numGroup') + '\n' + mfn('ckTile'), c2);
-  ok(c2.ckTile(20415.5) === '20,415.50' && c2.ckTile(30000) === '30,000' && c2.ckTile(0.4) === '0.40', 'Account tiles keep cents (20,415.50), whole amounts stay whole');
+  ok(c2.ckTile(20415.5) === '20,416' && c2.ckTile(30000) === '30,000' && c2.ckTile(0.4) === '0', 'FCFA has no cents: Account tiles show whole numbers (20,416), whole amounts stay whole');
   ok(!/pgRefresh|pgLoadOrder|ptrPaint/.test(mod) && !/id="pgPtr"/.test(R('user-src/index.html')), 'the separate payment page is gone: no order page, no pull-down refresh');
   ok(/const seq = window\._sheetSeq;/.test(mod) && /window\._sheetSeq === seq\)\) \{ refreshTransactionsCache\(\)/.test(mod), 'the polling screen does not open if the member backed out of Deposit while the prompt was being sent');
   ok(/btn\.textContent = 'Confirm';\n  if \(r\.stale\) return;\n  if \(r\.status !== 'success'\) return notify\(r\.message \|\| 'Could not save your wallet\.'\)/.test(mod) && !/textContent = 'Change Password'/.test(mod) && !/textContent = 'Submit'/.test(mod), 'the Confirm buttons keep their label after a failed save');
@@ -107,7 +107,7 @@ ok(!/firstPurchaseCashbackNow/.test(server) && !/sFirstCash/.test(R('admin-src/i
   ok(!/expiresAtLocal/.test(u), 'the member app has no order countdown any more (the payment starts straight from the Deposit page)');
   ok(/_buying/.test(u) && !/\[\\s,\]/.test(u.replace(/\[\\\\s,\]/g, '')), 'buy is not entered twice');
   ok(/overflow-wrap:\s*anywhere|overflow-wrap:anywhere/.test(h), 'long words wrap inside messages');
-  ok(/fill/.test(a) && /\+03:00/.test(a), 'admin: white behind transparent logos and Uganda time for product opening'); }
+  ok(/fill/.test(a) && /\+00:00/.test(a), 'admin: white behind transparent logos and Senegal time (UTC+0) for product opening'); }
 console.log(`PASS: bug-hunt fixes (${n} checks)`);
 // the admin credit/debit: a failed ledger row AFTER the wallet moved says so (and does not clear the 10 s debounce), a failure before it is a clean error
 (async () => {

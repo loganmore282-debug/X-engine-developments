@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+process.env.PERSONALCARE_TEST_REGION = 'ug'; // these checks drive the Uganda payment gateways, which only the test switch serves; the shipped app is Senegal
 /**
  * PesaJet, the third automatic gateway.
  *
@@ -781,7 +782,7 @@ async function finish() {
       return out;
     };
     const all = await run(null);
-    const ug = all.regions.find(r => r.regionKey === 'ug');
+    const ug = all.regions.find(r => r.regionKey === 'sn');
     ck(ug && ug.collected === 30000 && ug.collectedCount === 1,
        'only a deposit that really landed counts as collected');
     ck(ug && ug.pendingIn === 50000 && ug.pendingInCount === 1,
@@ -791,7 +792,7 @@ async function finish() {
     ck(ug && ug.pendingOut === 8500 && ug.pendingOutCount === 1,
        "and a payout still sending is 'still sending', not paid");
     ck(ug && ug.net === 13000, 'net is collected minus paid out');
-    ck(all.regions.length === 1 && ug.currency === 'UGX', 'the summary uses one UGX bucket');
+    ck(all.regions.length === 1 && ug.currency === 'FCFA', 'the summary uses one FCFA bucket');
     ck(all.selected === true,
        'selected says the gateway really is in the payment path');
     ck(/not the float/.test(all.note || ''),
