@@ -166,6 +166,7 @@ window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby($('tdMain')); };
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){
+  try { sndPlay('trade'); } catch (e) {}   // the 'order placed' blip, right on the tap
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((STATE.account || {}).walletBalance) || 0;
@@ -435,11 +436,11 @@ function tdRenderResult(main){
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) tdCountUp($('tdAmt'), Number(v.net) || 0, '+');
+  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp($('tdAmt'), Number(v.net) || 0, '+', 2380); }   // the coins pour while the winnings count up, and the last coin lands on the final number
 }
-function tdCountUp(el, to, sign){
-  if (!el || !to) return; var t0 = Date.now(), dur = 900;
-  (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
+function tdCountUp(el, to, sign, ms){
+  if (!el || !to) return; var t0 = Date.now(), dur = ms || 900;
+  (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = ms ? 1 - Math.pow(1 - k, 1.6) : 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
 }
 window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; _td.taps = 0; await loadDuelConfig(true); tdRender(); };
 window.tdAgain = async function(){

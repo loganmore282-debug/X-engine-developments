@@ -946,6 +946,7 @@ window.tdPickLen = function(s){ _td.secs = s; tdRenderLobby(tdEl('tdLobbyBox'));
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){
+  try { sndPlay('trade'); } catch (e) {}   // the 'order placed' blip, right on the tap
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((S.acct || {}).walletBalance) || 0;
@@ -1262,11 +1263,11 @@ function tdRenderResult(main){
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+');
+  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2380); }   // the coins pour while the winnings count up, and the last coin lands on the final number
 }
-function tdCountUp(el, to, sign){
-  if (!el || !to) return; var t0 = Date.now(), dur = 900;
-  (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
+function tdCountUp(el, to, sign, ms){
+  if (!el || !to) return; var t0 = Date.now(), dur = ms || 900;
+  (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = ms ? 1 - Math.pow(1 - k, 1.6) : 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
 }
 window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; _td.taps = 0; await loadDuelConfig(true); tdRender(); };
 window.tdAgain = async function(){
@@ -1572,3 +1573,37 @@ function instHelp() {
   dialog({ title: 'Add to Home Screen', text: ios ? 'Tap the Share button at the bottom of Safari, then choose "Add to Home Screen".' : 'Open the browser menu (the three dots at the top), then choose "Install app" or "Add to Home screen".', ok: 'Got it', no: 'Close' });
 }
 setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && !instStandalone() && instDue()) setTimeout(tick, 30000); }, 4000);
+
+
+/* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
+var SND = { ctx: null, buf: {}, loading: {} };
+function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
+function sndCtx() {
+  if (SND.ctx) return SND.ctx;
+  try { var C = window.AudioContext || window.webkitAudioContext; if (C) SND.ctx = new C(); } catch (_) {}
+  return SND.ctx;
+}
+function sndLoad(name) {
+  var c = sndCtx(); if (!c || SND.buf[name] || SND.loading[name]) return;
+  SND.loading[name] = true;
+  fetch('/sound/' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : Promise.reject(); }).then(function (ab) {
+    return new Promise(function (ok, no) { var p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
+  }).then(function (b) { SND.buf[name] = b; }, function () {}).then(function () { SND.loading[name] = false; });
+}
+/* a phone only lets a page make noise after a touch: the first one wakes the speaker and fetches the two short sounds */
+function sndUnlock() {
+  var c = sndCtx(); if (!c) return;
+  try { if (c.state === 'suspended') c.resume(); } catch (_) {}
+  sndLoad('trade'); sndLoad('win');
+}
+['touchstart', 'pointerdown', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, sndUnlock, { passive: true }); });
+function sndPlay(name, vol) {
+  if (!sndOn()) return; var c = sndCtx(); if (!c) return;
+  try { if (c.state === 'suspended') c.resume(); } catch (_) {}
+  var b = SND.buf[name]; if (!b) { sndLoad(name); return; }
+  try {
+    var src = c.createBufferSource(), g = c.createGain(); src.buffer = b; g.gain.value = vol == null ? 0.9 : vol;
+    src.connect(g); g.connect(c.destination); src.start(0);
+  } catch (_) {}
+}
+setTimeout(function () { sndLoad('trade'); sndLoad('win'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound

@@ -123,6 +123,9 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await p1.reload({ waitUntil: 'load' }); await p1.waitForSelector('.home .td-stake'); await p1.evaluate(() => { S.stack = []; tab('account'); }); await p1.waitForSelector('.mn .av'); await p1.click('[data-v=boosts]'); await p1.waitForSelector('.bs-row');
     eq(await p1.locator('.bs-row').count(), 1, 'only the boosts that are on sale are listed (+3 is off)'); await p1.click('[data-a=boostBuy][data-v="2"]'); await p1.waitForSelector('#dlg'); await p1.click('[data-a=dlgOk]'); await sleep(900);
     ok(/\+2 boost is running/.test(await p1.locator('.bs-run').innerText()), 'the +2 boost is running after the purchase'); await p1.evaluate(() => { S.stack = []; tab('home'); }); await p1.waitForSelector('.home .td-stake');
+    // sounds: the files load and decode, Find opponent plays the trade blip, a win plays the coins while the winnings count up
+    for (const pp of [p1, p2]) await pp.evaluate(() => { window.__snd = []; const o = window.sndPlay; window.sndPlay = (n, v) => { window.__snd.push([n, Date.now()]); return o(n, v); }; });
+    ok(await p1.evaluate(async () => { sndUnlock(); for (let i = 0; i < 40 && !(SND.buf.win && SND.buf.trade); i++) await new Promise(r => setTimeout(r, 100)); return !!(SND.buf.win && SND.buf.trade && SND.buf.win.duration > 2.5 && SND.buf.trade.duration < 1); }), 'the win and trade sounds load and decode');
     await p1.click('.td-stake >> nth=0'); await p2.click('.td-stake >> nth=0'); await p1.click('#tdGo'); await p2.click('#tdGo');
     await p1.waitForSelector('#tdPad', { timeout: 40000 }); await p2.waitForSelector('#tdPad', { timeout: 40000 });
     await p2.waitForSelector('.td-av.opp img', { timeout: 8000 }); ok(true, 'the opponent photo is shown in the duel'); await p1.waitForSelector('.td-av.me img', { timeout: 5000 }); ok(true, 'the own photo is shown in the duel');
@@ -142,6 +145,9 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     eq(await p1.evaluate(() => [_td.taps, _td.stamps.length * 2]).then(x => x[0] === x[1]), true, 'every tap of the boosted player counted 2');
     await p1.waitForSelector('.td-res', { timeout: 40000 }); await p2.waitForSelector('.td-res', { timeout: 40000 });
     eq([await p1.locator('.td-res h2').innerText(), await p2.locator('.td-res h2').innerText()], ['You won!', 'You lost'], 'the faster player won, both saw the result');
+    eq([await p1.evaluate(() => window.__snd.map(x => x[0])), await p2.evaluate(() => window.__snd.map(x => x[0]))], [['trade', 'win'], ['trade']], 'Find opponent played the trade sound for both, and only the winner heard the coins');
+    { const t0 = Date.now(); const v1 = await p1.evaluate(() => document.getElementById('tdAmt').textContent); await sleep(500); const v2 = await p1.evaluate(() => document.getElementById('tdAmt').textContent); await sleep(2400); const v3 = await p1.evaluate(() => document.getElementById('tdAmt').textContent);
+      ok(v1 !== v3 && v2 !== v3, 'the winnings count up over a couple of seconds while the coins pour', [v1, v2, v3]); }
     await p1.click('.td-btn.alt'); await p1.waitForSelector('.home .td-stake', { timeout: 8000 }); ok(true, 'back to the lobby on Home');
     const w1 = (await J('GET', '/account', undefined, su.j.token)).j.account.walletBalance, w2 = (await J('GET', '/account', undefined, m2.token)).j.account.walletBalance;
     ok(w1 > 20000 && w2 < 20000, 'the winner gained and the loser paid the stake', [w1, w2]);

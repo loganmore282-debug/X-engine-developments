@@ -4,7 +4,7 @@ process.env.TAPDUEL_REFERRAL_OPTIONAL = '1';
 // before it (A, B, A, B ...); each payment is asked about later with the SAME account's key (the fake answers "not found" to any other key); a webhook signed with either
 // account's secret is accepted and one signed with another secret is not; a refused key sends the payment to the other account instead.
 const { spawn } = require('child_process'), http = require('http'), crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-pj2-')), PORT = 4900 + Math.floor(Math.random() * 90), FAKE = 5000 + Math.floor(Math.random() * 90);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-pj2-')), PORT = 21000 + Math.floor(Math.random() * 900), FAKE = 20000 + Math.floor(Math.random() * 900);
 const ADMIN = 'pj2-admin-key-1234567890', KA = 'pj_key_account_a_1234', KB = 'pj_key_account_b_5678', SA = 'secret-of-account-a', SB = 'secret-of-account-b';
 const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
