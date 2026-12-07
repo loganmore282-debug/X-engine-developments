@@ -254,12 +254,37 @@ svg.ic{display:block;flex:none}
 .bs-p{flex:none;text-align:right}.bs-p b{display:block;font-size:27u;font-weight:800;color:#7bf0b4;white-space:nowrap}
 .bs-p button{margin-top:10u;min-width:150u;height:60u;padding:0 24u;display:flex;align-items:center;justify-content:center;text-align:center;margin-left:auto;border-radius:30u;background:var(--gold);color:#2b1700;font-size:26u;font-weight:800}.bs-p button:disabled{background:rgba(255,255,255,.12);color:var(--mut)}
 
-/* ===== the human check shield ===== */
+/* ===== MOTION: pages arrive, lists rise one after another, buttons press, the balance counts, the human check pulses ===== */
+@keyframes tdPage{from{opacity:0;transform:translateY(22px) scale(.985)}}
+@keyframes tdRise{from{opacity:0;transform:translateY(16px)}}
+@keyframes tdFade{from{opacity:0}}
+@keyframes tdPop{0%{transform:scale(1)}40%{transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes tdNavPop{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-5px) scale(1.18)}100%{transform:translateY(0) scale(1)}}
+@keyframes tdGlow{0%,100%{box-shadow:0 0 0 0 rgba(255,179,0,.0)}50%{box-shadow:0 0 22px 2px rgba(255,179,0,.38)}}
+@keyframes tdShimmer{from{background-position:-200% 0}to{background-position:200% 0}}
 @keyframes hcRing{0%{transform:scale(.7);opacity:.7}100%{transform:scale(1.9);opacity:0}}
 @keyframes hcScan{0%{transform:translateY(-70%)}100%{transform:translateY(70%)}}
 @keyframes hcBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
 @keyframes hcDraw{to{stroke-dashoffset:0}}
 @keyframes hcIn{from{opacity:0;transform:translateY(18px) scale(.94)}}
+@media (prefers-reduced-motion:no-preference){
+  /* the whole page arrives ONCE as one piece (class set only when the page really changes, never on a refresh of the numbers) */
+  #app.enter{animation:tdPage .5s cubic-bezier(.2,.8,.2,1) backwards}
+  .nav{transition:opacity .3s ease}
+  button:not(.td-pad),.mini,.td-stake,.tl,.shr,.td-cta{transition:transform .14s ease,filter .14s ease,box-shadow .2s ease}
+  button:not(.td-pad):active,.td-stake:active,.tl:active,.td-cta:active{transform:scale(.955);filter:brightness(1.08)}   /* (the tap circle has its own press) */
+  .nav button.on svg{animation:tdNavPop .45s ease}
+  .td-stake.on{animation:tdGlow 2.6s ease-in-out infinite}
+  .td-cta:not(:disabled){animation:tdGlow 3.2s ease-in-out infinite}
+  .ba.pop{animation:tdPop .5s ease}
+  .ba.up{color:#6dffb0}.ba.dn{color:#ff8a8a}
+  .toast{transition:opacity .25s ease,transform .3s cubic-bezier(.2,.8,.2,1)}
+  .dlg.fade,.dlg{transition:opacity .22s ease,transform .3s cubic-bezier(.2,.9,.2,1.1)}
+  .td-medal{animation:tdPop .8s ease .15s backwards}
+  .td-res h2{animation:tdRise .6s cubic-bezier(.2,.8,.2,1) .25s backwards}
+  .td-amt{animation:tdRise .6s cubic-bezier(.2,.8,.2,1) .4s backwards}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 /* the human check: an animated shield while the phone works out the little puzzle */
 #hc{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background:rgba(3,8,28,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transition:opacity .3s ease;pointer-events:none}
 #hc.show{opacity:1;pointer-events:auto}

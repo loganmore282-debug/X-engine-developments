@@ -6235,11 +6235,11 @@ function puzzleSolved(pow) {
   _puzzles.delete(id);
   return leadingZeroBits(crypto.createHash('sha256').update(q.salt + ':' + nonce).digest()) >= q.bits;
 }
-// The work asked of this address: 17 bits is a fraction of a second on a phone; each recent sign-up from the same address adds one bit (up to 22).
+// The work asked of this address: 17 bits is a fraction of a second on a phone; each recent sign-up from the same address adds one bit (up to 19, still only a few seconds on a slow phone).
 function signupBits(ip) {
   const now = Date.now(), list = (_signupTries.get(ip) || []).filter(t => now - t < 10 * 60 * 1000); list.push(now); _signupTries.set(ip, list);
   if (_signupTries.size > 50000) for (const k of _signupTries.keys()) { _signupTries.delete(k); if (_signupTries.size < 40000) break; }
-  return Math.min(22, 16 + list.length);
+  return Math.min(19, 16 + list.length);
 }
 const humanAsk = (res, bits) => res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are a person.', challenge: newPuzzle(bits) });
 const waitText = sec => { const m = Math.max(1, Math.ceil(sec / 60)); return m + ' minute' + (m === 1 ? '' : 's'); };

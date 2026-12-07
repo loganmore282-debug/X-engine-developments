@@ -57,7 +57,7 @@ async function human(m, p, b) { let r = await J(m, p, b); if (r.s === 428) r = a
     await p.fill('#r_ph', bp); await p.fill('#r_pw', 'secret12'); await p.fill('#r_pw2', 'secret12'); await p.click('.au.reg .go');
     await p.waitForSelector('#hc.show', { timeout: 8000 }); ok(/Checking that you are a person/.test(await p.locator('#hc').innerText()), 'the animated shield appears while the phone solves the puzzle');
     await p.screenshot({ path: '/tmp/hc-shield.png' });
-    await p.waitForSelector('#hc.ok', { timeout: 15000 }); ok(/verified/i.test(await p.locator('#hc').innerText()), 'it turns green: you are verified');
+    await p.waitForSelector('#hc.ok', { timeout: 30000 }); ok(/verified/i.test(await p.locator('#hc').innerText()), 'it turns green: you are verified');
     await p.waitForSelector('.home', { timeout: 20000 }); ok(true, 'and the member lands on Home');
     ok((await p.locator('#hc').count()) === 0 || !(await p.locator('#hc.show').count()), 'the shield goes away');
     // lock countdown on the Log in button

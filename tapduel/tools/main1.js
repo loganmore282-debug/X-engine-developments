@@ -156,7 +156,12 @@ function draw(top) {
   Object.keys(keep).forEach(function (k) { var e = document.getElementById(k); if (e) e.value = keep[k]; });
   if (p.after) p.after(c.arg, !!top);
   window.scrollTo(0, top ? 0 : sy);
+  // the whole page arrives once, as one piece: only when it is a different page than the one already on screen
+  // (the first quick paint and the draw that follows it, or a refresh of the numbers, are the same page and do not replay it)
+  var key = c.name + '|' + JSON.stringify(c.arg == null ? '' : c.arg);
+  if (key !== _pageKey) { _pageKey = key; app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); clearTimeout(_enterT); _enterT = setTimeout(function () { app.classList.remove('enter'); }, 700); }
 }
+var _enterT = 0, _pageKey = '';
 function busyInput() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
 
 /* ---------- shared pieces ---------- */
