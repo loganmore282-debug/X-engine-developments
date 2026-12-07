@@ -39,7 +39,7 @@ if [ "$RC" != 0 ]; then
   exit "$RC"
 fi
 echo
-read -r -p "Show the PesaJet and GitHub webhook details now? (they are private: do not post or screenshot them) [y/N]: " SHOW
+read -r -p "Show the GitHub webhook details now? (they are private: do not post or screenshot them) [y/N]: " SHOW
 case "$SHOW" in y|Y|yes|YES)
-  echo; bash "$HERE/show-links.sh" pesajet; echo; bash "$HERE/show-links.sh" github ;; esac
+  echo; bash "$HERE/show-links.sh" github ;; esac
 echo; echo "All done."

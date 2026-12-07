@@ -5,7 +5,6 @@ const acorn = require('acorn');
 const R = f => fs.readFileSync(__dirname + '/' + f, 'utf8');
 const server = R('server.js'), tree = acorn.parse(server, { ecmaVersion: 'latest' });
 const fn = name => { const n = tree.body.find(x => x.type === 'FunctionDeclaration' && x.id.name === name); assert(n, 'missing ' + name); return server.slice(n.start, n.end); };
-const marzHelper = server.slice(server.indexOf('const _MARZ_ENVELOPE_WORDS'), server.indexOf('function _marzExtractBankTransfer'));
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 // admin
 { const c = vm.createContext({}); vm.runInContext(fn('strictAdminAmount'), c);
@@ -13,16 +12,12 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   for (const bad of ['5000abc', '', null, undefined, { $ne: 1 }, [5], '1e3', '0x10', 'NaN', '5,000']) ok(Number.isNaN(c.strictAdminAmount(bad)), 'refused: ' + JSON.stringify(bad)); }
 ok(/const userId = String\(\(req\.body && req\.body\.userId\) \|\| ''\)\.trim\(\), amount = req\.body && req\.body\.amount, note = textOf\(req\.body && req\.body\.note\)\.slice\(0, 200\);\s*const amt = Math\.round\(strictAdminAmount\(amount\)\)/.test(server) && /Math\.abs\(strictAdminAmount\(amount\)\)/.test(server), 'admin credit and debit read the id as text and the amount strictly');
 ok(/const depositId = String\(\(req\.body && req\.body\.depositId\) \|\| ''\)\.trim\(\)/.test(server), 'force-credit reads the deposit id as text');
-ok(/payoutIsManual\(await getSettings\(\)\)\)\s*return res\.status\(409\)\.json\(\{ status: 'error', code: 'MANUAL_MODE'/.test(server) && /offerQuickApprove = !payoutIsManual\(await getSettings\(\)\)/.test(server) && /quickApprove: offerQuickApprove/.test(server), 'the notification Approve does nothing in manual payout mode, and the alert does not offer it');
 ok(/truncated: snap\.docs\.length >= 10000/.test(server) && /Showing the first 10,000 members only/.test(R('admin-src/index.html')), 'the Users list says when it stopped at 10,000');
 { const a = R('admin-src/index.html');
   ok((a.match(/qCore = \/\^\[\+\\d\]\[\\d\\s\(\)\+-\]\{4,\}\$\/\.test\(raw\) \? phoneCore\(raw\) : ''/g) || []).length >= 3, 'Deposits, Withdrawals and Users search digits as a phone number only when it looks like one');
   ok(/\/\^\[\+\\d\]\[\\d\\s\(\)\+-\]\{2,\}\$\/\.test\(raw\) && phoneCore\(raw\)\.length>=3/.test(a), 'and so does Referrals'); }
 // money
-{ const c = vm.createContext({}); vm.runInContext(marzHelper + fn('_marzExtractTx'), c);
-  ok(c._marzExtractTx({ status: 'success', data: { transaction: { uuid: 'u' } } }).status === '', 'the API envelope\'s "success" is not a payment status'); }
 ok(/const _issuedRefs = new Map\(\)/.test(server) && /if \(_issuedRefs\.has\(ref\)\) continue;/.test(server), 'concurrent payment references are never the same');
-ok(/limit\(2\)\.get\(\);\s*if \(!depQ\.empty\) \{/.test(server) && /const sameTx = body\.transactionId \? String\(body\.transactionId\) === String\(dep\.pesajetTxId\) : !ambiguous;/.test(server), 'a reference shared by two rows never takes the signed shortcut without a transaction id');
 // member app
 { const mod = R('user-src/original_module.js'), tr = acorn.parse(mod, { ecmaVersion: 'latest', allowReturnOutsideFunction: true });
   const mfn = name => { const x = tr.body.find(y => y.type === 'FunctionDeclaration' && y.id.name === name); assert(x, 'missing ' + name); return mod.slice(x.start, x.end); };
@@ -32,14 +27,11 @@ ok(/limit\(2\)\.get\(\);\s*if \(!depQ\.empty\) \{/.test(server) && /const sameTx
   ok(l[0].after === 20415.5 && l[1].after === 20415.5 && l[2].after === 16415.5, 'a deposit still waiting for payment is not taken off the balances of the rows below it (' + l.map(x => x.after) + ')');
   const c2 = vm.createContext({ numGroup: undefined }); vm.runInContext(mfn('numGroup') + '\n' + mfn('ckTile'), c2);
   ok(c2.ckTile(20415.5) === '20,416' && c2.ckTile(30000) === '30,000' && c2.ckTile(0.4) === '0', 'FCFA has no cents: Account tiles show whole numbers (20,416), whole amounts stay whole');
-  ok(!/pgRefresh|pgLoadOrder|ptrPaint/.test(mod) && !/id="pgPtr"/.test(R('user-src/index.html')), 'the separate payment page is gone: no order page, no pull-down refresh');
-  ok(/const seq = window\._sheetSeq;/.test(mod) && /window\._sheetSeq === seq\)\) \{ refreshTransactionsCache\(\)/.test(mod), 'the polling screen does not open if the member backed out of Deposit while the prompt was being sent');
   ok(/btn\.textContent = 'Confirm';\n  if \(r\.stale\) return;\n  if \(r\.status !== 'success'\) return notify\(r\.message \|\| 'Could not save your wallet\.'\)/.test(mod) && !/textContent = 'Change Password'/.test(mod) && !/textContent = 'Submit'/.test(mod), 'the Confirm buttons keep their label after a failed save');
-  ok(mod.includes("history.replaceState(history.state, '', '/')") && mod.includes('payment\\//.test(location.pathname)'), 'a session that ends on the payment address returns the address bar to /'); }
+}
 // deploy / security
 const gen = (args, env = {}) => cp.execFileSync('node', [__dirname + '/deploy/make-nginx.js', ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
-const prod = gen(['prod', 'app.example.org', 'Bake7qz3', 'a1b2c3.example.org'], { PERSONALCARE_HOOK_TOKEN: 'abcdef0123456789abcdef' });
-ok(/location \^~ \/k7x2\/pesajet\/webhook \{ return 404; \}/.test(prod) && !/location = \/k7x2\/pesajet\/webhook/.test(prod), 'the plain PesaJet address is closed for every path under it (a trailing slash used to get through)');
+const prod = gen(['prod', 'app.example.org', 'Bake7qz3', 'a1b2c3.example.org']);
 ok(/location \^~ \/refCode= \{ rewrite \^ \/index\.html last; \}/.test(prod), 'old /refCode= links go through the normal page rules (security headers, crawlers)');
 ok(/location = \/health \{[^}]*limit_req zone=personalcare_api[^}]*X-Forwarded-For/.test(prod), '/health passes the caller\'s address and is rate limited');
 const sec = R('deploy/set-secret.js');
@@ -48,7 +40,6 @@ ok(/pathname\.indexOf\('\\0'\) !== -1\) return send\(res, 400/.test(R('static-se
 const upd = R('deploy/update-vps.sh');
 ok(/_restore_extras\(\)/.test(upd) && (upd.match(/_revert/g) || []).length >= 5, 'update-vps puts the preview and random-address files back when it fails');
 ok(!/The database name in it is/.test(R('deploy/first-setup.sh')), 'first-setup never prints the connection string');
-ok(/h-<hidden>/.test(R('deploy/webhook-check.sh')), 'webhook-check hides the secret webhook token');
 ok(/case "\$OUT" in \*"said 401"\*\|\*"said 403"\*\) rm -f "\$TOKEN_FILE"/.test(R('deploy/set-wildcard.sh')), 'the Hostinger token is forgotten only when Hostinger itself refuses it');
 { const need = [...server.matchAll(/require\('\.\/([\w-]+)(?:\.js)?'\)/g)].map(m => m[1]).filter(x => fs.existsSync(__dirname + '/' + x + '.js')); const dep = R('deploy/deploy.sh');
   for (const m of new Set(need)) ok(dep.includes('/' + m + '.js'), 'deploy.sh ships ' + m + '.js'); }
@@ -57,10 +48,6 @@ ok(/case "\$OUT" in \*"said 401"\*\|\*"said 403"\*\) rm -f "\$TOKEN_FILE"/.test(
   const t0 = Date.now(); const out = f('a' + ' '.repeat(60000) + 'b'); ok(Date.now() - t0 < 100 && out.length === 60002, 'a 60,000-space password body no longer stalls the server (linear trim)');
   ok(f('  pass word \u00a0') === 'pass word' && f('\u200bx\ufeff') === 'x' && f(null) === '' && f('   ') === '', 'trimming still gives the same result'); }
 ok(!/_pwEdge\b(?!Ch)/.test(server), 'no edge-trimming regex is left');
-ok(/'\/messages', '\/deposit\/marzpay\/status'\]\);/.test(server) && /req\.path === '\/status' \? next\(\) : apiLimiter\(req, res, next\)/.test(server), 'the payment status poll uses the live-poll limit, not the 60/min money bucket');
-{ const c = vm.createContext({}); vm.runInContext(server.slice(server.indexOf('const _MARZ_ENVELOPE_WORDS'), server.indexOf('function _marzExtractBankTransfer')) + fn('_marzExtractTx') + fn('_marzExtractBankTransfer'), c);
-  ok(c._marzExtractTx({ status: 'success', data: null }).status === '' && c._marzExtractBankTransfer({ status: 'success' }).status === '', 'a reply with no inner status is neither a paid deposit nor a sent payout');
-  ok(c._marzExtractTx({ status: 'completed', reference: 'r' }).status === 'completed' && c._marzExtractBankTransfer({ data: { bank_transfer_request: { status: 'COMPLETED' } } }).status === 'completed', 'real statuses are still read'); }
 ok(/doc\('purchase:' \+ invRef\.id\)\.createIfAbsent/.test(server) && /doc\('purchase:' \+ doc\.id\)\.createIfAbsent/.test(server), 'a purchase has a fixed-id ledger row that the sweep can also write');
 // round 2: deploy / security
 { const c = vm.createContext({}); vm.runInContext(fn('ipKey'), c);
@@ -72,14 +59,13 @@ ok(!/\b(adminBadCredGuard|ownerKeyGuard|memberLoginIpGuard)\.(locked|fail|clear)
 { const ng = gen(['prod', 'app.example.org', 'Bake7qz3', 'a1b2c3.example.org']);
   ok(/map \$remote_addr \$personalcare_ip_key/.test(ng) && !/zone=personalcare_\w+:\d+m rate=[^;]*;/.test(ng.replace(/limit_req_zone \$personalcare_ip_key[^\n]*/g, '')) && !/\$binary_remote_addr/.test(ng), 'nginx counts IPv6 per /64');
   const adminBlock = ng.slice(ng.indexOf('server_name a1b2c3.example.org'));
-  ok(/location \^~ \/k7x2\/pesajet\/webhook \{ return 404; \}/.test(adminBlock) && /location \^~ \/k7x2\/deposit\/callback \{ return 404; \}/.test(adminBlock) && /client_max_body_size 14m/.test(adminBlock), 'the admin host closes the gateway callback paths and accepts the 13 MB admin pages');
   ok(/client_max_body_size 8m/.test(ng.slice(0, ng.indexOf('server_name a1b2c3.example.org'))), 'the member host keeps 8 MB'); }
 { const u = R('deploy/update-vps.sh');
   ok(/HAD_CONF=0; if \[ -f "\$CONF" \]; then cp "\$CONF" "\$BAK"; HAD_CONF=1; else rm -f "\$BAK"; fi/.test(u) && /_revert\(\) \{ if \[ "\$HAD_CONF" = 1 \]; then cp "\$BAK" "\$CONF"; else rm -f "\$CONF"; fi; _restore_extras; \}/.test(u), 'a refused file is removed when there was no previous one');
   ok(/trap '_revert;[^']*' HUP INT TERM/.test(u) && /trap - HUP INT TERM/.test(u), 'an interrupted run puts the previous nginx files back');
   ok(/NOT DONE: nginx has no HTTPS section/.test(u) && /PIPESTATUS\[0\]/.test(u), 'DONE is not printed without HTTPS, and a failed git pull is said');
   ok(!/cp "\$BAK" "\$CONF"; _restore_extras/.test(u), 'every restore goes through _revert'); }
-ok(/BASE=\$\{HOST#\*\.\}/.test(R('deploy/make-hook-url.sh')) && /BASE=\$\{CURH#\*\.\}/.test(R('deploy/change-app-host.sh')), 'the hook host and a moved app host use the real domain, not the placeholder');
+ok(/BASE=\$\{CURH#\*\.\}/.test(R('deploy/change-app-host.sh')), 'a moved app host uses the real domain, not the placeholder');
 ok(/rl\.on\('close', \(\) => \{ if \(!answered\)/.test(sec) && /process\.exit\(2\)/.test(sec), 'Ctrl+C in set-secret is "cancelled", not "saved"');
 for (const f of ['personalcare-adminlogin', 'personalcare-badua', 'personalcare-probe']) ok(!/\\\[\[\^\\\]\]\+\\\]/.test(R('deploy/fail2ban/' + f + '.conf')), f + ': the timestamp pattern matches (fail2ban cuts the time out of the line)');
 { let have = ''; try { have = cp.execFileSync('which', ['fail2ban-regex'], { encoding: 'utf8' }).trim(); } catch (_) {}
@@ -87,16 +73,9 @@ for (const f of ['personalcare-adminlogin', 'personalcare-badua', 'personalcare-
     fs.writeFileSync(log, ['203.0.113.9 - - [19/Oct/2026:10:00:01 +0000] "POST /k7x2/admin/login HTTP/1.1" 401 55 "-" "curl/8"', '2001:db8:1:2::5 - - [19/Oct/2026:10:00:03 +0000] "POST /k7x2/admin/check-key HTTP/1.1" 429 55 "-" "x"', '198.51.100.7 - - [19/Oct/2026:10:00:04 +0000] "GET /wp-login.php HTTP/1.1" 404 5 "-" "x"', '192.0.2.55 - - [19/Oct/2026:10:00:06 +0000] "GET / HTTP/1.1" 444 0 "-" "sqlmap"', '198.51.100.8 - - [19/Oct/2026:10:00:07 +0000] "GET /index.html HTTP/1.1" 200 5 "-" "x"'].join('\n') + '\n');
     const m = (jail) => /(\d+) matched/.exec(cp.spawnSync(have, [log, __dirname + '/deploy/fail2ban/' + jail + '.conf'], { encoding: 'utf8' }).stdout)[1] * 1;
     ok(m('personalcare-adminlogin') === 2 && m('personalcare-badua') === 1 && m('personalcare-probe') === 1, 'fail2ban-regex: the three jails match real nginx log lines (admin guesses 2, hacking tool 1, probe 1)'); fs.unlinkSync(log); } }
-ok(/function logSafe\(v\)/.test(server) && /logSafe\(body\.reference\)/.test(server), 'untrusted callback fields are cleaned before they reach the log');
 ok((server.match(/Public route error:/g) || []).length === 6 && !/app\.get\('\/public[^\n]*\n[^\n]*message: e\.message/.test(server), 'public routes never send a driver message');
-for (const f of ['deploy/update-vps.sh', 'deploy/first-setup.sh', 'deploy/webhook-check.sh', 'deploy/deploy.sh', 'deploy/set-wildcard.sh', 'deploy/set-domain.sh', 'deploy/change-app-host.sh']) cp.execFileSync('bash', ['-n', __dirname + '/' + f]);
+for (const f of ['deploy/update-vps.sh', 'deploy/first-setup.sh', 'deploy/deploy.sh', 'deploy/set-wildcard.sh', 'deploy/set-domain.sh', 'deploy/change-app-host.sh']) cp.execFileSync('bash', ['-n', __dirname + '/' + f]);
 // round 2
-ok(/placeholder="e\.g\. 0700 000 000"/.test(R('user-src/original_module.js')) && /Please choose MTN Mobile Money or Airtel Money/.test(R('user-src/original_module.js')) && /function depNetFor\(raw\)/.test(R('user-src/original_module.js')), 'the Deposit page has the deposit number, picks the provider from its first digits and asks when it cannot tell');
-{ const u = R('user-src/original_module.js'), h = R('user-src/index.html');
-  ok(/pgSealedPost\('\/deposit\/marzpay', \{ amount, phone, network \}\)/.test(u) && /openDepositPolling\(r\.depositId, r\.reference \|\| '', \{ amount, phone, network \}\)/.test(u) && !/redirectTo\(|\/deposit\/order\/create/.test(u), 'Pay starts the payment straight from the Deposit page (number and provider typed there) and opens the polling screen, with no order page');
-  ok(/window\.pgHome = function\(\)\{\s*closePaymentPage\(\);\s*try \{ navigatePage\('home'\)/.test(u), 'Back to Home (and the success hand-off) closes the polling screen, goes Home and reads the balance again');
-  ok(/Your payment is detected automatically\./.test(u) && /#payScreen \.pp-hd\{/.test(h) && /class="pp-x"/.test(h), 'the polling screen has the app\'s blue header with an X and says the payment is detected automatically');
-  ok(/function ppLoader\(\)/.test(u) && /@keyframes ppRipple/.test(h) && /function ppSteps\(now\)/.test(u), 'the polling screen has its own ripple loader and three steps (no twelve-blade spinner)'); }
 ok(!/firstPurchaseCashbackNow/.test(server) && !/sFirstCash/.test(R('admin-src/index.html')), 'the old first-purchase-pays-at-once switch is gone (every purchase follows its own hourly / Locking schedule)');
 { const del = server.slice(server.indexOf("app.post('/admin/user/delete'"), server.indexOf("const _adminCreditDebounce"));
   ok(/String\(req\.body\.confirm\) !== 'DELETE'/.test(del) && /where\('status', 'in', \['creating', 'pending', 'sending', 'processing'\]\)/.test(del) && /walletBalance: walletAtDelete/.test(del), 'deleting an account needs the confirm word, waits for open withdrawals, and logs the wallet it removed');

@@ -39,10 +39,10 @@ const front = http.createServer((req, res) => {
     await p.waitForSelector('[data-tab="paymethods"]', { state: 'visible', timeout: 15000 });
     await p.click('[data-tab="paymethods"]'); await p.waitForSelector('#pmSaveNames', { timeout: 10000 });
     ok(await p.evaluate(() => /Payment/.test(document.querySelector('[data-tab="paymethods"]').textContent)), 'the admin has a Payment tab');
-    await p.fill('#pmNameC', 'Care Pay C'); await p.fill('#pmNameMan', 'Quick Pay'); await p.click('#pmSaveNames'); await sleep(800);
+    await p.fill('#pmNameMan', 'Quick Pay'); await p.click('#pmSaveNames'); await sleep(800);
     const adm = (await J('GET', '/admin/settings', null, null, true)).j || {};
     const sett = (adm.settings) || {};
-    eq([sett.payNameC, sett.payNameManual, sett.usdtRate], ['Care Pay C', 'Quick Pay', undefined], 'the two method names are saved (and there is no USDT rate any more)');
+    eq([sett.payNameC, sett.payNameManual, sett.usdtRate], [undefined, 'Quick Pay', undefined], 'the Manual Pay name is saved (no gateway name, no USDT rate any more)');
     // add MTN
     await p.click('#pcAddMan'); await p.fill('#pcName', 'MTN'); await p.fill('#pcAccNo', '0771 000 111'); await p.fill('#pcAccName', 'PersonalCare MTN'); await p.click('#pcSave'); await sleep(900);
     await p.click('#pcAddMan'); await p.fill('#pcName', 'Airtel'); await p.fill('#pcAccNo', '0701 000 222'); await p.click('#pcSave'); await sleep(900);

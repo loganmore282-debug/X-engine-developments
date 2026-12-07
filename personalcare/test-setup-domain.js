@@ -18,7 +18,7 @@ if (process.getuid && process.getuid() === 0) {
   ok(fs.readFileSync(r.sec + '/last-domain', 'utf8') === 'my-domain.com', 'the domain is remembered');
   ok(!/LINKS/.test(r.out), 'the private webhook details are shown only when asked for');
   r = run('https://www.shop.co.ug/\nhome\n\ny\n', 0);
-  ok(/SET-DOMAIN ARGS: shop\.co\.ug home/.test(r.out) && /LINKS pesajet/.test(r.out) && /LINKS github/.test(r.out), 'a pasted address (https, www, slash) is reduced to the domain; another app name is used; y shows the webhook details');
+  ok(/SET-DOMAIN ARGS: shop\.co\.ug home/.test(r.out) && /LINKS github/.test(r.out) && !/LINKS pesajet/.test(r.out), 'a pasted address (https, www, slash) is reduced to the domain; another app name is used; y shows the GitHub webhook details');
   r = run('shop.com\n\n\n', 1);
   ok(r.code === 1 && /Nothing is finished yet/.test(r.out) && /run this same command again/.test(r.out) && !/All done/.test(r.out), 'when set-domain stops (DNS not ready) it says so and how to run it again');
   // second run: the remembered domain is offered, Enter accepts it

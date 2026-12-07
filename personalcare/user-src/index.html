@@ -2591,64 +2591,14 @@ body{background-attachment:fixed;}
 #maintScreen .mt-msg{margin:0;font-size:15.43px;line-height:25.15px;font-weight:400;color:#55565b;}
 
 /* ── The polling screen (after Pay on Deposit): the app's own blue and white, a header bar with an X, ripple loader, steps and details ── */
-#payScreen{position:fixed;inset:0;z-index:620;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;background:linear-gradient(180deg,#f3f4ff 0%,#ececef 100%);color:#1c2540;font-family:Roboto,'Segoe UI',system-ui,sans-serif;}
-#payScreen.show{display:block;}
-#payScreen .pp-hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:center;height:44px;background:var(--ck-blue);color:#fff;}
-#payScreen .pp-hd h1{margin:0;font-size:16.8px;font-weight:700;color:#fff;}
-#payScreen .pp-x{position:absolute;right:0;top:0;width:48px;height:44px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-#payScreen .pp-x svg{width:22px;height:22px;}
-#payScreen .pg-wrap{box-sizing:border-box;max-width:480px;margin:0 auto;padding:16px 15px 28px;}
-#payScreen .pp-card{background:#fff;border-radius:18px;box-shadow:0 6px 22px rgba(0,50,157,.09);padding:22px 18px 20px;margin-bottom:14px;}
-#payScreen .pp-center{text-align:center;}
-#payScreen .pp-center h2{margin:0 0 6px;font-size:20px;line-height:26px;font-weight:700;color:#00329d;}
-#payScreen .pp-amt{margin:0 0 10px;font-size:26px;line-height:32px;font-weight:700;color:#1c2540;letter-spacing:.2px;}
-#payScreen .pp-msg{margin:0;font-size:14.5px;line-height:21px;color:#555b72;}
-#payScreen .pp-msg b{color:#1c2540;font-weight:700;white-space:nowrap;}
 /* the loader: three rings spreading out from a phone, one after the other */
-#payScreen .pp-ld{position:relative;width:104px;height:104px;margin:2px auto 16px;display:flex;align-items:center;justify-content:center;}
-#payScreen .pp-ld i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;border:2px solid #0a5ae6;opacity:0;animation:ppRipple 2.4s cubic-bezier(.2,.6,.3,1) infinite;}
-#payScreen .pp-ld i:nth-child(2){animation-delay:.8s;}
-#payScreen .pp-ld i:nth-child(3){animation-delay:1.6s;}
-#payScreen .pp-ld .pp-disc{position:relative;z-index:1;width:62px;height:62px;border-radius:50%;background:linear-gradient(145deg,#0a5ae6,#00329d);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,50,157,.32);animation:ppBeat 1.6s ease-in-out infinite;}
-#payScreen .pp-disc svg{width:28px;height:28px;color:#fff;}
 @keyframes ppRipple{0%{transform:scale(1);opacity:.55;}100%{transform:scale(1.7);opacity:0;}}
 @keyframes ppBeat{0%,100%{transform:scale(1);}50%{transform:scale(1.07);}}
 /* a result: a coloured disc with a tick or a cross */
-#payScreen .pp-res{width:72px;height:72px;margin:2px auto 16px;border-radius:50%;display:flex;align-items:center;justify-content:center;}
-#payScreen .pp-res svg{width:38px;height:38px;}
-#payScreen .pp-res.ok{background:#e4f8ec;color:#17a85a;}
-#payScreen .pp-res.bad{background:#fdecee;color:#e0334c;}
-#payScreen .pp-res.wait{background:#eaf1fe;color:#0a5ae6;}
-#payScreen .pp-res.ok svg path{stroke-dasharray:30;stroke-dashoffset:30;animation:ppDraw .5s .1s ease-out forwards;}
 @keyframes ppDraw{to{stroke-dashoffset:0;}}
 /* the three steps */
-#payScreen .pp-steps{list-style:none;margin:0;padding:6px 2px 2px;}
-#payScreen .pp-steps li{position:relative;display:flex;align-items:flex-start;gap:12px;padding:0 0 18px;font-size:14.5px;line-height:22px;color:#8b90a5;}
-#payScreen .pp-steps li:last-child{padding-bottom:2px;}
-#payScreen .pp-steps li::before{content:'';position:absolute;left:10.5px;top:24px;bottom:2px;width:2px;background:#e1e6f3;}
-#payScreen .pp-steps li:last-child::before{display:none;}
-#payScreen .pp-dot{position:relative;z-index:1;flex:0 0 22px;width:22px;height:22px;border-radius:50%;background:#e1e6f3;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;}
-#payScreen .pp-dot svg{width:13px;height:13px;}
-#payScreen .pp-steps li.done{color:#1c2540;}
-#payScreen .pp-steps li.done .pp-dot{background:#17a85a;}
-#payScreen .pp-steps li.done::before{background:#17a85a;}
-#payScreen .pp-steps li.now{color:#00329d;font-weight:700;}
-#payScreen .pp-steps li.now .pp-dot{background:#0a5ae6;animation:ppBeat 1.2s ease-in-out infinite;}
-#payScreen .pp-dots{display:inline-flex;gap:3px;margin-left:5px;vertical-align:middle;}
-#payScreen .pp-dots b{width:5px;height:5px;border-radius:50%;background:#0a5ae6;animation:ppDot 1.2s ease-in-out infinite;}
-#payScreen .pp-dots b:nth-child(2){animation-delay:.2s;}
-#payScreen .pp-dots b:nth-child(3){animation-delay:.4s;}
 @keyframes ppDot{0%,80%,100%{opacity:.25;transform:translateY(0);}40%{opacity:1;transform:translateY(-3px);}}
 /* the details */
-#payScreen .pp-rows{margin:0;padding:2px 0;}
-#payScreen .pp-rows>div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 2px;border-bottom:1px solid #eef0f7;font-size:14px;line-height:20px;}
-#payScreen .pp-rows>div:last-child{border-bottom:0;}
-#payScreen .pp-rows dt{margin:0;color:#7a809a;}
-#payScreen .pp-rows dd{margin:0;text-align:right;font-weight:700;color:#1c2540;overflow-wrap:anywhere;}
-#payScreen .pp-note{margin:4px 6px 0;text-align:center;font-size:12.5px;line-height:18px;color:#7a809a;}
-#payScreen .pp-btn{display:flex;align-items:center;justify-content:center;width:100%;height:46px;margin-top:16px;border:0;border-radius:23px;background:var(--ck-grad);color:#fff;font:700 15.5px Roboto,'Segoe UI',system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 16px rgba(0,50,157,.25);}
-#payScreen .pp-btn.ghost{background:#fff;color:#00329d;box-shadow:none;border:1.5px solid #cdd7ee;margin-top:10px;}
-@media (prefers-reduced-motion:reduce){#payScreen .pp-ld i,#payScreen .pp-disc,#payScreen .pp-dots b,#payScreen .pp-steps li.now .pp-dot{animation:none;}}
 /* A long unbroken word (a link in a message title or body, the About text) wraps inside its card instead of running off the screen */
 .msg-row .t1,.msg-detail h2,.msg-detail .content,.ck-about,.ck-msgbody{overflow-wrap:anywhere;min-width:0;}
 </style>
@@ -2930,7 +2880,6 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
   <div class="og-sub">We're getting ready. Come back once the countdown ends.</div>
 </div>
 
-<div id="payScreen" aria-hidden="true"><header class="pp-hd"><h1>Deposit</h1><button class="pp-x" type="button" aria-label="Close" onclick="closePaymentPage()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="pg-wrap" id="pgBody"></div></div>
 
 <div id="maintScreen" role="alert">
   <div class="mt-wrap">
@@ -3072,32 +3021,6 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
   <div class="notify-card" onclick="closeNotify()">
     <span class="notify-ic err" id="notifyIc"></span>
     <div class="notify-msg" id="notifyMsg"></div>
-  </div>
-</div>
-
-<!-- Owner: "include nav arrow '<', and its title space, on that payment page."
-     Reuses .sheet-head verbatim so this header IS the app's header, not a
-     lookalike -- same red background, same 24px chevron, same centred
-     title (the gradient chevron this comment used to describe was
-     PersonalCare's own cyan-to-blue -- fixed to a plain white stroke above, along
-     with every other .sheet-head, since they all share one rule).
-     #depStatusBody is a DIV, not a <p>: the pending state renders an <ol>
-     of steps, and an <ol> inside a <p> is invalid and gets reparented by
-     the browser, which drops the list out of the card entirely. -->
-<div class="pay-page" id="depStatusBg">
-  <div class="sheet-head pay-head">
-    <button class="back" onclick="closeDepositStatusModal()" aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#25262b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-  </div>
-  <div class="pay-body">
-    <div class="pay-card">
-      <div class="dep-status-icon" id="depStatusIcon"></div>
-      <h3 id="depStatusTitle">Processing your deposit</h3>
-      <div id="depStatusBody"></div>
-      <div class="pay-actions">
-        <button class="secondary-button" id="depVerifyBtn" style="display:none;" onclick="verifyDepositNow()">Verify</button>
-        <button class="primary-button" id="depStatusCloseBtn" style="display:none;" onclick="closeDepositStatusModal()">Close</button>
-      </div>
-    </div>
   </div>
 </div>
 

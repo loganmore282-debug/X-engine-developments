@@ -31,7 +31,7 @@ const front = http.createServer((req, res) => {
   const { chromium } = require('playwright'); const browser = await chromium.launch();
   try {
     const phone = '771234567'; const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token);
-    await J('POST', '/admin/settings/update', { settings: { minDeposit: 10000, payNameC: '' } }, null, true);
+    await J('POST', '/admin/settings/update', { settings: { minDeposit: 10000, payNameManual: '' } }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Wave', accountNumber: '77 100 01 11', accountName: 'PersonalCare Wave' }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Orange Money', accountNumber: '77 200 02 22', accountName: 'PersonalCare Orange' }, null, true);
     const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
@@ -45,10 +45,10 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => { try { openDepositSheet(); } catch (e) {} }); await sleep(1500);
     const labels = await p.evaluate(() => [...document.querySelectorAll('#depPays button')].map(b => b.textContent.trim()));
     eq(labels, ['Manual Pay'], 'Senegal has no automatic gateway: the deposit page shows ONE method, Manual Pay (the owner can rename it)');
-    ok(await p.evaluate(() => document.querySelector('.ck-numcard').style.display === 'none'), 'the Payment Number card is not shown: the number you pay from is asked on the next page');
+    ok(await p.evaluate(() => !document.querySelector('.ck-numcard') && !document.getElementById('depPhone') && !document.getElementById('depNets')), 'there is no Payment Number card or MTN / Airtel box on the Deposit page');
     await p.evaluate(() => { document.getElementById('depAmount').value = '37000'; syncDepositQuickAmt(); });
     await p.evaluate(() => document.querySelector('#depPays button[data-g="manual"]').click()); await sleep(300);
-    ok(await p.evaluate(() => document.querySelector('.ck-numcard').style.display === 'none' && !document.getElementById('depKinds') && !document.getElementById('depCoinNote')), 'Manual Pay keeps the Deposit page bare: no MTN / Airtel / USDT buttons under it, no Payment Number box');
+    ok(await p.evaluate(() => !document.querySelector('.ck-numcard') && !document.getElementById('depKinds') && !document.getElementById('depCoinNote')), 'Manual Pay keeps the Deposit page bare: no MTN / Airtel / USDT buttons under it, no Payment Number box');
     await p.screenshot({ path: '/tmp/pc_dep_mtn.png' });
     await p.evaluate(() => submitDeposit()); await sleep(2500);
     const pick = await p.evaluate(() => ({ shown: document.getElementById('pcGpPick').classList.contains('show'), cards: [...document.querySelectorAll('#pcGpPick .gp-m')].map(b => b.dataset.name), imgs: [...document.querySelectorAll('#pcGpPick .gp-m img')].length, amt: document.querySelector('#pcGpPick .gp-amt-line').textContent.replace(/\s+/g, ' ') }));

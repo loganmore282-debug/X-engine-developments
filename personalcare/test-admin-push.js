@@ -69,12 +69,7 @@ async function serverTests() {
     eq(m.webpush.headers, { Urgency: 'high', TTL: '7200' }, 'delivered promptly, expires if unseen');
     ok(Object.values(m.data).every(v => typeof v === 'string'), 'FCM data values are all strings');
   }
-  eq([byTok.ownerA.data.quickApprove, byTok.ownerA.data.pushToken, byTok.ownerA.data.secret], ['1', 'ownerA', 'secret-A'], 'an owner device gets ITS OWN token and secret');
-  for (const k of ['ownerNoSecret', 'staff1', 'legacy', 'staffLeak']) ok(!('quickApprove' in byTok[k].data) && !('secret' in byTok[k].data) && !('pushToken' in byTok[k].data), k + ' never receives an approval credential');
-  ok(!JSON.stringify(byTok.staff1).includes('secret-A') && !JSON.stringify(byTok.legacy).includes('secret-A'), "one device's secret never reaches another device");
-  // no quickApprove option: nobody gets a credential (deposit alerts)
-  t = await send({ ownerA: { role: 'owner', quickApproveSecret: 'secret-A' } }, 'Deposit completed', 'x', { type: 'deposit', depositId: 'D1' });
-  await t.run(); ok(!('secret' in t.sent[0][0].data), 'only withdrawal alerts can carry the button');
+  for (const k of Object.keys(byTok)) ok(!('quickApprove' in byTok[k].data) && !('secret' in byTok[k].data) && !('pushToken' in byTok[k].data), k + ' never receives an approval credential: payouts are sent by hand, nothing can be approved from a notification');
   // dead tokens are pruned, live ones kept, a failure never throws
   t = await send({ live: { role: 'staff' }, dead: { role: 'staff' }, bad: { role: 'staff' } }, 'T', 'B', {});
   t.failWith.dead = 'messaging/registration-token-not-registered'; t.failWith.bad = 'messaging/invalid-registration-token';
@@ -97,14 +92,10 @@ async function serverTests() {
     return res;
   }
   let db = fakeDb(); let r = await register({ owner: true, token: 'devA', username: 'boss', db });
-  eq(r.body, { status: 'success', quickApprove: true }); let rec = db.store.get('adminPushTokens').get('devA');
-  eq([rec.role, rec.username], ['owner', 'boss']); ok(/^[0-9a-f-]{36}$/.test(rec.quickApproveSecret), 'owner device gets a random secret');
-  ok(!JSON.stringify(r.body).includes(rec.quickApproveSecret), 'the secret is never returned to the page');
-  const first = rec.quickApproveSecret; await register({ owner: true, token: 'devA', username: 'boss', db });
-  eq(db.store.get('adminPushTokens').get('devA').quickApproveSecret, first, 'secret survives re-registration');
+  eq(r.body, { status: 'success' }); let rec = db.store.get('adminPushTokens').get('devA');
+  eq([rec.role, rec.username], ['owner', 'boss']); ok(!('quickApproveSecret' in rec), 'no approval secret is kept any more');
   r = await register({ owner: false, token: 'devA', username: 'clerk', db });
-  eq(r.body.quickApprove, false); rec = db.store.get('adminPushTokens').get('devA');
-  eq(rec.role, 'staff'); ok(!('quickApproveSecret' in rec), 'a device that becomes staff LOSES its secret');
+  rec = db.store.get('adminPushTokens').get('devA'); eq(rec.role, 'staff');
   r = await register({ owner: true, token: 'devB', username: undefined, db }); eq(db.store.get('adminPushTokens').get('devB').username, 'owner-key', 'master-key owner recorded as owner-key');
   r = await register({ owner: true, token: '', db }); eq(r.code, 400); r = await register({ owner: true, token: 'x'.repeat(5000), db }); eq(r.code, 400);
 
@@ -124,59 +115,7 @@ async function serverTests() {
   }
   let u = await unreg({ token: 'T1', rotated: true }, 'T1'); ok(u.store.has('T1') && u.store.get('T1').retiredAt, 'rotation keeps the record, retired');
   u = await unreg({ token: 'T1' }, 'T1'); ok(!u.store.has('T1'), 'switching notifications off deletes it at once');
-  // ── quick-approve ──
-  const qaSrc = slice('const quickApproveLimiter', "app.post('/admin/withdraw/verify'");
-  function quickApprove(dbSeed) {
-    const handlers = {}; const calls = { core: [], audit: [] };
-    const app = { post: (p, ...a) => { handlers[p] = a[a.length - 1]; } };
-    const safeEqual = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-    const db = fakeDb(dbSeed);
-    new Function('app', 'rateLimit', 'db', 'safeEqual', 'processWithdrawalCore', 'logAdminAction', 'console', 'pushRetiredExpired', 'getSettings', 'payoutIsManual', qaSrc)(
-      app, () => (q, s, n) => n(), db, safeEqual, async (id, by) => { calls.core.push([id, by]); return { code: 200, body: { status: 'success', message: 'Sending UGX 4,000 to 0771' }, meta: { amount: 4000 } }; },
-      (rq, action, meta) => calls.audit.push([rq.adminUser, action, meta]), { error() {} }, t => !!t.retiredAt && Date.now() - new Date(t.retiredAt).getTime() > 48 * 3600 * 1000, async () => ({ manual: !!globalThis.__manualPayout }), s => !!s.manual);
-    return { calls, db, call: async body => { const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; await handlers['/admin/withdraw/quick-approve']({ body, ip: '1.2.3.4' }, res); return res; } };
-  }
-  const seed = { adminPushTokens: { good: { role: 'owner', quickApproveSecret: 'S3CRET', username: 'boss' }, key: { role: 'owner', quickApproveSecret: 'KS', username: 'owner-key' }, masterSession: { role: 'owner', quickApproveSecret: 'MS', username: 'owner' },
-    staff: { role: 'staff', username: 'clerk' }, staffSecret: { role: 'staff', quickApproveSecret: 'SS', username: 'boss' }, demoted: { role: 'owner', quickApproveSecret: 'D', username: 'ex' }, gone: { role: 'owner', quickApproveSecret: 'G', username: 'ghost' }, off: { role: 'owner', quickApproveSecret: 'O', username: 'off' } },
-    adminUsers: { boss: { role: 'owner', active: true }, ex: { role: 'staff', active: true }, off: { role: 'owner', active: false } } };
-  let q = quickApprove(seed);
-  let res = await q.call({ withdrawalId: 'W9', pushToken: 'good', secret: 'S3CRET' });
-  eq(res.code, 200); eq(q.calls.core, [['W9', 'boss (notification)']], 'goes through the same processWithdrawalCore as the Send button, named for the person');
-  eq([q.calls.audit[0][1], q.calls.audit[0][2].via, q.calls.audit[0][0].username], ['withdrawal_processed', 'push', 'boss'], 'audit-logged as a push approval by that admin');
-  q = quickApprove(seed); res = await q.call({ withdrawalId: 'W9', pushToken: 'key', secret: 'KS' }); eq(res.code, 200, 'master-key owner device works without an adminUsers row');
-  q = quickApprove(seed); res = await q.call({ withdrawalId: 'W9', pushToken: 'masterSession', secret: 'MS' }); eq(res.code, 200, "the owner signed in with the master key (session name 'owner', no adminUsers row) is accepted");
-  // manual payout mode: Approve from the notification would only RECORD the withdrawal as paid, so it is refused and nothing is processed
-  globalThis.__manualPayout = true; q = quickApprove(seed); res = await q.call({ withdrawalId: 'W9', pushToken: 'good', secret: 'S3CRET' });
-  eq(res.code, 409, 'manual payout mode: the notification Approve is refused'); eq(res.body.code, 'MANUAL_MODE'); eq(q.calls.core.length, 0, 'and nothing was processed'); globalThis.__manualPayout = false;
-  const denied = async (body, why) => { const x = quickApprove(seed); const r2 = await x.call(body); eq(r2.code, r2.code === 400 ? 400 : 401, why); eq(x.calls.core.length, 0, why + ': nothing was paid'); return r2; };
-  const why = async (body, code, m) => { const r2 = await denied(body, m); eq(r2.body.code, code, m + ' says why'); ok(r2.body.message.length > 40 && !/^Unauthorized$/.test(r2.body.message), m + ': a message the owner can act on'); };
-  await why({ withdrawalId: 'W9', pushToken: 'nope', secret: 'S3CRET' }, 'DEVICE_NOT_REGISTERED', 'unknown/rotated device');
-  await why({ withdrawalId: 'W9', pushToken: 'staff', secret: 'x' }, 'DEVICE_NOT_OWNER', 'staff device');
-  await why({ withdrawalId: 'W9', pushToken: 'good', secret: 'wrong' }, 'ALERT_OUT_OF_DATE', 'wrong secret');
-  await why({ withdrawalId: 'W9', pushToken: 'demoted', secret: 'D' }, 'NOT_OWNER_ANYMORE', 'demoted admin');
-  await denied({ withdrawalId: 'W9', pushToken: 'good', secret: 'wrong' }, 'wrong secret');
-  await denied({ withdrawalId: 'W9', pushToken: 'good', secret: 'S3CRET ' }, 'secret must match exactly');
-  await denied({ withdrawalId: 'W9', pushToken: 'nope', secret: 'S3CRET' }, 'unknown device');
-  await denied({ withdrawalId: 'W9', pushToken: 'staff', secret: '' }, 'staff device has no secret');
-  await denied({ withdrawalId: 'W9', pushToken: 'staff', secret: 'anything' }, 'staff device can never approve');
-  await denied({ withdrawalId: 'W9', pushToken: 'staffSecret', secret: 'SS' }, 'even a staff record holding a secret cannot approve');
-  await denied({ withdrawalId: 'W9', pushToken: 'demoted', secret: 'D' }, 'admin demoted to staff since registering');
-  await denied({ withdrawalId: 'W9', pushToken: 'gone', secret: 'G' }, 'admin account deleted since registering');
-  await denied({ withdrawalId: 'W9', pushToken: 'off', secret: 'O' }, 'admin account deactivated since registering');
-  await denied({ pushToken: 'good', secret: 'S3CRET' }, 'missing withdrawal id');
-  await denied({ withdrawalId: 'W9' }, 'missing credential');
-  await denied({ withdrawalId: 'W9', pushToken: { $ne: null }, secret: { $ne: null } }, 'object payloads are coerced to strings, not query operators');
-  // a token the browser rotated is retired, not deleted: an alert delivered before the rotation still works for 48h, then it does not
-  const hrs = h => new Date(Date.now() - h * 3600 * 1000).toISOString();
-  const rseed = { adminPushTokens: { fresh: { role: 'owner', quickApproveSecret: 'F', username: 'owner-key', retiredAt: hrs(2) }, stale: { role: 'owner', quickApproveSecret: 'T', username: 'owner-key', retiredAt: hrs(60) } }, adminUsers: {} };
-  q = quickApprove(rseed); res = await q.call({ withdrawalId: 'W9', pushToken: 'fresh', secret: 'F' }); eq(res.code, 200, 'an alert delivered before the token rotated still approves (retired 2h ago)');
-  q = quickApprove(rseed); res = await q.call({ withdrawalId: 'W9', pushToken: 'stale', secret: 'T' }); eq([res.code, res.body.code], [401, 'DEVICE_NOT_REGISTERED'], 'but not after the grace period'); eq(q.calls.core.length, 0);
-  // an unexpected failure never leaks details
-  const bad = quickApprove(seed); bad.db.collection = () => { throw new Error('secret internal detail'); };
-  res = await bad.call({ withdrawalId: 'W9', pushToken: 'good', secret: 'S3CRET' }); eq(res.code, 500); ok(!/internal detail/.test(res.body.message), 'no internals in the error');
-  // the call site: only a NEW withdrawal asks for the button; deposits do not
-  ok(/sendAdminPush\('New withdrawal request'[^\n]*\{ quickApprove: offerQuickApprove \}\)/.test(src) && /offerQuickApprove = !payoutIsManual\(await getSettings\(\)\)/.test(src), 'new-withdrawal alert requests the Approve button (only when payouts are automatic)');
-  ok(!/sendAdminPush\('Deposit completed'[^\n]*quickApprove/.test(src), 'deposit alerts never do');
+  ok(!/quick-approve|quickApprove/.test(src), 'the server has no quick approve any more');
 }
 
 // ───────────────────────── 2. admin/sw.js ─────────────────────────
@@ -202,37 +141,14 @@ async function swTests() {
   await w.push(ownerPush);
   eq(w.shown.length, 1, 'exactly one notification');
   eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['New withdrawal request', 'UGX 5,000 requested via MTN', 'wd-W1']);
-  eq(w.shown[0].actions, [{ action: 'approve', title: 'Approve' }], 'owner device: Approve button');
-  ok(w.shown[0].requireInteraction, 'stays until acted on'); ok(w.shown[0].icon === 'https://app.example/panel/icon-192.png', "the admin panel's own built-in icon (never the uploaded member-app icon)");
+  ok(!w.shown[0].actions, 'no Approve button: payouts are sent by hand'); ok(w.shown[0].icon === 'https://app.example/panel/icon-192.png', "the admin panel's own built-in icon (never the uploaded member-app icon)");
   w = boot(); await w.push({ data: { title: 'New withdrawal request', body: 'b', type: 'withdrawal', withdrawalId: 'W1' } });
   eq(w.shown.length, 1); ok(!w.shown[0].actions, 'staff device: no button');
-  w = boot(); await w.push({ data: { title: 'T', body: 'b', type: 'withdrawal', withdrawalId: 'W1', quickApprove: '1', pushToken: 'devA' } });
-  ok(!w.shown[0].actions, 'no secret, no button');
   w = boot(); await w.push({ data: { title: 'Deposit completed', body: 'b', type: 'deposit', depositId: 'D4' } });
   eq(w.shown[0].tag, 'dep-D4');
   w = boot(); await w.push({ notification: { title: 'Old style', body: 'b' }, data: {} });
   eq(w.shown.length, 0, 'a message with a notification block is left to the SDK: no duplicate');
   w = boot(); await w.push({ data: {} }); eq(w.shown[0].title, 'PersonalCare Admin', 'a bare push still shows something (browsers require it)');
-
-  // Approve tap
-  let reqs = [];
-  w = boot(async (url, o) => { reqs.push([url, o]); return { ok: true, json: async () => ({ status: 'success', message: 'Sending UGX 4,000 to 0771' }) }; });
-  w.clientsList.list = [w.mkClient()];
-  const closed = await w.click(ownerPush.data, 'approve');
-  ok(closed, 'notification dismissed'); eq(reqs.length, 1);
-  eq(reqs[0][0], 'https://app.example/k7x2/admin/withdraw/quick-approve'); eq(reqs[0][1].method, 'POST');
-  eq(JSON.parse(reqs[0][1].body), { withdrawalId: 'W1', pushToken: 'devA', secret: 'S' }, 'sends exactly the three fields');
-  ok(!/authorization/i.test(JSON.stringify(reqs[0][1].headers)), 'no login session or master key is sent');
-  eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['Withdrawal approved', 'Sending UGX 4,000 to 0771', 'wd-W1'], 'result replaces the alert (same tag)');
-  eq(w.posted, [{ type: 'personalcare-admin-refresh' }], 'an open panel is told to refresh');
-  w = boot(async () => ({ ok: false, json: async () => ({ status: 'error', message: 'Cannot send, the status is \'completed\'' }) }));
-  await w.click(ownerPush.data, 'approve'); eq([w.shown[0].title, w.shown[0].body], ['Could not approve', "Cannot send, the status is 'completed'"], 'already-handled withdrawal is explained, not paid again');
-  w = boot(async () => { throw new Error('offline'); }); await w.click(ownerPush.data, 'approve');
-  eq(w.shown[0].title, 'Could not approve'); ok(/No connection/.test(w.shown[0].body), 'offline is explained');
-  w = boot(async () => ({ ok: true, json: async () => { throw new Error('bad json'); } })); await w.click(ownerPush.data, 'approve'); eq(w.shown[0].title, 'Could not approve', 'unreadable reply is not read as success');
-  // approve action without a full credential does nothing but open the panel
-  reqs = []; w = boot(async (...a) => { reqs.push(a); return { ok: true, json: async () => ({}) }; });
-  await w.click({ type: 'withdrawal', withdrawalId: 'W1', pushToken: 'devA' }, 'approve'); eq(reqs.length, 0, 'no secret: no request');
 
   // plain tap opens the right tab
   for (const [type, tab] of [['withdrawal', 'withdrawals'], ['deposit', 'deposits']]) {
@@ -254,7 +170,7 @@ async function pageTests() {
     '<script>' + zlib.inflateSync(Buffer.from(loader.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1], 'base64')).toString() + '</script>');
   async function page({ url = 'https://personalcare-platform.com/admin/', permission = 'default', stored = {}, token = 'tok1', role = 'owner', swReady, fastTimers } = {}) {
     const errors = [], vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
-    const S = { calls: [], messageHandlers: {}, onMessage: null, perm: permission, registerReply: { status: 'success', quickApprove: role === 'owner' } };
+    const S = { calls: [], messageHandlers: {}, onMessage: null, perm: permission, registerReply: { status: 'success' } };
     const dom = new JSDOM(html, { url, runScripts: 'dangerously', virtualConsole: vc, beforeParse(w) {
       w.fetch = async (u, o = {}) => {
         const path = String(u).replace(/^https?:\/\/[^/]+/, '').replace(/^\/k7x2(?=\/)/, ''); const body = o.body ? JSON.parse(o.body) : null; S.calls.push([path, body]);
@@ -281,7 +197,7 @@ async function pageTests() {
   // enabling: owner is told about Approve; token and version remembered
   let P = await page(); await P.login();
   P.w.document.getElementById('pushBtn').click(); await sleep(250);
-  ok(/Approve button/.test(P.toast()), 'owner told New withdrawals show an Approve button: ' + P.toast() + ' ERRORS=' + JSON.stringify(P.errors) + ' CALLS=' + JSON.stringify(P.calls.map(c => c[0])));
+  ok(/Push notifications enabled/.test(P.toast()), 'owner told notifications are on: ' + P.toast());
   eq(P.pathCalls('/admin/push/register').length, 1); eq(P.pathCalls('/admin/push/register')[0][1], { token: 'tok1' });
   eq([P.w.localStorage.getItem('snow_admin_push_token'), P.w.localStorage.getItem('personalcare_admin_push_ver'), P.w.localStorage.getItem('personalcare_admin_push_key_version')], ['tok1', '2', 'v2']);
   ok(/Notify: on/.test(P.w.document.getElementById('pushBtn').textContent), 'button shows on');

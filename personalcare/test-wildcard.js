@@ -52,10 +52,9 @@ assert.ok(/--cert-name personalcare-wild/.test(sw) && /hostinger-dns\.js/.test(s
 { const d = fs.mkdtempSync(require('node:os').tmpdir() + '/sl-'); fs.writeFileSync(d + '/app-host', 'app.example.org'); fs.writeFileSync(d + '/admin-host', 'a1b2c3.example.org');
   fs.writeFileSync(d + '/secrets.local.js', 'module.exports.DEPLOY_WEBHOOK_SECRET = "sec123";'); fs.writeFileSync(d + '/hook-token', 'abcdef0123456789');
   const out = cp.execFileSync('bash', [__dirname + '/deploy/show-links.sh', 'all'], { encoding: 'utf8', env: { ...process.env, PERSONALCARE_SECRETS_DIR: d } });
-  assert.ok(/https:\/\/app\.example\.org\/\n/.test(out) && /https:\/\/a1b2c3\.example\.org\/Bake7qz3\//.test(out) && /Payload URL : https:\/\/app\.example\.org\/k7x2\/deploy\/webhook/.test(out) && /Secret      : sec123/.test(out) && /\/k7x2\/h-abcdef0123456789\/pesajet/.test(out), 'show-links prints app, admin, GitHub webhook and PesaJet webhook');
+  assert.ok(/https:\/\/app\.example\.org\/\n/.test(out) && /https:\/\/a1b2c3\.example\.org\/Bake7qz3\//.test(out) && /Payload URL : https:\/\/app\.example\.org\/k7x2\/deploy\/webhook/.test(out) && /Secret      : sec123/.test(out) && !/pesajet|tavupay/i.test(out), 'show-links prints app, admin and the GitHub webhook (no gateway webhooks)');
   fs.rmSync(d, { recursive: true, force: true }); }
 // the payment phone box does not trigger the browser's saved-password sheet
-assert.ok(/id="depPhone" name="dep_msisdn" type="text"[^>]*autocomplete="off"/.test(src) && /function pgLockPasswordBoxes/.test(src), 'no password prompt on the phone box');
 console.log('PASS: random invite addresses (new every time, wildcard nginx + certificate, scripts) and no password prompt on the payment phone box');
 
 // Hostinger DNS helper, against a fake of Hostinger's API: it changes ONE name+type per call and sends the token as a Bearer header

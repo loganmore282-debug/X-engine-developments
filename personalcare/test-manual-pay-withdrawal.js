@@ -59,7 +59,7 @@ async function fund(m, amount) {
     r = await J('POST', '/admin/withdraw/reject', { withdrawalId: w2 }, null, true); eq(r.s, 200, 'the owner rejects it');
     eq(await bal(A.tok), b0 - 37000, 'and the member is refunded in full');
     r = await J('POST', '/withdraw/request', { amount: 20000, network: 'Manual Pay', phone: '770003333' }, A.tok); const w3 = r.j.withdrawalId;
-    r = await J('POST', '/admin/withdraw/quick-approve', { withdrawalId: w3, pushToken: 'x'.repeat(20), secret: 'y' }, null, false); ok([401, 409].includes(r.s), 'quick approve cannot pay a Manual Pay payout', r.s);
+    r = await J('POST', '/admin/withdraw/quick-approve', { withdrawalId: w3, pushToken: 'x'.repeat(20), secret: 'y' }, null, false); eq(r.s, 404, 'there is no quick approve any more: nothing can pay a payout by itself');
     r = await J('POST', '/admin/withdraw/reject', { withdrawalId: w3 }, null, true); eq(r.s, 200, 'cleanup');
     console.log('PASS: Manual Pay payout accounts and withdrawals (' + checks + ' checks)');
   } finally { try { child.kill('SIGKILL'); } catch (_) {} try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }

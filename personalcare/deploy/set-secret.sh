@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as root:  bash /srv/personalcare-src/personalcare/deploy/set-secret.sh PESAJET_API_KEY
+# Run as root:  bash /srv/personalcare-src/personalcare/deploy/set-secret.sh FIREBASE_API_KEY
 set -u
 PERSONALCARE=${PERSONALCARE_DIR:-/srv/personalcare-src/personalcare}
 node "$PERSONALCARE/deploy/set-secret.js" "$@" || exit $?

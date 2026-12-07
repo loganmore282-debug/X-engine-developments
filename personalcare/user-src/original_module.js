@@ -35,7 +35,6 @@ var REGION = { key: 'sn', name: 'Senegal', currency: 'FCFA', dialCode: '221', lo
 function cur(){ return (REGION && REGION.currency) || 'FCFA'; }
 // Senegal only: a Manual Pay account is how a member is paid (there is no MTN / Airtel / bank gateway here).
 function isForeign(){ return true; }
-function regionName(){ return (REGION && REGION.name) || 'Senegal'; }
 // "7XXXXXXXX" for Senegal -- the region's first allowed prefix padded out to
 // its local length, used in the placeholders that show the shape to type.
 function phoneHintBody(){
@@ -1507,7 +1506,7 @@ function applyBrandName(){
   if (!known) return;   // nothing to say yet; leave the blanks blank
   document.querySelectorAll('[data-brandmark]').forEach(el => { el.innerHTML = brandWordmarkHtml(); });
   document.querySelectorAll('.home-brand-title').forEach(el => { el.textContent = known; });
-  try { document.title = pgOpen() ? known + ' Pay' : known; } catch (_) {}
+  try { document.title = known; } catch (_) {}
   // Remember it for the next launch. This is the whole fix for "on start up
   // loader it was still saying personalcare": the loading screen paints long before
   // /public/settings answers, so the only way it can show the right name is
@@ -2955,10 +2954,6 @@ async function enterApp(){
   // session's SPA-level logout left stuck (the exact "freezes, no
   // scrolling" report this round root-caused).
   unlockBodyScroll();
-  // Fire-and-forget, both branches below: a card deposit the member never
-  // returned to the app to see resolved (they closed the tab, lost signal,
-  // whatever) picks back up here on the NEXT open, however long that is.
-  resumePendingCardDeposit();
   const uid = STATE.user && STATE.user.uid;
   const cached = loadCachedState(uid);
   if (!cached) return bootFromNetwork(uid);
@@ -3543,7 +3538,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.navigatePage = function(name){
   dismissNotify();
-  if (STATE.page === name && !document.querySelector('.sheet-bg.show,#msgDetailBg.show,#depStatusBg.show')) return;
+  if (STATE.page === name && !document.querySelector('.sheet-bg.show,#msgDetailBg.show')) return;
   return showPage(name);
 };
 window.showPage = async function(name){
@@ -3587,13 +3582,7 @@ window.showPage = async function(name){
   // popstate that finds everything already closed and does nothing.
   const detailOpen = !!($('msgDetailBg') && $('msgDetailBg').classList.contains('show'));
   const sheetOpen = !!document.querySelector('.sheet-bg.show');
-  const payOpen = !!($('depStatusBg') && $('depStatusBg').classList.contains('show'));
   if (detailOpen) $('msgDetailBg').classList.remove('show');
-  if (payOpen) {
-    $('depStatusBg').classList.remove('show');
-    document.body.classList.remove('deposit-status-open');
-    unlockBodyScroll();
-  }
   // Owner: "some notifies take long to go away even when you've clicked in
   // another category, it still keep showing." notify()'s own 3.6s timer only
   // ever gets reset by ANOTHER notify() call -- switching tabs never touched
@@ -4351,38 +4340,6 @@ function failShake(box, tok){
   box.classList.remove('dep-shake'); void box.offsetWidth; box.classList.add('dep-shake');
   try { if (navigator.vibrate) navigator.vibrate([90, 50, 90, 50, 160]); } catch (e) {}
 }
-function playStatusIcon(box, kind){
-  var tok = ++_drToken, ok = kind === 'ok', still = ok ? PAY_OK_STATIC : PAY_FAIL_STATIC, END = ok ? 1560 : 1000, shook = false;
-  box.classList.remove('dep-shake');
-  function drawn(){ if (!ok && !shook) { shook = true; failShake(box, tok); } }
-  function finish(){ if (tok === _drToken && box.firstChild && box.firstChild.tagName === 'CANVAS') box.innerHTML = still; drawn(); }
-  try {
-    if (typeof Path2D !== 'function') { box.innerHTML = still; drawn(); return; }
-    var dpr = Math.min(window.devicePixelRatio || 1, 3), size = Math.round(120 * dpr);   // the mark is 120 CSS pixels (see .dep-status-icon>canvas)
-    var cv = document.createElement('canvas'); cv.width = cv.height = size; cv.className = 'dr-canvas'; cv.setAttribute('aria-hidden', 'true');
-    var main = cv.getContext('2d'), kit = drCanvasKit(size), art = ok ? new Path2D(PAY_OK_ART) : null;
-    if (!ok) kit.S = size / 313;
-    if (ok) drOkFrame(kit, art, main, 0); else drFailFrame(kit, main, 0);
-    box.innerHTML = ''; box.appendChild(cv);
-    var t0 = null;
-    var step = function(now){
-      if (tok !== _drToken || cv.parentNode !== box) return;
-      if (t0 === null) t0 = now;
-      var t = now - t0;
-      if (t >= END) { finish(); return; }
-      try { if (ok) drOkFrame(kit, art, main, t); else drFailFrame(kit, main, t); } catch (e) { finish(); return; }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-    setTimeout(finish, END + 1500);
-  } catch (e) { box.innerHTML = still; drawn(); }
-}
-// Waiting for the payment: a dot travels from the phone to the wallet (nothing rotates).
-var DEPOSIT_POLL_FLOW = '<div class="dep-flow" role="img" aria-label="Processing payment">'
-  + '<span class="dep-flow-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.5h3"/></svg></span>'
-  + '<span class="dep-flow-track"><i></i><i></i><i></i><i></i></span>'
-  + '<span class="dep-flow-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6.8A2.3 2.3 0 0 1 6.3 4.5H17v3.5"/><rect x="3" y="7.5" width="18" height="12.5" rx="2.6"/><path d="M16 13.8h5"/></svg></span>'
-  + '</div>';
 // Every figure this screen shows about one plan, worked out in one place so
 // the summary band and the row can never disagree.
 function planStats(inv){
@@ -4904,9 +4861,8 @@ function formatPhoneDisplay(phone){
 // Short names the Wallet page shows ("MTN", "Airtel"); the server still gets the full provider name.
 function walShort(n){ n = String(n || ''); return n === 'MTN Mobile Money' ? 'MTN' : n === 'Airtel Money' ? 'Airtel' : n; }
 function walProviders(){
-  // Members of another country have no MTN, Airtel or bank: a Manual Pay account (the owner pays it by hand).
-  if (isForeign()) return ['Manual Pay'];
-  return ['MTN Mobile Money', 'Airtel Money'].concat(STATE.supportedBanks || []).sort((x, y) => walShort(x).localeCompare(walShort(y))); }
+  // There is no MTN, Airtel or bank here: a Manual Pay account (the owner pays it by hand).
+  return ['Manual Pay']; }
 function walFull(label){
   const t = String(label || '').trim().toLowerCase();
   if (!t) return '';
@@ -4918,26 +4874,13 @@ window.openWalletSheet = async function(){
   renderWalletSheet();
   { const h2 = document.querySelector('#sheetBg .sheet-head h2'); if (h2) h2.textContent = 'Bind Wallet Address'; }
   $('sheetBg').classList.add('ck-bind-page');
-  // The provider list only widens once the bank list lands; the form is never repainted under the member's finger.
-  // An empty answer (the bank list could not be fetched) is not kept, so the next visit asks again.
-  if (!(STATE.supportedBanks && STATE.supportedBanks.length)) {
-    api('/bank/supported-banks').then(br => {
-      if (br.status === 'success' && Array.isArray(br.banks) && br.banks.length) STATE.supportedBanks = br.banks;
-      const list = $('walProviderList');
-      if (_openSheetTitle === 'Wallet' && list) list.innerHTML = walProviderOptionsHtml();
-    }).catch(() => {});
-  }
   const r = await api('/bank/list');
   if (r.status === 'success') STATE.bankAccounts = r.accounts;
   else if (!Array.isArray(STATE.bankAccounts)) STATE.bankAccounts = [];
   if (_openSheetTitle === 'Wallet') paintWalletParts();
 };
 function currentWallet(){ return (STATE.bankAccounts || [])[0] || null; }
-// The only two mobile-money names this app has ever offered -- anything
-// else in a `network` field is a bank name, validated as real (against
-// MarzPay's own live list) at the moment it was bound. No client-side list
-// membership check needed to tell the two apart; this one distinction is
-// definitional, not a lookup.
+// Old payout accounts could be MTN / Airtel mobile money; only a Manual Pay account can be saved now.
 function isMobileMoneyNetwork(network){ return network === 'MTN Mobile Money' || network === 'Airtel Money'; }
 function maskedTail(phone){
   if (/^(T[1-9A-HJ-NP-Za-km-z]{33}|0x[0-9a-fA-F]{40})$/.test(String(phone || ''))) return String(phone).slice(0, 4) + '…' + String(phone).slice(-4);
@@ -4965,7 +4908,7 @@ function walletLocalPhone(phone){
 // national-trunk zero back on -- correct for a mobile money number, but it
 // would mangle a genuine bank account number (which is not read as "a
 // phone number missing its leading 0"). A bound bank account's `phone`
-// field already holds exactly what the member entered and MarzPay
+// field already holds exactly what the member entered and
 // validated, unaltered -- shown as-is.
 function walletDestDisplay(w){
   if (!w) return '';
@@ -5083,18 +5026,7 @@ window.submitWallet = async function(){
   if (holder.split(/\s+/).filter(Boolean).length < 2) return notify('Your real name should be in the format: FirstName LastName');
   if (!network) return notify('Select your wallet provider.');
   if (!String(phone).trim()) return notify('Enter Wallet Account');
-  // Mobile money keeps its own digit-count check; a bank account number is
-  // never phone-shaped, so it only needs to be present and a plausible
-  // length -- never capped tighter than that (see handleWalDestInput()'s
-  // own comment for why), the server does the real validation against
-  // MarzPay before this is ever saved.
-  if (network === 'Manual Pay') {
-    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(String(phone).replace(/\s+/g, ''))) return notify('Enter a valid account number.');
-  } else if (isMobileMoneyNetwork(network)) {
-    if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet account number.');
-  } else if (String(phone).trim().length < 4) {
-    return notify('Enter a valid bank account number.');
-  }
+  if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(String(phone).replace(/\s+/g, ''))) return notify('Enter a valid account number.');
   const btn = $('walSaveBtn');
   btn.disabled = true; btn.textContent = 'Saving…';
   const r = await post('/bank/save', { holder, network, phone });
@@ -5505,7 +5437,6 @@ var _openSheetTitle = null;
 function vGroup(n){ const x = Number(n); return Number.isFinite(x) ? numGroup(x, false) : String(n); }
 function isAnyOverlayOpen(){
   return !!(_openSheetTitle
-    || ($('payScreen') && $('payScreen').classList.contains('show'))
     || ($('msgDetailBg') && $('msgDetailBg').classList.contains('show'))
     || ($('notifyBg') && $('notifyBg').classList.contains('show'))
     || ($('confirmBg') && $('confirmBg').classList.contains('show'))
@@ -5513,11 +5444,9 @@ function isAnyOverlayOpen(){
     // written and was never added to it -- it is exactly the kind of thing
     // the announcement must never land on top of, since it carries the
     // outcome of a payment the member is waiting on.
-    || ($('depStatusBg') && $('depStatusBg').classList.contains('show'))
     // The announcement dialog itself, now that it's real again -- so a
     // second trigger (e.g. Withdraw closing right after Deposit already
     // opened it) can't stack a second announcement on top of the first.
-    || ($('depStatusBg') && $('depStatusBg').classList.contains('show'))
     || ($('annBg') && $('annBg').classList.contains('show')));
 }
 // Owner: "when you logout and login again, the system freezes and no
@@ -5550,7 +5479,6 @@ function isAnyOverlayOpen(){
 function isScrollLockOverlayOpen(){
   return !!(_openSheetTitle
     || ($('confirmBg') && $('confirmBg').classList.contains('show'))
-    || ($('depStatusBg') && $('depStatusBg').classList.contains('show'))
     || ($('annBg') && $('annBg').classList.contains('show')));
 }
 
@@ -5646,12 +5574,12 @@ window.closeSheet = function(opts){
 // dialog is skipped over by the popstate handler below, so Back never "does nothing".
 var _dlgIgnorePop = false, _dlgFromPop = false, _dlgCleanTimer = null;
 function anyDialogOpen(){
-  return !!(($('payScreen') && $('payScreen').classList.contains('show'))
+  return !!(false
     || ($('helpBg') && $('helpBg').classList.contains('show'))
     || ($('confirmBg') && $('confirmBg').classList.contains('show'))
     || ($('annBg') && $('annBg').classList.contains('show'))
     // The payment status page owns a history entry too: without it here, one Back left the page showing and the next left the app mid-payment.
-    || ($('depStatusBg') && $('depStatusBg').classList.contains('show')));
+    );
 }
 function _dlgIgnore(){ _dlgIgnorePop = true; setTimeout(() => { _dlgIgnorePop = false; }, 700); }
 function resetOverlayState(){
@@ -5659,12 +5587,11 @@ function resetOverlayState(){
   document.body.classList.remove('deposit-status-open', 'sheet-open');
   // A session that ends (or a logout) takes every popup with it: the Buy confirm, Help, announcement, download and the win card used to stay
   // on top of the Login screen (the win card even showed the previous member's New Balance).
-  ['confirmBg', 'helpBg', 'annBg', 'payScreen'].forEach(id => { const el = $(id); if (el) el.classList.remove('show'); });
+  ['confirmBg', 'helpBg', 'annBg'].forEach(id => { const el = $(id); if (el) el.classList.remove('show'); });
   // The payment page goes with them: its countdown stops, its polls stop, and the password boxes it switched off come back (otherwise the Login
   // screen's password box stayed disabled after a session ended while the payment page was open).
-  try { if (typeof _pg !== 'undefined') { _pg.token++; } pgStopTimer(); pgLockPasswordBoxes(false); document.title = brandName(); if (/^\/payment\//.test(location.pathname)) history.replaceState(history.state, '', '/'); } catch (_) {}
-  _openSheetTitle = null; _depActiveDepositId = null; _withdrawSubmitting = false;
-  if (_depSuccessRedirectTimer) { clearInterval(_depSuccessRedirectTimer); _depSuccessRedirectTimer = null; }
+  try { document.title = brandName(); } catch (_) {}
+  _openSheetTitle = null; _withdrawSubmitting = false;
 }
 function dlgOpened(){
   if (_dlgCleanTimer) { clearTimeout(_dlgCleanTimer); _dlgCleanTimer = null; }
@@ -5682,17 +5609,10 @@ function dlgClosed(){
 function closeTopDialog(){
   _dlgFromPop = true;
   try {
-    if ($('payScreen') && $('payScreen').classList.contains('show')) { if (_pg.view === 'initiated' || _pg.view === 'unknown' || _pg.view === 'failed' || _pg.view === 'done') closePaymentPage(); else dlgOpened(); }
-    else if ($('helpBg') && $('helpBg').classList.contains('show')) closeHelpDialog();
+    if ($('helpBg') && $('helpBg').classList.contains('show')) closeHelpDialog();
     else if ($('confirmBg') && $('confirmBg').classList.contains('show')) closeConfirm();
     else if ($('annBg') && $('annBg').classList.contains('show')) closeAnnouncement();
-    else if ($('depStatusBg') && $('depStatusBg').classList.contains('show')) {
-      // The payment status page: Back closes it once it has an answer (its Close button is showing). While the payment is still being
-      // checked Back stays on the page (a real operation is in flight, as the page's own comment says), instead of walking out of the app.
-      const cb = $('depStatusCloseBtn');
-      if (cb && cb.style.display === 'block') closeDepositStatusModal(); else dlgOpened();
-    }
-  } finally { _dlgFromPop = false; }
+    } finally { _dlgFromPop = false; }
 }
 // A tap on the edge of a text box (its padding or the currency sign beside the figure) focuses the box's input too.
 document.addEventListener('click', (e) => {
@@ -5799,25 +5719,12 @@ function openDepositFormSheet(){
   _depChosenAmount = 0;
   const min = Number(s.minDeposit) || 0;
   const bal = (STATE.account && STATE.account.walletBalance) || 0;
-    // Owner: PersonalCare offers ONE method, Pay -C, so there is nothing to mark HOT.
-  const hotKey = '';
-  const hot = '<svg class="ck-hot" viewBox="0 0 64 63" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="M31.6 62.0C29.8 61.9 30.2 62.1 26.1 58.1L22.5 54.5L17.5 54.5C12.6 54.5 12.6 54.5 12.2 54.3C12.0 54.1 11.6 54.0 11.3 53.9C10.8 53.7 10.6 53.6 10.1 53.0C9.7 52.6 9.4 52.2 9.4 52.1C9.3 52.0 9.3 51.6 9.2 51.4C9.1 51.1 9.1 48.9 9.1 46.2C9.1 42.2 9.1 41.4 8.9 41.1C8.8 40.9 7.7 39.7 5.6 37.5C2.4 34.3 2.0 33.9 1.3 32.6C1.1 32.2 1.0 30.8 1.2 30.2C1.3 30.0 1.4 29.7 1.6 29.5C1.7 29.3 1.9 28.9 2.0 28.7C2.1 28.4 2.7 27.7 5.5 24.9C8.3 22.1 8.9 21.4 9.0 21.1C9.1 20.9 9.1 18.6 9.1 16.0C9.1 10.0 9.1 9.7 10.1 9.1C10.3 9.0 10.8 8.7 11.1 8.5L11.6 8.2L17.0 8.1C19.9 8.1 22.4 8.0 22.4 8.0C22.4 8.0 23.9 6.5 25.8 4.6C28.2 2.2 29.2 1.2 29.6 1.1C30.0 0.9 30.3 0.6 30.3 0.2C30.3 0.0 30.3 0.0 32.2 0.0C34.1 0.0 34.1 0.0 34.3 0.3C34.7 0.9 41.8 7.8 42.1 7.9C42.4 8.1 43.3 8.1 47.7 8.1C51.9 8.1 52.9 8.1 53.1 8.2C53.5 8.4 54.9 9.9 55.0 10.2C55.1 10.4 55.1 10.8 55.1 11.1C55.1 11.5 55.2 11.8 55.3 12.0C55.4 12.3 55.4 12.7 55.5 16.5C55.5 22.0 55.1 21.1 58.8 24.9C60.4 26.4 61.8 28.0 62.0 28.2C62.1 28.4 62.4 28.8 62.5 28.9C62.8 29.2 63.0 29.7 63.0 30.2C63.0 30.3 63.1 30.7 63.2 30.9C63.5 31.4 63.5 31.4 63.3 31.7C63.1 31.9 63.0 32.3 62.9 32.6C62.7 33.2 62.7 33.3 59.1 36.9L55.5 40.5L55.5 45.6C55.5 50.8 55.5 50.8 55.1 51.4C54.9 51.8 54.6 52.3 54.5 52.5C54.3 52.7 54.0 53.1 53.9 53.3C53.6 53.8 53.2 54.0 52.0 54.1C51.5 54.1 51.0 54.2 50.8 54.3C50.5 54.5 50.1 54.5 46.4 54.5C42.1 54.5 42.1 54.5 41.2 55.0C41.0 55.0 39.4 56.6 37.5 58.4C34.1 61.8 33.8 62.1 33.0 62.1C32.9 62.1 32.3 62.0 31.6 62.0ZM33.7 36.9C34.7 36.9 34.7 36.9 35.1 36.5C35.3 36.4 35.7 36.2 35.9 36.1C36.3 36.0 36.6 35.8 37.2 35.2C37.9 34.5 37.9 34.5 38.0 33.9C38.1 33.5 38.2 33.1 38.4 32.8C38.7 32.3 38.7 30.9 38.4 30.1C38.3 29.8 38.2 29.3 38.2 29.0C38.2 28.3 37.9 27.8 36.9 26.8C36.3 26.3 36.0 26.1 35.7 26.0C35.5 25.9 35.1 25.8 34.9 25.7C34.7 25.5 34.4 25.4 34.0 25.4C33.6 25.4 33.1 25.3 32.9 25.2C32.5 25.1 32.4 25.1 32.1 25.2C32.0 25.2 31.6 25.4 31.4 25.5C31.1 25.6 30.5 25.8 30.1 25.9C29.2 26.2 28.7 26.6 27.9 27.8C27.4 28.5 27.4 28.6 27.4 29.0C27.5 29.3 27.4 29.6 27.3 29.9C27.1 30.4 27.1 30.7 27.1 32.0C27.1 33.6 27.1 33.6 27.6 34.3C27.9 34.7 28.1 35.0 28.2 35.0C28.3 35.0 28.8 35.5 29.1 35.9C29.4 36.3 32.1 37.2 32.5 37.0C32.6 37.0 33.1 37.0 33.7 36.9ZM17.8 36.6C18.0 36.3 18.1 36.1 18.1 34.4C18.2 32.1 18.1 32.2 19.8 32.2C21.7 32.3 21.7 32.4 21.8 34.8C21.9 37.0 21.8 36.9 23.6 36.9C25.2 36.8 25.2 37.0 25.2 34.4C25.3 31.2 25.2 26.0 25.1 25.7C24.9 25.5 24.5 25.4 23.4 25.4C22.5 25.4 22.5 25.4 22.2 25.7C21.9 26.0 21.7 26.7 21.8 27.6C21.9 29.0 21.4 29.4 19.7 29.5C19.1 29.5 18.6 29.5 18.5 29.4C18.2 29.2 18.1 28.7 18.1 27.6C18.1 25.6 18.0 25.4 16.5 25.4C15.3 25.4 14.9 25.6 14.6 26.1C14.4 26.4 14.4 26.8 14.4 31.1C14.5 35.8 14.5 35.8 14.7 36.2C15.1 36.8 15.2 36.9 16.5 36.9C17.6 36.9 17.6 36.8 17.8 36.6ZM46.0 36.6C46.2 36.4 46.2 36.2 46.2 32.9C46.2 30.4 46.2 29.2 46.3 29.0C46.5 28.4 46.8 28.3 48.0 28.2C49.4 28.2 49.6 28.1 49.7 27.8C50.0 27.3 49.9 25.8 49.6 25.5C49.6 25.4 49.4 25.4 49.3 25.4C49.2 25.4 47.1 25.4 44.6 25.4C40.2 25.5 40.2 25.5 39.8 25.7C39.2 26.0 39.1 26.3 39.1 27.0C39.1 27.6 39.3 28.1 39.6 28.1C39.7 28.2 40.3 28.2 41.0 28.2C42.2 28.3 42.3 28.3 42.6 28.7C42.7 28.9 42.8 29.3 42.8 32.7C42.8 34.8 42.9 36.5 42.9 36.6C43.1 36.8 43.5 36.9 44.6 36.9C45.7 36.9 45.8 36.8 46.0 36.6ZM31.9 33.9C31.0 32.9 30.4 31.7 30.5 30.8C30.6 30.1 31.1 29.0 31.5 28.6C31.9 28.2 32.5 28.2 33.1 28.4C33.4 28.5 33.6 28.6 33.9 28.5C34.5 28.5 34.7 28.7 35.0 29.7C35.1 30.3 35.1 30.5 35.0 31.0C35.0 31.3 34.9 31.8 34.9 32.2C34.9 32.8 34.8 33.2 34.4 33.5C34.2 33.8 32.8 34.5 32.6 34.5C32.6 34.5 32.2 34.2 31.9 33.9Z"/></svg>';
   openSheet('Deposit', `<div class="ck-dep">
     <div class="ck-card ck-amtcard">
       <div class="ck-balrow"><span>Available：</span><b>${esc(cur())}</b><i id="depBalance">${esc(numGroup(0, true))}</i></div>
       <label class="ck-amtbox"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the Deposit amount" oninput="this.value=this.value.replace(/[\\s,]/g,'');syncDepositQuickAmt()" autocomplete="off"></label>
     </div>
-    <div class="ck-card ck-numcard"${isForeign() ? ' style="display:none"' : ''}>
-      <label class="ck-numlbl" for="depPhone">Payment Number</label>
-      <label class="ck-amtbox ck-numbox"><b>${esc(dialPlus())}</b><input id="depPhone" name="dep_msisdn" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="e.g. 0700 000 000" value="${esc(depDefaultPhone())}" oninput="this.value=this.value.replace(/[^0-9 ]/g,'');syncDepositNet()"></label>
-      <div class="ck-nets" id="depNets">
-        <button type="button" data-n="MTN Mobile Money" onclick="pickDepNet(this)">MTN Mobile Money</button>
-        <button type="button" data-n="Airtel Money" onclick="pickDepNet(this)">Airtel Money</button>
-      </div>
-      <p class="ck-numnote">The mobile money prompt is sent to this number.</p>
-    </div>
     <div class="ck-card ck-pays" id="depPays">
-      ${(isForeign() ? [] : ['C']).map((k, i) => `<button type="button" data-m="${k}" class="${i === 0 ? 'on' : ''}${k === hotKey ? ' hot' : ''}" onclick="pickPayLabel(this)">${k === hotKey ? hot : ''}<span>${esc(mwpGatewayName())}</span></button>`).join('')}
     </div>
     <button class="ck-pay" id="depSubmitBtn" type="button" onclick="submitDeposit()">Pay 0</button>
     <div class="ck-notes">
@@ -5829,32 +5736,9 @@ function openDepositFormSheet(){
     </div>
   </div>`);
   $('sheetBg').classList.add('ck-dep-page');
-  syncDepositNet();
-  _mwp.method = isForeign() ? 'MANUAL' : 'C'; _mwp.group = isForeign() ? 'manual' : 'gw'; mwpPaintMethods();
+  _mwp.method = 'MANUAL'; _mwp.group = 'manual'; mwpPaintMethods();
   { const b = $('depBalance'); if (b) { b._v = 0; ckTween(b, Number(bal) || 0, v => numGroup(v, true), ckBalanceMs()); } }
 }
-// The deposit number starts as the member's own number (they can change it to any mobile money number) and the provider is picked from its
-// first digits: MTN 77 / 78 / 76 / 39, Airtel 70 / 75 / 74 / 73 / 20. A number that says nothing leaves both unpicked, and Pay asks.
-function depDefaultPhone(){
-  const local = localDigits((STATE.account || {}).phone || '');
-  return local ? '0' + local : '';
-}
-function depNetFor(raw){
-  const local = localDigits(raw) || String(raw || '').replace(/\D/g, '').replace(/^0+/, '');
-  const two = local.slice(0, 2);
-  if (['77', '78', '76', '39'].includes(two)) return 'MTN Mobile Money';
-  if (['70', '75', '74', '73', '20'].includes(two)) return 'Airtel Money';
-  return '';
-}
-window.syncDepositNet = function(){
-  const box = $('depPhone'), nets = $('depNets'); if (!box || !nets) return;
-  const want = depNetFor(box.value);
-  if (want) nets.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.n === want));
-};
-window.pickDepNet = function(btn){
-  const nets = $('depNets'); if (!nets) return;
-  nets.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
-};
 // PAY-A / PAY-B / PAY-C are one gateway, three labels: the choice is only
 // the highlight, nothing else reads it.
 window.pickPayLabel = function(btn){
@@ -5862,70 +5746,6 @@ window.pickPayLabel = function(btn){
   _mwp.method = _mwp.group === 'manual' ? 'MANUAL' : 'C';
   mwpMark(); mwpApply();
 };
-var _cardChosenAmount = 0;
-window.syncCardQuickAmt = function(){
-  const val = parseMoneyInput(($('cardAmount') || {}).value);
-  _cardChosenAmount = val;
-  const chips = $('cardChips');
-  if (chips) chips.querySelectorAll('.dep-chip').forEach(btn => btn.classList.toggle('sel', Number(btn.dataset.amt) === val));
-};
-// Owner: cards go through MarzPay's own hosted gateway, so this leaves the
-// app entirely (window.location.href, a full navigation -- there is no
-// modal/iframe checkout to stay inside). Unlike Mobile Money, the app
-// itself is gone from memory the instant that navigation happens, so
-// _depActiveDepositId-style in-memory tracking (the pattern the Mobile
-// Money status modal uses) cannot survive it -- the pending deposit id has
-// to be written somewhere that outlives a full page reload. localStorage
-// is that place; resumePendingCardDeposit() (called from enterApp() on
-// every app open) is what picks it back up once the member returns from
-// MarzPay's page, however many minutes or app-relaunches later that is.
-var CARD_DEPOSIT_STORAGE_KEY = 'personalcare_pending_card_deposit';
-// Called once per app open (see enterApp()). Fire-and-forget: nothing else
-// on screen depends on this resolving, and a member with no pending card
-// payment (the overwhelming common case) pays for one harmless, near-instant
-// localStorage read and nothing more.
-async function resumePendingCardDeposit(){
-  let depositId;
-  try { depositId = localStorage.getItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) { return; }
-  if (!depositId) return;
-  // Used to be a single check-and-forget: if the webhook had not landed in
-  // the exact instant the member reopened the app, they saw nothing until
-  // the NEXT full app open. Poll for a short window instead, same shape and
-  // cadence as the payment pages' own poll -- a webhook landing a few seconds
-  // late (the common case; it is a real network round trip on MarzPay's
-  // side) now still surfaces here instead of silently waiting for a restart.
-  var attempts = 0;
-  var timer = setInterval(async function(){
-    attempts++;
-    try {
-      // Same status route Mobile Money already polls -- it resolves purely
-      // off dep.marzTxUuid/dep.status, never anything MoMo-specific, so a
-      // card deposit's own row is invisible to it by nothing more than
-      // coincidence of shape, not a special case that had to be added.
-      const r = await post('/deposit/marzpay/status', { depositId: depositId });
-      if (r.status === 'success' && r.state === 'matched') {
-        clearInterval(timer);
-        try { localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {}
-              notify('Card payment completed! Credited to your balance.');
-        await refreshTransactionsCache();
-        if (STATE.page === 'home') renderHome();
-        return;
-      }
-      if (r.status === 'success' && r.state === 'failed') {
-        clearInterval(timer);
-        try { localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {}
-        notify(r.message || 'The card payment did not complete.');
-        return;
-      }
-    } catch (e) {}
-    // Still pending after 6 tries (~30s): leave the key in place. The next
-    // full app open re-runs this same check, and the server-side
-    // reconcilePendingDeposits() sweep keeps retrying independently of
-    // whether the member is even looking at the app -- never declared
-    // failed just because it has not resolved within this one window.
-    if (attempts >= 6) clearInterval(timer);
-  }, 5000);
-}
 // The chip values still come from the live product prices (owner: "juck put
 // quick amounts basing on products prices"), so they stay correct when
 // products are repriced, only the chip's LOOK follows the mockup now.
@@ -5949,7 +5769,7 @@ function depositChipsHtml(s, inputId){
   ).join('');
 }
 function _chosenAmountFor(inputId){
-  return inputId === 'cardAmount' ? _cardChosenAmount : _depChosenAmount;
+  return _depChosenAmount;
 }
 window.pickDepositAmount = function(amt, inputId){
   const el = $(inputId || 'depAmount');
@@ -5968,272 +5788,11 @@ function syncDepositQuickAmt(){
   const chips = $('depChips');
   if (chips) chips.querySelectorAll('.dep-chip').forEach(btn => btn.classList.toggle('sel', Number(btn.dataset.amt) === val));
 }
-// Live deposit-status modal -- reuses the .chest-modal-bg/.chest-modal dark/
-// centered/thin pop-up convention. Opens the instant a recharge is accepted
-// and updates in place as pollDepositStatus() resolves, instead of just a
-// toast + silent background poll. No outside-tap-to-close while pending
-// (a real operation is in flight); the Close button only appears once
-// resolved (or once the poll gives up), matching the app's own established
-// pattern of only offering Close on a settled dialog state.
-window.openDepositStatusModal = function(amount, phone, network){
-  setDepositStatusPending(amount, phone, network);
-  $('depStatusBg').classList.add('show');
-  document.body.classList.add('deposit-status-open');
-  lockBodyScroll();
-  // Back closes this page (see closeTopDialog) instead of leaving the app. When the deposit sheet's own history entry is still being
-  // taken away (closeSheet called history.back() a moment ago), the popstate for that does the push (closeTopDialog); pushing here too
-  // would be popped by that same back() and leave a stale sheet entry behind. A timer makes sure an entry exists either way.
-  if (!(history.state && history.state.sheet)) dlgOpened();
-  setTimeout(() => { if ($('depStatusBg') && $('depStatusBg').classList.contains('show') && !(history.state && history.state.dlg)) dlgOpened(); }, 700);
-};
-window.closeDepositStatusModal = function(goHome){
-  // Cancels the success screen's own auto-redirect countdown if the member
-  // taps Close/Back before it fires on its own -- otherwise the timer would
-  // still be alive and try to close (or navigate) a modal that is already
-  // closed, moments later.
-  if (_depSuccessRedirectTimer) { clearInterval(_depSuccessRedirectTimer); _depSuccessRedirectTimer = null; }
-  $('depStatusBg').classList.remove('show');
-  document.body.classList.remove('deposit-status-open');
-  unlockBodyScroll();
-  dlgClosed();
-  if (goHome === true && STATE.page !== 'home') { try { navigatePage('home'); } catch (_) {} }
-};
-// ── ONE STATUS REQUEST AT A TIME ──
-// Owner: "add a button saying verify, so one can tap it but it should not
-// stop autopolling, also they should not call at the same time to strike api
-// of payment provider."
-//
-// /deposit/marzpay/status makes the server ask the payment provider about
-// this transaction, so two of them firing together is two hits on the
-// provider for one answer -- and the manual Verify tap is, by design, most
-// likely to happen exactly while the 3s autopoll is mid-request.
-//
-// This is a single-flight, not a mutex: a caller arriving while a request is
-// already out gets the SAME promise back rather than being refused or made to
-// start a second one. So the member's tap is never ignored (they still get an
-// answer, the one already on its way), the autopoll is never interrupted, and
-// the provider is never asked twice at once. It also means both callers may
-// resolve on the same response, which is why applyDepositStatusResult() below
-// has to be idempotent.
-var _depStatusInflight = null;
-var _depActiveDepositId = null;
-var _depPollDone = false;
-var _depPendingAmount = 0;
-// Long enough that hammering the button cannot turn into a burst of provider
-// calls, short enough that a member watching the screen can re-check when the
-// prompt actually lands on their phone.
-var DEP_VERIFY_COOLDOWN_MS = 2500;
-function depositStatusCheck(depositId){
-  if (_depStatusInflight) return _depStatusInflight;
-  // post() resolves to {status:'error'} rather than rejecting (see api()), so
-  // this promise never rejects and the finally always clears the slot.
-  _depStatusInflight = post('/deposit/marzpay/status', { depositId })
-    .finally(() => { _depStatusInflight = null; });
-  return _depStatusInflight;
-}
-// The autopoll's own request: asks the server to HOLD the answer for a few seconds while it is watching the payment (server.js waitDepositSettled),
-// so "paid" arrives the moment PesaJet confirms instead of at the next tick. Deliberately NOT shared with depositStatusCheck(): a Verify tap must
-// never be made to wait behind a held request. A server that does not hold simply answers at once and the loop's own pacing takes over.
-var DEP_HOLD_MS = 8000;
-function depositStatusHold(depositId){
-  return post('/deposit/marzpay/status', { depositId, waitMs: DEP_HOLD_MS });
-}
-// The single place that decides what a status response MEANS, shared by the
-// autopoll and the Verify button so the two can never disagree about the same
-// payload. Returns true once the deposit has settled.
-async function applyDepositStatusResult(r){
-  if (_depPollDone) return true;
-  if (!r || r.status !== 'success') return false;
-  if (r.state === 'matched') {
-    _depPollDone = true;
-    setDepositStatusSuccess();
-    await refreshTransactionsCache();
-    if (STATE.page === 'home') renderHome();
-    return true;
-  }
-  if (r.state === 'failed') {
-    _depPollDone = true;
-    setDepositStatusFailed(r.message);
-    await refreshTransactionsCache();
-    return true;
-  }
-  return false;
-}
-// Which of the two buttons the current state offers. Verify stays available
-// in the "still processing" state as well as while pending -- that state is
-// the autopoll giving up on its 60s budget, NOT the payment being over, so
-// taking the one control that can still resolve it away at exactly that
-// moment would be backwards.
-function setDepButtons(showVerify, showClose){
-  const v = $('depVerifyBtn'), c = $('depStatusCloseBtn');
-  if (v) { v.style.display = showVerify ? 'block' : 'none'; v.disabled = false; v.textContent = 'Verify'; }
-  if (c) { c.style.display = showClose ? 'block' : 'none'; c.setAttribute('onclick', 'closeDepositStatusModal(' + (c.textContent === 'Back to Home') + ')'); }
-}
-window.verifyDepositNow = async function(){
-  const btn = $('depVerifyBtn');
-  if (!_depActiveDepositId || _depPollDone || !btn || btn.disabled) return;
-  btn.disabled = true; btn.textContent = 'Checking…';
-  const settled = await applyDepositStatusResult(await depositStatusCheck(_depActiveDepositId));
-  if (settled) return;                       // setDep* already reset the buttons
-  notify('Not confirmed yet. Approve the payment prompt on your phone, then tap Verify again.');
-  // The cooldown runs from the ANSWER, not the tap, so a slow provider does
-  // not let taps queue up behind it.
-  setTimeout(() => {
-    if (_depPollDone) return;
-    const b = $('depVerifyBtn');
-    if (b) { b.disabled = false; b.textContent = 'Verify'; }
-  }, DEP_VERIFY_COOLDOWN_MS);
-};
-function setDepositStatusPending(amount, phone, network){
-  if (_depSuccessRedirectTimer) { clearInterval(_depSuccessRedirectTimer); _depSuccessRedirectTimer = null; }   // an old success countdown must not close this new page
-  $('depStatusIcon').className = 'dep-status-icon';
-  $('depStatusIcon').innerHTML = DEPOSIT_POLL_FLOW;
-  $('depStatusTitle').textContent = 'Processing your deposit';
-  // Owner asked for the specifics shown here, not a generic message --
-  // the actual number the prompt was sent to and the actual amount.
-  const displayPhone = cleanPhone(phone) || (dialPlus() + String(phone || '').replace(/\D/g, ''));
-  // Owner: "put another statement, that dial *165# to approve, this is
-  // just a fallback bro because a payment prompt can come or it may fail
-  // and one may dial *165# so he see pending approval" -- the USSD push
-  // prompt itself can fail to arrive (a real, common MoMo gap, not
-  // specific to this app), so a member staring at a prompt that never
-  // shows up needs a way out other than waiting. Dialling the network's
-  // own money menu surfaces the same pending collection request for
-  // manual approval there instead. Network-specific -- *165# is MTN
-  // Mobile Money's own menu, *185# is Airtel Money's; showing the wrong
-  // one would send a member down a dead end. Round 145 dropped the
-  // network selector from PAY A's own form (the gateway detects it
-  // instead), so `network` is no longer reliably known here -- show both
-  // codes rather than guessing.
-  const ussd = network === 'Airtel Money' ? '*185#' : (network === 'MTN Mobile Money' ? '*165#' : '*165# (MTN) or *185# (Airtel)');
-  _depPendingAmount = Number(amount) || 0;
-  // Owner's own four steps, verbatim. Numbered because they are a sequence
-  // with one thing for the member to DO in the middle of it -- the previous
-  // single paragraph buried "approve it on your phone" mid-sentence between
-  // two facts, which is the one line that actually needed to be found.
-  //
-  // esc() on both interpolations: the amount is ours, but the phone number is
-  // whatever was typed into the form, and this is innerHTML now.
-  $('depStatusBody').innerHTML =
-    '<ol class="pay-steps">'
-    + '<li>A payment request for ' + esc(fmtUGX(amount)) + ' has been sent to ' + esc(displayPhone) + '.</li>'
-    + '<li>Check your phone for the payment prompt.</li>'
-    + '<li>Approve the payment to complete your deposit.</li>'
-    + '<li>Your balance will be updated automatically once the payment is confirmed.</li>'
-    + '</ol>'
-    // Kept from the earlier round, and deliberately NOT dropped when the four
-    // steps replaced the old paragraph. Owner, when it was added: "put another
-    // statement, that dial *165# to approve, this is just a fallback bro
-    // because a payment prompt can come or it may fail and one may dial *165#
-    // so he see pending approval." The push prompt genuinely does fail to
-    // arrive sometimes -- a real MoMo gap, not something this app causes --
-    // and without this a member is left staring at step 2 with nothing to do.
-    + '<p class="pay-note">If the prompt does not come up, dial ' + esc(ussd)
-    + ' on that phone to find and approve the pending payment yourself.</p>';
-  // Owner: "remove verify button, so this is automatic verification" -- the
-  // autopoll (pollDepositStatus() below) already checks on its own; a manual
-  // Verify tap next to it was a second way to do the same thing, not a
-  // needed one. Neither button shows while pending now -- purely automatic,
-  // nothing for the member to do but wait.
-  setDepButtons(false, false);
-}
-// (Confetti and sparkles were removed on the owner's request: success is shown by the tick drawing itself, see playStatusIcon.)
-var _depSuccessRedirectTimer = null;
-function setDepositStatusSuccess(){
-  $('depStatusIcon').className = 'dep-status-icon success';
-  // The owner's own artwork, cut out of the images he supplied.
-  playStatusIcon($('depStatusIcon'), 'ok');
-  // Owner: "let me think that on payment success it says congratulations
-  // payment has been received {added to your wallet} redirecting back home
-  // in 5 seconds or you can say so back the button should be available."
-  $('depStatusTitle').textContent = 'Congratulations!';
-  // Names the actual figure when it is known (it always is on the automatic
-  // path, since the pending state set it moments earlier) and falls back to
-  // wording that reads properly without one -- the manual-deposit path lands
-  // here from handleManualDepositStatusResult() without ever showing pending.
-  // brandName(), not the literal: the app's name is admin-settable.
-  const amountLine = _depPendingAmount
-    ? 'Payment received — ' + esc(fmtUGX(_depPendingAmount)) + ' has been added to your wallet.'
-    : 'Payment received — your deposit has been added to your ' + esc(brandName()) + ' wallet.';
-  $('depStatusBody').innerHTML = '<p>' + amountLine + '</p><p class="pay-note" id="depRedirectCountdown"></p>';
-  // Close doubles as "Back to Home" here -- available immediately so a
-  // member who does not want to wait the 5 seconds out can leave right
-  // away, exactly as asked ("or you can say so back the button should be
-  // available"). The countdown auto-fires the identical action if they
-  // don't tap it first.
-  const c = $('depStatusCloseBtn');
-  if (c) c.textContent = 'Back to Home';
-  setDepButtons(false, true);
-  let secondsLeft = 5;
-  const tick = () => {
-    const el = $('depRedirectCountdown');
-    if (el) el.textContent = 'Returning to Home in ' + secondsLeft + '…';
-    if (secondsLeft <= 0) {
-      if (_depSuccessRedirectTimer) { clearInterval(_depSuccessRedirectTimer); _depSuccessRedirectTimer = null; }
-      closeDepositStatusModal(true);
-      return;
-    }
-    secondsLeft--;
-  };
-  if (_depSuccessRedirectTimer) clearInterval(_depSuccessRedirectTimer);
-  tick();
-  _depSuccessRedirectTimer = setInterval(() => { if (!document.hidden) tick(); }, 1000);   // the countdown waits while the app is in the background
-}
-function setDepositStatusFailed(msg){
-  $('depStatusIcon').className = 'dep-status-icon failed';
-  // Owner sent two reference icon styles for this state and said "pick any
-  // of the 2, I said signs not words" -- an exclamation mark, not the X this
-  // used to draw. Kept the same soft-fill-circle-plus-stroke treatment
-  // setDepositStatusSuccess()'s own checkmark right above already uses
-  // (same --snow-wine-soft/--snow-wine tokens this circle already had) --
-  // only the mark inside changed, matching image 2's outlined style over
-  // image 3's solid-filled one, for visual consistency with that sibling.
-  playStatusIcon($('depStatusIcon'), 'fail');
-  $('depStatusTitle').textContent = 'Payment not completed';
-  // Owner asked for "due to insufficient funds" here -- checked against
-  // MarzPay's own integration guide first rather than guessing at a field
-  // name: a collection that fails after being accepted carries no reason at
-  // all in MarzPay's documented response/webhook shapes, only a terminal
-  // status (see server.js's DEPOSIT_FAILED_MSG, and its own long comment,
-  // for the full citation). Naming ONE specific cause here would be a
-  // fabricated claim this app has no way to know is true -- this instead
-  // lists the real, plausible causes without asserting which one it was.
-  // `msg` is server-supplied on the normal path; this fallback only fires
-  // for a purely client-side failure that never reached the server at all.
-  $('depStatusBody').innerHTML = '<p>' + esc(msg
-    || 'This deposit did not go through. This can happen if you did not approve the prompt in time, cancelled it, or had insufficient funds. Your ' + brandName() + ' balance has not changed.') + '</p>';
-  // Undoes setDepositStatusSuccess()'s own "Back to Home" relabel -- this
-  // button means plain Close here, on a modal a later deposit attempt can
-  // reuse without a fresh page load in between.
-  const cf = $('depStatusCloseBtn'); if (cf) cf.textContent = 'Close';
-  setDepButtons(false, true);
-}
-function setDepositStatusUnknown(){
-  $('depStatusIcon').className = 'dep-status-icon';
-  $('depStatusIcon').innerHTML = DEPOSIT_POLL_FLOW;
-  $('depStatusTitle').textContent = 'Still waiting for the provider';
-  $('depStatusBody').innerHTML = '<p>The payment has not been confirmed yet, and nothing is lost. '
-    + 'If it goes through, your balance updates on its own automatically, '
-    + 'or look under Transaction Statement later to check.</p>';
-  const cu = $('depStatusCloseBtn'); if (cu) cu.textContent = 'Close';
-  // Verify removed here too (see setDepositStatusPending's own comment) --
-  // this is the same automatic wait, just past the autopoll's own 60s
-  // budget. Close is the only control: a way off the screen, not a way to
-  // ask again by hand.
-  setDepButtons(false, true);
-}
-// The grey "Loading" state of a Pay button (a 12-spoke spinner and the word), restored to its own label afterwards.
-function ckPayLoading(btn, on, label){
-  if (!btn) return;
-  { const sl = btn.closest && btn.closest('.ck-slide'); if (sl) { sl.classList.toggle('ld', !!on); if (!on) slideReset(sl); } }
-  if (on) {
-    if (btn._raf) { cancelAnimationFrame(btn._raf); btn._raf = 0; }   // a count-up still running must not write its figure over "Loading"
-    btn.disabled = true; btn.classList.add('ck-pay-ld');
-    btn.innerHTML = '<svg class="ck-pay-sp" viewBox="0 0 24 24" aria-hidden="true">' + Array.from({ length: 12 }, (_, i) => `<line x1="12" y1="2.6" x2="12" y2="7.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="${(0.16 + 0.84 * (i + 1) / 12).toFixed(2)}" transform="rotate(${i * 30} 12 12)"/>`).join('') + '</svg>Loading';
-  } else {
-    btn.disabled = false; btn.classList.remove('ck-pay-ld'); btn.textContent = label; btn._v = parseMoneyInput(label);
-  }
-}
+
+/* ====================== MANUAL PAY (the payment methods the owner names) ======================
+   The Deposit page has the gateway method and ONE extra method, "Manual Pay" (the owner can rename both). Pay with Manual Pay opens the same two pages Smart AI has:
+   page 1 picks a method and the number you pay from; page 2 gives the owner's number, the clock, Refresh, and the SMS / transaction ID box.
+   Nothing here credits a wallet: the owner approves the claim in Deposits and Refresh then turns to Paid. */
 // ── SLIDE TO PAY ──
 // The Pay button on Deposit is a slider (owner: "make when one can slide to right of that pay button to proceed"): drag the round knob from the left
 // to the right end and the payment starts; let go early and it springs back. Enter / Space on the knob does the same for keyboards.
@@ -6278,11 +5837,6 @@ async function slideGo(sl){
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('ck-knob')) { e.preventDefault(); slideGo(e.target.closest('.ck-slide')); }
   });
 })();
-
-/* ====================== MANUAL PAY (the payment methods the owner names) ======================
-   The Deposit page has the gateway method and ONE extra method, "Manual Pay" (the owner can rename both). Pay with Manual Pay opens the same two pages Smart AI has:
-   page 1 picks a method and the number you pay from; page 2 gives the owner's number, the clock, Refresh, and the SMS / transaction ID box.
-   Nothing here credits a wallet: the owner approves the claim in Deposits and Refresh then turns to Paid. */
 var PGP_IMG = {
   mtn: 'data:image/webp;base64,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',
   airtel: 'data:image/webp;base64,UklGRqYMAABXRUJQVlA4TJoMAAAvd8AdACbL1/+fk+xUdQ+ubds3tm3btm3btm3bNgfNizEvBhnPNBZVXVU96VlnZdu2zb2drGYVJ/0HJN/YHafiip30Ovd8Ytu2bVurnKyMXufkG+cXXG0qTq3ipGIbfc+JtbL9C5e2tbvZWa/dPd/YmnM6nZWzsvovAQAAsm1S25pt27Zt27Zt27Zt3bZt237T/k9AMmdp/vcwCUxk1/lnJfxXylhG11OMhadG1Su0paHWnyVdnl7/mNOG5DpA05UMzXP8hXNb6+49SRyj6wW6zn+NWsyZsaS3L+9EOgC3TkCa5hpxWOEbmCQw7TOKKt9nNNxPPQdcHBAnOg8+GInz+/3BCNwnJBI93gKjdRqnDNV+TLm1dTFxQpyYYATWgU45FIzEyBBdqv9Ep2lGM4fFdqTECfP7A16G8hFk+IEoX2nL0kt12qLk86F4yA8i8bkBHwZl1jMY32gNWi+VKcOsppthiT834NM1St/UkzhoX2jKvJpq+9Tay75Ge6GVpXyjlaV9oaj9dzQJEoE8ecDXTqwDusgTyRzjA0WRR60Ki7Qj+RG0Z3W5obsPAzaTPLjcgNeh3JCboEymBssHFmNLk4bIP5BJVWF5VvFz9M0zFLqO8kWFjwWuznQs7i6JoDeK0i87V3EAeQkBb0PBNX5CHDB/yM0IgjE+GVmYy/jzPFKMLLJRWkMEmWorlleKlTVMyYeT2c5geaEo96YzJclDCHgZCu5VpAlmuzIt8MteQ4GAXwZth0pJq4T/RrkYFnCoRycg+bFLvoJykwQqoxQDNJD8RJlmN7txp5VSbpLYDMBA8hFllRjPNDV/989AXhTw8uQRKGmEvPZ5bFyu1p+q32c20RTdgQgF/DIQixS0MbhqA2jmuTlE16F7L+IECtCWAlAsW/KTZJpdWC46G0Bna1AsWzJk9vNke2YYfaL8MuB5biRWGiaMPqnoYzQY5rgoLoN3SgGo8q3QtQMs6HCX9xUK0IBSgNJQ/u0SLj4u6uZaGbC55CPKFJt5k4ZEUPGT68bcLvncoDSKAZn5wDDnZdlawONrntwJl710cQ9tjNaJoEX/jRyAPyijS8ByY81tfRjerQhv7RkOaLCvWrObR2mq/5zewJhSB2bVb4NKX9AJbHq99LGaZDlRTqQD0TctBmopfgeyKVarIq2Ldf0Qw1onUnbfHwQboXaq8qjaf9E+0VT72ZGs5HqUuzVpQ3Quq2ijcLWYcKkEI/EyvT6Xx8MgbCQCIiI9XhN5bTLHosijfCiR5plvwnCmztXECX2G5IHL6OIZgIn4HZjly2WibsDmzisRCAdcVhsBk6G4G3ySzQwHJRjw9OTPeMao4yt9xijcZzOLSQkG9lrgMgowjDZO8qDakBi0/bB8O1N5RjAC0+NizsJ1b+V3oFoS/AvMfaMhnLzoGQ0T+288NK9lR91kgKbir98w5cyv6IFEcBBWDiA/+RONUdqUPOpnMmSSVezGF4pB24rfg9ytSXsyCzyEMqRsMZNRyZC+qoMGFLG3hxMw/4O7JHM0W5D8JBlTEly3x/qfOOFfYPB28gPprdgTNIbeJEMmVVPjV6kXNf8wiwnpUXb2bbbyjDV+onXhyl/xgabq91aEHFAnJqWTL/8y/9wP2RqPxpsvP5DJ1mLhVgNYzGpKMmRgFp5sU3qUyTWwG6MUvcll5Z5YmoGayS9lrqtY9M9Ifinz2fbNYZvh+kQKoaC0JDDPLRLYBo81t5X6zbKujnajFftZ/IVbzXrmCGNJk7x46ZceFHmcwuCdpUeZdC0WuJtGJ71S4llj1PoNmmB+Vu2HkUfJD2RS1b4A+qkpfjf+SIwMynZzWBqPFV9qhPwyGV8eBldN9Z8Tq2hd3IEQEQc0sDXvJlvvyTS66JX57UkEtn6wfbkOFTqQ71ixGZ7QD2SMKT4xTL9fPuIP5V7NL5GoiVdpbbTWHllMokIcyDaE34V20VT9MRBziYDnOqB1Q43fzHhE/IHVituHybA83c12zjM0BxUnxAF1QB4vfdVc9BmMMUkcUColzbtbEVitzGwcg6thHJmSn+S/zHMnUTXVtuEESNC7lXu2Fw4uH2nQFGtYfpvc5E6G6XPxYfsNzukZvkExh4XntirSluQQnGc3vxuMUtT6W/plxU94aDH6eJHh+aFw1ayvFf5PBGWT1P7HmiTDuxd4diJmMiIZsmNSVgzI3BdawV16hURQCdV/TbyyPdnG6M3yfKGrB4gbi7msNHAAH+j+I9qNosCV+g5M7mUWdpyqPzinLyZd48m26JWFHhX/ZdqWuouyjDHHfI7SDNBUMmQ2s96AUaCy0Vyu3/oSAW0QiZSBW6BcDD20wCNN0ZZ4GUMKe3aizuBEr3bJl1kN55TNSj90U+Fa7IUKn1ri+0QoVPg6PzGWAa05lmTImviJN6A1aJ7Tf0PJyA1lyBAc3RjevTNphLiAAwzuNWs9vAOWlyCTradXXia/lFf5xDAUV+lRxpaBZRhVtOQny4ZRaD478wml+L70KJNvxPLO1TCeXMlLDARyGzSCX9JlF8N5+qMn9n+wSNmwdOlxtY2Rp9C08BO3GoSNA/ID6Ye6TyymUC/PXG2jlMk1LPTYfoi90xhptUEH9PxzXrnO247dHI8s5gxMulqe+YnmebIWfmI3vlD0sMH6oUDuXiORKyCBDRbdvOuvgTTHvaAjWHiouUv/DCQPdmvigMkz9io3ndU0XLcRSu5qWxb6CwzRVRqhymTqXDTdfmhbTPzHlF3E3IJLixMWdEDkMiIPkzEmwdVb4pXgMaVp2mHR3hnGlCzBgBO71zzIVWKhLeLvdqoonSrH3cHCY839hxvogIuIE5CLDCdgx8kcw3bPLdIc4zwwOFvJj5JJVrig2HW/9Ht0QuQyP2I3zGHhGPJ4Ed3j4yZV/SaWxTvOKP+Xpim+0GysJf5nhEInev+clrFQFr99kgzN8/4YvNSKU062bjTxo4qdYMns5q6OVnCXua8fbQXz3t4NLPr0yee6tqaboAE0ZqPT61/eDAarfkcvi8pfZjM71ozhB61ugsXz2t4PGjSrmd/+FBrPfmkL7w3z2JA1hkI9rova/3S2ZvJNy3/yZOtRCq+1wr1R+FopUjQa99kaUBofW0y5RYKRONkHuzGGy31B2pdZxEmyE0F8qSzLsrIVbo0xBlDZxlIpgLEsSwPobMsYy2jcamNZ2b5ZoQPIR5JXmd0omOl4kzQZffJSvmJp6omKPvKhPyJZWPyhL+qytsWeQxlSOxm0Adt2Z9sp2bY7265bUEyoRGSgFjc+e/uy0heNG4PRpK6dzE7+bxO2syALsJP+g50Jdjgcxs4CwlmQZYMN2HYqoZn+YOdqjTO205nqA5d4CZShLkz6nfgNm8Qf+8PGDtN7wgebMK6JX5P+YmPbJHxO+IIdDmMDdjiVUKgq33YDKENqZ9Jde7nCCkPR9MKIkqGZZdOjyYXR5XKxWWWpqBhWDFeccMUJqP2ymEu1k0UsorDR1O57yaL2s6LWsQI/LOaU8JEiVqVjWQ9Vj8SJ17hKOHUwGrS1LFI/6R9lMpcMFDGreqzbxgLweOm/Vr9YNmeJQKUZ7K5No2hVdmo/LpOxJKDCMDVuFETGMMuXVD9fzHNJwBrYX6zEcWs96iNWrIglpdMKAHXeQHH/aG4bO5VAa+rKdMrlFQRqP4HNFCYn/oRYoWJuVF65ftWjrIfjxvBz4JyymZD4pTCyTCrdNkUz12Ozl63UflHnZU53bfwqiliumHTSyHTKpMUw7KQ/lPCNl6F3utb/EqWTz/MneucUOXXebjCn0jR/IpavhD/Fvfdd1L6I6R670r/+Urbp2iRensrLW6l1n3DaUTYtmkaYEj7xEmTypa4NON2m01kPFfpy6ryp8yqn4iSZxPKWDKCoze+677tSty3+CgNvpfLii99aIqArXcKkHbeOYRDmYvGSpPO3v9F974trXmc9lPCOonPgnIpTZPL8ZVI6OYYbbLBJj+EpkxInVmGQzDRkVzslTHGfv5PJQ7s2IvFzNG8Xahdlk9fvto5r5GyRTGJ4P0TN2wURxdw3eNpaD6pfJJ3t58RJ3RE7DSmXHydCmFLhXaqSyTOK2sHu42WjCNeKwpQvgwMXRlWaJ5NHl46BKgfP/32cUBTuzqRT696Ly2SRSRq6yjrvgDsmvAd2l/AJm3Afe9kdYTLrvE76BTzljoRJr3Gt6vG7h0mnwkgh+BcJpyXehsNAJh5n2QBhqp0qACmbRyZpqW0Dtg3YNkA4ywawXWwbsMPhcDpfXyJQ3MumHhzmhIemnuQarkeF01ma/90C',
@@ -6298,7 +5852,6 @@ async function mwpChannels(fresh){
   return _mwp.ch;
 }
 function mwpHasMethods(ch){ return !!ch && (ch.manual || []).length > 0; }
-function mwpGatewayName(){ var n = String((STATE.settings || {}).payNameC || '').trim(); return n || (brandName() + ' Pay -C'); }
 function mwpManualName(){ var n = String((STATE.settings || {}).payNameManual || '').trim(); return n || 'Manual Pay'; }
 // The deposit page: the gateway method, and Manual Pay beside it once the owner has added at least one number.
 async function mwpPaintMethods(){
@@ -6758,257 +6311,8 @@ function gpClearResume(){ try { localStorage.removeItem(MWP_KEY); } catch (e) {}
 window.submitDeposit = async function(){
   const submitBtn = $('depSubmitBtn');
   if (!submitBtn || submitBtn.disabled || !$('depAmount')) return;
-  if (_mwp.group === 'manual') return gpStart();   // Manual Pay, on the two payment pages above
-  const amount = parseMoneyInput($('depAmount').value);
-  if (!amount || amount <= 0) return notify('Please enter the Deposit amount');
-  // The minimum is checked here first so a short amount fails at once; the server checks it again.
-  const s = STATE.settings || {};
-  if (amount < (Number(s.minDeposit) || 0)) return notify('Minimum amount is ' + fmtUGX(s.minDeposit));
-  // The number the mobile money prompt goes to, typed right here on the Deposit page.
-  const phoneBox = $('depPhone');
-  if (!phoneBox || !String(phoneBox.value).trim()) { if (phoneBox) phoneBox.focus(); return notify('Please enter the Payment Number'); }
-  const phone = cleanPhone(phoneBox.value);
-  if (!phone) return notify('Enter a valid ' + regionName() + ' mobile number.');
-  const netBtn = document.querySelector('#depNets button.on');
-  if (!netBtn) return notify('Please choose MTN Mobile Money or Airtel Money');
-  const network = netBtn.dataset.n;
-  // Pay starts the payment straight away (no second payment page): the phone number and provider go sealed to the server, which sends the prompt,
-  // and the polling screen takes over. The button turns grey with "Loading" and the loading box shows until the server has answered.
-  ckPayLoading(submitBtn, true);
-  ckLoadBegin();
-  const seq = window._sheetSeq;   // which sheet this tap belongs to
-  let r;
-  try { r = await pgSealedPost('/deposit/marzpay', { amount, phone, network }); }
-  catch (_) { r = null; }
-  finally { ckLoadEnd(); ckPayLoading(submitBtn, false, 'Pay ' + numGroup(amount, false)); }
-  if (r && r.stale) return;
-  if (!r || r.status !== 'success' || !r.depositId) return notify((r && r.message) || 'Could not start the payment. Please try again.');
-  // The member backed out while the prompt was being sent: the payment still goes through on its own, so say nothing more here.
-  if (!($('depSubmitBtn') === submitBtn && _openSheetTitle === 'Deposit' && window._sheetSeq === seq)) { refreshTransactionsCache().catch(() => {}); return; }
-  // Closing the Deposit page takes its own history step away a moment later (history.back()). That step must be let through without closing the
-  // polling screen that opens right now, or the prompt is sent and the member sees nothing.
-  const hadStep = !!(history.state && history.state.sheet);
-  closeSheet({ fromAction: true });
-  if (hadStep) _dlgIgnore();
-  openDepositPolling(r.depositId, r.reference || '', { amount, phone, network });
+  return gpStart();   // Manual Pay is the only way to pay: the two payment pages above
 };
-// ── THE POLLING SCREEN ──
-// After Pay on the Deposit page the mobile money prompt is on the member's phone and this screen waits for the provider's answer (a real status
-// read every 1.5 s, then every 4 s). On success the "Success" tick shows and the app goes back to Home by itself. There is no separate payment
-// page any more: the phone number and provider are typed on the Deposit page itself.
-var _pg = { view: '', depositId: '', reference: '', amount: 0, phone: '', network: '', token: 0 };
-// Chrome offers "Use saved password?" on any phone-looking box when the page also holds a password box (the sign-in and change-password boxes sit
-// in the same document). While the payment page is open those password boxes are switched off, so there is nothing to pair the phone box with.
-function pgLockPasswordBoxes(on){
-  try {
-    if (on) document.querySelectorAll('input[type=password]').forEach(i => { if (!i.disabled && !$('payScreen').contains(i)) { i.disabled = true; i.setAttribute('data-pg-off', '1'); } });
-    else document.querySelectorAll('input[data-pg-off]').forEach(i => { i.disabled = false; i.removeAttribute('data-pg-off'); });
-  } catch (_) {}
-}
-function pgOpen(){ const el = $('payScreen'); return !!(el && el.classList.contains('show')); }
-// "Pay" is part of the page's name and is fixed; the brand in front of it is the admin's name for the app, so "PersonalCare Pay" becomes "<new name> Pay" everywhere here.
-function pgBrand(){ return esc(brandName()) + ' Pay'; }
-function pgTitle(){ return brandName() + ' Pay'; }
-function pgMoney(n){ return esc(cur()) + ' ' + numGroup(Number(n) || 0, false); }
-var _pgTick = 0;
-function pgStopTimer(){ if (_pgTick) { clearInterval(_pgTick); _pgTick = 0; } }
-function pgSet(view, html){
-  pgStopTimer();
-  _pg.view = view;
-  const body = $('pgBody'); if (body) body.innerHTML = html;
-  const el = $('payScreen'); if (el) el.scrollTop = 0;
-}
-// ── The views of the polling screen: the app's own look (blue header with an X, white cards), a ripple loader, three steps and the details ──
-var PP_PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.6"/><path d="M10.6 18h2.8"/></svg>';
-var PP_TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.6l4.6 4.6L19 7.4"/></svg>';
-var PP_CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
-var PP_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 2"/></svg>';
-function ppPhone(p){ const t = String(p || ''); const m = /^(\+\d{3})(\d{3})(\d{3})(\d{3})$/.exec(t); return m ? m.slice(1).join(' ') : t; }
-function ppLoader(){ return '<div class="pp-ld" aria-hidden="true"><i></i><i></i><i></i><span class="pp-disc">' + PP_PHONE + '</span></div>'; }
-function ppSteps(now){   // now: 2 = waiting for the member to approve, 4 = all three done
-  const li = (n, text, extra) => `<li class="${n < now ? 'done' : n === now ? 'now' : ''}"><span class="pp-dot">${n < now ? PP_TICK : n}</span><span>${text}${extra || ''}</span></li>`;
-  return '<ul class="pp-steps">' + li(1, 'Request sent to your provider') + li(2, 'Approve the prompt on your phone', now === 2 ? '<span class="pp-dots"><b></b><b></b><b></b></span>' : '') + li(3, 'Money added to your wallet') + '</ul>';
-}
-function ppRows(){
-  const r = String(_pg.reference || ''), rows = [];
-  if (_pg.amount) rows.push(['Amount', pgMoney(_pg.amount)]);
-  if (_pg.phone) rows.push(['Payment Number', esc(ppPhone(_pg.phone))]);
-  if (_pg.network) rows.push(['Provider', esc(_pg.network)]);
-  if (r) rows.push(['Reference', esc(r.length > 22 ? r.slice(0, 20) + '…' : r)]);
-  return rows.length ? '<div class="pp-card"><dl class="pp-rows">' + rows.map(x => `<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('') + '</dl></div>' : '';
-}
-function pgShowInitiated(){
-  pgSet('initiated', `<div class="pp-card pp-center">${ppLoader()}<h2>Approve on your phone</h2>${_pg.amount ? `<p class="pp-amt">${pgMoney(_pg.amount)}</p>` : ''}<p class="pp-msg">A mobile money prompt was sent${_pg.phone ? ' to <b>' + esc(ppPhone(_pg.phone)) + '</b>' : ''}. Enter your PIN to approve it.</p></div>
-    <div class="pp-card">${ppSteps(2)}</div>${ppRows()}
-    <p class="pp-note">Your payment is detected automatically. You can close this screen with the X: once you approve, the money is added to your wallet anyway.</p>`);
-}
-function pgShowUnknown(){
-  pgSet('unknown', `<div class="pp-card pp-center"><div class="pp-res wait">${PP_CLOCK}</div><h2>Still waiting</h2><p class="pp-msg">The payment has not been confirmed yet and nothing is lost. If you approve it, your balance updates on its own; you can also look in your records later.</p><button class="pp-btn" type="button" onclick="pgHome()">Back to Home</button></div>${ppRows()}`);
-}
-function pgShowFailed(msg){
-  pgSet('failed', `<div class="pp-card pp-center"><div class="pp-res bad">${PP_CROSS}</div><h2 style="color:#e0334c">Payment failed</h2><p class="pp-msg">${esc(msg || 'The payment did not go through. Nothing was taken from you.')}</p><button class="pp-btn" type="button" onclick="pgAgain()">Try again</button><button class="pp-btn ghost" type="button" onclick="pgHome()">Back to Home</button></div>${ppRows()}`);
-}
-function pgShowDone(){
-  pgSet('done', `<div class="pp-card pp-center"><div class="pp-res ok">${PP_TICK}</div><h2 style="color:#17a85a">Deposit received</h2>${_pg.amount ? `<p class="pp-amt">${pgMoney(_pg.amount)}</p>` : ''}<p class="pp-msg">Your payment was approved and the money has been added to your wallet.</p><button class="pp-btn" type="button" onclick="pgHome()">Back to Home</button></div><div class="pp-card">${ppSteps(4)}</div>${ppRows()}`);
-}
-window.openDepositPolling = function(depositId, reference, info){
-  const el = $('payScreen'); if (!el) return;
-  const token = ++_pg.token;
-  info = info || {};
-  _pg = { view: 'initiated', depositId: String(depositId), reference: String(reference || ''), amount: Number(info.amount) || 0, phone: String(info.phone || ''), network: String(info.network || ''), token };
-  el.classList.add('show'); el.setAttribute('aria-hidden', 'false');
-  try { document.title = pgTitle(); } catch (_) {}
-  pgLockPasswordBoxes(true);
-  lockBodyScroll();
-  if (!(history.state && history.state.sheet)) dlgOpened();
-  setTimeout(() => { if (pgOpen() && !(history.state && history.state.dlg)) dlgOpened(); }, 700);
-  pgShowInitiated();
-  refreshTransactionsCache().catch(() => {});
-  pgPoll(String(depositId), token);
-};
-window.closePaymentPage = function(){
-  if (!pgOpen()) return;
-  _pg.token++; pgStopTimer();
-  const el = $('payScreen'); el.classList.remove('show'); el.setAttribute('aria-hidden', 'true');
-  try { document.title = brandName(); } catch (_) {}
-  pgLockPasswordBoxes(false);
-  if (!isScrollLockOverlayOpen()) unlockBodyScroll();
-  dlgClosed();
-};
-window.pgHome = function(){
-  closePaymentPage();
-  try { navigatePage('home'); } catch (_) {}
-  // The balance is read again so Home shows the deposit that has just landed.
-  (async () => { try { const a = await api('/account'); if (a.status === 'success') { STATE.account = a.account; try { patchHomeBalances(); } catch (_) {} } await refreshTransactionsCache(); if (STATE.page === 'home') renderHome(); } catch (_) {} })();
-};
-window.pgAgain = function(){ closePaymentPage(); setTimeout(() => { try { openDepositSheet(); } catch (_) {} }, 450); };
-// The payment request is sealed before it leaves the phone (the server's pay-seal.js opens it): ECDH P-256 with a fresh key for every payment, an
-// AES-256-GCM box around the order number, phone and provider, a time stamp and a one-time random number. The answer comes back sealed with the same
-// key. The browser only offers this on HTTPS; on the plain-HTTP design preview it goes the ordinary way.
-function pgB64u(u8){ let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-function pgUnB64u(t){ const s = atob(String(t).replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
-async function pgSealedPost(path, body, again){
-  const w = window, sub = w.crypto && w.crypto.subtle;
-  if (!sub || w.isSecureContext === false) return post(path, body);
-  const k = await api('/pay/key');
-  if (!k || k.status !== 'success' || !k.jwk) return (k && k.status === 'error') ? k : { status: 'error', message: 'Could not start the payment. Please try again.' };
-  const enc = new TextEncoder();
-  const server = await sub.importKey('jwk', k.jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
-  const mine = await sub.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
-  const aes = await sub.importKey('raw', await sub.digest('SHA-256', await sub.deriveBits({ name: 'ECDH', public: server }, mine.privateKey, 256)), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const epk = pgB64u(new Uint8Array(await sub.exportKey('raw', mine.publicKey)));
-  const iv = w.crypto.getRandomValues(new Uint8Array(12)), nonce = pgB64u(w.crypto.getRandomValues(new Uint8Array(18)));
-  const ct = new Uint8Array(await sub.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(k.kid + '.' + epk) }, aes, enc.encode(JSON.stringify(Object.assign({ ts: ckNow(), nonce }, body)))));
-  const r = await post(path, { sealed: { kid: k.kid, epk, iv: pgB64u(iv), ct: pgB64u(ct) } });
-  if (r && r.code === 'SEAL_KEY' && !again) return pgSealedPost(path, body, true);   // the server restarted and has a new key
-  if (r && r.sealed) {
-    try {
-      const plain = await sub.decrypt({ name: 'AES-GCM', iv: pgUnB64u(r.sealed.iv), additionalData: enc.encode(k.kid + '.res') }, aes, pgUnB64u(r.sealed.ct));
-      return JSON.parse(new TextDecoder().decode(plain));
-    } catch (_) { return { status: 'error', message: 'Could not read the answer. Check Records before trying again.' }; }
-  }
-  return r;
-}
-// One status read at a time (the same single-flight read the old status page used), a first check at 1 s, then every 1.5 s for 70 s, then every
-// 4 s for 3 more minutes: a payment approved late still turns the page into its result.
-async function pgPoll(depositId, token){
-  const began = Date.now();
-  await new Promise(r => setTimeout(r, DEP_POLL_FIRST_MS));
-  while (Date.now() - began < 70000) {
-    const t0 = Date.now();
-    if (token !== _pg.token || !pgOpen()) return;
-    const r = await depositStatusHold(depositId);
-    if (token !== _pg.token || !pgOpen()) return;
-    if (await pgApply(r, token)) return;
-    const spent = Date.now() - t0;
-    if (spent < DEP_POLL_EVERY_MS) await new Promise(r2 => setTimeout(r2, DEP_POLL_EVERY_MS - spent));
-  }
-  if (token !== _pg.token || !pgOpen()) return;
-  pgShowUnknown();
-  const until = Date.now() + 180000;
-  while (Date.now() < until) {
-    await new Promise(r => setTimeout(r, 4000));
-    if (token !== _pg.token || !pgOpen()) return;
-    const r = await depositStatusHold(depositId);
-    if (token !== _pg.token || !pgOpen()) return;
-    if (await pgApply(r, token)) return;
-  }
-}
-async function pgApply(r, token){
-  if (!r || r.status !== 'success') return false;
-  if (r.state === 'matched') {
-    refreshTransactionsCache().catch(() => {});
-    _pg.token++;    // the poll loops stop; the Deposit received view stays up for a few seconds, or until Back to Home
-    pgShowDone();
-    (async () => { try { const a = await api('/account'); if (a.status === 'success') { STATE.account = a.account; try { patchHomeBalances(); } catch (_) {} } } catch (_) {} })();
-    setTimeout(() => { if (pgOpen() && _pg.view === 'done') pgHome(); }, 6000);
-    return true;
-  }
-  if (r.state === 'failed') { refreshTransactionsCache().catch(() => {}); pgShowFailed(r.message); return true; }
-  return false;
-}
-// Owner: "callback speed is low, so try to make the system solid and faster
-// validation on payments."
-//
-// The old loop slept a flat 3s BEFORE its first check, so even a member who
-// approved the prompt instantly watched a screen that said nothing for three
-// seconds -- and every later tick was 3s too. Two changes, and neither asks
-// the provider for more than it needs:
-//
-//   * the FIRST check is at 1.2s. That is the case worth optimising: the
-//     member had the prompt open and approved it immediately.
-//   * later checks are 1.5s apart (owner, 2026-10-08; was 2.5s, the cadence PesaJet's own SDK
-//     uses in pollUntilComplete.
-//
-// The 60-second budget is unchanged -- 24 ticks at the new spacing is the same
-// wall-clock window, so nothing gives up on a payment any sooner than before.
-var DEP_POLL_FIRST_MS = 700;
-var DEP_POLL_EVERY_MS = 1000;
-async function pollDepositStatus(depositId){
-  _depActiveDepositId = depositId;
-  _depPollDone = false;
-  // Ticks are 1.5 s apart MEASURED FROM THE START OF EACH TICK (a slow answer no longer pushes the next check further away), and the
-  // budget is 70 s of the wall clock, not 24 ticks however long each took.
-  const began = Date.now();
-  await new Promise(r => setTimeout(r, DEP_POLL_FIRST_MS));
-  while (Date.now() - began < 70000) {
-    const tickStart = Date.now();
-    // A Verify tap may have settled it between ticks -- stop rather than
-    // firing another provider call for an answer already in hand.
-    if (_depPollDone) return;
-    // Superseded: the member backed out of this recharge and started another
-    // one, so a newer poll owns the screen now. Without this, THIS loop would
-    // keep running for its full 60s and write deposit A's result over deposit
-    // B's page -- and, worse than the old code, would set the shared
-    // _depPollDone and stop B's loop as well. Same shape as the bug already
-    // documented on the manual-pay poll.
-    if (_depActiveDepositId !== depositId) return;
-    const r = await depositStatusHold(depositId);
-    if (_depPollDone) return;
-    if (_depActiveDepositId !== depositId) return;
-    if (await applyDepositStatusResult(r)) return;
-    // Answered at once (nothing to hold on, or an error): pace the next ask. A held answer already took its time.
-    const spent = Date.now() - tickStart;
-    if (spent < DEP_POLL_EVERY_MS) await new Promise(r2 => setTimeout(r2, DEP_POLL_EVERY_MS - spent));
-  }
-  // Ending the loop is the autopoll giving up on its own ~60s budget, not the
-  // payment being over -- _depPollDone stays false on purpose so Verify keeps
-  // working on this deposit afterwards.
-  if (!_depPollDone) { setDepositStatusUnknown(); slowDepositWatch(depositId); }
-}
-// The fast poll gives up after 70 s but the server keeps watching a payment for 2 minutes and the reconciler for longer: keep asking every few
-// seconds for 3 more minutes so a payment approved late still turns the page into its result (Success or Failed) instead of staying on "Still waiting".
-async function slowDepositWatch(depositId){
-  const until = Date.now() + 180000;
-  while (Date.now() < until) {
-    await new Promise(r => setTimeout(r, 4000));
-    if (_depPollDone || _depActiveDepositId !== depositId) return;
-    if (!$('depStatusBg') || !$('depStatusBg').classList.contains('show')) continue;
-    const r = await depositStatusHold(depositId);
-    if (_depPollDone || _depActiveDepositId !== depositId) return;
-    if (await applyDepositStatusResult(r)) return;
-  }
-}
 
 // Cache-first: STATE.bankAccounts is prefetched at login. Deliberately does
 // NOT quietly repaint once the background re-fetch lands (unlike Home/Team/
@@ -7142,7 +6446,7 @@ window.syncWithdrawReceiveAmt = function(){
 // mid-view). The side effect nobody had hit until now: nothing ever
 // refreshed STATE.transactions the moment a NEW ledger row was actually
 // created server-side (withdraw/deposit both write one immediately, see
-// server.js's own /withdraw/request and /deposit/marzpay) -- so opening
+// server.js's own /withdraw/request and the deposit routes) -- so opening
 // Records right after submitting a withdrawal painted the STALE cached
 // list, missing the just-created "Processing" row entirely, and even a
 // second open could still miss it depending on exactly when the FIRST
@@ -7196,7 +6500,6 @@ window.submitWithdraw = async function(){
   try { r = await post('/withdraw/request', { amount, network: acct.network, phone: acct.phone }); }
   finally {
     _withdrawSubmitting = false;
-    { const sl = submitBtn.closest && submitBtn.closest('.ck-slide'); if (sl) { sl.classList.remove('ld'); slideReset(sl); } }
     submitBtn.disabled = false; submitBtn.textContent = 'Slide to withdraw ' + numGroup(amount - Math.round(amount * withdrawalFeePct(STATE.settings || {}) / 100), false);
     // A background /bank/list landing mid-request can have repainted the
     // wallet block (see openWithdrawSheet()) and left a DIFFERENT button
