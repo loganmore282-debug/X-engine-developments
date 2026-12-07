@@ -51,7 +51,7 @@ Validation commands:
     node build-admin.js
 
 The member audit scopes its existing Mobile Money instruction check to that
-panel, because newer Card/USDT panels each have their own instructions.
+panel, because newer Card panels each have their own instructions.
 
 Member login recovery: the browser tolerates Firebase login timestamps up to
 60 seconds ahead of its clock, matching the backend tolerance. It clamps only

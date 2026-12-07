@@ -1,5 +1,5 @@
 'use strict';
-// MORE WAYS TO PAY in the admin panel: the Payment tab (names, USDT rate, MTN / Airtel / USDT wallets), then Reject and the blockchain check in Deposits. Real server.js + built admin.
+// MORE WAYS TO PAY in the admin panel: the Payment tab (names, MTN / Airtel numbers), then Reject in Deposits. Real server.js + built admin.
 // (old header:
 // the payment page, the SMS / transaction ID goes in after the first Refresh, and once the owner approves, Refresh turns to Paid. Real server.js (child process) +
 // the built app in a phone-sized browser.
@@ -39,32 +39,30 @@ const front = http.createServer((req, res) => {
     await p.waitForSelector('[data-tab="paymethods"]', { state: 'visible', timeout: 15000 });
     await p.click('[data-tab="paymethods"]'); await p.waitForSelector('#pmSaveNames', { timeout: 10000 });
     ok(await p.evaluate(() => /Payment/.test(document.querySelector('[data-tab="paymethods"]').textContent)), 'the admin has a Payment tab');
-    await p.fill('#pmNameC', 'Care Pay C'); await p.fill('#pmNameMan', 'Quick Pay'); await p.fill('#pmRate', '3700'); await p.click('#pmSaveNames'); await sleep(800);
+    await p.fill('#pmNameC', 'Care Pay C'); await p.fill('#pmNameMan', 'Quick Pay'); await p.click('#pmSaveNames'); await sleep(800);
     const adm = (await J('GET', '/admin/settings', null, null, true)).j || {};
     const sett = (adm.settings) || {};
-    eq([sett.payNameC, sett.payNameManual, sett.usdtRate], ['Care Pay C', 'Quick Pay', 3700], 'the two method names and the USDT rate are saved');
+    eq([sett.payNameC, sett.payNameManual, sett.usdtRate], ['Care Pay C', 'Quick Pay', undefined], 'the two method names are saved (and there is no USDT rate any more)');
     // add MTN
     await p.click('#pcAddMan'); await p.fill('#pcName', 'MTN'); await p.fill('#pcAccNo', '0771 000 111'); await p.fill('#pcAccName', 'PersonalCare MTN'); await p.click('#pcSave'); await sleep(900);
     await p.click('#pcAddMan'); await p.fill('#pcName', 'Airtel'); await p.fill('#pcAccNo', '0701 000 222'); await p.click('#pcSave'); await sleep(900);
-    await p.click('#pcAdd'); await p.selectOption('#pcNet', 'USDT BEP20'); await p.fill('#pcAccNo', '0x' + 'a'.repeat(40)); await p.fill('#pcLabel', 'Binance Smart Chain'); await p.click('#pcSave'); await sleep(900);
-    await p.click('#pcAdd'); await p.fill('#pcAccNo', 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'); await p.click('#pcSave'); await sleep(900);
     const rows = await p.evaluate(() => [...document.querySelectorAll('[data-pcid]')].map(r => r.querySelector('b').textContent.trim()));
-    eq(rows, ['MTN', 'Airtel', 'Binance Smart Chain', 'USDT TRC20'], 'MTN, Airtel and two USDT wallets are listed (a wallet shows the name the owner gave it)');
+    eq(rows, ['MTN', 'Airtel'], 'MTN and Airtel are listed');
     await p.screenshot({ path: '/tmp/pc_admin_pay.png' });
     // the member sees them under the one method
     const ch = (await J('GET', '/public/pay-channels')).j;
-    eq([(ch.manual || []).map(m => m.name), (ch.crypto || []).map(c => c.label || c.network).sort(), ch.rate], [['MTN', 'Airtel'], ['Binance Smart Chain', 'USDT TRC20'], 3700], 'members get these methods and the rate');
+    eq([(ch.manual || []).map(m => m.name), ch.crypto, ch.rate], [['MTN', 'Airtel'], undefined, undefined], 'members get these methods and nothing about USDT');
     // a claim comes in: reject it and check the chain check button shows for USDT
     const o = await J('POST', '/deposit/manual/order', { amount: 37000, network: 'MTN', phone: '0772345678' }, su.j.token);
     ok(o.j.status === 'success', 'a member opens an MTN order');
     await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'You have sent UGX 37,000 to PersonalCare MTN, 256771000111 on 2026-12-01 10:00:00. ID :302123456789.' }, su.j.token);
-    const o2 = await J('POST', '/deposit/manual/order', { amount: 37000, network: 'USDT TRC20' }, su.j.token);
-    ok(o2.j.status === 'success', 'a member opens a USDT order');
-    await J('POST', '/deposit/manual/submit', { depositId: o2.j.depositId, txnId: 'a'.repeat(64) }, su.j.token);
+    const o2 = await J('POST', '/deposit/manual/order', { amount: 37000, network: 'Airtel', phone: '0752345678' }, su.j.token);
+    ok(o2.j.status === 'success', 'a member opens an Airtel order');
+    await J('POST', '/deposit/manual/submit', { depositId: o2.j.depositId, txnId: 'AB12345678' }, su.j.token);
     await p.click('[data-tab="deposits"]'); await p.waitForSelector('#depRows', { timeout: 10000 }); await sleep(800);
     const btns = await p.evaluate(() => ({ reject: document.querySelectorAll('[data-dep-reject]').length, chain: document.querySelectorAll('[data-chain]').length, force: document.querySelectorAll('[data-force]').length, text: document.getElementById('depRows').innerText }));
     ok(btns.reject >= 1 && btns.force >= 1, 'Deposits shows Force-credit and Reject on the manual claims');
-    ok(/10 USDT|USDT/.test(btns.text), 'a USDT claim shows its USDT amount');
+    ok(btns.chain === 0 && !/USDT|blockchain/i.test(btns.text), 'there is no blockchain check and no USDT text in Deposits');
     await p.screenshot({ path: '/tmp/pc_admin_dep.png' });
     await p.click('[data-dep-reject]'); await sleep(1200);
     const left = await p.evaluate(() => document.querySelectorAll('[data-dep-reject]').length);

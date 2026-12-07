@@ -2031,7 +2031,7 @@ body{background-attachment:fixed;}
 .ck-pays{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px;padding:15px;}
 .ck-pays button{position:relative;display:flex;align-items:center;justify-content:center;height:45px;padding:0 8px;border:0;border-radius:23px;background:#eef5fd;color:#1253c2;font:700 15px Roboto,'Segoe UI',system-ui,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;}
 .ck-pays button.on{background:var(--ck-grad);color:#fff;}
-/* more ways to pay: the payment page for MTN / Airtel / USDT / the owner's own methods */
+/* more ways to pay: the payment page for the owner's own methods */
   /* ====================== PAYMENT PAGES (the owner's screenshots and recordings of the two-step payment page) ======================
      Gold and amber on black and white, NOT the app's blue: the owner asked for "that specific colour and animations". Measured from his screenshots (411 px wide phone):
      page 1 = a white card on a black-to-grey backdrop (method cards, number box, pink warning strip, gold Confirm pill); page 2 = a black header with flowing lines, the
@@ -2074,13 +2074,10 @@ body{background-attachment:fixed;}
   .gp-m .gp-tri svg{position:absolute;right:2px;bottom:2px;width:11px;height:11px;}
   .gp-m.on{border-color:#c5ac84;background:#fff6ef;box-shadow:0 4px 12px rgba(217,147,51,.28);}
   .gp-m.on .gp-tri{transform:scale(1);}
-  /* USDT: more payment methods than two, a note instead of the number box, and a long wallet address */
+  /* more payment methods than two, a note instead of the number box, and a long account number */
   .gp-cnote{margin-top:18px;padding:10px 12px;border-radius:9px;background:#eef6f2;color:#1c6b50;font-size:11.5px;line-height:16px;}
   .gp-big.addr{font-size:12.5px;line-height:17px;white-space:normal;word-break:break-all;letter-spacing:0;flex:1;min-width:0;}
   .gp-row .gp-big.addr + .gp-cp{position:static;margin:0;flex:none;}   /* the address wraps in its own space; the copy picture sits beside it, never on top of it */
-  .gp-qr{position:relative;width:172px;height:172px;margin:14px auto 6px;background:#fff;border-radius:8px;box-shadow:0 0 0 1px rgba(0,0,0,.08);}
-  .gp-qr svg{width:100%;height:100%;display:block;shape-rendering:crispEdges;}
-  .gp-qr img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;object-fit:contain;}
   .gp-btn{display:flex;align-items:center;justify-content:center;gap:8px;margin:15.5px auto 0;border:0;border-radius:30px;color:#fff;font-weight:500;font-family:inherit;letter-spacing:.2px;
     background:linear-gradient(180deg,#f4cc7a 0%,#e8b25a 52%,#d98f2f 100%);box-shadow:0 5px 12px rgba(217,143,47,.38),inset 0 1px 0 rgba(255,255,255,.35);
     transition:transform .12s ease,filter .2s ease,opacity .2s ease;position:relative;overflow:hidden;}
@@ -2574,7 +2571,6 @@ body{background-attachment:fixed;}
 .ck-wrow{justify-content:flex-start;}
 .ck-wrow span{flex:0 0 130px;}
 .ck-wrow em{font-size:13.5px;color:#171717;min-width:0;word-break:break-all;}
-.ck-usdtnote{margin:6px 0 0;font-size:12.5px;color:#1c6b50;}
 .ck-wnotes{margin-top:16px;}
 .ck-wnotes p{font-family:var(--ck-serif);font-size:13.4px;line-height:19.5px;padding-right:8px;margin-bottom:15px;}
 .ck-wnotes p:not(.r){color:#0a6590;}

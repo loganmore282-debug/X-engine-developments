@@ -2124,20 +2124,17 @@ function drawDeps(){
     if (SESSION_ROLE === 'owner' && stuck) {
       actions = `<button class="btn ok sm" data-force="${esc(d.id)}">Force-credit</button>`;
     }
-    // A claim sent through "Manual Pay" (MTN, Airtel, or a USDT wallet): the owner checks the payment and approves it with Force-credit, or rejects it.
-    const isCrypto = isManual && /^USDT/.test(String(d.network||''));
+    // A claim sent through "Manual Pay": the owner checks the payment and approves it with Force-credit, or rejects it.
     if (SESSION_ROLE === 'owner' && isManual && (d.status==='review' || d.status==='pending')) {
       actions += ` <button class="btn danger sm" data-dep-reject="${esc(d.id)}">Reject</button>`;
     }
-    if (isCrypto && d.status==='review') actions += ` <button class="btn ghost sm" data-chain="${esc(d.id)}">Check blockchain</button>`;
     const methodLabel = isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
       // provider is only set on deposits created since Round 102 -- an
       // older row with none falls back to the same plain "Automatic" label
       // it always had (it can only ever have gone through MarzPay).
       : (({pesajet:'PesaJet',tavupay:'TavuPay',marzpay:'MarzPay'})[d.provider]||'Automatic');
-    const reviewNote = (d.autoCredited ? `<br><span class="muted" style="font-size:11px;color:var(--ok)">Credited automatically after the blockchain confirmed it</span>` : '')
-      + (d.status==='review' && d.autoCreditNote ? `<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(d.autoCreditNote)}</span>` : '')
+    const reviewNote = (d.status==='review' && d.autoCreditNote ? `<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(d.autoCreditNote)}</span>` : '')
       + (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '');
     // Owner: "only the sent message from after refresh on manual payment page
     // should appear to admin panel in its full details so as admin verifies
@@ -2156,19 +2153,6 @@ function drawDeps(){
     if (d.pastedSmsAmount != null) smsChecks.push(`Message amount: <b>${ugx(d.pastedSmsAmount)}</b> ${d.pastedSmsAmountMatches===true?'<span style="color:var(--ok)">matches the order</span>':d.pastedSmsAmountMatches===false?'<span style="color:var(--danger)">does NOT match the order</span>':''}`);
     if (d.pastedSmsTxId) smsChecks.push(`Transaction id: <b>${esc(d.pastedSmsTxId)}</b>`);
     if (d.pastedSmsCounterparty) smsChecks.push(`${d.pastedSmsDirection==='sent'?'Paid to':'Received from'}: <b>${esc(d.pastedSmsCounterparty)}</b> ${d.pastedSmsNumberMatches===true?'<span style="color:var(--ok)">the assigned number</span>':d.pastedSmsNumberMatches===false?'<span style="color:var(--danger)">NOT the assigned number</span>':''}`);
-    if (isCrypto && d.chainCheck) {
-      const cc = d.chainCheck, got = cc.amount != null ? cc.amount + ' USDT' : '', want = (cc.expected != null ? cc.expected : d.usdtAmount) + ' USDT';
-      const line = ({
-        verified: `<span style="color:var(--ok)"><b>Blockchain check: VERIFIED</b> — ${esc(got)} arrived at your address (ordered ${esc(want)})${cc.confirmations ? ', ' + cc.confirmations + ' confirmations' : ''}</span>`,
-        short: `<span style="color:var(--danger)"><b>Blockchain check: SHORT</b> — only ${esc(got)} arrived, ordered ${esc(want)}</span>`,
-        other: '<span style="color:var(--danger)"><b>Blockchain check:</b> a valid transaction, but NO USDT to your address — wrong address or network</span>',
-        confirming: `<span style="color:var(--warn,#dd6b00)"><b>Blockchain check:</b> found, ${esc(got)} to your address, still confirming</span>`,
-        pending: '<span style="color:var(--warn,#dd6b00)"><b>Blockchain check:</b> not found on the blockchain yet</span>',
-        failed: '<span style="color:var(--danger)"><b>Blockchain check:</b> the transaction FAILED on the chain</span>',
-        unreachable: '<span class="muted">Blockchain check: could not reach the blockchain service. Check it yourself on the explorer.</span>',
-      })[cc.state] || '';
-      if (line) smsChecks.push(line);
-    } else if (isCrypto) smsChecks.push('<span class="muted">Blockchain check not run yet. Tap "Check blockchain".</span>');
     if (d.pastedSmsParsed === false) smsChecks.push('<span style="color:var(--warn,#dd6b00)">This server could not read the message automatically — read it yourself before approving.</span>');
     if (d.pastedSmsSource === 'forwarder') smsChecks.push('<span class="muted">Arrived from the forwarder app, held for approval</span>');
     const smsBlock = d.pastedSms ? `<tr class="sms-detail"><td colspan="8" style="background:rgba(0,0,0,.03);padding:10px 14px">
@@ -2189,7 +2173,7 @@ function drawDeps(){
       <td>${esc(d.accountPhone||d.phone||'Not set')}${code?`<br><span class="muted" style="font-size:11px">${esc(code)}</span>`:''}</td>
       <td>${esc(paidFrom)}</td>
       <td>${methodLabel}</td>
-      <td><b>${ugx(d.amount, d.regionKey)}</b>${d.payLocalAmount!=null?`<br><span style="font-size:11px;color:var(--ok)"><b>${esc(d.paySymbol||d.payCurrency)} ${esc(Number(d.payLocalAmount).toLocaleString('en-US'))}</b> to expect</span>`:''}${isCrypto&&d.usdtAmount?`<br><span class="muted" style="font-size:11px">${esc(d.usdtAmount)} USDT</span>`:''}</td>
+      <td><b>${ugx(d.amount, d.regionKey)}</b>${d.payLocalAmount!=null?`<br><span style="font-size:11px;color:var(--ok)"><b>${esc(d.paySymbol||d.payCurrency)} ${esc(Number(d.payLocalAmount).toLocaleString('en-US'))}</b> to expect</span>`:''}</td>
       <td>${esc(d.ref||'Not set')}</td>
       <td>${depNotCredited(d)?'<span class="pill-tag t-bad">Not credited</span>':statusPill(d.status)}${reviewNote}</td>
       <td>${actions}</td></tr>${smsBlock}`;
@@ -2204,13 +2188,6 @@ function drawDeps(){
   document.querySelectorAll('#depRows tr[data-uid]').forEach(tr=>tr.addEventListener('click', e=>{
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
-  }));
-  document.querySelectorAll('[data-chain]').forEach(b=>b.addEventListener('click',async(e)=>{
-    e.stopPropagation();
-    b.disabled=true; b.textContent='Checking…';
-    const d=await api('/admin/deposit/chain-check',{depositId:b.dataset.chain});
-    toast(d.status==='success' ? 'Blockchain checked' : (d.message||'Could not check'), d.status==='success'?'ok':'err');
-    renderDeposits();
   }));
   document.querySelectorAll('[data-dep-reject]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
@@ -2311,12 +2288,11 @@ function drawWits(){
     const code = w.referralCode;
     const who = esc(w.holder||'');
     const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px;word-break:break-all">${esc(w.phone||'')}</span>`
-      + (w.crypto?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.usdtAmount)} USDT</b> <span class="muted" style="font-size:11px">(1 USDT = ${esc(w.usdtRate)})</span>`:'')
       + (w.byHand&&w.payCurrency?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.payCurrency)} ${esc(w.payLocalNet)}</b> <span class="muted" style="font-size:11px">to this ${esc(w.network)} account</span>`:'');
     return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
     <td>${witStatusPill(w)}${w.status==='pending'&&_witAuto?(w.autoHold?'<br><span class="muted" style="font-size:11px">auto-send gave up: send by hand</span>':(_witAutoLimit&&w.amount>_witAutoLimit)?'<br><span class="muted" style="font-size:11px">over the automatic limit: send by hand</span>':(w.autoSendAt?`<br><span class="muted" style="font-size:11px">auto-send at ${esc(new Date(w.autoSendAt).toLocaleTimeString([], {hour12:false}))}</span>`:'<br><span class="muted" style="font-size:11px">auto-send soon</span>')):''}${w.processedBy?`<br><span class="muted" style="font-size:11px">by ${esc(w.processedBy)} · ${fdate(w.processedAt)}</span>`:w.declinedBy?`<br><span class="muted" style="font-size:11px">declined by ${esc(w.declinedBy)} · ${fdate(w.declinedAt)}</span>`:''}</td>
-    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}" ${(w.crypto||w.byHand)?'data-crypto="1"':''}>${(_witManualPayouts||w.crypto||w.byHand)?'Mark as paid':'Send via '+PROVIDER_LABEL[normalizeProv(_witProvider)]}</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
+    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}" ${w.byHand?'data-crypto="1"':''}>${(_witManualPayouts||w.byHand)?'Mark as paid':'Send via '+PROVIDER_LABEL[normalizeProv(_witProvider)]}</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
       :w.status==='processing'?`<button class="btn sky sm" data-vrf="${esc(w.id)}">Verify</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
       // subagent-audit-caught: 'sending' (MarzPay network-errored mid-send,
       // see server.js's processWithdrawalCore -- deliberately never
@@ -2339,7 +2315,7 @@ function drawWits(){
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
   }));
-  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const cry=b.dataset.crypto==='1'; if(!confirm(cry?'Only do this AFTER you have sent the money (the USDT, or the amount of local money shown) to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':_witManualPayouts?'Only do this AFTER you have actually sent the money from an admin phone to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':`Send this payout through ${PROVIDER_LABEL[normalizeProv(_witProvider)]} now?`))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc, expectManual:cry?true:!!_witManualPayouts}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const cry=b.dataset.crypto==='1'; if(!confirm(cry?'Only do this AFTER you have sent the money (the amount shown) to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':_witManualPayouts?'Only do this AFTER you have actually sent the money from an admin phone to the number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.':`Send this payout through ${PROVIDER_LABEL[normalizeProv(_witProvider)]} now?`))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc, expectManual:cry?true:!!_witManualPayouts}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-rej]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
     // subagent-audit-caught: the same generic funds-refunded prompt fired for
     // a 'sending' row (MarzPay/PesaJet network-errored mid-payout, genuinely
@@ -2716,8 +2692,8 @@ async function renderAdmins(){
 }
 
 // ── ACTIVITY LOG (owner only) ──
-// ── PAYMENT TAB: the extra ways to pay (MTN, Airtel, USDT TRC20 / BEP20) that sit under ONE method on the deposit page ──
-// Members see the gateway method plus one "Manual Pay" method (both names editable here). Inside Manual Pay they pick MTN, Airtel or a USDT network.
+// ── PAYMENT TAB: Manual Pay, the payment methods you name yourself (Wave, Orange Money ...) that sit under ONE method on the deposit page ──
+// Members see one "Manual Pay" method (its name editable here). Inside it they pick one of your methods.
 let _payRows = [], _payEdit = null;
 // The countries a number or wallet is shown to. A new MTN / Airtel starts as Uganda only (they do not exist elsewhere); anything else starts for every country. The owner's own names
 // (OPay, a bank, a wallet ...) are what members of other countries pay to.
@@ -2735,9 +2711,6 @@ async function renderPayMethods(){
 let _paySet = {};
 function drawPayMethods(){
   const e = _payEdit, s = _paySet || {};
-  const NETS = ['USDT TRC20', 'USDT BEP20'];
-  const net = x => { const t = String((x && (x.network || x.name)) || '').trim().toLowerCase(); return NETS.find(n => n.toLowerCase() === t) || String((x && (x.network || x.name)) || 'USDT TRC20'); };
-  const isCry = n => /^USDT/.test(n);
   const isMan = x => !!x && x.kind === 'manual';
   const namesCard = `
     <div class="panel-card" style="margin-bottom:14px">
@@ -2745,20 +2718,16 @@ function drawPayMethods(){
       <p class="muted" style="margin:0 0 10px;font-size:12px">Type any name you like. Leave one empty to use its normal name.</p>
       <div class="row">
         <div><label>Gateway method (Payment Number + Pay)</label><input id="pmNameC" maxlength="30" value="${esc(s.payNameC || '')}" placeholder="PersonalCare Pay -C"></div>
-        <div><label>Manual Pay (MTN, Airtel, USDT TRC20, USDT BEP20)</label><input id="pmNameMan" maxlength="30" value="${esc(s.payNameManual || '')}" placeholder="Manual Pay"></div>
+        <div><label>Manual Pay (the name of the method on the Deposit page)</label><input id="pmNameMan" maxlength="30" value="${esc(s.payNameManual || '')}" placeholder="Manual Pay"></div>
       </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>USDT rate: FCFA for 1 USDT (0 = USDT hidden)</label><input id="pmRate" type="number" min="0" step="1" value="${esc(s.usdtRate != null ? s.usdtRate : 0)}"></div>
-        <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="pmAuto" type="checkbox" style="width:auto"${s.usdtAutoCredit === false ? '' : ' checked'}> Credit USDT automatically when the blockchain confirms it</label></div>
-      </div>
-      <div class="row" style="margin-top:12px"><button class="btn block" id="pmSaveNames" type="button">Save names and rate</button></div>
+      <div class="row" style="margin-top:12px"><button class="btn block" id="pmSaveNames" type="button">Save names</button></div>
     </div>`;
   const manualForm = e && isMan(e) ? `
     <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} MTN / Airtel or your own method</h3>
+      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} payment method</h3>
       <div class="row">
-        <div><label>Name (members see it)</label><input id="pcName" maxlength="40" list="pcNames" value="${esc(e.name || e.network || '')}" placeholder="MTN or Airtel"><datalist id="pcNames"><option value="MTN"><option value="Airtel"></datalist></div>
-        <div><label>Number members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="0700 000 000"></div>
+        <div><label>Name (members see it)</label><input id="pcName" maxlength="40" list="pcNames" value="${esc(e.name || e.network || '')}" placeholder="Wave or Orange Money"><datalist id="pcNames"><option value="Wave"><option value="Orange Money"></datalist></div>
+        <div><label>Number members pay to</label><input id="pcAccNo" maxlength="60" value="${esc(e.accountNumber || '')}" placeholder="77 123 45 67"></div>
       </div>
       <div class="row" style="margin-top:8px">
         <div><label>Name on the account</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Account name"></div>
@@ -2768,33 +2737,18 @@ function drawPayMethods(){
       ${countriesBox(e)}
       <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
     </div>` : '';
-  const cryptoForm = e && !isMan(e) ? `
-    <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} USDT wallet</h3>
-      <div class="row">
-        <div><label>Network</label><select id="pcNet">${NETS.map(n => `<option value="${n}"${net(e) === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div><label>Your wallet address (members pay to it)</label><input id="pcAccNo" maxlength="64" value="${esc(e.accountNumber || '')}" placeholder="${net(e) === 'USDT BEP20' ? '0x...' : 'T...'}" autocapitalize="off" spellcheck="false"></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>Name members see (optional, e.g. Tether Tron)</label><input id="pcLabel" maxlength="40" value="${esc(e.label || '')}" placeholder="${esc(net(e))}"></div>
-        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
-      </div>
-      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div></div>
-      ${countriesBox(e)}
-      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
-    </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment</h2>
-    <p class="muted" style="margin:0 0 12px">Members see two ways to pay on the Deposit page: the gateway method and <b>Manual Pay</b>. Inside Manual Pay they choose MTN, Airtel, USDT TRC20 or USDT BEP20 from the list below. They pay your number or wallet, send the payment SMS, transaction ID or transaction hash, and you approve it in Deposits. Then their Refresh turns to Paid.</p>
+    <p class="muted" style="margin:0 0 12px">Members pay with <b>Manual Pay</b> on the Deposit page. Inside it they choose one of the methods you add below (Wave, Orange Money ...). They pay your number, send you the transaction ID, and you approve it in <b>Deposits</b> (Force-credit) or reject it.</p>
     ${namesCard}
-    ${cryptoForm}${manualForm}
-    ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:10px">Add MTN, Airtel or your own method</button><button class="btn block" id="pcAdd" type="button" style="margin-bottom:14px">Add USDT wallet (TRC20 / BEP20)</button>'}
+    ${manualForm}
+    ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
     <div class="panel-card">
       ${_payRows.length ? _payRows.map(c => `
         <div class="banner-row" data-pcid="${esc(c.id)}">
           <div style="flex:1;min-width:0;font-size:13px">
-            <b data-no-i18n>${esc(isMan(c) ? (c.name || c.network) : (c.label || net(c)))}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
-            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${isCry(net(c)) && !isMan(c) ? esc(net(c)) + ' &middot; ' : ''}${c.accountName && isMan(c) ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}</div>
+            <b data-no-i18n>${esc(isMan(c) ? (c.name || c.network) : ((c.label || c.network || 'USDT wallet') + ' (old USDT wallet, no longer used)'))}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
+            <div class="muted" style="font-size:12px;word-break:break-all" data-no-i18n>${c.accountName && isMan(c) ? esc(c.accountName) + ' &middot; ' : ''}${esc(c.accountNumber)}</div>
           </div>
           <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
           <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
@@ -2802,20 +2756,17 @@ function drawPayMethods(){
     </div>`;
   const sn = $('pmSaveNames');
   if (sn) sn.onclick = async () => {
-    const rate = Math.round(Number($('pmRate').value) || 0);
-    if (rate < 0 || rate > 1000000) { toast('The USDT rate must be between 0 and 1,000,000', 'err'); return; }
     sn.disabled = true;
-    const d = await api('/admin/settings/update', { settings: { payNameC: $('pmNameC').value, payNameManual: $('pmNameMan').value, usdtRate: rate, usdtAutoCredit: $('pmAuto').checked } });
+    const d = await api('/admin/settings/update', { settings: { payNameC: $('pmNameC').value, payNameManual: $('pmNameMan').value } });
     sn.disabled = false;
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameC: $('pmNameC').value.trim(), payNameManual: $('pmNameMan').value.trim(), usdtRate: rate, usdtAutoCredit: $('pmAuto').checked }); }
+    if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameC: $('pmNameC').value.trim(), payNameManual: $('pmNameMan').value.trim() }); }
   };
-  const add = $('pcAdd'); if (add) add.onclick = () => { _payEdit = { active: true, network: 'USDT TRC20' }; drawPayMethods(); };
   const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayMethods(); };
   $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayMethods(); });
   $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
     const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
-    if (!window.confirm('Delete ' + (isMan(row) ? (row.name || row.network) : net(row)) + ' ' + row.accountNumber + '? Members will no longer be given it.')) return;
+    if (!window.confirm('Delete ' + (row.name || row.network || row.label || 'this method') + ' ' + row.accountNumber + '? Members will no longer be given it.')) return;
     b.disabled = true;
     const d = await api('/admin/pay-channels/delete', { id: row.id });
     toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
@@ -2828,13 +2779,9 @@ function drawPayMethods(){
     document.querySelectorAll('.pc-ctry').forEach(i => i.addEventListener('change', () => { pcn.dataset.touched = '1'; }));
     pcn.addEventListener('input', () => { if (pcn.dataset.touched) return; const mobile = /^(mtn|airtel)$/i.test(pcn.value.trim()); document.querySelectorAll('.pc-ctry').forEach(i => { i.checked = mobile ? i.value === 'ug' : true; }); });
   }
-  const pcNet = $('pcNet');
-  if (pcNet) pcNet.onchange = () => { $('pcAccNo').placeholder = pcNet.value === 'USDT BEP20' ? '0x...' : 'T...'; $('pcLabel').placeholder = pcNet.value; };
   const save = $('pcSave');
   if (save) save.onclick = async () => {
-    const body = isMan(_payEdit)
-      ? { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() }
-      : { id: _payEdit.id, network: $('pcNet').value, label: $('pcLabel').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() };
+    const body = { id: _payEdit.id, kind: 'manual', name: $('pcName').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value, order: $('pcOrder').value, active: $('pcActive').checked, countries: pickedCountries() };
     if (!body.countries.length) { toast('Tick at least one country this is shown to.', 'err'); return; }
     save.disabled = true;
     const d = await api('/admin/pay-channels/save', body);

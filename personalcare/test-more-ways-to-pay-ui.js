@@ -1,5 +1,5 @@
 'use strict';
-// MORE WAYS TO PAY on the member pages: the deposit page lists the owner's methods next to the gateway one, a USDT method hides the Payment Number box, Pay opens
+// MORE WAYS TO PAY on the member pages: the deposit page lists the owner's methods next to the gateway one, Pay opens
 // the payment page, the SMS / transaction ID goes in after the first Refresh, and once the owner approves, Refresh turns to Paid. Real server.js (child process) +
 // the built app in a phone-sized browser.
 //   node test-more-ways-to-pay-ui.js
@@ -31,10 +31,9 @@ const front = http.createServer((req, res) => {
   const { chromium } = require('playwright'); const browser = await chromium.launch();
   try {
     const phone = '771234567'; const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token);
-    await J('POST', '/admin/settings/update', { settings: { minDeposit: 10000, usdtRate: 3700, payNameC: '' } }, null, true);
+    await J('POST', '/admin/settings/update', { settings: { minDeposit: 10000, payNameC: '' } }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Wave', accountNumber: '77 100 01 11', accountName: 'PersonalCare Wave' }, null, true);
     await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'Orange Money', accountNumber: '77 200 02 22', accountName: 'PersonalCare Orange' }, null, true);
-    await J('POST', '/admin/pay-channels/save', { network: 'USDT TRC20', accountNumber: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'}, null, true);
     const ctx = await browser.newContext({ viewport: { width: 390, height: 860 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
     await ctx.addInitScript(() => { try { localStorage.setItem('personalcare_lang', 'en'); } catch (e) {} });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -54,12 +53,9 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => submitDeposit()); await sleep(2500);
     const pick = await p.evaluate(() => ({ shown: document.getElementById('pcGpPick').classList.contains('show'), cards: [...document.querySelectorAll('#pcGpPick .gp-m')].map(b => b.dataset.name), imgs: [...document.querySelectorAll('#pcGpPick .gp-m img')].length, amt: document.querySelector('#pcGpPick .gp-amt-line').textContent.replace(/\s+/g, ' ') }));
     ok(pick.shown, 'Pay opens the Smart AI style selection page');
-    eq(pick.cards, ['Wave', 'Orange Money', 'USDT TRC20'], 'it lists Wave, Orange Money and USDT TRC20 (the owner names them)');
-    ok(pick.imgs >= 1 && /FCFA\s*37,?000/.test(pick.amt), 'the coin shows its logo (a named method shows its first letter), and the amount is shown in FCFA (' + pick.amt + ')');
+    eq(pick.cards, ['Wave', 'Orange Money'], 'it lists Wave and Orange Money (the owner names them)');
+    ok(/FCFA\s*37,?000/.test(pick.amt), 'the amount is shown in FCFA (' + pick.amt + ')');
     await p.screenshot({ path: '/tmp/pc_pick.png' });
-    await p.evaluate(() => [...document.querySelectorAll('#pcGpPick .gp-m')].find(b => b.dataset.name === 'USDT TRC20').click()); await sleep(300);
-    ok(await p.evaluate(() => document.getElementById('gpNumBox').style.display === 'none' && /1 USDT = FCFA 3,700/.test(document.getElementById('gpCNote').textContent)), 'a USDT method hides the number box and shows the rate');
-    await p.screenshot({ path: '/tmp/pc_pick_usdt.png' });
     await p.evaluate(() => [...document.querySelectorAll('#pcGpPick .gp-m')].find(b => b.dataset.name === 'Wave').click()); await sleep(300);
     await p.fill('#gpPhone', '772345678'); await p.screenshot({ path: '/tmp/pc_pick_mtn.png' });
     await p.evaluate(() => gpConfirm()); await sleep(2600);

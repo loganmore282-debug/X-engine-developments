@@ -42,9 +42,6 @@ rsync -az --delete \
   "$PERSONALCARE_DIR/package.json" "$PERSONALCARE_DIR/package-lock.json" \
   "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/"
 
-echo "==> Syncing vendor/ (the QR code library)"
-rsync -az --delete "$PERSONALCARE_DIR/vendor/" "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/vendor/"
-
 echo "==> Syncing frontend bundles (user/, admin/)"
 rsync -az --delete "$PERSONALCARE_DIR/user/"  "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/user/"
 rsync -az --delete "$PERSONALCARE_DIR/admin/" "$PERSONALCARE_VPS_HOST:$PERSONALCARE_VPS_PATH/admin/"
