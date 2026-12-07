@@ -32,7 +32,7 @@ const front = http.createServer((req, res) => {
   const { chromium } = require('playwright'); const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 1000 }, serviceWorkers: 'block' });
-    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); const natives = []; p.on('dialog', d => { natives.push(d.type() + ': ' + d.message().slice(0, 60)); d.accept(); });
     await p.goto('http://127.0.0.1:' + FRONT + '/admin/index.html', { waitUntil: 'domcontentloaded' });
     await p.waitForSelector('#keyInput'); await p.fill('#keyInput', KEY); await p.click('#loginBtn');
     await p.waitForSelector('[data-tab="settings"]', { state: 'visible', timeout: 15000 });
@@ -50,6 +50,14 @@ const front = http.createServer((req, res) => {
       await p.waitForSelector('#pwNew', { timeout: 10000 }); await p.fill('#pwNew', 'FAHAD8800'); await p.click('#pwBtn');
       await p.waitForSelector('#askYes', { timeout: 5000 }); ok(/Reset password for \+256771000123/.test(await p.locator('#askText').innerText()), 'Reset password asks first, in a box on the page'); await p.click('#askYes'); await sleep(1500);
       eq((await J('POST', '/auth/login', { phone: '+256771000123', password: 'FAHAD8800' })).s === 200, true, 'the new password logs the member in'); eq((await J('POST', '/auth/login', { phone: '+256771000123', password: 'secret12' })).s, 401, 'and the old one no longer does'); if (await p.locator('.modal-bg').count()) { await p.mouse.click(5, 5); await sleep(400); } }
+    // the text box that replaces the browser's own prompt(): Delete account asks you to type DELETE, in a box on the page
+    { const dm = await J('POST', '/auth/signup', { phone: '+256771000456', password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, dm.j.token);
+      await p.click('[data-tab="users"]'); await p.waitForSelector('#userRows tr[data-uid="' + dm.j.uid + '"]', { timeout: 10000 }); await p.click('#userRows tr[data-uid="' + dm.j.uid + '"]');
+      await p.waitForSelector('#delBtn'); await p.click('#delBtn'); await p.waitForSelector('#askInput'); ok(/PERMANENTLY/.test(await p.locator('#askText').innerText()) && (await p.getAttribute('#askInput', 'placeholder')) === 'DELETE', 'Delete account asks for the word DELETE in a box on the page'); eq(await p.locator('#askYes').innerText(), 'Delete', 'and the button says what it does');
+      await p.click('#askNo'); await sleep(500); eq((await J('POST', '/auth/login', { phone: '+256771000456', password: 'secret12' })).s, 200, 'Cancel deletes nothing');
+      await p.click('#delBtn'); await p.fill('#askInput', 'nope'); await p.keyboard.press('Enter'); await sleep(700); eq((await J('POST', '/auth/login', { phone: '+256771000456', password: 'secret12' })).s, 200, 'a wrong word deletes nothing');
+      await p.click('#delBtn'); await p.fill('#askInput', 'DELETE'); await p.click('#askYes'); await sleep(1500); eq((await J('POST', '/auth/login', { phone: '+256771000456', password: 'secret12' })).s, 401, 'typing DELETE deletes the login');
+      if (await p.locator('.modal-bg').count()) { await p.mouse.click(5, 5); await sleep(400); } }
     await p.click('[data-tab="duels"]'); await p.waitForSelector('#duelCard', { timeout: 10000 }); await sleep(900);
     eq(await p.evaluate(() => [document.getElementById('duelOn').checked, document.getElementById('duelStakes').value, document.getElementById('duelSeconds').value, document.getElementById('duelFee').value, document.getElementById('duelTps').value, document.getElementById('duelDep').checked]), [true, '2500, 5000, 15000, 50000, 200000, 500000', '10, 20, 30', '10', '12', true], 'the Tap Duel card shows the stakes, lengths, fee and limits in force');
     await p.fill('#duelStakes', '2500, abc'); await p.click('#saveDuel'); await sleep(500);
@@ -60,6 +68,7 @@ const front = http.createServer((req, res) => {
     await p.uncheck('#duelOn'); await p.click('#saveDuel'); await sleep(700);
     eq((await J('GET', '/admin/tapduel', null, null, true)).j.enabled, false, 'and the switch turns Tap Duel off');
     await p.screenshot({ path: '/tmp/pc_duel_admin.png', fullPage: false });
+    eq(natives, [], 'the admin never shows a browser pop-up (confirm, prompt or alert)');
     ok(!errs.length, 'no script errors' + (errs[0] || ''));
   } finally { try { child.kill('SIGKILL'); } catch (_) {} await browser.close(); front.close(); }
   console.log('\n' + (fail ? 'FAIL' : 'PASS') + ': Tap Duel in the admin panel (' + pass + ' ok)'); process.exit(fail ? 1 : 0);

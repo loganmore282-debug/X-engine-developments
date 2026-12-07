@@ -579,22 +579,30 @@ function roundIconCorners(ctx, size){
 
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
-/* An in-page "Are you sure?" box instead of the browser's own pop-up: some phone browsers block those pop-ups, and then the button silently did nothing. Use:  if(!await askOk('text')) return; */
-function askOk(msg){ return new Promise(res=>{
+/* In-page boxes instead of the browser's own pop-ups (confirm / prompt / alert): some phone browsers block those, and the pop-ups look unprofessional ("<site> says").
+     if(!await askOk('text')) return;            Cancel / OK, true or false
+     const v = await askText('text', 'default', {password:true, ok:'Reject', placeholder:'...'});   a text box: the typed text, or null when cancelled
+     await askInfo('text');                      a notice with one OK button */
+function askBox(o){ return new Promise(res=>{
   const old=document.getElementById('askBg'); if(old) old.remove();
   const bg=document.createElement('div'); bg.id='askBg'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-modal','true');
   bg.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(2,6,20,.72);display:flex;align-items:center;justify-content:center;padding:18px';
-  const box=document.createElement('div'); box.style.cssText='background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px 18px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.5)';
-  const t=document.createElement('div'); t.id='askText'; t.style.cssText='font-size:15px;line-height:1.5;white-space:pre-line;word-break:break-word;margin-bottom:16px'; t.textContent=String(msg);
+  const box=document.createElement('div'); box.style.cssText='background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px 18px;width:100%;max-width:400px;max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)';
+  const t=document.createElement('div'); t.id='askText'; t.style.cssText='font-size:15px;line-height:1.5;white-space:pre-line;word-break:break-word;margin-bottom:16px'; t.textContent=String(o.msg);
+  let inp=null; if(o.input){ inp=document.createElement('input'); inp.id='askInput'; inp.type=o.input.password?'password':'text'; inp.value=o.input.value||''; inp.placeholder=o.input.placeholder||''; inp.autocomplete='off'; inp.style.cssText='width:100%;margin:-4px 0 16px;box-sizing:border-box'; }
   const row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;justify-content:flex-end';
   const no=document.createElement('button'); no.id='askNo'; no.type='button'; no.className='btn ghost'; no.textContent='Cancel';
-  const yes=document.createElement('button'); yes.id='askYes'; yes.type='button'; yes.className='btn'; yes.textContent='OK';
+  const yes=document.createElement('button'); yes.id='askYes'; yes.type='button'; yes.className='btn'; yes.textContent=o.ok||'OK';
   const done=v=>{ document.removeEventListener('keydown',key,true); bg.remove(); res(v); };
-  const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); done(false); } };
-  no.addEventListener('click',()=>done(false)); yes.addEventListener('click',()=>done(true)); bg.addEventListener('click',e=>{ if(e.target===bg) done(false); });
+  const val=()=>inp?inp.value:true;
+  const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); done(o.info?true:(inp?null:false)); } else if(e.key==='Enter'&&inp&&document.activeElement===inp){ e.preventDefault(); done(val()); } };
+  no.addEventListener('click',()=>done(inp?null:false)); yes.addEventListener('click',()=>done(val())); bg.addEventListener('click',e=>{ if(e.target===bg) done(o.info?true:(inp?null:false)); });
   document.addEventListener('keydown',key,true);
-  row.append(no,yes); box.append(t,row); bg.append(box); document.body.appendChild(bg); yes.focus();
+  if(!o.info) row.append(no); row.append(yes); box.append(t); if(inp) box.append(inp); box.append(row); bg.append(box); document.body.appendChild(bg); (inp||yes).focus(); if(inp&&inp.select) inp.select();
 }); }
+const askOk=msg=>askBox({msg});
+const askText=(msg,value,opt)=>askBox(Object.assign({msg,input:Object.assign({value:value||''},opt||{})},opt&&opt.ok?{ok:opt.ok}:{}));
+const askInfo=msg=>askBox({msg,info:true});
 
 // All amounts in this panel are Ugandan shillings.
 const ADMIN_REGIONS = [{ key: 'ug', name: 'Uganda', currency: 'UGX' }];
@@ -2014,7 +2022,7 @@ async function openUser(uid){
     if(d.status==='success'){ u.withdrawAnytime=on; closeModal(); (RENDERERS[_tab]||renderUsers)(); } else b.disabled=false;
   });
   $('delBtn')?.addEventListener('click', async()=>{
-    const typed = prompt(`This PERMANENTLY deletes ${u.phone}'s login and personal data (bound withdrawal accounts, gift-code history, security log, any unmatched pending deposit). Their investments, transactions and withdrawals are KEPT as financial records, orphaned from any login. This cannot be undone.\n\nType DELETE to confirm:`);
+    const typed = await askText(`This PERMANENTLY deletes ${u.phone}'s login and personal data (bound withdrawal accounts, gift-code history, security log, any unmatched pending deposit). Their investments, transactions and withdrawals are KEPT as financial records, orphaned from any login. This cannot be undone.\n\nType DELETE to confirm:`, '', {placeholder:'DELETE', ok:'Delete'});
     if (typed === null) return;
     if (typed.trim() !== 'DELETE') return toast('Not deleted, you must type DELETE exactly','err');
     const b=$('delBtn'); b.disabled=true; b.textContent='Deleting…';
@@ -2325,14 +2333,14 @@ function drawWits(){
     // /admin/withdraw/reject already says this explicitly; now the prompt
     // the admin actually sees says it too, for the one status where it's
     // dangerous to skip.
-    const reason=prompt(b.dataset.rejSending
+    const reason=await askText(b.dataset.rejSending
       ? 'Only reject this if you have CONFIRMED on the payment provider\'s own dashboard that this payout did NOT actually go out. If it shows as sent, do nothing here -- rejecting now would refund the member on top of a real payout.\n\nReason for rejection?'
-      : 'Reason for rejection? (funds are refunded to the user)', 'Rejected by admin');
+      : 'Reason for rejection? (funds are refunded to the user)', 'Rejected by admin', {ok:'Reject'});
     if(reason===null)return; let d=await api('/admin/withdraw/reject',{withdrawalId:b.dataset.rej,reason});
     // A gateway that cannot be asked (TavuPay) leaves it to the owner: only after checking its own dashboard, and confirming here, is it refunded.
     if(d.needsConfirm && await askOk(d.message+'\n\nI have checked and this payout did NOT go out. Reject it and refund the member?')) d=await api('/admin/withdraw/reject',{withdrawalId:b.dataset.rej,reason,confirmedNotSent:true});
     toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
-  document.querySelectorAll('[data-vrf]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const t=b.textContent; b.disabled=true;b.textContent='Checking…'; const d=await api('/admin/withdraw/verify',{withdrawalId:b.dataset.vrf}); b.disabled=false;b.textContent=t; if(d.status==='success'){ alert(`Payout verify\n\nOur record: ${d.ourStatus}\nProvider says: ${d.marzStatus}\n\n${d.message}`); } else { toast(d.message||'Verify failed','err'); } }));
+  document.querySelectorAll('[data-vrf]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); const t=b.textContent; b.disabled=true;b.textContent='Checking…'; const d=await api('/admin/withdraw/verify',{withdrawalId:b.dataset.vrf}); b.disabled=false;b.textContent=t; if(d.status==='success'){ await askInfo(`Payout verify\n\nOur record: ${d.ourStatus}\nProvider says: ${d.marzStatus}\n\n${d.message}`); } else { toast(d.message||'Verify failed','err'); } }));
 }
 // Live-refresh counterpart to renderWithdrawals() -- see quietRefreshUsers().
 async function quietRefreshWithdrawals(){
@@ -2419,7 +2427,7 @@ async function renderAdmins(){
     toast(d.status==='success'?'Reactivated':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderAdmins();
   }));
   document.querySelectorAll('[data-reset]').forEach(b=>b.addEventListener('click', async()=>{
-    const password = prompt(`New password for "${b.dataset.reset}":`);
+    const password = await askText(`New password for "${b.dataset.reset}":`, '', {password:true, ok:'Reset'});
     if(!password) return;
     const d=await api('/admin/admins/reset-password',{username:b.dataset.reset,password});
     toast(d.status==='success'?'Password reset, they are signed out everywhere and must log in again':(d.message||'Failed'),d.status==='success'?'ok':'err');
