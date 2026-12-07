@@ -172,11 +172,9 @@ app.use('/admin/', async (req, _res, next) => {
   }
   next();
 });
-// '/turntable/spin' belongs here because it
-// pays real money on an unauthenticated-body POST, so it gets the strict
-// 60/min per-user cap rather than only the 400/min global one.
-['/withdraw/request', '/invest/create', '/bonus/claim', '/wheel/spin', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
- '/redeem', '/turntable/spin', '/deposit/manual/order', '/deposit/manual/submit']
+// These routes move real money, so they get the strict 60/min per-user cap rather than only the 400/min global one.
+['/withdraw/request', '/invest/create', '/bonus/claim', '/deposit/marzpay', '/deposit/order', '/pay/key', '/bank/save', '/register',
+ '/redeem', '/deposit/manual/order', '/deposit/manual/submit']
   .forEach(p => app.use(p, p === '/deposit/marzpay'
     ? (req, res, next) => (req.path === '/status' ? next() : apiLimiter(req, res, next))   // the status poll has its own (live poll) limit above
     : apiLimiter));
@@ -545,7 +543,7 @@ app.use((req, res, next) => {
 });
 
 // ── MAINTENANCE GATE ──
-const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/wheel', '/redeem', '/turntable'];
+const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/bonus', '/redeem'];
 const GUARD_EXEMPT = new Set(['/', '/health', '/deposit/callback', '/withdraw/callback', '/pesajet/webhook', '/tavupay/webhook']);
 // The platform's name, as the owner last set it in Admin -> Settings. Every
 // server-side string that names the app goes through here rather than
@@ -619,24 +617,6 @@ const DEFAULT_SETTINGS = {
   // Background treatment for signed-in Home/Assets/Network/Profile and
   // secondary pages. Authentication screens keep their own controls above.
   innerBgOpacity: 100, innerBgBlur: 0,
-  // ── Turntable (daily spin wheel) ──
-  // Owner's spec: "spin wheel bonus, so everyday one spins just like daily
-  // check-in and earns the set amount in admin panel, also spin can also be
-  // available from buying products like any vip product like product
-  // 2,3,4,5,6,7,8... one earns the set percentage in admin panel of product
-  // amount bought."
-  // So there are TWO kinds of spin, with different payout rules:
-  //   * the free daily one, paying a random amount in [Min, Max] (set both
-  //     equal for a fixed amount), and
-  //   * spins earned by buying a product, paying from THAT product's own
-  //     spinMin/spinMax band -- configured per product, not here.
-  turntableEnabled: false,
-  turntableDailyMin: 200, turntableDailyMax: 1000,
-  // Spins earned from purchases are configured PER PRODUCT (spinCount,
-  // spinMin, spinMax on each product) -- owner: "make when l can configure
-  // every spin price for each product... also products will have different
-  // rates of multipliers so don't fix it in settings." Only the free daily
-  // spin's band lives here, because it is not tied to any product.
   // Extra frontend domains allowed to call this backend, set from the admin
   // panel (Settings -> Allowed website domains). ADDED to the built-in
   // allowlist, never replacing it -- see _corsExtraHosts.
@@ -696,8 +676,6 @@ const DEFAULT_SETTINGS = {
   // TEAM BONUSES (Home > Bonus): a one-time reward when the member's WHOLE team (levels 1 to 3) has recharged a cumulative amount. The owner adds the rows in
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
-  // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
-  wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '', supportEmail: '',
   rulesText: '', aboutText: '',
   // Owner: "l would like to also to edit the app name personalcare, so make it when
@@ -890,9 +868,8 @@ async function getProductsRaw() {
     const touchedKeys = new Set(saved.map(p => p.key));
     const merged = saved.filter(p => !p.deleted)
       .concat(DEFAULT_PRODUCTS.filter(p => !touchedKeys.has(p.key)));
-    // The Locking category is retired: an old Locking product ('wage') stays in the list for the admin but is switched off, so nobody can buy it any more.
-    // Members who already own one keep it and are paid by the same settlement as before. An old product that costs nothing cannot be bought either.
-    merged.forEach(p => { p.category = (p.category === 'wage' || Number(p.price) === 0) ? 'wage' : 'income'; if (p.category === 'wage') p.active = false; });
+    // Every product is the same kind (it pays its profit every hour). A product that costs nothing cannot be bought.
+    merged.forEach(p => { p.category = 'income'; });
     merged.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
     _productsCache = merged;
   } catch (_) { _productsCache = _productsCache || DEFAULT_PRODUCTS.slice(); }
@@ -982,7 +959,7 @@ async function getHelpBanner() {
 // no longer its own screen with a backdrop; Account's new Download App row
 // (downloadAppRowHtml()) now triggers the existing promptInstallApp() PWA
 // prompt directly, in user-src/original_module.js -- see its own comment.
-const PERSONALCARE_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'profilelogo', 'loaderbg', 'teamhero', 'sharehero', 'spinhero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'];
+const PERSONALCARE_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'profilelogo', 'loaderbg', 'teamhero', 'sharehero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'];
 const _personalcareImageCache = {};
 const LEGACY_IMAGE_PREFIX = ['c','h','i','p','z','-'].join('');
 async function getPersonalCareImage(slot) {
@@ -1170,8 +1147,7 @@ function fmtMoney(n, currency) {
   // the label in front of it is what changes.
   return cur + ' ' + v.toLocaleString('en-UG', hasCents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
 }
-// Rounds to the nearest UGX cent (2 decimal places). Used by gift codes, the spin
-// wheel/turntable and reporting math.
+// Rounds to the nearest cent (2 decimal places). Used by gift codes and reporting math.
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 // Cut the text first: the tag-stripping pattern is quadratic on a long run of '<' with no '>', so an unbounded string could freeze the one-process server.
 function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g, '').trim(); }
@@ -1287,8 +1263,7 @@ function eatNextMidnight(ts) {
 function payoutFirstMs(createdMs, firstAtMs) {
   return Number(firstAtMs) > 0 ? Number(firstAtMs) : eatNextMidnight(createdMs);
 }
-// `periodMs` is the gap between two payments: 24 hours for every product bought before the hourly / Locking rules (the default),
-// one hour for an hourly product, and the whole cycle (one single payment) for a Locking product. See planSchedule().
+// `periodMs` is the gap between two payments: 24 hours for a plan bought before the hourly rule (the default), one hour for an hourly product. See planSchedule().
 function payoutDueAtMs(createdMs, k, firstAtMs, periodMs) {
   return payoutFirstMs(createdMs, firstAtMs) + (Math.max(1, k) - 1) * (Number(periodMs) > 0 ? Number(periodMs) : 86400000);
 }
@@ -1311,19 +1286,16 @@ function invPeriodMs(inv) { return Number(inv && inv.periodMs) > 0 ? Number(inv.
 // The product's total payout INCLUDES the purchase price: 5,000 bought for 2 days with a total of 5,400 earns 400 (200 a day).
 //   * Hourly products pay that profit in equal hourly shares straight into the wallet, 24 shares a day, and the purchase price comes back
 //     together with the very last share (the last hour of the cycle).
-//   * Locking products (category 'wage') pay nothing along the way: the profit and the purchase price are released together when the
-//     cycle ends.
 // Rows written before this rule have no `payoutModel` and keep the old schedule exactly (the whole total paid daily, no price back).
 function planSchedule(p, sett) {
   const price = Number(p && p.price) || 0;
   const cycle = Math.max(1, Math.round(Number(p && p.cycle) || Number(sett && sett.cycleDays) || 150));
   const expectedReturn = productExpectedReturn(p, sett);
   const earnings = Math.max(0, expectedReturn - price);
-  const locked = !!p && p.category === 'wage';
   return {
-    price, cycle, expectedReturn, earnings, locked,
-    total: locked ? 1 : cycle * 24,
-    periodMs: locked ? cycle * 86400000 : 3600000,
+    price, cycle, expectedReturn, earnings,
+    total: cycle * 24,
+    periodMs: 3600000,
     dailyPayout: Math.round(earnings / cycle),
     hourlyPayout: Math.round(earnings * 100 / (cycle * 24)) / 100,
   };
@@ -1581,29 +1553,6 @@ function depositSenderPhone(body, accountPhone, keys) {
 }
 const NETWORK_NAMES = new Set(['MTN Mobile Money', 'Airtel Money']);
 const MAX_MONEY_AMOUNT = 999_999_999;
-// The most spins one purchase can ever grant. Used in TWO places that must
-// agree: sanitizeProductInput() refuses a bigger number at save time, and
-// grantTurntableSpins() clamps its loop to it at grant time. The second is
-// not redundant -- it is the LOOP BOUND, and it reads a value out of the
-// database. Not every write to products/ goes through the validator (the
-// legacy-key migration re-writes stored docs directly), so the loop must
-// not depend on the validator having been the only writer.
-//
-// It was 20, and 20 was an invented number -- owner: "stop limiting
-// everything bro, they are above 25 even." It is 200 now. What this figure
-// actually bounds is the WRITE LOOP in writeTurntableSpinDocs(): one Mongo
-// document per spin, written one await at a time, so the cost of a purchase's
-// grant is linear in it. That is why it is not simply removed -- a typed
-// 100000 would try to write a hundred thousand money documents -- but 200
-// leaves the owner far more room than he asked for and costs at most a couple
-// of seconds of work that runs AFTER the purchase has already answered
-// (grantTurntableSpins is fire-and-forget from /invest/create) and inside
-// that investment's own lock, so nothing a member is waiting on is slowed.
-// The sequential await is also what makes the resume-after-failure logic
-// correct: surviving rows are a contiguous prefix, which is what
-// `existingCount` assumes. Do not make this loop concurrent without making
-// that resume fill MISSING ordinals instead of counting rows.
-const MAX_SPINS_PER_PURCHASE = 200;
 function finiteMoney(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
@@ -3478,166 +3427,6 @@ app.post('/admin/bonuses/save', async (req, res) => {
     res.json({ status: 'success', bonuses: r.rows });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the bonuses' }); }
 });
-// ═══════════════════════════════════════════
-// SPIN WHEEL (Home > the wheel icon)
-// ═══════════════════════════════════════════
-// Ten sections the owner edits in Admin > Settings > Spin wheel: each pays an amount (0 = "try again") and has a chance (its share of the draw).
-// A member spins with a SPIN: one is earned when someone they invited makes their first purchase, and the owner can add free spins every day (how many
-// each gives is the owner's setting). Every spin is its own `wheelSpins` document, created under a fixed id, so a retry can never grant it twice.
-// The roll is crypto (not Math.random), is made on the server and stored on the spin BEFORE any money moves; the prize is credited once under a token
-// (`creditedWheelKeys`), so a crash half way is finished by the next tap with the SAME result, never paid twice and never re-rolled.
-const WHEEL_SECTIONS = 10, WHEEL_MAX_SPINS_PER_EVENT = 20;
-function defaultWheelSlices() {
-  const rewards = [500, 0, 1000, 200, 2000, 0, 5000, 300, 1500, 10000];
-  const weights = [18, 16, 10, 22, 5, 12, 2, 10, 4, 1];
-  return rewards.map((reward, i) => ({ reward, weight: weights[i] }));
-}
-// Exactly ten { reward, weight }, or null: an amount from 0 up to the largest amount the app handles, a weight from 0 (never) to 1,000,000, at least one above 0.
-function normalizeWheelSlices(input) {
-  if (!Array.isArray(input) || input.length !== WHEEL_SECTIONS) return null;
-  const out = [];
-  for (const row of input) {
-    if (!row || typeof row !== 'object') return null;
-    const reward = strictAdminAmount(row.reward), weight = Number(typeof row.weight === 'string' ? row.weight.trim() : row.weight);
-    if (!Number.isInteger(reward) || reward < 0 || reward > MAX_MONEY_AMOUNT) return null;
-    if (row.weight === '' || row.weight === null || typeof row.weight === 'boolean' || !Number.isFinite(weight) || weight < 0 || weight > 1000000) return null;
-    out.push({ reward, weight: Math.round(weight * 100) / 100 });
-  }
-  return out.some(x => x.weight > 0) ? out : null;
-}
-function wheelSlicesOf(sett) { return normalizeWheelSlices(sett && sett.wheelSlices) || defaultWheelSlices(); }
-function wheelCount(v, dflt) { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(WHEEL_MAX_SPINS_PER_EVENT, Math.max(0, n)) : dflt; }
-function rollWheel(slices) {
-  const total = slices.reduce((n, x) => n + Math.round(x.weight * 100), 0);
-  let pick = crypto.randomInt(0, total), index = slices.length - 1;
-  for (let i = 0; i < slices.length; i++) { const w = Math.round(slices[i].weight * 100); if (pick < w) { index = i; break; } pick -= w; }
-  return { index, reward: slices[index].reward };
-}
-// Never throws and never blocks a purchase that has already been paid for. `key` makes the ids, so granting twice for the same event is a no-op.
-async function grantWheelSpins(userId, source, key, count) {
-  try {
-    const sett = await getSettings();
-    if (!sett.wheelEnabled || !userId) return;
-    const n = wheelCount(count, 0), { date, time } = nowStr();
-    for (let i = 0; i < n; i++) {
-      await db.collection('wheelSpins').doc(`${source}:${key}:${i}`).createIfAbsent({ userId, source, used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
-    }
-  } catch (e) { console.error(`Lucky Wheel: could not grant spins to ${userId} (${source}):`, e.message); }
-}
-// One free spin every day (the owner's number, 0 = off): handed over the first time the member's app asks after 00:00 on the region's clock (Uganda time), so
-// "for today" is always there and the next one comes at the next midnight. Each is its own `wheelSpins` document under a fixed id (`daily:<date>:<n>`), so asking
-// ten times in a day gives one, and a day nobody opened the app is simply not handed out (nothing is stored up). Never throws.
-const _dailySpinDay = new Map();   // uid -> the date already handled, so a busy member costs no database read
-async function grantDailySpins(uid, sett, tzMin) {
-  try {
-    const n = wheelCount(sett && sett.wheelSpinsPerDay, 0);
-    if (!sett || !sett.wheelEnabled || !uid || n <= 0) return;
-    const { date, time } = nowStr(undefined, tzMin), day = date.replace(/\//g, '-');
-    const stamp = day + ':' + n;   // (a changed number mid-day is picked up at once)
-    if (_dailySpinDay.get(uid) === stamp) return;
-    const u = await db.collection('users').doc(uid).get();
-    if (!u.exists) return;
-    const d = u.data();
-    if (d.status === 'banned' || d.registrationDone === false) return;
-    if (sett.wheelDailyNeedsPurchase === true && !((d.totalInvested || 0) > 0)) return;   // (not remembered: the day's spin comes the moment they buy)
-    for (let i = 0; i < n; i++) {
-      await db.collection('wheelSpins').doc(`daily:${day}:${uid}:${i}`).createIfAbsent({ userId: uid, source: 'daily', used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
-    }
-    if (_dailySpinDay.size > 50000) _dailySpinDay.clear();
-    _dailySpinDay.set(uid, stamp);
-  } catch (e) { console.error(`Lucky Wheel: could not give the daily spin to ${uid}:`, e.message); }
-}
-async function wheelSpinsLeft(uid) {
-  const s = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).get();
-  return s.size;
-}
-app.get('/wheel/status', async (req, res) => {
-  const uid = await verifyAuth(req);
-  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const sett = await getSettings();
-    res.set('Cache-Control', 'no-store');
-    if (!sett.wheelEnabled) return res.json({ status: 'success', enabled: false, spins: 0, slices: [] });
-    await grantDailySpins(uid, sett, undefined);
-    res.json({ status: 'success', enabled: true, spins: await wheelSpinsLeft(uid), slices: wheelSlicesOf(sett).map(x => x.reward),
-      perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0) });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
-});
-app.post('/wheel/spin', async (req, res) => {
-  const uid = await verifyAuth(req);
-  if (!uid) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
-  try {
-    let result = null;
-    await withLock('wheel:' + uid, async () => {
-      const sett = await getSettings();
-      if (!sett.wheelEnabled) { result = { code: 400, body: { status: 'error', message: 'The Lucky Wheel is not available right now.' } }; return; }
-      const uRef = db.collection('users').doc(uid), uSnap = await uRef.get();
-      if (!uSnap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
-      if (uSnap.data().status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
-      if (uSnap.data().registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
-      await grantDailySpins(uid, sett, undefined);
-      const open = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(5).get();
-      if (open.empty) { result = { code: 400, body: { status: 'error', code: 'NO_SPINS', message: wheelCount(sett.wheelSpinsPerDay, 0) > 0 ? 'You have no spins now. A new free spin comes every day at 00:00. You also earn one when a friend you invited buys a product.' : 'You have no spins. Invite a friend who buys a product to earn a spin.' } }; return; }
-      // A spin that was rolled but never finished (a crash) is finished first, with the same result.
-      const tDoc = open.docs.find(d => d.data().rollIndex != null) || open.docs[0];
-      const slices = wheelSlicesOf(sett);
-      let t = tDoc.data();
-      if (t.rollIndex == null) {
-        const roll = rollWheel(slices);
-        const stored = await tDoc.ref.updateIf({ used: false }, { rollIndex: roll.index, reward: roll.reward, rolledAt: Date.now() });
-        if (!stored) { result = { code: 409, body: { status: 'error', message: 'Please try again.' } }; return; }
-        t = Object.assign({}, t, { rollIndex: roll.index, reward: roll.reward });
-      }
-      const reward = Number(t.reward) || 0, key = 'wheel:' + tDoc.id;
-      let balance = 0;
-      await withLock('bal:' + uid, async () => {
-        if (reward > 0) {
-          await uRef.updateIf({ creditedWheelKeys: { $ne: key }, status: { $ne: 'banned' } }, {
-            walletBalance: FieldValue.increment(reward), totalEarned: FieldValue.increment(reward), creditedWheelKeys: FieldValue.arrayUnion(key),
-          });
-          const { date, time } = nowStr();
-          await db.collection('transactions').doc(key).createIfAbsent({ userId: uid, statementId: newStatementId(), type: 'turntable', description: `Lucky Wheel prize: ${fmtMoney(reward)}`, amount: reward, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
-        }
-        await tDoc.ref.update({ used: true, usedAt: Date.now() });
-        const after = await uRef.get();
-        balance = round2(Number(after.exists && after.data().walletBalance) || 0);
-      });
-      result = { code: 200, body: { status: 'success', index: t.rollIndex, reward, walletBalance: balance, spins: await wheelSpinsLeft(uid), slices: slices.map(x => x.reward) } };
-    });
-    res.status(result.code).json(result.body);
-  } catch (e) { console.error('Lucky Wheel error:', e.message); res.status(500).json({ status: 'error', message: 'The spin could not be completed. Please try again.' }); }
-});
-app.get('/admin/wheel', async (req, res) => {
-  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const sett = await getSettings();
-    res.json({ status: 'success', enabled: !!sett.wheelEnabled, slices: wheelSlicesOf(sett), perInvite: wheelCount(sett.wheelSpinsPerInvite, 1), perDay: wheelCount(sett.wheelSpinsPerDay, 0), dailyNeedsPurchase: sett.wheelDailyNeedsPurchase === true });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' }); }
-});
-app.post('/admin/wheel/save', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const b = req.body || {};
-    const slices = normalizeWheelSlices(b.slices);
-    if (!slices) return res.status(400).json({ status: 'error', message: `The wheel needs exactly ${WHEEL_SECTIONS} sections, each with a whole-number prize (0 = try again) and a chance of 0 or more, and at least one chance above 0.` });
-    const perInvite = Number(b.perInvite);
-    for (const [v, what] of [[perInvite, 'Spins for a successful invite']])
-      if (!Number.isInteger(v) || v < 0 || v > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `${what} must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
-    // Free spins every day (0 = none); a request that does not send the field leaves the stored one as it is.
-    let perDay = null;
-    if (b.perDay !== undefined) {
-      perDay = Number(b.perDay);
-      if (!Number.isInteger(perDay) || perDay < 0 || perDay > WHEEL_MAX_SPINS_PER_EVENT) return res.status(400).json({ status: 'error', message: `Free spins every day must be a whole number from 0 to ${WHEEL_MAX_SPINS_PER_EVENT}.` });
-    }
-    const dailyNeedsPurchase = b.dailyNeedsPurchase === true;
-    await db.collection('settings').doc('main').set({ wheelEnabled: b.enabled === true, wheelSlices: slices, wheelSpinsPerInvite: perInvite, ...(perDay !== null ? { wheelSpinsPerDay: perDay, wheelDailyNeedsPurchase: dailyNeedsPurchase } : {}) }, { merge: true });
-    _settingsCacheTs = 0;
-    logAdminAction(req, 'spin_wheel_saved', { enabled: b.enabled === true, perDay });
-    res.json({ status: 'success', enabled: b.enabled === true, slices, perInvite, perDay, dailyNeedsPurchase });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the Lucky Wheel' }); }
-});
-// Spins handed to ONE member by the owner (a gift, a correction). Each batch has its own request id, so a double tap or a retry cannot give them twice.
-// Works while the wheel is switched off too (the spins wait for the member). Taking back removes only spins that are still unused, oldest first.
 // The owner's check of the referral codes: how many accounts have the new format, how many still wait to be changed, whether any code is shared by two
 // accounts or points at the wrong account. POST with {fix:true} also runs the change now (it runs by itself at every start).
 app.post('/admin/referral-codes/check', async (req, res) => {
@@ -3659,37 +3448,6 @@ app.post('/admin/referral-codes/check', async (req, res) => {
     for (const r of reg.docs) { const owner = seen.get(r.id); if (r.data().kind === 'current' && owner && owner !== r.data().userId) wrong.push(r.id); }
     res.json({ status: 'success', accounts: snap.docs.length, withCode, newFormat: current, waiting, registeredWithoutCode: noCode, registryEntries: reg.docs.length, duplicates: [...new Set(dup)], mismatched: wrong });
   } catch (e) { console.error('Referral code check error:', e.message); res.status(500).json({ status: 'error', message: 'Could not check the referral codes' }); }
-});
-app.post('/admin/user/grant-spins', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const userId = String(req.body.userId || '').slice(0, 80), count = Number(req.body.count), rid = String(req.body.requestId || '');
-    if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
-    if (!Number.isInteger(count) || count < 1 || count > 100) return res.status(400).json({ status: 'error', message: 'Give a whole number of spins from 1 to 100.' });
-    if (!/^[A-Za-z0-9_-]{8,64}$/.test(rid)) return res.status(400).json({ status: 'error', message: 'Missing request id. Reload the member and try again.' });
-    const uSnap = await db.collection('users').doc(userId).get();
-    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
-    const { date, time } = nowStr();
-    for (let i = 0; i < count; i++)
-      await db.collection('wheelSpins').doc(`admin:${rid}:${i}`).createIfAbsent({ userId, source: 'admin', used: false, rollIndex: null, reward: null, date, time, createdAt: FieldValue.serverTimestamp() });
-    logAdminAction(req, 'spins_given', { userId, count });
-    res.json({ status: 'success', spins: await wheelSpinsLeft(userId), message: `${count} spin${count === 1 ? '' : 's'} given` });
-  } catch (e) { console.error('Give spins error:', e.message); res.status(500).json({ status: 'error', message: 'Could not give the spins' }); }
-});
-app.post('/admin/user/remove-spins', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const userId = String(req.body.userId || '').slice(0, 80), count = Number(req.body.count);
-    if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
-    if (!Number.isInteger(count) || count < 1 || count > 100) return res.status(400).json({ status: 'error', message: 'Take back a whole number of spins from 1 to 100.' });
-    let removed = 0;
-    await withLock('wheel:' + userId, async () => {
-      const open = await db.collection('wheelSpins').where('userId', '==', userId).where('used', '==', false).orderBy('createdAt', 'desc').limit(count).get();
-      for (const d of open.docs) { if (d.data().rollIndex != null) continue; await d.ref.delete(); removed++; }   // a spin already rolled is being paid: never touched
-    });
-    logAdminAction(req, 'spins_removed', { userId, removed });
-    res.json({ status: 'success', removed, spins: await wheelSpinsLeft(userId), message: `${removed} spin${removed === 1 ? '' : 's'} taken back` });
-  } catch (e) { console.error('Remove spins error:', e.message); res.status(500).json({ status: 'error', message: 'Could not take the spins back' }); }
 });
 app.get('/team/members', async (req, res) => {
   const userId = await verifyAuth(req);
@@ -3910,7 +3668,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -4015,7 +3773,7 @@ function publicProductView(p, sett) {
   const plan = planSchedule(p, sett);
   const st = productOpenState(p, Date.now());
   // expectedReturn is the TOTAL the member gets back (price + profit); dailyPayout / hourlyPayout are the profit shares.
-  return { ...p, cycle, expectedReturn, dailyPayout: plan.dailyPayout, hourlyPayout: plan.hourlyPayout, earnings: plan.earnings, locked: plan.locked,
+  return { ...p, cycle, expectedReturn, dailyPayout: plan.dailyPayout, hourlyPayout: plan.hourlyPayout, earnings: plan.earnings,
     isOpen: st.open, openMode: st.mode, opensAt: st.opensAt || null, closesAt: st.closesAt || null };
 }
 // ── WHY THESE READS CARRY AN ETag ──
@@ -4330,8 +4088,8 @@ app.get('/public/personalcare-images', async (req, res) => {
       getPersonalCareImage('authhero'), getPersonalCareImage('banner2'),
       getPersonalCareImage('banner3'), getPersonalCareImage('checkinbanner'), getPersonalCareImage('profilelogo'),
     ]);
-    const [teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb] = await Promise.all(['teamhero', 'sharehero', 'spinhero', 'myhero', 'ruleshero', 'avatar', 'recthumb'].map(k => getPersonalCareImage(k)));
-    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb }, IMAGE_CACHE);
+    const [teamhero, sharehero, myhero, ruleshero, avatar, recthumb] = await Promise.all(['teamhero', 'sharehero', 'myhero', 'ruleshero', 'avatar', 'recthumb'].map(k => getPersonalCareImage(k)));
+    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, teamhero, sharehero, myhero, ruleshero, avatar, recthumb }, IMAGE_CACHE);
   } catch (e) { { console.error('Public route error:', req.path, e.message); res.status(500).json({ status: 'error', message: 'Could not load this right now. Please try again.' }); }; }
 });
 // Lazy-loaded only when a member actually opens the About page -- not part
@@ -4585,405 +4343,6 @@ app.get('/account', async (req, res) => {
 // The daily check-in claim (/checkin) is removed: no screen calls it and it paid money.
 
 // ═══════════════════════════════════════════
-// TURNTABLE (daily spin wheel)
-// ═══════════════════════════════════════════
-// A PersonalCare-only feature -- Snow has no equivalent, so none of this is a port.
-//
-// Two spin sources, deliberately kept as separate concepts because they pay
-// differently and must not be able to subsidise each other:
-//   1. One FREE spin per EAT calendar day, paying a random amount inside the
-//      admin's [turntableDailyMin, turntableDailyMax] band.
-//   2. Spins EARNED by buying a product, each paying a random amount from
-//      that product's own spinMin/spinMax band. Configured per product
-//      (spinCount/spinMin/spinMax) because the owner wants every product to
-//      be able to pay differently.
-//
-// Earned spins are stored as individual `turntableSpins` documents rather
-// than a counter, because each one carries its own payout basis (the price
-// of the product that granted it). A counter would lose that, and a member
-// who bought a cheap tier then an expensive one would be paid the wrong
-// amount on one of them.
-async function grantTurntableSpins(userId, product, investmentId) {
-  try {
-    const sett = await getSettings();
-    if (!sett.turntableEnabled) return;
-    // Idempotent per purchase. This is fire-and-forget from /invest/create,
-    // so nothing today calls it twice -- but a bonus that pays out again on
-    // a retry is the kind of thing a later caller adds by accident, and one
-    // query is cheap next to silently double-granting.
-    //
-    // The check and the writes it guards run INSIDE one lock, because on its
-    // own it is a read-then-write: two calls for the same investmentId could
-    // both find nothing and both grant, which is the double-grant the query
-    // exists to stop. Keyed on the investment so two different purchases
-    // still run concurrently. Owner's question -- "what if a product spin and
-    // a daily spin combine together, can't it override??" -- is about the
-    // SPENDING side, which was already safe; this is the granting side, where
-    // the only hole actually was.
-    // AWAITED, not returned: this is called fire-and-forget from
-    // /invest/create with no .catch(), so a returned promise would carry any
-    // rejection straight past the handler below and out as an unhandled
-    // rejection.
-    if (!investmentId) { await writeTurntableSpinDocs(userId, product, null, 0); return; }
-    await withLock('spingrant:' + investmentId, async () => {
-      const already = await db.collection('turntableSpins')
-        .where('investmentId', '==', investmentId).get();
-      // A previous attempt may have died halfway through the loop. The old
-      // existence-only guard treated one surviving row as "all spins were
-      // granted" forever. Count the durable rows and fill only the missing
-      // tail while this investment lock excludes concurrent grant attempts.
-      await writeTurntableSpinDocs(userId, product, investmentId, already.size);
-    });
-  } catch (e) {
-    // Never let this break a purchase that has already been paid for. The
-    // member keeps their product; the spin is simply not granted, and the
-    // failure is loud in the logs rather than silently swallowed.
-    console.error(`Turntable: failed to grant spins to ${userId} for ${product && product.key}:`, e.message);
-  }
-}
-// The writes themselves. Split out only so the idempotency query above and
-// these can share one lock; it has no try/catch of its own because its single
-// caller already wraps it, and swallowing an error here would let that caller
-// report a grant it did not make.
-async function writeTurntableSpinDocs(userId, product, investmentId, existingCount) {
-    // Per-product config: how many spins this purchase grants, and the band
-    // each of those spins pays from. A product with no spinCount grants
-    // none, which is how "the cheapest product earns nothing" is expressed --
-    // there is no global tier threshold any more.
-    // Every one of these is re-clamped from the STORED product rather than
-    // trusted: this loop writes a document per iteration and each document
-    // is money, so the bound and the band are validated where they are used,
-    // not only where they were saved.
-    const count = Math.min(MAX_SPINS_PER_PURCHASE,
-      Math.max(0, Math.floor(Number(product && product.spinCount) || 0)));
-    if (!count) return;
-    const lo = Math.min(MAX_MONEY_AMOUNT, Math.max(0, Number(product.spinMin) || 0));
-    const hi = Math.min(MAX_MONEY_AMOUNT, Math.max(lo, Number(product.spinMax) || 0));
-    if (hi <= 0) return;
-    const { date, time } = nowStr();
-    const start = Math.min(count, Math.max(0, Math.floor(Number(existingCount) || 0)));
-    for (let i = start; i < count; i++) {
-      // The band is SNAPSHOT onto the spin, not looked up when it is spun.
-      // A member who earned a spin under one configuration keeps that deal
-      // even if the admin retunes the product afterwards -- and an admin
-      // lowering a payout cannot retroactively shrink spins already earned.
-      const spinData = {
-        // investmentId ties the spin to the purchase that paid for it: it is
-        // what makes the guard above work, and it is the only way to answer
-        // "where did this spin come from" when auditing a member's account.
-        userId, investmentId: investmentId || null, grantOrdinal: i,
-        spinMin: lo, spinMax: hi, source: 'product',
-        productKey: product.key, productName: product.name,
-        used: false, date, time, createdAt: FieldValue.serverTimestamp(),
-      };
-      if (investmentId) {
-        await db.collection('turntableSpins')
-          .doc(`grant:${investmentId}:${i}`).createIfAbsent(spinData);
-      } else {
-        await db.collection('turntableSpins').add(spinData);
-      }
-    }
-}
-// One shared roll for both spin kinds -- the daily band from settings, or a
-// product spin's own snapshot band.
-// This decides how much money a member is paid, so it does NOT use
-// Math.random(). V8's Math.random is a seeded xorshift128+ whose internal
-// state can be recovered from a modest run of outputs -- and a member sees
-// every one of their own spin results, which is exactly such a run. The
-// exposure was bounded (nobody can win past spinMax either way), but a
-// predictable generator has no business deciding payouts when the fix is
-// one line. crypto.randomInt is a CSPRNG and draws from a uniform range
-// with no modulo bias.
-//
-// Resolution is 1/100 of a shilling, matching round2()'s own precision, so
-// nothing is lost by working in integer cents here.
-// ── THE WHEEL'S OWN SLICES ──
-// Owner: "why the spin wheel has no amounts?" -- because there were none to
-// show. The payout used to be any figure at all between the admin's minimum
-// and maximum, so no slice could be labelled with anything.
-//
-// The eight amounts a member sees on the wheel and the eight the payout is
-// drawn from MUST be the same list, or the wheel lands on 600 while the
-// wallet gets 587 -- a money screen telling a lie. So they are computed HERE,
-// used by the roll, and handed to the client to render. One source of truth,
-// with no second copy in the app to keep in step (this project already keeps
-// one such pair by hand -- phoneToEmail -- and needs a dedicated test to
-// prove the two still agree; that is not a pattern worth repeating).
-//
-// The band is still the owner's: turntableDailyMin/Max for the free daily
-// spin, and each product's own spinMin/spinMax snapshotted onto the spins it
-// earned. Nothing new to configure, which is what he asked for -- "basing on
-// the set spin ranges on products amount ranges and that amount of daily
-// spin".
-var SPIN_SLICES = 8;
-function spinWheelSlices(lo, hi) {
-  lo = Math.max(0, finiteMoney(lo));
-  hi = Math.max(lo, finiteMoney(hi));
-  // A zero-width band is not a broken one: an admin who sets min == max means
-  // every spin pays exactly that, and the honest wheel shows it on all eight.
-  if (hi <= lo) return new Array(SPIN_SLICES).fill(round2(lo));
-  // Evenly spaced from lo to hi inclusive, then rounded to a step that suits
-  // the band's own width so the figures read as money rather than as
-  // arithmetic: 200 / 310 / 430 ... rather than 200 / 314.29 / 428.57. The
-  // two ENDS stay exactly lo and hi, because those are the numbers the copy
-  // under the wheel promises and the admin typed.
-  const span = hi - lo;
-  const step = span >= 8000 ? 500 : span >= 800 ? 50 : span >= 80 ? 5 : 1;
-  const out = [];
-  for (let i = 0; i < SPIN_SLICES; i++) {
-    if (i === 0) { out.push(round2(lo)); continue; }
-    if (i === SPIN_SLICES - 1) { out.push(round2(hi)); continue; }
-    const raw = lo + (span * i) / (SPIN_SLICES - 1);
-    out.push(round2(Math.min(hi, Math.max(lo, Math.round(raw / step) * step))));
-  }
-  return out;
-}
-// The roll IS the wheel: pick a slice, pay what that slice says. crypto, not
-// Math.random -- V8's Math.random is a seeded xorshift128+ whose state is
-// recoverable from a run of outputs, and a member sees every one of their own
-// results.
-function rollSpinSlice(lo, hi) {
-  const slices = spinWheelSlices(lo, hi);
-  const index = crypto.randomInt(0, slices.length);
-  return { slices, index, amount: slices[index] };
-}
-function rollSpinReward(lo, hi) {
-  return rollSpinSlice(lo, hi).amount;
-}
-function turntableDailyReward(sett) {
-  return rollSpinReward(sett.turntableDailyMin, sett.turntableDailyMax);
-}
-// The band the NEXT spin will be paid from, which is not always the daily
-// one: the spin route takes the free daily spin first if it is available and
-// otherwise the OLDEST unused earned spin, each of which carries the band its
-// product had at the moment it was granted. The wheel has to be labelled with
-// whichever of those is actually about to be used, or it shows one product's
-// prizes and pays another's.
-function spinBandOf(doc) {
-  const d = doc && doc.data ? doc.data() : doc;
-  if (!d) return null;
-  if (d.spinMin != null || d.spinMax != null) return { lo: d.spinMin, hi: d.spinMax };
-  // Spins granted before per-product bands carry a flat `reward`. Honour it:
-  // every slice reads the same, which is exactly what such a spin pays.
-  const flat = round2(Number(d.reward) || 0);
-  return { lo: flat, hi: flat };
-}
-app.get('/turntable/status', async (req, res) => {
-  const uid = await verifyAuth(req);
-  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const sett = await getSettings();
-    const snap = await db.collection('users').doc(uid).get();
-    if (!snap.exists) return res.status(404).json({ status: 'error', code: 'NOT_FOUND', message: 'User not found' });
-    const u = snap.data();
-    if (u.status === 'banned')
-      return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
-    const now = Date.now();
-    const lastKey = u.lastTurntableAt ? eatDayKey(new Date(u.lastTurntableAt)) : null;
-    const dailyAvailable = lastKey !== eatDayKey(new Date(now));
-    // A real count, not the size of a capped fetch. This used to be
-    // .limit(200).get() and report snap.size, so a member holding more than
-    // 200 unused spins was told they had 200 -- the spins existed and were
-    // spendable, but the number on screen was wrong, and totalSpins (which
-    // enables the SPIN button) was wrong with it.
-    const earnedCount = await db.collection('turntableSpins')
-      .where('userId', '==', uid).where('used', '==', false).count();
-    // The wheel is labelled with the band of the spin that is actually next,
-    // resolved exactly the way /turntable/spin resolves it: the free daily
-    // spin if it is available, otherwise the oldest unused earned one. The
-    // extra read only happens when there IS an earned spin to describe.
-    let band = { lo: sett.turntableDailyMin, hi: sett.turntableDailyMax };
-    let nextSource = 'daily';
-    if (!dailyAvailable && earnedCount > 0) {
-      const earned = await db.collection('turntableSpins')
-        .where('userId', '==', uid).where('used', '==', false)
-        .orderBy('createdAt', 'asc').limit(1).get();
-      if (!earned.empty) {
-        band = spinBandOf(earned.docs[0]) || band;
-        nextSource = 'product';
-      }
-    }
-    res.json({
-      status: 'success',
-      enabled: !!sett.turntableEnabled,
-      dailyAvailable,
-      earnedSpins: earnedCount,
-      totalSpins: (dailyAvailable ? 1 : 0) + earnedCount,
-      nextDailyAt: eatNextMidnight(now),
-      dailyMin: Number(sett.turntableDailyMin) || 0,
-      dailyMax: Number(sett.turntableDailyMax) || 0,
-      nextSource,
-      nextMin: round2(Math.max(0, finiteMoney(band.lo))),
-      nextMax: round2(Math.max(0, finiteMoney(band.hi))),
-      slices: spinWheelSlices(band.lo, band.hi),
-    });
-  } catch (e) {
-    console.error('Turntable status error:', e.message);
-    res.status(500).json({ status: 'error', message: 'Could not load the Lucky Wheel' });
-  }
-});
-app.post('/turntable/spin', async (req, res) => {
-  const uid = await verifyAuth(req);
-  if (!uid) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
-  try {
-    let result = null;
-    // Same lock discipline as /checkin: one spin at a time per member, with
-    // the balance write nested under bal:<uid>. Without this, two taps
-    // landing together would each see the same unused spin and pay it twice.
-    await withLock('turntable:' + uid, async () => {
-      const sett = await getSettings();
-      if (!sett.turntableEnabled) { result = { code: 400, body: { status: 'error', message: 'The Lucky Wheel is not available right now.' } }; return; }
-      const ref = db.collection('users').doc(uid);
-      const snap = await ref.get();
-      if (!snap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
-      const u = snap.data();
-      if (u.status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
-      if (u.registrationDone === false) { result = { code: 403, body: { status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up first.' } }; return; }
-
-      const now = Date.now();
-      const todayKey = eatDayKey(new Date(now));
-      const lastKey = u.lastTurntableAt ? eatDayKey(new Date(u.lastTurntableAt)) : null;
-      const dailyAvailable = lastKey !== todayKey;
-
-      // `roll` carries the eight slices the wheel must land on and which of
-      // them won, so the animation can stop on the exact figure being paid.
-      let reward, source, label, spinDoc = null, roll = null;
-      if (dailyAvailable) {
-        // The day is CLAIMED here, atomically, before anything is paid.
-        // withLock() is an in-process promise chain -- it serialises taps
-        // inside ONE server process and nothing more, so if this app is ever
-        // run on more than one instance two simultaneous taps could each
-        // read lastTurntableAt, each see the day as free, and each pay a
-        // daily spin. updateIf() is a single conditional Mongo write: only
-        // the request whose read matched the stored value wins, whichever
-        // process it came from.
-        const claimed = await ref.updateIf(
-          { lastTurntableAt: u.lastTurntableAt == null ? null : u.lastTurntableAt },
-          { lastTurntableAt: now });
-        if (!claimed) {
-          result = { code: 400, body: { status: 'error', message: 'That spin was already used. Come back after midnight for your free daily spin.', nextDailyAt: eatNextMidnight(now) } };
-          return;
-        }
-        roll = rollSpinSlice(sett.turntableDailyMin, sett.turntableDailyMax);
-        reward = roll.amount;
-        source = 'daily';
-        label = 'Lucky Wheel daily spin';
-      } else {
-        // Oldest unused earned spin first, so a member cannot hold back a
-        // high-value spin and burn cheap ones on other days.
-        const earned = await db.collection('turntableSpins')
-          .where('userId', '==', uid).where('used', '==', false)
-          .orderBy('createdAt', 'asc').limit(1).get();
-        if (earned.empty) {
-          result = { code: 400, body: { status: 'error', message: 'No spins left. Come back after midnight for your free daily spin.', nextDailyAt: eatNextMidnight(now) } };
-          return;
-        }
-        spinDoc = earned.docs[0];
-        // spinBandOf() also covers the older spins, granted before
-        // per-product bands, which carry a flat `reward` instead of one --
-        // honoured as a zero-width band rather than paid as 0.
-        const band = spinBandOf(spinDoc);
-        roll = rollSpinSlice(band.lo, band.hi);
-        reward = roll.amount;
-        source = 'product';
-        label = `Lucky Wheel spin from ${spinDoc.data().productName || 'a purchase'}`;
-      }
-
-      // Burn the spin BEFORE crediting. If the credit then fails, the member
-      // has lost a spin -- annoying but recoverable, and visible in the
-      // logs. Crediting first and burning second would mean a failure paid
-      // real money out and left the spin re-usable, which is unrecoverable.
-      // The daily spin was already claimed atomically above; only an earned
-      // spin still needs burning. Same order as before -- burn, then credit --
-      // because a failed credit that left the spin re-usable would pay real
-      // money out twice, while a burnt spin with no credit is recoverable.
-      if (spinDoc) {
-        const burnt = await spinDoc.ref.updateIf({ used: false }, { used: true, usedAt: now });
-        if (!burnt) {
-          result = { code: 400, body: { status: 'error', message: 'That spin was already used.' } };
-          return;
-        }
-      }
-      try {
-        await withLock('bal:' + uid, () => ref.update({
-          walletBalance: FieldValue.increment(reward),
-          totalEarned: FieldValue.increment(reward),
-        }));
-      } catch (creditErr) {
-        // The wallet did NOT move, so hand the entitlement back. This catch
-        // deliberately covers only the wallet update: if the money already
-        // landed and a later history write fails, re-arming the spin would
-        // let the same entitlement pay a second time on retry.
-        if (spinDoc) await spinDoc.ref.update({ used: false, usedAt: null }).catch(() => {});
-        else await ref.update({ lastTurntableAt: u.lastTurntableAt || null }).catch(() => {});
-        throw creditErr;
-      }
-      const { date, time } = nowStr();
-      try {
-        await db.collection('transactions').add({
-          userId: uid, statementId: newStatementId(), type: 'turntable', description: label, amount: reward,
-          status: 'success', date, time, createdAt: FieldValue.serverTimestamp(),
-        });
-      } catch (ledgerErr) {
-        // MONEY-SAFETY: the spendable balance is already correct. Never
-        // restore the spin here; doing so is a direct double-credit path.
-        // Surface the missing history row loudly for the integrity tools /
-        // operator instead of turning a bookkeeping failure into free money.
-        console.error(`MONEY-SAFETY: turntable reward ${reward} credited to ${uid} but its transaction row failed; entitlement remains consumed to prevent a double credit.`, ledgerErr.message);
-      }
-
-      const earnedLeft = await db.collection('turntableSpins')
-        .where('userId', '==', uid).where('used', '==', false).count();
-      // RE-READ the balance rather than adding the reward to the snapshot
-      // taken at the top of this lock.
-      //
-      // `u` was read before the increment, and withLock('bal:' + uid) only
-      // serialises the WRITES -- that read sits outside it. Anything else
-      // crediting this member in between (a referral commission from a
-      // downline purchase, a manual deposit being approved, an investment
-      // maturing on the sweep) lands after the read, so
-      // `u.walletBalance + reward` is short by exactly that amount. The
-      // client trusts this number: it writes it into STATE.account and the
-      // win popup counts up to it, so a member would watch their balance
-      // animate to a figure LOWER than the money they actually have and keep
-      // seeing it until the next /account fetch.
-      //
-      // /checkin, which shares this endpoint's lock discipline, sidesteps the
-      // problem by returning only the bonus and letting the client refetch.
-      // This endpoint promises a balance, so it has to be the real one. On a
-      // failed re-read, omit it -- the client already falls back to
-      // before + reward, and a null is honest where a guess is not.
-      let newBalance = null;
-      try {
-        const after = await ref.get();
-        if (after.exists) newBalance = round2(Number(after.data().walletBalance) || 0);
-      } catch (_) { newBalance = null; }
-      result = { code: 200, body: {
-        status: 'success', reward, source,
-        walletBalance: newBalance,
-        earnedSpins: earnedLeft,
-        dailyAvailable: false,
-        totalSpins: earnedLeft,
-        nextDailyAt: eatNextMidnight(now),
-        // The eight amounts this spin was drawn from, and which one won, so
-        // the wheel can stop on the exact figure being credited. Sent even
-        // though the client already has a set from /turntable/status: the
-        // spin that was actually taken may not be the one that status
-        // described (another device may have used the daily spin in
-        // between), and the wheel must be relabelled rather than land on a
-        // stale prize.
-        slices: roll ? roll.slices : null,
-        sliceIndex: roll ? roll.index : null,
-      } };
-    });
-    res.status(result.code).json(result.body);
-  } catch (e) {
-    console.error('Turntable spin error:', e.message);
-    res.status(500).json({ status: 'error', message: 'The spin could not be completed. Your balance is unchanged.' });
-  }
-});
-
-// ═══════════════════════════════════════════
 // INVESTMENTS
 // ═══════════════════════════════════════════
 app.post('/invest/create', async (req, res) => {
@@ -4991,7 +4350,7 @@ app.post('/invest/create', async (req, res) => {
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   const tier = await getProductByKey(req.body.tierKey);
   if (!tier) return res.status(400).json({ status: 'error', message: 'Unknown product' });
-  // A product with no price (an old task product) cannot be bought. Locking products ('wage') are bought like any other.
+  // A product with no price (an old task product) cannot be bought.
   if (!(Number(tier.price) > 0)) return res.status(400).json({ status: 'error', code: 'SOLD_OUT', message: 'The product has been sold out' });
   if (tier.active === false || !productOpenState(tier, Date.now()).open)
     return res.status(400).json({ status: 'error', message: 'This product is not open right now.' });
@@ -5066,8 +4425,7 @@ app.post('/invest/create', async (req, res) => {
       });
       if (!debited) { await intentRef.delete().catch(() => {}); throw new Error('Could not complete the purchase. Please try again.'); }
       const { date, time } = nowStr();
-      // The first reward is one period after the purchase (one hour for an hourly product; the whole cycle for a Locking product, which pays
-      // once). The old "first purchase pays at once" rule does not apply: the last payment must land exactly when the cycle ends.
+      // The first reward is one period after the purchase (one hour). The old "first purchase pays at once" rule does not apply: the last payment must land exactly when the cycle ends.
       const boughtAtMs = Date.now();
       cashbackNow = false;   // (the old "first purchase pays at once" switch is gone: the schedule is the same for every purchase)
       const payoutFirstAt = new Date(boughtAtMs + plan.periodMs);
@@ -5076,7 +4434,7 @@ app.post('/invest/create', async (req, res) => {
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
           status: 'active', payoutFirstAt, nextPayoutAt: payoutFirstAt, dailyPayout, payoutsTotal: plan.total, payoutsMade: 0, paidOut: 0,
           payoutModel: 'principal-last', periodMs: plan.periodMs, principal: liveTier.price, earnings: plan.earnings,
-          isFirstInvestment, commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment, category: plan.locked ? 'wage' : 'income',
+          isFirstInvestment, commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment, category: 'income',
           date, time, createdAt: FieldValue.serverTimestamp()
         });
         // A fixed id (purchase:<investment id>), so the sweep below can write the same row if the server died after the investment but before this line.
@@ -5105,12 +4463,6 @@ app.post('/invest/create', async (req, res) => {
     // The referral reward (Level 1 / 2 / 3) is paid now, on the member's first purchase. A failure here must never fail a purchase the
     // member has already paid for: the row stays pending and the 30 second reconciler pays it.
     if (isFirstInvestment) await creditReferralCommission(invId, userId, liveTier.price).catch(e => console.error('First purchase commission error:', e.message));
-    // A spin is a bonus, and failing to grant one must never fail a purchase the member
-    // has already paid for.
-    grantTurntableSpins(userId, liveTier, invId);
-    // Spin wheel: the buyer's first purchase earns a spin for the member who invited them (the invite counts when it is a real
-    // purchase, not just a sign-up). Both are fire-and-forget and idempotent.
-    if (isFirstInvestment) db.collection('users').doc(userId).get().then(async d => { const ref = d.exists && d.data().referredBy; if (ref) await grantWheelSpins(ref, 'invite', userId, (await getSettings()).wheelSpinsPerInvite); }).catch(e => console.error('Spin wheel invite grant:', e.message));
     _vipCache.delete(userId);
     // A first purchase's first cashback is due at this very moment: pay it now instead of waiting for the next sweep tick (a failure here is
     // harmless, the 0.5 s sweep pays it a moment later).
@@ -5143,7 +4495,7 @@ app.get('/investments', async (req, res) => {
       const live = byKey.get(data.tierKey);
 
 
-      return { id: d.id, ...data, category: data.category === 'wage' || data.category === 'income' ? data.category : ((Number(data.amount) || 0) === 0 ? 'wage' : 'income'), tierLabel: (live && live.name) || data.tierLabel };
+      return { id: d.id, ...data, category: 'income', tierLabel: (live && live.name) || data.tierLabel };
     });
     // serverNow lets the app run its settlement countdown on the server's clock, not on a phone clock that may be minutes out.
     res.json({ status: 'success', investments, serverNow: Date.now() });
@@ -7902,7 +7254,6 @@ const SETTINGS_CRITICAL_RANGES = {
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
   returnMultiple: [0, 1000], cycleDays: [1, 3650], maxWithdrawalsPerMonth: [0, 1000], maintenanceMinutes: [1, 10080],
   dailyCheckin: [0, MAX_MONEY_AMOUNT],
-  turntableDailyMin: [0, MAX_MONEY_AMOUNT], turntableDailyMax: [0, MAX_MONEY_AMOUNT],
   autoApproveMinSec: [0, 86400], autoApproveMaxSec: [0, 86400], autoApproveMaxAmount: [0, MAX_MONEY_AMOUNT],
   // 0 = not scheduled; upper bound is a plain sanity cap (year 2100), not a
   // real business constraint -- an admin fat-fingering a date shouldn't be
@@ -7927,7 +7278,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -7958,7 +7309,6 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
@@ -8125,8 +7475,8 @@ app.get('/admin/personalcare-images', async (req, res) => {
       getPersonalCareImage('authhero'), getPersonalCareImage('banner2'),
       getPersonalCareImage('banner3'), getPersonalCareImage('checkinbanner'), getPersonalCareImage('profilelogo'), getPersonalCareImage('loaderbg'),
     ]);
-    const [teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb, linkpreview] = await Promise.all(['teamhero', 'sharehero', 'spinhero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'].map(k => getPersonalCareImage(k)));
-    res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, loaderbg, teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb, linkpreview });
+    const [teamhero, sharehero, myhero, ruleshero, avatar, recthumb, linkpreview] = await Promise.all(['teamhero', 'sharehero', 'myhero', 'ruleshero', 'avatar', 'recthumb', 'linkpreview'].map(k => getPersonalCareImage(k)));
+    res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, loaderbg, teamhero, sharehero, myhero, ruleshero, avatar, recthumb, linkpreview });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/personalcare-image/set', async (req, res) => {
@@ -8270,12 +7620,11 @@ function productExpectedReturn(p, sett) {
 // separate ways to be refused in here and they all used to arrive as ONE
 // sentence naming four fields ("key, name, price, or cycle/return"), which
 // made a refused save pure guesswork -- the report that prompted this was
-// "product 12 failed to save spins", and spins were not among the four things
+// "product 12 failed to save", and the field was not among the four things
 // the message listed. The `null` return is unchanged: it is the contract
 // test-product-config.js drives, and every caller still reads truthiness.
 // Named `refuse`, not `bad`: several harnesses lift this function into their
-// own scope with eval/new Function, and `bad` is already the failure counter
-// in test-spin-sources.js.
+// own scope with eval/new Function, and `bad` is already the failure counter in some of them.
 function sanitizeProductInput(p, fallbackOrder, out) {
   const refuse = (field, why) => { if (out) { out.field = field; out.why = why; } return null; };
   const key = String(p?.key || '').trim();
@@ -8285,8 +7634,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
   if (p?.name != null && typeof p.name !== 'string') return refuse('Name', 'must be text');
   const name = String(p?.name || '').trim().slice(0, 100);
   if (!name) return refuse('Name', 'cannot be blank');
-  // There is no Locking category any more ('wage' was its stored name): every product pays its profit every hour. Saving a product always makes it 'income'.
-  const category = 'income';
+  const category = 'income';   // every product pays its profit every hour
   if (!plain(p?.price)) return refuse('Price', 'must be a number');
   const priceRaw = Number(p?.price);
   const price = Math.round(priceRaw);
@@ -8316,31 +7664,6 @@ function sanitizeProductInput(p, fallbackOrder, out) {
     multiplier = Number(p.multiplier);
     if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 1000)
       return refuse('Multiplier (×)', 'must be a number greater than 0 and no more than 1000');
-  }
-  // Owner: "make when l can configure every spin price for each product like
-  // product 2 buying, amount 200 to 1000 number of spins like that." Each
-  // product carries its own turntable band and spin count -- there is no
-  // global percentage or tier threshold any more.
-  let spinMin = null, spinMax = null;
-  if (p?.spinMin != null && p.spinMin !== '') {
-    spinMin = Math.round(Number(p.spinMin));
-    if (!Number.isFinite(spinMin) || spinMin < 0 || spinMin > MAX_MONEY_AMOUNT)
-      return refuse('Win from', `must be a number between 0 and ${MAX_MONEY_AMOUNT}`);
-  }
-  if (p?.spinMax != null && p.spinMax !== '') {
-    spinMax = Math.round(Number(p.spinMax));
-    if (!Number.isFinite(spinMax) || spinMax < 0 || spinMax > MAX_MONEY_AMOUNT)
-      return refuse('Win to', `must be a number between 0 and ${MAX_MONEY_AMOUNT}`);
-  }
-  // A band that runs backwards would silently pay the wrong amount, so it is
-  // rejected at save time rather than clamped quietly at spin time.
-  if (spinMin != null && spinMax != null && spinMax < spinMin)
-    return refuse('Win to', 'cannot be less than "Win from"');
-  let spinCount = 0;
-  if (p?.spinCount != null && p.spinCount !== '') {
-    spinCount = Math.round(Number(p.spinCount));
-    if (!Number.isFinite(spinCount) || spinCount < 0 || spinCount > MAX_SPINS_PER_PURCHASE)
-      return refuse('Spins per purchase', `must be a whole number between 0 and ${MAX_SPINS_PER_PURCHASE}`);
   }
   // Opening schedule -- see productOpenState() for what each field means and
   // why the two shapes (a one-off moment, and a daily window) coexist.
@@ -8400,7 +7723,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
     vip = Number(p.vip);
     if (!Number.isInteger(vip) || vip < 0 || vip > 100) return refuse('VIP level', 'must be a whole number from 0 to 100');
   }
-  return { key, name, category, price, cycle, expectedReturn, multiplier, buyLimit, vip, spinMin, spinMax, spinCount, image, active: p?.active !== false, comingSoon: p?.comingSoon === true, openAt, openFrom, openTo, order: Number.isFinite(order) ? order : fallbackOrder, deleted: false };
+  return { key, name, category, price, cycle, expectedReturn, multiplier, buyLimit, vip, image, active: p?.active !== false, comingSoon: p?.comingSoon === true, openAt, openFrom, openTo, order: Number.isFinite(order) ? order : fallbackOrder, deleted: false };
 }
 // `?region=ke` hands the editor that region's view of every product -- its
 // own price where it has one, Uganda's where it has not -- plus `overrides`,
@@ -8676,7 +7999,6 @@ app.post('/admin/user/detail', async (req, res) => {
       // modal always showed "UGX 0" / "None saved" regardless of reality.
       bankAccounts: bankSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       teamDeposits, earnedBreakdown,
-      wheelSpins: await wheelSpinsLeft(uSnap.id).catch(() => 0),
     });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
@@ -8845,7 +8167,6 @@ app.post('/admin/user/grant-asset', async (req, res) => {
       if (!u.exists) throw new Error('User not found');
       if (u.data().status === 'banned') throw new Error('This account is suspended. Unban it before giving a product.');
       const price = Number(tier.price) || 0;
-      if (tier.category === 'wage') throw new Error('Locking products are bought by members, they cannot be activated from here.');
       if (!(price > 0)) throw new Error('This product has no price set');
       // A free product earns its profit hourly like a bought one, but the member paid nothing, so no purchase price comes back.
       const plan = planSchedule(tier, sett);
@@ -10538,7 +9859,7 @@ function analyticsContractDay(inv, start, end, now) {
   const newRule = inv.payoutModel === 'principal-last';
   const principal = newRule ? Math.max(0, Math.min(Number(inv.principal) || 0, expected)) : 0;
   const target = n => newRule ? (n >= total ? expected : Math.round((expected - principal) * n / total)) : Math.round(expected * n / total);
-  // t[k-1] is the instant of the k-th payment (every local midnight; every hour for an hourly product; one payment for a Locking one).
+  // t[k-1] is the instant of the k-th payment (every local midnight; every hour for an hourly product).
   const t = payoutInstants(created0, total, tsMillis(inv.payoutFirstAt) || 0, invPeriodMs(inv));
   let first = 1, last = 0, due = 0;
   while (first <= total && t[first - 1] < start) first++;      // first payment at or after `start`
@@ -11071,7 +10392,7 @@ app.get('/admin/integrity', async (req, res) => {
 // earned" label is a real misnomer -- this field is cashback PLUS
 // referral commission PLUS checkin/gift-code/Task-Center/Mission-Center
 // bonuses, all folded into one number.
-const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable'];
+const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable'];   // 'turntable' = old Lucky Wheel prizes: kept so the totals of earlier members still count them
 async function computeUserRealTotals(userId) {
   const [txSnap, invSnap, witSnap] = await Promise.all([
     db.collection('transactions').where('userId', '==', userId).limit(50000).get(),
@@ -11884,6 +11205,8 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGUSR2', () => { backupNow().then(r => console.log(`Backup written: ${r.file} (${r.docs} documents)`)).catch(e => console.error('Backup failed:', e.message)); });
     process.on('SIGTERM', () => gracefulStop('SIGTERM'));
     process.on('SIGINT', () => gracefulStop('SIGINT'));
+    // The Locking category was removed; the owner confirmed nobody bought one. If an old one is still running it would now be paid hourly, so say so loudly.
+    db.collection('investments').where('category', '==', 'wage').where('status', '==', 'active').limit(1).get().then(q => { if (!q.empty) console.error('WARNING: an active LOCKING plan still exists (category wage). Locking was removed; it will be paid hourly, not at the end. Check investments with category wage.'); }).catch(() => {});
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (PersonalCare A to J)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);

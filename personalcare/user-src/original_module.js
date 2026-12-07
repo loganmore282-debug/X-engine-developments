@@ -243,9 +243,7 @@ var LANG_ROWS = [
   ['Click "Refresh" to check if it is successful', 'Nyiga "Ddamu ogezeeko" okukebera oba kiwedde bulungi', 'Bonyeza "Onyesha upya" ili kuangalia kama imefanikiwa', 'Cliquez sur "Actualiser" pour vérifier si le paiement a abouti', 'Kanda "Vugurura" kugira ngo urebe ko byagenze neza', 'Kanda "Garukamu" kureeba yaaba ehikire gurungi'],
   ['*Filling in the wrong payment SMS/transaction ID will result in payment loss.', '*Okuwandiika obubaka oba nnamba y\u2019entambula ekyamu kirireetera ssente okubula.', '*Kujaza SMS au kitambulisho cha muamala kisicho sahihi kutasababisha upotevu wa fedha.', '*Saisir un SMS ou un identifiant de transaction incorrect entra\u00eenera la perte du paiement.', '*Kwandika SMS cyangwa indangamuntu y\u2019ubwishyu itari yo bizatuma amafaranga abura.', '*Okuhandiika obutumwa nari namba y\u2019okworeka ebitari byo nikireetera sente kuburaho.'],
   ['Service', 'Obuyambi', 'Huduma', '=', 'Serivisi', 'Obuhwezi'],
-  ['SPIN', 'ZUNGUSA', 'ZUNGUSHA', 'TOURNER', 'ZUNGUZA', 'ZENGURUTSA'],
   ['Total', 'Omugatte', 'Jumla', '=', 'Igiteranyo', 'Byona hamwe'],
-  ['LUCKY WHEEL', 'ENKYUKAKYUKA', 'GURUDUMU', 'LA ROUE', 'URUZIGA', 'EKIZENGURUTSI'],
   ['User', 'Omukozesa', 'Mtumiaji', 'Utilisateur', 'Ukoresha', 'Omukozesa'],
   ['Verify', 'Kakasa', 'Hakiki', 'V\u00e9rifier', 'Genzura', 'Hamya'],
   ['Welcome', 'Tukwaniriza', 'Karibu', 'Bienvenue', 'Murakaza neza', 'Mukaaze gye'],
@@ -266,7 +264,6 @@ var LANG_ROWS = [
   ['Deposit Instructions', 'Ebiragiro by\'Okuteeka Ssente', 'Maelekezo ya Kuweka Pesa', 'Instructions de d\u00e9p\u00f4t', 'Amabwiriza yo kubitsa', 'Ebiragiro by\'Okuta Sente'],
   ['Edit Wallet', 'Kyusa Ensawo', 'Hariri Pochi', 'Modifier le portefeuille', 'Hindura umufuka', 'Hindura Ensaho'],
   ['Full name', 'Amannya gonna', 'Jina kamili', 'Nom complet', 'Amazina yose', 'Amaziina goona'],
-  ['Go spin', 'Genda ozunguse', 'Nenda uzungushe', 'Aller tourner', 'Genda uzunguze', 'Genda ozengurutse'],
   ['Help Centre', 'Ekifo ky\'Obuyambi', 'Kituo cha Msaada', 'Centre d\'aide', 'Ikigo cy\'ubufasha', 'Ekicweka ky\'Obuhwezi'],
   ['Invitation Reward', 'Empeera y\'Okuyita', 'Zawadi ya Mwaliko', 'R\u00e9compense de parrainage', 'Igihembo cyo gutumira', 'Empeera y\'Okweta'],
   ['Join Channel', 'Yingira mu Kitundu', 'Jiunge na Chaneli', 'Rejoindre le canal', 'Injira mu muyoboro', 'Taaha omu Kitundu'],
@@ -278,7 +275,6 @@ var LANG_ROWS = [
   ['Payment completed?', 'Osasudde?', 'Malipo yamekamilika?', 'Paiement effectu\u00e9 ?', 'Wishyuye?', 'Oshashwire?'],
   ['Manual Pay', 'Okusasula n\'engalo', 'Malipo ya mkono', 'Paiement manuel', '', ''],
   ['Every day:', 'Buli lunaku:', 'Kila siku:', 'Chaque jour :', '', ''],
-  ['free spin(s), given at 00:00.', 'okuzinga okw\'obwerere, kuweebwa ku 00:00.', 'mzunguko wa bure, hutolewa saa 00:00.', 'tour(s) gratuit(s), donné(s) à 00:00.', '', ''],
   ['Payment reminder', 'Ekijjukizo ky\'okusasula', 'Kikumbusho cha malipo', 'Rappel de paiement', 'Kwibutsa kwishyura', 'Ekijwekyezo ky\'okushashura'],
   ['Share URL', 'Gaba Lyanka', 'Shiriki Kiungo', 'Partager le lien', 'Sangiza umurongo', 'Gabana Orunyiriri'],
   ['Show password', 'Laga ekisumuluzo', 'Onyesha nenosiri', 'Afficher le mot de passe', 'Erekana ijambobanga', 'Yoreka ekisumuruzo'],
@@ -348,7 +344,6 @@ var LANG_ROWS = [
   ['Choose PAY-A or PAY B', 'Londa PAY-A oba PAY B', 'Chagua PAY-A au PAY B', 'Choisissez PAY-A ou PAY B', 'Hitamo PAY-A cyangwa PAY B', 'Toorana PAY-A nari PAY B'],
   ['Click to refresh the results.', 'Nyiga oddemu olabe ebivudde mu.', 'Bonyeza ili kuonyesha matokeo upya.', 'Cliquez pour actualiser les r\u00e9sultats.', 'Kanda kugira ngo uvugurure ibisubizo.', 'Kanda ogarukyemu oreebe ebyarugiremu.'],
   ['Could not load your plans.', 'Tetusobodde kuggya nteekateeka zo.', 'Imeshindwa kupakia mipango yako.', 'Impossible de charger vos plans.', 'Ntibyashobotse gupakira gahunda zawe.', 'Tikibaasiki kureeta enteekateeka zaawe.'],
-  ['Daily spin & bonus wins', 'Okuzungusa buli lunaku n\'ebirabo', 'Kuzungusha kila siku na zawadi', 'Tour quotidien et gains bonus', 'Kuzunguza buri munsi n\'ibihembo', 'Okuzengurutsa buri izooba n\'ebirabo'],
   ['Enter the account holder name.', 'Wandiika erinnya lya nnannyini akawunti.', 'Weka jina la mwenye akaunti.', 'Entrez le nom du titulaire du compte.', 'Andika izina rya nyir\'ikonti.', 'Handiika eiziina rya nyiini akaunti.'],
   ['Enter your current login password.', 'Wandiika ekisumuluzo kyo eky\'okuyingira ekiriwo kati.', 'Weka nenosiri lako la sasa la kuingia.', 'Entrez votre mot de passe de connexion actuel.', 'Andika ijambobanga ryawe ryo kwinjira urimo gukoresha.', 'Handiika ekisumuruzo kyaawe ky\'okutaaha ekiriho hati.'],
   ['Insufficient balance, redirecting to deposit\u2026', 'Ssente tezimala, tukutwala ku kuteeka ssente\u2026', 'Salio halitoshi, tunakupeleka kuweka pesa\u2026', 'Solde insuffisant, redirection vers le d\u00e9p\u00f4t\u2026', 'Amafaranga ntahagije, turimo kukujyana mu kubitsa\u2026', 'Sente tizihikire, nituukutwara aha kuta sente\u2026'],
@@ -357,7 +352,6 @@ var LANG_ROWS = [
   ['Please select the operator first', 'Sooka olonde kkampuni', 'Tafadhali chagua mtoa huduma kwanza', 'Veuillez d\'abord choisir l\'op\u00e9rateur', 'Nyamuneka banza uhitemo utanga serivisi', 'Banza otoorane kampuni'],
   ['Send us your payment message', 'Tuweereze obubaka bw\'okusasula', 'Tutumie ujumbe wa malipo yako', 'Envoyez-nous votre message de paiement', 'Twoherereze ubutumwa bw\'ubwishyu bwawe', 'Otwohereze obutumwa bw\'okushashura'],
   ['Showing your most recent records', 'Tulaga ebiwandiiko byo ebisembyeyo', 'Tunaonyesha rekodi zako za hivi karibuni', 'Affichage de vos enregistrements les plus r\u00e9cents', 'Twerekana amateka yawe ya vuba', 'Nituyoreka ebihandiiko byaawe ebya hati'],
-  ['Buying products earns you extra spins.', 'Okugula ebyamaguzi kukuwa okuzungusa okulala.', 'Kununua bidhaa kunakupa nafasi zaidi za kuzungusha.', 'Acheter des produits vous donne des tours suppl\u00e9mentaires.', 'Kugura ibicuruzwa bikugeza ku mahirwe yo kuzunguza.', 'Okugura ebyamaguzi nikikuha okuzengurutsa okundi.'],
   ['Enter a valid wallet account number.', 'Wandiika ennamba ya akawunti y\'ensawo entuufu.', 'Weka namba sahihi ya akaunti ya pochi.', 'Entrez un num\u00e9ro de compte de portefeuille valide.', 'Andika nimero nyayo ya konti y\'umufuka.', 'Handiika enamba ya akaunti y\'ensaho erikwecwera.'],
   ['Login Password (at least 6 characters)', 'Ekisumuluzo ky\'Okuyingira (obutasingako bubonero 6)', 'Nenosiri la Kuingia (angalau herufi 6)', 'Mot de passe de connexion (6 caract\u00e8res minimum)', 'Ijambobanga ryo kwinjira (nibura inyuguti 6)', 'Ekisumuruzo ky\'Okutaaha (obukiri bubonero 6)'],
   ['No channel link is set yet.', 'Tewannabaawo lyanka lya kitundu.', 'Hakuna kiungo cha chaneli kilichowekwa bado.', 'Aucun lien de canal n\'est encore d\u00e9fini.', 'Nta murongo w\'umuyoboro urashyirwaho.', 'Tihariho orunyiriri rw\'ekitundu.'],
@@ -376,7 +370,6 @@ var LANG_ROWS = [
   ['The two login passwords do not match.', 'Ebisumuluzo ebibiri eby\'okuyingira tebifaanagana.', 'Manenosiri mawili ya kuingia hayafanani.', 'Les deux mots de passe de connexion ne correspondent pas.', 'Amagambobanga yombi yo kwinjira ntahuye.', 'Ebisumuruzo bibiri by\'okutaaha tibirikushushana.'],
   ['The two new passwords do not match.', 'Ebisumuluzo ebiggya ebibiri tebifaanagana.', 'Manenosiri mawili mapya hayafanani.', 'Les deux nouveaux mots de passe ne correspondent pas.', 'Amagambobanga mashya yombi ntahuye.', 'Ebisumuruzo bibiri ebisya tibirikushushana.'],
   ['Earn daily wages by inviting members to invest.', 'Funa ssente buli lunaku ng\'oyita abantu okuteekamu ssente.', 'Pata malipo kila siku kwa kualika wengine kuwekeza.', 'Gagnez chaque jour en invitant des membres \u00e0 investir.', 'Injiza amafaranga buri munsi utumira abandi gushora.', 'Tunga sente buri izooba oyeta abantu kuteeramu sente.'],
-  ['One free spin every day, resetting at midnight.', 'Okuzungusa kumu kwa bwereere buli lunaku, nga kuddamu ku ttumbi.', 'Nafasi moja ya bure ya kuzungusha kila siku, inarudia usiku wa manane.', 'Un tour gratuit chaque jour, r\u00e9initialis\u00e9 \u00e0 minuit.', 'Kuzunguza rimwe ku buntu buri munsi, bisubirana saa sita z\'ijoro.', 'Okuzengurutsa rumwe okw\'obusa buri izooba, nikugarukamu aha kiro.'],
   ['Paste the payment SMS or transaction ID first', 'Sooka oteeke obubaka bw\'okusasula oba nnamba y\'okusasula', 'Kwanza bandika SMS ya malipo au namba ya muamala', 'Collez d\'abord le SMS de paiement ou l\'identifiant de la transaction', 'Banza ushyiremo SMS y\'ubwishyu cyangwa nimero y\'ubwishyu', 'Banza ota obutumwa bw\'okushashura nari enamba y\'okushashura'],
   ['Invite friends. Earn when they buy their first product.', 'Yita mikwano gyo. Ofuna ssente nga bagudde ekyamaguzi kyabwe ekisooka.', 'Alika marafiki. Unapata pesa wanaponunua bidhaa yao ya kwanza.', 'Invitez vos amis. Gagnez lorsqu\'ils ach\u00e8tent leur premier produit.', 'Tumira inshuti. Winjiza amafaranga igihe baguze igicuruzwa cyabo cya mbere.', 'Yeta abanywani baawe. Notunga sente ku barikugura ekyamaguzi kyabo eky\'okubanza.'],
   ['Share your link, create your wealth, improve your life.', 'Gaba lyanka lyo, okole obugagga bwo, otereeze obulamu bwo.', 'Shiriki kiungo chako, jenga utajiri wako, boresha maisha yako.', 'Partagez votre lien, b\u00e2tissez votre richesse, am\u00e9liorez votre vie.', 'Sangiza umurongo wawe, wubake ubutunzi bwawe, unoze ubuzima bwawe.', 'Gabana orunyiriri rwaawe, okore obugaiga bwaawe, otebeekanise amagara gaawe.'],
@@ -418,8 +411,6 @@ var LANG_ROWS = [
   ['Enter old password', 'Wandiika ekisumuluzo ekikadde', 'Weka nenosiri la zamani', 'Entrez l\'ancien mot de passe', 'Andika ijambobanga rya kera', 'Handiika ekisumuruzo ekikuru'],
   ['Enter new password', 'Wandiika ekisumuluzo ekiggya', 'Weka nenosiri jipya', 'Entrez le nouveau mot de passe', 'Andika ijambobanga rishya', 'Handiika ekisumuruzo ekisya'],
   ['Re-enter new password', 'Ddamu owandiike ekisumuluzo ekiggya', 'Weka tena nenosiri jipya', 'Saisissez à nouveau le nouveau mot de passe', 'Ongera wandike ijambobanga rishya', 'Garuka ohandiike ekisumuruzo ekisya'],
-  ['No spins left. Your next free spin unlocks at midnight.', 'Tewali kuzungusa kusigadde. Okuzungusa okw\'obwereere okuddako kujja mu ttumbi.', 'Hakuna mizungusho iliyobaki. Mzungusho wako wa bure unaofuata unafunguka usiku wa manane.', 'Plus de tours disponibles. Votre prochain tour gratuit s\'ouvre à minuit.', 'Nta kuzunguza gusigaye. Ukuzunguza kwawe k\'ubuntu gukurikira gutangira saa sita z\'ijoro.', 'Tihariho kuzengurutsa kusigaire. Okuzengurutsa kwaawe kw\'obusa nikwija aha kiro.'],
-  ['1 spin available', 'Okuzungusa 1 kuliwo', 'Mzungusho 1 unapatikana', '1 tour disponible', 'Kuzunguza 1 gurahari', 'Okuzengurutsa 1 kuriho'],
   ['Contact support for help with your account.', 'Tuukirira abayambi ku bikwata ku akawunti yo.', 'Wasiliana na msaada kwa usaidizi wa akaunti yako.', 'Contactez l\'assistance pour toute question sur votre compte.', 'Vugana na serivisi y\'abakiriya ku bibazo bya konti yawe.', 'Hikirira abahwezi ahabw\'akaunti yaawe.'],
   ['Uganda\'s boldest way to grow your money', 'Engeri esinga obuvumu mu Uganda okukuza ssente zo', 'Njia jasiri zaidi Uganda ya kukuza pesa zako', 'La façon la plus audacieuse d\'Ouganda de faire fructifier votre argent', 'Inzira ishize amanga cyane mu Uganda yo kwungura amafaranga yawe', 'Omuringo ogurikukira obumanzi muri Uganda kukuza sente zaawe'],
   ['If nothing happens, the app is already installed — open it from your home screen. On iPhone, use Share then "Add to Home Screen".', 'Bwe watabaawo kantu, pulogulaamu eteekeddwawo dda — gigguleko ku ssemasomero lyo. Ku iPhone, kozesa Share olyoke oyongere "Add to Home Screen".', 'Kama hakuna kinachotokea, programu imesakinishwa tayari — ifungue kutoka skrini yako ya kwanza. Kwenye iPhone, tumia Share kisha "Add to Home Screen".', "Si rien ne se passe, l'application est déjà installée — ouvrez-la depuis votre écran d'accueil. Sur iPhone, utilisez Partager puis « Sur l'écran d'accueil ».", 'Niba nta kibaye, porogaramu yamaze gushyirwaho — ifungure ku rupapuro rwawe rw’ibanze. Kuri iPhone, koresha Share hanyuma "Add to Home Screen".', 'Ku kutaribaho kintu, porogaraamu yaateirweho — gyigyure aha ndabiro yaawe. Aha iPhone, kozesa Share reero “Add to Home Screen”.'],
@@ -447,7 +438,6 @@ var LANG_ROWS = [
   ['Could not submit this right now', 'Tetusobodde kusindika kino kati', 'Imeshindwa kuwasilisha hili kwa sasa', 'Envoi impossible pour le moment', 'Ntibyashobotse kohereza ibi ubu', 'Tikibaasiikire kutuma eki hati'],
   ['That is not your current login password.', 'Ekyo si kisumuluzo kyo kya kati eky\'okuyingira.', 'Hilo si nenosiri lako la sasa la kuingia.', 'Ce n\'est pas votre mot de passe de connexion actuel.', 'Iryo si ijambobanga ryawe rigezweho ryo kwinjira.', 'Ekyo tikisumuruzo kyaawe kya hati eky\'okutaaha.'],
   ['That key did not open the chest.', 'Ekisumuluzo ekyo tekiggudde ssanduku.', 'Ufunguo huo haukufungua sanduku.', 'Cette clé n\'a pas ouvert le coffre.', 'Urwo rufunguzo ntirwafunguye agasanduku.', 'Ekishumuruzo ekyo tikyigwire esanduuku.'],
-  ['The spin could not be completed.', 'Okuzungusa tekusobose kuggwa.', 'Mzungusho haukukamilika.', 'Le tour n\'a pas pu être terminé.', 'Ukuzunguza ntikwashoboye kurangira.', 'Okuzengurutsa tikibaasiikire kuhika.'],
   ['That referral code is invalid. Continuing without it.', 'Koodi y\'okuyita eyo si ntuufu. Tugenda mu maaso nga tetugikozesa.', 'Msimbo huo wa mwaliko si sahihi. Tunaendelea bila huo.', 'Ce code de parrainage est invalide. Nous continuons sans lui.', 'Iyo kode yo gutumira ntiyemewe. Turakomeza tutayikoresheje.', 'Koodi y\'okweta egyo tehikire. Nitugyenda omu maisho tutarikugikozesa.'],
   ['Not confirmed yet. Paste the payment message below and submit it.', 'Tekinnakakasibwa. Teeka obubaka bw\'okusasula wammanga obusindike.', 'Bado haijathibitishwa. Bandika ujumbe wa malipo hapa chini na uwasilishe.', 'Pas encore confirmé. Collez le message de paiement ci-dessous et envoyez-le.', 'Ntibirasuzumwa. Shyiramo ubutumwa bwo kwishyura hasi maze ubwohereze.', 'Tikirahamibwa. Ota obutumwa bw\'okushashura ahansi kandi obutume.'],
   ['Submitted', 'Kisindikiddwa', 'Imewasilishwa', 'Envoyé', 'Byoherejwe', 'Kitumirwe'],
@@ -531,8 +521,6 @@ var LANG_ROWS = [
   ['New Password', 'Ekisumuluzo Ekipya', 'Nenosiri Jipya', 'Nouveau mot de passe', '', ''],
   ['New Password 2', 'Ekisumuluzo Ekipya 2', 'Nenosiri Jipya 2', 'Nouveau mot de passe 2', '', ''],
   ['Please enter your old password', 'Wandiika ekisumuluzo kyo ekikadde', 'Tafadhali weka nenosiri lako la zamani', 'Veuillez saisir votre ancien mot de passe', '', ''],
-  ['Spins left', 'Okuzungusa okusigaddewo', 'Mizunguko iliyobaki', 'Tours restants', '', ''],
-  ['No spins left', 'Tewali kuzungusa kusigaddewo', 'Hakuna mizunguko iliyobaki', 'Aucun tour restant', '', ''],
   ['Support', 'Obuyambi', 'Msaada', 'Assistance', '', ''],
   ['Prompt', 'Okutegeeza', 'Taarifa', 'Avis', '', ''],
   ['Are you sure you want to purchase this product?', 'Okakasa nti oyagala okugula ekintu kino?', 'Una uhakika unataka kununua bidhaa hii?', 'Voulez-vous vraiment acheter ce produit ?', '', ''],
@@ -548,7 +536,6 @@ var LANG_ROWS = [
   ['Please enter a valid phone number', 'Wandiika ennamba y\'essimu entuufu', 'Tafadhali weka namba sahihi ya simu', 'Veuillez saisir un numéro de téléphone valide', '', ''],
   ['Please enter the Payment Number', 'Wandiika Ennamba y\'okusasula', 'Tafadhali weka Namba ya Malipo', 'Veuillez saisir le numéro de paiement', '', ''],
   ['Please enter the Withdraw amount', 'Wandiika omuwendo gw\'okuggyamu', 'Tafadhali weka kiasi cha kutoa', 'Veuillez saisir le montant du retrait', '', ''],
-  ['The Lucky Wheel is not available right now.', 'Lucky Wheel tekuliwo kati.', 'Lucky Wheel haipatikani kwa sasa.', 'La Roue de la chance n\'est pas disponible pour le moment.', '', ''],
   ['The group link has not been set yet.', 'Link y\'ekibinja tennateekebwawo.', 'Kiungo cha kikundi bado hakijawekwa.', 'Le lien du groupe n\'a pas encore été défini.', '', ''],
   ['The service link has not been set yet.', 'Link y\'obuyambi tennateekebwawo.', 'Kiungo cha huduma bado hakijawekwa.', 'Le lien du service n\'a pas encore été défini.', '', ''],
   ['The two passwords do not match.', 'Ebisumuluzo bibiri tebikwatagana.', 'Manenosiri mawili hayalingani.', 'Les deux mots de passe ne correspondent pas.', '', ''],
@@ -569,11 +556,6 @@ var LANG_ROWS = [
   ['Withdrawal requested, processing now', 'Okusaba okuggyamu kuweereddwa, kukolebwako kati', 'Ombi la kutoa limewasilishwa, linashughulikiwa sasa', 'Retrait demandé, traitement en cours', '', ''],
   ['Bind a withdrawal account first.', 'Sooka ogatte akawunti y\'okuggyamu.', 'Unganisha akaunti ya kutoa kwanza.', 'Liez d\'abord un compte de retrait.', '', ''],
   ['Invalid amount', 'Omuwendo si mutuufu', 'Kiasi si sahihi', 'Montant invalide', '', ''],
-  ['No spins left. Come back after midnight for your free daily spin.', 'Tewali kuzungusa kusigaddewo. Komawo ekiro ekikeesezza olyoke ofune okuzungusa okw\'obwereere okwa buli lunaku.', 'Hakuna mizunguko iliyobaki. Rudi baada ya usiku wa manane kupata mzunguko wako wa bure wa kila siku.', 'Aucun tour restant. Revenez après minuit pour votre tour gratuit quotidien.', '', ''],
-  ['You have no spins. Invite a friend who buys a product to earn a spin.', '', '', 'Vous n\'avez aucun tour. Invitez un ami qui achète un produit pour gagner un tour.', '', ''],
-  ['You have no spins now. A new free spin comes every day at 00:00. You also earn one when a friend you invited buys a product.', '', '', 'Vous n\'avez aucun tour pour le moment. Un nouveau tour gratuit arrive chaque jour à 00:00. Vous en gagnez aussi un quand un ami que vous avez invité achète un produit.', '', ''],
-  ['The spin could not be completed. Please try again.', 'Okuzungusa tekusobose kuggwa. Ddamu ogezeeko.', 'Mzunguko haukukamilika. Tafadhali jaribu tena.', 'Le tour n\'a pas pu être terminé. Veuillez réessayer.', '', ''],
-  ['The spin could not be completed. Your balance is unchanged.', 'Okuzungusa tekusobose kuggwa. Ssente zo tezikyuse.', 'Mzunguko haukukamilika. Salio lako halijabadilika.', 'Le tour n\'a pas pu être terminé. Votre solde est inchangé.', '', ''],
   ['This product is not open right now.', 'Ekintu kino tekiguddwawo kati.', 'Bidhaa hii haijafunguliwa kwa sasa.', 'Ce produit n\'est pas ouvert pour le moment.', '', ''],
   ['The product has been sold out', 'Ekintu kino kiweddeko', 'Bidhaa hii imeisha', 'Ce produit est épuisé', '', ''],
   ['Payment initiated. Check your phone.', 'Okusasula kutandise. Kebera essimu yo.', 'Malipo yameanzishwa. Angalia simu yako.', 'Paiement lancé. Vérifiez votre téléphone.', '', ''],
@@ -660,18 +642,10 @@ var LANG_ROWS = [
   ['Mexico', '', 'Meksiko', 'Mexique', '', ''],
   ['Argentina', '', 'Ajentina', 'Argentine', '', ''],
   ['Colombia', '', 'Kolombia', 'Colombie', '', ''],
-  // ---- pass 2: wheel rules, payment screens, ledger labels, sign-in notices ----
-  ['How to get spins', 'Engeri y\'okufuna okuzungusa', 'Jinsi ya kupata mizunguko', 'Comment obtenir des tours', '', ''],
+  // ---- pass 2: payment screens, ledger labels, sign-in notices ----
   ['Invite', 'Yita', 'Alika', 'Inviter', '', ''],
-  ['Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.', 'Nyiga SPIN. Ekyuma kiyimirira ku kirabo ekirondeddwa awatali kulonda; buli kitundu kirina omukisa gwakyo, ebirabo ebinene biva mu bbanga.', 'Bonyeza SPIN. Gurudumu husimama kwenye zawadi iliyochaguliwa kwa nasibu; kila sehemu ina nafasi yake, kwa hivyo zawadi kubwa hutokea mara chache.', 'Appuyez sur SPIN. La roue s\'arrête sur un prix choisi au hasard ; chaque section a sa propre chance, donc les gros prix sortent moins souvent.', '', ''],
-  ['A prize is added to your wallet at once and shows in your records as a Lucky Wheel prize.', 'Ekirabo kigattibwa mu nsawo yo mangu era kirabika mu biwandiiko byo nga ekirabo kya Lucky Wheel.', 'Zawadi huongezwa kwenye pochi yako mara moja na huonekana kwenye rekodi zako kama zawadi ya Lucky Wheel.', 'Un prix est ajouté à votre portefeuille immédiatement et apparaît dans vos relevés comme un prix de la Roue de la chance.', '', ''],
-  ['A "Try again" section pays nothing, and the spin is used.', 'Ekitundu "Ddamu ogezeeko" tekisasula kintu, era okuzungusa kuba kukozeseddwa.', 'Sehemu ya "Jaribu tena" haitoi chochote, na mzunguko unatumika.', 'Une section « Réessayer » ne paie rien, et le tour est utilisé.', '', ''],
-  ['Spins do not run out of time. The oldest spin is used first.', 'Okuzungusa tekuggwaako budde. Okuzungusa okusinga obukadde kukozesebwa kusooka.', 'Mizunguko haiishi muda. Mzunguko wa zamani zaidi hutumika kwanza.', 'Les tours n\'expirent pas. Le plus ancien est utilisé en premier.', '', ''],
-  ['Prizes on the wheel', 'Ebirabo ebiri ku kyuma', 'Zawadi kwenye gurudumu', 'Prix sur la roue', '', ''],
   ['It has been added to your wallet.', 'Kigattiddwa mu nsawo yo.', 'Imeongezwa kwenye pochi yako.', 'Il a été ajouté à votre portefeuille.', '', ''],
   ['No prize this time.', 'Tewali kirabo omulundi guno.', 'Hakuna zawadi safari hii.', 'Pas de prix cette fois.', '', ''],
-  ['Try again with your next spin.', 'Ddamu ogezeeko ng\'ozunguza omulundi oguddako.', 'Jaribu tena kwa mzunguko wako unaofuata.', 'Réessayez avec votre prochain tour.', '', ''],
-  ['Spinning…', 'Kizunguka…', 'Inazunguka…', 'En rotation…', '', ''],
   ['Claimed', 'Kiweereddwa', 'Imechukuliwa', 'Réclamé', '', ''],
   ['Claim', 'Funa', 'Dai', 'Réclamer', '', ''],
   ['Could not load the bonuses', 'Tetusobodde kuggulawo bonasi', 'Imeshindwa kupakia bonasi', 'Impossible de charger les bonus', '', ''],
@@ -898,7 +872,6 @@ var LANG_PATTERNS = [
   ['Amounts must be a multiple of {0} — for example {1}.', 'Omuwendo gulina kuba gwa {0} — okugeza {1}.', 'Kiasi kinapaswa kuwa kizidishi cha {0} — kwa mfano {1}.', 'Les montants doivent être un multiple de {0} — par exemple {1}.', 'Ingano igomba kuba umubare ushobora kugabanywa na {0} — urugero {1}.', 'Omuhendo gushemereire kuba gwa {0} — nk’oku {1}.'],
   ['Withdrawal amounts should be between {0} and {1}.', 'Ssente z’okuggyamu zirina kuba wakati wa {0} ne {1}.', 'Kiasi cha kutoa kinapaswa kuwa kati ya {0} na {1}.', 'Les montants de retrait doivent être compris entre {0} et {1}.', 'Ingano yo kubikuza igomba kuba iri hagati ya {0} na {1}.', 'Sente z’okwihamu zishemereire kuba hagati ya {0} na {1}.'],
   ['One cash-out at a time — once it is paid you can request the next. Up to {0} per day.', 'Okuggyamu kumu kkumu — nga kusasuddwa osobola okusaba okuddako. Okutuuka ku {0} olunaku.', 'Kutoa pesa moja kwa wakati — baada ya kulipwa unaweza kuomba kingine. Hadi {0} kwa siku.', 'Un retrait à la fois — une fois payé, vous pouvez demander le suivant. Jusqu’à {0} par jour.', 'Kubikuza rimwe gusa — iyo bimaze kwishyurwa ushobora gusaba ibikurikira. Kugeza kuri {0} ku munsi.', 'Okwihamu rumwe — ku kushashwirwe nobaasa kushaba okundi. Kuhika aha {0} aha izooba.'],
-  ['{0} spins available', 'Okuzungusa {0} kuliwo', 'Mizungusho {0} inapatikana', '{0} tours disponibles', 'Kuzunguza {0} gurahari', 'Okuzengurutsa {0} kuriho'],
   ['Phone number must start with 0 and be {0} digits', 'Ennamba ya ssimu erina kutandika ne 0 n’eba ya nnamba {0}', 'Namba ya simu inapaswa kuanza na 0 na kuwa tarakimu {0}', 'Le numéro de téléphone doit commencer par 0 et compter {0} chiffres', 'Nimero ya telefone igomba gutangira na 0 kandi ibe imibare {0}', 'Enamba ya esimu ishemereire kutandika na 0 kandi kuba ya namba {0}'],
   ['Your payment number ({0})', 'Ennamba yo ey’okusasula ({0})', 'Namba yako ya malipo ({0})', 'Votre numéro de paiement ({0})', 'Nimero yawe yo kwishyura ({0})', 'Enamba yaawe y’okushashura ({0})'],
   ['Support hours: {0}', 'Ebiseera by’obuyambi: {0}', 'Saa za msaada: {0}', "Heures d'assistance : {0}", 'Amasaha ya serivisi: {0}', 'Obwire bw’obuhwezi: {0}'],
@@ -936,7 +909,6 @@ var LANG_PATTERNS = [
   ['Day {0} of {1}', 'Olunaku {0} ku {1}', 'Siku ya {0} kati ya {1}', 'Jour {0} sur {1}', '', ''],
   ['Coming soon in {0}', 'Kijja mu {0}', 'Inakuja baada ya {0}', 'Bientôt disponible dans {0}', '', ''],
   ['No {0} link is set yet.', 'Tewali link ya {0} eteekeddwawo.', 'Bado hakuna kiungo cha {0}.', 'Aucun lien {0} n\'est encore défini.', '', ''],
-  ['{0}. Invite a friend: {1} spin(s) when a friend you invited makes their first purchase.', '{0}. Yita mukwano: okuzungusa {1} mukwano gwo gwe wayise bw\'agula omulundi ogwasooka.', '{0}. Mwalike rafiki: mzunguko/mizunguko {1} rafiki uliyemwalika anaponunua kwa mara ya kwanza.', '{0}. Invitez un ami : {1} tour(s) quand un ami invité fait son premier achat.', '', ''],
   ['A mobile money prompt was sent to {0}. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa ku {0}. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa kwa {0}. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée au {0}. Saisissez votre code PIN pour approuver.', '', ''],
   ['A mobile money prompt was sent. Enter your PIN to approve it.', 'Okusaba kwa mobile money kusindikiddwa. Wandiika PIN yo okukkiriza.', 'Ombi la mobile money limetumwa. Weka PIN yako ili uidhinishe.', 'Une demande mobile money a été envoyée. Saisissez votre code PIN pour approuver.', '', ''],
   ['If the prompt does not come up, dial {0} on that phone to find and approve the pending payment yourself.', 'Okusaba bwe kutajja, kuba {0} ku ssimu eyo oyinze okulaba n\'okukkiriza okusasula okuli mu lindirira.', 'Ikiwa ombi halionekani, piga {0} kwenye simu hiyo ili ujipatie na kuidhinisha malipo yanayosubiri mwenyewe.', 'Si la demande n\'apparaît pas, composez {0} sur ce téléphone pour trouver et approuver vous-même le paiement en attente.', '', ''],
@@ -2532,7 +2504,6 @@ function applyBootArtwork(ai, ci){
   STATE.profileLogo = (ci.status === 'success' && ci.profilelogo) ? ci.profilelogo : null;
   STATE.teamHero = (ci.status === 'success' && ci.teamhero) ? ci.teamhero : null;
   STATE.shareHero = (ci.status === 'success' && ci.sharehero) ? ci.sharehero : null;
-  STATE.spinHero = (ci.status === 'success' && ci.spinhero) ? ci.spinhero : null;
   STATE.myHero = (ci.status === 'success' && ci.myhero) ? ci.myhero : null;
   STATE.rulesHero = (ci.status === 'success' && ci.ruleshero) ? ci.ruleshero : null;
   STATE.avatarImg = (ci.status === 'success' && ci.avatar) ? ci.avatar : null;
@@ -3434,7 +3405,6 @@ function liveChanged(key, value){
 function stopLiveRefresh(){
   _liveGen++;
   clearTimeout(_liveTimer); _liveTimer = null; _liveBusy = false;
-  STATE.wheel = null; _wheelAt = 0;
   _liveDelay = 0; _liveSigs = {}; _liveTeamAt = 0; _liveSettingsAt = 0; _liveSeenAt = {}; _liveAccountMoved = false;
 }
 function scheduleLive(gen, ms){
@@ -3481,8 +3451,6 @@ async function liveRefreshVisible(){
       patchHomeBalances();
     }
   } else ok = false;
-  // A spin may have been earned since (an invited member's first purchase): look again now and then, only while the icon is on screen.
-  if (STATE.page === 'home' && !sheet && Date.now() - _wheelAt > 25000) loadWheelStatus().catch(() => {});
 
   // Owner: "the app still serves the old data, so can't you make when it
   // loads up without even reloading or restarting app." Settings (fees,
@@ -3662,7 +3630,6 @@ window.showPage = async function(name){
   STATE.page = name;
   window.scrollTo(0, 0);   // every tab opens at its top, not wherever the previous one was scrolled
   updateNavIcons();
-  wheelFabSync();
   if (name === 'home') {
     // Deliberately NOT awaited: renderHome() does its own account/investments
     // refresh (a real network round trip even on a cache-hit repaint), and
@@ -3813,8 +3780,7 @@ function homeBannerBlockHtml(st){
 var _homeCarouselTimer = null;
 var _homeCarouselIdx = 0;
 // Self-terminating on the next tick once Home's own DOM nodes are gone --
-// same idiom this file already uses for the check-in countdown and the
-// Lucky Wheel timer, so navigating away never leaves this ticking
+// same idiom this file already uses for the check-in countdown, so navigating away never leaves this ticking
 // against a detached node.
 // The banner slides one way, forever. It must also survive the member leaving the app and coming back: a hidden page does not run animation
 // frames and delays timers, so a half-finished slide used to be left stuck. Every slide therefore carries a token; leaving or returning (or
@@ -3950,240 +3916,6 @@ function openGroupLink(){
 }
 window.openGroupLink = openGroupLink;
 // Service goes straight to the customer-service link the admin set (no dialog in between).
-// ── LUCKY WHEEL (Home): the spinning wheel icon, and the page it opens. The prizes come from the server (Admin > Settings > Lucky Wheel; the chances never
-// leave the server), and the server rolls: the wheel only animates to the section it was told. The centre shows the profile picture the owner uploaded.
-var _wheelAt = 0, _wheelSpinning = false, _wheelAngle = 0, _wheelUid = 0;
-// ── LUCKY WHEEL SOUND (made in the phone with the Web Audio API: no sound file to download) ──
-// A whoosh as the wheel is released, a click every time a section edge knocks the pointer (the clicks come fast, then slow down with the wheel), and a chime when it stops:
-// a rising run of notes for a prize, a soft low pair for no prize. The audio is switched on by the tap on SPIN (phones only allow sound after a tap); no audio support = silence.
-var _whAudio = null, _whLastTick = 0;
-function whAudioCtx(){
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    if (!_whAudio) _whAudio = new AC();
-    if (_whAudio.state === 'suspended') _whAudio.resume();
-    return _whAudio;
-  } catch (_) { return null; }
-}
-function whTone(c, freq, at, len, vol, type, glideTo){
-  const o = c.createOscillator(), g = c.createGain();
-  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, at);
-  if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, at + len);
-  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.012, len / 4)); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
-  o.connect(g); g.connect(c.destination); o.start(at); o.stop(at + len + 0.02);
-}
-function whTick(){
-  try {
-    const c = whAudioCtx(), now = performance.now(); if (!c || now - _whLastTick < 28) return;
-    _whLastTick = now; whTone(c, 1500 + Math.random() * 260, c.currentTime, 0.06, 0.22, 'triangle', 850);
-  } catch (_) {}
-}
-function whWhoosh(){
-  try {
-    const c = whAudioCtx(); if (!c) return;
-    const len = 0.75, buf = c.createBuffer(1, Math.floor(c.sampleRate * len), c.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
-    src.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(2200, t + len);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    src.connect(f); f.connect(g); g.connect(c.destination); src.start(t); src.stop(t + len);
-  } catch (_) {}
-}
-function whResultSound(won){
-  try {
-    const c = whAudioCtx(); if (!c) return; const t = c.currentTime;
-    if (won) { [523.25, 659.25, 783.99, 1046.5].forEach(function(f, i){ whTone(c, f, t + i * 0.11, 0.55, 0.28, 'sine'); whTone(c, f * 2, t + i * 0.11, 0.35, 0.08, 'triangle'); }); whTone(c, 1318.5, t + 0.5, 0.9, 0.2, 'sine'); }
-    else { whTone(c, 392, t, 0.4, 0.22, 'triangle'); whTone(c, 293.66, t + 0.22, 0.6, 0.22, 'triangle'); }
-  } catch (_) {}
-}
-function wheelHubImg(){ return STATE.profileLogo || STATE.brandLogo || (API_BASE + '/public/app-icon-192.png'); }
-function wheelPrizeText(v){
-  v = Number(v) || 0;
-  return v > 0 ? v.toLocaleString('en-US') : 'Try again';
-}
-// The disc as an SVG: black rim with bolts, ten blue and white sections, the prize on each. `labels:false` is the small icon.
-function wheelSvg(slices, opts){
-  opts = opts || {};
-  const n = slices.length || 10, cx = 150, cy = 150, R = 128, id = 'wh' + (++_wheelUid);
-  const P = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-  let segs = '', txt = '', bolts = '';
-  for (let i = 0; i < n; i++) {
-    const a0 = i * 360 / n, a1 = (i + 1) * 360 / n, c = (a0 + a1) / 2, p0 = P(a0, R), p1 = P(a1, R), blue = i % 2 === 0;
-    segs += `<path d="M${cx} ${cy}L${p0[0].toFixed(2)} ${p0[1].toFixed(2)}A${R} ${R} 0 0 1 ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Z" fill="url(#${id}${blue ? 'b' : 'w'})" stroke="#0b1a45" stroke-width="1.4"/>`;
-    if (opts.labels !== false) {
-      const t = wheelPrizeText(slices[i]), shown = t === 'Try again' ? wheelWord(t) : t, fs = t === 'Try again' ? (shown.length > 10 ? 8.5 : 11) : (t.length <= 4 ? 21 : t.length <= 6 ? 17 : t.length <= 8 ? 13.5 : 11);
-      // Every prize reads the right way up when the wheel is at rest: on the right half the words run from the middle out to the rim, on the left half
-      // from the rim in to the middle (turned half a turn), so none is upside down.
-      const flip = c > 180, tf = flip ? c - 90 + 180 : c - 90, x = flip ? -(R - 12) : R - 12;
-      txt += `<text transform="translate(${cx} ${cy}) rotate(${tf.toFixed(2)})" x="${x}" y="${(fs * 0.35).toFixed(2)}" text-anchor="${flip ? 'start' : 'end'}" font-family="Inter,Roboto,Arial,sans-serif" font-weight="800" font-size="${fs}" fill="${blue ? '#fff' : '#00329d'}" stroke="${blue ? 'rgba(0,20,80,.35)' : 'rgba(255,255,255,0)'}" stroke-width=".6" data-no-i18n>${esc(shown)}</text>`;
-    }
-    const b = P(a0, 138); bolts += `<circle cx="${b[0].toFixed(2)}" cy="${b[1].toFixed(2)}" r="4.2" fill="url(#${id}c)" stroke="#555" stroke-width=".6"/>`;
-  }
-  return `<svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
-    <radialGradient id="${id}b" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2f6df0"/><stop offset=".55" stop-color="#0a4fd6"/><stop offset="1" stop-color="#00329d"/></radialGradient>
-    <radialGradient id="${id}w" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f4f7ff"/><stop offset="1" stop-color="#dfe7fb"/></radialGradient>
-    <radialGradient id="${id}c" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#cfd5df"/><stop offset="1" stop-color="#7c8493"/></radialGradient>
-    <linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3f4d"/><stop offset=".5" stop-color="#0c0e14"/><stop offset="1" stop-color="#2a2e3a"/></linearGradient></defs>
-    <circle cx="150" cy="150" r="148" fill="url(#${id}r)"/><circle cx="150" cy="150" r="131.5" fill="#0b1a45"/>${segs}${txt}
-    <circle cx="150" cy="150" r="129" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>${bolts}
-    <circle cx="150" cy="150" r="49" fill="#0b1a45"/><circle cx="150" cy="150" r="45" fill="#fff" stroke="#00329d" stroke-width="3.5"/></svg>`;
-}
-function wheelPointerSvg(){
-  return `<svg viewBox="0 0 48 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="whpg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a5a"/><stop offset=".55" stop-color="#e0263a"/><stop offset="1" stop-color="#9c0f24"/></linearGradient></defs>
-    <path d="M24 62C24 62 5 35 5 21A19 19 0 0 1 43 21C43 35 24 62 24 62Z" fill="url(#whpg)" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><circle cx="24" cy="21" r="8" fill="#fff"/><circle cx="24" cy="21" r="4" fill="#e0263a"/></svg>`;
-}
-function ensureWheelFab(){
-  let f = document.getElementById('wheelFab');
-  if (f) return f;
-  const app = $('app'); if (!app) return null;
-  f = document.createElement('button');
-  f.id = 'wheelFab'; f.type = 'button'; f.className = 'wh-fab'; f.style.display = 'none'; f.setAttribute('aria-label', 'Lucky Wheel');
-  f.onclick = () => openWheelSheet();
-  f.innerHTML = `<span class="wh-fab-disc"></span><span class="wh-fab-hub"><img alt="" decoding="async"></span><span class="wh-fab-pin">${wheelPointerSvg()}</span><b class="wh-fab-badge" style="display:none"></b>`;
-  app.appendChild(f);
-  return f;
-}
-function wheelFabSync(){
-  const w = STATE.wheel, f = ensureWheelFab(); if (!f) return;
-  const show = !!(w && w.enabled && STATE.page === 'home');
-  f.style.display = show ? '' : 'none';
-  if (!w || !w.enabled) return;
-  const disc = f.querySelector('.wh-fab-disc'), key = (w.slices || []).join(',');
-  if (disc && disc.dataset.k !== key) { disc.innerHTML = wheelSvg(w.slices && w.slices.length ? w.slices : new Array(10).fill(0), { labels: false }); disc.dataset.k = key; }
-  const img = f.querySelector('.wh-fab-hub img'), src = wheelHubImg();
-  if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
-  const b = f.querySelector('.wh-fab-badge'), n = Number(w.spins) || 0;
-  b.style.display = n > 0 ? '' : 'none'; b.textContent = n > 99 ? '99+' : String(n);
-  f.classList.toggle('has', n > 0);
-}
-async function loadWheelStatus(){
-  _wheelAt = Date.now();
-  const r = await api('/wheel/status', { quiet: true });
-  if (r.stale) return null;
-  if (r.status === 'success') { STATE.wheel = { enabled: !!r.enabled, spins: Number(r.spins) || 0, slices: r.slices || [], perInvite: r.perInvite, perDay: r.perDay }; }
-  else if (!STATE.wheel) STATE.wheel = { enabled: false, spins: 0, slices: [] };
-  wheelFabSync();
-  // the page may already be open (it opens from the icon's own numbers): bring it up to date, and redraw the wheel only if the owner changed a prize
-  const disc = $('whDisc'), cur = STATE.wheel;
-  if (disc && cur && cur.enabled && !_wheelSpinning) {
-    const k = (cur.slices || []).join(',');
-    if (disc.dataset.k !== k && cur.slices && cur.slices.length) { disc.innerHTML = wheelSvg(cur.slices); disc.dataset.k = k; }
-    wheelBtnSync();
-  }
-  return STATE.wheel;
-}
-window.loadWheelStatus = loadWheelStatus;
-window.openWheelSheet = async function(){
-  if (_wheelSpinning) return;
-  // Opens at once from what the icon already knows (it is only on screen while the wheel is on); the numbers are refreshed underneath a moment later.
-  let w = STATE.wheel;
-  if (!w || !w.enabled) {
-    w = await loadWheelStatus();
-    if (!w || !w.enabled) { notify('The Lucky Wheel is not available right now.'); return; }
-  } else loadWheelStatus().catch(() => {});
-  _wheelAngle = 0;
-  openSheet('Lucky Wheel', `<div class="wh-wrap">
-    ${ckHero(STATE.spinHero, 'ck-hero-spin')}
-    <div class="wh-card">
-      <button type="button" class="wh-rules-btn" onclick="openWheelRules()" aria-label="Rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg><span>Rules</span></button>
-      <div class="wh-stage" id="whStage">
-        <div class="wh-disc" id="whDisc" data-k="${esc((w.slices || []).join(','))}">${wheelSvg(w.slices)}</div>
-        <div class="wh-gloss"></div>
-        <div class="wh-hub"><img alt="" src="${esc(wheelHubImg())}" decoding="async"></div>
-        <div class="wh-pointer" id="whPointer">${wheelPointerSvg()}</div>
-      </div>
-      <div class="wh-count"><span>Spins left</span> <b id="whLeft" data-no-i18n>${esc(w.spins)}</b></div>
-      <button type="button" class="wh-btn" id="whBtn" onclick="spinWheel()"></button>
-    </div>
-  </div>`);
-  $('sheetBg').classList.add('ck-wheel-page');
-  wheelBtnSync();
-};
-// Both dialogs use the app's own "Prompt" card (the one that opens when you tap Buy now): white, square-ish corners, the title in black, the words in grey,
-// flat blue text buttons under a thin line.
-function wheelPrompt(title, bodyHtml, okLabel, extraCls){
-  $('confirmSheet').innerHTML = `
-    <h3>${esc(title)}</h3>
-    <div class="ck-prompt-msg wh-p-body ${extraCls || ''}">${bodyHtml}</div>
-    <div class="ck-prompt-btns one"><button type="button" class="ck-prompt-ok" onclick="closeConfirm()">${esc(okLabel || 'OK')}</button></div>`;
-  $('confirmSheet').classList.add('ck-prompt');
-  $('confirmBg').classList.add('show');
-  lockBodyScroll(); dlgOpened();
-}
-window.openWheelRules = function(){
-  const w = STATE.wheel || {}, prizes = [...new Set((w.slices || []).map(Number))].sort((a, b) => a - b);
-  wheelPrompt('Rules', `
-    <h4>How to get spins</h4>
-    ${Number(w.perDay) > 0 ? `<div class="wh-p-row"><p><b>Every day:</b> <span>${esc(w.perDay)}</span> free spin(s), given at 00:00.</p></div>` : ''}
-    <div class="wh-p-row"><p><b>1.</b> Invite a friend: <span>${esc(w.perInvite)}</span> spin(s) when a friend you invited makes their first purchase.</p><button type="button" onclick="closeConfirm();wheelGoShare()">Invite</button></div>
-    <h4>How it works</h4>
-    <p>Tap SPIN. The wheel stops on a prize chosen at random; every section has its own chance, so the big prizes come up less often.</p>
-    <p>A prize is added to your wallet at once and shows in your records as a Lucky Wheel prize.</p>
-    <p>A "Try again" section pays nothing, and the spin is used.</p>
-    <p>Spins do not run out of time. The oldest spin is used first.</p>
-    ${prizes.length ? `<h4>Prizes on the wheel</h4><p class="wh-p-prizes" data-no-i18n>${prizes.map(v => esc(wheelPrizeText(v))).join(' &nbsp;·&nbsp; ')}</p>` : ''}`, 'OK', 'wh-p-rules');
-};
-// The 'Try again' label sits inside a no-translate group (prize figures must never change), so it is translated here by hand.
-function wheelWord(w){ try { return String(t(w)); } catch (_) { return w; } }
-function wheelBtnSync(){
-  const b = $('whBtn'); if (!b) return;
-  const n = Number((STATE.wheel || {}).spins) || 0;
-  b.disabled = _wheelSpinning || n < 1;
-  b.textContent = _wheelSpinning ? 'Spinning…' : (n < 1 ? 'No spins left' : 'SPIN');
-  const l = $('whLeft'); if (l) l.textContent = String(n);
-}
-window.wheelGoShare = function(){ closeSheet(); navigatePage('share'); };
-window.spinWheel = async function(){
-  if (_wheelSpinning) return;
-  const w = STATE.wheel; if (!w || !(w.spins > 0)) return;
-  whAudioCtx();   // switched on by this tap (phones only allow sound after one)
-  _wheelSpinning = true; wheelBtnSync();
-  const r = await post('/wheel/spin', {});
-  if (r.stale) { _wheelSpinning = false; return; }
-  if (r.status !== 'success') {
-    _wheelSpinning = false;
-    if (r.code === 'NO_SPINS') { STATE.wheel.spins = 0; wheelFabSync(); }
-    wheelBtnSync(); notify(r.message || 'The spin could not be completed. Please try again.'); return;
-  }
-  const n = (r.slices || w.slices).length || 10, seg = 360 / n, disc = $('whDisc');
-  // The section under the pointer (12 o'clock) after turning by A is the one whose middle sits at -A. Land on a random spot inside the winning section.
-  const jitter = (Math.random() - 0.5) * seg * 0.62, centre = r.index * seg + seg / 2;
-  const base = _wheelAngle - (_wheelAngle % 360);
-  _wheelAngle = base + 360 * 6 + (360 - centre - jitter);
-  if (!disc) { _wheelSpinning = false; finishSpin(r); return; }
-  whWhoosh();
-  disc.style.transition = 'transform 5.4s cubic-bezier(.1,.62,.05,1)';
-  disc.style.transform = `rotate(${_wheelAngle}deg)`;
-  const ptr = $('whPointer');
-  let done = false, lastSeg = -1, raf = 0;
-  // The pointer is knocked by every section edge that passes it (a real wheel's flapper), read from the disc's actual angle each frame.
-  const watch = () => {
-    if (done) return;
-    if (!disc.isConnected) { end(); return; }   // the page was closed while it turned: the result is still delivered
-    const m = new DOMMatrix(getComputedStyle(disc).transform), deg = (Math.atan2(m.b, m.a) * 180 / Math.PI + 360) % 360, seg = Math.floor((((360 - deg) % 360)) / seg0);
-    if (lastSeg !== -1 && seg !== lastSeg && ptr) {
-      try { ptr.animate([{ transform: 'translateX(-50%) rotate(-17deg)' }, { transform: 'translateX(-50%) rotate(3deg)', offset: .55 }, { transform: 'translateX(-50%) rotate(0deg)' }], { duration: 130, easing: 'ease-out' }); } catch (_) {}
-      whTick();
-      try { if (navigator.vibrate && performance.now() - t0 > 2500) navigator.vibrate(6); } catch (_) {}
-    }
-    lastSeg = seg; raf = requestAnimationFrame(watch);
-  };
-  const seg0 = seg, t0 = performance.now();
-  raf = requestAnimationFrame(watch);
-  const end = () => { if (done) return; done = true; cancelAnimationFrame(raf); _wheelSpinning = false; finishSpin(r); };
-  disc.addEventListener('transitionend', end, { once: true });
-  setTimeout(end, 5900);
-};
-function finishSpin(r){
-  if (STATE.account && Number.isFinite(Number(r.walletBalance))) { STATE.account.walletBalance = r.walletBalance; try { patchHomeBalances(); } catch (_) {} }
-  if (STATE.wheel) { STATE.wheel.spins = Number(r.spins) || 0; }
-  wheelFabSync(); wheelBtnSync();
-  const prize = Number(r.reward) || 0;
-  whResultSound(prize > 0);
-  if (!$('whDisc')) { if (prize > 0) ckSuccessToast(cur() + ' ' + prize.toLocaleString('en-US') + ' added to your wallet'); return; }   // the page was closed while it turned
-  if (prize > 0) wheelPrompt('Congratulations', `You won<span class="wh-p-amt" data-no-i18n>${esc(cur())} ${esc(prize.toLocaleString('en-US'))}</span>It has been added to your wallet.`, 'OK');
-  else wheelPrompt('Lucky Wheel', 'No prize this time.<br>Try again with your next spin.', 'OK');
-}
 // ── BONUS (Home): team bonuses the owner adds in Admin > Settings > Team bonuses. Progress is what the whole team has recharged; reaching a target lets the
 // member claim its reward once (the server re-checks everything). Every amount is written in the country's own currency (cur(), Br here).
 var _bonusSeq = 0;
@@ -4238,11 +3970,10 @@ function openServiceLink(){
   else notify('The service link has not been set yet.');
 }
 window.openServiceLink = openServiceLink;
-// Every product pays hourly (the Locking category is gone). A product with no price cannot be bought, so it is never listed.
+// Every product pays hourly. A product with no price cannot be bought, so it is never listed.
 function homeTabProducts(){
-  return (STATE.products || []).filter(p => p.active !== false && Number(p.price) > 0 && !ckIsWage(p));
+  return (STATE.products || []).filter(p => p.active !== false && Number(p.price) > 0);
 }
-function ckIsWage(p){ return !!p && p.category === 'wage'; }
 function paintHome(){
   // A product the admin switched off (Active unticked) is not offered on Home; owners still see it on Income.
   const products = homeTabProducts();
@@ -4261,8 +3992,6 @@ function paintHome(){
   $('pageHost').innerHTML = html;
   startHomeCarousel();
   startProductCountdowns();
-  // the spinning wheel icon: shown on Home only while the owner has the wheel on
-  if (!STATE.wheel || Date.now() - _wheelAt > 20000) loadWheelStatus().catch(() => {}); else wheelFabSync();
 }
 function patchHomeBalances(){
   const account = STATE.account || {};
@@ -4319,8 +4048,8 @@ function fmtCountdown(ms, toMidnight){
   const pad = n => String(n).padStart(2, '0');
   return pad(h) + ':' + pad(m) + ':' + pad(s);
 }
-// The settlement countdown of a product bought under the hourly / Locking rule: the real time left, never capped. Over a day it reads
-// "6d 23:59:59" (a Locking product can be days away from its release); under a day it is HH:MM:SS. Whole seconds rounded UP, so the last
+// The settlement countdown of a product bought under the hourly rule: the real time left, never capped. Over a day it reads
+// "6d 23:59:59"; under a day it is HH:MM:SS. Whole seconds rounded UP, so the last
 // second reads 00:00:01 and never a stuck 00:00:00. Older products keep the midnight style above.
 function fmtPayLeft(ms, long){
   if (!long) return fmtCountdown(ms, true);
@@ -4410,7 +4139,7 @@ function vOwnedCardHtml(inv){
         ${ckRow('Days', String(st.total))}
         ${ckRow(st.newRule ? 'Total return' : 'Total profit', ckMoney(st.expected))}
       </dl>
-      <div class="ck-oc-img${p.image ? ' has-img' : ''}">${img}${invCategory(inv) === 'wage' && !st.matured ? '<i class="ck-oc-wmul"></i>' : ''}<em class="ck-oc-st${st.matured ? ' done' : ''}${invCategory(inv) === 'wage' ? ' ck-oc-wst' : ''}">${st.matured ? 'Completed' : 'Running'}${invCategory(inv) === 'wage' ? (st.newRule ? (st.matured ? '<br>Released' : '<br>Locked') : '<br>Free') : ''}</em><span class="ck-oc-name">${esc(name)}</span></div>
+      <div class="ck-oc-img${p.image ? ' has-img' : ''}">${img}<em class="ck-oc-st${st.matured ? ' done' : ''}">${st.matured ? 'Completed' : 'Running'}</em><span class="ck-oc-name">${esc(name)}</span></div>
     </div>
     ${st.matured ? '' : `<div class="ck-oc-cd"><span>Settlement countdown</span><b data-pay-at="${nextPayoutMs(inv)}"${st.newRule ? ' data-long="1"' : ''}>${fmtPayLeft(nextPayoutMs(inv) - ckNow(), st.newRule)}</b></div>`}
   </article>`;
@@ -4453,12 +4182,8 @@ function statementStampMs(ms){
   const p = n => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-// The Income tab a plan lives in is decided by the plan itself (stamped when it was bought or activated; an older plan is read from what it
-// cost: a task product costs nothing), never by the product's current settings, so it cannot move if the admin edits or removes the product.
-function invCategory(i){ return i && (i.category === 'wage' || i.category === 'income') ? i.category : ((Number(i && i.amount) || 0) === 0 ? 'wage' : 'income'); }
 function paintAssets(){
   // Running products first, newest first inside each group; the id is the last tie-break so the order never shuffles between refreshes.
-  // One list: a plan bought before the Locking category was retired is still shown here until it is paid.
   const owned = (STATE.investments || []).filter(i => (i.status === 'active' || i.status === 'matured')).sort((x, y) =>
     (x.status === 'active' ? 0 : 1) - (y.status === 'active' ? 0 : 1)
     || (new Date(y.createdAt || 0).getTime() || 0) - (new Date(x.createdAt || 0).getTime() || 0)
@@ -4683,7 +4408,7 @@ function planStats(inv){
   const prod = (STATE.products || []).find(p => p.key === inv.tierKey);
   const newRule = inv.payoutModel === 'principal-last';
   const per = Number(inv.periodMs) > 0 ? Number(inv.periodMs) : 86400000;
-  // A product bought under the hourly / Locking rule pays many (hourly) or one (Locking) payments, so its length in DAYS is its own cycle,
+  // A product bought under the hourly rule pays many payments, so its length in DAYS is its own cycle,
   // and the days gone are worked out from the payments made.
   const payments = Number(inv.payoutsTotal)
     || (prod && Number(prod.cycle))
@@ -4698,7 +4423,7 @@ function planStats(inv){
   const matured = inv.status === 'matured' || (Number(inv.payoutsMade) || 0) >= payments;
   const principal = newRule ? Math.max(0, Math.min(Number(inv.principal) || 0, expected)) : 0;
   return {
-    total, made, expected, earned, matured, newRule, locked: newRule && per > 3600000, profit: Math.max(0, expected - principal),
+    total, made, expected, earned, matured, newRule, profit: Math.max(0, expected - principal),
     // the profit earned so far, without the purchase price coming back at the end
     earnedProfit: newRule ? Math.min(earned, Math.max(0, expected - principal)) : earned,
     amount: Number(inv.amount) || 0,
@@ -4959,7 +4684,7 @@ function rapidTapGuardOk(key){
 // copy SVG icon to be replaced by that image l made myself." Cut out of the
 // JPEG he sent by flood-filling the white PAGE inward from the border -- a
 // global white->transparent would have punched holes in the clipboard's own
-// white paper, the same trap the spin-wheel cutout hit. Height is set in CSS
+// white paper. Height is set in CSS
 // (.url-row .copy-ic img), not here, so the tile and the art stay in step.
 var COPY_TICK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
   + 'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.2 5.2L20 7"/></svg>';
@@ -5879,7 +5604,7 @@ function openSheet(title, bodyHtml){
   dismissNotify();
   ckExpectLoad();
   window._sheetSeq = (window._sheetSeq || 0) + 1;
-  $('sheetBg').classList.remove('v-rec-page', 'ck-pi-page', 'ck-rules-page', 'ck-bind-page', 'ck-dep-page', 'ck-wd-page', 'ck-rec-page', 'ck-pw-page', 'ck-inc-page', 'ck-bd-page', 'ck-bonus-page', 'ck-wheel-page');
+  $('sheetBg').classList.remove('v-rec-page', 'ck-pi-page', 'ck-rules-page', 'ck-bind-page', 'ck-dep-page', 'ck-wd-page', 'ck-rec-page', 'ck-pw-page', 'ck-inc-page', 'ck-bd-page', 'ck-bonus-page');
   $('sheetTitle').textContent = title;
   $('sheetBody').innerHTML = bodyHtml;
   // Withdraw's empty-state "Add withdrawal account" link opens Withdrawal
@@ -5911,7 +5636,7 @@ function openSheet(title, bodyHtml){
 // Backing out of Deposit or Withdraw onto Home reloads Home (the loading box, which really reads the account, investments and products),
 // then the announcement dialog opens after the loading box, as it does on a tab change or a login.
 function homeAfterSheet(title){
-  if (title !== 'Deposit' && title !== 'Withdraw' && title !== 'Bonus' && title !== 'Lucky Wheel') return;
+  if (title !== 'Deposit' && title !== 'Withdraw' && title !== 'Bonus') return;
   if (STATE.page !== 'home' || isAnyOverlayOpen()) return;
   ckExpectLoad();
   renderHome();
@@ -7625,7 +7350,6 @@ window.openInvestConfirm = function(tierKey, btn){
       return;
     }
     closeConfirm();
-    _wheelAt = 0;   // a purchase may have earned a spin for the one who invited the buyer
     showPage('home');
     ckSuccessToast('Success');
   };

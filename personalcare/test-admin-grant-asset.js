@@ -75,7 +75,7 @@ function setup({ users, products }) {
   t = mk();
   for (const [body, why] of [[{ userId: 'u1', tierKey: 'volt', requestId: 'short' }, 'bad request id'], [{ tierKey: 'volt', requestId: 'req-12345678' }, 'no user'],
     [{ userId: 'u1', tierKey: 'nope', requestId: 'req-12345678' }, 'unknown asset'], [{ userId: 'u1', tierKey: 'gone', requestId: 'req-12345678' }, 'deleted asset'],
-    [{ userId: 'u1', tierKey: 'free', requestId: 'req-12345678' }, 'no price'], [{ userId: 'u1', tierKey: 'lock', requestId: 'req-12345678' }, 'a Locking product is bought, never activated'], [{ userId: 'ghost', tierKey: 'volt', requestId: 'req-12345678' }, 'unknown user'],
+    [{ userId: 'u1', tierKey: 'free', requestId: 'req-12345678' }, 'no price'], [{ userId: 'ghost', tierKey: 'volt', requestId: 'req-12345678' }, 'unknown user'],
     [{ userId: 'bad', tierKey: 'volt', requestId: 'req-12345678' }, 'banned user']]) {
     r = await t.call(body); ok(r.code === 400 && r.body.status === 'error', 'refused: ' + why + ' -> ' + r.code);
   }

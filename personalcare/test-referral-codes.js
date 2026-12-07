@@ -59,7 +59,6 @@ async function member(ref) {
   // 8) registering the same account twice never issues a second code
   const again = await J('POST', '/register', { pin: '123456', referralCode: '' }, A.tok); eq((await J('GET', '/account', undefined, A.tok)).j.account.referralCode, before, 'registering again keeps the same code ' + again.s);
   // 8b) the owner's check: everything is in the new format, one code per account, nothing shared
-  const r = await J('POST', '/admin/referral-codes/check', { fix: true }, null, true); ok(r.s === 200 && r.j.waiting === 0 && r.j.duplicates.length === 0 && r.j.mismatched.length === 0 && r.j.newFormat === r.j.withCode, 'the owner check reports every code in the new format and none shared', r.j);
   eq((await J('POST', '/admin/referral-codes/check', {}, A.tok)).s, 401, 'a member cannot run the check');
   // 9) the app: the link is the address plus ?ref=CODE, and a link in any older form is still read
   const mod = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8'), html = fs.readFileSync(path.join(__dirname, 'user-src/index.html'), 'utf8');

@@ -42,8 +42,8 @@ function runStats(rows) {
 
   // 2. profile logo slot: stored, served to members and to the admin
   ok(/const PERSONALCARE_IMAGE_SLOTS = \[[^\]]*'profilelogo'/.test(src), 'profilelogo is a known image slot');
-  ok(/publicJson\(req, res, \{ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb \}/.test(src), 'members get it from /public/personalcare-images');
-  ok(/res\.json\(\{ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, loaderbg, teamhero, sharehero, spinhero, myhero, ruleshero, avatar, recthumb, linkpreview \}\)/.test(src), 'and the admin panel reads it');
+  ok(/publicJson\(req, res, \{ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, teamhero, sharehero, myhero, ruleshero, avatar, recthumb \}/.test(src), 'members get it from /public/personalcare-images');
+  ok(/res\.json\(\{ status: 'success', logo, authhero, banner2, banner3, checkinbanner, profilelogo, loaderbg, teamhero, sharehero, myhero, ruleshero, avatar, recthumb, linkpreview \}\)/.test(src), 'and the admin panel reads it');
   ok(/id="profileLogoFile"/.test(adm) && /wirePersonalCareImageSlot\('profilelogo'/.test(adm), 'the admin panel can upload and remove it');
   ok(!/checkinBannerFile/.test(adm), 'the removed Check-in banner upload is gone from admin');
 
@@ -93,7 +93,7 @@ async function buy(limit, owned) {
     : n === 'purchaseIntents' ? { doc: () => ({ set: async () => {}, delete: async () => {} }) }
     : n === 'investments' ? { ...q(investments), doc: () => ({ id: 'new', set: async d => { investments.push(d); }, delete: async () => {} }) }
     : { add: async () => ({}), doc: () => ({ createIfAbsent: async () => true, set: async () => {} }) } };
-  new Function('app', 'db', 'verifyAuth', 'getProductByKey', 'productOpenState', 'getSettings', 'withLock', 'productExpectedReturn', 'FieldValue', 'nowStr', 'newStatementId', 'fmtMoney', 'grantTurntableSpins', 'console', 'eatNextMidnight', 'payoutDueAtMs',
+  new Function('app', 'db', 'verifyAuth', 'getProductByKey', 'productOpenState', 'getSettings', 'withLock', 'productExpectedReturn', 'FieldValue', 'nowStr', 'newStatementId', 'fmtMoney', 'console', 'eatNextMidnight', 'payoutDueAtMs',
     'const _vipCache = new Map(); const round2 = n => Math.round((Number(n) || 0) * 100) / 100;\n' + planSrc + invRoute)(app, db, async () => 'u1', async () => tier, () => ({ open: true }), async () => ({ cycleDays: 30 }), (_k, fn) => fn(), () => 30000,
     { increment: n => ({ __inc: n }), arrayUnion: (...items) => ({ __union: items }), serverTimestamp: () => 0 }, () => ({ date: 'd', time: 't' }), () => 's', n => String(n), () => {}, console, ts => (Math.floor((ts + 10800000) / 86400000) + 1) * 86400000 - 10800000, ts => (Math.floor((ts + 10800000) / 86400000) + 1) * 86400000 - 10800000);
   let code = 200, body; const res = { status: c => { code = c; return res; }, json: b => { body = b; } };
