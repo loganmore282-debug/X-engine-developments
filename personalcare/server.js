@@ -431,7 +431,7 @@ const DEFAULT_REGION = Object.freeze(_TEST_UGANDA ? {
 } : {
   key: 'et', name: 'Ethiopia', currency: 'ETB', dialCode: '251',
   localLength: 9, prefixes: ['9', '7'], utcOffsetMin: 180,
-  active: true, isDefault: true, languages: ['en'], defaultLang: 'en',
+  active: true, isDefault: true, languages: ['en', 'am'], defaultLang: 'en',
 });
 let _mainAllowedHosts = [];
 let _baseDomain = 'personalcare-platform.com';

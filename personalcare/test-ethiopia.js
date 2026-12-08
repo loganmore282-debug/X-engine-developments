@@ -15,7 +15,7 @@ const J = async (m, p, b, tok) => { const r = await fetch(base + p, { method: m,
   const T = su.j.token; ok((await J('POST', '/register', { referralCode: '', pin: '123456' }, T)).s === 200, 'registration');
   const acct = (await J('GET', '/account', null, T)).j.account; ok(/^\+251[97]\d{8}$/.test(acct.phone), 'stored as +251 and nine digits: ' + acct.phone);
   const R = (await J('GET', '/account', null, T)).j.region;
-  eq([R.name, R.currency, R.dialCode, R.utcOffsetMin, R.languages, R.defaultLang], ['Ethiopia', 'ETB', '251', 180, ['en'], 'en'], 'the region is Ethiopia: ETB, +251, UTC+3, English');
+  eq([R.name, R.currency, R.dialCode, R.utcOffsetMin, R.languages, R.defaultLang], ['Ethiopia', 'ETB', '251', 180, ['en', 'am'], 'en'], 'the region is Ethiopia: ETB, +251, UTC+3, English and Amharic');
   // wallet networks
   const save = (network, phone) => J('POST', '/bank/save', { holder: 'Abebe Bekele', network, phone }, T), list = async () => (await J('GET', '/bank/list', null, T)).j.accounts;
   eq((await save('Telebirr', '91 234 56 78')).s, 200, 'Telebirr saves'); let a = await list(); eq([a[0].network, a[0].phone], ['Telebirr', '+251912345678'], 'as a +251 number');
