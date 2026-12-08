@@ -5,6 +5,7 @@ const express     = require('express');
 const admin       = require('firebase-admin');
 const cors        = require('cors');
 const crypto      = require('crypto');
+const bankpay     = require('./bankpay');
 const fs          = require('fs');
 const path        = require('path');
 const os          = require('os'); // used by /admin/system-health below
@@ -165,7 +166,7 @@ app.use('/admin/', async (req, _res, next) => {
 });
 // These routes move real money, so they get the strict 60/min per-user cap rather than only the 400/min global one.
 ['/withdraw/request', '/invest/create', '/bonus/claim', '/bank/save', '/register',
- '/redeem', '/deposit/manual/order', '/deposit/manual/submit']
+ '/redeem', '/deposit/manual/order', '/deposit/manual/submit', '/deposit/bankpay/order']
   .forEach(p => app.use(p, apiLimiter));
 // ── BODY PARSING ──
 // A tight 64kb cap by default; admin routes that carry a base64 product
@@ -198,9 +199,9 @@ app.use((req, res, next) => { req._country = MEMBER_COUNTRY; next(); });   // ev
 let _dbWipeRunning = false;
 app.use((req, res, next) => (_dbWipeRunning && req.path !== '/health' && !req.path.startsWith('/admin/')) ? res.status(503).json({ status: 'error', message: 'The system is being reset. Try again in a minute.' }) : next());
 
-// ── ONE COUNTRY: SENEGAL ──
-// Everything is stored, paid and shown in FCFA (XOF), account numbers are Senegal's (+221, 9 digits), the clock is Africa/Dakar (UTC+0). There is no conversion layer.
-const MEMBER_COUNTRY = (process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production') ? 'ug' : 'sn'; // 'ug' only in tests
+// ── ONE COUNTRY: ETHIOPIA ──
+// Everything is stored, paid and shown in ETB (birr), account numbers are Ethiopia's (+251, 9 digits), the clock is Africa/Addis_Ababa (UTC+3). There is no conversion layer.
+const MEMBER_COUNTRY = (process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production') ? 'ug' : 'et'; // 'ug' only in tests
 
 // PersonalCare runs entirely on one Hostinger VPS -- backend (pm2, :3000) and both
 // static frontends (nginx, app./admin. subdomains) on the same box. The
@@ -418,19 +419,19 @@ const SHARE_DOMAIN = (() => {
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d) ? d : '';
 })();
 
-// Senegal is the only supported country: money is FCFA (XOF), numbers are +221 with 9 digits, the clock is Africa/Dakar (UTC+0).
+// Ethiopia is the only supported country: money is ETB (birr), numbers are +251 with 9 digits (they start with 9 or 7), the clock is Africa/Addis_Ababa (UTC+3).
 // Historical accounts of another country remain in storage for review, but cannot sign in.
 // TEST SWITCH ONLY: some checks run the server with PERSONALCARE_TEST_REGION=ug (Uganda, UGX, +256, MTN / Airtel names). Ignored in production.
 const _TEST_UGANDA = process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production';
-const DEFAULT_REGION_KEY = _TEST_UGANDA ? 'ug' : 'sn';
+const DEFAULT_REGION_KEY = _TEST_UGANDA ? 'ug' : 'et';
 const DEFAULT_REGION = Object.freeze(_TEST_UGANDA ? {
   key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256',
   localLength: 9, prefixes: ['7'], utcOffsetMin: 180,
   active: true, isDefault: true, languages: ['en'], defaultLang: 'en',
 } : {
-  key: 'sn', name: 'Senegal', currency: 'FCFA', dialCode: '221',
-  localLength: 9, prefixes: ['7'], utcOffsetMin: 0,
-  active: true, isDefault: true, languages: ['fr', 'en'], defaultLang: 'fr',
+  key: 'et', name: 'Ethiopia', currency: 'ETB', dialCode: '251',
+  localLength: 9, prefixes: ['9', '7'], utcOffsetMin: 180,
+  active: true, isDefault: true, languages: ['en'], defaultLang: 'en',
 });
 let _mainAllowedHosts = [];
 let _baseDomain = 'personalcare-platform.com';
@@ -545,6 +546,7 @@ app.use(async (req, res, next) => {
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000, payNameManual: '',
+  bankpayEnabled: true, bankpayBankcode: 'bank',   // BankPay deposits (needs BANKPAY_MEMBER_ID and BANKPAY_KEY on the server); the code is the payment type BankPay gave for ETB
   welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
@@ -721,7 +723,7 @@ async function getProductsRaw() {
     const touchedKeys = new Set(saved.map(p => p.key));
     const merged = saved.filter(p => !p.deleted)
       .concat(DEFAULT_PRODUCTS.filter(p => !touchedKeys.has(p.key)));
-    // Every product is the same kind (it pays its profit every day at 00:00 Senegal time). A product that costs nothing cannot be bought.
+    // Every product is the same kind (it pays its profit every day at 00:00 Ethiopia time). A product that costs nothing cannot be bought.
     merged.forEach(p => { p.category = 'income'; });
     merged.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
     // VIP is numbered automatically: a product with no VIP typed in the admin gets its place by price (the cheapest is VIP 1, the next VIP 2, ...), so a new
@@ -1009,10 +1011,10 @@ function fmtMoney(n, currency) {
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 // Cut the text first: the tag-stripping pattern is quadratic on a long run of '<' with no '>', so an unbounded string could freeze the one-process server.
 function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g, '').trim(); }
-// The region's own wall clock: Dakar (UTC+0, no daylight saving) for Senegal, and whatever
+// The region's own wall clock: Addis Ababa (UTC+3, no daylight saving) for Ethiopia, and whatever
 // utcOffsetMin the admin set for any other country -- a withdraw window of
 // "09:00 to 17:00" has to mean nine in the morning where the member lives,
-// not nine in Kampala. Still named eatNow() (the app began in East Africa); it is Dakar time now.
+// not nine in Kampala. Still named eatNow() (the app began in East Africa); it is Addis Ababa time now.
 function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 0) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
 // The fee charged on a withdrawal: the one fee set in Admin -> Settings, the same every day of the week (there is no weekend fee).
@@ -1142,7 +1144,7 @@ function invPeriodMs(inv) { return Number(inv && inv.periodMs) > 0 ? Number(inv.
 // ── The payout plan of a bought product (owner: "if one buys a product of 5k for 2 days then total will be 5400, so 200 daily, so the
 // last day he gets 200 and the last hour gets his purchase price back") ──
 // The product's total payout is the income itself, paid in equal daily shares: a total of 5,400 over 2 days pays 2,700 a day. No purchase price is added or paid back.
-//   * Every product pays that profit in equal daily shares straight into the wallet, each at 00:00 Senegal time (the first at the first midnight after the
+//   * Every product pays that profit in equal daily shares straight into the wallet, each at 00:00 Ethiopia time (the first at the first midnight after the
 //     purchase), and the purchase price comes back together with the very last share (the last midnight of the cycle).
 // Rows written before this rule have no `payoutModel` and keep the old schedule exactly (the whole total paid daily, no price back).
 function planSchedule(p, sett) {
@@ -1152,7 +1154,7 @@ function planSchedule(p, sett) {
   const earnings = expectedReturn;   // the total IS the income: no purchase price is added or paid back
   return {
     price, cycle, expectedReturn, earnings,
-    total: cycle,                  // one payment a day, at 00:00 Senegal time
+    total: cycle,                  // one payment a day, at 00:00 Ethiopia time
     periodMs: 86400000,
     dailyPayout: Math.round(earnings / cycle),
   };
@@ -1338,11 +1340,11 @@ function cleanPhone(raw, region) {
 // 0.../256.../+256... shapes every existing member uses keep working untouched; every other country must be typed internationally.
 // The member app carries the same list (ACCOUNT_COUNTRIES in user-src/original_module.js); test-account-countries.js keeps them equal.
 const ACCOUNT_COUNTRIES = [
-  (process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production') ? ['UG', 'Uganda', '256', 9, 9] : ['SN', 'Senegal', '221', 9, 9],
+  (process.env.PERSONALCARE_TEST_REGION === 'ug' && process.env.NODE_ENV !== 'production') ? ['UG', 'Uganda', '256', 9, 9] : ['ET', 'Ethiopia', '251', 9, 9],
 ].map(([iso, name, dial, min, max]) => ({ iso, name, dial, min, max }));
 function isOfferedIso(iso) { return iso === ACCOUNT_COUNTRIES[0].iso; }
-// The canonical form of a member's account number: "+221" + the 9 digits of a Senegalese mobile number (they start with 7: 70, 75, 76, 77, 78), or null.
-// Typed as 77 123 45 67, 0771234567, 221771234567 or +221 77 123 45 67 - all the same account.
+// The canonical form of a member's account number: "+251" + the 9 digits of an Ethiopian mobile number (they start with 9 or 7), or null.
+// Typed as 91 234 56 78, 0912345678, 251912345678 or +251 91 234 56 78 - all the same account.
 function accountPhone(raw) {
   const t = String(raw == null ? '' : raw);
   if (/[^0-9+\-\s().]/.test(t)) return null;
@@ -2784,7 +2786,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (['teamBonuses', 'bonusIdByTarget', 'referralBonuses', 'productBonuses', 'referencePrefix', 'parkedHosts', 'baseDomain'].includes(k)) continue;
+      if (['teamBonuses', 'bonusIdByTarget', 'referralBonuses', 'productBonuses', 'referencePrefix', 'parkedHosts', 'baseDomain', 'bankpayEnabled', 'bankpayBankcode'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -2793,6 +2795,7 @@ app.get('/public/settings', async (req, res) => {
     publicJson(req, res, { status: 'success', settings: {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
+      bankpayOn: bankpayOn(s),   // the Deposit page pays through BankPay when this is true
       payoutManual: true,   // every payout is sent by hand
       depositAvailable: true,
       shareDomain: SHARE_DOMAIN,
@@ -3244,7 +3247,7 @@ async function completeRegistrationCore(userId, referralCode, phone) {
       // the whole country was shut. Reported as "make sure referrals are
       // working". Two regions sharing a currency have no arithmetic problem,
       // which is the only thing this rule was ever protecting.
-      if (!['sn', 'ug'].includes(String(refDoc.data().regionKey || DEFAULT_REGION_KEY)))
+      if (!['et', 'sn', 'ug'].includes(String(refDoc.data().regionKey || DEFAULT_REGION_KEY)))   // a code made while the app ran in Senegal still works
         return { code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a valid referral code.' } };
       referrerId = refDoc.id;
     }
@@ -3489,7 +3492,7 @@ app.post('/invest/create', async (req, res) => {
       });
       if (!debited) { await intentRef.delete().catch(() => {}); throw new Error('Could not complete the purchase. Please try again.'); }
       const { date, time } = nowStr();
-      // The first reward arrives at the first 00:00 (Senegal time) after the purchase and then every midnight. The old "first purchase pays at once" rule does not apply.
+      // The first reward arrives at the first 00:00 (Ethiopia time) after the purchase and then every midnight. The old "first purchase pays at once" rule does not apply.
       const boughtAtMs = Date.now();
       cashbackNow = false;   // (the old "first purchase pays at once" switch is gone: the schedule is the same for every purchase)
       const payoutFirstAt = new Date(eatNextMidnight(boughtAtMs));
@@ -3855,7 +3858,7 @@ app.post('/withdraw/request', async (req, res) => {
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     // Every payout is sent by hand by the owner, to a Manual Pay account.
-    if (!['Wave', 'Orange Money', 'Manual Pay'].includes(rawNetwork)) throw new Error('Choose a Wave or Orange Money account to withdraw to.');
+    if (!['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia', 'Bank Account', 'Manual Pay'].includes(rawNetwork)) throw new Error('Choose a Telebirr, M-Pesa or bank account to withdraw to.');
     const ref = await uniqueRef(await mobileMoneyRefPrefix());
     // This adapter has no real multi-document rollback. Persist the request
     // first, then charge once with a durable token that recovery can inspect.
@@ -4137,11 +4140,11 @@ app.post('/bank/save', async (req, res) => {
   if (!holder || !rawNetwork) return res.status(400).json({ status: 'error', message: 'Fill in all fields' });
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
-  // The payout account is a Wave or Orange Money number (a Senegal mobile number, saved in the same +221 form as the sign-in number); a legacy Manual Pay
-  // account (any account number or handle) still saves. Every payout is sent by hand by the owner.
-  if (!['Wave', 'Orange Money', 'Manual Pay'].includes(rawNetwork)) return res.status(400).json({ status: 'error', message: 'Choose Wave or Orange Money.' });
+  // The payout account is a Telebirr or M-Pesa number (an Ethiopian mobile number, saved in the same +251 form as the sign-in number) or an account at the
+  // Commercial Bank of Ethiopia (its account number); an older Bank Account / Manual Pay account still saves. Every payout is sent by hand by the owner.
+  if (!['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia', 'Bank Account', 'Manual Pay'].includes(rawNetwork)) return res.status(400).json({ status: 'error', message: 'Choose Telebirr, M-Pesa or Commercial Bank of Ethiopia.' });
   let acct;
-  if (rawNetwork === 'Manual Pay') {
+  if (rawNetwork !== 'Telebirr' && rawNetwork !== 'M-Pesa') {
     acct = String(textOf(req.body.phone || req.body.accountNumber)).replace(/\s+/g, '').trim();
     if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(acct)) return res.status(400).json({ status: 'error', message: 'Enter a valid account number.' });
   } else {
@@ -4603,7 +4606,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'annEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['bankpayEnabled', 'maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'annEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -4637,7 +4640,7 @@ app.post('/admin/settings/update', async (req, res) => {
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Senegal settings are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Ethiopia settings are supported.' });
     delete updates.weekendFeePct;   // there is no weekend fee any more
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
@@ -4700,6 +4703,11 @@ app.post('/admin/settings/update', async (req, res) => {
     }
     // The two method names on the deposit page (the first one and the "Manual Pay" one) are free text the owner can rename: plain text only,
     // short, and blank means the default name.
+    if ('bankpayBankcode' in updates) {
+      const v = String(updates.bankpayBankcode == null ? '' : updates.bankpayBankcode).trim();
+      if (!/^[A-Za-z0-9_-]{1,32}$/.test(v)) return res.status(400).json({ status: 'error', message: 'The BankPay payment type code must be 1 to 32 letters, digits, - or _.' });
+      updates.bankpayBankcode = v;
+    }
     ['payNameManual'].forEach(k => {
       if (!(k in updates)) return;
       const v = String(updates[k] == null ? '' : updates[k]).replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
@@ -4929,7 +4937,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
   if (p?.name != null && typeof p.name !== 'string') return refuse('Name', 'must be text');
   const name = String(p?.name || '').trim().slice(0, 100);
   if (!name) return refuse('Name', 'cannot be blank');
-  const category = 'income';   // every product pays its profit every day at 00:00 Senegal time
+  const category = 'income';   // every product pays its profit every day at 00:00 Ethiopia time
   if (!plain(p?.price)) return refuse('Price', 'must be a number');
   const priceRaw = Number(p?.price);
   const price = Math.round(priceRaw);
@@ -5024,7 +5032,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 // Without a region it returns the RAW documents exactly as before, which is
 // the founding region's own editor.
 // ── STARTER PRODUCTS: Produit A to Produit L ──
-// Owner's table (FCFA): price, daily income, 90 days; the total income in the table is the daily income x 90 (no purchase price is added or paid back).
+// Owner's table (ETB): price, daily income, 90 days; the total income in the table is the daily income x 90 (no purchase price is added or paid back).
 // They are ordinary saved products (name, price, days, picture, VIP all editable or deletable in Admin > Assets).
 const STARTER_PRICES = [3000, 6000, 10000, 20000, 50000, 80000, 150000, 300000, 500000, 900000, 1200000, 1500000];
 const STARTER_DAILY = [1000, 2060, 3380, 6700, 17500, 28800, 57000, 120000, 225000, 350000, 480000, 600000];
@@ -5139,7 +5147,7 @@ app.post('/admin/products/save', async (req, res) => {
   try {
     const list = Array.isArray(req.body.products) ? req.body.products : [];
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Senegal products are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Ethiopia products are supported.' });
     const sanitized = [];
     // Owner: "make sure all 2 asset name fields are editable" -- Key is no
     // longer locked once an asset exists, so a save can now be a RENAME
@@ -6346,6 +6354,145 @@ app.post('/deposit/manual/status', async (req, res) => {
       message: state === 'failed' ? String(d.failureReason || 'This payment was not completed.') : '' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment right now' }); }
 });
+
+// ═══════════════════════════════════════════
+// BANKPAY DEPOSITS (see bankpay.js for the protocol)
+// ═══════════════════════════════════════════
+function bankpayCfg(sett) {
+  const memberId = String(process.env.BANKPAY_MEMBER_ID || '').trim(), key = String(process.env.BANKPAY_KEY || '').trim();
+  if (!memberId || !key) return null;
+  return { memberId, key, base: String(process.env.BANKPAY_BASE || 'https://pay.bankpay.cfd'), bankcode: String((sett && sett.bankpayBankcode) || 'bank'), currency: currentRegion().currency || 'ETB', timeoutMs: 15000 };
+}
+function bankpayOn(sett) { return !!sett && sett.bankpayEnabled !== false && !!bankpayCfg(sett); }
+// The address BankPay calls back: PUBLIC_API_URL when it is set, else this request's own address (behind nginx the API lives under /k7x2/, which nginx removes before the app sees the path).
+function publicApiBase(req) {
+  if (process.env.PUBLIC_API_URL) return String(process.env.PUBLIC_API_URL).replace(/\/+$/, '');
+  const prefix = process.env.PUBLIC_API_PREFIX !== undefined ? String(process.env.PUBLIC_API_PREFIX).replace(/^\/+|\/+$/g, '') : (req.get('x-forwarded-proto') ? 'k7x2' : '');
+  return req.protocol + '://' + req.get('host') + (prefix ? '/' + prefix : '');
+}
+const BANKPAY_ORDER_MS = 60 * 60 * 1000;
+app.get('/admin/bankpay', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    res.json({ status: 'success', configured: !!bankpayCfg(sett), enabled: sett.bankpayEnabled !== false, bankcode: String(sett.bankpayBankcode || 'bank'), notifyUrl: publicApiBase(req) + '/bankpay/notify' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read BankPay' }); }
+});
+app.post('/deposit/bankpay/order', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  const amt = paymentAmount(req.body.amount);
+  if (isNaN(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Invalid amount' });
+  if (amt > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
+  try {
+    const [uSnap, sett] = await Promise.all([db.collection('users').doc(userId).get(), getSettings()]);
+    const cfg = bankpayCfg(sett);
+    if (!cfg || sett.bankpayEnabled === false) return res.status(400).json({ status: 'error', message: 'Recharges are not available right now.' });
+    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    if (_userBeingDeleted.has(userId)) return res.status(400).json({ status: 'error', message: 'This account is currently being processed. Try again shortly.' });
+    if (uSnap.data().registrationDone === false) return res.status(403).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up before topping up.' });
+    if (amt < sett.minDeposit) return res.status(400).json({ status: 'error', message: `Minimum amount is ${fmtMoney(sett.minDeposit)}` });
+    const last = _bankpayOrderDebounce.get(userId) || 0;
+    if (Date.now() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+    _bankpayOrderDebounce.set(userId, Date.now());
+    if (_bankpayOrderDebounce.size > 20000) for (const [k, t] of _bankpayOrderDebounce) if (Date.now() - t > 60000) _bankpayOrderDebounce.delete(k);
+    const ref = await uniqueRef(await mobileMoneyRefPrefix());
+    const { date, time } = nowStr(), now = Date.now();
+    const depRef = db.collection('pendingDeposits').doc();
+    await depRef.set({
+      userId, method: 'bankpay', provider: 'bankpay', amount: amt, ref, status: 'pending',
+      commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [], regionKey: currentRegionKey(), date, time,
+      expiresAt: new Date(now + BANKPAY_ORDER_MS), createdAt: FieldValue.serverTimestamp(),
+    });
+    const base = publicApiBase(req);
+    // BankPay's FAQ: pay_callbackurl cannot be left blank and must be the same address as pay_notifyurl.
+    const made = await bankpay.createOrder(cfg, { orderId: ref, amount: amt, notifyUrl: base + '/bankpay/notify', callbackUrl: base + '/bankpay/notify', atMs: now });
+    if (!made.ok) {
+      await depRef.update({ status: 'failed', failureReason: 'The payment service refused the order: ' + String(made.message).slice(0, 120) }).catch(() => {});
+      console.error('BankPay order refused for', ref, made.message);
+      return res.status(502).json({ status: 'error', message: 'The payment service is busy. Please try again in a moment.' });
+    }
+    await depRef.update({ payUrl: made.payUrl }).catch(() => {});
+    res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: amt, payUrl: made.payUrl, expiresAt: now + BANKPAY_ORDER_MS, serverNow: now });
+  } catch (e) { console.error('bankpay order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start recharge' }); }
+});
+const _bankpayOrderDebounce = new Map();
+// What BankPay says was PAID is what is booked (its own payAmount), once, under a lock: the callback, the member's Refresh and a repeat all land here.
+async function bankpaySettle(depId, paidAmount, transId, source) {
+  return withLock('bankpay:' + depId, async () => {
+    const ref = db.collection('pendingDeposits').doc(depId), snap = await ref.get();
+    if (!snap.exists || snap.data().method !== 'bankpay') return false;
+    if (depositFullyCredited(snap.data())) return true;
+    const paid = Math.round(Number(paidAmount) * 100) / 100;
+    if (!(paid > 0) || paid > MAX_MONEY_AMOUNT) return false;
+    const upd = { transId: String(transId || '').slice(0, 80), paidVia: source };
+    if (paid !== Number(snap.data().amount)) { upd.requestedAmount = Number(snap.data().amount) || 0; upd.amount = paid; }
+    await ref.update(upd);
+    return creditDeposit(await ref.get(), 'bankpay-' + source);
+  });
+}
+// BankPay calls this (form POST) when an order is paid or failed. Only an authentic call (signature over memId, orderNo, transId, payAmount, datetime, code) is acted on;
+// the answer is the text OK, otherwise BankPay sends it again (3 times).
+app.post('/bankpay/notify', async (req, res) => {
+  res.set('Cache-Control', 'no-store'); res.type('text/plain');
+  try {
+    const cfg = bankpayCfg(await getSettings());
+    const b = req.body || {};
+    if (!cfg || !bankpay.verifyNotify(b, cfg.key) || String(b.memId) !== cfg.memberId) return res.status(400).send('FAIL');
+    const snap = await db.collection('pendingDeposits').where('ref', '==', String(b.orderNo || '')).limit(1).get();
+    const doc = snap.docs && snap.docs[0];
+    if (!doc || doc.data().method !== 'bankpay') return res.send('OK');   // not ours: nothing to do, nothing to repeat
+    if (String(b.code) === '1') {
+      const ok = await bankpaySettle(doc.id, b.payAmount, b.transId, 'notify');
+      return ok ? res.send('OK') : res.status(500).send('FAIL');   // a failed credit is asked for again
+    }
+    await doc.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: stripHtml(String(b.msg || 'The payment was not completed')).slice(0, 160) }).catch(() => {});
+    res.send('OK');
+  } catch (e) { console.error('bankpay notify:', e.message); res.status(500).send('FAIL'); }
+});
+// Where the member lands after paying (BankPay's page redirect): a plain page; the app itself learns the result from its own status check.
+app.get(['/bankpay/return', '/bankpay/notify'], (req, res) => {
+  res.set('Cache-Control', 'no-store').type('html').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>Thank you</h2><p>You can close this page and go back to the app. Your balance updates as soon as the payment is confirmed.</p></body>');
+});
+const _bankpayQueryAt = new Map();
+app.post('/deposit/bankpay/status', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    const ref = db.collection('pendingDeposits').doc(String((req.body || {}).depositId || '_'));
+    let snap = await ref.get();
+    if (!snap.exists || snap.data().userId !== userId || snap.data().method !== 'bankpay') return res.status(404).json({ status: 'error', message: 'Recharge not found' });
+    let d = snap.data();
+    // Not paid as far as we know: ask BankPay itself (at most once every 4 seconds per order), so a callback that never arrived cannot leave the member waiting.
+    if (!depositFullyCredited(d) && (d.status === 'pending' || d.status === 'failed')) {
+      const cfg = bankpayCfg(await getSettings());
+      const lastQ = _bankpayQueryAt.get(snap.id) || 0;
+      if (cfg && Date.now() - lastQ > 4000) {
+        _bankpayQueryAt.set(snap.id, Date.now());
+        if (_bankpayQueryAt.size > 20000) for (const [k, t] of _bankpayQueryAt) if (Date.now() - t > 60000) _bankpayQueryAt.delete(k);
+        const q = await bankpay.queryOrder(cfg, d.ref);
+        if (q.ok && q.paid && q.amount > 0) { await bankpaySettle(snap.id, q.amount, q.transId, 'query'); snap = await ref.get(); d = snap.data(); }
+      }
+    }
+    const exp = tsMillis(d.expiresAt) || 0;
+    let state = 'pending';
+    if (depositFullyCredited(d)) state = 'matched';
+    else if (d.status === 'failed') state = 'failed';
+    else if (exp && Date.now() > exp + 60 * 60 * 1000) state = 'expired';
+    res.set('Cache-Control', 'no-store');
+    res.json({ status: 'success', state, amount: Number(d.amount) || 0, amountPaid: state === 'matched' ? Number(d.amount) || 0 : 0, payUrl: state === 'pending' ? String(d.payUrl || '') : '', serverNow: Date.now(),
+      message: state === 'failed' ? String(d.failureReason || 'This payment was not completed.') : '' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment right now' }); }
+});
+// A BankPay order nobody paid is closed after its hour plus an hour of grace (a late "paid" call still credits it: see bankpaySettle).
+async function sweepBankpayOrders() {
+  try {
+    const snap = await db.collection('pendingDeposits').where('status', '==', 'pending').where('method', '==', 'bankpay').limit(1000).get();
+    const cut = Date.now() - 60 * 60 * 1000;
+    for (const d of snap.docs) if ((tsMillis(d.data().expiresAt) || 0) < cut) await d.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'The payment order expired' }).catch(() => {});
+  } catch (e) { console.error('sweepBankpayOrders:', e.message); }
+}
 // An order nobody paid for is closed after the clock (15 min) plus a grace of 15.
 async function sweepManualOrders() {
   try {
@@ -7814,5 +7961,6 @@ Promise.resolve().then(() => connectMongo())
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);
+    setInterval(sweepBankpayOrders, 10 * 60 * 1000);
   })
   .catch(e => { console.error('The database could not be opened:', e.message); process.exit(1); });

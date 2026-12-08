@@ -69,7 +69,7 @@ const front = http.createServer((req, res) => {
     ok(left < btns.reject || btns.reject === 1, 'Reject works');
     const sts = [(await J('POST', '/deposit/manual/status', { depositId: o.j.depositId }, su.j.token)).j.state, (await J('POST', '/deposit/manual/status', { depositId: o2.j.depositId }, su.j.token)).j.state];
     ok(sts.includes('failed'), 'the rejected claim now shows the member as failed (' + sts.join(', ') + ')');
-    ok(!(await p.$('[data-tab="countries"]')), 'there is no Countries tab: the app is Senegal only');
+    ok(!(await p.$('[data-tab="countries"]')), 'there is no Countries tab: the app is Ethiopia only');
     eq(errs, [], 'no script errors in the admin panel');
   } catch (e) { fail++; console.log('  FAIL - ' + (e && e.stack || e)); }
   finally { await browser.close(); front.close(); if (child) child.kill(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }

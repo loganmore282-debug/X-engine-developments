@@ -615,8 +615,6 @@ html,body{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent
 .prov-pick.open .prov-list{display:block;}
 .prov-opt{display:block;width:100%;text-align:left;background:var(--snow-surface);border:0;border-bottom:1px solid var(--snow-border);padding:14px 12px;font-family:inherit;font-size:14px;color:var(--snow-ink);cursor:pointer;}
 .prov-opt:last-child{border-bottom:0;}
-.prov-opt{display:flex;align-items:center;gap:10px;}
-.prov-opt .prov-logo{width:26px;height:26px;border-radius:7px;object-fit:cover;flex:0 0 auto;}
 .prov-opt:active{background:var(--snow-neutral-soft);}
 .prov-opt.on{color:var(--snow-wine);font-weight:650;}
 
@@ -1759,6 +1757,18 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 .va-link{margin:19px 0 0;text-align:center;font-size:12px;line-height:20px;color:#58627a;}
 .va-link a{color:#00329d;font-weight:700;text-decoration:none;}
 /* V2-END */
+
+/* BankPay payment page: the Pay now / Refresh card shown after the order is made */
+.bp-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(10,20,50,.55);display:none;align-items:center;justify-content:center;padding:20px;}
+.bp-ov.show{display:flex;}
+.bp-card{position:relative;width:100%;max-width:380px;background:#fff;border-radius:16px;padding:26px 22px 22px;text-align:center;box-shadow:0 20px 50px -18px rgba(0,0,0,.55);}
+.bp-x{position:absolute;top:6px;right:10px;border:0;background:none;font-size:30px;line-height:1;color:#7a8296;cursor:pointer;padding:4px 8px;}
+.bp-t{margin:0 0 10px;font-size:18px;font-weight:800;color:#14161c;}
+.bp-amt{font-size:30px;font-weight:800;color:#1259c8;margin:4px 0 12px;}
+.bp-amt small{font-size:15px;font-weight:700;margin-right:4px;}
+.bp-p{margin:0 0 18px;font-size:14px;line-height:1.5;color:#4a5164;}
+.bp-btn{display:block;width:100%;box-sizing:border-box;border:0;border-radius:24px;background:#1259c8;color:#fff;font:700 16px/1 inherit;font-family:inherit;padding:15px 0;margin:0 0 10px;text-decoration:none;cursor:pointer;}
+.bp-btn.bp-ghost{background:#fff;color:#1259c8;border:2px solid #1259c8;padding:13px 0;}
 </style>
 <style id="personalcare-skin">
 /* ═══ PERSONALCARE SKIN (built from the owner's screenshots; later blocks win over the inherited rules above) ═══ */
@@ -2058,7 +2068,6 @@ body{background-attachment:fixed;}
   .gp-m{position:relative;width:92px;height:72px;border-radius:9px;border:1px solid #ccc;background:#fff;box-shadow:0 3px 9px rgba(0,0,0,.09);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12.8px;padding:6.6px 0 0;color:#6e6a65;
     overflow:hidden;}
   .gp-m img{width:29px;height:29px;object-fit:contain;display:block;mix-blend-mode:multiply;}
-  .gp-m img.gp-sq{border-radius:7px;}
   .gp-m span.gp-ml{font-size:12.5px;line-height:15px;font-weight:500;}
   .gp-numbox{margin-top:20.9px;height:41.5px;border:1px solid #a9a9a9;border-radius:9px;display:flex;align-items:center;padding:0 6.5px;box-sizing:border-box;background:#fff;overflow:hidden;}
   .gp-numbox b{font-size:12px;font-weight:500;color:#d4832a;margin-right:13.7px;flex:none;}
@@ -2915,7 +2924,7 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
         <section class="va-card" aria-labelledby="loginHeading">
           <h1 id="loginHeading">Login</h1>
           <div class="va-f">
-            <button type="button" class="va-pre va-pre-btn" id="loginDial" tabindex="-1" style="pointer-events:none" aria-label="Senegal +221">SN +221</button>
+            <button type="button" class="va-pre va-pre-btn" id="loginDial" tabindex="-1" style="pointer-events:none" aria-label="Ethiopia +251">🇪🇹 +251</button>
             <input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)">
           </div>
           <div class="va-f">
@@ -2933,7 +2942,7 @@ window.ckToggleEye=function(b){var i=b.parentNode.querySelector('input');if(!i)r
         <section class="va-card" aria-labelledby="registerHeading">
           <h1 id="registerHeading">Create Account</h1>
           <div class="va-f">
-            <button type="button" class="va-pre va-pre-btn" id="regDial" tabindex="-1" style="pointer-events:none" aria-label="Senegal +221">SN +221</button>
+            <button type="button" class="va-pre va-pre-btn" id="regDial" tabindex="-1" style="pointer-events:none" aria-label="Ethiopia +251">🇪🇹 +251</button>
             <input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)">
           </div>
           <div class="va-f">

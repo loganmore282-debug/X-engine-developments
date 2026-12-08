@@ -44,7 +44,7 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} try { dismissNotify(); } catch (e) {} }); await sleep(500);
     await p.evaluate(() => { try { openDepositSheet(); } catch (e) {} }); await sleep(1500);
     const labels = await p.evaluate(() => [...document.querySelectorAll('#depPays button')].map(b => b.textContent.trim()));
-    eq(labels, ['Manual Pay'], 'Senegal has no automatic gateway: the deposit page shows ONE method, Manual Pay (the owner can rename it)');
+    eq(labels, ['Manual Pay'], 'Ethiopia has no automatic gateway: the deposit page shows ONE method, Manual Pay (the owner can rename it)');
     ok(await p.evaluate(() => !document.querySelector('.ck-numcard') && !document.getElementById('depPhone') && !document.getElementById('depNets')), 'there is no Payment Number card or MTN / Airtel box on the Deposit page');
     await p.evaluate(() => { document.getElementById('depAmount').value = '37000'; syncDepositQuickAmt(); });
     await p.evaluate(() => document.querySelector('#depPays button[data-g="manual"]').click()); await sleep(300);
@@ -54,7 +54,7 @@ const front = http.createServer((req, res) => {
     const pick = await p.evaluate(() => ({ shown: document.getElementById('pcGpPick').classList.contains('show'), cards: [...document.querySelectorAll('#pcGpPick .gp-m')].map(b => b.dataset.name), imgs: [...document.querySelectorAll('#pcGpPick .gp-m img')].length, amt: document.querySelector('#pcGpPick .gp-amt-line').textContent.replace(/\s+/g, ' ') }));
     ok(pick.shown, 'Pay opens the Smart AI style selection page');
     eq(pick.cards, ['Wave', 'Orange Money'], 'it lists Wave and Orange Money (the owner names them)');
-    ok(/FCFA\s*37,?000/.test(pick.amt), 'the amount is shown in FCFA (' + pick.amt + ')');
+    ok(/ETB\s*37,?000/.test(pick.amt), 'the amount is shown in ETB (' + pick.amt + ')');
     await p.screenshot({ path: '/tmp/pc_pick.png' });
     await p.evaluate(() => [...document.querySelectorAll('#pcGpPick .gp-m')].find(b => b.dataset.name === 'Wave').click()); await sleep(300);
     await p.fill('#gpPhone', '772345678'); await p.screenshot({ path: '/tmp/pc_pick_mtn.png' });

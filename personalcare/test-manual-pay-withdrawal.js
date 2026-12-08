@@ -1,5 +1,5 @@
 'use strict';
-// MANUAL PAY payout account (the Senegal shape) and withdrawals to it: the member saves an account number on the Wallet page, withdraws, the owner sends the money by hand
+// MANUAL PAY payout account (the Ethiopia shape) and withdrawals to it: the member saves an account number on the Wallet page, withdraws, the owner sends the money by hand
 // and marks it paid. Nothing ever sends or auto-approves it. The real server.js as a child process.
 //   node test-manual-pay-withdrawal.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
@@ -41,7 +41,7 @@ async function fund(m, amount) {
     r = await J('GET', '/bank/list', null, A.tok); eq([r.j.accounts.length, r.j.accounts[0].phone], [1, '770003333'], 'still one account');
     r = await J('POST', '/withdraw/request', { amount: 20000, network: 'Manual Pay', phone: '779999999' }, A.tok); eq([r.s, r.j.code], [400, 'UNBOUND_ACCOUNT'], 'only the saved account can be paid');
     r = await J('POST', '/withdraw/request', { amount: 37000, network: 'Manual Pay', phone: '770003333' }, A.tok);
-    eq([r.s, r.j.status, r.j.net, r.j.usdt, r.j.usdtAmount], [200, 'success', 33300, undefined, undefined], 'FCFA 37,000 less the 10% fee = 33,300, with no USDT fields');
+    eq([r.s, r.j.status, r.j.net, r.j.usdt, r.j.usdtAmount], [200, 'success', 33300, undefined, undefined], 'ETB 37,000 less the 10% fee = 33,300, with no USDT fields');
     eq(await bal(A.tok), b0 - 37000, 'the wallet is debited');
     const wid = r.j.withdrawalId;
     let w = (await J('POST', '/admin/withdrawals/list', {}, null, true)).j.withdrawals.find(x => x.id === wid);
