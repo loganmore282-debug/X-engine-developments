@@ -2240,10 +2240,10 @@ async function renderBot(silent){
       <h3 style="margin:14px 0 4px;font-size:15px">Channel members must join first</h3>
       <label style="display:flex;align-items:center;gap:8px"><input id="botGate" type="checkbox" style="width:auto" ${c.channelRequired?'checked':''}> Members must join our channel before they can use the bot (it is checked automatically on every message)</label>
       <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>Channel (its @username, for example @mychannel)</label><input id="botChan" value="${esc(c.channelId)}" placeholder="@mychannel" autocomplete="off" autocapitalize="off"></div>
+        <div style="flex:1"><label>Channel (its @username, or for a private channel its number ID like -1001234567890)</label><input id="botChan" value="${esc(c.channelId)}" placeholder="@mychannel" autocomplete="off" autocapitalize="off"></div>
         <div style="flex:1"><label>Link people tap to join</label><input id="botChanLink" value="${esc(c.channelLink)}" placeholder="https://t.me/mychannel" inputmode="url" autocomplete="off"></div>
       </div>
-      <p class="muted" style="margin:4px 0 6px">Make the bot an <b>administrator</b> of the channel (Telegram: channel, Administrators, Add administrator, pick the bot). Without that, Telegram does not tell the bot who joined, so nobody is held back.</p>
+      <p class="muted" style="margin:4px 0 6px">Make the bot an <b>administrator</b> of the channel (Telegram: channel, Administrators, Add administrator, pick the bot). <b>A private channel (a link like t.me/+...) has no @username:</b> the moment you make the bot an administrator, it sends the channel's number ID to your agents in Telegram; copy it into the Channel box. (Or write <code>/chatid</code> in the channel and the bot answers with it.) Without the administrator right, Telegram does not tell the bot who joined, so nobody is held back.</p>
       <button class="btn ghost sm" id="botChanTest" type="button">Check the channel</button>
       ${r.gateError?`<div style="color:var(--danger);margin-top:6px">Telegram said: ${esc(r.gateError)}</div>`:''}
       <h3 style="margin:14px 0 4px;font-size:15px">Daily check-in through the bot</h3>

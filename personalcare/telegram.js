@@ -350,8 +350,23 @@ module.exports = function createBot(ctx) {
     if (data === 'm:reward') return rewardStart(chat.id);
     if (data === 'm:agent') return openTicket(chat.id, from, '');
   }
+  // A private channel has no @username: its number ID is what the owner enters in the admin panel. The bot tells it (to the agents) the moment it is made an
+  // administrator of a channel, and answers /chatid written in a channel it can read.
+  async function onMyChatMember(m) {
+    const chat = m.chat || {}, now = m.new_chat_member || {};
+    if (chat.type !== 'channel' || !['administrator', 'creator'].includes(now.status)) return;
+    await tellAgents(`The bot is now an administrator of the channel <b>${esc(chat.title || '')}</b>.\nChannel ID: <code>${esc(chat.id)}</code>\nEnter this ID in Admin > Telegram, Channel, then press Save.`);
+  }
+  async function onChannelPost(post) {
+    const chat = post.chat || {}; if (chat.type !== 'channel' || !/^\/chatid\b/i.test(String(post.text || ''))) return;
+    await say(chat.id, `Channel ID: <code>${esc(chat.id)}</code>`);
+  }
   async function handle(u) {
-    try { st.lastUpdateAt = Date.now(); if (u.message) await onMessage(u.message); else if (u.callback_query) await onCallback(u.callback_query); }
+    try {
+      st.lastUpdateAt = Date.now();
+      if (u.message) await onMessage(u.message); else if (u.callback_query) await onCallback(u.callback_query);
+      else if (u.channel_post) await onChannelPost(u.channel_post); else if (u.my_chat_member) await onMyChatMember(u.my_chat_member);
+    }
     catch (e) { log.error && log.error('Telegram update failed: ' + e.message); }
   }
 
@@ -363,7 +378,7 @@ module.exports = function createBot(ctx) {
         if (!TOKEN()) { st.lastError = 'TELEGRAM_BOT_TOKEN is not set'; await new Promise(r => setTimeout(r, 10000)); continue; }
         const cfg = await config(true); if (!cfg.enabled) { await new Promise(r => setTimeout(r, 3000)); continue; }
         if (!st.me) { st.me = await tg('getMe', {}); await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {}); }
-        const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query'] }, (POLL_SECS + 15) * 1000);
+        const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query', 'channel_post', 'my_chat_member'] }, (POLL_SECS + 15) * 1000);
         st.polls++; st.lastOkAt = Date.now(); st.lastError = ''; wait = 1000;
         for (const u of ups) { st.offset = u.update_id + 1; await handle(u); }
       } catch (e) {
