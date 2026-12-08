@@ -6602,7 +6602,9 @@ function openDepositFormSheet(){
   _depChosenAmount = 0;
   const min = Number(s.minDeposit) || 0;
   const bal = (STATE.account && STATE.account.walletBalance) || 0;
+  const chips = depositChipsHtml(s, 'depAmount');
   openSheet('Deposit', `<div class="ck-dep">
+    ${chips ? `<div class="ck-card ck-chipscard"><div class="ck-chips" id="depChips">${chips}</div></div>` : ''}
     <div class="ck-card ck-amtcard">
       <div class="ck-balrow"><span>Available：</span><b>${esc(cur())}</b><i id="depBalance">${esc(numGroup(0, true))}</i></div>
       <label class="ck-amtbox"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the Deposit amount" oninput="this.value=this.value.replace(/[\\s,]/g,'');syncDepositQuickAmt()" autocomplete="off"></label>
