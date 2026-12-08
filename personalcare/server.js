@@ -6454,13 +6454,13 @@ async function bankpayBalance(force) {
   if (!cfg) return { ok: false, message: 'BankPay is not connected.' };
   if (!force && _bpBalCache.v && Date.now() - _bpBalCache.at < 20000) return _bpBalCache.v;
   const r = await bankpay.getBalance(cfg);
-  const v = r.ok ? { ok: true, balance: r.balance, currency: cfg.currency, at: Date.now() } : { ok: false, message: r.message || 'BankPay did not give the balance.' };
+  const v = r.ok ? { ok: true, balance: r.balance, currency: cfg.currency, at: Date.now(), raw: r.raw || '' } : { ok: false, message: r.message || 'BankPay did not give the balance.' };
   if (v.ok) _bpBalCache = { at: Date.now(), v };
   return v;
 }
 app.post('/admin/bankpay/balance', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { const v = await bankpayBalance(req.body && req.body.force === true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at } : { status: 'error', message: v.message }); }
+  try { const v = await bankpayBalance(req.body && req.body.force === true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at, raw: v.raw } : { status: 'error', message: v.message }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
 });
 app.post('/deposit/bankpay/order', async (req, res) => {

@@ -1081,7 +1081,8 @@ async function paintBpBal(force){
   try{
     const d = await api('/admin/bankpay/balance', force===true ? { force: true } : {});
     const txt = d.status==='success' ? (d.currency+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:2})) : (d.message||'Not available');
-    ['dashBpBal','witBpBal','bpBal'].forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; });
+    const hhmm = new Date().toLocaleTimeString('en-GB');
+    ['dashBpBal','witBpBal','bpBal'].forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; e.title = d.status==='success' ? ('BankPay answered: '+(d.raw||'')+' (checked '+hhmm+')') : ''; if(i!=='dashBpBal' && d.status==='success'){ const sm=document.createElement('small'); sm.className='muted'; sm.style.cssText='font-weight:400;font-size:11px;margin-left:8px'; sm.textContent='checked '+hhmm; e.appendChild(sm); } });
     const card=$('dashBpCard'); if(card && d.status!=='success' && /not connected/i.test(d.message||'')) card.style.display='none';
   } finally { _bpBalBusy = false; }
 }

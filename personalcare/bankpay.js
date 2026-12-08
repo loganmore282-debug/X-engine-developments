@@ -171,7 +171,7 @@ async function getBalance(cfg, fetchImpl) {
     if (!j || String(j.returncode) !== '00') return { ok: false, message: j && (j.msg || j.message) ? String(j.msg || j.message).slice(0, 200) : '' };
     const b = Number(j.balance);
     if (!Number.isFinite(b)) return { ok: false };
-    return { ok: true, balance: b };
+    return { ok: true, balance: b, raw: String(r.text || '').slice(0, 300) };
   } catch (e) { return { ok: false }; }
 }
 
