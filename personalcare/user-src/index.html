@@ -1709,6 +1709,8 @@ body.deposit-status-open .sheet-bg{bottom:0;}
 .v-wal-row em{font-style:normal;font-size:14.5px;color:#5b6b8c;text-align:right;line-height:1.26;max-width:130px;}
 .v-edit .prov-list{top:34px;border:0;border-radius:12px;background:#fff;box-shadow:0 14px 32px -14px rgba(0,36,113,.55);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;}
 .v-edit .prov-opt{padding:10.5px 11px;font-size:15px;border-bottom:1px solid #eceffa;}
+.prov-opt.off{opacity:.6;cursor:not-allowed;}
+.prov-opt em{float:right;font-style:normal;font-size:12px;font-weight:700;color:#cf5a57;}
 .v-nomsg{display:flex;flex-direction:column;align-items:center;padding-top:60.5px;gap:14.5px;}
 .v-nomsg span{width:45px;height:45px;border-radius:50%;background:#dee4f2;border:1px solid #b9c5f1;display:flex;align-items:center;justify-content:center;color:var(--v-ink);}
 .v-nomsg span svg{width:22px;height:22px;}
@@ -1762,8 +1764,11 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 /* Amharic is written in the Ethiopic script: the system's Ethiopic fonts first */
 html[lang="am"] body,html[lang="am"] input,html[lang="am"] button,html[lang="am"] textarea,html[lang="am"] select{font-family:'Noto Sans Ethiopic','Abyssinica SIL','Nyala','Noto Sans',system-ui,sans-serif;}
 /* BankPay payment page: the Pay now / Refresh card shown after the order is made */
-.bp-ov{position:fixed;inset:0;z-index:410;background:rgba(10,20,50,.55);display:none;align-items:center;justify-content:center;padding:20px;}
-.bp-ov.show{display:flex;}
+.bp-ov{position:fixed;inset:0;z-index:410;background:rgba(10,20,50,.55);display:flex;align-items:center;justify-content:center;padding:20px;visibility:hidden;opacity:0;pointer-events:none;transition:opacity .45s ease,visibility 0s linear .47s;}
+.bp-ov.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .22s ease,visibility 0s;}
+/* The Pay now / Refresh card comes and goes exactly like the welcome announcement: it springs up from below (growing from half size) and shrinks back down when it closes. */
+.bp-ov .bp-card{transform-origin:50% 100%;transform:translateY(64px) scale(.5);opacity:0;transition:transform .46s cubic-bezier(.4,0,.7,.4),opacity .42s ease-in;}
+.bp-ov.show .bp-card{transform:none;opacity:1;transition:transform .55s cubic-bezier(.18,1.2,.34,1),opacity .24s ease;}
 .bp-card{position:relative;width:100%;max-width:380px;background:#fff;border-radius:16px;padding:26px 22px 22px;text-align:center;box-shadow:0 20px 50px -18px rgba(0,0,0,.55);}
 .bp-x{position:absolute;top:6px;right:10px;border:0;background:none;font-size:30px;line-height:1;color:#7a8296;cursor:pointer;padding:4px 8px;}
 .bp-t{margin:0 0 10px;font-size:18px;font-weight:800;color:#14161c;}

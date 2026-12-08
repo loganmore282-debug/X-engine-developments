@@ -690,6 +690,7 @@ var LANG_ROWS = [
   ['Team Reward', 'Empeera y\'Ekibiina', 'Zawadi ya Timu', 'Récompense d\'équipe', '', ''],
   ['Mission Salary', 'Omusaala gw\'Omulimu', 'Mshahara wa Kazi', 'Salaire de mission', '', ''],
   ['Mission Reward', 'Empeera y\'Omulimu', 'Zawadi ya Kazi', 'Récompense de mission', '', ''],
+  ['Unavailable', 'Teriwo', 'Haipatikani', 'Indisponible', '', ''],
   ['Purchased', 'Yagula', 'Amenunua', 'Acheté', '', ''],
   ['Withdrawal Reward', 'Empeera y\'okuggyayo', 'Zawadi ya kutoa pesa', 'Récompense de retrait', '', ''],
   ['Daily Earnings', 'Ssente za Buli Lunaku', 'Mapato ya Kila Siku', 'Gains quotidiens', '', ''],
@@ -931,6 +932,7 @@ var LANG_ROWS = [
 var LANG_PATTERNS = [
   // [english template, lg, sw, fr, rw, nyn]
   ['About {0}', 'Ku {0}', 'Kuhusu {0}', 'À propos de {0}', 'Ibyerekeye {0}', 'Ahabwa {0}'],
+  ['{0} is unavailable at the moment. Please choose another wallet.', '{0} tekiriiwo kati. Londa ensawo endala.', '{0} haipatikani kwa sasa. Tafadhali chagua pochi nyingine.', '{0} est indisponible pour le moment. Veuillez choisir un autre portefeuille.', '', ''],
   ['Get the {0} app', 'Funa pulogulaamu ya {0}', 'Pata programu ya {0}', "Obtenez l'application {0}", 'Kura porogaramu ya {0}', 'Tunga porogaraamu ya {0}'],
   ['Your login password is used to sign in to your {0} account.', "Ekisumuluzo kyo eky'okuyingira kikozesebwa okuyingira mu akawunti yo ya {0}.", 'Nenosiri lako la kuingia hutumika kuingia katika akaunti yako ya {0}.', 'Votre mot de passe de connexion sert à vous connecter à votre compte {0}.', 'Ijambobanga ryawe ryo kwinjira rikoreshwa kwinjira mu konti yawe ya {0}.', "Ekisumuruzo kyaawe ky'okutaaha nikikozesibwa kutaaha omu akaunti yaawe ya {0}."],
   ['{0} lets you invest in a range of products with daily income and a 3-level referral program.', '{0} kikusobozesa okuteeka ssente mu byamaguzi bya ngeri nnyingi n’ssente za buli lunaku n’enteekateeka y’okuyita ey’emitendera 3.', '{0} inakuwezesha kuwekeza katika bidhaa mbalimbali na mapato ya kila siku na mpango wa mialiko wa ngazi 3.', '{0} vous permet d’investir dans une gamme de produits avec un revenu quotidien et un programme de parrainage à 3 niveaux.', '{0} ituma ushobora gushora mu bicuruzwa bitandukanye ufite inyungu za buri munsi na gahunda yo gutumira y’inzego 3.', '{0} nikikureetera okuteeramu sente omu byamaguzi bya miringo mingi n’esente za buri izooba n’enteekateeka y’okweta ey’emirengo 3.'],
@@ -1534,6 +1536,7 @@ var LANG_AM = [
   ['Team Reward', 'የቡድን ሽልማት'],
   ['Mission Salary', 'የተልዕኮ ደመወዝ'],
   ['Mission Reward', 'የተልዕኮ ሽልማት'],
+  ['Unavailable', 'አይገኝም'],
   ['Purchased', 'ገዝቷል'],
   ['Withdrawal Reward', 'የገንዘብ ማውጣት ሽልማት'],
   ['Daily Earnings', 'ዕለታዊ ገቢ'],
@@ -1699,6 +1702,7 @@ var LANG_AM = [
 ];
 var LANG_AM_P = [
   ['About {0}', 'ስለ {0}'],
+  ['{0} is unavailable at the moment. Please choose another wallet.', '{0} በአሁኑ ጊዜ አይገኝም። እባክዎ ሌላ ቦርሳ ይምረጡ።'],
   ['Get the {0} app', 'የ{0} መተግበሪያን ያግኙ'],
   ['Your login password is used to sign in to your {0} account.', 'የመግቢያ የይለፍ ቃልዎ ወደ {0} መለያዎ ለመግባት ያገለግላል።'],
   ['{0} lets you invest in a range of products with daily income and a 3-level referral program.', '{0} በዕለታዊ ገቢ እና በ3 ደረጃ የግብዣ ፕሮግራም በተለያዩ ምርቶች ኢንቨስት እንዲያደርጉ ያስችልዎታል።'],
@@ -2243,17 +2247,17 @@ function parseMoneyInput(v){ const s = String(v||'').replace(/[,\s]/g,''); retur
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 // ── PersonalCare v2 design helpers ──
-// Money the way the screens print it: currency glued to the figure, no
-// spaces. vMoney drops the decimals ("UGX11,000"), vMoney2 always shows them
-// ("UGX2,200.00"), which is how balances and totals read.
+// Money the way the screens print it: the currency, a space, then the figure (ETB 11,000). No
+// glue. vMoney drops the decimals ("ETB 11,000"), vMoney2 always shows them
+// ("ETB 2,200"), which is how balances and totals read.
 function vMoney(n){
   const v = Number(n) || 0;
   const hasCents = Math.round(v * 100) % 100 !== 0;
-  return cur() + numGroup(v, hasCents);
+  return cur() + ' ' + numGroup(v, hasCents);
 }
 // Long money figures (nine digits and more) step the font down in two sizes so they stay on one line inside their box.
 function vFit(text, a, b){ var n = String(text).length; return n > b ? 'v-fit2' : n > a ? 'v-fit1' : ''; }
-function vMoney2(n){ return cur() + numGroup(n, true); }
+function vMoney2(n){ return cur() + ' ' + numGroup(n, true); }
 // Icons traced from the owner's screenshots live in a square box 288 units wide drawn 1:1 with a 22 px picture (13.1 units = 1 px); the stroke sits on the <g> so a bigger/smaller box keeps the same proportions.
 function vSvgT(cx, cy, sw, body, size){ size = size || 288; var h = size / 2; return '<svg viewBox="' + (cx - h) + ' ' + (cy - h) + ' ' + size + ' ' + size + '" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke-width="' + sw + '">' + body + '</g></svg>'; }
 function vSvg(body, extra){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + body + '</svg>'; }
@@ -5783,8 +5787,10 @@ function walletDestDisplay(w){
   if (!w) return '';
   return isMobileMoneyNetwork(w.network) ? walletLocalPhone(w.phone) : String(w.phone || '');
 }
+function walUnavailable(p){ return (((STATE.settings || {}).unavailableWallets) || []).indexOf(p) >= 0; }
+// A wallet the owner switched to Unavailable (Admin > Payment) is listed but greyed out with the word Unavailable, and cannot be chosen.
 function walProviderOptionsHtml(){
-  return walProviders().map(p => `<button type="button" class="prov-opt" onclick="pickProvider('${esc(p)}')"><span>${esc(walShort(p))}</span></button>`).join('');
+  return walProviders().map(p => { const off = walUnavailable(p); return `<button type="button" class="prov-opt${off ? ' off' : ''}"${off ? ' aria-disabled="true"' : ''} onclick="pickProvider('${esc(p)}')"><span>${esc(walShort(p))}</span>${off ? '<em>Unavailable</em>' : ''}</button>`; }).join('');
 }
 function walRowsHtml(){
   return (STATE.bankAccounts || []).slice(0, 1).map(a => `
@@ -5857,6 +5863,7 @@ window.filterProviders = function(){
   openProviderList();
 };
 window.pickProvider = function(name){
+  if (walUnavailable(name)) { notify(walShort(name) + ' is unavailable at the moment. Please choose another wallet.'); return; }
   const inp = $('walProvider');
   const prev = inp ? (inp.dataset.network || inp.dataset.lastNetwork || walFull(inp.value)) : '';
   if (inp) { inp.value = walShort(name); inp.dataset.network = name; inp.dataset.lastNetwork = name; }

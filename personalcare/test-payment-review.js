@@ -37,7 +37,7 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const db = { collection: n => n === 'bankAccounts' ? { ...chain(rows), add: async () => { log.added++; } } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ phone: '0700000000', status: 'active' }) }) }) } };
     let handler; const app = { post: (p, h) => { if (p === '/bank/save') handler = h; } };
     const i2 = src.indexOf("app.post('/bank/save'"), j2 = src.indexOf("app.get('/bank/list'");
-    new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'withLock', 'FieldValue', 'console', src.slice(i2, j2))(v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), app, db, async () => 'u1', s => String(s || '').trim(), (k, g) => g(), { serverTimestamp: () => 1, delete: () => null }, console);
+    new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'withLock', 'FieldValue', 'console', 'getSettings', src.slice(i2, j2))(v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), app, db, async () => 'u1', s => String(s || '').trim(), (k, g) => g(), { serverTimestamp: () => 1, delete: () => null }, console, async () => ({ unavailableWallets: [] }));
     const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
     await handler({ body: { holder: 'A B', network: 'Manual Pay', phone } }, res); return { code, body, ...log };
   }

@@ -18,6 +18,8 @@ const J = async (m, p, b, tok) => { const r = await fetch(base + p, { method: m,
   eq([R.name, R.currency, R.dialCode, R.utcOffsetMin, R.languages, R.defaultLang], ['Ethiopia', 'ETB', '251', 180, ['en', 'am'], 'en'], 'the region is Ethiopia: ETB, +251, UTC+3, English and Amharic');
   // wallet networks
   const save = (network, phone) => J('POST', '/bank/save', { holder: 'Abebe Bekele', network, phone }, T), list = async () => (await J('GET', '/bank/list', null, T)).j.accounts;
+  // M-Pesa and CBE are Unavailable by default (the owner's switch in Admin > Payment); this test checks their number formats, so it makes them available first
+  eq((await fetch(base + '/admin/settings/update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify({ settings: { unavailableWallets: [] } }) })).status, 200, 'the owner makes every payout wallet available for this check');
   eq((await save('Telebirr', '91 234 56 78')).s, 200, 'Telebirr saves'); let a = await list(); eq([a[0].network, a[0].phone], ['Telebirr', '+251912345678'], 'as a +251 number');
   eq((await save('M-Pesa', '0712345678')).s, 200, 'M-Pesa saves'); a = await list(); eq([a[0].network, a[0].phone], ['M-Pesa', '+251712345678'], 'as a +251 number');
   eq((await save('Commercial Bank of Ethiopia', '1000123456789')).s, 200, 'a Commercial Bank of Ethiopia account saves'); a = await list(); eq([a.length, a[0].network, a[0].phone], [1, 'Commercial Bank of Ethiopia', '1000123456789'], 'one wallet, the account number as typed');
@@ -29,6 +31,7 @@ const J = async (m, p, b, tok) => { const r = await fetch(base + p, { method: m,
   ok(/return \['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia'\];/.test(mod), 'the wallet picker lists the three Ethiopian networks');
   ok(/if \(STATE\.settings && STATE\.settings\.bankpayOn\) return bpStart\(\);/.test(mod) && /\/deposit\/bankpay\/order/.test(mod) && /\/deposit\/bankpay\/status/.test(mod), 'the Deposit page pays through BankPay when it is on');
   ok(/\.bp-ov\{position:fixed;inset:0;z-index:410;/.test(html), 'the BankPay card sits below the loading box and the notices (they show in front of it)');
+  ok(/\.bp-ov\.show\{visibility:visible;opacity:1;/.test(html) && /\.bp-ov \.bp-card\{transform-origin:50% 100%;transform:translateY\(64px\) scale\(\.5\)/.test(html) && /\.bp-ov\.show \.bp-card\{transform:none;opacity:1;transition:transform \.55s cubic-bezier\(\.18,1\.2,\.34,1\)/.test(html), 'the Pay now / Refresh card springs up and shrinks away exactly like the welcome announcement');
   ok(/\{ depositId: id, wait: true \}/.test(mod) && /visibilitychange/.test(mod) && /function bpFailed\(/.test(mod), 'the payment screen is real time: a held status request, a check on coming back, and a failed state');
   ok(/const ADMIN_REGIONS = \[\{ key: 'et', name: 'Ethiopia', currency: 'ETB' \}\];/.test(adm) && /id="bpSave"/.test(adm), 'the admin is Ethiopia / ETB and has the BankPay card');
   ok(!/Senegal|FCFA|\+221/.test(mod) && !/Senegal|FCFA|\+221/.test(adm.replace(/font-face[\s\S]*?\}/g, '')), 'no Senegal, FCFA or +221 left in the member app or the admin');

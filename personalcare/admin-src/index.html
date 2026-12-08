@@ -2646,6 +2646,14 @@ function drawPayMethods(){
       <div class="row" style="margin-top:8px"><div><label>Notification address (the app sends it to BankPay by itself with every order, nothing to enter)</label><input readonly value="${esc((bp && bp.notifyUrl) || '')}" onclick="this.select()"></div></div>
       <div class="row" style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save BankPay</button></div>
     </div>`;
+  const walletNames = [['Telebirr', 'Telebirr'], ['M-Pesa', 'M-Pesa'], ['Commercial Bank of Ethiopia', 'CBE (Commercial Bank of Ethiopia)']], offW = (bp && bp.unavailableWallets) || [];
+  const walletCard = `
+    <div class="panel-card" style="margin-bottom:14px">
+      <h3 style="margin:0 0 6px;font-size:15px">Payout wallets (what members can withdraw to)</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Tick a wallet that is <b>available</b>. An unticked wallet shows <b>Unavailable</b> on the member's Bind Wallet page and cannot be chosen, saved or withdrawn to.</p>
+      ${walletNames.map(([k, label]) => `<label style="display:flex;align-items:center;gap:8px;margin:6px 0"><input type="checkbox" class="pcWalletOn" data-w="${esc(k)}" style="width:auto"${offW.includes(k) ? '' : ' checked'}> ${esc(label)}</label>`).join('')}
+      <div class="row" style="margin-top:12px"><button class="btn block" id="pcWalletSave" type="button">Save wallets</button></div>
+    </div>`;
   const manualForm = e && isMan(e) ? `
     <div class="panel-card">
       <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit' : 'Add'} payment method</h3>
@@ -2663,7 +2671,7 @@ function drawPayMethods(){
     </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment</h2>
-    ${bankpayCard}
+    ${bankpayCard}${walletCard}
     ${namesCard}
     ${manualForm}
     ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
@@ -2693,6 +2701,15 @@ function drawPayMethods(){
     bpSave.disabled = false;
     toast(d.status === 'success' ? 'BankPay saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success' && _bp) _bp = Object.assign({}, _bp, { bankcode: $('bpCode').value.trim(), enabled: $('bpOn').checked });
+  };
+  const wSave = $('pcWalletSave');
+  if (wSave) wSave.onclick = async () => {
+    wSave.disabled = true;
+    const off = [...document.querySelectorAll('.pcWalletOn')].filter(c => !c.checked).map(c => c.dataset.w);
+    const d = await api('/admin/settings/update', { settings: { unavailableWallets: off } });
+    wSave.disabled = false;
+    toast(d.status === 'success' ? 'Wallets saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success' && _bp) _bp = Object.assign({}, _bp, { unavailableWallets: off });
   };
   const addMan = $('pcAddMan'); if (addMan) addMan.onclick = () => { _payEdit = { active: true, kind: 'manual' }; drawPayMethods(); };
   $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; drawPayMethods(); });

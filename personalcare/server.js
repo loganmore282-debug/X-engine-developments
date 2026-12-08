@@ -546,6 +546,7 @@ app.use(async (req, res, next) => {
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000, payNameManual: '',
+  unavailableWallets: ['M-Pesa', 'Commercial Bank of Ethiopia'],   // payout wallets the owner marked Unavailable (members see it and cannot pick it); Admin > Payment
   bankpayEnabled: true, bankpayBankcode: 'bank',   // BankPay deposits (needs BANKPAY_MEMBER_ID and BANKPAY_KEY on the server); the code is the payment type BankPay gave for ETB
   welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
@@ -3878,6 +3879,7 @@ app.post('/withdraw/request', async (req, res) => {
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     // Every payout is sent by hand by the owner, to a Manual Pay account.
     if (!['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia', 'Bank Account', 'Manual Pay'].includes(rawNetwork)) throw new Error('Choose a Telebirr, M-Pesa or bank account to withdraw to.');
+    if (Array.isArray(sett.unavailableWallets) && sett.unavailableWallets.includes(rawNetwork)) throw new Error(`${rawNetwork === 'Commercial Bank of Ethiopia' ? 'CBE' : rawNetwork} is unavailable at the moment. Please choose another wallet.`);   // the owner switched this wallet to Unavailable (Admin > Payment)
     const ref = await uniqueRef(await mobileMoneyRefPrefix());
     // This adapter has no real multi-document rollback. Persist the request
     // first, then charge once with a durable token that recovery can inspect.
@@ -4162,6 +4164,7 @@ app.post('/bank/save', async (req, res) => {
   // The payout account is a Telebirr or M-Pesa number (an Ethiopian mobile number, saved in the same +251 form as the sign-in number) or an account at the
   // Commercial Bank of Ethiopia (its account number); an older Bank Account / Manual Pay account still saves. Every payout is sent by hand by the owner.
   if (!['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia', 'Bank Account', 'Manual Pay'].includes(rawNetwork)) return res.status(400).json({ status: 'error', message: 'Choose Telebirr, M-Pesa or Commercial Bank of Ethiopia.' });
+  { const swU = await getSettings(); if (Array.isArray(swU.unavailableWallets) && swU.unavailableWallets.includes(rawNetwork)) return res.status(400).json({ status: 'error', message: `${rawNetwork === 'Commercial Bank of Ethiopia' ? 'CBE' : rawNetwork} is unavailable at the moment. Please choose another wallet.` }); }   // the owner switched this wallet to Unavailable (Admin > Payment)
   let acct;
   if (rawNetwork !== 'Telebirr' && rawNetwork !== 'M-Pesa') {
     acct = String(textOf(req.body.phone || req.body.accountNumber)).replace(/\s+/g, '').trim();
@@ -4625,6 +4628,8 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
+// The payout wallets a member can bind, and the ones the owner switched to Unavailable (Admin > Payment).
+const PAYOUT_WALLETS = ['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia'];
 const SETTINGS_BOOLEAN_FIELDS = ['bankpayEnabled', 'maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'annEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
@@ -4722,6 +4727,10 @@ app.post('/admin/settings/update', async (req, res) => {
     }
     // The two method names on the deposit page (the first one and the "Manual Pay" one) are free text the owner can rename: plain text only,
     // short, and blank means the default name.
+    if ('unavailableWallets' in updates) {
+      if (!Array.isArray(updates.unavailableWallets) || updates.unavailableWallets.some(w => !PAYOUT_WALLETS.includes(w))) return res.status(400).json({ status: 'error', message: 'Unavailable wallets must be a list of Telebirr, M-Pesa or Commercial Bank of Ethiopia.' });
+      updates.unavailableWallets = Array.from(new Set(updates.unavailableWallets));
+    }
     if ('bankpayBankcode' in updates) {
       const v = String(updates.bankpayBankcode == null ? '' : updates.bankpayBankcode).trim();
       if (!/^[A-Za-z0-9_-]{1,32}$/.test(v)) return res.status(400).json({ status: 'error', message: 'The BankPay payment type code must be 1 to 32 letters, digits, - or _.' });
@@ -6425,7 +6434,7 @@ app.get('/admin/bankpay', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const sett = await getSettings();
-    res.json({ status: 'success', configured: !!bankpayCfg(sett), enabled: sett.bankpayEnabled !== false, bankcode: String(sett.bankpayBankcode || 'bank'), notifyUrl: publicApiBase(req) + '/bankpay/notify' });
+    res.json({ status: 'success', configured: !!bankpayCfg(sett), enabled: sett.bankpayEnabled !== false, bankcode: String(sett.bankpayBankcode || 'bank'), unavailableWallets: Array.isArray(sett.unavailableWallets) ? sett.unavailableWallets : [], notifyUrl: publicApiBase(req) + '/bankpay/notify' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read BankPay' }); }
 });
 app.post('/deposit/bankpay/order', async (req, res) => {
