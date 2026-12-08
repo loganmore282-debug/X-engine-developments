@@ -5188,7 +5188,7 @@ function statementDate(t){
 // server for this member's own records, and only then are the rows shown. "No more data" appears when the end of the list is reached.
 var _balTab = 'income', _balSub = 'mine', _balSeq = 0, _balToastAt = 0;
 var BAL_TITLES = { income: 'Balance Details', deposit: 'Deposit Records', withdraw: 'Withdrawal Records' };
-function balNum(n){ return (Math.round((Number(n) || 0) * 100) / 100).toFixed(2); }
+function balNum(n){ return numGroup(n, false); }
 function balIsFail(t){ const c = statementChip(t); return !!(c && c.cls === 'bad'); }
 function balIsWait(t){ const c = statementChip(t); return !!(c && c.cls === 'wait'); }
 function balTitle(t){
@@ -5714,8 +5714,8 @@ function cleanDesc(d){ return d || ''; }
 // instruction ("remove option for payment methods, remove manual payment
 // in the whole codes... remove them all"). Automatic recharge is now the
 // only deposit path: one screen, no method choice to make.
-// Figures the way the PersonalCare screens print them: the currency, one space, the plain number (no thousands commas, no trailing zeros).
-function ckNum(n){ const v = Math.round((Number(n) || 0) * 100) / 100; return String(v); }
+// Figures the way the PersonalCare screens print them: the currency, one space, the number with thousands commas (3,000 / 93,000 / 1,500,000), whole FCFA.
+function ckNum(n){ return numGroup(n, false); }
 function ckMoney(n){ return cur() + ' ' + ckNum(n); }
 // "16-10-2026 07:29:40": day-month-year, then the clock with seconds.
 function ckStamp(ts){
