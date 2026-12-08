@@ -6485,6 +6485,37 @@ app.post('/deposit/bankpay/status', async (req, res) => {
       message: state === 'failed' ? String(d.failureReason || 'This payment was not completed.') : '' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment right now' }); }
 });
+// Safety net: a member may leave the app right after paying and BankPay's notice may never arrive. Every few minutes the server asks BankPay about the recent unpaid
+// orders itself (the pending ones of the last 6 hours, and the ones closed as expired in the last 24 hours) and credits any that were paid.
+const BANKPAY_RECONCILE_MS = Math.max(1000, Number(process.env.BANKPAY_RECONCILE_MS) || 3 * 60 * 1000);
+let _bankpayReconciling = false;
+async function reconcileBankpayOrders() {
+  if (_bankpayReconciling) return 0;
+  _bankpayReconciling = true;
+  let credited = 0;
+  try {
+    const cfg = bankpayCfg(await getSettings());
+    if (!cfg) return 0;
+    const snap = await db.collection('pendingDeposits').where('method', '==', 'bankpay').limit(2000).get();
+    const now = Date.now(), rows = [];
+    for (const d of snap.docs) {
+      const x = d.data(), age = now - (tsMillis(x.createdAt) || now);
+      if (depositFullyCredited(x)) continue;
+      const open = x.status === 'pending' && age < 6 * 3600 * 1000;
+      const lateExpired = x.status === 'failed' && /expired/i.test(String(x.failureReason || '')) && age < 24 * 3600 * 1000;
+      if (open || lateExpired) rows.push(d);
+    }
+    for (const d of rows.slice(0, 100)) {
+      const last = _bankpayQueryAt.get(d.id) || 0;
+      if (now - last < 60 * 1000) continue;
+      _bankpayQueryAt.set(d.id, Date.now());
+      const q = await bankpay.queryOrder(cfg, d.data().ref);
+      if (q.ok && q.paid && q.amount > 0 && await bankpaySettle(d.id, q.amount, q.transId, 'reconcile')) credited++;
+    }
+  } catch (e) { console.error('reconcileBankpayOrders:', e.message); }
+  finally { _bankpayReconciling = false; }
+  return credited;
+}
 // A BankPay order nobody paid is closed after its hour plus an hour of grace (a late "paid" call still credits it: see bankpaySettle).
 async function sweepBankpayOrders() {
   try {
@@ -7962,5 +7993,6 @@ Promise.resolve().then(() => connectMongo())
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);
     setInterval(sweepBankpayOrders, 10 * 60 * 1000);
+    setInterval(reconcileBankpayOrders, BANKPAY_RECONCILE_MS);
   })
   .catch(e => { console.error('The database could not be opened:', e.message); process.exit(1); });

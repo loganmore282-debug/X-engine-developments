@@ -46,7 +46,7 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   // the signature rule itself, from the BankPay document's own example
   eq(bankpay.sign({ pay_amount: '0.08', pay_applydate: '2018-06-06 20:10:00', pay_bankcode: 'bank', pay_callbackurl: 'https://google.com/page.php', pay_memberid: '10002', pay_notifyurl: 'https://google.com/server.php', pay_orderid: 'E20181208122100208716', pay_md5sign: 'x', return_type: 'json' }, '2c461fdecf75921f68482675206204c3'), 'C2075878B7AD4EFC3992C481C62EFBC1', "BankPay's documented example signs to C2075878...");
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
-  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   const su = await J('POST', '/auth/signup', { phone: '9' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), password: 'secret12' }); ok(su.s === 200 && su.j.token, 'sign-up with an Ethiopian number', su);
@@ -82,6 +82,12 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   st = await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, T); eq([st.j.state, st.j.amountPaid], ['matched', 50000], 'Refresh settles it from the order query');
   eq((await wallet(T)) - b2, 50000, 'credited once');
   await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, T); await notify({ orderNo: ref2, payAmount: '50000.00' }); eq((await wallet(T)) - b2, 50000, 'a later notice does not credit again');
+  // the member leaves the app right after paying and the notice never comes: the server asks BankPay by itself
+  await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 45000 }, T); eq(r.s, 200, 'third order'); const ref3 = r.j.reference, dep3 = r.j.depositId;
+  const o3 = orders.get(ref3); o3.paid = true; o3.act = 45000; const b3 = await wallet(T);
+  for (let i = 0; i < 20 && (await wallet(T)) === b3; i++) await sleep(500);
+  eq((await wallet(T)) - b3, 45000, 'a paid order the member never came back to check is credited by the server itself');
+  eq((await J('POST', '/deposit/bankpay/status', { depositId: dep3 }, T)).j.state, 'matched', 'and shows paid');
   // another member cannot read it; BankPay refusing the order is a friendly error
   const su2 = await J('POST', '/auth/signup', { phone: '9' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su2.j.token);
   eq((await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, su2.j.token)).s, 404, "another member cannot read someone's order");
