@@ -8,6 +8,10 @@ const src = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'),
 const grab = name => { const a = src.indexOf('var ' + name + ' = ['), b = src.indexOf('\n];', a); return vm.runInNewContext('(' + src.slice(a + ('var ' + name + ' = ').length, b + 2) + ')'); };
 const AM = grab('LANG_AM'), AMP = grab('LANG_AM_P'), ROWS = grab('LANG_ROWS'), PATS = grab('LANG_PATTERNS');
 const ETH = /[ሀ-፿]/, ph = s => (String(s).match(/\{\d\}/g) || []).sort().join('');
+// a label and its value in ONE text node never matches a table row (the Team member card stayed English): every label sits in its own element
+for (const lab of ['Mobile：', 'Deposit：', 'Withdraw：', 'Time :']) ok(src.includes('<i class="ck-lb">' + lab + '</i>'), 'the Team member card keeps "' + lab + '" in its own element so it can be translated');
+ok(!/<b>Mobile： \$\{|>Deposit： \$\{|>Withdraw： \$\{|>Time : \$\{/.test(src), 'and no label is glued to its value any more');
+ok(AM.some(r => r[0] === 'Purchased'), 'the Purchased tag has an Amharic row');
 ok(AM.length > 600 && AMP.length > 60, 'the Amharic table is filled: ' + AM.length + ' rows, ' + AMP.length + ' templates');
 const seen = new Set(); for (const [en, am] of AM) { ok(!seen.has(en), 'one Amharic row per English text: ' + en); seen.add(en); ok(typeof am === 'string' && am.length > 0 && am !== en, 'translated: ' + en); }
 for (const [en, am] of AM) if (!/^[A-Z0-9 \-+().,:]+$/.test(am)) ok(ETH.test(am), 'written in Ethiopic script: ' + en);

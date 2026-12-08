@@ -690,6 +690,7 @@ var LANG_ROWS = [
   ['Team Reward', 'Empeera y\'Ekibiina', 'Zawadi ya Timu', 'Récompense d\'équipe', '', ''],
   ['Mission Salary', 'Omusaala gw\'Omulimu', 'Mshahara wa Kazi', 'Salaire de mission', '', ''],
   ['Mission Reward', 'Empeera y\'Omulimu', 'Zawadi ya Kazi', 'Récompense de mission', '', ''],
+  ['Purchased', 'Yagula', 'Amenunua', 'Acheté', '', ''],
   ['Withdrawal Reward', 'Empeera y\'okuggyayo', 'Zawadi ya kutoa pesa', 'Récompense de retrait', '', ''],
   ['Daily Earnings', 'Ssente za Buli Lunaku', 'Mapato ya Kila Siku', 'Gains quotidiens', '', ''],
   ['Hourly Earnings', 'Ssente za Buli Ssaawa', 'Mapato ya Kila Saa', 'Gains horaires', '', ''],
@@ -1533,6 +1534,7 @@ var LANG_AM = [
   ['Team Reward', 'የቡድን ሽልማት'],
   ['Mission Salary', 'የተልዕኮ ደመወዝ'],
   ['Mission Reward', 'የተልዕኮ ሽልማት'],
+  ['Purchased', 'ገዝቷል'],
   ['Withdrawal Reward', 'የገንዘብ ማውጣት ሽልማት'],
   ['Daily Earnings', 'ዕለታዊ ገቢ'],
   ['Hourly Earnings', 'የሰዓት ገቢ'],
@@ -5377,9 +5379,9 @@ function renderTeamMembers(level){
   <div class="ck-mem">
     <span class="ck-mem-av${STATE.avatarImg ? ' has-img' : ''}"${pic}></span>
     <div class="ck-mem-body">
-      <div class="ck-mem-top"><b>Mobile： ${esc(m.phoneRef || m.phoneMasked || maskPhone(m.phone))}</b>${bought ? '<em>Purchased</em>' : ''}</div>
-      <div class="ck-mem-mid"><span class="${bought ? 'g' : ''}">Deposit： ${esc(ckNum(m.deposited))}</span><span class="${Number(m.withdrawn) > 0 ? 'r' : ''}">Withdraw： ${esc(ckNum(m.withdrawn))}</span></div>
-      <div class="ck-mem-time">Time : ${esc(ckStamp(m.createdAt))}</div>
+      <div class="ck-mem-top"><b><i class="ck-lb">Mobile：</i> ${esc(m.phoneRef || m.phoneMasked || maskPhone(m.phone))}</b>${bought ? '<em>Purchased</em>' : ''}</div>
+      <div class="ck-mem-mid"><span class="${bought ? 'g' : ''}"><i class="ck-lb">Deposit：</i> ${esc(ckNum(m.deposited))}</span><span class="${Number(m.withdrawn) > 0 ? 'r' : ''}"><i class="ck-lb">Withdraw：</i> ${esc(ckNum(m.withdrawn))}</span></div>
+      <div class="ck-mem-time"><i class="ck-lb">Time :</i> ${esc(ckStamp(m.createdAt))}</div>
     </div>
   </div>`;
   }).join('');
