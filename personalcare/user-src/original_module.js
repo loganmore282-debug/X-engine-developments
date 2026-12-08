@@ -6657,8 +6657,7 @@ function _chosenAmountFor(inputId){
 window.pickDepositAmount = function(amt, inputId){
   const el = $(inputId || 'depAmount');
   if (el) el.value = amt;
-  if (inputId === 'cardAmount') syncCardQuickAmt();
-  else syncDepositQuickAmt();
+  syncDepositQuickAmt();
 };
 function syncDepositQuickAmt(){
   // Deposit.dc.html's own chip grid (#depChips/.dep-chip) is the only chip

@@ -2816,7 +2816,7 @@ app.get('/public/settings', async (req, res) => {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       bankpayOn: bankpayOn(s),   // the Deposit page pays through BankPay when this is true
-      payoutManual: true,   // every payout is sent by hand
+      payoutManual: !bankpayPayoutOn(s),   // true while every payout is sent by hand; false once the owner switched BankPay payouts on
       depositAvailable: true,
       shareDomain: SHARE_DOMAIN,
     // How many countries this platform runs in. The app only uses it to add
@@ -6689,6 +6689,7 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
   if (!witId) return res.status(400).json({ status: 'error', message: 'withdrawalId required' });
   if (_withdrawInFlight.has(witId) || _bankpayPayoutBusy.has(witId)) return res.status(409).json({ status: 'error', message: 'This withdrawal is being handled right now. Check the list in a moment.' });
   _bankpayPayoutBusy.add(witId);
+  _withdrawInFlight.add(witId);   // the same single-writer set Reject and Mark as paid use: a Reject cannot refund a payout that is being sent
   try {
     const sett = await getSettings(), cfg = bankpayCfg(sett);
     if (!cfg || !bankpayPayoutOn(sett)) return res.status(400).json({ status: 'error', message: 'Withdrawals through BankPay are switched off. Turn them on in Payment first.' });
@@ -6721,7 +6722,7 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
     logAdminAction(req, 'withdrawal_bankpay_unknown', { withdrawalId: witId });
     res.json({ status: 'success', message: 'BankPay did not answer. Press Check status in a minute: do not send it again.' });
   } catch (e) { console.error('bankpay payout:', e.message); res.status(500).json({ status: 'error', message: 'Could not send the payout' }); }
-  finally { _bankpayPayoutBusy.delete(witId); }
+  finally { _bankpayPayoutBusy.delete(witId); _withdrawInFlight.delete(witId); }
 });
 app.post('/admin/withdraw/bankpay-check', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
