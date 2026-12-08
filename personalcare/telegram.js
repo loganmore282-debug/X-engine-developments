@@ -50,9 +50,9 @@ module.exports = function createBot(ctx) {
   const menuKeys = () => { const rows = []; if (cfgCache && cfgCache.checkinEnabled) rows.push([{ text: 'Daily check-in', callback_data: 'm:checkin' }]); rows.push([{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }]); return { reply_markup: { inline_keyboard: rows } }; };
   // ---------- the channel gate: members must be in the owner's channel to use the bot (checked on every message, so joining and writing again is enough) ----------
   const joinedAt = new Map();
-  async function gateOk(chatId, userId, cfg) {
+  async function gateOk(chatId, userId, cfg, fresh) {
     if (!cfg.channelRequired || !cfg.channelId || targetsOf(cfg).includes(String(chatId))) return true;
-    const t = joinedAt.get(String(userId)); if (t && Date.now() - t < 10 * 60 * 1000) return true;
+    const t = joinedAt.get(String(userId)); if (!fresh && t && Date.now() - t < 60 * 1000) return true;   // ordinary chat remembers a "yes" for 1 minute; check-in and password reset (fresh) ask Telegram every time
     try {
       const m = await tg('getChatMember', { chat_id: cfg.channelId, user_id: userId });
       const ok = ['creator', 'administrator', 'member'].includes(m.status) || (m.status === 'restricted' && m.is_member === true);
@@ -315,8 +315,8 @@ module.exports = function createBot(ctx) {
     if (msg.reply_to_message && (await fromStaff(msg))) return;   // an agent answering a member in a private chat with the bot
     if (/^\/close(@\w+)?\s*$/i.test(text) && (await closePlain(msg, from.username || from.first_name || 'agent'))) return;
     if (/^\/tickets(@\w+)?\b/i.test(text) && targetsOf(await config()).includes(String(chat.id))) return listTickets(chat.id);
-    { const cfgG = await config(); if (!(await gateOk(chat.id, from.id, cfgG))) return gateAsk(chat.id, cfgG); }
     const c = await getChat(chat.id);
+    { const cfgG = await config(); if (!(await gateOk(chat.id, from.id, cfgG, c.flow === 'checkin' || c.flow === 'reset'))) return gateAsk(chat.id, cfgG); }
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
     await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
     if (/^\/start\b/i.test(text) || /^\/menu\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, `Welcome to <b>${esc(await brand())}</b> customer service. How can we help?`, menuKeys()); }
@@ -344,7 +344,7 @@ module.exports = function createBot(ctx) {
     }
     if (chat.type !== 'private') return;
     { const cfgG = await config(); if (data === 'gate:ok') { if (await gateOk(chat.id, from.id, cfgG)) return say(chat.id, 'Thank you for joining. How can we help?', menuKeys()); return say(chat.id, 'We could not see you in the channel yet. Join it, then tap the button again.', gateKeys(cfgG)); }
-      if (!(await gateOk(chat.id, from.id, cfgG))) return gateAsk(chat.id, cfgG); }
+      if (!(await gateOk(chat.id, from.id, cfgG, data === 'm:checkin' || data === 'm:reset'))) return gateAsk(chat.id, cfgG); }
     if (data === 'm:checkin') return checkinStart(chat.id);
     if (data === 'm:reset') return resetStart(chat.id);
     if (data === 'm:reward') return rewardStart(chat.id);

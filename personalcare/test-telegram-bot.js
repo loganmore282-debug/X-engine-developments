@@ -154,6 +154,10 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     tap(U40, 'm:reset', { fromId: U40 }); await waitFor(s => s.chat === String(U40) && sent.filter(x => x.chat === String(U40) && /join our channel/.test(x.text || '')).length === 2, 'a menu button is held back too');
     const k = mark(); tap(U40, 'gate:ok', { fromId: U40 }); await waitFor(s => sent.indexOf(s) >= k && s.chat === String(U40) && /could not see you in the channel/.test(s.text || ''), 'Verify before joining says so');
     channelMembers.add(String(U40)); tap(U40, 'gate:ok', { fromId: U40 }); await waitFor(s => s.chat === String(U40) && /Thank you for joining/.test(s.text || ''), 'after joining, Verify lets the member in');
+    // he joined, then leaves: check-in and reset ask Telegram every time (no remembering)
+    { const k = mark(); say(U40, '/start', { fromId: U40 }); await waitFor(s => sent.indexOf(s) >= k && s.chat === String(U40) && /customer service/.test(s.text || ''), 'a member in the channel is let in'); channelMembers.delete(String(U40));
+      const k2 = mark(); tap(U40, 'm:checkin', { fromId: U40 }); await waitFor(s => sent.indexOf(s) >= k2 && s.chat === String(U40) && /join our channel/.test(s.text || ''), 'a member who LEFT is stopped at once on Daily check-in, even right after being verified');
+      const k3 = mark(); tap(U40, 'm:reset', { fromId: U40 }); await waitFor(s => sent.indexOf(s) >= k3 && s.chat === String(U40) && /join our channel/.test(s.text || ''), 'and on Reset my password'); channelMembers.add(String(U40)); }
     channelMembers.add('7041'); say(7041, '/start'); await waitFor(s => s.chat === '7041' && /customer service/.test(s.text || ''), 'a member who joined needs no button: the next message works by itself');
     say(AG, '/start', { fromId: AG }); await waitFor(s => s.chat === String(AG) && /customer service/.test(s.text || ''), 'agents are never held back by the gate');
     r = await J('POST', '/admin/bot/channel-test', {}, true); eq([r.s, r.j.title], [200, 'Our Channel'], 'Check the channel works when the bot is an administrator there');
