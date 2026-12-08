@@ -5,8 +5,8 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 const src = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 const grab = (name) => { const a = src.indexOf('var ' + name + ' = ['), b = src.indexOf('\n];', a); return vm.runInNewContext('(' + src.slice(a + ('var ' + name + ' = ').length, b + 2) + ')'); };
 const ROWS = grab('LANG_ROWS'), PATS = grab('LANG_PATTERNS');
-ok(/languages: \['en', 'am'\], defaultLang: 'en'/.test(src), 'the app offers English (the default) and Amharic');
-ok(/languages: \['en', 'am'\], defaultLang: 'en'/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')), 'and the server says the same');
+ok(/languages: \['en', 'fr', 'am'\], defaultLang: 'en'/.test(src), 'the app offers English (the default), French and Amharic');
+ok(/languages: \['en', 'fr', 'am'\], defaultLang: 'en'/.test(fs.readFileSync(__dirname + '/server.js', 'utf8')), 'and the server says the same');
 const need = ['Login', 'Create Account', 'Register', 'Payment Number', 'Slide to pay, or press Enter', 'Change Password', 'Sign out', 'Welcome Bonus', 'Team Bonus', 'Incorrect phone number or password.', 'Choose country', 'Search country'];
 for (const k of need) { const r = ROWS.find(x => x[0] === k); ok(r && r[1] && r[2] && r[3], 'translated in all three: ' + k); }
 const seen = new Set();

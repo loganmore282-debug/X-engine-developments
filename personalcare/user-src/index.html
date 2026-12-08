@@ -1775,11 +1775,11 @@ html[lang="am"] body,html[lang="am"] input,html[lang="am"] button,html[lang="am"
 .bp-amt{margin:12px 0 0;font-size:24px;line-height:28px;font-weight:700;color:#00329d;}
 .bp-amt small{font-size:14.5px;font-weight:700;margin-right:3px;}
 .bp-p{margin:14px 22px 22px;font-size:15.5px;line-height:21px;color:#888;}
-.bp-btns{display:flex;height:48px;border-top:1px solid #ebedf0;border-radius:0 0 6px 6px;overflow:hidden;}
-.bp-b{flex:1;display:block;border:0;border-radius:0;background:#fff;font:400 18px/48px Roboto,'Segoe UI',system-ui,sans-serif;color:#111;text-align:center;text-decoration:none;cursor:pointer;padding:0;margin:0;}
-.bp-b+.bp-b{border-left:1px solid #ebedf0;}
-.bp-b.bp-go{color:#1a80e6;}
-.bp-b:active{background:#f4f6fa;}
+.bp-btns{display:block;padding:2px 20px 20px;}
+/* the same buttons as Buy now: full width, 46 px tall, 1.5 px blue border, the app's own corner (not a pill); Pay now filled, Refresh outlined, stacked */
+.bp-b{display:flex;align-items:center;justify-content:center;width:100%;box-sizing:border-box;height:42px;margin:10px 0 0;padding:0;border:1.5px solid var(--v-blue);border-radius:4.3px;background:#fff;color:var(--v-blue);font:400 15px/1 Roboto,'Segoe UI',system-ui,sans-serif;letter-spacing:.02em;text-decoration:none;cursor:pointer;}
+.bp-b.bp-go{background:var(--v-blue);color:#fff;}
+.bp-b:active{opacity:.85;}
 </style>
 <style id="personalcare-skin">
 /* ═══ PERSONALCARE SKIN (built from the owner's screenshots; later blocks win over the inherited rules above) ═══ */

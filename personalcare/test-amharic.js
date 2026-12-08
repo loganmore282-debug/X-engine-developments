@@ -19,7 +19,7 @@ for (const [en, am] of AMP) { ok(ph(en) === ph(am), 'placeholders kept: ' + en);
 const rowEn = new Set(ROWS.map(r => r[0])); const covered = ROWS.filter(r => AM.some(a => a[0] === r[0])).length;
 ok(covered / ROWS.length > 0.85, 'Amharic covers nearly every row: ' + covered + ' of ' + ROWS.length);
 for (const k of ['Home', 'Deposit', 'Withdraw', 'Daily profit', 'Total return', 'Price', 'Days', 'Running', 'Settlement countdown', 'Complete your payment', 'Pay now', 'Refresh']) ok(seen.has(k), 'Amharic has: ' + k);
-ok(/native: '\\u12A0\\u121B\\u122D\\u129B'/.test(src) && /languages: \['en', 'am'\], defaultLang: 'en'/.test(src), 'the picker offers Amharic and the app starts in English');
+ok(/native: '\\u12A0\\u121B\\u122D\\u129B'/.test(src) && /languages: \['en', 'fr', 'am'\], defaultLang: 'en'/.test(src), 'the picker offers Amharic and the app starts in English');
 ok(/html\[lang="am"\] body/.test(html), 'an Ethiopic font is set for Amharic');
 // the running app
 const dom = new JSDOM(html, { url: 'http://161.97.98.107:8104/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, d = w.document;
@@ -31,7 +31,7 @@ for (const s of d.scripts) { if (s.type === 'module' || s.type === 'application/
 (async () => {
   await new Promise(r => setTimeout(r, 150));
   eq(w.eval('LANG'), 'en', 'English is the default');
-  w.eval('applyRegionLanguages()'); eq(w.eval('JSON.stringify(LANG_ALLOWED)'), '["en","am"]', 'the region offers English and Amharic');
+  w.eval('applyRegionLanguages()'); eq(w.eval('JSON.stringify(LANG_ALLOWED)'), '["en","fr","am"]', 'the region offers English, French and Amharic');
   w.eval('setLang("am", { silent: true })'); eq(w.eval('LANG'), 'am', 'switched to Amharic'); eq(d.documentElement.getAttribute('lang'), 'am', 'the document language is am');
   eq(w.eval('t("Home")'), 'ዋና ገጽ', 'a label'); eq(w.eval('t("Minimum withdraw is ETB 5,000.")'), 'ዝቅተኛው ገንዘብ ማውጫ ETB 5,000 ነው።', 'a sentence template with its amount');
   eq(w.eval('t("Unauthorized")'), 'ፈቃድ የለም', 'a server message'); eq(w.eval('t("ETB 3,000 added to your wallet")'), 'ETB 3,000 ወደ ቦርሳዎ ተጨምሯል', 'a message with an amount');

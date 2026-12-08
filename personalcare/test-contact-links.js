@@ -30,8 +30,8 @@ let n = 0; const eq2 = (a, b, m) => { n++; assert.equal(a, b, m); }; const ok = 
   const rowsTxt = [...sheet.querySelectorAll('.ck-ann-t div')].map(x => x.textContent);
   eq2(rowsTxt.join('|'), 'Daily income, daily withdrawal|Earnings every day at 00:00|Withdrawal hours: 07:00\u201317:00|Minimum withdrawal: ETB 20,000|Taxes and fees: 15%', 'the lines come from the settings (hours, minimum, one fee)');
   ok(/never proactively ask for your password/.test(sheet.querySelector('.ck-ann-p').textContent), 'the closing sentence is there');
-  eq2(sheet.querySelector('.ck-ann-join').textContent.trim(), 'Join Group', 'the button says Join Group');
-  eq2(sheet.querySelector('.ck-ann-join').getAttribute('href'), 'https://t.me/grp', 'Join Group = Telegram group');
+  eq2(sheet.querySelector('.ck-ann-join').textContent.trim(), 'Join Channel', 'the button says Join Channel');
+  eq2(sheet.querySelector('.ck-ann-join').getAttribute('href'), 'https://t.me/grp', 'Join Channel = Telegram channel');
   ok(!!sheet.querySelector('.ck-ann-x'), 'the red close cross is there');
   eq2(sheet.querySelector('a.ck-ann-bn').getAttribute('href'), 'https://t.me/grp', 'tapping the customer service banner opens the Telegram group');
   ok(!/closeAnnouncement/.test(d.getElementById('annBg').getAttribute('onclick') || ''), 'tapping the empty area around the dialog does not close it');
@@ -39,7 +39,7 @@ let n = 0; const eq2 = (a, b, m) => { n++; assert.equal(a, b, m); }; const ok = 
   w.eval('STATE.settings.telegramGroup=""'); w.showAnnouncementNow();
   eq2(d.querySelector('#annSheet .ck-ann-join').getAttribute('href'), 'https://chat.whatsapp.com/abc', 'no Telegram group -> WhatsApp group');
   w.eval('STATE.settings.whatsappGroup=""'); w.showAnnouncementNow();
-  ok(!d.querySelector('#annSheet .ck-ann-join'), 'no link -> no Join Group button');
+  ok(!d.querySelector('#annSheet .ck-ann-join'), 'no link -> no Join Channel button');
   w.eval('STATE.settings.withdrawWindowEnabled=false;STATE.settings.minWithdraw=30000;STATE.settings.withdrawFeePct=10'); w.showAnnouncementNow();
   eq2([...d.querySelectorAll('#annSheet .ck-ann-t div')].slice(2).map(x => x.textContent).join('|'), 'Withdrawal hours: 24 hours|Minimum withdrawal: ETB 30,000|Taxes and fees: 10%', 'changed settings change the lines');
   w.closeAnnouncement();
