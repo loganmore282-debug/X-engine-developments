@@ -7977,9 +7977,50 @@ function sweepEphemeralState() {
   } catch (e) { console.error('State sweep error:', e.message); }
 }
 
+// ── Telegram bot helpers (the bot has no routes of its own into the member system, it calls these) ──
+// Checks a member's number + password the same way /auth/login does (same per-account lock, same tidy-ups, same wrong-guess counting and slow-down) and answers
+// { uid } or { bad:true }. It never creates a session and never stores or logs the password.
+async function botVerifyMember(phoneNorm, passwordText) {
+  const phone = accountPhone(textOf(phoneNorm)), password = passwordOf(passwordText);
+  if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) return { bad: true };
+  const id = memberAccountId(phone);
+  const out = await withLock('loginflow:' + id, async () => {
+    const snap = await db.collection('authAccounts').doc(id).get(), acct = snap.exists ? snap.data() : null;
+    let ok = await scryptVerifyAsync(password, acct ? acct.passwordHash : DUMMY_MEMBER_HASH);
+    if (acct && !ok) { for (const alt of passwordRetries(password)) { if (await scryptVerifyAsync(alt, acct.passwordHash)) { ok = true; break; } } }
+    if (!acct || !ok) return { bad: true, fails: acct ? await recordLoginFailure(id) : 0 };
+    if (Number(acct.failCount) > 0) await snap.ref.update({ failCount: 0 }).catch(() => {});
+    return { uid: acct.uid, phone: acct.phone || phone };
+  });
+  if (out.bad) await slowWrongGuess(out.fails);
+  return out;
+}
+// The daily check-in the Telegram bot gives: once per Ethiopia calendar day (resets at 00:00), the amount is set by the owner in Admin > Telegram.
+// The ledger row has a fixed id per member and day (createIfAbsent) so a repeat can never pay twice, even with two taps at the same instant.
+async function claimDailyCheckin(userId, amount) {
+  const amt = Math.round(Number(amount) * 100) / 100;
+  if (!(amt > 0) || amt > MAX_MONEY_AMOUNT) return { code: 'off' };
+  return withLock('checkin:' + userId, async () => {
+    const uRef = db.collection('users').doc(userId), uSnap = await uRef.get();
+    if (!uSnap.exists) return { code: 'nouser' };
+    const u = uSnap.data(); if (u.status === 'banned') return { code: 'banned' };
+    const now = Date.now(), day = eatDayKey(now), { date, time } = nowStr();
+    const first = await db.collection('transactions').doc('checkin:' + userId + ':' + day).createIfAbsent({
+      userId, statementId: newStatementId(), type: 'checkin', description: 'Daily check-in', amount: amt, status: 'success', date, time, createdAt: FieldValue.serverTimestamp()
+    });
+    if (!first) return { code: 'already', streak: Number(u.checkinStreak) || 1 };
+    const lastDay = u.lastCheckinAt ? eatDayKey(Number(u.lastCheckinAt)) : '';
+    const yesterday = eatDayKey(now - 86400000), streak = lastDay === yesterday ? (Number(u.checkinStreak) || 0) + 1 : 1;
+    await withLock('bal:' + userId, async () => {
+      await uRef.update({ walletBalance: FieldValue.increment(amt), totalEarned: FieldValue.increment(amt), checkinStreak: streak, lastCheckinAt: now });
+    });
+    return { code: 'ok', amount: amt, streak };
+  });
+}
+
 // The Telegram customer-service bot (password reset, agents, withdrawal-ID reward): customer service in private chats only.
 // It reads Telegram only when TELEGRAM_BOT_TOKEN is set AND the owner switched it on in Admin > Bot.
-const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, log: console });
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, verifyMember: botVerifyMember, claimCheckin: claimDailyCheckin, log: console });
 
 const PORT = process.env.PORT || 3000;
 // No MongoDB: the database is a folder on this VPS (PERSONALCARE_DATA_DIR, default /srv/personalcare-data), opened by db.js / localstore.js.

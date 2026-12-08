@@ -6080,7 +6080,7 @@ function balRowsHtml(){
   const thumb = STATE.recThumb ? ` style="background-image:url('${esc(STATE.recThumb)}')"` : '';
   return led.filter(x => _balTab === 'deposit' ? (x.t.type === 'deposit' || x.t.type === 'admin_credit') : x.t.type === 'withdraw').map(({ t }) => {
     const st = balRecStatus(t);
-    return `<article class="ck-rc"><span class="ck-rc-img${STATE.recThumb ? ' has-img' : ''}"${thumb}></span><div class="ck-rc-in"><b class="ck-rc-t">${_balTab === 'deposit' ? 'Deposit' : 'Withdraw'}</b><b class="ck-rc-a">${esc(ckMoney(Math.abs(recordsRowAmount(t))))}</b><span class="ck-rc-d">${esc(ckStamp(t.createdAt) || statementDate(t))}</span><b class="ck-rc-s ${st.cls}">${st.text}</b></div></article>`;
+    return `<article class="ck-rc"><span class="ck-rc-img${STATE.recThumb ? ' has-img' : ''}"${thumb}></span><div class="ck-rc-in"><b class="ck-rc-t">${_balTab === 'deposit' ? 'Deposit' : 'Withdraw'}</b><b class="ck-rc-a">${esc(ckMoney(Math.abs(recordsRowAmount(t))))}</b>${t.ref ? `<span class="ck-rc-id">ID ${esc(t.ref)}</span>` : ''}<span class="ck-rc-d">${esc(ckStamp(t.createdAt) || statementDate(t))}</span><b class="ck-rc-s ${st.cls}">${st.text}</b></div></article>`;
   }).join('');
 }
 function balPaint(animate){

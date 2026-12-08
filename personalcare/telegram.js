@@ -21,7 +21,7 @@ const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.PERSONALC
 const POLL_SECS = Number(process.env.PERSONALCARE_TELEGRAM_POLL_SECS) || 25;
 const DAY = 24 * 3600 * 1000;
 const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';   // no 0 O 1 l I: nobody mistypes it
-const DEFAULTS = { agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3 };
+const DEFAULTS = { agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, checkinEnabled: false, checkinAmount: 5, channelRequired: false, channelId: '', channelLink: '' };
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -33,7 +33,7 @@ module.exports = function createBot(ctx) {
   const { app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney } = ctx;
   const log = ctx.log || console;
   const TOKEN = () => String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
-  const st = { running: false, stop: false, offset: 0, me: null, lastError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0 };
+  const st = { running: false, stop: false, offset: 0, me: null, lastError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0, gateError: '' };
   let cfgCache = null, cfgAt = 0;
 
   // ---------- Telegram ----------
@@ -47,7 +47,20 @@ module.exports = function createBot(ctx) {
     } finally { clearTimeout(t); }
   }
   const say = (chatId, text, extra) => tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, extra || {})).catch(e => { log.warn && log.warn('Telegram send failed: ' + e.message); return null; });
-  const menuKeys = () => ({ reply_markup: { inline_keyboard: [[{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }]] } });
+  const menuKeys = () => { const rows = []; if (cfgCache && cfgCache.checkinEnabled) rows.push([{ text: 'Daily check-in', callback_data: 'm:checkin' }]); rows.push([{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }]); return { reply_markup: { inline_keyboard: rows } }; };
+  // ---------- the channel gate: members must be in the owner's channel to use the bot (checked on every message, so joining and writing again is enough) ----------
+  const joinedAt = new Map();
+  async function gateOk(chatId, userId, cfg) {
+    if (!cfg.channelRequired || !cfg.channelId || targetsOf(cfg).includes(String(chatId))) return true;
+    const t = joinedAt.get(String(userId)); if (t && Date.now() - t < 10 * 60 * 1000) return true;
+    try {
+      const m = await tg('getChatMember', { chat_id: cfg.channelId, user_id: userId });
+      const ok = ['creator', 'administrator', 'member'].includes(m.status) || (m.status === 'restricted' && m.is_member === true);
+      st.gateError = ''; if (ok) joinedAt.set(String(userId), Date.now()); else joinedAt.delete(String(userId)); return ok;
+    } catch (e) { st.gateError = e.message; log.warn && log.warn('channel check failed: ' + e.message); return true; }   // a wrong channel or a bot that is not admin there must never lock every member out
+  }
+  const gateKeys = cfg => ({ reply_markup: { inline_keyboard: [].concat(cfg.channelLink ? [[{ text: 'Join our channel', url: cfg.channelLink }]] : [], [[{ text: 'I have joined, verify', callback_data: 'gate:ok' }]]) } });
+  const gateAsk = (chatId, cfg) => say(chatId, 'To use our customer service, please <b>join our channel</b> first. After you join, tap <b>I have joined, verify</b> (or just send any message): it is checked automatically.', gateKeys(cfg));
 
   // ---------- settings (owner's switches, kept in their own document) ----------
   async function config(force) {
@@ -221,6 +234,43 @@ module.exports = function createBot(ctx) {
     });
   }
 
+  // ---------- daily check-in: number + password, then the bot deletes the member's password message ----------
+  async function checkinStart(chatId) {
+    const cfg = await config(true); if (!cfg.checkinEnabled || !(Number(cfg.checkinAmount) > 0)) return say(chatId, 'Daily check-in is not available right now.', menuKeys());
+    await putChat(chatId, { flow: 'checkin', step: 'phone', data: {} });
+    return say(chatId, `Daily check-in: <b>${esc(fmtMoney(cfg.checkinAmount))}</b> once every day (it renews at midnight, Ethiopia time).\n\nSend your <b>account number</b> (the number you log in with), for example <code>0912345678</code>.\n\nSend /cancel to stop.`);
+  }
+  async function checkinStep(chatId, from, msg, text) {
+    const c = await getChat(chatId), d = c.data || {};
+    if (c.step === 'phone') {
+      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0912345678</code>.');
+      await putChat(chatId, { step: 'pass', data: { phone: p } });
+      return say(chatId, 'Now send your <b>login password</b>.\n\nFor your privacy I delete your message with the password as soon as I receive it, and I never keep it.');
+    }
+    if (c.step === 'pass') return checkinGo(chatId, msg, d.phone);
+  }
+  async function checkinGo(chatId, msg, phone) {
+    const pw = String(msg.text || '');
+    // the password message is deleted FIRST, before anything else is done with it
+    let deleted = await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).then(() => true).catch(() => false);
+    if (!deleted) deleted = await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).then(() => true).catch(() => false);
+    await putChat(chatId, { flow: '', step: '', data: {} });
+    const note = deleted ? '' : '\n\nI could not delete your password message. Please delete it yourself now (press and hold it, then Delete).';
+    const cfg = await config(true); if (!cfg.checkinEnabled) return say(chatId, 'Daily check-in is not available right now.' + note, menuKeys());
+    const mem = await findMember(phone), before = await guardFails(chatId, mem && mem.uid);
+    if (before.chatFails >= 5 || before.uidFails >= 6) return say(chatId, 'Too many unsuccessful tries. Please try again tomorrow, or choose Talk to an agent.' + note, menuKeys());
+    const v = mem ? await ctx.verifyMember(phone, pw) : { bad: true };
+    if (!v || v.bad || !v.uid) {
+      await noteFail(chatId, mem && mem.uid); const left = Math.max(0, 5 - (before.chatFails + 1));
+      return say(chatId, 'The account number or the password is not correct.' + (left ? `\n\n${left} more ${left === 1 ? 'try' : 'tries'} left.` : '\n\nNo more tries for today.') + note, menuKeys());
+    }
+    const r = await ctx.claimCheckin(v.uid, cfg.checkinAmount), who = maskPhone(mem.phone);
+    if (r.code === 'ok') { await audit('bot_checkin', { userId: v.uid, amount: r.amount }); return say(chatId, `<b>${esc(who)}</b> check-in done. <b>${esc(fmtMoney(r.amount))}</b> was added to your wallet.\nCheck-in streak: ${r.streak} day${r.streak === 1 ? '' : 's'}.\nCome back tomorrow, after midnight (Ethiopia time).` + note, menuKeys()); }
+    if (r.code === 'already') return say(chatId, `<b>${esc(who)}</b> you already checked in today. Come back after midnight (Ethiopia time).` + note, menuKeys());
+    if (r.code === 'banned') return say(chatId, 'This account needs a person to look at it. Choose Talk to an agent.' + note, menuKeys());
+    return say(chatId, 'Check-in is not available right now.' + note, menuKeys());
+  }
+
   // ---------- withdrawal-ID reward ----------
   async function rewardStart(chatId) {
     const cfg = await config(); if (!cfg.rewardEnabled) return say(chatId, 'Withdrawal rewards are not available right now.', menuKeys());
@@ -265,15 +315,17 @@ module.exports = function createBot(ctx) {
     if (msg.reply_to_message && (await fromStaff(msg))) return;   // an agent answering a member in a private chat with the bot
     if (/^\/close(@\w+)?\s*$/i.test(text) && (await closePlain(msg, from.username || from.first_name || 'agent'))) return;
     if (/^\/tickets(@\w+)?\b/i.test(text) && targetsOf(await config()).includes(String(chat.id))) return listTickets(chat.id);
+    { const cfgG = await config(); if (!(await gateOk(chat.id, from.id, cfgG))) return gateAsk(chat.id, cfgG); }
     const c = await getChat(chat.id);
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
     await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
     if (/^\/start\b/i.test(text) || /^\/menu\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, `Welcome to <b>${esc(await brand())}</b> customer service. How can we help?`, menuKeys()); }
     if (/^\/cancel\b/i.test(text)) { await putChat(chat.id, { flow: '', step: '', data: {} }); return say(chat.id, 'Cancelled.', menuKeys()); }
     if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); if (t) await tellAgents(`Ticket #${t.no} was ended by the member.`); } return say(chat.id, 'Conversation ended. Send /start any time.', menuKeys()); }
-    if ((c.flow === 'reset' || c.flow === 'reward') && /^\//.test(text)) return say(chat.id, 'I am waiting for the information I asked for. Send it, or send /cancel to stop.');   // a command is never taken as an answer
+    if ((c.flow === 'reset' || c.flow === 'reward' || (c.flow === 'checkin' && c.step === 'phone')) && /^\//.test(text)) return say(chat.id, 'I am waiting for the information I asked for. Send it, or send /cancel to stop.');   // a command is never taken as an answer
     if (c.flow === 'reset' && text) return resetStep(chat.id, from, text);
     if (c.flow === 'reward' && text) return rewardClaim(chat.id, text);
+    if (c.flow === 'checkin' && text) return checkinStep(chat.id, from, msg, text);
     if (c.ticketId && (await toStaff(chat.id, msg))) return;
     return say(chat.id, 'Please choose what you need:', menuKeys());
   }
@@ -291,6 +343,9 @@ module.exports = function createBot(ctx) {
       const ok = await closeFull(data.slice(5), from.username || from.first_name || 'agent', chat.id); if (ok) await putChat(chat.id, { lastTicket: '' }); return;
     }
     if (chat.type !== 'private') return;
+    { const cfgG = await config(); if (data === 'gate:ok') { if (await gateOk(chat.id, from.id, cfgG)) return say(chat.id, 'Thank you for joining. How can we help?', menuKeys()); return say(chat.id, 'We could not see you in the channel yet. Join it, then tap the button again.', gateKeys(cfgG)); }
+      if (!(await gateOk(chat.id, from.id, cfgG))) return gateAsk(chat.id, cfgG); }
+    if (data === 'm:checkin') return checkinStart(chat.id);
     if (data === 'm:reset') return resetStart(chat.id);
     if (data === 'm:reward') return rewardStart(chat.id);
     if (data === 'm:agent') return openTicket(chat.id, from, '');
@@ -328,8 +383,8 @@ module.exports = function createBot(ctx) {
     try {
       const cfg = await config(true), pend = await db.collection('botResetRequests').where('status', '==', 'pending').get(), open = await db.collection('botTickets').where('status', '==', 'open').get();
       const recentReq = await db.collection('botResetRequests').orderBy('createdAt', 'desc').limit(15).get().catch(() => ({ docs: [] }));
-      res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, lastOkAt: st.lastOkAt,
-        agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay },
+      res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, gateError: st.gateError, lastOkAt: st.lastOkAt,
+        agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, checkinEnabled: cfg.checkinEnabled, checkinAmount: cfg.checkinAmount, channelRequired: cfg.channelRequired, channelId: cfg.channelId, channelLink: cfg.channelLink },
         pendingResets: pend.docs.length, openTickets: open.docs.length,
         resets: recentReq.docs.map(d => { const x = d.data(); return { id: x.id, phone: maskPhone(x.phone), status: x.status, at: x.createdAt, who: x.tgUsername ? '@' + x.tgUsername : x.tgName || '' }; }) });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
@@ -341,7 +396,11 @@ module.exports = function createBot(ctx) {
       if ('enabled' in b) p.enabled = b.enabled === true;
       if ('resetMode' in b) { if (!['auto', 'manual', 'off'].includes(b.resetMode)) return res.status(400).json({ status: 'error', message: 'Password reset must be auto, manual or off.' }); p.resetMode = b.resetMode; }
       if ('rewardEnabled' in b) p.rewardEnabled = b.rewardEnabled === true;
-      for (const [k, lo, hi] of [['rewardAmount', 1, 1000000], ['rewardMaxAgeDays', 1, 365], ['rewardPerDay', 1, 100]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number between ${lo} and ${hi}` }); p[k] = n; }
+      if ('checkinEnabled' in b) p.checkinEnabled = b.checkinEnabled === true;
+      if ('channelRequired' in b) p.channelRequired = b.channelRequired === true;
+      if ('channelId' in b) { const v = String(b.channelId || '').trim(); if (v && !/^(@[A-Za-z0-9_]{4,64}|-?\d{5,20})$/.test(v)) return res.status(400).json({ status: 'error', message: 'The channel is its @username (for example @mychannel) or its number ID.' }); p.channelId = v; joinedAt.clear(); }
+      if ('channelLink' in b) { const v = String(b.channelLink || '').trim(); if (v && !/^https:\/\/t\.me\/[A-Za-z0-9_+\/.-]{3,100}$/.test(v)) return res.status(400).json({ status: 'error', message: 'The channel link must look like https://t.me/yourchannel' }); p.channelLink = v; }
+      for (const [k, lo, hi] of [['rewardAmount', 1, 1000000], ['rewardMaxAgeDays', 1, 365], ['rewardPerDay', 1, 100], ['checkinAmount', 1, 1000000]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number between ${lo} and ${hi}` }); p[k] = n; }
       await saveConfig(p); await audit('bot_settings_saved', p); res.json({ status: 'success' });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -365,6 +424,18 @@ module.exports = function createBot(ctx) {
     const ids = (cfg.agentIds || []).map(String); if (!ids.length) return res.status(400).json({ status: 'error', message: 'No agent added yet.' });
     let bad = 0; for (const a of ids) { const r = await say(a, 'Test message from the admin panel. You will receive tickets and password reset requests here.'); if (!r) bad++; }
     res.status(bad ? 400 : 200).json(bad ? { status: 'error', message: bad + ' agent(s) could not be reached. Each agent must open the bot and press Start.' } : { status: 'success' });
+  });
+  // "Check the channel": can the bot see the channel and is it an administrator there (needed to see who joined)
+  app.post('/admin/bot/channel-test', async (req, res) => {
+    if (!owner(req, res)) return; const cfg = await config(true);
+    if (!TOKEN()) return res.status(400).json({ status: 'error', message: 'The bot token is not set on the server yet.' });
+    if (!cfg.channelId) return res.status(400).json({ status: 'error', message: 'Enter the channel first and press Save.' });
+    try {
+      if (!st.me) st.me = await tg('getMe', {});
+      const chat = await tg('getChat', { chat_id: cfg.channelId }), me = await tg('getChatMember', { chat_id: cfg.channelId, user_id: st.me.id });
+      if (!['administrator', 'creator'].includes(me.status)) return res.status(400).json({ status: 'error', message: 'The bot is in "' + (chat.title || 'the channel') + '" but it is not an administrator. Make it an administrator of the channel, then try again.' });
+      res.json({ status: 'success', title: chat.title || '' });
+    } catch (e) { res.status(400).json({ status: 'error', message: 'Telegram said: ' + e.message + '. Add the bot to the channel as an administrator and check the channel name.' }); }
   });
   app.post('/admin/bot/reset/decide', async (req, res) => {
     if (!owner(req, res)) return; const b = req.body || {};

@@ -6,7 +6,7 @@ const { spawn } = require('child_process'), http = require('http'), fs = require
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-tgb-')), API = 7400 + Math.floor(Math.random() * 40), TG = API + 50, KEY = 'tg-admin-key-1234567890', base = 'http://127.0.0.1:' + API, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0, child, out = ''; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); }, ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 400) : '')); };
 // ---- the fake Telegram ----
-const sent = [], calls = [], admins = new Set(['900']); let rejectEmoji = false; let queue = [], mid = 100;
+const channelMembers = new Set(); const sent = [], calls = [], admins = new Set(['900']); let rejectEmoji = false; let queue = [], mid = 100;
 const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
   const method = req.url.split('/').pop(); let p = {}; try { p = JSON.parse(b || '{}'); } catch (_) {}
   if (/multipart/.test(req.headers['content-type'] || '')) { p = { __multipart: true }; for (const m of b.matchAll(/name="([a-z_]+)"\r\n\r\n([^\r]*)\r\n--/g)) p[m[1]] = m[2]; if (p.reply_markup) { try { p.reply_markup = JSON.parse(p.reply_markup); } catch (_) {} } }
@@ -18,8 +18,8 @@ const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => {
   if (method === 'sendMessage') { const m = { message_id: ++mid, chat: { id: p.chat_id } }; sent.push({ chat: String(p.chat_id), text: p.text, id: m.message_id, kb: p.reply_markup, reply_to: p.reply_to_message_id }); return reply(m); }
   if (method === 'copyMessage') { const id = ++mid; sent.push({ chat: String(p.chat_id), copyOf: p.message_id, from: String(p.from_chat_id), id, reply_to: p.reply_to_message_id }); return reply({ message_id: id }); }
   if (method === 'sendPhoto' || method === 'sendAnimation') { const id = ++mid; sent.push({ chat: String(p.chat_id), media: method, upload: !!p.__multipart, fileId: p.photo || p.animation, caption: p.caption, kb: p.reply_markup, id }); return reply({ message_id: id, photo: [{ file_id: 'FID-small' }, { file_id: 'FID1' }] }); }
-  if (method === 'getChatMember') return reply({ status: admins.has(String(p.user_id)) ? 'administrator' : 'member', user: { id: p.user_id } });
-  if (method === 'getChat') return reply({ id: p.chat_id, title: 'Withdrawal Feed' });
+  if (method === 'getChatMember') { if (String(p.chat_id) === '@broken') { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: chat not found' })); } return reply({ status: Number(p.user_id) === 1 ? 'administrator' : (channelMembers.has(String(p.user_id)) ? 'member' : 'left'), user: { id: p.user_id } }); }
+  if (method === 'getChat') return reply({ id: p.chat_id, title: 'Our Channel' });
   if (method === 'editMessageText') { sent.push({ chat: String(p.chat_id), edit: p.message_id, text: p.text }); return reply(true); }
   return reply(true);
 }); }).listen(TG);
@@ -126,6 +126,40 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
   tap(U5, 'm:reward'); say(U5, 'S2612060000555'); await waitFor(s => s.chat === String(U5) && /today's reward limit/.test(s.text || ''), 'the third is stopped by the daily limit');
   eq((await J('POST', '/admin/bot/save', { rewardEnabled: false }, true)).s, 200, 'the owner switches rewards off'); tap(U5, 'm:reward'); await waitFor(s => s.chat === String(U5) && /not available right now/.test(s.text || ''), 'rewards off');
   const tx = (await J('GET', '/transactions', undefined, false, (await s1()).token)).j.transactions || []; ok(tx.some(t => t.type === 'withdrawal_reward' && t.amount === 50), 'the reward is in the member\'s records', tx.slice(0, 3));
+  // ---- 7b) daily check-in through the bot: number + password, the password message is deleted, the owner sets the amount ----
+  { const mn = () => sent.slice(-1)[0];
+    const U30 = 7030; tap(U30, 'm:checkin'); await waitFor(s => s.chat === String(U30) && /not available right now/.test(s.text || ''), 'check-in is off until the owner switches it on');
+    eq((await J('POST', '/admin/bot/save', { checkinEnabled: true, checkinAmount: 0 }, true)).s, 400, 'a check-in amount of 0 is refused'); eq((await J('POST', '/admin/bot/save', { checkinEnabled: true, checkinAmount: 7 }, true)).s, 200, 'the owner turns check-in on and sets the amount to 7');
+    eq((await J('GET', '/admin/bot/status', null, true)).j.config.checkinAmount, 7, 'the panel shows the amount');
+    say(U30, '/start'); const m2 = await waitFor(s => s.chat === String(U30) && /customer service/.test(s.text || '') && s.kb && s.kb.inline_keyboard[0][0].callback_data === 'm:checkin', 'the menu now has Daily check-in'); ok(m2.kb.inline_keyboard.length === 4, 'next to the other three buttons');
+    const bw = async () => (await J('GET', '/account', undefined, false, (await s1()).token)).j.account.walletBalance, w0 = await bw();
+    tap(U30, 'm:checkin'); await waitFor(s => s.chat === String(U30) && /Daily check-in: <b>ETB 7<\/b>/.test(s.text || '') && /account number/.test(s.text), 'it names the amount and asks for the account number');
+    say(U30, 'abc'); await waitFor(s => s.chat === String(U30) && /valid phone number/.test(s.text || ''), 'a bad number is told so');
+    say(U30, '0911000111'); await waitFor(s => s.chat === String(U30) && /login password/.test(s.text || '') && /delete your message/.test(s.text), 'then it asks for the password and promises to delete it');
+    const nCalls = calls.length, pwId = say(U30, pw); const done = await waitFor(s => s.chat === String(U30) && /check-in done/.test(s.text || ''), 'the right number and password check in');
+    ok(/ETB 7/.test(done.text) && /streak: 1 day/.test(done.text), 'the reply names the amount and the streak', done.text); eq((await bw()) - w0, 7, 'the wallet got 7');
+    ok(calls.slice(nCalls).some(c => c.method === 'deleteMessage' && String(c.p.chat_id) === String(U30) && c.p.message_id === pwId), 'the bot deleted the member\'s password message');
+    ok(!JSON.stringify(calls.slice(nCalls)).includes(pw), 'after the member sent the password the bot never sent it anywhere (not to the member, not to an agent)');
+    ok(!/oldpass|password:/i.test(done.text), 'and never repeated in the answer');
+    const k1 = mark(); tap(U30, 'm:checkin'); say(U30, '0911000111'); const pwId2 = say(U30, pw); await waitFor(s => sent.indexOf(s) >= k1 && s.chat === String(U30) && /already checked in today/.test(s.text || ''), 'a second check-in the same day is refused'); eq((await bw()) - w0, 7, 'nothing more was paid');
+    ok(calls.some(c => c.method === 'deleteMessage' && c.p.message_id === pwId2), 'and that password message was deleted too');
+    const k2 = mark(); tap(U30, 'm:checkin'); say(U30, '0911000111'); const badId = say(U30, 'wrongpass1'); await waitFor(s => sent.indexOf(s) >= k2 && s.chat === String(U30) && /not correct/.test(s.text || '') && /tries left/.test(s.text), 'a wrong password is refused and the tries left are told');
+    ok(calls.some(c => c.method === 'deleteMessage' && c.p.message_id === badId), 'a wrong password message is deleted as well');
+    const tx2 = (await J('GET', '/transactions', undefined, false, (await s1()).token)).j.transactions || []; eq(tx2.filter(t => t.type === 'checkin').length, 1, 'only one check-in row in the records');
+    eq((await J('POST', '/admin/bot/save', { checkinAmount: 9 }, true)).s, 200, 'the owner changes the amount'); ok(true, ''); }
+  // ---- 7c) the channel gate: join our channel first ----
+  { eq((await J('POST', '/admin/bot/save', { channelId: 'not a channel' }, true)).s, 400, 'a made-up channel name is refused'); eq((await J('POST', '/admin/bot/save', { channelLink: 'http://evil.example' }, true)).s, 400, 'a channel link must be a https://t.me link');
+    eq((await J('POST', '/admin/bot/save', { channelRequired: true, channelId: '@mychan', channelLink: 'https://t.me/mychan' }, true)).s, 200, 'the owner requires the channel');
+    const U40 = 7040; say(U40, '/start'); const g1 = await waitFor(s => s.chat === String(U40) && /join our channel/.test(s.text || ''), 'a member who is not in the channel is asked to join'); eq([g1.kb.inline_keyboard[0][0].url, g1.kb.inline_keyboard[1][0].callback_data], ['https://t.me/mychan', 'gate:ok'], 'with a Join button and a Verify button');
+    tap(U40, 'm:reset', { fromId: U40 }); await waitFor(s => s.chat === String(U40) && sent.filter(x => x.chat === String(U40) && /join our channel/.test(x.text || '')).length === 2, 'a menu button is held back too');
+    const k = mark(); tap(U40, 'gate:ok', { fromId: U40 }); await waitFor(s => sent.indexOf(s) >= k && s.chat === String(U40) && /could not see you in the channel/.test(s.text || ''), 'Verify before joining says so');
+    channelMembers.add(String(U40)); tap(U40, 'gate:ok', { fromId: U40 }); await waitFor(s => s.chat === String(U40) && /Thank you for joining/.test(s.text || ''), 'after joining, Verify lets the member in');
+    channelMembers.add('7041'); say(7041, '/start'); await waitFor(s => s.chat === '7041' && /customer service/.test(s.text || ''), 'a member who joined needs no button: the next message works by itself');
+    say(AG, '/start', { fromId: AG }); await waitFor(s => s.chat === String(AG) && /customer service/.test(s.text || ''), 'agents are never held back by the gate');
+    r = await J('POST', '/admin/bot/channel-test', {}, true); eq([r.s, r.j.title], [200, 'Our Channel'], 'Check the channel works when the bot is an administrator there');
+    eq((await J('POST', '/admin/bot/save', { channelId: '@broken' }, true)).s, 200, 'a wrong channel is saved'); say(7042, '/start'); await waitFor(s => s.chat === '7042' && /customer service/.test(s.text || ''), 'a wrong channel never locks members out'); r = await J('GET', '/admin/bot/status', null, true); ok(/chat not found/.test(r.j.gateError || ''), 'but the panel shows what Telegram said', r.j.gateError);
+    eq((await J('POST', '/admin/bot/channel-test', {}, true)).s, 400, 'and Check the channel reports it');
+    eq((await J('POST', '/admin/bot/save', { channelRequired: false }, true)).s, 200, 'the owner switches the gate off'); }
   // ---- 8) off: nothing is read ----
   eq((await J('POST', '/admin/bot/save', { enabled: false }, true)).s, 200, 'switched off'); await sleep(1500); const before = sent.length; say(7099, '/start'); await sleep(2500); eq(sent.length, before, 'a switched-off bot answers nobody');
   console.log('PASS: Telegram bot (' + n + ' checks)'); child.kill('SIGKILL'); fake.close(); process.exit(0);

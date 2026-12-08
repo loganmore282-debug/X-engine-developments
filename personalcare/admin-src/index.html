@@ -2237,6 +2237,20 @@ async function renderBot(silent){
       <h3 style="margin:14px 0 4px;font-size:15px">Password reset through the bot</h3>
       <p class="muted" style="margin:0 0 6px">The member sends the account number, the saved withdrawal account number and the saved name exactly as it was saved (capitals count). Only when all match is a reset possible.</p>
       <select id="botReset"><option value="auto" ${c.resetMode==='auto'?'selected':''}>Automatic: the bot sends the new password at once</option><option value="manual" ${c.resetMode==='manual'?'selected':''}>Ask me first: I approve or reject each request</option><option value="off" ${c.resetMode==='off'?'selected':''}>Off: the member is sent to an agent</option></select>
+      <h3 style="margin:14px 0 4px;font-size:15px">Channel members must join first</h3>
+      <label style="display:flex;align-items:center;gap:8px"><input id="botGate" type="checkbox" style="width:auto" ${c.channelRequired?'checked':''}> Members must join our channel before they can use the bot (it is checked automatically on every message)</label>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Channel (its @username, for example @mychannel)</label><input id="botChan" value="${esc(c.channelId)}" placeholder="@mychannel" autocomplete="off" autocapitalize="off"></div>
+        <div style="flex:1"><label>Link people tap to join</label><input id="botChanLink" value="${esc(c.channelLink)}" placeholder="https://t.me/mychannel" inputmode="url" autocomplete="off"></div>
+      </div>
+      <p class="muted" style="margin:4px 0 6px">Make the bot an <b>administrator</b> of the channel (Telegram: channel, Administrators, Add administrator, pick the bot). Without that, Telegram does not tell the bot who joined, so nobody is held back.</p>
+      <button class="btn ghost sm" id="botChanTest" type="button">Check the channel</button>
+      ${r.gateError?`<div style="color:var(--danger);margin-top:6px">Telegram said: ${esc(r.gateError)}</div>`:''}
+      <h3 style="margin:14px 0 4px;font-size:15px">Daily check-in through the bot</h3>
+      <label style="display:flex;align-items:center;gap:8px"><input id="botCk" type="checkbox" style="width:auto" ${c.checkinEnabled?'checked':''}> Members can check in once a day in the bot (number and password; the bot deletes the password message at once)</label>
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1;max-width:260px"><label>Check-in amount (ETB)</label><input id="botCkAmt" type="number" min="1" step="1" inputmode="numeric" value="${esc(c.checkinAmount)}"></div>
+      </div>
       <h3 style="margin:14px 0 4px;font-size:15px">Reward for a withdrawal ID</h3>
       <label style="display:flex;align-items:center;gap:8px"><input id="botRew" type="checkbox" style="width:auto" ${c.rewardEnabled?'checked':''}> Members can send a completed withdrawal's ID and get a reward</label>
       <div class="row" style="gap:8px;margin-top:6px">
@@ -2255,9 +2269,10 @@ async function renderBot(silent){
     <h2 class="sec">Password reset requests</h2>
     <div class="panel-card">${rows?`<div class="table-scroll"><table><thead><tr><th>When</th><th>Member</th><th>Asked by</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<span class="muted">No requests yet.</span>'}</div>`;
   $('botSave').addEventListener('click', async()=>{
-    const d=await api('/admin/bot/save',{enabled:$('botOn').checked,resetMode:$('botReset').value,rewardEnabled:$('botRew').checked,rewardAmount:$('botAmt').value,rewardMaxAgeDays:$('botAge').value,rewardPerDay:$('botDay').value});
+    const d=await api('/admin/bot/save',{enabled:$('botOn').checked,resetMode:$('botReset').value,rewardEnabled:$('botRew').checked,rewardAmount:$('botAmt').value,rewardMaxAgeDays:$('botAge').value,rewardPerDay:$('botDay').value,checkinEnabled:$('botCk').checked,checkinAmount:$('botCkAmt').value,channelRequired:$('botGate').checked,channelId:$('botChan').value,channelLink:$('botChanLink').value});
     toast(d.status==='success'?'Saved':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot();
   });
+  $('botChanTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/channel-test',{}); toast(d.status==='success'?('The bot is an administrator of '+(d.title||'the channel')+'. All good.'):(d.message||'Failed'),d.status==='success'?'ok':'err'); });
   $('botAgentAdd').addEventListener('click', async()=>{ const d=await api('/admin/bot/agent/add',{id:$('botAgentId').value}); toast(d.status==='success'?'Agent added, check Telegram':(d.message||'Failed'),d.status==='success'?'ok':'err'); if(d.status==='success') renderBot(); });
   document.querySelectorAll('[data-agentdel]').forEach(b=>b.addEventListener('click', async()=>{ if(!await askOk('Remove this agent? They stop receiving tickets.')) return; const d=await api('/admin/bot/agent/remove',{id:b.dataset.agentdel}); toast(d.status==='success'?'Removed':(d.message||'Failed'),d.status==='success'?'ok':'err'); renderBot(); }));
   if($('botAgentTest')) $('botAgentTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{}); toast(d.status==='success'?'Test message sent':(d.message||'Failed'),d.status==='success'?'ok':'err'); });
