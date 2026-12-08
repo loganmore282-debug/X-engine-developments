@@ -2108,12 +2108,12 @@ async function quietRefreshDeposits(){
 }
 
 // ── WITHDRAWALS ──
-let _wits=[], _witFilter='pending';
+let _wits=[], _witFilter='pending', _witBankpay=false;
 async function renderWithdrawals(){
   const r = await api('/admin/withdrawals/list', {});
   if(staleTab('withdrawals')) return;
   if(loadFailed(r,'withdrawals')) return;
-  _wits = r.withdrawals||[];
+  _wits = r.withdrawals||[]; _witBankpay = !!r.bankpayPayout;
   const counts = r.counts || {};
   // subagent-audit-caught: 'sending' had no filter tab of its own, so an
   // admin could only ever find one via "All" -- added alongside the fix
@@ -2134,7 +2134,7 @@ async function renderWithdrawals(){
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
-    <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:(counts[k]?` (${counts[k]})`:' (0)')}</button>`).join('')}</div>
+    <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:((k==='pending'?(counts.pending||0)+(counts.sending||0):counts[k])?` (${k==='pending'?(counts.pending||0)+(counts.sending||0):counts[k]})`:' (0)')}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
   $('witSearch').addEventListener('input', drawWits);
@@ -2143,11 +2143,13 @@ async function renderWithdrawals(){
 function witStatusPill(w){
   if(w.status==='pending') return `<span class="pill-tag t-warn">Awaiting approval</span>`;
   // A row left over from the days of automatic payouts: it may already have been sent, so it has no button here.
+  if(w.status==='sending' && w.payoutMethod==='bankpay') return `<span class="pill-tag t-warn">Sending via BankPay</span>${w.bankpayNote?`<br><span class="muted" style="font-size:11px">${esc(w.bankpayNote)}</span>`:''}`;
   if(w.status==='sending') return `<span class="pill-tag t-bad">Old automatic payout, check your records</span>`;
+  if(w.status==='pending' && w.bankpayNote) return `<span class="pill-tag t-warn">Awaiting approval</span><br><span class="muted" style="font-size:11px">${esc(w.bankpayNote)}</span>`;
   return statusPill(w.status);
 }
 function drawWits(){
-  let list = _witFilter==='all' ? _wits : _wits.filter(w=>w.status===_witFilter);
+  let list = _witFilter==='all' ? _wits : _wits.filter(w=>w.status===_witFilter || (_witFilter==='pending' && w.status==='sending'));
   const raw = ($('witSearch')?.value||'').trim();
   const q = raw.toLowerCase(), qCore = /^[+\d][\d\s()+-]{4,}$/.test(raw) ? phoneCore(raw) : '';   // digits count as a phone number only when what was typed looks like one (a code such as AB12CD34 must not match every phone containing 1234)
   if(q) list = list.filter(w =>
@@ -2162,7 +2164,7 @@ function drawWits(){
     return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
     <td>${witStatusPill(w)}</td>
-    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}">Mark as paid</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`:''}</td></tr>`;
+    <td>${w.status==='pending'?`${_witBankpay?`<button class="btn sm" data-bp="${esc(w.id)}">Pay with BankPay</button> `:''}<button class="btn ok sm" data-proc="${esc(w.id)}">Mark as paid</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`:(w.status==='sending'&&w.payoutMethod==='bankpay'?`<button class="btn sm" data-bpchk="${esc(w.id)}">Check status</button>${SESSION_ROLE==='owner'&&!w.bankpayTransId?` <button class="btn danger sm" data-bprel="${esc(w.id)}">Release</button>`:''}`:'')}</td></tr>`;
   }).join(''):'<tr><td colspan="7" class="empty">No withdrawals</td></tr>';
   // Tapping anywhere on the row opens the SAME full user-detail modal as
   // the Users tab (balance, plans, saved withdrawal accounts, recent
@@ -2174,6 +2176,12 @@ function drawWits(){
     openUser(tr.dataset.uid);
   }));
   document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); if(!confirm('Only do this AFTER you have sent the money (the amount shown) to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.'))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-bp]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
+    const w=_wits.find(x=>x.id===b.dataset.bp)||{};
+    if(!confirm('Send '+(w.payCurrency||'ETB')+' '+(w.payLocalNet!=null?w.payLocalNet:w.net)+' to '+(w.network||'')+' '+(w.phone||'')+' ('+(w.holder||'')+') through BankPay?\n\nBankPay sends the money out of your BankPay balance. Press it ONCE: the row then shows Sending via BankPay until BankPay confirms.'))return;
+    b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/bankpay',{withdrawalId:b.dataset.bp}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-bpchk]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/bankpay-check',{withdrawalId:b.dataset.bpchk}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-bprel]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); if(!confirm('Only release this if BankPay never received it (check BankPay\'s own merchant page first). It goes back to Pending so it can be sent again.'))return; b.disabled=true; const d=await api('/admin/withdraw/bankpay-release',{withdrawalId:b.dataset.bprel}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-rej]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
     const reason=prompt('Reason for rejection? (funds are refunded to the user)', 'Rejected by admin');
     if(reason===null)return; const d=await api('/admin/withdraw/reject',{withdrawalId:b.dataset.rej,reason});
@@ -2184,7 +2192,7 @@ async function quietRefreshWithdrawals(){
   const r = await api('/admin/withdrawals/list', {});
   if(staleTab('withdrawals') || !$('witRows')) return;
   if(r.status!=='success') return;
-  _wits = r.withdrawals||[];
+  _wits = r.withdrawals||[]; _witBankpay = !!r.bankpayPayout;
   const counts = r.counts || {};
   // subagent-audit-caught: 'sending' had no filter tab of its own, so an
   // admin could only ever find one via "All" -- added alongside the fix
@@ -2192,7 +2200,7 @@ async function quietRefreshWithdrawals(){
   const subs = [['pending','Pending'],['processed','Processed'],['declined','Declined'],['all','All']];
   document.querySelectorAll('[data-wf]').forEach(b=>{
     const k=b.dataset.wf, l=(subs.find(s=>s[0]===k)||[])[1]||k;
-    b.textContent = `${l}${k==='all'?` (${_wits.length})`:(counts[k]?` (${counts[k]})`:' (0)')}`;
+    b.textContent = `${l}${k==='all'?` (${_wits.length})`:((k==='pending'?(counts.pending||0)+(counts.sending||0):counts[k])?` (${k==='pending'?(counts.pending||0)+(counts.sending||0):counts[k]})`:' (0)')}`;
   });
   drawWits();
 }
@@ -2644,6 +2652,14 @@ function drawPayMethods(){
         <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="bpOn" type="checkbox" style="width:auto"${bp && bp.enabled === false ? '' : ' checked'}> Use BankPay for deposits</label></div>
       </div>
       <div class="row" style="margin-top:8px"><div><label>Notification address (the app sends it to BankPay by itself with every order, nothing to enter)</label><input readonly value="${esc((bp && bp.notifyUrl) || '')}" onclick="this.select()"></div></div>
+      <h3 style="margin:16px 0 6px;font-size:15px">BankPay (withdrawals)</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">When this is on, every pending withdrawal gets a <b>Pay with BankPay</b> button next to Mark as paid. Nothing is sent by itself: you press it for each withdrawal. If BankPay refuses or fails a payout the member is refunded automatically.</p>
+      <div class="row">
+        <div><label>Payout type code</label><input id="bpPoCode" maxlength="32" value="${esc((bp && bp.payoutBankcode) || 'bank')}" placeholder="bank"></div>
+        <div><label>E-mail sent with every payout (BankPay requires one)</label><input id="bpPoMail" maxlength="120" value="${esc((bp && bp.payoutEmail) || 'payout@example.com')}" placeholder="payout@example.com"></div>
+      </div>
+      <div class="row" style="margin-top:8px"><div><label style="display:flex;align-items:center;gap:8px"><input id="bpPoOn" type="checkbox" style="width:auto"${bp && bp.payoutEnabled ? ' checked' : ''}> Send withdrawals through BankPay</label></div></div>
+      <div class="row" style="margin-top:8px"><div><label>Payout notification address (sent to BankPay by itself, nothing to enter)</label><input readonly value="${esc((bp && bp.payoutNotifyUrl) || '')}" onclick="this.select()"></div></div>
       <div class="row" style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save BankPay</button></div>
     </div>`;
   const walletNames = [['Telebirr', 'Telebirr'], ['M-Pesa', 'M-Pesa'], ['Commercial Bank of Ethiopia', 'CBE (Commercial Bank of Ethiopia)']], offW = (bp && bp.unavailableWallets) || [];
@@ -2697,10 +2713,10 @@ function drawPayMethods(){
   const bpSave = $('bpSave');
   if (bpSave) bpSave.onclick = async () => {
     bpSave.disabled = true;
-    const d = await api('/admin/settings/update', { settings: { bankpayBankcode: $('bpCode').value.trim(), bankpayEnabled: $('bpOn').checked } });
+    const d = await api('/admin/settings/update', { settings: { bankpayBankcode: $('bpCode').value.trim(), bankpayEnabled: $('bpOn').checked, bankpayPayoutEnabled: $('bpPoOn').checked, bankpayPayoutBankcode: $('bpPoCode').value.trim(), bankpayPayoutEmail: $('bpPoMail').value.trim() } });
     bpSave.disabled = false;
     toast(d.status === 'success' ? 'BankPay saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success' && _bp) _bp = Object.assign({}, _bp, { bankcode: $('bpCode').value.trim(), enabled: $('bpOn').checked });
+    if (d.status === 'success' && _bp) _bp = Object.assign({}, _bp, { bankcode: $('bpCode').value.trim(), enabled: $('bpOn').checked, payoutEnabled: $('bpPoOn').checked, payoutBankcode: $('bpPoCode').value.trim(), payoutEmail: $('bpPoMail').value.trim() });
   };
   const wSave = $('pcWalletSave');
   if (wSave) wSave.onclick = async () => {

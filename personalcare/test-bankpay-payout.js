@@ -1,0 +1,109 @@
+'use strict';
+// BankPay payouts on the REAL server against a fake BankPay: off by default; one press sends one signed form; BankPay accepting leaves the row 'sending'
+// until its signed notice (or the order query) says paid -> processed, or failed -> declined and refunded; a refusal puts the row back to pending; a silent
+// BankPay leaves it 'sending' (never sent twice); a forged notice does nothing; a double click sends once.
+const { spawn } = require('child_process'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
+const bankpay = require('./bankpay');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-bppo-')), PORT = 4700 + Math.floor(Math.random() * 90), KEY = 'bppo-admin-key-1234567890', MID = '10002', SECRET = 'merchant-secret-abcdef123456';
+const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
+const payouts = new Map(); let mode = 'accept', drawCalls = 0;
+const fake = http.createServer((req, res) => {
+  let body = ''; req.on('data', d => body += d); req.on('end', () => {
+    const f = Object.fromEntries(new URLSearchParams(body)); res.setHeader('content-type', 'application/json');
+    if (req.url === '/Pay-payment-draw.aspx') {
+      drawCalls++;
+      ok(/application\/x-www-form-urlencoded/.test(req.headers['content-type']), 'a form POST');
+      if (f.sign !== bankpay.sign(f, SECRET)) return res.end(JSON.stringify({ status: 0, msg: 'sign error' }));
+      if (mode === 'silent') { return setTimeout(() => res.destroy(), 10); }
+      if (mode === 'refuse') return res.end(JSON.stringify({ status: 0, msg: 'Error 99, The withdrawal amount is too small' }));
+      ok(/^[A-Za-z0-9]{16,32}$/.test(f.orderid) && f.memberid === MID && f.pay_currency === 'ETB' && f.bankcode === 'bank' && /^\d+\.\d\d$/.test(f.amount), 'payout fields', f);
+      ok(/\/bankpay\/payout-notify$/.test(f.notifyurl) && f.mobile && f.email && f.accountname === 'Abebe Bekele' && f.bankname === 'Telebirr', 'recipient fields', f);
+      payouts.set(f.orderid, { amount: f.amount, notifyUrl: f.notifyurl, state: 'WAIT PAY' });
+      return res.end(JSON.stringify({ status: 1, msg: { memberid: MID, transaction_id: 'TX' + f.orderid, orderid: f.orderid, amount: f.amount, trade_state: 'SUCCESS' } }));
+    }
+    if (req.url === '/Pay-Trade-dfquery.aspx') {
+      if (f.sign !== bankpay.sign({ memberid: f.memberid, orderid: f.orderid }, SECRET)) return res.end(JSON.stringify({ returncode: '-1' }));
+      const o = payouts.get(f.orderid); if (!o) return res.end(JSON.stringify({ returncode: '-1' }));
+      return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, fee: '0', returncode: '00', trade_state: o.state, trade_msg: o.state === 'REFUSE' ? 'bank rejected' : '' }));
+    }
+    res.statusCode = 404; res.end('{}');
+  });
+});
+let child, out = '';
+const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
+const A = (p, b) => J('POST', p, b || {}, null, true);
+const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.walletBalance;
+const notify = async (o, over) => {
+  const f = Object.assign({ memberid: MID, orderid: o.orderid, transaction_id: 'TX' + o.orderid, amount: o.amount, datetime: '20261208101010', returncode: '00', msg: '' }, over || {});
+  if (!(over && over.sign)) f.sign = bankpay.sign({ memberid: f.memberid, orderid: f.orderid, transaction_id: f.transaction_id, amount: f.amount, datetime: f.datetime, returncode: f.returncode }, SECRET);
+  const r = await fetch(base + '/bankpay/payout-notify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() });
+  return { s: r.status, t: await r.text() };
+};
+let phoneN = 0;
+async function member() { const su = await J('POST', '/auth/signup', { phone: '9' + String(10000000 + (++phoneN) * 7919 + Math.floor(Math.random() * 1000)).padStart(8, '0'), password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); return { tok: su.j.token, uid: su.j.uid }; }
+const listW = async () => (await A('/admin/withdrawals/list')).j;
+(async () => {
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
+  child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+  for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
+  try {
+    await A('/admin/pay-channels/save', { kind: 'manual', name: 'Telebirr', accountNumber: '91 100 01 11', accountName: 'PersonalCare' });
+    await A('/admin/settings/update', { settings: { minDeposit: 10000, minWithdraw: 1000, withdrawMultiple: 0, withdrawFeePct: 10, requireInvestToWithdraw: false, maxWithdrawalsPerMonth: 0, autoApproveWithdrawalsEnabled: false, withdrawWindowEnabled: false, unavailableWallets: [] } });
+    const members = [];
+    for (let i = 0; i < 5; i++) {
+      const m = await member();
+      const o = await J('POST', '/deposit/manual/order', { amount: 100000, network: 'Telebirr', phone: '912345678' }, m.tok);
+      if (o.j && o.j.depositId) { await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, m.tok); await A('/admin/deposit/force-credit', { depositId: o.j.depositId }); }
+      ok((await wallet(m.tok)) >= 50000, 'member funded');
+      const sv = await J('POST', '/bank/save', { holder: 'Abebe Bekele', network: 'Telebirr', phone: '912345678' }, m.tok); eq(sv.s, 200, 'wallet saved');
+      const saved = (await J('GET', '/bank/list', null, m.tok)).j.accounts[0].phone; const w = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: saved }, m.tok); eq([w.s, w.j.net], [200, 18000], 'withdrawal asked: ' + JSON.stringify(w.j).slice(0, 100));
+      m.wid = w.j.withdrawalId; m.after = await wallet(m.tok); members.push(m);
+    }
+    // off by default: the button is refused, the list says manual
+    let r = await A('/admin/withdraw/bankpay', { withdrawalId: members[0].wid }); eq(r.s, 400, 'off by default'); eq(drawCalls, 0, 'nothing reached BankPay');
+    eq((await listW()).bankpayPayout, false, 'the list says BankPay payouts are off');
+    r = await A('/admin/settings/update', { settings: { bankpayPayoutEnabled: true, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'bad mail' } }); eq(r.s, 400, 'a bad e-mail is refused');
+    r = await A('/admin/settings/update', { settings: { bankpayPayoutEnabled: true, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@personalcare.app' } }); eq(r.s, 200, 'switched on');
+    eq((await listW()).bankpayPayout, true, 'the list now offers BankPay payouts');
+    const pub = (await J('GET', '/public/settings')).j.settings; ok(!('bankpayPayoutEnabled' in pub) && !('bankpayPayoutEmail' in pub), 'the payout settings stay private');
+    eq((await J('POST', '/admin/withdraw/bankpay', { withdrawalId: members[0].wid }, members[0].tok)).s, 401, 'a member cannot send payouts');
+    // 1: accepted, then the signed notice says paid -> processed, once
+    const [m1, m2, m3, m4, m5] = members;
+    const both = await Promise.all([A('/admin/withdraw/bankpay', { withdrawalId: m1.wid }), A('/admin/withdraw/bankpay', { withdrawalId: m1.wid })]);
+    ok(both.filter(x => x.s === 200).length === 1, 'a double click sends once: ' + JSON.stringify(both.map(x => x.s))); eq(drawCalls, 1, 'one payout form reached BankPay');
+    let w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq([w.status, w.payoutMethod], ['sending', 'bankpay'], 'row is Sending via BankPay');
+    const o1 = [...payouts.entries()][0]; const ord1 = { orderid: o1[0], amount: o1[1].amount }; eq(ord1.amount, '18000.00', 'the net amount was asked');
+    eq((await notify(ord1, { sign: 'DEADBEEF' })).s, 400, 'a forged notice is refused'); eq((await notify(ord1, { memberid: '999' })).s, 400, "another merchant's notice is refused");
+    w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq(w.status, 'sending', 'still sending after forged notices');
+    eq((await notify({ orderid: ord1.orderid, amount: '17000.00' })).t, 'OK', 'a wrong amount is acknowledged');
+    w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq(w.status, 'sending', 'but a different amount never settles it');
+    const rs = await Promise.all([1, 2, 3].map(() => notify(ord1))); ok(rs.every(x => x.t === 'OK'), 'the paid notice is acknowledged');
+    w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq([w.status, w.processedBy], ['processed', 'BankPay'], 'paid -> processed');
+    eq(await wallet(m1.tok), m1.after, 'the wallet is not touched again');
+    // 2: refused by BankPay -> back to pending, retry works
+    mode = 'refuse'; r = await A('/admin/withdraw/bankpay', { withdrawalId: m2.wid }); eq(r.s, 400, 'refused'); ok(/too small/.test(r.j.message), 'the reason is shown: ' + r.j.message);
+    w = (await listW()).withdrawals.find(x => x.id === m2.wid); eq(w.status, 'pending', 'back to pending'); ok(/BankPay refused/.test(w.bankpayNote), 'with the note');
+    mode = 'accept'; r = await A('/admin/withdraw/bankpay', { withdrawalId: m2.wid }); eq(r.s, 200, 'sent on the retry');
+    // 3: accepted, then the notice says it failed -> declined and refunded once
+    r = await A('/admin/withdraw/bankpay', { withdrawalId: m3.wid }); eq(r.s, 200, 'm3 sent');
+    const ord3b = { orderid: [...payouts.keys()][2], amount: '18000.00' };
+    await Promise.all([notify(ord3b, { returncode: 'fail', msg: 'account closed' }), notify(ord3b, { returncode: 'fail', msg: 'account closed' })]);
+    w = (await listW()).withdrawals.find(x => x.id === m3.wid); eq(w.status, 'declined', 'failed -> declined'); await sleep(200);
+    eq(await wallet(m3.tok), m3.after + 20000, 'the member was refunded the full 20,000 exactly once');
+    // 4: m2 stays sending; the order query settles it (paid) without a notice
+    const ord2 = [...payouts.keys()][1]; payouts.get(ord2).state = 'SUCCESS';
+    r = await A('/admin/withdraw/bankpay-check', { withdrawalId: m2.wid }); eq(r.s, 200, 'check ok'); w = (await listW()).withdrawals.find(x => x.id === m2.wid); eq(w.status, 'processed', 'the query found it paid');
+    // 5: BankPay silent: stays sending, no second send, release is owner-only and works only if BankPay never knew it
+    mode = 'silent'; r = await A('/admin/withdraw/bankpay', { withdrawalId: m4.wid }); eq(r.s, 200, 'silent BankPay still answers the admin'); ok(/Check status/.test(r.j.message), r.j.message);
+    w = (await listW()).withdrawals.find(x => x.id === m4.wid); eq(w.status, 'sending', 'stays sending'); const calls = drawCalls;
+    r = await A('/admin/withdraw/bankpay', { withdrawalId: m4.wid }); eq(r.s, 400, 'it cannot be sent a second time'); eq(drawCalls, calls, 'no second form');
+    r = await A('/admin/withdraw/bankpay-release', { withdrawalId: m4.wid }); eq(r.s, 200, 'the owner releases it (BankPay never knew the order)');
+    w = (await listW()).withdrawals.find(x => x.id === m4.wid); eq(w.status, 'pending', 'back to pending');
+    // 6: manual payout still works beside it, and reject too
+    r = await A('/admin/withdraw/process', { withdrawalId: m4.wid }); eq(r.s, 200, 'Mark as paid still works'); r = await A('/admin/withdraw/reject', { withdrawalId: m5.wid, reason: 'test' }); eq(r.s, 200, 'Reject still works');
+    ok(!/Unhandled|TypeError|ReferenceError/.test(out), 'no server errors: ' + out.slice(-300));
+    console.log('bankpay payout: ' + n + ' checks passed');
+  } finally { child.kill(); fake.close(); }
+})().catch(e => { console.error(e); try { child.kill(); } catch (_) {} process.exit(1); });

@@ -87,4 +87,58 @@ async function queryOrder(cfg, orderId, fetchImpl) {
   } catch (e) { return { ok: false }; }
 }
 
-module.exports = { sign, signString, verifyNotify, applyDate, money2, orderForm, createOrder, queryOrder, NOTIFY_FIELDS };
+// ── Payouts (代付 "payment on behalf"), the same signature rule ──
+//   * POST {base}/Pay-payment-draw.aspx with memberid, orderid (16-32 characters), bankcode, notifyurl, amount, mobile, email, pay_currency and the
+//     recipient fields (bankname, cardnumber, accountname, bankno); every non-empty field except sign is signed. Answer (JSON):
+//     {status:1, msg:{trade_state:"SUCCESS", transaction_id, ...}} = accepted for payment; {status:0, msg:"Error 99, ..."} = refused (nothing sent);
+//   * the result is POSTed to notifyurl as memberid, orderid, transaction_id, amount, datetime, returncode ("00" = paid), msg, utr, sign; the signature
+//     covers memberid, orderid, transaction_id, amount, datetime, returncode; the receiver answers OK;
+//   * query: POST {base}/Pay-Trade-dfquery.aspx with memberid, orderid, sign -> returncode "00", trade_state WAIT PAY / SUCCESS / REFUSE, trade_msg.
+const PAYOUT_NOTIFY_FIELDS = ['memberid', 'orderid', 'transaction_id', 'amount', 'datetime', 'returncode'];
+function verifyPayoutNotify(body, key) {
+  const b = body || {};
+  if (!b.sign) return false;
+  const signed = {}; for (const f of PAYOUT_NOTIFY_FIELDS) signed[f] = b[f] === undefined || b[f] === null ? '' : String(b[f]);
+  return safeEqualText(sign(signed, key), String(b.sign).toUpperCase());
+}
+function payoutForm(cfg, o) {
+  const f = {
+    memberid: cfg.memberId, orderid: o.orderId, bankcode: o.bankcode || cfg.bankcode, notifyurl: o.notifyUrl, amount: money2(o.amount),
+    mobile: o.mobile, email: o.email, pay_currency: cfg.currency, bankname: o.bankname || '', cardnumber: o.cardnumber || '', accountname: o.accountname || '', bankno: o.bankno || '',
+  };
+  for (const k of Object.keys(f)) if (f[k] === '' || f[k] === null || f[k] === undefined) delete f[k];
+  f.sign = sign(f, cfg.key);
+  return f;
+}
+// Returns { ok:true, accepted:true, transId } when BankPay took the payout, { ok:true, accepted:false, message } when it REFUSED it (nothing was sent),
+// and { ok:false } when the answer is unknown (the payout may or may not have been taken: check the order before doing anything else).
+async function createPayout(cfg, o, fetchImpl) {
+  try {
+    const r = await post(String(cfg.base).replace(/\/+$/, '') + '/Pay-payment-draw.aspx', payoutForm(cfg, o), cfg.timeoutMs, fetchImpl);
+    const j = r.json;
+    if (!j || (j.status === undefined && j.returncode === undefined)) return { ok: false };
+    if (Number(j.status) === 1 && j.msg && typeof j.msg === 'object') {
+      const st = String(j.msg.trade_state || '').toUpperCase();
+      if (st === 'SUCCESS' || st === 'WAIT PAY' || st === 'WAIT_PAY' || st === 'WAITPAY') return { ok: true, accepted: true, transId: String(j.msg.transaction_id || ''), state: st };
+      return { ok: true, accepted: false, message: ('The payout was not accepted' + (st ? ' (' + st + ')' : '')).slice(0, 200) };
+    }
+    if (Number(j.status) === 0) return { ok: true, accepted: false, message: String(typeof j.msg === 'string' ? j.msg : (j.msg && j.msg.msg) || 'The payout was refused').slice(0, 200) };
+    return { ok: false };
+  } catch (e) { return { ok: false }; }
+}
+// { ok:true, state:'paid'|'wait'|'refused', amount, fee, message } or { ok:false }.
+async function queryPayout(cfg, orderId, fetchImpl) {
+  try {
+    const f = { memberid: cfg.memberId, orderid: orderId };
+    f.sign = sign(f, cfg.key);
+    const r = await post(String(cfg.base).replace(/\/+$/, '') + '/Pay-Trade-dfquery.aspx', f, cfg.timeoutMs, fetchImpl);
+    const j = r.json;
+    if (!j || String(j.returncode) !== '00') return { ok: false };
+    if (j.orderid && String(j.orderid) !== String(orderId)) return { ok: false };
+    const st = String(j.trade_state || '').toUpperCase().replace(/[\s_]+/g, '');
+    const state = st === 'SUCCESS' ? 'paid' : st === 'REFUSE' || st === 'REFUSED' ? 'refused' : 'wait';
+    return { ok: true, state, amount: Number(j.amount) || 0, fee: Number(j.fee) || 0, message: String(j.trade_msg || '').slice(0, 200) };
+  } catch (e) { return { ok: false }; }
+}
+
+module.exports = { sign, signString, verifyNotify, applyDate, money2, orderForm, createOrder, queryOrder, NOTIFY_FIELDS, PAYOUT_NOTIFY_FIELDS, verifyPayoutNotify, payoutForm, createPayout, queryPayout };
