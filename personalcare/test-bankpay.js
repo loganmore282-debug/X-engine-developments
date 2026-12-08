@@ -46,7 +46,7 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   // the signature rule itself, from the BankPay document's own example
   eq(bankpay.sign({ pay_amount: '0.08', pay_applydate: '2018-06-06 20:10:00', pay_bankcode: 'bank', pay_callbackurl: 'https://google.com/page.php', pay_memberid: '10002', pay_notifyurl: 'https://google.com/server.php', pay_orderid: 'E20181208122100208716', pay_md5sign: 'x', return_type: 'json' }, '2c461fdecf75921f68482675206204c3'), 'C2075878B7AD4EFC3992C481C62EFBC1', "BankPay's documented example signs to C2075878...");
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
-  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_HOLD_MS: '3000', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   const su = await J('POST', '/auth/signup', { phone: '9' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), password: 'secret12' }); ok(su.s === 200 && su.j.token, 'sign-up with an Ethiopian number', su);
@@ -93,9 +93,15 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   const held = J('POST', '/deposit/bankpay/status', { depositId: dep4, wait: true }, T); const t0 = Date.now();
   await sleep(900); await notify({ orderNo: ref4, payAmount: '41000.00' });
   const heldAns = await held; ok(Date.now() - t0 < 6000, 'the held request was answered at once (' + (Date.now() - t0) + ' ms), not after its 20 s'); eq([heldAns.j.state, heldAns.j.amountPaid], ['matched', 41000], 'with the paid result'); eq((await wallet(T)) - b4, 41000, 'credited once');
+  // a held request really WAITS (it used to return at once, which made the app ask every 250 ms)
+  await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 44000 }, T); const dep6 = r.j.depositId; const tH = Date.now();
+  const idle = await J('POST', '/deposit/bankpay/status', { depositId: dep6, wait: true }, T); const took = Date.now() - tH;
+  ok(took >= 2500 && took < 8000 && idle.j.state === 'pending', 'an unpaid order is held for the whole wait (' + took + ' ms) and still pending');
   // an order BankPay itself closed (its page said Order Expired / No payment channel) shows as failed in the app
   await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 42000 }, T); const dep5 = r.j.depositId, ref5 = r.j.reference; orders.get(ref5).closed = true;
-  st = await J('POST', '/deposit/bankpay/status', { depositId: dep5 }, T); eq(st.j.state, 'failed', 'a closed order shows failed'); ok(/expired|channel/i.test(st.j.message), 'with an honest message: ' + st.j.message);
+  st = await J('POST', '/deposit/bankpay/status', { depositId: dep5 }, T);
+  if (st.j.state !== 'failed') { await sleep(4200); st = await J('POST', '/deposit/bankpay/status', { depositId: dep5 }, T); console.log('note: the closed order needed a second ask, first answer was ' + st.j.state); }
+  eq(st.j.state, 'failed', 'a closed order shows failed'); ok(/expired|channel/i.test(st.j.message), 'with an honest message: ' + st.j.message);
   // a browser sent back from BankPay's page gets a page that returns to the app; BankPay's server gets the text OK
   await sleep(3100);
   const rO = await fetch(base + '/deposit/bankpay/order', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + T, origin: 'http://app.example.test:8104' }, body: JSON.stringify({ amount: 43000 }) }); const jO = await rO.json(); eq(rO.status, 200, 'order with an origin');

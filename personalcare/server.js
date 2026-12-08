@@ -6371,6 +6371,7 @@ function publicApiBase(req) {
   return req.protocol + '://' + req.get('host') + (prefix ? '/' + prefix : '');
 }
 const BANKPAY_ORDER_MS = 60 * 60 * 1000;
+const BANKPAY_HOLD_MS = Math.max(500, Number(process.env.BANKPAY_HOLD_MS) || 20000);   // how long a status request may be held (long poll)
 app.get('/admin/bankpay', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
@@ -6498,8 +6499,8 @@ app.post('/deposit/bankpay/status', async (req, res) => {
       await new Promise(resolve => {
         const set = _depWaiters.get(snap.id) || new Set(); _depWaiters.set(snap.id, set);
         let t = null; const done = () => { clearTimeout(t); set.delete(done); resolve(); };
-        t = setTimeout(done, 20000); set.add(done);
-        req.on('close', done);
+        t = setTimeout(done, BANKPAY_HOLD_MS); set.add(done);
+        res.on('close', done);   // the phone went away (NOT req 'close': that fires as soon as the body has been read)
       });
       snap = await ref.get(); d = snap.data();
       await askBankpay();
