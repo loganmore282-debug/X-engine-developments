@@ -2470,36 +2470,55 @@ app.get('/admin/bonuses', async (req, res) => {
   }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the bonuses' }); }
 });
+// Saves the bonus lists that are sent (team deposit, referral, product); a list that is not sent stays as it is. Shared by the admin route and by the one-time table below.
+async function saveBonusLists(body) {
+  const stored = await getSettings();
+  // Every target's id is remembered for good (a removed bonus keeps its id on record), so the same target typed again later is the same bonus.
+  const hist = Object.assign({}, stored.bonusIdByTarget);
+  for (const r of bonusRows(stored.teamBonuses)) hist[String(r.target)] = r.id;
+  for (const r of referralBonusRows(stored.referralBonuses)) hist[refBonusKey(r)] = r.id;
+  for (const r of productBonusRows(stored.productBonuses)) hist[prodBonusKey(r)] = r.id;
+  // The ids of the other lists are kept apart so no two bonuses ever share an id.
+  const used = new Set();
+  const team = body.bonuses !== undefined ? sanitizeBonusRows(body.bonuses, hist, used) : { rows: bonusRows(stored.teamBonuses) };
+  if (team.error) return { error: team.error };
+  team.rows.forEach(r => used.add(r.id));
+  const refs = body.referralBonuses !== undefined ? sanitizeReferralBonusRows(body.referralBonuses, hist, used) : { rows: referralBonusRows(stored.referralBonuses) };
+  if (refs.error) return { error: refs.error };
+  refs.rows.forEach(r => used.add(r.id));
+  const prods = body.productBonuses !== undefined ? sanitizeProductBonusRows(body.productBonuses, hist, used) : { rows: productBonusRows(stored.productBonuses) };
+  if (prods.error) return { error: prods.error };
+  const remember = Object.assign({}, hist);
+  for (const b of team.rows) remember[String(b.target)] = b.id;
+  for (const b of refs.rows) remember[refBonusKey(b)] = b.id;
+  for (const b of prods.rows) remember[prodBonusKey(b)] = b.id;
+  await db.collection('settings').doc('main').set({ teamBonuses: team.rows, referralBonuses: refs.rows, productBonuses: prods.rows, bonusIdByTarget: remember }, { merge: true });
+  _settingsCacheTs = 0;
+  return { team, refs, prods };
+}
 app.post('/admin/bonuses/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const stored = await getSettings();
-    const body = req.body || {};
-    // Every target's id is remembered for good (a removed bonus keeps its id on record), so the same target typed again later is the same bonus.
-    const hist = Object.assign({}, stored.bonusIdByTarget);
-    for (const r of bonusRows(stored.teamBonuses)) hist[String(r.target)] = r.id;
-    for (const r of referralBonusRows(stored.referralBonuses)) hist[refBonusKey(r)] = r.id;
-    for (const r of productBonusRows(stored.productBonuses)) hist[prodBonusKey(r)] = r.id;
-    // A list that is not sent stays as it is; the ids of the other lists are kept apart so no two bonuses ever share an id.
-    const used = new Set();
-    const team = body.bonuses !== undefined ? sanitizeBonusRows(body.bonuses, hist, used) : { rows: bonusRows(stored.teamBonuses) };
-    if (team.error) return res.status(400).json({ status: 'error', message: team.error });
-    team.rows.forEach(r => used.add(r.id));
-    const refs = body.referralBonuses !== undefined ? sanitizeReferralBonusRows(body.referralBonuses, hist, used) : { rows: referralBonusRows(stored.referralBonuses) };
-    if (refs.error) return res.status(400).json({ status: 'error', message: refs.error });
-    refs.rows.forEach(r => used.add(r.id));
-    const prods = body.productBonuses !== undefined ? sanitizeProductBonusRows(body.productBonuses, hist, used) : { rows: productBonusRows(stored.productBonuses) };
-    if (prods.error) return res.status(400).json({ status: 'error', message: prods.error });
-    const remember = Object.assign({}, hist);
-    for (const b of team.rows) remember[String(b.target)] = b.id;
-    for (const b of refs.rows) remember[refBonusKey(b)] = b.id;
-    for (const b of prods.rows) remember[prodBonusKey(b)] = b.id;
-    await db.collection('settings').doc('main').set({ teamBonuses: team.rows, referralBonuses: refs.rows, productBonuses: prods.rows, bonusIdByTarget: remember }, { merge: true });
-    _settingsCacheTs = 0;
-    logAdminAction(req, 'team_bonuses_saved', { count: team.rows.length, referral: refs.rows.length, product: prods.rows.length });
-    res.json({ status: 'success', bonuses: team.rows, referralBonuses: refs.rows, productBonuses: prods.rows });
+    const r = await saveBonusLists(req.body || {});
+    if (r.error) return res.status(400).json({ status: 'error', message: r.error });
+    logAdminAction(req, 'team_bonuses_saved', { count: r.team.rows.length, referral: r.refs.rows.length, product: r.prods.rows.length });
+    res.json({ status: 'success', bonuses: r.team.rows, referralBonuses: r.refs.rows, productBonuses: r.prods.rows });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the bonuses' }); }
 });
+// The owner's bonus tables (December 2026), set ONCE on the first start of this version (marker meta/bonusTableEt1); afterwards the owner's own edits in Admin > Settings are never touched.
+// A bonus whose target is the same as before keeps its id, so a member who already claimed it cannot claim it again.
+const BONUS_TABLE_ET = {
+  bonuses: [[20000, 750], [50000, 750], [75000, 1000], [100000, 1000], [150000, 1500], [200000, 2000], [250000, 2500]].map(([target, reward]) => ({ target, reward })),
+  referralBonuses: [[5, 800], [15, 1500], [25, 2500], [50, 4500], [100, 7500], [200, 10000]].map(([target, reward]) => ({ target, reward, needBought: false })),
+  productBonuses: [['produitd', 500], ['produite', 1000], ['produitf', 2000], ['produitg', 4000], ['produith', 8000], ['produiti', 15000]].map(([k, reward]) => ({ productKeys: [k], reward })),
+};
+async function applyBonusTableEtOnce() {
+  const marker = await db.collection('meta').doc('bonusTableEt1').createIfAbsent({ at: new Date() });
+  if (!marker) return false;
+  const r = await saveBonusLists(BONUS_TABLE_ET);
+  if (r.error) { console.error('Bonus table not applied:', r.error); return false; }
+  return true;
+}
 // The owner's check of the referral codes: how many accounts have the new format, how many still wait to be changed, whether any code is shared by two
 // accounts or points at the wrong account. POST with {fix:true} also runs the change now (it runs by itself at every start).
 app.post('/admin/referral-codes/check', async (req, res) => {
@@ -8105,6 +8124,7 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // The Locking category was removed; the owner confirmed nobody bought one. If an old one is still running it would now be paid hourly, so say so loudly.
     db.collection('investments').where('category', '==', 'wage').where('status', '==', 'active').limit(1).get().then(q => { if (!q.empty) console.error('WARNING: an active LOCKING plan still exists (category wage). Locking was removed; it will be paid hourly, not at the end. Check investments with category wage.'); }).catch(() => {});
+    applyBonusTableEtOnce().then(c => { if (c) console.log('Bonus tables set: team deposit, referrals, products'); }).catch(e => console.error('Bonus table:', e.message));
     applyProductTableEtOnce().then(n => { if (n) console.log(`Product table updated: ${n} product(s) set to the new prices and totals`); }).catch(e => console.error('Product table update:', e.message));
     migrateRefPrefixEthOnce().then(c => { if (c) console.log('Payment and withdrawal IDs now start with ETH'); }).catch(e => console.error('Reference prefix migration:', e.message));
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter products (Product A to L)`); return fixStarterTotals(); }).then(n => { if (n) console.log(`Set ${n} starter product total(s) to the table figure`); }).catch(e => console.error('Starter assets:', e.message));

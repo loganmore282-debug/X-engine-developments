@@ -38,7 +38,7 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   for (const bad of [[{ reward: 5, productKeys: [] }], [{ reward: 0, productKeys: [p1.key] }], [{ reward: 5 }], [{ reward: 5, productKeys: [p1.key] }, { reward: 6, productKeys: [p1.key] }], 'nope', [{ reward: 5, productKeys: [p1.key, p2.key] }, { reward: 6, productKeys: [p2.key, p1.key] }]]) {
     r = await J('POST', '/admin/bonuses/save', { productBonuses: bad }, null, true); ok(r.s === 400, 'product refused: ' + JSON.stringify(bad).slice(0, 60) + ' got ' + r.s);
   }
-  r = await J('GET', '/admin/bonuses', undefined, null, true); eq([r.j.referralBonuses.length, r.j.productBonuses.length], [0, 0], 'refused saves changed nothing');
+  r = await J('GET', '/admin/bonuses', undefined, null, true); eq([r.j.referralBonuses.length, r.j.productBonuses.length], [6, 6], 'refused saves changed nothing (the owner\'s table: 6 referral and 6 product bonuses)');
   // save all three kinds; a list left out stays as it is
   r = await J('POST', '/admin/bonuses/save', { bonuses: [{ target: 50000, reward: 1000 }] }, null, true); eq(r.s, 200, 'team saved');
   const teamId = r.j.bonuses[0].id;
