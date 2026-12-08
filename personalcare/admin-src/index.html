@@ -2575,7 +2575,7 @@ function drawPayMethods(){
         <div><label>Payment type code for ETB</label><input id="bpCode" maxlength="32" value="${esc((bp && bp.bankcode) || 'bank')}" placeholder="bank"></div>
         <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="bpOn" type="checkbox" style="width:auto"${bp && bp.enabled === false ? '' : ' checked'}> Use BankPay for deposits</label></div>
       </div>
-      <div class="row" style="margin-top:8px"><div><label>Notification address (give this to BankPay)</label><input readonly value="${esc((bp && bp.notifyUrl) || '')}" onclick="this.select()"></div></div>
+      <div class="row" style="margin-top:8px"><div><label>Notification address (the app sends it to BankPay by itself with every order, nothing to enter)</label><input readonly value="${esc((bp && bp.notifyUrl) || '')}" onclick="this.select()"></div></div>
       <div class="row" style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save BankPay</button></div>
     </div>`;
   const manualForm = e && isMan(e) ? `
