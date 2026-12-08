@@ -102,6 +102,10 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   st = await J('POST', '/deposit/bankpay/status', { depositId: dep5 }, T);
   if (st.j.state !== 'failed') { await sleep(4200); st = await J('POST', '/deposit/bankpay/status', { depositId: dep5 }, T); console.log('note: the closed order needed a second ask, first answer was ' + st.j.state); }
   eq(st.j.state, 'failed', 'a closed order shows failed'); ok(/expired|channel/i.test(st.j.message), 'with an honest message: ' + st.j.message);
+  { const txs = (await J('GET', '/transactions', null, T)).j.transactions || [], byDep = id => txs.filter(t => t.depositId === id);
+    eq(byDep(dep6).map(t => [t.type, t.status]), [['deposit', 'pending']], 'an order that was opened but not paid is in Deposit Records as pending (it used to leave no record)');
+    eq(byDep(dep5).map(t => [t.type, t.status, t.amount]), [['deposit', 'failed', 0]], 'an order BankPay closed shows as failed in the records');
+    eq(byDep(dep4).map(t => [t.status, t.amount]), [['success', 41000]], 'a paid order shows once, as success with its amount (not a second row)'); }
   // a browser sent back from BankPay's page gets a page that returns to the app; BankPay's server gets the text OK
   await sleep(3100);
   const rO = await fetch(base + '/deposit/bankpay/order', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + T, origin: 'http://app.example.test:8104' }, body: JSON.stringify({ amount: 43000 }) }); const jO = await rO.json(); eq(rO.status, 200, 'order with an origin');

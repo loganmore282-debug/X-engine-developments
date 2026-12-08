@@ -6427,11 +6427,34 @@ app.post('/deposit/bankpay/order', async (req, res) => {
       return res.status(502).json({ status: 'error', message: 'The payment service is busy. Please try again in a moment.' });
     }
     await depRef.update({ payUrl: made.payUrl }).catch(() => {});
+    await bankpayLedgerPending(depRef.id, userId, amt, ref);
     res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: amt, payUrl: made.payUrl, expiresAt: now + BANKPAY_ORDER_MS, serverNow: now });
   } catch (e) { console.error('bankpay order:', e.message); res.status(500).json({ status: 'error', message: 'Could not start recharge' }); }
 });
 const _bankpayOrderDebounce = new Map();
 // What BankPay says was PAID is what is booked (its own payAmount), once, under a lock: the callback, the member's Refresh and a repeat all land here.
+// Every BankPay order is written into the member's Deposit Records the moment the payment page is made: "Pending Payment" first, then Success (creditDeposit
+// updates the same row by depositId) or Failure here. Before this an unpaid or abandoned order left no record at all.
+async function bankpayLedgerPending(depId, userId, amount, ref) {
+  try {
+    const { date, time } = nowStr();
+    await db.collection('transactions').doc('deposit:' + depId).createIfAbsent({
+      userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Pending Payment (${fmtMoney(amount)})`,
+      amount, displayAmount: amount, status: 'pending', date, time, ref, depositId: depId, createdAt: FieldValue.serverTimestamp()
+    });
+  } catch (e) { console.error('BankPay ledger row not written for', depId, e.message); }
+}
+// Closes a still-pending order as failed (and its record). A later "paid" call can still credit it: bankpaySettle / creditDeposit restore the row.
+async function bankpayFail(depRef, reason, extra) {
+  const snap = await depRef.get(); if (!snap.exists) return false;
+  const claimed = await depRef.updateIf({ status: 'pending' }, Object.assign({ status: 'failed', failureReason: reason }, extra || {})).catch(() => false);
+  if (!claimed) return false;
+  try {
+    const amt = Number(snap.data().amount) || 0, rows = await db.collection('transactions').where('depositId', '==', depRef.id).limit(5).get();
+    await Promise.all(rows.docs.filter(t => t.data().status !== 'success').map(t => t.ref.update({ status: 'failed', description: `Deposit: Failed (${fmtMoney(amt)})`, amount: 0, displayAmount: amt })));
+  } catch (e) { console.warn('BankPay failed order: its record could not be updated:', e.message); }
+  return true;
+}
 async function bankpaySettle(depId, paidAmount, transId, source) {
   return withLock('bankpay:' + depId, async () => {
     const ref = db.collection('pendingDeposits').doc(depId), snap = await ref.get();
@@ -6471,7 +6494,7 @@ app.post('/bankpay/notify', async (req, res) => {
       if (!ok) return res.status(500).type('text/plain').send('FAIL');   // a failed credit is asked for again
       return wantsPage ? res.type('html').send(bankpayReturnPage(true, origin)) : res.type('text/plain').send('OK');
     }
-    await doc.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: stripHtml(String(b.msg || 'The payment was not completed')).slice(0, 160) }).catch(() => {});
+    await bankpayFail(doc.ref, stripHtml(String(b.msg || 'The payment was not completed')).slice(0, 160));
     try { _notifyDeposit(doc.id); } catch (_) {}
     return wantsPage ? res.type('html').send(bankpayReturnPage(false, origin)) : res.type('text/plain').send('OK');
   } catch (e) { console.error('bankpay notify:', e.message); res.status(500).type('text/plain').send('FAIL'); }
@@ -6500,7 +6523,7 @@ app.post('/deposit/bankpay/status', async (req, res) => {
       if (_bankpayQueryAt.size > 20000) for (const [k, t] of _bankpayQueryAt) if (Date.now() - t > 60000) _bankpayQueryAt.delete(k);
       const q = await bankpay.queryOrder(cfg, d.ref);
       if (q.ok && q.paid && q.amount > 0) await bankpaySettle(snap.id, q.amount, q.transId, 'query');
-      else if (q.ok && q.closed && d.status === 'pending') await ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'The payment page expired or no payment channel was available. Please try again.', bankpayState: q.state }).catch(() => {});
+      else if (q.ok && q.closed && d.status === 'pending') await bankpayFail(ref, 'The payment page expired or no payment channel was available. Please try again.', { bankpayState: q.state });
       snap = await ref.get(); d = snap.data();
     };
     await askBankpay();
@@ -6552,7 +6575,7 @@ async function reconcileBankpayOrders() {
       _bankpayQueryAt.set(d.id, Date.now());
       const q = await bankpay.queryOrder(cfg, d.data().ref);
       if (q.ok && q.paid && q.amount > 0) { if (await bankpaySettle(d.id, q.amount, q.transId, 'reconcile')) credited++; }
-      else if (q.ok && q.closed && d.data().status === 'pending') { await d.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'The payment page expired or no payment channel was available. Please try again.', bankpayState: q.state }).catch(() => {}); try { _notifyDeposit(d.id); } catch (_) {} }
+      else if (q.ok && q.closed && d.data().status === 'pending') { await bankpayFail(d.ref, 'The payment page expired or no payment channel was available. Please try again.', { bankpayState: q.state }); try { _notifyDeposit(d.id); } catch (_) {} }
     }
   } catch (e) { console.error('reconcileBankpayOrders:', e.message); }
   finally { _bankpayReconciling = false; }
@@ -6563,7 +6586,7 @@ async function sweepBankpayOrders() {
   try {
     const snap = await db.collection('pendingDeposits').where('status', '==', 'pending').where('method', '==', 'bankpay').limit(1000).get();
     const cut = Date.now() - 60 * 60 * 1000;
-    for (const d of snap.docs) if ((tsMillis(d.data().expiresAt) || 0) < cut) await d.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'The payment order expired' }).catch(() => {});
+    for (const d of snap.docs) if ((tsMillis(d.data().expiresAt) || 0) < cut) await bankpayFail(d.ref, 'The payment order expired');
   } catch (e) { console.error('sweepBankpayOrders:', e.message); }
 }
 // An order nobody paid for is closed after the clock (15 min) plus a grace of 15.
