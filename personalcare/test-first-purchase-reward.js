@@ -109,7 +109,7 @@ async function main(){
     assert.equal(inv.isFirstInvestment,true);assert.equal(inv.commissionPending,false,'paid, so nothing left pending');
     // No cashback at the moment of purchase: a daily product pays its first share at the next 00:00 (the price comes back with the last one).
     assert.ok(+new Date(inv.payoutFirstAt)===(Math.floor(Date.now()/86400000)+1)*86400000,'first purchase: NO cashback at once, first share at the next midnight (00:00 Senegal time)');
-    assert.equal(inv.payoutModel,'principal-last');assert.equal(inv.principal,inv.amount,'the purchase price is kept to be returned');
+    assert.equal(inv.payoutModel,'principal-last');assert.equal(inv.principal,0,'no purchase price is added or paid back: the total is the income');
     assert.equal(c.settled.length,0,'nothing is settled at the moment of purchase');
     assert.equal(+new Date(inv.nextPayoutAt),+new Date(inv.payoutFirstAt));
     const r2=await buy('buyer','p90');

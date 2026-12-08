@@ -2221,6 +2221,7 @@ async function renderProducts(){
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Prices, payouts and the opening schedule are saved for <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> &mdash; the country in the switch at the top. Names, photos and order are shared by every country.</p>` : ''}
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products &middot; Daily income (${incomeList.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
       <button class="btn sm ghost" id="addStarters" title="Creates Produit A to Produit L if they are missing; never changes a product that already exists">Add Produit A to L</button>
+      <button class="btn sm ghost" id="restoreImages" title="Brings the old product pictures back from the newest server backup that still has them">Restore pictures</button>
       <button class="btn sm ghost" id="replaceStarters" title="Hides every other product and sets Produit A to Produit L to the table figures">Replace all with Produit A to L</button>
       <button class="btn sm ghost" id="clearProd">Clear all</button>
       <button class="btn sm" id="newProd">+ New product</button></div>
@@ -2241,6 +2242,12 @@ async function renderProducts(){
     const b=$('addStarters'); b.disabled=true; b.textContent='Adding…';
     const d=await api('/admin/products/add-starters', {});
     toast(d.status==='success'?(d.created?`Added ${d.created} product${d.created===1?'':'s'}`:'Nothing to add, all twelve already exist'):(d.message||'Failed'),d.status==='success'?'ok':'err');
+    renderProducts();
+  });
+  $('restoreImages').addEventListener('click',async()=>{
+    const b=$('restoreImages'); b.disabled=true; b.textContent='Restoring…';
+    const d=await api('/admin/products/restore-images', {});
+    toast(d.status==='success'?(d.restored?`Restored ${d.restored} picture${d.restored===1?'':'s'}`:(d.message||'Nothing to restore: every product that has an old picture already shows it')):(d.message||'Failed'),d.status==='success'?'ok':'err');
     renderProducts();
   });
   $('replaceStarters').addEventListener('click',async()=>{
@@ -2271,14 +2278,14 @@ function editProduct(p, order){
       <div><label>Multiplier (&times;)</label><input id="pMult" type="number" step="0.01" min="0" value="${p.multiplier!=null?p.multiplier:''}" placeholder="1.08"></div>
     </div>
     <div class="row">
-      <div><label>Total payout incl. price back (${adminCur()})</label><input id="pRet" type="number" value="${p.expectedReturn||''}" placeholder="1500000"></div>
+      <div><label>Total income (${adminCur()})</label><input id="pRet" type="number" value="${p.expectedReturn||''}" placeholder="1500000"></div>
       <div><label>Cycle (days)</label><input id="pCycle" type="number" value="${p.cycle||180}"></div>
     </div>
     <div class="row">
       <div><label>Daily profit (${adminCur()}) <span class="muted" style="font-weight:400">automatic</span></label><input id="pDaily" type="text" readonly tabindex="-1" value=""></div>
     </div>
     ${`
-    <label>VIP level (0 = none)</label><input id="pVip" type="number" min="0" max="100" step="1" value="${p.vip>0?p.vip:''}" placeholder="0">
+    <label>VIP level <span class="muted" style="font-weight:400">(blank = automatic, numbered by price${p.vipAuto&&p.vip>0?': now VIP '+p.vip:''})</span></label><input id="pVip" type="number" min="0" max="100" step="1" value="${(!p.vipAuto&&p.vip>0)?p.vip:''}" placeholder="automatic">
     `}
     <label>Purchase limit per member (0 = no limit)</label><input id="pLimit" type="number" min="0" step="1" value="${p.buyLimit>0?p.buyLimit:''}" placeholder="0">
     <div class="row">
@@ -2336,11 +2343,11 @@ function editProduct(p, order){
     _syncing = false;
     _retIsTruth = true;   // the Multiplier box now only shows a rounded view of the typed total
   };
-  // The daily profit is (total payout - price) / cycle days, shown read-only and refreshed whenever any of them changes.
+  // The daily profit is total payout / cycle days, shown read-only and refreshed whenever any of them changes.
   const syncDaily = ()=>{
     const ret = parseFloat($('pRet').value), days = parseFloat($('pCycle').value);
     const price = parseFloat($('pPrice').value) || 0;
-    $('pDaily').value = ret > price && days > 0 ? Math.round((ret - price) / days).toLocaleString('en-US') : '';
+    $('pDaily').value = ret > 0 && days > 0 ? Math.round(ret / days).toLocaleString('en-US') : '';
   };
   // The multiplier box only shows 2 decimals, so when the admin TYPED the total payout that exact total is the truth: it is saved as typed
   // (price 30,000, total 100,000 stays 100,000, not 30,000 x 3.33 = 99,900). Typing the multiplier hands the truth back to price x multiplier.
@@ -2395,7 +2402,7 @@ function editProduct(p, order){
       return toast('A daily window cannot start and end at the same minute','err');
     if(!parseFloat(body.price)) return toast('Enter a price','err');
     { const pr=parseFloat(body.price), tot=_retIsTruth?parseFloat(body.expectedReturn):(parseFloat(body.multiplier)>0?pr*parseFloat(body.multiplier):parseFloat(body.expectedReturn));
-      if(!(tot>pr)) return toast('The total payout includes the purchase price, so it must be more than the price','err'); }
+      if(!(tot>0)) return toast('Enter the total income','err'); }
     if(String(body.order).trim()==='') return toast('Enter a display position (a number; lower shows first)','err');
     const restore=$('pSave').textContent; $('pSave').disabled=true; $('pSave').textContent='Saving…';
     const d=await api('/admin/products/save', { products:[body] });

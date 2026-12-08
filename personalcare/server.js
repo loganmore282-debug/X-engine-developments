@@ -724,6 +724,11 @@ async function getProductsRaw() {
     // Every product is the same kind (it pays its profit every day at 00:00 Senegal time). A product that costs nothing cannot be bought.
     merged.forEach(p => { p.category = 'income'; });
     merged.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
+    // VIP is numbered automatically: a product with no VIP typed in the admin gets its place by price (the cheapest is VIP 1, the next VIP 2, ...), so a new
+    // product renumbers the list by itself. A VIP number the owner typed is kept as typed.
+    const byPrice = merged.filter(p => Number(p.price) > 0).sort((a, b) => (a.price - b.price) || ((a.order || 0) - (b.order || 0)));
+    byPrice.forEach((p, i) => { p.vipAuto = !(Number(p.vip) > 0); if (p.vipAuto) p.vip = i + 1; });
+    merged.forEach(p => { if (p.vipAuto === undefined) { p.vipAuto = !(Number(p.vip) > 0); } });
     _productsCache = merged;
   } catch (_) { _productsCache = _productsCache || DEFAULT_PRODUCTS.slice(); }
   _productsCacheTs = Date.now();
@@ -1136,7 +1141,7 @@ function payoutInstants(createdMs, total, firstAtMs, periodMs) {
 function invPeriodMs(inv) { return Number(inv && inv.periodMs) > 0 ? Number(inv.periodMs) : 86400000; }
 // ── The payout plan of a bought product (owner: "if one buys a product of 5k for 2 days then total will be 5400, so 200 daily, so the
 // last day he gets 200 and the last hour gets his purchase price back") ──
-// The product's total payout INCLUDES the purchase price: 5,000 bought for 2 days with a total of 5,400 earns 400 (200 a day).
+// The product's total payout is the income itself, paid in equal daily shares: a total of 5,400 over 2 days pays 2,700 a day. No purchase price is added or paid back.
 //   * Every product pays that profit in equal daily shares straight into the wallet, each at 00:00 Senegal time (the first at the first midnight after the
 //     purchase), and the purchase price comes back together with the very last share (the last midnight of the cycle).
 // Rows written before this rule have no `payoutModel` and keep the old schedule exactly (the whole total paid daily, no price back).
@@ -1144,7 +1149,7 @@ function planSchedule(p, sett) {
   const price = Number(p && p.price) || 0;
   const cycle = Math.max(1, Math.round(Number(p && p.cycle) || Number(sett && sett.cycleDays) || 150));
   const expectedReturn = productExpectedReturn(p, sett);
-  const earnings = Math.max(0, expectedReturn - price);
+  const earnings = expectedReturn;   // the total IS the income: no purchase price is added or paid back
   return {
     price, cycle, expectedReturn, earnings,
     total: cycle,                  // one payment a day, at 00:00 Senegal time
@@ -3492,7 +3497,7 @@ app.post('/invest/create', async (req, res) => {
         await invRef.set({
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
           status: 'active', payoutFirstAt, nextPayoutAt: payoutFirstAt, dailyPayout, payoutsTotal: plan.total, payoutsMade: 0, paidOut: 0,
-          payoutModel: 'principal-last', periodMs: plan.periodMs, principal: liveTier.price, earnings: plan.earnings,
+          payoutModel: 'principal-last', periodMs: plan.periodMs, principal: 0, earnings: plan.earnings,
           isFirstInvestment, commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment, category: 'income',
           date, time, createdAt: FieldValue.serverTimestamp()
         });
@@ -4989,9 +4994,6 @@ function sanitizeProductInput(p, fallbackOrder, out) {
   const promised = multiplier != null ? Math.round(price * multiplier) : expectedReturn;
   if (!(promised >= 1) || promised > MAX_MONEY_AMOUNT)
     return refuse(multiplier != null ? 'Multiplier (×)' : 'Total payout', `must give a total payout between 1 and ${MAX_MONEY_AMOUNT} (price x multiplier is ${Number.isFinite(promised) ? promised : 'not a number'})`);
-  // The total INCLUDES the purchase price coming back, so it must be more than the price or there is no profit to pay.
-  if (!(promised > price))
-    return refuse(multiplier != null ? 'Multiplier (×)' : 'Total payout', `must be more than the price (the total includes the money back: a price of ${price} with a total of ${Number.isFinite(promised) ? promised : 'not a number'} earns nothing)`);
   const image = typeof p?.image === 'string' ? p.image.slice(0, 2_800_000) : '';
   const order = (p?.order != null && p.order !== '') ? Number(p.order) : fallbackOrder;
   // How many of this asset one member may own (the "0/3" badge on the card). 0 or blank = no limit.
@@ -5016,22 +5018,26 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 // Without a region it returns the RAW documents exactly as before, which is
 // the founding region's own editor.
 // ── STARTER PRODUCTS: Produit A to Produit L ──
-// Owner's table (FCFA): price, daily income, 90 days; the total income in the table is the daily income x 90. The total payout of a product INCLUDES the
-// price coming back with the last share, so each product is saved with total payout = price + daily income x 90, which makes the daily profit exactly the table's figure.
+// Owner's table (FCFA): price, daily income, 90 days; the total income in the table is the daily income x 90 (no purchase price is added or paid back).
 // They are ordinary saved products (name, price, days, picture, VIP all editable or deletable in Admin > Assets).
 const STARTER_PRICES = [3000, 6000, 10000, 20000, 50000, 80000, 150000, 300000, 500000, 900000, 1200000, 1500000];
 const STARTER_DAILY = [1000, 2060, 3380, 6700, 17500, 28800, 57000, 120000, 225000, 350000, 480000, 600000];
 const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].map((letter, i) => ({
   key: 'produit' + letter.toLowerCase(), name: 'Produit ' + letter,
-  price: STARTER_PRICES[i], cycle: 90, expectedReturn: STARTER_PRICES[i] + STARTER_DAILY[i] * 90,
+  price: STARTER_PRICES[i], cycle: 90, expectedReturn: STARTER_DAILY[i] * 90,
   buyLimit: 0, vip: 0, order: i,
 }));
+// The pictures of the products a Replace hides are kept: each goes to the new product in the same place of the list (and stays on the hidden
+// product too), and a Produit that already has its own picture keeps it.
 async function createStarterAssets(replace) {
-  let created = 0;
+  let created = 0, pictures = [];
   if (replace) {   // every other product is hidden first (members who own one keep it; only the shop list changes)
     const keep = new Set(STARTER_ASSETS.map(a => a.key));
     const all = await db.collection('products').limit(100000).get();
-    for (const d of all.docs || []) { if (!keep.has(d.id) && !(d.data() || {}).deleted) await d.ref.set({ key: d.id, deleted: true }, { merge: false }); }
+    const old = (all.docs || []).map(d => d.data() || {}).filter(v => v.key && !v.deleted && !keep.has(v.key))
+      .sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
+    pictures = old.map(v => typeof v.image === 'string' ? v.image : '');
+    for (const v of old) await db.collection('products').doc(v.key).set({ key: v.key, deleted: true, image: typeof v.image === 'string' ? v.image : '' }, { merge: false });
   }
   for (let i = 0; i < STARTER_ASSETS.length; i++) {
     const clean = sanitizeProductInput(STARTER_ASSETS[i], i);
@@ -5039,11 +5045,51 @@ async function createStarterAssets(replace) {
     const ref = db.collection('products').doc(clean.key);
     const snap = await ref.get();
     if (!replace && snap.exists && !snap.data().deleted) continue;   // an existing asset is never touched (unless the owner chose Replace)
+    const own = snap.exists && typeof snap.data().image === 'string' ? snap.data().image : '';
+    clean.image = own || pictures[i] || '';
     await ref.set(clean);                                    // missing, or deleted earlier: bring it back
     created++;
   }
   _productsCacheTs = 0; _vipCache.clear();
   return created;
+}
+// Brings the pictures back from the newest backup that still has them (a Replace done by an older version dropped them): the backup's products, in the same
+// order, give their pictures to Produit A, B, C ... that have none. Only the picture is written.
+function backupDirsToScan() {
+  const dirs = new Set([process.env.PERSONALCARE_BACKUP_DIR, '/srv/personalcare-backups']);
+  try { const h = dbHandle(); if (h && h.backupDir) dirs.add(h.backupDir); } catch (_) {}
+  return [...dirs].filter(Boolean);
+}
+function productPicturesFromBackups(dirs) {
+  const zlib = require('zlib'), fsx = require('fs'), pth = require('path'), keep = new Set(STARTER_ASSETS.map(a => a.key));
+  const files = [];
+  for (const d of dirs) { try { for (const f of fsx.readdirSync(d)) if (/^backup-.*\.jsonl\.gz$/.test(f)) files.push({ f, p: pth.join(d, f) }); } catch (_) {} }
+  files.sort((a, b) => b.f.localeCompare(a.f));
+  for (const { f, p } of files) {
+    let text; try { text = zlib.gunzipSync(fsx.readFileSync(p)).toString('utf8'); } catch (_) { continue; }
+    const old = [];
+    for (const line of text.split('\n')) {
+      if (line.indexOf('"products"') < 0) continue;
+      let r; try { r = JSON.parse(line); } catch (_) { continue; }
+      const v = r && r.c === 'products' && r.d;
+      if (v && v.key && !v.deleted && !keep.has(v.key)) old.push(v);
+    }
+    old.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
+    if (old.some(v => typeof v.image === 'string' && v.image)) return { file: f, pictures: old.map(v => typeof v.image === 'string' ? v.image : '') };
+  }
+  return null;
+}
+// Produit A to L saved by the version that added the price on top (total = price + daily x 90) are set to the table's total (daily x 90), once, only when still at those exact old figures.
+async function fixStarterTotals() {
+  let fixed = 0;
+  for (let i = 0; i < STARTER_ASSETS.length; i++) {
+    const a = STARTER_ASSETS[i], ref = db.collection('products').doc(a.key), snap = await ref.get();
+    if (!snap.exists || snap.data().deleted) continue;
+    const v = snap.data();
+    if (Number(v.price) === a.price && Number(v.cycle) === 90 && Number(v.expectedReturn) === a.price + STARTER_DAILY[i] * 90 && !(Number(v.multiplier) > 0)) { await ref.update({ expectedReturn: a.expectedReturn }); fixed++; }
+  }
+  if (fixed) { _productsCacheTs = 0; _vipCache.clear(); }
+  return fixed;
 }
 async function seedStarterAssetsOnce() {
   const marker = await db.collection('meta').doc('starterAssets').createIfAbsent({ at: new Date() });
@@ -5060,6 +5106,22 @@ app.post('/admin/products/add-starters', async (req, res) => {
     logAdminAction(req, 'starter_assets_added', { created, replace });
     res.json({ status: 'success', created });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not add the starter products' }); }
+});
+app.post('/admin/products/restore-images', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const found = productPicturesFromBackups(backupDirsToScan());
+    if (!found) return res.json({ status: 'success', restored: 0, message: 'No backup with the old product pictures was found on this server.' });
+    let restored = 0;
+    for (let i = 0; i < STARTER_ASSETS.length && i < found.pictures.length; i++) {
+      const ref = db.collection('products').doc(STARTER_ASSETS[i].key), snap = await ref.get();
+      if (!snap.exists || snap.data().deleted || (typeof snap.data().image === 'string' && snap.data().image) || !found.pictures[i]) continue;
+      await ref.update({ image: found.pictures[i] }); restored++;
+    }
+    _productsCacheTs = 0;
+    logAdminAction(req, 'product_pictures_restored', { restored, backup: found.file });
+    res.json({ status: 'success', restored, backup: found.file });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not restore the pictures' }); }
 });
 app.get('/admin/products', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -7728,7 +7790,7 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // The Locking category was removed; the owner confirmed nobody bought one. If an old one is still running it would now be paid hourly, so say so loudly.
     db.collection('investments').where('category', '==', 'wage').where('status', '==', 'active').limit(1).get().then(q => { if (!q.empty) console.error('WARNING: an active LOCKING plan still exists (category wage). Locking was removed; it will be paid hourly, not at the end. Check investments with category wage.'); }).catch(() => {});
-    seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (PersonalCare A to J)`); }).catch(e => console.error('Starter assets:', e.message));
+    seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter products (Produit A to L)`); return fixStarterTotals(); }).then(n => { if (n) console.log(`Set ${n} starter product total(s) to the table figure`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);
     // Owner: "make sure there is perfect timing on maturity check, so cron

@@ -4028,7 +4028,7 @@ function planFigures(p){
   const expected = (Number.isFinite(mult) && mult > 0) ? Math.round(price * mult)
     : (Number.isFinite(stored) && stored > 0) ? Math.round(stored)
     : Math.round(price * 30);
-  return { price, cycle, expected, daily: Math.round(Math.max(0, expected - price) / cycle) };
+  return { price, cycle, expected, daily: Math.round(expected / cycle) };
 }
 // HH:MM:SS, and days folded into the hours rather than shown separately -- a
 // product opening in two days reads "48:00:00", which is still a countdown. A

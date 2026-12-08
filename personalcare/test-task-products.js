@@ -13,8 +13,8 @@ const clean = (p, why) => vm.runInContext('sanitizeProductInput', ctx)(p, 0, why
 const lock = { key: 'locker', name: 'Locker', category: 'wage', price: 5000, cycle: 2, multiplier: 1.08, buyLimit: 0, vip: 2 };
 const w = clean(lock); ok(w && w.category === 'income' && w.price === 5000 && w.vip === 2 && w.multiplier === 1.08, 'a product saved as Locking is saved as a normal hourly product');
 ok(clean({ ...lock, price: 0 }) === null, 'a product cannot cost 0');
-const why = {}; ok(clean({ ...lock, multiplier: 1 }, why) === null && why.field === 'Multiplier (×)', 'the total must be more than the price (it includes the money back)');
-ok(clean({ ...lock, multiplier: '', expectedReturn: 5000 }, why) === null && why.field === 'Total payout', 'a total equal to the price is refused too');
+const why = {}; ok(clean({ ...lock, multiplier: 1 }, why) !== null, 'a total equal to the price is accepted (the total is the income, no price is paid back)');
+ok(clean({ ...lock, multiplier: '', expectedReturn: 5000 }, why) !== null, 'a typed total equal to the price is accepted too');
 ok(clean({ ...lock, multiplier: '', expectedReturn: 5400 }).expectedReturn === 5400, 'a typed total above the price is fine');
 const inc = clean({ key: 'a', name: 'A', price: 30000, cycle: 8, multiplier: 3 }); ok(inc && inc.category === 'income', 'a normal product is Hourly income');
 // the schedule of both categories (the real planSchedule)
@@ -22,12 +22,12 @@ const pa = src.indexOf('function planSchedule('), pb = src.indexOf('\n}\n', pa) 
 const pc = { productExpectedReturn: (p) => Math.round(p.price * p.multiplier) }; vm.createContext(pc); vm.runInContext(src.slice(pa, pb), pc);
 const plan = (p) => vm.runInContext('planSchedule', pc)(p, { cycleDays: 8 });
 let h = plan({ price: 5000, cycle: 2, multiplier: 1.08 });
-ok(h.expectedReturn === 5400 && h.earnings === 400 && h.dailyPayout === 200 && h.total === 2 && h.periodMs === 86400000 && !h.locked, '5,000 for 2 days, total 5,400: 400 profit, 200 a day, 2 daily payments at 00:00');
+ok(h.expectedReturn === 5400 && h.earnings === 5400 && h.dailyPayout === 2700 && h.total === 2 && h.periodMs === 86400000 && !h.locked, '5,000 for 2 days, total income 5,400: 2,700 a day, 2 daily payments at 00:00 (no price added)');
 let k = plan({ price: 5000, cycle: 2, multiplier: 1.08, category: 'wage' });
 ok(!k.locked && k.total === 2 && k.periodMs === 86400000 && k.expectedReturn === 5400, 'planSchedule has no Locking branch: even a product marked wage pays daily');
 // the purchase route and the admin activation
 ok(/if \(!\(Number\(tier\.price\) > 0\)\) return res\.status\(400\)\.json\(\{ status: 'error', code: 'SOLD_OUT'/.test(src) && !/category === 'wage'/.test(src), 'a product with no price is refused; the server has no Locking rule');
-ok(/payoutModel: 'principal-last', periodMs: plan\.periodMs, principal: liveTier\.price/.test(src), 'a purchase stores the new rule, its period and the price to give back');
+ok(/payoutModel: 'principal-last', periodMs: plan\.periodMs, principal: 0/.test(src), 'a purchase stores the new rule and its period, with no price to give back');
 // the admin panel and the app
 const adm = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8'), cli = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
 ok(!/id="newTask"/.test(adm) && /category: 'income'/.test(adm) && !/Locking/.test(adm), 'the admin has no Locking section');
