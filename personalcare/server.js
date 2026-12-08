@@ -5015,26 +5015,30 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 // can show which figures are its own and which are still inherited.
 // Without a region it returns the RAW documents exactly as before, which is
 // the founding region's own editor.
-// ── STARTER ASSETS: PersonalCare A to PersonalCare J ──
-// Owner: "name them PersonalCare A, B, C, D ... so they will be 10, I will come and edit the
-// existing prices from the admin panel, and the names are editable too." They are
-// ordinary saved assets (name, price, cycle, multiplier, VIP, picture all editable or
-// deletable in Admin > Assets). The prices below are only placeholders for the owner to
-// replace. Created once ever, on the first start with an empty asset list, and on demand
-// by the admin button "Add PersonalCare A to J" (which never touches an asset that already exists).
-const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map((letter, i) => ({
-  key: 'personalcare' + letter.toLowerCase(), name: 'PersonalCare ' + letter,
-  price: [30000, 60000, 90000, 120000, 150000, 200000, 300000, 500000, 700000, 1000000][i],
-  cycle: 8, multiplier: 3, buyLimit: 0, vip: 0, order: i,
+// ── STARTER PRODUCTS: Produit A to Produit L ──
+// Owner's table (FCFA): price, daily income, 90 days; the total income in the table is the daily income x 90. The total payout of a product INCLUDES the
+// price coming back with the last share, so each product is saved with total payout = price + daily income x 90, which makes the daily profit exactly the table's figure.
+// They are ordinary saved products (name, price, days, picture, VIP all editable or deletable in Admin > Assets).
+const STARTER_PRICES = [3000, 6000, 10000, 20000, 50000, 80000, 150000, 300000, 500000, 900000, 1200000, 1500000];
+const STARTER_DAILY = [1000, 2060, 3380, 6700, 17500, 28800, 57000, 120000, 225000, 350000, 480000, 600000];
+const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].map((letter, i) => ({
+  key: 'produit' + letter.toLowerCase(), name: 'Produit ' + letter,
+  price: STARTER_PRICES[i], cycle: 90, expectedReturn: STARTER_PRICES[i] + STARTER_DAILY[i] * 90,
+  buyLimit: 0, vip: 0, order: i,
 }));
-async function createStarterAssets() {
+async function createStarterAssets(replace) {
   let created = 0;
+  if (replace) {   // every other product is hidden first (members who own one keep it; only the shop list changes)
+    const keep = new Set(STARTER_ASSETS.map(a => a.key));
+    const all = await db.collection('products').limit(100000).get();
+    for (const d of all.docs || []) { if (!keep.has(d.id) && !(d.data() || {}).deleted) await d.ref.set({ key: d.id, deleted: true }, { merge: false }); }
+  }
   for (let i = 0; i < STARTER_ASSETS.length; i++) {
     const clean = sanitizeProductInput(STARTER_ASSETS[i], i);
     if (!clean) continue;
     const ref = db.collection('products').doc(clean.key);
     const snap = await ref.get();
-    if (snap.exists && !snap.data().deleted) continue;      // an existing asset is never touched
+    if (!replace && snap.exists && !snap.data().deleted) continue;   // an existing asset is never touched (unless the owner chose Replace)
     await ref.set(clean);                                    // missing, or deleted earlier: bring it back
     created++;
   }
@@ -5051,8 +5055,9 @@ async function seedStarterAssetsOnce() {
 app.post('/admin/products/add-starters', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const created = await createStarterAssets();
-    logAdminAction(req, 'starter_assets_added', { created });
+    const replace = !!(req.body && req.body.replace === true);
+    const created = await createStarterAssets(replace);
+    logAdminAction(req, 'starter_assets_added', { created, replace });
     res.json({ status: 'success', created });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not add the starter products' }); }
 });
