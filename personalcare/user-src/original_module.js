@@ -6960,11 +6960,10 @@ var _bp = { id: '', url: '', amount: 0, timer: null, busy: false, open: false, t
 function bpEnsure(){
   if ($('bpPage')) return;
   var w = document.createElement('div'); w.id = 'bpRoot';
-  w.innerHTML = '<div class="bp-ov" id="bpPage"><div class="bp-card"><button type="button" class="bp-x" onclick="bpClose()" aria-label="Close">&times;</button>'
+  w.innerHTML = '<div class="bp-ov" id="bpPage"><div class="bp-card"><button class="ck-ann-x" type="button" aria-label="Close" onclick="bpClose()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>'
     + '<h3 class="bp-t">Complete your payment</h3><div class="bp-amt"><small id="bpCur"></small> <b id="bpAmt">0</b></div>'
     + '<p class="bp-p" id="bpMsg">Tap Pay now to open the secure payment page. When you have paid, come back here: your balance updates by itself.</p>'
-    + '<a class="bp-btn" id="bpPay" target="_blank" rel="noopener" href="#">Pay now</a>'
-    + '<button type="button" class="bp-btn bp-ghost" id="bpRefresh" onclick="bpCheck(true)">Refresh</button></div></div>';
+    + '<div class="bp-btns"><button type="button" class="bp-b" id="bpRefresh" onclick="bpCheck(true)">Refresh</button><a class="bp-b bp-go" id="bpPay" target="_blank" rel="noopener" href="#">Pay now</a><button type="button" class="bp-b bp-go" id="bpOk" onclick="bpClose()" style="display:none">OK</button></div></div></div>';
   document.body.appendChild(w);
 }
 async function bpStart(){
@@ -6981,7 +6980,7 @@ async function bpStart(){
   _bp.id = r.depositId; _bp.url = r.payUrl; _bp.amount = r.amount; _bp.tries = 0; _bp.open = true;
   $('bpCur').textContent = cur(); $('bpAmt').textContent = numGroup(r.amount, false); $('bpPay').href = r.payUrl;
   $('bpMsg').textContent = 'Tap Pay now to open the secure payment page. When you have paid, come back here: your balance updates by itself.';
-  var pay0 = $('bpPay'); if (pay0) pay0.style.display = ''; var rf0 = $('bpRefresh'); if (rf0) rf0.style.display = ''; var t0 = document.querySelector('#bpPage .bp-t'); if (t0) t0.textContent = 'Complete your payment';
+  var pay0 = $('bpPay'); if (pay0) pay0.style.display = ''; var rf0 = $('bpRefresh'); if (rf0) rf0.style.display = ''; var ok0 = $('bpOk'); if (ok0) ok0.style.display = 'none'; var t0 = document.querySelector('#bpPage .bp-t'); if (t0) t0.textContent = 'Complete your payment';
   $('bpPage').classList.add('show'); document.body.classList.add('gp-open');
   bpCheck(false);   // the first look at once, then the held request
 }
@@ -7007,6 +7006,7 @@ function bpFailed(msg){
   $('bpMsg').textContent = msg || 'This payment was not completed. Close this page and try again.';
   var pay = $('bpPay'); if (pay) pay.style.display = 'none';
   var rf = $('bpRefresh'); if (rf) rf.style.display = 'none';
+  var ok = $('bpOk'); if (ok) ok.style.display = '';
   var t = document.querySelector('#bpPage .bp-t'); if (t) t.textContent = 'Payment not completed';
 }
 // Coming back from BankPay's page (or waking the phone) checks at once.
