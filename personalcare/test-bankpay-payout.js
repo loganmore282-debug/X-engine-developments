@@ -51,6 +51,13 @@ async function member() { const su = await J('POST', '/auth/signup', { phone: '9
 const listW = async () => (await A('/admin/withdrawals/list')).j;
 (async () => {
   ok(/family: 4/.test(fs.readFileSync(path.join(__dirname, 'bankpay.js'), 'utf8')), 'BankPay calls are made over IPv4 only (BankPay refuses an IPv6 source address)');
+  { // the admin pieces sit in the right templates (a balance bar put in the wrong tab once crashed the Withdrawals tab and left its table empty)
+    const ad = fs.readFileSync(path.join(__dirname, 'admin-src', 'index.html'), 'utf8');
+    const w0 = ad.indexOf('async function renderWithdrawals'), w1 = ad.indexOf('function witStatusPill');
+    const inWit = ad.slice(w0, w1), outside = ad.slice(0, w0) + ad.slice(w1);
+    ok(/id="witBpBal"/.test(inWit) && !/witBpBal/.test(outside.replace(/\['dashBpBal','witBpBal','bpBal'\]/g, '')), 'the Withdrawals balance bar is in the Withdrawals template only');
+    ok(/id="dashBpBal"/.test(ad) && /async function paintBpBal/.test(ad) && /paintBpBal\(\)\.catch/.test(ad.slice(ad.indexOf('function liveTick'), ad.indexOf('function liveTick') + 400)), 'the Dashboard card exists and refreshes with the 30-second live tick');
+  }
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
   child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });

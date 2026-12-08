@@ -1070,9 +1070,25 @@ function contentHasFocus(){
   const c=$('content'), el=document.activeElement;
   return !!(c && el && el!==document.body && c.contains(el));
 }
+
+// ── BankPay balance: one painter for every place it is shown (Dashboard card, Withdrawals bar, Payment tab). It refreshes by itself every 30 seconds
+// (liveTick) while the panel is open, and the Refresh buttons ask right now.
+let _bpBalBusy = false;
+async function paintBpBal(force){
+  const ids=['dashBpBal','witBpBal','bpBal'].filter(i=>$(i));
+  if(!ids.length || _bpBalBusy) return;
+  _bpBalBusy = true;
+  try{
+    const d = await api('/admin/bankpay/balance', force===true ? { force: true } : {});
+    const txt = d.status==='success' ? (d.currency+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:2})) : (d.message||'Not available');
+    ['dashBpBal','witBpBal','bpBal'].forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; });
+    const card=$('dashBpCard'); if(card && d.status!=='success' && /not connected/i.test(d.message||'')) card.style.display='none';
+  } finally { _bpBalBusy = false; }
+}
 function liveTick(){
   if(document.hidden || !SESSION_TOKEN || !_adminSession.check()) return;
   refreshBadges().catch(()=>{});
+  paintBpBal().catch(()=>{});
   if(!_live || modalOpen() || contentHasFocus() || window._tabBusyCount > 0 || !LIVE_TABS.has(_tab)) return;
   const tab = _tab;
   const scrollY = window.scrollY;
@@ -1118,11 +1134,13 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.activeInvestments||0}</div><div class="l">Active plans</div></div>
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
+      <div class="stat" id="dashBpCard"><div class="n" id="dashBpBal">&hellip;</div><div class="l">BankPay balance</div></div>
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
+  paintBpBal().catch(()=>{});
   const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
   const list = (r.transactions || []).slice(0, 12);
@@ -1984,7 +2002,6 @@ async function renderDeposits(){
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
-    ${_witBankpay?'<div class="panel-card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div style="flex:1">BankPay balance: <b id="witBpBal">…</b></div><button class="btn sm" id="witBpBalBtn" type="button">Refresh</button></div>':''}
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${l}${k==='all'?` (${_deps.length})`:` (${grp(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Paid from</th><th>Method</th><th>Amount</th><th>Ref</th><th>Status</th><th></th></tr></thead><tbody id="depRows"></tbody></table></div>`;
   $('depSearch').addEventListener('input', drawDeps);
@@ -2135,11 +2152,13 @@ async function renderWithdrawals(){
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
+    ${_witBankpay?'<div class="panel-card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div style="flex:1">BankPay balance: <b id="witBpBal">…</b></div><button class="btn sm" id="witBpBalBtn" type="button">Refresh</button></div>':''}
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:((k==='pending'?(counts.pending||0)+(counts.sending||0):counts[k])?` (${k==='pending'?(counts.pending||0)+(counts.sending||0):counts[k]})`:' (0)')}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
   $('witSearch').addEventListener('input', drawWits);
-  if(_witBankpay){ const lb=async()=>{ const e=$('witBpBal'); if(!e) return; e.textContent='…'; const d=await api('/admin/bankpay/balance',{}); if(!$('witBpBal')) return; $('witBpBal').textContent=d.status==='success'?(d.currency+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:2})):(d.message||'Not available'); }; $('witBpBalBtn').onclick=lb; lb(); }
+  if($('witBpBalBtn')) $('witBpBalBtn').onclick=()=>paintBpBal(true);
+  paintBpBal();
   drawWits();
 }
 function witStatusPill(w){
@@ -2713,8 +2732,7 @@ function drawPayMethods(){
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameManual: $('pmNameMan').value.trim() }); }
   };
-  const loadBpBal = async () => { const el = $('bpBal'); if (!el) return; el.textContent = '…'; const d = await api('/admin/bankpay/balance', {}); if (!$('bpBal')) return; $('bpBal').textContent = d.status === 'success' ? (d.currency + ' ' + Number(d.balance).toLocaleString('en-US', { maximumFractionDigits: 2 })) : (d.message || 'Not available'); $('bpBal').style.color = d.status === 'success' ? '' : 'var(--danger)'; };
-  if ($('bpBalBtn')) { $('bpBalBtn').onclick = loadBpBal; if (_bp && _bp.configured) loadBpBal(); else $('bpBal').textContent = 'Not connected'; }
+  if ($('bpBalBtn')) { $('bpBalBtn').onclick = () => paintBpBal(true); if (_bp && _bp.configured) paintBpBal(); else $('bpBal').textContent = 'Not connected'; }
   const bpSave = $('bpSave');
   if (bpSave) bpSave.onclick = async () => {
     bpSave.disabled = true;

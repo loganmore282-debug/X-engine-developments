@@ -6460,7 +6460,7 @@ async function bankpayBalance(force) {
 }
 app.post('/admin/bankpay/balance', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { const v = await bankpayBalance(true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at } : { status: 'error', message: v.message }); }
+  try { const v = await bankpayBalance(req.body && req.body.force === true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at } : { status: 'error', message: v.message }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
 });
 app.post('/deposit/bankpay/order', async (req, res) => {
