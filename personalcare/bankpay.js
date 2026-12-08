@@ -80,8 +80,10 @@ async function queryOrder(cfg, orderId, fetchImpl) {
     const j = r.json;
     if (!j || String(j.returncode) !== '00') return { ok: false };
     if (j.orderid && String(j.orderid) !== String(orderId)) return { ok: false };
-    const paid = String(j.trade_state).toUpperCase() === 'SUCCESS';
-    return { ok: true, paid, amount: Number(j.act_amount !== undefined && j.act_amount !== '' ? j.act_amount : j.amount) || 0, transId: String(j.transaction_id || '') };
+    const state = String(j.trade_state || '').toUpperCase(), paid = state === 'SUCCESS';
+    // The order is over without a payment (BankPay's own page then says "Order Expired" / "No payment channel is available").
+    const closed = /^(CLOSED?|EXPIRED?|TIMEOUT|TIME_OUT|FAIL(ED)?|CANCEL(L?ED)?|REVOKED|REFUSE(D)?|ERROR|INVALID)$/.test(state);
+    return { ok: true, paid, closed, state, amount: Number(j.act_amount !== undefined && j.act_amount !== '' ? j.act_amount : j.amount) || 0, transId: String(j.transaction_id || '') };
   } catch (e) { return { ok: false }; }
 }
 

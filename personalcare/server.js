@@ -6404,6 +6404,7 @@ app.post('/deposit/bankpay/order', async (req, res) => {
       userId, method: 'bankpay', provider: 'bankpay', amount: amt, ref, status: 'pending',
       commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [], regionKey: currentRegionKey(), date, time,
       expiresAt: new Date(now + BANKPAY_ORDER_MS), createdAt: FieldValue.serverTimestamp(),
+      returnOrigin: /^https?:\/\/[A-Za-z0-9.-]+(:\d{2,5})?$/.test(String(req.get('origin') || '')) ? String(req.get('origin')) : '',   // where BankPay's page sends the member back to
     });
     const base = publicApiBase(req);
     // BankPay's FAQ: pay_callbackurl cannot be left blank and must be the same address as pay_notifyurl.
@@ -6434,22 +6435,34 @@ async function bankpaySettle(depId, paidAmount, transId, source) {
 }
 // BankPay calls this (form POST) when an order is paid or failed. Only an authentic call (signature over memId, orderNo, transId, payAmount, datetime, code) is acted on;
 // the answer is the text OK, otherwise BankPay sends it again (3 times).
+// What the member sees if BankPay sends the BROWSER here after paying (a normal notice from BankPay's server asks for no page): a short thank-you that returns to the app.
+function bankpayReturnPage(ok, origin) {
+  const dest = /^https?:\/\/[A-Za-z0-9.-]+(:\d{2,5})?$/.test(String(origin || '')) ? String(origin) : '';
+  const msg = ok ? 'Thank you, your payment is confirmed. Returning to the app...' : 'The payment was not completed. Returning to the app...';
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>' + (ok ? 'Payment received' : 'Payment') + '</h2><p>' + msg + '</p>'
+    + (dest ? '<p><a href="' + dest + '" style="display:inline-block;background:#1259c8;color:#fff;border-radius:24px;padding:13px 28px;text-decoration:none;font-weight:700">Back to the app</a></p><script>setTimeout(function(){location.replace(' + JSON.stringify(dest) + ')},1800)</script>'
+      : '<p>You can close this page and go back to the app. Your balance updates as soon as the payment is confirmed.</p><script>setTimeout(function(){try{window.close()}catch(e){}},1800)</script>') + '</body>';
+}
 app.post('/bankpay/notify', async (req, res) => {
-  res.set('Cache-Control', 'no-store'); res.type('text/plain');
+  res.set('Cache-Control', 'no-store');
+  const wantsPage = /text\/html/.test(String(req.get('accept') || ''));   // a browser sent back from BankPay's page, not BankPay's server
   try {
     const cfg = bankpayCfg(await getSettings());
     const b = req.body || {};
-    if (!cfg || !bankpay.verifyNotify(b, cfg.key) || String(b.memId) !== cfg.memberId) return res.status(400).send('FAIL');
+    if (!cfg || !bankpay.verifyNotify(b, cfg.key) || String(b.memId) !== cfg.memberId) return res.status(400).type('text/plain').send('FAIL');
     const snap = await db.collection('pendingDeposits').where('ref', '==', String(b.orderNo || '')).limit(1).get();
     const doc = snap.docs && snap.docs[0];
-    if (!doc || doc.data().method !== 'bankpay') return res.send('OK');   // not ours: nothing to do, nothing to repeat
+    if (!doc || doc.data().method !== 'bankpay') return wantsPage ? res.type('html').send(bankpayReturnPage(true, '')) : res.type('text/plain').send('OK');   // not ours: nothing to do, nothing to repeat
+    const origin = doc.data().returnOrigin || '';
     if (String(b.code) === '1') {
       const ok = await bankpaySettle(doc.id, b.payAmount, b.transId, 'notify');
-      return ok ? res.send('OK') : res.status(500).send('FAIL');   // a failed credit is asked for again
+      if (!ok) return res.status(500).type('text/plain').send('FAIL');   // a failed credit is asked for again
+      return wantsPage ? res.type('html').send(bankpayReturnPage(true, origin)) : res.type('text/plain').send('OK');
     }
     await doc.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: stripHtml(String(b.msg || 'The payment was not completed')).slice(0, 160) }).catch(() => {});
-    res.send('OK');
-  } catch (e) { console.error('bankpay notify:', e.message); res.status(500).send('FAIL'); }
+    try { _notifyDeposit(doc.id); } catch (_) {}
+    return wantsPage ? res.type('html').send(bankpayReturnPage(false, origin)) : res.type('text/plain').send('OK');
+  } catch (e) { console.error('bankpay notify:', e.message); res.status(500).type('text/plain').send('FAIL'); }
 });
 // Where the member lands after paying (BankPay's page redirect): a plain page; the app itself learns the result from its own status check.
 app.get(['/bankpay/return', '/bankpay/notify'], (req, res) => {
@@ -6464,16 +6477,32 @@ app.post('/deposit/bankpay/status', async (req, res) => {
     let snap = await ref.get();
     if (!snap.exists || snap.data().userId !== userId || snap.data().method !== 'bankpay') return res.status(404).json({ status: 'error', message: 'Recharge not found' });
     let d = snap.data();
-    // Not paid as far as we know: ask BankPay itself (at most once every 4 seconds per order), so a callback that never arrived cannot leave the member waiting.
-    if (!depositFullyCredited(d) && (d.status === 'pending' || d.status === 'failed')) {
+    // Asks BankPay about the order (at most once every 4 seconds per order): paid -> credited, closed/expired -> failed. So a notice that never came, or an order BankPay
+    // itself closed ("Order Expired", "No payment channel is available"), shows in the app within seconds.
+    const askBankpay = async () => {
+      if (depositFullyCredited(d) || !(d.status === 'pending' || d.status === 'failed')) return;
       const cfg = bankpayCfg(await getSettings());
       const lastQ = _bankpayQueryAt.get(snap.id) || 0;
-      if (cfg && Date.now() - lastQ > 4000) {
-        _bankpayQueryAt.set(snap.id, Date.now());
-        if (_bankpayQueryAt.size > 20000) for (const [k, t] of _bankpayQueryAt) if (Date.now() - t > 60000) _bankpayQueryAt.delete(k);
-        const q = await bankpay.queryOrder(cfg, d.ref);
-        if (q.ok && q.paid && q.amount > 0) { await bankpaySettle(snap.id, q.amount, q.transId, 'query'); snap = await ref.get(); d = snap.data(); }
-      }
+      if (!cfg || Date.now() - lastQ <= 4000) return;
+      _bankpayQueryAt.set(snap.id, Date.now());
+      if (_bankpayQueryAt.size > 20000) for (const [k, t] of _bankpayQueryAt) if (Date.now() - t > 60000) _bankpayQueryAt.delete(k);
+      const q = await bankpay.queryOrder(cfg, d.ref);
+      if (q.ok && q.paid && q.amount > 0) await bankpaySettle(snap.id, q.amount, q.transId, 'query');
+      else if (q.ok && q.closed && d.status === 'pending') await ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'The payment page expired or no payment channel was available. Please try again.', bankpayState: q.state }).catch(() => {});
+      snap = await ref.get(); d = snap.data();
+    };
+    await askBankpay();
+    // Long poll: with wait:true a still-unpaid order is HELD up to 20 seconds and answered the instant the paid notice settles it (or BankPay closes it), so the app is real-time
+    // without hammering the server.
+    if ((req.body || {}).wait === true && d.status === 'pending' && !depositFullyCredited(d)) {
+      await new Promise(resolve => {
+        const set = _depWaiters.get(snap.id) || new Set(); _depWaiters.set(snap.id, set);
+        let t = null; const done = () => { clearTimeout(t); set.delete(done); resolve(); };
+        t = setTimeout(done, 20000); set.add(done);
+        req.on('close', done);
+      });
+      snap = await ref.get(); d = snap.data();
+      await askBankpay();
     }
     const exp = tsMillis(d.expiresAt) || 0;
     let state = 'pending';
@@ -6486,7 +6515,7 @@ app.post('/deposit/bankpay/status', async (req, res) => {
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment right now' }); }
 });
 // Safety net: a member may leave the app right after paying and BankPay's notice may never arrive. Every few minutes the server asks BankPay about the recent unpaid
-// orders itself (the pending ones of the last 6 hours, and the ones closed as expired in the last 24 hours) and credits any that were paid.
+// orders itself (the pending ones of the last 6 hours, and the ones closed as expired in the last 24 hours) and credits any that were paid; an order BankPay closed is failed.
 const BANKPAY_RECONCILE_MS = Math.max(1000, Number(process.env.BANKPAY_RECONCILE_MS) || 3 * 60 * 1000);
 let _bankpayReconciling = false;
 async function reconcileBankpayOrders() {
@@ -6510,7 +6539,8 @@ async function reconcileBankpayOrders() {
       if (now - last < 60 * 1000) continue;
       _bankpayQueryAt.set(d.id, Date.now());
       const q = await bankpay.queryOrder(cfg, d.data().ref);
-      if (q.ok && q.paid && q.amount > 0 && await bankpaySettle(d.id, q.amount, q.transId, 'reconcile')) credited++;
+      if (q.ok && q.paid && q.amount > 0) { if (await bankpaySettle(d.id, q.amount, q.transId, 'reconcile')) credited++; }
+      else if (q.ok && q.closed && d.data().status === 'pending') { await d.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'The payment page expired or no payment channel was available. Please try again.', bankpayState: q.state }).catch(() => {}); try { _notifyDeposit(d.id); } catch (_) {} }
     }
   } catch (e) { console.error('reconcileBankpayOrders:', e.message); }
   finally { _bankpayReconciling = false; }

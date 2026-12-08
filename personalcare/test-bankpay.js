@@ -28,7 +28,7 @@ const fake = http.createServer((req, res) => {
       queries++;
       if (f.sign !== bankpay.sign({ memberid: f.memberid, orderid: f.orderid }, SECRET)) return res.end(JSON.stringify({ returncode: '-1' }));
       const o = orders.get(f.orderid); if (!o) return res.end(JSON.stringify({ returncode: '-1' }));
-      return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, act_amount: String(o.act), returncode: '00', trade_state: o.paid ? 'SUCCESS' : 'NOTPAY', transaction_id: 'T' + f.orderid }));
+      return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, act_amount: String(o.act), returncode: '00', trade_state: o.paid ? 'SUCCESS' : (o.closed ? 'CLOSED' : 'NOTPAY'), transaction_id: 'T' + f.orderid }));
     }
     res.statusCode = 404; res.end('{}');
   });
@@ -88,6 +88,21 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   for (let i = 0; i < 20 && (await wallet(T)) === b3; i++) await sleep(500);
   eq((await wallet(T)) - b3, 45000, 'a paid order the member never came back to check is credited by the server itself');
   eq((await J('POST', '/deposit/bankpay/status', { depositId: dep3 }, T)).j.state, 'matched', 'and shows paid');
+  // real time: a held status request is answered the moment the notice arrives
+  await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 41000 }, T); eq(r.s, 200, 'fourth order'); const ref4 = r.j.reference, dep4 = r.j.depositId, b4 = await wallet(T);
+  const held = J('POST', '/deposit/bankpay/status', { depositId: dep4, wait: true }, T); const t0 = Date.now();
+  await sleep(900); await notify({ orderNo: ref4, payAmount: '41000.00' });
+  const heldAns = await held; ok(Date.now() - t0 < 6000, 'the held request was answered at once (' + (Date.now() - t0) + ' ms), not after its 20 s'); eq([heldAns.j.state, heldAns.j.amountPaid], ['matched', 41000], 'with the paid result'); eq((await wallet(T)) - b4, 41000, 'credited once');
+  // an order BankPay itself closed (its page said Order Expired / No payment channel) shows as failed in the app
+  await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 42000 }, T); const dep5 = r.j.depositId, ref5 = r.j.reference; orders.get(ref5).closed = true;
+  st = await J('POST', '/deposit/bankpay/status', { depositId: dep5 }, T); eq(st.j.state, 'failed', 'a closed order shows failed'); ok(/expired|channel/i.test(st.j.message), 'with an honest message: ' + st.j.message);
+  // a browser sent back from BankPay's page gets a page that returns to the app; BankPay's server gets the text OK
+  await sleep(3100);
+  const rO = await fetch(base + '/deposit/bankpay/order', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + T, origin: 'http://app.example.test:8104' }, body: JSON.stringify({ amount: 43000 }) }); const jO = await rO.json(); eq(rO.status, 200, 'order with an origin');
+  const f6 = { memId: MID, orderNo: jO.reference, transId: 'TRB1', payAmount: '43000.00', datetime: '20261208101010', code: '1' }; f6.sign = bankpay.sign({ memId: f6.memId, orderNo: f6.orderNo, transId: f6.transId, payAmount: f6.payAmount, datetime: f6.datetime, code: f6.code }, SECRET);
+  const rB = await fetch(base + '/bankpay/notify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'text/html,application/xhtml+xml' }, body: new URLSearchParams(f6).toString() }); const pageB = await rB.text();
+  ok(rB.status === 200 && /Payment received/.test(pageB) && pageB.includes('http://app.example.test:8104'), 'a browser gets a thank-you page that sends it back to the app');
+  eq(await wallet(T) - (b4 + 41000) >= 43000, true, 'and the money was credited by the same call');
   // another member cannot read it; BankPay refusing the order is a friendly error
   const su2 = await J('POST', '/auth/signup', { phone: '9' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su2.j.token);
   eq((await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, su2.j.token)).s, 404, "another member cannot read someone's order");

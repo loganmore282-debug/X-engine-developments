@@ -28,6 +28,8 @@ const J = async (m, p, b, tok) => { const r = await fetch(base + p, { method: m,
   ok(/\\uD83C\\uDDEA\\uD83C\\uDDF9/.test(mod) && html.includes('\u{1F1EA}\u{1F1F9} +251'), 'the number box shows the Ethiopian flag and +251');
   ok(/return \['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia'\];/.test(mod), 'the wallet picker lists the three Ethiopian networks');
   ok(/if \(STATE\.settings && STATE\.settings\.bankpayOn\) return bpStart\(\);/.test(mod) && /\/deposit\/bankpay\/order/.test(mod) && /\/deposit\/bankpay\/status/.test(mod), 'the Deposit page pays through BankPay when it is on');
+  ok(/\.bp-ov\{position:fixed;inset:0;z-index:410;/.test(html), 'the BankPay card sits below the loading box and the notices (they show in front of it)');
+  ok(/\{ depositId: id, wait: true \}/.test(mod) && /visibilitychange/.test(mod) && /function bpFailed\(/.test(mod), 'the payment screen is real time: a held status request, a check on coming back, and a failed state');
   ok(/const ADMIN_REGIONS = \[\{ key: 'et', name: 'Ethiopia', currency: 'ETB' \}\];/.test(adm) && /id="bpSave"/.test(adm), 'the admin is Ethiopia / ETB and has the BankPay card');
   ok(!/Senegal|FCFA|\+221/.test(mod) && !/Senegal|FCFA|\+221/.test(adm.replace(/font-face[\s\S]*?\}/g, '')), 'no Senegal, FCFA or +221 left in the member app or the admin');
   console.log(`PASS: Ethiopia (${n} checks)`); child.kill('SIGKILL'); process.exit(0);

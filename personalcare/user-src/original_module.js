@@ -1691,6 +1691,7 @@ var LANG_AM = [
   ['The payment service is busy. Please try again in a moment.', 'የክፍያ አገልግሎቱ ተጠምዷል። እባክዎ ከትንሽ ጊዜ በኋላ እንደገና ይሞክሩ።'],
   ['The payment was not completed', 'ክፍያው አልተጠናቀቀም'],
   ['The payment order expired', 'የክፍያ ትዕዛዙ አብቅቷል'],
+  ['The payment page expired or no payment channel was available. Please try again.', 'የክፍያ ገጹ አብቅቷል ወይም ምንም የክፍያ መስመር አልተገኘም። እባክዎ እንደገና ይሞክሩ።'],
 ];
 var LANG_AM_P = [
   ['About {0}', 'ስለ {0}'],
@@ -6950,7 +6951,7 @@ async function gpStart(){
   gpOpenPick(amount, r);
 }
 /* ---- BankPay: the Deposit page's Pay button when the owner has BankPay on ---- */
-var _bp = { id: '', url: '', amount: 0, timer: null, busy: false, open: false, tries: 0 };
+var _bp = { id: '', url: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
 function bpEnsure(){
   if ($('bpPage')) return;
   var w = document.createElement('div'); w.id = 'bpRoot';
@@ -6975,23 +6976,37 @@ async function bpStart(){
   _bp.id = r.depositId; _bp.url = r.payUrl; _bp.amount = r.amount; _bp.tries = 0; _bp.open = true;
   $('bpCur').textContent = cur(); $('bpAmt').textContent = numGroup(r.amount, false); $('bpPay').href = r.payUrl;
   $('bpMsg').textContent = 'Tap Pay now to open the secure payment page. When you have paid, come back here: your balance updates by itself.';
+  var pay0 = $('bpPay'); if (pay0) pay0.style.display = ''; var rf0 = $('bpRefresh'); if (rf0) rf0.style.display = ''; var t0 = document.querySelector('#bpPage .bp-t'); if (t0) t0.textContent = 'Complete your payment';
   $('bpPage').classList.add('show'); document.body.classList.add('gp-open');
-  bpSchedule();
+  bpCheck(false);   // the first look at once, then the held request
 }
-function bpSchedule(){ clearTimeout(_bp.timer); if (!_bp.open) return; _bp.timer = setTimeout(function(){ bpCheck(false); }, 5000); }
+// Real time: the app keeps ONE status request open (the server holds it up to 20 s and answers the moment BankPay confirms or closes the order), then asks again at once.
+function bpSchedule(){ clearTimeout(_bp.timer); if (!_bp.open) return; _bp.timer = setTimeout(function(){ bpCheck(false); }, 250); }
 async function bpCheck(manual){
   if (!_bp.id) return;
-  var id = _bp.id, r; if (manual) gpLoading(true);
-  try { r = await post('/deposit/bankpay/status', { depositId: id }); } catch (_) { r = null; }
+  var id = _bp.id, seq = ++_bp.seq, r;
+  if (manual) gpLoading(true);
+  try { r = await post('/deposit/bankpay/status', manual ? { depositId: id } : { depositId: id, wait: true }); } catch (_) { r = null; }
   if (manual) gpLoading(false);
   if (!_bp.open || id !== _bp.id) return;
+  if (!manual && seq !== _bp.seq) return;   // a newer request (Refresh, coming back to the app) already moved on
   if (r && r.status === 'success') {
     if (r.state === 'matched') { bpFinish(r.amountPaid || _bp.amount); return; }
-    if (r.state === 'failed' || r.state === 'expired') { $('bpMsg').textContent = r.message || 'This payment was not completed. Close this page and try again.'; clearTimeout(_bp.timer); return; }
+    if (r.state === 'failed' || r.state === 'expired') { bpFailed(r.message); return; }
     if (manual) gpToast('Not paid yet. Finish the payment on the payment page, then tap Refresh.');
   }
-  if (++_bp.tries < 360) bpSchedule();
+  if (!manual) { if (++_bp.tries < 400) { if (r && r.status === 'success') bpSchedule(); else { clearTimeout(_bp.timer); _bp.timer = setTimeout(function(){ bpCheck(false); }, 3000); } } }
 }
+function bpFailed(msg){
+  clearTimeout(_bp.timer);
+  $('bpMsg').textContent = msg || 'This payment was not completed. Close this page and try again.';
+  var pay = $('bpPay'); if (pay) pay.style.display = 'none';
+  var rf = $('bpRefresh'); if (rf) rf.style.display = 'none';
+  var t = document.querySelector('#bpPage .bp-t'); if (t) t.textContent = 'Payment not completed';
+}
+// Coming back from BankPay's page (or waking the phone) checks at once.
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && _bp.open) bpCheck(false); });
+window.addEventListener('focus', function(){ if (_bp.open) bpCheck(false); });
 function bpFinish(amount){
   bpClose();
   try { closeSheet({ keepHistory: false }); } catch (e) {}
