@@ -170,7 +170,7 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     eq(i18n.CODES, ['en', 'fr', 'am'], 'the bot speaks English, French and Amharic');
     for (const [en, fr, am] of i18n.ROWS) { const ph = x => (x.match(/\{\d\}/g) || []).sort().join(), tags = x => (x.match(/<\/?[a-z]+>/g) || []).sort().join();
       ok(fr && am && fr !== en && am !== en, 'every sentence has a French and an Amharic version: ' + en.slice(0, 40)); eq([ph(fr), ph(am)], [ph(en), ph(en)], 'same values in every language: ' + en.slice(0, 40)); eq([tags(fr), tags(am)], [tags(en), tags(en)], 'same formatting in every language: ' + en.slice(0, 40)); }
-    { const src = fs.readFileSync(path.join(__dirname, 'telegram.js'), 'utf8'); for (const [en] of i18n.ROWS) for (const seg of en.split(/\{\d\}/).filter(x => x.length > 6 && !/^ more tr(y|ies) left\.$/.test(x))) ok(src.includes(seg) || src.includes(seg.replace(/\n/g, '\\n')), 'every sentence of the table is really in telegram.js (no typo): ' + seg.slice(0, 50)); }
+    { const src = fs.readFileSync(path.join(__dirname, 'telegram.js'), 'utf8'); for (const [en] of i18n.ROWS) for (const seg of en.split(/\{\d\}/).filter(x => x.length > 6 && !/^ more tr(y|ies) left\.$/.test(x))) ok(src.replace(/\\'/g, "'").includes(seg) || src.includes(seg.replace(/\n/g, '\\n')), 'every sentence of the table is really in telegram.js (no typo): ' + seg.slice(0, 50)); }
     const missBefore = (out.match(/bot-i18n: no /g) || []).length;
     const U50 = 7050, last = async (pred, what) => { const k = sent.length; return k; };
     const seen = async (chat, re, what, k) => waitFor(s => sent.indexOf(s) >= k && s.chat === String(chat) && re.test(s.text || ''), what);
@@ -196,6 +196,9 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     w = await seen(U52, /Nous n'avons trouvé aucun compte avec ce numéro/, 'an unknown number in French', k); ok(/Encore \d tentatives\./.test(w.text), 'with the tries left in French', w.text);
     tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); w = await seen(U52, /pointage effectué/, 'a correct check-in in French', k); ok(/Série de pointages : \d+ jour/.test(w.text) && /Revenez demain/.test(w.text), 'streak and the next-day line in French', w.text);
     tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); await seen(U52, /vous avez déjà pointé aujourd'hui/, 'a second check-in the same day in French', k);
+    // the owner tests from an AGENT account: an agent who picks French gets French too (this was English-only once)
+    k = mark(); tap(AG, 'lang:fr', { fromId: AG }); await seen(AG, /Langue enregistrée/, 'an agent who picks French is answered in French', k); w = await seen(AG, /Bienvenue au service client/, 'and gets the French menu', k);
+    k = mark(); tap(AG, 'm:checkin', { fromId: AG }); await seen(AG, /Pointage quotidien : <b>/, 'the agent account sees the check-in prompt in French', k); tap(AG, 'lang:en', { fromId: AG }); await seen(AG, /Language saved/, 'and can go back to English', k);
     // /language works as a command; a language of the app that is not ours means English; the agents are spoken to in English
     k = mark(); say(U50, '/language', { fromId: U50 }); await seen(U50, /Choose your language/, '/language shows the chooser', k);
     k = mark(); say(7051, '/start', { lang: 'de', fromId: 7051 }); await seen(7051, /Welcome to .*customer service/, 'an unknown app language means English', k);

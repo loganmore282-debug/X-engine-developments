@@ -48,11 +48,13 @@ module.exports = function createBot(ctx) {
     } finally { clearTimeout(t); }
   }
   // Every member-facing message is written in English in this file and translated here into the language the member chose (English, French or Amharic, see
-  // bot-i18n.js). Agents' own chats stay English. A sentence missing from the table is sent in English and written to the log.
+  // bot-i18n.js). Staff messages (tickets, reset requests) are not in the table so they stay English. A sentence missing from the table is sent in English and written to the log.
   const say = async (chatId, text, extra) => {
     let lang = 'en';
-    if (!(cfgCache && targetsOf(cfgCache).includes(String(chatId)))) { try { lang = (await getChat(chatId)).lang || 'en'; } catch (_) {} }
-    if (lang !== 'en') { const miss = line => { st.i18nMisses.push(line.slice(0, 120)); log.warn && log.warn('bot-i18n: no ' + lang + ' translation for: ' + line.slice(0, 120)); }; text = i18n.translate(text, lang, miss); extra = i18n.translateExtra(extra, lang, miss); }
+    try { lang = (await getChat(chatId)).lang || 'en'; } catch (_) {}
+    // (An agent who picks a language gets it too: the owner usually tests the bot from the agent account. Staff messages are not in the table, so they stay English, and are not logged as missing.)
+    const staff = !!(cfgCache && targetsOf(cfgCache).includes(String(chatId)));
+    if (lang !== 'en') { const miss = line => { if (staff) return; st.i18nMisses.push(line.slice(0, 120)); log.warn && log.warn('bot-i18n: no ' + lang + ' translation for: ' + line.slice(0, 120)); }; text = i18n.translate(text, lang, miss); extra = i18n.translateExtra(extra, lang, miss); }
     return tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, extra || {})).catch(e => { log.warn && log.warn('Telegram send failed: ' + e.message); return null; });
   };
   const menuKeys = () => { const rows = []; if (cfgCache && cfgCache.checkinEnabled) rows.push([{ text: 'Daily check-in', callback_data: 'm:checkin' }]); rows.push([{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }], [{ text: 'Language', callback_data: 'm:lang' }]); return { reply_markup: { inline_keyboard: rows } }; };

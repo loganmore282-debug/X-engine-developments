@@ -3,7 +3,8 @@ const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
 const a = src.indexOf('// ── Referral chain as a PDF ──'), b = src.indexOf('async function openReferralChain(uid){');
 assert(a > 0 && b > a, 'the PDF writer is in the admin panel');
-const ctx = {}; const fn = new Function('Blob', src.slice(a, b) + '\nreturn { chainPdfBlob, pdfWidth, pdfAscii };');
+const ctx = {}; const ethSrc = src.slice(src.indexOf('const ETH_OFF_MS'), src.indexOf('function msToDatetimeLocal')); assert(/ethDate/.test(ethSrc), 'the Ethiopia clock helper is in the admin panel');
+const fn = new Function('Blob', ethSrc + src.slice(a, b) + '\nreturn { chainPdfBlob, pdfWidth, pdfAscii };');
 class FakeBlob { constructor(parts, o) { this.text = parts.join(''); this.type = o.type; } }
 const { chainPdfBlob, pdfWidth, pdfAscii } = fn(FakeBlob);
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };

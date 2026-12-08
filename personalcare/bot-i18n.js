@@ -17,6 +17,15 @@ const ROWS = [
   ['Language', 'Langue', 'ቋንቋ'],
   ['Join our channel', 'Rejoindre notre canal', 'ቻናላችንን ይቀላቀሉ'],
   ['I have joined, verify', "J'ai rejoint, vérifier", 'ተቀላቅያለሁ፣ አረጋግጥ'],
+  // ---- staff commands (an agent who chose a language gets these too) ----
+  ['You are one of the agents of this bot, so you cannot open a chat with yourself. To test it, write to the bot from another Telegram account.', "Vous êtes l'un des agents de ce bot, vous ne pouvez donc pas ouvrir une discussion avec vous-même. Pour le tester, écrivez au bot depuis un autre compte Telegram.", 'እርስዎ የዚህ ቦት ወኪሎች አንዱ ነዎት፣ ስለዚህ ከራስዎ ጋር ውይይት መክፈት አይችሉም። ለመሞከር ከሌላ የቴሌግራም መለያ ወደ ቦቱ ይጻፉ።'],
+  ['That ticket is already closed.', 'Ce ticket est déjà clôturé.', 'ያ ትኬት ቀድሞ ተዘግቷል።'],
+  ['That ticket is closed.', 'Ce ticket est clôturé.', 'ያ ትኬት ተዘግቷል።'],
+  ['No open tickets.', 'Aucun ticket ouvert.', 'ምንም ክፍት ትኬት የለም።'],
+  ['<b>Open tickets</b>', '<b>Tickets ouverts</b>', '<b>ክፍት ትኬቶች</b>'],
+  ["There is more than one open ticket. Tap the one to close, or reply /close to that member's message.", "Il y a plus d'un ticket ouvert. Appuyez sur celui à clôturer, ou répondez /close au message de ce membre.", 'ከአንድ በላይ ክፍት ትኬት አለ። ለመዝጋት የሚፈልጉትን ይጫኑ፣ ወይም ለዚያ አባል መልእክት /close ብለው ይመልሱ።'],
+  ['Your Telegram ID: <code>{0}</code>', 'Votre identifiant Telegram : <code>{0}</code>', 'የእርስዎ የቴሌግራም መታወቂያ፦ <code>{0}</code>'],
+  ['Channel ID: <code>{0}</code>', 'Identifiant du canal : <code>{0}</code>', 'የቻናል መታወቂያ፦ <code>{0}</code>'],
   // ---- the start, the menu, the language ----
   ['Welcome to <b>{0}</b> customer service. How can we help?', 'Bienvenue au service client de <b>{0}</b>. Comment pouvons-nous vous aider ?', 'ወደ <b>{0}</b> የደንበኞች አገልግሎት እንኳን በደህና መጡ። እንዴት ልንረዳዎ እንችላለን?'],
   ['Please choose what you need:', 'Veuillez choisir ce dont vous avez besoin :', 'እባክዎ የሚፈልጉትን ይምረጡ፦'],
