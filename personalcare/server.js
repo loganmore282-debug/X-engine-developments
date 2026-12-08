@@ -2437,7 +2437,7 @@ app.post('/bonus/claim', async (req, res) => {
         if (have < row.target) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: `Your team has recharged ${fmtMoney(have)}. You need ${fmtMoney(row.target)} to claim this.` } };
       } else if (row.kind === 'referral') {
         const have = await directReferralCount(userId, !!row.needBought);
-        if (have < row.target) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: `You have ${have} level 1 referral${have === 1 ? '' : 's'}${row.needBought ? ' who bought a product' : ''}. You need ${row.target} to claim this.` } };
+        if (have < row.target) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: `Level 1 referrals${row.needBought ? ' who bought a product' : ''}: ${have}. You need ${row.target} to claim this.` } };
       } else {
         const bought = await boughtProductKeys(userId);
         if (!row.productKeys.some(k => bought.has(k))) return { code: 400, body: { status: 'error', code: 'NOT_REACHED', message: 'Buy one of the products of this bonus to claim it.' } };
@@ -3855,7 +3855,7 @@ app.post('/withdraw/request', async (req, res) => {
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     // Every payout is sent by hand by the owner, to a Manual Pay account.
-    if (rawNetwork !== 'Manual Pay') throw new Error('Choose a Manual Pay account to withdraw to.');
+    if (!['Wave', 'Orange Money', 'Manual Pay'].includes(rawNetwork)) throw new Error('Choose a Wave or Orange Money account to withdraw to.');
     const ref = await uniqueRef(await mobileMoneyRefPrefix());
     // This adapter has no real multi-document rollback. Persist the request
     // first, then charge once with a durable token that recovery can inspect.
@@ -4137,11 +4137,17 @@ app.post('/bank/save', async (req, res) => {
   if (!holder || !rawNetwork) return res.status(400).json({ status: 'error', message: 'Fill in all fields' });
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
   if (holder.length > 60 || !/\p{L}/u.test(holder)) return res.status(400).json({ status: 'error', message: 'Enter the account holder name (letters, up to 60 characters).' });
-  // The payout account is a Manual Pay account (any account number or handle the owner can pay, e.g. a
-  // Wave or Orange Money number), and every payout is sent by hand by the owner.
-  if (rawNetwork !== 'Manual Pay') return res.status(400).json({ status: 'error', message: 'Choose Manual Pay.' });
-  const acct = String(textOf(req.body.phone || req.body.accountNumber)).replace(/\s+/g, '').trim();
-  if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(acct)) return res.status(400).json({ status: 'error', message: 'Enter a valid account number.' });
+  // The payout account is a Wave or Orange Money number (a Senegal mobile number, saved in the same +221 form as the sign-in number); a legacy Manual Pay
+  // account (any account number or handle) still saves. Every payout is sent by hand by the owner.
+  if (!['Wave', 'Orange Money', 'Manual Pay'].includes(rawNetwork)) return res.status(400).json({ status: 'error', message: 'Choose Wave or Orange Money.' });
+  let acct;
+  if (rawNetwork === 'Manual Pay') {
+    acct = String(textOf(req.body.phone || req.body.accountNumber)).replace(/\s+/g, '').trim();
+    if (!/^[A-Za-z0-9._@+\-]{4,64}$/.test(acct)) return res.status(400).json({ status: 'error', message: 'Enter a valid account number.' });
+  } else {
+    acct = accountPhone(textOf(req.body.phone || req.body.accountNumber));
+    if (!acct) return res.status(400).json({ status: 'error', message: 'Enter a valid account number.' });
+  }
   try {
     const uSnap = await db.collection('users').doc(userId).get();
     if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
@@ -4149,8 +4155,8 @@ app.post('/bank/save', async (req, res) => {
     await withLock('bank-save:' + userId, async () => {
       const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
       const rows = mine.docs || [];
-      if (rows.length) { await rows[0].ref.update({ holder, network: 'Manual Pay', phone: acct, kind: 'manualpay', updatedAt: FieldValue.serverTimestamp() }); for (const extra of rows.slice(1)) await extra.ref.delete(); return; }
-      await db.collection('bankAccounts').add({ userId, holder, network: 'Manual Pay', phone: acct, kind: 'manualpay', createdAt: FieldValue.serverTimestamp() });
+      if (rows.length) { await rows[0].ref.update({ holder, network: rawNetwork, phone: acct, kind: 'manualpay', updatedAt: FieldValue.serverTimestamp() }); for (const extra of rows.slice(1)) await extra.ref.delete(); return; }
+      await db.collection('bankAccounts').add({ userId, holder, network: rawNetwork, phone: acct, kind: 'manualpay', createdAt: FieldValue.serverTimestamp() });
     });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' }); }
