@@ -1109,6 +1109,17 @@ function startLive(){ if(_liveTimer) return; _liveTimer=setInterval(liveTick, 30
 function setLive(on){ _live=on; const d=$('liveDot'); if(d) d.style.background = on ? 'var(--ok)' : 'var(--sub)';
   $('liveBtn').style.opacity = on ? '1' : '.6'; }
 
+
+// ── The dashboard clocks (Ethiopia, Uganda, Ivory Coast): one timer for the whole panel, it only does work while the cards are on screen ──
+const _clockFmt = {};
+function paintDashClocks(){
+  const els = document.querySelectorAll('.dash-clock'); if(!els.length) return;
+  const now = new Date();
+  els.forEach(e=>{ const tz=e.dataset.tz; const f=_clockFmt[tz]||(_clockFmt[tz]=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})); e.textContent=f.format(now); });
+  document.querySelectorAll('[data-tz-d]').forEach(e=>{ const tz=e.dataset.tzD; const k='d'+tz; const f=_clockFmt[k]||(_clockFmt[k]=new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'2-digit',month:'short'})); e.textContent='· '+f.format(now); });
+}
+setInterval(paintDashClocks, 1000);
+
 // ── DASHBOARD ──
 async function renderDashboard(){
   const s = await api('/admin/stats');
@@ -1139,11 +1150,15 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
       <div class="stat" id="dashBpCard"><div class="n" id="dashBpBal">&hellip;</div><div class="l">BankPay balance</div></div>
+      <div class="stat"><div class="n dash-clock" data-tz="Africa/Addis_Ababa">--:--:--</div><div class="l">Ethiopia time <span class="dash-clock-d" data-tz-d="Africa/Addis_Ababa"></span></div></div>
+      <div class="stat"><div class="n dash-clock" data-tz="Africa/Kampala">--:--:--</div><div class="l">Uganda time <span class="dash-clock-d" data-tz-d="Africa/Kampala"></span></div></div>
+      <div class="stat"><div class="n dash-clock" data-tz="Africa/Abidjan">--:--:--</div><div class="l">Ivory Coast time <span class="dash-clock-d" data-tz-d="Africa/Abidjan"></span></div></div>
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
+  paintDashClocks();
   paintBpBal().catch(()=>{});
   const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
