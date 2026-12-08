@@ -280,7 +280,7 @@ module.exports = function createBot(ctx) {
   async function rewardClaim(chatId, text) {
     await putChat(chatId, { flow: '', step: '', data: {} });
     const cfg = await config(true); if (!cfg.rewardEnabled) return say(chatId, 'Withdrawal rewards are not available right now.', menuKeys());
-    const ref = String(text || '').trim().replace(/\s+/g, '').slice(0, 40); if (!/^[A-Za-z0-9-]{6,40}$/.test(ref)) return say(chatId, 'That is not a withdrawal ID. It looks like <code>S2612081234567</code>.', menuKeys());
+    const ref = String(text || '').trim().replace(/\s+/g, '').slice(0, 40); if (!/^[A-Za-z0-9-]{6,40}$/.test(ref)) return say(chatId, 'That is not a withdrawal ID. It looks like <code>ETH2612081234567</code>.', menuKeys());
     let snap = await db.collection('withdrawals').where('ref', '==', ref).limit(1).get(); if (snap.empty && ref !== ref.toUpperCase()) snap = await db.collection('withdrawals').where('ref', '==', ref.toUpperCase()).limit(1).get();
     if (snap.empty) return say(chatId, 'We could not find that withdrawal ID. Check it in Withdrawal Records and try again.', menuKeys());
     const wd = snap.docs[0].data(), wid = snap.docs[0].id, who = maskPhone((await findPhoneOf(wd.userId)) || '');

@@ -627,7 +627,7 @@ const DEFAULT_SETTINGS = {
   // nobody has set yet.
   withdrawWindowEnabled: false, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00',
   // What every NEW mobile-money recharge / withdrawal reference starts with (personalcare2610111048053568). Admin > Settings; existing references never change.
-  referencePrefix: 'S',
+  referencePrefix: 'ETH',
   // TEAM BONUSES (Home > Bonus): a one-time reward when the member's WHOLE team (levels 1 to 3) has recharged a cumulative amount. The owner adds the rows in
   // Admin > Settings > Team bonuses (UGX). Each row keeps its `id` for good, so an edit never lets anyone claim twice.
   teamBonuses: [], bonusIdByTarget: {},
@@ -1560,7 +1560,7 @@ function sanitizeRefPrefix(v) {
   return /^[A-Za-z][A-Za-z0-9]{0,11}$/.test(t) ? t : '';
 }
 async function mobileMoneyRefPrefix() {
-  try { return sanitizeRefPrefix((await getSettings()).referencePrefix) || 'S'; } catch (_) { return 'S'; }
+  try { return sanitizeRefPrefix((await getSettings()).referencePrefix) || 'ETH'; } catch (_) { return 'ETH'; }
 }
 // The WHOLE team (L1+L2+L3): how many members sit at each level and what they have deposited --
 // powers Team's level cards and "Team deposits". The counts are read live from the same
@@ -5105,6 +5105,17 @@ async function fixStarterTotals() {
   if (fixed) { _productsCacheTs = 0; _vipCache.clear(); }
   return fixed;
 }
+// The owner wants every payment / withdrawal ID to start with ETH (it was S). Once, on the first start of this version: a start of S (or none saved) becomes ETH;
+// any other start the owner chose themselves is left alone, and the owner can change it again any time in Admin > Settings.
+async function migrateRefPrefixEthOnce() {
+  const marker = await db.collection('meta').doc('refPrefixEth').createIfAbsent({ at: new Date() });
+  if (!marker) return false;
+  const snap = await db.collection('settings').doc('main').get(), cur = snap.exists ? snap.data().referencePrefix : undefined;
+  if (cur !== undefined && cur !== 'S') return false;
+  await db.collection('settings').doc('main').set({ referencePrefix: 'ETH' }, { merge: true });
+  _settingsCacheTs = 0;
+  return true;
+}
 async function seedStarterAssetsOnce() {
   const marker = await db.collection('meta').doc('starterAssets').createIfAbsent({ at: new Date() });
   if (!marker) return 0;                                   // already decided on an earlier start
@@ -8052,6 +8063,7 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // The Locking category was removed; the owner confirmed nobody bought one. If an old one is still running it would now be paid hourly, so say so loudly.
     db.collection('investments').where('category', '==', 'wage').where('status', '==', 'active').limit(1).get().then(q => { if (!q.empty) console.error('WARNING: an active LOCKING plan still exists (category wage). Locking was removed; it will be paid hourly, not at the end. Check investments with category wage.'); }).catch(() => {});
+    migrateRefPrefixEthOnce().then(c => { if (c) console.log('Payment and withdrawal IDs now start with ETH'); }).catch(e => console.error('Reference prefix migration:', e.message));
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter products (Produit A to L)`); return fixStarterTotals(); }).then(n => { if (n) console.log(`Set ${n} starter product total(s) to the table figure`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);
