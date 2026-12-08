@@ -6944,11 +6944,12 @@ app.post('/admin/user/referral-chain', async (req, res) => {
 app.get('/admin/badges', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [pendingDep, pendingWit] = await Promise.all([
+    const [pendingDep, pendingWit, pendingBot] = await Promise.all([
       db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating', 'review']).limit(5000).get(),
       db.collection('withdrawals').where('status', '==', 'pending').limit(5000).get(),
+      db.collection('botResetRequests').where('status', '==', 'pending').limit(500).get().catch(() => ({ size: 0 })),
     ]);
-    res.json({ status: 'success', pendingDeposits: pendingDep.size, pendingWithdrawals: pendingWit.size });
+    res.json({ status: 'success', pendingDeposits: pendingDep.size, pendingWithdrawals: pendingWit.size, pendingBotResets: pendingBot.size });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Owner: "also all analytics were removed, see space8 analytics are not
@@ -7522,7 +7523,7 @@ app.get('/admin/integrity', async (req, res) => {
 // earned" label is a real misnomer -- this field is cashback PLUS
 // referral commission PLUS checkin/gift-code/Task-Center/Mission-Center
 // bonuses, all folded into one number.
-const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable'];   // 'turntable' = old Lucky Wheel prizes: kept so the totals of earlier members still count them
+const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable', 'withdrawal_reward'];   // 'withdrawal_reward' = the Telegram bot's reward for a withdrawal ID; 'turntable' = old Lucky Wheel prizes: kept so the totals of earlier members still count them
 async function computeUserRealTotals(userId) {
   const [txSnap, invSnap, witSnap] = await Promise.all([
     db.collection('transactions').where('userId', '==', userId).limit(50000).get(),
@@ -7976,6 +7977,10 @@ function sweepEphemeralState() {
   } catch (e) { console.error('State sweep error:', e.message); }
 }
 
+// The Telegram customer-service bot (password reset, agents, withdrawal-ID reward): customer service in private chats only.
+// It reads Telegram only when TELEGRAM_BOT_TOKEN is set AND the owner switched it on in Admin > Bot.
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, log: console });
+
 const PORT = process.env.PORT || 3000;
 // No MongoDB: the database is a folder on this VPS (PERSONALCARE_DATA_DIR, default /srv/personalcare-data), opened by db.js / localstore.js.
 Promise.resolve().then(() => connectMongo())
@@ -7995,6 +8000,7 @@ Promise.resolve().then(() => connectMongo())
       if (_stopping) return; _stopping = true;
       console.log(sig + ': finishing the requests in flight, then stopping');
       // Requests in flight finish, THEN the database is closed (its last writes reach the disk), then the process exits.
+      try { telegramBot.stop(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
@@ -8024,6 +8030,7 @@ Promise.resolve().then(() => connectMongo())
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);
     setInterval(sweepBankpayOrders, 10 * 60 * 1000);
+    telegramBot.start();
     setInterval(reconcileBankpayOrders, BANKPAY_RECONCILE_MS);
   })
   .catch(e => { console.error('The database could not be opened:', e.message); process.exit(1); });

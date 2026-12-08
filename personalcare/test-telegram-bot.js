@@ -1,0 +1,132 @@
+'use strict';
+// THE TELEGRAM BOT on the real server with a FAKE Telegram (no internet): agents relay both ways and /close, password reset (exact details, capitals count, guards, auto and manual with approve / reject),
+// withdrawal-ID rewards (once, completed only, age, daily cap), the live withdrawal feed in the feed group, linking groups with a code from the admin panel, owner-only admin routes.
+//   node test-telegram-bot.js
+const { spawn } = require('child_process'), http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-tgb-')), API = 7400 + Math.floor(Math.random() * 40), TG = API + 50, KEY = 'tg-admin-key-1234567890', base = 'http://127.0.0.1:' + API, sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0, child, out = ''; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); }, ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 400) : '')); };
+// ---- the fake Telegram ----
+const sent = [], calls = [], admins = new Set(['900']); let rejectEmoji = false; let queue = [], mid = 100;
+const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
+  const method = req.url.split('/').pop(); let p = {}; try { p = JSON.parse(b || '{}'); } catch (_) {}
+  if (/multipart/.test(req.headers['content-type'] || '')) { p = { __multipart: true }; for (const m of b.matchAll(/name="([a-z_]+)"\r\n\r\n([^\r]*)\r\n--/g)) p[m[1]] = m[2]; if (p.reply_markup) { try { p.reply_markup = JSON.parse(p.reply_markup); } catch (_) {} } }
+  const reply = r => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, result: r })); };
+  if (method === 'getMe') return reply({ id: 1, is_bot: true, username: 'personalcare_help_bot' });
+  if (method === 'getUpdates') { const t0 = Date.now(); while (!queue.some(u => u.update_id >= (p.offset || 0)) && Date.now() - t0 < 700) await sleep(30); const ups = queue.filter(u => u.update_id >= (p.offset || 0)); return reply(ups); }
+  calls.push({ method, p });
+  if (method === 'sendMessage' && rejectEmoji && /<tg-emoji/.test(p.text || '')) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: can't parse entities" })); }
+  if (method === 'sendMessage') { const m = { message_id: ++mid, chat: { id: p.chat_id } }; sent.push({ chat: String(p.chat_id), text: p.text, id: m.message_id, kb: p.reply_markup, reply_to: p.reply_to_message_id }); return reply(m); }
+  if (method === 'copyMessage') { const id = ++mid; sent.push({ chat: String(p.chat_id), copyOf: p.message_id, from: String(p.from_chat_id), id, reply_to: p.reply_to_message_id }); return reply({ message_id: id }); }
+  if (method === 'sendPhoto' || method === 'sendAnimation') { const id = ++mid; sent.push({ chat: String(p.chat_id), media: method, upload: !!p.__multipart, fileId: p.photo || p.animation, caption: p.caption, kb: p.reply_markup, id }); return reply({ message_id: id, photo: [{ file_id: 'FID-small' }, { file_id: 'FID1' }] }); }
+  if (method === 'getChatMember') return reply({ status: admins.has(String(p.user_id)) ? 'administrator' : 'member', user: { id: p.user_id } });
+  if (method === 'getChat') return reply({ id: p.chat_id, title: 'Withdrawal Feed' });
+  if (method === 'editMessageText') { sent.push({ chat: String(p.chat_id), edit: p.message_id, text: p.text }); return reply(true); }
+  return reply(true);
+}); }).listen(TG);
+let uid_ = 1000; const nextUpdate = o => Object.assign({ update_id: ++uid_ }, o);
+let msgNo = 5000;
+const say = (chat, text, o) => { const id = msgNo + 1; queue.push(nextUpdate({ message: Object.assign({ message_id: ++msgNo, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' }, from: { id: (o && o.fromId) || Math.abs(chat), first_name: (o && o.name) || 'Joe', username: o && o.username }, text }, o && o.reply ? { reply_to_message: { message_id: o.reply } } : {}, o && o.extra ? o.extra : {}) })); return id; };
+const tap = (chat, data, o) => queue.push(nextUpdate({ callback_query: { id: 'cb' + uid_, data, from: { id: (o && o.fromId) || 1, first_name: 'Boss', username: 'boss' }, message: { message_id: 1, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' } } } }));
+const waitFor = async (pred, what, ms) => { const t0 = Date.now(); for (;;) { const f = sent.find(pred); if (f) return f; if (Date.now() - t0 > (ms || 8000)) throw new Error('never saw: ' + what + '\n' + sent.slice(-6).map(s => JSON.stringify(s).slice(0, 200)).join('\n')); await sleep(40); } };
+const mark = () => sent.length; const since = i => sent.slice(i);
+const boot = async (env) => { child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(API), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', PERSONALCARE_REFERRAL_OPTIONAL: '1' }, env || {}) }); child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; }); for (let i = 0; i < 200; i++) { try { if ((await fetch(base + '/health')).ok) return; } catch (_) {} await sleep(150); } throw new Error('server did not start'); };
+const J = async (m, p, b, adm, tok) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, adm ? { authorization: 'Bearer ' + KEY } : {}, tok ? { authorization: 'Bearer ' + tok } : {}), body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
+const login = async (ph, pw) => (await J('POST', '/auth/login', { phone: ph, password: pw, account: true })).s;
+const balance = async m => (await J('GET', '/account', undefined, false, m.tok)).j.account.walletBalance;
+(async () => {
+  ok(/telegram\.js/.test(fs.readFileSync(path.join(__dirname, 'deploy', 'deploy.sh'), 'utf8')), 'deploy.sh ships telegram.js to the VPS');
+  { const adm = fs.readFileSync(path.join(__dirname, 'admin-src', 'index.html'), 'utf8'); ok(/data-tab="bot"/.test(adm) && /async function renderBot/.test(adm) && !/data-pair=|welTest|modOn|botFeed|Staff group/.test(adm), 'the admin has a Telegram tab with no group, feed, welcome or moderation controls'); }
+  // ---- 1) members, made while the server runs plainly; then the saved withdrawal accounts and withdrawals are written in ----
+  await boot();
+  const mk = async (ph, pw) => { const r = await J('POST', '/auth/signup', { phone: ph, password: pw || 'oldpass12' }); await J('POST', '/register', { pin: '123456', referralCode: '' }, false, r.j.token); return { uid: r.j.uid, tok: r.j.token, phone: ph }; };
+  const M1 = await mk('911000111'), M2 = await mk('912000222'), M3 = await mk('913000333');
+  child.kill('SIGKILL'); await sleep(900);
+  { const { openStore } = require('./localstore'), st = openStore({ dir, log: { log() {}, error() {}, warn() {} } }), now = Date.now();
+    await st.collection('bankAccounts').insertOne({ _id: 'b1', userId: M1.uid, holder: 'John Okello', network: 'Telebirr', phone: '+251922334455' });
+    await st.collection('bankAccounts').insertOne({ _id: 'b3', userId: M3.uid, holder: 'Sam Opio', network: 'Telebirr', phone: '0913000333' });
+    await st.collection('bankAccounts').insertOne({ _id: 'b2', userId: M2.uid, holder: 'Mary Atim', network: 'M-Pesa', phone: '+251912000222' });
+    const wd = (id, ref, userId, status, ago) => st.collection('withdrawals').insertOne({ _id: id, userId, ref, status, amount: 20000, fee: 3000, net: 17000, network: 'Telebirr', phone: '+251922334455', createdAt: now - ago, processedAt: now - ago });
+    await wd('w1', 'S2612060000111', M1.uid, 'processed', 3600e3); await wd('w2', 'S2612060000222', M1.uid, 'sending', 1000); await wd('w3', 'S2501010000333', M1.uid, 'processed', 90 * 86400e3);
+    await wd('w4', 'S2612060000444', M1.uid, 'processed', 7200e3); await wd('w5', 'S2612060000555', M1.uid, 'processed', 7200e3); await st.close(); }
+  await boot({ TELEGRAM_BOT_TOKEN: 'test-token', PERSONALCARE_TELEGRAM_API: 'http://127.0.0.1:' + TG, PERSONALCARE_TELEGRAM_POLL_SECS: '1' });
+  // ---- 2) the owner's panel: owner only, switch on, add an agent ----
+  eq((await J('GET', '/admin/bot/status')).s, 401, 'the bot panel needs the owner key'); eq((await J('POST', '/admin/bot/save', { enabled: true })).s, 401, 'and so does saving');
+  let r = await J('GET', '/admin/bot/status', null, true); eq([r.j.tokenSet, r.j.config.enabled], [true, false], 'the token is set, the bot is off until the owner switches it on');
+  ok(!('pairCode' in r.j) && !('welcomeImage' in r.j) && !('staffLinked' in r.j.config) && !('feedLinked' in r.j.config) && !('mod' in r.j.config), 'the panel has nothing about groups, feeds, welcomes or moderation', r.j);
+  eq((await J('POST', '/admin/bot/save', { resetMode: 'sometimes' }, true)).s, 400, 'a made-up reset mode is refused');
+  eq((await J('POST', '/admin/bot/save', { enabled: true, resetMode: 'auto', rewardEnabled: true, rewardAmount: 50, rewardPerDay: 3, rewardMaxAgeDays: 30 }, true)).s, 200, 'the owner switches the bot on');
+  for (const gone of ['/admin/bot/pair', '/admin/bot/unlink', '/admin/bot/welcome-test', '/admin/bot/welcome-image']) eq((await J('POST', gone, {}, true)).s, 404, gone + ' no longer exists');
+  const AG = 80010;
+  eq((await J('POST', '/admin/bot/agent/add', { id: AG })).s, 401, 'adding an agent needs the owner key'); eq((await J('POST', '/admin/bot/agent/add', { id: 'abc' }, true)).s, 400, 'an agent ID is only digits');
+  say(AG, '/myid', { fromId: AG }); await waitFor(s => s.chat === String(AG) && new RegExp('Your Telegram ID: <code>' + AG + '</code>').test(s.text || ''), '/myid tells a person their Telegram ID');
+  eq((await J('POST', '/admin/bot/agent/add', { id: String(AG) }, true)).s, 200, 'the owner adds the ID as an agent'); await waitFor(s => s.chat === String(AG) && /customer service agent/.test(s.text || ''), 'the agent is told');
+  eq((await J('GET', '/admin/bot/status', null, true)).j.agents, [String(AG)], 'the panel lists the agent'); eq((await J('POST', '/admin/bot/test', {}, true)).s, 200, 'Send test reaches the agent');
+  // ---- 3) the menu, and groups are ignored completely ----
+  const U1 = 7001; say(U1, '/start'); const menu = await waitFor(s => s.chat === String(U1) && /customer service/.test(s.text || ''), 'welcome'); eq(menu.kb.inline_keyboard.map(x => x[0].callback_data), ['m:reset', 'm:reward', 'm:agent'], 'the menu has Reset, Reward and Agent');
+  { const n0 = sent.length; say(-1005, '/start', { group: true }); say(-1005, 'http://spam.example', { group: true }); say(-1005, '/link ABCD1234', { group: true }); say(-1005, '', { group: true, extra: { new_chat_members: [{ id: 600, first_name: 'Ann' }] } }); await sleep(1500);
+    eq(sent.length, n0, 'the bot does nothing in a group: no answer, no welcome, no deleting, no link'); eq(calls.filter(c => ['deleteMessage', 'restrictChatMember'].includes(c.method)).length, 0, 'and it deletes and mutes nothing'); }
+  // ---- 4) password reset (auto) ----
+  tap(U1, 'm:reset'); await waitFor(s => s.chat === String(U1) && /Step 1 of 3/.test(s.text || ''), 'step 1');
+  say(U1, 'abc'); await waitFor(s => s.chat === String(U1) && /valid phone number/.test(s.text || ''), 'a bad number is told so');
+  say(U1, '0911000111'); await waitFor(s => s.chat === String(U1) && /Step 2 of 3/.test(s.text || ''), 'step 2'); say(U1, '0922334455'); await waitFor(s => s.chat === String(U1) && /Step 3 of 3/.test(s.text || ''), 'step 3');
+  say(U1, 'john okello'); await waitFor(s => s.chat === String(U1) && /could not verify/.test(s.text || '') && /4 more tries/.test(s.text), 'the name in small letters is refused (capitals count) and the tries left are told');
+  eq(await login('911000111', 'oldpass12'), 200, 'the password did not change');
+  tap(U1, 'm:reset'); say(U1, '0911000111'); say(U1, '0929999999'); say(U1, 'John Okello'); await waitFor(s => s.chat === String(U1) && /3 more tries/.test(s.text || ''), 'a wrong withdrawal number is refused');
+  tap(U1, 'm:reset'); say(U1, '0900000000'); say(U1, '0922334455'); say(U1, 'John Okello'); await waitFor(s => s.chat === String(U1) && /2 more tries/.test(s.text || ''), 'an unknown account gets the same answer');
+  tap(U1, 'm:reset'); say(U1, '+251 911 000 111'); say(U1, '+251922334455'); say(U1, 'John Okello');
+  const pwm = await waitFor(s => s.chat === String(U1) && /Your password has been reset/.test(s.text || ''), 'the exact details reset the password'); const pw = (pwm.text.match(/New password: <code>([^<]+)<\/code>/) || [])[1];
+  ok(pw && pw.length === 8, 'a new password of 8 characters is sent', pwm.text); eq([await login('911000111', pw), await login('911000111', 'oldpass12')], [200, 401], 'the new password logs in and the old one does not');
+  ok(/Number: <code>\+251911000111<\/code>/.test(pwm.text), 'the message says which number to log in with');
+  tap(U1, 'm:reset'); say(U1, '0911000111'); say(U1, '0922334455'); say(U1, 'John Okello'); await waitFor(s => s.chat === String(U1) && /already reset/.test(s.text || ''), 'a second reset within 24 hours is not done by the bot');
+  // ---- 5) agents, in their own private chat with the bot ----
+  const head = await waitFor(s => s.chat === String(AG) && /Ticket #1/.test(s.text || '') && /opened by/.test(s.text), 'the ticket arrives in the agent\'s own chat'); ok(head.kb && /tk:x:/.test(head.kb.inline_keyboard[0][0].callback_data), 'with a Close button');
+  say(U1, 'hello, I still cannot log in'); const cp = await waitFor(s => s.chat === String(AG) && s.copyOf && s.from === String(U1), 'the member message is copied to the agent'); eq(cp.reply_to, head.id, 'under the ticket line');
+  say(AG, 'Hello, how can I help?', { fromId: AG, reply: cp.id }); await waitFor(s => s.chat === String(U1) && s.from === String(AG) && s.copyOf, 'the agent\'s reply reaches the member');
+  say(AG, '/close', { fromId: AG, reply: cp.id }); await waitFor(s => s.chat === String(U1) && /closed by our team/.test(s.text || ''), 'the agent closes the ticket and the member is told');
+  say(U1, 'one more thing'); await waitFor(s => s.chat === String(U1) && /Please choose what you need/.test(s.text || ''), 'after the ticket is closed the member gets the menu again');
+  say(AG, 'random text, not a reply', { fromId: AG }); await waitFor(s => s.chat === String(AG) && /Please choose what you need/.test(s.text || ''), 'a plain message from an agent just shows the menu');
+  const U2 = 7002; tap(U2, 'm:agent'); await waitFor(s => s.chat === String(AG) && /Ticket #2/.test(s.text || ''), 'the button opens a ticket'); say(U2, '/end'); await waitFor(s => s.chat === String(AG) && /ended by the member/.test(s.text || ''), 'the member ends it themselves');
+  // the Close button, plain /close and /tickets
+  { const U20 = 7020; tap(U20, 'm:agent'); const h20 = await waitFor(s => s.chat === String(AG) && /Ticket #3/.test(s.text || ''), 'a new ticket'); const tid = h20.kb.inline_keyboard[0][0].callback_data;
+    tap(AG, tid, { fromId: AG }); await waitFor(s => s.chat === String(U20) && /closed by our team/.test(s.text || ''), 'the button closes the ticket and the member is told');
+    const k1 = mark(); tap(AG, tid, { fromId: AG }); await waitFor(s => sent.indexOf(s) >= k1 && s.chat === String(AG) && /already closed/.test(s.text || ''), 'pressing it again says it is already closed');
+    const U21 = 7021, U22 = 7022; tap(U21, 'm:agent'); await waitFor(s => s.chat === String(AG) && /Ticket #4/.test(s.text || ''), 'ticket 4'); say(AG, '/close', { fromId: AG }); await waitFor(s => s.chat === String(U21) && /closed by our team/.test(s.text || ''), 'a plain /close closes the only open ticket');
+    tap(U21, 'm:agent'); await waitFor(s => s.chat === String(AG) && /Ticket #5/.test(s.text || ''), 'ticket 5'); tap(U22, 'm:agent'); await waitFor(s => s.chat === String(AG) && /Ticket #6/.test(s.text || ''), 'ticket 6');
+    const k3 = mark(); say(AG, '/tickets', { fromId: AG }); const lst = await waitFor(s => sent.indexOf(s) >= k3 && s.chat === String(AG) && /Open tickets/.test(s.text || ''), '/tickets lists the open tickets'); eq(lst.kb.inline_keyboard.length, 2, 'two of them');
+    const k4 = mark(); say(AG, '/close', { fromId: AG }); await waitFor(s => sent.indexOf(s) >= k4 && s.chat === String(AG) && /more than one open ticket/.test(s.text || ''), 'a plain /close with several tickets asks which');
+    for (const row of lst.kb.inline_keyboard) tap(AG, row[0].callback_data, { fromId: AG }); await waitFor(s => s.chat === String(U22) && /closed by our team/.test(s.text || ''), 'both are closed from the list'); }
+  { const U24 = 7024; tap(U24, 'm:reset'); await waitFor(s => s.chat === String(U24) && /Step 1 of 3/.test(s.text || ''), 'a member starts a reset request'); say(U24, '/close'); await waitFor(s => s.chat === String(U24) && /waiting for the information/.test(s.text || ''), 'a command is never taken as an answer'); say(U24, '/cancel'); await waitFor(s => s.chat === String(U24) && /Cancelled/.test(s.text || ''), 'and /cancel stops it'); }
+  // ---- 6) manual approval ----
+  eq((await J('POST', '/admin/bot/save', { resetMode: 'manual' }, true)).s, 200, 'the owner turns on manual approval');
+  const U3 = 7003; tap(U3, 'm:reset'); say(U3, '0912000222'); say(U3, '0912000222'); say(U3, 'Mary Atim');
+  await waitFor(s => s.chat === String(U3) && /sent to our team/.test(s.text || ''), 'the member is told the request was sent');
+  const req = await waitFor(s => s.chat === String(AG) && /Password reset request/.test(s.text || '') && s.kb, 'the request arrives in the agent\'s chat with buttons'); ok(/251\*\*\*\*222/.test(req.text), 'with the member number masked');
+  eq(await login('912000222', 'oldpass12'), 200, 'nothing changed before the approval');
+  const rid = req.kb.inline_keyboard[0][0].callback_data.split(':')[2]; eq((await J('GET', '/admin/bot/status', null, true)).j.pendingResets, 1, 'the panel counts one pending request');
+  eq((await J('GET', '/admin/badges', null, true)).j.pendingBotResets, 1, 'and so does the tab badge');
+  tap(AG, 'rs:ok:' + rid, { fromId: AG }); const pw2m = await waitFor(s => s.chat === String(U3) && /Your password has been reset/.test(s.text || ''), 'after Approve the member gets the new password'); const pw2 = (pw2m.text.match(/New password: <code>([^<]+)<\/code>/) || [])[1];
+  eq(await login('912000222', pw2), 200, 'and it works'); tap(AG, 'rs:ok:' + rid, { fromId: AG }); await sleep(400); eq(sent.filter(s => s.chat === String(U3) && /Your password has been reset/.test(s.text || '')).length, 1, 'pressing Approve twice resets only once');
+  { const U6 = 7006; tap(U6, 'm:reset'); say(U6, '0913000333'); say(U6, '+251 913 000 333'); say(U6, 'Sam Opio'); const rq = await waitFor(s => s.chat === String(AG) && /Password reset request/.test(s.text || '') && /251\*\*\*\*333/.test(s.text) && s.kb, 'a saved number written the other way round still matches (0913000333 = +251913000333)');
+    const rid6 = rq.kb.inline_keyboard[0][1].callback_data.split(':')[2]; eq((await J('POST', '/admin/bot/reset/decide', { id: rid6, approve: false })).s, 401, 'deciding needs the owner key'); eq((await J('POST', '/admin/bot/reset/decide', { id: rid6, approve: false }, true)).s, 200, 'the owner rejects it in the panel');
+    await waitFor(s => s.chat === String(U6) && /was not approved/.test(s.text || ''), 'the member is told'); await waitFor(s => s.edit === rq.id && /Rejected/.test(s.text || ''), 'the agent\'s message is updated');
+    r = await J('POST', '/admin/bot/reset/decide', { id: rid6, approve: true }, true); eq([r.s, /already rejected/.test(r.j.message)], [400, true], 'a decided request cannot be decided again'); }
+  { const U7 = 7007; for (let k = 0; k < 5; k++) { tap(U7, 'm:reset'); say(U7, '0913000333'); say(U7, '0900111222'); say(U7, 'Nobody'); await waitFor(s => s.chat === String(U7) && new RegExp('could not verify').test(s.text || '') && (k === 4 ? /No more tries/.test(s.text) : true), 'wrong try ' + (k + 1)); }
+    await waitFor(s => s.chat === String(AG) && /could not verify/.test(s.text || '') && /Ticket/.test(s.text), 'after five wrong tries an agent ticket is opened'); }
+  eq((await J('POST', '/admin/bot/save', { resetMode: 'off' }, true)).s, 200, 'the owner turns bot resets off'); { const U8 = 7008; tap(U8, 'm:reset'); say(U8, '0913000333'); say(U8, '0913000333'); say(U8, 'Sam Opio'); await waitFor(s => s.chat === String(U8) && /handled by our agents/.test(s.text || ''), 'with resets off the member is handed to an agent'); }
+  // ---- 7) rewards ----
+  const U5 = 7005; tap(U5, 'm:reward'); await waitFor(s => s.chat === String(U5) && /withdrawal ID/.test(s.text || '') && /ETB 50/.test(s.text), 'the reward asks for the withdrawal ID and names the reward');
+  const s1 = async () => (await J('POST', '/auth/login', { phone: '911000111', password: pw })).j, bal1 = async () => (await J('GET', '/account', undefined, false, (await s1()).token)).j.account.walletBalance, b0 = await bal1();
+  say(U5, 'S2612060000111'); await waitFor(s => s.chat === String(U5) && /your reward of/.test(s.text || '') && /ETB 50/.test(s.text), 'a completed withdrawal earns the reward'); eq((await bal1()) - b0, 50, 'and the wallet got it');
+  tap(U5, 'm:reward'); say(U5, 'S2612060000111'); await waitFor(s => s.chat === String(U5) && /already added/.test(s.text || ''), 'the same withdrawal ID cannot be rewarded twice'); eq((await bal1()) - b0, 50, 'the wallet did not change');
+  tap(U5, 'm:reward'); say(U5, 's2612060000222'); await waitFor(s => s.chat === String(U5) && /not completed yet/.test(s.text || ''), 'a withdrawal that is not completed earns nothing');
+  tap(U5, 'm:reward'); say(U5, 'S2501010000333'); await waitFor(s => s.chat === String(U5) && /older than 30 days/.test(s.text || ''), 'an old withdrawal earns nothing');
+  tap(U5, 'm:reward'); say(U5, 'S9999999999999'); await waitFor(s => s.chat === String(U5) && /could not find/.test(s.text || ''), 'an unknown ID is told so');
+  tap(U5, 'm:reward'); say(U5, '12'); await waitFor(s => s.chat === String(U5) && /not a withdrawal ID/.test(s.text || ''), 'rubbish is told so');
+  eq((await J('POST', '/admin/bot/save', { rewardPerDay: 2 }, true)).s, 200, 'the owner sets 2 rewards a day'); tap(U5, 'm:reward'); say(U5, 'S2612060000444'); await waitFor(s => s.chat === String(U5) && /your reward of/.test(s.text || '') && sent.filter(x => x.chat === String(U5) && /your reward of/.test(x.text || '')).length === 2, 'the second reward of the day');
+  tap(U5, 'm:reward'); say(U5, 'S2612060000555'); await waitFor(s => s.chat === String(U5) && /today's reward limit/.test(s.text || ''), 'the third is stopped by the daily limit');
+  eq((await J('POST', '/admin/bot/save', { rewardEnabled: false }, true)).s, 200, 'the owner switches rewards off'); tap(U5, 'm:reward'); await waitFor(s => s.chat === String(U5) && /not available right now/.test(s.text || ''), 'rewards off');
+  const tx = (await J('GET', '/transactions', undefined, false, (await s1()).token)).j.transactions || []; ok(tx.some(t => t.type === 'withdrawal_reward' && t.amount === 50), 'the reward is in the member\'s records', tx.slice(0, 3));
+  // ---- 8) off: nothing is read ----
+  eq((await J('POST', '/admin/bot/save', { enabled: false }, true)).s, 200, 'switched off'); await sleep(1500); const before = sent.length; say(7099, '/start'); await sleep(2500); eq(sent.length, before, 'a switched-off bot answers nobody');
+  console.log('PASS: Telegram bot (' + n + ' checks)'); child.kill('SIGKILL'); fake.close(); process.exit(0);
+})().catch(e => { console.log('FAIL', e.stack || e, '\n--- server ---\n', out.slice(-1500)); try { child.kill('SIGKILL'); } catch (_) {} fake.close(); process.exit(1); });

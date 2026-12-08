@@ -690,6 +690,7 @@ var LANG_ROWS = [
   ['Team Reward', 'Empeera y\'Ekibiina', 'Zawadi ya Timu', 'Récompense d\'équipe', '', ''],
   ['Mission Salary', 'Omusaala gw\'Omulimu', 'Mshahara wa Kazi', 'Salaire de mission', '', ''],
   ['Mission Reward', 'Empeera y\'Omulimu', 'Zawadi ya Kazi', 'Récompense de mission', '', ''],
+  ['Withdrawal Reward', 'Empeera y\'okuggyayo', 'Zawadi ya kutoa pesa', 'Récompense de retrait', '', ''],
   ['Daily Earnings', 'Ssente za Buli Lunaku', 'Mapato ya Kila Siku', 'Gains quotidiens', '', ''],
   ['Hourly Earnings', 'Ssente za Buli Ssaawa', 'Mapato ya Kila Saa', 'Gains horaires', '', ''],
   ['Refund', 'Ssente Ezizzeemu', 'Marejesho', 'Remboursement', '', ''],
@@ -1532,6 +1533,7 @@ var LANG_AM = [
   ['Team Reward', 'የቡድን ሽልማት'],
   ['Mission Salary', 'የተልዕኮ ደመወዝ'],
   ['Mission Reward', 'የተልዕኮ ሽልማት'],
+  ['Withdrawal Reward', 'የገንዘብ ማውጣት ሽልማት'],
   ['Daily Earnings', 'ዕለታዊ ገቢ'],
   ['Hourly Earnings', 'የሰዓት ገቢ'],
   ['Refund', 'ተመላሽ ገንዘብ'],
@@ -6000,6 +6002,7 @@ function statementDescription(t){
   if (t.type === 'checkin') return 'Check-in Reward';
   if (t.type === 'welcome_bonus') return 'Welcome Bonus';
   if (t.type === 'team_reward') return 'Team Reward';
+  if (t.type === 'withdrawal_reward') return 'Withdrawal Reward';
   if (t.type === 'mission_salary') return 'Mission Salary';
   if (t.type === 'mission_deposit_reward') return 'Mission Reward';
   if (STATEMENT_TURNTABLE_TYPES.has(t.type)) return 'Lucky Wheel';
