@@ -244,41 +244,30 @@ module.exports = function createBot(ctx) {
     });
   }
 
-  // ---------- daily check-in: number + password, then the bot deletes the member's password message ----------
+  // ---------- daily check-in: the member sends the account number, the bot adds the daily bonus to that account (no password: the bonus only ever goes INTO the account) ----------
   async function checkinStart(chatId) {
     const cfg = await config(true); if (!cfg.checkinEnabled || !(Number(cfg.checkinAmount) > 0)) return say(chatId, 'Daily check-in is not available right now.', menuKeys());
     await putChat(chatId, { flow: 'checkin', step: 'phone', data: {} });
     return say(chatId, `Daily check-in: <b>${esc(fmtMoney(cfg.checkinAmount))}</b> once every day (it renews at midnight, Ethiopia time).\n\nSend your <b>account number</b> (the number you log in with), for example <code>0912345678</code>.\n\nSend /cancel to stop.`);
   }
   async function checkinStep(chatId, from, msg, text) {
-    const c = await getChat(chatId), d = c.data || {};
-    if (c.step === 'phone') {
-      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0912345678</code>.');
-      await putChat(chatId, { step: 'pass', data: { phone: p } });
-      return say(chatId, 'Now send your <b>login password</b>.\n\nFor your privacy I delete your message with the password as soon as I receive it, and I never keep it.');
-    }
-    if (c.step === 'pass') return checkinGo(chatId, msg, d.phone);
+    const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0912345678</code>.');
+    return checkinGo(chatId, p);
   }
-  async function checkinGo(chatId, msg, phone) {
-    const pw = String(msg.text || '');
-    // the password message is deleted FIRST, before anything else is done with it
-    let deleted = await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).then(() => true).catch(() => false);
-    if (!deleted) deleted = await tg('deleteMessage', { chat_id: chatId, message_id: msg.message_id }).then(() => true).catch(() => false);
+  async function checkinGo(chatId, phone) {
     await putChat(chatId, { flow: '', step: '', data: {} });
-    const note = deleted ? '' : '\n\nI could not delete your password message. Please delete it yourself now (press and hold it, then Delete).';
-    const cfg = await config(true); if (!cfg.checkinEnabled) return say(chatId, 'Daily check-in is not available right now.' + note, menuKeys());
-    const mem = await findMember(phone), before = await guardFails(chatId, mem && mem.uid);
-    if (before.chatFails >= 5 || before.uidFails >= 6) return say(chatId, 'Too many unsuccessful tries. Please try again tomorrow, or choose Talk to an agent.' + note, menuKeys());
-    const v = mem ? await ctx.verifyMember(phone, pw) : { bad: true };
-    if (!v || v.bad || !v.uid) {
-      await noteFail(chatId, mem && mem.uid); const left = Math.max(0, 5 - (before.chatFails + 1));
-      return say(chatId, 'The account number or the password is not correct.' + (left ? `\n\n${left} more ${left === 1 ? 'try' : 'tries'} left.` : '\n\nNo more tries for today.') + note, menuKeys());
+    const cfg = await config(true); if (!cfg.checkinEnabled) return say(chatId, 'Daily check-in is not available right now.', menuKeys());
+    const mem = await findMember(phone), before = await guardFails(chatId, null);
+    if (before.chatFails >= 5) return say(chatId, 'Too many unsuccessful tries. Please try again tomorrow, or choose Talk to an agent.', menuKeys());   // 5 numbers that do not exist per chat per day: nobody can probe for accounts
+    if (!mem) {
+      await noteFail(chatId, null); const left = Math.max(0, 5 - (before.chatFails + 1));
+      return say(chatId, 'We could not find an account with that number.' + (left ? `\n\n${left} more ${left === 1 ? 'try' : 'tries'} left.` : '\n\nNo more tries for today.'), menuKeys());
     }
-    const r = await ctx.claimCheckin(v.uid, cfg.checkinAmount), who = maskPhone(mem.phone);
-    if (r.code === 'ok') { await audit('bot_checkin', { userId: v.uid, amount: r.amount }); return say(chatId, `<b>${esc(who)}</b> check-in done. <b>${esc(fmtMoney(r.amount))}</b> was added to your wallet.\nCheck-in streak: ${r.streak} day${r.streak === 1 ? '' : 's'}.\nCome back tomorrow, after midnight (Ethiopia time).` + note, menuKeys()); }
-    if (r.code === 'already') return say(chatId, `<b>${esc(who)}</b> you already checked in today. Come back after midnight (Ethiopia time).` + note, menuKeys());
-    if (r.code === 'banned') return say(chatId, 'This account needs a person to look at it. Choose Talk to an agent.' + note, menuKeys());
-    return say(chatId, 'Check-in is not available right now.' + note, menuKeys());
+    const r = await ctx.claimCheckin(mem.uid, cfg.checkinAmount), who = maskPhone(mem.phone);
+    if (r.code === 'ok') { await audit('bot_checkin', { userId: mem.uid, amount: r.amount }); return say(chatId, `<b>${esc(who)}</b> check-in done. <b>${esc(fmtMoney(r.amount))}</b> was added to your wallet.\nCheck-in streak: ${r.streak} day${r.streak === 1 ? '' : 's'}.\nCome back tomorrow, after midnight (Ethiopia time).`, menuKeys()); }
+    if (r.code === 'already') return say(chatId, `<b>${esc(who)}</b> you already checked in today. Come back after midnight (Ethiopia time).`, menuKeys());
+    if (r.code === 'banned') return say(chatId, 'This account needs a person to look at it. Choose Talk to an agent.', menuKeys());
+    return say(chatId, 'Check-in is not available right now.', menuKeys());
   }
 
   // ---------- withdrawal-ID reward ----------

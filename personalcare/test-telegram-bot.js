@@ -126,7 +126,7 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
   tap(U5, 'm:reward'); say(U5, 'S2612060000555'); await waitFor(s => s.chat === String(U5) && /today's reward limit/.test(s.text || ''), 'the third is stopped by the daily limit');
   eq((await J('POST', '/admin/bot/save', { rewardEnabled: false }, true)).s, 200, 'the owner switches rewards off'); tap(U5, 'm:reward'); await waitFor(s => s.chat === String(U5) && /not available right now/.test(s.text || ''), 'rewards off');
   const tx = (await J('GET', '/transactions', undefined, false, (await s1()).token)).j.transactions || []; ok(tx.some(t => t.type === 'withdrawal_reward' && t.amount === 50), 'the reward is in the member\'s records', tx.slice(0, 3));
-  // ---- 7b) daily check-in through the bot: number + password, the password message is deleted, the owner sets the amount ----
+  // ---- 7b) daily check-in through the bot: the account number alone (no password), the owner sets the amount ----
   { const mn = () => sent.slice(-1)[0];
     const U30 = 7030; tap(U30, 'm:checkin'); await waitFor(s => s.chat === String(U30) && /not available right now/.test(s.text || ''), 'check-in is off until the owner switches it on');
     eq((await J('POST', '/admin/bot/save', { checkinEnabled: true, checkinAmount: 0 }, true)).s, 400, 'a check-in amount of 0 is refused'); eq((await J('POST', '/admin/bot/save', { checkinEnabled: true, checkinAmount: 7 }, true)).s, 200, 'the owner turns check-in on and sets the amount to 7');
@@ -135,16 +135,13 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     const bw = async () => (await J('GET', '/account', undefined, false, (await s1()).token)).j.account.walletBalance, w0 = await bw();
     tap(U30, 'm:checkin'); await waitFor(s => s.chat === String(U30) && /Daily check-in: <b>ETB 7<\/b>/.test(s.text || '') && /account number/.test(s.text), 'it names the amount and asks for the account number');
     say(U30, 'abc'); await waitFor(s => s.chat === String(U30) && /valid phone number/.test(s.text || ''), 'a bad number is told so');
-    say(U30, '0911000111'); await waitFor(s => s.chat === String(U30) && /login password/.test(s.text || '') && /delete your message/.test(s.text), 'then it asks for the password and promises to delete it');
-    const nCalls = calls.length, pwId = say(U30, pw); const done = await waitFor(s => s.chat === String(U30) && /check-in done/.test(s.text || ''), 'the right number and password check in');
+    say(U30, '0911000111'); const done = await waitFor(s => s.chat === String(U30) && /check-in done/.test(s.text || ''), 'the number alone checks in: no password is asked');
+    ok(!/password/i.test(sent.filter(s => s.chat === String(U30)).slice(-3).map(s => s.text).join(' ')), 'and no password was asked for');
     ok(/ETB 7/.test(done.text) && /streak: 1 day/.test(done.text), 'the reply names the amount and the streak', done.text); eq((await bw()) - w0, 7, 'the wallet got 7');
-    ok(calls.slice(nCalls).some(c => c.method === 'deleteMessage' && String(c.p.chat_id) === String(U30) && c.p.message_id === pwId), 'the bot deleted the member\'s password message');
-    ok(!JSON.stringify(calls.slice(nCalls)).includes(pw), 'after the member sent the password the bot never sent it anywhere (not to the member, not to an agent)');
-    ok(!/oldpass|password:/i.test(done.text), 'and never repeated in the answer');
-    const k1 = mark(); tap(U30, 'm:checkin'); say(U30, '0911000111'); const pwId2 = say(U30, pw); await waitFor(s => sent.indexOf(s) >= k1 && s.chat === String(U30) && /already checked in today/.test(s.text || ''), 'a second check-in the same day is refused'); eq((await bw()) - w0, 7, 'nothing more was paid');
-    ok(calls.some(c => c.method === 'deleteMessage' && c.p.message_id === pwId2), 'and that password message was deleted too');
-    const k2 = mark(); tap(U30, 'm:checkin'); say(U30, '0911000111'); const badId = say(U30, 'wrongpass1'); await waitFor(s => sent.indexOf(s) >= k2 && s.chat === String(U30) && /not correct/.test(s.text || '') && /tries left/.test(s.text), 'a wrong password is refused and the tries left are told');
-    ok(calls.some(c => c.method === 'deleteMessage' && c.p.message_id === badId), 'a wrong password message is deleted as well');
+    const k1 = mark(); tap(U30, 'm:checkin'); say(U30, '0911000111'); await waitFor(s => sent.indexOf(s) >= k1 && s.chat === String(U30) && /already checked in today/.test(s.text || ''), 'a second check-in the same day is refused'); eq((await bw()) - w0, 7, 'nothing more was paid');
+    const k2 = mark(); tap(U30, 'm:checkin'); say(U30, '0900000000'); await waitFor(s => sent.indexOf(s) >= k2 && s.chat === String(U30) && /could not find an account/.test(s.text || '') && /tries left/.test(s.text), 'a number that has no account is refused and the tries left are told');
+    { const k3 = mark(); for (let i = 0; i < 4; i++) { tap(U30, 'm:checkin'); say(U30, '09000000' + (10 + i)); } await waitFor(s => sent.indexOf(s) >= k3 && s.chat === String(U30) && /No more tries for today/.test(s.text || ''), 'five numbers that do not exist stop the guessing for the day (nobody can probe for accounts)');
+      const k4 = mark(); tap(U30, 'm:checkin'); say(U30, '0911000111'); await waitFor(s => sent.indexOf(s) >= k4 && s.chat === String(U30) && /Too many unsuccessful tries/.test(s.text || ''), 'and the guard holds even for a real number'); }
     const tx2 = (await J('GET', '/transactions', undefined, false, (await s1()).token)).j.transactions || []; eq(tx2.filter(t => t.type === 'checkin').length, 1, 'only one check-in row in the records');
     eq((await J('POST', '/admin/bot/save', { checkinAmount: 9 }, true)).s, 200, 'the owner changes the amount'); ok(true, ''); }
   // ---- 7c) the channel gate: join our channel first ----
@@ -193,12 +190,12 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     k = mark(); tap(U50, 'm:reward', { fromId: U50 }); w = await seen(U50, /Envoyez l'<b>identifiant de retrait<\/b>/, 'reward prompt in French', k); ok(/Récompense : <b>/.test(w.text) && !/Reward:/.test(w.text), 'amount kept, words translated', w.text);
     k = mark(); say(U50, 'zz', { fromId: U50 }); await seen(U50, /Ce n'est pas un identifiant de retrait/, 'a bad ID in French', k);
     tap(U50, 'm:reward', { fromId: U50 }); say(U50, 'S9999999999999', { fromId: U50 }); await seen(U50, /pas trouvé cet identifiant/, 'an unknown ID in French', k);
-    // check-in in French: a wrong password, then a correct one
+    // check-in in French: an unknown number, then a correct one, then the second try of the day
     const U52 = 7052; k = mark(); say(U52, '/start', { lang: 'fr', fromId: U52 }); await seen(U52, /Bienvenue/, 'a second French member', k);
-    k = mark(); tap(U52, 'm:checkin', { fromId: U52 }); await seen(U52, /Pointage quotidien : <b>/, 'check-in prompt in French', k); say(U52, '0914000444', { fromId: U52 }); await seen(U52, /mot de passe de connexion<\/b>/, 'password prompt in French', k);
-    say(U52, 'wrongpass1', { fromId: U52 }); w = await seen(U52, /numéro de compte ou le mot de passe n'est pas correct/, 'a wrong password in French', k); ok(/Encore \d tentatives\./.test(w.text), 'with the tries left in French', w.text);
-    tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); say(U52, 'oldpass12', { fromId: U52 }); w = await seen(U52, /pointage effectué/, 'a correct check-in in French', k); ok(/Série de pointages : \d+ jour/.test(w.text) && /Revenez demain/.test(w.text), 'streak and the next-day line in French', w.text);
-    tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); say(U52, 'oldpass12', { fromId: U52 }); await seen(U52, /vous avez déjà pointé aujourd'hui/, 'a second check-in the same day in French', k);
+    k = mark(); tap(U52, 'm:checkin', { fromId: U52 }); await seen(U52, /Pointage quotidien : <b>/, 'check-in prompt in French', k); say(U52, '0900000077', { fromId: U52 });
+    w = await seen(U52, /Nous n'avons trouvé aucun compte avec ce numéro/, 'an unknown number in French', k); ok(/Encore \d tentatives\./.test(w.text), 'with the tries left in French', w.text);
+    tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); w = await seen(U52, /pointage effectué/, 'a correct check-in in French', k); ok(/Série de pointages : \d+ jour/.test(w.text) && /Revenez demain/.test(w.text), 'streak and the next-day line in French', w.text);
+    tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); await seen(U52, /vous avez déjà pointé aujourd'hui/, 'a second check-in the same day in French', k);
     // /language works as a command; a language of the app that is not ours means English; the agents are spoken to in English
     k = mark(); say(U50, '/language', { fromId: U50 }); await seen(U50, /Choose your language/, '/language shows the chooser', k);
     k = mark(); say(7051, '/start', { lang: 'de', fromId: 7051 }); await seen(7051, /Welcome to .*customer service/, 'an unknown app language means English', k);
