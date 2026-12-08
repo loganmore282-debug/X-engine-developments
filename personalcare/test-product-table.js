@@ -11,20 +11,20 @@ const prods = async () => Object.fromEntries(((await (await fetch(base + '/publi
 const withStore = async f => { const { openStore } = require('./localstore'), st = openStore({ dir, log: { log() {}, error() {}, warn() {} } }); try { await f(st); } finally { await st.close(); } };
 (async () => {
   await boot(); let p = await prods();
-  eq([p.produita.name, p.produita.price, p.produita.expectedReturn, p.produitl.price, p.produitl.expectedReturn], ['Product A', 800, 24030, 400000, 14400000], 'a fresh server makes the new table');
+  eq([p.produita.name, p.produita.price, p.produita.expectedReturn, p.produitl.price, p.produitl.expectedReturn], ['Product A', 800, 18000, 400000, 14400000], 'a fresh server makes the new table');
   await down();
   // the owner's database from before: old prices and names, a picture, a buy limit, and one product renamed by the owner; the marker of the change is not there yet
   await withStore(async st => {
     const c = st.collection('products');
     await c.updateOne({ _id: 'produita' }, { $set: { name: 'Produit A', price: 3000, cycle: 90, expectedReturn: 90000, image: 'PIC-A', buyLimit: 5 } });
     await c.updateOne({ _id: 'produitb' }, { $set: { name: 'My Special', price: 6000, expectedReturn: 185400 } });
-    await st.collection('meta').deleteOne({ _id: 'productTableEt1' });
+    await st.collection('meta').deleteOne({ _id: 'productTableEt2' });
   });
   await boot(); p = await prods();
-  eq([p.produita.name, p.produita.price, p.produita.cycle, p.produita.expectedReturn], ['Product A', 800, 90, 24030], 'existing Produit A becomes Product A with the new price and total');
+  eq([p.produita.name, p.produita.price, p.produita.cycle, p.produita.expectedReturn], ['Product A', 800, 90, 18000], 'existing Produit A becomes Product A with the new price and total');
   eq([p.produita.image, p.produita.buyLimit], ['PIC-A', 5], 'its picture and buy limit stay');
-  eq([p.produitb.name, p.produitb.price, p.produitb.expectedReturn], ['My Special', 1500, 46350], 'a name the owner chose stays, the figures follow the table');
-  eq([p.produitc.price, p.produitj.expectedReturn, p.produitj.dailyPayout], [2500, 8749980, 97222], 'the other products follow the table (J: 97,222 a day, 8,749,980 in total)');
+  eq([p.produitb.name, p.produitb.price, p.produitb.expectedReturn], ['My Special', 1500, 36000], 'a name the owner chose stays, the figures follow the table');
+  eq([p.produitc.price, p.produitj.expectedReturn, p.produitj.dailyPayout], [2500, 8388000, 93200], 'the other products follow the table (J: 93,200 a day, 8,388,000 in total)');
   await down();
   // after that the owner's own edits are left alone
   await withStore(async st => { await st.collection('products').updateOne({ _id: 'produitc' }, { $set: { price: 2600 } }); });

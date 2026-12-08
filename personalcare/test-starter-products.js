@@ -9,8 +9,8 @@ let out = '';
 const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, PERSONALCARE_BACKUP_DIR: bdir, NODE_ENV: 'development' }) });
 child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
 const J = async (m, p, b, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
-const TABLE = [['Product A', 800, 267, 24030], ['Product B', 1500, 515, 46350], ['Product C', 2500, 845, 76050], ['Product D', 5500, 1842, 165780], ['Product E', 13500, 4725, 425250], ['Product F', 22000, 7920, 712800],
-  ['Product G', 40000, 15200, 1368000], ['Product H', 82000, 32800, 2952000], ['Product I', 150000, 67500, 6075000], ['Product J', 250000, 97222, 8749980], ['Product K', 320000, 128000, 11520000], ['Product L', 400000, 160000, 14400000]];
+const TABLE = [['Product A', 800, 200, 18000], ['Product B', 1500, 400, 36000], ['Product C', 2500, 700, 63000], ['Product D', 5500, 1600, 144000], ['Product E', 13500, 4100, 369000], ['Product F', 22000, 7000, 630000],
+  ['Product G', 40000, 13300, 1197000], ['Product H', 82000, 28300, 2547000], ['Product I', 150000, 53900, 4851000], ['Product J', 250000, 93200, 8388000], ['Product K', 320000, 123600, 11124000], ['Product L', 400000, 160000, 14400000]];
 (async () => {
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   let r = await J('POST', '/admin/products/add-starters', { replace: true });

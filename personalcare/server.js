@@ -5055,7 +5055,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 // They are ordinary saved products (name, price, days, picture, VIP all editable or deletable in Admin > Assets).
 // The owner's product table (price, daily, total = daily x 90 days).
 const STARTER_PRICES = [800, 1500, 2500, 5500, 13500, 22000, 40000, 82000, 150000, 250000, 320000, 400000];
-const STARTER_DAILY = [267, 515, 845, 1842, 4725, 7920, 15200, 32800, 67500, 97222, 128000, 160000];
+const STARTER_DAILY = [200, 400, 700, 1600, 4100, 7000, 13300, 28300, 53900, 93200, 123600, 160000];
 const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].map((letter, i) => ({
   key: 'produit' + letter.toLowerCase(), name: 'Product ' + letter,
   price: STARTER_PRICES[i], cycle: 90, expectedReturn: STARTER_DAILY[i] * 90,
@@ -5125,11 +5125,11 @@ async function fixStarterTotals() {
   if (fixed) { _productsCacheTs = 0; _vipCache.clear(); }
   return fixed;
 }
-// The owner's new product table (December 2026): Product A to L with new prices, daily figures and totals (daily x 90). Applied ONCE to the products that already
+// The owner's product table, second version (December 2026; the first one was replaced by this one the same week, so the marker is Et2): Product A to L with new prices, daily figures and totals (daily x 90). Applied ONCE to the products that already
 // exist under the starter keys (their pictures, order and everything else stay; a name still reading "Produit X" becomes "Product X"). Members who already bought
 // keep their running plan exactly as it was bought. The owner can edit any product again afterwards in Admin > Products.
 async function applyProductTableEtOnce() {
-  const marker = await db.collection('meta').doc('productTableEt1').createIfAbsent({ at: new Date() });
+  const marker = await db.collection('meta').doc('productTableEt2').createIfAbsent({ at: new Date() });
   if (!marker) return 0;
   let changed = 0;
   for (let i = 0; i < STARTER_ASSETS.length; i++) {
