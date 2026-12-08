@@ -6868,7 +6868,6 @@ function gpEnsure(){
   if ($('pcGpPick')) return;
   var wrap = document.createElement('div'); wrap.id = 'gpRoot'; wrap.innerHTML = GP_DOM
     + '<div class="gp-toast" id="gpToast" role="status"></div>'
-    + '<div class="gp-loading" id="gpLoading" role="status"><i></i><span>Loading...</span></div>'
     + '<div class="gp-done" id="gpDone"><div class="c"><div class="pic" id="gpDonePic"></div><h3 id="gpDoneT"></h3><p id="gpDoneP"></p><button type="button" class="gp-btn" id="gpDoneBtn"><span>OK</span></button></div></div>'
     + '<div class="gp-exp" id="gpExpired" onclick="gpExpiredClose()"><div class="c"><div id="geArt"></div><p>The transaction has expired</p></div></div>';
   document.body.appendChild(wrap);
@@ -6889,14 +6888,8 @@ function gpToast(msg, pill, anchor){
 }
 // The Loading box stays up for at least 0.8 s, however fast the server answers (in the recordings it is always seen for a moment).
 var _gpLoadAt = 0, _gpLoadHide = null;
-function gpLoading(on){
-  _gpLoadN = Math.max(0, _gpLoadN + (on ? 1 : -1));
-  var el = $('gpLoading'); if (!el) return;
-  clearTimeout(_gpLoadHide);
-  if (_gpLoadN > 0) { if (!el.classList.contains('show')) _gpLoadAt = Date.now(); el.classList.add('show'); return; }
-  var wait = Math.max(0, 800 - (Date.now() - _gpLoadAt));
-  _gpLoadHide = setTimeout(function(){ if (_gpLoadN === 0) el.classList.remove('show'); }, wait);
-}
+// The payment pages use the app's own loader (the grey box with the two-colour spinner, the same one every page shows while it reads), not a separate ring.
+function gpLoading(on){ if (on) { _gpLoadN++; ckLoadBegin(); } else if (_gpLoadN > 0) { _gpLoadN--; ckLoadEnd(); } }
 function gpCopyFallback(text){
   try {
     var t = document.createElement('textarea');
@@ -6928,7 +6921,7 @@ function gpShow(id, over){
 function gpLeave(fromPop){
   _gpActive = false; clearInterval(_gp.timer); clearInterval(_gp.poll); clearTimeout(_gp.skelT); _gp.timer = null; _gp.poll = null; _gp.busy = false;
   ['pcGpPick', 'pcGpPay', 'gpDone', 'gpExpired'].forEach(function(id){ var el = $(id); if (el) el.classList.remove('show'); });
-  _gpLoadN = 0; clearTimeout(_gpLoadHide); var l = $('gpLoading'); if (l) l.classList.remove('show');
+  while (_gpLoadN > 0) { _gpLoadN--; ckLoadEnd(); }   // whatever this payment flow left running on the app loader is ended
   document.body.classList.remove('gp-open');
   var was = _gpOpen; _gpOpen = false;
   if (was && !fromPop) { try { if (history.state && history.state.gp) { _gpIgnorePop = true; setTimeout(function(){ _gpIgnorePop = false; }, 700); history.back(); } } catch (e) {} }
