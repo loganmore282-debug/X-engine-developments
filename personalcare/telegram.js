@@ -16,6 +16,7 @@
 //     not rewarded before and the member is under the daily cap, the reward is added to the account that made it:  "251****678 your reward of ETB 50 has been added to your account."
 // It reads Telegram with long polling (no webhook, no domain, nothing to open on the firewall) and starts only when TELEGRAM_BOT_TOKEN is set and the owner switched it on.
 const crypto = require('node:crypto');
+const i18n = require('./bot-i18n');
 
 const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.PERSONALCARE_TELEGRAM_API) || 'https://api.telegram.org';
 const POLL_SECS = Number(process.env.PERSONALCARE_TELEGRAM_POLL_SECS) || 25;
@@ -33,7 +34,7 @@ module.exports = function createBot(ctx) {
   const { app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney } = ctx;
   const log = ctx.log || console;
   const TOKEN = () => String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
-  const st = { running: false, stop: false, offset: 0, me: null, lastError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0, gateError: '' };
+  const st = { running: false, stop: false, offset: 0, me: null, lastError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0, gateError: '', i18nMisses: [] };
   let cfgCache = null, cfgAt = 0;
 
   // ---------- Telegram ----------
@@ -46,8 +47,17 @@ module.exports = function createBot(ctx) {
       return j.result;
     } finally { clearTimeout(t); }
   }
-  const say = (chatId, text, extra) => tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, extra || {})).catch(e => { log.warn && log.warn('Telegram send failed: ' + e.message); return null; });
-  const menuKeys = () => { const rows = []; if (cfgCache && cfgCache.checkinEnabled) rows.push([{ text: 'Daily check-in', callback_data: 'm:checkin' }]); rows.push([{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }]); return { reply_markup: { inline_keyboard: rows } }; };
+  // Every member-facing message is written in English in this file and translated here into the language the member chose (English, French or Amharic, see
+  // bot-i18n.js). Agents' own chats stay English. A sentence missing from the table is sent in English and written to the log.
+  const say = async (chatId, text, extra) => {
+    let lang = 'en';
+    if (!(cfgCache && targetsOf(cfgCache).includes(String(chatId)))) { try { lang = (await getChat(chatId)).lang || 'en'; } catch (_) {} }
+    if (lang !== 'en') { const miss = line => { st.i18nMisses.push(line.slice(0, 120)); log.warn && log.warn('bot-i18n: no ' + lang + ' translation for: ' + line.slice(0, 120)); }; text = i18n.translate(text, lang, miss); extra = i18n.translateExtra(extra, lang, miss); }
+    return tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, extra || {})).catch(e => { log.warn && log.warn('Telegram send failed: ' + e.message); return null; });
+  };
+  const menuKeys = () => { const rows = []; if (cfgCache && cfgCache.checkinEnabled) rows.push([{ text: 'Daily check-in', callback_data: 'm:checkin' }]); rows.push([{ text: 'Reset my password', callback_data: 'm:reset' }], [{ text: 'Claim withdrawal reward', callback_data: 'm:reward' }], [{ text: 'Talk to an agent', callback_data: 'm:agent' }], [{ text: 'Language', callback_data: 'm:lang' }]); return { reply_markup: { inline_keyboard: rows } }; };
+  const langKeys = () => ({ reply_markup: { inline_keyboard: [i18n.LANGS.map(l => ({ text: l.name, callback_data: 'lang:' + l.code }))] } });
+  const langAsk = chatId => tg('sendMessage', { chat_id: chatId, text: 'Choose your language / Choisissez votre langue / ቋንቋዎን ይምረጡ', ...langKeys() }).catch(() => null);
   // ---------- the channel gate: members must be in the owner's channel to use the bot (checked on every message, so joining and writing again is enough) ----------
   const joinedAt = new Map();
   async function gateOk(chatId, userId, cfg, fresh) {
@@ -316,6 +326,8 @@ module.exports = function createBot(ctx) {
     if (/^\/close(@\w+)?\s*$/i.test(text) && (await closePlain(msg, from.username || from.first_name || 'agent'))) return;
     if (/^\/tickets(@\w+)?\b/i.test(text) && targetsOf(await config()).includes(String(chat.id))) return listTickets(chat.id);
     const c = await getChat(chat.id);
+    if (!c.lang) { c.lang = i18n.detect(from); await putChat(chat.id, { lang: c.lang }); }   // first contact: the language of the member's Telegram app (English when it is none of ours)
+    if (/^\/(language|lang)\b/i.test(text)) return langAsk(chat.id);
     { const cfgG = await config(); if (!(await gateOk(chat.id, from.id, cfgG, c.flow === 'checkin' || c.flow === 'reset'))) return gateAsk(chat.id, cfgG); }
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
     await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
@@ -345,6 +357,8 @@ module.exports = function createBot(ctx) {
     if (chat.type !== 'private') return;
     { const cfgG = await config(); if (data === 'gate:ok') { if (await gateOk(chat.id, from.id, cfgG)) return say(chat.id, 'Thank you for joining. How can we help?', menuKeys()); return say(chat.id, 'We could not see you in the channel yet. Join it, then tap the button again.', gateKeys(cfgG)); }
       if (!(await gateOk(chat.id, from.id, cfgG, data === 'm:checkin' || data === 'm:reset'))) return gateAsk(chat.id, cfgG); }
+    if (data === 'm:lang') return langAsk(chat.id);
+    if (data.startsWith('lang:')) { const code = data.slice(5); if (!i18n.CODES.includes(code)) return; await putChat(chat.id, { lang: code }); await say(chat.id, 'Language saved.'); return say(chat.id, `Welcome to <b>${esc(await brand())}</b> customer service. How can we help?`, menuKeys()); }
     if (data === 'm:checkin') return checkinStart(chat.id);
     if (data === 'm:reset') return resetStart(chat.id);
     if (data === 'm:reward') return rewardStart(chat.id);
@@ -457,5 +471,5 @@ module.exports = function createBot(ctx) {
     const r = await decideReset(String(b.id || ''), b.approve === true, 'admin panel'); res.status(r.ok ? 200 : 400).json(r.ok ? { status: 'success' } : { status: 'error', message: r.message || 'Could not do that.' });
   });
 
-  return { start, stop, config, _state: st, _decideReset: decideReset };
+  return { start, stop, config, _state: st, _decideReset: decideReset, _i18nMisses: () => st.i18nMisses.slice() };
 };

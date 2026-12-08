@@ -25,7 +25,7 @@ const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => {
 }); }).listen(TG);
 let uid_ = 1000; const nextUpdate = o => Object.assign({ update_id: ++uid_ }, o);
 let msgNo = 5000;
-const say = (chat, text, o) => { const id = msgNo + 1; queue.push(nextUpdate({ message: Object.assign({ message_id: ++msgNo, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' }, from: { id: (o && o.fromId) || Math.abs(chat), first_name: (o && o.name) || 'Joe', username: o && o.username }, text }, o && o.reply ? { reply_to_message: { message_id: o.reply } } : {}, o && o.extra ? o.extra : {}) })); return id; };
+const say = (chat, text, o) => { const id = msgNo + 1; queue.push(nextUpdate({ message: Object.assign({ message_id: ++msgNo, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' }, from: { id: (o && o.fromId) || Math.abs(chat), first_name: (o && o.name) || 'Joe', username: o && o.username, language_code: o && o.lang }, text }, o && o.reply ? { reply_to_message: { message_id: o.reply } } : {}, o && o.extra ? o.extra : {}) })); return id; };
 const tap = (chat, data, o) => queue.push(nextUpdate({ callback_query: { id: 'cb' + uid_, data, from: { id: (o && o.fromId) || 1, first_name: 'Boss', username: 'boss' }, message: { message_id: 1, chat: { id: chat, type: (o && o.group) ? 'supergroup' : 'private' } } } }));
 const waitFor = async (pred, what, ms) => { const t0 = Date.now(); for (;;) { const f = sent.find(pred); if (f) return f; if (Date.now() - t0 > (ms || 8000)) throw new Error('never saw: ' + what + '\n' + sent.slice(-6).map(s => JSON.stringify(s).slice(0, 200)).join('\n')); await sleep(40); } };
 const mark = () => sent.length; const since = i => sent.slice(i);
@@ -34,12 +34,12 @@ const J = async (m, p, b, adm, tok) => { const r = await fetch(base + p, { metho
 const login = async (ph, pw) => (await J('POST', '/auth/login', { phone: ph, password: pw, account: true })).s;
 const balance = async m => (await J('GET', '/account', undefined, false, m.tok)).j.account.walletBalance;
 (async () => {
-  ok(/telegram\.js/.test(fs.readFileSync(path.join(__dirname, 'deploy', 'deploy.sh'), 'utf8')), 'deploy.sh ships telegram.js to the VPS');
+  ok(/telegram\.js/.test(fs.readFileSync(path.join(__dirname, 'deploy', 'deploy.sh'), 'utf8')) && /bot-i18n\.js/.test(fs.readFileSync(path.join(__dirname, 'deploy', 'deploy.sh'), 'utf8')), 'deploy.sh ships telegram.js and bot-i18n.js to the VPS');
   { const adm = fs.readFileSync(path.join(__dirname, 'admin-src', 'index.html'), 'utf8'); ok(/data-tab="bot"/.test(adm) && /async function renderBot/.test(adm) && !/data-pair=|welTest|modOn|botFeed|Staff group/.test(adm), 'the admin has a Telegram tab with no group, feed, welcome or moderation controls'); }
   // ---- 1) members, made while the server runs plainly; then the saved withdrawal accounts and withdrawals are written in ----
   await boot();
   const mk = async (ph, pw) => { const r = await J('POST', '/auth/signup', { phone: ph, password: pw || 'oldpass12' }); await J('POST', '/register', { pin: '123456', referralCode: '' }, false, r.j.token); return { uid: r.j.uid, tok: r.j.token, phone: ph }; };
-  const M1 = await mk('911000111'), M2 = await mk('912000222'), M3 = await mk('913000333');
+  const M1 = await mk('911000111'), M2 = await mk('912000222'), M3 = await mk('913000333'), M4 = await mk('914000444');
   child.kill('SIGKILL'); await sleep(900);
   { const { openStore } = require('./localstore'), st = openStore({ dir, log: { log() {}, error() {}, warn() {} } }), now = Date.now();
     await st.collection('bankAccounts').insertOne({ _id: 'b1', userId: M1.uid, holder: 'John Okello', network: 'Telebirr', phone: '+251922334455' });
@@ -62,7 +62,7 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
   eq((await J('POST', '/admin/bot/agent/add', { id: String(AG) }, true)).s, 200, 'the owner adds the ID as an agent'); await waitFor(s => s.chat === String(AG) && /customer service agent/.test(s.text || ''), 'the agent is told');
   eq((await J('GET', '/admin/bot/status', null, true)).j.agents, [String(AG)], 'the panel lists the agent'); eq((await J('POST', '/admin/bot/test', {}, true)).s, 200, 'Send test reaches the agent');
   // ---- 3) the menu, and groups are ignored completely ----
-  const U1 = 7001; say(U1, '/start'); const menu = await waitFor(s => s.chat === String(U1) && /customer service/.test(s.text || ''), 'welcome'); eq(menu.kb.inline_keyboard.map(x => x[0].callback_data), ['m:reset', 'm:reward', 'm:agent'], 'the menu has Reset, Reward and Agent');
+  const U1 = 7001; say(U1, '/start'); const menu = await waitFor(s => s.chat === String(U1) && /customer service/.test(s.text || ''), 'welcome'); eq(menu.kb.inline_keyboard.map(x => x[0].callback_data), ['m:reset', 'm:reward', 'm:agent', 'm:lang'], 'the menu has Reset, Reward, Agent and Language');
   { const n0 = sent.length; say(-1005, '/start', { group: true }); say(-1005, 'http://spam.example', { group: true }); say(-1005, '/link ABCD1234', { group: true }); say(-1005, '', { group: true, extra: { new_chat_members: [{ id: 600, first_name: 'Ann' }] } }); await sleep(1500);
     eq(sent.length, n0, 'the bot does nothing in a group: no answer, no welcome, no deleting, no link'); eq(calls.filter(c => ['deleteMessage', 'restrictChatMember'].includes(c.method)).length, 0, 'and it deletes and mutes nothing'); }
   // ---- 4) password reset (auto) ----
@@ -131,7 +131,7 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     const U30 = 7030; tap(U30, 'm:checkin'); await waitFor(s => s.chat === String(U30) && /not available right now/.test(s.text || ''), 'check-in is off until the owner switches it on');
     eq((await J('POST', '/admin/bot/save', { checkinEnabled: true, checkinAmount: 0 }, true)).s, 400, 'a check-in amount of 0 is refused'); eq((await J('POST', '/admin/bot/save', { checkinEnabled: true, checkinAmount: 7 }, true)).s, 200, 'the owner turns check-in on and sets the amount to 7');
     eq((await J('GET', '/admin/bot/status', null, true)).j.config.checkinAmount, 7, 'the panel shows the amount');
-    say(U30, '/start'); const m2 = await waitFor(s => s.chat === String(U30) && /customer service/.test(s.text || '') && s.kb && s.kb.inline_keyboard[0][0].callback_data === 'm:checkin', 'the menu now has Daily check-in'); ok(m2.kb.inline_keyboard.length === 4, 'next to the other three buttons');
+    say(U30, '/start'); const m2 = await waitFor(s => s.chat === String(U30) && /customer service/.test(s.text || '') && s.kb && s.kb.inline_keyboard[0][0].callback_data === 'm:checkin', 'the menu now has Daily check-in'); ok(m2.kb.inline_keyboard.length === 5, 'next to the other four buttons (with Language)');
     const bw = async () => (await J('GET', '/account', undefined, false, (await s1()).token)).j.account.walletBalance, w0 = await bw();
     tap(U30, 'm:checkin'); await waitFor(s => s.chat === String(U30) && /Daily check-in: <b>ETB 7<\/b>/.test(s.text || '') && /account number/.test(s.text), 'it names the amount and asks for the account number');
     say(U30, 'abc'); await waitFor(s => s.chat === String(U30) && /valid phone number/.test(s.text || ''), 'a bad number is told so');
@@ -168,6 +168,41 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
       const k2 = mark(); queue.push(nextUpdate({ channel_post: { message_id: 9, chat: { id: -1009876543210, type: 'channel', title: 'Private News' }, text: '/chatid' } })); await waitFor(s => sent.indexOf(s) >= k2 && s.chat === '-1009876543210' && /Channel ID: <code>-1009876543210<\/code>/.test(s.text || ''), '/chatid written in the channel is answered with its ID');
       eq((await J('POST', '/admin/bot/save', { channelId: '-1009876543210', channelLink: 'https://t.me/+JwN-z6zY8OtlNjc0' }, true)).s, 200, 'a private channel is saved by its number ID with an invite link (t.me/+...)'); }
     eq((await J('POST', '/admin/bot/save', { channelRequired: false }, true)).s, 200, 'the owner switches the gate off'); }
+  // ---- 7d) languages: English, French, Amharic ----
+  { const i18n = require('./bot-i18n');
+    eq(i18n.CODES, ['en', 'fr', 'am'], 'the bot speaks English, French and Amharic');
+    for (const [en, fr, am] of i18n.ROWS) { const ph = x => (x.match(/\{\d\}/g) || []).sort().join(), tags = x => (x.match(/<\/?[a-z]+>/g) || []).sort().join();
+      ok(fr && am && fr !== en && am !== en, 'every sentence has a French and an Amharic version: ' + en.slice(0, 40)); eq([ph(fr), ph(am)], [ph(en), ph(en)], 'same values in every language: ' + en.slice(0, 40)); eq([tags(fr), tags(am)], [tags(en), tags(en)], 'same formatting in every language: ' + en.slice(0, 40)); }
+    { const src = fs.readFileSync(path.join(__dirname, 'telegram.js'), 'utf8'); for (const [en] of i18n.ROWS) for (const seg of en.split(/\{\d\}/).filter(x => x.length > 6 && !/^ more tr(y|ies) left\.$/.test(x))) ok(src.includes(seg) || src.includes(seg.replace(/\n/g, '\\n')), 'every sentence of the table is really in telegram.js (no typo): ' + seg.slice(0, 50)); }
+    const missBefore = (out.match(/bot-i18n: no /g) || []).length;
+    const U50 = 7050, last = async (pred, what) => { const k = sent.length; return k; };
+    const seen = async (chat, re, what, k) => waitFor(s => sent.indexOf(s) >= k && s.chat === String(chat) && re.test(s.text || ''), what);
+    // a member whose Telegram app is in French is spoken to in French from the first message
+    let k = mark(); say(U50, '/start', { lang: 'fr', fromId: U50 }); let w = await seen(U50, /Bienvenue au service client/, 'French welcome by the Telegram app language', k);
+    eq(w.kb.inline_keyboard.map(x => x[0].text), ['Pointage quotidien', 'Réinitialiser mon mot de passe', 'Réclamer la récompense de retrait', 'Parler à un agent', 'Langue'], 'the French menu buttons');
+    k = mark(); tap(U50, 'm:lang', { fromId: U50 }); w = await seen(U50, /Choose your language/, 'the language chooser', k); eq(w.kb.inline_keyboard[0].map(b => [b.text, b.callback_data]), [['English', 'lang:en'], ['Français', 'lang:fr'], ['አማርኛ', 'lang:am']], 'English, Français and Amharic are offered');
+    k = mark(); tap(U50, 'lang:am', { fromId: U50 }); await seen(U50, /ቋንቋ ተቀምጧል/, 'language saved in Amharic', k); w = await seen(U50, /እንኳን በደህና መጡ/, 'the Amharic welcome', k); eq(w.kb.inline_keyboard.map(x => x[0].text).slice(-2), ['ከወኪል ጋር ተነጋገር', 'ቋንቋ'], 'the Amharic menu buttons');
+    // the whole reset flow in Amharic, with its tries left
+    k = mark(); tap(U50, 'm:reset', { fromId: U50 }); await seen(U50, /ደረጃ 1 ከ 3/, 'reset step 1 in Amharic', k);
+    k = mark(); say(U50, 'abc', { fromId: U50 }); await seen(U50, /ትክክለኛ የስልክ ቁጥር አይመስልም/, 'a bad number in Amharic', k);
+    say(U50, '0900000001', { fromId: U50 }); await seen(U50, /ደረጃ 2 ከ 3/, 'step 2', k); say(U50, '0919999999', { fromId: U50 }); await seen(U50, /ደረጃ 3 ከ 3/, 'step 3', k); say(U50, 'Sam Opio', { fromId: U50 });
+    w = await seen(U50, /ማረጋገጥ አልቻልንም/, 'a failed check in Amharic', k); ok(/ሙከራዎች ቀርተዋል/.test(w.text) && /4/.test(w.text), 'with the tries left in Amharic', w.text);
+    // the reward flow in French (the owner has switched rewards on)
+    eq((await J('POST', '/admin/bot/save', { rewardEnabled: true, checkinEnabled: true }, true)).s, 200, 'rewards and check-in are on');
+    k = mark(); tap(U50, 'lang:fr', { fromId: U50 }); await seen(U50, /Langue enregistrée/, 'back to French', k);
+    k = mark(); tap(U50, 'm:reward', { fromId: U50 }); w = await seen(U50, /Envoyez l'<b>identifiant de retrait<\/b>/, 'reward prompt in French', k); ok(/Récompense : <b>/.test(w.text) && !/Reward:/.test(w.text), 'amount kept, words translated', w.text);
+    k = mark(); say(U50, 'zz', { fromId: U50 }); await seen(U50, /Ce n'est pas un identifiant de retrait/, 'a bad ID in French', k);
+    tap(U50, 'm:reward', { fromId: U50 }); say(U50, 'S9999999999999', { fromId: U50 }); await seen(U50, /pas trouvé cet identifiant/, 'an unknown ID in French', k);
+    // check-in in French: a wrong password, then a correct one
+    const U52 = 7052; k = mark(); say(U52, '/start', { lang: 'fr', fromId: U52 }); await seen(U52, /Bienvenue/, 'a second French member', k);
+    k = mark(); tap(U52, 'm:checkin', { fromId: U52 }); await seen(U52, /Pointage quotidien : <b>/, 'check-in prompt in French', k); say(U52, '0914000444', { fromId: U52 }); await seen(U52, /mot de passe de connexion<\/b>/, 'password prompt in French', k);
+    say(U52, 'wrongpass1', { fromId: U52 }); w = await seen(U52, /numéro de compte ou le mot de passe n'est pas correct/, 'a wrong password in French', k); ok(/Encore \d tentatives\./.test(w.text), 'with the tries left in French', w.text);
+    tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); say(U52, 'oldpass12', { fromId: U52 }); w = await seen(U52, /pointage effectué/, 'a correct check-in in French', k); ok(/Série de pointages : \d+ jour/.test(w.text) && /Revenez demain/.test(w.text), 'streak and the next-day line in French', w.text);
+    tap(U52, 'm:checkin', { fromId: U52 }); say(U52, '0914000444', { fromId: U52 }); say(U52, 'oldpass12', { fromId: U52 }); await seen(U52, /vous avez déjà pointé aujourd'hui/, 'a second check-in the same day in French', k);
+    // /language works as a command; a language of the app that is not ours means English; the agents are spoken to in English
+    k = mark(); say(U50, '/language', { fromId: U50 }); await seen(U50, /Choose your language/, '/language shows the chooser', k);
+    k = mark(); say(7051, '/start', { lang: 'de', fromId: 7051 }); await seen(7051, /Welcome to .*customer service/, 'an unknown app language means English', k);
+    eq((out.match(/bot-i18n: no /g) || []).length, missBefore, 'no sentence of these flows was missing from the French or Amharic table: ' + (out.match(/bot-i18n: no [^\n]*/g) || []).slice(-3).join(' | ')); }
   // ---- 8) off: nothing is read ----
   eq((await J('POST', '/admin/bot/save', { enabled: false }, true)).s, 200, 'switched off'); await sleep(1500); const before = sent.length; say(7099, '/start'); await sleep(2500); eq(sent.length, before, 'a switched-off bot answers nobody');
   console.log('PASS: Telegram bot (' + n + ' checks)'); child.kill('SIGKILL'); fake.close(); process.exit(0);
