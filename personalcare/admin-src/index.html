@@ -2288,9 +2288,9 @@ async function renderProducts(){
   $('content').innerHTML = `
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Prices, payouts and the opening schedule are saved for <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> &mdash; the country in the switch at the top. Names, photos and order are shared by every country.</p>` : ''}
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products &middot; Daily income (${incomeList.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
-      <button class="btn sm ghost" id="addStarters" title="Creates Produit A to Produit L if they are missing; never changes a product that already exists">Add Produit A to L</button>
+      <button class="btn sm ghost" id="addStarters" title="Creates Product A to Product L if they are missing; never changes a product that already exists">Add Product A to L</button>
       <button class="btn sm ghost" id="restoreImages" title="Brings the old product pictures back from the newest server backup that still has them">Restore pictures</button>
-      <button class="btn sm ghost" id="replaceStarters" title="Hides every other product and sets Produit A to Produit L to the table figures">Replace all with Produit A to L</button>
+      <button class="btn sm ghost" id="replaceStarters" title="Hides every other product and sets Product A to Product L to the table figures">Replace all with Product A to L</button>
       <button class="btn sm ghost" id="clearProd">Clear all</button>
       <button class="btn sm" id="newProd">+ New product</button></div>
     <div class="prod-grid">${incomeList.length?incomeList.map(p=>`
@@ -2306,7 +2306,7 @@ async function renderProducts(){
 `;
   $('newProd').addEventListener('click',()=>editProduct(null, list.reduce((m,x)=>Math.max(m, Number(x.order)||0), -1)+1));
   $('addStarters').addEventListener('click',async()=>{
-    if(!confirm('Create the twelve products Produit A to Produit L that are missing? Products that already exist are not changed.'))return;
+    if(!confirm('Create the twelve products Product A to Product L that are missing? Products that already exist are not changed.'))return;
     const b=$('addStarters'); b.disabled=true; b.textContent='Adding…';
     const d=await api('/admin/products/add-starters', {});
     toast(d.status==='success'?(d.created?`Added ${d.created} product${d.created===1?'':'s'}`:'Nothing to add, all twelve already exist'):(d.message||'Failed'),d.status==='success'?'ok':'err');
@@ -2319,7 +2319,7 @@ async function renderProducts(){
     renderProducts();
   });
   $('replaceStarters').addEventListener('click',async()=>{
-    if(!confirm('Replace ALL products with Produit A to Produit L (prices, daily income and 90 days from the table)? Every other product is removed from the shop. Members who already own one keep it.'))return;
+    if(!confirm('Replace ALL products with Product A to Product L (prices, daily income and 90 days from the table)? Every other product is removed from the shop. Members who already own one keep it.'))return;
     const b=$('replaceStarters'); b.disabled=true; b.textContent='Replacing…';
     const d=await api('/admin/products/add-starters', { replace:true });
     toast(d.status==='success'?'Products replaced':(d.message||'Failed'),d.status==='success'?'ok':'err');
@@ -4013,10 +4013,10 @@ const ADMIN_LANG_ROWS = [
   ['Arrived from the forwarder app, held for approval', '', '', 'Reçu de l\'application de transfert, en attente d\'approbation', '', ''],
   ['Old automatic payout, check your records', '', '', 'Ancien paiement automatique, vérifiez vos relevés', '', ''],
   ['Reason for rejection? (funds are refunded to the user)', '', '', 'Motif du rejet ? (les fonds sont remboursés à l\'utilisateur)', '', ''],
-  ['Add Produit A to L', '', '', 'Ajouter Produit A à L', '', ''],
-  ['Replace all with Produit A to L', '', '', 'Tout remplacer par Produit A à L', '', ''],
+  ['Add Product A to L', '', '', 'Ajouter Produit A à L', '', ''],
+  ['Replace all with Product A to L', '', '', 'Tout remplacer par Produit A à L', '', ''],
   ['No products yet. The app catalogue reverts to defaults until you add one.', '', '', 'Aucun produit pour l\'instant. Le catalogue de l\'application revient aux valeurs par défaut tant que vous n\'en ajoutez pas.', '', ''],
-  ['Create the twelve products Produit A to Produit L that are missing? Products that already exist are not changed.', '', '', 'Créer les douze produits Produit A à Produit L manquants ? Les produits existants ne sont pas modifiés.', '', ''],
+  ['Create the twelve products Product A to Product L that are missing? Products that already exist are not changed.', '', '', 'Créer les douze produits Produit A à Produit L manquants ? Les produits existants ne sont pas modifiés.', '', ''],
   ['Nothing to add, all twelve already exist', '', '', 'Rien à ajouter, les douze existent déjà', '', ''],
   ['Nothing to restore: every product that has an old picture already shows it', '', '', 'Rien à restaurer : chaque produit ayant une ancienne image l\'affiche déjà', '', ''],
   ['Delete EVERY product? The app catalogue reverts to the built-in defaults until you add new ones. This cannot be undone.', '', '', 'Supprimer TOUS les produits ? Le catalogue de l\'application revient aux valeurs par défaut intégrées tant que vous n\'en ajoutez pas de nouveaux. Cette action est irréversible.', '', ''],

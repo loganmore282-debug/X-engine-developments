@@ -5034,10 +5034,11 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 // ── STARTER PRODUCTS: Produit A to Produit L ──
 // Owner's table (ETB): price, daily income, 90 days; the total income in the table is the daily income x 90 (no purchase price is added or paid back).
 // They are ordinary saved products (name, price, days, picture, VIP all editable or deletable in Admin > Assets).
-const STARTER_PRICES = [3000, 6000, 10000, 20000, 50000, 80000, 150000, 300000, 500000, 900000, 1200000, 1500000];
-const STARTER_DAILY = [1000, 2060, 3380, 6700, 17500, 28800, 57000, 120000, 225000, 350000, 480000, 600000];
+// The owner's product table (price, daily, total = daily x 90 days).
+const STARTER_PRICES = [800, 1500, 2500, 5500, 13500, 22000, 40000, 82000, 150000, 250000, 320000, 400000];
+const STARTER_DAILY = [267, 515, 845, 1842, 4725, 7920, 15200, 32800, 67500, 97222, 128000, 160000];
 const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'].map((letter, i) => ({
-  key: 'produit' + letter.toLowerCase(), name: 'Produit ' + letter,
+  key: 'produit' + letter.toLowerCase(), name: 'Product ' + letter,
   price: STARTER_PRICES[i], cycle: 90, expectedReturn: STARTER_DAILY[i] * 90,
   buyLimit: 0, vip: 0, order: i,
 }));
@@ -5104,6 +5105,24 @@ async function fixStarterTotals() {
   }
   if (fixed) { _productsCacheTs = 0; _vipCache.clear(); }
   return fixed;
+}
+// The owner's new product table (December 2026): Product A to L with new prices, daily figures and totals (daily x 90). Applied ONCE to the products that already
+// exist under the starter keys (their pictures, order and everything else stay; a name still reading "Produit X" becomes "Product X"). Members who already bought
+// keep their running plan exactly as it was bought. The owner can edit any product again afterwards in Admin > Products.
+async function applyProductTableEtOnce() {
+  const marker = await db.collection('meta').doc('productTableEt1').createIfAbsent({ at: new Date() });
+  if (!marker) return 0;
+  let changed = 0;
+  for (let i = 0; i < STARTER_ASSETS.length; i++) {
+    const a = STARTER_ASSETS[i], ref = db.collection('products').doc(a.key), snap = await ref.get();
+    if (!snap.exists || snap.data().deleted) continue;
+    const v = snap.data(), upd = { price: a.price, cycle: 90, expectedReturn: a.expectedReturn };
+    if (typeof v.name === 'string' && v.name.trim() === 'Produit ' + a.key.slice(-1).toUpperCase()) upd.name = a.name;
+    if (v.multiplier !== undefined) upd.multiplier = FieldValue.delete();
+    await ref.update(upd); changed++;
+  }
+  if (changed) { _productsCacheTs = 0; _vipCache.clear(); }
+  return changed;
 }
 // The owner wants every payment / withdrawal ID to start with ETH (it was S). Once, on the first start of this version: a start of S (or none saved) becomes ETH;
 // any other start the owner chose themselves is left alone, and the owner can change it again any time in Admin > Settings.
@@ -8086,8 +8105,9 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // The Locking category was removed; the owner confirmed nobody bought one. If an old one is still running it would now be paid hourly, so say so loudly.
     db.collection('investments').where('category', '==', 'wage').where('status', '==', 'active').limit(1).get().then(q => { if (!q.empty) console.error('WARNING: an active LOCKING plan still exists (category wage). Locking was removed; it will be paid hourly, not at the end. Check investments with category wage.'); }).catch(() => {});
+    applyProductTableEtOnce().then(n => { if (n) console.log(`Product table updated: ${n} product(s) set to the new prices and totals`); }).catch(e => console.error('Product table update:', e.message));
     migrateRefPrefixEthOnce().then(c => { if (c) console.log('Payment and withdrawal IDs now start with ETH'); }).catch(e => console.error('Reference prefix migration:', e.message));
-    seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter products (Produit A to L)`); return fixStarterTotals(); }).then(n => { if (n) console.log(`Set ${n} starter product total(s) to the table figure`); }).catch(e => console.error('Starter assets:', e.message));
+    seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter products (Product A to L)`); return fixStarterTotals(); }).then(n => { if (n) console.log(`Set ${n} starter product total(s) to the table figure`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);
     // Owner: "make sure there is perfect timing on maturity check, so cron
