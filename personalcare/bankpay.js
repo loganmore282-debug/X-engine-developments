@@ -52,14 +52,32 @@ function orderForm(cfg, o) {
   return f;
 }
 function formBody(f) { return Object.keys(f).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(f[k])).join('&'); }
+// BankPay reads the address the request comes FROM and only accepts an IPv4 one ("The IP format is wrong, you need to use an IP in IPV4"), so every call is
+// made over IPv4 only (family: 4), never over the server's IPv6 address. A test may pass its own fetchImpl instead.
+const nodeHttp = require('http'), nodeHttps = require('https');
+function postV4(url, bodyText, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url), lib = u.protocol === 'https:' ? nodeHttps : nodeHttp;
+    const req = lib.request({ protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method: 'POST', family: 4, timeout: timeoutMs || 15000,
+      headers: { 'content-type': 'application/x-www-form-urlencoded;charset=utf-8', 'content-length': Buffer.byteLength(bodyText) } }, res => {
+      const chunks = []; res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.end(bodyText);
+  });
+}
 async function post(url, form, timeoutMs, fetchImpl) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs || 15000);
-  try {
-    const r = await (fetchImpl || fetch)(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded;charset=utf-8' }, body: formBody(form), signal: ctl.signal });
-    const text = await r.text();
-    let j = null; try { j = JSON.parse(text); } catch (_) {}
-    return { http: r.status, json: j, text };
-  } finally { clearTimeout(t); }
+  let status, text;
+  if (fetchImpl) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs || 15000);
+    try { const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded;charset=utf-8' }, body: formBody(form), signal: ctl.signal }); status = r.status; text = await r.text(); }
+    finally { clearTimeout(t); }
+  } else { const r = await postV4(url, formBody(form), timeoutMs); status = r.status; text = r.text; }
+  let j = null; try { j = JSON.parse(text); } catch (_) {}
+  return { http: status, json: j, text };
 }
 // Asks BankPay for a payment link. Returns { ok:true, payUrl } or { ok:false, message }.
 async function createOrder(cfg, o, fetchImpl) {

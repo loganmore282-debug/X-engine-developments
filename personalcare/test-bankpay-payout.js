@@ -44,6 +44,7 @@ let phoneN = 0;
 async function member() { const su = await J('POST', '/auth/signup', { phone: '9' + String(10000000 + (++phoneN) * 7919 + Math.floor(Math.random() * 1000)).padStart(8, '0'), password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); return { tok: su.j.token, uid: su.j.uid }; }
 const listW = async () => (await A('/admin/withdrawals/list')).j;
 (async () => {
+  ok(/family: 4/.test(fs.readFileSync(path.join(__dirname, 'bankpay.js'), 'utf8')), 'BankPay calls are made over IPv4 only (BankPay refuses an IPv6 source address)');
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
   child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
