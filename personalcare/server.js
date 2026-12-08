@@ -6668,7 +6668,7 @@ async function bankpayPayoutSettle(witId, outcome, why, paidAmount) {
         await ref.update({ bankpayNote: 'BankPay reports a different amount (' + paidAmount + ' instead of ' + expected + '). Check BankPay before doing anything.' });
         return 'mismatch';
       }
-      const ok = await ref.updateIf({ status: 'sending' }, { status: 'processed', processedBy: 'BankPay', processedAt: FieldValue.serverTimestamp(), bankpayState: 'SUCCESS', bankpayNote: '' });
+      const ok = await ref.updateIf({ status: 'sending' }, { status: 'processed', processedBy: w.bankpaySentBy || 'owner', processedAt: FieldValue.serverTimestamp(), bankpayState: 'SUCCESS', bankpayNote: '' });
       if (!ok) return 'already';
       await withLock('bal:' + w.userId, async () => {
         try { await db.collection('users').doc(w.userId).update({ totalWithdrawn: FieldValue.increment(w.net) }); }
@@ -6677,7 +6677,7 @@ async function bankpayPayoutSettle(witId, outcome, why, paidAmount) {
       await finalizeWithdrawalTransactionRecord(witId, 'processed');
       return 'paid';
     }
-    const { declined, refunded } = await declineWithdrawalAndRefund(ref, w.userId, stripHtml(String(why || 'The payout was not completed')).slice(0, 200), ['sending'], 'BankPay');
+    const { declined, refunded } = await declineWithdrawalAndRefund(ref, w.userId, stripHtml(String(why || 'The payout was not completed')).slice(0, 200), ['sending']);   // a system decision (BankPay's answer), so no staff member is credited with declining it
     if (!declined) return 'already';
     await finalizeWithdrawalTransactionRecord(witId, 'declined', refunded);
     return 'refused';

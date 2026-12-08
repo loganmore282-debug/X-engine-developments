@@ -80,7 +80,7 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     eq((await notify({ orderid: ord1.orderid, amount: '17000.00' })).t, 'OK', 'a wrong amount is acknowledged');
     w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq(w.status, 'sending', 'but a different amount never settles it');
     const rs = await Promise.all([1, 2, 3].map(() => notify(ord1))); ok(rs.every(x => x.t === 'OK'), 'the paid notice is acknowledged');
-    w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq([w.status, w.processedBy], ['processed', 'BankPay'], 'paid -> processed');
+    w = (await listW()).withdrawals.find(x => x.id === m1.wid); eq([w.status, w.processedBy, w.payoutMethod], ['processed', 'owner', 'bankpay'], 'paid -> processed');
     eq(await wallet(m1.tok), m1.after, 'the wallet is not touched again');
     // 2: refused by BankPay -> back to pending, retry works
     mode = 'refuse'; r = await A('/admin/withdraw/bankpay', { withdrawalId: m2.wid }); eq(r.s, 400, 'refused'); ok(/too small/.test(r.j.message), 'the reason is shown: ' + r.j.message);
@@ -103,6 +103,16 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     w = (await listW()).withdrawals.find(x => x.id === m4.wid); eq(w.status, 'pending', 'back to pending');
     // 6: manual payout still works beside it, and reject too
     r = await A('/admin/withdraw/process', { withdrawalId: m4.wid }); eq(r.s, 200, 'Mark as paid still works'); r = await A('/admin/withdraw/reject', { withdrawalId: m5.wid, reason: 'test' }); eq(r.s, 200, 'Reject still works');
+    // 7: the notice never comes: the server's own recheck settles the payout (paid), and one BankPay rejected is refunded, each exactly once
+    const m6 = await member(); { const o = await J('POST', '/deposit/manual/order', { amount: 100000, network: 'Telebirr', phone: '912345678' }, m6.tok); await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, m6.tok); await A('/admin/deposit/force-credit', { depositId: o.j.depositId }); }
+    await J('POST', '/bank/save', { holder: 'Abebe Bekele', network: 'Telebirr', phone: '912345678' }, m6.tok);
+    const sv6 = (await J('GET', '/bank/list', null, m6.tok)).j.accounts[0].phone; const w6 = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: sv6 }, m6.tok); eq(w6.s, 200, 'm6 asked');
+    const aft6 = await wallet(m6.tok); mode = 'accept'; const keysBefore = new Set(payouts.keys());
+    eq((await A('/admin/withdraw/bankpay', { withdrawalId: w6.j.withdrawalId })).s, 200, 'm6 sent'); const ord6 = [...payouts.keys()].find(k => !keysBefore.has(k));
+    payouts.get(ord6).state = 'REFUSE';
+    for (let i = 0; i < 30; i++) { await sleep(300); const x = (await listW()).withdrawals.find(q => q.id === w6.j.withdrawalId); if (x.status !== 'sending') break; }
+    w = (await listW()).withdrawals.find(x => x.id === w6.j.withdrawalId); eq([w.status, w.declinedBy], ['declined', undefined], 'the recheck found BankPay rejected it: declined by the system, no staff name');
+    await sleep(300); eq(await wallet(m6.tok), aft6 + 20000, 'and the member got the 20,000 back once');
     ok(!/Unhandled|TypeError|ReferenceError/.test(out), 'no server errors: ' + out.slice(-300));
     console.log('bankpay payout: ' + n + ' checks passed');
   } finally { child.kill(); fake.close(); }
