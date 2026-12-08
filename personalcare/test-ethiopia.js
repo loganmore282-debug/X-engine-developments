@@ -26,6 +26,8 @@ const J = async (m, p, b, tok) => { const r = await fetch(base + p, { method: m,
   for (const [net, ph] of [['Telebirr', '12345'], ['Telebirr', '812345678'], ['M-Pesa', 'abc'], ['Wave', '771234567'], ['Orange Money', '771234567'], ['MTN Mobile Money', '771234567'], ['Commercial Bank of Ethiopia', '12']]) eq((await save(net, ph)).s, 400, 'refused: ' + net + ' ' + ph);
   // the app
   const mod = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8'), html = fs.readFileSync(path.join(__dirname, 'user-src/index.html'), 'utf8'), adm = fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8');
+  { const ad = fs.readFileSync(path.join(__dirname, 'admin-src', 'index.html'), 'utf8'); // the admin's "Ethiopia time" is really Addis Ababa (UTC+3), not UTC (it once ran 3 hours behind)
+    ok(/function ethDate\(ms\)[^\n]*ETH_OFF_MS/.test(ad) && /function refreshWitNow\(\)\{[\s\S]{0,400}ethDate\(\)/.test(ad) && /function pdfStamp\(\)\{ const d = ethDate\(\)/.test(ad) && /timeZone:'Africa\/Addis_Ababa'/.test(ad), 'the admin shows Ethiopia time as UTC+3 everywhere'); }
   ok(/var REGION = \{ key: 'et', name: 'Ethiopia', currency: 'ETB', dialCode: '251'/.test(mod) && /var LANG = 'en';/.test(mod), 'the app starts as Ethiopia, ETB, English');
   ok(/\\uD83C\\uDDEA\\uD83C\\uDDF9/.test(mod) && html.includes('\u{1F1EA}\u{1F1F9} +251'), 'the number box shows the Ethiopian flag and +251');
   ok(/return \['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia'\];/.test(mod), 'the wallet picker lists the three Ethiopian networks');

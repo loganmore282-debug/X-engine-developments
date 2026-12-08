@@ -479,13 +479,16 @@ function tsMs(v){ if(!v) return 0; if(v.seconds!=null) return v.seconds*1000; co
 // LOCAL to whoever's looking at the admin panel) -- new Date(thatString)
 // parses it back as local time too, so the round trip lands on the exact
 // same real instant regardless of which admin's timezone picks it.
+// Every clock in this panel is ETHIOPIA time (Addis Ababa, UTC+3, no daylight saving), whatever zone the browser is in: ethDate(ms) is a Date whose UTC getters read the Ethiopian wall clock.
+const ETH_OFF_MS = 3 * 3600 * 1000;
+function ethDate(ms){ return new Date((ms === undefined ? Date.now() : Number(ms)) + ETH_OFF_MS); }
 function msToDatetimeLocal(ms){
   if (!ms) return '';
-  const d = new Date(Number(ms));
+  const d = ethDate(ms);
   const pad = n => String(n).padStart(2,'0');
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
-function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''; }
+function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Addis_Ababa'}):''; }
 const TX_LABELS = {
   deposit: 'Recharge', withdraw: 'Withdraw', commission: 'Commission', team_reward: 'Team bonus',
   checkin: 'Daily reward', turntable: 'Lucky Wheel', cashback: 'Product cashback', investment: 'Product purchase',
@@ -503,7 +506,7 @@ function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ')
 // no distinct font in the user app.
 const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Display', 'Georgia', 'Roboto Mono', 'JetBrains Mono', 'Orbitron', 'System default'];
 function dayLabel(iso){
-  const now=new Date(Date.now());
+  const now=ethDate();
   const today=now.toISOString().slice(0,10);
   const yest=new Date(now.getTime()-86400000).toISOString().slice(0,10);
   if(iso===today) return 'Today';
@@ -1081,7 +1084,7 @@ async function paintBpBal(force){
   try{
     const d = await api('/admin/bankpay/balance', force===true ? { force: true } : {});
     const txt = d.status==='success' ? (d.currency+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:2})) : (d.message||'Not available');
-    const hhmm = new Date().toLocaleTimeString('en-GB');
+    const hhmm = new Date().toLocaleTimeString('en-GB',{timeZone:'Africa/Addis_Ababa'});
     ['dashBpBal','witBpBal','bpBal'].forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; e.title = d.status==='success' ? ('BankPay answered: '+(d.raw||'')+' (checked '+hhmm+')') : ''; if(i!=='dashBpBal' && d.status==='success'){ const sm=document.createElement('small'); sm.className='muted'; sm.style.cssText='font-weight:400;font-size:11px;margin-left:8px'; sm.textContent='checked '+hhmm; e.appendChild(sm); } });
     const card=$('dashBpCard'); if(card && d.status!=='success' && /not connected/i.test(d.message||'')) card.style.display='none';
   } finally { _bpBalBusy = false; }
@@ -1590,8 +1593,8 @@ function makePdf(){
   return api_;
 }
 function pdfMoney(n){ return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-function pdfDay(ms){ if (!ms) return '-'; const d = new Date(Number(ms)); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
-function pdfStamp(){ const d = new Date(Date.now()); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} (Ethiopia time)`; }
+function pdfDay(ms){ if (!ms) return '-'; const d = ethDate(ms); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
+function pdfStamp(){ const d = ethDate(); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} (Ethiopia time)`; }
 function chainPdfBlob(r){
   const pdf = makePdf(), M = 36, W = pdf.W, H = pdf.H, BOT = H - 40;
   const INK = [0.1, 0.12, 0.2], MUTED = [0.45, 0.5, 0.6], BLUE = [0.09, 0.22, 0.72], LINE = [0.82, 0.85, 0.93], HEAD = [0.92, 0.94, 0.99], GOOD = [0.1, 0.55, 0.3], BAD = [0.8, 0.15, 0.2];
@@ -1705,7 +1708,7 @@ function downloadChainPdf(r){
   const safe = String(r.user.phone || r.user.id).replace(/[^0-9A-Za-z]+/g, '');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `referral-chain-${safe}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  a.download = `referral-chain-${safe}-${ethDate().toISOString().slice(0, 10)}.pdf`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -3467,7 +3470,7 @@ async function renderSettings(){
     const el=$('witNow'); if(!el) return;
     const on=$('sWitWindow')&&$('sWitWindow').checked, f=$('sWitFrom').value, t=$('sWitTo').value;
     const m=x=>{const r=/^(\d{1,2}):(\d{2})/.exec(x||'');return r?(+r[1])*60+(+r[2]):null;};
-    const d=new Date(Date.now()), now=d.getUTCHours()*60+d.getUTCMinutes(), a=m(f), b=m(t);
+    const d=ethDate(), now=d.getUTCHours()*60+d.getUTCMinutes(), a=m(f), b=m(t);
     const clock=String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
     const dayName=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getUTCDay()];
     if(!on){ el.textContent='Right now it is '+dayName+' '+clock+' Ethiopia time. The hours switch is off: members can withdraw at any hour.'; return; }
