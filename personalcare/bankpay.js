@@ -159,4 +159,20 @@ async function queryPayout(cfg, orderId, fetchImpl) {
   } catch (e) { return { ok: false }; }
 }
 
-module.exports = { sign, signString, verifyNotify, applyDate, money2, orderForm, createOrder, queryOrder, NOTIFY_FIELDS, PAYOUT_NOTIFY_FIELDS, verifyPayoutNotify, payoutForm, createPayout, queryPayout };
+// Balance inquiry: POST {base}/Pay-Trade-getBalance.aspx with memberid, currency (NOT signed; blank = every currency) and sign over memberid alone
+// -> {memberid, balance, returncode:"00", sign}. Returns { ok:true, balance } or { ok:false }.
+async function getBalance(cfg, fetchImpl) {
+  try {
+    const f = { memberid: cfg.memberId };
+    f.sign = sign(f, cfg.key);
+    if (cfg.currency) f.currency = cfg.currency;
+    const r = await post(String(cfg.base).replace(/\/+$/, '') + '/Pay-Trade-getBalance.aspx', f, cfg.timeoutMs, fetchImpl);
+    const j = r.json;
+    if (!j || String(j.returncode) !== '00') return { ok: false, message: j && (j.msg || j.message) ? String(j.msg || j.message).slice(0, 200) : '' };
+    const b = Number(j.balance);
+    if (!Number.isFinite(b)) return { ok: false };
+    return { ok: true, balance: b };
+  } catch (e) { return { ok: false }; }
+}
+
+module.exports = { sign, signString, verifyNotify, applyDate, money2, orderForm, createOrder, queryOrder, NOTIFY_FIELDS, PAYOUT_NOTIFY_FIELDS, verifyPayoutNotify, payoutForm, createPayout, queryPayout, getBalance };

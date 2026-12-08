@@ -1984,6 +1984,7 @@ async function renderDeposits(){
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
+    ${_witBankpay?'<div class="panel-card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div style="flex:1">BankPay balance: <b id="witBpBal">…</b></div><button class="btn sm" id="witBpBalBtn" type="button">Refresh</button></div>':''}
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${l}${k==='all'?` (${_deps.length})`:` (${grp(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Paid from</th><th>Method</th><th>Amount</th><th>Ref</th><th>Status</th><th></th></tr></thead><tbody id="depRows"></tbody></table></div>`;
   $('depSearch').addEventListener('input', drawDeps);
@@ -2138,6 +2139,7 @@ async function renderWithdrawals(){
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
   $('witSearch').addEventListener('input', drawWits);
+  if(_witBankpay){ const lb=async()=>{ const e=$('witBpBal'); if(!e) return; e.textContent='…'; const d=await api('/admin/bankpay/balance',{}); if(!$('witBpBal')) return; $('witBpBal').textContent=d.status==='success'?(d.currency+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:2})):(d.message||'Not available'); }; $('witBpBalBtn').onclick=lb; lb(); }
   drawWits();
 }
 function witStatusPill(w){
@@ -2652,6 +2654,7 @@ function drawPayMethods(){
         <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="bpOn" type="checkbox" style="width:auto"${bp && bp.enabled === false ? '' : ' checked'}> Use BankPay for deposits</label></div>
       </div>
       <div class="row" style="margin-top:8px"><div><label>Notification address (the app sends it to BankPay by itself with every order, nothing to enter)</label><input readonly value="${esc((bp && bp.notifyUrl) || '')}" onclick="this.select()"></div></div>
+      <div class="row" style="align-items:center;margin-top:12px"><div style="flex:1"><label>BankPay balance (what payouts are paid from)</label><div id="bpBal" style="font-size:18px;font-weight:700">&hellip;</div></div><button class="btn sm" id="bpBalBtn" type="button">Refresh balance</button></div>
       <h3 style="margin:16px 0 6px;font-size:15px">BankPay (withdrawals)</h3>
       <p class="muted" style="margin:0 0 10px;font-size:13px">When this is on, every pending withdrawal gets a <b>Pay with BankPay</b> button next to Mark as paid. Nothing is sent by itself: you press it for each withdrawal. If BankPay refuses or fails a payout the member is refunded automatically.</p>
       <div class="row">
@@ -2710,6 +2713,8 @@ function drawPayMethods(){
     toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
     if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameManual: $('pmNameMan').value.trim() }); }
   };
+  const loadBpBal = async () => { const el = $('bpBal'); if (!el) return; el.textContent = '…'; const d = await api('/admin/bankpay/balance', {}); if (!$('bpBal')) return; $('bpBal').textContent = d.status === 'success' ? (d.currency + ' ' + Number(d.balance).toLocaleString('en-US', { maximumFractionDigits: 2 })) : (d.message || 'Not available'); $('bpBal').style.color = d.status === 'success' ? '' : 'var(--danger)'; };
+  if ($('bpBalBtn')) { $('bpBalBtn').onclick = loadBpBal; if (_bp && _bp.configured) loadBpBal(); else $('bpBal').textContent = 'Not connected'; }
   const bpSave = $('bpSave');
   if (bpSave) bpSave.onclick = async () => {
     bpSave.disabled = true;

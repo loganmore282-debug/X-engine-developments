@@ -6447,6 +6447,22 @@ app.get('/admin/bankpay', async (req, res) => {
     res.json({ status: 'success', configured: !!bankpayCfg(sett), enabled: sett.bankpayEnabled !== false, bankcode: String(sett.bankpayBankcode || 'bank'), payoutEnabled: sett.bankpayPayoutEnabled === true, payoutBankcode: String(sett.bankpayPayoutBankcode || 'bank'), payoutEmail: String(sett.bankpayPayoutEmail || 'payout@example.com'), payoutNotifyUrl: publicApiBase(req) + '/bankpay/payout-notify', unavailableWallets: Array.isArray(sett.unavailableWallets) ? sett.unavailableWallets : [], notifyUrl: publicApiBase(req) + '/bankpay/notify' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read BankPay' }); }
 });
+// The money BankPay holds for this merchant (what payouts are paid from). Cached for 20 seconds so a busy admin panel cannot hammer BankPay.
+let _bpBalCache = { at: 0, v: null };
+async function bankpayBalance(force) {
+  const cfg = bankpayCfg(await getSettings());
+  if (!cfg) return { ok: false, message: 'BankPay is not connected.' };
+  if (!force && _bpBalCache.v && Date.now() - _bpBalCache.at < 20000) return _bpBalCache.v;
+  const r = await bankpay.getBalance(cfg);
+  const v = r.ok ? { ok: true, balance: r.balance, currency: cfg.currency, at: Date.now() } : { ok: false, message: r.message || 'BankPay did not give the balance.' };
+  if (v.ok) _bpBalCache = { at: Date.now(), v };
+  return v;
+}
+app.post('/admin/bankpay/balance', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { const v = await bankpayBalance(true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at } : { status: 'error', message: v.message }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
+});
 app.post('/deposit/bankpay/order', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
@@ -6700,6 +6716,8 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
     const amount = Number(w.payLocalNet != null ? w.payLocalNet : w.net) || 0;
     const digits = String(w.phone || '').replace(/\D/g, '');
     if (!(amount > 0) || !digits) return res.status(400).json({ status: 'error', message: 'This withdrawal has no amount or account number.' });
+    // Not enough money at BankPay: say so now instead of letting BankPay refuse it (if the balance cannot be read, go ahead: BankPay will answer for itself).
+    { const bal = await bankpayBalance(true); if (bal.ok && bal.balance < amount) return res.status(400).json({ status: 'error', message: `The BankPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up BankPay first.` }); }
     const orderId = 'PW' + Date.now() + crypto.randomBytes(3).toString('hex');
     const claimed = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'bankpay', bankpayOrderId: orderId, bankpaySentBy: req.adminUser?.username || 'owner', bankpaySentAt: FieldValue.serverTimestamp(), bankpayNote: '' });
     if (!claimed) return res.status(409).json({ status: 'error', message: 'Another admin just acted on this withdrawal. Refresh the list.' });

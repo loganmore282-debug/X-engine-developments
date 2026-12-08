@@ -7,7 +7,7 @@ const bankpay = require('./bankpay');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-bppo-')), PORT = 4700 + Math.floor(Math.random() * 90), KEY = 'bppo-admin-key-1234567890', MID = '10002', SECRET = 'merchant-secret-abcdef123456';
 const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
-const payouts = new Map(); let mode = 'accept', drawCalls = 0;
+const payouts = new Map(); let mode = 'accept', drawCalls = 0, balCalls = 0, balance = 1000000, balanceMode = 'ok';
 const fake = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     const f = Object.fromEntries(new URLSearchParams(body)); res.setHeader('content-type', 'application/json');
@@ -26,6 +26,12 @@ const fake = http.createServer((req, res) => {
       if (f.sign !== bankpay.sign({ memberid: f.memberid, orderid: f.orderid }, SECRET)) return res.end(JSON.stringify({ returncode: '-1' }));
       const o = payouts.get(f.orderid); if (!o) return res.end(JSON.stringify({ returncode: '-1' }));
       return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, fee: '0', returncode: '00', trade_state: o.state, trade_msg: o.state === 'REFUSE' ? 'bank rejected' : '' }));
+    }
+    if (req.url === '/Pay-Trade-getBalance.aspx') {
+      balCalls++;
+      if (f.sign !== bankpay.sign({ memberid: f.memberid }, SECRET) || f.memberid !== MID) return res.end(JSON.stringify({ status: 0, msg: 'sign error' }));
+      if (balanceMode === 'down') return res.end(JSON.stringify({ status: 0, msg: 'busy' }));
+      return res.end(JSON.stringify({ memberid: MID, balance: String(balance), returncode: '00', sign: 'X' }));
     }
     res.statusCode = 404; res.end('{}');
   });
@@ -104,6 +110,15 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     w = (await listW()).withdrawals.find(x => x.id === m4.wid); eq(w.status, 'pending', 'back to pending');
     // 6: manual payout still works beside it, and reject too
     r = await A('/admin/withdraw/process', { withdrawalId: m4.wid }); eq(r.s, 200, 'Mark as paid still works'); r = await A('/admin/withdraw/reject', { withdrawalId: m5.wid, reason: 'test' }); eq(r.s, 200, 'Reject still works');
+    // 6b: the BankPay balance is shown, and a payout bigger than the balance is stopped before it is sent
+    { const b = await A('/admin/bankpay/balance'); eq([b.s, b.j.status, b.j.balance, b.j.currency], [200, 'success', 1000000, 'ETB'], 'the admin sees the BankPay balance'); ok(balCalls >= 1, 'asked BankPay');
+      eq((await J('POST', '/admin/bankpay/balance', {}, members[0].tok)).s, 401, 'a member cannot read it');
+      const mb = await member(); { const o = await J('POST', '/deposit/manual/order', { amount: 100000, network: 'Telebirr', phone: '912345678' }, mb.tok); await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, mb.tok); await A('/admin/deposit/force-credit', { depositId: o.j.depositId }); }
+      await J('POST', '/bank/save', { holder: 'Abebe Bekele', network: 'Telebirr', phone: '912345678' }, mb.tok);
+      const svb = (await J('GET', '/bank/list', null, mb.tok)).j.accounts[0].phone; const wb = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: svb }, mb.tok); eq(wb.s, 200, 'mb asked');
+      balance = 5000; const dc = drawCalls; r = await A('/admin/withdraw/bankpay', { withdrawalId: wb.j.withdrawalId }); eq(r.s, 400, 'too little at BankPay'); ok(/Top up/.test(r.j.message), r.j.message); eq(drawCalls, dc, 'nothing was sent');
+      const x = (await listW()).withdrawals.find(q => q.id === wb.j.withdrawalId); eq(x.status, 'pending', 'it stays pending');
+      balanceMode = 'down'; r = await A('/admin/withdraw/bankpay', { withdrawalId: wb.j.withdrawalId }); eq(r.s, 200, 'if the balance cannot be read, BankPay itself decides'); balanceMode = 'ok'; balance = 1000000; }
     // 7: the notice never comes: the server's own recheck settles the payout (paid), and one BankPay rejected is refunded, each exactly once
     const m6 = await member(); { const o = await J('POST', '/deposit/manual/order', { amount: 100000, network: 'Telebirr', phone: '912345678' }, m6.tok); await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, m6.tok); await A('/admin/deposit/force-credit', { depositId: o.j.depositId }); }
     await J('POST', '/bank/save', { holder: 'Abebe Bekele', network: 'Telebirr', phone: '912345678' }, m6.tok);
