@@ -6522,7 +6522,8 @@ function bankpayCfg(sett) {
 function bankpayOn(sett) { return !!sett && sett.bankpayEnabled !== false && !!bankpayCfg(sett); }
 // The address BankPay calls back: PUBLIC_API_URL when it is set, else this request's own address (behind nginx the API lives under /k7x2/, which nginx removes before the app sees the path).
 function publicApiBase(req) {
-  if (process.env.PUBLIC_API_URL) return String(process.env.PUBLIC_API_URL).replace(/\/+$/, '');
+  // A FIXED address wins (PUBLIC_API_URL, or PUBLIC_URL which deploy/set-domain.sh writes): the notice address must not change with whichever of the rotating domains the member or the admin used.
+  if (process.env.PUBLIC_API_URL || process.env.PUBLIC_URL) return String(process.env.PUBLIC_API_URL || process.env.PUBLIC_URL).replace(/\/+$/, '');
   const prefix = process.env.PUBLIC_API_PREFIX !== undefined ? String(process.env.PUBLIC_API_PREFIX).replace(/^\/+|\/+$/g, '') : (req.get('x-forwarded-proto') ? 'k7x2' : '');
   return req.protocol + '://' + req.get('host') + (prefix ? '/' + prefix : '');
 }
