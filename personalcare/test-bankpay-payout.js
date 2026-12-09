@@ -20,7 +20,9 @@ const fake = http.createServer((req, res) => {
       ok(/^[A-Za-z0-9]{16,32}$/.test(f.orderid) && f.memberid === MID && f.pay_currency === 'ETB' && f.bankcode === 'bank' && /^\d+\.\d\d$/.test(f.amount), 'payout fields', f);
       ok(/\/bankpay\/payout-notify$/.test(f.notifyurl) && f.mobile && f.email && f.accountname === 'Abebe Bekele' && f.bankname === 'Telebirr', 'recipient fields', f);
       payouts.set(f.orderid, { amount: f.amount, notifyUrl: f.notifyurl, state: 'WAIT PAY' });
-      return res.end(JSON.stringify({ status: 1, msg: { memberid: MID, transaction_id: 'TX' + f.orderid, orderid: f.orderid, amount: f.amount, trade_state: 'SUCCESS' } }));
+      if (mode === 'refuse-but-created') { payouts.set(f.orderid, { amount: f.amount, notifyUrl: f.notifyurl, state: 'WAIT PAY' }); }
+      if (mode === 'refuse-but-created') { return res.end(JSON.stringify({ status: 0, msg: 'Error 5, please retry' })); }
+      return res.end(JSON.stringify({ status: 1, msg: { memberid: MID, transaction_id: 'TX' + f.orderid, orderid: f.orderid, amount: f.amount, trade_state: mode === 'pending' ? 'PENDING' : 'SUCCESS' } }));
     }
     if (req.url === '/Pay-Trade-dfquery.aspx') {
       if (f.sign !== bankpay.sign({ memberid: f.memberid, orderid: f.orderid }, SECRET)) return res.end(JSON.stringify({ returncode: '-1' }));
@@ -143,6 +145,23 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     for (let i = 0; i < 30; i++) { await sleep(300); const x = (await listW()).withdrawals.find(q => q.id === w6.j.withdrawalId); if (x.status !== 'sending') break; }
     w = (await listW()).withdrawals.find(x => x.id === w6.j.withdrawalId); eq([w.status, w.declinedBy], ['declined', undefined], 'the recheck found BankPay rejected it: declined by the system, no staff name');
     await sleep(300); eq(await wallet(m6.tok), aft6 + 20000, 'and the member got the 20,000 back once');
+    // 8: BankPay answers PENDING (taken, still processing): it counts as sent, the row stays Sending, and pressing again never pays twice
+    const m8 = await member(); { const o = await J('POST', '/deposit/manual/order', { amount: 100000, network: 'Telebirr', phone: '912345678' }, m8.tok); await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, m8.tok); await A('/admin/deposit/force-credit', { depositId: o.j.depositId }); }
+    await J('POST', '/bank/save', { holder: 'Abebe Bekele', network: 'Telebirr', phone: '912345678' }, m8.tok);
+    const sv8 = (await J('GET', '/bank/list', null, m8.tok)).j.accounts[0].phone; const w8 = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: sv8 }, m8.tok); eq(w8.s, 200, 'm8 asked');
+    { const before8 = drawCalls; mode = 'pending'; const k8 = new Set(payouts.keys());
+      r = await A('/admin/withdraw/bankpay', { withdrawalId: w8.j.withdrawalId }); eq(r.s, 200, 'PENDING from BankPay counts as taken'); ok(!/not accepted/.test(r.j.message || ''), 'no "not accepted" message');
+      w = (await listW()).withdrawals.find(x => x.id === w8.j.withdrawalId); eq(w.status, 'sending', 'the row stays Sending, not back to Pending');
+      r = await A('/admin/withdraw/bankpay', { withdrawalId: w8.j.withdrawalId }); ok(r.s === 400, 'a second press on a Sending row is refused: ' + r.s);
+      eq(drawCalls - before8, 1, 'only ONE payout reached BankPay'); eq([...payouts.keys()].filter(k => !k8.has(k)).length, 1, 'only one order exists'); }
+    // 9: BankPay says "no" but did create the order: the row is not put back, and a new press never sends a second order
+    const m9 = await member(); { const o = await J('POST', '/deposit/manual/order', { amount: 100000, network: 'Telebirr', phone: '912345678' }, m9.tok); await J('POST', '/deposit/manual/submit', { depositId: o.j.depositId, sms: 'ID :30' + Math.floor(Math.random() * 1e9) + '.' }, m9.tok); await A('/admin/deposit/force-credit', { depositId: o.j.depositId }); }
+    await J('POST', '/bank/save', { holder: 'Abebe Bekele', network: 'Telebirr', phone: '912345678' }, m9.tok);
+    const sv9 = (await J('GET', '/bank/list', null, m9.tok)).j.accounts[0].phone; const w9 = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: sv9 }, m9.tok); eq(w9.s, 200, 'm9 asked');
+    { const k9 = new Set(payouts.keys()); mode = 'refuse-but-created';
+      r = await A('/admin/withdraw/bankpay', { withdrawalId: w9.j.withdrawalId }); eq(r.s, 200, 'BankPay said no but has the order: treated as sent');
+      w = (await listW()).withdrawals.find(x => x.id === w9.j.withdrawalId); eq(w.status, 'sending', 'the row stays Sending');
+      eq([...payouts.keys()].filter(k => !k9.has(k)).length, 1, 'one order exists at BankPay'); }
     ok(!/Unhandled|TypeError|ReferenceError/.test(out), 'no server errors: ' + out.slice(-300));
     console.log('bankpay payout: ' + n + ' checks passed');
   } finally { child.kill(); fake.close(); }

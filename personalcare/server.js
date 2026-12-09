@@ -6823,6 +6823,8 @@ async function sweepBankpayOrders() {
 // ═══════════════════════════════════════════
 function bankpayPayoutOn(sett) { return !!sett && sett.bankpayPayoutEnabled === true && !!bankpayCfg(sett); }
 const _bankpayPayoutBusy = new Set();
+// A query that got no usable answer (network trouble, a 5xx, a timeout) says nothing about whether BankPay holds the order; one that got an answer saying "no such order" does.
+const bankpayNoAnswer = q => !q.ok && (!q.raw || /^BankPay did not answer|^HTTP \d|timeout|ECONN|ETIMEDOUT|ENOTFOUND/i.test(String(q.raw)));
 async function bankpayPayoutSettle(witId, outcome, why, paidAmount, transId) {
   return withLock('bankpay-payout:' + witId, async () => {
     const ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
@@ -6875,6 +6877,18 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
     if (!(amount > 0) || !digits) return res.status(400).json({ status: 'error', message: 'This withdrawal has no amount or account number.' });
     // Not enough money at BankPay: say so now instead of letting BankPay refuse it (if the balance cannot be read, go ahead: BankPay will answer for itself).
     { const bal = await bankpayBalance(true); if (bal.ok && bal.balance < amount) return res.status(400).json({ status: 'error', message: `The BankPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up BankPay first.` }); }
+    // An earlier press may have reached BankPay even though the row came back to Pending. Ask BankPay about the old order first: if it knows it, adopt it instead of paying twice.
+    if (w.bankpayOrderId) {
+      const prev = await bankpay.queryPayout(cfg, w.bankpayOrderId);
+      if (bankpayNoAnswer(prev)) return res.status(409).json({ status: 'error', message: 'This withdrawal was sent to BankPay before, and BankPay did not answer about it. Press Check status in a minute. Not sending it again.' });
+      if (prev.ok && prev.state !== 'refused') {
+        const adopted = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'bankpay', bankpayStateText: prev.state_text || '', bankpayCheckedAt: Date.now(), bankpayNote: 'Found the earlier BankPay order: not sent again.' });
+        if (adopted) { logAdminAction(req, 'withdrawal_bankpay_readopted', { withdrawalId: witId, orderId: w.bankpayOrderId, state: prev.state_text }); }
+        if (prev.state === 'paid') { await bankpayPayoutSettle(witId, 'paid', 'BankPay confirmed', Number(prev.amount) || 0, ''); return res.json({ status: 'success', message: 'BankPay had already paid this one. It is now Processed.' }); }
+        return res.json({ status: 'success', message: 'BankPay already has this payout (' + (prev.state_text || 'processing') + '). It was not sent again. It turns Processed when BankPay confirms.' });
+      }
+      // BankPay refused the earlier order: a new order is safe.
+    }
     const orderId = 'PW' + Date.now() + crypto.randomBytes(3).toString('hex');
     const claimed = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'bankpay', bankpayOrderId: orderId, bankpaySentBy: req.adminUser?.username || 'owner', bankpaySentAt: FieldValue.serverTimestamp(), bankpayNote: '' });
     if (!claimed) return res.status(409).json({ status: 'error', message: 'Another admin just acted on this withdrawal. Refresh the list.' });
@@ -6883,13 +6897,23 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
       mobile: digits, email: String(sett.bankpayPayoutEmail || 'payout@example.com'), bankname: String(w.network || ''), cardnumber: digits.length ? String(w.phone || '').replace(/^\+/, '') : '', accountname: String(w.holder || ''),
     });
     if (answer.ok && !answer.accepted) {
-      // BankPay refused it: nothing was sent, the withdrawal goes back to waiting.
-      await ref.updateIf({ status: 'sending', bankpayOrderId: orderId }, { status: 'pending', payoutMethod: '', bankpayNote: 'BankPay refused: ' + answer.message });
+      // BankPay said no. Confirm with BankPay that it really has no such order (or refused it) before putting the row back, so a created order is never forgotten.
+      const chk = await bankpay.queryPayout(cfg, orderId);
+      if (chk.ok && chk.state !== 'refused') {
+        await ref.update({ bankpayStateText: chk.state_text || '', bankpayCheckedAt: Date.now(), bankpayNote: 'BankPay answered "' + answer.message + '" but it has the order (' + (chk.state_text || 'processing') + ').' });
+        logAdminAction(req, 'withdrawal_bankpay_sent', { withdrawalId: witId, amount, dest: w.phone, userId: w.userId });
+        return res.json({ status: 'success', message: 'BankPay has the payout (' + (chk.state_text || 'processing') + '). It turns Processed when BankPay confirms.' });
+      }
+      if (bankpayNoAnswer(chk)) {
+        await ref.update({ bankpayNote: 'BankPay said "' + answer.message + '" but could not confirm. Press Check status before sending again.' });
+        return res.status(409).json({ status: 'error', message: 'BankPay said "' + answer.message + '" but did not confirm it. Press Check status in a minute. Not sending it again.' });
+      }
+      await ref.updateIf({ status: 'sending', bankpayOrderId: orderId }, { status: 'pending', payoutMethod: '', bankpayPrevOrderId: orderId, bankpayOrderId: '', bankpayNote: 'BankPay refused: ' + answer.message });
       logAdminAction(req, 'withdrawal_bankpay_refused', { withdrawalId: witId, why: answer.message });
       return res.status(400).json({ status: 'error', message: 'BankPay did not accept it: ' + answer.message });
     }
     if (answer.ok && answer.accepted) {
-      await ref.update({ bankpayTransId: answer.transId, bankpayState: answer.state });
+      await ref.update({ bankpayTransId: answer.transId, bankpayState: answer.state, bankpayStateText: answer.state, bankpayCheckedAt: Date.now() });
       logAdminAction(req, 'withdrawal_bankpay_sent', { withdrawalId: witId, amount, dest: w.phone, userId: w.userId });
       return res.json({ status: 'success', message: 'Sent to BankPay. The withdrawal turns Processed when BankPay confirms the payment.' });
     }
@@ -6927,7 +6951,7 @@ app.post('/admin/withdraw/bankpay-release', async (req, res) => {
     if (w.bankpayTransId) return res.status(400).json({ status: 'error', message: 'BankPay already took this payout, so it cannot be released. Use Check status.' });
     const cfg = bankpayCfg(await getSettings());
     if (cfg) { const q = await bankpay.queryPayout(cfg, w.bankpayOrderId); if (q.ok) return res.status(400).json({ status: 'error', message: 'BankPay knows this order, so it cannot be released. Use Check status.' }); }
-    const ok = await ref.updateIf({ status: 'sending', bankpayOrderId: w.bankpayOrderId }, { status: 'pending', payoutMethod: '', bankpayNote: 'Released back to waiting by the owner.' });
+    const ok = await ref.updateIf({ status: 'sending', bankpayOrderId: w.bankpayOrderId }, { status: 'pending', payoutMethod: '', bankpayPrevOrderId: w.bankpayOrderId, bankpayOrderId: '', bankpayNote: 'Released back to waiting by the owner.' });
     if (!ok) return res.status(409).json({ status: 'error', message: 'The status changed. Refresh the list.' });
     logAdminAction(req, 'withdrawal_bankpay_released', { withdrawalId: witId });
     res.json({ status: 'success', message: 'Back to Pending.' });

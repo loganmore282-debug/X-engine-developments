@@ -137,8 +137,10 @@ async function createPayout(cfg, o, fetchImpl) {
     if (!j || (j.status === undefined && j.returncode === undefined)) return { ok: false };
     if (Number(j.status) === 1 && j.msg && typeof j.msg === 'object') {
       const st = String(j.msg.trade_state || '').toUpperCase();
-      if (st === 'SUCCESS' || st === 'WAIT PAY' || st === 'WAIT_PAY' || st === 'WAITPAY') return { ok: true, accepted: true, transId: String(j.msg.transaction_id || ''), state: st };
-      return { ok: true, accepted: false, message: ('The payout was not accepted' + (st ? ' (' + st + ')' : '')).slice(0, 200) };
+      // status 1 means BankPay took the order. Its state can be SUCCESS, WAIT PAY or PENDING (still being processed): all of those are "taken".
+      // Only a clear refusal state counts as not accepted: treating PENDING as a refusal put the row back to Pending while BankPay held the payout, and a second press paid it twice.
+      if (/^(REFUSE(D)?|REJECT(ED)?|FAIL(ED)?|ERROR|CLOSED?|CANCEL(L?ED)?|INVALID|DENIED)$/.test(st.replace(/[\s_]+/g, ''))) return { ok: true, accepted: false, message: ('BankPay refused the payout (' + st + ')').slice(0, 200) };
+      return { ok: true, accepted: true, transId: String(j.msg.transaction_id || ''), state: st || 'ACCEPTED' };
     }
     if (Number(j.status) === 0) return { ok: true, accepted: false, message: String(typeof j.msg === 'string' ? j.msg : (j.msg && j.msg.msg) || 'The payout was refused').slice(0, 200) };
     return { ok: false };
