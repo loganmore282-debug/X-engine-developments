@@ -2017,13 +2017,14 @@ async function renderDeposits(){
     <div class="table-scroll" style="max-height:340px;margin-top:10px"><table><thead><tr><th>Day</th><th>Recharges processed</th><th>Amount received</th></tr></thead>
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
-    <div class="row" style="align-items:center;margin-bottom:4px"><h2 class="sec" style="flex:1;margin:0">Deposits</h2></div>
+    <div class="row" style="align-items:center;margin-bottom:4px"><h2 class="sec" style="flex:1;margin:0">Deposits</h2><button class="btn sm" id="depBpAll" type="button">Check all BankPay recharges</button></div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${l}${k==='all'?` (${_deps.length})`:` (${grp(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Paid from</th><th>Method</th><th>Amount</th><th>Ref</th><th>Status</th><th></th></tr></thead><tbody id="depRows"></tbody></table></div>`;
   $('depSearch').addEventListener('input', drawDeps);
+  $('depBpAll').addEventListener('click', async()=>{ const b=$('depBpAll'); b.disabled=true; b.textContent='Checking…'; const d=await api('/admin/deposits/bankpay-check-all',{}); toast(d.message||d.status,d.status==='success'?(d.credited?'ok':''):'err'); renderDeposits(); });
   document.querySelectorAll('[data-df]').forEach(b=>b.addEventListener('click',()=>{ _depFilter=b.dataset.df; drawDeps(); document.querySelectorAll('[data-df]').forEach(x=>x.classList.toggle('active',x.dataset.df===_depFilter)); }));
   drawDeps();
 }
@@ -2046,6 +2047,7 @@ function drawDeps(){
     // as every other owner-only control, rather than showing one that just
     // errors.
     let actions = '';
+    if (d.method==='bankpay' && d.status!=='matched') actions += `<button class="btn sm" data-bpdchk="${esc(d.id)}">Check status</button> `;
     if (SESSION_ROLE === 'owner' && stuck) {
       actions = `<button class="btn ok sm" data-force="${esc(d.id)}">Force-credit</button>`;
     }
@@ -2120,6 +2122,7 @@ function drawDeps(){
     b.disabled=true;b.textContent='…'; const d=await api('/admin/deposit/reject',{depositId:b.dataset.depReject});
     toast(d.message||d.status,d.status==='success'?'ok':'err'); renderDeposits(); refreshBadges();
   }));
+  document.querySelectorAll('[data-bpdchk]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); b.disabled=true; b.textContent='…'; const d=await api('/admin/deposit/bankpay-check',{depositId:b.dataset.bpdchk}); toast(d.message||d.status,d.status==='success'?(d.outcome==='credited'?'ok':''):'err'); renderDeposits(); }));
   document.querySelectorAll('[data-force]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
     if(!confirm('Credit this deposit? Only do this if you have verified the money actually landed.'))return;

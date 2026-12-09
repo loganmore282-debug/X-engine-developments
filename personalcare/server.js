@@ -6806,6 +6806,43 @@ async function reconcileBankpayOrders() {
   finally { _bankpayReconciling = false; }
   return credited;
 }
+// Admin: ask BankPay about one recharge, right now (no throttle). Paid -> credited (through the same guarded path as the notice), closed -> failed, otherwise says what BankPay answered.
+async function bankpayCheckDeposit(depId, source) {
+  const ref = db.collection('pendingDeposits').doc(depId), snap = await ref.get();
+  if (!snap.exists || snap.data().method !== 'bankpay') return { outcome: 'missing', text: 'This is not a BankPay recharge.' };
+  const d = snap.data();
+  if (depositFullyCredited(d)) return { outcome: 'credited-before', text: 'Already credited.' };
+  const cfg = bankpayCfg(await getSettings()); if (!cfg) return { outcome: 'off', text: 'BankPay is not switched on.' };
+  const q = await bankpay.queryOrder(cfg, d.ref);
+  await bankpayNoteOrder(ref, d, q);
+  if (!q.ok) return { outcome: 'noanswer', text: 'BankPay did not give a usable answer: ' + String(q.raw || 'empty').slice(0, 120) };
+  const stateText = String(q.stateText || q.state || '');
+  if (q.paid && q.amount > 0) { const ok = await bankpaySettle(depId, q.amount, q.transId, source || 'admin-check'); return { outcome: ok ? 'credited' : 'paid-not-credited', text: ok ? 'BankPay says it is paid (' + stateText + '). The member was credited.' : 'BankPay says it is paid but it could not be credited automatically (amount or state check). Look at it by hand.', stateText }; }
+  if (q.closed && d.status === 'pending') { await bankpayFail(ref, 'The payment page expired or no payment channel was available. Please try again.', { bankpayState: q.state }); try { _notifyDeposit(depId); } catch (_) {} return { outcome: 'closed', text: 'BankPay closed this order (' + stateText + '). It is marked failed.', stateText }; }
+  return { outcome: 'wait', text: 'BankPay says: ' + (stateText || 'not paid yet') + '.', stateText };
+}
+app.post('/admin/deposit/bankpay-check', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const id = String((req.body || {}).depositId || ''); if (!id) return res.status(400).json({ status: 'error', message: 'depositId required' });
+  try { const r = await bankpayCheckDeposit(id, 'admin-check'); logAdminAction(req, 'deposit_bankpay_checked', { depositId: id, outcome: r.outcome }); res.json({ status: 'success', outcome: r.outcome, message: r.text }); }
+  catch (e) { console.error('bankpay deposit check:', e.message); res.status(500).json({ status: 'error', message: 'Could not check it right now' }); }
+});
+// All the open BankPay recharges at once (the unpaid ones of the last 3 days, up to 150).
+let _bankpayCheckAllBusy = false;
+app.post('/admin/deposits/bankpay-check-all', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  if (_bankpayCheckAllBusy) return res.status(409).json({ status: 'error', message: 'A check is already running. Try again in a moment.' });
+  _bankpayCheckAllBusy = true;
+  try {
+    const snap = await db.collection('pendingDeposits').where('method', '==', 'bankpay').limit(3000).get();
+    const now = Date.now(), rows = snap.docs.filter(d => { const x = d.data(); return !depositFullyCredited(x) && (now - (tsMillis(x.createdAt) || now)) < 3 * 24 * 3600 * 1000; }).slice(0, 150);
+    const t = { checked: 0, credited: 0, closed: 0, waiting: 0, noanswer: 0, review: 0 };
+    for (const d of rows) { const r = await bankpayCheckDeposit(d.id, 'admin-check'); t.checked++; if (r.outcome === 'credited') t.credited++; else if (r.outcome === 'closed') t.closed++; else if (r.outcome === 'wait') t.waiting++; else if (r.outcome === 'noanswer') t.noanswer++; else if (r.outcome === 'paid-not-credited') t.review++; }
+    logAdminAction(req, 'deposits_bankpay_checked_all', t);
+    res.json({ status: 'success', ...t, message: `Checked ${t.checked} BankPay recharge(s): ${t.credited} credited, ${t.closed} closed by BankPay, ${t.waiting} still unpaid` + (t.noanswer ? `, ${t.noanswer} BankPay did not answer` : '') + (t.review ? `, ${t.review} paid but need a look` : '') + '.' });
+  } catch (e) { console.error('bankpay check all:', e.message); res.status(500).json({ status: 'error', message: 'Could not check right now' }); }
+  finally { _bankpayCheckAllBusy = false; }
+});
 // A BankPay order nobody paid is closed after its hour plus an hour of grace (a late "paid" call still credits it: see bankpaySettle).
 async function sweepBankpayOrders() {
   try {

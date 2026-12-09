@@ -271,3 +271,6 @@ Owner: "I want a referral code in a link to determine what will the default coun
 
 ## Bot: agents share one conversation
 - Every agent gets the ticket line and each member message. When an agent answers, the member gets it AND every other agent gets "<name> answered:" plus a copy under the same ticket line (all registered in `botRelay`, so any agent can reply to any copy). Any agent can close it. Test: `test-telegram-bot.js` "two agents share one conversation".
+
+## Admin: check a BankPay recharge's status
+- Admin → Deposits: every unfinished BankPay recharge has a **Check status** button, and the page has **Check all BankPay recharges** (the unpaid ones of the last 3 days, up to 150). `/admin/deposit/bankpay-check` and `/admin/deposits/bankpay-check-all` ask BankPay now (no throttle) via `bankpayCheckDeposit`: paid → credited through the guarded `bankpaySettle`, closed → failed, otherwise the row shows "BankPay says: …". The 3-minute automatic reconcile still runs on its own.

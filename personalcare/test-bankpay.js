@@ -123,6 +123,19 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   const su2 = await J('POST', '/auth/signup', { phone: '9' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su2.j.token);
   eq((await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, su2.j.token)).s, 404, "another member cannot read someone's order");
   refuse = true; await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 40000 }, su2.j.token); eq(r.s, 502, 'a refused order is a 502'); ok(/busy/i.test(r.j.message) && !/Merchant/.test(r.j.message), 'with a friendly message, never the gateway text');
+  // admin: check a recharge's status with BankPay (one, and all)
+  refuse = false; await sleep(3100);
+  { const T2 = su2.j.token; const o1 = await J('POST', '/deposit/bankpay/order', { amount: 31000 }, T2); await sleep(3100); const o2 = await J('POST', '/deposit/bankpay/order', { amount: 32000 }, T2); await sleep(3100); const o3 = await J('POST', '/deposit/bankpay/order', { amount: 33000 }, T2);
+    eq([o1.s, o2.s, o3.s], [200, 200, 200], 'three orders for the check tests');
+    eq((await J('POST', '/admin/deposit/bankpay-check', { depositId: o1.j.depositId })).s, 401, 'checking a recharge needs the admin key'); eq((await J('POST', '/admin/deposits/bankpay-check-all', {})).s, 401, 'and so does checking them all');
+    let c = await J('POST', '/admin/deposit/bankpay-check', { depositId: o1.j.depositId }, KEY); eq([c.s, c.j.outcome], [200, 'wait'], 'an unpaid order says BankPay has not been paid yet'); ok(/NOTPAY/.test(c.j.message), 'with BankPay\'s own state: ' + c.j.message);
+    const w0 = await wallet(T2); orders.get(o1.j.reference).paid = true; orders.get(o1.j.reference).act = 31000;
+    c = await J('POST', '/admin/deposit/bankpay-check', { depositId: o1.j.depositId }, KEY); ok(['credited', 'credited-before'].includes(c.j.outcome), 'a paid order is credited: ' + c.j.outcome); eq(await wallet(T2), w0 + 31000, 'the member got the money');
+    c = await J('POST', '/admin/deposit/bankpay-check', { depositId: o1.j.depositId }, KEY); eq(c.j.outcome, 'credited-before', 'checking it again credits nothing more'); eq(await wallet(T2), w0 + 31000, 'the wallet is unchanged');
+    orders.get(o2.j.reference).closed = true; orders.get(o3.j.reference).paid = true; orders.get(o3.j.reference).act = 33000;
+    const all = await J('POST', '/admin/deposits/bankpay-check-all', {}, KEY); eq(all.s, 200, 'check all answers'); ok(all.j.checked >= 1 && /Checked \d+ BankPay recharge/.test(all.j.message), 'and says what it did: ' + all.j.message);
+    eq(await wallet(T2), w0 + 31000 + 33000, 'the paid one was credited, once'); const rows = (await J('POST', '/admin/deposits/list', {}, KEY)).j.deposits; ok(rows.find(x => x.id === o2.j.depositId).status === 'failed', 'the one BankPay closed is marked failed');
+    eq((await J('POST', '/admin/deposit/bankpay-check', { depositId: 'nope' }, KEY)).j.outcome, 'missing', 'an unknown recharge is reported, not crashed'); }
   // settings
   r = await J('POST', '/admin/settings/update', { settings: { bankpayBankcode: 'bad code!' } }); eq(r.s, 401, 'settings need the owner');
   console.log(`PASS: BankPay deposits (${n} checks)`); child.kill('SIGKILL'); fake.close(); process.exit(0);
