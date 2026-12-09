@@ -216,6 +216,19 @@ const balance = async m => (await J('GET', '/account', undefined, false, m.tok))
     eq((await J('POST', '/admin/bot/unblock', { id: String(UD) }, true)).s, 200, 'the owner unblocks'); tap(UD, 'm:agent', { fromId: UD }); await waitFor(s => sent.indexOf(s) >= n2 && s.chat === String(AG) && /opened by/.test(s.text || ''), 'after unblocking the ticket opens again');
     const UE = 730004; say(AG, '/block ' + UE, { fromId: AG }); await waitFor(s => s.chat === String(AG) && /Blocked/.test(s.text || '') && /730004/.test(s.text || ''), 'an agent blocks by /block ID'); let n3 = sent.length; tap(UE, 'm:agent', { fromId: UE }); await sleep(900); eq(sent.length, n3, 'the member blocked with /block gets nothing');
     say(AG, '/unblock ' + UE, { fromId: AG }); await waitFor(s => s.chat === String(AG) && /Unblocked/.test(s.text || ''), 'an agent unblocks with /unblock ID'); }
+  // ---- two agents share one conversation: each sees the member's messages AND the other agent's answers ----
+  { const AG2 = 80011, UF = 730005, nf = sent.length; eq((await J('POST', '/admin/bot/agent/add', { id: String(AG2) }, true)).s, 200, 'a second agent is added');
+    tap(UF, 'm:agent', { fromId: UF }); const h1 = await waitFor(s => sent.indexOf(s) >= nf && s.chat === String(AG) && /opened by/.test(s.text || ''), 'agent 1 gets the ticket'); const h2 = await waitFor(s => sent.indexOf(s) >= nf && s.chat === String(AG2) && /opened by/.test(s.text || ''), 'agent 2 gets the same ticket');
+    const nm = sent.length; say(UF, 'my money is missing', { fromId: UF });
+    const c1 = await waitFor(s => sent.indexOf(s) >= nm && s.chat === String(AG) && s.copyOf && s.from === String(UF), 'agent 1 sees the member message'); const c2 = await waitFor(s => sent.indexOf(s) >= nm && s.chat === String(AG2) && s.copyOf && s.from === String(UF), 'agent 2 sees the member message too');
+    const na = sent.length; say(AG, 'Please send me the transaction ID', { fromId: AG, reply: c1.id });
+    await waitFor(s => sent.indexOf(s) >= na && s.chat === String(UF) && s.copyOf && s.from === String(AG), 'the member gets the first agent\'s answer');
+    await waitFor(s => sent.indexOf(s) >= na && s.chat === String(AG2) && /answered:/.test(s.text || ''), 'the second agent is told who answered'); const seen2 = await waitFor(s => sent.indexOf(s) >= na && s.chat === String(AG2) && s.copyOf && s.from === String(AG), 'and sees the first agent\'s answer in the same conversation');
+    eq(sent.filter((s, i) => i >= na && s.chat === String(AG) && (/answered:/.test(s.text || '') || (s.copyOf && s.from === String(AG)))).length, 0, 'the agent who answered is not sent his own answer back');
+    const nb = sent.length; say(AG2, 'Also, what is the amount?', { fromId: AG2, reply: seen2.id });
+    await waitFor(s => sent.indexOf(s) >= nb && s.chat === String(UF) && s.copyOf && s.from === String(AG2), 'the second agent can answer by replying to the shared copy'); await waitFor(s => sent.indexOf(s) >= nb && s.chat === String(AG) && /answered:/.test(s.text || ''), 'and the first agent sees that answer');
+    say(AG2, '/close', { fromId: AG2, reply: seen2.id }); await waitFor(s => s.chat === String(UF) && /closed by our team/.test(s.text || '') && sent.indexOf(s) >= nb, 'either agent can close it');
+    eq((await J('POST', '/admin/bot/agent/remove', { id: String(AG2) }, true)).s, 200, 'the second agent is removed again'); }
   // ---- 8) off: nothing is read ----
   eq((await J('POST', '/admin/bot/save', { enabled: false }, true)).s, 200, 'switched off'); await sleep(1500); const before = sent.length; say(7099, '/start'); await sleep(2500); eq(sent.length, before, 'a switched-off bot answers nobody');
   console.log('PASS: Telegram bot (' + n + ' checks)'); child.kill('SIGKILL'); fake.close(); process.exit(0);

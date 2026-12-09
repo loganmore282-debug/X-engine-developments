@@ -2317,7 +2317,7 @@ async function renderBot(silent){
     </div>
     <h2 class="sec">Agents (chat with members through the bot, in your own Telegram inbox)</h2>
     <div class="panel-card" id="botAgents">
-      <p class="muted" style="margin:0 0 8px">Tickets and password reset requests are sent to each agent's private chat with the bot. <b>To add yourself:</b> open the bot in Telegram, press Start, send <code>/myid</code>, then type the number it shows here. Reply to a member's message to answer them; reply <code>/close</code> to end the chat.</p>
+      <p class="muted" style="margin:0 0 8px">Tickets and password reset requests are sent to each agent's private chat with the bot. <b>To add yourself:</b> open the bot in Telegram, press Start, send <code>/myid</code>, then type the number it shows here. Reply to a member's message to answer them; reply <code>/close</code> to end the chat. <b>All agents share each conversation:</b> every agent sees the member's messages and the other agents' answers, and any of them can reply or close it.</p>
       ${(r.agents||[]).length?(r.agents||[]).map(a=>`<div class="switch-row" style="align-items:center"><span><b>${esc(a)}</b></span><button class="btn ghost sm" data-agentdel="${esc(a)}">Remove</button></div>`).join(''):'<span class="muted">No agent yet.</span>'}
       <div class="row" style="gap:8px;margin-top:10px;align-items:flex-end"><div style="flex:1"><label>Telegram ID</label><input id="botAgentId" inputmode="numeric" placeholder="for example 123456789"></div><button class="btn sm" id="botAgentAdd">Add agent</button>${(r.agents||[]).length?'<button class="btn ghost sm" id="botAgentTest">Send test</button>':''}</div>
     </div>

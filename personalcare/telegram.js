@@ -168,6 +168,15 @@ module.exports = function createBot(ctx) {
     await putChat(msg.chat.id, { lastTicket: ticketId });
     if (!t.exists || t.data().status !== 'open') { await say(msg.chat.id, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
     await tg('copyMessage', { chat_id: chatId, from_chat_id: msg.chat.id, message_id: msg.message_id }).catch(e => log.warn && log.warn('copy to member failed: ' + e.message));
+    // The whole conversation is shared: every OTHER agent sees what this agent answered, under the same ticket line, and can reply to it too.
+    const heads = t.data().heads || {};
+    for (const tg_ of Object.keys(heads)) {
+      if (tg_ === String(msg.chat.id)) continue;
+      const label = await say(tg_, `<b>${esc(who)}</b> answered:`, { reply_to_message_id: heads[tg_], allow_sending_without_reply: true });
+      if (label) await db.collection('botRelay').doc(tg_ + ':' + label.message_id).set({ ticketId, chatId: String(chatId) });
+      const cp = await tg('copyMessage', { chat_id: tg_, from_chat_id: msg.chat.id, message_id: msg.message_id, reply_to_message_id: heads[tg_], allow_sending_without_reply: true, reply_markup: closeKeys(ticketId).reply_markup }).catch(e => { log.warn && log.warn('copy to another agent failed: ' + e.message); return null; });
+      if (cp) await db.collection('botRelay').doc(tg_ + ':' + cp.message_id).set({ ticketId, chatId: String(chatId) });
+    }
     await db.collection('botTickets').doc(ticketId).update({ lastAgentAt: Date.now(), lastAgent: who }); return true;
   }
 

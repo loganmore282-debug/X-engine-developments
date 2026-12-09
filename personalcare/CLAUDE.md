@@ -268,3 +268,6 @@ Owner: "I want a referral code in a link to determine what will the default coun
 ## Bot: blocking a member from tickets
 - A blocked Telegram ID (collection `botBlocked`, doc id = Telegram ID) gets NOTHING on "Talk to an agent" (`m:agent`), no ticket is made (`openTicket` returns early) and anything they write is swallowed (`toStaff`). The rest of the bot still works for them.
 - Block: the **Block member** button on every ticket, `/block` as a reply to a member's message, `/block 123456789`; unblock with `/unblock 123456789`; `/blocked` lists them. Admin → Telegram bot → **Blocked members** (block by ID, Unblock). Agents cannot be blocked. Routes `/admin/bot/block`, `/admin/bot/unblock`; `status.blocked`. Blocking closes the member's open ticket without telling them.
+
+## Bot: agents share one conversation
+- Every agent gets the ticket line and each member message. When an agent answers, the member gets it AND every other agent gets "<name> answered:" plus a copy under the same ticket line (all registered in `botRelay`, so any agent can reply to any copy). Any agent can close it. Test: `test-telegram-bot.js` "two agents share one conversation".
