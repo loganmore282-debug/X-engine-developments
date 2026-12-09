@@ -239,6 +239,8 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .codebox{background:var(--bg);border-radius:10px;padding:12px;margin-top:12px;font-family:monospace;
     font-size:15px;display:flex;flex-wrap:wrap;gap:8px}
   .mono{font-family:monospace;letter-spacing:.5px}
+  .mcopy{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:12px;font-weight:600;cursor:pointer;word-break:break-all;border-bottom:1px dotted currentColor}
+  .mcopy:active{opacity:.55}
   .code-chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);
     border-radius:8px;padding:5px 6px 5px 10px}
   .code-chip .btn{padding:5px 10px;font-size:12px;border-radius:6px}
@@ -616,6 +618,11 @@ function fileToSquarePng(file, size){
 }
 
 let _toastT=null;
+// An ID that copies when tapped: monospace, and the tap never opens the row underneath.
+function cp(v){ v=String(v==null?'':v); return v?`<span class="mcopy" data-no-i18n role="button" tabindex="0" title="Tap to copy" data-cp="${esc(v)}">${esc(v)}</span>`:''; }
+document.addEventListener('click',async e=>{ const t=e.target.closest&&e.target.closest('.mcopy'); if(!t) return; e.stopPropagation(); e.preventDefault(); const v=t.dataset.cp||t.textContent;
+  let ok=false; try{ await navigator.clipboard.writeText(v); ok=true; }catch(_){ try{ const a=document.createElement('textarea'); a.value=v; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); ok=document.execCommand('copy'); a.remove(); }catch(__){} }
+  toast(ok?'Copied: '+v:'Could not copy','ok'); },true);
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
 
 // All amounts in this panel are ETB (birr), the country is Ethiopia.
@@ -2059,7 +2066,7 @@ function drawDeps(){
     const methodLabel = isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
       : d.method==='bankpay'
-        ? `BankPay<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>BankPay ID: ${d.transId?'<b>'+esc(d.transId)+'</b>':'not received yet'}${d.bankpayStateText?'<br>BankPay says: '+esc(d.bankpayStateText)+(bpWhen?' · checked '+bpWhen:''):''}</span>`
+        ? `BankPay<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>BankPay ID: ${d.transId?cp(d.transId):'not received yet'}${d.bankpayStateText?'<br>BankPay says: '+esc(d.bankpayStateText)+(bpWhen?' · checked '+bpWhen:''):''}</span>`
         : 'Manual Pay';
     const reviewNote = (d.status==='review' && d.autoCreditNote ? `<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(d.autoCreditNote)}</span>` : '')
       + (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '');
@@ -2101,7 +2108,7 @@ function drawDeps(){
       <td>${esc(paidFrom)}</td>
       <td>${methodLabel}</td>
       <td><b>${ugx(d.amount, d.regionKey)}</b>${d.payLocalAmount!=null?`<br><span style="font-size:11px;color:var(--ok)"><b>${esc(d.paySymbol||d.payCurrency)} ${esc(Number(d.payLocalAmount).toLocaleString('en-US'))}</b> to expect</span>`:''}</td>
-      <td>${esc(d.ref||'Not set')}${d.method==='bankpay'&&d.transId?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>BankPay: ${esc(d.transId)}</span>`:''}</td>
+      <td>${d.ref?cp(d.ref):'Not set'}${d.method==='bankpay'&&d.transId?`<br><span class="muted" style="font-size:11px" data-no-i18n>BankPay: </span>${cp(d.transId)}`:''}</td>
       <td>${depNotCredited(d)?'<span class="pill-tag t-bad">Not credited</span>':statusPill(d.status)}${reviewNote}</td>
       <td>${actions}</td></tr>${smsBlock}`;
   }).join(''):'<tr><td colspan="8" class="empty">No recharges</td></tr>';
@@ -2210,8 +2217,8 @@ function drawWits(){
     const who = esc(w.holder||'');
     const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px;word-break:break-all">${esc(w.phone||'')}</span>`
       + (w.byHand&&w.payCurrency?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.payCurrency)} ${esc(w.payLocalNet)}</b> <span class="muted" style="font-size:11px">to this ${esc(w.network)} account</span>`:'')
-      + (w.bankpayOrderId?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>Our order: ${esc(w.bankpayOrderId)}<br>BankPay ID: ${w.bankpayTransId?'<b>'+esc(w.bankpayTransId)+'</b>':'not received yet'}</span>`:'');
-    return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
+      + (w.bankpayOrderId?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>Our order: ${cp(w.bankpayOrderId)}<br>BankPay ID: ${w.bankpayTransId?cp(w.bankpayTransId):'not received yet'}</span>`:'');
+    return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}${w.ref?`<br>${cp(w.ref)}`:''}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
     <td>${witStatusPill(w)}</td>
     <td>${w.status==='pending'?`${_witBankpay?`<button class="btn sm" data-bp="${esc(w.id)}">Pay with BankPay</button> `:''}<button class="btn ok sm" data-proc="${esc(w.id)}">Mark as paid</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`:(w.status==='sending'&&w.payoutMethod==='bankpay'?`<button class="btn sm" data-bpchk="${esc(w.id)}">Check status</button>${SESSION_ROLE==='owner'&&!w.bankpayTransId?` <button class="btn danger sm" data-bprel="${esc(w.id)}">Release</button>`:''}`:'')}</td></tr>`;
@@ -2909,7 +2916,7 @@ function drawTxns(){
   if(q) list=list.filter(t=>(t.description||'').toLowerCase().includes(q)||(t.type||'').includes(q)||(t.userId||'').toLowerCase().includes(q)||(t.ref||'').toLowerCase().includes(q));
   $('txRows').innerHTML = list.length?list.map(t=>`
     <tr class="${t.userId?'clickable':''}" ${t.userId?`data-uid="${esc(t.userId)}"`:''}><td>${fdate(t.createdAt)}</td><td>${esc(txLabel(t.type))}</td><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.description||'')}</td>
-    <td style="font-family:monospace;font-size:12px;white-space:nowrap">${esc(t.ref||'Not set')}</td>
+    <td style="white-space:nowrap">${t.ref?cp(t.ref):'Not set'}</td>
     <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700;white-space:nowrap">${((t.amount||0)>=0?'+':'−')+ugx(Math.abs(t.amount||0), t.regionKey)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No transactions</td></tr>';
   document.querySelectorAll('#txRows tr[data-uid]').forEach(tr=>tr.addEventListener('click',()=>openUser(tr.dataset.uid)));
 }

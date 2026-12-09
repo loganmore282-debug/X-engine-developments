@@ -274,3 +274,6 @@ Owner: "I want a referral code in a link to determine what will the default coun
 
 ## Admin: check a BankPay recharge's status
 - Admin → Deposits: every unfinished BankPay recharge has a **Check status** button, and the page has **Check all BankPay recharges** (the unpaid ones of the last 3 days, up to 150). `/admin/deposit/bankpay-check` and `/admin/deposits/bankpay-check-all` ask BankPay now (no throttle) via `bankpayCheckDeposit`: paid → credited through the guarded `bankpaySettle`, closed → failed, otherwise the row shows "BankPay says: …". The 3-minute automatic reconcile still runs on its own.
+
+## IDs are monospace and tap-to-copy
+- Member app: the ID on Deposit/Withdrawal Records (`.ck-rc-id` > `.ck-mono`) is monospace and copies on tap (`copyText`, "Copy successful"). Admin: `cp(v)` renders `<span class="mcopy">` (monospace, dotted underline) and ONE capture-phase click listener copies it and stops the row underneath from opening. Used for the recharge ref + BankPay ID (Deposits), the withdrawal ID + our order + BankPay ID (Withdrawals), and the Ref column (Transactions). Telegram shows IDs in `<code>` (tap to copy).
