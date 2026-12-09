@@ -547,7 +547,7 @@ app.use(async (req, res, next) => {
 const DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000, payNameManual: '',
   unavailableWallets: ['M-Pesa', 'Commercial Bank of Ethiopia'],   // payout wallets the owner marked Unavailable (members see it and cannot pick it); Admin > Payment
-  bankpayEnabled: true, bankpayBankcode: 'bank', bankpayPayoutEnabled: false, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@example.com',   // (the three bankpayPayout* fields: withdrawals through BankPay, off until the owner switches it on in Admin > Payment) BankPay deposits (needs BANKPAY_MEMBER_ID and BANKPAY_KEY on the server); the code is the payment type BankPay gave for ETB
+  humanCheckEnabled: true, bankpayEnabled: true, bankpayBankcode: 'bank', bankpayPayoutEnabled: false, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@example.com',   // (the three bankpayPayout* fields: withdrawals through BankPay, off until the owner switches it on in Admin > Payment) BankPay deposits (needs BANKPAY_MEMBER_ID and BANKPAY_KEY on the server); the code is the payment type BankPay gave for ETB
   welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
@@ -2806,7 +2806,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (['teamBonuses', 'bonusIdByTarget', 'referralBonuses', 'productBonuses', 'referencePrefix', 'parkedHosts', 'baseDomain', 'bankpayEnabled', 'bankpayBankcode', 'bankpayPayoutEnabled', 'bankpayPayoutBankcode', 'bankpayPayoutEmail'].includes(k)) continue;
+      if (['teamBonuses', 'bonusIdByTarget', 'referralBonuses', 'productBonuses', 'referencePrefix', 'parkedHosts', 'baseDomain', 'humanCheckEnabled', 'bankpayEnabled', 'bankpayBankcode', 'bankpayPayoutEnabled', 'bankpayPayoutBankcode', 'bankpayPayoutEmail'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -4370,10 +4370,85 @@ async function slowWrongGuess(fails) {
   const f = Number(fails) || 0;
   if (f > 5) await new Promise(r => setTimeout(r, Math.min(3000, (f - 5) * 500)));
 }
+// ═══════════════════════════════════════════
+// HUMAN CHECK (against bots), the gentle kind
+// A small proof-of-work puzzle that the PHONE solves by itself (no typing, no picture to pick): the server gives a random salt and a number of bits, the phone finds a
+// number n so that SHA-256(salt:n) starts with that many zero bits. A phone does it in a fraction of a second, a bot farm pays for every account.
+// RULES (the owner had a version of this in Tap Duel that disturbed logins, so this one is built to stay out of the way):
+//   * SIGN-UP always asks (15 bits, +1 per recent sign-up from the same address, at most 17), plus a hidden field a person never fills.
+//   * LOGIN asks for NOTHING on a normal sign-in. Only after 3 wrong passwords on the same number in 10 minutes (or 20 from the same address) is a puzzle asked,
+//     BEFORE the password is looked at, so a puzzle never counts as a wrong password and a correct password is never refused: it only has to solve the puzzle first.
+//   * A puzzle is signed by the server (HMAC), single use, valid 6 minutes, tied to the KIND of request and (for a login) the number -- NOT to the network address
+//     (a phone on mobile data changes address between two requests).
+//   * Nothing is ever refused because of speed or a missing header: those only add a few bits of work. Only a filled hidden field on sign-up is refused.
+//   * It fails OPEN: if anything inside the check breaks, the request goes on. Admin > Settings has a switch (humanCheckEnabled) and PERSONALCARE_HUMAN_CHECK=0 turns it off.
+//   * On in production; off in development unless PERSONALCARE_HUMAN_CHECK=1.
+// ═══════════════════════════════════════════
+async function humanCheckOn() {
+  if (process.env.PERSONALCARE_HUMAN_CHECK === '0') return false;
+  if (process.env.PERSONALCARE_HUMAN_CHECK !== '1' && process.env.NODE_ENV !== 'production') return false;
+  try { return (await getSettings()).humanCheckEnabled !== false; } catch (_) { return false; }
+}
+const HC_SECRET = crypto.randomBytes(32), HC_TTL_MS = (process.env.NODE_ENV !== 'production' && Number(process.env.PERSONALCARE_PUZZLE_TTL_MS)) || 6 * 60 * 1000;
+const hcMac = text => crypto.createHmac('sha256', HC_SECRET).update(text).digest('hex').slice(0, 32);
+const hcBind = (kind, who) => hcMac('bind|' + kind + '|' + (who || ''));
+const _hcSpent = new Map(), _hcSignups = new Map(), _hcPhoneFails = new Map(), _hcIpFails = new Map(), _hcIssued = new Map();
+const hcTrim = m => { if (m.size > 50000) for (const k of m.keys()) { m.delete(k); if (m.size < 40000) break; } };
+const hcRecent = (m, k, ms) => { const now = Date.now(); return (m.get(k) || []).filter(t => now - t < ms); };
+function newPuzzle(bits, kind, who) {
+  const salt = crypto.randomBytes(16).toString('hex'), payload = [Date.now() + HC_TTL_MS, bits, kind, hcBind(kind, who), salt].join('.');
+  return { id: payload + '.' + hcMac(payload), salt, bits };
+}
+function leadingZeroBits(buf) { let n = 0; for (const b of buf) { if (b === 0) { n += 8; continue; } n += Math.clz32(b) - 24; break; } return n; }
+// true when pow = {id, nonce} solves a puzzle THIS server signed for this kind of request (and this number); spends it
+function puzzleSolved(pow, kind, who) {
+  if (!pow || typeof pow !== 'object') return false;
+  const id = String(pow.id || ''), nonce = String(pow.nonce == null ? '' : pow.nonce);
+  if (id.length > 300 || !/^\d{1,12}$/.test(nonce)) return false;
+  const i = id.lastIndexOf('.'); if (i < 0) return false;
+  const payload = id.slice(0, i), mac = id.slice(i + 1), want = hcMac(payload);
+  if (mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return false;
+  const [exp, bits, k, bind, salt] = payload.split('.');
+  if (Number(exp) < Date.now() || k !== kind || bind !== hcBind(kind, who) || _hcSpent.has(id)) return false;
+  _hcSpent.set(id, Number(exp)); if (_hcSpent.size > 50000) { const now = Date.now(); for (const [key, ex] of _hcSpent) if (ex < now) _hcSpent.delete(key); }
+  return leadingZeroBits(crypto.createHash('sha256').update(salt + ':' + nonce).digest()) >= Number(bits);
+}
+// what the request itself says: { bot } only for something no person's page can send, else a few extra bits
+function hcSignals(req, kind) {
+  const b = req.body || {}, h = req.headers || {}; let extra = 0;
+  if (kind === 'signup') {
+    if (typeof b.hp === 'string' && b.hp.length) return { bot: 'hidden field filled' };
+    const ft = Number(b.ft);
+    if (b.ft === undefined) extra += 2; else if (!Number.isFinite(ft) || ft < 400) extra += 2;   // an older page, a script, or a form filled in impossibly fast: more work, never a refusal
+  }
+  if (b.wd === 1 || b.wd === true) extra += 3;                                                     // the browser says it is automated
+  if (String(h['sec-fetch-site'] || '') === 'cross-site') extra += 2;
+  return { extra };
+}
+// Answers 428 with a puzzle (or 429 when puzzles are being farmed) and returns false; returns true when the request may go on.
+function humanGuard(req, res, kind, who, bits, sig) {
+  try {
+    if (puzzleSolved(req.body && req.body.pow, kind, who)) return true;
+    const ip = ipKey(req.ip), list = hcRecent(_hcIssued, ip, 60000), cap = Number(process.env.PERSONALCARE_HC_ISSUE_PER_MIN) || 120;
+    if (list.length >= cap) { res.status(429).json({ status: 'error', code: 'TOO_MANY_REQUESTS', retryAfterSec: 30, message: 'Too many attempts. Please wait a minute and try again.' }); return false; }
+    list.push(Date.now()); _hcIssued.set(ip, list); hcTrim(_hcIssued);
+    res.status(428).json({ status: 'error', code: 'HUMAN_CHECK', message: 'Checking that you are human.', challenge: newPuzzle(Math.min(20, (typeof bits === 'function' ? bits() : bits) + ((sig && sig.extra) || 0)), kind, who) });
+    return false;
+  } catch (e) { console.error('Human check error (let through):', e.message); return true; }
+}
+function hcSignupBits(ip) { const list = hcRecent(_hcSignups, ip, 10 * 60 * 1000); list.push(Date.now()); _hcSignups.set(ip, list); hcTrim(_hcSignups); return Math.min(17, 14 + list.length); }
+const hcPhoneFailCount = phone => hcRecent(_hcPhoneFails, phone, 10 * 60 * 1000).length;
+const hcIpFailCount = ip => hcRecent(_hcIpFails, ip, 10 * 60 * 1000).length;
+function hcLoginFailed(phone, ip) {
+  const a = hcRecent(_hcPhoneFails, phone, 10 * 60 * 1000); a.push(Date.now()); _hcPhoneFails.set(phone, a); hcTrim(_hcPhoneFails);
+  const b = hcRecent(_hcIpFails, ip, 10 * 60 * 1000); b.push(Date.now()); _hcIpFails.set(ip, b); hcTrim(_hcIpFails);
+}
+const hcLoginOk = phone => _hcPhoneFails.delete(phone);
+
 // Only a very high per-address ceiling remains (it protects the server, not accounts): many members share one mobile-carrier address and a member who
 // forgot the password must be able to keep trying.
 // Only FAILED attempts count: many honest members share one carrier address, and a correct login must never use up the allowance.
-const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 1000, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
+const memberAuthLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 1000, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, requestWasSuccessful: (_q, r) => r.statusCode < 400 || r.statusCode === 428,   // the 'solve the puzzle' answer is not a failure
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
 const memberSignupLimiter = rateLimit({ keyGenerator: r => ipKey(r.ip), windowMs: 5 * 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
@@ -4386,6 +4461,12 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
     { const sp = splitAccountPhone(phone); if (sp.iso && !isOfferedIso(sp.iso)) return res.status(400).json({ status: 'error', code: 'COUNTRY_NOT_OPEN', message: 'Sign-up is not open in that country yet.' }); }
+    // the human check comes after the cheap checks above (a mistyped number never costs a puzzle) and before anything is created
+    if (await humanCheckOn()) {
+      const sig = hcSignals(req, 'signup');
+      if (sig.bot) { console.warn('Human check refused (signup): ' + sig.bot + ' from ' + ipKey(req.ip)); return res.status(403).json({ status: 'error', code: 'HUMAN_REFUSED', message: 'We could not confirm this request. Please close and reopen the app, then try again.' }); }
+      if (!humanGuard(req, res, 'signup', '', () => hcSignupBits(ipKey(req.ip)), sig)) return;   // a solved puzzle passes; otherwise a puzzle is handed out
+    }
     const uid = newMemberUid();
     const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent({
       uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp()
@@ -4404,6 +4485,12 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
     if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
     const id = memberAccountId(phone);
+    // The human check on login: ONLY after repeated wrong passwords (see the notes above hcMac). It is asked BEFORE the password is looked at, so it never counts as a wrong
+    // password, and a correct password only has to solve the puzzle first.
+    if (await humanCheckOn()) {
+      const pf = hcPhoneFailCount(id), ipf = hcIpFailCount(ipKey(req.ip));
+      if (pf >= 3 || ipf >= 20) { if (!humanGuard(req, res, 'login', id, 15 + (pf >= 6 ? 1 : 0) + (ipf >= 40 ? 1 : 0), hcSignals(req, 'login'))) return; }
+    }
     // One guess at a time per login: the lock check, the password check and the failure count must not interleave, or a burst
     // of parallel guesses is all checked before the first failure is counted and the lockout never bites.
     const outcome = await withLock('loginflow:' + id, async () => {
@@ -4425,7 +4512,8 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
       if (Number(acct.failCount) > 0) await snap.ref.update({ failCount: 0 }).catch(() => {});
       return { acct };
     });
-    if (outcome.bad) { await slowWrongGuess(outcome.fails); return bad(); }
+    if (outcome.bad) { hcLoginFailed(id, ipKey(req.ip)); await slowWrongGuess(outcome.fails); return bad(); }
+    hcLoginOk(id);
     const acct = outcome.acct;
     sessionReply(res, acct.uid, await sessionPolicy.createMemberSession(db, acct.uid, acct.phone));
   } catch (e) {
@@ -4630,7 +4718,7 @@ const SETTINGS_CRITICAL_RANGES = {
 };
 // The payout wallets a member can bind, and the ones the owner switched to Unavailable (Admin > Payment).
 const PAYOUT_WALLETS = ['Telebirr', 'M-Pesa', 'Commercial Bank of Ethiopia'];
-const SETTINGS_BOOLEAN_FIELDS = ['bankpayEnabled', 'bankpayPayoutEnabled', 'maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'annEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['bankpayEnabled', 'humanCheckEnabled', 'bankpayPayoutEnabled', 'maintenanceMode', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'annEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

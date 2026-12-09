@@ -260,6 +260,10 @@ var LANG_ROWS = [
   ['Current Balance', 'Ssente Eziriwo Kati', 'Salio la Sasa', 'Solde actuel', 'Amafaranga ariho ubu', 'Sente Eziriho Hati'],
   ['Current streak', 'Ennaku z\'obutasalako', 'Mfululizo wa sasa', 'S\u00e9rie en cours', 'Umubare w\'iminsi ikurikiranye', 'Orukurato hati'],
   ['Customer Service', 'Obuyambi eri Abaguzi', 'Huduma kwa Wateja', 'Service client', 'Serivisi z\'abakiriya', 'Obuhwezi bw\'Abaguzi'],
+  ['Checking that you are human', 'Tukakasa nti oli muntu', 'Tunakagua kuwa wewe ni binadamu', 'Vérification que vous êtes humain', '', ''],
+  ['This only takes a moment.', 'Kino kitwala akaseera katono.', 'Hii huchukua muda mfupi tu.', 'Cela ne prend qu\'un instant.', '', ''],
+  ['We could not confirm this request. Please close and reopen the app, then try again.', '', '', 'Nous n\'avons pas pu confirmer cette demande. Fermez puis rouvrez l\'application, puis réessayez.', '', ''],
+  ['We could not complete the security check. Check your connection and try again.', '', '', 'Nous n\'avons pas pu terminer la vérification de sécurité. Vérifiez votre connexion et réessayez.', '', ''],
   ['Daily Check-in', 'Okukyalira Buli Lunaku', 'Kuhudhuria Kila Siku', 'Pointage quotidien', 'Kwiyandikisha buri munsi', 'Okwoleka Buri Izooba'],
   ['Deposit Instructions', 'Ebiragiro by\'Okuteeka Ssente', 'Maelekezo ya Kuweka Pesa', 'Instructions de d\u00e9p\u00f4t', 'Amabwiriza yo kubitsa', 'Ebiragiro by\'Okuta Sente'],
   ['Edit Wallet', 'Kyusa Ensawo', 'Hariri Pochi', 'Modifier le portefeuille', 'Hindura umufuka', 'Hindura Ensaho'],
@@ -1141,6 +1145,10 @@ var LANG_AM = [
   ['Current Balance', 'የአሁኑ ቀሪ ሂሳብ'],
   ['Current streak', 'የአሁኑ ተከታታይ ቀናት'],
   ['Customer Service', 'የደንበኞች አገልግሎት'],
+  ['Checking that you are human', 'ሰው መሆንዎን በማረጋገጥ ላይ'],
+  ['This only takes a moment.', 'ይህ ትንሽ ጊዜ ብቻ ይወስዳል።'],
+  ['We could not confirm this request. Please close and reopen the app, then try again.', 'ይህን ጥያቄ ማረጋገጥ አልቻልንም። እባክዎ መተግበሪያውን ዘግተው እንደገና ይክፈቱና ይሞክሩ።'],
+  ['We could not complete the security check. Check your connection and try again.', 'የደህንነት ማረጋገጫውን ማጠናቀቅ አልቻልንም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።'],
   ['Daily Check-in', 'ዕለታዊ ምዝገባ'],
   ['Deposit Instructions', 'የገንዘብ ማስገቢያ መመሪያ'],
   ['Edit Wallet', 'ቦርሳ አርትዕ'],
@@ -2794,6 +2802,8 @@ function fbErrMsg(e){
   if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
   if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
   if (code === 'auth/too-many-requests') return 'Too many attempts. Try again shortly.';
+  if (code === 'auth/human-refused') return 'We could not confirm this request. Please close and reopen the app, then try again.';
+  if (code === 'auth/human-failed') return 'We could not complete the security check. Check your connection and try again.';
   // A weak connection is the commonest real failure here, and without these
   // the member was shown Firebase's own developer text, e.g.
   // "Firebase: Error (auth/network-request-failed)."

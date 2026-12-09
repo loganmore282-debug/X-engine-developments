@@ -3392,6 +3392,8 @@ async function renderSettings(){
            please make sure every withdrawal time is reading very well on each
            country". -->
       <p class="muted" id="witNow" style="margin:6px 0 0;font-weight:600"></p>
+      <div class="switch-row" style="margin-top:8px"><span><b>Anti-bot check</b> <span class="muted">(a short puzzle the phone solves by itself on sign-up, and on login only after 3 wrong passwords; switch off if anyone has trouble)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sHuman" ${s.humanCheckEnabled!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sMaint" ${s.maintenanceMode?'checked':''} style="width:auto"></label></div>
       <label>Maintenance duration (minutes) &mdash; shown as "Please try again in 30 minutes."</label><input id="sMaintMin" type="number" min="1" max="10080" step="1" value="${v('maintenanceMinutes',30)}">
@@ -3516,7 +3518,7 @@ async function renderSettings(){
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently
       // dropping it.
-      allowedOrigins:$('sAllowedOrigins').value, maintenanceMode:$('sMaint').checked,
+      allowedOrigins:$('sAllowedOrigins').value, humanCheckEnabled:$('sHuman').checked, maintenanceMode:$('sMaint').checked,
       maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(+$('sMaintMin').value||30))),
     };
     const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Rates saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
