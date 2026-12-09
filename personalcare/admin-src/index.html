@@ -2183,7 +2183,10 @@ async function renderWithdrawals(){
 function witStatusPill(w){
   if(w.status==='pending') return `<span class="pill-tag t-warn">Awaiting approval</span>`;
   // A row left over from the days of automatic payouts: it may already have been sent, so it has no button here.
-  if(w.status==='sending' && w.payoutMethod==='bankpay') return `<span class="pill-tag t-warn">Sending via BankPay</span>${w.bankpayNote?`<br><span class="muted" style="font-size:11px">${esc(w.bankpayNote)}</span>`:''}`;
+  if(w.status==='sending' && w.payoutMethod==='bankpay'){
+    const when = w.bankpayCheckedAt ? new Date(Number(w.bankpayCheckedAt)).toLocaleTimeString('en-GB',{timeZone:'Africa/Addis_Ababa',hour:'2-digit',minute:'2-digit'}) : '';
+    return `<span class="pill-tag t-warn">Sending via BankPay</span>${w.bankpayNote?`<br><span class="muted" style="font-size:11px">${esc(w.bankpayNote)}</span>`:''}<br><span class="muted" style="font-size:11px;word-break:break-all">${w.bankpayStateText?'BankPay: '+esc(w.bankpayStateText)+(when?' &middot; checked '+when:''):'Waiting for BankPay to answer (checked every 3 minutes)'}<br>Order ${esc(w.bankpayOrderId||'')}</span>`;
+  }
   if(w.status==='sending') return `<span class="pill-tag t-bad">Old automatic payout, check your records</span>`;
   if(w.status==='pending' && w.bankpayNote) return `<span class="pill-tag t-warn">Awaiting approval</span><br><span class="muted" style="font-size:11px">${esc(w.bankpayNote)}</span>`;
   return statusPill(w.status);

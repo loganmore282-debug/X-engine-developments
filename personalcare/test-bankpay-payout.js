@@ -107,7 +107,8 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     w = (await listW()).withdrawals.find(x => x.id === m3.wid); eq(w.status, 'declined', 'failed -> declined'); await sleep(200);
     eq(await wallet(m3.tok), m3.after + 20000, 'the member was refunded the full 20,000 exactly once');
     // 4: m2 stays sending; the order query settles it (paid) without a notice
-    const ord2 = [...payouts.keys()][1]; payouts.get(ord2).state = 'SUCCESS';
+    const ord2 = [...payouts.keys()][1]; payouts.get(ord2).state = 'WAIT PAY';
+    { const pre = await A('/admin/withdraw/bankpay-check', { withdrawalId: m2.wid }); ok(/still processing/.test(pre.j.message), 'while BankPay is processing the admin is told so: ' + pre.j.message); const row = (await listW()).withdrawals.find(x => x.id === m2.wid); ok(/WAIT PAY/.test(row.bankpayStateText || '') && row.bankpayCheckedAt, 'and the row shows what BankPay answered and when', row.bankpayStateText); } payouts.get(ord2).state = 'SUCCESS';
     r = await A('/admin/withdraw/bankpay-check', { withdrawalId: m2.wid }); eq(r.s, 200, 'check ok'); w = (await listW()).withdrawals.find(x => x.id === m2.wid); eq(w.status, 'processed', 'the query found it paid');
     // 5: BankPay silent: stays sending, no second send, release is owner-only and works only if BankPay never knew it
     mode = 'silent'; r = await A('/admin/withdraw/bankpay', { withdrawalId: m4.wid }); eq(r.s, 200, 'silent BankPay still answers the admin'); ok(/Check status/.test(r.j.message), r.j.message);

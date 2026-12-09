@@ -150,13 +150,13 @@ async function queryPayout(cfg, orderId, fetchImpl) {
     const f = { memberid: cfg.memberId, orderid: orderId };
     f.sign = sign(f, cfg.key);
     const r = await post(String(cfg.base).replace(/\/+$/, '') + '/Pay-Trade-dfquery.aspx', f, cfg.timeoutMs, fetchImpl);
-    const j = r.json;
-    if (!j || String(j.returncode) !== '00') return { ok: false };
-    if (j.orderid && String(j.orderid) !== String(orderId)) return { ok: false };
+    const j = r.json, raw = String(r.text || '').replace(/\s+/g, ' ').slice(0, 160);
+    if (!j || String(j.returncode) !== '00') return { ok: false, raw: raw || ('HTTP ' + r.http) };
+    if (j.orderid && String(j.orderid) !== String(orderId)) return { ok: false, raw: 'a different order came back' };
     const st = String(j.trade_state || '').toUpperCase().replace(/[\s_]+/g, '');
     const state = st === 'SUCCESS' ? 'paid' : st === 'REFUSE' || st === 'REFUSED' ? 'refused' : 'wait';
-    return { ok: true, state, amount: Number(j.amount) || 0, fee: Number(j.fee) || 0, message: String(j.trade_msg || '').slice(0, 200) };
-  } catch (e) { return { ok: false }; }
+    return { ok: true, state, state_text: String(j.trade_state || ''), amount: Number(j.amount) || 0, fee: Number(j.fee) || 0, message: String(j.trade_msg || '').slice(0, 200) };
+  } catch (e) { return { ok: false, raw: 'BankPay did not answer (' + String(e && e.message || e).slice(0, 60) + ')' }; }
 }
 
 // Balance inquiry: POST {base}/Pay-Trade-getBalance.aspx with memberid, currency (NOT signed; blank = every currency) and sign over memberid alone

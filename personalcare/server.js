@@ -6787,6 +6787,11 @@ async function bankpayPayoutSettle(witId, outcome, why, paidAmount) {
     return 'refused';
   });
 }
+// Writes down what BankPay answered the last time it was asked about a payout, so the admin SEES why a row is still "Sending" (processing at BankPay, or no answer).
+async function bankpayNoteCheck(ref, q) {
+  try { await ref.update({ bankpayCheckedAt: Date.now(), bankpayStateText: q.ok ? (q.state === 'wait' ? 'WAIT PAY (BankPay is still processing it)' : String(q.state_text || q.state)) : ('no answer from BankPay: ' + (q.raw || 'empty')) }); } catch (_) {}
+  if (!q.ok) console.warn('BankPay payout query gave no usable answer: ' + (q.raw || 'empty'));
+}
 app.post('/admin/withdraw/bankpay', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const witId = String(req.body.withdrawalId || '');
@@ -6840,10 +6845,11 @@ app.post('/admin/withdraw/bankpay-check', async (req, res) => {
     const w = snap.data();
     if (w.status !== 'sending' || w.payoutMethod !== 'bankpay') return res.json({ status: 'success', message: `Nothing to check: the status is '${w.status}'.` });
     const q = await bankpay.queryPayout(cfg, w.bankpayOrderId);
-    if (!q.ok) return res.json({ status: 'success', message: 'BankPay did not give an answer for this order yet.' });
+    await bankpayNoteCheck(db.collection('withdrawals').doc(witId), q);
+    if (!q.ok) return res.json({ status: 'success', message: 'BankPay gave no usable answer for this order: ' + (q.raw || 'empty') });
     if (q.state === 'paid') { const r = await bankpayPayoutSettle(witId, 'paid', '', q.amount || undefined); return res.json({ status: 'success', message: r === 'paid' ? 'BankPay paid it. Marked as processed.' : 'Checked: ' + r }); }
     if (q.state === 'refused') { const r = await bankpayPayoutSettle(witId, 'refused', q.message || 'BankPay rejected the payout'); return res.json({ status: 'success', message: r === 'refused' ? 'BankPay rejected it. The member was refunded.' : 'Checked: ' + r }); }
-    res.json({ status: 'success', message: 'BankPay is still processing it.' });
+    res.json({ status: 'success', message: 'BankPay says it is still processing (' + (q.state_text || 'WAIT PAY') + '). It turns Processed by itself the moment BankPay finishes.' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payout' }); }
 });
 // Owner only: a payout BankPay never confirmed taking (no answer at all) goes back to waiting so it can be sent again. Do it only after BankPay's own merchant page shows no such order.
@@ -6889,6 +6895,7 @@ async function reconcileBankpayPayouts() {
       const w = d.data();
       if (w.payoutMethod !== 'bankpay' || !w.bankpayOrderId || _bankpayPayoutBusy.has(d.id)) continue;
       const q = await bankpay.queryPayout(cfg, w.bankpayOrderId);
+      await bankpayNoteCheck(d.ref, q);
       if (!q.ok) continue;
       if (q.state === 'paid') { if (await bankpayPayoutSettle(d.id, 'paid', '', q.amount || undefined) === 'paid') n++; }
       else if (q.state === 'refused') { if (await bankpayPayoutSettle(d.id, 'refused', q.message || 'BankPay rejected the payout') === 'refused') n++; }
