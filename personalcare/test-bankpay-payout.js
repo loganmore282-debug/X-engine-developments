@@ -59,7 +59,7 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     ok(/id="dashBpBal"/.test(ad) && /async function paintBpBal/.test(ad) && /paintBpBal\(\)\.catch/.test(ad.slice(ad.indexOf('function liveTick'), ad.indexOf('function liveTick') + 400)), 'the Dashboard card exists and refreshes with the 30-second live tick');
   }
   await new Promise(r => fake.listen(0, '127.0.0.1', r));
-  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port }) });
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PERSONALCARE_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', BANKPAY_RECONCILE_MS: '1500', BANKPAY_MEMBER_ID: MID, BANKPAY_KEY: SECRET, BANKPAY_BASE: 'http://127.0.0.1:' + fake.address().port, PUBLIC_API_URL: base }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   try {
@@ -118,6 +118,12 @@ const listW = async () => (await A('/admin/withdrawals/list')).j;
     w = (await listW()).withdrawals.find(x => x.id === m4.wid); eq(w.status, 'pending', 'back to pending');
     // 6: manual payout still works beside it, and reject too
     r = await A('/admin/withdraw/process', { withdrawalId: m4.wid }); eq(r.s, 200, 'Mark as paid still works'); r = await A('/admin/withdraw/reject', { withdrawalId: m5.wid, reason: 'test' }); eq(r.s, 200, 'Reject still works');
+    // 6a: BankPay's own ids and the callback log
+    { const w1 = (await listW()).withdrawals.find(x => x.id === m1.wid); ok(w1.bankpayOrderId && w1.bankpayTransId === 'TX' + w1.bankpayOrderId, 'the withdrawal shows our order id AND BankPay\'s own id', [w1.bankpayOrderId, w1.bankpayTransId]);
+      const lg = await A('/admin/bankpay/log'); eq(lg.s, 200, 'the callback log can be read'); const rs2 = lg.j.rows.map(x => x.result);
+      ok(rs2.some(x => /refused: bad signature/.test(x)), 'a forged notice is in the log as refused (bad signature)', rs2); ok(rs2.some(x => /refused: wrong merchant/.test(x)), 'and a wrong merchant too'); ok(rs2.some(x => /paid notice -> paid/.test(x)), 'and the real paid notice with what was done');
+      ok(lg.j.rows.some(x => x.kind === 'payout-notify' && x.order === w1.bankpayOrderId && x.transId === 'TX' + w1.bankpayOrderId), 'with the order number and BankPay\'s id'); eq((await J('POST', '/admin/bankpay/log', {}, members[0].tok)).s, 401, 'a member cannot read the log');
+      const st = await A('/admin/bankpay/selftest'); eq([st.s, st.j.results.map(x => x.ok)], [200, [true, true]], 'the reachability test reaches both notice addresses'); const lg2 = await A('/admin/bankpay/log'); ok(lg2.j.rows.some(x => /bad signature|refused/.test(x.result) && x.keys === 'selftest'), 'and the log saw the test calls'); }
     // 6b: the BankPay balance is shown, and a payout bigger than the balance is stopped before it is sent
     { const b = await A('/admin/bankpay/balance'); eq([b.s, b.j.status, b.j.balance, b.j.currency], [200, 'success', 1000000, 'ETB'], 'the admin sees the BankPay balance'); ok(balCalls >= 1, 'asked BankPay');
       eq((await J('POST', '/admin/bankpay/balance', {}, members[0].tok)).s, 401, 'a member cannot read it');

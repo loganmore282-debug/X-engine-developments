@@ -82,6 +82,12 @@ const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.wa
   st = await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, T); eq([st.j.state, st.j.amountPaid], ['matched', 50000], 'Refresh settles it from the order query');
   eq((await wallet(T)) - b2, 50000, 'credited once');
   await J('POST', '/deposit/bankpay/status', { depositId: dep2 }, T); await notify({ orderNo: ref2, payAmount: '50000.00' }); eq((await wallet(T)) - b2, 50000, 'a later notice does not credit again');
+  // BankPay's own id and the callback log in Admin
+  { const L = (await J('POST', '/admin/deposits/list', {}, KEY)).j.deposits, row1 = L.find(x => x.ref === ref1), row2 = L.find(x => x.ref === ref2);
+    ok(row1 && row1.transId === 'TR' + ref1, 'the recharge keeps BankPay\'s own id from the paid notice', row1 && row1.transId); ok(row2 && /^T/.test(row2.transId || '') && row2.bankpayStateText, 'and from the order query, with what BankPay said', row2);
+    const lg = (await J('POST', '/admin/bankpay/log', {}, KEY)).j.rows.map(x => x.result);
+    ok(lg.some(x => /refused: bad signature/.test(x)) && lg.some(x => /refused: wrong merchant/.test(x)) && lg.some(x => /^paid: credited 39500/.test(x)) && lg.some(x => /ignored: no BankPay order/.test(x)), 'the callback log lists forged, wrong-merchant, paid and unknown-order notices', lg);
+    eq((await J('POST', '/admin/bankpay/log', {}, T)).s, 401, 'a member cannot read the log'); }
   // the member leaves the app right after paying and the notice never comes: the server asks BankPay by itself
   await sleep(3100); r = await J('POST', '/deposit/bankpay/order', { amount: 45000 }, T); eq(r.s, 200, 'third order'); const ref3 = r.j.reference, dep3 = r.j.depositId;
   const o3 = orders.get(ref3); o3.paid = true; o3.act = 45000; const b3 = await wallet(T);

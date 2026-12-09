@@ -84,7 +84,7 @@ async function createOrder(cfg, o, fetchImpl) {
   try {
     const r = await post(String(cfg.base).replace(/\/+$/, '') + '/Pay-payment.aspx', orderForm(cfg, o), cfg.timeoutMs, fetchImpl);
     const j = r.json;
-    if (j && Number(j.returncode) === 200 && typeof j.payurl === 'string' && /^https?:\/\//i.test(j.payurl)) return { ok: true, payUrl: j.payurl, qr: j.qrCode || j.qrcode || '' };
+    if (j && Number(j.returncode) === 200 && typeof j.payurl === 'string' && /^https?:\/\//i.test(j.payurl)) return { ok: true, payUrl: j.payurl, qr: j.qrCode || j.qrcode || '', transId: String(j.transaction_id || j.transId || j.tradeNo || j.trade_no || '').slice(0, 80), raw: String(r.text || '').replace(/\s+/g, ' ').slice(0, 300) };
     const why = j ? String(j.msg || j.message || ('code ' + (j.returncode !== undefined ? j.returncode : j.status))) : ('HTTP ' + r.http);
     return { ok: false, message: why.slice(0, 200) };
   } catch (e) { return { ok: false, message: 'The payment service did not answer' }; }
@@ -95,14 +95,14 @@ async function queryOrder(cfg, orderId, fetchImpl) {
     const f = { memberid: cfg.memberId, orderid: orderId };
     f.sign = sign(f, cfg.key);
     const r = await post(String(cfg.base).replace(/\/+$/, '') + '/Pay-Trade-query.aspx', f, cfg.timeoutMs, fetchImpl);
-    const j = r.json;
-    if (!j || String(j.returncode) !== '00') return { ok: false };
-    if (j.orderid && String(j.orderid) !== String(orderId)) return { ok: false };
+    const j = r.json, raw = String(r.text || '').replace(/\s+/g, ' ').slice(0, 160);
+    if (!j || String(j.returncode) !== '00') return { ok: false, raw: raw || ('HTTP ' + r.http) };
+    if (j.orderid && String(j.orderid) !== String(orderId)) return { ok: false, raw: 'a different order came back' };
     const state = String(j.trade_state || '').toUpperCase(), paid = state === 'SUCCESS';
     // The order is over without a payment (BankPay's own page then says "Order Expired" / "No payment channel is available").
     const closed = /^(CLOSED?|EXPIRED?|TIMEOUT|TIME_OUT|FAIL(ED)?|CANCEL(L?ED)?|REVOKED|REFUSE(D)?|ERROR|INVALID)$/.test(state);
-    return { ok: true, paid, closed, state, amount: Number(j.act_amount !== undefined && j.act_amount !== '' ? j.act_amount : j.amount) || 0, transId: String(j.transaction_id || '') };
-  } catch (e) { return { ok: false }; }
+    return { ok: true, paid, closed, state, amount: Number(j.act_amount !== undefined && j.act_amount !== '' ? j.act_amount : j.amount) || 0, transId: String(j.transaction_id || ''), stateText: String(j.trade_state || '') };
+  } catch (e) { return { ok: false, raw: 'BankPay did not answer (' + String(e && e.message || e).slice(0, 60) + ')' }; }
 }
 
 // ── Payouts (代付 "payment on behalf"), the same signature rule ──

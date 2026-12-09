@@ -2053,9 +2053,12 @@ function drawDeps(){
     if (SESSION_ROLE === 'owner' && isManual && (d.status==='review' || d.status==='pending')) {
       actions += ` <button class="btn danger sm" data-dep-reject="${esc(d.id)}">Reject</button>`;
     }
+    const bpWhen = d.bankpayCheckedAt ? new Date(Number(d.bankpayCheckedAt)).toLocaleTimeString('en-GB',{timeZone:'Africa/Addis_Ababa',hour:'2-digit',minute:'2-digit'}) : '';
     const methodLabel = isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
-      : 'Manual Pay';
+      : d.method==='bankpay'
+        ? `BankPay<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>BankPay ID: ${d.transId?'<b>'+esc(d.transId)+'</b>':'not received yet'}${d.bankpayStateText?'<br>BankPay says: '+esc(d.bankpayStateText)+(bpWhen?' · checked '+bpWhen:''):''}</span>`
+        : 'Manual Pay';
     const reviewNote = (d.status==='review' && d.autoCreditNote ? `<br><span class="muted" style="font-size:11px;color:var(--danger)">${esc(d.autoCreditNote)}</span>` : '')
       + (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '');
     // Owner: "only the sent message from after refresh on manual payment page
@@ -2096,7 +2099,7 @@ function drawDeps(){
       <td>${esc(paidFrom)}</td>
       <td>${methodLabel}</td>
       <td><b>${ugx(d.amount, d.regionKey)}</b>${d.payLocalAmount!=null?`<br><span style="font-size:11px;color:var(--ok)"><b>${esc(d.paySymbol||d.payCurrency)} ${esc(Number(d.payLocalAmount).toLocaleString('en-US'))}</b> to expect</span>`:''}</td>
-      <td>${esc(d.ref||'Not set')}</td>
+      <td>${esc(d.ref||'Not set')}${d.method==='bankpay'&&d.transId?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>BankPay: ${esc(d.transId)}</span>`:''}</td>
       <td>${depNotCredited(d)?'<span class="pill-tag t-bad">Not credited</span>':statusPill(d.status)}${reviewNote}</td>
       <td>${actions}</td></tr>${smsBlock}`;
   }).join(''):'<tr><td colspan="8" class="empty">No recharges</td></tr>';
@@ -2203,7 +2206,8 @@ function drawWits(){
     const code = w.referralCode;
     const who = esc(w.holder||'');
     const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px;word-break:break-all">${esc(w.phone||'')}</span>`
-      + (w.byHand&&w.payCurrency?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.payCurrency)} ${esc(w.payLocalNet)}</b> <span class="muted" style="font-size:11px">to this ${esc(w.network)} account</span>`:'');
+      + (w.byHand&&w.payCurrency?`<br><b style="font-size:12px;color:var(--ok)">Send ${esc(w.payCurrency)} ${esc(w.payLocalNet)}</b> <span class="muted" style="font-size:11px">to this ${esc(w.network)} account</span>`:'')
+      + (w.bankpayOrderId?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>Our order: ${esc(w.bankpayOrderId)}<br>BankPay ID: ${w.bankpayTransId?'<b>'+esc(w.bankpayTransId)+'</b>':'not received yet'}</span>`:'');
     return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
     <td>${witStatusPill(w)}</td>
@@ -2706,6 +2710,14 @@ function drawPayMethods(){
       <div class="row" style="margin-top:8px"><div><label>Payout notification address (sent to BankPay by itself, nothing to enter)</label><input readonly value="${esc((bp && bp.payoutNotifyUrl) || '')}" onclick="this.select()"></div></div>
       <div class="row" style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save BankPay</button></div>
     </div>`;
+  const logCard = `
+    <div class="panel-card" style="margin-bottom:14px">
+      <h3 style="margin:0 0 6px;font-size:15px">BankPay callbacks (is BankPay calling us?)</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Every call BankPay makes to this server is listed here with what the server did with it. <b>Empty = BankPay has never reached us</b> (the address is wrong or blocked); <b>"refused: bad signature"</b> = it reached us but the data did not match.</p>
+      <div class="row"><button class="btn sm" id="bpLogRefresh" type="button">Refresh</button><button class="btn sm" id="bpSelfTest" type="button">Test that BankPay can reach us</button></div>
+      <div id="bpSelfOut" class="muted" style="font-size:12px;margin:8px 0"></div>
+      <div class="table-scroll" style="max-height:340px"><table><thead><tr><th>When</th><th>What</th><th>Order</th><th>Result</th></tr></thead><tbody id="bpLogRows"><tr><td colspan="4" class="muted">&hellip;</td></tr></tbody></table></div>
+    </div>`;
   const walletNames = [['Telebirr', 'Telebirr'], ['M-Pesa', 'M-Pesa'], ['Commercial Bank of Ethiopia', 'CBE (Commercial Bank of Ethiopia)']], offW = (bp && bp.unavailableWallets) || [];
   const walletCard = `
     <div class="panel-card" style="margin-bottom:14px">
@@ -2731,7 +2743,7 @@ function drawPayMethods(){
     </div>` : '';
   $('content').innerHTML = `
     <h2 class="sec">Payment</h2>
-    ${bankpayCard}${walletCard}
+    ${bankpayCard}${logCard}${walletCard}
     ${namesCard}
     ${manualForm}
     ${e ? '' : '<button class="btn block" id="pcAddMan" type="button" style="margin-bottom:14px">Add a payment method</button>'}
@@ -2755,6 +2767,23 @@ function drawPayMethods(){
     if (d.status === 'success') { _paySet = Object.assign({}, _paySet, { payNameManual: $('pmNameMan').value.trim() }); }
   };
   if ($('bpBalBtn')) { $('bpBalBtn').onclick = () => paintBpBal(true); if (_bp && _bp.configured) paintBpBal(); else $('bpBal').textContent = 'Not connected'; }
+  const loadBpLog = async () => {
+    const body = $('bpLogRows'); if (!body) return;
+    const d = await api('/admin/bankpay/log', {});
+    if (!$('bpLogRows')) return;
+    if (d.status !== 'success') { $('bpLogRows').innerHTML = '<tr><td colspan="4" class="empty">'+esc(d.message||'Could not load')+'</td></tr>'; return; }
+    const t = x => new Date(Number(x)).toLocaleString('en-GB',{timeZone:'Africa/Addis_Ababa',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const kind = k => k==='deposit-notify'?'Recharge notice':k==='payout-notify'?'Withdrawal notice':'Browser return page';
+    $('bpLogRows').innerHTML = d.rows.length ? d.rows.map(r=>`<tr><td>${t(r.at)}</td><td>${kind(r.kind)}<br><span class="muted" style="font-size:11px">${esc(r.method)} from ${esc(r.ip)}</span></td><td data-no-i18n>${esc(r.order||'')}${r.transId?'<br><span class="muted" style="font-size:11px">BankPay: '+esc(r.transId)+'</span>':''}</td><td style="color:${/^refused|FAILED/.test(r.result)?'var(--danger)':/^paid|-> paid/.test(r.result)?'var(--ok)':''}">${esc(r.result)}${r.body&&/refused/.test(r.result)?'<br><span class="muted" style="font-size:10px;word-break:break-all" data-no-i18n>'+esc(r.body)+'</span>':''}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">No call from BankPay has reached this server yet.</td></tr>';
+  };
+  if ($('bpLogRefresh')) { $('bpLogRefresh').onclick = loadBpLog; loadBpLog(); }
+  if ($('bpSelfTest')) $('bpSelfTest').onclick = async () => {
+    const b = $('bpSelfTest'); b.disabled = true; $('bpSelfOut').textContent = 'Testing…';
+    const d = await api('/admin/bankpay/selftest', {}); b.disabled = false;
+    $('bpSelfOut').innerHTML = d.status==='success' ? d.results.map(r=>`<div style="color:${r.ok?'var(--ok)':'var(--danger)'}"><b>${esc(r.label)}</b>: ${esc(r.note)} <span class="muted">(${esc(r.url)}, ${r.ms} ms)</span></div>`).join('') : esc(d.message||'Failed');
+    loadBpLog();
+  };
   const bpSave = $('bpSave');
   if (bpSave) bpSave.onclick = async () => {
     bpSave.disabled = true;
