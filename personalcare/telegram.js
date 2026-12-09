@@ -94,8 +94,18 @@ module.exports = function createBot(ctx) {
   async function ticketNumber() { return withLock('bot:ticketno', async () => { const r = db.collection('botMeta').doc('tickets'), s = await r.get(), n = (s.exists ? Number(s.data().n) || 0 : 0) + 1; await r.set({ n }, { merge: true }); return n; }); }
 
   // ---------- agents (tickets) ----------
-  const closeKeys = ticketId => ({ reply_markup: { inline_keyboard: [[{ text: 'Close ticket', callback_data: 'tk:x:' + ticketId }]] } });
+  const closeKeys = ticketId => ({ reply_markup: { inline_keyboard: [[{ text: 'Close ticket', callback_data: 'tk:x:' + ticketId }, { text: 'Block member', callback_data: 'tk:b:' + ticketId }]] } });
+  // Blocked members: a Telegram ID in the botBlocked collection. Their "Talk to an agent" (and anything that would open or feed a ticket) shows nothing at all.
+  const isBlocked = async id => { try { return (await db.collection('botBlocked').doc(String(id)).get()).exists; } catch (_) { return false; } };
+  async function blockMember(id, info, by) {
+    id = String(id); await db.collection('botBlocked').doc(id).set({ id, name: String(info && info.name || '').slice(0, 60), username: String(info && info.username || '').slice(0, 40), at: Date.now(), by: String(by || '').slice(0, 60) });
+    const open = await db.collection('botTickets').where('chatId', '==', id).where('status', '==', 'open').get().catch(() => ({ docs: [] }));
+    for (const d of open.docs) { const t = await closeTicket(d.id, 'blocked'); if (t) { for (const [tg_, mid] of Object.entries(t.heads || {})) tg('editMessageReplyMarkup', { chat_id: tg_, message_id: mid, reply_markup: { inline_keyboard: [] } }).catch(() => {}); } }   // closed without telling the member anything
+    await audit('bot_member_blocked', { id, by: String(by || '') });
+  }
+  async function unblockMember(id, by) { await db.collection('botBlocked').doc(String(id)).delete(); await audit('bot_member_unblocked', { id: String(id), by: String(by || '') }); }
   async function openTicket(chatId, from, why) {
+    if (await isBlocked(chatId)) return null;   // blocked: nothing is shown and no ticket is made
     const cfg = await config(), c = await getChat(chatId), targets = targetsOf(cfg).filter(t => t !== String(chatId));
     if (!targets.length) { await say(chatId, targetsOf(cfg).includes(String(chatId)) ? 'You are one of the agents of this bot, so you cannot open a chat with yourself. To test it, write to the bot from another Telegram account.' : 'Our agents are not connected to this bot yet. Please try again later.'); return null; }
     if (c.ticketId) { const t = await db.collection('botTickets').doc(c.ticketId).get(); if (t.exists && t.data().status === 'open') return t.data(); }
@@ -110,6 +120,7 @@ module.exports = function createBot(ctx) {
     return t;
   }
   async function toStaff(chatId, msg) {
+    if (await isBlocked(chatId)) return true;   // blocked: swallowed, no reply
     const c = await getChat(chatId), cfg = await config(); if (!c.ticketId) return false;
     const t = await db.collection('botTickets').doc(c.ticketId).get(); if (!t.exists || t.data().status !== 'open') return false;
     const heads = t.data().heads || {};
@@ -153,6 +164,7 @@ module.exports = function createBot(ctx) {
     const { ticketId, chatId } = link.data(), t = await db.collection('botTickets').doc(ticketId).get();
     const who = (msg.from && (msg.from.username || msg.from.first_name)) || 'agent';
     if (/^\/close(@\w+)?\b/i.test(msg.text || '')) { await closeFull(ticketId, who, msg.chat.id); return true; }
+    if (/^\/block(@\w+)?\b/i.test(msg.text || '')) { const tt = t.exists ? t.data() : { chatId }; await blockMember(chatId, { name: tt.userName, username: tt.username }, who); await tellAgents(`Blocked ${esc(tt.userName || 'a member')}${tt.username ? ' (@' + esc(tt.username) + ')' : ''} (ID <code>${esc(chatId)}</code>) by ${esc(who)}. Their "Talk to an agent" now shows nothing. To undo: /unblock ${esc(chatId)}`); return true; }
     await putChat(msg.chat.id, { lastTicket: ticketId });
     if (!t.exists || t.data().status !== 'open') { await say(msg.chat.id, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
     await tg('copyMessage', { chat_id: chatId, from_chat_id: msg.chat.id, message_id: msg.message_id }).catch(e => log.warn && log.warn('copy to member failed: ' + e.message));
@@ -316,6 +328,14 @@ module.exports = function createBot(ctx) {
     if (msg.reply_to_message && (await fromStaff(msg))) return;   // an agent answering a member in a private chat with the bot
     if (/^\/close(@\w+)?\s*$/i.test(text) && (await closePlain(msg, from.username || from.first_name || 'agent'))) return;
     if (/^\/tickets(@\w+)?\b/i.test(text) && targetsOf(await config()).includes(String(chat.id))) return listTickets(chat.id);
+    if (/^\/(un)?block(@\w+)?\b/i.test(text) && targetsOf(await config()).includes(String(chat.id))) {   // staff: /unblock 123456789, /block 123456789, or /blocked for the list
+      const m = text.match(/^\/(un)?block(?:@\w+)?\s+(\d{5,15})\s*$/i), w = from.username || from.first_name || 'agent';
+      if (!m) return say(chat.id, 'To block, reply /block to one of the member\'s messages, or send /block 123456789. To undo: /unblock 123456789. /blocked shows the list.');
+      if (m[1]) { await unblockMember(m[2], w); return say(chat.id, `Unblocked <code>${esc(m[2])}</code>.`); }
+      if (targetsOf(await config()).includes(m[2])) return say(chat.id, 'That is one of your agents: it cannot be blocked.');
+      await blockMember(m[2], {}, w); return say(chat.id, `Blocked <code>${esc(m[2])}</code>. Their "Talk to an agent" now shows nothing.`);
+    }
+    if (/^\/blocked(@\w+)?\s*$/i.test(text) && targetsOf(await config()).includes(String(chat.id))) { const l = await db.collection('botBlocked').get(); return say(chat.id, l.docs.length ? 'Blocked members:\n' + l.docs.map(d => `<code>${esc(d.id)}</code> ${esc(d.data().name || '')}${d.data().username ? ' @' + esc(d.data().username) : ''}`).join('\n') : 'Nobody is blocked.'); }
     const c = await getChat(chat.id);
     if (!c.lang) { c.lang = i18n.detect(from); await putChat(chat.id, { lang: c.lang }); }   // first contact: the language of the member's Telegram app (English when it is none of ours)
     if (/^\/(language|lang)\b/i.test(text)) return langAsk(chat.id);
@@ -341,6 +361,13 @@ module.exports = function createBot(ctx) {
       const [, act, rid] = data.split(':'); const r = await decideReset(rid, act === 'ok', from.username ? '@' + from.username : from.first_name || 'staff');
       if (!r.ok && r.message) await say(chat.id, r.message); return;
     }
+    if (data.startsWith('tk:b:')) {
+      const cfg = await config(); if (!targetsOf(cfg).includes(String(chat.id))) return;
+      const t = await db.collection('botTickets').doc(data.slice(5)).get(); if (!t.exists) return say(chat.id, 'That ticket was not found.');
+      const w = from.username || from.first_name || 'agent', tt = t.data();
+      await blockMember(tt.chatId, { name: tt.userName, username: tt.username }, w);
+      await tellAgents(`Blocked ${esc(tt.userName || 'a member')}${tt.username ? ' (@' + esc(tt.username) + ')' : ''} (ID <code>${esc(tt.chatId)}</code>) by ${esc(w)}. Their "Talk to an agent" now shows nothing. To undo: /unblock ${esc(tt.chatId)}`); return;
+    }
     if (data.startsWith('tk:x:')) {
       const cfg = await config(); if (!targetsOf(cfg).includes(String(chat.id))) return;
       const ok = await closeFull(data.slice(5), from.username || from.first_name || 'agent', chat.id); if (ok) await putChat(chat.id, { lastTicket: '' }); return;
@@ -353,7 +380,7 @@ module.exports = function createBot(ctx) {
     if (data === 'm:checkin') return checkinStart(chat.id);
     if (data === 'm:reset') return resetStart(chat.id);
     if (data === 'm:reward') return rewardStart(chat.id);
-    if (data === 'm:agent') return openTicket(chat.id, from, '');
+    if (data === 'm:agent') { if (await isBlocked(chat.id)) return; return openTicket(chat.id, from, ''); }   // a blocked member sees nothing
   }
   // A private channel has no @username: its number ID is what the owner enters in the admin panel. The bot tells it (to the agents) the moment it is made an
   // administrator of a channel, and answers /chatid written in a channel it can read.
@@ -406,6 +433,7 @@ module.exports = function createBot(ctx) {
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, gateError: st.gateError, lastOkAt: st.lastOkAt,
         agents: (cfg.agentIds || []).map(String), config: { enabled: cfg.enabled, resetMode: cfg.resetMode, rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, rewardPerDay: cfg.rewardPerDay, checkinEnabled: cfg.checkinEnabled, checkinAmount: cfg.checkinAmount, channelRequired: cfg.channelRequired, channelId: cfg.channelId, channelLink: cfg.channelLink },
         pendingResets: pend.docs.length, openTickets: open.docs.length,
+        blocked: (await db.collection('botBlocked').get().catch(() => ({ docs: [] }))).docs.map(d => ({ id: d.id, name: d.data().name || '', username: d.data().username || '', at: d.data().at || 0 })).sort((a, b) => b.at - a.at),
         resets: recentReq.docs.map(d => { const x = d.data(); return { id: x.id, phone: maskPhone(x.phone), status: x.status, at: x.createdAt, who: x.tgUsername ? '@' + x.tgUsername : x.tgName || '' }; }) });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -432,6 +460,17 @@ module.exports = function createBot(ctx) {
     try { await tg('sendMessage', { chat_id: id, parse_mode: 'HTML', text: 'You are now a <b>customer service agent</b> of this bot. Member messages and password reset requests will arrive here. Reply to a member message to answer them; reply /close to end a ticket.' }); }
     catch (e) { return res.status(400).json({ status: 'error', message: /blocked|chat not found|forbidden|initiate/i.test(e.message) ? 'The bot cannot write to that ID yet. Open the bot in Telegram, press Start, then add the ID again.' : ('Telegram said: ' + e.message) }); }
     const cfg = await config(true); await saveConfig({ agentIds: Array.from(new Set((cfg.agentIds || []).map(String).concat(id))) }); await audit('bot_agent_added', { id }); res.json({ status: 'success' });
+  });
+  app.post('/admin/bot/block', async (req, res) => {
+    if (!owner(req, res)) return; const id = String((req.body || {}).id || '').replace(/\s+/g, '');
+    if (!/^\d{5,15}$/.test(id)) return res.status(400).json({ status: 'error', message: 'A Telegram ID is only digits.' });
+    if (targetsOf(await config(true)).includes(id)) return res.status(400).json({ status: 'error', message: 'That is one of your agents: it cannot be blocked.' });
+    try { await blockMember(id, { name: String((req.body || {}).name || '') }, 'owner'); res.json({ status: 'success' }); } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+  });
+  app.post('/admin/bot/unblock', async (req, res) => {
+    if (!owner(req, res)) return; const id = String((req.body || {}).id || '').replace(/\s+/g, '');
+    if (!/^\d{5,15}$/.test(id)) return res.status(400).json({ status: 'error', message: 'A Telegram ID is only digits.' });
+    try { await unblockMember(id, 'owner'); res.json({ status: 'success' }); } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
   app.post('/admin/bot/agent/remove', async (req, res) => {
     if (!owner(req, res)) return; const id = String((req.body || {}).id || ''); const cfg = await config(true);
