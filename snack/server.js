@@ -1303,10 +1303,9 @@ function genGiftCode() {
 // One flat block, no dashes -- the previous round's own reasoning for
 // referral codes (spoken aloud more often than typed) still holds; a
 // dash in a code someone is reading out over a phone call is one more
-// thing to mishear ("dash" vs "hyphen" vs a pause). Owner: capital letters and numbers, 5 characters, e.g. S62BV, GST3V. The unambiguous alphabet (no
-// I, L, O, 0, 1) in capitals: 31^5 = 28.6 million codes. A code typed in any case still finds its owner (referralCodeLower), and members who already
+// thing to mishear ("dash" vs "hyphen" vs a pause). Owner: CAPITAL LETTERS ONLY, 5 characters, e.g. KQMZB, TRVAD (no digits): 26^5 = 11.9 million codes. A code typed in any case still finds its owner (referralCodeLower), and members who already
 // have an older (longer, lowercase) code keep it: it still works as a link and as a typed code.
-const REFERRAL_CHARS = GIFTCODE_UPPER;
+const REFERRAL_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const REFERRAL_LENGTH = 5;
 function randFromAlphabet(alphabet, n) {
   let s = '';

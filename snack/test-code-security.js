@@ -22,18 +22,16 @@ const has = (needle, label) => check(src.includes(needle), label);
 console.log('— referral code format —');
 const N = 20000;
 const codes = Array.from({ length: N }, () => randCode());
-check(REFERRAL_LENGTH === 4, `4 characters (got ${REFERRAL_LENGTH})`);
-check(codes.every(c => c.length === 4), 'every code is exactly 4 characters');
-check(codes.every(c => /^[A-Za-z0-9]+$/.test(c)), 'letters and numbers only');
-check(codes.some(c => /[a-z]/.test(c)) && codes.some(c => /[A-Z]/.test(c)) && codes.some(c => /[0-9]/.test(c)),
-  'mixture of upper, lower and digits actually occurs');
-check(codes.every(c => !/[IlO01]/.test(c)), 'no I, l, O, 0 or 1 -- unambiguous read off a screen');
-for (const ex of ['Gy2f']) {
+check(REFERRAL_LENGTH === 5, `5 characters (got ${REFERRAL_LENGTH})`);
+check(codes.every(c => c.length === 5), 'every code is exactly 5 characters');
+check(codes.every(c => /^[A-Z]{5}$/.test(c)), 'CAPITAL letters only: no digits, no lower case');
+check(new Set(codes.join('').split('')).size === 26, 'all 26 capital letters can occur');
+for (const ex of ['KQMZB', 'TRVAD']) {
   check(ex.length === REFERRAL_LENGTH && [...ex].every(ch => REFERRAL_CHARS.includes(ch)),
-    `the owner's example ${ex} is a code this generator could produce`);
+    `${ex} is a code this generator could produce`);
 }
 const space = Math.pow(REFERRAL_CHARS.length, REFERRAL_LENGTH);
-check(space > 8e6, `space is ${space.toLocaleString()} codes`);
+check(space > 1e7, `space is ${space.toLocaleString()} codes`);
 check(new Set(codes).size / N > 0.99, `few natural collisions in ${N.toLocaleString()} draws (${new Set(codes).size} distinct)`);
 
 console.log('\n— server-generated, never client-supplied —');

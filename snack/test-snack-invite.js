@@ -26,6 +26,11 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
   const rn = await J('POST', '/register', { referralCode: '', pin: '123456', phone: '0711000003' }, bad.j.token); ok(rn.s === 400 && rn.j.code === 'REFERRAL_REQUIRED', 'the server also refuses an empty code at the end (the real gate)', rn.j);
   const rg = await J('POST', '/register', { referralCode: mycode, pin: '123456', phone: '0711000003' }, bad.j.token); ok(rg.s === 200, 'the right code lets them in', rg.j);
   const st = await J('GET', '/account', null, bad.j.token); ok(st.j.account && st.j.account.registrationDone !== false, 'and the account is complete');
+  // referral codes: 5 CAPITAL letters, no digits; a code typed in lower case still finds its owner
+  ok(/^[A-Z]{5}$/.test(mycode), 'the first member\'s referral code is 5 capital letters', mycode);
+  const code3 = (await J('GET', '/account', null, bad.j.token)).j.account.referralCode; ok(/^[A-Z]{5}$/.test(code3), 'the next member\'s referral code is 5 capital letters too', code3);
+  const l4 = await J('POST', '/auth/signup', { phone: '0711000009', password: 'secret12', referralCode: mycode.toLowerCase() }); const rl4 = await J('POST', '/register', { referralCode: mycode.toLowerCase(), pin: '123456', phone: '0711000009' }, l4.j.token);
+  ok(rl4.s === 200 && /^[A-Z]{5}$/.test(rl4.j.referralCode || ''), 'a code typed in lower case is accepted, and the new member gets a capital-letter code', rl4.j);
   // the owner can switch the rule off
   await ADM('/admin/settings/update', { settings: { requireInvitation: false } });
   const f = await J('POST', '/auth/signup', { phone: '0711000004', password: 'secret12' }); ok(f.s === 200, 'with the setting off, no code is needed');
