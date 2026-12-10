@@ -595,7 +595,7 @@ function cleanPhone(raw){
 // The banner is ALWAYS the whole picture (245.3 px tall) at the top of a page that scrolls as one piece. On the owner's recording the pages rest
 // scrolled down 66.6 px (the top of the picture is above the screen, scrolling up reveals it) except Create Account for an invitation link, which
 // rests at the very top. The banner never changes height and never animates.
-var PA_REST = 66.6;
+var PA_REST = 0;
 function paRestScroll(){
   const sc = $('authScroll'); if (!sc) return;
   const ref = $('regReferral'), invited = !!(ref && (ref.value || '').trim()) && $('registerPane').style.display !== 'none';
@@ -1369,7 +1369,7 @@ async function loadAuthSettings(){
 // to discover it by being rejected. Runs whenever the auth screen paints.
 function updateReferralFieldHint(){
   const input = $('regReferral');
-  if (input) input.placeholder = 'Code d\'invitation';
+  if (input) input.placeholder = 'Enter Invitation Code';
 }
 
 
@@ -5701,7 +5701,7 @@ window.openChangeTradePasswordSheet = function(){
 };
 // ---- Download APP
 window.openDownloadPage = function(){
-  const img = STATE.downloadBg || STATE.homeBanner;
+  const img = STATE.downloadBg;
   openSheet('Download APP', '<div class="sn-dl">' + (img ? '<img src="' + esc(img) + '" alt="">' : '<span class="sn-dlbg"></span>') + '<button type="button" class="sn-dlb" onclick="promptInstallApp()">Download Now</button></div>');
 };
 
@@ -5749,11 +5749,20 @@ window.maybeShowAnnouncement = maybeShowAnnouncement = function(){
   const title = String(s.welcomeTitle || 'Welcome to {app}').replace(/\{app\}/gi, brandName());
   const lines = String(s.welcomeLines != null ? s.welcomeLines : '').split('\n').map(x => x.trim()).filter(Boolean);
   const link = s.telegramGroup || '';
-  const tick = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff1de"/><path d="M7 12.5l3.2 3.2L17 8.8" fill="none" stroke="#ff8a00" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const tick = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4.5 12.8l4.6 4.6L19.5 6.8" fill="none" stroke="#1d1d1d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   sheet.className = 'ann-sheet sn-pop';
   sheet.innerHTML = '<button class="sn-popx" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></button>'
     + '<img class="sn-pop-img" src="' + esc(STATE.announcementImage || SN_WELCOME_ART) + '" alt="">'
     + '<div class="sn-pop-t">' + esc(title) + '</div>' + (lines.length ? '<ul>' + lines.map(l => '<li>' + tick + '<span>' + esc(l) + '</span></li>').join('') + '</ul>' : '')
-    + (link ? '<a class="sn-pop-join" href="' + esc(link) + '" target="_blank" rel="noopener" onclick="closeAnnouncement()"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="#0b2a4a" stroke-width="1.9" stroke-linejoin="round" d="M21 3 3 10.4l6.4 2.4L12 20l2.6-5.4z"/></svg><span>Join group</span></a>' : '');
+    + (link ? '<a class="sn-pop-join" href="' + esc(link) + '" target="_blank" rel="noopener" onclick="closeAnnouncement()"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" d="M21 3 3 10.4l6.4 2.4L12 20l2.6-5.4z"/></svg><span>Join group</span></a>' : '');
   bg.classList.add('show'); lockBodyScroll(); dlgOpened();
 };
+
+// the floating chest belongs to Home only (the owner's screenshots show it nowhere else) and hides under any sheet
+(function(){
+  const sync = () => { try { document.body.classList.toggle('sn-onhome', STATE.page === 'home'); const sb = document.getElementById('sheetBg'); document.body.classList.toggle('sn-sheetopen', !!(sb && sb.classList.contains('show'))); } catch (_) {} };
+  const w = window.showPage; window.showPage = async function(){ const r = await w.apply(this, arguments); sync(); return r; };
+  const os = window.openSheet; if (os) window.openSheet = function(){ const r = os.apply(this, arguments); setTimeout(sync, 30); return r; };
+  const cs = window.closeSheet; if (cs) window.closeSheet = function(){ const r = cs.apply(this, arguments); setTimeout(sync, 30); return r; };
+  setInterval(sync, 500); sync();
+})();

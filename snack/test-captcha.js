@@ -39,7 +39,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   ok(/window\.fbCreateUser = async \(email, pass\) =>/.test(html) && !/captchaId/.test(html) && !/loadAuthCaptcha|capError/.test(mod), 'the app no longer sends or asks for a captcha (the owner\'s Create Account has none)');
   ok(/pass\.length < 6\) return notify\('Password must be at least 6 characters'\)/.test(mod), 'the app asks for 6 characters');
   for (const id of ['authLogo', 'authLogoImg', 'authHeroBg', 'loginPhone', 'loginPassword', 'rememberMe', 'loginBtn', 'regPhone', 'regPassword', 'regPassword2', 'regTradePin', 'regReferral', 'regBtn']) ok(html.includes('id="' + id + '"'), 'markup has ' + id);
-  ok(/placeholder="Saisissez votre mot de passe"/.test(html) && /placeholder="Confirmez votre mot de passe"/.test(html) && /placeholder="Mot de passe de transaction à 6 chiffres"/.test(html) && /placeholder="Saisissez votre numéro de téléphone"/.test(html), 'the words are French');
+  ok(/placeholder="Enter password"/.test(html) && /placeholder="Please new password again"/.test(html) && /placeholder="Enter withdrawal password"/.test(html) && /placeholder="Enter phone number"/.test(html), 'the words are the owner\'s screenshot words');
   ok(/id="loginDial">\+225</.test(html) && /id="regDial">\+225</.test(html), '+225 on both forms');
   ok(/SNACK_IMAGE_SLOTS = \['logo', 'authhero', 'authlogo',/.test(server) && /id="authLogoFile"/.test(R('admin-src/index.html')) && /applyAuthLogo/.test(mod), 'the circle logo is an admin-uploaded slot');
 }
