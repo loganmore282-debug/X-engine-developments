@@ -1,0 +1,72 @@
+'use strict';
+// The member app, page by page, against the owner's screenshots: the real server + the built app in a phone-sized browser. Checks the words, the structure
+// (top bar, round actions, vip cards, bottom bar), the OTP sign-up, every page of My, and that no page throws.
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snack-ui-')), BACK = 3900 + Math.floor(Math.random() * 90), FRONT = 3990 + Math.floor(Math.random() * 90), KEY = 'ui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
+const env = Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '1' });
+const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env }); let out = ''; child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d);
+const sleep = ms => new Promise(r => setTimeout(r, ms)); let fails = 0, checks = 0;
+const ok = (c, m, x) => { checks++; if (!c) { fails++; console.log('FAIL', m, x ? JSON.stringify(x).slice(0, 200) : ''); } };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const front = http.createServer((req, res) => {
+  if (req.url.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: BACK, path: req.url.slice(5), method: req.method, headers: Object.assign({}, req.headers, { host: '127.0.0.1:' + BACK }) }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(p); return; }
+  let f = req.url.split('?')[0]; if (f === '/' || !/\.[a-z0-9]+$/i.test(f)) f = '/index.html';
+  fs.readFile(path.join(__dirname, 'user', path.normalize(f).replace(/^(\.\.[\/\\])+/, '')), (e, buf) => { if (e) { res.writeHead(404); res.end('nf'); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(buf); });
+});
+(async () => {
+  for (let i = 0; i < 120; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
+  await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
+  const { chromium } = require('playwright'); const b = await chromium.launch();
+  try {
+    const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    const text = () => p.evaluate(() => document.body.innerText);
+    const has = async (re, m) => { const t = await text(); ok(re.test(t), m, t.slice(0, 160)); };
+    const go = async fn => { await p.evaluate(fn => { (0, eval)(fn); }, fn); await sleep(1100); };
+    // an admin sets up the catalogue: vip-1 open, vip-2 coming soon
+    const A = (pth, bd) => fetch(base + pth, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(bd || {}) }).then(r => r.json()).catch(() => ({}));
+    await A('/admin/products/save', { products: [{ key: 'vip1', name: 'vip-1', price: 780, cycle: 30, multiplier: 5.384615384615385, buyLimit: 3, order: 0, vip: 1 }, { key: 'vip2', name: 'vip-2', price: 1980, cycle: 40, multiplier: 3, buyLimit: 3, order: 1, vip: 2, comingSoon: true }] });
+    await p.goto('http://127.0.0.1:' + FRONT + '/', { waitUntil: 'domcontentloaded' }); await sleep(3500);
+    await has(/Login/i, 'the login page shows');
+    // Create Account: the OTP button fills the box and the right code lets the account be made
+    await p.evaluate(() => showAuthTab('register')); await sleep(400);
+    await has(/Create Account/, 'Create Account page'); ok(await p.$('#regOtp') && await p.$('#regOtpBtn'), 'an OTP box and an OTP button');
+    await p.fill('#regPhone', '0911223344'); await p.fill('#regPassword', 'secret12'); await p.fill('#regPassword2', 'secret12'); await p.fill('#regTradePin', '123456'); await p.fill('#regReferral', 'ABCDEF');
+    await p.click('#regOtpBtn'); await sleep(900);
+    const otp = await p.inputValue('#regOtp'); ok(/^\d{5}$/.test(otp), 'the OTP button puts 5 digits in the box', otp);
+    ok(await p.$('#regOtpBtn img'), 'the OTP button shows the code as a small picture');
+    await p.fill('#regOtp', otp === '00000' ? '11111' : '00000'); await p.click('#regBtn');
+    ok(await p.waitForFunction(() => /Incorrect OTP/.test((document.getElementById('snToast') || {}).textContent || ''), null, { timeout: 6000 }).then(() => true, () => false), 'a wrong OTP says Incorrect OTP, please retry');
+    // sign up a member directly for the rest (a fresh OTP), then log in through the page
+    const ot = await (await fetch(base + '/auth/otp')).json();
+    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0769968158', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
+    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0769968158' }) });
+    await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '0769968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
+    await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
+    await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
+    // Home
+    await has(/Recharge[\s\S]*Withdraw[\s\S]*Channel[\s\S]*Service/, 'Home: the four round actions');
+    await has(/vip-1/, 'Home: vip-1'); await has(/Price[\s\S]*Daily profit[\s\S]*Days[\s\S]*Total profit/, 'Home: the four boxes');
+    await has(/Buy now/, 'Home: Buy now'); await has(/Coming Soon/, 'Home: a locked product says Coming Soon');
+    ok(await p.$('.sn-top .sn-mail') || await p.$('.sn-top'), 'Home: the top bar'); ok(await p.$('#ptFloats'), 'the floating chest is there');
+    const nav = await p.evaluate(() => [...document.querySelectorAll('nav button, .bottom-nav button, #bottomNav button')].map(x => x.innerText.trim()).filter(Boolean));
+    ok(['Home', 'Income', 'Share', 'Team', 'My'].every(w => nav.some(n => n.includes(w))), 'the bottom bar: Home, Income, Share, Team, My', nav);
+    // the tab pages
+    await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Total Earnings/, 'Income: Total Earnings'); await has(/No Orders/, 'Income: No Orders');
+    await go("showPage('promo')"); await has(/Share/, 'Share page'); await has(/Copy/, 'Share: Copy'); await has(/25%/, 'Share: Level 1 is 25%'); await has(/3%/, 'Share: Level 2 is 3%'); await has(/2%/, 'Share: Level 3 is 2%');
+    await go("showPage('network')"); await has(/Team LV\.1/, 'Team: Team LV.1'); await has(/Subordinates/, 'Team: Subordinates'); await has(/Total Commission/, 'Team: Total Commission'); await has(/No Members/, 'Team: No Members');
+    await go("showPage('account')"); await has(/Messages[\s\S]*Wallet[\s\S]*Balance Record[\s\S]*Download APP[\s\S]*Change Login Password[\s\S]*Change Trade Password/, 'My: the menu rows'); await has(/ID:/, 'My: the member ID'); await has(/Balance[\s\S]*Recharge/, 'My: Balance and Recharge boxes');
+    // sheets
+    await go('openMessagesSheet()'); await has(/Messages/, 'Messages page'); await go('closeSheet()');
+    await go('openWalletSheet()'); await has(/Bind Bank Address/, 'Wallet: Bind Bank Address'); await has(/Add Wallet/, 'Wallet: Add Wallet'); await go('closeSheet()');
+    await go("openBalanceRecordSheet('all')"); await has(/All[\s\S]*Recharge[\s\S]*Withdraw/, 'Balance Record: the three tabs'); await has(/No Records/, 'Balance Record: No Records'); await go('closeSheet()');
+    await go('openWithdrawSheet()'); await has(/Amount[\s\S]*Balance[\s\S]*Withdrawal Password/, 'Withdraw: Amount, Balance, Withdrawal Password'); await has(/Fee \(15%\)/, 'Withdraw: Fee (15%)'); await has(/Bind Bank Card/, 'Withdraw: Bind Bank Card'); await has(/Minimum withdrawal amount is Br140/, 'Withdraw: minimum Br140'); await go('closeSheet()');
+    await go('openChestSheet()'); await has(/Mystery Treasure/, 'Chest: Mystery Treasure'); await has(/Open Chest/, 'Chest: Open Chest');
+    await p.click('.sn-open'); await sleep(800); ok(/treasure chest key/i.test(await p.evaluate(() => (document.getElementById('snToast') || {}).textContent || '')), 'Chest: an empty key says to enter the key'); await go('closeSheet()');
+    await go('openChangeLoginPasswordSheet()'); await has(/Enter old password/, 'Change login password'); await go('closeSheet()');
+    await go('openChangeTradePasswordSheet()'); await has(/Change Trade Password|Trade/, 'Change trade password'); await go('closeSheet()');
+    await go('openDownloadPage()'); await has(/Download Now/, 'Download APP: Download Now'); await go('closeSheet()');
+    ok(errs.length === 0, 'no page throws an error', errs.slice(0, 3));
+  } finally { await b.close(); }
+  console.log(fails ? 'FAILED ' + fails + '/' + checks : 'snack-ui OK (' + checks + ' checks)');
+})().catch(e => { console.log('ERROR', e.message.slice(0, 300), out.slice(-300)); fails++; }).finally(() => { try { child.kill('SIGKILL'); } catch (_) {} front.close(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(fails ? 1 : 0); });

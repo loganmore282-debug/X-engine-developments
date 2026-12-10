@@ -5728,3 +5728,13 @@ window.snGetOtp = async function(){
   window._snOtp = otp;
   return prev.apply(this, arguments);
 }; })();
+
+// ---- default pictures until the owner uploads his own in Admin
+var SN_LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a00"/><stop offset="1" stop-color="#ffb24d"/></linearGradient></defs><circle cx="48" cy="48" r="46" fill="url(#g)"/><path d="M62 31c-3-4-8-6-14-6-8 0-13 4-13 10 0 14 27 7 27 22 0 6-6 10-14 10-7 0-12-3-15-7" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>');
+var SN_BANNER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a00"/><stop offset="1" stop-color="#ffc46b"/></linearGradient></defs><rect width="640" height="300" fill="url(#g)"/><circle cx="540" cy="70" r="120" fill="#fff" opacity=".12"/><circle cx="90" cy="270" r="140" fill="#fff" opacity=".1"/><text x="48" y="150" font-family="Poppins,Arial,sans-serif" font-size="74" font-weight="700" fill="#fff">Snack</text><text x="50" y="200" font-family="Poppins,Arial,sans-serif" font-size="26" font-weight="500" fill="#0b2a4a">Invest. Earn. Every day.</text></svg>');
+(function(){
+  const orig = window.updateNavIcons;
+  const fix = () => { try { if (!STATE.homeBanner) STATE.homeBanner = SN_BANNER; if (!STATE.profileLogo && !STATE.logo) STATE.profileLogo = SN_LOGO; } catch (_) {} };
+  const w = window.showPage; window.showPage = async function(){ fix(); return w.apply(this, arguments); };
+  fix();
+})();

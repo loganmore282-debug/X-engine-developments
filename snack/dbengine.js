@@ -16,6 +16,8 @@ function resolve(app) {
   const marker = path.join(dir, 'ENGINE.json');
   // Snack has NO MongoDB: the database is the VPS's own (localstore.js). A new empty folder simply starts a new database.
   const out = { engine: 'local', fresh: true, dir, backupDir, marker, reason: 'Snack always uses the VPS database' };
+  // Tests only: the in-memory stand-in for MongoDB (test-helpers/fake-mongodb.js) is reached by a URI that starts mongodb://fake/. A real server never has one.
+  if (/^mongodb:\/\/fake\//.test(String(process.env.MONGODB_URI || '')) && process.env.NODE_ENV === 'development') { out.engine = 'mongo'; out.fresh = false; out.reason = 'test stand-in'; return out; }
   let info = null;
   try { info = JSON.parse(fs.readFileSync(marker, 'utf8')); } catch (_) {}
   if (info && info.engine === 'local') { out.engine = 'local'; out.info = info; out.reason = 'ENGINE.json says local (migrated ' + (info.migratedAt || '?') + ')'; return out; }

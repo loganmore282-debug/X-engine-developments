@@ -15,7 +15,7 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
 (async () => {
   // 1. payout guard
   function payout({ banned, manual }) {
-    const wit = { userId: 'u1', status: 'pending', network: 'Wave', phone: '0770', net: 8500, amount: 10000, holder: 'A' };
+    const wit = { userId: 'u1', status: 'pending', network: 'Telebirr', phone: '0770', net: 8500, amount: 10000, holder: 'A' };
     const calls = []; const witRef = { get: async () => ({ exists: true, data: () => ({ ...wit }) }), updateIf: async (f, p) => { calls.push(['updateIf', p.status]); return true; }, update: async () => {} };
     const db = { collection: n => n === 'withdrawals' ? { doc: () => witRef } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ status: banned ? 'banned' : 'active' }) }), update: async () => {} }) } };
     const f = new Function('db', '_withdrawInFlight', 'getSettings', 'payoutIsManual', 'FieldValue', 'withLock', 'finalizeWithdrawalTransactionRecord', 'fmtMoney', 'isBankNetwork', 'crypto', 'marzUserMsg', 'console',
@@ -29,7 +29,7 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
   // 2. up to five cards per member: the first saved is the active one, a repeat is refused
   ok(/const BANK_CARD_LIMIT = 5;/.test(src), 'five cards per member');
   async function save(existing, phone, others = [], network) {
-    const rows = existing.map((p, i) => ({ id: 'b' + i, userId: 'u1', phone: p, holder: 'OLD', network: 'Wave' })).concat(others.map((p, i) => ({ id: 'o' + i, userId: 'u2', phone: p, holder: 'OTHER', network: 'Wave' })));
+    const rows = existing.map((p, i) => ({ id: 'b' + i, userId: 'u1', phone: p, holder: 'OLD', network: 'Telebirr' })).concat(others.map((p, i) => ({ id: 'o' + i, userId: 'u2', phone: p, holder: 'OTHER', network: 'Telebirr' })));
     const log = { added: 0, addedRows: [], updated: [], deleted: [] }; let code = 200, body;
     const mkDoc = r => ({ id: r.id, data: () => r, ref: { update: async u => { log.updated.push([r.id, u]); }, delete: async () => { log.deleted.push(r.id); } } });
     const chain = (list, f = []) => ({ where: (k, o, v) => chain(list, [...f, [k, v]]), limit: () => chain(list, f),
@@ -38,10 +38,10 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     let handler; const app = { post: (p, h) => { if (p === '/bank/save') handler = h; } };
     const i = src.indexOf('const BANK_CARD_LIMIT'), j = src.indexOf("app.get('/bank/list'");
     new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'NETWORK_NAMES', 'ALL_PAYOUT_NETWORKS', 'PAYOUT_CHOICE_MSG', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue', 'console',
-      src.slice(i, j))(v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), app, db, async () => 'u1', s => String(s || '').trim(), { 'Commercial Bank of Ethiopia': 'bank', 'Wave': 'wallet' }, new Set(['Wave']), new Set(['Wave', 'Commercial Bank of Ethiopia']), 'Choose Commercial Bank of Ethiopia or Wave.', p => String(p).replace(/\D/g, ''), () => 'bad phone',
+      src.slice(i, j))(v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), app, db, async () => 'u1', s => String(s || '').trim(), { 'Commercial Bank of Ethiopia': 'bank', 'Telebirr': 'wallet' }, new Set(['Telebirr']), new Set(['Telebirr', 'Commercial Bank of Ethiopia']), 'Choose Commercial Bank of Ethiopia or Wave.', p => String(p).replace(/\D/g, ''), () => 'bad phone',
       async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 }, console);
     const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
-    await handler({ body: { holder: 'A B', network: network === undefined ? 'Wave' : network, phone } }, res); return { code, body, ...log };
+    await handler({ body: { holder: 'A B', network: network === undefined ? 'Telebirr' : network, phone } }, res); return { code, body, ...log };
   }
   let r = await save([], '0770000099');
   eq([r.code, r.added, r.updated.length], [200, 1, 0], 'the first card is added');

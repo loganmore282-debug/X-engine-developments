@@ -36,10 +36,10 @@ function makeEnv() {
   let failStore = false;
   const dbProxy = new Proxy(db, { get: (t, k) => k === 'collection' ? col => { if (failStore && col === 'memberSessions') throw new Error('mongo down'); return t.collection(col); } : t[k] });
   const fn = new Function('textOf', 'passwordOf', 'memberLoginIpGuard', 'app', 'db', 'crypto', 'sessionPolicy', 'FieldValue', 'cleanPhone', 'badPhoneMessage', 'tsMillis', 'rateLimit', 'console', 'captcha', 'passwordVault',
-    'const _lockTails = new Map();\nconst getSettings = async () => ({ signupCaptcha: globalThis.__capOn === true });\n' + helpSrc + '\n' + hashSrc.replace("const _loginFails", "") + '\n' + lockSrc + '\n' + authSrc + '\n' + loginSrc + '\nreturn { _decodeAuth, verifyAuth, verifyAuthWithEmail, setMemberPassword, deleteMemberLogin, findAccountByUid };')
+    'const _lockTails = new Map();\nconst getSettings = async () => ({ signupOtp: globalThis.__capOn === true });\n' + helpSrc + '\n' + hashSrc.replace("const _loginFails", "") + '\n' + lockSrc + '\n' + authSrc + '\n' + loginSrc + '\nreturn { _decodeAuth, verifyAuth, verifyAuthWithEmail, setMemberPassword, deleteMemberLogin, findAccountByUid };')
     (v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), v => typeof v === 'string' ? v : '', { locked: () => false, fail() {}, clear() {} }, app, dbProxy, crypto, sessionPolicy, { serverTimestamp: () => new Date(), delete: () => DEL }, p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? d : ''; }, () => 'bad phone',
       v => v instanceof Date ? v.getTime() : Number(v) || 0, lim, { error() {}, warn: (...m) => warnings.push(m.join(' ')) }, captcha, require('./password-vault'));
-  const call = async (path, body, headers = {}) => { if (path === '/auth/signup' && body && !('captchaId' in body)) body = Object.assign({ captchaId: 'cid', captchaCode: '1234' }, body);
+  const call = async (path, body, headers = {}) => { if (path === '/auth/signup' && body && !('otpId' in body)) body = Object.assign({ otpId: 'cid', otp: '1234' }, body);
     const res = { code: 200, body: null, set() { return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
     await handlers[path]({ body, headers, path, ip: '1.1.1.1' }, res); return res; };
   return { store, call, fn, setFail: v => { failStore = v; } };
@@ -59,15 +59,15 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
   r = await E.call('/auth/signup', { phone: '0770000009', password: 'five5' }); eq([r.code, r.body.code], [400, 'WEAK_PASSWORD'], 'five characters are refused (minimum is 6)'); eq(r.body.message, 'Le mot de passe doit comporter au moins 6 caractères.');
   r = await E.call('/auth/signup', { phone: '0770000019', password: 'six6xy' }); eq(r.code, 200, 'six characters are accepted');
   for (const [i, easy] of ['123456', 'password', 'qwerty', '111111', '0770000001'].entries()) { const rr = await E.call('/auth/signup', { phone: '07700001' + String(20 + i), password: easy }); ok(rr.code === 200, 'any password of 6 or more is accepted, even a common one: ' + easy); }
-  // the captcha (only when the setting `signupCaptcha` is on; Snack's Create Account has none): asked first, wrong or missing answers are refused and never create an account
+  // the captcha (only when the setting `signupOtp` is on; Snack's Create Account has none): asked first, wrong or missing answers are refused and never create an account
   globalThis.__capOn = true;
-  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', captchaId: 'cid', captchaCode: '' }); eq([r.code, r.body.code], [400, 'CAPTCHA_REQUIRED']);
-  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', captchaId: 'cid', captchaCode: '9999' }); eq([r.code, r.body.code], [400, 'BAD_CAPTCHA']);
-  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', captchaId: 'zzz', captchaCode: '1234' }); eq([r.code, r.body.code], [400, 'BAD_CAPTCHA']);
-  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', captchaId: { $ne: 1 }, captchaCode: { $ne: 1 } }); eq([r.code, r.body.code], [400, 'CAPTCHA_REQUIRED']);
+  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', otpId: 'cid', otp: '' }); eq([r.code, r.body.code], [400, 'OTP_REQUIRED']);
+  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', otpId: 'cid', otp: '9999' }); eq([r.code, r.body.code], [400, 'BAD_OTP']);
+  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', otpId: 'zzz', otp: '1234' }); eq([r.code, r.body.code], [400, 'BAD_OTP']);
+  r = await E.call('/auth/signup', { phone: '0770000031', password: 'secret1secret1', otpId: { $ne: 1 }, otp: { $ne: 1 } }); eq([r.code, r.body.code], [400, 'OTP_REQUIRED']);
   ok(![...E.store.authAccounts].some(([, a]) => a.phone && String(a.phone).endsWith('770000031')), 'a failed captcha creates no account');
   globalThis.__capOn = false;
-  { const plain = await E.call('/auth/signup', { phone: '0770000041', password: 'secret1secret1', captchaId: 'zzz', captchaCode: '' }); eq(plain.code, 200, 'with the setting off, no captcha is asked for'); }
+  { const plain = await E.call('/auth/signup', { phone: '0770000041', password: 'secret1secret1', otpId: 'zzz', otp: '' }); eq(plain.code, 200, 'with the setting off, no captcha is asked for'); }
   r = await E.call('/auth/captcha', {}); ok(r.body.status === 'success' && r.body.id && /^data:image\/svg\+xml/.test(r.body.image), 'GET /auth/captcha hands out a picture');
   r = await E.call('/auth/signup', { phone: '0770000009', password: 'ten1234567' }); eq(r.code, 200, 'ten characters are accepted');
   r = await E.call('/auth/signup', { phone: '0770000009', password: 'x'.repeat(129) }); eq(r.code, 400, 'over-long password');
@@ -193,15 +193,15 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
   {
     const phoneSrc = cut('const SNACK_REGIONS = {', 'function currentRegionKey()') + 'function currentRegionKey(){}\n' + cut('function localDigits(raw, region) {', '// Synthetic login email') + cut('function cleanPhone(raw, region) {', '// The two shapes a number may be typed in');
     const was = process.env.SNACK_REGION;
-    { const ci = new Function('process', phoneSrc + '\nreturn cleanPhone;')(process);   // Snack's own country: Côte d'Ivoire, 10 digits starting 01, 05 or 07
-      eq(ci('0707070707'), '+2250707070707', 'Côte d\'Ivoire: the leading 0 is kept'); eq(ci('2250707070707'), '+2250707070707', 'Côte d\'Ivoire: international form'); eq(ci('+225 07 07 07 07 07'), '+2250707070707', 'Côte d\'Ivoire: spaced international form');
-      eq(ci('12345'), null, 'junk is not a number'); eq(ci('07070707070'), null, 'too long is not a number'); eq(ci('0912345678'), null, 'a number that does not start 01, 05 or 07 is refused'); }
+    { const et = new Function('process', phoneSrc + '\nreturn cleanPhone;')(process);   // Snack's country: Ethiopia, 9 or 10 digits starting 07 or 09 (a 9-digit number gets its leading 0)
+      eq(et('0911234567'), '+2510911234567', 'Ethiopia: the leading 0 is kept'); eq(et('911234567'), '+2510911234567', 'Ethiopia: 9 digits are the same account'); eq(et('251911234567'), '+2510911234567', 'Ethiopia: international form'); eq(et('+251 91 123 45 67'), '+2510911234567', 'Ethiopia: spaced international form');
+      eq(et('12345'), null, 'junk is not a number'); eq(et('09112345678'), null, 'too long is not a number'); eq(et('0811234567'), null, 'a number that does not start 07 or 09 is refused'); }
     const real = new Function('process', phoneSrc + '\nreturn cleanPhone;')(process);
-    const forms = ['0771234567', '2250771234567', '+2250771234567', '07 71 23 45 67'];
+    const forms = ['0771234567', '251771234567', '+251771234567', '07 71 23 45 67'];
     eq(new Set(forms.map(x => real(x))).size, 1, 'the national, international and bare forms are one number: ' + forms.map(x => real(x)).join(' '));
     eq(real('12345'), null, 'junk is not a number'); eq(real(''), null);
     eq(real('0771234567; drop'), null, 'text around a number makes it not a number');
-    eq(real('(+225) 07-71-23.45 67'), '+2250771234567', 'spaces, dashes, dots, brackets and a leading + are still fine');
+    eq(real('(+251) 07-71-23.45 67'), '+2510771234567', 'spaces, dashes, dots, brackets and a leading + are still fine');
     if (was === undefined) delete process.env.SNACK_REGION; else process.env.SNACK_REGION = was;
   }
   // wiring

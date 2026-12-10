@@ -29,11 +29,11 @@ async function member() {
   await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
   const prods = (await J('GET', '/public/products')).j.products.filter(p => p.price > 0).sort((a, b) => a.price - b.price);
   await J('POST', '/invest/create', { tierKey: prods[0].key }, su.j.token);
-  const bank = '07716' + String(70000 + phoneN * 13); await J('POST', '/bank/save', { holder: 'Two Step', network: 'Wave', phone: bank }, su.j.token);
+  const bank = '07716' + String(70000 + phoneN * 13); await J('POST', '/bank/save', { holder: 'Two Step', network: 'Telebirr', phone: bank }, su.j.token);
   return { tok: su.j.token, uid: su.j.uid, bank, phone };
 }
 const user = id => fm.__stores.users.get(id), W = () => fm.__stores.withdrawals;
-const wdraw = (m, body) => J('POST', '/withdraw/request', Object.assign({ amount: 20000, network: 'Wave', phone: m.bank, pin: '123456' }, body || {}), m.tok);
+const wdraw = (m, body) => J('POST', '/withdraw/request', Object.assign({ amount: 20000, network: 'Telebirr', phone: m.bank, pin: '123456' }, body || {}), m.tok);
 const rowsOf = m => [...W().values()].filter(w => w.userId === m.uid);
 const settle = async m => { for (const w of rowsOf(m)) if (w.status === 'pending') await J('POST', '/admin/withdraw/reject', { withdrawalId: w._id || [...W().entries()].find(([, v]) => v === w)[0] }, null, true); };
 const codeNow = (secret, offsetSteps) => totp.codeAt(secret, Date.now() + (offsetSteps || 0) * 30000);

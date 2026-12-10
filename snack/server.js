@@ -535,8 +535,8 @@ app.use(async (req, res, next) => {
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000,
-  welcomeBonus: 5000, commL1: 25, commL2: 3, commL3: 2,
+  withdrawFeePct: 15, minWithdraw: 140, minDeposit: 780,
+  welcomeBonus: 0, commL1: 25, commL2: 3, commL3: 2,
   // Reward tiers (Myteam > Reward tab): the team's total purchases decide which tiers are reached; each reached tier is claimed ONCE, for good.
   // Edited in the admin panel under Settings > Reward tiers. `id` stays with a row when its numbers are edited, so an edit can never
   // let a member claim the same tier twice.
@@ -562,12 +562,12 @@ const DEFAULT_SETTINGS = {
   // The My page banner (Admin > Banners > My page banner): 100 = as uploaded, 0 blur = sharp.
   myBannerOpacity: 100, myBannerBlur: 0,
   giftCodeHint: 'Saisissez le code cadeau (T-XXXX)',
-  withdrawWindowEnabled: false, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00',
+  withdrawWindowEnabled: true, withdrawOpenFrom: '08:00', withdrawOpenTo: '17:00',
   shareMessage: 'Rejoignez-moi sur {app}',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
-  signupOtp: true,
+  signupOtp: process.env.SNACK_SIGNUP_OTP !== '0',
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
   // One opacity for EVERY product picture (Admin > Banners > Product pictures): 100 = as uploaded.
@@ -658,7 +658,19 @@ const DEFAULT_SETTINGS = {
 // Snack starts with NO built-in assets. The twelve placeholder "Product-N" rows this list used to
 // carry came from another app (x30 over 150 days) and showed up in front of members until each one
 // was deleted by hand. Every asset a member sees is now one the admin created in Products.
-const DEFAULT_PRODUCTS = [];
+const DEFAULT_PRODUCTS = [
+// vip-1, vip-3, vip-9 and vip-10 are the owner's own figures; the others are a rising ladder to be edited in Admin > Products.
+  { key: 'vip1', name: 'vip-1', vip: 1, order: 0, price: 780, cycle: 30, multiplier: 5.384615384615385, buyLimit: 3 },
+  { key: 'vip2', name: 'vip-2', vip: 2, order: 1, price: 1980, cycle: 40, multiplier: 8.484848484848484, buyLimit: 3, comingSoon: true },
+  { key: 'vip3', name: 'vip-3', vip: 3, order: 2, price: 4980, cycle: 50, multiplier: 11.04417670682731, buyLimit: 3, comingSoon: true },
+  { key: 'vip4', name: 'vip-4', vip: 4, order: 3, price: 9880, cycle: 60, multiplier: 13.785425101214575, buyLimit: 3, comingSoon: true },
+  { key: 'vip5', name: 'vip-5', vip: 5, order: 4, price: 19880, cycle: 70, multiplier: 16.795774647887324, buyLimit: 3, comingSoon: true },
+  { key: 'vip6', name: 'vip-6', vip: 6, order: 5, price: 29880, cycle: 80, multiplier: 20.0, buyLimit: 3, comingSoon: true },
+  { key: 'vip7', name: 'vip-7', vip: 7, order: 6, price: 39880, cycle: 90, multiplier: 23.40270812437312, buyLimit: 3, comingSoon: true },
+  { key: 'vip8', name: 'vip-8', vip: 8, order: 7, price: 59880, cycle: 100, multiplier: 27.004008016032063, buyLimit: 3, comingSoon: true },
+  { key: 'vip9', name: 'vip-9', vip: 9, order: 8, price: 88880, cycle: 110, multiplier: 33.663366336633665, buyLimit: 3, comingSoon: true },
+  { key: 'vip10', name: 'vip-10', vip: 10, order: 9, price: 98800, cycle: 120, multiplier: 38.8663967611336, buyLimit: 3, comingSoon: true }
+];
 
 // The active settings document is settings/main.
 let _settingsCache = null, _settingsCacheTs = 0;
@@ -1209,10 +1221,13 @@ function depositSenderPhone(body, accountPhone, keys) {
 }
 // Withdrawal ("Bind bank card") accounts: owner: "put Wave only in all". Wave is a wallet (a phone number, +225, 10 digits). The admin pays each one by hand and
 // marks it paid. Accounts saved under an older network name (the old network names) stay in the database but cannot be chosen again.
-const PAYOUT_ACCOUNT_TYPES = Object.freeze({ 'Wave': 'wallet' });
-const NETWORK_NAMES = new Set(['Wave']);
+const PAYOUT_ACCOUNT_TYPES = Object.freeze({
+  'Abay Bank': 'bank', 'Addis International Bank': 'bank', 'Amhara Bank': 'bank', 'Awash Bank': 'bank', 'Bank of Abyssinia': 'bank', 'Berhan Bank': 'bank', 'Bunna Bank': 'bank',
+  'Commercial Bank of Ethiopia': 'bank', 'Cooperative Bank of Oromia': 'bank', 'Dashen Bank': 'bank', 'Enat Bank': 'bank', 'Hibret Bank': 'bank', 'Nib International Bank': 'bank',
+  'Oromia International Bank': 'bank', 'Wegagen Bank': 'bank', 'Zemen Bank': 'bank', 'CBE Birr': 'wallet', 'Mobile Wallet': 'wallet', 'Telebirr': 'wallet' });
+const NETWORK_NAMES = new Set(Object.keys(PAYOUT_ACCOUNT_TYPES));
 const ALL_PAYOUT_NETWORKS = new Set([...NETWORK_NAMES]);
-const PAYOUT_CHOICE_MSG = 'Choisissez Wave.';
+const PAYOUT_CHOICE_MSG = 'Please choose a bank or wallet from the list.';
 function isBankNetwork(network) { return PAYOUT_ACCOUNT_TYPES[String(network || '')] === 'bank'; }
 const MAX_MONEY_AMOUNT = 999_999_999;
 function finiteMoney(v) {
@@ -5467,18 +5482,14 @@ function sanitizeProductInput(p, fallbackOrder, out) {
 // can show which figures are its own and which are still inherited.
 // Without a region it returns the RAW documents exactly as before, which is
 // the founding region's own editor.
-// ── STARTER ASSETS: Snack A to Snack J ──
+// ── STARTER ASSETS: vip-1 to vip-10 ──
 // Owner: "name them Snack A, B, C, D ... so they will be 10, I will come and edit the
 // existing prices from the admin panel, and the names are editable too." They are
 // ordinary saved assets (name, price, cycle, multiplier, VIP, picture all editable or
 // deletable in Admin > Assets). The prices below are only placeholders for the owner to
 // replace. Created once ever, on the first start with an empty asset list, and on demand
 // by the admin button "Add Snack A to J" (which never touches an asset that already exists).
-const STARTER_ASSETS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map((letter, i) => ({
-  key: 'snack' + letter.toLowerCase(), name: 'Snack ' + letter,
-  price: [30000, 60000, 90000, 120000, 150000, 200000, 300000, 500000, 700000, 1000000][i],
-  cycle: 8, multiplier: 3, buyLimit: 0, vip: 0, order: i,
-}));
+const STARTER_ASSETS = DEFAULT_PRODUCTS.map(p => Object.assign({}, p));   // vip-1 to vip-10 (see DEFAULT_PRODUCTS)
 async function createStarterAssets() {
   let created = 0;
   for (let i = 0; i < STARTER_ASSETS.length; i++) {
@@ -8279,7 +8290,7 @@ connectMongo(MONGODB_URI)
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // pm2 sendSignal SIGUSR2 <name> = take a dated backup of the VPS database now (deploy/backup-now.sh). Does nothing while on MongoDB.
     process.on('SIGUSR2', () => { try { backupNow().then(r => console.log('Backup written: ' + r.file + ' (' + r.docs + ' documents)'), e => console.error('Backup failed:', e.message)); } catch (e) { console.error('Backup failed:', e.message); } });
-    seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (Snack A to J)`); }).catch(e => console.error('Starter assets:', e.message));
+    seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (vip-1 to vip-10)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);
     // Owner: "make sure there is perfect timing on maturity check, so cron
