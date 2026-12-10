@@ -536,7 +536,7 @@ app.use(async (req, res, next) => {
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: 8000, minDeposit: 30000,
-  welcomeBonus: 5000, commL1: 25, commL2: 2, commL3: 1,
+  welcomeBonus: 5000, commL1: 25, commL2: 3, commL3: 2,
   // Reward tiers (Myteam > Reward tab): the team's total purchases decide which tiers are reached; each reached tier is claimed ONCE, for good.
   // Edited in the admin panel under Settings > Reward tiers. `id` stays with a row when its numbers are edited, so an edit can never
   // let a member claim the same tier twice.
@@ -567,7 +567,7 @@ const DEFAULT_SETTINGS = {
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
-  signupCaptcha: false,
+  signupOtp: true,
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
   // One opacity for EVERY product picture (Admin > Banners > Product pictures): 100 = as uploaded.
@@ -4742,6 +4742,11 @@ const sessionReply = (res, uid, sess) => res.json({ status: 'success', token: se
 // The sign-up captcha picture (see captcha.js). Cheap to make, and a new one is asked for every time Sign Up is opened, so it has its own generous limit (many members share one carrier address); the answer never leaves the server.
 const memberCaptchaLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Trop de tentatives. Patientez quelques minutes puis réessayez.' } });
+app.get('/auth/otp', memberCaptchaLimiter, (req, res) => {
+  const c = captcha.issue(Date.now(), 5);
+  res.set('Cache-Control', 'no-store');
+  res.json({ status: 'success', id: c.id, image: c.image, code: c.code, message: 'OTP sent' });
+});
 app.get('/auth/captcha', memberCaptchaLimiter, (req, res) => {
   const c = captcha.issue();
   res.set('Cache-Control', 'no-store');
@@ -4756,12 +4761,12 @@ app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
 });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
-    // Snack's Create Account screen has no captcha (owner's screenshots), so it is only demanded when the setting `signupCaptcha` is switched on.
-    // When on, it is checked first, and its picture is used up by this answer whatever happens next.
-    if ((await getSettings()).signupCaptcha === true) {
-      if (!textOf(req.body.captchaCode).trim()) return res.status(400).json({ status: 'error', code: 'CAPTCHA_REQUIRED', message: 'Saisissez le code captcha.' });
-      if (!captcha.verify(textOf(req.body.captchaId), textOf(req.body.captchaCode)))
-        return res.status(400).json({ status: 'error', code: 'BAD_CAPTCHA', message: 'Le code captcha est incorrect. Veuillez réessayer.' });
+    // The Create Account screen's OTP box: the OTP button asks /auth/otp for a 5-digit code (a picture + the digits, filled into the box). The code is single use,
+    // lives 5 minutes and is checked here, so a made-up code never passes. Switch off with the setting `signupOtp` = false.
+    if ((await getSettings()).signupOtp !== false) {
+      if (!textOf(req.body.otp).trim()) return res.status(400).json({ status: 'error', code: 'OTP_REQUIRED', message: 'Please enter the OTP' });
+      if (!captcha.verify(textOf(req.body.otpId), textOf(req.body.otp)))
+        return res.status(400).json({ status: 'error', code: 'BAD_OTP', message: 'Incorrect OTP, please retry' });
     }
     const phone = cleanPhone(textOf(req.body.phone));
     if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: badPhoneMessage() });

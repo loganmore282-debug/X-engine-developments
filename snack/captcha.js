@@ -17,18 +17,18 @@ const rnd = n => crypto.randomInt(n);
 const between = (a, b) => a + (b - a) * (crypto.randomInt(10001) / 10000);
 const f1 = n => Math.round(n * 10) / 10;
 
-function newCode() { let s = ''; for (let i = 0; i < 4; i++) s += String(rnd(10)); return s; }
+function newCode(len = 4) { let s = ''; for (let i = 0; i < len; i++) s += String(rnd(10)); return s; }
 
 function renderSvg(code) {
-  const W = 226, H = 84, out = [];
+  const N = code.length, W = N === 5 ? 190 : 226, H = N === 5 ? 64 : 84, STEP = N === 5 ? 33 : 47, X0 = N === 5 ? 20 : 24, out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#e9f5ec"/>`);
   for (let i = 0; i < 3; i++) out.push(`<circle cx="${f1(between(20, W - 20))}" cy="${f1(between(10, H - 10))}" r="${f1(between(22, 44))}" fill="none" stroke="#cfe6d6" stroke-width="1.6"/>`);
   for (let i = 0; i < 26; i++) out.push(`<circle cx="${f1(between(4, W - 4))}" cy="${f1(between(4, H - 4))}" r="${f1(between(1, 2.6))}" fill="${rnd(3) ? '#b7a3b8' : '#c9d9cd'}"/>`);
   // the digits: a different colour and a small tilt each, never all one colour
-  const pick = []; while (pick.length < 4) pick.push(COLORS[rnd(COLORS.length)]);
-  if (new Set(pick).size < 3) { pick[0] = COLORS[0]; pick[1] = COLORS[1]; pick[2] = COLORS[2]; pick[3] = COLORS[rnd(4)]; }
-  for (let i = 0; i < 4; i++) {
-    const x = 24 + i * 47 + between(-5, 5), y = 60 + between(-6, 6), rot = Math.round(between(-14, 14));
+  const pick = []; while (pick.length < N) pick.push(COLORS[rnd(COLORS.length)]);
+  if (new Set(pick).size < 3) { pick[0] = COLORS[0]; pick[1] = COLORS[1]; pick[2] = COLORS[2]; }
+  for (let i = 0; i < N; i++) {
+    const x = X0 + i * STEP + between(-4, 4), y = (H - 24) + between(-5, 5), rot = Math.round(between(-14, 14));
     const [path, w] = GLYPHS[code[i]], sc = Math.round(between(46, 54)) / 1000, sw = Math.round(1.3 / sc);
     out.push(`<path d="${path}" transform="translate(${f1(x)} ${f1(y)}) rotate(${rot} 0 -18) scale(${sc} ${-sc}) translate(${-w / 2} 0)" fill="${pick[i]}" stroke="${pick[i]}" stroke-width="${sw}" stroke-linejoin="round"/>`);
   }
@@ -38,9 +38,9 @@ function renderSvg(code) {
 }
 
 function sweep(now) { for (const [id, v] of live) if (v.exp <= now) live.delete(id); }
-function issue(now = Date.now()) {
+function issue(now = Date.now(), len = 4) {
   if (live.size >= MAX_LIVE) { sweep(now); while (live.size >= MAX_LIVE) live.delete(live.keys().next().value); }
-  const code = newCode(), id = crypto.randomBytes(16).toString('hex');
+  const code = newCode(len), id = crypto.randomBytes(16).toString('hex');
   live.set(id, { h: mac(id, code), exp: now + TTL_MS });
   // `code` is handed back only so the tests can answer; the /auth/captcha route sends the id and the picture and nothing else
   return { id, image: 'data:image/svg+xml;base64,' + Buffer.from(renderSvg(code)).toString('base64'), code };

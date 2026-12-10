@@ -679,6 +679,7 @@ function fbErrMsg(e){
   const code = e && e.code || '';
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Numéro de téléphone ou mot de passe incorrect.';
   if (code === 'auth/user-not-found') return 'Aucun compte trouvé pour ce numéro.';
+  if (code === 'auth/bad-otp') { try { window._snOtpId = ''; const b = $('regOtpBtn'); if (b) { b.className = 'pa-otpbtn'; b.textContent = 'OTP'; } const o = $('regOtp'); if (o) o.value = ''; } catch (_) {} return 'Incorrect OTP, please retry'; }
   if (code === 'auth/email-already-in-use') return 'Un compte avec ce numéro existe déjà.';
   if (code === 'auth/weak-password') return 'Le mot de passe doit comporter au moins 6 caractères.';
   if (code === 'auth/too-many-requests') return 'Trop de tentatives. Réessayez sous peu.';
@@ -5460,3 +5461,270 @@ function paintFloats(){
   if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
 }
 function vProductCardHtml(p){ return snProductHtml(p); }
+
+// ─────────────────────────── SNACK PAGES, part 2: My, Income, Share, Team, Messages, Records, Wallet, Withdraw, Recharge, Chest, passwords, Download ───────────────────────────
+SN_ICO.back = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+SN_ICO.chev = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#9aa3b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
+SN_ICO.tray = '<svg viewBox="0 0 80 80" width="92" height="92" fill="none" stroke="#c9aea0" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 36 28 48M64 36 52 48"/><rect x="26" y="46" width="28" height="14" rx="4" fill="#fff"/><circle cx="40" cy="24" r="2.6" fill="#c9aea0"/><circle cx="31" cy="30" r="2" fill="#c9aea0"/><circle cx="49" cy="30" r="2" fill="#c9aea0"/></svg>';
+SN_ICO.msg = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#ffb300" stroke-width="2.4" stroke-linecap="round"><path d="M5.5 14.5a7 7 0 0 1 13 0"/><path d="M4 14.6h3v4H4zM17 14.6h3v4h-3z" fill="#ffb300"/></svg>';
+SN_ICO.wal = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffc400"><path d="M4 8h13v2H4zM4 12h16v2H4zM8 16h5v2H8z"/></svg>';
+SN_ICO.rec = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffc400"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 8.2 8.6 11.6 12 15v-2.4h3.4v-2.4H12z" fill="#fff"/></svg>';
+SN_ICO.dl = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffc400"><path d="M10.6 3h2.8v9h3.1L12 17.4 7.5 12h3.1zM5 19h14v2H5z"/></svg>';
+SN_ICO.pw = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#0b2a4a"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.2c.9 0 1.6.7 1.6 1.6v8c0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6v-8c0-.9.7-1.6 1.6-1.6zm2.2 0h5.6V7.5a2.8 2.8 0 0 0-5.6 0z"/></svg>';
+SN_ICO.out = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#d90f1a"><path d="M5 5l4-2 11 11-2 4z"/></svg>';
+SN_ICO.clock = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#035797" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+function snPlain(n){ return cur() + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function snHead(title, back){ return '<div class="sn-ph">' + (back ? '<button type="button" class="sn-pb" onclick="' + back + '" aria-label="Back">' + SN_ICO.back + '</button>' : '') + '<h2>' + esc(title) + '</h2></div>'; }
+function snEmpty(text){ return '<div class="sn-empty"><span class="sn-ec">' + SN_ICO.tray + '</span><b>' + esc(text) + '</b></div>'; }
+function snStamp(t){ const d = new Date(typeof t === 'number' ? t : (t && t.seconds ? t.seconds * 1000 : Date.parse(t) || Date.now())); const z = n => String(n).padStart(2, '0'); const o = (REGION.utcOffsetMin || 0) * 60000 + d.getTimezoneOffset() * 0; const e = new Date(d.getTime() + o + d.getTimezoneOffset() * 60000); return z(e.getDate()) + '/' + z(e.getMonth() + 1) + '/' + e.getFullYear() + ' ' + z(e.getHours()) + ':' + z(e.getMinutes()); }
+// ---- toast: a blue pill that slides in from the right and out to the right (the recording); "Registration successful!" is the dark tick box
+var _snToastT = null;
+window.notify = function(message, onClose){
+  const msg = String(message == null ? '' : message);
+  let el = $('snToast'); if (!el) { el = document.createElement('div'); el.id = 'snToast'; document.body.appendChild(el); }
+  const ok = /^registration successful/i.test(msg);
+  el.className = ok ? 'sn-toast-ok' : 'sn-toast'; el.innerHTML = ok ? '<svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5 10 18 20 6.5"/></svg><b>' + esc(t(msg)) + '</b>' : '<b>' + esc(t(msg)) + '</b>';
+  clearTimeout(_snToastT); el._cb = onClose || null;
+  void el.offsetWidth; el.classList.add('show');
+  _snToastT = setTimeout(() => { el.classList.remove('show'); const cb = el._cb; el._cb = null; if (cb) setTimeout(() => { try { cb(); } catch (_) {} }, 280); }, ok ? 1800 : 2200);
+};
+function dismissNotify(){ const el = $('snToast'); if (el) { el.classList.remove('show'); el._cb = null; } clearTimeout(_snToastT); }
+window.closeNotify = function(){ const el = $('snToast'); if (!el) return; clearTimeout(_snToastT); el.classList.remove('show'); const cb = el._cb; el._cb = null; if (cb) try { cb(); } catch (_) {} };
+// ---- loading box + skeleton placeholders on every navigation
+function snSkel(kind){
+  const row = '<div class="sk-row"><i class="sk-c"></i><div><u></u><u class="w"></u><u class="s"></u></div></div>';
+  if (kind === 'team') return '<div class="sn-skel"><div class="sk-tiles"><i></i><i></i><i></i></div><div class="sk-bar"></div><div class="sk-card"><u></u><u></u></div>' + row.repeat(5) + '</div>';
+  if (kind === 'share') return '<div class="sn-skel sk-share"><div class="sk-card"><u class="w"></u></div><div class="sk-card tall"></div><div class="sk-tiles"><i class="t"></i><i class="t"></i><i class="t"></i></div><div class="sk-card"><u class="w"></u></div></div>';
+  if (kind === 'my') return '<div class="sn-skel"><div class="sk-hero"><i class="sk-av"></i><u></u><div class="sk-two"><i></i><i></i></div></div>' + row.repeat(5) + '</div>';
+  if (kind === 'home') return '<div class="sn-skel"><div class="sk-ban"></div><div class="sk-quick"><i></i><i></i><i></i><i></i></div><div class="sk-card tall"></div></div>';
+  return '<div class="sn-skel">' + row.repeat(6) + '</div>';
+}
+var _snLoadT = null;
+function snLoading(on, ms){
+  let el = $('snLoad'); if (!el) { el = document.createElement('div'); el.id = 'snLoad'; el.innerHTML = '<div class="sn-lbox"><i class="sn-spin"></i><b>Loading...</b></div>'; document.body.appendChild(el); }
+  clearTimeout(_snLoadT);
+  if (on) { el.classList.add('show'); if (ms) _snLoadT = setTimeout(() => el.classList.remove('show'), ms); } else el.classList.remove('show');
+}
+(function(){
+  const _show = window.showPage;
+  window.showPage = async function(name){
+    const kind = ({ network: 'team', promo: 'share', account: 'my', home: 'home' })[name] || 'list';
+    const first = !(name === 'home' ? STATE.products : name === 'account' ? STATE.account : name === 'network' || name === 'promo' ? STATE.teamStats : STATE.investments);
+    if (name !== 'home' && first && $('pageHost')) $('pageHost').innerHTML = snSkel(kind);
+    snLoading(true, 700);
+    const r = await _show.call(this, name);
+    setTimeout(() => snLoading(false), 260);
+    return r;
+  };
+  const _open = window.openSheet || openSheet;
+})();
+var _snOpenSheet = openSheet;
+openSheet = function(title, html){ _snOpenSheet(title, html && html.length ? html : snSkel('list')); snLoading(true, 420); };
+// ---- My
+async function renderAccount(){
+  if (!STATE.account) return paintAccountFailed();
+  const a = STATE.account || {};
+  const phone = localDigits(a.phone) || a.phone || '';
+  const row = (ic, label, fn, badge, red) => '<button type="button" class="sn-mrow' + (red ? ' red' : '') + '" onclick="' + fn + '"><span class="sn-mi">' + ic + (badge ? '<i class="sn-mb" id="msgBadge" style="display:none"></i>' : '') + '</span><b>' + label + '</b>' + SN_ICO.chev + '</button>';
+  $('pageHost').innerHTML = '<div class="sn-my"><section class="sn-myh"><span class="sn-av">' + (STATE.profileLogo ? '<img src="' + esc(STATE.profileLogo) + '" alt="">' : '<img src="' + (STATE.logo || '') + '" alt="" onerror="this.style.display=\'none\'">') + '</span><h2>' + esc(phone) + '</h2><span class="sn-id">ID: ' + esc(a.publicId || '') + '</span>'
+    + '<div class="sn-two"><div><b>' + esc(snPlain(a.walletBalance)) + '</b><i>Balance</i></div><div><b>' + esc(snPlain(a.totalDeposited)) + '</b><i>Recharge</i></div></div>'
+    + '<div class="sn-two sn-btns"><button type="button" onclick="openDepositSheet()">Recharge</button><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></section>'
+    + '<div class="sn-menu">' + row(SN_ICO.msg, 'Messages', 'openMessagesSheet()', true) + row(SN_ICO.wal, 'Wallet', 'openWalletSheet()') + row(SN_ICO.rec, 'Balance Record', "openBalanceRecordSheet('all')") + row(SN_ICO.dl, 'Download APP', 'openDownloadPage()')
+    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + row(SN_ICO.pw, 'Change Trade Password', 'openChangeTradePasswordSheet()') + '</div>'
+    + '<div class="sn-menu sn-out">' + row(SN_ICO.out, 'Sign out', 'doLogout()', false, true) + '</div></div>';
+  api('/messages').then(r => { if (r.status === 'success') { STATE.messages = r.messages; updateMessageBadge(); } }).catch(() => {});
+}
+// ---- Income: next settlement countdown + total earnings
+var _snIncT = null;
+async function renderAssets(){
+  const [ir, ar] = await Promise.all([api('/investments'), api('/account')]);
+  if (ir.status === 'success' && Array.isArray(ir.investments)) STATE.investments = ir.investments;
+  if (ar.status === 'success') STATE.account = ar.account;
+  if (STATE.page !== 'assets') return;
+  const inv = (STATE.investments || []).filter(i => i && i.status !== 'cancelled');
+  const cards = inv.map(i => { const p = (STATE.products || []).find(x => x.key === i.tierKey || x.key === i.key) || {}; const f = p.key ? planFigures(p) : { daily: i.dailyReturn || 0, cycle: i.cycle || 0, expected: i.expectedReturn || 0 };
+    return '<article class="sn-ord"><b>' + esc(i.tierName || p.name || 'Order') + '</b><div class="sn-og"><div><b>' + esc(snMoney(i.amount || p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(f.daily)) + '</b><i>Daily profit</i></div><div><b>' + (f.cycle || '') + '</b><i>Days</i></div><div><b>' + esc(snMoney(f.expected)) + '</b><i>Total profit</i></div></div></article>'; }).join('');
+  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Payout at 00:00 daily</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
+    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Auto credit at 00:00</span><span id="snPpct">0%</span></div></section>'
+    + '<div class="sn-tot">Total Earnings: ' + esc(cur() + ' ' + (Number((STATE.account || {}).totalEarned) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
+  snTick(); clearInterval(_snIncT); _snIncT = setInterval(() => { if (STATE.page !== 'assets' || !$('snTiles')) { clearInterval(_snIncT); return; } snTick(); }, 1000);
+}
+function snTick(){
+  const off = (REGION.utcOffsetMin || 0) * 60000, now = ptServerNow() + off, day = 86400000, into = ((now % day) + day) % day, left = day - into;
+  const h = Math.floor(left / 3600000), m = Math.floor(left % 3600000 / 60000), s = Math.floor(left % 60000 / 1000), z = n => String(n).padStart(2, '0');
+  const t = $('snTiles'); if (t) { const u = t.querySelectorAll('u'); u[0].textContent = z(h); u[1].textContent = z(m); u[2].textContent = z(s); }
+  const pct = Math.floor(into / day * 100), f = $('snPfill'), p = $('snPpct'); if (f) f.style.width = (into / day * 100) + '%'; if (p) p.textContent = pct + '%';
+}
+// ---- Share
+async function renderPromo(){
+  const r = await api('/team/stats'); if (r.status === 'success') STATE.teamStats = r;
+  if (STATE.page !== 'promo') return;
+  snPaintShare();
+}
+function paintPromo(){ if (STATE.page === 'promo') snPaintShare(); }
+function paintNetwork(){ if (STATE.page === 'network') paintTeam(); }
+function snPaintShare(){
+  const t = STATE.teamStats || {}, rt = t.commRates || {}, code = String(t.referralCode || '').toUpperCase(), link = promoLink(), img = STATE.promoBanner || STATE.homeBanner;
+  const l1 = rt.l1 != null ? rt.l1 : 25, l2 = rt.l2 != null ? rt.l2 : 3, l3 = rt.l3 != null ? rt.l3 : 2;
+  const cp = (v, id) => '<div class="sn-cp"><span id="' + id + '">' + esc(v) + '</span><button type="button" onclick="snCopy(\'' + id + '\')">Copy</button></div>';
+  $('pageHost').innerHTML = '<div class="sn-shr">' + snHead('Share') + '<div class="sn-sh">' + (img ? '<img src="' + esc(img) + '" alt="">' : '') + '</div><section class="sn-sc">' + cp(link, 'snLink')
+    + '<div class="sn-stx"><p>Share your link and build your own team to easily earn 10,000 ' + esc(cur()) + ' every day.</p><p>Share the link with friends around you, build your own team, and easily earn 10,000 ' + esc(cur()) + ' every day. Level 1 = ' + l1 + '% Level 2 = ' + l2 + '% Level 3 = ' + l3 + '%</p></div>'
+    + '<div class="sn-lv"><div><i>Lv1</i><b>' + l1 + '%</b></div><div><i>Lv2</i><b>' + l2 + '%</b></div><div><i>Lv3</i><b>' + l3 + '%</b></div></div>' + cp(code, 'snCode') + '</section></div>';
+}
+window.snCopy = function(id){ const el = $(id); const v = el ? el.textContent : ''; if (!v) return; const done = () => { notify('Copy success'); const p = document.createElement('div'); p.className = 'sn-copied'; p.textContent = 'Copied.'; document.body.appendChild(p); setTimeout(() => p.classList.add('show'), 10); setTimeout(() => p.remove(), 1500); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(v).then(done, () => { try { const ta = document.createElement('textarea'); ta.value = v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done(); } catch (_) {} }); else { try { const ta = document.createElement('textarea'); ta.value = v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); done(); } catch (_) {} } };
+// ---- Team
+var _snLv = 1;
+async function renderNetwork(){
+  const r = await api('/team/stats'); if (r.status === 'success') STATE.teamStats = r;
+  if (STATE.page !== 'network') return;
+  paintTeam();
+  snLoadMembers(_snLv);
+}
+function paintTeam(){
+  const t = STATE.teamStats || {}, rt = t.commRates || {}, tm = t.team || {}, lc = t.levelCommission || {}, lv = _snLv, k = 'l' + lv;
+  const img = STATE.teamBanner || STATE.homeBanner, tab = n => '<button type="button" class="' + (lv === n ? 'on' : '') + '" onclick="snTeamLv(' + n + ')"><b>LV:' + n + '</b><i>Income ' + (rt['l' + n] != null ? rt['l' + n] : 0) + '%</i></button>';
+  const members = (STATE.teamMembers || {})[lv];
+  const list = members && members.length ? '<div class="sn-mem">' + members.map(m => '<article><b>' + esc(m.phoneMasked || maskPhone(m.phone)) + '</b><span>' + esc(joinedStamp(m.createdAt)) + '</span><b>' + esc(snMoney(m.invested)) + '</b></article>').join('') + '</div>' : snEmpty('No Members');
+  $('pageHost').innerHTML = '<div class="sn-team">' + snHead('Team LV.' + lv, "showPage('home')") + '<div class="sn-tb">' + (img ? '<img src="' + esc(img) + '" alt="">' : '') + '</div>'
+    + '<div class="sn-t3"><div><b>Invest</b><i>' + esc(snPlain((t.levelPurchase || {})[k])) + '</i></div><div><b>Recharge</b><i>' + esc(snPlain(lv === 1 ? t.teamDeposits : 0)) + '</i></div><div><b>Team size</b><i>' + (Number(tm[k]) || 0) + '</i></div></div>'
+    + '<div class="sn-seg">' + tab(1) + tab(2) + tab(3) + '</div><section class="sn-sub"><div><span>Subordinates <em>LV.' + lv + '</em></span><b>' + (Number(tm[k]) || 0) + '</b></div><div><span>Total Commission <em>LV.' + lv + '</em></span><b>' + esc(snPlain(lc[k])) + '</b></div></section>' + list + '</div>';
+}
+window.snTeamLv = function(n){ _snLv = n; paintTeam(); snLoadMembers(n); };
+async function snLoadMembers(n){ STATE.teamMembers = STATE.teamMembers || {}; const r = await api('/team/members?level=' + n); if (r.status === 'success' && Array.isArray(r.members)) { const had = (STATE.teamMembers[n] || []).length; STATE.teamMembers[n] = r.members; if (STATE.page === 'network' && _snLv === n && (r.members.length || had)) paintTeam(); } }
+// ---- Messages
+function renderMessagesList(){
+  const box = $('msgBody'); if (!box) return; const list = STATE.messages || [];
+  if (!list.length) { box.innerHTML = snEmpty('No messages'); return; }
+  box.innerHTML = '<div class="sn-msgs">' + list.map((m, i) => '<article onclick="openMessageDetail(' + i + ')"><div class="h"><b>' + esc(m.title || '') + '</b><small>' + esc(snStamp(m.createdAt || m.ts || Date.parse((m.date || '') + ' ' + (m.time || '')))) + '</small>' + (m.read ? '' : '<i class="d"></i>') + '</div><p>' + esc(m.body || '') + '</p></article>').join('') + '</div>';
+}
+window.openMessageDetail = async function(index){
+  const m = (STATE.messages || [])[index]; if (!m) return;
+  $('msgDetail').innerHTML = '<div class="sn-md"><div class="sn-mh"><button type="button" onclick="closeMessageDetail()" aria-label="Back">' + SN_ICO.back + '</button><h2>' + esc(m.title || '') + '</h2></div><div class="sn-mt">' + esc(m.title || '') + '</div><div class="sn-mc"><small>' + esc(snStamp(m.createdAt || m.ts || Date.parse((m.date || '') + ' ' + (m.time || '')))) + '</small><p>' + esc(m.body || '') + '</p>'
+    + (m.hasImage ? '<img src="' + esc(API_BASE + '/public/message-image/' + encodeURIComponent(m.id)) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '</div></div>';
+  const was = $('msgDetailBg').classList.contains('show'); $('msgDetailBg').classList.add('show');
+  if (was) history.replaceState({ msgDetail: true }, '', ''); else history.pushState({ msgDetail: true }, '', '');
+  if (m.read) return; m.read = true; renderMessagesList(); updateMessageBadge(); await post('/messages/read', { messageId: m.id });
+};
+// ---- Balance Record: All / Recharge / Withdraw
+var _snRecTab = 'all';
+window.openBalanceRecordSheet = function(tab){
+  _snRecTab = tab === 'deposit' || tab === 'recharge' ? 'recharge' : tab === 'withdraw' ? 'withdraw' : 'all';
+  openSheet('All', '<div id="snRec"></div>'); snPaintRec();
+  api('/transactions').then(r => { if (r.status === 'success' && Array.isArray(r.transactions)) { STATE.transactions = r.transactions; if (_openSheetTitle === 'All' || $('snRec')) snPaintRec(); } });
+};
+function snPaintRec(){
+  const box = $('snRec'); if (!box) return; const tab = _snRecTab, all = (STATE.transactions || []).slice().sort((a, b) => (b.createdAt && b.createdAt.seconds || 0) - (a.createdAt && a.createdAt.seconds || 0));
+  const rows = all.filter(x => tab === 'all' ? (x.type === 'deposit' || x.type === 'withdraw' || x.type === 'admin_credit') : tab === 'recharge' ? (x.type === 'deposit' || x.type === 'admin_credit') : x.type === 'withdraw');
+  const tabs = [['all', 'All'], ['recharge', 'Recharge'], ['withdraw', 'Withdraw']].map(([k, l]) => '<button type="button" class="' + (tab === k ? 'on' : '') + '" onclick="_snRecTab=\'' + k + '\';snPaintRec()">' + l + '</button>').join('');
+  const card = x => { const wd = x.type === 'withdraw', amt = Math.abs(Number(x.displayAmount != null ? x.displayAmount : x.amount) || 0), st = String(x.status || ''), ok = /success|processed|paid|matched|completed/i.test(st), bad = /declin|reject|fail/i.test(st);
+    const label = wd ? (ok ? 'Paid' : bad ? 'Failed' : 'Pending') : (ok ? 'Success' : bad ? 'Failed' : 'Pending Deposit');
+    return '<article class="sn-rc"><span class="sn-rl">' + (wd ? 'W' : 'D') + '</span><div><b>' + (wd ? 'Withdraw' : 'Deposit') + '</b><em class="' + (wd ? '-' : '+') + '">' + (wd ? '-' : '+') + esc(snPlain(amt)) + '</em><small>' + esc(snStamp(x.createdAt)) + '</small><span class="' + (ok ? 'ok' : bad ? 'bad' : 'pend') + '">' + label + '</span></div></article>'; };
+  box.innerHTML = '<div class="sn-rtabs">' + tabs + '</div>' + (rows.length ? '<div class="sn-rl2">' + rows.map(card).join('') + '</div>' : '<div class="sn-rcard">' + snEmpty('No Records') + '</div>');
+}
+// ---- Wallet ("Bind Bank Address")
+var SN_PROVIDERS = ['Abay Bank', 'Addis International Bank', 'Amhara Bank', 'Awash Bank', 'Bank of Abyssinia', 'Berhan Bank', 'Bunna Bank', 'CBE Birr', 'Commercial Bank of Ethiopia', 'Cooperative Bank of Oromia', 'Dashen Bank', 'Enat Bank', 'Hibret Bank', 'Mobile Wallet', 'Nib International Bank', 'Oromia International Bank', 'Telebirr', 'Wegagen Bank', 'Zemen Bank'];
+window.openWalletSheet = async function(){
+  openSheet('Bind Bank Address', '');
+  const r = await api('/bank/list'); STATE.bankAccounts = r.status === 'success' && Array.isArray(r.accounts) ? r.accounts : (STATE.bankAccounts || []);
+  snPaintWallet(false);
+};
+function snPaintWallet(form){
+  const list = STATE.bankAccounts || [], w = list.find(a => a.isDefault === true) || list[0], mask = v => '****' + String(v || '').slice(-4);
+  const card = '<div class="sn-bc"><span class="sn-chip"></span><b>' + esc(w ? w.network : 'Bank') + '</b>' + (w ? '<em>' + esc(w.phone) + '</em>' : '') + '<strong>' + esc(w ? w.holder : 'Real Name') + '</strong></div>';
+  const f = form ? '<div class="sn-wf"><label>Wallet Provider</label><div class="sn-sel"><input id="walProv" type="text" autocomplete="off" placeholder="Type wallet provider to search" oninput="snProv()" onfocus="snProv()"><div class="sn-dd" id="walDd"></div></div><label>Wallet Account</label><input id="walAcc" class="sn-in" type="text" inputmode="numeric" maxlength="34" placeholder="Enter wallet account"><label>Account Holder Name</label><input id="walName" class="sn-in" type="text" maxlength="60" placeholder="Enter account holder name"><div class="sn-wb"><button type="button" class="c" onclick="snPaintWallet(false)">Cancel</button><button type="button" class="o" id="walOk" onclick="snSaveWallet()">Confirm</button></div></div>' : '';
+  const mine = list.length ? '<h3 class="sn-yw">Your Wallet</h3>' + list.map(a => '<div class="sn-wr" onclick="snPickWallet(\'' + esc(a.id) + '\')"><b>' + esc(a.network) + '</b><span>' + mask(a.phone) + '</span><em>' + esc(a.holder) + '</em></div>').join('') : '';
+  $('sheetBody').innerHTML = '<div class="sn-wal">' + card + (form ? '' : '<button type="button" class="sn-add" onclick="snPaintWallet(true)">' + (list.length ? 'Edit Wallet' : 'Add Wallet') + '</button>') + f + (form || list.length ? mine : '') + '</div>';
+}
+window.snProv = function(){ const v = ($('walProv').value || '').trim().toLowerCase(), dd = $('walDd'); const hit = SN_PROVIDERS.filter(p => p.toLowerCase().includes(v)); dd.innerHTML = hit.map(p => '<button type="button" onclick="snSetProv(this.textContent)">' + esc(p) + '</button>').join(''); dd.classList.toggle('open', !!hit.length); };
+window.snSetProv = function(v){ $('walProv').value = v; $('walDd').classList.remove('open'); };
+window.snPickWallet = async function(id){ const r = await post('/bank/select', { id }); if (r.status === 'success') { const l = await api('/bank/list'); if (l.status === 'success') STATE.bankAccounts = l.accounts; snPaintWallet(false); } };
+window.snSaveWallet = async function(){
+  const network = ($('walProv').value || '').trim(), phone = ($('walAcc').value || '').trim(), holder = ($('walName').value || '').trim();
+  if (!network || !phone || !holder || !SN_PROVIDERS.includes(network)) return notify('Please fill in all required fields');
+  const b = $('walOk'); b.disabled = true; const r = await post('/bank/save', { network, phone, holder }); b.disabled = false;
+  if (r.status !== 'success') return notify(r.message || 'Could not save');
+  const l = await api('/bank/list'); if (l.status === 'success') STATE.bankAccounts = l.accounts; notify('Saved'); snPaintWallet(false);
+};
+// ---- Withdraw
+function paintWithdrawSheet(s){
+  const balance = (STATE.account && STATE.account.walletBalance) || 0, fee = withdrawalFeePct(s), min = Number(s.withdrawMin || s.minWithdraw) || 0;
+  $('sheetBody').innerHTML = '<div class="sn-wd"><section class="sn-wc"><h3>Amount</h3><div class="sn-wa"><b>' + esc(cur()) + '</b><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Enter Amount" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');syncWithdrawReceiveAmt();snWdBtn()" autocomplete="off"></div><p class="sn-wbal">Balance: <b id="witBalance">' + esc(Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</b></p>'
+    + '<h3>Withdrawal Password</h3><div class="sn-wa sn-wp"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ffb300" stroke-width="2"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><input id="witPin" type="password" inputmode="numeric" maxlength="6" placeholder="Enter withdrawal password" autocomplete="off"></div>'
+    + '<div class="sn-wsum"><p><span>Withdraw Amount</span><b id="witAmt2">' + esc(snPlain(0)) + '</b></p><p><span>Fee (' + fee + '%)</span><b id="witFee">- ' + esc(snPlain(0)) + '</b></p><hr><p class="t"><span>You will receive</span><b id="witReceive">' + esc(snPlain(0)) + '</b></p></div>'
+    + '<button class="sn-wgo off" id="witSubmitBtn" type="button" onclick="submitWithdraw()">Withdraw <b id="witGoAmt">0</b></button></section><section class="sn-wacct" id="witWalletBlock">' + witWalletBlockHtml(s) + '</section>'
+    + '<ul class="sn-notes"><li>Minimum withdrawal amount is ' + esc(cur()) + (min || 140) + '.</li><li>A ' + fee + '% service tax is deducted from every transaction.</li><li>Withdrawal time: ' + esc(((s.withdrawWindow || {}).from) || '08:00:00') + ' - ' + esc(((s.withdrawWindow || {}).to) || '17:00:00') + '.</li><li>Funds usually arrive within 30 minutes (max 24 hours).</li><li>Ensure your bank details are correct to avoid failed payments.</li><li>There is no limit to the number of withdrawals.</li></ul></div>';
+}
+window.snWdBtn = function(){ const v = Number(($('witAmount') || {}).value) || 0, b = $('witSubmitBtn'); if (b) b.classList.toggle('off', !v); const g = $('witGoAmt'); if (g) g.textContent = v || 0; };
+function witWalletBlockHtml(s){
+  const w = witSelectedWallet(), row = (l, v) => '<div class="sn-wrow"><span>' + l + '</span><b>' + (v ? esc(v) : '') + '</b></div>';
+  return row('Real Name', w && w.holder) + row('Bank', w && w.network) + row('Bank Account', w && walletDestDisplay(w)) + '<button id="witBindBtn" class="sn-bind" type="button" onclick="openWalletSheet()">Bind Bank Card</button>';
+}
+window.askTradePin = async function(){ const v = ($('witPin') || {}).value || ''; if (!/^\d{6}$/.test(v)) { notify('Trade password must be exactly 6 digits'); return null; } return v; };
+// ---- Recharge: six amount pills, "Available", amount box, four channels (1(ASEBY)..4(aseby), 4 is HOT), Pay
+var _snRech = { amt: 0, ch: 3 };
+function openDepositFormSheet(){
+  const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, prices = (STATE.products || []).filter(p => p.active !== false).map(p => Number(p.price) || 0).filter(Boolean).sort((a, b) => a - b);
+  const base = prices[0] || min, pills = [base, base * 2, base * 3, prices[1] || base * 2.54, (prices[1] || base * 2.54) * 2, (prices[1] || base * 2.54) * 3].map(v => Math.round(v)); _snRech.amt = _snRech.amt || pills[0];
+  openSheet('Recharge', '');
+  const names = ((st.depositMethodNames && st.depositMethodNames.length) ? st.depositMethodNames : ['1(ASEBY)', '2(ASEBY)', '3(ASEBY)', '4(aseby)']);
+  $('sheetBody').innerHTML = '<div class="sn-rch"><section class="sn-rc1"><div class="sn-pills">' + pills.map(v => '<button type="button" class="' + (_snRech.amt === v ? 'on' : '') + '" onclick="snRechAmt(' + v + ')">' + v.toLocaleString('en-US') + '</button>').join('') + '</div></section>'
+    + '<section class="sn-rc1"><p class="sn-av2">Available: ' + esc(snPlain((STATE.account || {}).walletBalance)) + '</p><div class="sn-ab"><b>' + esc(cur()) + '</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="' + _snRech.amt + '" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');snRechAmt(Number(this.value)||0,true)" placeholder="Please enter the Recharge amount"></div></section>'
+    + '<section class="sn-rc1"><div class="sn-chs">' + names.slice(0, 4).map((n, i) => '<button type="button" class="' + (_snRech.ch === i ? 'on' : '') + '" onclick="snRechCh(' + i + ')">' + (i === 3 ? '<em>HOT</em>' : '') + esc(n) + '</button>').join('') + '</div></section>'
+    + '<button type="button" class="sn-pay" id="depSubmitBtn" onclick="snPay()">Pay ' + (_snRech.amt || '') + '</button>'
+    + '<ul class="sn-notes"><li>Minimum deposit amount is ' + esc(cur()) + min + '.</li><li>Recharge time: 7*24 hours.</li><li>Please do not save old account recharge.</li></ul></div>';
+  snLoading(true, 420);
+}
+window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i = $('depAmount'); if (i) i.value = v; document.querySelectorAll('.sn-pills button').forEach(b => b.classList.toggle('on', Number(b.textContent.replace(/,/g, '')) === v)); } const b = $('depSubmitBtn'); if (b) b.textContent = 'Pay ' + (v || ''); };
+window.snRechCh = function(i){ _snRech.ch = i; document.querySelectorAll('.sn-chs button').forEach((b, k) => b.classList.toggle('on', k === i)); };
+window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + min + '.');
+  let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.add('show');
+  Promise.resolve(window.openManualPayFlow ? window.openManualPayFlow(a) : null).catch(() => {}).finally(() => setTimeout(() => ov.classList.remove('show'), 700)); };
+// ---- Treasure Chest
+window.openChestSheet = function(){
+  const src = (STATE.icons && STATE.icons.ordergift) || '/assets/chest.webp';
+  openSheet('Treasure Chest', '<div class="sn-tc"><section><span class="sn-glow"><img src="' + esc(src) + '" alt=""></span><h2>Mystery Treasure</h2><p>Enter your key to unlock the reward</p><input id="chestKey" type="text" placeholder="Enter treasure chest key" maxlength="40" autocomplete="off"><button type="button" id="chestOpenBtn" class="sn-open" onclick="snOpenChest(event)">Open Chest</button></section></div>');
+};
+window.snOpenChest = function(e){
+  const b = e.currentTarget, rp = document.createElement('i'); rp.className = 'sn-rip'; const r = b.getBoundingClientRect(); rp.style.left = (e.clientX - r.left) + 'px'; rp.style.top = (e.clientY - r.top) + 'px'; b.appendChild(rp); setTimeout(() => rp.remove(), 650);
+  if (!($('chestKey').value || '').trim()) return notify('Please enter the treasure chest key');
+  return window.submitChestKey();
+};
+// ---- Change passwords
+window.openChangeLoginPasswordSheet = function(){
+  openSheet('Change Login Password', '<div class="sn-pw"><label>Enter old password</label><input id="lpOld" type="password" placeholder="Enter old password" autocomplete="off"><label>New Password</label><input id="lpNew" type="password" placeholder="Enter new password (at least 6 characters)" autocomplete="off"><label>Confirm New Password</label><input id="lpNew2" type="password" placeholder="Confirm Password" autocomplete="off"><p class="sn-pwe" id="ptPwErr"></p><button type="button" class="sn-pwb" id="lpSaveBtn" onclick="submitLoginPasswordChange()">Confirm</button></div>');
+};
+window.openChangeTradePasswordSheet = function(){
+  const first = (STATE.account || {}).hasTradePin === false;
+  openSheet('Change Trade Password', '<div class="sn-pw">' + (first ? '' : '<label>Enter old password</label><input id="tpOld" type="password" inputmode="numeric" maxlength="6" placeholder="Enter old password" autocomplete="off">') + '<label>New Password</label><input id="tpNew" type="password" inputmode="numeric" maxlength="6" placeholder="Enter new 6-digit password" autocomplete="off"><label>Confirm New Password</label><input id="tpNew2" type="password" inputmode="numeric" maxlength="6" placeholder="Confirm Password" autocomplete="off"><p class="sn-pwe" id="ptPwErr"></p><button type="button" class="sn-pwb" id="tpSaveBtn" onclick="submitTradePasswordChange()">Confirm</button></div>');
+};
+// ---- Download APP
+window.openDownloadPage = function(){
+  const img = STATE.downloadBg || STATE.homeBanner;
+  openSheet('Download APP', '<div class="sn-dl">' + (img ? '<img src="' + esc(img) + '" alt="">' : '<span class="sn-dlbg"></span>') + '<button type="button" class="sn-dlb" onclick="promptInstallApp()">Download Now</button></div>');
+};
+
+// ---- Create Account: the OTP button loads the code into the box (and shows it as a small picture)
+window.snGetOtp = async function(){
+  const phone = cleanPhone(($('regPhone') || {}).value || '');
+  if (!phone) return notify('Please enter a 9 or 10 digit phone number');
+  const b = $('regOtpBtn'); if (b) b.disabled = true;
+  const r = await api('/auth/otp');
+  if (b) b.disabled = false;
+  if (r.status !== 'success') return notify(r.message || 'Could not send OTP');
+  window._snOtpId = r.id; $('regOtp').value = r.code; window._snOtp = r.code;
+  if (b) { b.className = 'pa-otpbtn img'; b.innerHTML = '<img alt="OTP" src="' + esc(r.image) + '">'; }
+  notify('OTP sent');
+};
+(function(){ const prev = window.doRegister; window.doRegister = async function(){
+  const phone = cleanPhone(($('regPhone') || {}).value || '');
+  if (!phone) return notify('Please enter a 9 or 10 digit phone number');
+  const pass = ($('regPassword') || {}).value || '', pass2 = ($('regPassword2') || {}).value || '', pin = (($('regTradePin') || {}).value || '').trim(), ref = (($('regReferral') || {}).value || '').trim();
+  if (pass.length < 6) return notify('Password must be at least 6 characters');
+  if (pass !== pass2) return notify('The two passwords do not match');
+  if (!/^\d{6}$/.test(pin)) return notify('Trade password must be exactly 6 digits');
+  if (!ref) return notify('Invitation code is required');
+  const otp = (($('regOtp') || {}).value || '').trim(); if (!otp) return notify('Please enter the OTP');
+  window._snOtp = otp;
+  return prev.apply(this, arguments);
+}; })();
