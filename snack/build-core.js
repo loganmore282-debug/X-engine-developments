@@ -168,6 +168,8 @@ fs.writeFileSync(OUT_SHARE_HTML, outHtml);
 log('user/share.html:', fs.statSync(OUT_SHARE_HTML).size, 'bytes — deployed artifact written (identical copy, for referral links)');
 
 fs.copyFileSync(path.join(ROOT, 'user-src', 'lang-en.json'), path.join(OUT_DIR, 'lang-en.json'));
+fs.mkdirSync(path.join(OUT_DIR, 'assets'), { recursive: true });
+for (const f of fs.readdirSync(path.join(ROOT, 'user-src', 'assets'))) fs.copyFileSync(path.join(ROOT, 'user-src', 'assets', f), path.join(OUT_DIR, 'assets', f));
 fs.mkdirSync(path.join(OUT_DIR, 'fonts'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'user-src', 'fonts'))) fs.copyFileSync(path.join(ROOT, 'user-src', 'fonts', f), path.join(OUT_DIR, 'fonts', f));
 log('user/lang-en.json:', fs.statSync(path.join(OUT_DIR, 'lang-en.json')).size, 'bytes — the English text (loaded only when a member picks English)');

@@ -5407,3 +5407,56 @@ paintRegionChrome();
 // /public/settings lands. The observer is started first so anything the boot
 // path renders is translated as it appears, not after a visible flash.
 var _bootPromise = boot();
+
+
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+// SNACK PAGES: the structure of the owner's screenshots (Potato's operating code underneath: STATE, api(), products, buy, wallet ...).
+// Each page below REPLACES Potato's own page of the same name (a later function declaration wins).
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+var SN_ICO = {
+  mail: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5.2" width="18" height="13.6" rx="2.6"/><path d="m3.6 7 8.4 6.2L20.4 7"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#035797" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="13" rx="2.8"/><path d="M3.5 10.5h17M7.5 3.5l3 2.5M15.8 14.3h2"/><path d="M8 14.6l1.8-1.8M8 14.6l1.8 1.8M8 14.6h4.4" /></svg>',
+  plane: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M21 3 3 10.4l6.3 2.5L11 20l3-4.6 4.4 3.4z"/><path d="M9.3 12.9 21 3"/></svg>',
+  headset: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 13.5v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3" y="12.5" width="3.6" height="5.6" rx="1.6"/><rect x="17.4" y="12.5" width="3.6" height="5.6" rx="1.6"/><path d="M19.2 18.3c0 1.8-1.7 2.7-4.2 2.7"/><circle cx="12" cy="9" r="2"/></svg>',
+  cart: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 4h2.4l.5 2H21l-2.2 8.2H8.3L6.5 4.9 6 3.6 3 3.5zM9 17.2a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zm8 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.2c.9 0 1.6.7 1.6 1.6v8c0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6v-8c0-.9.7-1.6 1.6-1.6zm2.2 0h5.6V7.5a2.8 2.8 0 0 0-5.6 0z"/></svg>'
+};
+function snMoney(n){ return cur() + ' ' + (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function snTopBar(){
+  return '<header class="sn-top"><button class="sn-mail" type="button" onclick="openMessagesSheet()" aria-label="Messages">' + SN_ICO.mail + '<i class="sn-mdot" id="msgDot" style="display:none"></i></button><h1 data-brandname></h1><button class="sn-en" type="button" data-no-i18n onclick="openLangSheet()">' + SN_ICO.globe + '<b>EN</b></button></header>';
+}
+function snProductHtml(p){
+  const { cycle, daily, expected } = planFigures(p);
+  const limit = Number(p.buyLimit) || 0, owned = vOwnedCount(p.key), open = mgProductOpen(p);
+  const pic = p.image ? '<img src="' + esc(p.image) + '" alt="" draggable="false" onerror="this.style.display=\'none\'">' : '<span class="sn-glyph">' + esc(String(p.name || '?').trim()[0] || '?') + '</span>';
+  const locked = !open && !(limit > 0 && owned >= limit);
+  let btn;
+  if (limit > 0 && owned >= limit) btn = '<button class="sn-buy off" type="button" disabled>' + SN_ICO.cart + '<span>Buy now</span></button>';
+  else if (open) btn = '<button class="sn-buy" type="button" onclick="openInvestConfirm(\'' + esc(p.key) + '\',this)">' + SN_ICO.cart + '<span>Buy now</span></button>';
+  else btn = '<button class="sn-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')"><span>Coming Soon</span></button>';
+  return '<section class="sn-vip" data-key="' + esc(p.key) + '"><div class="sn-vip-h">' + esc(p.name) + '</div><div class="sn-vip-b">'
+    + '<div class="sn-pic' + (locked ? ' locked' : '') + '">' + pic + (limit > 0 ? '<span class="sn-tag">' + owned + '/' + limit + '</span>' : '') + (locked ? '<div class="sn-lockbox">' + SN_ICO.lock + '<b>Coming Soon</b></div>' : '') + '</div>'
+    + '<div class="sn-grid"><div><b>' + esc(snMoney(p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(daily)) + '</b><i>Daily profit</i></div><div><b>' + cycle + '</b><i>Days</i></div><div><b>' + esc(snMoney(expected)) + '</b><i>Total profit</i></div></div>'
+    + btn + '</div></section>';
+}
+function paintHome(){
+  const products = (STATE.products || []).filter(p => p.active !== false);
+  const q = (cls, label, fn, inner) => '<button type="button" class="sn-q" onclick="' + fn + '"><span class="sn-qc ' + cls + '">' + inner + '</span><em>' + label + '</em></button>';
+  const html = '<div class="sn-home">' + snTopBar() + '<div class="sn-ban">' + (vBannerHtml().replace('home-banner', 'home-banner sn-bn')) + '</div>'
+    + '<div class="sn-quick">' + q('g', 'Recharge', 'openDepositSheet()', '<b>Br</b>') + q('o', 'Withdraw', 'openWithdrawSheet()', SN_ICO.wallet) + q('p', 'Channel', "openContactLink('channel')", SN_ICO.plane) + q('b', 'Service', "openContactLink('service')", SN_ICO.headset) + '</div>'
+    + '<div class="sn-list" id="homeProducts">' + (products.length ? products.map(snProductHtml).join('') : (STATE.products ? '<div class="sn-none">No product available</div>' : '')) + '</div></div>';
+  const host = $('pageHost');
+  if (html === _lastHomeHtml && host.firstElementChild && host.firstElementChild.classList.contains('sn-home')) return;
+  _lastHomeHtml = html; host.innerHTML = html;
+  startHomeCarousel(); applyBrandName && applyBrandName();
+  try { updateMessageBadge(); } catch (_) {}
+}
+// The floating treasure chest (right side, over every page): opens the Treasure Chest page. The picture is the admin's (icon "ordergift") or the built-in chest.
+function paintFloats(){
+  const box = $('ptFloats'); if (!box) return;
+  const src = (STATE.icons && STATE.icons.ordergift) || '/assets/chest.webp';
+  const html = '<button class="sn-chest" type="button" onclick="openChestSheet()" aria-label="Treasure Chest"><img src="' + esc(src) + '" alt="" draggable="false"></button>';
+  if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
+}
+function vProductCardHtml(p){ return snProductHtml(p); }
