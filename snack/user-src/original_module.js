@@ -5,54 +5,54 @@
 // No domain is baked in, so changing the host never needs a rebuild.
 var API_BASE = '/k7x2';
 
-// ── LANGUAGE: French or English (owner: "put English and French, French should be throughout, don't leave anything not translated") ──
-// The text of the app IS French (this file, index.html, the server's messages). English is laid over it on request: lang-en.json holds the
-// English for every French sentence (read from the original English app, not machine-translated). The page is swept for text nodes and the
-// placeholder/title/aria-label/alt attributes, and a MutationObserver sweeps whatever the app draws afterwards, so nothing needs a t() call.
-// Switching back restores the exact French. Choice is kept per phone (localStorage 'snack_lang'); default French.
+// ── LANGUAGE: English or French (owner: "also put French language") ──
+// The text of the app IS English (this file, index.html, the server's messages). French is laid over it on request: lang-fr.json holds the French for
+// every English sentence. The page is swept for text nodes and the placeholder/title/aria-label/alt attributes, and a MutationObserver sweeps whatever the
+// app draws afterwards (pages, toasts, server messages), so nothing needs a t() call. Switching back restores the exact English.
+// The choice is kept per phone (localStorage 'snack_lang'); default English.
 var LANG_KEY = 'snack_lang';
-var LANG = 'en';   // Snack is English only
-var _EN = null, _ENP = null, _ENK = null, _enLoad = null, _tcache = new Map(), _orig = new WeakMap(), _oattr = new WeakMap(), _mo = null;
-function enLoad(){
-  if (_EN) return Promise.resolve(true);
-  if (window._SNACK_EN) { const j = window._SNACK_EN; _EN = j.dict || {}; _ENP = (j.pats || []).map(p => { try { return [new RegExp('^' + p[0] + '$'), p[1]]; } catch (_) { return null; } }).filter(Boolean); return Promise.resolve(true); }
-  if (_enLoad) return _enLoad;
-  _enLoad = fetch('lang-en.json', { cache: 'force-cache' }).then(r => r.ok ? r.json() : Promise.reject(new Error('lang'))).then(j => {
-    _EN = j.dict || {}; _ENP = (j.pats || []).map(p => { try { return [new RegExp('^' + p[0] + '$'), p[1]]; } catch (_) { return null; } }).filter(Boolean); return true;
-  }).catch(() => { _enLoad = null; return false; });
-  return _enLoad;
+var LANG = 'en';
+try { if (localStorage.getItem(LANG_KEY) === 'fr') LANG = 'fr'; } catch (_) {}
+var _FR = null, _FRP = null, _FRK = null, _frLoad = null, _tcache = new Map(), _orig = new WeakMap(), _oattr = new WeakMap(), _mo = null;
+function frSet(j){ _FR = j.dict || {}; _FRP = (j.pats || []).map(p => { try { return [new RegExp('^' + p[0] + '$'), p[1]]; } catch (_) { return null; } }).filter(Boolean); }
+function frLoad(){
+  if (_FR) return Promise.resolve(true);
+  if (window._SNACK_FR) { frSet(window._SNACK_FR); return Promise.resolve(true); }
+  if (_frLoad) return _frLoad;
+  _frLoad = fetch('lang-fr.json', { cache: 'force-cache' }).then(r => r.ok ? r.json() : Promise.reject(new Error('lang'))).then(j => { frSet(j); return true; }).catch(() => { _frLoad = null; return false; });
+  return _frLoad;
 }
-function tValueLike(r){ return !/[A-Za-z\u00c0-\u00ff]{3}/.test(r.replace(/FCFA|XOF/g, '')); }
+// A leftover that holds no word (a figure, a currency) is "value-like": it can be glued to a known sentence ("Minimum deposit amount is " + 780).
+function tValueLike(r){ return !/[A-Za-zÀ-ÿ]{3}/.test(r.replace(/CFA|XOF|FCFA/g, '')); }
 function tLookup(key){
-  const v = _EN[key]; if (v) return v;
-  for (const [re, to] of _ENP) if (re.test(key)) return key.replace(re, to);
-  // A known sentence followed or preceded by a figure the app glued on ("Montant minimum : " + 300 + " FCFA").
-  if (!_ENK) _ENK = Object.keys(_EN).filter(k => k.length >= 4).sort((a, b) => b.length - a.length);
-  for (const k of _ENK) {
-    if (key.length > k.length && key.startsWith(k) && tValueLike(key.slice(k.length))) return _EN[k] + key.slice(k.length);
-    if (key.length > k.length && key.endsWith(k) && tValueLike(key.slice(0, key.length - k.length))) return key.slice(0, key.length - k.length) + _EN[k];
+  const v = _FR[key]; if (v) return v;
+  for (const [re, to] of _FRP) if (re.test(key)) return key.replace(re, to);
+  if (!_FRK) _FRK = Object.keys(_FR).filter(k => k.length >= 4).sort((a, b) => b.length - a.length);
+  for (const k of _FRK) {
+    if (key.length > k.length && key.startsWith(k) && tValueLike(key.slice(k.length))) return _FR[k] + key.slice(k.length);
+    if (key.length > k.length && key.endsWith(k) && tValueLike(key.slice(0, key.length - k.length))) return key.slice(0, key.length - k.length) + _FR[k];
   }
   return null;
 }
-// One French string -> English (whitespace around it kept). Unknown text is returned as it is.
+// One English string -> French (whitespace around it kept). Unknown text is returned as it is.
 function tTrans(s){
-  if (!_EN || typeof s !== 'string' || !/[A-Za-zÀ-ÿ]/.test(s)) return s;
+  if (!_FR || typeof s !== 'string' || !/[A-Za-zÀ-ÿ]/.test(s)) return s;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s), key = m[2].replace(/\s+/g, ' ');
   if (!key) return s;
   let r = _tcache.get(key);
   if (r === undefined) { r = tLookup(key); if (_tcache.size > 6000) _tcache.clear(); _tcache.set(key, r); }
   return r === null ? s : m[1] + r + m[3];
 }
-// For text that never lands in the page (a PDF, a native dialog): French in, the chosen language out.
-function t(s){ return LANG === 'en' ? tTrans(s) : s; }
+// For text that never lands in the page (a PDF, a native dialog): English in, the chosen language out.
+function t(s){ return LANG === 'fr' ? tTrans(s) : s; }
 var _I18N_ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
 function swNode(n){
   const v = n.data, o = _orig.get(n);
-  if (LANG === 'en') {
-    if (o && v === o.en) return;
+  if (LANG === 'fr') {
+    if (o && v === o.x) return;
     const x = tTrans(v);
-    if (x !== v) { _orig.set(n, { fr: v, en: x }); n.data = x; } else if (o) _orig.delete(n);
-  } else if (o) { if (v === o.en) n.data = o.fr; _orig.delete(n); }
+    if (x !== v) { _orig.set(n, { o: v, x: x }); n.data = x; } else if (o) _orig.delete(n);
+  } else if (o) { if (v === o.x) n.data = o.o; _orig.delete(n); }
 }
 function swAttrs(e){
   let rec = _oattr.get(e);
@@ -60,11 +60,11 @@ function swAttrs(e){
   for (const a of list) {
     if (!e.hasAttribute(a)) continue;
     const v = e.getAttribute(a), o = rec && rec[a];
-    if (LANG === 'en') {
-      if (o && v === o.en) continue;
+    if (LANG === 'fr') {
+      if (o && v === o.x) continue;
       const x = tTrans(v);
-      if (x !== v) { if (!rec) { rec = {}; _oattr.set(e, rec); } rec[a] = { fr: v, en: x }; e.setAttribute(a, x); } else if (o) delete rec[a];
-    } else if (o) { if (v === o.en) e.setAttribute(a, o.fr); delete rec[a]; }
+      if (x !== v) { if (!rec) { rec = {}; _oattr.set(e, rec); } rec[a] = { o: v, x: x }; e.setAttribute(a, x); } else if (o) delete rec[a];
+    } else if (o) { if (v === o.x) e.setAttribute(a, o.o); delete rec[a]; }
   }
 }
 function swSkip(e){ return e.nodeType === 1 && (e.hasAttribute('data-no-i18n') || /^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/.test(e.tagName)); }
@@ -92,25 +92,27 @@ function swStart(){
   _mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: _I18N_ATTRS.concat(['value']) });
 }
 function swAll(){ if (_mo) _mo.disconnect(); _mo = null; swTree(document.body); swStart(); }
+// The two EN pills (login/register header and Home header) show the language in use; the My page row shows its full name.
 function paintLangButtons(){
-  document.querySelectorAll('#langBtn button').forEach(b => b.classList.toggle('on', b.dataset.l === LANG));
-  document.querySelectorAll('.pt-langnow').forEach(e => { e.textContent = LANG === 'en' ? 'English' : 'Français'; });
+  document.querySelectorAll('#langBtn b, .sn-en b').forEach(b => { b.textContent = LANG.toUpperCase(); });
+  document.querySelectorAll('.pt-langnow').forEach(e => { e.textContent = LANG === 'fr' ? 'Français' : 'English'; });
 }
 window.setLang = async function(code){
   if (code !== 'fr' && code !== 'en') return;
-  if (code === 'en' && !(await enLoad())) { try { notify('English needs the internet the first time. Connect and try again. / L\'anglais demande internet la première fois.'); } catch (_) {} return; }
+  if (code === 'fr' && !(await frLoad())) { try { notify('French needs the internet the first time. Connect and try again.'); } catch (_) {} return; }
   LANG = code;
-  try { localStorage.setItem(LANG_KEY, code); localStorage.setItem('wv_lang', code); } catch (_) {}
+  try { localStorage.setItem(LANG_KEY, code); } catch (_) {}
   try { _wv.lang = code; } catch (_) {}
   document.documentElement.lang = code;
+  try { if (typeof snIsDefaultBanner === 'function' && snIsDefaultBanner(STATE.homeBanner)) { STATE.homeBanner = snBannerNow(); if (typeof paintHome === 'function') paintHome(); } } catch (_) {}
   swAll(); paintLangButtons();
-  try { if (typeof _mp !== 'undefined' && (_mp.stage === 'wpay' || _mp.stage === 'wres')) { wvSheetClose(true); if (_mp.stage === 'wpay') wvPayPage(false); else wvResultPage(false); } } catch (_) {}
 };
 window.openLangSheet = function(){
-  openSheet('Language', '<div class="pt-langs"><button type="button" class="pt-lrow on" data-no-i18n onclick="closeSheet()"><b>English</b><i></i></button></div>');
+  const row = (c, name) => '<button type="button" class="pt-lrow' + (LANG === c ? ' on' : '') + '" data-no-i18n onclick="setLang(\'' + c + '\');closeSheet()"><b>' + name + '</b><i></i></button>';
+  openSheet('Language', '<div class="pt-langs">' + row('en', 'English') + row('fr', 'Français') + '</div>');
 };
 (function(){
-  const start = () => { if (LANG === 'en') { document.documentElement.lang = 'en'; enLoad().then(ok => { if (ok) { swAll(); paintLangButtons(); } else { LANG = 'fr'; document.documentElement.lang = 'fr'; } }); } else { document.documentElement.lang = 'fr'; } paintLangButtons(); };
+  const start = () => { document.documentElement.lang = LANG; if (LANG === 'fr') frLoad().then(ok => { if (ok) { swAll(); } else { LANG = 'en'; document.documentElement.lang = 'en'; } paintLangButtons(); }); else paintLangButtons(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   const _al = window.alert, _cf = window.confirm;
   window.alert = function(m){ return _al.call(window, t(m)); };
@@ -143,14 +145,14 @@ window.openLangSheet = function(){
 // The values below are Côte d'Ivoire's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'et', name: 'Ethiopia', currency: 'ETB', currencySymbol: 'Br', dialCode: '251', localLength: 10, localLengths: [9, 10], prefixes: ['07', '09'], utcOffsetMin: 180, padZero: true, isDefault: true };
+var REGION = { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'CFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0, isDefault: true };
 // What a member READS in front of an amount: the symbol (FCFA for XOF); the code stays XOF underneath.
-function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'Br'; }
+function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'CFA'; }
 // Côte d'Ivoire numbers START WITH the 0 (01 / 05 / 07 + 8 digits), so the 0 is part of the number and is never stripped.
 function keepsLeadZero(){ const p = regionPrefixes(); return p.length > 0 && p.every(x => String(x).startsWith('0')); }
 // "07XXXXXXXX": the region's first allowed prefix padded out to
 // its local length, used in the placeholders that show the shape to type.
-function dial(){ return (REGION && REGION.dialCode) || '251'; }
+function dial(){ return (REGION && REGION.dialCode) || '225'; }
 function dialPlus(){ return '+' + dial(); }
 function localLen(){ return Number(REGION && REGION.localLength) || 10; }
 // Every length a number may have in this region (10 in Côte d'Ivoire), longest last.
@@ -377,7 +379,7 @@ var _memberSession = window.createSnackIdleSession('snack_member_session', funct
   // NOT permanently disable Chrome's autofill-then-submit convenience the
   // way a deliberate "Log Out" tap does.
   window.doLogout({ auto: true }).catch(() => {});
-  notify(window._sessionFailureMessage || 'Votre session a pris fin. Veuillez vous reconnecter. Si cela se répète, vérifiez la date et l\'heure automatiques de votre téléphone.');
+  notify(window._sessionFailureMessage || 'Your session ended. Please log in again. If this repeats, check automatic date and time on your phone.');
   window._sessionFailureMessage = '';
 }, () => post('/auth/session/activity', {}));
 var _apiPending = new Map();
@@ -417,7 +419,7 @@ async function apiRequest(path, opts){
   // below), so gating them here would discard that legitimate boot data
   // every single page load.
   const isPublicCall = path.indexOf('/public/') === 0;
-  if (!isPublicCall && STATE.user && path !== '/auth/session/logout' && !_memberSession.check()) return { status:'error', message:'Session expirée. Reconnectez-vous.' };
+  if (!isPublicCall && STATE.user && path !== '/auth/session/logout' && !_memberSession.check()) return { status:'error', message:'Session expired. Log in again.' };
   const startEpoch = STATE.authEpoch;
   // ── Content-Type ONLY WHEN THERE IS A BODY ──
   // MEASURED (test-boot-speed.py, against a real cross-origin server):
@@ -452,7 +454,7 @@ async function apiRequest(path, opts){
         const token = await Promise.race([
           window.fbAuth.currentUser.getIdToken(),
           new Promise((_, reject) => {
-            tokenAbort = () => reject(new Error('La demande d\'authentification a expiré'));
+            tokenAbort = () => reject(new Error('Authentication request timed out'));
             if (controller.signal.aborted) tokenAbort();
             else controller.signal.addEventListener('abort', tokenAbort, { once: true });
           })
@@ -461,21 +463,21 @@ async function apiRequest(path, opts){
       } catch (e) { if (controller.signal.aborted) throw e; }
       finally { if (tokenAbort) controller.signal.removeEventListener('abort', tokenAbort); }
     }
-    if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', stale: true, message: 'Session modifiée' };
+    if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', stale: true, message: 'Session changed' };
     const sentAt = Date.now();
     const resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers, signal: controller.signal }));
     ptNoteServerClock(resp, sentAt);
     data = await resp.json();
     if (resp.status === 401 && !isPublicCall && STATE.authEpoch === startEpoch && STATE.user) {
-      window._sessionFailureMessage = 'Votre session de connexion a été refusée. Veuillez vous reconnecter. Si cela continue, contactez l\'assistance.';
+      window._sessionFailureMessage = 'Your login session was rejected. Please log in again. If this continues, contact support.';
       _memberSession.expire();
     }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Réponse invalide');
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid response');
   } catch (e) {
-    if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', stale: true, message: 'Session modifiée' };
+    if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', stale: true, message: 'Session changed' };
     return { status: 'error', message: controller.signal.aborted
-      ? 'La requête a expiré. Consultez l\'Historique du solde avant de tenter un nouveau paiement.'
-      : 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.' };
+      ? 'Request timed out. Check Transaction Statement before trying a payment again.'
+      : 'Could not reach the server. Check your connection and try again.' };
   } finally {
     clearTimeout(timeout);
     if (opts.signal) opts.signal.removeEventListener('abort', abort);
@@ -486,7 +488,7 @@ async function apiRequest(path, opts){
   // one place every request passes through, so it cannot matter which call
   // happens to be first: whatever the app was doing, it stops and says so.
   if (data && data.code === 'HOST_PARKED') { showHostParked(data.message); return data; }
-  if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', message: 'Session modifiée', stale: true };
+  if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', message: 'Session changed', stale: true };
   return data;
 }
 // A plain, final screen. Not notify(): a dialog with an OK button implies
@@ -522,8 +524,8 @@ function showHostParked(msg){
   box.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--snow-canvas,#fbf1e8);');
   box.innerHTML = `<div style="max-width:340px;text-align:center;">
     <div style="font-size:26px;font-weight:800;margin-bottom:12px;">${esc(brandName())}</div>
-    <div style="font-size:16px;line-height:1.55;color:var(--snow-ink,#201a14);">${esc(msg || 'Cette adresse ne sert pas l\'application.')}</div>
-    ${host ? `<div style="font-size:13px;margin-top:14px;color:var(--snow-muted,#8c7f76);">Vous avez ouvert <b>${esc(host)}</b>.</div>` : ''}
+    <div style="font-size:16px;line-height:1.55;color:var(--snow-ink,#201a14);">${esc(msg || 'This address does not serve the app.')}</div>
+    ${host ? `<div style="font-size:13px;margin-top:14px;color:var(--snow-muted,#8c7f76);">You opened <b>${esc(host)}</b>.</div>` : ''}
   </div>`;
   document.body.appendChild(box);
 }
@@ -642,7 +644,7 @@ function showAuthTab(tab){
   const changed = ($('registerPane').style.display !== 'none') !== reg;
   $('loginPane').style.display = reg ? 'none' : '';
   $('registerPane').style.display = reg ? '' : 'none';
-  const title = $('authTitle'); if (title) title.textContent = reg ? 'Créer un compte' : 'Connexion';
+  const title = $('authTitle'); if (title) title.textContent = reg ? 'Create Account' : 'Login';
   phoneError('login', ''); phoneError('reg', '');
   paSyncInvite();
   if (changed && $('authScreen').style.display !== 'none') paEnter();
@@ -658,7 +660,7 @@ window.toggleAuthEye = function(btn){
   const show = masked ? !input.classList.contains('pa-clear') : input.type === 'password';
   if (masked) input.classList.toggle('pa-clear', show); else input.type = show ? 'text' : 'password';
   btn.classList.toggle('shown', show);   // the eye is struck through while the password is hidden, open while it is shown
-  btn.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+  btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 };
 // Owner: "on login it should not say please wait, it should say logging
 // in... so everywhere saying please wait... it should be removed."
@@ -677,24 +679,24 @@ function setBtnLoading(id, loading, label, busy){
 }
 function fbErrMsg(e){
   const code = e && e.code || '';
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Numéro de téléphone ou mot de passe incorrect.';
-  if (code === 'auth/user-not-found') return 'Aucun compte trouvé pour ce numéro.';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Incorrect phone number or password.';
+  if (code === 'auth/user-not-found') return 'No account found for that number.';
   if (code === 'auth/bad-otp') { try { window._snOtpId = ''; const b = $('regOtpBtn'); if (b) { b.className = 'pa-otpbtn'; b.textContent = 'OTP'; } const o = $('regOtp'); if (o) o.value = ''; } catch (_) {} return 'Incorrect OTP, please retry'; }
-  if (code === 'auth/email-already-in-use') return 'Un compte avec ce numéro existe déjà.';
-  if (code === 'auth/weak-password') return 'Le mot de passe doit comporter au moins 6 caractères.';
-  if (code === 'auth/too-many-requests') return 'Trop de tentatives. Réessayez sous peu.';
+  if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
+  if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
+  if (code === 'auth/too-many-requests') return 'Too many attempts. Try again shortly.';
   // A weak connection is the commonest real failure here, and without these
   // the member was shown Firebase's own developer text, e.g.
   // "Firebase: Error (auth/network-request-failed)."
-  if (code === 'auth/network-request-failed' || code === 'auth/timeout') return 'Impossible de joindre le service de connexion. Vérifiez votre connexion et réessayez.';
-  if (code === 'auth/user-disabled') return 'Ce compte a été désactivé. Contactez l\'assistance.';
-  if (code === 'auth/invalid-email') return 'Saisissez un numéro de mobile valide.';
+  if (code === 'auth/network-request-failed' || code === 'auth/timeout') return 'Could not reach the sign-in service. Check your connection and try again.';
+  if (code === 'auth/user-disabled') return 'This account has been disabled. Contact support.';
+  if (code === 'auth/invalid-email') return 'Enter a valid mobile number.';
   if (code === 'auth/operation-not-allowed' || code === 'auth/internal-error' || code === 'auth/quota-exceeded' || code === 'auth/app-not-authorized' || code === 'auth/invalid-api-key')
-    return 'La connexion est temporairement indisponible. Veuillez réessayer sous peu.';
+    return 'Sign-in is temporarily unavailable. Please try again shortly.';
   const msg = e && e.message;
   // Any other Firebase code, or its "Firebase: ..." wording, is not for members.
-  if (code.indexOf('auth/') === 0 || /^Firebase:/i.test(msg || '')) return 'Une erreur s\'est produite. Réessayez.';
-  return msg ? msg : 'Une erreur s\'est produite. Réessayez.';
+  if (code.indexOf('auth/') === 0 || /^Firebase:/i.test(msg || '')) return 'Something went wrong. Try again.';
+  return msg ? msg : 'Something went wrong. Try again.';
 }
 // ── THE SIGN-IN SERVICE MAY NOT BE THERE ──
 // Firebase is a separate <script type="module"> that imports from gstatic
@@ -724,7 +726,7 @@ setTimeout(function(){
   try {
     hideLoadingScreen();
     if ($('app').style.display === 'none') $('authScreen').style.display = '';
-    notify('Impossible de charger le service de connexion. Vérifiez votre connexion, puis rechargez l\'application.');
+    notify('Could not load the sign-in service. Check your connection, then reload the app.');
   } catch (_) {}
 }, Number(window._FIREBASE_WATCHDOG_MS) || 15000);
 // ── SAVED-CREDENTIAL AUTO SIGN-IN ──
@@ -755,7 +757,7 @@ async function storeCredentialIfPossible(email, pass, displayPhone){
 // The red line under the phone box ('login' or 'reg' screen). Only the phone number gets a line (as on the owner's screen); every other
 // refusal is the notice in the middle of the screen.
 function phoneError(which, msg){ const el = $(which === 'reg' ? 'regPhoneErr' : 'loginPhoneErr'); if (el) el.textContent = msg || ''; }
-function phoneErrorText(){ return 'Veuillez saisir un numéro à ' + phoneLenWords() + ' chiffres'; }
+function phoneErrorText(){ return 'Please enter a ' + phoneLenWords() + ' chiffres'; }
 function loginError(where, msg){
   if (!msg) return phoneError('login', '');
   if (where === 'phone') return phoneError('login', msg);
@@ -771,15 +773,15 @@ window.doLogin = async function(){
   const pass = $('loginPassword').value;
   loginError('', '');
   if (!phone) return phoneError('login', phoneErrorText());
-  if (!pass) return notify('Paramètre obligatoire manquant');
-  if (pass.length < 6) return notify('Le mot de passe doit contenir au moins 6 caractères');
-  setBtnLoading('loginBtn', true, 'Connexion', 'Connexion...');
+  if (!pass) return notify('Missing required parameter');
+  if (pass.length < 6) return notify('Password must be at least 6 characters');
+  setBtnLoading('loginBtn', true, 'Login', 'Logging in...');
   window._pendingLoginSuccess = true;
   try {
     // Tries this region's address, then the other shape for the same region
     // -- see loginAddressCandidates(). The LAST error is the one reported, so
     // a genuinely wrong password still reads as a wrong password.
-    if (!(await firebaseReady(8000, 'fbSignIn'))) throw new Error('La connexion n\'est pas disponible pour le moment. Vérifiez votre connexion et réessayez.');
+    if (!(await firebaseReady(8000, 'fbSignIn'))) throw new Error('Sign-in is not available right now. Check your connection and try again.');
     const tries = loginAddressCandidates(phone);
     let email = tries[0], lastErr = null;
     for (const cand of tries) {
@@ -807,13 +809,13 @@ window.doLogin = async function(){
     window._pendingLoginSuccess = false;
     // Only a wrong phone number has a red line (the owner's screen); every other refusal is the centred notice.
     const code = (e && e.code) || '';
-    notify(code === 'auth/invalid-credential' || code === 'auth/wrong-password' ? 'Numéro de téléphone ou mot de passe incorrect' : fbErrMsg(e));
-    setBtnLoading('loginBtn', false, 'Connexion');
+    notify(code === 'auth/invalid-credential' || code === 'auth/wrong-password' ? 'Incorrect phone number or password' : fbErrMsg(e));
+    setBtnLoading('loginBtn', false, 'Login');
   }
   } finally {
     window._loginInProgress = false;
     if (!window._suppressAutofillLogin) window._autofillLoginTried = false;
-    setBtnLoading('loginBtn', false, 'Connexion');
+    setBtnLoading('loginBtn', false, 'Login');
   }
 };
 // ── SIGN UP: phone -> OTP -> password -> confirm password ──
@@ -847,19 +849,19 @@ window.doRegister = async function(){
   // The invitation code is optional.
   const referral = $('regReferral').value.trim();
   if (!phone) return phoneError('reg', phoneErrorText());
-  if (!pass || !pass2 || !tradePin) return regError('Paramètre obligatoire manquant');
-  if (pass.length < 6) return regError('Le mot de passe doit contenir au moins 6 caractères');
-  if (pass !== pass2) return regError('Les deux mots de passe ne correspondent pas');
-  if (!/^\d{6}$/.test(tradePin)) return regError('Le mot de passe de transaction doit comporter exactement 6 chiffres');
+  if (!pass || !pass2 || !tradePin) return regError('Missing required parameter');
+  if (pass.length < 6) return regError('Password must be at least 6 characters');
+  if (pass !== pass2) return regError('The two passwords do not match');
+  if (!/^\d{6}$/.test(tradePin)) return regError('Trade Password must be exactly 6 digits');
   // See firebaseReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
   if (!(window.fbCreateUser && window.fbAuth)) {
-    setBtnLoading('regBtn', true, 'S\'inscrire', 'Traitement...');
+    setBtnLoading('regBtn', true, 'Register', 'Processing...');
     const ready = await firebaseReady(8000, 'fbCreateUser');
-    setBtnLoading('regBtn', false, 'S\'inscrire');
-    if (!ready) return regError('L\'inscription n\'est pas disponible pour le moment. Vérifiez votre connexion et réessayez.');
+    setBtnLoading('regBtn', false, 'Register');
+    if (!ready) return regError('Sign-up is not available right now. Check your connection and try again.');
   }
-  setBtnLoading('regBtn', true, 'S\'inscrire', 'Traitement...');
+  setBtnLoading('regBtn', true, 'Register', 'Processing...');
   STATE.refCode = referral;
   window._pendingRegPin = tradePin;
   window._pendingRegPhone = phone;
@@ -911,7 +913,7 @@ window.doRegister = async function(){
     // /register call, and a "Registration successful" toast on a plain login.
     window._pendingRegPin = ''; window._pendingRegPhone = '';
     regError(fbErrMsg(e));
-    setBtnLoading('regBtn', false, 'S\'inscrire');
+    setBtnLoading('regBtn', false, 'Register');
   }
 };
 // ── FORGOT PASSWORD: phone -> OTP -> new password, one screen ──
@@ -1386,10 +1388,10 @@ function handleMemberAuth(user){
 }
 function onMemberAuth(user){
   handleMemberAuth(user).catch(() => {
-    notify('Impossible d\'ouvrir votre compte. Veuillez vous reconnecter.');
+    notify('Could not open your account. Please try logging in again.');
     hideLoadingScreen();
     $('authScreen').style.display = '';
-    setBtnLoading('loginBtn', false, 'Connexion');
+    setBtnLoading('loginBtn', false, 'Login');
   });
 }
 window.addEventListener('snow-auth', ev => onMemberAuth(ev.detail));
@@ -1415,7 +1417,7 @@ async function processMemberAuth(user){
       if (!_memberSession.begin(user.uid + ':' + started, started, false)) return;
       try { sessionStorage.removeItem('snack_relogin_required'); } catch (_) {}
     } catch (_) {
-      notify('Impossible de vérifier votre session. Veuillez réessayer.');
+      notify('Could not verify your login session. Please try again.');
       await window.doLogout({ auto: true }); return;
     }
   } else { _memberSession.clear(); clearCachedState(); }
@@ -1431,8 +1433,8 @@ async function processMemberAuth(user){
     hideLoadingScreen();
     $('app').style.display = 'none';
     $('authScreen').style.display = '';
-    setBtnLoading('loginBtn', false, 'Connexion');
-    setBtnLoading('regBtn', false, 'S\'inscrire');
+    setBtnLoading('loginBtn', false, 'Login');
+    setBtnLoading('regBtn', false, 'Register');
     // Sign Up needs to know whether a referral code is required BEFORE
     // anyone submits, and boot() (which normally loads settings) only runs
     // after sign-in. Without this the screen would fall back to "required"
@@ -1565,7 +1567,7 @@ async function registerCurrentUser(pin, phone){
   let reg = await post('/register', { referralCode: STATE.refCode || '', pin: pin || '', phone: phone || '' });
   // The invitation code is optional: a wrong one is dropped and the registration carries on without an upline.
   if (reg.status === 'error' && reg.code === 'BAD_REFERRAL' && STATE.refCode) {
-    notify(reg.message || 'Ce code de parrainage est invalide. Nous continuons sans lui.');
+    notify(reg.message || 'That referral code is invalid. Continuing without it.');
     STATE.refCode = '';
     reg = await post('/register', { referralCode: '', pin: pin || '', phone: phone || '' });
   }
@@ -1584,9 +1586,9 @@ var SIGNUP_UNFINISHED_CODES = ['BAD_REFERRAL', 'BAD_REFERRAL_REGION'];
 async function abandonUnfinishedSignup(reg){
   hideLoadingScreen();
   if (SIGNUP_UNFINISHED_CODES.indexOf(reg.code) === -1) {
-    notify(reg.message || 'Impossible de finaliser l\'inscription');
+    notify(reg.message || 'Could not complete registration');
     $('authScreen').style.display = '';
-    setBtnLoading('regBtn', false, 'S\'inscrire');
+    setBtnLoading('regBtn', false, 'Register');
     return;
   }
   const local = localDigits(String((STATE.user && STATE.user.email) || '').split('@')[0]);
@@ -1596,8 +1598,8 @@ async function abandonUnfinishedSignup(reg){
   showAuthTab('register');
   if (local && $('regPhone')) $('regPhone').value = (keepsLeadZero() ? '' : '0') + local;
   if ($('regReferral') && STATE.refCode) { $('regReferral').value = STATE.refCode; paSyncInvite(); }
-  setBtnLoading('regBtn', false, 'S\'inscrire');
-  notify((reg.message || 'Votre inscription n\'est pas terminée.') + ' Terminez votre inscription ci-dessous.');
+  setBtnLoading('regBtn', false, 'Register');
+  notify((reg.message || 'Your sign-up was not finished.') + ' Complete your sign-up below.');
 }
 async function finishSignupToLogin(typedPhone){
   window._pendingLoginSuccess = false;
@@ -1608,7 +1610,7 @@ async function finishSignupToLogin(typedPhone){
   await window.doLogout();
   hideLoadingScreen();
   $('authScreen').style.display = '';
-  setBtnLoading('regBtn', false, 'S\'inscrire');
+  setBtnLoading('regBtn', false, 'Register');
   showAuthTab('login');
   if (savedPass) storeCredentialIfPossible(null, savedPass, typedPhone);
   // The Sign Up boxes are emptied a moment AFTER that pane is hidden, so the browser sees the form leave with its values filled in.
@@ -1616,7 +1618,7 @@ async function finishSignupToLogin(typedPhone){
   const ph = $('loginPhone'), pw = $('loginPassword');
   if (ph) ph.value = typedPhone;
   if (pw) pw.value = '';
-  notify('Inscription réussie !', () => { const el = $('loginPassword'); if (el) { try { el.focus(); } catch (_) {} } });
+  notify('Registration successful!', () => { const el = $('loginPassword'); if (el) { try { el.focus(); } catch (_) {} } });
 }
 async function bootFromNetwork(uid){
   // _pendingRegPhone identifies a signup started in this tab; it works
@@ -1647,9 +1649,9 @@ async function bootFromNetwork(uid){
     if (reg.stale || !STATE.user || STATE.user.uid !== uid) return;
     if (reg.status !== 'success' && reg.status !== 'already_done') {
       hideLoadingScreen();
-      notify(reg.message || 'Impossible de finaliser l\'inscription');
+      notify(reg.message || 'Could not complete registration');
       $('authScreen').style.display = '';
-      setBtnLoading('regBtn', false, 'S\'inscrire');
+      setBtnLoading('regBtn', false, 'Register');
       return;
     }
     window._pendingRegPin = ''; window._pendingRegPhone = '';
@@ -1662,7 +1664,7 @@ async function bootFromNetwork(uid){
     earlyInvestments = api('/investments', { timeoutMs: 10000 });
     r = await api('/account', { timeoutMs: 10000 });
     if (r.stale || !STATE.user || STATE.user.uid !== uid) return;
-    if (r.status === 'error' && (r.code === 'NOT_FOUND' || r.code === 'REGISTRATION_REQUIRED' || r.message === 'Utilisateur introuvable')) {
+    if (r.status === 'error' && (r.code === 'NOT_FOUND' || r.code === 'REGISTRATION_REQUIRED' || r.message === 'User not found')) {
       // Ghost account (Firebase user exists, our profile never finished in
       // an earlier session -- e.g. a crash/reload between account creation
       // and /register finishing) -- self-heal the same way.
@@ -1683,13 +1685,13 @@ async function bootFromNetwork(uid){
     // (A login the member just typed still signs out below, so a retry is clean.)
     hideLoadingScreen();
     $('authScreen').style.display = '';
-    notify('Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.');
+    notify('Could not reach the server. Check your connection and try again.');
     return;
   }
   if (r.status === 'error') {
     hideLoadingScreen();
     if (r.code === 'BANNED') { notify(r.message); await window.fbSignOut(); return; }
-    notify(r.message || 'Impossible de charger votre compte');
+    notify(r.message || 'Could not load your account');
     await window.fbSignOut();
     return;
   }
@@ -1729,7 +1731,7 @@ async function bootFromNetwork(uid){
   showPage(STATE.page || 'home');
   maybeAnnounceOnEntry();
   setTimeout(() => { try { window.resumeWavePay(); } catch (_) {} }, 1200);   // back on the payment pages where they left off
-  if (signupFlow) { window._pendingLoginSuccess = false; notify('Inscription réussie ✓'); }
+  if (signupFlow) { window._pendingLoginSuccess = false; notify('Registration successful ✓'); }
   else if (window._pendingLoginSuccess) { window._pendingLoginSuccess = false; }   // no "Login successful" notice (owner)
   // The invite-address pool, fetched behind the app rather than in front of
   // it, so even the FIRST open of the Referral screen has an address ready
@@ -2231,11 +2233,11 @@ function maybeShowAnnouncement(){
   if (!bg || !sheet) return;
   const link = s.telegramGroup || '';
   sheet.innerHTML = `
-    <button class="mg-ann-x" type="button" onclick="closeAnnouncement()" aria-label="Fermer">${MGI.x}</button>
+    <button class="mg-ann-x" type="button" onclick="closeAnnouncement()" aria-label="Close">${MGI.x}</button>
     <div class="mg-ann-body">
       ${STATE.announcementImage ? `<img class="mg-ann-img" src="${esc(STATE.announcementImage)}" alt="">` : ''}
     </div>
-    ${link ? `<a class="mg-ann-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="closeAnnouncement()"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path fill="#fff" d="M21.5 3.2 2.7 10.5c-.9.4-.9 1.1 0 1.4l4.8 1.5 1.8 5.6c.2.6.8.7 1.2.3l2.6-2.2 4.9 3.6c.9.5 1.6.2 1.8-.9L22.9 4.4c.3-1.3-.5-1.8-1.4-1.2zM9 13.1l9.6-6-7.4 7.2-.3 3.4z"/></svg><span>Rejoindre le canal</span></a>` : ''}`;
+    ${link ? `<a class="mg-ann-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="closeAnnouncement()"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path fill="#fff" d="M21.5 3.2 2.7 10.5c-.9.4-.9 1.1 0 1.4l4.8 1.5 1.8 5.6c.2.6.8.7 1.2.3l2.6-2.2 4.9 3.6c.9.5 1.6.2 1.8-.9L22.9 4.4c.3-1.3-.5-1.8-1.4-1.2zM9 13.1l9.6-6-7.4 7.2-.3 3.4z"/></svg><span>Join Channel</span></a>` : ''}`;
   bg.classList.add('show');
   lockBodyScroll(); dlgOpened();
   annGrowIn(sheet);
@@ -2264,7 +2266,7 @@ function annGrowIn(sheet){
 // A list that could not be fetched says so (and a tap tries again) instead of passing itself off as an empty one: "No Orders" after a failed
 // load would tell a member their purchases are gone.
 var _productsLoadFailed = false, _recordsLoadFailed = false, _messagesLoadFailed = false;
-function loadFailHtml(what, cls){ return '<div class="v-empty ' + (cls || '') + '" role="button" onclick="retryLoad(\'' + what + '\')">Chargement impossible. Touchez pour réessayer.</div>'; }
+function loadFailHtml(what, cls){ return '<div class="v-empty ' + (cls || '') + '" role="button" onclick="retryLoad(\'' + what + '\')">Could not load. Tap to retry.</div>'; }
 window.retryLoad = async function(what){
   if (what === 'account') { const r = await api('/account'); if (r.status === 'success') STATE.account = r.account; return renderAccount(); }
   if (what === 'home') return renderHome();
@@ -2402,8 +2404,8 @@ function vBuyHtml(p){
   if (mgProductOpen(p)) return `<button class="pt-buy" type="button" onclick="openInvestConfirm('${esc(p.key)}',this)">${PT_CART}<span>ACHETER</span></button>`;
   const at = Number(p.opensAt) || 0;
   // Not `disabled`: a disabled button swallows the tap, and the screen shows the "Coming soon, please wait" dialog when it is tapped.
-  if (!at || p.openMode === 'soon' || p.comingSoon) return '<button class="pt-buy soon" type="button" onclick="notify(\'Bientôt disponible, veuillez patienter\')"><span>Bientôt disponible</span></button>';
-  return `<button class="pt-buy soon" type="button" onclick="notify('Bientôt disponible, veuillez patienter')" data-opens-at="${at}"><span>Bientôt disponible dans ${fmtCountdown(at - ptServerNow())}</span></button>`;
+  if (!at || p.openMode === 'soon' || p.comingSoon) return '<button class="pt-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')"><span>Coming Soon</span></button>';
+  return `<button class="pt-buy soon" type="button" onclick="notify('Coming soon, please wait')" data-opens-at="${at}"><span>Coming soon in ${fmtCountdown(at - ptServerNow())}</span></button>`;
 }
 function vBannerHtml(){
   const st = STATE.settings || {};
@@ -2416,7 +2418,7 @@ function mgUnread(){ return (STATE.messages || []).filter(m => !m.read).length; 
 window.openContactLink = function(kind){
   const s = STATE.settings || {};
   const url = kind === 'channel' ? (s.telegramGroup || '') : (s.supportTelegram || '');
-  if (!/^https?:\/\//i.test(String(url))) return notify(kind === 'channel' ? 'Aucun lien de canal n\'est encore défini.' : 'Aucun lien de service n\'est encore défini.');
+  if (!/^https?:\/\//i.test(String(url))) return notify(kind === 'channel' ? 'No channel link is set yet.' : 'No service link is set yet.');
   window.open(url, '_blank', 'noopener');
 };
 // ── Admin-uploaded cut-out icons and the flip clock (motion and look measured from the owner's screen recordings; CSS in index.html, PT-ANIM block) ──
@@ -2456,7 +2458,7 @@ function ptFlipClockSet(root, str){
 function ptFlipSettle(d){ d.classList.remove('pt-go'); const v = d.getAttribute('data-v'); d.querySelectorAll('i').forEach(i => { i.textContent = v; }); }
 
 function homeTabProducts(){ return (STATE.products || []).filter(p => p.active !== false); }
-function homeEmptyHtml(){ return '<div class="pt-noprod">Aucun produit disponible</div>'; }
+function homeEmptyHtml(){ return '<div class="pt-noprod">No products available</div>'; }
 function paintHome(){
   // A product the admin switched off (Active unticked) is not offered on Home; owners still see it on Income.
   const products = (STATE.products || []).filter(p => p.active !== false);
@@ -2465,9 +2467,9 @@ function paintHome(){
 <div class="v-page pt-home">
   ${vBannerHtml()}
   <div class="pt-quick">
-    ${quick('recharge', 'Recharge', 'openDepositSheet()')}${quick('withdraw', 'Retrait', 'openWithdrawSheet()')}${quick('service', 'Service', "openContactLink('service')")}${quick('channel', 'Canal', "openContactLink('channel')")}
+    ${quick('recharge', 'Recharge', 'openDepositSheet()')}${quick('withdraw', 'Withdraw', 'openWithdrawSheet()')}${quick('service', 'Service', "openContactLink('service')")}${quick('channel', 'Channel', "openContactLink('channel')")}
   </div>
-  <div class="pt-list" id="homeProducts">${products.length ? products.map(vProductCardHtml).join('') : (STATE.products ? '<div class="pt-noprod">Aucun produit disponible</div>' : _productsLoadFailed ? '<div class="pt-noprod bad" role="button" onclick="retryLoad(\'home\')">Impossible de charger les produits</div>' : '')}</div>
+  <div class="pt-list" id="homeProducts">${products.length ? products.map(vProductCardHtml).join('') : (STATE.products ? '<div class="pt-noprod">No products available</div>' : _productsLoadFailed ? '<div class="pt-noprod bad" role="button" onclick="retryLoad(\'home\')">Failed to load products</div>' : '')}</div>
 </div>`;
   const host = $('pageHost');
   // The same markup as what is already on screen: nothing to redraw (a redraw restarts the pop, the banner carousel and the Buy glow).
@@ -2569,8 +2571,8 @@ function startProductCountdowns(){
     let due = false;
     nodes.forEach(el => {
       const left = Number(el.getAttribute('data-opens-at')) - ptServerNow();   // the SERVER's clock, so a wrong phone clock cannot open or hold a product early
-      if (left <= 0) { due = true; el.textContent = 'Ouverture…'; return; }
-      el.textContent = 'Bientôt disponible dans ' + fmtCountdown(left);
+      if (left <= 0) { due = true; el.textContent = 'Opening…'; return; }
+      el.textContent = 'Coming soon in ' + fmtCountdown(left);
     });
     if (due) {
       clearInterval(_openCountdownTimer); _openCountdownTimer = null;
@@ -2617,14 +2619,14 @@ function ptStartLines(ms){
 function vOwnedCardHtml(inv){
   const st = planStats(inv);
   const p = (STATE.products || []).find(x => x.key === inv.tierKey) || {};
-  const name = inv.tierLabel || p.name || 'Produit';
+  const name = inv.tierLabel || p.name || 'Product';
   // The last payment falls at the total-th midnight after the purchase (the first is the first midnight after it), so that is where the bar reaches 100.
   const startMs = st.createdMs, off = ptRegionOffsetMs(), endMs = (Math.floor((startMs + off) / 86400000) + st.total) * 86400000 - off;
   const pct = st.matured ? 100 : Math.max(0, Math.min(100, Math.floor((ptServerNow() - startMs) / Math.max(1, endMs - startMs) * 100)));
   return `
   <article class="pt-run">
     <div class="pt-run-top">
-      <div class="pt-run-img">${mgPicture(Object.assign({}, p, { name }))}<span class="pt-run-st${st.matured ? ' done' : ''}">${st.matured ? 'Terminé' : 'En cours'}</span><span class="pt-run-cap">${esc(name)}</span></div>
+      <div class="pt-run-img">${mgPicture(Object.assign({}, p, { name }))}<span class="pt-run-st${st.matured ? ' done' : ''}">${st.matured ? 'Completed' : 'Earning'}</span><span class="pt-run-cap">${esc(name)}</span></div>
       <div class="pt-run-info">
         <h3>${esc(name)}</h3>
         <div class="pt-run-row"><span>Quotidien</span><b>+${esc(ptMoneyPlain(st.daily))}</b></div>
@@ -2696,7 +2698,7 @@ function paintAssets(loading){
     ${ptFlipClockHtml(ptTimeToMidnight())}
     <div class="pt-inc"><div><b>Revenu du jour</b><i id="ptToday" data-plain="1">${esc(ptMoneyPlain(ptTodayIncome()))}</i></div><div><b>Revenu total</b><i id="incomeTotal" data-plain="1">${esc(ptMoneyPlain(ptProductIncome()))}</i></div></div>
   </section>
-  <div class="mg-orders" id="ownedAssets">${loading ? '<div class="pt-none"><b>Chargement...</b></div>' : owned.length ? owned.map(vOwnedCardHtml).join('') : _investmentsLoadFailed ? loadFailHtml('assets') : '<div class="pt-none"><b>Aucun enregistrement</b><span>Achetez votre premier produit pour commencer à gagner</span></div>'}</div>
+  <div class="mg-orders" id="ownedAssets">${loading ? '<div class="pt-none"><b>Loading...</b></div>' : owned.length ? owned.map(vOwnedCardHtml).join('') : _investmentsLoadFailed ? loadFailHtml('assets') : '<div class="pt-none"><b>No records</b><span>Buy your first product to start earning</span></div>'}</div>
 </div>`;
   $('pageHost').innerHTML = html;
   ptStartIncomeClock();
@@ -2745,7 +2747,7 @@ function shareOrigin(){
 }
 // ── MY ASSETS investment helpers ──
 var _investmentsLoadFailed = false;
-var MONTHS_SHORT = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+var MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function fmtDay(value){
   if (!value) return '—';
   const d = new Date(typeof value === 'number' ? value : String(value));
@@ -2791,7 +2793,7 @@ function planStats(inv){
 function myAssetRowHtml(inv){
   const st = planStats(inv);
   const p = (STATE.products || []).find(x => x.key === inv.tierKey) || {};
-  const name = inv.tierLabel || p.name || 'Produit';
+  const name = inv.tierLabel || p.name || 'Product';
   const initial = esc(String(name || '?').trim()[0] || '?');
   const thumb = p.image
     ? `<img src="${esc(p.image)}" alt="" onerror="this.outerHTML='&lt;span&gt;${initial}&lt;/span&gt;'">`
@@ -2805,26 +2807,26 @@ function myAssetRowHtml(inv){
         <div class="mar-name">${esc(name)}</div>
         <div class="mar-date">${esc(fmtDay(inv.createdAt))}</div>
       </div>
-      <span class="mar-status">${st.matured ? 'Terminé' : 'En cours'}</span>
+      <span class="mar-status">${st.matured ? 'Completed' : 'Earning'}</span>
     </div>
     <div class="mar-values">
       <div><span>Investi</span><b class="mono">${fmtUGXCents(st.amount)}</b></div>
       <div><span>Gagné</span><b class="mono">${fmtUGXCents(st.earned)}</b></div>
-      <div><span>${st.matured ? 'Retour' : 'Quotidien'}</span><b class="mono">${fmtUGXCents(st.matured ? st.expected : st.daily)}</b></div>
+      <div><span>${st.matured ? 'Return' : 'Daily'}</span><b class="mono">${fmtUGXCents(st.matured ? st.expected : st.daily)}</b></div>
     </div>
     <div class="mar-progress"><i style="width:${progress}%"></i></div>
     <div class="mar-foot">
-      <span>${st.matured ? 'Terminé' : `Jour ${st.made} sur ${st.total}`}</span>
-      <span>${st.matured ? fmtUGXCents(st.expected) + ' payé' : fmtUGXCents(st.remaining) + ' restant'}</span>
+      <span>${st.matured ? 'Completed' : `Day ${st.made} of ${st.total}`}</span>
+      <span>${st.matured ? fmtUGXCents(st.expected) + ' paid' : fmtUGXCents(st.remaining) + ' restant'}</span>
     </div>
   </div>`;
 }
 function myAssetsInnerHtml(){
   const investments = (STATE.investments || []).filter(i => i.status === 'active' || i.status === 'matured');
   if (!Array.isArray(STATE.investments) && _investmentsLoadFailed) {
-    return '<div class="my-assets-empty">Impossible de charger vos produits.</div>';
+    return '<div class="my-assets-empty">Could not load your products.</div>';
   }
-  if (!investments.length) return '<div class="my-assets-empty">Aucun investissement pour l\'instant. Parcourez les produits pour commencer.</div>';
+  if (!investments.length) return '<div class="my-assets-empty">No investments yet. Browse Products to get started.</div>';
   return '<div class="my-assets-list">' + investments.map(myAssetRowHtml).join('') + '</div>';
 }
 function paintMyAssetsInner(){
@@ -2865,7 +2867,7 @@ window.switchTeamLevel = async function(level){
 // The "Loading . . ." word, centred, while a list is in flight.
 function teamLoadingHtml(){ return '<div class="list-loading">' + NAV_LOADER + '</div>'; }
 // The small "Loading..." word shown inside a page while its data arrives: plain grey text, standing still, as on the owner's screens.
-var NAV_LOADER = '<span class="mg-loadtxt">Chargement...</span>';
+var NAV_LOADER = '<span class="mg-loadtxt">Loading...</span>';
 function maskPhone(phone){
   // "769****67": the first three digits, four hidden, the rest, of the local number
   // (country code and leading zero dropped), enough to recognise your own
@@ -2905,16 +2907,16 @@ function renderTeamMembers(level){
   if (!box) return;
   const cnt = $('mgLvCount'); if (cnt) cnt.textContent = String(members.length || (((STATE.teamStats || {}).team || {})['l' + level]) || 0);
   const ttl = $('mgLvTitle'); if (ttl) ttl.textContent = 'Niveau ' + level;
-  if (!STATE.teamMembers[level] && _teamMembersFailed[level]) { box.innerHTML = '<div class="mg-nomem" onclick="switchTeamLevel(' + level + ')">Impossible de charger votre équipe</div>'; return; }
+  if (!STATE.teamMembers[level] && _teamMembersFailed[level]) { box.innerHTML = '<div class="mg-nomem" onclick="switchTeamLevel(' + level + ')">Could not load your team</div>'; return; }
   if (!members.length) { box.innerHTML = '<div class="mg-nomem">Aucun membre</div>'; return; }
   // The owner's Team list (his screenshot, design-ref/c27): one white card holding a pale row per member -- the hidden number on the left, "Joined <date time>"
   // in the middle and the amount that member has bought on the right (₦0.00 until a product is purchased) -- and "No More" under it.
   box.innerHTML = '<div class="pt-mlist">' + members.map(m => `
   <article class="mg-mem">
     <b class="mg-mem-ph">${esc(m.phoneMasked || maskPhone(m.phone))}</b>
-    <span class="mg-mem-join">Inscrit le ${esc(joinedStamp(m.createdAt))}</span>
+    <span class="mg-mem-join">Joined ${esc(joinedStamp(m.createdAt))}</span>
     <b class="mg-mem-amt">${esc(vMoney2(m.invested))}</b>
-  </article>`).join('') + '</div><div class="pt-nomore">Plus rien à afficher</div>';
+  </article>`).join('') + '</div><div class="pt-nomore">No More</div>';
 }
 async function renderNetwork(){
   const hadCache = !!STATE.teamStats;
@@ -2933,7 +2935,7 @@ function ptLevelCardHtml(level, loading){
   const t = ptTeamData(), rates = t.commRates || {}, team = t.team || {}, lc = t.levelCommission || {}, lp = t.levelPurchase || {};
   const tile = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   return `<div class="pt-lvh"><em>Niv${level}</em><h3>Niveau ${level}</h3></div>
-    <div class="pt-lvg">${tile(loading ? '...' : (Number(team['l' + level]) || 0), 'Membres')}${tile((rates['l' + level] != null ? rates['l' + level] : 0) + '%', 'Taux')}${tile(loading ? '...' : esc(vMoney2(lc['l' + level])), 'Commission')}${tile(loading ? '...' : esc(vMoney2(lp['l' + level])), 'Achat')}</div>`;
+    <div class="pt-lvg">${tile(loading ? '...' : (Number(team['l' + level]) || 0), 'Members')}${tile((rates['l' + level] != null ? rates['l' + level] : 0) + '%', 'Rate')}${tile(loading ? '...' : esc(vMoney2(lc['l' + level])), 'Commission')}${tile(loading ? '...' : esc(vMoney2(lp['l' + level])), 'Purchase')}</div>`;
 }
 function ptTeamBodyHtml(loading){
   if (STATE.teamTab === 'reward') return ptRewardHtml(loading);
@@ -2941,25 +2943,25 @@ function ptTeamBodyHtml(loading){
   _activeTeamLevel = level;
   return `<section class="pt-lvcard" id="ptLvCard">${ptLevelCardHtml(level, loading)}</section>
   <div class="pt-lvrow">${[1, 2, 3].map(n => `<button type="button" class="pt-lvp${level === n ? ' on' : ''}" data-level="${n}" onclick="switchTeamLevel(${n})">Niveau ${n}</button>`).join('')}</div>
-  <div id="teamMembersBox">${loading ? '<div class="mg-nomem">Chargement...</div>' : ''}</div>`;
+  <div id="teamMembersBox">${loading ? '<div class="mg-nomem">Loading...</div>' : ''}</div>`;
 }
 function ptRewardHtml(loading){
   const S = STATE.salary;
-  if (!S && loading) return '<div class="mg-nomem">Chargement...</div>';   // still on its way: not a failure
-  if (!S) return '<div class="v-empty" onclick="renderNetwork()">Chargement impossible. Touchez pour réessayer.</div>';
+  if (!S && loading) return '<div class="mg-nomem">Loading...</div>';   // still on its way: not a failure
+  if (!S) return '<div class="v-empty" onclick="renderNetwork()">Could not load. Tap to retry.</div>';
   const tiers = S.tiers || [], total = Number(S.total) || 0;
   const money = n => cur() + ' ' + numGroup(n, false);
   return tiers.map((tier, i) => {
     const pct = tier.target > 0 ? Math.min(100, Math.floor(total / tier.target * 100)) : 0;
     // Each tier is claimed ONCE, for good: Share to Unlock -> Claim -> Claimed (it never comes back).
-    const btn = !tier.reached ? '<button type="button" class="pt-rbtn" onclick="navigatePage(\'promo\')">Partagez pour débloquer</button>'
-      : !tier.claimed ? `<button type="button" class="pt-rbtn go" onclick="claimSalary(this, '${esc(tier.id)}')">Réclamer</button>`
-      : '<button type="button" class="pt-rbtn done" onclick="notify(\'Vous avez déjà réclamé cette récompense.\')">Réclamé</button>';
+    const btn = !tier.reached ? '<button type="button" class="pt-rbtn" onclick="navigatePage(\'promo\')">Share to Unlock</button>'
+      : !tier.claimed ? `<button type="button" class="pt-rbtn go" onclick="claimSalary(this, '${esc(tier.id)}')">Claim</button>`
+      : '<button type="button" class="pt-rbtn done" onclick="notify(\'You have already claimed this reward.\')">Claimed</button>';
     return `<section class="pt-tier"><header><span>Palier ${i + 1}</span><b>+${esc(money(tier.reward))}</b></header>
       <div class="pt-tb"><div class="pt-tl"><span>Seuil de consommation</span><b>${esc(money(tier.target))}</b></div>
       <div class="pt-bar"><i style="width:${pct}%"></i></div>
       <div class="pt-tn">${esc(money(Math.min(total, tier.target)))} / ${esc(money(tier.target))}</div>${btn}</div></section>`;
-  }).join('') || '<div class="v-empty">Aucune récompense pour le moment.</div>';
+  }).join('') || '<div class="v-empty">No rewards yet.</div>';
 }
 window.ptTeamTab = function(tab){
   STATE.teamTab = tab === 'reward' ? 'reward' : 'team';
@@ -3025,17 +3027,17 @@ function refreshPromoLink(){
   const el = document.querySelector('.pt-purl'); if (el) el.textContent = fresh;
 }
 window.copyPromoLink = function(btn){
-  if (!_promoLink) return notify('Votre lien d\'invitation n\'est pas encore prêt.');
+  if (!_promoLink) return notify('Your invite link is not ready yet.');
   if (!rapidTapGuardOk('copy:promo')) return;
   refreshPromoLink();
   writeClipboard(_promoLink, btn || null);
 };
 window.shareTo = function(where){
-  if (!_promoLink) return notify('Votre lien d\'invitation n\'est pas encore prêt.');
+  if (!_promoLink) return notify('Your invite link is not ready yet.');
   if (!rapidTapGuardOk('share:' + where)) return;
   refreshPromoLink();
   // The words that go with the link are the admin's (Settings > Share message); {app} stands for the app's name.
-  const words = String(((STATE.settings || {}).shareMessage) || 'Rejoignez-moi sur {app}').replace(/\{app\}/gi, brandName());
+  const words = String(((STATE.settings || {}).shareMessage) || 'Join me on {app}').replace(/\{app\}/gi, brandName());
   const msg = words + ': ' + _promoLink;
   const u = encodeURIComponent(_promoLink), m = encodeURIComponent(msg);
   const urls = {
@@ -3064,9 +3066,9 @@ window.claimSalary = async function(btn, tierId){
   if (r && r.status === 'success') {
     if (STATE.account) STATE.account.walletBalance = r.walletBalance;
     refreshTransactionsCache().catch(() => {});
-    return notify(fmtUGX(r.amount) + ' ajouté à votre portefeuille');
+    return notify(fmtUGX(r.amount) + ' added to your wallet');
   }
-  notify((r && r.message) || 'Impossible de réclamer la récompense pour le moment');
+  notify((r && r.message) || 'Could not claim the reward right now');
 };
 // ── MISSION CENTER — REMOVED ──
 // Owner: "remove mission center". The screen, both claim flows and the
@@ -3128,7 +3130,7 @@ function flashCopiedOne(btn){
   // and leave the control permanently stuck on it.
   if (btn._copyRevert) clearTimeout(btn._copyRevert);
   else btn._copyBefore = btn.innerHTML;
-  btn.innerHTML = isIconBtn ? COPY_TICK : btn.classList.contains('pt-copy') ? 'Copié ✓' : 'Copié';
+  btn.innerHTML = isIconBtn ? COPY_TICK : btn.classList.contains('pt-copy') ? 'Copied ✓' : 'Copied';
   btn.classList.add('copied');
   btn._copyRevert = setTimeout(() => {
     btn.innerHTML = btn._copyBefore;
@@ -3156,12 +3158,12 @@ function flashCopied(btn){
   for (let i = 0; i < all.length; i++) flashCopiedOne(all[i]);
 }
 function writeClipboard(text, btn){
-  if (!navigator.clipboard) return notify('Copie impossible');
+  if (!navigator.clipboard) return notify('Could not copy');
   navigator.clipboard.writeText(text)
     .then(() => flashCopied(btn))
     // A failure has nothing visible to show for itself, so it still needs
     // saying -- and that is exactly what the alert card is for.
-    .catch(() => notify('Copie impossible'));
+    .catch(() => notify('Could not copy'));
 }
 // The button is taken from the event rather than passed in by every call site:
 // the markup already routes through onclick, so `this` is the control that was
@@ -3270,16 +3272,16 @@ async function renderAccount(){
     <div class="pt-mystat"><div><span>Solde</span><b id="myBalance" class="pt-fit">${esc(vMoney2(a.walletBalance))}</b></div><div><span>Revenu total</span><b id="myIncome" class="pt-fit">${esc(vMoney2(a.totalEarned))}</b></div></div>
   </section>
   <div class="pt-menu">
-    ${ptMenuRow('bars', 'Détail du solde', "openTransactionStatement('all')")}
+    ${ptMenuRow('bars', 'Balance Detail', "openTransactionStatement('all')")}
     ${ptMenuRow('mail', 'Messages', 'openMessagesSheet()', true)}
-    ${ptMenuRow('lock', 'Mot de passe de connexion', 'openChangeLoginPasswordSheet()')}
-    ${ptMenuRow('shield', 'Mot de passe de transaction', 'openChangeTradePasswordSheet()')}
+    ${ptMenuRow('lock', 'Login Password', 'openChangeLoginPasswordSheet()')}
+    ${ptMenuRow('shield', 'Trade Password', 'openChangeTradePasswordSheet()')}
     ${gaMenuRowHtml()}
-    ${ptMenuRow('card', 'Compte de retrait', 'openWalletSheet()')}
-    ${ptMenuRow('bell', 'Code cadeau', 'openChestSheet()')}
-    ${ptMenuRow('down', 'Télécharger l\'appli', 'openDownloadPage()')}
-    ${ptMenuRow('info', 'À propos de nous', 'openAboutPage()')}
-    ${ptMenuRow('globe', 'Langue', 'openLangSheet()', false, LANG === 'en' ? 'English' : 'Français')}
+    ${ptMenuRow('card', 'Withdrawal account', 'openWalletSheet()')}
+    ${ptMenuRow('bell', 'Gift Code', 'openChestSheet()')}
+    ${ptMenuRow('down', 'APP Download', 'openDownloadPage()')}
+    ${ptMenuRow('info', 'About Us', 'openAboutPage()')}
+    ${ptMenuRow('globe', 'Language', 'openLangSheet()', false, LANG === 'fr' ? 'Français' : 'English')}
   </div>
   <button type="button" class="pt-logout" onclick="doLogout()">Déconnexion</button>
 </div>`;
@@ -3299,7 +3301,7 @@ function paintAccountFailed(){
   <section class="pt-mybanner pt-mybad">
     ${STATE.myBanner ? `<img class="pt-mysize" src="${esc(STATE.myBanner)}" alt="" style="opacity:${Number.isFinite(op) ? Math.min(100, Math.max(0, op)) / 100 : 1};filter:blur(${Number.isFinite(bl) ? Math.min(40, Math.max(0, bl)) : 0}px);transform:scale(${1 + (Number.isFinite(bl) ? Math.min(40, Math.max(0, bl)) : 0) / 160})">` : ''}
     <div class="pt-mid"><span class="pt-av">${avatar}</span><b>–</b><i>VIP0</i></div>
-    <div class="pt-myerr"><p>Impossible de charger le profil</p><button type="button" onclick="retryLoad('account')">Réessayer</button></div>
+    <div class="pt-myerr"><p>Failed to load profile</p><button type="button" onclick="retryLoad('account')">Retry</button></div>
   </section>
   <button type="button" class="pt-logout" onclick="doLogout()">Déconnexion</button>
 </div>`;
@@ -3338,7 +3340,7 @@ window.openWalletSheet = async function(){
 var BANK_CARD_MAX = 5;
 // The dark card shows the active card, or the empty message while there is none.
 function vWalletCardHtml(w){
-  if (!w) return '<div class="pt-bcard empty"><b>Aucun compte de retrait pour le moment</b><span>Remplissez le formulaire ci-dessous pour en ajouter un</span></div>';
+  if (!w) return '<div class="pt-bcard empty"><b>No withdrawal accounts yet</b><span>Fill the form below to add one</span></div>';
   return `<div class="pt-bcard"><b class="n">${esc(w.network)}</b><b class="d">${esc(ptCardNumber(w))}</b><span class="h">Titulaire : ${esc(String(w.holder || '').toUpperCase())}</span></div>`;
 }
 function ptCardNumber(w){ const d = walletDestDisplay(w); return /^\d+$/.test(d) ? d.replace(/(\d{4})(?=\d)/g, '$1 ') : d; }
@@ -3352,7 +3354,7 @@ function ptOtherCardsHtml(){
 window.selectBankCard = async function(id){
   if (!rapidTapGuardOk('bankcard:' + id)) return;
   const r = await post('/bank/select', { id });
-  if (r.status !== 'success') return notify(r.message || 'Impossible de changer de compte');
+  if (r.status !== 'success') return notify(r.message || 'Could not change the account');
   const fresh = await api('/bank/list');
   if (fresh.status === 'success') STATE.bankAccounts = fresh.accounts;
   if (_openSheetTitle === 'Bank Cards') paintWalletParts();
@@ -3387,9 +3389,9 @@ function renderWalletSheet(){
       <div class="prov-list" id="walProviderList">${walProviderOptionsHtml()}</div>
     </div>
     <label class="pt-fl-l" for="walPhone">Numéro Wave</label>
-    <div class="pt-fbox"><span class="ic hash">#</span><input id="walPhone" type="text" inputmode="numeric" autocomplete="off" placeholder="Saisissez le numéro Wave" oninput="handleWalDestInput(this)"></div>
+    <div class="pt-fbox"><span class="ic hash">#</span><input id="walPhone" type="text" inputmode="numeric" autocomplete="off" placeholder="Enter the Wave number" oninput="handleWalDestInput(this)"></div>
     <label class="pt-fl-l" for="walHolder">Titulaire</label>
-    <div class="pt-fbox"><span class="ic">👤</span><input id="walHolder" type="text" maxlength="60" autocomplete="name" enterkeyhint="done" placeholder="Nom du titulaire"></div>
+    <div class="pt-fbox"><span class="ic">👤</span><input id="walHolder" type="text" maxlength="60" autocomplete="name" enterkeyhint="done" placeholder="Holder name"></div>
     <button class="pt-save" id="walSaveBtn" type="button" onclick="submitWallet()">Enregistrer le compte</button>
   </div>`;
   paintWalletParts();
@@ -3414,7 +3416,7 @@ window.pickProvider = function(name){
   if (dest) {
     const nowWallet = isMobileMoneyNetwork(name);
     dest.inputMode = nowWallet ? 'numeric' : 'text';
-    dest.placeholder = 'Saisissez le numéro Wave';
+    dest.placeholder = 'Enter the Wave number';
     if (prev && isMobileMoneyNetwork(prev) !== nowWallet) dest.value = '';
   }
   const box = $('walProviderPick');
@@ -3437,21 +3439,21 @@ window.submitWallet = async function(){
   const network = walNetwork();
   const phone = $('walPhone').value;
   const holder = $('walHolder').value.trim();
-  if (!network || !String(phone).trim() || !holder) return notify('Veuillez remplir tous les champs');
-  if ((STATE.bankAccounts || []).length >= BANK_CARD_MAX) return notify('Vous pouvez enregistrer jusqu\'à ' + BANK_CARD_MAX + ' comptes de retrait.');
-  if (String(phone).replace(/\D/g, '').length < localLen()) return notify('Saisissez un numéro Wave valide.');
+  if (!network || !String(phone).trim() || !holder) return notify('Please fill in all fields');
+  if ((STATE.bankAccounts || []).length >= BANK_CARD_MAX) return notify('You can save up to ' + BANK_CARD_MAX + ' withdrawal accounts.');
+  if (String(phone).replace(/\D/g, '').length < localLen()) return notify('Enter a valid Wave phone number.');
   const btn = $('walSaveBtn');
   btn.disabled = true;
   const r = await post('/bank/save', { holder, network, phone });
   btn.disabled = false;
-  if (r.status !== 'success') return notify(r.message || 'Impossible d\'enregistrer votre compte.');
+  if (r.status !== 'success') return notify(r.message || 'Could not save your account.');
   return finishWalletSave();
 };
 // Tail of a successful /bank/save.
 async function finishWalletSave(){
   const fresh = await api('/bank/list');
   STATE.bankAccounts = fresh.status === 'success' ? fresh.accounts : (STATE.bankAccounts || []);
-  notify('Enregistré');
+  notify('Saved');
   if (_openSheetTitle === 'Bank Cards') {
     ['walProvider', 'walPhone', 'walHolder'].forEach(id => { const el = $(id); if (el) { el.value = ''; if (el.dataset) { el.dataset.network = ''; el.dataset.lastNetwork = ''; } } });
     pickProvider('Wave');
@@ -3516,19 +3518,19 @@ function statementCategoryMatch(cat, t){
   return true;
 }
 function statementDescription(t){
-  if (t.type === 'deposit') return 'Dépôt';
-  if (t.type === 'withdraw') return 'Retrait';
-  if (t.type === 'cashback') return 'Gains quotidiens';
+  if (t.type === 'deposit') return 'Deposit';
+  if (t.type === 'withdraw') return 'Withdraw';
+  if (t.type === 'cashback') return 'Daily Earnings';
   if (t.type === 'commission') return 'Commission';
-  if (t.type === 'promocode') return 'Coffre au trésor';
-  if (t.type === 'order_gift' || t.type === 'app_claim') return 'Coffre au trésor';   // the owner: a received gift is the same record as a Gift Code win
-  if (t.type === 'welcome_bonus') return 'Bonus de bienvenue';
-  if (t.type === 'team_reward') return 'Récompense d\'équipe';
-  if (t.type === 'mission_salary') return 'Récompense d\'équipe';
-  if (t.type === 'mission_deposit_reward') return 'Récompense de mission';
-  if (t.type === 'admin_credit') return 'Dépôt';
-  if (t.type === 'invest' || t.type === 'investment') return 'Achat';
-  if (t.type === 'investment_refund') return 'Remboursement';
+  if (t.type === 'promocode') return 'Treasure Chest';
+  if (t.type === 'order_gift' || t.type === 'app_claim') return 'Treasure Chest';   // the owner: a received gift is the same record as a Gift Code win
+  if (t.type === 'welcome_bonus') return 'Welcome Bonus';
+  if (t.type === 'team_reward') return 'Team Reward';
+  if (t.type === 'mission_salary') return 'Team Reward';
+  if (t.type === 'mission_deposit_reward') return 'Mission Reward';
+  if (t.type === 'admin_credit') return 'Deposit';
+  if (t.type === 'invest' || t.type === 'investment') return 'Purchase';
+  if (t.type === 'investment_refund') return 'Refund';
   return 'Transaction';
 }
 // The pill under a row: orange while it is still moving, green once paid,
@@ -3538,14 +3540,14 @@ function statementChip(t){
   // A deposit is "Online Deposit" once it is paid and stays "Pending Deposit" in every other case, a failed or abandoned payment included (owner: never "Failed").
   if (t.type === 'deposit') {
     const dep = String(t.status || '').toLowerCase();
-    return /pend|process|await|initiating|creating|sending|fail|declin|reject|cancel|error|expire|timeout|unpaid/.test(dep) || !dep ? { text: 'Dépôt en attente', cls: 'wait' } : { text: 'Dépôt en ligne', cls: '' };
+    return /pend|process|await|initiating|creating|sending|fail|declin|reject|cancel|error|expire|timeout|unpaid/.test(dep) || !dep ? { text: 'Pending Deposit', cls: 'wait' } : { text: 'Online Deposit', cls: '' };
   }
   // The words in a free-text description only describe a deposit or a withdrawal; on a credit or a gift they are the admin's note.
   const describes = t.type === 'deposit' || t.type === 'withdraw';
   const raw = String(t.status || '').toLowerCase() + (describes ? ' ' + String(t.description || '').toLowerCase() : '');
-  if (/fail|declin|reject|cancel|error/.test(raw)) return { text: 'Échoué', cls: 'bad' };
-  if (/pend|process|await|initiating|creating|sending/.test(raw)) return { text: t.type === 'deposit' ? 'Dépôt en attente' : t.type === 'withdraw' ? 'Paiement en cours' : 'En attente', cls: 'wait' };
-  if (t.type === 'withdraw') return { text: 'Payé', cls: 'ok' };
+  if (/fail|declin|reject|cancel|error/.test(raw)) return { text: 'Failed', cls: 'bad' };
+  if (/pend|process|await|initiating|creating|sending/.test(raw)) return { text: t.type === 'deposit' ? 'Pending Deposit' : t.type === 'withdraw' ? 'Processing Payment' : 'Pending', cls: 'wait' };
+  if (t.type === 'withdraw') return { text: 'Paid', cls: 'ok' };
   return null;
 }
 function statementAmountText(t){
@@ -3555,7 +3557,7 @@ function statementAmountText(t){
 // The small emoji in front of a record (the owner's Balance Detail shows one for the Treasure Chest row) and the word after the time.
 var PT_REC_ICON = { promocode: '\ud83c\udf8f', order_gift: '\ud83c\udf8f', app_claim: '\ud83c\udf8f', deposit: '\ud83d\udce5', admin_credit: '\ud83d\udce5', withdraw: '\ud83d\udce4', cashback: '\ud83d\udcb0', commission: '\ud83e\udd1d', team_reward: '\ud83c\udfc6', mission_salary: '\ud83c\udfc6', invest: '\ud83d\uded2', investment: '\ud83d\uded2' };
 var PT_REC_NOKIND = ['invest', 'investment', 'investment_refund', 'cashback'];
-var PT_REC_KIND = { deposit: 'Dépôt', admin_credit: 'Dépôt', withdraw: 'Retrait', commission: 'Équipe', team_reward: 'Équipe', mission_salary: 'Équipe' };
+var PT_REC_KIND = { deposit: 'Deposit', admin_credit: 'Deposit', withdraw: 'Withdraw', commission: 'Team', team_reward: 'Team', mission_salary: 'Team' };
 function statementDayKey(t){
   const pad = n => String(n).padStart(2, '0');
   const ms = t.createdAt ? new Date(t.createdAt).getTime() : NaN;
@@ -3573,7 +3575,7 @@ function renderStatement(){
   const body = $('statementBody');
   if (!body) return;
   const all = (STATE.transactions || []).filter(t => statementCategoryMatch(_statementCat, t));
-  if (!all.length) { body.innerHTML = _recordsLoadFailed && !(STATE.transactions || []).length ? loadFailHtml('records') : '<div class="pt-norec">Aucun enregistrement</div>'; return; }
+  if (!all.length) { body.innerHTML = _recordsLoadFailed && !(STATE.transactions || []).length ? loadFailHtml('records') : '<div class="pt-norec">No records</div>'; return; }
   const groups = []; const idx = {};
   all.forEach(t => { const k = statementDayKey(t); if (!(k in idx)) { idx[k] = groups.length; groups.push({ k, rows: [] }); } groups[idx[k]].rows.push(t); });
   body.innerHTML = groups.map(g => `
@@ -3581,7 +3583,7 @@ function renderStatement(){
     <article class="pt-rec"><div class="pt-rec-in">${g.rows.map(t => {
       const amt = recordsRowAmount(t);
       const chip = statementChip(t);
-      const kind = chip ? chip.text : (PT_REC_KIND[t.type] || (PT_REC_NOKIND.indexOf(t.type) >= 0 ? '' : 'Autre'));   // a purchase shows only its time
+      const kind = chip ? chip.text : (PT_REC_KIND[t.type] || (PT_REC_NOKIND.indexOf(t.type) >= 0 ? '' : 'Other'));   // a purchase shows only its time
       return `<div class="pt-rec-row"><span class="ic">${PT_REC_ICON[t.type] || '\ud83e\uddfe'}</span>
         <div class="m"><b>${esc(statementDescription(t))}</b><small>${esc(statementClock(t))}${kind ? ` \u00b7 <em class="${chip ? chip.cls : ''}">${esc(kind)}</em>` : ''}</small></div>
         <span class="a ${amt < 0 ? 'out' : 'in'}">${esc(statementAmountText(t))}</span></div>`;
@@ -3602,7 +3604,7 @@ window.openTransactionStatement = async function(cat){
   openSheet('Balance Detail', `
     <div class="pt-rb"><span>Solde actuel</span><b id="recBalance">${esc(vMoney2(bal))}</b></div>
     <div class="pt-rtabs" id="statementTabs">
-      ${[['all','Tout'],['income','Revenus'],['expense','Dépense'],['withdraw','Retrait']].map(([k, l]) => `<button data-cat="${k}" class="${_statementCat === k ? 'on' : ''}" onclick="switchStatementCategory('${k}')">${l}</button>`).join('')}
+      ${[['all','All'],['income','Income'],['expense','Expense'],['withdraw','Withdraw']].map(([k, l]) => `<button data-cat="${k}" class="${_statementCat === k ? 'on' : ''}" onclick="switchStatementCategory('${k}')">${l}</button>`).join('')}
     </div>
     <div id="statementBody"></div>`);
   $('sheetBg').classList.add('v-rec-page');
@@ -3671,7 +3673,7 @@ window.openMessageDetail = async function(index){
   const m = (STATE.messages || [])[index];
   if (!m) return;
   $('msgDetail').innerHTML = `
-    <button class="xbtn" onclick="closeMessageDetail()" aria-label="Fermer">${MGI.x}</button>
+    <button class="xbtn" onclick="closeMessageDetail()" aria-label="Close">${MGI.x}</button>
     <div class="head">
       <span class="av"></span>
       <div>
@@ -3732,21 +3734,21 @@ window.ptPwClear = function(){ const e = $('ptPwErr'); if (e) e.textContent = ''
 function ptPwError(msg){ const e = $('ptPwErr'); if (e) e.textContent = msg; }
 window.openChangeLoginPasswordSheet = function(){
   openSheet('Change Login Password', `<div class="pt-pw">
-    <label for="lpOld">Ancien mot de passe</label>${vPwBox('lpOld', 'Entrez l\'ancien mot de passe')}
-    <label for="lpNew">Nouveau mot de passe</label>${vPwBox('lpNew', 'Entrez le nouveau mot de passe')}
-    <label for="lpNew2">Confirmez le nouveau mot de passe</label>${vPwBox('lpNew2', 'Confirmez le nouveau mot de passe')}
+    <label for="lpOld">Old Password</label>${vPwBox('lpOld', 'Enter old password')}
+    <label for="lpNew">Nouveau mot de passe</label>${vPwBox('lpNew', 'Enter new password')}
+    <label for="lpNew2">Confirmez le nouveau mot de passe</label>${vPwBox('lpNew2', 'Confirm New Password')}
     <p class="pt-pwerr" id="ptPwErr"></p>
-    <div class="pt-pwbtns"><button type="button" class="no" onclick="closeSheet()">Annuler</button><button type="button" id="lpSaveBtn" onclick="submitLoginPasswordChange()">Changer le mot de passe</button></div>
+    <div class="pt-pwbtns"><button type="button" class="no" onclick="closeSheet()">Cancel</button><button type="button" id="lpSaveBtn" onclick="submitLoginPasswordChange()">Changer le mot de passe</button></div>
   </div>`);
 };
 window.submitLoginPasswordChange = async function(){
   const oldPass = $('lpOld').value;
   const newPass = $('lpNew').value;
   const confirm = $('lpNew2').value;
-  if (!oldPass || !newPass || !confirm) return ptPwError('Veuillez remplir tous les champs.');
-  if (!newPass || newPass.length < 6) return notify('Votre nouveau mot de passe doit comporter au moins 6 caractères.');
-  if (newPass !== confirm) return notify('Les deux nouveaux mots de passe ne correspondent pas.');
-  if (newPass === oldPass) return notify('Votre nouveau mot de passe doit être différent de l\'ancien.');
+  if (!oldPass || !newPass || !confirm) return ptPwError('Please fill in all fields.');
+  if (!newPass || newPass.length < 6) return notify('Your new password must be at least 6 characters.');
+  if (newPass !== confirm) return notify('The two new passwords do not match.');
+  if (newPass === oldPass) return notify('Your new password must be different from the old one.');
   const btn = $('lpSaveBtn');
   btn.disabled = true;
   try {
@@ -3760,7 +3762,7 @@ window.submitLoginPasswordChange = async function(){
     closeSheet({ fromAction: true });
     await window.doLogout();
     try { const pi = $('loginPhone'); const local = localDigits(phoneKept); if (pi && local) pi.value = '0' + local.replace(/^0+/, ''); } catch (_) {}
-    notify('Mot de passe de connexion modifié. Veuillez vous connecter avec votre nouveau mot de passe.');
+    notify('Login password changed. Please log in with your new password.');
   } catch (e) {
     btn.disabled = false;
     // fbErrMsg's wrong-credential copy names the phone number, which only
@@ -3768,7 +3770,7 @@ window.submitLoginPasswordChange = async function(){
     // wrong is the old password itself.
     const code = e && e.code || '';
     notify(code === 'auth/invalid-credential' || code === 'auth/wrong-password'
-      ? 'Ce n\'est pas votre mot de passe de connexion actuel.'
+      ? 'That is not your current login password.'
       : fbErrMsg(e));
   }
 };
@@ -3780,9 +3782,9 @@ window.openChangeTradePasswordSheet = function(){
   // An account with no Trade Password yet is asked only for the new one.
   const first = (STATE.account || {}).hasTradePin === false;
   openSheet('Change Trade Password', `<div class="pt-pw">
-    ${first ? '' : `<label for="tpOld">Ancien mot de passe</label>${vPwBox('tpOld', 'Entrez l\'ancien mot de passe', true)}`}
-    <label for="tpNew">Nouveau mot de passe</label>${vPwBox('tpNew', 'Entrez le nouveau mot de passe', true)}
-    <label for="tpNew2">Confirmez le nouveau mot de passe</label>${vPwBox('tpNew2', 'Confirmez le nouveau mot de passe', true)}
+    ${first ? '' : `<label for="tpOld">Old Password</label>${vPwBox('tpOld', 'Entrez l\'ancien mot de passe', true)}`}
+    <label for="tpNew">Nouveau mot de passe</label>${vPwBox('tpNew', 'Enter new password', true)}
+    <label for="tpNew2">Confirmez le nouveau mot de passe</label>${vPwBox('tpNew2', 'Confirm New Password', true)}
     <p class="pt-pwerr" id="ptPwErr"></p>
     <div class="pt-pwbtns one"><button type="button" id="tpSaveBtn" onclick="submitTradePasswordChange()">Changer le mot de passe</button></div>
   </div>`);
@@ -3792,19 +3794,19 @@ window.submitTradePasswordChange = async function(){
   const oldPin = first ? '' : $('tpOld').value.trim();
   const newPin = $('tpNew').value.trim();
   const confirm = $('tpNew2').value.trim();
-  if ((!first && !oldPin) || !newPin || !confirm) return ptPwError('Veuillez remplir tous les champs.');
-  if (!first && !/^\d{6}$/.test(oldPin)) return notify('Entrez votre mot de passe de transaction actuel à 6 chiffres.');
-  if (!/^\d{6}$/.test(newPin)) return notify('Votre nouveau mot de passe de transaction doit comporter exactement 6 chiffres.');
-  if (newPin !== confirm) return notify('Les deux nouveaux mots de passe de transaction ne correspondent pas.');
-  if (!first && newPin === oldPin) return notify('Votre nouveau mot de passe de transaction doit être différent de l\'ancien.');
+  if ((!first && !oldPin) || !newPin || !confirm) return ptPwError('Please fill in all fields.');
+  if (!first && !/^\d{6}$/.test(oldPin)) return notify('Enter your current 6-digit trade password.');
+  if (!/^\d{6}$/.test(newPin)) return notify('Your new trade password must be exactly 6 digits.');
+  if (newPin !== confirm) return notify('The two new trade passwords do not match.');
+  if (!first && newPin === oldPin) return notify('Your new trade password must be different from the old one.');
   const btn = $('tpSaveBtn');
   btn.disabled = true;
   const r = await post('/account/transaction-pin/change', first ? { newPin } : { oldPin, newPin });
   btn.disabled = false;
-  if (r.status !== 'success') return notify(r.message || 'Impossible de changer votre mot de passe de transaction.');
+  if (r.status !== 'success') return notify(r.message || 'Could not change your trade password.');
   if (STATE.account) STATE.account.hasTradePin = true;
   closeSheet({ fromAction: true });
-  notify(first ? 'Mot de passe de transaction enregistré' : 'Mot de passe de transaction modifié');
+  notify(first ? 'Trade password saved' : 'Trade password changed');
 };
 
 // ── GOOGLE AUTHENTICATOR (the second step of every withdrawal; compulsory unless the owner switches the rule off) ──
@@ -3837,7 +3839,7 @@ var GA_STORE = 'https://apps.apple.com/app/google-authenticator/id388497605';
 function gaClockSecs(){ return Math.round(Math.abs(_ptSkewMs) / 1000); }
 function gaClockWarning(){
   const off = gaClockSecs();
-  return off > 20 ? `<p class="pt-ga-warn">L'heure de votre téléphone est décalée d'environ ${off} secondes par rapport à l'heure réelle, les codes de l'authentificateur ne correspondront donc pas. Activez la date et l'heure automatiques dans les paramètres de votre téléphone.</p>` : '';
+  return off > 20 ? `<p class="pt-ga-warn">Your phone's clock is about ${off} seconds away from the real time, so authenticator codes will not match. Turn on automatic date and time in your phone settings.</p>` : '';
 }
 function gaCodeBox(id, placeholder, any){
   return `<div class="pt-pbox"><input id="${id}" type="text" ${any ? 'maxlength="11" inputmode="text" autocapitalize="characters"' : 'maxlength="6" inputmode="numeric"'} placeholder="${esc(placeholder)}" autocomplete="one-time-code" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore oninput="ptPwClear()"></div>`;
@@ -3852,65 +3854,65 @@ function ptQrSvg(text){
   return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Image de configuration pour Google Authenticator" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 function gaOffHtml(){
-  const hero = `<h2>Google Authenticator est obligatoire</h2><p>${_ga.forWithdraw ? 'Il vous le faut avant de pouvoir retirer. ' : ''}Après votre mot de passe de transaction, chaque retrait demande aussi un code à 6 chiffres de Google Authenticator. La configuration prend environ deux minutes.</p>`;
+  const hero = `<h2>Google Authenticator is required</h2><p>${_ga.forWithdraw ? 'You need it before you can withdraw. ' : ''}After your Trade Password, every withdrawal also asks for a 6-digit code from Google Authenticator. Setup takes about two minutes.</p>`;
   return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge">${PT_MENU_IC.auth}</span>${hero}</section>
-  <section class="pt-ga-card"><div class="pt-ga-step"><i>1</i><div><b>Télécharger Google Authenticator</b><span>Une application gratuite de Google. Installez-la d'abord sur votre téléphone.</span></div></div>
+  <section class="pt-ga-card"><div class="pt-ga-step"><i>1</i><div><b>Download Google Authenticator</b><span>A free app from Google. Install it on your phone first.</span></div></div>
     <div class="pt-ga-stores"><a href="${GA_PLAY}" target="_blank" rel="noopener">Google Play</a><a href="${GA_STORE}" target="_blank" rel="noopener">App Store</a></div></section>
-  <section class="pt-ga-card"><div class="pt-ga-step"><i>2</i><div><b>Saisissez votre mot de passe de transaction</b><span>Cela confirme que c'est bien vous.</span></div></div>
-    <div class="pt-ga-form">${vPwBox('gaPin', 'Entrez le mot de passe de transaction', true)}<p class="pt-pwerr" id="ptPwErr"></p>
+  <section class="pt-ga-card"><div class="pt-ga-step"><i>2</i><div><b>Enter your Trade Password</b><span>This confirms it is really you.</span></div></div>
+    <div class="pt-ga-form">${vPwBox('gaPin', 'Enter trade password', true)}<p class="pt-pwerr" id="ptPwErr"></p>
     <button type="button" class="pt-ga-btn" id="gaStartBtn" onclick="gaStart()">Continuer</button></div></section>${gaClockWarning()}`;
 }
 function gaSetupHtml(){
   const s = _ga.setup || {}, groups = String(s.secret || '').match(/.{1,4}/g) || [], key = groups.slice(0, 4).join(' ') + '<br>' + groups.slice(4).join(' ');   // two tidy lines of four groups (base32 letters and digits only, nothing to escape)
-  return `<section class="pt-ga-card"><div class="pt-ga-step"><i>1</i><div><b>Ajoutez ce compte à Google Authenticator</b><span>Choisissez la méthode qui vous convient.</span></div></div>
+  return `<section class="pt-ga-card"><div class="pt-ga-step"><i>1</i><div><b>Add this account to Google Authenticator</b><span>Choose the method that suits you.</span></div></div>
     <a class="pt-ga-btn" href="${esc(s.otpauth)}">Ouvrir Google Authenticator</a>
-    <p class="pt-ga-note">Si rien ne s'ouvre, installez d'abord l'application (Google Play ou App Store), puis utilisez la clé de configuration ci-dessous.</p>
-    <p class="pt-ga-or"><span>ou saisissez la clé de configuration</span></p>
+    <p class="pt-ga-note">If nothing opens, install the app first (Google Play or App Store), then use the setup key below.</p>
+    <p class="pt-ga-or"><span>or type the setup key</span></p>
     <div class="pt-ga-key" id="gaKey">${key}</div>
-    <button type="button" class="pt-ga-btn line" onclick="copyText('${esc(s.secret)}')">Copier la clé</button>
-    <p class="pt-ga-note">Dans l'application, touchez <b>+</b>, puis <b>Saisir une clé de configuration</b>. Compte : ${esc(s.issuer)}. Type de clé : <b>Basée sur le temps</b>.</p>
+    <button type="button" class="pt-ga-btn line" onclick="copyText('${esc(s.secret)}')">Copy the key</button>
+    <p class="pt-ga-note">In the app, tap <b>+</b>, then <b>Enter a setup key</b>. Account: ${esc(s.issuer)}. Key type: <b>Time-based</b>.</p>
     <p class="pt-ga-or"><span>ou scannez l'image</span></p>
     <div class="pt-ga-qr" id="gaQr"></div>
-    <p class="pt-ga-note">Scannez-la avec Google Authenticator sur un autre téléphone ou une tablette.</p></section>
-  <section class="pt-ga-card"><div class="pt-ga-step"><i>2</i><div><b>Saisissez le code à 6 chiffres</b><span>Google Authenticator affiche maintenant un code à 6 chiffres pour ${esc(s.issuer)}. Saisissez-le ici pour terminer.</span></div></div>
-    <div class="pt-ga-form">${gaCodeBox('gaCode', 'Saisissez le code à 6 chiffres')}<p class="pt-pwerr" id="ptPwErr"></p>
+    <p class="pt-ga-note">Scan it with Google Authenticator on another phone or a tablet.</p></section>
+  <section class="pt-ga-card"><div class="pt-ga-step"><i>2</i><div><b>Enter the 6-digit code</b><span>Google Authenticator now shows a 6-digit code for ${esc(s.issuer)}. Enter it here to finish.</span></div></div>
+    <div class="pt-ga-form">${gaCodeBox('gaCode', 'Type the 6-digit code')}<p class="pt-pwerr" id="ptPwErr"></p>
     <button type="button" class="pt-ga-btn" id="gaConfirmBtn" onclick="gaConfirm()">Activer</button>
-    <button type="button" class="pt-ga-btn line" onclick="gaCancel()">Annuler</button></div></section>${gaClockWarning()}`;
+    <button type="button" class="pt-ga-btn line" onclick="gaCancel()">Cancel</button></div></section>${gaClockWarning()}`;
 }
 function gaCodesHtml(){
   const codes = _ga.codes || [];
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge on">${PT_MENU_IC.tick}</span><h2>Google Authenticator est activé</h2><p>Enregistrez vos codes de secours maintenant.</p></section>
+  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge on">${PT_MENU_IC.tick}</span><h2>Google Authenticator is on</h2><p>Save your backup codes now.</p></section>
   <section class="pt-ga-card"><b class="pt-ga-h">Vos codes de secours</b>
-    <p class="pt-ga-note left">Si vous perdez votre téléphone, l'un de ces codes vous permet de retirer une fois. Chaque code ne fonctionne qu'une seule fois. Ils ne sont affichés que maintenant : notez-les ou copiez-les et gardez-les en lieu sûr.</p>
+    <p class="pt-ga-note left">If you lose your phone, one of these codes lets you withdraw once. Each code works only once. They are shown only now: write them down or copy them and keep them safe.</p>
     <div class="pt-ga-codes">${codes.map(c => `<span>${esc(c)}</span>`).join('')}</div>
     <button type="button" class="pt-ga-btn line" onclick="copyText('${esc(codes.join('  '))}')">Copier tous les codes</button>
-    <button type="button" class="pt-ga-btn" onclick="gaCodesDone()">Je les ai enregistrés</button></section>`;
+    <button type="button" class="pt-ga-btn" onclick="gaCodesDone()">I have saved them</button></section>`;
 }
 function gaOnHtml(){
   const st = _ga.status || {}, left = Number(st.backupLeft) || 0;
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge on">${PT_MENU_IC.tick}</span><h2>Google Authenticator est activé</h2>${st.enabledAt ? `<p>Activé ${esc(joinedStamp(st.enabledAt))}</p>` : ''}</section>
-  <section class="pt-ga-card"><p class="pt-ga-line">Chaque retrait demande votre mot de passe de transaction et un code à 6 chiffres de Google Authenticator.</p>
-    <p class="pt-ga-line"><b>Codes de secours restants :</b> ${left} sur 8</p>${left <= 2 ? '<p class="pt-ga-warn">Il vous reste peu de codes de secours. Créez-en de nouveaux.</p>' : ''}
+  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge on">${PT_MENU_IC.tick}</span><h2>Google Authenticator is on</h2>${st.enabledAt ? `<p>Turned on ${esc(joinedStamp(st.enabledAt))}</p>` : ''}</section>
+  <section class="pt-ga-card"><p class="pt-ga-line">Every withdrawal asks for your Trade Password and a 6-digit code from Google Authenticator.</p>
+    <p class="pt-ga-line"><b>Codes de secours restants :</b> ${left} sur 8</p>${left <= 2 ? '<p class="pt-ga-warn">You are running low on backup codes. Make new ones.</p>' : ''}
     <button type="button" class="pt-ga-btn line" onclick="gaManage('codes')">Nouveaux codes de secours</button>
-    <button type="button" class="pt-ga-btn" onclick="gaManage('off')">Désactiver</button></section>${gaClockWarning()}`;
+    <button type="button" class="pt-ga-btn" onclick="gaManage('off')">Disable</button></section>${gaClockWarning()}`;
 }
 function gaManageHtml(){
   const off = _ga.action === 'off';
-  return `<section class="pt-ga-card"><b class="pt-ga-h">${off ? 'Désactiver Google Authenticator' : 'Créer de nouveaux codes de secours'}</b>
-    <p class="pt-ga-note left">${off ? 'Vous ne pourrez plus retirer tant que vous n\'aurez pas reconfiguré Google Authenticator.' : 'Vos anciens codes de secours cessent de fonctionner dès que les nouveaux sont créés.'}</p>
-    <div class="pt-ga-form"><label for="gaPin">Mot de passe de transaction</label>${vPwBox('gaPin', 'Entrez le mot de passe de transaction', true)}
-    <label for="gaCode">Code de l'authentificateur</label>${gaCodeBox('gaCode', 'Code à 6 chiffres ou code de secours', true)}<p class="pt-pwerr" id="ptPwErr"></p>
-    <button type="button" class="pt-ga-btn" id="gaDoBtn" onclick="gaDoManage()">${off ? 'Désactiver' : 'Créer de nouveaux codes'}</button>
-    <button type="button" class="pt-ga-btn line" onclick="gaBack()">Annuler</button></div></section>${gaClockWarning()}`;
+  return `<section class="pt-ga-card"><b class="pt-ga-h">${off ? 'Turn off Google Authenticator' : 'Make new backup codes'}</b>
+    <p class="pt-ga-note left">${off ? 'You will not be able to withdraw until you set Google Authenticator up again.' : 'Your old backup codes stop working as soon as the new ones are made.'}</p>
+    <div class="pt-ga-form"><label for="gaPin">Mot de passe de transaction</label>${vPwBox('gaPin', 'Enter trade password', true)}
+    <label for="gaCode">Authenticator code</label>${gaCodeBox('gaCode', '6-digit code or backup code', true)}<p class="pt-pwerr" id="ptPwErr"></p>
+    <button type="button" class="pt-ga-btn" id="gaDoBtn" onclick="gaDoManage()">${off ? 'Turn Off' : 'Make New Codes'}</button>
+    <button type="button" class="pt-ga-btn line" onclick="gaBack()">Cancel</button></div></section>${gaClockWarning()}`;
 }
 function gaDisabledHtml(){
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge">${PT_MENU_IC.auth}</span><h2>Google Authenticator est désactivé</h2><p>Il n'est pas nécessaire pour le moment. Les retraits demandent seulement votre mot de passe de transaction.</p></section>`;
+  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge">${PT_MENU_IC.auth}</span><h2>Google Authenticator is switched off</h2><p>It is not needed right now. Withdrawals ask only for your Trade Password.</p></section>`;
 }
 function gaPaint(){
   const host = $('gaBody'); if (!host) return;
   const v = _ga.view;
-  host.innerHTML = v === 'loading' ? '<div class="mg-nomem">Chargement...</div>'
-    : v === 'error' ? '<div class="v-empty" onclick="gaLoad()">Chargement impossible. Touchez pour réessayer.</div>'
+  host.innerHTML = v === 'loading' ? '<div class="mg-nomem">Loading...</div>'
+    : v === 'error' ? '<div class="v-empty" onclick="gaLoad()">Could not load. Tap to retry.</div>'
     : v === 'disabled' ? gaDisabledHtml()
     : v === 'off' ? gaOffHtml() : v === 'setup' ? gaSetupHtml() : v === 'codes' ? gaCodesHtml() : v === 'manage' ? gaManageHtml() : gaOnHtml();
   if (v === 'setup') { const q = $('gaQr'); if (q) q.innerHTML = ptQrSvg((_ga.setup || {}).otpauth); }
@@ -3933,27 +3935,27 @@ window.openAuthenticatorSheet = function(opts){
 };
 window.gaStart = async function(){
   const pin = ($('gaPin').value || '').trim();
-  if (!/^\d{6}$/.test(pin)) return ptPwError('Entrez votre mot de passe de transaction à 6 chiffres.');
+  if (!/^\d{6}$/.test(pin)) return ptPwError('Enter your 6-digit Trade Password.');
   const btn = $('gaStartBtn'); btn.disabled = true;
   const r = await post('/account/2fa/start', { pin });
   if (r.stale) return;
   if ($('gaStartBtn')) $('gaStartBtn').disabled = false;
   if (r.status !== 'success') {
     if (r.code === 'TWOFA_ALREADY_ON') return gaLoad();
-    return ptPwError(r.message || 'Impossible de démarrer. Veuillez réessayer.');
+    return ptPwError(r.message || 'Could not start. Please try again.');
   }
   _ga.setup = r; _ga.view = 'setup'; gaPaint();
 };
 window.gaConfirm = async function(){
   const code = ($('gaCode').value || '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(code)) return ptPwError('Saisissez le code à 6 chiffres de Google Authenticator.');
+  if (!/^\d{6}$/.test(code)) return ptPwError('Enter the 6-digit code from Google Authenticator.');
   const btn = $('gaConfirmBtn'); btn.disabled = true;
   const r = await post('/account/2fa/confirm', { code });
   if (r.stale) return;
   if ($('gaConfirmBtn')) $('gaConfirmBtn').disabled = false;
   if (r.status !== 'success') {
     if (r.code === 'TWOFA_NO_SETUP') { _ga.setup = null; _ga.view = 'off'; gaPaint(); return notify(r.message); }
-    return ptPwError((r.message || 'Impossible de l\'activer.') + (r.code === 'TWOFA_INVALID' && gaClockSecs() > 20 ? ` L'heure de votre téléphone est décalée d'environ ${gaClockSecs()} secondes d'écart.` : ''));
+    return ptPwError((r.message || 'Could not turn it on.') + (r.code === 'TWOFA_INVALID' && gaClockSecs() > 20 ? ` Your phone's clock is about ${gaClockSecs()} seconds off.` : ''));
   }
   if (STATE.account) STATE.account.twofaEnabled = true;
   _ga.setup = null; _ga.codes = r.backupCodes || []; _ga.view = 'codes'; gaPaint();
@@ -3965,12 +3967,12 @@ function gaReturnToWithdraw(){
   _ga.forWithdraw = false;
   openWithdrawSheet();
   const f = $('witAmount'); if (f && amount) { f.value = amount; syncWithdrawReceiveAmt(); }
-  notify('Google Authenticator est configuré. Vous pouvez retirer maintenant.');
+  notify('Google Authenticator setup done. You can withdraw now.');
 }
 // Tapping Withdraw without it: say why (the usual notice), then open the set-up page, unless the member has already left the Withdraw page.
 function gaRequiredNotice(){
   const amount = $('witAmount') ? $('witAmount').value : '';
-  notify('Google Authenticator est obligatoire pour retirer. Configurez-le d\'abord.', () => {
+  notify('Google Authenticator is required to withdraw. Set it up first.', () => {
     if (_openSheetTitle !== 'Withdraw') return;
     openAuthenticatorSheet({ forWithdraw: true, amount });
   });
@@ -3981,14 +3983,14 @@ window.gaBack = function(){ _ga.view = 'on'; gaPaint(); };
 window.gaDoManage = async function(){
   const off = _ga.action === 'off';
   const pin = ($('gaPin').value || '').trim(), code = ($('gaCode').value || '').trim();
-  if (!/^\d{6}$/.test(pin)) return ptPwError('Entrez votre mot de passe de transaction à 6 chiffres.');
-  if (!code) return ptPwError('Saisissez le code à 6 chiffres de Google Authenticator, ou un code de secours.');
+  if (!/^\d{6}$/.test(pin)) return ptPwError('Enter your 6-digit Trade Password.');
+  if (!code) return ptPwError('Enter the 6-digit code from Google Authenticator, or a backup code.');
   const btn = $('gaDoBtn'); btn.disabled = true;
   const r = await post(off ? '/account/2fa/disable' : '/account/2fa/backup-codes', { pin, code });
   if (r.stale) return;
   if ($('gaDoBtn')) $('gaDoBtn').disabled = false;
-  if (r.status !== 'success') return ptPwError(r.message || 'Impossible de terminer. Veuillez réessayer.');
-  if (off) { if (STATE.account) STATE.account.twofaEnabled = false; _ga.view = 'off'; gaPaint(); return notify('Google Authenticator est désactivé'); }
+  if (r.status !== 'success') return ptPwError(r.message || 'Could not finish. Please try again.');
+  if (off) { if (STATE.account) STATE.account.twofaEnabled = false; _ga.view = 'off'; gaPaint(); return notify('Google Authenticator is switched off'); }
   _ga.codes = r.backupCodes || []; _ga.view = 'codes'; gaPaint();
 };
 
@@ -3998,12 +4000,12 @@ window.gaDoManage = async function(){
 // full-screen win state with the amount won and the new balance.
 window.openChestSheet = function(){
   openSheet('Gift Code', `<div class="pt-gc">
-    <section class="pt-gchero"><span class="pt-gcbox" aria-hidden="true">🎁</span><h2>Code cadeau mystère</h2><p>Un échange gratuit par jour</p></section>
-    <section class="pt-gcform"><label for="chestKey">Clé du code cadeau</label>
+    <section class="pt-gchero"><span class="pt-gcbox" aria-hidden="true">🎁</span><h2>Mystery gift code</h2><p>One free exchange per day</p></section>
+    <section class="pt-gcform"><label for="chestKey">Gift code key</label>
       <div class="pt-gcin"><span>🗝️</span><input id="chestKey" type="text" placeholder="${esc(((STATE.settings || {}).giftCodeHint) || 'Saisissez le code cadeau (T-XXXX)')}" maxlength="14" autocapitalize="characters" autocomplete="off" spellcheck="false" oninput="this.value=this.value.toUpperCase()"></div>
       <button class="pt-gcgo" id="chestOpenBtn" type="button" onclick="submitChestKey()">Utiliser un code cadeau</button>
-      <p class="pt-gchint">L'animation du résultat s'affiche après l'échange</p></section>
-    <div class="pt-gcrec"><i></i><h3>Historique des récompenses</h3></div>
+      <p class="pt-gchint">The result animation shows after the exchange</p></section>
+    <div class="pt-gcrec"><i></i><h3>Reward history</h3></div>
     <p class="pt-gcnone" id="gcRecords">Plus d'enregistrements</p>
   </div>`);
   $('sheetBg').classList.add('pt-pale-head');
@@ -4022,12 +4024,12 @@ window.submitChestKey = async function(){
   // codeLower now, so whatever case the member typed or pasted reaches
   // the server unchanged and still resolves to the same code.
   const raw = ($('chestKey').value || '').trim();
-  if (!raw) return notify('Veuillez saisir le code cadeau');
+  if (!raw) return notify('Please enter the gift code');
   const btn = $('chestOpenBtn');
-  btn.disabled = true; btn.textContent = 'Ouverture...';
+  btn.disabled = true; btn.textContent = 'Opening...';
   const r = await post('/redeem', { code: raw });
-  btn.disabled = false; btn.textContent = 'Utiliser un code cadeau';
-  if (r.status !== 'success') return notify(r.message || 'Code cadeau incorrect');
+  btn.disabled = false; btn.textContent = 'Redeem Gift Code';
+  if (r.status !== 'success') return notify(r.message || 'Wrong gift code');
   // Owner: "why does the congratulations card delay to appear when one has
   // claimed treasure code." Because it used to wait on TWO more round trips
   // after the redeem itself -- /account and the transactions cache -- purely
@@ -4193,9 +4195,9 @@ function maybeAnnounceOnEntry(){
 // A sheet's `title` is also its IDENTITY (the live refresh asks "is the Bank Cards sheet still open?"), so the callers keep passing the short internal name and only
 // what is PRINTED in the header is French.
 var SHEET_LABELS = {
-  'About Us': 'À propos de nous', 'Balance Detail': 'Détail du solde', 'Bank Cards': 'Comptes de retrait', 'Change Login Password': 'Changer le mot de passe de connexion',
-  'Change Trade Password': 'Changer le mot de passe de transaction', 'Deposit': 'Dépôt', 'Download App': "Télécharger l'application", 'Gift Code': 'Code cadeau',
-  'Google Authenticator': 'Google Authenticator', 'Messages': 'Messages', 'Order Gifts': 'Cadeaux de commande', 'Withdraw': 'Retrait'
+  'About Us': 'About Us', 'Balance Detail': 'Balance Detail', 'Bank Cards': 'Withdrawal accounts', 'Change Login Password': 'Change login password',
+  'Change Trade Password': 'Change Trade Password', 'Deposit': 'Deposit', 'Download App': "Download app", 'Gift Code': 'Gift Code',
+  'Google Authenticator': 'Google Authenticator', 'Messages': 'Messages', 'Order Gifts': 'Order gifts', 'Withdraw': 'Withdraw'
 };
 function sheetLabel(title){ const s = String(title == null ? '' : title); return SHEET_LABELS[s] || s; }
 function openSheet(title, bodyHtml){
@@ -4372,7 +4374,7 @@ function recordsRowAmount(t){
 // Recharge: the amount goes to the Wave payment pages (see the WAVE PAYMENT PAGES section below).
 window.openDepositSheet = function(){
   const s = STATE.settings || {};
-  if (s.depositAvailable === false) return notify('Les dépôts ne sont pas disponibles pour le moment.');
+  if (s.depositAvailable === false) return notify('Deposits are not available right now.');
   openDepositFormSheet();
 };
 var _depChosenAmount = 0;
@@ -4388,10 +4390,10 @@ function openDepositFormSheet(){
     <div class="pt-amt"><span>${esc(cur())}</span><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="${_depChosenAmount || ''}" placeholder="${min || ''}" oninput="this.value=this.value.replace(/[^0-9]/g,'');syncDepositQuickAmt()" name="pt_amount" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore></div>
     <button class="pt-pay" id="depSubmitBtn" type="button" onclick="submitDeposit()">Payer <b id="depPayAmt">${esc(numGroup(_depChosenAmount, true))}</b></button>
     <div class="pt-notes">
-      ${note('Montant minimum du dépôt : ' + esc(cur()) + ' ' + esc(numGroup(min, false)))}
-      ${note('Les fonds sont généralement crédités dans les 1 à 10 minutes après le paiement')}
-      ${note('Veuillez effectuer votre paiement à temps pour éviter l\'expiration de la commande')}
-      ${note('Ne transférez sur aucun compte non désigné par la plateforme')}
+      ${note('Minimum deposit amount: ' + esc(cur()) + ' ' + esc(numGroup(min, false)))}
+      ${note('Funds are usually credited within 1-10 minutes after payment')}
+      ${note('Please complete your payment in time to avoid order expiration')}
+      ${note('Please do not transfer to any account not designated by the platform')}
     </div>
   </div>`);
   ptCountPay();
@@ -4434,7 +4436,7 @@ function syncDepositQuickAmt(){
 }
 function ptProcessing(on){
   let el = $('ptProcBg');
-  if (on && !el) { el = document.createElement('div'); el.id = 'ptProcBg'; el.className = 'mg-redirect'; el.innerHTML = '<span class="spin"></span><p>Traitement du paiement...</p>'; document.body.appendChild(el); }
+  if (on && !el) { el = document.createElement('div'); el.id = 'ptProcBg'; el.className = 'mg-redirect'; el.innerHTML = '<span class="spin"></span><p>Processing payment...</p>'; document.body.appendChild(el); }
   if (el) el.classList.toggle('show', !!on);
 }
 // ── Shared by the Wave pages: the page root, the small toast, the clock timer and the Back key ──
@@ -4659,7 +4661,7 @@ window.openWavePayFlow = async function(amount){
   const wait = 650 - (Date.now() - t0); if (wait > 0) await wvWait(wait);
   if (_mp.stage !== 'wload') return;
   const chs = (r && r.status === 'success' && Array.isArray(r.channels)) ? r.channels.filter(c => c.kind === 'wave') : [];
-  if (!chs.length) { window.mpClose(); return notify('Les recharges ne sont pas disponibles pour le moment.'); }
+  if (!chs.length) { window.mpClose(); return notify('Recharges are not available right now.'); }
   _wv.channels = chs; _wv.ch = chs[0];
   wvDots();
   const t1 = Date.now();
@@ -4674,7 +4676,7 @@ async function wvOrder(extra){
   const body = Object.assign({ amount: _wv.amount, channelId: _wv.ch.id, depositId: _wv.order ? _wv.order.depositId : undefined }, extra || {});
   const r = await post('/deposit/manual/order', body);
   if (!r || r.stale) return null;
-  if (r.status !== 'success') { mpToast(r.message || 'Impossible de démarrer la recharge'); return null; }
+  if (r.status !== 'success') { mpToast(r.message || 'Could not start recharge'); return null; }
   _wv.order = r; _mp.order = r;
   return r;
 }
@@ -4701,7 +4703,7 @@ function mpTickWv(){
   const o = _wv.order; if (!o || (_mp.stage !== 'wpay' && _mp.stage !== 'wres')) return mpStopTimer();
   const left = Math.max(0, Math.floor((Number(o.expiresAt) - Date.now()) / 1000));
   const e = $('wvTimer'); if (e) e.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
-  if (left <= 0) { mpStopTimer(); mpToast('Cette commande a expiré. Veuillez recommencer.'); setTimeout(() => window.mpClose(), 900); }
+  if (left <= 0) { mpStopTimer(); mpToast('This order has expired. Please start again.'); setTimeout(() => window.mpClose(), 900); }
 }
 // English <-> French: the page text dips and comes back in the other language; what was typed stays.
 window.wvLang = function(){ window.setLang(LANG === 'fr' ? 'en' : 'fr'); };
@@ -4833,11 +4835,11 @@ async function wvSend(body){
   const wait = 1500 - (Date.now() - t0); if (wait > 0) await wvWait(wait);
   _wv.busy = false; wvProc(false);
   if (!r || r.stale) return;
-  if (r.status !== 'success') return mpToast(r.message || 'Impossible d\'envoyer votre recharge. Veuillez réessayer.');
+  if (r.status !== 'success') return mpToast(r.message || 'Could not submit your recharge. Please try again.');
   refreshTransactionsCache().catch(() => {});
   window.mpClose();
   try { if (_openSheetTitle === 'Recharge') closeSheet({ fromAction: true }); } catch (_) {}
-  notify(r.message || 'Envoyé. Notre équipe vérifie votre paiement.');
+  notify(r.message || 'Submitted. Our team is checking your payment.');
 }
 window.wvGetResult = function(){
   if (!_wv.opened) return;
@@ -4880,12 +4882,12 @@ window.submitDeposit = async function(){
   const amount = parseMoneyInput($('depAmount').value);
   // Wave recharge (the payment link / QR the owner added in the admin panel): the amount goes straight to the payment pages.
   if ((STATE.settings || {}).manualPay === true) {
-    if (!amount || amount <= 0) return notify('Entrez un montant valide');
-    if (amount < (Number((STATE.settings || {}).minDeposit) || 0)) return notify('Le montant minimum est de ' + fmtUGX((STATE.settings || {}).minDeposit));
+    if (!amount || amount <= 0) return notify('Enter a valid amount');
+    if (amount < (Number((STATE.settings || {}).minDeposit) || 0)) return notify('The minimum amount is ' + fmtUGX((STATE.settings || {}).minDeposit));
     return openManualPayFlow(amount);
   }
-  if (!amount || amount <= 0) return notify('Entrez un montant valide');
-  notify('La recharge n\'est pas disponible pour le moment.');
+  if (!amount || amount <= 0) return notify('Enter a valid amount');
+  notify('Recharge is not available right now.');
 };
 
 // Cache-first: STATE.bankAccounts is prefetched at login. Deliberately does
@@ -4921,7 +4923,7 @@ window.openWithdrawSheet = async function(){
     if (submitBtn) submitBtn.disabled = _withdrawSubmitting;
   }
 };
-function tzOffMs(){ const m = REGION && REGION.utcOffsetMin; return (m == null ? 180 : Number(m)) * 60000; }
+function tzOffMs(){ const m = REGION && REGION.utcOffsetMin; return (m == null ? 0 : Number(m)) * 60000; }
 // The withdrawal hours (admin Settings): 24-hour, in the region's own clock, and the window may run past midnight (18:00 to 17:00).
 function witMinutes(v){
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v).trim());
@@ -4949,7 +4951,7 @@ function withdrawWindow(s){
 function witWalletBlockHtml(s){
   const w = witSelectedWallet();
   const row = (label, value) => `<div class="pt-wrow"><span>${label}</span><b>${value ? esc(value) : ''}</b></div>`;
-  return `${row('Nom réel', w && w.holder)}${row('Fournisseur', w && w.network)}${row('Numéro Wave', w && walletDestDisplay(w))}
+  return `${row('Real Name', w && w.holder)}${row('Provider', w && w.network)}${row('Wave number', w && walletDestDisplay(w))}
     <button id="witBindBtn" class="pt-bind" type="button" onclick="openWalletSheet()"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.3 3.2 3.9-.8.3 4 3.6 1.7-2 3.5 2 3.5-3.6 1.7-.3 4-3.9-.8L12 22l-2.3-3.2-3.9.8-.3-4-3.6-1.7 2-3.5-2-3.5 3.6-1.7.3-4 3.9.8z"/></svg><span>Lier un compte de retrait</span></button>`;
 }
 // Withdraw.dc.html. Replaces the form inherited from Snow: a tinted balance
@@ -4961,10 +4963,10 @@ function paintWithdrawSheet(s){
   const fee = withdrawalFeePct(s);
   $('sheetBody').innerHTML = `<div class="pt-wit">
     <section class="pt-wcard"><h3>Montant</h3>
-      <div class="pt-wamt"><span>${esc(cur())}</span><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Saisissez le montant" oninput="this.value=this.value.replace(/[^0-9]/g,'');syncWithdrawReceiveAmt()" autocomplete="off"></div>
+      <div class="pt-wamt"><span>${esc(cur())}</span><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Enter Amount" oninput="this.value=this.value.replace(/[^0-9]/g,'');syncWithdrawReceiveAmt()" autocomplete="off"></div>
       <p class="pt-wbal">Solde :<span id="witBalance">${esc(vMoney2(balance))}</span></p>
     </section>
-    <section class="pt-wfee"><h3>Frais : ${fee}%</h3><p>Les retraits sont traités entre 30 minutes et 24 heures ; vous recevrez <span id="witReceive">${esc(vMoney2(0))}</span>.</p></section>
+    <section class="pt-wfee"><h3>Fee: ${fee}%</h3><p>Withdrawals are processed within 30 minutes to 24 hours; you will receive <span id="witReceive">${esc(vMoney2(0))}</span>.</p></section>
     <button class="pt-wgo" id="witSubmitBtn" type="button" ${_withdrawSubmitting ? 'disabled' : ''} onclick="submitWithdraw()">Retrait <b id="witGoAmt">0.00</b></button>
     <section class="pt-wacct" id="witWalletBlock">${witWalletBlockHtml(s)}</section>
   </div>`;
@@ -5000,12 +5002,12 @@ function askAuthCode(){
     const bg = $('totpBg'); if (!bg) return resolve('');
     const input = $('totpInput'); let backup = false;
     const setMode = b => {
-      backup = b; input.value = ''; input.maxLength = b ? 11 : 6; input.setAttribute('inputmode', b ? 'text' : 'numeric'); input.placeholder = b ? 'Saisissez un code de secours' : 'Saisissez le code à 6 chiffres';
-      $('totpAlt').textContent = b ? 'Utiliser le code à 6 chiffres à la place' : 'Utiliser un code de secours à la place';
-      $('totpHelp').textContent = b ? 'Saisissez l\'un des codes de secours que vous avez enregistrés. Chacun ne fonctionne qu\'une seule fois.' : 'Ouvrez Google Authenticator et saisissez le code affiché maintenant.';
+      backup = b; input.value = ''; input.maxLength = b ? 11 : 6; input.setAttribute('inputmode', b ? 'text' : 'numeric'); input.placeholder = b ? 'Enter a backup code' : 'Type the 6-digit code';
+      $('totpAlt').textContent = b ? 'Use the 6-digit code instead' : 'Use a backup code instead';
+      $('totpHelp').textContent = b ? 'Type one of the backup codes you saved. Each one works only once.' : 'Open Google Authenticator and type the code it shows now.';
     };
     setMode(false);
-    const warn = $('totpWarn'); if (warn) { const off = gaClockSecs(); warn.textContent = off > 20 ? `L'heure de votre téléphone est décalée d'environ ${off} secondes par rapport à l'heure réelle, le code ne correspondra donc pas. Activez la date et l'heure automatiques.` : ''; }
+    const warn = $('totpWarn'); if (warn) { const off = gaClockSecs(); warn.textContent = off > 20 ? `Your phone's clock is about ${off} seconds away from the real time, so the code will not match. Turn on automatic date and time.` : ''; }
     bg.classList.add('show');
     setTimeout(() => { try { input.focus(); } catch (_) {} }, 60);
     const done = v => { bg.classList.remove('show'); $('totpOk').onclick = $('totpNo').onclick = $('totpAlt').onclick = null; bg.onclick = null; input.onkeydown = null; resolve(v); };
@@ -5046,16 +5048,16 @@ window.submitWithdraw = async function(){
   // several now that Snack allows saving more than one (see
   // witSelectedWallet()'s own comment).
   const acct = witSelectedWallet();
-  if (!amount || amount <= 0) return notify('Entrez un montant valide.');
+  if (!amount || amount <= 0) return notify('Enter a valid amount.');
   // Mirrors the server's rule so the member is told BEFORE a round trip.
   // The server checks it again -- this is a courtesy, not the enforcement.
   const wMult = Math.max(0, Math.floor(Number((STATE.settings || {}).withdrawMultiple) || 0));
   const wMin = Number((STATE.settings || {}).minWithdraw) || 0;
   // The minimum is checked first, as the server does, so the suggestions below can never be amounts under it.
-  if (wMin > 0 && amount < wMin) return notify(`Le retrait minimum est de ${fmtUGX(wMin)}.`);
+  if (wMin > 0 && amount < wMin) return notify(`The minimum withdrawal is ${fmtUGX(wMin)}.`);
   if (wMult > 0 && amount % wMult !== 0) {
     const low = Math.floor(amount / wMult) * wMult, high = low + wMult;
-    return notify(`Le retrait doit être un multiple de ${fmtUGX(wMult)}. Essayez ${fmtUGX(low || high)} ou ${fmtUGX(high)}.`);
+    return notify(`The withdrawal must be a multiple of ${fmtUGX(wMult)}. Try ${fmtUGX(low || high)} or ${fmtUGX(high)}.`);
   }
   // Owner: "I want a notify to appear when one tries to press confirm
   // cashout but when he hasn't saved a bank." Confirm Cash Out used to be a
@@ -5063,11 +5065,11 @@ window.submitWithdraw = async function(){
   // button swallows a tap with zero feedback, so the member saw nothing at
   // all. It's tappable unconditionally now (see paintWithdrawSheet()); this
   // check is what actually tells them why nothing happened.
-  if (!acct) return notify('Veuillez ajouter un portefeuille de retrait avant de retirer.');
+  if (!acct) return notify('Please add a payout wallet before withdrawing.');
   // Told here so the member is not asked to wait on a request the server will refuse anyway.
   const win = withdrawWindow(STATE.settings || {});
   if (win.enabled && !win.open && !(STATE.account && STATE.account.withdrawAnytime))
-    return notify(`Les retraits sont ouverts de ${win.from} à ${win.to}. Veuillez revenir à ce moment-là.`);
+    return notify(`Withdrawals are open from ${win.from} to ${win.to}. Please come back then.`);
   // COMPULSORY Google Authenticator: no set-up yet -> the member is told and taken to the set-up page BEFORE any Trade Password is asked (the server refuses
   // the withdrawal as well, so a changed app gains nothing).
   if (witNeedsAuthSetup()) return gaRequiredNotice();
@@ -5075,13 +5077,13 @@ window.submitWithdraw = async function(){
   if ($('pinBg') && $('pinBg').classList.contains('show')) return;   // a second tap while the dialog is open does nothing
   const witPin = await askTradePin();
   if (witPin === null) return;
-  if (!/^\d{6}$/.test(witPin)) return notify('Entrez votre mot de passe de transaction à 6 chiffres.');
+  if (!/^\d{6}$/.test(witPin)) return notify('Enter your 6-digit Trade Password.');
   // Google Authenticator, when the member turned it on: the code is asked right after the Trade Password. The SERVER enforces it either way.
   let witCode = '';
   if (authRequiredToWithdraw() && STATE.account && STATE.account.twofaEnabled) {
     witCode = await askAuthCode();
     if (witCode === null) return;
-    if (!witCode) return notify('Saisissez le code à 6 chiffres de Google Authenticator.');
+    if (!witCode) return notify('Enter the 6-digit code from Google Authenticator.');
   }
   _withdrawSubmitting = true;
   submitBtn.disabled = true;
@@ -5107,7 +5109,7 @@ window.submitWithdraw = async function(){
       if (STATE.settings) STATE.settings.requireTwofaToWithdraw = true;
       return gaRequiredNotice();
     }
-    return notify(r.message || 'Impossible de demander le retrait.');
+    return notify(r.message || 'Could not request withdrawal.');
   }
   // Owner: "why when l withdrawal the value still remains???"
   // Because nothing here refreshed it. The SERVER debits immediately --
@@ -5121,7 +5123,7 @@ window.submitWithdraw = async function(){
   }
   // Owner: "on withdrawal submission, just that notify should say that withdrawal submitted successfully".
   // OK then opens the withdrawal records, where the request shows as processing.
-  notify('Retrait soumis avec succès' + (r.usedBackupCode ? `. Il vous reste ${Number(r.backupLeft) || 0} code${Number(r.backupLeft) === 1 ? '' : 's'} de secours.` : ''), () => openBalanceRecordSheet('withdraw'));
+  notify('Withdrawal submitted successfully' + (r.usedBackupCode ? `. You have ${Number(r.backupLeft) || 0} code${Number(r.backupLeft) === 1 ? '' : 's'} de secours.` : ''), () => openBalanceRecordSheet('withdraw'));
   if (_openSheetTitle === 'Withdraw' && $('witSubmitBtn') === submitBtn) closeSheet({ fromAction: true });
   refreshAfterWithdraw();
 };
@@ -5153,24 +5155,24 @@ window.openInvestConfirm = async function(tierKey, btn){
   if (!p || (btn && btn.disabled) || _buyBusy) return;
   _buyBusy = true;
   const label = btn ? btn.innerHTML : '';   // the whole button (cart icon + word), put back as it was
-  if (btn) btn.textContent = 'Achat en cours…';
+  if (btn) btn.textContent = 'Buying…';
   let result;
   try { result = await api('/invest/create', { method:'POST', body:JSON.stringify({ tierKey, expectedPrice: Number(p.price) || 0, expectedReturn: Number(p.expectedReturn) || undefined, cycle: Number(p.cycle) || undefined }) }); }   // the price, payout and length the card showed
-  finally { _buyBusy = false; if (btn && btn.isConnected) btn.innerHTML = label || 'Acheter'; }
+  finally { _buyBusy = false; if (btn && btn.isConnected) btn.innerHTML = label || 'Buy Now'; }
   if (result.stale) return;
   if (result.status === 'error' && result.code === 'PRICE_CHANGED') { try { refreshCatalogNow(); } catch (_) {} }
   if (result.status !== 'success') {
     const short = result.code === 'INSUFFICIENT_BALANCE' || /^Need .*, have /.test(String(result.message || ''));
     if (short) {
-      notify('Solde insuffisant, redirection vers le dépôt...', () => openDepositSheet());
+      notify('Insufficient balance, redirecting to deposit...', () => openDepositSheet());
       setTimeout(() => { if (_notifyOnClose) closeNotify(); }, 1800);
       return;
     }
-    notify(result.message || 'Impossible de finaliser l\'investissement');
+    notify(result.message || 'Could not complete investment');
     return;
   }
   // A bought product: the notice "Purchase successful", then the member is taken to the Income page (where the running product shows) by itself (owner).
-  notify('Achat réussi', () => showPage('assets'));
+  notify('Purchase successful', () => showPage('assets'));
   setTimeout(() => { if (_notifyOnClose) closeNotify(); }, 1500);
 };
 
@@ -5199,7 +5201,7 @@ window.addEventListener('appinstalled', () => { window._installPrompt = null; })
 // directly -- no screen in between -- and the 'downloadbg' image slot, its
 // admin upload UI, and this function are gone, not just unlinked.
 window.promptInstallApp = async function(){
-  if (!window._installPrompt) { notify('Déjà installée, ou votre navigateur ne permet pas l\'installation ' + brandName() + '.'); return; }
+  if (!window._installPrompt) { notify('Already installed, or your browser doesn\'t support installing ' + brandName() + '.'); return; }
   window._installPrompt.prompt();
   await window._installPrompt.userChoice.catch(() => null);
   window._installPrompt = null;
@@ -5209,7 +5211,7 @@ window.ptClaimDialog = function(amount){
   const old = $('ptClaimBg'); if (old) old.remove();
   const bg = document.createElement('div');
   bg.id = 'ptClaimBg'; bg.className = 'pt-claim-bg';
-  bg.innerHTML = `<div class="pt-claim" role="dialog" aria-modal="true"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.6l4 4 8-8.6"/></svg></span><h3>Réclamation réussie</h3><b>+${esc(vMoney2(amount))}</b><button type="button" onclick="closeClaimDialog()">OK</button></div>`;
+  bg.innerHTML = `<div class="pt-claim" role="dialog" aria-modal="true"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.6l4 4 8-8.6"/></svg></span><h3>Claim successful</h3><b>+${esc(vMoney2(amount))}</b><button type="button" onclick="closeClaimDialog()">OK</button></div>`;
   bg.onclick = e => { if (e.target === bg) closeClaimDialog(); };
   document.body.appendChild(bg);
   requestAnimationFrame(() => bg.classList.add('show'));
@@ -5227,7 +5229,7 @@ window.ptWinDialog = function(amount, balance){
     const fall = Math.round(14 - (top / 100) * (window.innerHeight || 700));
     bubbles += `<i style="width:${size}px;height:${size}px;left:${left}%;top:${top}%;--fall:${fall}px;animation-delay:${delay}s"></i>`;
   }
-  bg.innerHTML = `<div class="pt-win-fx" aria-hidden="true">${bubbles}</div><div class="pt-win" role="dialog" aria-modal="true"><span class="e" aria-hidden="true">🎁</span><h3>Félicitations !</h3><p class="w">Vous avez gagné</p><b class="amt" id="ptWinAmt"><span>${esc(vMoney2(amount))}</span></b><p class="nb">Nouveau solde : ${esc(vMoney2(balance))}</p><button type="button" onclick="closeWinDialog()">Recevoir</button></div>`;
+  bg.innerHTML = `<div class="pt-win-fx" aria-hidden="true">${bubbles}</div><div class="pt-win" role="dialog" aria-modal="true"><span class="e" aria-hidden="true">🎁</span><h3>Congratulations!</h3><p class="w">You won</p><b class="amt" id="ptWinAmt"><span>${esc(vMoney2(amount))}</span></b><p class="nb">New Balance: ${esc(vMoney2(balance))}</p><button type="button" onclick="closeWinDialog()">Recevoir</button></div>`;
   bg.onclick = e => { if (e.target === bg) closeWinDialog(); };
   document.body.appendChild(bg);
   const a = $('ptWinAmt'); if (a) { const t = a.firstChild, box = a.parentNode.clientWidth - 56; let fs = 38; while (t.getBoundingClientRect().width > box && fs > 22) { fs -= 1; a.style.fontSize = fs + 'px'; } }
@@ -5238,7 +5240,7 @@ window.closeClaimDialog = function(){ const bg = $('ptClaimBg'); if (bg) { bg.cl
 
 // ── ORDER GIFTS: one card per product that carries a gift; "receive" is live once the member has bought it ──
 window.openOrderGiftsPage = async function(){
-  openSheet('Order Gifts', '<div class="pt-og"><div class="pt-ogload">Chargement...</div></div>');
+  openSheet('Order Gifts', '<div class="pt-og"><div class="pt-ogload">Loading...</div></div>');
   const r = await api('/gifts/list');
   if (_openSheetTitle !== 'Order Gifts') return;
   STATE.gifts = r.status === 'success' ? r.gifts : null;
@@ -5246,9 +5248,9 @@ window.openOrderGiftsPage = async function(){
 };
 function paintOrderGifts(ok){
   const box = document.querySelector('.pt-og'); if (!box) return;
-  if (!ok) { box.innerHTML = '<div class="pt-ogload" onclick="openOrderGiftsPage()">Chargement impossible. Touchez pour réessayer.</div>'; return; }
+  if (!ok) { box.innerHTML = '<div class="pt-ogload" onclick="openOrderGiftsPage()">Could not load. Tap to retry.</div>'; return; }
   const list = STATE.gifts || [];
-  if (!list.length) { box.innerHTML = '<div class="pt-ogload">Aucun cadeau pour le moment</div>'; return; }
+  if (!list.length) { box.innerHTML = '<div class="pt-ogload">No gifts yet</div>'; return; }
   box.innerHTML = list.map(g => `<div class="pt-og-card"><div class="t"><b>${esc(g.name)}</b><span>Cadeau : <i>${esc(cur() + ' ' + (Number(g.amount) || 0).toFixed(2))}</i></span></div>
     <button type="button" class="${g.owned && !g.claimed ? 'on' : ''}" ${g.owned && !g.claimed ? `onclick="claimOrderGift('${esc(g.key)}',this)"` : 'disabled'}>${g.claimed ? 'received' : 'receive'}</button></div>`).join('');
 }
@@ -5260,7 +5262,7 @@ window.claimOrderGift = async function(key, btn){
   if (r.status !== 'success') {
     if (r.code === 'ALREADY_CLAIMED') { const done = (STATE.gifts || []).find(x => x.key === key); if (done) { done.claimed = true; paintOrderGifts(true); } }   // received on another phone: the card must say so
     else if (btn) btn.disabled = false;
-    return notify(r.message || 'Impossible de recevoir ce cadeau');
+    return notify(r.message || 'Could not receive this gift');
   }
   const g = (STATE.gifts || []).find(x => x.key === key); if (g) g.claimed = true;
   if (STATE.account && r.walletBalance != null) STATE.account.walletBalance = r.walletBalance;
@@ -5275,18 +5277,18 @@ var PT_DL_GIFT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 var PT_DL_TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.6l4.4 4.4L19 7.4"/></svg>';
 // The Claim button, or "Reward claimed" (pale, not tappable) once this member has taken it.
 function ptClaimButtonHtml(claim){
-  if (STATE.account && STATE.account.appClaimed === true) return `<button type="button" class="pt-dlbtn claim claimed" id="ptAppClaimBtn" disabled>${PT_DL_TICK}<span>Récompense réclamée</span></button>`;
-  return claim > 0 ? `<button type="button" class="pt-dlbtn claim" id="ptAppClaimBtn" onclick="claimAppReward(this)">${PT_DL_GIFT}<span>Réclamer ${esc(numGroup(claim, true))}</span></button>` : '';
+  if (STATE.account && STATE.account.appClaimed === true) return `<button type="button" class="pt-dlbtn claim claimed" id="ptAppClaimBtn" disabled>${PT_DL_TICK}<span>Reward claimed</span></button>`;
+  return claim > 0 ? `<button type="button" class="pt-dlbtn claim" id="ptAppClaimBtn" onclick="claimAppReward(this)">${PT_DL_GIFT}<span>Claim ${esc(numGroup(claim, true))}</span></button>` : '';
 }
 window.openDownloadPage = function(){
   const claim = Number((STATE.settings || {}).appClaimAmount) || 0;
-  const faq = [['L\'installation est bloquée par mon téléphone', 'Ouvrez les Paramètres, trouvez « Accès spécial aux applis » ou « Installer des applis inconnues » et autorisez votre navigateur à installer des applications. Relancez ensuite le fichier APK depuis les téléchargements de votre navigateur.'],
-    ['Le téléchargement ne démarre pas', 'Assurez-vous d\'ouvrir cette page dans un navigateur mobile normal. Les navigateurs intégrés aux applications (par exemple dans les réseaux sociaux) peuvent bloquer les téléchargements APK : touchez le menu en haut à droite et choisissez « Ouvrir dans le navigateur ».'],
-    ['Puis-je utiliser cette application sur iPhone ?', 'L\'application est actuellement disponible uniquement sur Android. Ouvrez cette page sur un téléphone Android pour la télécharger et l\'installer.']];
+  const faq = [['Installation is blocked by my phone', 'Open Settings, find "Special app access" or "Install unknown apps", and allow your browser to install apps. Then run the APK file again from your browser\'s downloads.'],
+    ['The download does not start', 'Make sure you are opening this page in a normal mobile browser. In-app browsers (for example inside social apps) may block APK downloads - tap the menu at the top right and choose "Open in browser".'],
+    ['Can I use this app on iPhone?', 'The app is currently available for Android only. Please open this page on an Android phone to download and install it.']];
   const step = (n, t, d) => `<div class="pt-step"><span>${n}</span><div><b>${t}</b><p>${d}</p></div></div>`;
   openSheet('Download App', `<div class="pt-dl">
     <section class="pt-dlhero">
-      <button type="button" class="pt-dlback" onclick="closeSheet()" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" class="pt-dlback" onclick="closeSheet()" aria-label="Return"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       <span class="pt-dllogo">${STATE.logo ? `<img src="${esc(STATE.logo)}" alt="">` : ''}</span>
       <h2>${esc(brandName())}</h2>
       <p class="sub">Application officielle · Rapide &amp; Sécurisée</p>
@@ -5296,7 +5298,7 @@ window.openDownloadPage = function(){
       <p class="cap">Téléchargement gratuit · Touchez le bouton ci-dessus pour installer</p>
     </section>
     <section class="pt-dlcard"><h3><i></i>Installer en 3 étapes</h3>
-      ${step(1, 'Téléchargez l\'APK', 'Touchez le bouton de téléchargement et attendez la fin du téléchargement du fichier.')}${step(2, 'Autorisez l\'installation', 'Si on vous le demande, activez « Installer des applis inconnues » pour votre navigateur dans les paramètres.')}${step(3, 'Ouvrez et connectez-vous', 'Installez l\'application, ouvrez-la et connectez-vous avec votre compte existant.')}
+      ${step(1, 'Download the APK', 'Tap the download button and wait for the file to finish downloading.')}${step(2, 'Allow installation', 'If prompted, enable "Install unknown apps" for your browser in settings.')}${step(3, 'Open and sign in', 'Install the app, open it and sign in with your existing account.')}
     </section>
     <div class="pt-dltiles"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 2.5V11c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V5.5z"/></svg><b>Sécurisée</b><span>Données chiffrées</span></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg><b>Rapide</b><span>Application légère</span></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg><b>Officielle</b><span>Téléchargement direct</span></div></div>
     <section class="pt-dlcard faq"><h3><i></i>FAQ</h3>${faq.map((f, i) => `<div class="pt-faq"><button type="button" onclick="ptFaq(this)"><b>${f[0]}</b><em>+</em></button><p>${f[1]}</p></div>`).join('')}</section>
@@ -5313,8 +5315,8 @@ window.claimAppReward = async function(btn){
   const r = await post('/app/claim', {});
   if (r.stale) return;
   if (btn) btn.disabled = false;
-  if (r.code === 'ALREADY_CLAIMED') { if (STATE.account) STATE.account.appClaimed = true; const cb0 = $('ptAppClaimBtn'); if (cb0) cb0.outerHTML = ptClaimButtonHtml(0); return notify(r.message || 'Vous l\'avez déjà réclamé.'); }
-  if (r.status !== 'success') return notify(r.message || 'Impossible de réclamer pour le moment');
+  if (r.code === 'ALREADY_CLAIMED') { if (STATE.account) STATE.account.appClaimed = true; const cb0 = $('ptAppClaimBtn'); if (cb0) cb0.outerHTML = ptClaimButtonHtml(0); return notify(r.message || 'You have already claimed this.'); }
+  if (r.status !== 'success') return notify(r.message || 'Could not claim right now');
   if (STATE.account && r.walletBalance != null) STATE.account.walletBalance = r.walletBalance;
   if (STATE.account) STATE.account.appClaimed = true;
   const cb = $('ptAppClaimBtn'); if (cb) cb.outerHTML = ptClaimButtonHtml(0);
@@ -5344,7 +5346,7 @@ function ptCleanHtml(html){
 }
 window.openAboutPage = async function(){
   openSheet('About Us', `<div class="pt-ab">
-    <div class="pt-abban">${STATE.aboutBanner ? `<img src="${esc(STATE.aboutBanner)}" alt="" onerror="this.style.display='none'">` : ''}<button type="button" class="pt-dlback" onclick="closeSheet()" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+    <div class="pt-abban">${STATE.aboutBanner ? `<img src="${esc(STATE.aboutBanner)}" alt="" onerror="this.style.display='none'">` : ''}<button type="button" class="pt-dlback" onclick="closeSheet()" aria-label="Return"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button></div>
     <span class="pt-ablogo">${STATE.aboutLogo ? `<img src="${esc(STATE.aboutLogo)}" alt="">` : ''}</span>
     <div class="pt-abhtml" id="abHtml"></div>
   </div>`);
@@ -5426,7 +5428,7 @@ var SN_ICO = {
 };
 function snMoney(n){ return cur() + ' ' + (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
 function snTopBar(){
-  return '<header class="sn-top"><button class="sn-mail" type="button" onclick="openMessagesSheet()" aria-label="Messages">' + SN_ICO.mail + '<i class="sn-mdot" id="msgDot" style="display:none"></i></button><h1 data-brandname></h1><button class="sn-en" type="button" data-no-i18n onclick="openLangSheet()">' + SN_ICO.globe + '<b>EN</b></button></header>';
+  return '<header class="sn-top"><button class="sn-mail" type="button" onclick="openMessagesSheet()" aria-label="Messages">' + SN_ICO.mail + '<i class="sn-mdot" id="msgDot" style="display:none"></i></button><h1 data-brandname></h1><button class="sn-en" type="button" data-no-i18n onclick="openLangSheet()">' + SN_ICO.globe + '<b>' + LANG.toUpperCase() + '</b></button></header>';
 }
 function snProductHtml(p){
   const { cycle, daily, expected } = planFigures(p);
@@ -5474,7 +5476,7 @@ SN_ICO.dl = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffc400"><pat
 SN_ICO.pw = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#0b2a4a"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.2c.9 0 1.6.7 1.6 1.6v8c0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6v-8c0-.9.7-1.6 1.6-1.6zm2.2 0h5.6V7.5a2.8 2.8 0 0 0-5.6 0z"/></svg>';
 SN_ICO.out = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#d90f1a"><path d="M5 5l4-2 11 11-2 4z"/></svg>';
 SN_ICO.clock = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#035797" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
-function snPlain(n){ return cur() + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function snPlain(n){ return cur() + ' ' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function snHead(title, back){ return '<div class="sn-ph">' + (back ? '<button type="button" class="sn-pb" onclick="' + back + '" aria-label="Back">' + SN_ICO.back + '</button>' : '') + '<h2>' + esc(title) + '</h2></div>'; }
 function snEmpty(text){ return '<div class="sn-empty"><span class="sn-ec">' + SN_ICO.tray + '</span><b>' + esc(text) + '</b></div>'; }
 function snStamp(t){ const d = new Date(typeof t === 'number' ? t : (t && t.seconds ? t.seconds * 1000 : Date.parse(t) || Date.now())); const z = n => String(n).padStart(2, '0'); const o = (REGION.utcOffsetMin || 0) * 60000 + d.getTimezoneOffset() * 0; const e = new Date(d.getTime() + o + d.getTimezoneOffset() * 60000); return z(e.getDate()) + '/' + z(e.getMonth() + 1) + '/' + e.getFullYear() + ' ' + z(e.getHours()) + ':' + z(e.getMinutes()); }
@@ -5632,7 +5634,7 @@ function snPaintRec(){
   box.innerHTML = '<div class="sn-rtabs">' + tabs + '</div>' + (rows.length ? '<div class="sn-rl2">' + rows.map(card).join('') + '</div>' : '<div class="sn-rcard">' + snEmpty('No Records') + '</div>');
 }
 // ---- Wallet ("Bind Bank Address")
-var SN_PROVIDERS = ['Abay Bank', 'Addis International Bank', 'Amhara Bank', 'Awash Bank', 'Bank of Abyssinia', 'Berhan Bank', 'Bunna Bank', 'CBE Birr', 'Commercial Bank of Ethiopia', 'Cooperative Bank of Oromia', 'Dashen Bank', 'Enat Bank', 'Hibret Bank', 'Mobile Wallet', 'Nib International Bank', 'Oromia International Bank', 'Telebirr', 'Wegagen Bank', 'Zemen Bank'];
+var SN_PROVIDERS = ['Wave', 'Orange Money', 'MTN Money', 'Moov Money', 'Afriland First Bank', 'Banque Atlantique', 'BICICI', 'Bridge Bank', 'Coris Bank', 'Ecobank', 'NSIA Banque', 'Orabank', 'Société Générale', 'Stanbic Bank', 'UBA', 'Versus Bank'];
 window.openWalletSheet = async function(){
   openSheet('Bind Bank Address', '');
   const r = await api('/bank/list'); STATE.bankAccounts = r.status === 'success' && Array.isArray(r.accounts) ? r.accounts : (STATE.bankAccounts || []);
@@ -5662,7 +5664,7 @@ function paintWithdrawSheet(s){
     + '<h3>Withdrawal Password</h3><div class="sn-wa sn-wp"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ffb300" stroke-width="2"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><input id="witPin" type="password" inputmode="numeric" maxlength="6" placeholder="Enter withdrawal password" autocomplete="off"></div>'
     + '<div class="sn-wsum"><p><span>Withdraw Amount</span><b id="witAmt2">' + esc(snPlain(0)) + '</b></p><p><span>Fee (' + fee + '%)</span><b id="witFee">- ' + esc(snPlain(0)) + '</b></p><hr><p class="t"><span>You will receive</span><b id="witReceive">' + esc(snPlain(0)) + '</b></p></div>'
     + '<button class="sn-wgo off" id="witSubmitBtn" type="button" onclick="submitWithdraw()">Withdraw <b id="witGoAmt">0</b></button></section><section class="sn-wacct" id="witWalletBlock">' + witWalletBlockHtml(s) + '</section>'
-    + '<ul class="sn-notes"><li>Minimum withdrawal amount is ' + esc(cur()) + (min || 140) + '.</li><li>A ' + fee + '% service tax is deducted from every transaction.</li><li>Withdrawal time: ' + esc(((s.withdrawWindow || {}).from) || '08:00:00') + ' - ' + esc(((s.withdrawWindow || {}).to) || '17:00:00') + '.</li><li>Funds usually arrive within 30 minutes (max 24 hours).</li><li>Ensure your bank details are correct to avoid failed payments.</li><li>There is no limit to the number of withdrawals.</li></ul></div>';
+    + '<ul class="sn-notes"><li>Minimum withdrawal amount is ' + esc(cur()) + ' ' + (min || 140) + '.</li><li>A ' + fee + '% service tax is deducted from every transaction.</li><li>Withdrawal time: ' + esc(((s.withdrawWindow || {}).from) || '08:00:00') + ' - ' + esc(((s.withdrawWindow || {}).to) || '17:00:00') + '.</li><li>Funds usually arrive within 30 minutes (max 24 hours).</li><li>Ensure your bank details are correct to avoid failed payments.</li><li>There is no limit to the number of withdrawals.</li></ul></div>';
 }
 window.snWdBtn = function(){ const v = Number(($('witAmount') || {}).value) || 0, b = $('witSubmitBtn'); if (b) b.classList.toggle('off', !v); const g = $('witGoAmt'); if (g) g.textContent = v || 0; };
 function witWalletBlockHtml(s){
@@ -5681,12 +5683,12 @@ function openDepositFormSheet(){
     + '<section class="sn-rc1"><p class="sn-av2">Available: ' + esc(snPlain((STATE.account || {}).walletBalance)) + '</p><div class="sn-ab"><b>' + esc(cur()) + '</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="' + _snRech.amt + '" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');snRechAmt(Number(this.value)||0,true)" placeholder="Please enter the Recharge amount"></div></section>'
     + '<section class="sn-rc1"><div class="sn-chs">' + names.slice(0, 4).map((n, i) => '<button type="button" class="' + (_snRech.ch === i ? 'on' : '') + '" onclick="snRechCh(' + i + ')">' + (i === 3 ? '<em>' + SN_ICO.hot + '</em>' : '') + esc(n) + '</button>').join('') + '</div></section>'
     + '<button type="button" class="sn-pay" id="depSubmitBtn" onclick="snPay()">Pay ' + (_snRech.amt || '') + '</button>'
-    + '<ul class="sn-notes"><li>Minimum deposit amount is ' + esc(cur()) + min + '.</li><li>Recharge time: 7*24 hours.</li><li>Please do not save old account recharge.</li></ul></div>';
+    + '<ul class="sn-notes"><li>Minimum deposit amount is ' + esc(cur()) + ' ' + min + '.</li><li>Recharge time: 7*24 hours.</li><li>Please do not save old account recharge.</li></ul></div>';
   snLoading(true, 420);
 }
 window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i = $('depAmount'); if (i) i.value = v; document.querySelectorAll('.sn-pills button').forEach(b => b.classList.toggle('on', Number(b.textContent.replace(/,/g, '')) === v)); } const b = $('depSubmitBtn'); if (b) b.textContent = 'Pay ' + (v || ''); };
 window.snRechCh = function(i){ _snRech.ch = i; document.querySelectorAll('.sn-chs button').forEach((b, k) => b.classList.toggle('on', k === i)); };
-window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + min + '.');
+window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + min + '.');
   let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.add('show');
   Promise.resolve(window.openManualPayFlow ? window.openManualPayFlow(a) : null).catch(() => {}).finally(() => setTimeout(() => ov.classList.remove('show'), 700)); };
 // ---- Treasure Chest
@@ -5716,7 +5718,7 @@ window.openDownloadPage = function(){
 // ---- Create Account: the OTP button loads the code into the box (and shows it as a small picture)
 window.snGetOtp = async function(){
   const phone = cleanPhone(($('regPhone') || {}).value || '');
-  if (!phone) return notify('Please enter a 9 or 10 digit phone number');
+  if (!phone) return notify('Please enter a ' + phoneLenWords() + ' digit phone number');
   const b = $('regOtpBtn'); if (b) b.disabled = true;
   const r = await api('/auth/otp');
   if (b) b.disabled = false;
@@ -5727,7 +5729,7 @@ window.snGetOtp = async function(){
 };
 (function(){ const prev = window.doRegister; window.doRegister = async function(){
   const phone = cleanPhone(($('regPhone') || {}).value || '');
-  if (!phone) return notify('Please enter a 9 or 10 digit phone number');
+  if (!phone) return notify('Please enter a ' + phoneLenWords() + ' digit phone number');
   const pass = ($('regPassword') || {}).value || '', pass2 = ($('regPassword2') || {}).value || '', pin = (($('regTradePin') || {}).value || '').trim(), ref = (($('regReferral') || {}).value || '').trim();
   if (pass.length < 6) return notify('Password must be at least 6 characters');
   if (pass !== pass2) return notify('The two passwords do not match');
@@ -5740,10 +5742,13 @@ window.snGetOtp = async function(){
 
 // ---- default pictures until the owner uploads his own in Admin
 var SN_LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a00"/><stop offset="1" stop-color="#ffb52e"/></linearGradient></defs><circle cx="48" cy="48" r="46" fill="url(#g)"/><path d="M62 31c-3-4-8-6-14-6-8 0-13 4-13 10 0 14 27 7 27 22 0 6-6 10-14 10-7 0-12-3-15-7" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>');
-var SN_BANNER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9500"/><stop offset="1" stop-color="#ffc46b"/></linearGradient></defs><rect width="640" height="300" fill="url(#g)"/><circle cx="540" cy="70" r="120" fill="#fff" opacity=".12"/><circle cx="90" cy="270" r="140" fill="#fff" opacity=".1"/><text x="48" y="150" font-family="Poppins,Arial,sans-serif" font-size="74" font-weight="700" fill="#fff">Snack</text><text x="50" y="200" font-family="Poppins,Arial,sans-serif" font-size="26" font-weight="500" fill="#0b2a4a">Invest. Earn. Every day.</text></svg>');
+function snBannerFor(tag){ return 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9500"/><stop offset="1" stop-color="#ffc46b"/></linearGradient></defs><rect width="640" height="300" fill="url(#g)"/><circle cx="540" cy="70" r="120" fill="#fff" opacity=".12"/><circle cx="90" cy="270" r="140" fill="#fff" opacity=".1"/><text x="48" y="150" font-family="Poppins,Arial,sans-serif" font-size="74" font-weight="700" fill="#fff">Snack</text><text x="50" y="200" font-family="Poppins,Arial,sans-serif" font-size="26" font-weight="500" fill="#0b2a4a">' + tag + '</text></svg>'); }
+var SN_BANNER = snBannerFor('Invest. Earn. Every day.');
+function snIsDefaultBanner(u){ return typeof u === 'string' && u.indexOf('data:image/svg+xml;utf8,') === 0 && u.indexOf(encodeURIComponent('font-size="74"')) > -1; }
+function snBannerNow(){ return snBannerFor(LANG === 'fr' ? 'Investissez. Gagnez. Chaque jour.' : 'Invest. Earn. Every day.'); }
 (function(){
   const orig = window.updateNavIcons;
-  const fix = () => { try { if (!STATE.homeBanner) STATE.homeBanner = SN_BANNER; if (!STATE.profileLogo && !STATE.logo) STATE.profileLogo = SN_LOGO; } catch (_) {} };
+  const fix = () => { try { if (!STATE.homeBanner || snIsDefaultBanner(STATE.homeBanner)) STATE.homeBanner = snBannerNow(); if (!STATE.profileLogo && !STATE.logo) STATE.profileLogo = SN_LOGO; } catch (_) {} };
   const w = window.showPage; window.showPage = async function(){ fix(); return w.apply(this, arguments); };
   fix();
 })();
@@ -5782,3 +5787,6 @@ Object.assign(SN_ICO, { plane: SN_TRACED.q_channel, wallet: SN_TRACED.q_withdraw
   msg: SN_TRACED.msg, wal: SN_TRACED.wal, rec: SN_TRACED.rec, dl: SN_TRACED.dl, pw: SN_TRACED.pw, out: SN_TRACED.out, chev: SN_TRACED.chev, planeW: SN_TRACED.plane_w, tick: SN_TRACED.tick, chip: SN_TRACED.chip, tray: SN_TRACED.tray, eyeOff: SN_TRACED.eye_off, personPlus: SN_TRACED.person_plus, lockFill: SN_TRACED.lock_fill, cart: SN_TRACED.cart, lockSoon: SN_TRACED.lock_soon, clock: SN_TRACED.clock, hot: SN_TRACED.hot, back: SN_TRACED.back, mail: SN_TRACED.mail, globe: SN_TRACED.globe });
 Object.assign(NAV_SVG, SN_NAV_TRACED);
 // ==== END TRACED ICONS ====
+// Home "Recharge" round icon: the same green disc as the traced one, but the letters are CFA (Côte d'Ivoire's currency) instead of the Ethiopian Br.
+SN_ICO.qBr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.84 -0.50 52.66 52.66" width="52.7" height="52.7"><circle cx="28.17" cy="25.83" r="26.33" fill="#21b35e"/><text x="28.17" y="32.4" text-anchor="middle" font-family="Poppins,Segoe UI,Arial,sans-serif" font-weight="700" font-size="18.5" fill="#fff" letter-spacing="-.4">CFA</text></svg>';
+

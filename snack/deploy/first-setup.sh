@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ONE-TIME setup of Snack's backend on the VPS, next to Soda. It never touches Soda: Snack has its own folder (/srv/snack-src), its own
 # secrets (/srv/snack-secrets), its own process (pm2 "snack-server") and its own port (3011, loopback only, so nothing outside can reach it).
-# It asks for the MongoDB connection string with hidden typing, CHECKS that it really connects, saves it, starts the server and tests /health.
+# Snack has NO MongoDB: its database is a folder on this VPS (/srv/snack-data) with nightly backups (/srv/snack-backups).
+# It creates those folders, asks for the admin password with hidden typing, saves the secrets, starts the server and tests /health.
 # Run as root, from the fresh clone (see the one command in snack/CLAUDE.md "Hosting"):   bash /srv/snack-src/snack/deploy/first-setup.sh
 set -u
 say() { printf '\n==> %s\n' "$*"; }
@@ -26,31 +27,15 @@ chmod 600 "$FILE"
 has() { grep -q "^module\.exports\.$1 *=" "$FILE"; }
 put() { SNACK_SECRET_VALUE="$2" node "$SNACK/deploy/set-secret.js" "$1" >/dev/null || { echo "Could not save $1"; exit 1; }; }
 
-say "3/6  MongoDB connection string"
-if has MONGODB_URI; then
-  echo "    already saved (keeping it). To replace it:  bash $SNACK/deploy/set-secret.sh MONGODB_URI"
-else
-  echo "    Paste the connection string from Atlas (Connect -> Drivers). It must contain your database user's password and end with /snack before the ?"
-  echo "    Example shape:  mongodb+srv://snackapp:PASSWORD@cluster0.xxxxx.mongodb.net/snack?retryWrites=true&w=majority"
-  while :; do
-    read -r -s -p "    Paste it here (nothing is shown), then press Enter: " URI; echo
-    URI=$(printf '%s' "$URI" | tr -d '[:space:]')
-    case "$URI" in mongodb://*|mongodb+srv://*) ;; *) echo "    That does not start with mongodb+srv:// or mongodb://. Try again."; continue ;; esac
-    DBN=$(printf '%s' "$URI" | sed -E 's#^[^/]+//[^/]+/([^?]*).*#\1#')
-    [ "$DBN" = snack ] || { echo "    The database name in it is '${DBN:-(none)}', it must be exactly: snack   (…mongodb.net/snack?retryWrites…). Try again."; continue; }
-    echo "    Testing the connection (up to 20 seconds)..."
-    if SNACK_TEST_URI="$URI" node -e '
-      const { MongoClient } = require("mongodb");
-      const c = new MongoClient(process.env.SNACK_TEST_URI, { serverSelectionTimeoutMS: 20000 });
-      c.connect().then(() => c.db("snack").command({ ping: 1 })).then(() => c.close()).then(() => process.exit(0))
-        .catch(e => { console.error("    Could not connect: " + e.message.split("\n")[0]); process.exit(1); });' ; then
-      echo "    Connected."; put MONGODB_URI "$URI"; break
-    else
-      echo "    Check: the password (special characters such as @ : / must be written as %40 %3A %2F), the user has readWrite on database snack,"
-      echo "    and Atlas > Network Access allows this server's IP address. Try again (Ctrl+C to stop)."
-    fi
-  done
-fi
+say "3/6  The database (it lives on this VPS, no MongoDB)"
+DATA_DIR=${SNACK_DATA_DIR:-/srv/snack-data}
+BACKUP_DIR=${SNACK_BACKUP_DIR:-/srv/snack-backups}
+mkdir -p "$DATA_DIR" "$BACKUP_DIR"; chmod 700 "$DATA_DIR" "$BACKUP_DIR"
+has SNACK_DATA_DIR || put SNACK_DATA_DIR "$DATA_DIR"
+has SNACK_BACKUP_DIR || put SNACK_BACKUP_DIR "$BACKUP_DIR"
+echo "    data folder:    $DATA_DIR   (every member, balance and record; keep it on this disk, never delete it)"
+echo "    backup folder:  $BACKUP_DIR   (a dated, compressed copy is made every night at 03:30; the newest 14 are kept)"
+echo "    Take a backup right now any time:  bash $SNACK/deploy/backup-now.sh"
 
 say "4/6  Admin password and the other settings"
 if has ADMIN_KEY; then echo "    admin password already saved"; else
@@ -78,8 +63,8 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 echo "    /health -> ${H:-(no answer)}"
 if [ -n "$OK" ]; then
-  echo; echo "DONE. Snack's backend is running (port $PORT_WANTED, local only) and connected to MongoDB database 'snack'."
-  echo "Check the log any time:  pm2 logs snack-server --lines 40 --nostream     (look for: MongoDB connected (snack))"
+  echo; echo "DONE. Snack's backend is running (port $PORT_WANTED, local only) and using its own database in $DATA_DIR."
+  echo "Check the log any time:  pm2 logs snack-server --lines 40 --nostream     (look for: Snack database opened)"
 else
   echo; echo "NOT healthy yet. Send me the output of:  pm2 logs snack-server --lines 40 --nostream"
 fi

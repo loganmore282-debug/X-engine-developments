@@ -73,13 +73,13 @@ async function member() {
 
   // ---- bank cards
   const C = await member();
-  const save = (phone, net = 'Telebirr') => J('POST', '/bank/save', { holder: 'Test Holder', network: net, phone }, C.tok);
+  const save = (phone, net = 'Orange Money') => J('POST', '/bank/save', { holder: 'Test Holder', network: net, phone }, C.tok);
   const p1 = ph(), p2 = ph(), p3 = ph(), p4 = ph(), p5 = ph(), p6 = ph();
-  r = await save(p1, 'Stanbic Bank'); ok(r.s === 400, 'a bank name is refused: Bank Name is MTN or Airtel only', r.j);
+  r = await save(p1, 'Not A Real Bank'); ok(r.s === 400, 'a network that is not in the list is refused', r.j);
   r = await J('POST', '/bank/supported-banks', {}, C.tok); ok(r.s === 404, 'there is no bank list route any more', r.s);
   r = await save(p1); ok(r.j.status === 'success', 'first card saved', r.j);
   r = await save(p1); ok(r.s === 409 && r.j.code === 'CARD_EXISTS', 'the same card again is refused', r.j);
-  r = await save(p2, 'Telebirr'); ok(r.j.status === 'success', 'second card saved', r.j);
+  r = await save(p2, 'Orange Money'); ok(r.j.status === 'success', 'second card saved', r.j);
   let list = (await J('GET', '/bank/list', null, C.tok)).j.accounts;
   ok(list.length === 2 && list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).phone.endsWith(p1.slice(1)), 'two cards, the first one is the active card', list);
   const second = list.find(x => !x.isDefault);
@@ -88,11 +88,11 @@ async function member() {
   ok(list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).id === second.id, 'exactly one active card after the change', list);
   const other = await member();
   r = await J('POST', '/bank/select', { id: second.id }, other.tok); ok(r.s === 404, "another member's card cannot be selected", r.j);
-  r = await J('POST', '/bank/save', { holder: 'Thief', network: 'Telebirr', phone: p1 }, other.tok); ok(r.s === 409 && r.j.code === 'WALLET_TAKEN', 'a number another member holds cannot be saved', r.j);
+  r = await J('POST', '/bank/save', { holder: 'Thief', network: 'Orange Money', phone: p1 }, other.tok); ok(r.s === 409 && r.j.code === 'WALLET_TAKEN', 'a number another member holds cannot be saved', r.j);
   for (const p of [p3, p4, p5]) { r = await save(p); ok(r.j.status === 'success', 'card saved ' + p, r.j); }
   r = await save(p6); ok(r.s === 400 && r.j.code === 'CARD_LIMIT', 'a sixth card is refused', r.j);
   // a withdrawal goes to a saved card only
-  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: ph(), pin: '123456' }, C.tok);
+  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: ph(), pin: '123456' }, C.tok);
   ok(pay.j.status !== 'success', 'a withdrawal to a number that is not a saved card is refused', pay.j);
 
   // ---- About page: cleaned HTML, public
@@ -117,7 +117,7 @@ async function member() {
   await J('POST', '/admin/settings/update', { settings: { shareMessage: '' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Join me on {app}', 'an empty share message falls back to the default');
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Saisissez le code cadeau (T-XXXX)', 'an empty hint falls back to the default');
+  ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Enter gift code (T-XXXX)', 'an empty hint falls back to the default');
 
   { const fs = require('fs'), rd = f => fs.readFileSync(path.join(root, f), 'utf8');
     ok(/SNACK_ICON_SLOTS = \[[^\]]*'payicon'/.test(rd('server.js')) && /payicon:'Deposit pay button icon/.test(rd('admin-src/index.html')), 'the admin can upload one deposit pay button icon (slot payicon)');
@@ -144,7 +144,7 @@ async function member() {
       ok(/#loadingScreen \.ld-pct\{[^}]*color:#ffb2b8;font:700 11\.8px\/14px 'Noto Serif',serif/.test(c) && /#loadingScreen \.ld-name\{[^}]*'Noto Serif',serif/.test(c), 'the Loading... N% line and the app name on the loading screen are both the serif of the owner\'s phone');
       ok(/@keyframes paLogoIn\{from\{opacity:0;transform:translate3d\(0,34px,0\) scale\(\.5\)/.test(c) && /\.pa-logo-in \.pa-logo,\.pa-entering \.pa-logo\{animation:paLogoIn/.test(c) && /paLogoPlay\(\)/.test(m), 'the round picture on Login / Create Account rises from below, growing and fading in');
       ok(/<article class="pt-rec"><div class="pt-rec-in">\$\{g\.rows\.map/.test(m) && /\.pt-rec-row\{[^}]*height:57\.3px/.test(c) && /\.pt-rec-in\{padding:6\.2px 0 9\.8px/.test(c), 'Balance Detail: ONE striped card per day, its rows 57.3 px apart with a hairline under each (the owner\'s pictures)');
-      ok(/text: 'Dépôt en ligne', cls: ''/.test(m) && /text: 'Dépôt en attente', cls: 'wait'/.test(m) && /fail\|declin\|reject\|cancel\|error\|expire/.test(m.slice(m.indexOf('function statementChip'), m.indexOf('function statementChip') + 700)) && /PT_REC_NOKIND = \['invest', 'investment', 'investment_refund', 'cashback'\]/.test(m) && /t\.type === 'cashback'\) return 'Gains quotidiens'/.test(m) && /t\.type === 'order_gift' \|\| t\.type === 'app_claim'\) return 'Coffre au trésor'/.test(m) && /PT_EARN_TYPES = \['cashback'\]/.test(m) && /function ptProductIncome\(\)/.test(m), 'a deposit is Online Deposit when paid and stays Pending Deposit otherwise (never Failed); a purchase and a Daily Earnings credit show only their time; a received gift is a Treasure Chest record; Orders income counts only what the products paid');
+      ok(/text: 'Online Deposit', cls: ''/.test(m) && /text: 'Pending Deposit', cls: 'wait'/.test(m) && /fail\|declin\|reject\|cancel\|error\|expire/.test(m.slice(m.indexOf('function statementChip'), m.indexOf('function statementChip') + 700)) && /PT_REC_NOKIND = \['invest', 'investment', 'investment_refund', 'cashback'\]/.test(m) && /t\.type === 'cashback'\) return 'Daily Earnings'/.test(m) && /t\.type === 'order_gift' \|\| t\.type === 'app_claim'\) return 'Treasure Chest'/.test(m) && /PT_EARN_TYPES = \['cashback'\]/.test(m) && /function ptProductIncome\(\)/.test(m), 'a deposit is Online Deposit when paid and stays Pending Deposit otherwise (never Failed); a purchase and a Daily Earnings credit show only their time; a received gift is a Treasure Chest record; Orders income counts only what the products paid');
       ok(/class="pt-run"/.test(m) && /Échéance \$\{pct\}%/.test(m) && /pt-run-st/.test(m) && /\.pt-run-st\{[^}]*background:rgba\(0,198,110,\.85\)/.test(c) && /\.pt-run-mat\{[^}]*top:149\.7px/.test(c), 'a running product on Orders is the owner\'s card: Earning label, name over a dark fade, Daily / Reward / Amount / Start, Maturity bar');
       ok(/function paLockPasswordBoxes\(lock\)/.test(m) && /paLockPasswordBoxes\(hidden\);/.test(m) && /<input id="pinInput" class="pin-input pa-mask" type="text"/.test(c) && /name="pt_amount" autocomplete="off"/.test(m), 'no password box is live while the member is signed in (the sign-in boxes are switched off, the trade password box is a masked text box), so Chrome never offers "Use saved password?" over the Deposit amount');
       ok(/maybeAnnounceAfterHomeNav\(prevPage, prevSheet\)/.test(m) && /const fromSheet = prevSheet === 'Deposit' \|\| prevSheet === 'Withdraw'/.test(m) && /\}, PT_ANN_AFTER_ICONS\);   \/\/ the Home icons pop first/.test(m) && /function maybeAnnounceOnEntry\(\)\{[\s\S]{0,900}PT_ANN_AFTER_ICONS\)/.test(m), 'tapping the Home icon while Deposit or Withdraw is open shows the Home icons popping and then the announcement dialog');
@@ -154,7 +154,7 @@ async function member() {
       ok(/function ptPayTo\(to, ms\)/.test(m) && /ptPayTo\(val \|\| 0, 450\);/.test(m) && /ptPayTo\(_depChosenAmount, 1000\);/.test(m), 'the Pay amount runs up from 0 when Deposit opens and runs to every amount typed or picked');
       ok(/\}, PT_ANN_AFTER_ICONS\);\n\}/.test(m.slice(m.indexOf('function maybeAnnounceAfterSheetBack'), m.indexOf('function maybeAnnounceAfterSheetBack') + 700)), 'after Back from Deposit / Withdraw the Home icons pop first and the dialog opens right as the icons finish (0.56 s)');
       ok(/if \(_backTitle\) \{ replayPageIn\(\); ptCountMyBalances\(\); \}/.test(m), 'the phone Back button brings Home back with its animation (icons and dialog) like the arrow');
-      ok(/Impossible de charger le profil/.test(m) && /Impossible de charger les produits/.test(m) && /Aucun produit disponible/.test(m) && /\.pt-myerr button\{[^}]*border:1\.5px solid #fff/.test(c) && /\.pt-abban \.pt-dlback\{[^}]*background:rgba\(90,95,100,\.85\)/.test(c), 'the failed-profile card, the product messages and the About arrow (same as the announcement X) are as in the owner\'s pictures');
+      ok(/Failed to load profile/.test(m) && /Failed to load products/.test(m) && /No products available/.test(m) && /\.pt-myerr button\{[^}]*border:1\.5px solid #fff/.test(c) && /\.pt-abban \.pt-dlback\{[^}]*background:rgba\(90,95,100,\.85\)/.test(c), 'the failed-profile card, the product messages and the About arrow (same as the announcement X) are as in the owner\'s pictures');
       ok(/\.pa-entering \.pa-hero\{animation:paHeroIn \.25s/.test(c) && /\.pa-entering \[data-pa-i\]\{animation:paRise \.3s ease-out both/.test(c) && /@keyframes paRise\{from\{opacity:0;transform:translateY\(28px\)/.test(c) && /if \(changed && \$\('authScreen'\)\.style\.display !== 'none'\) paEnter\(\)/.test(m), 'switching between Login and Create Account blanks the page, fades the banner in and lifts each item into place in turn');
       ok(/\.pt-win\{[^}]*height:338\.6px[^}]*border-radius:22px[^}]*background:#fbece9/.test(c) && /\.pt-win-bg\{[^}]*background:rgba\(189,41,47,\.52\)/.test(c), 'the Gift Code win card has the measured size, colour and red-dimmed blurred page'); } }
 

@@ -87,7 +87,7 @@ function setup(settings,customImage){
   let call=setup({brandName:'Snack'});
   let r=await call('/public/link-preview-page');
   assert.match(r.body,/<meta property="og:title" content="Snack">/);
-  assert.match(r.body,/<meta property="og:description" content="Rejoignez l&#39;application Snack et gagnez un revenu régulier grâce aux gains quotidiens\. Invitez vos amis et gagnez des commissions\.">/);
+  assert.match(r.body,/<meta property="og:description" content="Join the Snack app and earn a steady income from daily earnings\. Invite your friends and earn commissions\.">/);
   assert.match(r.body,/<meta property="og:image" content="https:\/\/app\.example\.com\/k7x2\/public\/link-preview-image\?v=stock-abc">/);
   assert.match(r.body,/<meta name="twitter:card" content="summary">/,'the app icon fallback is small and square');
   assert.match(r.headers['Content-Type'],/text\/html/);

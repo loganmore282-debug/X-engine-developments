@@ -2737,7 +2737,7 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 .sn-none{padding:30px 0;text-align:center;font:500 14px 'Poppins',sans-serif;color:#7b8591;}
 #app,#pageHost,.wrap,.sn-home{background:#fff8ef !important;}
 /* floating treasure chest: fixed at the right, over every page */
-#ptFloats{position:fixed;right:4px;top:58%;z-index:90;display:block;}
+#ptFloats{position:fixed;right:max(4px,calc((100vw - 480px) / 2 + 4px));top:58%;z-index:90;display:block;}
 .sn-chest{display:block;width:49px;height:49px;padding:0;border:0;background:none;filter:drop-shadow(0 4px 8px rgba(120,60,0,.28));-webkit-tap-highlight-color:transparent;}
 .sn-chest img{width:100%;height:100%;object-fit:contain;}
 /* ===== sheets: gold header with centred navy title, white back arrow ===== */
@@ -3334,21 +3334,21 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
         <div class="pa-lang" id="langBtn" data-no-i18n role="button" aria-label="Language" onclick="openLangSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#035797" stroke-width="1.7"><circle cx="12" cy="12" r="9.2"/><path d="M3 12h18M12 2.8c3 3 3 15.6 0 18.4M12 2.8c-3 3-3 15.6 0 18.4"/></svg><b>EN</b></div>
       </div>
       <section class="pa-card">
-        <h1 class="pa-title" id="authTitle">Connexion</h1>
-        <form id="loginPane" class="pa-pane" aria-label="Connexion" onsubmit="return false" novalidate>
+        <h1 class="pa-title" id="authTitle">Login</h1>
+        <form id="loginPane" class="pa-pane" aria-label="Login" onsubmit="return false" novalidate>
           <div class="pa-f"><span class="pa-pre" id="loginDial">+225</span><input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
           <div class="pa-err" id="loginPhoneErr" role="alert"></div>
-          <div class="pa-f pa-pw"><input id="loginPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter password" autocomplete="current-password"><button class="pa-eye" type="button" aria-label="Afficher le mot de passe" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="pa-f pa-pw"><input id="loginPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter password" autocomplete="current-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           <label class="pa-rem"><input type="checkbox" id="rememberMe"><i aria-hidden="true"></i><span>Remember me</span></label>
           <button class="pa-btn" id="loginBtn" type="button" onclick="doLogin()">Login</button>
           <p class="pa-alt pa-alt-one"><a href="#" onclick="showAuthTab('register');return false;">New here? Create Account</a></p>
         </form>
-        <form id="registerPane" class="pa-pane" style="display:none;" aria-label="Créer un compte" onsubmit="return false" novalidate>
+        <form id="registerPane" class="pa-pane" style="display:none;" aria-label="Create Account" onsubmit="return false" novalidate>
           <div class="pa-f"><span class="pa-pre" id="regDial">+225</span><input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter phone number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
           <div class="pa-err" id="regPhoneErr" role="alert"></div>
-          <div class="pa-f pa-pw"><input id="regPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Please new password" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Afficher le mot de passe" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <div class="pa-f pa-pw"><input id="regPassword2" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Please new password again" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Afficher le mot de passe" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <div class="pa-f pa-pw"><input id="regTradePin" class="pa-mask" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="Enter withdrawal password" autocomplete="off"><button class="pa-eye" type="button" aria-label="Afficher le mot de passe" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="pa-f pa-pw"><input id="regPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Please new password" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="pa-f pa-pw"><input id="regPassword2" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Please new password again" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          <div class="pa-f pa-pw"><input id="regTradePin" class="pa-mask" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="Enter withdrawal password" autocomplete="off"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           <div class="pa-f pa-ref"><span class="pa-ic pa-ic2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c0-3.6 2.9-6 6.4-6s6.4 2.4 6.4 6"/><path d="M19 5v6M16 8h6"/></svg></span><input id="regReferral" type="text" placeholder="Enter Invitation Code" autocomplete="off" autocapitalize="characters" maxlength="12"></div>
           <div class="pa-f pa-otp"><span class="pa-ic pa-ic2 pa-lockf"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.2"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg></span><input id="regOtp" type="text" inputmode="numeric" maxlength="5" autocomplete="one-time-code" placeholder="Enter OTP"><button type="button" class="pa-otpbtn" id="regOtpBtn" onclick="snGetOtp()">OTP</button></div>
           <button class="pa-btn" id="regBtn" type="button" onclick="doRegister()">Register</button>
@@ -3372,16 +3372,16 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
     <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Team</div></button>
     <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">My</div></button>
   </div></button>
-    <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Revenus</div></button>
-    <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Équipe</div></button>
-    <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Partager</div></button>
-    <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">Compte</div></button>
+    <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Income</div></button>
+    <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Team</div></button>
+    <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Share</div></button>
+    <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">My</div></button>
   </div>
 </div>
 
 <div class="sheet-bg" id="sheetBg">
   <div class="sheet-head">
-    <button class="back" onclick="closeSheet()" aria-label="Retour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="back" onclick="closeSheet()" aria-label="Return"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <h2 id="sheetTitle"></h2>
     <span class="sheet-count" id="sheetCount"></span>
   </div>
@@ -3389,14 +3389,14 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
 </div>
 
 <div class="pin-bg" id="pinBg">
-  <div class="pin-card"><h3>Mot de passe de transaction</h3><input id="pinInput" class="pin-input pa-mask" type="text" name="pt_trade_pin" inputmode="numeric" maxlength="6" placeholder="Saisissez le mot de passe de transaction à 6 chiffres" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
-    <div class="pin-btns"><button type="button" id="pinNo">Annuler</button><button type="button" id="pinOk">Confirmer</button></div></div>
+  <div class="pin-card"><h3>Withdrawal password</h3><input id="pinInput" class="pin-input pa-mask" type="text" name="pt_trade_pin" inputmode="numeric" maxlength="6" placeholder="Enter the 6-digit Trade Password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
+    <div class="pin-btns"><button type="button" id="pinNo">Cancel</button><button type="button" id="pinOk">Confirm</button></div></div>
 </div>
 
 <div class="pin-bg" id="totpBg">
-  <div class="pin-card"><h3>Code d'authentification</h3><input id="totpInput" class="pin-input" type="text" name="pt_auth_code" inputmode="numeric" maxlength="6" placeholder="Saisissez le code à 6 chiffres" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
-    <p class="pin-help" id="totpHelp">Ouvrez Google Authenticator et saisissez le code affiché.</p><p class="pin-warn" id="totpWarn"></p>
-    <button type="button" class="pin-alt" id="totpAlt">Utiliser plutôt un code de secours</button>
+  <div class="pin-card"><h3>Authenticator code</h3><input id="totpInput" class="pin-input" type="text" name="pt_auth_code" inputmode="numeric" maxlength="6" placeholder="Type the 6-digit code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
+    <p class="pin-help" id="totpHelp">Open Google Authenticator and enter the code it shows.</p><p class="pin-warn" id="totpWarn"></p>
+    <button type="button" class="pin-alt" id="totpAlt">Use a backup code instead</button>
     <div class="pin-btns"><button type="button" id="totpNo">Annuler</button><button type="button" id="totpOk">Confirmer</button></div></div>
 </div>
 

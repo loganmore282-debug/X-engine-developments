@@ -12,16 +12,16 @@ const post = async (p, b) => { const r = await fetch(base + p, { method: 'POST',
   for (let i = 0; i < 120; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   const g = await (await fetch(base + '/auth/otp')).json();
   ok(g.status === 'success' && /^\d{5}$/.test(g.code) && g.id && /^data:image\/svg\+xml;base64,/.test(g.image), 'OTP is 5 digits with an id and a picture', g);
-  let r = await post('/auth/signup', { phone: '0911000001', password: 'secret12' });
+  let r = await post('/auth/signup', { phone: '0711000001', password: 'secret12' });
   ok(r.s === 400 && r.j.code === 'OTP_REQUIRED', 'no OTP is refused', r);
-  r = await post('/auth/signup', { phone: '0911000001', password: 'secret12', otpId: g.id, otp: g.code === '00000' ? '11111' : '00000' });
+  r = await post('/auth/signup', { phone: '0711000001', password: 'secret12', otpId: g.id, otp: g.code === '00000' ? '11111' : '00000' });
   ok(r.s === 400 && r.j.code === 'BAD_OTP' && r.j.message === 'Incorrect OTP, please retry', 'a wrong OTP is refused', r);
-  r = await post('/auth/signup', { phone: '0911000001', password: 'secret12', otpId: g.id, otp: g.code });
+  r = await post('/auth/signup', { phone: '0711000001', password: 'secret12', otpId: g.id, otp: g.code });
   ok(r.s === 400 && r.j.code === 'BAD_OTP', 'a used-up OTP cannot be tried again', r);
   const g2 = await (await fetch(base + '/auth/otp')).json();
-  r = await post('/auth/signup', { phone: '0911000001', password: 'secret12', otpId: g2.id, otp: g2.code });
+  r = await post('/auth/signup', { phone: '0711000001', password: 'secret12', otpId: g2.id, otp: g2.code });
   ok(r.s === 200 && r.j.status === 'success' && r.j.token, 'the right OTP creates the account', r);
-  r = await post('/auth/signup', { phone: '0911000001', password: 'secret12', otpId: g2.id, otp: g2.code });
+  r = await post('/auth/signup', { phone: '0711000001', password: 'secret12', otpId: g2.id, otp: g2.code });
   ok(r.s === 400, 'the same OTP is never accepted twice', r);
   console.log(fails ? 'FAILED ' + fails + '/' + checks : 'snack-otp OK (' + checks + ' checks)');
 })().catch(e => { console.log('ERROR', e.message, out.slice(-600)); fails++; }).finally(() => { child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); process.exit(fails ? 1 : 0); });

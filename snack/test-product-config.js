@@ -89,7 +89,7 @@ for (const [p, field, label] of [
   [{ key: 'p', name: 'X' }, 'Price', 'no price'],
   [{ key: 'p', name: 'X', price: 1, cycle: 1.5 }, 'Cycle (days)', 'a fractional cycle'],
   [{ key: 'p', name: 'X', price: 1, expectedReturn: -5 }, 'Total payout', 'a negative payout'],
-  [{ key: 'p', name: 'X', price: 1, multiplier: 5000 }, 'Multiplier (×)', 'a multiplier past the ×1000 ceiling'],
+  [{ key: 'p', name: 'X', price: 1, multiplier: 5000 }, 'must give a total payout between 1 and', 'a multiplier past the ×1000 ceiling'],
   [{ key: 'p', name: 'X', price: 1, spinMin: -1 }, 'Win from', 'a negative win floor'],
   [{ key: 'p', name: 'X', price: 1, spinMax: MAX_MONEY_AMOUNT + 1 }, 'Win to', 'a win ceiling past the money cap'],
   [{ key: 'p', name: 'X', price: 1, spinMin: 1000, spinMax: 200 }, 'Win to', 'a backwards band'],

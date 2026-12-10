@@ -157,8 +157,7 @@ document.head.appendChild(s);
 // ── 7. Assemble the deployed user/index.html ──────────────────────────────
 let outHtml = html;
 outHtml = outHtml.replace('<head>', '<head>\n' + guardTag);
-// Snack is English: the English text is inlined so the very first paint is English (no French flash, no extra request).
-outHtml = outHtml.replace('<head>', '<head>\n<script>window._SNACK_EN=' + JSON.stringify(JSON.parse(fs.readFileSync(path.join(ROOT, 'user-src', 'lang-en.json'), 'utf8'))).replace(/</g, '\\u003c') + ';</script>');
+// Snack's own text is English; the French dictionary (lang-fr.json) is fetched only when a member picks French (and kept by the service worker).
 outHtml = outHtml.replace('<script data-nx-core></script>', `<script data-nx-core>${loaderIife}</script>`);
 
 if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -167,11 +166,11 @@ log('user/index.html:', fs.statSync(OUT_HTML).size, 'bytes — deployed artifact
 fs.writeFileSync(OUT_SHARE_HTML, outHtml);
 log('user/share.html:', fs.statSync(OUT_SHARE_HTML).size, 'bytes — deployed artifact written (identical copy, for referral links)');
 
-fs.copyFileSync(path.join(ROOT, 'user-src', 'lang-en.json'), path.join(OUT_DIR, 'lang-en.json'));
+fs.copyFileSync(path.join(ROOT, 'user-src', 'lang-fr.json'), path.join(OUT_DIR, 'lang-fr.json'));
 fs.mkdirSync(path.join(OUT_DIR, 'assets'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'user-src', 'assets'))) fs.copyFileSync(path.join(ROOT, 'user-src', 'assets', f), path.join(OUT_DIR, 'assets', f));
 fs.mkdirSync(path.join(OUT_DIR, 'fonts'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'user-src', 'fonts'))) fs.copyFileSync(path.join(ROOT, 'user-src', 'fonts', f), path.join(OUT_DIR, 'fonts', f));
-log('user/lang-en.json:', fs.statSync(path.join(OUT_DIR, 'lang-en.json')).size, 'bytes — the English text (loaded only when a member picks English)');
+log('user/lang-en.json:', fs.statSync(path.join(OUT_DIR, 'lang-fr.json')).size, 'bytes — the French text (loaded only when a member picks French)');
 
 log('\nDone. Deploy the generated user/ (git-based, autoDeploy) — commit both user-src/ (readable) and user/ (built).');
