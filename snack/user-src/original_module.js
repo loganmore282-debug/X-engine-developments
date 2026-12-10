@@ -682,6 +682,7 @@ function fbErrMsg(e){
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Incorrect phone number or password.';
   if (code === 'auth/user-not-found') return 'No account found for that number.';
   if (code === 'auth/bad-otp') { try { window._snOtpId = ''; const b = $('regOtpBtn'); if (b) { b.className = 'pa-otpbtn'; b.textContent = 'OTP'; } const o = $('regOtp'); if (o) o.value = ''; } catch (_) {} return 'Incorrect OTP, please retry'; }
+  if (code === 'auth/referral-required') return 'Invitation code is required';
   if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
   if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
   if (code === 'auth/too-many-requests') return 'Too many attempts. Try again shortly.';
@@ -862,7 +863,7 @@ window.doRegister = async function(){
     if (!ready) return regError('Sign-up is not available right now. Check your connection and try again.');
   }
   setBtnLoading('regBtn', true, 'Register', 'Processing...');
-  STATE.refCode = referral;
+  STATE.refCode = referral; window._snRef = referral;
   window._pendingRegPin = tradePin;
   window._pendingRegPhone = phone;
   try {
@@ -5735,7 +5736,6 @@ window.snGetOtp = async function(){
   if (pass.length < 6) return notify('Password must be at least 6 characters');
   if (pass !== pass2) return notify('The two passwords do not match');
   if (!/^\d{6}$/.test(pin)) return notify('Trade password must be exactly 6 digits');
-  if (!ref) return notify('Invitation code is required');
   const otp = (($('regOtp') || {}).value || '').trim(); if (!otp) return notify('Please enter the OTP');
   window._snOtp = otp;
   return prev.apply(this, arguments);

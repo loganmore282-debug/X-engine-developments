@@ -571,6 +571,8 @@ const DEFAULT_SETTINGS = {
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
   signupOtp: process.env.SNACK_SIGNUP_OTP !== '0',
+  // An invitation code is needed to sign up, except for the very first member (checked on the server only; nothing in the app says so). Admin > Settings can lift it.
+  requireInvitation: process.env.SNACK_REQUIRE_INVITE !== '0',
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
   // One opacity for EVERY product picture (Admin > Banners > Product pictures): 100 = as uploaded.
@@ -2878,7 +2880,7 @@ function defaultProfileDoc(phone, regionKey) {
 // already landed, wiping registrationDone/walletBalance/referralCode back
 // to defaults and letting the second call register -- and pay the welcome
 // bonus -- a second time).
-async function completeRegistrationCore(userId, referralCode, pin, phone) {
+async function completeRegistrationCore(userId, referralCode, pin, phone, opts) {
   return withLock('reg:' + userId, async () => {
     const userRef = db.collection('users').doc(userId);
     const userSnap = await userRef.get();
@@ -2919,7 +2921,16 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
       ])).catch(() => {});
       return answer;
     };
-    // The referral code is optional: an empty one just means no upline.
+    // An invitation code is a MUST for everybody -- except the very first account, which has nobody to ask (nothing about this is shown in the app).
+    // Counted on the server: while no other member has finished registering, an empty code is accepted and that member is the root of the tree.
+    // (The empty-code path runs inside the 'first-account' lock, see /register, so two first sign-ups at once cannot both pass.) The owner finishing a
+    // stuck sign-up from the admin panel is exempt.
+    if (!code && !(opts && opts.allowNoCode) && (await getSettings()).requireInvitation !== false) {
+      const done = await db.collection('users').where('registrationDone', '==', true).limit(2).get();
+      if (done.docs.some(d => d.id !== userId))
+        return refuse({ code: 400, body: { status: 'error', code: 'REFERRAL_REQUIRED', message: 'Invitation code is required' } });
+    }
+    // The referral code is optional only as far as the rule above lets it: an empty one just means no upline.
     if (code) {
       const refDoc = await refLookup;
       if (!refDoc)
@@ -3028,7 +3039,11 @@ app.post('/register', async (req, res) => {
       const tradePin = textOf(req.body.pin);
       if (!/^\d{6}$/.test(tradePin)) return res.status(400).json({ status: 'error', code: 'INVALID_TRADE_PIN', message: 'Trade Password must be exactly 6 digits.' });
     }
-    const result = await completeRegistrationCore(userId, textOf(req.body.referralCode), textOf(req.body.pin), phone);
+    const refIn = textOf(req.body.referralCode);
+    // No code typed: run the whole registration inside one lock, so that of two simultaneous "first" sign-ups only one can be the first.
+    const result = refIn.trim()
+      ? await completeRegistrationCore(userId, refIn, textOf(req.body.pin), phone)
+      : await withLock('first-account', () => completeRegistrationCore(userId, refIn, textOf(req.body.pin), phone));
     const { referrerId, ...memberBody } = result.body;
     res.status(result.code).json(memberBody);
   } catch (e) {
@@ -4779,6 +4794,12 @@ app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
 });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
+    // Invitation code: required for everyone except the very first member (see completeRegistrationCore, the authoritative check). Asked here FIRST, before
+    // the OTP is used up and before any account is made, so a missing code leaves nothing half-finished behind.
+    if (!textOf(req.body.referralCode).trim() && (await getSettings()).requireInvitation !== false) {
+      const done = await db.collection('users').where('registrationDone', '==', true).limit(1).get();
+      if (!done.empty) return res.status(400).json({ status: 'error', code: 'REFERRAL_REQUIRED', message: 'Invitation code is required' });
+    }
     // The Create Account screen's OTP box: the OTP button asks /auth/otp for a 5-digit code (a picture + the digits, filled into the box). The code is single use,
     // lives 5 minutes and is checked here, so a made-up code never passes. Switch off with the setting `signupOtp` = false.
     if ((await getSettings()).signupOtp !== false) {
@@ -5064,7 +5085,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvitation', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -6203,7 +6224,7 @@ app.post('/admin/user/complete-registration', async (req, res) => {
     // completeRegistrationCore does the actual creation safely.
     let phone = '';
     try { const acct = await findAccountByUid(userId); phone = acct ? (cleanPhone(acct.phone) || '') : ''; } catch (_) {}
-    const result = await completeRegistrationCore(userId, req.body.referralCode, pin, phone);
+    const result = await completeRegistrationCore(userId, req.body.referralCode, pin, phone, { allowNoCode: true });
     if (result.code === 200) logAdminAction(req, 'user_registration_completed', { userId });
     res.status(result.code).json(result.body);
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }

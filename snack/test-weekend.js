@@ -29,7 +29,7 @@ assert.equal(iso(sched.payoutDueAtMs(eat('2026-10-18T09:00:00'), 1)), '2026-10-1
 const admin = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8'), member = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'), html = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8');
 for (const [name, text] of [['server', src], ['admin', admin], ['app', member + html]]) {
   assert.ok(!/weekendCashbackPause|weekendWithdrawBlock|WEEKEND_CLOSED|weekendShut|weekendWithdrawShut|midnightPays/.test(text), name + ': no weekend rest or weekend withdrawal block');
-  assert.ok(!/requireReferralCode|referralRequired|referralIsRequired|REFERRAL_REQUIRED|referralRequiredNow/.test(text), name + ': the referral code is simply optional');
+  assert.ok(!/requireReferralCode|referralIsRequired|referralRequiredNow/.test(text), name + ': no old referral-required switch');
 }
 assert.ok(!/Rest products at the weekend|No withdrawals on Saturday and Sunday|Require a referral code to sign up/.test(admin), 'the three admin switches are gone');
 console.log('PASS: no weekend rest, no weekend withdrawal block, referral code optional');

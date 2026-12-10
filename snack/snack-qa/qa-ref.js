@@ -1,6 +1,6 @@
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const ROOT = require('path').resolve(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-ref-')), PORT = 5000 + Math.floor(Math.random() * 90), KEY = 'ref-admin-key-123456', base = 'http://127.0.0.1:' + PORT; const sleep = ms => new Promise(r => setTimeout(r, ms));
-const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '0' }) });
+const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(PORT), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_REQUIRE_INVITE: '0', SNACK_SIGNUP_OTP: '0' }) });
 const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, t ? { authorization: 'Bearer ' + t } : {}), body: b ? JSON.stringify(b) : undefined }); return { s: r.status, j: await r.json().catch(() => ({})) }; };
 const ADM = { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }; const A = (p, b) => fetch(base + p, { method: 'POST', headers: ADM, body: JSON.stringify(b || {}) }).then(r => r.json());
 const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);

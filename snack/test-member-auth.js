@@ -16,7 +16,7 @@ const helpSrc = cut('const _pwEdge', 'function cleanPhone(raw, region)');
 const DEL = { __del: 1 };
 const warnings = [];
 function makeEnv() {
-  const store = { authAccounts: new Map(), memberSessions: new Map() };
+  const store = { authAccounts: new Map(), memberSessions: new Map(), users: new Map() };
   const clone = v => structuredClone(v);
   const put = (col, id, d) => { const o = { ...d }; for (const k of Object.keys(o)) if (o[k] && o[k].__del) delete o[k]; store[col].set(id, o); };
   const docRef = (col, id) => ({ id, ref: null,

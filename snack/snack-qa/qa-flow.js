@@ -4,7 +4,7 @@ const { spawn } = require('child_process'), fs = require('fs'), os = require('os
 const ROOT = require('path').resolve(__dirname, '..'), LANGX = process.env.LANGX || 'en';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-mk-')), BACK = 4400 + Math.floor(Math.random() * 90), FRONT = 4500 + Math.floor(Math.random() * 90), KEY = 'monkey-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '1' }) });
+const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_REQUIRE_INVITE: '0', SNACK_SIGNUP_OTP: '1' }) });
 let slog = ''; child.stdout.on('data', d => slog += d); child.stderr.on('data', d => slog += d);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const front = http.createServer((req, res) => {

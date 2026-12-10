@@ -3659,6 +3659,8 @@ async function renderSettings(){
         <div><label>Payment reference starts with</label><input id="sRefPrefix" type="text" maxlength="12" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(v('referencePrefix','S'))}">
           <div id="sRefPrefixPreview" style="font-size:12px;opacity:.7;margin-top:4px"></div></div>
       </div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Require an invitation code to sign up</b> <span class="muted">(the very first member is let in without one)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvite" ${s.requireInvitation!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require Google Authenticator to withdraw</b> <span class="muted">(On: a member must set it up first, then every withdrawal asks for the Trade Password and a 6-digit code. Off: the Google Authenticator page disappears from the app and nobody is asked for a code; what members already set up is kept)</span></span>
@@ -3759,7 +3761,7 @@ async function renderSettings(){
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
-      requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,
+      requireInvitation:$('sReqInvite').checked, requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,
       withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently

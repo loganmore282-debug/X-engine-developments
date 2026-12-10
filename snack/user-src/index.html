@@ -3459,7 +3459,7 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
   const wipe = () => { try { keep().removeItem(KEY); } catch (_) {} try { sessionStorage.removeItem(KEY); } catch (_) {} };
   const CODES = {
     INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
-    PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', BAD_CAPTCHA: 'auth/bad-captcha', CAPTCHA_REQUIRED: 'auth/bad-captcha', BAD_OTP: 'auth/bad-otp', OTP_REQUIRED: 'auth/bad-otp', INVALID_PHONE: 'auth/invalid-email',
+    PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', BAD_CAPTCHA: 'auth/bad-captcha', CAPTCHA_REQUIRED: 'auth/bad-captcha', BAD_OTP: 'auth/bad-otp', OTP_REQUIRED: 'auth/bad-otp', REFERRAL_REQUIRED: 'auth/referral-required', INVALID_PHONE: 'auth/invalid-email',
   };
   async function call(path, body, token) {
     let resp, data;
@@ -3491,7 +3491,7 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
     const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
     write(s); const u = makeUser(s); announce(u); return { user: u };
   };
-  window.fbCreateUser = async (email, pass) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpId: window._snOtpId || '', otp: window._snOtp || '' }), email);
+  window.fbCreateUser = async (email, pass) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpId: window._snOtpId || '', otp: window._snOtp || '', referralCode: window._snRef || '' }), email);
   window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
