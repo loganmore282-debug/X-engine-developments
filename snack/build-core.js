@@ -171,6 +171,6 @@ fs.mkdirSync(path.join(OUT_DIR, 'assets'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'user-src', 'assets'))) fs.copyFileSync(path.join(ROOT, 'user-src', 'assets', f), path.join(OUT_DIR, 'assets', f));
 fs.mkdirSync(path.join(OUT_DIR, 'fonts'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'user-src', 'fonts'))) fs.copyFileSync(path.join(ROOT, 'user-src', 'fonts', f), path.join(OUT_DIR, 'fonts', f));
-log('user/lang-en.json:', fs.statSync(path.join(OUT_DIR, 'lang-fr.json')).size, 'bytes — the French text (loaded only when a member picks French)');
+log('user/lang-fr.json:', fs.statSync(path.join(OUT_DIR, 'lang-fr.json')).size, 'bytes — the French text (loaded only when a member picks French)');
 
 log('\nDone. Deploy the generated user/ (git-based, autoDeploy) — commit both user-src/ (readable) and user/ (built).');

@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
 D = {
+'Could not load messages': 'Impossible de charger les messages',
+'Could not load products': 'Impossible de charger les produits',
+'Could not log in right now': 'Connexion impossible pour le moment',
+'Could not start session. Try again.': 'Impossible de démarrer la session. Réessayez.',
+'Already deleting this account.': 'Ce compte est déjà en cours de suppression.',
 'Could not load. Tap to retry.': 'Chargement impossible. Touchez pour réessayer.',
 'Failed to load products': 'Impossible de charger les produits',
 'No products available': 'Aucun produit disponible',

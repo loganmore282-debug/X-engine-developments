@@ -4573,7 +4573,7 @@ var WV_T = {
 };
 function wvt(k){ return (WV_T[_wv.lang] || WV_T.fr)[k]; }
 _wv.lang = LANG;
-function wvMoney(n){ return 'FCFA ' + (Number(n) || 0).toLocaleString('en-US'); }
+function wvMoney(n){ return 'CFA ' + (Number(n) || 0).toLocaleString('en-US'); }
 var WV_SVG = {
   x: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12"/></svg>',
   // Traced from the owner's screenshot of the language pill: the blue Americas globe (ring + continents, white sea).
@@ -4774,7 +4774,7 @@ function wvBodyHtml(){
     + '<p class="wv-savet">' + wvt('saveHint') + '</p>';
 }
 function wvTxHint(){ return '<div class="wv-txh"><span class="wv-i">i</span><span>' + wvt('txHint') + '</span></div>'; }
-function wvAmtHtml(){ return '<div class="wv-ar"><span>' + wvt('amount') + '</span><b data-no-i18n>' + esc(String(Math.round(_wv.amount))) + '<small>FCFA</small></b></div>'; }
+function wvAmtHtml(){ return '<div class="wv-ar"><span>' + wvt('amount') + '</span><b data-no-i18n>' + esc(String(Math.round(_wv.amount))) + '<small>CFA</small></b></div>'; }
 function wvResultPage(enter){
   _mp.stage = 'wres';
   const o = _wv.order; if (!o) return window.mpClose();

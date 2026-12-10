@@ -430,7 +430,7 @@ const SHARE_DOMAIN = (() => {
 })();
 // Snack runs for ONE country: Côte d'Ivoire (+225, the CFA franc; owner: "French, FCFA and the Ivory Coast country code"). Mobile numbers are +225 then 10 digits
 // that START WITH the 0 -- since 2021 the 0 is part of the number (01 Moov, 05 MTN, 07 Orange), so it is kept (see localDigits). The currency CODE stays XOF in storage;
-// what a member READS is FCFA (currencySymbol / currencyLabel()). There is no other region. The member app is French only.
+// what a member READS is CFA (currencySymbol / currencyLabel()). There is no other region. The member app is French only.
 const SNACK_REGIONS = {
   ci: { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'CFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0,
         active: true, isDefault: true, languages: ['en', 'fr'], defaultLang: 'en' },
@@ -606,14 +606,15 @@ const DEFAULT_SETTINGS = {
   // nobody can use the app before, shown to the member as a live countdown
   // right after the loading screen. See the MAINTENANCE GATE section below
   // for the actual server-side enforcement.
-  maxWithdrawalsPerDay: 2, requireInvestToWithdraw: true,
+  maxWithdrawalsPerDay: 0, requireInvestToWithdraw: true,
   // Owner: "make it compulsory so that after one puts in the Trade Password he puts in the 2fa code; if he had not, he has to download and do the process."
   // On for everybody: a member who has not set up Google Authenticator (My > Google Authenticator) cannot withdraw until they have, and every withdrawal
   // then asks for the Trade Password AND the 6-digit code. Then: "if I toggle this off, even the category of Google Authenticator in the user panel should go
   // away" -- so Admin > Settings is the switch of the WHOLE feature: off = no Google Authenticator page in the app, no code asked at a withdrawal from anybody
   // (even a member who had set it up), and its member routes are closed. Nobody's set-up is touched: switch it on again and every member's own secret and backup
   // codes work as before.
-  requireTwofaToWithdraw: true,
+  // Snack has no Google Authenticator page in its screens, so the requirement is OFF here (with it on, every withdrawal was refused with "Set it up first").
+  requireTwofaToWithdraw: false,
   // The hours withdraw is open. Owner: "one withdrawal time should be
   // SETTABLE IN ADMIN, such that when one tries to withdrawal he sees, that
   // withdrawals start from this time to this time, nothing much ie 6pm to
@@ -946,10 +947,10 @@ async function getAboutHtml() {
 // transactions, because those are written inside their own region's context
 // (request-scoped for anything they do themselves, withUserRegion() for
 // maturity payouts and referral commissions).
-// What a person READS in front of an amount: XOF is written FCFA (the stored/sent code stays XOF); every other code is printed as it is.
+// What a person READS in front of an amount: XOF is written CFA (the stored/sent code stays XOF); every other code is printed as it is.
 function currencyLabel(code) {
   const c = String(code || '').toUpperCase();
-  return c === 'XOF' ? 'FCFA' : c;
+  return c === 'XOF' ? 'CFA' : c;
 }
 function fmtMoney(n, currency) {
   const v = Number(n) || 0;

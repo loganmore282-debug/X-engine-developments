@@ -44,7 +44,9 @@ const wrongCode = secret => { for (let i = 0; i < 50; i++) { const c = String(Ma
   const A = await member(), B = await member(), C = await member();
   // ---- 0. off for everybody until the member turns it on
   let acc = (await J('GET', '/account', null, A.tok)).j.account; ok(acc.twofaEnabled === false, 'nobody has it until they set it up', acc);
-  ok((await J('GET', '/public/settings')).j.settings.requireTwofaToWithdraw === true, 'the app is told that it is compulsory (on by default)');
+  ok((await J('GET', '/public/settings')).j.settings.requireTwofaToWithdraw === false, 'Snack ships with it OFF (its screens have no Authenticator page, so on by default would block every withdrawal)');
+  await J('POST', '/admin/settings/update', { settings: { requireTwofaToWithdraw: true } }, null, true);
+  ok((await J('GET', '/public/settings')).j.settings.requireTwofaToWithdraw === true, 'the owner switches it on, and then the app is told that it is compulsory');
   // ---- 0b. COMPULSORY: a member who has not set it up cannot withdraw at all
   {
     const wB0 = user(B.uid).walletBalance, rowsB0 = rowsOf(B).length;
