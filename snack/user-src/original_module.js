@@ -11,11 +11,11 @@ var API_BASE = '/k7x2';
 // placeholder/title/aria-label/alt attributes, and a MutationObserver sweeps whatever the app draws afterwards, so nothing needs a t() call.
 // Switching back restores the exact French. Choice is kept per phone (localStorage 'snack_lang'); default French.
 var LANG_KEY = 'snack_lang';
-var LANG = 'fr';
-try { if (localStorage.getItem(LANG_KEY) === 'en') LANG = 'en'; } catch (_) {}
+var LANG = 'en';   // Snack is English only
 var _EN = null, _ENP = null, _ENK = null, _enLoad = null, _tcache = new Map(), _orig = new WeakMap(), _oattr = new WeakMap(), _mo = null;
 function enLoad(){
   if (_EN) return Promise.resolve(true);
+  if (window._SNACK_EN) { const j = window._SNACK_EN; _EN = j.dict || {}; _ENP = (j.pats || []).map(p => { try { return [new RegExp('^' + p[0] + '$'), p[1]]; } catch (_) { return null; } }).filter(Boolean); return Promise.resolve(true); }
   if (_enLoad) return _enLoad;
   _enLoad = fetch('lang-en.json', { cache: 'force-cache' }).then(r => r.ok ? r.json() : Promise.reject(new Error('lang'))).then(j => {
     _EN = j.dict || {}; _ENP = (j.pats || []).map(p => { try { return [new RegExp('^' + p[0] + '$'), p[1]]; } catch (_) { return null; } }).filter(Boolean); return true;
@@ -107,8 +107,7 @@ window.setLang = async function(code){
   try { if (typeof _mp !== 'undefined' && (_mp.stage === 'wpay' || _mp.stage === 'wres')) { wvSheetClose(true); if (_mp.stage === 'wpay') wvPayPage(false); else wvResultPage(false); } } catch (_) {}
 };
 window.openLangSheet = function(){
-  const row = (c, name) => '<button type="button" class="pt-lrow' + (LANG === c ? ' on' : '') + '" data-no-i18n onclick="setLang(\'' + c + '\');closeSheet()"><b>' + name + '</b><i></i></button>';
-  openSheet('Langue', '<div class="pt-langs">' + row('fr', 'Français') + row('en', 'English') + '</div>');
+  openSheet('Language', '<div class="pt-langs"><button type="button" class="pt-lrow on" data-no-i18n onclick="closeSheet()"><b>English</b><i></i></button></div>');
 };
 (function(){
   const start = () => { if (LANG === 'en') { document.documentElement.lang = 'en'; enLoad().then(ok => { if (ok) { swAll(); paintLangButtons(); } else { LANG = 'fr'; document.documentElement.lang = 'fr'; } }); } else { document.documentElement.lang = 'fr'; } paintLangButtons(); };
@@ -523,7 +522,7 @@ function showHostParked(msg){
   box.setAttribute('style', 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--snow-canvas,#fbf1e8);');
   box.innerHTML = `<div style="max-width:340px;text-align:center;">
     <div style="font-size:26px;font-weight:800;margin-bottom:12px;">${esc(brandName())}</div>
-    <div style="font-size:16px;line-height:1.55;color:var(--snow-ink,#1a1310);">${esc(msg || 'Cette adresse ne sert pas l\'application.')}</div>
+    <div style="font-size:16px;line-height:1.55;color:var(--snow-ink,#201a14);">${esc(msg || 'Cette adresse ne sert pas l\'application.')}</div>
     ${host ? `<div style="font-size:13px;margin-top:14px;color:var(--snow-muted,#8c7f76);">Vous avez ouvert <b>${esc(host)}</b>.</div>` : ''}
   </div>`;
   document.body.appendChild(box);
@@ -4614,7 +4613,7 @@ function wvProc(on){
     return;
   }
   el.querySelectorAll('.wv-proc,.wv-pveil').forEach(n => n.remove());
-  el.insertAdjacentHTML('beforeend', '<div class="wv-pveil"></div><div class="wv-proc" role="status"><div class="wv-pring"><svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke-width="4.3" aria-hidden="true"><path d="M7 30a21 21 0 0 0 21 21" stroke="#ff8000"/><path d="M36 8.3A21 21 0 0 0 11.6 19" stroke="#ee9b59"/><path d="M45.6 20.5a21 21 0 0 1 2.3 14" stroke="#00a550"/></svg></div><b>' + wvt('proc') + '</b><div class="wv-pdots"><i></i><i></i><i></i></div></div>');
+  el.insertAdjacentHTML('beforeend', '<div class="wv-pveil"></div><div class="wv-proc" role="status"><div class="wv-pring"><svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke-width="4.3" aria-hidden="true"><path d="M7 30a21 21 0 0 0 21 21" stroke="#ff8000"/><path d="M36 8.3A21 21 0 0 0 11.6 19" stroke="#ffb24d"/><path d="M45.6 20.5a21 21 0 0 1 2.3 14" stroke="#00a550"/></svg></div><b>' + wvt('proc') + '</b><div class="wv-pdots"><i></i><i></i><i></i></div></div>');
 }
 // ── a warning bar over the wallet box: fades in, waits, then slides up off the top ──
 function wvToast(msg){
@@ -4674,7 +4673,7 @@ function wvPayPage(fromLoader){
   const o = _wv.order; if (!o) return window.mpClose();
   const keep = fromLoader ? wvRoot().querySelector('.wv-veil') : null;
   const el = wvMode('');
-  const rows = _wv.channels.map((c, i) => '<button type="button" class="wv-row wv-rip' + (c.id === _wv.ch.id ? ' on' : '') + '" onclick="wvSelect(' + i + ')" data-no-i18n>' + esc(c.name) + '<span class="wv-chk"><svg width="13.2" height="14.3" viewBox="0 0 92.5 100" fill="#ee9b59" aria-hidden="true"><path d="M90.5 1.5 L82.8 1.7 L77.9 0.0 L68.9 6.7 L56.2 19.9 L27.1 59.7 L24.9 60.2 L19.7 55.0 L14.4 54.0 L8.7 54.7 L1.2 59.5 L0.0 63.2 L1.0 73.4 L8.2 92.0 L12.9 98.0 L17.7 100.0 L23.4 99.8 L27.9 97.5 L33.8 91.0 L46.8 69.4 L63.4 45.8 L90.0 13.9 L92.5 8.7 L92.3 3.7Z"/></svg></span></button>').join('');
+  const rows = _wv.channels.map((c, i) => '<button type="button" class="wv-row wv-rip' + (c.id === _wv.ch.id ? ' on' : '') + '" onclick="wvSelect(' + i + ')" data-no-i18n>' + esc(c.name) + '<span class="wv-chk"><svg width="13.2" height="14.3" viewBox="0 0 92.5 100" fill="#ffb24d" aria-hidden="true"><path d="M90.5 1.5 L82.8 1.7 L77.9 0.0 L68.9 6.7 L56.2 19.9 L27.1 59.7 L24.9 60.2 L19.7 55.0 L14.4 54.0 L8.7 54.7 L1.2 59.5 L0.0 63.2 L1.0 73.4 L8.2 92.0 L12.9 98.0 L17.7 100.0 L23.4 99.8 L27.9 97.5 L33.8 91.0 L46.8 69.4 L63.4 45.8 L90.0 13.9 L92.5 8.7 L92.3 3.7Z"/></svg></span></button>').join('');
   const has = _wv.wallet ? ' has' : '';
   el.innerHTML = wvCloseBtn() + '<div class="wv-card' + (fromLoader ? ' wv-in' : '') + '"><div class="wv-head"><div class="wv-timer" id="wvTimer">30:00</div>' + wvPill() + '</div>'
     + '<div class="wv-amt"><span>' + wvt('payAmount') + '</span><b data-no-i18n>' + esc(wvMoney(_wv.amount)) + '</b></div>'
