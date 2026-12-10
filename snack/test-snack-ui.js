@@ -33,8 +33,9 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => showAuthTab('register')); await sleep(400);
     await has(/Create Account/, 'Create Account page'); ok(await p.$('#regOtp') && await p.$('#regOtpBtn'), 'an OTP box and an OTP button');
     await p.fill('#regPhone', '0711223344'); await p.fill('#regPassword', 'secret12'); await p.fill('#regPassword2', 'secret12'); await p.fill('#regTradePin', '123456'); await p.fill('#regReferral', 'ABCDEF');
-    await p.click('#regOtpBtn'); await sleep(900);
-    const otp = await p.inputValue('#regOtp'); ok(/^\d{5}$/.test(otp), 'the OTP button puts 5 digits in the box', otp);
+    const otpResp = p.waitForResponse(r => /\/auth\/otp/.test(r.url())); await p.click('#regOtpBtn'); const otpJ = await (await otpResp).json(); await sleep(900);
+    const otp = otpJ.code; ok(/^\d{5}$/.test(otp), 'the server issued a 5-digit code', otp);
+    ok((await p.inputValue('#regOtp')) === '', 'tapping OTP does NOT fill the box (the member types it)');
     ok(await p.$('#regOtpBtn img'), 'the OTP button shows the code as a small picture');
     await p.fill('#regOtp', otp === '00000' ? '11111' : '00000'); await p.click('#regBtn');
     ok(await p.waitForFunction(() => /Incorrect OTP/.test((document.getElementById('snToast') || {}).textContent || ''), null, { timeout: 6000 }).then(() => true, () => false), 'a wrong OTP says Incorrect OTP, please retry');

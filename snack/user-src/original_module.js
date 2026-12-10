@@ -5723,7 +5723,8 @@ window.snGetOtp = async function(){
   const r = await api('/auth/otp');
   if (b) b.disabled = false;
   if (r.status !== 'success') return notify(r.message || 'Could not send OTP');
-  window._snOtpId = r.id; $('regOtp').value = r.code; window._snOtp = r.code;
+  // The code is only SHOWN (the small picture on the button); the member reads it and types it into the box himself -- nothing is filled in for him.
+  window._snOtpId = r.id; window._snOtp = ''; const ob = $('regOtp'); if (ob) { ob.value = ''; try { ob.focus(); } catch (_) {} }
   if (b) { b.className = 'pa-otpbtn img'; b.innerHTML = '<img alt="OTP" src="' + esc(r.image) + '">'; }
   notify('OTP sent');
 };

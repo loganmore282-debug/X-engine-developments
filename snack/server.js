@@ -4762,7 +4762,8 @@ const memberCaptchaLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 600, stan
 app.get('/auth/otp', memberCaptchaLimiter, (req, res) => {
   const c = captcha.issue(Date.now(), 5);
   res.set('Cache-Control', 'no-store');
-  res.json({ status: 'success', id: c.id, image: c.image, code: c.code, message: 'OTP sent' });
+  // The digits travel only as the picture. (The plain code is added in development, for the tests.)
+  res.json(Object.assign({ status: 'success', id: c.id, image: c.image, message: 'OTP sent' }, process.env.NODE_ENV === 'development' ? { code: c.code } : {}));
 });
 app.get('/auth/captcha', memberCaptchaLimiter, (req, res) => {
   const c = captcha.issue();
