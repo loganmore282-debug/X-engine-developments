@@ -1833,6 +1833,14 @@ function hookNavTapBox(){
 
 // The five tab pictures are the admin's cut-out icons (Banners > Icons); a tab whose picture is not uploaded yet shows just its label.
 var NAV_ICON_SLOT = { home: 'navhome', assets: 'navincome', network: 'navteam', promo: 'navshare', account: 'navmy' };
+// Built-in thin-line icons (the owner's screenshots); an icon uploaded in the admin panel replaces the one here.
+var NAV_SVG = {
+  home: '<svg viewBox="0 0 24 24"><path d="M3 11.4 12 3.6l9 7.8V21h-6.1v-6.2H9.1V21H3z" fill="currentColor"/></svg>',
+  assets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20.5V14M9 20.5V10.5M14 20.5V13M19 20.5V8"/><path d="M3.5 9.5 9 5.5l4 2.8 6.3-4.6M15.8 3.6h3.5v3.4"/></svg>',
+  promo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5.5" r="2.7"/><circle cx="6" cy="12" r="2.7"/><circle cx="18" cy="18.5" r="2.7"/><path d="m8.4 10.6 7.2-3.8M8.4 13.4l7.2 3.8"/></svg>',
+  network: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="8" r="3.4"/><path d="M3 20.2c0-3.7 2.9-6.2 6.5-6.2s6.5 2.5 6.5 6.2"/><path d="M15.6 4.9a3.3 3.3 0 0 1 0 6.2M18 14.4c2 .8 3.3 2.7 3.3 5.4"/></svg>',
+  account: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="8" r="3.6"/><path d="M3 20.5c0-3.8 2.9-6.4 6.5-6.4s6.5 2.6 6.5 6.4"/><path d="M17.5 8.5h3.5M17.5 12h3.5M18.5 15.5h2.5"/></svg>'
+};
 function updateNavIcons(){
   hookNavTapBox();
   document.querySelectorAll('.navitem').forEach(btn => {
@@ -1840,7 +1848,7 @@ function updateNavIcons(){
     btn.classList.toggle('active', key === STATE.page);
     const slot = btn.querySelector('.nav-ic');
     const src = (STATE.icons && STATE.icons[NAV_ICON_SLOT[key]]) || '';
-    if (slot && slot.dataset.src !== src) { slot.innerHTML = src ? '<img src="' + esc(src) + '" alt="" draggable="false">' : ''; slot.dataset.src = src; }
+    if (slot && slot.dataset.src !== src) { slot.innerHTML = src ? '<img src="' + esc(src) + '" alt="" draggable="false">' : (NAV_SVG[key] || ''); slot.dataset.src = src; }
   });
   paintFloats();
 }

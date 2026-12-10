@@ -2669,6 +2669,38 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
   };
 };
 </script>
+<style id="snack-theme">
+/* ===== Snack look: the owner's screenshots in bright orange. This layer sits last and wins over the Potato rules above. Add each page's exact look here. ===== */
+:root{--sn-orange:#ff8a00;--sn-orange-d:#d96a00;--sn-orange-l:#ffb24d;--sn-blue:#035797;--sn-navy:#0b2a4a;--sn-cream:#fff8ef;--sn-tint:#fff1e0;--sn-grad:linear-gradient(135deg,#d96a00 0%,#ff8a00 50%,#ffb24d 100%);}
+body,.wrap{background:var(--sn-cream);}
+/* auth pages */
+.pa-page{background:linear-gradient(180deg,#fff8ef 0,#fff8ef 100%) !important;}
+.pa-hero{height:227px;}
+.pa-hero::after{background:linear-gradient(180deg,rgba(255,248,239,0) 0,rgba(255,248,239,.6) 55%,#fff8ef 90%);}
+.pa-title{color:var(--sn-blue);font:700 20px/24px 'Poppins',sans-serif;margin-top:28px;}
+.pa-f{height:38.3px;margin-bottom:13.5px;border:1px solid #fdeacf;border-radius:11px;background:linear-gradient(100deg,#fff 0%,#fffdf9 40%,#fff1de 100%);}
+.pa-f.pa-pw{height:38.3px;}
+.pa-f:focus-within{border-color:#ffd9a6;box-shadow:0 0 0 2px rgba(255,138,0,.16);}
+.pa-f input{height:30px;font:600 13px/30px 'Poppins',sans-serif;color:#1a2a3f;}
+.pa-f input::placeholder{color:#7b8591;font-weight:600;}
+.pa-pre{color:var(--sn-blue);font:700 13px/1 'Poppins',sans-serif;}
+.pa-ic svg,.pa-eye svg{stroke:#8d98a7;}
+.pa-rem{color:#5a6372;font:500 12px/14px 'Poppins',sans-serif;}
+.pa-btn{height:41px;border-radius:21px;color:var(--sn-navy);font:700 13.5px/41px 'Poppins',sans-serif;letter-spacing:1.3px;background:var(--sn-grad);box-shadow:0 6px 14px rgba(255,138,0,.28);}
+.pa-btn:disabled{background:linear-gradient(135deg,#e7b777,#f4c98c);color:#6b7b8e;box-shadow:0 6px 14px rgba(255,138,0,.18);}
+a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;}
+/* bottom bar: five tabs Home / Income / Share / Team / My, thin line icons, active = blue bold label + pale pill behind the icon + short orange bar under the tab */
+.bottom-nav{height:62px;background:#fff8ef;border-top:0;box-shadow:none;align-items:stretch;}
+.bottom-nav::before{display:none;}
+.navitem{position:relative;flex:1;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent;}
+.navitem .nav-ic{position:absolute;left:50%;top:7px;width:50px;height:30px;margin-left:-25px;display:flex;align-items:center;justify-content:center;border-radius:15px;color:#8a97a8;transform:none !important;transition:background .2s,color .2s;}
+.navitem .nav-ic svg{width:23px;height:23px;display:block;}
+.navitem .nav-ic img{max-width:26px;max-height:26px;}
+.navitem .lbl{position:absolute;left:0;right:0;top:39px;text-align:center;font:600 11.5px/14px 'Poppins',sans-serif;color:#8a97a8;letter-spacing:.2px;}
+.navitem.active .nav-ic{background:#ffe9cc;color:#0a3d78;}
+.navitem.active .lbl{color:#035797;font-weight:700;}
+.navitem.active::after{content:'';position:absolute;left:50%;bottom:0;width:72px;height:3px;margin-left:-36px;border-radius:3px 3px 0 0;background:var(--sn-orange);}
+</style>
 </head>
 <body>
 
@@ -2885,7 +2917,12 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
        network (Team) and account (Profile); promo and salary are the two new ones. -->
   <div class="pt-floats" id="ptFloats"></div>
   <div class="bottom-nav">
-    <button class="navitem" data-nav="home" onclick="navigatePage('home')"><span class="nav-ic"></span><div class="lbl">Accueil</div></button>
+    <button class="navitem" data-nav="home" onclick="navigatePage('home')"><span class="nav-ic"></span><div class="lbl">Home</div></button>
+    <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Income</div></button>
+    <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Share</div></button>
+    <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Team</div></button>
+    <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">My</div></button>
+  </div></button>
     <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Revenus</div></button>
     <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Équipe</div></button>
     <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Partager</div></button>
