@@ -2872,8 +2872,8 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 .sn-pop-join{display:flex;align-items:center;justify-content:center;gap:10px;height:48px;border-radius:24px;background:linear-gradient(135deg,#ff7a00,#ff9500,#ffb52e);color:#0b2a4a;font:600 17px 'Poppins',sans-serif;letter-spacing:.6px;text-decoration:none;box-shadow:0 5px 12px rgba(255,149,0,.28);}
 /* register / login header art until the owner uploads a photo */
 .pa-hero{background:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 230' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff9500'/%3E%3Cstop offset='1' stop-color='%23ffc46b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='400' height='230' fill='url(%23g)'/%3E%3Ccircle cx='330' cy='40' r='90' fill='%23fff' opacity='.14'/%3E%3Ccircle cx='40' cy='200' r='110' fill='%23fff' opacity='.12'/%3E%3Cpath d='M0 190 Q100 150 200 185 T400 170 V230 H0Z' fill='%23fff' opacity='.2'/%3E%3C/svg%3E") center/cover no-repeat,#ff9500 !important;}
-.pa-hero.has-bg{background:#fff8ef !important;}
-.pa-hero:not(.has-bg) .auth-bg{display:none !important;}
+.pa-hero.has-bg,#authHero.has-bg .pa-hero{background:#fff8ef !important;}
+#authHero:not(.has-bg) .auth-bg{display:none !important;}
 .pa-logo{border:3px solid #fff;box-shadow:0 4px 12px rgba(120,60,0,.25);background:#fff;}
 /* ===== Login / Create Account: measured on the owner's 1080 px screenshots (css px = pixels / 3) ===== */
 .pa-page{min-height:100% !important;}

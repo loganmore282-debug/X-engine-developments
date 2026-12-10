@@ -1,0 +1,40 @@
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-s-')), BACK = 5400 + Math.floor(Math.random() * 90), FRONT = 5500 + Math.floor(Math.random() * 90), KEY = 'slot-admin-key-123456', base = 'http://127.0.0.1:' + BACK; const sleep = ms => new Promise(r => setTimeout(r, ms));
+const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '0' }) });
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const front = http.createServer((req, res) => { if (req.url.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: BACK, path: req.url.slice(5), method: req.method, headers: Object.assign({}, req.headers, { host: '127.0.0.1:' + BACK }) }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(p); return; } let f = req.url.split('?')[0]; if (f === '/' || !/\.[a-z0-9]+$/i.test(f)) f = '/index.html'; fs.readFile(path.join(ROOT, 'user', path.normalize(f).replace(/^(\.\.[\/\\])+/, '')), (e, buf) => { if (e) { res.writeHead(404); res.end('nf'); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(buf); }); });
+// 1x1 PNG in a different colour per slot
+const PNGS = { home: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' };
+for (const k of ['home','s2','s3','share','team','my','dl','ann','prof','logo','hero','lg']) fs.writeFileSync(require('path').join(require('os').tmpdir(), 'snack-pic-' + k + '.png'), Buffer.from(PNGS.home, 'base64'));
+const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').join(require('os').tmpdir(), 'snack-pic-' + k + '.png')).toString('base64');
+(async () => {
+  let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } };
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
+  const A = (p, b) => fetch(base + p, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+  ok((await A('/admin/banner/set', { image: du('home') })).status === 'success', 'home banner saved');
+  for (const [slot, k] of [['authhero', 'hero'], ['authlogo', 'lg'], ['banner2', 's2'], ['banner3', 's3'], ['promobanner', 'share'], ['teambanner', 'team'], ['mybanner', 'my'], ['downloadbg', 'dl'], ['profilelogo', 'prof']]) ok((await A('/admin/snack-image/set', { slot, image: du(k) })).status === 'success', slot + ' saved');
+  ok((await A('/admin/announcement-image/set', { image: du('ann') })).status === 'success', 'welcome picture saved');
+  const pub = await (await fetch(base + '/public/snack-images')).json(); const adm = await (await fetch(base + '/admin/snack-images', { headers: { authorization: 'Bearer ' + KEY } })).json();
+  for (const k of ['authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'teambanner', 'mybanner', 'downloadbg', 'profilelogo']) { ok(!!pub[k], 'the app is given ' + k); ok(!!adm[k], 'the admin panel lists ' + k); }
+  await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
+  const { chromium } = require('playwright'); const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 360, height: 700 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  try {
+    await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(3500);
+    const st = async () => p.evaluate(() => ({ bg: getComputedStyle(document.getElementById('authHeroBg')).display + '|' + getComputedStyle(document.getElementById('authHeroBg')).backgroundImage.slice(0, 12), logo: getComputedStyle(document.getElementById('authLogoImg')).backgroundImage.slice(0, 12) }));
+    let s = await st(); ok(/^block\|url/.test(s.bg), 'Login: the uploaded banner shows (' + s.bg + ')'); ok(/^url/.test(s.logo), 'Login: the uploaded circle logo shows');
+    await p.evaluate(() => showAuthTab('register')); await sleep(600); s = await st(); ok(/^block\|url/.test(s.bg), 'Create Account: the uploaded banner shows');
+    await p.evaluate(() => showAuthTab('login'));
+    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0711223344', password: 'secret12' }) })).json();
+    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0711223344' }) });
+    await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
+    ok(await p.evaluate(() => !!document.querySelector('.sn-pop-img') && document.querySelector('.sn-pop-img').src.indexOf('data:image/png') === 0), 'the welcome popup shows the uploaded picture'); await p.evaluate(() => closeAnnouncement()); await sleep(500);
+    ok(await p.evaluate(() => document.querySelectorAll('#mgTrack > *').length) === 3, 'Home carousel has the banner and slides 2 and 3');
+    await p.evaluate(() => showPage('promo')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Share shows its banner');
+    await p.evaluate(() => showPage('network')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Team shows its banner');
+    await p.evaluate(() => showPage('account')); await sleep(1500); ok(await p.evaluate(() => /background-image[^"]*data:image\/png/.test(document.querySelector('.sn-myh').getAttribute('style') || '')), 'My shows its banner'); ok(await p.evaluate(() => !!document.querySelector('.sn-av img')), 'My shows the profile picture');
+    await p.evaluate(() => openDownloadPage()); await sleep(1500); ok(await p.evaluate(() => !!document.querySelector('.sn-dl img')), 'Download APP shows its picture');
+  } finally { await b.close(); }
+  ok(errs.length === 0, 'no page errors: ' + errs.slice(0, 2));
+  child.kill('SIGKILL'); front.close(); fs.rmSync(dir, { recursive: true, force: true });
+  console.log(fails ? 'FAILED ' + fails : 'snack-pictures OK'); process.exit(fails ? 1 : 0);
+})();

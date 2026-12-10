@@ -2818,16 +2818,16 @@ ${imageUrl ? `<meta name="twitter:image" content="${htmlText(imageUrl)}">\n` : '
 });
 app.get('/public/snack-images', async (req, res) => {
   try {
-    const [logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo] = await Promise.all([
+    const [logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg] = await Promise.all([
       getSnackImage('logo'),
       getSnackImage('authhero'), getSnackImage('authlogo'), getSnackImage('banner2'),
       getSnackImage('banner3'), getSnackImage('promobanner'),
       getSnackImage('profilelogo'),
-      getSnackImage('teambanner'), getSnackImage('mybanner'), getSnackImage('aboutbanner'), getSnackImage('aboutlogo'),
+      getSnackImage('teambanner'), getSnackImage('mybanner'), getSnackImage('aboutbanner'), getSnackImage('aboutlogo'), getSnackImage('downloadbg'),
     ]);
     const iconList = await Promise.all(SNACK_ICON_SLOTS.map(getSnackImage));
     const icons = {}; SNACK_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
-    publicJson(req, res, { status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, icons }, IMAGE_CACHE);
+    publicJson(req, res, { status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons }, IMAGE_CACHE);
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Lazy-loaded only when a member actually opens the About page -- not part
@@ -5222,16 +5222,16 @@ app.post('/admin/about-html/set', async (req, res) => {
 app.get('/admin/snack-images', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo] = await Promise.all([
+    const [logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg] = await Promise.all([
       getSnackImage('logo'),
       getSnackImage('authhero'), getSnackImage('authlogo'), getSnackImage('banner2'),
       getSnackImage('banner3'), getSnackImage('promobanner'),
       getSnackImage('profilelogo'), getSnackImage('loaderbg'), getSnackImage('linkpreview'),
-      getSnackImage('teambanner'), getSnackImage('mybanner'), getSnackImage('aboutbanner'), getSnackImage('aboutlogo'),
+      getSnackImage('teambanner'), getSnackImage('mybanner'), getSnackImage('aboutbanner'), getSnackImage('aboutlogo'), getSnackImage('downloadbg'),
     ]);
     const iconList = await Promise.all(SNACK_ICON_SLOTS.map(getSnackImage));
     const icons = {}; SNACK_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
-    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, icons });
+    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/snack-image/set', async (req, res) => {
