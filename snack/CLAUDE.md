@@ -33,8 +33,8 @@ Harness: `node /tmp/snk/tour.js <root> SNACK <outprefix>` logs in and screenshot
 ## Palette (sampled from the screenshots; Snack = same structure in BRIGHT ORANGE)
 | role | screenshot | Snack |
 |---|---|---|
-| header / selected pill / active | `#FFD200` | `#FF8A00` |
-| button gradient (135deg) | `#D2AB20 -> #FFD200 -> #FFDF58` | `#D96A00 -> #FF8A00 -> #FFB24D` |
+| header / selected pill / active | `#FFD200` | `#FF9500` |
+| button gradient (135deg) | `#D2AB20 -> #FFD200 -> #FFDF58` | `#FF7A00 -> #FF9500 -> #FFB52E` |
 | page cream | `#FFFCED` / `#FFFFF7` | `#FFF8EF` |
 | input / box tint (vip boxes) | `#FFFADC` / `#FFF8D6` | `#FFF1E0` |
 | title blue / amounts | `#035797` | keep `#035797` |
