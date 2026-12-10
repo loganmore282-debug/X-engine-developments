@@ -563,7 +563,10 @@ const DEFAULT_SETTINGS = {
   myBannerOpacity: 100, myBannerBlur: 0,
   giftCodeHint: 'Saisissez le code cadeau (T-XXXX)',
   withdrawWindowEnabled: true, withdrawOpenFrom: '08:00', withdrawOpenTo: '17:00',
-  shareMessage: 'Rejoignez-moi sur {app}',
+  shareMessage: 'Join me on {app}',
+  // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
+  welcomeTitle: 'Welcome to {app}',
+  welcomeLines: 'Recharge from Br780 and buy a vip product.\nYour daily profit is paid at 00:00.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
@@ -738,7 +741,7 @@ async function getHomeBanner() {
 // Transparent cut-out ICONS the owner uploads in the admin panel (Banners > Icons); the panel removes each picture's background and crops it
 // tight before saving, so these are always PNGs. To add an icon, add its name here AND its label in admin-src (SNACK_ICON_LABELS).
 const SNACK_ICON_SLOTS = ['navhome', 'navincome', 'navteam', 'navshare', 'navmy', 'recharge', 'withdraw', 'service', 'channel', 'ordergift', 'downloadapp', 'payicon'];
-const SNACK_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', ...SNACK_ICON_SLOTS];
+const SNACK_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', 'downloadbg', ...SNACK_ICON_SLOTS];
 const _snackImageCache = {};
 const LEGACY_IMAGE_PREFIX = ['c','h','i','p','z','-'].join('');
 async function getSnackImage(slot) {
@@ -5143,6 +5146,12 @@ app.post('/admin/settings/update', async (req, res) => {
       const t = 'withdrawOpenTo' in updates ? updates.withdrawOpenTo : null;
       if (f != null && t != null && f === t)
         return res.status(400).json({ status: 'error', message: 'Withdraw opening and closing times cannot be the same.' });
+    }
+    for (const [k, max, lines] of [['welcomeTitle', 80, false], ['welcomeLines', 600, true]]) {
+      if (!(k in updates)) continue;
+      let t = String(updates[k] == null ? '' : updates[k]).replace(/[<>]/g, '');
+      t = lines ? t.split(/\r?\n/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8).join('\n') : t.replace(/\s+/g, ' ').trim();
+      updates[k] = t.slice(0, max) || (lines ? '' : DEFAULT_SETTINGS[k]);
     }
     if ('shareMessage' in updates) {
       const words = String(updates.shareMessage == null ? '' : updates.shareMessage).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);

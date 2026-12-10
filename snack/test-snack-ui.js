@@ -26,6 +26,7 @@ const front = http.createServer((req, res) => {
     // an admin sets up the catalogue: vip-1 open, vip-2 coming soon
     const A = (pth, bd) => fetch(base + pth, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(bd || {}) }).then(r => r.json()).catch(() => ({}));
     await A('/admin/products/save', { products: [{ key: 'vip1', name: 'vip-1', price: 780, cycle: 30, multiplier: 5.384615384615385, buyLimit: 3, order: 0, vip: 1 }, { key: 'vip2', name: 'vip-2', price: 1980, cycle: 40, multiplier: 3, buyLimit: 3, order: 1, vip: 2, comingSoon: true }] });
+    await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup' } });
     await p.goto('http://127.0.0.1:' + FRONT + '/', { waitUntil: 'domcontentloaded' }); await sleep(3500);
     await has(/Login/i, 'the login page shows');
     // Create Account: the OTP button fills the box and the right code lets the account be made
@@ -43,6 +44,9 @@ const front = http.createServer((req, res) => {
     await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0769968158' }) });
     await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '0769968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
+    // the welcome popup: white card, red X, the owner's lines, Join group
+    await has(/Welcome to Snack/, 'the welcome popup shows its title'); await has(/Your daily profit is paid at 00:00/, 'the welcome popup lists the owner\'s lines');
+    ok(await p.$('.sn-popx') && await p.$('.sn-pop-img'), 'the welcome popup has the red X and a picture');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // Home
     await has(/Recharge[\s\S]*Withdraw[\s\S]*Channel[\s\S]*Service/, 'Home: the four round actions');

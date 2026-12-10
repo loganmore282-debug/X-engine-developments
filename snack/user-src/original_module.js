@@ -1203,6 +1203,7 @@ function applyBootArtwork(ai, ci){
   STATE.myBanner = (ci.status === 'success' && ci.mybanner) ? ci.mybanner : null;
   STATE.aboutBanner = (ci.status === 'success' && ci.aboutbanner) ? ci.aboutbanner : null;
   STATE.aboutLogo = (ci.status === 'success' && ci.aboutlogo) ? ci.aboutlogo : null;
+  STATE.downloadBg = (ci.status === 'success' && ci.downloadbg) ? ci.downloadbg : null;
   // The Login / Sign Up backdrop (single full-bleed photo -- see
   // applyAuthBackgrounds()'s own comment on why there is only one now).
   STATE.authHeroImage = (ci.status === 'success' && ci.authhero) ? ci.authhero : null;
@@ -1281,7 +1282,7 @@ function applyAuthBackgrounds(){
 // The round picture above the Log In / Sign Up forms: the admin's circle logo, else the app logo, else an empty white circle.
 function applyAuthLogo(){
   const el = $('authLogoImg'); if (!el) return;
-  const img = STATE.authLogoImage || STATE.brandLogo || '';
+  const img = STATE.authLogoImage || STATE.brandLogo || (typeof SN_LOGO !== 'undefined' ? SN_LOGO : '');
   el.style.backgroundImage = img ? 'url("' + String(img).replace(/"/g, '\\"') + '")' : 'none';
 }
 function applyAuthTagline(){
@@ -5738,3 +5739,21 @@ var SN_BANNER = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="htt
   const w = window.showPage; window.showPage = async function(){ fix(); return w.apply(this, arguments); };
   fix();
 })();
+
+// ---- Welcome popup: white card, red round X, a picture, the owner's lines (Admin > Settings > Welcome popup) and a Join group button
+var SN_WELCOME_ART = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a00"/><stop offset="1" stop-color="#ffc46b"/></linearGradient></defs><rect width="600" height="300" fill="url(#g)"/><circle cx="480" cy="60" r="110" fill="#fff" opacity=".14"/><circle cx="80" cy="280" r="130" fill="#fff" opacity=".12"/><g transform="translate(300 150)"><circle r="78" fill="#fff"/><path d="M26-44c-9-12-24-17-40-17-24 0-39 12-39 30 0 40 80 20 80 62 0 18-17 30-42 30-21 0-36-9-45-21" fill="none" stroke="#ff8a00" stroke-width="22" stroke-linecap="round"/></g></svg>');
+window.maybeShowAnnouncement = maybeShowAnnouncement = function(){
+  const s = STATE.settings || {}, bg = $('annBg'), sheet = $('annSheet');
+  if (!bg || !sheet) return;
+  try { if (sessionStorage.getItem('snWelcomeShown') === '1') return; sessionStorage.setItem('snWelcomeShown', '1'); } catch (_) {}
+  const title = String(s.welcomeTitle || 'Welcome to {app}').replace(/\{app\}/gi, brandName());
+  const lines = String(s.welcomeLines != null ? s.welcomeLines : '').split('\n').map(x => x.trim()).filter(Boolean);
+  const link = s.telegramGroup || '';
+  const tick = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#fff1de"/><path d="M7 12.5l3.2 3.2L17 8.8" fill="none" stroke="#ff8a00" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  sheet.className = 'ann-sheet sn-pop';
+  sheet.innerHTML = '<button class="sn-popx" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></button>'
+    + '<img class="sn-pop-img" src="' + esc(STATE.announcementImage || SN_WELCOME_ART) + '" alt="">'
+    + '<div class="sn-pop-t">' + esc(title) + '</div>' + (lines.length ? '<ul>' + lines.map(l => '<li>' + tick + '<span>' + esc(l) + '</span></li>').join('') + '</ul>' : '')
+    + (link ? '<a class="sn-pop-join" href="' + esc(link) + '" target="_blank" rel="noopener" onclick="closeAnnouncement()"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="#0b2a4a" stroke-width="1.9" stroke-linejoin="round" d="M21 3 3 10.4l6.4 2.4L12 20l2.6-5.4z"/></svg><span>Join group</span></a>' : '');
+  bg.classList.add('show'); lockBodyScroll(); dlgOpened();
+};

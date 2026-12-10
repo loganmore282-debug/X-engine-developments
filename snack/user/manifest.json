@@ -1,13 +1,13 @@
 {
   "name": "Snack",
   "short_name": "Snack",
-  "description": "Snack — investissez, gagnez un revenu chaque jour et développez votre équipe.",
-  "lang": "fr",
+  "description": "Snack - invest, earn every day and grow your team.",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4f5fb",
-  "theme_color": "#f4f5fb",
+  "background_color": "#fff8ef",
+  "theme_color": "#ff8a00",
   "icons": [
     {
       "src": "/k7x2/public/app-icon-192.png",
@@ -20,6 +20,18 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/k7x2/public/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/k7x2/public/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

@@ -43,7 +43,7 @@
      version too. The two are not redundant. -->
 <script>try{if(localStorage.getItem('snack_admin_lang')!=='en'){document.documentElement.classList.add('i18n-wait');setTimeout(function(){document.documentElement.classList.remove('i18n-wait')},2500);}}catch(e){}</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="theme-color" content="#e5231d">
+<meta name="theme-color" content="#ff8a00">
 <link rel="manifest" href="manifest.json">
 <!-- The admin panel always uses its OWN built-in icon (the files next to this
      page). The icon uploaded in Admin -> Brand is for the members' app only. -->
@@ -69,8 +69,8 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
        for three re-themes running; renaming it here would mean re-reading
        every rule that touches it to confirm nothing assumes the old value,
        for a cosmetic variable name no one but this file's own source reads). */
-    --bg:#f4f5fb; --card:#ffffff; --ink:#25262b; --sub:#6b6d76; --line:#ececee; --line2:#f5f5f6;
-    --gold:#e5231d; --gold-deep:#c9161d; --gold-ink:#ffffff; --ok:#0f9d58; --ok-bg:rgba(15,157,88,.12);
+    --bg:#fff8ef; --card:#ffffff; --ink:#25262b; --sub:#6b6d76; --line:#ececee; --line2:#f5f5f6;
+    --gold:#ff8a00; --gold-deep:#d96a00; --gold-ink:#0b2a4a; --ok:#0f9d58; --ok-bg:rgba(15,157,88,.12);
     --danger:#d1293e; --danger-bg:rgba(209,41,62,.1); --warn:#b45309; --warn-bg:rgba(180,83,9,.12); --sky:#f5a000;
   }
   /* Neutral, unobtrusive scrollbar. Two properties because they cover
@@ -300,7 +300,6 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
 <!-- LOGIN -->
 <div class="login" id="loginView">
   <div class="login-card">
-    <div class="adm-lang" data-no-i18n role="group" aria-label="Language"><button type="button" data-l="fr" onclick="setAdminLang('fr')">FR</button><button type="button" data-l="en" onclick="setAdminLang('en')">EN</button></div>
     <div class="brand">
       <!-- Owner: "in admin panel still has old svgs and icons ie that slanting
            8 and that ladder svg on the home, please let it be snack logo."
@@ -330,7 +329,6 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
         <div class="mk" id="brandMarkTop"><img src="icon-192.png" alt="" width="34" height="34"></div>
         <b data-brandadmin>Snack Admin</b>
         <div class="spacer"></div>
-        <div class="adm-lang" data-no-i18n role="group" aria-label="Language"><button type="button" data-l="fr" onclick="setAdminLang('fr')">FR</button><button type="button" data-l="en" onclick="setAdminLang('en')">EN</button></div>
         <button class="btn ghost sm" id="liveBtn" title="Auto-refresh the current tab as new activity arrives"><span id="liveDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:middle"></span>Live</button>
         <button class="btn ghost sm" id="pushBtn" title="Enable push notifications for new deposits and withdrawal requests on this device/browser. Tapping an alert opens this panel -- it does not approve or send anything by itself.">Notify</button>
         <button class="btn ghost sm hidden" id="installBtn">Install</button>
@@ -344,13 +342,12 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="deposits">Deposits</button>
         <button class="tab" data-tab="withdrawals">Withdrawals <span class="badge-n hidden" id="wBadge"></span></button>
         <button class="tab" data-tab="products" id="productsTab">Products</button>
-        <button class="tab" data-tab="promocodes" id="promocodesTab">Gift Codes</button>
+        <button class="tab" data-tab="promocodes" id="promocodesTab">Treasure Keys</button>
         <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
-        <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab">Wave payments</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
       </div>
@@ -374,8 +371,7 @@ const SERVER = '/k7x2';
 // swept for text nodes and the placeholder/title/aria-label/alt attributes; a MutationObserver sweeps whatever the panel draws afterwards,
 // native alert/confirm/prompt text goes through t(). French is the default; the choice is kept per browser (localStorage 'snack_admin_lang').
 var ADM_LANG_KEY = 'snack_admin_lang';
-var LANG = 'fr';
-try { if (localStorage.getItem(ADM_LANG_KEY) === 'en') LANG = 'en'; } catch (_) {}
+var LANG = 'en';   // the admin panel is English only
 var _FR = null, _FRP = null, _FRK = null, _frLoad = null, _tcache = new Map(), _orig = new WeakMap(), _oattr = new WeakMap(), _mo = null;
 function frLoad(){
   if (_FR) return Promise.resolve(true);
@@ -828,13 +824,13 @@ function fileToSquarePng(file, size){
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
 
-// All amounts in this panel are CFA francs (XOF, printed as FCFA).
-const ADMIN_REGIONS = [{ key: 'ci', name: "Côte d'Ivoire", currency: 'XOF' }];
-const ADMIN_REGION = 'ci';
+// All amounts in this panel are Ethiopian birr (ETB, printed as Br).
+const ADMIN_REGIONS = [{ key: 'et', name: 'Ethiopia', currency: 'ETB' }];
+const ADMIN_REGION = 'et';
 function regionByKeyAdmin(){ return ADMIN_REGIONS[0]; }
-function adminOneRegion(){ return 'ci'; }
-function curOf(){ return 'FCFA'; }
-function adminCur(){ return 'FCFA'; }
+function adminOneRegion(){ return 'et'; }
+function curOf(){ return 'Br'; }
+function adminCur(){ return 'Br'; }
 var _adminPending = new Map();
 function api(path, body, method){
   if (body || (method && method !== 'GET')) return adminRequest(path, body, method);
@@ -906,7 +902,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payNumbersTab']
+  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
   if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
@@ -1918,9 +1914,9 @@ function chainPdfBlob(r){
   const colW = (W - 2 * M) / 4;
   [['Phone', u.phone || '-'], ['Referral code', u.referralCode || 'not set'], ['Status', String(u.status || 'active')], ['Joined', pdfDay(u.createdAt)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'FCFA ' + pdfMoney(u.walletBalance)], ['Total deposited', 'FCFA ' + pdfMoney(u.totalDeposited)], ['Total invested', 'FCFA ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'Br ' + pdfMoney(u.walletBalance)], ['Total deposited', 'Br ' + pdfMoney(u.totalDeposited)], ['Total invested', 'Br ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Total withdrawn', 'FCFA ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'FCFA ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'FCFA ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Total withdrawn', 'Br ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'Br ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'Br ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 34;
   if (r.cycleDetected || r.downlineCycleDetected) { pdf.text(M, y, 'Warning: a cycle was found in the referral data; the walk stopped early.', 9, true, 'l', BAD); y += 16; }
   // 2. Team by level
@@ -1929,7 +1925,7 @@ function chainPdfBlob(r){
   const lvRows = levels.map(agg);
   if (lvRows.length) {
     const tot = { _bold: true, _lv: 'Total', n: downline.length, banned: lvRows.reduce((s, x) => s + x.banned, 0), dep: lvRows.reduce((s, x) => s + x.dep, 0), inv: lvRows.reduce((s, x) => s + x.inv, 0), wd: lvRows.reduce((s, x) => s + x.wd, 0), earn: lvRows.reduce((s, x) => s + x.earn, 0), payers: lvRows.reduce((s, x) => s + x.payers, 0) };
-    heading('2. Team by level', 'figures are the members\' own lifetime totals, in FCFA');
+    heading('2. Team by level', 'figures are the members\' own lifetime totals, in Br');
     table([
       { h: 'Level', w: 70, k: x => x._lv === 'Total' ? 'Total' : 'Level ' + x._lv }, { h: 'Members', w: 70, r: 1, k: x => pdfMoney(x.n) }, { h: 'Have deposited', w: 90, r: 1, k: x => pdfMoney(x.payers) },
       { h: 'Banned', w: 60, r: 1, k: x => pdfMoney(x.banned) }, { h: 'Deposited', w: 105, r: 1, k: x => pdfMoney(x.dep) }, { h: 'Invested', w: 105, r: 1, k: x => pdfMoney(x.inv) },
@@ -1964,7 +1960,7 @@ function chainPdfBlob(r){
     need(60);
     pdf.rect(M, y - 2, W - 2 * M, 17, [0.85, 0.9, 1]);
     pdf.text(M + 6, y + 1.5, `Level ${lv}  -  ${pdfMoney(rows.length)} member${rows.length === 1 ? '' : 's'}`, 9.5, true, 'l', BLUE);
-    pdf.text(W - M - 6, y + 2, `deposited ${pdfMoney(a.dep)}   invested ${pdfMoney(a.inv)}   (FCFA)`, 8.5, false, 'r', INK);
+    pdf.text(W - M - 6, y + 2, `deposited ${pdfMoney(a.dep)}   invested ${pdfMoney(a.inv)}   (Br)`, 8.5, false, 'r', INK);
     y += 21;
     table(dcols, rows);
   });
@@ -2569,7 +2565,7 @@ async function renderProducts(){
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Prices, payouts and the opening schedule are saved for <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> &mdash; the country in the switch at the top. Names, photos and order are shared by every country.</p>` : ''}
     <p class="muted" style="margin:0 0 12px;font-size:12px">Set each product's member-facing name, photo and display position however you want. The stable key is only the internal reference that keeps existing purchases attached to that product.</p>
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0">Products (${list.length})${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
-      <button class="btn sm ghost" id="addStarters" title="Creates vip-1 to vip-10 if they are missing; never changes a product that already exists">Add Snack A to J</button>
+      <button class="btn sm ghost" id="addStarters" title="Creates vip-1 to vip-10 if they are missing; never changes a product that already exists">Add vip-1 to vip-10</button>
       <button class="btn sm ghost" id="clearProd">Clear all</button>
       <button class="btn sm" id="newProd">+ New product</button></div>
     <div class="prod-grid">${list.length?list.map(p=>`
@@ -2834,7 +2830,7 @@ async function renderPromoCodes(){
   if(staleTab('promocodes')) return;
   const list = r.codes||[];
   $('content').innerHTML = `
-    <h2 class="sec">Gift codes</h2>
+    <h2 class="sec">Treasure keys</h2>
     <div class="panel-card">
       <div class="row">
         <div><label>Min reward (${adminCur()})</label><input id="cMinReward" type="number" step="0.01" min="0.01" placeholder="100.50"></div>
@@ -3449,6 +3445,17 @@ async function renderBanners(){
         ${aboutLogoImage?`<button class="btn danger sm" id="aboutLogoClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="aboutLogoFile" accept="image/*" hidden></label>
+    </div>
+
+    <h2 class="sec">Download APP picture</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">The full-page picture behind the Download Now button on My &gt; Download APP. Tall, about 1080&times;1800. Without one the Home banner is used.</p>
+      <div class="banner-row">
+        ${cir.downloadbg?`<img class="img-thumb" src="${esc(cir.downloadbg)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
+        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${cir.downloadbg?'Custom image':'<span class="muted">Not set</span>'}</div>
+        ${cir.downloadbg?`<button class="btn danger sm" id="downloadBgClear">Remove</button>`:''}
+      </div>
+      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="downloadBgFile" accept="image/*" hidden></label>
       <label style="margin-top:14px">Page content (HTML)</label>
       <textarea id="aboutHtmlInput" rows="12" style="width:100%;font-family:monospace;font-size:12px" placeholder="&lt;div&gt;...&lt;/div&gt;">${esc(aboutHtmlText)}</textarea>
       <button class="btn block" id="saveAboutHtml" style="margin-top:10px">Save About page content</button>
@@ -3655,6 +3662,7 @@ function wireBannerHandlers(){
   wireSnackImageSlot('mybanner', 'myBannerFile', 'myBannerClear', 'My page banner saved', 'My page banner removed');
   wireSnackImageSlot('aboutbanner', 'aboutBannerFile', 'aboutBannerClear', 'About banner saved', 'About banner removed');
   wireSnackImageSlot('aboutlogo', 'aboutLogoFile', 'aboutLogoClear', 'About round picture saved', 'About round picture removed');
+  wireSnackImageSlot('downloadbg', 'downloadBgFile', 'downloadBgClear', 'Download picture saved', 'Download picture removed');
   const saveMyBanner = $('saveMyBanner');
   if (saveMyBanner) saveMyBanner.addEventListener('click', async()=>{
     const op = +$('myBannerOp').value, bl = +$('myBannerBlur').value;
@@ -3739,7 +3747,11 @@ async function renderSettings(){
       <h2 class="sec" style="margin:16px 0 4px">Share message</h2>
       <p class="muted" style="margin:0 0 8px">The words that go with the invite link when a member taps WhatsApp or Telegram on the Share page. Write {app} where the app's name should appear. The link is added after your words.</p>
       <input id="shareMsgInput" maxlength="200" value="${esc(v('shareMessage','Join me on {app}'))}" placeholder="Join me on {app}">
-      <h2 class="sec" style="margin:16px 0 4px">Gift Code page hint</h2>
+      <h2 class="sec" style="margin:16px 0 4px">Welcome popup</h2>
+      <p class="muted" style="margin:0 0 8px">The white card members see after signing in. The title and up to 8 lines (one per line; write {app} for the app's name). The picture is set under Banners &gt; Welcome announcement; the Join group button uses the Telegram link under Support.</p>
+      <input id="welcomeTitleInput" maxlength="80" value="${esc(v('welcomeTitle','Welcome to {app}'))}" placeholder="Welcome to {app}">
+      <textarea id="welcomeLinesInput" rows="5" maxlength="600" style="margin-top:8px;width:100%;box-sizing:border-box" placeholder="One line per row">${esc(v('welcomeLines',''))}</textarea>
+      <h2 class="sec" style="margin:16px 0 4px">Treasure key hint</h2>
       <p class="muted" style="margin:0 0 8px">The grey words inside the code box on the Gift Code page.</p>
       <input id="giftHintInput" maxlength="40" value="${esc(v('giftCodeHint','Enter gift code (T-XXXX)'))}" placeholder="Enter gift code (T-XXXX)">
       <h2 class="sec" style="margin:16px 0 4px">Download App claim</h2>
@@ -3770,7 +3782,7 @@ async function renderSettings(){
     </div>`;
   $('saveDepMethod').addEventListener('click', async()=>{
     const d = await api('/admin/settings/update', { settings: {
-      giftCodeHint: $('giftHintInput').value, shareMessage: $('shareMsgInput').value, appClaimAmount: Math.max(0, Math.round(+$('appClaimInput').value || 0)),
+      giftCodeHint: $('giftHintInput').value, welcomeTitle: $('welcomeTitleInput').value, welcomeLines: $('welcomeLinesInput').value, shareMessage: $('shareMsgInput').value, appClaimAmount: Math.max(0, Math.round(+$('appClaimInput').value || 0)),
     } });
     toast(d.status==='success' ? 'Saved.' : (d.message||'Failed'), d.status==='success'?'ok':'err');
   });

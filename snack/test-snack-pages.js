@@ -115,7 +115,7 @@ async function member() {
   await J('POST', '/admin/settings/update', { settings: { shareMessage: '  Invest with {app} <now>  ' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Invest with {app} now', 'the share message is saved from the admin (tags removed)');
   await J('POST', '/admin/settings/update', { settings: { shareMessage: '' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Rejoignez-moi sur {app}', 'an empty share message falls back to the default');
+  ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Join me on {app}', 'an empty share message falls back to the default');
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Saisissez le code cadeau (T-XXXX)', 'an empty hint falls back to the default');
 

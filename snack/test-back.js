@@ -19,7 +19,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const helpOpen = () => d.getElementById('annBg').classList.contains('show');
 w.eval('STATE.page="home";STATE.announcementImage="data:image/png;base64,AAAA";STATE.settings={telegramGroup:"https://t.me/grp"}');
-const openDlg = () => w.maybeShowAnnouncement();
+const openDlg = () => (w.sessionStorage.removeItem('snWelcomeShown'), w.maybeShowAnnouncement());
 (async () => {
   await wait(50);
   // a dialog owns one history entry while it is open

@@ -51,7 +51,7 @@
      status icons for a light theme colour, so the clock stays readable.
      NOTE: manifest.json's theme_color must match, and an ALREADY-INSTALLED
      app keeps the colour it was installed with until it is reinstalled. -->
-<meta name="theme-color" content="#fff8ef">
+<meta name="theme-color" content="#ff8a00">
 <link rel="manifest" href="/manifest.json">
 <!-- The app icon and the share card are both admin-uploadable, which is why
      these point at snack-server rather than at the files sitting next to
@@ -2862,6 +2862,19 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 .pa-otp{display:flex;align-items:center;}.pa-otp input{flex:1;min-width:0;}
 .pa-otpbtn{flex:none;height:34px;min-width:64px;margin-right:6px;padding:0 12px;border:0;border-radius:8px;background:var(--sn-orange);color:var(--sn-navy);font:700 14px 'Poppins',sans-serif;}
 .pa-otpbtn.img{padding:0;background:#fff;border:1px solid #ffe1b8;overflow:hidden;}.pa-otpbtn.img img{display:block;height:32px;width:auto;}
+/* welcome popup */
+.ann-bg{background:rgba(20,20,30,.42) !important;-webkit-backdrop-filter:blur(3px) !important;backdrop-filter:blur(3px) !important;align-items:center !important;padding:20px 16px !important;}
+.ann-sheet.sn-pop{position:relative;display:block;width:100%;max-width:340px;max-height:86vh;overflow-y:auto;padding:18px 16px 18px;border-radius:20px;background:#fff;box-shadow:0 18px 50px rgba(0,0,0,.28);font-family:'Poppins',sans-serif;}
+.sn-popx{position:absolute;right:-6px;top:-6px;width:32px;height:32px;border-radius:50%;border:3px solid #fff;background:#e11d1d;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 3px 8px rgba(0,0,0,.25);z-index:2;}
+.sn-pop-img{display:block;width:100%;height:150px;object-fit:cover;border-radius:14px;}
+.sn-pop-t{margin:14px 0 8px;text-align:center;font:700 20px/1.25 'Poppins',sans-serif;color:#035797;letter-spacing:.2px;}
+.sn-pop ul{list-style:none;margin:0 0 14px;padding:0;}.sn-pop li{display:flex;gap:10px;align-items:flex-start;margin:9px 0;font:500 14.5px/1.45 'Poppins',sans-serif;color:#0b2a4a;}.sn-pop li svg{flex:none;margin-top:1px;}
+.sn-pop-join{display:flex;align-items:center;justify-content:center;gap:10px;height:48px;border-radius:24px;background:linear-gradient(135deg,#D96A00,#FF8A00,#FFB24D);color:#0b2a4a;font:600 17px 'Poppins',sans-serif;letter-spacing:.6px;text-decoration:none;box-shadow:0 5px 12px rgba(255,138,0,.28);}
+/* register / login header art until the owner uploads a photo */
+.pa-hero{background:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 230' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff8a00'/%3E%3Cstop offset='1' stop-color='%23ffc46b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='400' height='230' fill='url(%23g)'/%3E%3Ccircle cx='330' cy='40' r='90' fill='%23fff' opacity='.14'/%3E%3Ccircle cx='40' cy='200' r='110' fill='%23fff' opacity='.12'/%3E%3Cpath d='M0 190 Q100 150 200 185 T400 170 V230 H0Z' fill='%23fff' opacity='.2'/%3E%3C/svg%3E") center/cover no-repeat,#ff8a00 !important;}
+.pa-hero.has-bg{background:#fff8ef !important;}
+.pa-hero:not(.has-bg) .auth-bg{display:none !important;}
+.pa-logo{border:3px solid #fff;box-shadow:0 4px 12px rgba(120,60,0,.25);background:#fff;}
 </style>
 </head>
 <body>
