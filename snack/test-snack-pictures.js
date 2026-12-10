@@ -23,6 +23,19 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     const st = async () => p.evaluate(() => ({ bg: getComputedStyle(document.getElementById('authHeroBg')).display + '|' + getComputedStyle(document.getElementById('authHeroBg')).backgroundImage.slice(0, 12), logo: getComputedStyle(document.getElementById('authLogoImg')).backgroundImage.slice(0, 12) }));
     let s = await st(); ok(/^block\|url/.test(s.bg), 'Login: the uploaded banner shows (' + s.bg + ')'); ok(/^url/.test(s.logo), 'Login: the uploaded circle logo shows');
     await p.evaluate(() => showAuthTab('register')); await sleep(600); s = await st(); ok(/^block\|url/.test(s.bg), 'Create Account: the uploaded banner shows');
+    // the password eye is drawn (filled, with size) on Login and on Create Account, and open when tapped
+    const eyes = async () => p.evaluate(() => [...document.querySelectorAll('.pa-eye')].filter(e => e.getBoundingClientRect().width > 0).map(e => { const r = e.getBoundingClientRect(), pa = [...e.querySelectorAll('svg')].find(x => getComputedStyle(x).display !== 'none').querySelector('path'); return r.width > 10 && r.height > 10 && getComputedStyle(pa).fill !== 'none' && /158/.test(getComputedStyle(pa).fill); }));
+    let ey = await eyes(); ok(ey.length === 3 && ey.every(Boolean), 'Create Account: all 3 password eyes are drawn (' + JSON.stringify(ey) + ')');
+    await p.evaluate(() => showAuthTab('login')); await sleep(400); ey = await eyes(); ok(ey.length === 1 && ey[0], 'Login: the password eye is drawn');
+    await p.click('.pa-pw .pa-eye'); ok(await p.evaluate(() => document.getElementById('loginPassword').type === 'text' && !!document.querySelector('.pa-pw .pa-eye.shown')), 'tapping the eye shows the password'); await p.click('.pa-pw .pa-eye');
+    // the language card hangs under the EN pill, above the login screen, and the choice sticks
+    await p.click('#langBtn'); await sleep(300);
+    ok(await p.evaluate(() => { const m = document.getElementById('snLangMenu'); if (!m) return false; const r = m.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height - 12); return m.contains(e) && /English/.test(m.textContent) && /Français/.test(m.textContent); }), 'Login: the language card is open and on top');
+    await p.click('#snLangMenu button:nth-child(2)'); await sleep(1500);
+    ok(await p.evaluate(() => localStorage.getItem('snack_lang') === 'fr' && document.querySelector('#langBtn b').textContent === 'FR' && !document.getElementById('snLangMenu') && /Connexion/.test(document.querySelector('.pa-title').textContent)), 'Login: choosing Français switches the page and closes the card');
+    await p.click('#langBtn'); await sleep(300); await p.click('#snLangMenu button:nth-child(1)'); await sleep(1200);
+    ok(await p.evaluate(() => localStorage.getItem('snack_lang') === 'en' && /Login/.test(document.querySelector('.pa-title').textContent)), 'Login: choosing English switches back');
+    await p.evaluate(() => showAuthTab('login'));
     await p.evaluate(() => showAuthTab('login'));
     const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0711223344', password: 'secret12' }) })).json();
     await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0711223344' }) });

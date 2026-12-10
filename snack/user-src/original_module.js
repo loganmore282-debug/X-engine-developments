@@ -107,7 +107,31 @@ window.setLang = async function(code){
   try { if (typeof snIsDefaultBanner === 'function' && snIsDefaultBanner(STATE.homeBanner)) { STATE.homeBanner = snBannerNow(); if (typeof paintHome === 'function') paintHome(); } } catch (_) {}
   swAll(); paintLangButtons();
 };
-window.openLangSheet = function(){
+// The language picker. From the EN pill (login, sign-up, Home) it is a small card hanging under the pill, drawn ABOVE the login
+// screen (a bottom sheet opened underneath it, so nothing seemed to happen); from the My page row it stays a sheet.
+var SN_FLAG_EN = '<svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true"><rect width="28" height="20" rx="3" fill="#1d3d8f"/><path d="M0 0L28 20M28 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L28 20M28 0L0 20" stroke="#d3213a" stroke-width="1.6"/><path d="M14 0v20M0 10h28" stroke="#fff" stroke-width="6.4"/><path d="M14 0v20M0 10h28" stroke="#d3213a" stroke-width="3.6"/></svg>';
+var SN_FLAG_FR = '<svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true"><rect width="28" height="20" rx="3" fill="#fff"/><path d="M0 3a3 3 0 0 1 3-3h6v20H3a3 3 0 0 1-3-3z" fill="#1c3f9a"/><path d="M19 0h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-6z" fill="#e1283c"/></svg>';
+var SN_TICK_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M5 12.8l4.4 4.4L19 7.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+window.closeLangMenu = function(){
+  const m = document.getElementById('snLangMenu'); if (m) m.remove();
+  document.removeEventListener('pointerdown', window._snLangAway, true);
+};
+window._snLangAway = function(e){ const m = document.getElementById('snLangMenu'); if (m && !m.contains(e.target) && !(e.target.closest && e.target.closest('#langBtn, .sn-en'))) closeLangMenu(); };
+window.pickLang = function(code){ closeLangMenu(); setLang(code); };
+window.openLangSheet = function(ev){
+  const pill = ev && ev.currentTarget && ev.currentTarget.nodeType === 1 && ev.currentTarget.matches('#langBtn, .sn-en') ? ev.currentTarget : null;
+  if (pill) {
+    if (document.getElementById('snLangMenu')) { closeLangMenu(); return; }
+    const r = pill.getBoundingClientRect(), m = document.createElement('div');
+    m.id = 'snLangMenu'; m.setAttribute('data-no-i18n', '');
+    m.innerHTML = '<button type="button" class="' + (LANG === 'en' ? 'on' : '') + '" onclick="pickLang(\'en\')">' + SN_FLAG_EN + '<b>English</b><i>' + SN_TICK_SVG + '</i></button>'
+      + '<button type="button" class="' + (LANG === 'fr' ? 'on' : '') + '" onclick="pickLang(\'fr\')">' + SN_FLAG_FR + '<b>Français</b><i>' + SN_TICK_SVG + '</i></button>';
+    m.style.top = Math.round(r.bottom + 6) + 'px';
+    m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener('pointerdown', window._snLangAway, true), 0);
+    return;
+  }
   const row = (c, name) => '<button type="button" class="pt-lrow' + (LANG === c ? ' on' : '') + '" data-no-i18n onclick="setLang(\'' + c + '\');closeSheet()"><b>' + name + '</b><i></i></button>';
   openSheet('Language', '<div class="pt-langs">' + row('en', 'English') + row('fr', 'Français') + '</div>');
 };
@@ -5429,7 +5453,7 @@ var SN_ICO = {
 };
 function snMoney(n){ return cur() + ' ' + (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
 function snTopBar(){
-  return '<header class="sn-top"><button class="sn-mail" type="button" onclick="openMessagesSheet()" aria-label="Messages">' + SN_ICO.mail + '<i class="sn-mdot" id="msgDot" style="display:none"></i></button><h1 data-brandname></h1><button class="sn-en" type="button" data-no-i18n onclick="openLangSheet()">' + SN_ICO.globe + '<b>' + LANG.toUpperCase() + '</b></button></header>';
+  return '<header class="sn-top"><button class="sn-mail" type="button" onclick="openMessagesSheet()" aria-label="Messages">' + SN_ICO.mail + '<i class="sn-mdot" id="msgDot" style="display:none"></i></button><h1 data-brandname></h1><button class="sn-en" type="button" data-no-i18n onclick="openLangSheet(event)">' + SN_ICO.globe + '<b>' + LANG.toUpperCase() + '</b></button></header>';
 }
 function snProductHtml(p){
   const { cycle, daily, expected } = planFigures(p);
