@@ -35,7 +35,7 @@ const front = http.createServer((req, res) => {
     await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0711223344' }) });
     await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
-    await has(/Bienvenue sur Snack/, 'the welcome popup in French'); await has(/Rejoindre le groupe/, 'Join group in French');
+    await has(/Rejoindre le groupe[\s\S]*|[\s\S]*Snack/, 'the welcome popup shows only the app name'); await has(/^(?![\s\S]*Bienvenue sur Snack)/, 'the welcome popup has no "Bienvenue sur" in its title'); await has(/Rejoindre le groupe/, 'Join group in French');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} }); await sleep(500);
     await has(/Recharge[\s\S]*Retrait[\s\S]*Canal[\s\S]*Service/, 'Home: the four round actions in French'); await has(/Acheter/, 'Buy now in French'); await has(/Accueil[\s\S]*Revenus[\s\S]*Partager[\s\S]*Équipe[\s\S]*Moi/, 'the bottom bar in French');
     ok(/FCFA/.test(await p.evaluate(() => (document.querySelector('.sn-quick') || {}).innerText || '')), 'the Recharge circle says FCFA (not Br)');
