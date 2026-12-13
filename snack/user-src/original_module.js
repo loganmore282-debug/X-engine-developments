@@ -5807,8 +5807,62 @@ function openDepositFormSheet(){
 window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i = $('depAmount'); if (i) i.value = v; document.querySelectorAll('.sn-pills button').forEach(b => b.classList.toggle('on', Number(b.textContent.replace(/,/g, '')) === v)); } const b = $('depSubmitBtn'); if (b) b.textContent = 'Pay ' + (v || ''); };
 window.snRechCh = function(i){ _snRech.ch = i; document.querySelectorAll('.sn-chs button').forEach((b, k) => b.classList.toggle('on', k === i)); };
 window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + min + '.');
+  if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
   let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.add('show');
   Promise.resolve(window.openManualPayFlow ? window.openManualPayFlow(a) : null).catch(() => {}).finally(() => setTimeout(() => ov.classList.remove('show'), 700)); };
+// ---- BankPay: order -> payment page -> the app asks the server every 3 s until it is paid (or BankPay closes the order)
+var _snBp = { id: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
+function snBpProc(on){ let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.toggle('show', !!on); }
+function snBpEnsure(){
+  if ($('snBp')) return;
+  const w = document.createElement('div'); w.id = 'snBp';
+  w.innerHTML = '<div class="sn-bpc"><button class="sn-bpx" type="button" aria-label="Close" onclick="snBpClose()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>'
+    + '<h3 id="snBpT">Complete your payment</h3><div class="sn-bpa"><small id="snBpCur"></small> <b id="snBpAmt">0</b></div><p id="snBpM"></p>'
+    + '<div class="sn-bpb"><a class="sn-bpg" id="snBpPay" target="_blank" rel="noopener" href="#">Pay now</a><button type="button" class="sn-bpo" id="snBpRef" onclick="snBpCheck(true)">Refresh</button><button type="button" class="sn-bpg" id="snBpOk" style="display:none" onclick="snBpClose()">OK</button></div></div>';
+  document.body.appendChild(w);
+}
+async function snBpStart(amount){
+  if (_snBp.busy) return; _snBp.busy = true; snBpEnsure(); snBpProc(true);
+  let r; try { r = await post('/deposit/bankpay/order', { amount: amount }); } catch (_) { r = null; }
+  snBpProc(false); _snBp.busy = false;
+  if (r && r.stale) return;
+  if (!r || r.status !== 'success' || !r.payUrl) return notify((r && r.message) || 'Could not start the payment');
+  _snBp.id = r.depositId; _snBp.amount = r.amount; _snBp.tries = 0; _snBp.open = true;
+  $('snBpCur').textContent = cur(); $('snBpAmt').textContent = Number(r.amount).toLocaleString('en-US'); $('snBpPay').href = r.payUrl;
+  $('snBpM').textContent = 'Tap Pay now to open the secure payment page. When you have paid, come back here: your balance updates by itself.';
+  $('snBpT').textContent = 'Complete your payment'; $('snBpPay').style.display = ''; $('snBpRef').style.display = ''; $('snBpOk').style.display = 'none';
+  $('snBp').classList.add('show'); snBpSchedule();
+}
+function snBpSchedule(){ clearTimeout(_snBp.timer); if (!_snBp.open) return; _snBp.timer = setTimeout(() => snBpCheck(false), 3000); }
+async function snBpCheck(manual){
+  if (!_snBp.id) return; const id = _snBp.id, seq = ++_snBp.seq; let r;
+  if (manual) snBpProc(true);
+  try { r = await post('/deposit/bankpay/status', { depositId: id }); } catch (_) { r = null; }
+  if (manual) snBpProc(false);
+  if (!_snBp.open || id !== _snBp.id) return;
+  if (!manual && seq !== _snBp.seq) return;
+  if (r && r.status === 'success') {
+    if (r.state === 'matched') return snBpFinish(r.amountPaid || _snBp.amount);
+    if (r.state === 'failed' || r.state === 'expired') return snBpFailed(r.message);
+    if (manual) notify('Not paid yet. Finish the payment on the payment page, then tap Refresh.');
+  }
+  if (!manual && ++_snBp.tries < 400) snBpSchedule();
+}
+function snBpFailed(msg){
+  clearTimeout(_snBp.timer);
+  $('snBpM').textContent = msg || 'This payment was not completed. Close this page and try again.';
+  $('snBpPay').style.display = 'none'; $('snBpRef').style.display = 'none'; $('snBpOk').style.display = ''; $('snBpT').textContent = 'Payment not completed';
+}
+function snBpFinish(amount){
+  snBpClose();
+  try { closeSheet({ keepHistory: false }); } catch (_) {}
+  try { refreshAfterWithdraw(); } catch (_) {}
+  notify(cur() + ' ' + Number(amount).toLocaleString('en-US') + ' added to your wallet');
+}
+function snBpClose(){ clearTimeout(_snBp.timer); _snBp.open = false; const el = $('snBp'); if (el) el.classList.remove('show'); }
+window.snBpClose = snBpClose; window.snBpCheck = snBpCheck;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && _snBp.open) snBpCheck(false); });
+window.addEventListener('focus', () => { if (_snBp.open) snBpCheck(false); });
 // ---- Treasure Chest
 window.openChestSheet = function(){
   const src = (STATE.icons && STATE.icons.ordergift) || '/assets/chest.webp';
