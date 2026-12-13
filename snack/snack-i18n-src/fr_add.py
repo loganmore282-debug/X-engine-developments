@@ -79,6 +79,7 @@ D = {
 'Loading...': 'Chargement...',
 'Loading…': 'Chargement…',
 'Processing...': 'Traitement en cours...',
+'Signing up...': 'Inscription...',
 'Language': 'Langue',
 'English': 'English',
 'Pay': 'Payer',

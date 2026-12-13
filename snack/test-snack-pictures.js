@@ -36,12 +36,21 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.click('#langBtn'); await sleep(300); await p.click('#snLangMenu button:nth-child(1)'); await sleep(1200);
     ok(await p.evaluate(() => localStorage.getItem('snack_lang') === 'en' && /Login/.test(document.querySelector('.pa-title').textContent)), 'Login: choosing English switches back');
     await p.evaluate(() => showAuthTab('login'));
+    // Create Account: while it works the Register button reads "Signing up..." (not Processing...)
+    await p.evaluate(() => { window.__rt = []; const bt = document.getElementById('regBtn'); new MutationObserver(() => window.__rt.push(bt.textContent.trim())).observe(bt, { childList: true, characterData: true, subtree: true }); setBtnLoading('regBtn', true, 'Register', 'Signing up...'); });
+    ok(await p.evaluate(() => /Signing up\.\.\./.test(document.getElementById('regBtn').textContent) && document.getElementById('regBtn').disabled), 'Register reads "Signing up..." while busy'); await p.evaluate(() => setBtnLoading('regBtn', false, 'Register'));
+    { const m = fs.readFileSync(ROOT + '/user-src/original_module.js', 'utf8'); const uses = m.match(/setBtnLoading\('regBtn', true, 'Register', '([^']+)'\)/g) || []; ok(uses.length >= 2 && uses.every(u => /Signing up\.\.\./.test(u)), 'every busy state of the Register button reads Signing up...', uses); }
     await p.evaluate(() => showAuthTab('login'));
     const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0711223344', password: 'secret12' }) })).json();
     await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0711223344' }) });
     await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     ok(await p.evaluate(() => !!document.querySelector('.sn-pop-img') && document.querySelector('.sn-pop-img').src.indexOf('data:image/png') === 0), 'the welcome popup shows the uploaded picture'); await p.evaluate(() => closeAnnouncement()); await sleep(500);
     ok(await p.evaluate(() => document.querySelectorAll('#mgTrack > *').length) === 3, 'Home carousel has the banner and slides 2 and 3');
+    // the floating treasure chest answers a real tap (it sits over the product cards; a tap that falls through to a card does nothing)
+    ok(await p.evaluate(() => { const c = document.querySelector('.sn-chest'); if (!c) return false; const r = c.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === c || c.contains(e)); }), 'the floating chest is the topmost thing under its own centre (taps reach it)');
+    await p.tap('.sn-chest'); await sleep(800);
+    ok(await p.evaluate(() => document.getElementById('sheetBg').classList.contains('show') && !!document.getElementById('chestKey')), 'tapping the floating chest opens the Treasure Chest page');
+    await p.evaluate(() => closeSheet()); await sleep(400);
     await p.evaluate(() => showPage('promo')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Share shows its banner');
     await p.evaluate(() => showPage('network')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Team shows its banner');
     await p.evaluate(() => showPage('account')); await sleep(1500); ok(await p.evaluate(() => /background-image[^"]*data:image\/png/.test(document.querySelector('.sn-myh').getAttribute('style') || '')), 'My shows its banner'); ok(await p.evaluate(() => !!document.querySelector('.sn-av img')), 'My shows the profile picture');

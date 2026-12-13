@@ -881,12 +881,12 @@ window.doRegister = async function(){
   // See firebaseReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
   if (!(window.fbCreateUser && window.fbAuth)) {
-    setBtnLoading('regBtn', true, 'Register', 'Processing...');
+    setBtnLoading('regBtn', true, 'Register', 'Signing up...');
     const ready = await firebaseReady(8000, 'fbCreateUser');
     setBtnLoading('regBtn', false, 'Register');
     if (!ready) return regError('Sign-up is not available right now. Check your connection and try again.');
   }
-  setBtnLoading('regBtn', true, 'Register', 'Processing...');
+  setBtnLoading('regBtn', true, 'Register', 'Signing up...');
   STATE.refCode = referral; window._snRef = referral;
   window._pendingRegPin = tradePin;
   window._pendingRegPhone = phone;
