@@ -185,21 +185,21 @@ ck(api.settingsDocId('ke') === 'region-ke', 'Kenya gets its own');
 
 console.log('\n— the number a member types —');
 api.setCurrent(UG);
-ck(api.cleanPhone('0742730382') === '+256742730382', 'a Ugandan 07 number is accepted');
+ck(api.cleanPhone('642730382') === '+256742730382', 'a Ugandan 07 number is accepted');
 ck(api.cleanPhone('742730382') === '+256742730382', 'so is the bare 9-digit form');
 ck(api.cleanPhone('256742730382') === '+256742730382', 'and the full international one');
 ck(api.cleanPhone('0412345678') === null, 'a Ugandan landline is refused (wrong prefix)');
 ck(api.cleanPhone('07427303') === null, 'and a short number is refused');
 api.setCurrent(KE);
-ck(api.cleanPhone('0712345678') === '+254712345678', 'a Kenyan number gets Kenyaʼs code, not Ugandaʼs');
-ck(api.cleanPhone('0112345678') === '+254112345678', 'and Kenyaʼs second mobile block is accepted');
+ck(api.cleanPhone('612345678') === '+254712345678', 'a Kenyan number gets Kenyaʼs code, not Ugandaʼs');
+ck(api.cleanPhone('612345678') === '+254112345678', 'and Kenyaʼs second mobile block is accepted');
 ck(api.cleanPhone('0212345678') === null, 'while a prefix Kenya did not list is refused');
 ck(api.cleanPhone('256742730382') === null, 'a Ugandan number is not a valid Kenyan one');
 {
   const anyPrefix = api.normalizeRegion({ key: 'zz', name: 'Nowhere', currency: 'ZZZ', dialCode: '999', localLength: 8, prefixes: [] }, 'zz');
   api.setCurrent(anyPrefix);
   ck(api.cleanPhone('012345678') === '+99912345678', 'a country with no prefix list takes any number of the right length');
-  ck(api.cleanPhone('0123456789') === null, 'but still not the wrong length');
+  ck(api.cleanPhone('623456789') === null, 'but still not the wrong length');
 }
 
 console.log('\n— the money label —');
@@ -210,7 +210,7 @@ ck(api.fmtMoney(30000) === 'KES 30,000', 'Kenya reads KES');
 ck(api.fmtMoney(1234.5) === 'KES 1,234.50', 'and cents still show where they exist');
 
 console.log('\n— the login address, which the app and the server must agree on —');
-for (const [region, local] of [[UG, '0742730382'], [UG, '742730382'], [KE, '0712345678'], [KE, '712345678']]) {
+for (const [region, local] of [[UG, '642730382'], [UG, '742730382'], [KE, '612345678'], [KE, '712345678']]) {
   api.setCurrent(region);
   const server = api.phoneToEmail(api.cleanPhone(local) || local);
   const app = clientApi(pubView(region)).phoneToEmail(clientApi(pubView(region)).cleanPhone(local) || local);
@@ -229,7 +229,7 @@ ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
   const ug = api.phoneToEmail('+256712345678');
   api.setCurrent(KE);
   const ke = api.phoneToEmail('+254712345678');
-  ck(ug !== ke, `0712345678 in Uganda and in Kenya are different accounts (${ug} vs ${ke})`);
+  ck(ug !== ke, `612345678 in Uganda and in Kenya are different accounts (${ug} vs ${ke})`);
 }
 
 {
@@ -249,10 +249,10 @@ ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
     dialCode: '256', localLength: 9, prefixes: ['7'] }, 'ug2');
   ck(ug2.isDefault === false, 'a second Uganda is not the founding region');
   api.setCurrent(ug2);
-  ck(api.phoneToEmail('0769968158') === '769968158@chipz-platform.com',
+  ck(api.phoneToEmail('669968158') === '769968158@chipz-platform.com',
     'but its members still sign in with the address every deployed account already has');
   const appSide = clientApi(pubView(ug2));
-  ck(appSide.phoneToEmail('0769968158') === '769968158@chipz-platform.com',
+  ck(appSide.phoneToEmail('669968158') === '769968158@chipz-platform.com',
     'and the app agrees, because the server tells it which shape to use');
   // The flag has to travel, or the app cannot know: it depends on the
   // FOUNDING region's dialling code, which is not in its own region block.
@@ -275,13 +275,13 @@ ck(api.phoneToEmail('+254712345678') === '254712345678@chipz-platform.com',
   // founding bare-local shape as a fallback can resolve the same local digits
   // to a different country's Firebase UID when the password happens to match.
   const ke = clientApi(pubView(KE));
-  const cands = ke.loginAddressCandidates('0712345678');
+  const cands = ke.loginAddressCandidates('612345678');
   ck(cands.length === 1, 'a dial-code country has exactly one login namespace');
   ck(cands[0] === '254712345678@chipz-platform.com', 'that namespace is this country’s own canonical shape');
   api.setCurrent(UG);
-  const ugAddr = api.phoneToEmail('0712345678');
+  const ugAddr = api.phoneToEmail('612345678');
   ck(!cands.includes(ugAddr), 'it never falls back into the founding country’s bare-local namespace');
-  const ugCands = clientApi(pubView(UG)).loginAddressCandidates('0742730382');
+  const ugCands = clientApi(pubView(UG)).loginAddressCandidates('642730382');
   ck(ugCands[0] === '742730382@chipz-platform.com', 'Uganda tries the bare address first');
   ck(ugCands.includes('256742730382@chipz-platform.com'),
     'the founding country may keep its own dial-prefixed migration fallback');

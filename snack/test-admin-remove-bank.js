@@ -23,14 +23,14 @@ function setup(rows) {
   return { store, call, audit };
 }
 (async () => {
-  const mk = () => setup({ b1: { userId: 'u1', network: 'MTN', phone: '0771234567', holder: 'A' }, b2: { userId: 'u2', network: 'Airtel', phone: '0750000000', holder: 'B' } });
+  const mk = () => setup({ b1: { userId: 'u1', network: 'MTN', phone: '671234567', holder: 'A' }, b2: { userId: 'u2', network: 'Airtel', phone: '650000000', holder: 'B' } });
   let t = mk(), r;
   r = await t.call({ userId: 'u1', accountId: 'b1' }, false); eq(r.code, 401, 'staff cannot remove'); ok(t.store.has('b1'), 'nothing removed');
   r = await t.call({ userId: 'u1' }); eq(r.code, 400, 'accountId required');
   r = await t.call({ userId: 'u1', accountId: 'b2' }); eq(r.code, 404, "another member's account is refused"); ok(t.store.has('b2'), 'the other account is untouched');
   r = await t.call({ userId: 'u1', accountId: 'nope' }); eq(r.code, 404, 'unknown account');
   r = await t.call({ userId: 'u1', accountId: 'b1' }); eq(r.code, 200, 'owner removes it'); ok(!t.store.has('b1'), 'deleted'); ok(t.store.has('b2'), 'other member keeps theirs');
-  eq(t.audit.length, 1, 'one audit row'); eq(t.audit[0][0], 'bank_account_removed'); eq(t.audit[0][1].phone, '0771234567');
+  eq(t.audit.length, 1, 'one audit row'); eq(t.audit[0][0], 'bank_account_removed'); eq(t.audit[0][1].phone, '671234567');
   t = mk(); const both = await Promise.all([t.call({ userId: 'u1', accountId: 'b1' }), t.call({ userId: 'u1', accountId: 'b1' })]);
   eq(both.map(x => x.code).sort(), [200, 404], 'two clicks: one removes it, the other is told it is already gone'); eq(t.audit.length, 1, 'logged once');
   const admin = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');

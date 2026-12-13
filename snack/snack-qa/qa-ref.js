@@ -8,7 +8,7 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   await A('/admin/products/add-starters', {});
   const mk = async (phone, ref) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: ref || '', pin: '123456', phone }, su.j.token); const acc = (await J('GET', '/account', null, su.j.token)).j.account; return { t: su.j.token, code: acc.referralCode, id: acc.id || acc.userId, phone }; };
-  const a = await mk('0711000001'), b = await mk('0711000002', a.code), c = await mk('0711000003', b.code), d = await mk('0711000004', c.code);
+  const a = await mk('611000001'), b = await mk('611000002', a.code), c = await mk('611000003', b.code), d = await mk('611000004', c.code);
   const bal = async u => Number(((await J('GET', '/account', null, u.t)).j.account || {}).walletBalance);
   const us = ((await (await fetch(base + '/admin/users', { headers: ADM })).json()).users) || [];
   for (const x of [a, b, c, d]) { const u = us.find(z => z.phone.endsWith(x.phone.slice(1))); x.id = u.id; }
@@ -21,10 +21,10 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   const r2 = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t); const r3 = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t); const r4 = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t);
   ok(r4.s >= 400, 'the 4th purchase of vip-1 is refused (limit 3): ' + (r4.j.message || '')); 
   const t = await J('GET', '/team', null, c.t); console.log('team route:', t.s, JSON.stringify(t.j).slice(0, 160));
-  const reg = await J('POST', '/auth/signup', { phone: '0711000001', password: 'secret12' }); ok(reg.s === 409 || reg.s >= 400, 'registering the same phone again is refused: ' + reg.s);
+  const reg = await J('POST', '/auth/signup', { phone: '611000001', password: 'secret12' }); ok(reg.s === 409 || reg.s >= 400, 'registering the same phone again is refused: ' + reg.s);
   const e1 = await J('POST', '/auth/signup', { phone: '0811000009', password: 'secret12' }); ok(e1.s === 400, 'a number that does not start 01/05/07 is refused: ' + (e1.j.message || '').slice(0, 70));
   const e2 = await J('POST', '/auth/signup', { phone: '711000009', password: 'secret12' }); ok(e2.s === 400, '9 digits without the leading 0 is refused');
   const e3 = await J('POST', '/auth/signup', { phone: '+225 07 11 00 00 11', password: 'secret12' }); ok(e3.s === 200, 'the international form +225 07 11 00 00 11 is accepted');
-  const l = await J('POST', '/auth/login', { phone: '0711000011', password: 'secret12' }); ok(l.s === 200, 'and logs in with the plain 0711000011');
+  const l = await J('POST', '/auth/login', { phone: '611000011', password: 'secret12' }); ok(l.s === 200, 'and logs in with the plain 0711000011');
   child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0);
 })();

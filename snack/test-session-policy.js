@@ -27,22 +27,22 @@ function fakeDb(){
 async function serverChecks(){
   const now = 1800000000000;
   let db = fakeDb();
-  const { token, authTime, expiresAt } = await createMemberSession(db, 'member-a', '0770000001', now);
+  const { token, authTime, expiresAt } = await createMemberSession(db, 'member-a', '670000001', now);
   assert(token.length >= 40, 'tokens are long random strings');
   assert.equal(expiresAt, now + MEMBER_MAX_MS); assert.equal(authTime, now / 1000);
   assert(!db.rows.has(token) && db.rows.has(tokenKey(token)), 'only a hash of the token is stored, never the token');
   assert.equal(JSON.stringify([...db.rows.values()]).includes(token), false, 'the token appears nowhere in the stored record');
   const ok = await checkMemberSession(db, token, false, now);
-  assert.deepEqual([ok.uid, ok.phone, ok.auth_time], ['member-a', '0770000001', now / 1000]);
+  assert.deepEqual([ok.uid, ok.phone, ok.auth_time], ['member-a', '670000001', now / 1000]);
   assert(await checkMemberSession(db, token, false, now + 16 * 60 * 1000), 'member remains signed in past the old 15-minute limit');
   // no time limit: a month of silence, a year, even five years, and the member is still signed in; only revocation ends a session
   const DAY = 24 * 60 * 60 * 1000;
   for (const d of [1 / 6, 1, 30, 365, 5 * 365]) assert(await checkMemberSession(db, token, false, now + d * DAY), 'still signed in after ' + d + ' days without activity');
   assert(await checkMemberSession(db, token, true, now + 400 * DAY), 'a heartbeat after 400 days is accepted');
-  db = fakeDb(); const b = await createMemberSession(db, 'long', '0770000003', now);
+  db = fakeDb(); const b = await createMemberSession(db, 'long', '670000003', now);
   for (let t = now + 60000; t < now + 12 * 60 * 60 * 1000; t += 3600000) assert(await checkMemberSession(db, b.token, true, t), 'activity keeps working past the old four-hour end');
   // revocation
-  db = fakeDb(); const r = await createMemberSession(db, 'member-b', '0770000004', now), r2 = await createMemberSession(db, 'member-b', '0770000004', now), other = await createMemberSession(db, 'member-c', '0770000005', now);
+  db = fakeDb(); const r = await createMemberSession(db, 'member-b', '670000004', now), r2 = await createMemberSession(db, 'member-b', '670000004', now), other = await createMemberSession(db, 'member-c', '670000005', now);
   await revokeMemberSession(db, r.token);
   assert.equal(await checkMemberSession(db, r.token, true, now + 1000), null, 'a logged-out token stops working at once');
   assert(await checkMemberSession(db, r2.token, false, now + 1000), 'only that session ended');
@@ -127,13 +127,13 @@ function clientChecks(panel, idleMs, maxMs){
     updateIf: async (_c, d) => { rows.set(id, Object.assign({}, rows.get(id), d)); return true; } }),
     where: () => ({ get: async () => ({ docs: [...rows].map(([id, d]) => ({ id, data: () => d, ref: { update: async x => rows.set(id, Object.assign({}, rows.get(id), x)) } })) }) }) }) };
   const sp = require('./session-policy');
-  const a = await sp.createMemberSession(db, 'speed-member', '0770000009');
+  const a = await sp.createMemberSession(db, 'speed-member', '670000009');
   reads = 0;
   for (let i = 0; i < 20; i++) assert(await sp.checkMemberSession(db, a.token), 'recognised');
   assert.equal(reads, 1, '20 requests with one session cost ONE database read');
   await sp.revokeMemberSession(db, a.token);
   assert.equal(await sp.checkMemberSession(db, a.token), null, 'a revoked session stops working at once, not after the cache');
-  const b = await sp.createMemberSession(db, 'speed-member', '0770000009');
+  const b = await sp.createMemberSession(db, 'speed-member', '670000009');
   assert(await sp.checkMemberSession(db, b.token));
   await sp.revokeAllMemberSessions(db, 'speed-member');
   assert.equal(await sp.checkMemberSession(db, b.token), null, 'ending all sessions of a member also clears the remembered copies');

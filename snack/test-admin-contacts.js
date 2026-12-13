@@ -28,10 +28,10 @@ const U = (phone, extra) => Object.assign({ id: 'id-' + phone, phone, referralCo
 
 // ---- one number, cleaned
 const p0 = page([]);
-for (const [raw, want] of [['+256770300047', '+256770300047'], ['256770300047', '256770300047'], ['0770300047', '0770300047'], ['0770 300 047', '0770300047'], ['+256 770-300-047', '+256770300047'],
+for (const [raw, want] of [['+256770300047', '+256770300047'], ['256770300047', '256770300047'], ['670300047', '670300047'], ['0770 300 047', '0770300047'], ['+256 770-300-047', '+256770300047'],
   [' +256770300047 ', '+256770300047'], ['+256(770)300047', '+256770300047'], ['', ''], [null, ''], [undefined, ''], ['Not set', ''], ['12345', ''], ['1234567', '1234567'], ['1234567890123456', '']])
   eq(p0.contactNumber(raw), want, 'number of ' + JSON.stringify(raw));
-ok(p0.contactNumber('0770300047abc') === '0770300047', 'letters are dropped, only the digits stay');
+ok(p0.contactNumber('670300047abc') === '670300047', 'letters are dropped, only the digits stay');
 
 // ---- the list: every user, no cap of 500, duplicates and unusable numbers left out, banned users included, order kept
 const many = []; for (let i = 0; i < 1200; i++) many.push(U('+25677' + String(1000000 + i)));
@@ -81,8 +81,8 @@ t = page([], ''); t.saveContactsVcf(); ok(t.log.downloads.length === 0 && t.log.
 t = page([U('Not set'), U('')], ''); t.saveContactsVcf(); ok(t.log.downloads.length === 0, 'users without a usable number: nothing is downloaded');
 
 // ---- Copy numbers: separated by commas, only numbers
-t = page([U('+256770300047'), U('+256770300089'), U('0751111111')]); t.copyContactNumbers({});
-eq(t.log.copied, [['+256770300047,+256770300089,0751111111', 'Copied 3 numbers']], 'numbers separated by commas, no spaces, no names; the owner is told how many');
+t = page([U('+256770300047'), U('+256770300089'), U('651111111')]); t.copyContactNumbers({});
+eq(t.log.copied, [['+256770300047,+256770300089,651111111', 'Copied 3 numbers']], 'numbers separated by commas, no spaces, no names; the owner is told how many');
 ok(/^\+?\d+(,\+?\d+)*$/.test(t.log.copied[0][0]), 'only numbers and commas');
 t = page(many); t.copyContactNumbers({}); ok(t.log.copied[0][0].split(',').length === 1201 && /^\+?\d+(,\+?\d+)*$/.test(t.log.copied[0][0]), 'all 1,201 numbers, comma separated');
 t = page([U('+256770300047')]); t.copyContactNumbers({}); eq(t.log.copied, [['+256770300047', 'Copied 1 number']], 'one number: no comma, singular');

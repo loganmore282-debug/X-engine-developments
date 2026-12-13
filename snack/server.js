@@ -320,7 +320,7 @@ function corsHostAllowed(host) {
 // one place, to a 503 the app reads as "try again" rather than "logged out".
 // Routes need no changes, and nothing is touched unless _decodeAuth() flagged
 // this exact request.
-// The server's clock on every reply (milliseconds since 1970): the app's countdown to the 00:00 settlement follows the SERVER's time, not the phone's.
+// The server's clock on every reply (milliseconds since 1970): the app's countdown to the next settlement follows the SERVER's time, not the phone's.
 app.use((req, res, next) => { if (typeof res.setHeader === 'function') res.setHeader('X-Server-Time', String(Date.now())); next(); });
 app.use((req, res, next) => {
   const send = res.json.bind(res);
@@ -347,7 +347,7 @@ app.use(cors({
     } catch (_) {}
     cb(null, false);
   },
-  exposedHeaders: ['X-Server-Time'],   // the app reads the server's clock from it, so the Orders countdown to 00:00 is right even on a phone whose own clock is wrong
+  exposedHeaders: ['X-Server-Time'],   // the app reads the server's clock from it, so the Orders countdown to the next settlement is right even on a phone whose own clock is wrong
   // ── WHY maxAge IS SET ──
   // A preflight is a whole extra round trip, and Chromium caches one for
   // only FIVE SECONDS by default -- so every POST paid for two requests,
@@ -428,14 +428,14 @@ const SHARE_DOMAIN = (() => {
   const d = String(process.env.SHARE_DOMAIN || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^\*\./, '').replace(/\/.*$/, '');
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d) ? d : '';
 })();
-// Snack runs for ONE country: Côte d'Ivoire (+225, the FCFA franc; owner: "French, FCFA and the Ivory Coast country code"). Mobile numbers are +225 then 10 digits
-// that START WITH the 0 -- since 2021 the 0 is part of the number (01 Moov, 05 MTN, 07 Orange), so it is kept (see localDigits). The currency CODE stays XOF in storage;
-// what a member READS is FCFA (currencySymbol / currencyLabel()). There is no other region. The member app is French only.
+// Snack runs for ONE country: Cameroon (+237, the Central African CFA franc, XAF; owner: "it will be Cameroon, even the country code and the time"). A mobile number is +237
+// then 9 digits that start with 6 (MTN 650-654 / 67x / 68x, Orange 655-659 / 69x); there is no trunk 0. The currency CODE stays XAF in storage; what a member READS is FCFA
+// (currencySymbol / currencyLabel()). Cameroon is on West Africa Time, UTC+1 all year (no daylight saving). There is no other region. English and French.
 const SNACK_REGIONS = {
-  ci: { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'FCFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0,
+  cm: { key: 'cm', name: 'Cameroon', currency: 'XAF', currencySymbol: 'FCFA', dialCode: '237', localLength: 9, localLengths: [9], prefixes: ['6'], utcOffsetMin: 60,
         active: true, isDefault: true, languages: ['en', 'fr'], defaultLang: 'en' },
 };
-const DEFAULT_REGION_KEY = 'ci';
+const DEFAULT_REGION_KEY = 'cm';
 const DEFAULT_REGION = Object.freeze(SNACK_REGIONS[DEFAULT_REGION_KEY]);
 let _mainAllowedHosts = [];
 let _baseDomain = 'snack-platform.com';
@@ -566,7 +566,7 @@ const DEFAULT_SETTINGS = {
   shareMessage: 'Join me on {app}',
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: '{app}',
-  welcomeLines: 'Recharge from FCFA 780 and buy a vip product.\nYour daily profit is paid at 00:00.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
+  welcomeLines: 'Recharge from FCFA 780 and buy a vip product.\nYour daily profit is paid every 24 hours.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
@@ -689,7 +689,7 @@ async function getSettings() {
     _settingsCache = Object.assign({}, DEFAULT_SETTINGS, stored);
     // The currency is written FCFA. Texts the owner (or the first install) saved with the old "CFA" read FCFA too, without anyone re-saving them.
     if (_settingsCache.welcomeTitle === 'Welcome to {app}') _settingsCache.welcomeTitle = '{app}';   // the welcome popup's title is just the app name
-    for (const k of ['welcomeTitle', 'welcomeLines', 'shareMessage', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA');
+    for (const k of ['welcomeTitle', 'welcomeLines', 'shareMessage', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily profit is paid every 24 hours.');
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
     refreshHostPolicy(_settingsCache);
     _settingsCacheTs = Date.now();
@@ -953,15 +953,15 @@ async function getAboutHtml() {
 // transactions, because those are written inside their own region's context
 // (request-scoped for anything they do themselves, withUserRegion() for
 // maturity payouts and referral commissions).
-// What a person READS in front of an amount: XOF is written FCFA (the stored/sent code stays XOF); every other code is printed as it is.
+// What a person READS in front of an amount: XAF (and the older XOF rows) are written FCFA (the stored/sent code stays XAF); every other code is printed as it is.
 function currencyLabel(code) {
   const c = String(code || '').toUpperCase();
-  return c === 'XOF' ? 'FCFA' : c;
+  return (c === 'XAF' || c === 'XOF') ? 'FCFA' : c;
 }
 function fmtMoney(n, currency) {
   const v = Number(n) || 0;
   const hasCents = Math.round(v * 100) % 100 !== 0;
-  const cur = currencyLabel(currency || currentRegion().currency || 'XOF');
+  const cur = currencyLabel(currency || currentRegion().currency || 'XAF');
   // Grouping only -- 'en-US' is a digit-grouping locale here, not a
   // currency, so the same "1,234,567" shape is right for every region and
   // the label in front of it is what changes.
@@ -971,7 +971,7 @@ function fmtMoney(n, currency) {
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 // Cut the text first: the tag-stripping pattern is quadratic on a long run of '<' with no '>', so an unbounded string could freeze the one-process server.
 function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g, '').trim(); }
-// The region's own wall clock. Abidjan (UTC+0, no daylight saving) for Côte d'Ivoire, and whatever
+// The region's own wall clock. Cameroon (West Africa Time, UTC+1, no daylight saving), and whatever
 // utcOffsetMin the admin set for any other country -- a withdraw window of
 // "09:00 to 17:00" has to mean nine in the morning where the member lives,
 // not nine in Kampala. Named eatNow() still because every caller and every
@@ -1044,23 +1044,21 @@ function eatNextMidnight(ts) {
   const dayStart = Math.floor((ts + tzOffMs()) / 86400000) * 86400000;
   return dayStart + 86400000 - tzOffMs();
 }
-// ── Cashback timing: Côte d'Ivoire MIDNIGHT (00:00), not 24 hours after purchase ──
-// The k-th payment (k = 1..total) is due at the first local midnight AFTER the purchase, plus (k-1) days. A product bought
-// at 15:00 therefore pays at 00:00 the next night, then every night at 00:00, `total` payments in all; the last one
-// is the maturity payment. Côte d'Ivoire has no daylight saving, so the day length is a constant 86,400,000 ms.
-// Every midnight pays: there is no weekend rest.
+// ── Cashback timing: a rolling 24 HOURS from the purchase (owner: "make daily profit credit 24hrs") ──
+// The k-th payment (k = 1..total) is due exactly k x 24 hours after the purchase. A product bought at 15:03 pays at 15:03 the next day, then
+// every 24 hours, `total` payments in all; the last one is the maturity payment. Cameroon has no daylight saving, so a day is a constant
+// 86,400,000 ms and "24 hours later" is also "the same clock time tomorrow". Every day pays: there is no weekend rest.
 function payoutDueAtMs(createdMs, k) {
-  return eatNextMidnight(createdMs) + (Math.max(1, k) - 1) * 86400000;
+  return createdMs + Math.max(1, k) * 86400000;
 }
 function payoutsDueCount(createdMs, now, total) {
-  const first = eatNextMidnight(createdMs);
-  if (now < first) return 0;
-  return Math.min(total, Math.floor((now - first) / 86400000) + 1);
+  if (now < createdMs + 86400000) return 0;
+  return Math.min(total, Math.floor((now - createdMs) / 86400000));
 }
 // The instants of the first `total` payments, in one pass (analytics asks for every contract).
 function payoutInstants(createdMs, total) {
-  const first = eatNextMidnight(createdMs), out = [];
-  for (let i = 0; i < total; i++) out.push(first + i * 86400000);
+  const out = [];
+  for (let i = 1; i <= total; i++) out.push(createdMs + i * 86400000);
   return out;
 }
 function eatParts(ts) {
@@ -1079,12 +1077,12 @@ function localDigits(raw, region) {
   return localDigitsRaw(raw, r);
 }
 function localDigitsRaw(raw, r) {
-  const dial = String(r.dialCode || '225');
+  const dial = String(r.dialCode || '237');
   // A region may allow more than one length (some countries allow 9 or 10 digits); `localLength` alone is the one-length case.
   const lens = (Array.isArray(r.localLengths) && r.localLengths.length ? r.localLengths : [r.localLength || 9]).map(Number).filter(n => n > 0);
   const s = String(raw || '').replace(/\D/g, '');
   if (s.startsWith(dial) && lens.some(l => s.length === dial.length + l)) return s.slice(dial.length);
-  // Côte d'Ivoire numbers START WITH the 0 (01 / 05 / 07 ...), which is part of the number, not a trunk zero.
+  // A region whose numbers START WITH the 0 keeps it (the 0 is part of the number); Cameroon's start with 6, so a typed leading 0 is a trunk zero and is dropped.
   const keepsZero = (Array.isArray(r.prefixes) && r.prefixes.filter(Boolean).length > 0 && r.prefixes.filter(Boolean).every(x => String(x).startsWith('0')));
   if (!keepsZero && s.startsWith('0') && lens.some(l => s.length === l + 1)) return s.slice(1);
   if (lens.includes(s.length)) return s;
@@ -1132,8 +1130,8 @@ function phoneToEmail(phone, region) {
   const local = localDigits(phone, r) || (keepsZero ? String(phone).replace(/\D/g, '') : String(phone).replace(/\D/g, '').replace(/^0+/, ''));
   return (regionUsesBareLocal(r) ? local : String(r.dialCode || '') + local) + '@snack-platform.com';
 }
-// STRICT on purpose — for Côte d'Ivoire every real mobile number is 225 + exactly 10
-// digits starting with 01, 05 or 07, and each other region declares its own length and
+// STRICT on purpose — for Cameroon every real mobile number is 237 + exactly 9
+// digits starting with 6, and each other region declares its own length and
 // allowed leading digits in the admin panel. Rejects anything that doesn't
 // reduce to exactly that, so a garbled/wrong-country number never reaches a
 // payment provider.
@@ -1173,11 +1171,11 @@ function cleanPhone(raw, region) {
   return '+' + String(r.dialCode || '') + local;
 }
 // The two shapes a number may be typed in, spelled out for THIS region, so
-// "use the format 07XXXXXXXX or +22507XXXXXXXX" is right in Côte d'Ivoire and right
+// "use the format 6XXXXXXXX or +2376XXXXXXXX" is right in Cameroon and right
 // everywhere else without a second sentence to maintain.
 function phoneFormatHint(region) {
   const r = region || currentRegion();
-  const len = Number(r.localLength) || 10;
+  const len = Number(r.localLength) || 9;
   const lead = (Array.isArray(r.prefixes) && r.prefixes[0]) || '';
   const body = lead + 'X'.repeat(Math.max(0, len - lead.length));
   const keepsZero = (Array.isArray(r.prefixes) && r.prefixes.filter(Boolean).length > 0 && r.prefixes.filter(Boolean).every(x => String(x).startsWith('0')));
@@ -1227,14 +1225,11 @@ function depositSenderPhone(body, accountPhone, keys) {
   return fallback ? { phone: fallback }
                   : { error: 'Enter a valid Mobile Money number.' };
 }
-// Withdrawal ("Bind bank card") accounts: owner: "put Wave only in all". Wave is a wallet (a phone number, +225, 10 digits). The admin pays each one by hand and
-// marks it paid. Accounts saved under an older network name (the old network names) stay in the database but cannot be chosen again.
-const PAYOUT_ACCOUNT_TYPES = Object.freeze({
-  'Wave': 'wallet', 'Orange Money': 'wallet', 'MTN Money': 'wallet', 'Moov Money': 'wallet',
-  'Afriland First Bank': 'bank', 'Banque Atlantique': 'bank', 'BICICI': 'bank', 'Bridge Bank': 'bank', 'Coris Bank': 'bank', 'Ecobank': 'bank', 'NSIA Banque': 'bank',
-  'Orabank': 'bank', 'Société Générale': 'bank', 'Stanbic Bank': 'bank', 'UBA': 'bank', 'Versus Bank': 'bank' });
+// Withdrawal ("Bind bank card") accounts for Cameroon: a mobile wallet, MTN or Orange (a phone number, +237, 9 digits) -- the two BankPay can pay out to (its Cameroon list: MTN CM0001,
+// ORANGE CM0002). The admin can pay one by hand or send it through BankPay. Accounts saved under an older network name (Wave and the rest) stay in the database but cannot be chosen again.
+const PAYOUT_ACCOUNT_TYPES = Object.freeze({ 'MTN Money': 'wallet', 'Orange Money': 'wallet' });
 const NETWORK_NAMES = new Set(Object.keys(PAYOUT_ACCOUNT_TYPES));
-const ALL_PAYOUT_NETWORKS = new Set([...NETWORK_NAMES]);
+const ALL_PAYOUT_NETWORKS = new Set([...NETWORK_NAMES, 'Wave', 'Moov Money', 'Afriland First Bank', 'Banque Atlantique', 'BICICI', 'Bridge Bank', 'Coris Bank', 'Ecobank', 'NSIA Banque', 'Orabank', 'Société Générale', 'Stanbic Bank', 'UBA', 'Versus Bank']);
 const PAYOUT_CHOICE_MSG = 'Please choose a bank or wallet from the list.';
 function isBankNetwork(network) { return PAYOUT_ACCOUNT_TYPES[String(network || '')] === 'bank'; }
 const MAX_MONEY_AMOUNT = 999_999_999;
@@ -1862,12 +1857,12 @@ async function _markDepositFailedNow(depRef, userId, reason, via) {
   return true;
 }
 
-// ── DAILY CASHBACK AT 00:00 (settle-on-read + a 1s background sweep) ──
-// Owner: "all daily cashback settled at midnight, 00:00 exactly". Each product pays expectedReturn / cycle days, one payment at every
-// local midnight (the region's own 00:00; the first one at the first midnight AFTER the purchase), using cumulative-target allocation
+// ── DAILY CASHBACK EVERY 24 HOURS (settle-on-read + a 0.5s background sweep) ──
+// Owner: "make daily profit credit 24hrs". Each product pays expectedReturn / cycle days, one payment every 24 hours after its purchase
+// (the first one 24 hours after it), using cumulative-target allocation
 // (round(expectedReturn * paymentsDue / total)) so the payments always add up to EXACTLY expectedReturn on the last one, for any ratio.
 // A product that is behind (a restart, a deploy) is caught up one payment at a time, each under its own token `<investmentId>:<k>`.
-// The sweep is aimed at the next midnight (`nextPayoutAt`).
+// The sweep looks at each product's own next payment time (`nextPayoutAt`).
 const _creditingPayouts = new Set();
 // Maturity payouts run from the reconciler, outside any request, so they
 // have no region of their own -- and the description they stamp on the
@@ -1896,7 +1891,7 @@ async function _settleDueInvestmentNow(doc) {
   const createdMs = tsMillis(inv.createdAt) || Date.now();
   const dueCount = payoutsDueCount(createdMs, Date.now(), total) - made;
   if (dueCount <= 0) {
-    // Nothing is due, yet the sweep's hint says it is (a purchase a few milliseconds either side of 00:00, or a row
+    // Nothing is due, yet the sweep's hint says it is (a purchase a few milliseconds either side of the due instant, or a row
     // with no hint): put the hint at the real due time, or this product is re-read every 0.5 s until then.
     if (tsMillis(inv.createdAt) && !(tsMillis(inv.nextPayoutAt) > Date.now())) {
       doc.ref.update({ nextPayoutAt: new Date(payoutDueAtMs(createdMs, made + 1)) }).catch(() => {});
@@ -2958,7 +2953,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone, opts) 
       // working". Two regions sharing a currency have no arithmetic problem,
       // which is the only thing this rule was ever protecting.
       if (String(refDoc.data().regionKey || DEFAULT_REGION_KEY) !== DEFAULT_REGION_KEY)
-        return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Côte d\'Ivoire referral code.' } });
+        return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Cameroon referral code.' } });
       referrerId = refDoc.id;
     }
 
@@ -5111,7 +5106,7 @@ app.post('/admin/settings/update', async (req, res) => {
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only the Côte d\'Ivoire settings are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only the Cameroon settings are supported.' });
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -5562,7 +5557,7 @@ app.post('/admin/products/save', async (req, res) => {
   try {
     const list = Array.isArray(req.body.products) ? req.body.products : [];
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Côte d\'Ivoire products are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Cameroon products are supported.' });
     const sanitized = [];
     // Owner: "make sure all 2 asset name fields are editable" -- Key is no
     // longer locked once an asset exists, so a save can now be a RENAME
@@ -6637,7 +6632,7 @@ app.post('/admin/debit', async (req, res) => {
 // number of a level 2 or level 3 stranger is never sent to a phone at all.
 function maskDownlinePhone(phone) {
   let d = String(phone || '').replace(/\D/g, '');
-  const dl = String(currentRegion().dialCode || '225');
+  const dl = String(currentRegion().dialCode || '237');
   if (d.startsWith(dl)) d = d.slice(dl.length);
   d = d.replace(/^0+/, '');
   return d.length < 7 ? '' : d.slice(0, 3) + '****' + d.slice(7);   // as the owner's Team list: 769****67 (9 digits), 078****699 (10 digits): the 4 digits after the first three are hidden
@@ -6720,7 +6715,7 @@ app.post('/admin/deposits/list', async (req, res) => {
     res.json({ status: 'success', deposits: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all' });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-// ── WAVE RECHARGE (Côte d'Ivoire) ──
+// ── MANUAL (Wave) RECHARGE -- the older hand-checked flow, kept only so old orders and the admin review tools still work; the app's Recharge now uses BankPay ──
 // Owner: the only way to recharge is Wave. The admin adds a Wave payment (the payment link the "Open the app to pay"
 // button opens and/or the QR picture) under Wave payments. A member opens the Wave pages, types their wallet number, is shown
 // the link / QR for 30 minutes, pays from their own Wave app, then sends their wallet number and (QR page) the transaction number.
@@ -6748,7 +6743,7 @@ async function activePayChannels() {
 function payChannelPublic(c) {
   return { id: c.id, name: c.name || 'Wave', kind: 'wave', logo: '' };
 }
-// A member's wallet number for the Wave pages: digits only, exactly the region's local length (Cote d'Ivoire: 10).
+// A member's wallet number for the Wave pages: digits only, exactly the region's local length (Cameroon: 9).
 function waveWalletDigits(v) {
   const d = String(v == null ? '' : v).replace(/\D/g, '');
   return d.length === (Number(currentRegion().localLength) || 10) ? d : '';
@@ -7305,9 +7300,8 @@ function bandOf(h) {
   if (h >= 17 && h < 21) return 'evening';
   return 'night';
 }
-// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls at Abidjan midnight (00:00),
-// the first one at the first midnight after purchase (see payoutDueAtMs). `created` below is the anchor that makes
-// "created + k days" equal the k-th payment's instant, so the rest of the maths reads the same as before.
+// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls 24 hours after the one before it,
+// the first one 24 hours after purchase (see payoutDueAtMs).
 function analyticsContractDay(inv, start, end, now) {
   const created0 = tsMillis(inv.createdAt);
   const total = Number(inv.payoutsTotal);
@@ -7318,7 +7312,7 @@ function analyticsContractDay(inv, start, end, now) {
       !Number.isFinite(expected) || expected < 0 || !Number.isInteger(made) ||
       made < 0 || made > total || !Number.isFinite(paid) || paid < 0) return null;
   const target = n => Math.round(expected * n / total);
-  // t[k-1] is the instant of the k-th payment (every local midnight).
+  // t[k-1] is the instant of the k-th payment (every 24 hours after the purchase).
   const t = payoutInstants(created0, total);
   let first = 1, last = 0, due = 0;
   while (first <= total && t[first - 1] < start) first++;      // first payment at or after `start`
@@ -7548,7 +7542,7 @@ app.post('/admin/analytics', async (req, res) => {
     });
     activeInvestors = activeMemberIds.size;
     // PLANS: active plans, when they close, and which products are bought most. Active plans come from the active scan, "most purchased" from every
-    // active or finished purchase held (the newest 10,000). A plan's last payment falls at the `payoutsTotal`-th midnight after it was bought.
+    // active or finished purchase held (the newest 10,000). A plan's last payment falls `payoutsTotal` x 24 hours after it was bought.
     const plans = { active: { count: 0, invested: 0, expected: 0, remaining: 0, dueNow: 0 }, mostPurchased: [], maturities: [], nextMaturing: [] };
     {
       const byProduct = Object.create(null), byDay = new Map(), upcoming = [];
@@ -7564,7 +7558,7 @@ app.post('/admin/analytics', async (req, res) => {
         const amount = finiteMoney(inv.amount), expected = finiteMoney(inv.expectedReturn), remaining = Math.max(0, expected - finiteMoney(inv.paidOut));
         plans.active.count++; plans.active.invested += amount; plans.active.expected += expected; plans.active.remaining += remaining;
         if (!created || !Number.isInteger(total) || total <= 0) return;
-        const at = payoutDueAtMs(created, total);   // the last payment, at midnight
+        const at = payoutDueAtMs(created, total);   // the last payment, `total` x 24 hours after the purchase
         if (at <= nowMs) plans.active.dueNow++;
         const day = eatDayKey(new Date(Math.max(at, nowMs)));
         const g = byDay.get(day) || { day, count: 0, invested: 0, cashback: 0 };
@@ -8157,13 +8151,13 @@ async function reconcileCashback() {
     let oldestDue = Infinity;
     for (const d of snap.docs) { const t = tsMillis(d.data().nextPayoutAt); if (t && t <= sweepStart && t < oldestDue) oldestDue = t; }
     const paid = await settleMany(snap.docs);
-    // One line per sweep that really paid something, so the pm2 log shows how punctual the payouts are (at 00:00 this is the whole story).
+    // One line per sweep that really paid something, so the pm2 log shows how punctual the payouts are.
     try {
       if (paid > 0 && oldestDue !== Infinity) {
         console.log(`Cashback sweep: paid ${paid} payment(s) in ${((Date.now() - sweepStart) / 1000).toFixed(1)}s; the oldest was due ${((sweepStart - oldestDue) / 1000).toFixed(1)}s before the sweep began, the last was paid ${((Date.now() - oldestDue) / 1000).toFixed(1)}s after its due time`);
       }
     } catch (_) {}
-    // At 00:00 EVERY running product falls due in the same second. A full page means more are waiting: carry on at
+    // Many products can fall due in the same second. A full page means more are waiting: carry on at
     // once instead of waiting for the next 0.5 s tick, so the last member is paid seconds after the first, not minutes.
     if (!full && snap.docs.length >= 1000) setImmediate(reconcileCashback);
   } catch (e) { console.error('Reconcile cashback error:', e.message); }
@@ -8174,13 +8168,6 @@ async function reconcileCashback() {
 // 12 at a time: with a database round trip of ~23 ms a payment (about 5 sequential database operations) takes ~115 ms, so 12 workers give ~100 payments a
 // second, which is about where Atlas Flex's 500 operations a second begins to throttle (8 workers could not reach it). Each payment still runs under its own lock.
 const CASHBACK_PARALLEL = 12;
-// A one-shot timer aimed at the next Abidjan midnight starts a sweep the moment 00:00 arrives (the 0.5 s tick would
-// anyway, at most half a second later; this just removes that wait). Re-armed after every firing.
-function armMidnightSweep() {
-  const wait = Math.max(20, eatNextMidnight(Date.now()) - Date.now() + 50);
-  const t = setTimeout(() => { reconcileCashback(); armMidnightSweep(); }, wait);
-  if (t.unref) t.unref();
-}
 async function settleMany(docs) {
   let next = 0, paid = 0;
   const worker = async () => {
@@ -8204,9 +8191,9 @@ async function backfillNextPayoutAt() {
   }
   return n;
 }
-// One-time move to the daily-midnight schedule: running investments may carry a `nextPayoutAt` aimed at the closing time (the older locked-cashback
-// rule); it is recomputed so the 0.5 s sweep picks each one up at its next midnight. Settlement itself never depended on it (it re-derives what is
-// due from the purchase time), so this only keeps payments on time.
+// One-time move to the rolling 24-hour schedule: running investments carry a `nextPayoutAt` aimed at their next midnight (the older rule); it is recomputed
+// so the 0.5 s sweep picks each one up 24 hours after its last due time. Settlement itself never depended on it (it re-derives what is
+// due from the purchase time and the number of payments already made), so this only keeps payments on time.
 // ONE PAYOUT NUMBER, ONE MEMBER, for numbers saved BEFORE that rule existed (owner: "let the server delete the number which was created later"):
 // where two or more members hold the same wallet number, the member who saved it FIRST keeps it and the others' copies are deleted. A row with no
 // time counts as the oldest. Nothing in flight changes (every withdrawal row carries its own copy of where it was sent). A member who lost their
@@ -8254,8 +8241,8 @@ app.post('/admin/payout-numbers/dedupe', async (req, res) => {
   try { const removed = await dedupeSharedPayoutNumbers('owner'); logAdminAction(req, 'payout_numbers_dedupe', { removed: removed.length }); res.json({ status: 'success', removed: removed.length, details: removed }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payout numbers' }); }
 });
-async function migratePayoutsToMidnightOnce() {
-  const marker = db.collection('meta').doc('payoutDailyMidnight');
+async function migratePayoutsTo24hOnce() {
+  const marker = db.collection('meta').doc('payoutRolling24h');
   if ((await marker.get()).exists) return 0;
   const snap = await db.collection('investments').where('status', '==', 'active').limit(20000).get();
   let n = 0;
@@ -8337,7 +8324,7 @@ connectMongo(MONGODB_URI)
     // not a full-ledger scan) -- worth knowing on the M0 free tier, not
     // expected to be a real problem at Snow's current scale.
     startRewardRepair();
-    migratePayoutsToMidnightOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the midnight payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); armMidnightSweep(); });
+    migratePayoutsTo24hOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the 24-hour payout schedule`); }).catch(e => console.error('24-hour schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); });
     dedupeSharedPayoutNumbers('start-up').catch(e => console.error('Shared payout number clean-up:', e.message));
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);

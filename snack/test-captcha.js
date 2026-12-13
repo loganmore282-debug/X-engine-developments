@@ -40,7 +40,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   ok(/pass\.length < 6\) return notify\('Password must be at least 6 characters'\)/.test(mod), 'the app asks for 6 characters');
   for (const id of ['authLogo', 'authLogoImg', 'authHeroBg', 'loginPhone', 'loginPassword', 'rememberMe', 'loginBtn', 'regPhone', 'regPassword', 'regPassword2', 'regTradePin', 'regReferral', 'regBtn']) ok(html.includes('id="' + id + '"'), 'markup has ' + id);
   ok(/placeholder="Enter password"/.test(html) && /placeholder="Please new password again"/.test(html) && /placeholder="Enter withdrawal password"/.test(html) && /placeholder="Enter phone number"/.test(html), 'the words are the owner\'s screenshot words');
-  ok(/id="loginDial">\+225</.test(html) && /id="regDial">\+225</.test(html), '+225 on both forms');
+  ok(/id="loginDial">\+237</.test(html) && /id="regDial">\+237</.test(html), '+237 on both forms');
   ok(/SNACK_IMAGE_SLOTS = \['logo', 'authhero', 'authlogo',/.test(server) && /id="authLogoFile"/.test(R('admin-src/index.html')) && /applyAuthLogo/.test(mod), 'the circle logo is an admin-uploaded slot');
 }
 console.log(`PASS: captcha and Snack sign-up wiring (${n} checks)`);

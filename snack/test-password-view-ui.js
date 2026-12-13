@@ -21,7 +21,7 @@ const front = http.createServer((req, res) => {
 const results = []; const check = (name, ok, extra) => { results.push([ok, name]); L((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  -- ' + extra : '')); };
 (async () => {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
-  const pw = 'Visible pass 12'; const su = await J('POST', '/auth/signup', { phone: '0701234567', password: pw }); await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
+  const pw = 'Visible pass 12'; const su = await J('POST', '/auth/signup', { phone: '601234567', password: pw }); await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
   await J('POST', '/admin/admins/create', { username: 'clerk1', password: 'Clerk password 9' }, null, true);
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const br = await chromium.launch(); const errs = [];

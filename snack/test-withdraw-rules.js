@@ -264,11 +264,11 @@ function fresh(extra = {}) {
                 requireInvestToWithdraw: false, requireTwofaToWithdraw: false, maxWithdrawalsPerDay: 0,
                 withdrawWindowEnabled: false, ...(extra.settings || {}) },
     user: { walletBalance: 100000, totalInvested: 50000, status: 'active' },
-    banks: [{ id: 'b1', userId: 'u1', network: 'Orange Money', phone: '0770000001', holder: 'A B' }],
+    banks: [{ id: 'b1', userId: 'u1', network: 'Orange Money', phone: '670000001', holder: 'A B' }],
     wits: extra.wits || [], tx: [], seq: 0, now: Date.now(),
   };
 }
-const REQ = { amount: 10000, network: 'Orange Money', phone: '0770000001', pin: '123456' };
+const REQ = { amount: 10000, network: 'Orange Money', phone: '670000001', pin: '123456' };
 
 (async () => {
   let st = fresh();

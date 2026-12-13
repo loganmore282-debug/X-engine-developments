@@ -24,12 +24,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0, n = 0; const ok = (c, m, x) => { n++; if (!c) { fails++; realLog('FAIL', m, x ? JSON.stringify(x).slice(0, 360) : ''); } };
 let phoneN = 0;
 async function member() {
-  const c = await J('GET', '/auth/captcha'); const phone = '07715' + String(60000 + (++phoneN) * 11);
+  const c = await J('GET', '/auth/captcha'); const phone = '6715' + String(60000 + (++phoneN) * 11);
   const su = await J('POST', '/auth/signup', { phone, password: 'secret12', captchaId: c.j.id, captchaCode: '0000' });
   await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
   const prods = (await J('GET', '/public/products')).j.products.filter(p => p.price > 0).sort((a, b) => a.price - b.price);
   await J('POST', '/invest/create', { tierKey: prods[0].key }, su.j.token);
-  const bank = '07716' + String(70000 + phoneN * 13); await J('POST', '/bank/save', { holder: 'Two Step', network: 'Orange Money', phone: bank }, su.j.token);
+  const bank = '6716' + String(70000 + phoneN * 13); await J('POST', '/bank/save', { holder: 'Two Step', network: 'Orange Money', phone: bank }, su.j.token);
   return { tok: su.j.token, uid: su.j.uid, bank, phone };
 }
 const user = id => fm.__stores.users.get(id), W = () => fm.__stores.withdrawals;

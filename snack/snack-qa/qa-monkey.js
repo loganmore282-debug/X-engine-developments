@@ -17,15 +17,15 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   const A = (p, b) => fetch(base + p, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
   const otp = async () => (await (await fetch(base + '/auth/otp')).json());
-  let o = await otp(); const su = await J('POST', '/auth/signup', { phone: '0711223344', password: 'secret12', otpId: o.id, otp: o.code });
-  await J('POST', '/register', { referralCode: '', pin: '123456', phone: '0711223344' }, su.j.token);
+  let o = await otp(); const su = await J('POST', '/auth/signup', { phone: '611223344', password: 'secret12', otpId: o.id, otp: o.code });
+  await J('POST', '/register', { referralCode: '', pin: '123456', phone: '611223344' }, su.j.token);
   // a referrer chain so Team has members, products, a bank account, a message, a balance
   const ids = [];
   await A('/admin/products/save', { products: [{ key: 'vip1', name: 'vip-1', price: 780, cycle: 30, multiplier: 5.38, buyLimit: 3, order: 0, vip: 1 }, { key: 'vip2', name: 'vip-2', price: 1980, cycle: 40, multiplier: 8, buyLimit: 3, order: 1, vip: 2, comingSoon: true }] });
-  await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup', supportWhatsapp: 'https://wa.me/2250700000000', withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
+  await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup', supportWhatsapp: 'https://wa.me/237600000000', withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
   const users = ((await (await fetch(base + '/admin/users', { headers: { authorization: 'Bearer ' + KEY } })).json()).users) || []; const me = users.find(u => /0711223344/.test(u.phone || '')) || users[0];
   if (me) { const cr = await A('/admin/deposit', { userId: me.id, amount: 50000 }); console.log('credit:', JSON.stringify(cr).slice(0, 100)); }
-  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '0711223344' }, su.j.token);
+  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '611223344' }, su.j.token);
   await A('/admin/messages/save', { title: 'Hello', body: 'Welcome message' });
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const b = await chromium.launch();
@@ -41,7 +41,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     await p.goto('http://127.0.0.1:' + FRONT + '/', { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#loginPhone', { timeout: 20000 });
     // login-page buttons
     for (const t of ['register', 'login']) { await p.evaluate(t => showAuthTab(t), t); await sleep(250); }
-    await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
+    await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     const reset = () => p.evaluate(() => { try { let g = 0; while (document.querySelector('.page-overlay.open,.page-overlay.show,.sheet-bg.open,.sheet-bg.show') && g++ < 6) closeSheet(); } catch (e) {} try { closeAnnouncement(); } catch (e) {} try { document.querySelectorAll('.pin-bg.show,.pin-bg.open').forEach(x => x.classList.remove('show', 'open')); } catch (e) {} });

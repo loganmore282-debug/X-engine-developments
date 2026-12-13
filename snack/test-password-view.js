@@ -14,7 +14,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
 (async () => {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
-  const phone = '0701234567', pw1 = 'First pass 12';
+  const phone = '601234567', pw1 = 'First pass 12';
   const su = await J('POST', '/auth/signup', { phone, password: pw1 }); eq(su.s, 200, 'signup'); await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
   let uid; for (const [id, u] of fm.__stores.users) uid = id;
   const acctDoc = () => [...fm.__stores.authAccounts.values()].find(a => a.uid === uid);
@@ -48,7 +48,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) 
   eq((await J('POST', '/admin/user/password', { userId: uid }, null, true)).j.password, pw3, 'after the next sign-in the owner can see it');
   // a wrong password does not store anything; a copy moved to another member does not open
   const before = acctDoc().pwSealed; await J('POST', '/auth/login', { phone, password: 'wrong wrong' }); eq(acctDoc().pwSealed, before, 'a failed sign-in changes nothing');
-  const su2 = await J('POST', '/auth/signup', { phone: '0709876543', password: 'Other member 78' }); const uid2 = [...fm.__stores.authAccounts.values()].find(a => a.uid !== uid).uid;
+  const su2 = await J('POST', '/auth/signup', { phone: '609876543', password: 'Other member 78' }); const uid2 = [...fm.__stores.authAccounts.values()].find(a => a.uid !== uid).uid;
   [...fm.__stores.authAccounts.values()].find(a => a.uid === uid2).pwSealed = before;
   r = await J('POST', '/admin/user/password', { userId: uid2 }, null, true); eq(r.j.available, false, 'a copy moved onto another member does not open');
   eq((await J('POST', '/admin/user/password', { userId: 'nope' }, null, true)).s, 404, 'unknown member'); eq((await J('POST', '/admin/user/password', {}, null, true)).s, 400, 'no id');

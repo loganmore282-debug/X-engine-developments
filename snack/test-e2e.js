@@ -18,7 +18,7 @@ const base = 'http://127.0.0.1:' + PORT;
 const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer e2e-admin-key-123456' } : {}), body: b ? JSON.stringify(b) : undefined }); let j = {}; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
 let fails = 0; const ok = (c, m, x) => { if (!c) { fails++; realLog('FAIL', m, x ? JSON.stringify(x).slice(0, 260) : ''); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ph = () => '07' + String(70000000 + Math.floor(Math.random() * 9999999)).padStart(8, '0').slice(-8);
+const ph = () => '6' + String(70000000 + Math.floor(Math.random() * 9999999)).padStart(8, '0').slice(-8);
 async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captcha'); const su = await J('POST', '/auth/signup', { phone: ph(), password: pass, captchaId: cap.j.id, captchaCode: '0000' }); const reg = await J('POST', '/register', { pin, referralCode: ref || '' }, su.j.token); return { tok: su.j.token, reg: reg.j, uid: su.j.uid }; }
 (async () => {
   for (let i = 0; i < 60; i++) { try { const h = await fetch(base + '/health'); if (h.ok) break; } catch (_) {} await sleep(250); }
@@ -63,12 +63,12 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
 
   // ---- withdrawal request
   const W0 = (await acct(B.tok)).walletBalance;
-  const bs = await J('POST', '/bank/save', { holder: 'Test Holder', network: 'Orange Money', phone: '0771234567' }, B.tok); ok(bs.j.status === 'success', 'B binds a mobile-money wallet', bs.j);
-  const wr = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: '0771234567', pin: '123456' }, B.tok); ok(wr.j.status === 'success', 'B requests a withdrawal of 20,000', wr.j);
+  const bs = await J('POST', '/bank/save', { holder: 'Test Holder', network: 'Orange Money', phone: '671234567' }, B.tok); ok(bs.j.status === 'success', 'B binds a mobile-money wallet', bs.j);
+  const wr = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: '671234567', pin: '123456' }, B.tok); ok(wr.j.status === 'success', 'B requests a withdrawal of 20,000', wr.j);
   const W1 = (await acct(B.tok)).walletBalance; ok(Math.round(W0 - W1) === 20000, 'the wallet is debited 20,000 at once: ' + W0 + ' -> ' + W1);
   const wlist = [...fm.__stores.withdrawals.values()].filter(w => w.userId === B.uid); ok(wlist.length === 1 && wlist[0].status === 'pending', 'one pending request exists', wlist.map(w => w.status));
-  const wr2 = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: '0771234567', pin: '123456' }, B.tok); ok(wr2.j.status !== 'success', 'a second request while one is open is refused', wr2.j);
-  const wrBad = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: '0771234567', pin: '000000' }, N.tok); ok(wrBad.j.status !== 'success', 'a wrong Trade Password / unbound account cannot withdraw', wrBad.j);
+  const wr2 = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: '671234567', pin: '123456' }, B.tok); ok(wr2.j.status !== 'success', 'a second request while one is open is refused', wr2.j);
+  const wrBad = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: '671234567', pin: '000000' }, N.tok); ok(wrBad.j.status !== 'success', 'a wrong Trade Password / unbound account cannot withdraw', wrBad.j);
   // ---- 40 simultaneous registrations
   {
     const A2 = await member('secret12', '123456', ''); const N2 = 40;

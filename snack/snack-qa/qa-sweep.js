@@ -12,8 +12,8 @@ const routes = []; for (const m of src.matchAll(/^app\.(get|post|put|delete|patc
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   const call = async (method, p, body, tok) => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 8000); try { const r = await fetch(base + p, { method, signal: ac.signal, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}), body: method === 'GET' ? undefined : JSON.stringify(body) }); const tx = await r.text(); return { s: r.status, t: tx.slice(0, 160) }; } catch (e) { return { s: e.name === 'AbortError' ? 'HANG' : 'ERR ' + e.message, t: '' }; } finally { clearTimeout(t); } };
   const ot = await (await fetch(base + '/auth/otp')).json();
-  const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0711223344', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
-  await call('POST', '/register', { referralCode: '', pin: '123456', phone: '0711223344' }, su.token);
+  const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '611223344', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
+  await call('POST', '/register', { referralCode: '', pin: '123456', phone: '611223344' }, su.token);
   const tok = su.token;
   const bodies = [{}, { amount: 'x', id: {}, userId: [], phone: null, key: 1e999, __proto__: { admin: true } }, { amount: -5, userId: 'x', id: 'x', code: 'x'.repeat(5000) }];
   const bad = [], seen = {};

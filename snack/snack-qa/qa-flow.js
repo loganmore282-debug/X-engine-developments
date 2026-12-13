@@ -17,15 +17,15 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   const A = (p, b) => fetch(base + p, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
   const otp = async () => (await (await fetch(base + '/auth/otp')).json());
-  let o = await otp(); const su = await J('POST', '/auth/signup', { phone: '0711223344', password: 'secret12', otpId: o.id, otp: o.code });
-  await J('POST', '/register', { referralCode: '', pin: '123456', phone: '0711223344' }, su.j.token);
+  let o = await otp(); const su = await J('POST', '/auth/signup', { phone: '611223344', password: 'secret12', otpId: o.id, otp: o.code });
+  await J('POST', '/register', { referralCode: '', pin: '123456', phone: '611223344' }, su.j.token);
   // a referrer chain so Team has members, products, a bank account, a message, a balance
   const ids = [];
   await A('/admin/products/save', { products: [{ key: 'vip1', name: 'vip-1', price: 780, cycle: 30, multiplier: 5.38, buyLimit: 3, order: 0, vip: 1 }, { key: 'vip2', name: 'vip-2', price: 1980, cycle: 40, multiplier: 8, buyLimit: 3, order: 1, vip: 2, comingSoon: true }] });
-  await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup', supportWhatsapp: 'https://wa.me/2250700000000', withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
+  await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup', supportWhatsapp: 'https://wa.me/237600000000', withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
   const users = ((await (await fetch(base + '/admin/users', { headers: { authorization: 'Bearer ' + KEY } })).json()).users) || []; const me = users.find(u => /0711223344/.test(u.phone || '')) || users[0];
   if (me) { const cr = await A('/admin/deposit', { userId: me.id, amount: 50000 }); console.log('credit:', JSON.stringify(cr).slice(0, 100)); }
-  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '0711223344' }, su.j.token);
+  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '611223344' }, su.j.token);
   await A('/admin/messages/save', { title: 'Hello', body: 'Welcome message' });
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const b = await chromium.launch();
@@ -39,7 +39,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     p.on('response', r => { const u = r.url(); if (r.status() >= 400 && !/\/(public\/online|favicon|public\/activity)/.test(u)) R.http.push(cur + ' :: ' + r.status() + ' ' + u.slice(-70)); });
     p.on('requestfailed', r => { if (!/ERR_ABORTED/.test(String(r.failure() && r.failure().errorText))) R.req.push(cur + ' :: ' + r.url().slice(-70) + ' ' + (r.failure() && r.failure().errorText)); });
     await p.goto('http://127.0.0.1:' + FRONT + '/', { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#loginPhone', { timeout: 20000 });
-    await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
+    await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     const T = () => p.evaluate(() => document.body.innerText); const toast = () => p.evaluate(() => (document.getElementById('snToast') || {}).textContent || ''); const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
@@ -76,24 +76,24 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     // 5. WALLET add via the page
     await p.evaluate(() => openWalletSheet()); await sleep(1500); await p.evaluate(() => { snPaintWallet(true); }); await sleep(600);
     await p.fill('#walProv', 'Orange'); await sleep(300); await p.evaluate(() => { const d = document.getElementById('walDd'); const it = d && d.querySelector('[onclick]'); it && it.click(); }); await sleep(300);
-    await p.fill('#walAcc', '0511223344'); await p.fill('#walName', 'KONAN KOFFI'); await p.evaluate(() => document.getElementById('walOk').click()); await sleep(2000);
+    await p.fill('#walAcc', '611223344'); await p.fill('#walName', 'KONAN KOFFI'); await p.evaluate(() => document.getElementById('walOk').click()); await sleep(2000);
     const bl = await J('GET', '/bank/list', null, su.j.token); ok((bl.j.accounts || []).length >= 1, 'the wallet list has an account: ' + JSON.stringify((bl.j.accounts || []).map(a => a.network)));
     // 6. CHANGE LOGIN PASSWORD through the page, then sign in with the new one
     await p.evaluate(() => openChangeLoginPasswordSheet()); await sleep(900);
     await p.fill('#lpOld', 'secret12'); await p.fill('#lpNew', 'newsecret99'); await p.fill('#lpNew2', 'newsecret99'); await p.click('#lpSaveBtn'); await sleep(4000);
     ok(/Login password changed|Mot de passe de connexion/.test(await T()) || (await p.evaluate(() => !!document.getElementById('loginPhone') && document.getElementById('loginPhone').offsetParent !== null)), 'changing the login password signs the member out to the login page');
-    await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await sleep(3000); ok(/Incorrect|incorrect/.test(await T()), 'the OLD password no longer works');
+    await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await sleep(3000); ok(/Incorrect|incorrect/.test(await T()), 'the OLD password no longer works');
     await p.fill('#loginPassword', 'newsecret99'); await p.click('#loginBtn'); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 20000 }).then(() => ok(true, 'the NEW password logs in')).catch(() => ok(false, 'the NEW password logs in')); await sleep(2000);
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // TRADE PASSWORD change through the page
     await p.evaluate(() => openChangeTradePasswordSheet()); await sleep(900);
     await p.fill('#tpOld', '123456'); await p.fill('#tpNew', '654321'); await p.fill('#tpNew2', '654321'); await p.click('#tpSaveBtn'); await sleep(2500); console.log('trade pw toast:', (await toast()).slice(0, 80), '|', (await T()).slice(-90).replace(/\n/g, ' '));
-    const wpin = await J('POST', '/withdraw/request', { amount: 5000, pin: '123456', network: (acc0[0] || {}).network, phone: (acc0[0] || {}).phone }, (await J('POST', '/auth/login', { phone: '0711223344', password: 'newsecret99' })).j.token); ok(wpin.s >= 400, 'the OLD trade password is refused after the change: ' + (wpin.j.message || '').slice(0, 70));
+    const wpin = await J('POST', '/withdraw/request', { amount: 5000, pin: '123456', network: (acc0[0] || {}).network, phone: (acc0[0] || {}).phone }, (await J('POST', '/auth/login', { phone: '611223344', password: 'newsecret99' })).j.token); ok(wpin.s >= 400, 'the OLD trade password is refused after the change: ' + (wpin.j.message || '').slice(0, 70));
     // 7. messages: unread dot then read
     await p.evaluate(() => openMessagesSheet()); await sleep(1500); ok(/Hello|Welcome message/.test(await T()), 'the admin message shows in Messages');
     // 8. logout and wrong password
     await p.evaluate(() => { try { doLogout(); } catch (e) {} }); await sleep(2500);
-    await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'wrongpass1'); await p.click('#loginBtn'); await sleep(2500); ok(/Incorrect|incorrect/.test(await T()), 'a wrong password shows the incorrect-password notice: ' + (await T()).slice(-80).replace(/\n/g, ' '));
+    await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'wrongpass1'); await p.click('#loginBtn'); await sleep(2500); ok(/Incorrect|incorrect/.test(await T()), 'a wrong password shows the incorrect-password notice: ' + (await T()).slice(-80).replace(/\n/g, ' '));
     // 9. SESSION: member keeps balance after reload
     console.log('flow done');
   } finally { await b.close(); child.kill('SIGKILL'); front.close(); fs.rmSync(dir, { recursive: true, force: true }); }

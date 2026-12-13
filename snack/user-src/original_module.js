@@ -23,7 +23,7 @@ function frLoad(){
   return _frLoad;
 }
 // A leftover that holds no word (a figure, a currency) is "value-like": it can be glued to a known sentence ("Minimum deposit amount is " + 780).
-function tValueLike(r){ return !/[A-Za-zÀ-ÿ]{3}/.test(r.replace(/FCFA|XOF/g, '')); }
+function tValueLike(r){ return !/[A-Za-zÀ-ÿ]{3}/.test(r.replace(/FCFA|XAF|XOF/g, '')); }
 function tLookup(key){
   const v = _FR[key]; if (v) return v;
   for (const [re, to] of _FRP) if (re.test(key)) return key.replace(re, to);
@@ -167,20 +167,20 @@ window.openLangSheet = function(ev){
 // rules). Nothing here is ever sent back up; the server re-derives it on
 // every request. See the REGIONS section in server.js.
 //
-// The values below are Côte d'Ivoire's, and they are also what an offline first
+// The values below are Cameroon's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'FCFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0, isDefault: true };
-// What a member READS in front of an amount: the symbol (FCFA for XOF); the code stays XOF underneath.
+var REGION = { key: 'cm', name: 'Cameroon', currency: 'XAF', currencySymbol: 'FCFA', dialCode: '237', localLength: 9, localLengths: [9], prefixes: ['6'], utcOffsetMin: 60, isDefault: true };
+// What a member READS in front of an amount: the symbol (FCFA for XAF); the code stays XAF underneath.
 function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'FCFA'; }
-// Côte d'Ivoire numbers START WITH the 0 (01 / 05 / 07 + 8 digits), so the 0 is part of the number and is never stripped.
+// A region whose numbers START WITH the 0 keeps it; Cameroon's numbers start with 6 (9 digits), so a typed leading 0 is dropped.
 function keepsLeadZero(){ const p = regionPrefixes(); return p.length > 0 && p.every(x => String(x).startsWith('0')); }
-// "07XXXXXXXX": the region's first allowed prefix padded out to
+// "6XXXXXXXX": the region's first allowed prefix padded out to
 // its local length, used in the placeholders that show the shape to type.
-function dial(){ return (REGION && REGION.dialCode) || '225'; }
+function dial(){ return (REGION && REGION.dialCode) || '237'; }
 function dialPlus(){ return '+' + dial(); }
-function localLen(){ return Number(REGION && REGION.localLength) || 10; }
-// Every length a number may have in this region (10 in Côte d'Ivoire), longest last.
+function localLen(){ return Number(REGION && REGION.localLength) || 9; }
+// Every length a number may have in this region (9 in Cameroon), longest last.
 function localLens(){
   const l = REGION && Array.isArray(REGION.localLengths) && REGION.localLengths.length ? REGION.localLengths : [localLen()];
   return l.map(Number).filter(n => n > 0).sort((a, b) => a - b);
@@ -190,7 +190,7 @@ function phoneLenWords(){ const l = localLens(); return l.length > 1 ? l.slice(0
 function regionPrefixes(){ return (REGION && Array.isArray(REGION.prefixes) ? REGION.prefixes.filter(Boolean) : []); }
 // Applied from whichever response carried a region block. Only the fields
 // the server actually sent are taken, so a server that is one deploy behind
-// (no region in its replies at all) leaves Côte d'Ivoire's defaults standing
+// (no region in its replies at all) leaves Cameroon's defaults standing
 // instead of blanking the currency.
 function applyRegion(r){
   paintRegionChrome();
@@ -583,7 +583,7 @@ function localDigitsRaw(raw){
 // The synthetic address this account signs in to Firebase with. It MUST
 // produce exactly the same string as phoneToEmail() in server.js, or a
 // member would create one account and then log in looking for another.
-// Côte d'Ivoire uses the bare local digits (with the 0) as the login address.
+// The founding region uses the bare local digits as the login address.
 // The login address for a number, in THIS region's shape. Must match
 // server.js's phoneToEmail() exactly, character for character -- they are
 // two implementations of one string, and a disagreement means a member
@@ -2666,8 +2666,8 @@ function vOwnedCardHtml(inv){
   const st = planStats(inv);
   const p = (STATE.products || []).find(x => x.key === inv.tierKey) || {};
   const name = inv.tierLabel || p.name || 'Product';
-  // The last payment falls at the total-th midnight after the purchase (the first is the first midnight after it), so that is where the bar reaches 100.
-  const startMs = st.createdMs, off = ptRegionOffsetMs(), endMs = (Math.floor((startMs + off) / 86400000) + st.total) * 86400000 - off;
+  // The last payment falls total x 24 hours after the purchase, so that is where the bar reaches 100.
+  const startMs = st.createdMs, endMs = startMs + st.total * 86400000;
   const pct = st.matured ? 100 : Math.max(0, Math.min(100, Math.floor((ptServerNow() - startMs) / Math.max(1, endMs - startMs) * 100)));
   return `
   <article class="pt-run">
@@ -2684,7 +2684,7 @@ function vOwnedCardHtml(inv){
     <div class="pt-run-mat"><span>Échéance ${pct}%</span><b>${st.daysLeft} jours restants</b></div>
   </article>`;
 }
-// "Today's Income": what was paid into the wallet as earnings since 00:00 of the region's own day (Côte d'Ivoire: UTC+0).
+// "Today's Income": what was paid into the wallet as earnings since 00:00 of the region's own day (Cameroon: UTC+1).
 var PT_EARN_TYPES = ['cashback'];   // Orders' Today's / Total Income count ONLY what the products paid (daily earnings), never gift codes, commission, rewards   // every source that adds to Total Income (server EARNING_TX_TYPES)
 function ptRegionOffsetMs(){ return (Number(REGION && REGION.utcOffsetMin) || 0) * 60000; }
 // Total Income on Orders: what the products have paid so far (the Reward of every product the member owns), not the wallet's all-sources total.
@@ -3352,7 +3352,7 @@ function paintAccountFailed(){
   <button type="button" class="pt-logout" onclick="doLogout()">Déconnexion</button>
 </div>`;
 }
-// "+225 07 07 07 07 07" -- from whatever the server stored (0707070707 / 2250707070707 / +2250707070707 all normalise).
+// "+237 690 000 000" -- from whatever the server stored (690000000 / 237690000000 / +237690000000 all normalise).
 // The dialling code is the region's; a 10-digit local number is grouped 2-2-2-2-2, a 9-digit one 3-3-3, anything else is printed whole.
 function formatPhoneDisplay(phone){
   let d = String(phone || '').replace(/\D/g, '');
@@ -3365,10 +3365,10 @@ function formatPhoneDisplay(phone){
   return dialPlus() + ' ' + groups;
 }
 
-// Withdrawal accounts: Wave only (a wallet: a phone number).
+// Withdrawal accounts: a mobile wallet (a phone number): MTN or Orange.
 function walShort(n){ return String(n || ''); }
-function walProviders(){ return ['Wave']; }
-function isMobileMoneyNetwork(network){ return network === 'Wave'; }
+function walProviders(){ return ['MTN Money', 'Orange Money']; }
+function isMobileMoneyNetwork(network){ return network === 'MTN Money' || network === 'Orange Money'; }
 function walFull(label){
   const t = String(label || '').trim().toLowerCase();
   if (!t) return '';
@@ -3413,7 +3413,7 @@ function walletLocalPhone(phone){
   d = d.replace(/^0+/, '');
   return d ? '0' + d : '';
 }
-// A Wave card's number is a phone number, shown with its leading zero; any other number is shown exactly as it was saved.
+// A wallet card's number is a phone number; any other number is shown exactly as it was saved.
 function walletDestDisplay(w){ return w ? (isMobileMoneyNetwork(w.network) ? walletLocalPhone(w.phone) : String(w.phone || '')) : ''; }
 function walProviderOptionsHtml(){
   return walProviders().map(p => `<button type="button" class="prov-opt" onclick="pickProvider('${esc(p)}')">${esc(walShort(p))}</button>`).join('');
@@ -3431,17 +3431,17 @@ function renderWalletSheet(){
     <div class="pt-addh"><i></i><h3>Ajouter un compte de retrait</h3><span id="walCount">0/${BANK_CARD_MAX}</span></div>
     <label class="pt-fl-l" for="walProvider">Fournisseur</label>
     <div class="prov-pick" id="walProviderPick">
-      <div class="pt-fbox"><span class="ic">🏦</span><input id="walProvider" type="text" autocomplete="off" placeholder="Wave" oninput="filterProviders()" onfocus="openProviderList()" onclick="openProviderList()"></div>
+      <div class="pt-fbox"><span class="ic">🏦</span><input id="walProvider" type="text" autocomplete="off" placeholder="MTN Money" oninput="filterProviders()" onfocus="openProviderList()" onclick="openProviderList()"></div>
       <div class="prov-list" id="walProviderList">${walProviderOptionsHtml()}</div>
     </div>
-    <label class="pt-fl-l" for="walPhone">Numéro Wave</label>
-    <div class="pt-fbox"><span class="ic hash">#</span><input id="walPhone" type="text" inputmode="numeric" autocomplete="off" placeholder="Enter the Wave number" oninput="handleWalDestInput(this)"></div>
+    <label class="pt-fl-l" for="walPhone">Numéro de téléphone</label>
+    <div class="pt-fbox"><span class="ic hash">#</span><input id="walPhone" type="text" inputmode="numeric" autocomplete="off" placeholder="Enter the wallet number" oninput="handleWalDestInput(this)"></div>
     <label class="pt-fl-l" for="walHolder">Titulaire</label>
     <div class="pt-fbox"><span class="ic">👤</span><input id="walHolder" type="text" maxlength="60" autocomplete="name" enterkeyhint="done" placeholder="Holder name"></div>
     <button class="pt-save" id="walSaveBtn" type="button" onclick="submitWallet()">Enregistrer le compte</button>
   </div>`;
   paintWalletParts();
-  pickProvider('Wave');
+  pickProvider('MTN Money');
 }
 window.openProviderList = function(){ const box = $('walProviderPick'); if (box) box.classList.add('open'); };
 window.filterProviders = function(){
@@ -3462,7 +3462,7 @@ window.pickProvider = function(name){
   if (dest) {
     const nowWallet = isMobileMoneyNetwork(name);
     dest.inputMode = nowWallet ? 'numeric' : 'text';
-    dest.placeholder = 'Enter the Wave number';
+    dest.placeholder = 'Enter the wallet number';
     if (prev && isMobileMoneyNetwork(prev) !== nowWallet) dest.value = '';
   }
   const box = $('walProviderPick');
@@ -3487,7 +3487,7 @@ window.submitWallet = async function(){
   const holder = $('walHolder').value.trim();
   if (!network || !String(phone).trim() || !holder) return notify('Please fill in all fields');
   if ((STATE.bankAccounts || []).length >= BANK_CARD_MAX) return notify('You can save up to ' + BANK_CARD_MAX + ' withdrawal accounts.');
-  if (String(phone).replace(/\D/g, '').length < localLen()) return notify('Enter a valid Wave phone number.');
+  if (String(phone).replace(/\D/g, '').length < localLen()) return notify('Enter a valid wallet phone number.');
   const btn = $('walSaveBtn');
   btn.disabled = true;
   const r = await post('/bank/save', { holder, network, phone });
@@ -3502,7 +3502,7 @@ async function finishWalletSave(){
   notify('Saved');
   if (_openSheetTitle === 'Bank Cards') {
     ['walProvider', 'walPhone', 'walHolder'].forEach(id => { const el = $(id); if (el) { el.value = ''; if (el.dataset) { el.dataset.network = ''; el.dataset.lastNetwork = ''; } } });
-    pickProvider('Wave');
+    pickProvider('MTN Money');
     paintWalletParts();
   }
 }
@@ -4998,7 +4998,7 @@ function withdrawWindow(s){
 function witWalletBlockHtml(s){
   const w = witSelectedWallet();
   const row = (label, value) => `<div class="pt-wrow"><span>${label}</span><b>${value ? esc(value) : ''}</b></div>`;
-  return `${row('Real Name', w && w.holder)}${row('Provider', w && w.network)}${row('Wave number', w && walletDestDisplay(w))}
+  return `${row('Real Name', w && w.holder)}${row('Provider', w && w.network)}${row('Wallet number', w && walletDestDisplay(w))}
     <button id="witBindBtn" class="pt-bind" type="button" onclick="openWalletSheet()"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.3 3.2 3.9-.8.3 4 3.6 1.7-2 3.5 2 3.5-3.6 1.7-.3 4-3.9-.8L12 22l-2.3-3.2-3.9.8-.3-4-3.6-1.7 2-3.5-2-3.5 3.6-1.7.3-4 3.9.8z"/></svg><span>Lier un compte de retrait</span></button>`;
 }
 // Withdraw.dc.html. Replaces the form inherited from Snow: a tinted balance
@@ -5636,17 +5636,26 @@ async function renderAssets(){
   const inv = (STATE.investments || []).filter(i => i && i.status !== 'cancelled');
   const cards = inv.map(i => { const p = (STATE.products || []).find(x => x.key === i.tierKey || x.key === i.key) || {}; const f = p.key ? planFigures(p) : { daily: i.dailyReturn || 0, cycle: i.cycle || 0, expected: i.expectedReturn || 0 };
     return '<article class="sn-ord"><b>' + esc(i.tierName || p.name || 'Order') + '</b><div class="sn-og"><div><b>' + esc(snMoney(i.amount || p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(f.daily)) + '</b><i>Daily profit</i></div><div><b>' + (f.cycle || '') + '</b><i>Days</i></div><div><b>' + esc(snMoney(f.expected)) + '</b><i>Total profit</i></div></div></article>'; }).join('');
-  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Payout at 00:00 daily</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
-    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Auto credit at 00:00</span><span id="snPpct">0%</span></div></section>'
+  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Payout every 24 hours</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
+    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Auto credit every 24 hours</span><span id="snPpct">0%</span></div></section>'
     + '<div class="sn-tot">Total Earnings: ' + esc(cur() + ' ' + (Number((STATE.account || {}).totalEarned) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
   if (_snIncSeq !== _snNavSeq) { _snIncSeq = _snNavSeq; snRiseBar(); }
   snTick(); clearInterval(_snIncT); _snIncT = setInterval(() => { if (STATE.page !== 'assets' || !$('snTiles')) { clearInterval(_snIncT); return; } snTick(); }, 1000);
 }
 var _snNavSeq = 0, _snIncSeq = -1, _snRiseUntil = 0;
 // Opening Income: the settlement bar starts empty and RISES to where the day is now, the percent counting up with it (starts as the loader goes away).
+// The next payout falls 24 hours after an order's last payout (the first one 24 hours after the purchase): the Income clock counts down to the earliest one among the
+// member's running orders, and the bar shows how much of those 24 hours has gone.
+function snCycle(){
+  const day = 86400000, now = ptServerNow(); let next = null;
+  (STATE.investments || []).forEach(i => { if (!i || i.status !== 'active') return; const st = planStats(i); if (st.matured || !st.createdMs) return; const nx = st.createdMs + (st.made + 1) * day; if (next === null || nx < next) next = nx; });
+  if (next === null) return { has: false, left: 0, pct: 0 };
+  const left = Math.max(0, next - now);
+  return { has: true, left, pct: Math.min(100, Math.max(0, (day - left) / day * 100)) };
+}
 function snRiseBar(){
   const f = $('snPfill'), p = $('snPpct'); if (!f) return;
-  const off = (REGION.utcOffsetMin || 0) * 60000, now = ptServerNow() + off, day = 86400000, target = (((now % day) + day) % day) / day * 100;
+  const day = 86400000, target = snCycle().pct;
   const wait = Math.max(0, (window._snCoverEnd || 0) - Date.now()) + 420, dur = 1100;   // the settlement card appears first, then the bar runs
   f.style.transition = 'none'; f.style.width = '0%'; if (p) p.textContent = '0%';
   _snRiseUntil = Date.now() + wait + dur + 60;
@@ -5657,13 +5666,17 @@ function snRiseBar(){
     requestAnimationFrame(step);
   }, wait);
 }
+var _snDueAt = 0;
 function snTick(){
-  const off = (REGION.utcOffsetMin || 0) * 60000, now = ptServerNow() + off, day = 86400000, into = ((now % day) + day) % day, left = day - into;
+  const c = snCycle(), left = c.left;
   const h = Math.floor(left / 3600000), m = Math.floor(left % 3600000 / 60000), s = Math.floor(left % 60000 / 1000), z = n => String(n).padStart(2, '0');
   const t = $('snTiles'); if (t) { const u = t.querySelectorAll('u'); u[0].textContent = z(h); u[1].textContent = z(m); u[2].textContent = z(s); }
+  // The clock reached zero: the server pays within a second, so the orders are read again (twice, 2 s and 7 s later) to move to the next payout; never more often than every 15 s.
+  if (c.has && left <= 0 && Date.now() - _snDueAt > 15000) { _snDueAt = Date.now(); setTimeout(snAfterPay, 2000); setTimeout(snAfterPay, 7000); }
   if (Date.now() < _snRiseUntil) return;   // the bar is rising right now
-  const pct = Math.floor(into / day * 100), f = $('snPfill'), p = $('snPpct'); if (f) { f.style.transition = ''; f.style.width = (into / day * 100) + '%'; } if (p) p.textContent = pct + '%';
+  const f = $('snPfill'), p = $('snPpct'); if (f) { f.style.transition = ''; f.style.width = c.pct + '%'; } if (p) p.textContent = Math.floor(c.pct) + '%';
 }
+function snAfterPay(){ if (STATE.page === 'assets' && !_openSheetTitle) renderAssets(); }
 // ---- Share
 async function renderPromo(){
   const r = await api('/team/stats'); if (r.status === 'success') STATE.teamStats = r;
@@ -5739,7 +5752,7 @@ function snPaintRec(){
   box.innerHTML = '<div class="sn-rtabs">' + tabs + '</div>' + (rows.length ? '<div class="sn-rl2">' + rows.map(card).join('') + '</div>' : '<div class="sn-rcard">' + snEmpty('No Records') + '</div>');
 }
 // ---- Wallet ("Bind Bank Address")
-var SN_PROVIDERS = ['Wave', 'Orange Money', 'MTN Money', 'Moov Money', 'Afriland First Bank', 'Banque Atlantique', 'BICICI', 'Bridge Bank', 'Coris Bank', 'Ecobank', 'NSIA Banque', 'Orabank', 'Société Générale', 'Stanbic Bank', 'UBA', 'Versus Bank'];
+var SN_PROVIDERS = ['MTN Money', 'Orange Money'];
 window.openWalletSheet = async function(){
   openSheet('Bind Bank Address', '');
   const r = await api('/bank/list'); STATE.bankAccounts = r.status === 'success' && Array.isArray(r.accounts) ? r.accounts : (STATE.bankAccounts || []);

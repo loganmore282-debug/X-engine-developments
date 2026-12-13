@@ -41,9 +41,9 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     ok(await p.evaluate(() => /Signing up\.\.\./.test(document.getElementById('regBtn').textContent) && document.getElementById('regBtn').disabled), 'Register reads "Signing up..." while busy'); await p.evaluate(() => setBtnLoading('regBtn', false, 'Register'));
     { const m = fs.readFileSync(ROOT + '/user-src/original_module.js', 'utf8'); const uses = m.match(/setBtnLoading\('regBtn', true, 'Register', '([^']+)'\)/g) || []; ok(uses.length >= 2 && uses.every(u => /Signing up\.\.\./.test(u)), 'every busy state of the Register button reads Signing up...', uses); }
     await p.evaluate(() => showAuthTab('login'));
-    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0711223344', password: 'secret12' }) })).json();
-    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0711223344' }) });
-    await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
+    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '611223344', password: 'secret12' }) })).json();
+    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '611223344' }) });
+    await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     ok(await p.evaluate(() => !!document.querySelector('.sn-pop-img') && document.querySelector('.sn-pop-img').src.indexOf('data:image/png') === 0), 'the welcome popup shows the uploaded picture'); await p.evaluate(() => closeAnnouncement()); await sleep(500);
     ok(await p.evaluate(() => document.querySelectorAll('#mgTrack > *').length) === 3, 'Home carousel has the banner and slides 2 and 3');
     // the floating treasure chest answers a real tap (it sits over the product cards; a tap that falls through to a card does nothing)
@@ -100,6 +100,8 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     ok(await p.evaluate(() => document.getElementById('annBg').classList.contains('show')), 'and it opens again on the next return to Home (every time)');
     await p.evaluate(() => closeAnnouncement()); await sleep(300);
     // Income: the bar starts empty and rises to the current point
+    // (a running order bought 6 hours ago: the clock counts down to 24 h after the purchase, so the bar must rise to 25%)
+    await p.evaluate(() => { const o = api; api = function(path, opts){ return Promise.resolve(o(path, opts)).then(r => { if (path === '/investments' && r && r.status === 'success') r.investments = [{ id: 't1', status: 'active', tierKey: 'vip1', createdAt: new Date(ptServerNow() - 6 * 3600000).toISOString(), payoutsMade: 0, payoutsTotal: 8, amount: 3000, expectedReturn: 9000, dailyPayout: 1125 }]; return r; }); }; });
     await p.evaluate(() => navigatePage('assets')); await sleep(900);
     const early = await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) || 0); await sleep(1500);
     const late = await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) || 0);

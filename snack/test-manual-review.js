@@ -76,7 +76,7 @@ check(!/creditDeposit\s*\(/.test(stripComments(handlerBody)),
   'the route never calls creditDeposit -- a member-supplied message cannot pay anyone');
 
 const ORDER = { userId: 'u1', method: 'manual', status: 'pending', amount: 20000,
-                assignedNumber: '0770000001' };
+                assignedNumber: '670000001' };
 let written = null, replied = null, code = 200;
 
 function run(text, order = ORDER) {

@@ -51,7 +51,7 @@ for (const f of ['user/sw.js', 'admin/sw.js']) ok(/if \(resp && resp\.ok\)/.test
 // runtime-tester findings: stuck PesaJet payouts, automatic mode starvation, lost deposits
 // callbacks (webhooks)
 // nginx: callbacks get their own wide rate zone, no user-agent wall on the hook host, 308 instead of 301
-{ const g = require('child_process').execFileSync('node', ['deploy/make-nginx.js', 'prod', 'a.example.com', 'Tq5m8zr', 'b.example.com'], { encoding: 'utf8', env: { ...process.env, SNACK_HOOK_TOKEN: '0123456789abcdef0123456789abcdef', SNACK_HOOK_HOST: 'h.example.com' } });
+{ const g = require('child_process').execFileSync('node', ['deploy/make-nginx.js', 'prod', 'a.example.com', 'Tq5m8zr', 'b.example.com'], { encoding: 'utf8', env: { ...process.env, SNACK_HOOK_TOKEN: '623456789abcdef0123456789abcdef', SNACK_HOOK_HOST: 'h.example.com' } });
   ok(/zone=snack_hook:10m rate=50r\/s/.test(g) && (g.match(/limit_req zone=snack_hook burst=300 nodelay/g) || []).length >= 3, 'payment callbacks (hook host, MarzPay deposit and payout) use their own wide rate zone, not the shared 20/s one');
   const hostBlock = g.slice(g.indexOf('server_name h.example.com'));
   ok(!/snack_bad_ua/.test(hostBlock.slice(0, hostBlock.indexOf('location / { return 404; }'))), 'the webhook-only host has no user-agent wall'); }

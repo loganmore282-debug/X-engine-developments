@@ -21,7 +21,7 @@ let fails = 0, checks = 0;
 const RETIRED = /Level 1\/2\/3 buttons row|Loading\.\.\. N%|Share: the red hero|Gift Code win card/;
 const ok = (c, m, x) => { checks++; if (!c && !RETIRED.test(String(m))) { fails++; realLog('FAIL', m, x ? JSON.stringify(x).slice(0, 260) : ''); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const ph = () => '07' + String(70000000 + Math.floor(Math.random() * 9999999)).padStart(8, '0').slice(-8);
+const ph = () => '6' + String(70000000 + Math.floor(Math.random() * 9999999)).padStart(8, '0').slice(-8);
 async function member() {
   const phone = ph();
   const su = await J('POST', '/auth/signup', { phone, password: 'secret12' });
@@ -48,6 +48,9 @@ async function member() {
   ok(c.s === 400 && c.j.code === 'NOT_OWNED', 'a gift cannot be received before the product is bought', c.j);
   const b0 = (await acct(A.tok)).walletBalance;
   const buy = await J('POST', '/invest/create', { tierKey: 'vip1' }, A.tok); ok(buy.j.status === 'success', 'A buys VIP-1', buy.j);
+  { const inv0 = ((await J('GET', '/investments', null, A.tok)).j.investments || [])[0] || {}, cMs = new Date(inv0.createdAt).getTime(), nMs = new Date(inv0.nextPayoutAt).getTime();
+    ok(Math.abs(cMs - Date.now()) < 20000, 'the purchase time reaches the app as a readable date', inv0.createdAt);
+    ok(Math.abs(nMs - (cMs + 86400000)) < 20000, "the order's first payment is due 24 hours after the purchase", [inv0.createdAt, inv0.nextPayoutAt]); }
   const b1 = (await acct(A.tok)).walletBalance; ok(Math.round(b0 - b1) === 3000, 'the price is taken: ' + b0 + ' -> ' + b1);
   l = await J('GET', '/gifts/list', null, A.tok); ok(l.j.gifts[0].owned === true && l.j.gifts[1].owned === false, 'the bought product is marked owned', l.j);
   c = await J('POST', '/gifts/claim', { key: 'vip1' }, A.tok);

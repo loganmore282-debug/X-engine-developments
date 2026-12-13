@@ -15,16 +15,16 @@ const front = http.createServer((req, res) => {
 });
 (async () => {
   await start();
-  const su = await J('POST', '/auth/signup', { phone: '0711223344', password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456', phone: '0711223344' }, su.j.token);
-  const su2 = await J('POST', '/auth/signup', { phone: '0511223355', password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456', phone: '0511223355' }, su2.j.token);
+  const su = await J('POST', '/auth/signup', { phone: '611223344', password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456', phone: '611223344' }, su.j.token);
+  const su2 = await J('POST', '/auth/signup', { phone: '611223355', password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456', phone: '611223355' }, su2.j.token);
   const ADM = { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' };
   const A = (p, b) => fetch(base + p, { method: 'POST', headers: ADM, body: JSON.stringify(b || {}) }).then(r => r.json()).catch(() => ({}));
   await A('/admin/products/add-starters', {});
   await A('/admin/settings/update', { settings: { withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
   const us = ((await (await fetch(base + '/admin/users', { headers: ADM })).json()).users) || []; for (const u of us) await A('/admin/deposit', { userId: u.id, amount: 20000 });
-  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '0711223344' }, su.j.token);
+  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '611223344' }, su.j.token);
   await J('POST', '/invest/create', { tierId: 'vip1' }, su.j.token);
-  await J('POST', '/withdraw/request', { amount: 1000, network: 'Wave', phone: '0711223344', pin: '123456' }, su.j.token);
+  await J('POST', '/withdraw/request', { amount: 1000, network: 'Wave', phone: '611223344', pin: '123456' }, su.j.token);
   await A('/admin/messages/save', { title: 'Hello', body: 'Welcome message' });
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const browser = await chromium.launch();

@@ -27,13 +27,13 @@ const front = http.createServer((req, res) => {
     await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup' } });
     await ctx.addInitScript(() => { try { localStorage.setItem('snack_lang', 'fr'); } catch (e) {} });
     await p.goto('http://127.0.0.1:' + FRONT + '/', { waitUntil: 'domcontentloaded' }); await sleep(3500);
-    await has(/Connexion/i, 'login page in French'); ok(/Numéro de téléphone/.test(await p.evaluate(() => document.getElementById('loginPhone').placeholder)), 'phone placeholder in French'); await has(/\+225/, 'the Côte d\'Ivoire code +225 shows');
+    await has(/Connexion/i, 'login page in French'); ok(/Numéro de téléphone/.test(await p.evaluate(() => document.getElementById('loginPhone').placeholder)), 'phone placeholder in French'); await has(/\+237/, 'the Cameroon code +237 shows');
     ok(/FR/.test(await p.evaluate(() => document.querySelector('#langBtn b').textContent)), 'the pill says FR');
     await p.evaluate(() => showAuthTab('register')); await sleep(400); await has(/Créer un compte/, 'Create Account in French'); await has(/J'ai déjà un compte/, 'I already have an account in French');
     const ot = await (await fetch(base + '/auth/otp')).json();
-    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0711223344', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
-    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0711223344' }) });
-    await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '0711223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
+    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '611223344', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
+    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '611223344' }) });
+    await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     await has(/Rejoindre le groupe[\s\S]*|[\s\S]*Snack/, 'the welcome popup shows only the app name'); await has(/^(?![\s\S]*Bienvenue sur Snack)/, 'the welcome popup has no "Bienvenue sur" in its title'); await has(/Rejoindre le groupe/, 'Join group in French');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} }); await sleep(500);

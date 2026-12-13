@@ -32,7 +32,7 @@ const front = http.createServer((req, res) => {
     // Create Account: the OTP button fills the box and the right code lets the account be made
     await p.evaluate(() => showAuthTab('register')); await sleep(400);
     await has(/Create Account/, 'Create Account page'); ok(await p.$('#regOtp') && await p.$('#regOtpBtn'), 'an OTP box and an OTP button');
-    await p.fill('#regPhone', '0711223344'); await p.fill('#regPassword', 'secret12'); await p.fill('#regPassword2', 'secret12'); await p.fill('#regTradePin', '123456'); await p.fill('#regReferral', 'ABCDEF');
+    await p.fill('#regPhone', '611223344'); await p.fill('#regPassword', 'secret12'); await p.fill('#regPassword2', 'secret12'); await p.fill('#regTradePin', '123456'); await p.fill('#regReferral', 'ABCDEF');
     const otpResp = p.waitForResponse(r => /\/auth\/otp/.test(r.url())); await p.click('#regOtpBtn'); const otpJ = await (await otpResp).json(); await sleep(900);
     const otp = otpJ.code; ok(/^\d{5}$/.test(otp), 'the server issued a 5-digit code', otp);
     ok((await p.inputValue('#regOtp')) === '', 'tapping OTP does NOT fill the box (the member types it)');
@@ -41,12 +41,12 @@ const front = http.createServer((req, res) => {
     ok(await p.waitForFunction(() => /Incorrect OTP/.test((document.getElementById('snToast') || {}).textContent || ''), null, { timeout: 6000 }).then(() => true, () => false), 'a wrong OTP says Incorrect OTP, please retry');
     // sign up a member directly for the rest (a fresh OTP), then log in through the page
     const ot = await (await fetch(base + '/auth/otp')).json();
-    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '0769968158', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
-    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '0769968158' }) });
-    await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '0769968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
+    const su = await (await fetch(base + '/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '669968158', password: 'secret12', otpId: ot.id, otp: ot.code }) })).json();
+    await fetch(base + '/register', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + su.token }, body: JSON.stringify({ referralCode: '', pin: '123456', phone: '669968158' }) });
+    await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '669968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     // the welcome popup: white card, red X, the owner's lines, Join group
-    await has(/Snack/, 'the welcome popup shows its title (the app name only)'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily profit is paid at 00:00/, 'the welcome popup lists the owner\'s lines');
+    await has(/Snack/, 'the welcome popup shows its title (the app name only)'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily profit is paid every 24 hours/, 'the welcome popup lists the owner\'s lines');
     ok(await p.$('.sn-popx') && await p.$('.sn-pop-img'), 'the welcome popup has the red X and a picture');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // Home

@@ -20,20 +20,20 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
 (async () => {
   for (let i = 0; i < 60; i++) { try { const h = await fetch(base + '/health'); if (h.ok) break; } catch (_) {} await sleep(250); }
   const mk = async (phone) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token); return su.j; };
-  const A = await mk('0771110001'), B = await mk('0771110002'), C = await mk('0771110003');
+  const A = await mk('671110001'), B = await mk('671110002'), C = await mk('671110003');
   const uidByPhone = (ph) => { for (const [id, u] of fm.__stores.users) if (String(u.phone || '').replace(/\D/g, '').endsWith(ph.slice(-9))) return id; return null; };
-  A.uid = uidByPhone('0771110001'); B.uid = uidByPhone('0771110002'); C.uid = uidByPhone('0771110003');
+  A.uid = uidByPhone('671110001'); B.uid = uidByPhone('671110002'); C.uid = uidByPhone('671110003');
   ok(A.uid && B.uid && C.uid && new Set([A.uid, B.uid, C.uid]).size === 3, 'three members exist');
   const ban = fm.__stores.bankAccounts || (fm.__stores.bankAccounts = new Map());
   const put = (id, userId, phone, network, ms, isDefault) => ban.set(id, { _id: id, userId, holder: 'H ' + id, network, phone, isDefault, createdAt: new Date(ms) });
   // 0781112223: B saved it first, then A (later) and C (latest); A also keeps a card of their own and it was A's active card
-  put('b1', B.uid, '+2250781112223', 'Orange Money', 1000, true);
-  put('a1', A.uid, '+2250781112223', 'Orange Money', 2000, true);
-  put('a2', A.uid, '+2250709990001', 'Orange Money', 3000, false);
-  put('c1', C.uid, '+2250781112223', 'Orange Money', 4000, true);
-  put('c2', C.uid, '+2250709990002', 'Orange Money', 5000, false);
+  put('b1', B.uid, '+237681112223', 'Orange Money', 1000, true);
+  put('a1', A.uid, '+237681112223', 'Orange Money', 2000, true);
+  put('a2', A.uid, '+237609990001', 'Orange Money', 3000, false);
+  put('c1', C.uid, '+237681112223', 'Orange Money', 4000, true);
+  put('c2', C.uid, '+237609990002', 'Orange Money', 5000, false);
   // a number only one member holds is left alone
-  put('b2', B.uid, '+2250709990003', 'Orange Money', 6000, false);
+  put('b2', B.uid, '+237609990003', 'Orange Money', 6000, false);
   const r0 = await J('POST', '/admin/payout-numbers/dedupe', {}, null, false); ok(r0.s === 401, 'without the owner key nothing happens');
   const r = await J('POST', '/admin/payout-numbers/dedupe', {}, null, true);
   ok(r.s === 200 && r.j.removed === 2, 'the owner run removes exactly the two later copies (' + (r.j && r.j.removed) + ')');
@@ -44,7 +44,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   ok(log && log.meta.removed.length === 2 && log.meta.removed.every(x => x.keptBy === B.uid), 'what was removed is written to the audit log');
   const r2 = await J('POST', '/admin/payout-numbers/dedupe', {}, null, true); ok(r2.s === 200 && r2.j.removed === 0, 'running it again removes nothing');
   // and a late save of the freed number is still refused while B holds it
-  const sv = await J('POST', '/bank/save', { holder: 'Late', network: 'Orange Money', phone: '0781112223' }, A.token);
+  const sv = await J('POST', '/bank/save', { holder: 'Late', network: 'Orange Money', phone: '681112223' }, A.token);
   ok(sv.s === 409 && sv.j.code === 'WALLET_TAKEN', 'the number stays B\'s: a new save by another member is refused', sv);
   realLog(fail ? 'FAIL: dedupe shared payout numbers (' + pass + ' ok, ' + fail + ' failed)' : 'PASS: dedupe shared payout numbers (' + pass + ' checks)');
   process.exit(fail ? 1 : 0);
