@@ -154,6 +154,17 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.evaluate(() => { showPage('home'); }); await sleep(1500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} STATE.settings.telegramGroup = 'https://t.me/x'; STATE.settings.welcomeLines = 'Launch Date: December 6\nEarnings Time: 00:00'; maybeShowAnnouncement(); }); await sleep(600);
     ok(await p.evaluate(() => { const g = s => document.querySelector(s).getBoundingClientRect(); const c = g('.sn-pop'), t = g('.sn-pop-t'), im = g('.sn-pop-img'), x = g('.sn-popx'), j = g('.sn-pop-join'); return Math.abs(c.width - 318.6) < 1 && t.bottom <= im.top && Math.abs(im.height - 162.4) < 1 && Math.abs(x.width - 39.7) < 0.6 && x.right > c.right && x.top < c.top && Math.abs(j.height - 48.2) < 0.6 && Math.abs(j.width - 288.6) < 1 && Math.abs(getComputedStyle(document.querySelector('.sn-popx')).backgroundColor.replace(/\s/g, '').length - 'rgb(231,58,46)'.length) < 1; }), 'the welcome dialog follows the owner\'s screenshot (318.6 wide, title above a 16:9 picture, X on the corner, 48 px Join group)');
     await p.evaluate(() => closeAnnouncement()); await sleep(400);
+    // the Home banner slides sideways by itself (3 slides uploaded) and the dots follow
+    await p.evaluate(() => showPage('home')); await sleep(1800);
+    ok(await p.evaluate(() => { const t = document.getElementById('mgTrack'); return !!t && t.querySelectorAll('img').length === 3 && getComputedStyle(t).display === 'flex' && t.getBoundingClientRect().width > 300; }), 'Home banner: three slides side by side in one track');
+    await sleep(6500);
+    ok(await p.evaluate(() => { const m = /translateX\(-(\d+)%\)/.exec(document.getElementById('mgTrack').style.transform); return !!m && +m[1] >= 100 && document.querySelectorAll('#mgDots i')[+m[1] / 100].classList.contains('on'); }), 'Home banner: slid sideways on its own and the dots followed');
+    await p.evaluate(() => mgGoSlide(0)); await sleep(700);
+    ok(await p.evaluate(() => Math.abs(document.querySelector('#mgTrack img').getBoundingClientRect().left - document.querySelector('.sn-ban').getBoundingClientRect().left) < 2), 'Home banner: back on the first slide, aligned in its frame');
+    // Treasure Chest page: the owner's measurements (card 337 x 403 at 11.3 / 54.7, input 311 x 48.7, button 311 x 42.7)
+    await p.evaluate(() => { document.querySelector('.sn-chest').click(); }); await sleep(1700);
+    ok(await p.evaluate(() => { const g = s => document.querySelector(s).getBoundingClientRect(); const c = g('.sn-tc section'), i = g('.sn-tc input'), b = g('.sn-open'), gl = g('.sn-glow'); return Math.abs(c.left - 11.3) < 1 && Math.abs(c.top - 54.7) < 1.5 && Math.abs(c.width - 337) < 1.5 && Math.abs(c.height - 403) < 2 && Math.abs(i.height - 48.7) < 0.6 && Math.abs(b.height - 42.7) < 0.6 && Math.round(gl.width) === 169; }), 'the Treasure Chest page is the owner\'s size');
+    await p.evaluate(() => { closeSheet(); showPage('home'); }); await sleep(1600); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} }); await sleep(300);
     // changing the language shows the loader (in the app, and on Login / Create Account)
     await p.evaluate(() => pickLang('fr')); await sleep(150);
     ok(await p.evaluate(() => document.getElementById('snCover').classList.contains('show') && /Loading|Chargement/.test(document.getElementById('snCover').textContent)), 'changing the language inside the app shows the loader');

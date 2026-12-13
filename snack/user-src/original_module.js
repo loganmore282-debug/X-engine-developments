@@ -2366,6 +2366,11 @@ function homeBannerBlockHtml(st){
   return `<div class="home-banner" id="homeCarouselTrack"><div class="mg-track" id="mgTrack">${slides.map((u, i) => `<img src="${esc(u)}" alt="" draggable="false"${i === 0 ? ' class="on"' : ''}>`).join('')}</div>${mgDotsHtml(slides.length, 0)}</div>`;
 }
 var _homeCarouselTimer = null;
+(function(){   // swipe the banner sideways
+  let x0 = null;
+  document.addEventListener('touchstart', e => { x0 = e.target.closest && e.target.closest('#homeCarouselTrack') ? e.touches[0].clientX : null; }, { passive: true });
+  document.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) mgGoSlide(_homeCarouselIdx + (dx < 0 ? 1 : -1)); }, { passive: true });
+})();
 var _homeCarouselIdx = 0;
 // The banner changes by itself every 4.5 seconds: the picture leaving fades out while the next one fades in, together. It cannot be swiped.
 // Self-terminating on the next tick once Home's own nodes are gone, so navigating away never leaves it ticking.
@@ -2374,6 +2379,7 @@ function mgGoSlide(i, noTimerReset){
   if (!track || !slides) return;
   _homeCarouselIdx = ((i % slides.length) + slides.length) % slides.length;
   track.querySelectorAll('img').forEach((im, k) => im.classList.toggle('on', k === _homeCarouselIdx));
+  track.style.transform = 'translateX(' + (-_homeCarouselIdx * 100) + '%)';   // Snack: the banner SLIDES sideways
   mgSetDots(_homeCarouselIdx);
   if (!noTimerReset) startHomeCarousel(true);
 }

@@ -3262,6 +3262,24 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
 .sn-lv div{height:133px !important;padding:20.4px 0 0 !important;border-radius:14px !important;}
 .sn-lv i{width:46.7px !important;height:46.7px !important;margin-bottom:11.4px !important;font:700 17px 'Poppins',sans-serif !important;}
 .sn-lv b{font:700 22.5px/30px 'Poppins',sans-serif !important;}
+/* Home banner: the slides slide sideways every 4.5 s (and by swipe); dots centred under it */
+.sn-ban .home-banner{position:relative;}
+.sn-ban .mg-track{display:flex !important;position:static !important;width:100%;height:100%;transition:transform .55s cubic-bezier(.4,0,.2,1);}
+.sn-ban .mg-track img{position:static !important;flex:0 0 100% !important;opacity:1 !important;transition:none !important;}
+.sn-ban .mg-dots{left:50% !important;right:auto !important;transform:translateX(-50%);bottom:9px !important;gap:5px;}
+.sn-ban .mg-dots i{background:rgba(255,255,255,.7);}
+.sn-ban .mg-dots i.on{background:#fff;}
+/* Treasure Chest page, measured on the owner's phone screenshot (1080 px wide, css px = pixels / 3) */
+.sn-tc{padding:13.7px 11.3px 0 !important;}
+.sn-tc section{padding:18.3px 13.2px 22.7px !important;background:#fffdf7 !important;box-shadow:0 2px 12px rgba(255,160,0,.13) !important;border-radius:9px !important;}
+.sn-glow{position:relative;box-sizing:border-box;width:169px !important;height:169px !important;border:1px solid #f4e3b0 !important;align-items:center;justify-content:center;}
+.sn-glow::after{content:'';position:absolute;inset:-9px;border-radius:50%;border:1px dashed #f6e8bd;pointer-events:none;}
+.sn-glow img{width:170px !important;height:170px !important;max-width:none;filter:drop-shadow(0 0 16px rgba(255,190,50,.5));}
+.sn-tc h2{margin:20.5px 0 7.2px !important;font:700 18px/21.6px 'Poppins',sans-serif !important;letter-spacing:2.2px !important;}
+.sn-tc p{margin:0 0 18.7px !important;font:500 11.4px/16px 'Poppins',sans-serif !important;}
+.sn-tc input{height:48.7px !important;border-radius:12px !important;border:1.5px solid #f6e6ae !important;background:#fff !important;box-shadow:inset 0 2px 6px rgba(240,200,80,.25) !important;font:500 14px 'Poppins',sans-serif !important;}
+.sn-tc input::placeholder{color:#8d96a5 !important;}
+.sn-open{height:42.7px !important;margin-top:18px !important;border-radius:21.4px !important;font:500 14.7px 'Poppins',sans-serif !important;letter-spacing:1.7px !important;}
 </style>
 </head>
 <body>
