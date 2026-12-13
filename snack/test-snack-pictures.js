@@ -75,6 +75,19 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
       await p.evaluate(() => history.back()); await sleep(120);
       ok(await coverOn(), 'back from ' + name + ' with the phone Back button shows the loader'); await sleep(900);
     }
+    // back from ONE message to the Messages list shows the loader (a real message made through the admin, so the list keeps it)
+    ok((await A('/admin/messages/save', { title: 'First message', body: 'Hello from the admin' })).status === 'success', 'admin message saved');
+    await p.evaluate(() => navigatePage('account')); await sleep(1300);
+    for (const way of ['arrow', 'phone']) {
+      await p.evaluate(() => openMessagesSheet()); await sleep(1500);
+      await p.evaluate(() => document.querySelector('.sn-msgs article').click()); await sleep(800);
+      ok(await p.evaluate(() => document.getElementById('msgDetailBg').classList.contains('show')), 'a message opens (' + way + ' run)');
+      await p.evaluate(() => { const c = document.getElementById('snCover'); if (c) c.classList.remove('show'); });
+      if (way === 'arrow') await p.evaluate(() => document.querySelector('#msgDetail .sn-mh button').click()); else await p.evaluate(() => history.back());
+      await sleep(90);
+      ok(await p.evaluate(() => document.getElementById('snCover').classList.contains('show') && !document.getElementById('msgDetailBg').classList.contains('show') && document.getElementById('sheetBg').classList.contains('show')), 'back from one message (' + way + ') shows the loader and lands on the Messages list');
+      await sleep(900); await p.evaluate(() => closeSheet({ fromAction: true })); await sleep(500);
+    }
     // bottom bar: every icon sits exactly over the middle of its word
     ok(await p.evaluate(() => [...document.querySelectorAll('.navitem')].every(n => { const i = n.querySelector('.nav-ic svg').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(n.querySelector('.lbl')); const t = r.getBoundingClientRect(); return Math.abs((i.left + i.width / 2) - (t.left + t.width / 2)) < 0.6; })), 'each bar icon is centred exactly over its word');
     // welcome dialog: the loader first, then the dialog, every time the member comes back to Home
