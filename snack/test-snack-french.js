@@ -1,5 +1,5 @@
 'use strict';
-// French: the member app in French (phone saved as French) -- the words, the EN/FR pill, the picker, the CFA symbol, and back to English.
+// French: the member app in French (phone saved as French) -- the words, the EN/FR pill, the picker, the FCFA symbol, and back to English.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snack-ui-')), BACK = 3900 + Math.floor(Math.random() * 90), FRONT = 3990 + Math.floor(Math.random() * 90), KEY = 'ui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const env = Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '1' });
@@ -38,14 +38,14 @@ const front = http.createServer((req, res) => {
     await has(/Bienvenue sur Snack/, 'the welcome popup in French'); await has(/Rejoindre le groupe/, 'Join group in French');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} }); await sleep(500);
     await has(/Recharge[\s\S]*Retrait[\s\S]*Canal[\s\S]*Service/, 'Home: the four round actions in French'); await has(/Acheter/, 'Buy now in French'); await has(/Accueil[\s\S]*Revenus[\s\S]*Partager[\s\S]*Équipe[\s\S]*Moi/, 'the bottom bar in French');
-    ok(/CFA/.test(await p.evaluate(() => (document.querySelector('.sn-quick') || {}).innerText || '')), 'the Recharge circle says CFA (not Br)');
+    ok(/FCFA/.test(await p.evaluate(() => (document.querySelector('.sn-quick') || {}).innerText || '')), 'the Recharge circle says FCFA (not Br)');
     ok(!/\bBr\b/.test(await text()), 'no Br anywhere');
     ok(/FR/.test(await p.evaluate(() => document.querySelector('.sn-en b').textContent)), 'the Home pill says FR');
     await go('openWithdrawSheet()'); await has(/Montant[\s\S]*Solde[\s\S]*Mot de passe de retrait/, 'Withdraw in French'); await has(/Frais \(15 %\)/, 'the fee line in French'); await go('closeSheet()');
-    await go('openDepositFormSheet()'); await has(/Disponible : CFA/, 'Recharge: Available in French'); await has(/Payer/, 'Pay button in French'); await go('closeSheet()');
+    await go('openDepositFormSheet()'); await has(/Disponible : FCFA/, 'Recharge: Available in French'); await has(/Payer/, 'Pay button in French'); await go('closeSheet()');
     await go("showPage('network')"); await has(/Équipe niv\. 1/, 'Team in French'); await go("showPage('home')");
     // a server message arrives in French too
-    await p.evaluate(() => { try { notify('Insufficient balance, you have CFA 0'); } catch (e) {} }); await sleep(500); await has(/Solde insuffisant, vous avez CFA 0/, 'a server message is translated');
+    await p.evaluate(() => { try { notify('Insufficient balance, you have FCFA 0'); } catch (e) {} }); await sleep(500); await has(/Solde insuffisant, vous avez FCFA 0/, 'a server message is translated');
     // the picker: switch to English and back
     await go('openLangSheet()'); await has(/English[\s\S]*Français/, 'the picker lists English and Français'); await p.evaluate(() => setLang('en')); await sleep(800); await go('closeSheet()');
     await has(/Home[\s\S]*Income[\s\S]*Share[\s\S]*Team[\s\S]*My/, 'back to English'); ok(/EN/.test(await p.evaluate(() => document.querySelector('.sn-en b').textContent)), 'the pill says EN again');

@@ -23,7 +23,7 @@ function frLoad(){
   return _frLoad;
 }
 // A leftover that holds no word (a figure, a currency) is "value-like": it can be glued to a known sentence ("Minimum deposit amount is " + 780).
-function tValueLike(r){ return !/[A-Za-zÀ-ÿ]{3}/.test(r.replace(/CFA|XOF|FCFA/g, '')); }
+function tValueLike(r){ return !/[A-Za-zÀ-ÿ]{3}/.test(r.replace(/FCFA|XOF/g, '')); }
 function tLookup(key){
   const v = _FR[key]; if (v) return v;
   for (const [re, to] of _FRP) if (re.test(key)) return key.replace(re, to);
@@ -170,9 +170,9 @@ window.openLangSheet = function(ev){
 // The values below are Côte d'Ivoire's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'CFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0, isDefault: true };
+var REGION = { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'FCFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0, isDefault: true };
 // What a member READS in front of an amount: the symbol (FCFA for XOF); the code stays XOF underneath.
-function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'CFA'; }
+function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'FCFA'; }
 // Côte d'Ivoire numbers START WITH the 0 (01 / 05 / 07 + 8 digits), so the 0 is part of the number and is never stripped.
 function keepsLeadZero(){ const p = regionPrefixes(); return p.length > 0 && p.every(x => String(x).startsWith('0')); }
 // "07XXXXXXXX": the region's first allowed prefix padded out to
@@ -4620,7 +4620,7 @@ var WV_T = {
 };
 function wvt(k){ return (WV_T[_wv.lang] || WV_T.fr)[k]; }
 _wv.lang = LANG;
-function wvMoney(n){ return 'CFA ' + (Number(n) || 0).toLocaleString('en-US'); }
+function wvMoney(n){ return 'FCFA ' + (Number(n) || 0).toLocaleString('en-US'); }
 var WV_SVG = {
   x: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12"/></svg>',
   // Traced from the owner's screenshot of the language pill: the blue Americas globe (ring + continents, white sea).
@@ -4821,7 +4821,7 @@ function wvBodyHtml(){
     + '<p class="wv-savet">' + wvt('saveHint') + '</p>';
 }
 function wvTxHint(){ return '<div class="wv-txh"><span class="wv-i">i</span><span>' + wvt('txHint') + '</span></div>'; }
-function wvAmtHtml(){ return '<div class="wv-ar"><span>' + wvt('amount') + '</span><b data-no-i18n>' + esc(String(Math.round(_wv.amount))) + '<small>CFA</small></b></div>'; }
+function wvAmtHtml(){ return '<div class="wv-ar"><span>' + wvt('amount') + '</span><b data-no-i18n>' + esc(String(Math.round(_wv.amount))) + '<small>FCFA</small></b></div>'; }
 function wvResultPage(enter){
   _mp.stage = 'wres';
   const o = _wv.order; if (!o) return window.mpClose();
@@ -5892,6 +5892,6 @@ Object.assign(SN_ICO, { plane: SN_TRACED.q_channel, wallet: SN_TRACED.q_withdraw
   msg: SN_TRACED.msg, wal: SN_TRACED.wal, rec: SN_TRACED.rec, dl: SN_TRACED.dl, pw: SN_TRACED.pw, out: SN_TRACED.out, chev: SN_TRACED.chev, planeW: SN_TRACED.plane_w, tick: SN_TRACED.tick, chip: SN_TRACED.chip, tray: SN_TRACED.tray, eyeOff: SN_TRACED.eye_off, personPlus: SN_TRACED.person_plus, lockFill: SN_TRACED.lock_fill, cart: SN_TRACED.cart, lockSoon: SN_TRACED.lock_soon, clock: SN_TRACED.clock, hot: SN_TRACED.hot, back: SN_TRACED.back, mail: SN_ICO.mail, globe: SN_TRACED.globe });
 Object.assign(NAV_SVG, SN_NAV_TRACED);
 // ==== END TRACED ICONS ====
-// Home "Recharge" round icon: the same green disc as the traced one, but the letters are CFA (Côte d'Ivoire's currency) instead of the Ethiopian Br.
-SN_ICO.qBr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.84 -0.50 52.66 52.66" width="52.7" height="52.7"><circle cx="28.17" cy="25.83" r="26.33" fill="#21b35e"/><text x="28.17" y="32.4" text-anchor="middle" font-family="Poppins,Segoe UI,Arial,sans-serif" font-weight="700" font-size="18.5" fill="#fff" letter-spacing="-.4">CFA</text></svg>';
+// Home "Recharge" round icon: the same green disc as the traced one, but the letters are FCFA (Côte d'Ivoire's currency) instead of the Ethiopian Br.
+SN_ICO.qBr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.84 -0.50 52.66 52.66" width="52.7" height="52.7"><circle cx="28.17" cy="25.83" r="26.33" fill="#21b35e"/><text x="28.17" y="32.4" text-anchor="middle" font-family="Poppins,Segoe UI,Arial,sans-serif" font-weight="700" font-size="14.6" fill="#fff" letter-spacing="-.5">FCFA</text></svg>';
 

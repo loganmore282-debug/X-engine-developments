@@ -428,11 +428,11 @@ const SHARE_DOMAIN = (() => {
   const d = String(process.env.SHARE_DOMAIN || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^\*\./, '').replace(/\/.*$/, '');
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d) ? d : '';
 })();
-// Snack runs for ONE country: Côte d'Ivoire (+225, the CFA franc; owner: "French, FCFA and the Ivory Coast country code"). Mobile numbers are +225 then 10 digits
+// Snack runs for ONE country: Côte d'Ivoire (+225, the FCFA franc; owner: "French, FCFA and the Ivory Coast country code"). Mobile numbers are +225 then 10 digits
 // that START WITH the 0 -- since 2021 the 0 is part of the number (01 Moov, 05 MTN, 07 Orange), so it is kept (see localDigits). The currency CODE stays XOF in storage;
-// what a member READS is CFA (currencySymbol / currencyLabel()). There is no other region. The member app is French only.
+// what a member READS is FCFA (currencySymbol / currencyLabel()). There is no other region. The member app is French only.
 const SNACK_REGIONS = {
-  ci: { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'CFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0,
+  ci: { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', currencySymbol: 'FCFA', dialCode: '225', localLength: 10, localLengths: [10], prefixes: ['01', '05', '07'], utcOffsetMin: 0,
         active: true, isDefault: true, languages: ['en', 'fr'], defaultLang: 'en' },
 };
 const DEFAULT_REGION_KEY = 'ci';
@@ -566,7 +566,7 @@ const DEFAULT_SETTINGS = {
   shareMessage: 'Join me on {app}',
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: 'Welcome to {app}',
-  welcomeLines: 'Recharge from CFA 780 and buy a vip product.\nYour daily profit is paid at 00:00.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
+  welcomeLines: 'Recharge from FCFA 780 and buy a vip product.\nYour daily profit is paid at 00:00.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
@@ -687,6 +687,8 @@ async function getSettings() {
     const snap = await db.collection('settings').doc('main').get();
     const stored = snap.exists ? snap.data() : {};
     _settingsCache = Object.assign({}, DEFAULT_SETTINGS, stored);
+    // The currency is written FCFA. Texts the owner (or the first install) saved with the old "CFA" read FCFA too, without anyone re-saving them.
+    for (const k of ['welcomeTitle', 'welcomeLines', 'shareMessage', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA');
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
     refreshHostPolicy(_settingsCache);
     _settingsCacheTs = Date.now();
@@ -950,10 +952,10 @@ async function getAboutHtml() {
 // transactions, because those are written inside their own region's context
 // (request-scoped for anything they do themselves, withUserRegion() for
 // maturity payouts and referral commissions).
-// What a person READS in front of an amount: XOF is written CFA (the stored/sent code stays XOF); every other code is printed as it is.
+// What a person READS in front of an amount: XOF is written FCFA (the stored/sent code stays XOF); every other code is printed as it is.
 function currencyLabel(code) {
   const c = String(code || '').toUpperCase();
-  return c === 'XOF' ? 'CFA' : c;
+  return c === 'XOF' ? 'FCFA' : c;
 }
 function fmtMoney(n, currency) {
   const v = Number(n) || 0;

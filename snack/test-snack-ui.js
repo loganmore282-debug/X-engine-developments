@@ -65,7 +65,7 @@ const front = http.createServer((req, res) => {
     await go('openMessagesSheet()'); await has(/Messages/, 'Messages page'); await go('closeSheet()');
     await go('openWalletSheet()'); await has(/Bind Bank Address/, 'Wallet: Bind Bank Address'); await has(/Add Wallet/, 'Wallet: Add Wallet'); await go('closeSheet()');
     await go("openBalanceRecordSheet('all')"); await has(/All[\s\S]*Recharge[\s\S]*Withdraw/, 'Balance Record: the three tabs'); await has(/No Records/, 'Balance Record: No Records'); await go('closeSheet()');
-    await go('openWithdrawSheet()'); await has(/Amount[\s\S]*Balance[\s\S]*Withdrawal Password/, 'Withdraw: Amount, Balance, Withdrawal Password'); await has(/Fee \(15%\)/, 'Withdraw: Fee (15%)'); await has(/Bind Bank Card/, 'Withdraw: Bind Bank Card'); await has(/Minimum withdrawal amount is CFA 140/, 'Withdraw: minimum CFA 140'); await go('closeSheet()');
+    await go('openWithdrawSheet()'); await has(/Amount[\s\S]*Balance[\s\S]*Withdrawal Password/, 'Withdraw: Amount, Balance, Withdrawal Password'); await has(/Fee \(15%\)/, 'Withdraw: Fee (15%)'); await has(/Bind Bank Card/, 'Withdraw: Bind Bank Card'); await has(/Minimum withdrawal amount is FCFA 140/, 'Withdraw: minimum FCFA 140'); await go('closeSheet()');
     await go('openChestSheet()'); await has(/Mystery Treasure/, 'Chest: Mystery Treasure'); await has(/Open Chest/, 'Chest: Open Chest');
     await p.click('.sn-open'); await sleep(800); ok(/treasure chest key/i.test(await p.evaluate(() => (document.getElementById('snToast') || {}).textContent || '')), 'Chest: an empty key says to enter the key'); await go('closeSheet()');
     await go('openChangeLoginPasswordSheet()'); await has(/Enter old password/, 'Change login password'); await go('closeSheet()');
