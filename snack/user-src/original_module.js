@@ -5854,9 +5854,10 @@ window.maybeShowAnnouncement = maybeShowAnnouncement = function(){
   const link = s.telegramGroup || '';
   const tick = SN_ICO.tick;
   sheet.className = 'ann-sheet sn-pop';
-  sheet.innerHTML = '<button class="sn-popx" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></button>'
+  sheet.innerHTML = '<button class="sn-popx" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 5l14 14M19 5L5 19" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></button>'
+    + '<div class="sn-pop-t">' + esc(title) + '</div>'
     + '<img class="sn-pop-img" src="' + esc(STATE.announcementImage || SN_WELCOME_ART) + '" alt="">'
-    + '<div class="sn-pop-t">' + esc(title) + '</div>' + (lines.length ? '<ul>' + lines.map(l => '<li>' + tick + '<span>' + esc(l) + '</span></li>').join('') + '</ul>' : '')
+    + (lines.length ? '<ul>' + lines.map(l => '<li>' + tick + esc(l) + '</li>').join('') + '</ul>' : '')
     + (link ? '<a class="sn-pop-join" href="' + esc(link) + '" target="_blank" rel="noopener" onclick="closeAnnouncement()">' + SN_ICO.planeW + '<span>Join group</span></a>' : '');
   bg.classList.add('show'); lockBodyScroll(); dlgOpened();
 };
