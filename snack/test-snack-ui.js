@@ -46,7 +46,7 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '0769968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     // the welcome popup: white card, red X, the owner's lines, Join group
-    await has(/Welcome to Snack/, 'the welcome popup shows its title'); await has(/Your daily profit is paid at 00:00/, 'the welcome popup lists the owner\'s lines');
+    await has(/Snack/, 'the welcome popup shows its title (the app name only)'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily profit is paid at 00:00/, 'the welcome popup lists the owner\'s lines');
     ok(await p.$('.sn-popx') && await p.$('.sn-pop-img'), 'the welcome popup has the red X and a picture');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // Home

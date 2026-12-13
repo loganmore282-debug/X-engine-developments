@@ -3695,7 +3695,7 @@ async function renderSettings(){
       <input id="shareMsgInput" maxlength="200" value="${esc(v('shareMessage','Join me on {app}'))}" placeholder="Join me on {app}">
       <h2 class="sec" style="margin:16px 0 4px">Welcome popup</h2>
       <p class="muted" style="margin:0 0 8px">The white card members see after signing in. The title and up to 8 lines (one per line; write {app} for the app's name). The picture is set under Banners &gt; Welcome announcement; the Join group button uses the Telegram link under Support.</p>
-      <input id="welcomeTitleInput" maxlength="80" value="${esc(v('welcomeTitle','Welcome to {app}'))}" placeholder="Welcome to {app}">
+      <input id="welcomeTitleInput" maxlength="80" value="${esc(v('welcomeTitle','{app}')==='Welcome to {app}'?'{app}':v('welcomeTitle','{app}'))}" placeholder="{app}">
       <textarea id="welcomeLinesInput" rows="5" maxlength="600" style="margin-top:8px;width:100%;box-sizing:border-box" placeholder="One line per row">${esc(v('welcomeLines',''))}</textarea>
       <h2 class="sec" style="margin:16px 0 4px">Treasure key hint</h2>
       <p class="muted" style="margin:0 0 8px">The grey words inside the code box on the Gift Code page.</p>

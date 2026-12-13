@@ -5863,7 +5863,7 @@ var SN_WELCOME_ART = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns
 window.maybeShowAnnouncement = maybeShowAnnouncement = function(){
   const s = STATE.settings || {}, bg = $('annBg'), sheet = $('annSheet');
   if (!bg || !sheet) return;
-  const title = String(s.welcomeTitle || 'Welcome to {app}').replace(/\{app\}/gi, brandName());
+  const title = String(s.welcomeTitle && s.welcomeTitle !== 'Welcome to {app}' ? s.welcomeTitle : '{app}').replace(/\{app\}/gi, brandName());
   const lines = String(s.welcomeLines != null ? s.welcomeLines : '').split('\n').map(x => x.trim()).filter(Boolean);
   const link = s.telegramGroup || '';
   const tick = SN_ICO.tick;
