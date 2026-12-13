@@ -51,6 +51,17 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.tap('.sn-chest'); await sleep(800);
     ok(await p.evaluate(() => document.getElementById('sheetBg').classList.contains('show') && !!document.getElementById('chestKey')), 'tapping the floating chest opens the Treasure Chest page');
     await p.evaluate(() => closeSheet()); await sleep(400);
+    // layout: exactly five tab buttons, all inside the bar; the chest is pinned to the bar (same gap above it on any screen height)
+    ok(await p.evaluate(() => document.querySelectorAll('.navitem').length === 5 && [...document.querySelectorAll('.navitem')].every(b => b.closest('.bottom-nav'))), 'the bar has exactly five tabs, none stray outside it');
+    const gapAt = async h => { await p.setViewportSize({ width: 360, height: h }); await sleep(300); return p.evaluate(() => { const c = document.querySelector('.sn-chest').getBoundingClientRect(), n = document.querySelector('.bottom-nav').getBoundingClientRect(); return Math.round(n.top - c.bottom); }); };
+    const g1 = await gapAt(700), g2 = await gapAt(900); await p.setViewportSize({ width: 360, height: 700 }); await sleep(300);
+    ok(g1 === g2 && g1 > 100, 'the chest keeps the same distance above the bar on any screen height (' + g1 + ' and ' + g2 + ')');
+    ok(await p.evaluate(() => getComputedStyle(document.getElementById('pageHost')).paddingBottom === '0px' && getComputedStyle(document.querySelector('.wrap')).paddingBottom === '0px'), 'pages pad themselves once (no doubled gap under a page)');
+    await p.evaluate(() => navigatePage('promo')); await sleep(80);
+    ok(await p.evaluate(() => { const c = document.getElementById('snCover'); return c.classList.contains('show') && Math.round(c.getBoundingClientRect().bottom) === innerHeight; }), 'the page-change cover reaches the screen bottom, so no old page peeks above the bar'); await sleep(900);
+    await p.evaluate(() => window.scrollTo(0, 99999)); await sleep(300);
+    ok(await p.evaluate(() => { const x = document.querySelector('.sn-shr'), n = document.querySelector('.bottom-nav').getBoundingClientRect(); return !!x && Math.round(x.getBoundingClientRect().bottom) >= Math.round(n.top); }), 'the orange Share page runs down to the bar (no cream strip)');
+    await p.evaluate(() => window.scrollTo(0, 0));
     await p.evaluate(() => showPage('promo')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Share shows its banner');
     await p.evaluate(() => showPage('network')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Team shows its banner');
     await p.evaluate(() => showPage('account')); await sleep(1500); ok(await p.evaluate(() => /background-image[^"]*data:image\/png/.test(document.querySelector('.sn-myh').getAttribute('style') || '')), 'My shows its banner'); ok(await p.evaluate(() => !!document.querySelector('.sn-av img')), 'My shows the profile picture');

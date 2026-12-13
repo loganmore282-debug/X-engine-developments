@@ -2958,6 +2958,18 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 .sn-mh{height:41px !important;}.sn-mh h2{font:600 12.5px/1 'Poppins',sans-serif !important;}
 .sn-mt{padding:14px 12px 18px !important;font:700 14px/1.45 'Poppins',sans-serif !important;}
 .sn-mc{padding:14px 12px 18px !important;}.sn-mc small{font:600 10px 'Poppins',sans-serif !important;}.sn-mc p{font:600 12px/1.7 'Poppins',sans-serif !important;margin-top:10px !important;}
+/* Layout fixes: the bar is 65px (the old 74px variable made every page too tall); the page pads itself ONCE, so no cream strip shows under an orange page;
+   the chest is pinned to the bar (not to a % of the screen), so it stays put when the phone's address bar slides in and out. */
+:root{--nav-h:65px !important;}
+.wrap{padding-bottom:0 !important;}
+#pageHost{padding-bottom:0 !important;min-height:calc(100vh - var(--nav-h));}
+.sn-home{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 20px);box-sizing:border-box;}
+.sn-my,.sn-inc,.sn-team,.sn-shr{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px) !important;box-sizing:border-box;}
+#ptFloats{top:auto !important;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 176px) !important;}
+/* Page-change cover: reaches the very bottom of the screen UNDER the bar, appears at once (no see-through fade), so no strip of the old page can peek out above the bar. */
+#snCover:not(.sheet){bottom:0 !important;z-index:205 !important;animation:none !important;}
+/* The bar gets a hairline and a soft shadow so content scrolling under it reads as passing behind it. */
+.bottom-nav{border-top:1px solid #f6dcb8 !important;box-shadow:0 -6px 14px -8px rgba(255,140,0,.28) !important;}
 /* chest only on Home, never over a sheet */
 body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !important;}
 .sn-msgs .h b{font-size:13px !important;}.sn-msgs p{line-height:19px !important;}
@@ -3382,11 +3394,6 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
     <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Income</div></button>
     <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Share</div></button>
     <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Team</div></button>
-    <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">My</div></button>
-  </div></button>
-    <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Income</div></button>
-    <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Team</div></button>
-    <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Share</div></button>
     <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">My</div></button>
   </div>
 </div>
