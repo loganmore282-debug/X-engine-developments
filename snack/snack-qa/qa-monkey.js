@@ -25,7 +25,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup', supportWhatsapp: 'https://wa.me/237600000000', withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
   const users = ((await (await fetch(base + '/admin/users', { headers: { authorization: 'Bearer ' + KEY } })).json()).users) || []; const me = users.find(u => /0711223344/.test(u.phone || '')) || users[0];
   if (me) { const cr = await A('/admin/deposit', { userId: me.id, amount: 50000 }); console.log('credit:', JSON.stringify(cr).slice(0, 100)); }
-  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '611223344' }, su.j.token);
+  await J('POST', '/bank/save', { holder: 'AMINA BELLO', network: 'MTN Money', phone: '611223344' }, su.j.token);
   await A('/admin/messages/save', { title: 'Hello', body: 'Welcome message' });
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const b = await chromium.launch();

@@ -86,6 +86,7 @@ D = {
 'Pay now': 'Payer maintenant',
 'Refresh': 'Actualiser',
 'Payment not completed': 'Paiement non effectué',
+'Payment not completed. Please try again.': 'Paiement non abouti. Veuillez réessayer.',
 'Tap Pay now to open the secure payment page. When you have paid, come back here: your balance updates by itself.': "Touchez Payer maintenant pour ouvrir la page de paiement sécurisée. Une fois payé, revenez ici : votre solde se met à jour tout seul.",
 'Not paid yet. Finish the payment on the payment page, then tap Refresh.': "Pas encore payé. Terminez le paiement sur la page de paiement, puis touchez Actualiser.",
 'This payment was not completed. Close this page and try again.': "Ce paiement n'a pas abouti. Fermez cette page et réessayez.",

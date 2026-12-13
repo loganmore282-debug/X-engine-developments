@@ -22,9 +22,9 @@ const front = http.createServer((req, res) => {
   await A('/admin/products/add-starters', {});
   await A('/admin/settings/update', { settings: { withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
   const us = ((await (await fetch(base + '/admin/users', { headers: ADM })).json()).users) || []; for (const u of us) await A('/admin/deposit', { userId: u.id, amount: 20000 });
-  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '611223344' }, su.j.token);
+  await J('POST', '/bank/save', { holder: 'AMINA BELLO', network: 'MTN Money', phone: '611223344' }, su.j.token);
   await J('POST', '/invest/create', { tierId: 'vip1' }, su.j.token);
-  await J('POST', '/withdraw/request', { amount: 1000, network: 'Wave', phone: '611223344', pin: '123456' }, su.j.token);
+  await J('POST', '/withdraw/request', { amount: 1000, network: 'MTN Money', phone: '611223344', pin: '123456' }, su.j.token);
   await A('/admin/messages/save', { title: 'Hello', body: 'Welcome message' });
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const browser = await chromium.launch();

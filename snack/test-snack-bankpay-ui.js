@@ -1,7 +1,7 @@
 'use strict';
-// The Recharge page with BankPay connected, in a real browser: Pay opens the "Complete your payment" card with the amount and a Pay now link, the app asks the server
-// by itself (no long hold), a signed paid notice closes the card and the balance shows, an order BankPay closed shows "Payment not completed", and without BankPay
-// connected the Pay button says deposits are not available. Runs the REAL server and a fake BankPay.
+// The Recharge page with BankPay connected, in a real browser: only ONE channel (BankPay), Pay goes straight to BankPay's payment page in a new window (no card in
+// between), the app checks the order by itself, a signed paid notice credits the wallet and says so, an order BankPay closed says "Payment not completed", the minimum
+// shows with a comma, and with BankPay switched off the app is told. Runs the REAL server and a fake BankPay.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const bankpay = require('./bankpay');
 const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-bpui-')), BACK = 5800 + Math.floor(Math.random() * 90), FRONT = 5900 + Math.floor(Math.random() * 90), KEY = 'bpui-admin-key-123456', MID = '10003', SECRET = 'bpui-merchant-secret-123', base = 'http://127.0.0.1:' + BACK;
@@ -26,7 +26,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const su = await J('POST', '/auth/signup', { phone: '671122334', password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token);
   const T = su.j.token;
-  const { chromium } = require('playwright'); const br = await chromium.launch(); const ctx = await br.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }); const p = await ctx.newPage(); const errs = [];
+  const { chromium } = require('playwright'); const br = await chromium.launch(); const ctx = await br.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }); const pops = []; ctx.on('page', pg => pops.push(pg)); const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   const wallet = async () => (await J('GET', '/account', null, T)).j.account.walletBalance;
   try {
@@ -35,24 +35,30 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     await p.evaluate(() => { try { openDepositFormSheet(); } catch (e) { window.__e = String(e); } }); await sleep(900);
     ok(await p.evaluate(() => !!document.getElementById('depSubmitBtn')), 'the Recharge page opens');
     ok(await p.evaluate(() => (STATE.settings || {}).bankpayOn === true), 'the app is told BankPay is connected');
-    // a part-franc amount is refused by the server, a whole one opens the card
-    await p.evaluate(() => snRechAmt(2500)); await p.click('#depSubmitBtn'); await sleep(1500);
-    const card = await p.evaluate(() => { const c = document.getElementById('snBp'); if (!c || !c.classList.contains('show')) return null; return { t: c.querySelector('#snBpT').textContent, a: c.querySelector('#snBpAmt').textContent, cur: c.querySelector('#snBpCur').textContent, href: c.querySelector('#snBpPay').getAttribute('href'), ok: getComputedStyle(c.querySelector('#snBpOk')).display === 'none' }; });
-    ok(card && card.t === 'Complete your payment' && card.a === '2,500' && card.cur === 'FCFA' && /\/pay\//.test(card.href || '') && card.ok, 'the payment card shows the title, FCFA 2,500 and the Pay now link: ' + JSON.stringify(card));
-    // BankPay's signed notice arrives: the card closes by itself within a few seconds and the money is there
+    ok(await p.evaluate(() => { const b = [...document.querySelectorAll('.sn-chs button')]; return b.length === 1 && b[0].textContent.trim() === 'BankPay' && !/ASEBY/i.test(document.body.innerText); }), 'only one channel, BankPay (no ASEBY 1 to 4)');
+    // Pay: straight to BankPay's page in a new window, and no "Complete your payment" card at all
+    await p.evaluate(() => snRechAmt(2500)); await p.click('#depSubmitBtn');
+    let pop = null; for (let i = 0; i < 20 && !pop; i++) { await sleep(300); pop = pops.find(x => x !== p && /\/pay\//.test(x.url())) || null; }
+    ok(!!pop, 'Pay opened BankPay\'s payment page in a new window: ' + pops.map(x => x.url()).join(','));
+    ok(await p.evaluate(() => !document.getElementById('snBp') && !/Complete your payment/.test(document.body.innerText)), 'no "Complete your payment" card appears');
+    // BankPay's signed notice arrives: the money is there and the app says so by itself
     const [ref] = [...orders.keys()]; ok(!!ref, 'the order reached BankPay'); const w0 = await wallet();
     const f = { memId: MID, orderNo: ref, transId: 'TUI1', payAmount: '2500', datetime: '20261208101010', code: '1' }; f.sign = bankpay.sign(f, SECRET);
     const rn = await fetch(base + '/bankpay/notify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() }); ok(rn.status === 200, 'the notice is accepted');
-    let closed = false; for (let i = 0; i < 20; i++) { await sleep(500); closed = await p.evaluate(() => !document.getElementById('snBp').classList.contains('show')); if (closed) break; }
-    ok(closed, 'the card closes by itself once BankPay confirms'); ok((await wallet()) - w0 === 2500, 'FCFA 2,500 was credited once');
-    ok(await p.evaluate(() => /2,500 added to your wallet/.test(document.body.innerText)), 'the app says the money was added');
-    // a closed order: the card says Payment not completed
+    let said = false; for (let i = 0; i < 24; i++) { await sleep(500); said = await p.evaluate(() => /2,500 added to your wallet/.test(document.body.innerText)); if (said) break; }
+    ok(said, 'the app says FCFA 2,500 was added to the wallet'); ok((await wallet()) - w0 === 2500, 'FCFA 2,500 was credited once');
+    ok(await p.evaluate(() => !document.getElementById('sheetBg').classList.contains('show')), 'the Recharge page closes after the payment');
+    // a closed order: the app says Payment not completed by itself
     await sleep(3200); await p.evaluate(() => { try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(1500);
     const ref2 = [...orders.keys()].find(k => k !== ref); ok(!!ref2, 'a second order reached BankPay'); orders.get(ref2).closed = true;
-    await p.click('#snBpRef'); await sleep(1500);
-    const bad = await p.evaluate(() => ({ t: document.getElementById('snBpT').textContent, ok: getComputedStyle(document.getElementById('snBpOk')).display !== 'none', pay: getComputedStyle(document.getElementById('snBpPay')).display === 'none' }));
-    ok(bad.t === 'Payment not completed' && bad.ok && bad.pay, 'a closed order shows "Payment not completed" with only OK: ' + JSON.stringify(bad));
-    await p.click('#snBpOk'); await sleep(300); ok(await p.evaluate(() => !document.getElementById('snBp').classList.contains('show')), 'OK closes the card');
+    let bad = false; for (let i = 0; i < 24; i++) { await sleep(500); bad = await p.evaluate(() => /Payment not completed/.test(document.body.innerText)); if (bad) break; }
+    ok(bad, 'a closed order says "Payment not completed"');
+    // the minimum amount is written with a comma
+    await J('POST', '/admin/settings/update', { settings: { minDeposit: 4000 } }, KEY); await p.evaluate(async () => { STATE.settings = (await (await fetch('/k7x2/public/settings')).json()).settings; }); await sleep(600);
+    await p.evaluate(() => { try { openDepositFormSheet(); } catch (_) {} }); await sleep(800);
+    ok(await p.evaluate(() => { const v = [...document.querySelectorAll('.sn-pills button')].map(b => Number(b.textContent.replace(/,/g, ''))); return v.length === 6 && v.every(x => x >= 4000) && Number(document.getElementById('depAmount').value) >= 4000; }), 'the six quick amounts and the start amount are all at or above the minimum');
+    await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(700);
+    ok(await p.evaluate(() => /Minimum deposit amount is FCFA 4,000\./.test(document.body.innerText)), 'the minimum reads FCFA 4,000 (with a comma)');
     // not connected: switch BankPay off in Admin and the Pay button says so
     await J('POST', '/admin/settings/update', { settings: { bankpayEnabled: false } }, KEY); await p.evaluate(async () => { try { await refreshSettings(); } catch (_) {} });
     const off = await p.evaluate(async () => { const r = await fetch('/k7x2/public/settings'); const j = await r.json(); return j.settings.bankpayOn; }); ok(off === false, 'switched off in Admin: the app is told BankPay is off');

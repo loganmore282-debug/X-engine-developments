@@ -7317,7 +7317,7 @@ async function sweepBankpayOrders() {
 
 // ═══════════════════════════════════════════
 // BANKPAY PAYOUTS (withdrawals sent through BankPay's "payment on behalf" API; see bankpay.js)
-// Off until the owner ticks it in Admin > Payment. Nothing is ever sent by itself: an admin presses "Pay with BankPay" on one pending withdrawal.
+// Off until the owner ticks it in Admin > Payment. Nothing is ever sent by itself: an admin presses "Approve" on one pending withdrawal.
 // The row moves pending -> sending (claimed atomically, so a double click cannot send twice) -> processed (BankPay says paid) or declined + refunded
 // (BankPay refuses or fails it). An answer that never arrived leaves the row 'sending' until the notice or "Check status" settles it.
 // ═══════════════════════════════════════════
@@ -7364,7 +7364,7 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
   if (!witId) return res.status(400).json({ status: 'error', message: 'withdrawalId required' });
   if (_withdrawInFlight.has(witId) || _bankpayPayoutBusy.has(witId)) return res.status(409).json({ status: 'error', message: 'This withdrawal is being handled right now. Check the list in a moment.' });
   _bankpayPayoutBusy.add(witId);
-  _withdrawInFlight.add(witId);   // the same single-writer set Reject and Mark as paid use: a Reject cannot refund a payout that is being sent
+  _withdrawInFlight.add(witId);   // the same single-writer set Reject and Paid by hand use: a Reject cannot refund a payout that is being sent
   try {
     const sett = await getSettings(), cfg = bankpayCfg(sett);
     if (!cfg || !bankpayPayoutOn(sett)) return res.status(400).json({ status: 'error', message: 'Withdrawals through BankPay are switched off. Turn them on in Payment first.' });
@@ -7375,10 +7375,10 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
     const amount = Number(w.payLocalNet != null ? w.payLocalNet : w.net) || 0;
     const digits = String(w.phone || '').replace(/\D/g, '');
     if (!(amount > 0) || !digits) return res.status(400).json({ status: 'error', message: 'This withdrawal has no amount or account number.' });
-    if (!Number.isInteger(amount)) return res.status(400).json({ status: 'error', message: 'BankPay pays whole amounts only, and this one is ' + amount + '. Use Mark as paid.' });
+    if (!Number.isInteger(amount)) return res.status(400).json({ status: 'error', message: 'BankPay pays whole amounts only, and this one is ' + amount + '. Use Paid by hand.' });
     // Cameroon: BankPay pays MTN and Orange wallets only (bankname MTN / ORANGE, bankno CM0001 / CM0002, cardnumber = 0 + the number).
     const rec = bankpay.cmRecipient(w.network, w.phone, sett.bankpayPayoutZero !== false);
-    if (!rec) return res.status(400).json({ status: 'error', message: 'BankPay can only pay an MTN Money or Orange Money number (nine digits starting with 6). This withdrawal is to "' + String(w.network || '') + ' ' + String(w.phone || '') + '". Use Mark as paid.' });
+    if (!rec) return res.status(400).json({ status: 'error', message: 'BankPay can only pay an MTN Money or Orange Money number (nine digits starting with 6). This withdrawal is to "' + String(w.network || '') + ' ' + String(w.phone || '') + '". Use Paid by hand.' });
     // Not enough money at BankPay: say so now instead of letting BankPay refuse it (if the balance cannot be read, go ahead: BankPay will answer for itself).
     { const bal = await bankpayBalance(true); if (bal.ok && bal.balance < amount) return res.status(400).json({ status: 'error', message: `The BankPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up BankPay first.` }); }
     // An earlier press may have reached BankPay even though the row came back to Pending. Ask BankPay about the old order first: if it knows it, adopt it instead of paying twice.
@@ -7419,7 +7419,7 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
     if (answer.ok && answer.accepted) {
       await ref.update({ bankpayTransId: answer.transId, bankpayState: answer.state, bankpayStateText: answer.state, bankpayCheckedAt: Date.now() });
       logAdminAction(req, 'withdrawal_bankpay_sent', { withdrawalId: witId, amount, dest: w.phone, userId: w.userId });
-      return res.json({ status: 'success', message: 'Sent to BankPay. The withdrawal turns Processed when BankPay confirms the payment.' });
+      return res.json({ status: 'success', message: 'Approved and sent to BankPay. It is now in Processing and turns Processed when BankPay confirms it.' });
     }
     await ref.update({ bankpayNote: 'BankPay did not answer. Press Check status to see whether it was taken.' });
     logAdminAction(req, 'withdrawal_bankpay_unknown', { withdrawalId: witId });

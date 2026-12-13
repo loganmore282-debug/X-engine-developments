@@ -25,7 +25,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   await A('/admin/settings/update', { settings: { telegramGroup: 'https://t.me/snackgroup', supportWhatsapp: 'https://wa.me/237600000000', withdrawWindowEnabled: false, minWithdraw: 140, minDeposit: 780 } });
   const users = ((await (await fetch(base + '/admin/users', { headers: { authorization: 'Bearer ' + KEY } })).json()).users) || []; const me = users.find(u => /0711223344/.test(u.phone || '')) || users[0];
   if (me) { const cr = await A('/admin/deposit', { userId: me.id, amount: 50000 }); console.log('credit:', JSON.stringify(cr).slice(0, 100)); }
-  await J('POST', '/bank/save', { holder: 'KOFFI KONAN', network: 'Wave', phone: '611223344' }, su.j.token);
+  await J('POST', '/bank/save', { holder: 'AMINA BELLO', network: 'MTN Money', phone: '611223344' }, su.j.token);
   await A('/admin/messages/save', { title: 'Hello', body: 'Welcome message' });
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const b = await chromium.launch();
@@ -33,7 +33,8 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   try {
     const ctx = await b.newContext({ viewport: { width: 380, height: 760 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
     await ctx.addInitScript(l => { try { localStorage.setItem('snack_lang', l); } catch (e) {} window.open = () => null; window.confirm = () => true; window.alert = () => {}; window.prompt = () => 'x'; }, LANGX);
-    const p = await ctx.newPage(); let cur = 'boot';
+    const p = await ctx.newPage(); const _click = p.click.bind(p); p.click = async (...a) => { try { await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} }); } catch (_) {} return _click(...a); };   // the welcome dialog returns on every visit to Home: close it before a tap
+    let cur = 'boot';
     p.on('pageerror', e => R.page.push(cur + ' :: ' + e.message.slice(0, 200)));
     p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) R.page.push(cur + ' :: console: ' + m.text().slice(0, 200)); });
     p.on('response', r => { const u = r.url(); if (r.status() >= 400 && !/\/(public\/online|favicon|public\/activity)/.test(u)) R.http.push(cur + ' :: ' + r.status() + ' ' + u.slice(-70)); });
