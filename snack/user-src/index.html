@@ -3214,6 +3214,27 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
 .navitem .lbl{left:0 !important;right:0 !important;width:100%;top:40.5px !important;font:600 12px/14px 'Poppins',sans-serif !important;letter-spacing:0 !important;text-align:center;color:#98a0a6 !important;}
 .navitem.active .lbl{font-weight:700 !important;color:#0b4f8f !important;}
 .navitem.active::after{left:50% !important;bottom:0;width:71px !important;margin-left:-35.5px !important;height:3px !important;}
+/* Message icon: an outline envelope (18 x 14 px) and a ring badge with the white number, as in the owner's screenshot */
+.sn-mail svg{width:20px !important;height:16px !important;display:block;}
+.sn-mdot{display:flex;align-items:center;justify-content:center;left:30px !important;right:auto !important;top:-1px !important;min-width:17px !important;height:17px !important;padding:0 3px !important;border-radius:9px !important;background:transparent !important;border:1.7px solid #fff !important;color:#fff !important;font:700 10.5px/1 'Poppins',sans-serif !important;box-sizing:border-box;}
+/* the loader shown over the whole screen while the language changes on Login / Create Account */
+#snLangCover{position:fixed;inset:0;z-index:9992;background:#fff2e0;display:none;}
+#snLangCover.show{display:block;animation:snCoverIn .14s ease-out;}
+#snLangCover .sn-lbox{position:absolute;left:50%;top:50%;margin:-45px 0 0 -60px;}
+/* Share / Team / Income: the contents appear one after another as the loader lifts */
+@keyframes snUp{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:none;}}
+.sn-enter .sn-shr > *, .sn-enter .sn-inc > *, .sn-enter .sn-team > *{animation:snUp .45s cubic-bezier(.2,.8,.2,1) both;}
+.sn-enter .sn-shr > :nth-child(1), .sn-enter .sn-inc > :nth-child(1), .sn-enter .sn-team > :nth-child(1){animation:none;}
+.sn-enter .sn-shr > :nth-child(2), .sn-enter .sn-inc > :nth-child(2), .sn-enter .sn-team > :nth-child(2){animation-delay:0s;}
+.sn-enter .sn-shr > :nth-child(3), .sn-enter .sn-inc > :nth-child(3), .sn-enter .sn-team > :nth-child(3){animation-delay:.09s;}
+.sn-enter .sn-shr > :nth-child(4), .sn-enter .sn-inc > :nth-child(4), .sn-enter .sn-team > :nth-child(4){animation-delay:.18s;}
+.sn-enter .sn-shr > :nth-child(5), .sn-enter .sn-inc > :nth-child(5), .sn-enter .sn-team > :nth-child(5){animation-delay:.27s;}
+.sn-enter .sn-shr > :nth-child(n+6), .sn-enter .sn-inc > :nth-child(n+6), .sn-enter .sn-team > :nth-child(n+6){animation-delay:.36s;}
+@media (prefers-reduced-motion:reduce){.sn-enter .sn-shr > *, .sn-enter .sn-inc > *, .sn-enter .sn-team > *{animation:none;}}
+/* The message toast, sized to the owner's screenshot: one line, 255 x 61 px, text 13.5 px, a thick dark rim underneath */
+#snToast{top:50% !important;width:max-content !important;max-width:86vw !important;}
+.sn-toast{padding:20px 26px !important;border-radius:30px !important;min-height:61px !important;box-sizing:border-box;}
+.sn-toast b{font:600 13.5px/20px 'Poppins',sans-serif !important;white-space:normal;}
 </style>
 </head>
 <body>

@@ -126,6 +126,29 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.evaluate(() => showPage('network')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Team shows its banner');
     await p.evaluate(() => showPage('account')); await sleep(1500); ok(await p.evaluate(() => /background-image[^"]*data:image\/png/.test(document.querySelector('.sn-myh').getAttribute('style') || '')), 'My shows its banner'); ok(await p.evaluate(() => !!document.querySelector('.sn-av img')), 'My shows the profile picture');
     await p.evaluate(() => openDownloadPage()); await sleep(1500); ok(await p.evaluate(() => !!document.querySelector('.sn-dl img')), 'Download APP shows its picture');
+    // the Home envelope is a whole envelope (not clipped) and the unread badge is a white ring with the number
+    await p.evaluate(() => { closeSheet(); showPage('home'); }); await sleep(1500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} STATE.messages = [1, 2, 3, 4, 5].map(i => ({ id: 'm' + i, title: 't', text: 'x', read: false })); updateMessageBadge(); }); await sleep(300);
+    ok(await p.evaluate(() => { const sv = document.querySelector('.sn-mail svg'), r = sv.getBoundingClientRect(), bt = document.querySelector('.sn-mail').getBoundingClientRect(); return Math.round(r.width) === 20 && Math.round(r.height) === 16 && r.top >= bt.top && r.bottom <= bt.bottom && !!sv.querySelector('rect'); }), 'the Home envelope is whole (20 x 16, inside its button)');
+    ok(await p.evaluate(() => { const d = document.getElementById('msgDot'), cs = getComputedStyle(d); return d.textContent === '5' && Math.round(d.getBoundingClientRect().height) === 17 && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(cs.borderTopWidth) >= 1; }), 'the unread badge is a white ring with the number');
+    // the message toast is the owner's size: one line, about 255 x 61 px, in the middle of the screen
+    await p.evaluate(() => notify('Please fill in all required fields')); await sleep(600);
+    ok(await p.evaluate(() => { const r = document.getElementById('snToast').getBoundingClientRect(); return Math.abs(r.width - 255) <= 4 && Math.round(r.height) === 61 && Math.abs(r.top + r.height / 2 - innerHeight * 0.55) < 40; }), 'the toast is one line, 255 x 61 px, mid-screen'); await sleep(2200);
+    // Share, Income and Team: the contents appear one after another as the loader lifts; on Income the settlement card appears first, then the bar runs
+    for (const pg of ['promo', 'assets', 'network']) {
+      await p.evaluate(g => showPage(g), pg); await sleep(560);
+      const hidden = await p.evaluate(() => { const r = document.querySelector('#pageHost > :nth-child(1)'); return [...r.children].slice(1, 4).map(k => +getComputedStyle(k).opacity); });
+      await sleep(260); const mid = await p.evaluate(() => { const r = document.querySelector('#pageHost > :nth-child(1)'); return [...r.children].slice(1, 4).map(k => +getComputedStyle(k).opacity); });
+      await sleep(1700); const done = await p.evaluate(() => { const r = document.querySelector('#pageHost > :nth-child(1)'); return [...r.children].slice(1, 4).map(k => +getComputedStyle(k).opacity); });
+      ok(done.every(v => v === 1) && mid.some(v => v < 1), pg + ': the contents fade in one after another (' + mid.join('/') + ') and end fully visible');
+    }
+    await p.evaluate(() => showPage('assets')); await sleep(800);
+    ok(await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) === 0), 'Income: the bar waits for the settlement card'); await sleep(1900);
+    ok(await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) > 0), 'Income: then the bar runs');
+    await p.evaluate(() => showPage('home')); await sleep(1500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} }); await sleep(300);
+    // changing the language shows the loader (in the app, and on Login / Create Account)
+    await p.evaluate(() => pickLang('fr')); await sleep(150);
+    ok(await p.evaluate(() => document.getElementById('snCover').classList.contains('show') && /Loading|Chargement/.test(document.getElementById('snCover').textContent)), 'changing the language inside the app shows the loader');
+    await sleep(1000); ok(await p.evaluate(() => document.querySelector('.navitem .lbl').textContent === 'Accueil'), 'the app switched to French'); await p.evaluate(() => setLang('en')); await sleep(1000);
   } finally { await b.close(); }
   ok(errs.length === 0, 'no page errors: ' + errs.slice(0, 2));
   child.kill('SIGKILL'); front.close(); fs.rmSync(dir, { recursive: true, force: true });
