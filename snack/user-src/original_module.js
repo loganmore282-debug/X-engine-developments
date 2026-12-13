@@ -4336,6 +4336,7 @@ window.addEventListener('popstate', (ev) => {
   // keeps the teardown below from taking the list with it.
   if ($('msgDetailBg') && $('msgDetailBg').classList.contains('show')) {
     $('msgDetailBg').classList.remove('show');
+    try { snCover('list', true); } catch (_) {}   // back to the list: the loader shows, like every page change
     return;
   }
   // The phone's own Back button, which never goes through closeSheet()
@@ -4346,7 +4347,7 @@ window.addEventListener('popstate', (ev) => {
   unlockBodyScroll();
   _openSheetTitle = null;
   maybeAnnounceAfterSheetBack(_backTitle);
-  if (_backTitle) { replayPageIn(); ptCountMyBalances(); }   // the phone's Back button brings the page back the same way the arrow does
+  if (_backTitle) { replayPageIn(); ptCountMyBalances(); try { snCover(snKind(STATE.page), false); } catch (_) {} }   // the phone's Back button brings the page back the same way the arrow does
   if (_aboutScrollObserver) { _aboutScrollObserver.disconnect(); _aboutScrollObserver = null; }
   // Landed on an entry whose dialog is already closed: step over it so one Back is one visible step.
   if (ev && ev.state && ev.state.dlg) { _dlgIgnore(); history.back(); }
@@ -5541,10 +5542,29 @@ function snCover(kind, sheet){
   clearTimeout(_snCoverT); _snCoverT = setTimeout(() => { c.classList.remove('show'); }, 650);
 }
 snLoading = function(on){ const el = $('snLoad'); if (el) el.classList.remove('show'); };
+// Which skeleton belongs to a page (shared by every page change and every Back).
+function snKind(name){ return ({ network: 'team', promo: 'share', account: 'my', home: 'home' })[name] || 'list'; }
+// Back from a My page (Messages, Wallet, Balance Record, Download, the password pages) shows the loader again, like a tab change.
+(function(){
+  const cs = window.closeSheet;
+  window.closeSheet = function(opts){
+    const was = $('sheetBg') && $('sheetBg').classList.contains('show');
+    const r = cs.apply(this, arguments);
+    if (was && !(opts && (opts.navigating || opts.fromAction))) snCover(snKind(STATE.page), false);
+    return r;
+  };
+  const cm = window.closeMessageDetail;
+  window.closeMessageDetail = function(){
+    const was = $('msgDetailBg') && $('msgDetailBg').classList.contains('show');
+    const r = cm.apply(this, arguments);
+    if (was && !(history.state && history.state.msgDetail)) snCover('list', true);
+    return r;
+  };
+})();
 (function(){
   const _show = window.showPage;
   window.showPage = async function(name){
-    const kind = ({ network: 'team', promo: 'share', account: 'my', home: 'home' })[name] || 'list';
+    const kind = snKind(name);
     const first = !(name === 'home' ? STATE.products : name === 'account' ? STATE.account : name === 'network' || name === 'promo' ? STATE.teamStats : STATE.investments);
     if (name !== 'home' && first && $('pageHost')) $('pageHost').innerHTML = snSkel(kind);
     snCover(kind, false);

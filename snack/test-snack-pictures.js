@@ -62,6 +62,19 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.evaluate(() => window.scrollTo(0, 99999)); await sleep(300);
     ok(await p.evaluate(() => { const x = document.querySelector('.sn-shr'), n = document.querySelector('.bottom-nav').getBoundingClientRect(); return !!x && Math.round(x.getBoundingClientRect().bottom) >= Math.round(n.top); }), 'the orange Share page runs down to the bar (no cream strip)');
     await p.evaluate(() => window.scrollTo(0, 0));
+    // Back from a My page shows the loader again (the arrow, and the phone's own Back button)
+    const coverOn = () => p.evaluate(() => { const c = document.getElementById('snCover'); return c.classList.contains('show'); });
+    await p.evaluate(() => navigatePage('account')); await sleep(1200);
+    for (const [name, fn] of [['Messages', 'openMessagesSheet()'], ['Wallet', 'openWalletSheet()'], ['Balance Record', 'openBalanceRecordSheet()'], ['Change Login Password', 'openChangeLoginPasswordSheet()']]) {
+      await p.evaluate(f => (0, eval)(f), fn); await sleep(1000);
+      await p.evaluate(() => { const c = document.getElementById('snCover'); if (c) c.classList.remove('show'); });
+      await p.evaluate(() => { const b = document.querySelector('#sheetBg .back, #sheetBg .sn-back, #sheetBg [aria-label="Back"]'); if (b) b.click(); else closeSheet(); }); await sleep(80);
+      ok(await coverOn(), 'back from ' + name + ' with the arrow shows the loader'); await sleep(900);
+      await p.evaluate(f => (0, eval)(f), fn); await sleep(1000);
+      await p.evaluate(() => { const c = document.getElementById('snCover'); if (c) c.classList.remove('show'); });
+      await p.evaluate(() => history.back()); await sleep(120);
+      ok(await coverOn(), 'back from ' + name + ' with the phone Back button shows the loader'); await sleep(900);
+    }
     await p.evaluate(() => showPage('promo')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Share shows its banner');
     await p.evaluate(() => showPage('network')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Team shows its banner');
     await p.evaluate(() => showPage('account')); await sleep(1500); ok(await p.evaluate(() => /background-image[^"]*data:image\/png/.test(document.querySelector('.sn-myh').getAttribute('style') || '')), 'My shows its banner'); ok(await p.evaluate(() => !!document.querySelector('.sn-av img')), 'My shows the profile picture');
