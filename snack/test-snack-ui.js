@@ -22,7 +22,7 @@ const front = http.createServer((req, res) => {
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     const text = () => p.evaluate(() => document.body.innerText);
     const has = async (re, m) => { const t = await text(); ok(re.test(t), m, t.slice(0, 160)); };
-    const go = async fn => { await p.evaluate(fn => { (0, eval)(fn); }, fn); await sleep(1100); };
+    const go = async fn => { await p.evaluate(fn => { (0, eval)(fn); }, fn); await sleep(1100); await p.evaluate(() => { try { if (document.getElementById('annBg').classList.contains('show')) closeAnnouncement(); } catch (e) {} }); };   // the welcome dialog now opens on every return to Home: close it so it never covers what the next check clicks
     // an admin sets up the catalogue: vip-1 open, vip-2 coming soon
     const A = (pth, bd) => fetch(base + pth, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(bd || {}) }).then(r => r.json()).catch(() => ({}));
     await A('/admin/products/save', { products: [{ key: 'vip1', name: 'vip-1', price: 780, cycle: 30, multiplier: 5.384615384615385, buyLimit: 3, order: 0, vip: 1 }, { key: 'vip2', name: 'vip-2', price: 1980, cycle: 40, multiplier: 3, buyLimit: 3, order: 1, vip: 2, comingSoon: true }] });

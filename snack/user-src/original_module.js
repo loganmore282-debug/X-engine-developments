@@ -4179,7 +4179,7 @@ function isScrollLockOverlayOpen(){
 // Back on Home it waits for the page to appear first, briefly (as Cookie's does while its page loads), so the dialog never jumps in on top of a half-drawn page.
 var _annNavTimer = null;
 // The last Home icon finishes popping at 0.195 s delay + 0.36 s = 0.555 s; the dialog opens right then, never before.
-var PT_ANN_AFTER_ICONS = 560;
+var PT_ANN_AFTER_ICONS = 720;   // Snack: the loader (about 0.65 s) comes first, then the welcome dialog
 function maybeAnnounceAfterHomeNav(prevPage, prevSheet){
   const fromSheet = prevSheet === 'Deposit' || prevSheet === 'Withdraw';   // the Home icon tapped while Deposit / Withdraw is open
   if (!fromSheet && ['assets', 'promo', 'network', 'salary', 'account'].indexOf(prevPage) === -1) return;
@@ -5247,18 +5247,20 @@ window.ptClaimDialog = function(amount){
 window.ptWinDialog = function(amount, balance){
   const old = $('ptWinBg'); if (old) old.remove();
   const bg = document.createElement('div');
-  bg.id = 'ptWinBg'; bg.className = 'pt-win-bg';
-  let bubbles = '';
-  for (let i = 0; i < 12; i++) {
-    // Bubbles hang at the top of the screen when the card appears, then FALL (behind the card) to rest in a loose row under it (owner's recording).
-    const size = 16 + shareRand(11), left = 4 + shareRand(92), top = 69 + shareRand(8), delay = 0.35 + shareRand(40) / 100;
-    const fall = Math.round(14 - (top / 100) * (window.innerHeight || 700));
-    bubbles += `<i style="width:${size}px;height:${size}px;left:${left}%;top:${top}%;--fall:${fall}px;animation-delay:${delay}s"></i>`;
+  bg.id = 'ptWinBg'; bg.className = 'pt-win-bg sn-win-bg';
+  // Rose petals drift down from the top of the screen, behind the card, for as long as the card is open (the owner's screenshot).
+  let petals = '';
+  for (let i = 0; i < 16; i++) {
+    const w = 14 + shareRand(16), left = 2 + shareRand(94), dur = 5 + shareRand(40) / 10, delay = -shareRand(60) / 10, dx = shareRand(90) - 45, rot = 220 + shareRand(260), hue = shareRand(3);
+    petals += '<i class="p' + hue + '" style="width:' + w + 'px;height:' + Math.round(w * 1.35) + 'px;left:' + left + '%;--dx:' + dx + 'px;--rot:' + rot + 'deg;animation-duration:' + dur + 's;animation-delay:' + delay + 's"></i>';
   }
-  bg.innerHTML = `<div class="pt-win-fx" aria-hidden="true">${bubbles}</div><div class="pt-win" role="dialog" aria-modal="true"><span class="e" aria-hidden="true">🎁</span><h3>Congratulations!</h3><p class="w">You won</p><b class="amt" id="ptWinAmt"><span>${esc(vMoney2(amount))}</span></b><p class="nb">New Balance: ${esc(vMoney2(balance))}</p><button type="button" onclick="closeWinDialog()">Recevoir</button></div>`;
+  bg.innerHTML = '<div class="pt-win-fx" aria-hidden="true">' + petals + '</div><div class="pt-win sn-win" role="dialog" aria-modal="true">'
+    + '<button type="button" class="sn-winx" onclick="closeWinDialog()" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></button>'
+    + '<h3>Congratulations!</h3><p class="w">You won</p><b class="amt" id="ptWinAmt"><span>' + esc(vMoney2(amount)) + '</span></b>'
+    + '<p class="nb"><span>New Balance:</span> ' + esc(vMoney2(balance)) + '</p><button type="button" class="sn-winok" onclick="closeWinDialog()">Collect</button></div>';
   bg.onclick = e => { if (e.target === bg) closeWinDialog(); };
   document.body.appendChild(bg);
-  const a = $('ptWinAmt'); if (a) { const t = a.firstChild, box = a.parentNode.clientWidth - 56; let fs = 38; while (t.getBoundingClientRect().width > box && fs > 22) { fs -= 1; a.style.fontSize = fs + 'px'; } }
+  const a = $('ptWinAmt'); if (a) { const t = a.firstChild, box = a.parentNode.clientWidth - 40; let fs = 36; while (t.getBoundingClientRect().width > box && fs > 20) { fs -= 1; a.style.fontSize = fs + 'px'; } }
   requestAnimationFrame(() => bg.classList.add('show'));
 };
 window.closeWinDialog = function(){ const bg = $('ptWinBg'); if (bg) { bg.classList.remove('show'); setTimeout(() => bg.remove(), 200); } };
@@ -5537,7 +5539,8 @@ function snLoading(on, ms){
 var _snCoverT = null;
 function snCover(kind, sheet){
   let c = $('snCover'); if (!c) { c = document.createElement('div'); c.id = 'snCover'; document.body.appendChild(c); }
-  c.className = 'show' + (sheet ? ' sheet' : '') + (kind === 'share' ? ' orange' : '');
+  c.className = 'show' + (sheet ? ' sheet' : '') + (kind === 'share' ? ' orange' : '') + (kind === 'my' && !sheet ? ' full' : '');
+  window._snCoverEnd = Date.now() + 650;
   c.innerHTML = '<div class="sn-covin">' + snSkel(kind) + '</div><div class="sn-lbox"><i class="sn-spin"></i><b>Loading...</b></div>';
   clearTimeout(_snCoverT); _snCoverT = setTimeout(() => { c.classList.remove('show'); }, 650);
 }
@@ -5567,6 +5570,7 @@ function snKind(name){ return ({ network: 'team', promo: 'share', account: 'my',
     const kind = snKind(name);
     const first = !(name === 'home' ? STATE.products : name === 'account' ? STATE.account : name === 'network' || name === 'promo' ? STATE.teamStats : STATE.investments);
     if (name !== 'home' && first && $('pageHost')) $('pageHost').innerHTML = snSkel(kind);
+    _snNavSeq++;
     snCover(kind, false);
     const r = await _show.call(this, name);
     setTimeout(() => snLoading(false), 260);
@@ -5603,13 +5607,30 @@ async function renderAssets(){
   $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Payout at 00:00 daily</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
     + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Auto credit at 00:00</span><span id="snPpct">0%</span></div></section>'
     + '<div class="sn-tot">Total Earnings: ' + esc(cur() + ' ' + (Number((STATE.account || {}).totalEarned) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
+  if (_snIncSeq !== _snNavSeq) { _snIncSeq = _snNavSeq; snRiseBar(); }
   snTick(); clearInterval(_snIncT); _snIncT = setInterval(() => { if (STATE.page !== 'assets' || !$('snTiles')) { clearInterval(_snIncT); return; } snTick(); }, 1000);
+}
+var _snNavSeq = 0, _snIncSeq = -1, _snRiseUntil = 0;
+// Opening Income: the settlement bar starts empty and RISES to where the day is now, the percent counting up with it (starts as the loader goes away).
+function snRiseBar(){
+  const f = $('snPfill'), p = $('snPpct'); if (!f) return;
+  const off = (REGION.utcOffsetMin || 0) * 60000, now = ptServerNow() + off, day = 86400000, target = (((now % day) + day) % day) / day * 100;
+  const wait = Math.max(0, (window._snCoverEnd || 0) - Date.now()), dur = 1100;
+  f.style.transition = 'none'; f.style.width = '0%'; if (p) p.textContent = '0%';
+  _snRiseUntil = Date.now() + wait + dur + 60;
+  setTimeout(() => {
+    const bar = $('snPfill'); if (!bar || STATE.page !== 'assets') return;
+    bar.style.transition = 'width ' + dur + 'ms cubic-bezier(.22,.8,.3,1)'; void bar.offsetWidth; bar.style.width = target + '%';
+    const t0 = performance.now(), step = t => { const el = $('snPpct'); if (!el || STATE.page !== 'assets') return; const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.floor(target * e) + '%'; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }, wait);
 }
 function snTick(){
   const off = (REGION.utcOffsetMin || 0) * 60000, now = ptServerNow() + off, day = 86400000, into = ((now % day) + day) % day, left = day - into;
   const h = Math.floor(left / 3600000), m = Math.floor(left % 3600000 / 60000), s = Math.floor(left % 60000 / 1000), z = n => String(n).padStart(2, '0');
   const t = $('snTiles'); if (t) { const u = t.querySelectorAll('u'); u[0].textContent = z(h); u[1].textContent = z(m); u[2].textContent = z(s); }
-  const pct = Math.floor(into / day * 100), f = $('snPfill'), p = $('snPpct'); if (f) f.style.width = (into / day * 100) + '%'; if (p) p.textContent = pct + '%';
+  if (Date.now() < _snRiseUntil) return;   // the bar is rising right now
+  const pct = Math.floor(into / day * 100), f = $('snPfill'), p = $('snPpct'); if (f) { f.style.transition = ''; f.style.width = (into / day * 100) + '%'; } if (p) p.textContent = pct + '%';
 }
 // ---- Share
 async function renderPromo(){
@@ -5637,11 +5658,18 @@ async function renderNetwork(){
   paintTeam();
   snLoadMembers(_snLv);
 }
+// One subordinate, as in the owner's screenshot: round picture (the same picture as the My page), name, Active pill, Deposit / Purchase, joined date, masked number.
+function snMemberCard(m){
+  const pic = STATE.profileLogo || STATE.logo || SN_LOGO, on = (Number(m.invested) || 0) > 0;
+  return '<article class="sn-mc2"><span class="sn-mav"><img src="' + esc(pic) + '" alt=""></span><div class="sn-mbd"><div class="sn-mtp"><b>User</b><em class="' + (on ? 'on' : 'off') + '">' + (on ? 'Active' : 'Inactive') + '</em></div>'
+    + '<div class="sn-mmn"><span class="g">Deposit: ' + esc(snPlain(m.deposited)) + '</span><span class="r">Purchase: ' + esc(snPlain(m.invested)) + '</span></div>'
+    + '<div class="sn-mjn">Joined ' + esc(joinedStamp(m.createdAt)) + '</div><div class="sn-mph">' + esc(m.phoneMasked || maskPhone(m.phone)) + '</div></div></article>';
+}
 function paintTeam(){
   const t = STATE.teamStats || {}, rt = t.commRates || {}, tm = t.team || {}, lc = t.levelCommission || {}, lv = _snLv, k = 'l' + lv;
   const img = STATE.teamBanner || STATE.homeBanner, tab = n => '<button type="button" class="' + (lv === n ? 'on' : '') + '" onclick="snTeamLv(' + n + ')"><b>LV:' + n + '</b><i>Income ' + (rt['l' + n] != null ? rt['l' + n] : 0) + '%</i></button>';
   const members = (STATE.teamMembers || {})[lv];
-  const list = members && members.length ? '<div class="sn-mem">' + members.map(m => '<article><b>' + esc(m.phoneMasked || maskPhone(m.phone)) + '</b><span>' + esc(joinedStamp(m.createdAt)) + '</span><b>' + esc(snMoney(m.invested)) + '</b></article>').join('') + '</div>' : snEmpty('No Members');
+  const list = members && members.length ? '<div class="sn-mem">' + members.map(m => snMemberCard(m)).join('') + '</div>' : snEmpty('No Members');
   $('pageHost').innerHTML = '<div class="sn-team">' + snHead('Team LV.' + lv, "showPage('home')") + '<div class="sn-tb">' + (img ? '<img src="' + esc(img) + '" alt="">' : '') + '</div>'
     + '<div class="sn-t3"><div><b>Invest</b><i>' + esc(snPlain((t.levelPurchase || {})[k])) + '</i></div><div><b>Recharge</b><i>' + esc(snPlain(lv === 1 ? t.teamDeposits : 0)) + '</i></div><div><b>Team size</b><i>' + (Number(tm[k]) || 0) + '</i></div></div>'
     + '<div class="sn-seg">' + tab(1) + tab(2) + tab(3) + '</div><section class="sn-sub"><div><span>Subordinates <em>LV.' + lv + '</em></span><b>' + (Number(tm[k]) || 0) + '</b></div><div><span>Total Commission <em>LV.' + lv + '</em></span><b>' + esc(snPlain(lc[k])) + '</b></div></section>' + list + '</div>';
@@ -5803,7 +5831,6 @@ var SN_WELCOME_ART = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns
 window.maybeShowAnnouncement = maybeShowAnnouncement = function(){
   const s = STATE.settings || {}, bg = $('annBg'), sheet = $('annSheet');
   if (!bg || !sheet) return;
-  try { if (sessionStorage.getItem('snWelcomeShown') === '1') return; sessionStorage.setItem('snWelcomeShown', '1'); } catch (_) {}
   const title = String(s.welcomeTitle || 'Welcome to {app}').replace(/\{app\}/gi, brandName());
   const lines = String(s.welcomeLines != null ? s.welcomeLines : '').split('\n').map(x => x.trim()).filter(Boolean);
   const link = s.telegramGroup || '';

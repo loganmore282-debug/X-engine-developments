@@ -80,6 +80,11 @@ D = {
 'Loading…': 'Chargement…',
 'Processing...': 'Traitement en cours...',
 'Signing up...': 'Inscription...',
+'Deposit:': 'Dépôt :',
+'Purchase:': 'Achat :',
+'Active': 'Actif',
+'Inactive': 'Inactif',
+'User': 'Membre',
 'Language': 'Langue',
 'English': 'English',
 'Pay': 'Payer',
@@ -87,6 +92,9 @@ D = {
 # (regex on the whole text, French with $1 $2 for the captured pieces)
 P = [
 (r'Welcome to (.+)', 'Bienvenue sur $1'),
+(r'Deposit: (.+)', 'Dépôt : $1'),
+(r'Purchase: (.+)', 'Achat : $1'),
+(r'Joined (.+)', 'Inscrit le $1'),
 (r'Recharge from (.+?) and buy a vip product\.', 'Rechargez à partir de $1 et achetez un produit vip.'),
 (r'Your daily profit is paid at (.+)\.', 'Votre gain quotidien est versé à $1.'),
 (r'Invite friends and earn (\d+)%, (\d+)% and (\d+)%\.', 'Invitez vos amis et gagnez $1 %, $2 % et $3 %.'),

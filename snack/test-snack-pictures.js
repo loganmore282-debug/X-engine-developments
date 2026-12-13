@@ -75,6 +75,40 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
       await p.evaluate(() => history.back()); await sleep(120);
       ok(await coverOn(), 'back from ' + name + ' with the phone Back button shows the loader'); await sleep(900);
     }
+    // bottom bar: every icon sits exactly over the middle of its word
+    ok(await p.evaluate(() => [...document.querySelectorAll('.navitem')].every(n => { const i = n.querySelector('.nav-ic svg').getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(n.querySelector('.lbl')); const t = r.getBoundingClientRect(); return Math.abs((i.left + i.width / 2) - (t.left + t.width / 2)) < 0.6; })), 'each bar icon is centred exactly over its word');
+    // welcome dialog: the loader first, then the dialog, every time the member comes back to Home
+    await p.evaluate(() => navigatePage('home')); await sleep(300);
+    ok(await p.evaluate(() => document.getElementById('snCover').classList.contains('show') && !document.getElementById('annBg').classList.contains('show')), 'back on Home the loader shows first');
+    await sleep(900);
+    ok(await p.evaluate(() => document.getElementById('annBg').classList.contains('show')), 'then the welcome dialog opens');
+    await p.evaluate(() => closeAnnouncement()); await sleep(300);
+    await p.evaluate(() => navigatePage('assets')); await sleep(1300); await p.evaluate(() => navigatePage('home')); await sleep(1300);
+    ok(await p.evaluate(() => document.getElementById('annBg').classList.contains('show')), 'and it opens again on the next return to Home (every time)');
+    await p.evaluate(() => closeAnnouncement()); await sleep(300);
+    // Income: the bar starts empty and rises to the current point
+    await p.evaluate(() => navigatePage('assets')); await sleep(900);
+    const early = await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) || 0); await sleep(1500);
+    const late = await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) || 0);
+    ok(late > 0 && early < late, 'the Income bar rises from empty to the current point (' + early.toFixed(1) + ' then ' + late.toFixed(1) + ')');
+    // Team: a subordinate card with the My-page picture
+    await p.evaluate(() => { STATE.teamMembers = { 1: [{ id: 'x1', phoneMasked: '098****2216', createdAt: Date.now(), invested: 780, deposited: 780 }, { id: 'x2', phoneMasked: '093****9104', createdAt: Date.now(), invested: 0, deposited: 0 }] }; navigatePage('network'); }); await sleep(1500);
+    await p.evaluate(() => { STATE.teamMembers = { 1: [{ id: 'x1', phoneMasked: '098****2216', createdAt: Date.now(), invested: 780, deposited: 780 }, { id: 'x2', phoneMasked: '093****9104', createdAt: Date.now(), invested: 0, deposited: 0 }] }; paintTeam(); }); await sleep(300);
+    ok(await p.evaluate(() => { const c = document.querySelectorAll('.sn-mc2'); if (c.length !== 2) return false; const a = c[0].querySelector('.sn-mav img'), cs = getComputedStyle(c[0]); return cs.display === 'flex' && a && a.getAttribute('src') === (STATE.profileLogo || STATE.logo) && /Active/.test(c[0].textContent) && /Inactive/.test(c[1].textContent) && /Deposit:/.test(c[0].textContent) && /Purchase:/.test(c[0].textContent) && /098\*\*\*\*2216/.test(c[0].textContent) && Math.round(c[0].querySelector('.sn-mav').getBoundingClientRect().width) === 62; }), 'a subordinate card: round My-page picture, name, Active pill, Deposit / Purchase, joined, number');
+    // Messages badge on My
+    await p.evaluate(() => navigatePage('account')); await sleep(1500);
+    await p.evaluate(() => { STATE.messages = [1, 2, 3, 4, 5].map(i => ({ id: 'm' + i, title: 't', text: 'x', read: false })); updateMessageBadge(); });
+    ok(await p.evaluate(() => { const b = document.getElementById('msgBadge'); return b && getComputedStyle(b).display !== 'none' && b.textContent === '5' && getComputedStyle(b).backgroundColor === 'rgb(225, 29, 29)'; }), 'the Messages row shows the red unread number (5)');
+    // Treasure win card: petals fall behind the card; red X and Collect
+    await p.evaluate(() => navigatePage('home')); await sleep(1500); await p.evaluate(() => closeAnnouncement()); await sleep(300);
+    await p.evaluate(() => ptWinDialog(800, 1268)); await sleep(700);
+    ok(await p.evaluate(() => { const w = document.getElementById('ptWinBg'); return !!w && w.querySelectorAll('.pt-win-fx i').length >= 12 && /Congratulations!/.test(w.textContent) && /You won/.test(w.textContent) && /New Balance/.test(w.textContent) && !!w.querySelector('.sn-winx') && /Collect/.test(w.querySelector('.sn-winok').textContent) && !/🎁/.test(w.textContent); }), 'the win card: Congratulations!, You won, the amount, New Balance, Collect, red X, falling petals, no emoji');
+    const y1 = await p.evaluate(() => document.querySelector('#ptWinBg .pt-win-fx i').getBoundingClientRect().top); await sleep(500);
+    const y2 = await p.evaluate(() => document.querySelector('#ptWinBg .pt-win-fx i').getBoundingClientRect().top);
+    ok(y1 !== y2, 'the petals move');
+    await p.evaluate(() => closeWinDialog()); await sleep(400);
+    // the floating chest is the size of the owner's (about 49 px of chest inside a 65 px box)
+    ok(await p.evaluate(() => { const r = document.querySelector('.sn-chest').getBoundingClientRect(); return Math.round(r.width) === 65 && Math.round(r.height) === 65; }), 'the floating chest box is 65 px');
     await p.evaluate(() => showPage('promo')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Share shows its banner');
     await p.evaluate(() => showPage('network')); await sleep(1500); ok(await p.evaluate(() => /data:image\/png/.test(document.getElementById('pageHost').innerHTML)), 'Team shows its banner');
     await p.evaluate(() => showPage('account')); await sleep(1500); ok(await p.evaluate(() => /background-image[^"]*data:image\/png/.test(document.querySelector('.sn-myh').getAttribute('style') || '')), 'My shows its banner'); ok(await p.evaluate(() => !!document.querySelector('.sn-av img')), 'My shows the profile picture');

@@ -2201,7 +2201,7 @@ app.get('/team/members', async (req, res) => {
       snap.forEach(d => {
         const v = d.data();
         nextIds.push(d.id);
-        rows.push({ id: d.id, phoneMasked: maskDownlinePhone(v.phone), createdAt: v.createdAt || null, invested: finiteMoney(v.totalInvested) });
+        rows.push({ id: d.id, phoneMasked: maskDownlinePhone(v.phone), createdAt: v.createdAt || null, invested: finiteMoney(v.totalInvested), deposited: finiteMoney(v.totalDeposited) });
       });
       members = rows;
       parentIds = nextIds;
