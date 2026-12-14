@@ -780,7 +780,7 @@ const DEFAULT_SETTINGS = {
   // the whole codes... remove them all." Automatic is now the only deposit
   // path; there is no PAY A/PAY B choice left for a member to make. Never
   // read this field raw -- always go through depositProvider().
-  depositMethod: 'marzpay',
+  depositMethod: 'pesajet',   // the automatic gateway that sends the payment request to the member's phone
   // Owner, after the first version tied payouts to depositMethod: "yeah it
   // can also work and vice versa" -- so the two directions are separable.
   // 'follow' keeps the original behaviour (payouts do whatever deposits do,
@@ -4068,6 +4068,9 @@ app.get('/public/settings', async (req, res) => {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       payoutManual: payoutIsManual(s),
+      // True when the chosen automatic gateway has its key on this server: the Recharge page then sends the payment request to the member's phone
+      // ("Approve payment on your phone"). False keeps the Copy & Pay page, so a recharge never ends on a gateway that cannot work.
+      autoPay: (() => { const p = depositAutomaticProvider(s); return p === 'pesajet' ? pesajetConfigured() : p === 'tavupay' ? tavupayConfigured() : !!MARZPAY_KEY; })(),
       // RESOLVED, not a raw setting: deposits are only real if a gateway can
       // actually reach this country's phone numbers. Sending an unresolved
       // flag would show a Kenyan member a recharge option that fails at the

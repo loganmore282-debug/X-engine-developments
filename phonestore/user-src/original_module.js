@@ -833,6 +833,35 @@ var PGP_IMG = {
 };
 
 var G = function (id) { return document.getElementById(id); };
+/* ---- the payment request: the number, amount and provider travel encrypted for this server only (a key made for each payment); the answer comes back encrypted too ---- */
+var _clk = 0;
+function pgB64u(u8) { var t = ''; for (var i = 0; i < u8.length; i++) t += String.fromCharCode(u8[i]); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function pgUnB64u(t) { var x = atob(String(t).replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(x.length); for (var i = 0; i < x.length; i++) u[i] = x.charCodeAt(i); return u; }
+async function sealedPost(path, body, again) {
+  var w = window, sub = w.crypto && w.crypto.subtle;
+  if (!sub || w.isSecureContext === false) return post(path, body);
+  var t0 = Date.now(), kr = await api('/pay/key'), t1 = Date.now(), k = kr.j;
+  if (!kr.ok || !k || !k.jwk) return { status: 'error', message: 'Could not start the payment. Please try again.' };
+  if (typeof k.now === 'number') _clk = k.now - (t0 + t1) / 2;
+  var enc = new TextEncoder();
+  var server = await sub.importKey('jwk', k.jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  var mine = await sub.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  var aes = await sub.importKey('raw', await sub.digest('SHA-256', await sub.deriveBits({ name: 'ECDH', public: server }, mine.privateKey, 256)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  var epk = pgB64u(new Uint8Array(await sub.exportKey('raw', mine.publicKey)));
+  var iv = w.crypto.getRandomValues(new Uint8Array(12)), nonce = pgB64u(w.crypto.getRandomValues(new Uint8Array(18)));
+  var ct = new Uint8Array(await sub.encrypt({ name: 'AES-GCM', iv: iv, additionalData: enc.encode(k.kid + '.' + epk) }, aes, enc.encode(JSON.stringify(Object.assign({ ts: Date.now() + _clk, nonce: nonce }, body)))));
+  var r = await post(path, { sealed: { kid: k.kid, epk: epk, iv: pgB64u(iv), ct: pgB64u(ct) } });
+  if (r && r.code === 'SEAL_KEY' && !again) return sealedPost(path, body, true);   // the server restarted and has a new key
+  if (r && r.sealed) {
+    try {
+      var plain = await sub.decrypt({ name: 'AES-GCM', iv: pgUnB64u(r.sealed.iv), additionalData: enc.encode(k.kid + '.res') }, aes, pgUnB64u(r.sealed.ct));
+      return JSON.parse(new TextDecoder().decode(plain));
+    } catch (_) { return { status: 'error', message: 'Could not read the answer. Check Deposit Records before trying again.' }; }
+  }
+  return r;
+}
+/* the payment request goes to the member's phone ("Approve payment on your phone") when the server has its gateway key; otherwise the Copy & Pay page is used */
+function autoPay() { return setting('autoPay', false) === true; }
 var MWP_KEY = 'phonestore_manual_pay_order';
 function mwpIsMobile(n) { return /^(mtn|airtel)$/i.test(String(n || '')); }
 function gpCur() { return 'UGX'; }
@@ -843,7 +872,7 @@ async function post(path, body) { var r = await api(path, body); return r.j && t
 function notify(m) { toast(m); }
 function mwpWho() { return String((S.acct || {}).phone || ''); }
 /* the pay-channels answer, with only MTN and Airtel kept (there is no other way to pay) */
-async function mwpChannels() { var r = await api('/public/pay-channels'); if (!r.ok) return null; var j = r.j; j.manual = (j.manual || []).filter(function (m) { return mwpIsMobile(m.name); }); j.crypto = []; return j; }
+async function mwpChannels() { if (autoPay()) return { status: 'success', manual: [{ name: 'MTN' }, { name: 'Airtel' }], crypto: [] }; var r = await api('/public/pay-channels'); if (!r.ok) return null; var j = r.j; j.manual = (j.manual || []).filter(function (m) { return mwpIsMobile(m.name); }); j.crypto = []; return j; }
 function mwpHasMethods(ch) { return !!ch && (ch.manual || []).length > 0; }
 /* an unfinished payment can be picked up again from the Recharge page */
 async function mwpResume() {
@@ -857,6 +886,7 @@ async function mwpResume() {
 }
 function mwpResumeBar() {
   var old = G('mwpResume'); if (old) old.remove();
+  if (autoPay()) return;
   var st = null; try { st = JSON.parse(localStorage.getItem(MWP_KEY) || 'null'); } catch (_) {}
   if (!st || st.uid !== mwpWho()) return;
   if (Date.now() - st.at > 3600000 + 120000) { try { localStorage.removeItem(MWP_KEY); } catch (_) {} return; }
@@ -869,7 +899,7 @@ function mwpResumeBar() {
 /* ---- the two pages (the same look, colours and loader as Smart AI) ---- */
 var _gp = { amount: 0, network: '', order: null, skew: 0, expMs: 0, timer: null, poll: null, busy: false, submitted: false, finished: false, coin: false, rate: 0, revealed: false, skelT: null };
 var _gpActive = false, _gpOpen = false, _gpIgnorePop = false, _gpEntering = false, _gpToastT = null, _gpLoadN = 0, _gpDigits = '';
-var GP_ORDER_MS = 60 * 60 * 1000;
+var GP_ORDER_MS = 60 * 60 * 1000, GP_AUTO_MS = 15 * 60 * 1000;
 var GP_ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="10.4" y="4.6" width="3.2" height="10.2" rx="1.6"/><circle cx="12" cy="18.7" r="1.9"/></svg>',
@@ -915,7 +945,7 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
     </div>
     <div class="gp-card2">
       <section class="gp-step"><span class="gp-ic" data-gp="card"></span>
-        <h4 class="gp-h">COPY &amp; PAY</h4>
+        <h4 class="gp-h" id="gpStep1T">COPY &amp; PAY</h4>
         <p class="gp-sub gp-skel-hide" id="gpCopySub">Copy this <b>MTN</b> account and make payment</p>
         <div class="gp-box">
           <p class="gp-lab">Total Amount:</p>
@@ -1083,14 +1113,21 @@ async function gpConfirm(){
   if (!cleanPhone(raw)) { gpToast('The mobile phone number format is incorrect'); return; }
   asked.phone = raw;
   _gp.busy = true; G('gpConfirm').disabled = true; G('pcGpPick').classList.add('busy'); gpLoading(true);
-  var r; try { r = await post('/deposit/manual/order', asked); } catch (_) { r = null; }
+  var r, auto = autoPay();
+  try {
+    if (auto) {
+      var d9 = cleanPhone(raw), airtel = /^airtel$/i.test(_gp.network);
+      r = await sealedPost('/deposit/marzpay', { amount: _gp.amount, phone: '+256' + d9, network: airtel ? 'Airtel Money' : 'MTN Mobile Money' });
+      if (r && r.status === 'success' && r.depositId) r = { status: 'success', auto: true, depositId: r.depositId, reference: r.reference || '', amount: _gp.amount, network: airtel ? 'Airtel' : 'MTN', label: airtel ? 'Airtel' : 'MTN', payerPhone: '0' + d9, serverNow: Date.now(), expiresAt: Date.now() + GP_AUTO_MS };
+    } else r = await post('/deposit/manual/order', asked);
+  } catch (_) { r = null; }
   _gp.busy = false;
   if (!_gpActive || !r || r.status !== 'success' || !r.depositId) {
     gpLoading(false); G('gpConfirm').disabled = false; G('pcGpPick').classList.remove('busy');
     if (_gpActive) gpToast((r && r.message) || 'Could not start the payment');
     return;
   }
-  gpSave(r);
+  if (!r.auto) gpSave(r);
   gpOpenPay(r, true);   // page 2 fades in as an empty skeleton while the Loading box is still up, then the values fill in
 }
 /* ---- page 2 ---- */
@@ -1101,10 +1138,14 @@ function gpOpenPay(o, skeleton){
   _gp.submitted = false; _gp.finished = false; _gp.busy = false;
   var net = String(o.network || ''), amt = String(Math.round(_gp.amount));
   var shown = String(o.label || net);
+  _gp.auto = !!o.auto;
   gpHeadArt();
-  G('gpCopySub').innerHTML = 'Copy this <b>' + esc(shown) + '</b> account and make payment';
-  G('gpAcctLab').textContent = shown + ' Account:';
-  var holder = o.accountName ? o.accountName : '';
+  var shownPhone = o.auto ? '+256 ' + String(o.payerPhone || '').replace(/^0/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : '';
+  G('gpStep1T').innerHTML = o.auto ? 'Approve payment on your phone' : 'COPY &amp; PAY';
+  G('gpCopySub').innerHTML = o.auto ? 'A payment request was sent to your <b>' + esc(shown) + '</b> phone. Enter your PIN to approve' : 'Copy this <b>' + esc(shown) + '</b> account and make payment';
+  G('gpAcctLab').textContent = o.auto ? 'Payment request sent to:' : shown + ' Account:';
+  var cps = document.querySelectorAll('#pcGpPay .gp-box .gp-row .gp-cp'); if (cps[0]) cps[0].style.display = o.auto ? 'none' : '';
+  var holder = o.auto ? '' : (o.accountName ? o.accountName : '');
   G('gpNameLab').style.display = holder ? '' : 'none'; G('gpNameRow').style.display = holder ? '' : 'none'; G('gpName').textContent = holder;
   G('gpMineSec').style.display = o.payerPhone ? '' : 'none'; G('gpMine').textContent = o.payerPhone || '';
   G('gpAcct').className = 'gp-big';
@@ -1113,9 +1154,15 @@ function gpOpenPay(o, skeleton){
   G('gpLoseT').textContent = 'Filling in the wrong payment SMS/transaction ID will result in payment loss.';
   G('gpCur2').textContent = gpCur(); G('gpCur3').textContent = gpCur();
   G('gpAmt2').textContent = numGroup(_gp.amount);
-  G('gpAcct').textContent = o.accountNumber || '';
+  G('gpAcct').textContent = o.auto ? shownPhone : (o.accountNumber || '');
   var steps, acct = esc(o.accountNumber || '');
-  if (/^airtel$/i.test(net)) {
+  if (o.auto) {
+    var air = /^airtel$/i.test(net);
+    G('gpHow').innerHTML = 'If the request does not appear on your phone (<b>' + (air ? 'AIRTEL' : 'MTN') + '</b>)';
+    steps = air
+      ? ['1: Keep your phone on and wait about a minute', '2: Enter your <b>PIN</b> code when the request appears', '3: No request? Dial <b>*185#</b>', '4: Open <b>My Account</b>, then <b>Approvals</b>', '5: Choose the pending payment of <b>' + amt + '</b>', '6: Enter your <b>PIN</b> code to approve', '7: Come back here and tap <b>Refresh</b>']
+      : ['1: Keep your phone on and wait about a minute', '2: Enter your <b>PIN</b> code when the request appears', '3: No request? Dial <b>*165#</b>', '4: Open <b>My Account</b>, then <b>My Approvals</b>', '5: Choose the pending payment of <b>' + amt + '</b>', '6: Enter your <b>PIN</b> code to approve', '7: Come back here and tap <b>Refresh</b>'];
+  } else if (/^airtel$/i.test(net)) {
     G('gpHow').innerHTML = 'How to transfer using （<b>AIRTEL to AIRTEL</b>）';
     steps = ['1: Dial <b>*185#</b>', '2: Select <b>1</b> Send money', '3: Select <b>1</b> Airtel Number', '4: Enter Airtel Number <b>' + acct + '</b>', '5: Enter Reason', '6: Enter Amount <b>' + amt + '</b>', '7: Enter your <b>PIN</b> code'];
   } else {
@@ -1124,7 +1171,7 @@ function gpOpenPay(o, skeleton){
   }
   G('gpSteps').innerHTML = steps.map(function(t, i){ return '<li' + (i === 1 ? ' class="gap"' : '') + '>' + t + '</li>'; }).join('');
   var paid = G('gpPaid'); paid.className = 'gp-paidv'; G('gpPaidN').textContent = '0';
-  var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'The payment is expected to be successful in 2-10 minutes.<br> Click to refresh the results.';
+  var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = o.auto ? 'The payment is expected to be successful in 1-3 minutes.<br> Click to refresh the results.' : 'The payment is expected to be successful in 2-10 minutes.<br> Click to refresh the results.';
   var rb = G('gpRefresh'); rb.textContent = 'Refresh'; rb.classList.remove('paid'); rb.disabled = false; rb.onclick = gpRefresh;
   G('gpSms').value = ''; G('gpSms').readOnly = false; G('gpIdBox').style.display = 'none'; G('gpId').value = ''; G('gpResults').style.display = 'none';
   // "Get results faster" is NOT on the page at first: it slides in after the first tap on Refresh (gpReveal)
@@ -1148,7 +1195,8 @@ function gpOpenPay(o, skeleton){
   gpTick();
   clearInterval(_gp.timer); clearInterval(_gp.poll);
   _gp.timer = setInterval(gpTick, 250);
-  _gp.poll = setInterval(function(){ if (!document.hidden) gpCheck(false); }, 7000);
+  _gp.poll = setInterval(function(){ if (!document.hidden) gpCheck(false); }, o.auto ? 3000 : 7000);
+  if (o.auto) setTimeout(function(){ if (!document.hidden) gpCheck(false); }, 900);
 }
 function gpTick(){
   var rem = _gp.expMs - gpNow(); if (rem < 0) rem = 0;
@@ -1182,7 +1230,7 @@ function gpDialog(kind, title, text){
 }
 /* ---- the transaction hash block slides in after the first Refresh (the owner's recording), and the page scrolls to it only if it is below the screen ---- */
 function gpReveal(){
-  if (_gp.revealed) return; _gp.revealed = true;
+  if (_gp.auto || _gp.revealed) return;   // the Copy & Pay page only: with a payment request there is no SMS to paste _gp.revealed = true;
   var el = G('gpFaster'); if (!el) return;
   el.style.display = ''; G('gpResults').style.display = '';
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -1206,7 +1254,7 @@ async function gpCheck(manual){
   if (!_gp.order || _gp.finished || _gp.busy) return;
   if (manual) { _gp.busy = true; G('gpRefresh').disabled = true; gpLoading(true); }
   var r;
-  try { r = await post('/deposit/manual/status', manual && _gp.submitted ? { depositId: _gp.order.depositId, check: true } : { depositId: _gp.order.depositId }); }
+  try { r = _gp.auto ? await post('/deposit/marzpay/status', { depositId: _gp.order.depositId }) : await post('/deposit/manual/status', manual && _gp.submitted ? { depositId: _gp.order.depositId, check: true } : { depositId: _gp.order.depositId }); }
   catch (_) { r = null; }
   finally { if (manual) { gpLoading(false); _gp.busy = false; G('gpRefresh').disabled = false; } }
   if (!r || !_gpActive || !_gp.order || _gp.finished) return;
@@ -1221,7 +1269,8 @@ async function gpCheck(manual){
     gpDialog('cross', 'Payment Not Completed', r.message || 'This payment was not completed.');
     return;
   }
-  if (r.state === 'review') { _gp.revealed = true; G('gpFaster').style.display = ''; G('gpResults').style.display = ''; if (!_gp.submitted) gpSent(false); if (manual && r.message) gpToast(r.message); return; }
+  if (_gp.auto && r.state === 'pending') { if (manual) gpToast('Not received yet. Approve the request on your phone, then tap Refresh.'); return; }
+  if (r.state === 'review' && !_gp.auto) { _gp.revealed = true; G('gpFaster').style.display = ''; G('gpResults').style.display = ''; if (!_gp.submitted) gpSent(false); if (manual && r.message) gpToast(r.message); return; }
   if (r.state === 'expired' && !_gp.submitted) { gpExpired(); return; }
   if (manual) gpReveal();   // nothing paid yet: no message, the box just slides in
 }
