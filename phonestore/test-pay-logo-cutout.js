@@ -24,4 +24,9 @@ for (const bg of [[255, 255, 255], [0, 0, 0], [40, 90, 160]]) {
 { const d = canvas([255, 255, 255]); disc(d, 60, 40, 28, [229, 134, 8]); disc(d, 66, 36, 6, [255, 255, 255]); const r = psCutout(d, W, H, {}); const ex = Math.round(r.w / 2 + 6), ey = Math.round(r.h / 2 - 4); ok(alphaAt(r, ex, ey) > 200, 'without whites mode the white eye is kept'); }
 // a picture that is one flat colour has nothing left
 { const r = psCutout(canvas([255, 255, 255]), W, H, { whites: true }); ok(r.empty === true, 'a blank picture is reported as empty'); }
+// the payment-page logo upload keeps the picture as it is: no cut-out is run on it any more
+{ const up = src.slice(src.indexOf("data-pslot"), src.indexOf("payPicClear")); const line = (src.match(/const image = [^\n]*fileToSlotImage[^\n]*/) || [''])[0];
+  ok(line && !/fileToCutoutPng/.test(line), 'the paylogo upload goes through fileToSlotImage, not the cut-out');
+  ok((src.match(/fileToCutoutPng\(/g) || []).length === 1, 'only the definition is left: nothing calls the cut-out');
+  ok(/background is kept/.test(src), 'the hint says the background is kept'); }
 console.log('test-pay-logo-cutout: ' + n + ' checks passed');

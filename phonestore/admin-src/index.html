@@ -2865,7 +2865,7 @@ function drawPayMethods(){
         </div>`).join('') : '<p class="muted" style="margin:0">Nothing added yet. Until you add a method, members cannot recharge.</p>'}
     </div>
     <h2 class="sec" style="margin-top:22px">Pictures on the payment pages</h2>
-    <p class="muted" style="margin:0 0 10px">Change the logo and pictures members see on the two payment pages. Upload a logo and its background and every white part are taken off by itself (the logo is cropped tight). A place with no picture of yours keeps the built-in one.</p>
+    <p class="muted" style="margin:0 0 10px">Change the logo and pictures members see on the two payment pages. Pictures are saved just as you upload them: the background is kept as it is (a PNG with a see-through background stays see-through). A place with no picture of yours keeps the built-in one.</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">${_paySlots.slots.map(s => `<div class="panel-card" style="padding:10px;margin:0">
       <div style="display:flex;gap:10px;align-items:center">
         ${_paySlots.v[s.key] ? `<img class="img-thumb alpha" src="${esc(SERVER)}/public/ps-img/${esc(s.key)}?v=${esc(_paySlots.v[s.key])}" style="width:72px;height:72px;object-fit:contain;flex:none">` : '<div class="img-thumb" style="width:72px;height:72px;opacity:.25;flex:none"></div>'}
@@ -2876,7 +2876,7 @@ function drawPayMethods(){
     const file = e.target.files[0]; if (!file) return; const slot = f.dataset.pslot;
     try {
       toast('Uploading…', 'ok');
-      const image = slot === 'paylogo' ? await fileToCutoutPng(file, 640, { whites: true }) : await fileToSlotImage(file, slot === 'payhead' ? 1400 : 400);
+      const image = await fileToSlotImage(file, slot === 'payhead' ? 1400 : (slot === 'paylogo' ? 640 : 400));
       const d = await api('/admin/phonestore-image/set', { slot, image });
       toast(d.status === 'success' ? 'Picture saved, live for every member' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err'); if (d.status === 'success') renderPayMethods();
     } catch (err) { toast(err.message || 'Could not read the image', 'err'); }
