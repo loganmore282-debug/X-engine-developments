@@ -6980,6 +6980,13 @@ app.post('/admin/bankpay/balance', async (req, res) => {
   try { const v = await bankpayBalance(req.body && req.body.force === true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at, raw: v.raw } : { status: 'error', message: v.message }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
 });
+// The member's own number as BankPay's page wants it ("0" + 9 digits, like their Cameroon examples), so the page shows it instead of 0000000000. '' when it is not a Cameroon number.
+function bankpayPayerMobile(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('237') && d.length > 9) d = d.slice(3);
+  d = d.replace(/^0+/, '');
+  return /^6\d{8}$/.test(d) ? '0' + d : '';
+}
 app.post('/deposit/bankpay/order', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
@@ -7011,7 +7018,7 @@ app.post('/deposit/bankpay/order', async (req, res) => {
     });
     const base = publicApiBase(req);
     // BankPay's FAQ: pay_callbackurl cannot be left blank and must be the same address as pay_notifyurl.
-    const made = await bankpay.createOrder(cfg, { orderId: ref, amount: amt, notifyUrl: base + '/bankpay/notify', callbackUrl: base + '/bankpay/notify', atMs: now });
+    const made = await bankpay.createOrder(cfg, { orderId: ref, amount: amt, notifyUrl: base + '/bankpay/notify', callbackUrl: base + '/bankpay/notify', atMs: now, mobile: bankpayPayerMobile(uSnap.data().phone) });
     if (!made.ok) {
       await depRef.update({ status: 'failed', failureReason: 'The payment service refused the order: ' + String(made.message).slice(0, 120) }).catch(() => {});
       console.error('BankPay order refused for', ref, made.message);

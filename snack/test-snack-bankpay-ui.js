@@ -10,7 +10,7 @@ const orders = new Map();
 const fake = http.createServer((req, res) => {
   let b = ''; req.on('data', d => b += d); req.on('end', () => {
     const f = Object.fromEntries(new URLSearchParams(b)); res.setHeader('content-type', 'application/json');
-    if (req.url === '/Pay-payment.aspx') { orders.set(f.pay_orderid, { amount: f.pay_amount, closed: false, mobile: f.mobile, signed: f.pay_md5sign, hadMobileInSign: false }); return setTimeout(() => res.end(JSON.stringify({ returncode: 200, payurl: 'http://127.0.0.1:' + fake.address().port + '/pay/' + f.pay_orderid })), 900); }   // BankPay takes a moment: the loader has to be seen
+    if (req.url === '/Pay-payment.aspx') { orders.set(f.pay_orderid, { amount: f.pay_amount, closed: false, mobile: f.mobile, signed: f.pay_md5sign, signOk: f.pay_md5sign === bankpay.sign(Object.fromEntries(Object.entries(f).filter(([k]) => !['pay_md5sign', 'return_type', 'mobile'].includes(k))), SECRET) }); return setTimeout(() => res.end(JSON.stringify({ returncode: 200, payurl: 'http://127.0.0.1:' + fake.address().port + '/pay/' + f.pay_orderid })), 900); }   // BankPay takes a moment: the loader has to be seen
     if (req.url === '/Pay-Trade-query.aspx') { const o = orders.get(f.orderid); if (!o) return res.end(JSON.stringify({ returncode: '-1' })); return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, act_amount: '0', returncode: '00', trade_state: o.closed ? 'CLOSED' : 'NOTPAY' })); }
     res.statusCode = 404; res.end('{}');
   });
@@ -43,7 +43,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     let went = false; for (let i = 0; i < 30 && !went; i++) { await sleep(300); went = /\/pay\//.test(p.url()); }
     ok(went, 'then the page goes to BankPay\'s payment link: ' + p.url());
     // the member comes back to the app (the order was remembered): BankPay's signed notice arrives and the app says so by itself
-    const [ref] = [...orders.keys()]; ok(!!ref, 'the order reached BankPay'); ok(orders.get(ref).mobile === undefined, 'no payer number is sent, so the member types their own on BankPay\'s page', orders.get(ref)); const w0 = await wallet();
+    const [ref] = [...orders.keys()]; ok(!!ref, 'the order reached BankPay'); ok(orders.get(ref).mobile === '0671122334', 'the member\'s own number goes to BankPay (0 + 9 digits) as the default, so its page does not fill 0000000000', orders.get(ref)); ok(orders.get(ref).signOk === true, 'the order signature is the one BankPay computes WITHOUT the number (mobile and return_type are not signed)', orders.get(ref)); const w0 = await wallet();
     await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(2500);
     ok(await p.evaluate(() => !document.getElementById('snBp') && !/Complete your payment/.test(document.body.innerText)), 'no "Complete your payment" card appears');
     const f = { memId: MID, orderNo: ref, transId: 'TUI1', payAmount: '2500', datetime: '20261208101010', code: '1' }; f.sign = bankpay.sign(f, SECRET);

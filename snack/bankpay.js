@@ -52,7 +52,9 @@ function orderForm(cfg, o) {
   };
   f.pay_md5sign = sign(f, cfg.key);
   f.return_type = 'json';
-  // No payer number is sent: the member types their own number on BankPay's page (owner: it must not be filled in for them).
+  // The payer's own wallet number (optional, NOT part of the signature in BankPay's doc): without it BankPay's payment page fills its own 0000000000.
+  // It is only a default: the member can still change it on BankPay's page.
+  if (o.mobile && /^\d{9,12}$/.test(String(o.mobile))) f.mobile = String(o.mobile);
   return f;
 }
 function formBody(f) { return Object.keys(f).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(f[k])).join('&'); }
