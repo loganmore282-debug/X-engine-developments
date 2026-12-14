@@ -15,12 +15,17 @@ const crypto = require('node:crypto');
 
 const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.SNACK_TELEGRAM_API) || 'https://api.telegram.org';
 const POLL_SECS = Number(process.env.SNACK_TELEGRAM_POLL_SECS) || 25;
+// Treasure drops count in real minutes; the two dev-only knobs (ignored in production) let the tests run a "minute" in a fraction of a second.
+const DEV = process.env.NODE_ENV !== 'production';
+const MINUTE_MS = (DEV && Number(process.env.SNACK_TELEGRAM_MINUTE_MS)) || 60000, DROP_TICK_MS = (DEV && Number(process.env.SNACK_TELEGRAM_DROP_TICK_MS)) || 30000;
 const DAY = 24 * 3600 * 1000;
 const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '', welcomeEnabled: false, welcomeText: 'Welcome {name} to {group}!', welcomeDeleteSecs: 60, welcomeButtons: [] };
 // The owner's referral tasks (Tâche 1 .. 8): friends needed -> reward in FCFA.
 const DEFAULT_TIERS = [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 24000], [100, 40000], [150, 60000], [200, 80000]].map(([count, reward]) => ({ count, reward }));
 // botLang: 'fr' (default: the bot always speaks French), 'en', or 'auto' (each member's own Telegram language).
-const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refEnabled: true, refAuto: true, refNeedPurchase: true, botLang: 'fr' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
+const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refEnabled: true, refAuto: true, refNeedPurchase: true, botLang: 'fr',
+  // Treasure chest drops: the bot makes a real treasure code every dropEveryMin minutes (inside the optional Cameroon-time window) and posts it to the group.
+  dropEnabled: false, dropTimes: '09:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 50, dropMax: 200, dropUses: 20, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -92,8 +97,35 @@ const langOf = (from, cfg) => { const mode = cfg && (cfg.botLang === 'en' || cfg
 // French reads 2 000, English 2,000.
 const numFmt = (str, lang) => lang === 'fr' ? String(str).replace(/,/g, '\u202f') : String(str);
 
+// ---- treasure drop schedule (pure, so it can be tested without waiting) ----
+const toMin = hhmm => { const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || '')); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+const fmtHM = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+// "09:00, 18:00" -> [540, 1080] (sorted, no repeats, at most 4); null when something is not a time
+function parseTimes(csv) { const out = []; for (const x of String(csv || '').split(/[,;\s]+/)) { if (!x) continue; const m = toMin(x); if (m === null) return null; if (!out.includes(m)) out.push(m); } return out.length > 4 ? null : out.sort((a, b) => a - b); }
+function inDropWindow(cfg, localMin) {
+  const a = toMin(cfg.dropFrom), b = toMin(cfg.dropTo); if (a === null || b === null || a === b) return true;
+  return a < b ? (localMin >= a && localMin < b) : (localMin >= a || localMin < b);
+}
+// the latest daily time that has already passed today, as "YYYY-MM-DD HH:MM" ('' when none yet)
+function latestSlot(times, todayKey, localMin) { let best = ''; for (const m of times) if (m <= localMin) best = todayKey + ' ' + fmtHM(m); return best; }
+// Is a drop due now? Two ways to schedule: fixed times every day (dropTimes, Cameroon time: each one fires once a day, and a missed one fires once when the bot is back),
+// or every dropEveryMin minutes (inside the optional hours). Returns null, or { slot } (the daily slot being served, '' for the interval way).
+function dropPlan(cfg, nowMs, todayKey, localMin, minuteMs) {
+  if (!cfg || cfg.enabled !== true || cfg.dropEnabled !== true) return null;
+  if (!((cfg.dropToGroup !== false && cfg.groupChatId) || cfg.dropToUsers !== false)) return null;
+  const times = parseTimes(cfg.dropTimes);
+  if (times && times.length) { const slot = latestSlot(times, todayKey, localMin); if (!slot || String(cfg.lastDropSlot || '') >= slot) return null; return { slot }; }
+  const every = Math.max(1, Math.round(Number(cfg.dropEveryMin) || 0)) * (minuteMs || 60000), last = Number(cfg.lastDropAt) || 0;
+  if (!(last > 0) || nowMs - last < every || !inDropWindow(cfg, localMin)) return null;
+  return { slot: '' };
+}
+const dropDue = (cfg, nowMs, todayKey, localMin, minuteMs) => !!dropPlan(cfg, nowMs, todayKey, localMin, minuteMs);
+const DROP_TEXT = {
+  fr: '🎁 Coffre au trésor !\n\nCode : {code}\nRécompense : de {min} à {max}\nValable {expires}, pour les {uses} premiers membres.\n\nEntrez-le vite dans l’application, page « Coffre au trésor » !',
+  en: '🎁 Treasure chest!\n\nCode: {code}\nReward: {min} to {max}\nValid for {expires}, for the first {uses} members.\n\nEnter it quickly in the app, on the Treasure Chest page!'
+};
 module.exports = function createBot(ctx) {
-  const { app, db, FieldValue, withLock, getSettings, verifyOwner, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr, money, phoneHint } = ctx;
+  const { app, db, FieldValue, withLock, getSettings, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr, money, phoneHint } = ctx;
   const log = ctx.log || console;
   const TOKEN = () => String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
   const st = { running: false, stop: false, offset: 0, me: null, lastError: '', groupError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0 };
@@ -105,7 +137,7 @@ module.exports = function createBot(ctx) {
     try {
       const r = await fetch(API_BASE + '/bot' + TOKEN() + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params || {}), signal: ac.signal });
       const j = await r.json().catch(() => null);
-      if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; throw e; }
+      if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; e.retry = j && j.parameters && j.parameters.retry_after; throw e; }
       return j.result;
     } finally { clearTimeout(t); }
   }
@@ -300,9 +332,11 @@ module.exports = function createBot(ctx) {
     for (const text of (rich === plain ? [rich] : [rich, plain])) { const r = await sendWelcomeOnce(chatId, text, cfg); if (r) return r; }
     return null;
   }
-  async function sendWelcomeOnce(chatId, text, cfg) {
-    const rows = buttonsOf(cfg), markup = rows.length ? { inline_keyboard: rows } : undefined;
-    let media = null; try { const d = await db.collection('botMedia').doc('welcome').get(); media = d.exists ? d.data() : null; } catch (_) {}
+  async function sendWelcomeOnce(chatId, text, cfg) { return sendRich(chatId, text, buttonsOf(cfg), 'welcome', false); }
+  // Text with the picture saved under botMedia/<doc> (if any) and a row of buttons. strict = throw Telegram's error (so a blocked member can be noticed); otherwise swallow it.
+  async function sendRich(chatId, text, rows, doc, strict) {
+    const markup = rows && rows.length ? { inline_keyboard: rows } : undefined, ref = () => db.collection('botMedia').doc(doc);
+    let media = null; try { const d = await ref().get(); media = d.exists ? d.data() : null; } catch (_) {}
     if (media && media.b64) {
       const gif = media.mime === 'image/gif', field = gif ? 'animation' : 'photo', method = gif ? 'sendAnimation' : 'sendPhoto', short = text.length <= 1000;
       try {
@@ -310,14 +344,17 @@ module.exports = function createBot(ctx) {
         if (media.fileId) r = await tg(method, Object.assign({ chat_id: chatId, [field]: media.fileId }, short ? { caption: text, parse_mode: 'HTML' } : {}, short && markup ? { reply_markup: markup } : {}));
         else {
           const fd = new FormData(); fd.append('chat_id', String(chatId)); if (short) { fd.append('caption', text); fd.append('parse_mode', 'HTML'); if (markup) fd.append('reply_markup', JSON.stringify(markup)); }
-          fd.append(field, new Blob([Buffer.from(media.b64, 'base64')], { type: media.mime }), 'welcome.' + (EXT[media.mime] || 'jpg')); r = await tgForm(method, fd);
-          const id = gif ? (r.animation && r.animation.file_id) : (Array.isArray(r.photo) && r.photo.length ? r.photo[r.photo.length - 1].file_id : ''); if (id) await db.collection('botMedia').doc('welcome').update({ fileId: id }).catch(() => {});
+          fd.append(field, new Blob([Buffer.from(media.b64, 'base64')], { type: media.mime }), doc + '.' + (EXT[media.mime] || 'jpg')); r = await tgForm(method, fd);
+          const id = gif ? (r.animation && r.animation.file_id) : (Array.isArray(r.photo) && r.photo.length ? r.photo[r.photo.length - 1].file_id : ''); if (id) await ref().update({ fileId: id }).catch(() => {});
         }
-        if (!short) return (await say(chatId, text, markup ? { reply_markup: markup } : {})) || r;
+        if (!short) return (strict ? await tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, markup ? { reply_markup: markup } : {})) : await say(chatId, text, markup ? { reply_markup: markup } : {})) || r;
         return r;
-      } catch (e) { log.warn && log.warn('welcome picture failed, sending the text only: ' + e.message); if (media.fileId) await db.collection('botMedia').doc('welcome').update({ fileId: '' }).catch(() => {}); }
+      } catch (e) {
+        if (strict && (e.code === 403 || e.code === 429)) throw e;   // a blocked member / a flood limit is not a picture problem
+        log.warn && log.warn(doc + ' picture failed, sending the text only: ' + e.message); if (media.fileId) await ref().update({ fileId: '' }).catch(() => {});
+      }
     }
-    return say(chatId, text, markup ? { reply_markup: markup } : {});
+    return strict ? tg('sendMessage', Object.assign({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }, markup ? { reply_markup: markup } : {})) : say(chatId, text, markup ? { reply_markup: markup } : {});
   }
   let welcomeBuf = [], welcomeTimer = null;
   function welcomeLater(chatId, names) {
@@ -387,7 +424,7 @@ module.exports = function createBot(ctx) {
       if (codes.length) return say(chat.id, t.emoji(codes)); }
     const c = await getChat(chat.id);
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
-    await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
+    await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now(), tgLang: /^fr/i.test(String(from.language_code || '')) ? 'fr' : 'en', blocked: false, startedAt: c.startedAt || Date.now() });
     const cfg = await config();
     if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, false);
     if (/^\/(start|menu)\b/i.test(text)) { await putChat(chat.id, { flow: '', pending: '' }); return showMenu(chat.id, lang); }
@@ -434,8 +471,83 @@ module.exports = function createBot(ctx) {
     }
     st.running = false;
   }
-  function start() { if (!st.running) loop().catch(e => { st.running = false; log.error && log.error('Telegram loop: ' + e.message); }); }
-  async function stop() { st.stop = true; }
+
+  // ---------- treasure chest drops ----------
+  let dropTimer = null, dropBusy = false;
+  const spanText = (mins, lang) => { const m = Math.round(mins), fr = lang === 'fr'; if (m >= 1440 && m % 1440 === 0) { const d = m / 1440; return fr ? d + ' jour' + (d > 1 ? 's' : '') : d + ' day' + (d > 1 ? 's' : ''); } if (m >= 60 && m % 60 === 0) { const h = m / 60; return fr ? h + ' heure' + (h > 1 ? 's' : '') : h + ' hour' + (h > 1 ? 's' : ''); } return m + ' minute' + (m > 1 ? 's' : ''); };
+  function renderDrop(cfg, code, lang) {
+    const raw = String(cfg.dropText || '').trim() || DROP_TEXT[lang], n = x => esc(numFmt(money(x), lang));
+    return richEmoji(esc(raw)).replace(/\{code\}/g, () => '<code>' + esc(code) + '</code>').replace(/\{min\}/g, () => '<b>' + n(cfg.dropMin) + '</b>').replace(/\{max\}/g, () => '<b>' + n(cfg.dropMax) + '</b>')
+      .replace(/\{uses\}/g, () => '<b>' + Math.round(Number(cfg.dropUses)) + '</b>').replace(/\{expires\}/g, () => '<b>' + esc(spanText(cfg.dropExpireMin, lang)) + '</b>');
+  }
+  // When will the next code go out? (a time, or 0 when drops are off)
+  function nextDropAt(cfg) {
+    if (cfg.dropEnabled !== true) return 0;
+    const times = parseTimes(cfg.dropTimes), tz = Math.round((eatNow().getTime() - Date.now()) / 60000) * 60000;
+    if (times && times.length) {
+      const d = eatNow(), midnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()), nowLocal = d.getUTCHours() * 60 + d.getUTCMinutes();
+      const todays = times.find(m => m > nowLocal); return todays !== undefined ? midnight + todays * 60000 - tz : midnight + 86400000 + times[0] * 60000 - tz;
+    }
+    return Number(cfg.lastDropAt) > 0 ? Number(cfg.lastDropAt) + Math.max(1, Math.round(Number(cfg.dropEveryMin) || 0)) * MINUTE_MS : 0;
+  }
+  const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+  const dropLang = (cfg, c) => cfg.botLang === 'en' ? 'en' : (cfg.botLang === 'auto' ? ((c && c.tgLang) === 'en' ? 'en' : 'fr') : 'fr');
+  const dropRows = cfg => (cfg.dropButtonText && /^https:\/\//i.test(String(cfg.dropButtonUrl || ''))) ? [[{ text: cfg.dropButtonText, url: cfg.dropButtonUrl }]] : [];
+  // Sends one text (with the plain emoji as a fallback when Telegram will not take the animated one).
+  async function sendDropTo(chatId, rich, rows) {
+    const plain = rich.replace(/<tg-emoji[^>]*>([^<]*)<\/tg-emoji>/g, '$1');
+    try { return await sendRich(chatId, rich, rows, 'drop', true); }
+    catch (e) { if (rich === plain || e.code === 403 || e.code === 429) throw e; return sendRich(chatId, plain, rows, 'drop', true); }
+  }
+  // Makes ONE real treasure code (the same kind the admin Generate button makes) and sends it, with the owner's picture, text and button, to the group and/or to every member
+  // who started the bot. A code nobody could be told about is switched off again.
+  async function runDrop(cfg) {
+    const min = Number(cfg.dropMin), max = Number(cfg.dropMax), uses = Math.round(Number(cfg.dropUses)), mins = Math.round(Number(cfg.dropExpireMin));
+    if (!(min > 0) || !(max >= min) || !(uses >= 1) || !(mins >= 1)) throw new Error('The treasure drop numbers are not valid. Open the Telegram tab and check them.');
+    const toGroup = cfg.dropToGroup !== false && !!cfg.groupChatId, toUsers = cfg.dropToUsers !== false;
+    if (!toGroup && !toUsers) throw new Error('Choose where the code goes: the group, the members who started the bot, or both.');
+    const made = await makeTreasureCode({ minReward: min, maxReward: max, maxUses: uses, durationSeconds: mins * 60, buyersOnly: cfg.dropBuyersOnly === true }, 'telegram-bot');
+    const rows = dropRows(cfg), stats = { at: Date.now(), group: false, users: 0, blocked: 0, failed: 0 }; let groupErr = '';
+    if (toGroup) { try { await sendDropTo(cfg.groupChatId, renderDrop(cfg, made.code, dropLang(cfg, null)), rows); stats.group = true; } catch (e) { groupErr = e.message; } }
+    if (toUsers) {
+      const snap = await db.collection('botChats').get(), chats = []; snap.forEach(d => { const c = d.data(); if (c && c.blocked !== true) chats.push({ id: d.id, c }); });
+      const needGroup = cfg.requireGroup !== false && !!cfg.groupChatId;
+      for (const ch of chats) {
+        if (st.stop) break;
+        try {
+          if (needGroup && !(await inGroup(cfg, Number(ch.id)))) continue;   // the rule "join the group first" also holds for free codes
+          const text = renderDrop(cfg, made.code, dropLang(cfg, ch.c));
+          try { await sendDropTo(ch.id, text, rows); }
+          catch (e) { if (e.code === 429 && e.retry) { await sleepMs(Math.min(30, Number(e.retry) || 1) * 1000); await sendDropTo(ch.id, text, rows); } else throw e; }
+          stats.users++;
+        } catch (e) { if (e.code === 403) { stats.blocked++; await putChat(ch.id, { blocked: true }).catch(() => {}); } else stats.failed++; }
+        await sleepMs(DEV ? 5 : 40);   // under Telegram's limit of about 30 messages a second
+      }
+    }
+    if (!stats.group && !stats.users) { try { await db.collection('promoCodes').doc(made.id).update({ active: false }); } catch (_) {} throw new Error('Telegram refused the message: ' + (groupErr || 'no member could be reached')); }
+    return { made, stats };
+  }
+  // The timer calls this every few seconds; the owner never has to press anything. `force` (the panel's "Send one now" test button) ignores the schedule.
+  async function dropTick(force) {
+    if (dropBusy) return null; dropBusy = true;
+    try {
+      if (!TOKEN()) return null;
+      const cfg = await config(true), d = eatNow(), todayKey = d.toISOString().slice(0, 10), localMin = d.getUTCHours() * 60 + d.getUTCMinutes(); let plan = null;
+      if (!force) {
+        if (cfg.enabled !== true || cfg.dropEnabled !== true) return null;
+        const times = parseTimes(cfg.dropTimes);
+        if (!(times && times.length) && !(Number(cfg.lastDropAt) > 0)) { await saveConfig({ lastDropAt: Date.now() }); return null; }
+        plan = dropPlan(cfg, Date.now(), todayKey, localMin, MINUTE_MS); if (!plan) return null;
+      }
+      await saveConfig(Object.assign({ lastDropAt: Date.now() }, plan && plan.slot ? { lastDropSlot: plan.slot } : {}));   // marked BEFORE sending: a failure waits for the next time instead of retrying on every tick
+      try { const r = await runDrop(cfg); await saveConfig({ dropError: '', dropStats: r.stats }); await audit('bot_treasure_drop', { id: r.made.id, group: r.stats.group, users: r.stats.users }); return r.made; }
+      catch (e) { await saveConfig({ dropError: String(e.message || e).slice(0, 300) }); throw e; }
+    } finally { dropBusy = false; }
+  }
+  function start() {
+    if (!dropTimer) { dropTimer = setInterval(() => { dropTick().catch(e => { try { log.warn && log.warn('Treasure drop failed: ' + e.message); } catch (_) {} }); }, DROP_TICK_MS); if (dropTimer.unref) dropTimer.unref(); }
+    if (!st.running) loop().catch(e => { st.running = false; log.error && log.error('Telegram loop: ' + e.message); }); }
+  async function stop() { st.stop = true; if (dropTimer) { clearInterval(dropTimer); dropTimer = null; } }
 
   // ---------- the owner's panel ----------
   const owner = (req, res) => { if (!verifyOwner(req)) { res.status(401).json({ status: 'error', message: 'Unauthorized' }); return false; } return true; };
@@ -444,10 +556,11 @@ module.exports = function createBot(ctx) {
     if (!owner(req, res)) return;
     try {
       const cfg = await config(true);
-      let image = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
+      let image = null, dropImage = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
+      try { const d = await db.collection('botMedia').doc('drop').get(); if (d.exists && d.data().b64) dropImage = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
-        config: { enabled: cfg.enabled, groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
+        config: { enabled: cfg.enabled, groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, defaultText: DROP_TEXT[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -469,31 +582,47 @@ module.exports = function createBot(ctx) {
         }
         p.refTiers = out.sort((a, c) => a.count - c.count);
       }
+      { const cur = await config(true);
+        for (const k of ['dropEnabled', 'dropBuyersOnly', 'dropToGroup', 'dropToUsers']) if (k in b) p[k] = b[k] === true;
+        if ('dropTimes' in b) { const t = parseTimes(b.dropTimes); if (t === null) return bad(res, 'Write the daily times like 09:00, 18:00 (up to 4), or leave it empty to use the interval.'); p.dropTimes = t.map(fmtHM).join(', '); }
+        if ('dropEveryMin' in b) { const v = Math.round(Number(b.dropEveryMin)); if (!Number.isFinite(v) || v < 5 || v > 43200) return bad(res, 'Send a new code every 5 minutes to 30 days.'); p.dropEveryMin = v; }
+        if ('dropFrom' in b || 'dropTo' in b) { const a = String(b.dropFrom || '').trim(), c = String(b.dropTo || '').trim(); if ((a === '') !== (c === '') || (a && (toMin(a) === null || toMin(c) === null))) return bad(res, 'Set both hours (like 08:00 and 22:00), or leave both empty for any time.'); p.dropFrom = a; p.dropTo = c; }
+        if ('dropMin' in b || 'dropMax' in b) { const mn = Math.round(Number('dropMin' in b ? b.dropMin : cur.dropMin) * 100) / 100, mx = Math.round(Number('dropMax' in b ? b.dropMax : cur.dropMax) * 100) / 100; if (!Number.isFinite(mn) || mn <= 0 || mn > 100000000) return bad(res, 'The smallest treasure reward must be more than 0.'); if (!Number.isFinite(mx) || mx < mn || mx > 100000000) return bad(res, 'The biggest treasure reward must be at least the smallest one.'); p.dropMin = mn; p.dropMax = mx; }
+        if ('dropUses' in b) { const v = Math.round(Number(b.dropUses)); if (!Number.isFinite(v) || v < 1 || v > 100000) return bad(res, 'How many members can use each code: 1 to 100000.'); p.dropUses = v; }
+        if ('dropExpireMin' in b) { const v = Math.round(Number(b.dropExpireMin)); if (!Number.isFinite(v) || v < 1 || v > 525600) return bad(res, 'Each code must stay valid for 1 minute to 1 year.'); p.dropExpireMin = v; }
+        if ('dropButtonText' in b || 'dropButtonUrl' in b) { const t = String(b.dropButtonText || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40), u = String(b.dropButtonUrl || '').trim(); if ((t === '') !== (u === '') || (u && !/^https:\/\/[^\s<>"]{3,480}$/i.test(u))) return bad(res, 'The treasure button needs a name and a link that starts with https://, or leave both empty.'); p.dropButtonText = t; p.dropButtonUrl = u; }
+        if (('dropToGroup' in p ? p.dropToGroup : cur.dropToGroup !== false) === false && ('dropToUsers' in p ? p.dropToUsers : cur.dropToUsers !== false) === false && (p.dropEnabled === true || (cur.dropEnabled === true && p.dropEnabled !== false))) return bad(res, 'Choose where the code goes: the group, the members who started the bot, or both.');
+        // Switching on (or changing the daily times) never fires the times that already passed today: the next one is the next time on the clock. The interval way waits one interval.
+        if ((p.dropEnabled === true && cur.dropEnabled !== true) || ('dropTimes' in p && p.dropTimes !== (cur.dropTimes || ''))) { const dd = eatNow(), tl = parseTimes('dropTimes' in p ? p.dropTimes : cur.dropTimes) || []; p.lastDropSlot = latestSlot(tl, dd.toISOString().slice(0, 10), dd.getUTCHours() * 60 + dd.getUTCMinutes()); }
+        if (p.dropEnabled === true && cur.dropEnabled !== true) p.lastDropAt = Date.now();
+      }
       if ('welcomeButtons' in b) {
         if (!Array.isArray(b.welcomeButtons) || b.welcomeButtons.length > 4) return bad(res, 'At most 4 buttons.');
         const out = []; for (const x of b.welcomeButtons) { const text = String((x && x.text) || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40), url = String((x && x.url) || '').trim(); if (!text && !url) continue; if (!text) return bad(res, 'Every button needs a name.'); if (!/^https?:\/\/[^\s]{3,480}$/.test(url)) return bad(res, 'Every button needs a link that starts with https://'); out.push({ text, url }); }
         p.welcomeButtons = out;
       }
-      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['welcomeText', 1000]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
+      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['welcomeText', 1000], ['dropText', 1000]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
       for (const [k, lo, hi] of [['checkinReward', 1, 100000000], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080], ['welcomeDeleteSecs', 0, 3600]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return bad(res, `${k} must be a number from ${lo} to ${hi}.`); p[k] = n; }
       await saveConfig(p); memberCache.clear(); await audit('bot_settings_saved', Object.keys(p)); res.json({ status: 'success' });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
   // the welcome picture: sent as base64 from the admin panel, checked by its first bytes, kept in its own document
-  app.post('/admin/bot/welcome-image', async (req, res) => {
+  for (const slug of ['welcome', 'drop']) {
+  app.post('/admin/bot/' + slug + '-image', async (req, res) => {
     if (!owner(req, res)) return;
     const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).data || ''));
     if (!m) return bad(res, 'Choose a JPG, PNG, WEBP or GIF picture.');
     const buf = Buffer.from(m[2], 'base64'); if (buf.length < 100) return bad(res, 'That picture is empty.'); if (buf.length > 3 * 1024 * 1024) return bad(res, 'The picture is too big (3 MB at most).');
     const head = buf.subarray(0, 12), okMagic = (m[1] === 'image/jpeg' && head[0] === 0xff && head[1] === 0xd8) || (m[1] === 'image/png' && head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) || (m[1] === 'image/webp' && head.subarray(0, 4).toString() === 'RIFF' && head.subarray(8, 12).toString() === 'WEBP') || (m[1] === 'image/gif' && head.subarray(0, 3).toString() === 'GIF');
     if (!okMagic) return bad(res, 'That file is not really a ' + m[1].split('/')[1].toUpperCase() + ' picture.');
-    await db.collection('botMedia').doc('welcome').set({ mime: m[1], b64: m[2], size: buf.length, fileId: '', at: Date.now() }); await audit('bot_welcome_image_set', { size: buf.length }); res.json({ status: 'success', kb: Math.round(buf.length / 1024) });
+    await db.collection('botMedia').doc(slug).set({ mime: m[1], b64: m[2], size: buf.length, fileId: '', at: Date.now() }); await audit('bot_' + slug + '_image_set', { size: buf.length }); res.json({ status: 'success', kb: Math.round(buf.length / 1024) });
   });
-  app.get('/admin/bot/welcome-image', async (req, res) => {
-    if (!owner(req, res)) return; const d = await db.collection('botMedia').doc('welcome').get();
+  app.get('/admin/bot/' + slug + '-image', async (req, res) => {
+    if (!owner(req, res)) return; const d = await db.collection('botMedia').doc(slug).get();
     res.json(d.exists && d.data().b64 ? { status: 'success', dataUrl: 'data:' + d.data().mime + ';base64,' + d.data().b64 } : { status: 'success', dataUrl: '' });
   });
-  app.post('/admin/bot/welcome-image/remove', async (req, res) => { if (!owner(req, res)) return; await db.collection('botMedia').doc('welcome').set({ mime: '', b64: '', size: 0, fileId: '', at: Date.now() }); res.json({ status: 'success' }); });
+  app.post('/admin/bot/' + slug + '-image/remove', async (req, res) => { if (!owner(req, res)) return; await db.collection('botMedia').doc(slug).set({ mime: '', b64: '', size: 0, fileId: '', at: Date.now() }); res.json({ status: 'success' }); });
+  }
   app.post('/admin/bot/welcome-test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true); if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
     let title = 'this group'; try { title = (await tg('getChat', { chat_id: cfg.groupChatId })).title || title; } catch (_) {}
@@ -506,6 +635,14 @@ module.exports = function createBot(ctx) {
     res.json({ status: 'success', code, command: '/link ' + code, expiresInSec: 600 });
   });
   app.post('/admin/bot/unlink', async (req, res) => { if (!owner(req, res)) return; await saveConfig({ groupChatId: '' }); memberCache.clear(); res.json({ status: 'success' }); });
+  app.post('/admin/bot/drop-now', async (req, res) => {
+    if (!owner(req, res)) return;
+    try {
+      const cfg = await config(true); if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId && cfg.dropToUsers === false) return bad(res, 'The group is not linked yet.');
+      const made = await dropTick(true); if (!made) return bad(res, 'A code is being sent already. Try again in a moment.');
+      res.json({ status: 'success' });
+    } catch (e) { res.status(400).json({ status: 'error', message: e.message }); }
+  });
   app.post('/admin/bot/test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true);
     if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
@@ -514,3 +651,4 @@ module.exports = function createBot(ctx) {
 
   return { start, stop, config, referralChanged, _state: st };
 };
+module.exports.dropDue = dropDue; module.exports.inDropWindow = inDropWindow; module.exports.dropPlan = dropPlan; module.exports.parseTimes = parseTimes; module.exports.latestSlot = latestSlot;

@@ -40,7 +40,7 @@ function run(user, code, opts = {}) {
   r = await run(member(), base, { locked: true })();
   ok(r.status === 429 && r.body.code === 'TOO_MANY_WRONG_KEYS', 'after too many wrong keys the chest refuses everything for a while');
   // wiring
-  ok(/const buyersOnly = req\.body\.buyersOnly === true;/.test(server) && /usedBy: \[\], active: true, buyersOnly,/.test(server) && /buyersOnly: c\.buyersOnly === true,/.test(server), 'the server stores and lists the flag');
+  ok(/const buyersOnly = req\.body\.buyersOnly === true;/.test(server) && /usedBy: \[\], active: true, buyersOnly: buyersOnly === true,/.test(server) && /buyersOnly: c\.buyersOnly === true,/.test(server), 'the server stores and lists the flag');
   ok(/id="cWho"/.test(admin) && /value="buyers">Only members who have bought a product/.test(admin) && /buyersOnly \}\);/.test(admin) && /Buyers only/.test(admin), 'the admin can choose who can claim, and sees which codes are buyers-only');
   console.log('PASS: buyers-only treasure codes (' + n + ' checks)');
 })().catch(e => { console.error(e); process.exit(1); });

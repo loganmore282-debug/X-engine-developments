@@ -193,7 +193,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // route once, before that route was added here too.
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
-const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save', '/admin/bot/welcome-image']);
+const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save', '/admin/bot/welcome-image', '/admin/bot/drop-image']);
 const HUGE_JSON_ROUTES = new Set([]);
 // The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only.
 const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);
@@ -5731,6 +5731,19 @@ app.post('/admin/salary/save', async (req, res) => {
 // still works and behaves exactly like the old fixed-reward code, so
 // nothing is lost for an admin who wants that. Expiry switched from
 // whole minutes to whole seconds for finer-grained flash-code control.
+// One place that creates a treasure chest code: the admin's Generate button and the Telegram bot's scheduled drops both use it, so a code is always the same
+// kind of document (encrypted code, hash for the lookup, reward range, uses, expiry, buyers-only flag). The caller validates the numbers.
+async function makeTreasureCode({ minReward, maxReward, maxUses, durationSeconds, buyersOnly }, createdBy) {
+  const code = await generateUniqueGiftCode();
+  const hash = tcHash(code);
+  const doc = {
+    code: 'tc_' + hash.slice(0, 20), codeLower: hash, codeEnc: tcEncrypt(code), minReward, maxReward, maxUses: maxUses || null, usedBy: [], active: true, buyersOnly: buyersOnly === true,
+    createdBy: createdBy || 'owner', createdAt: FieldValue.serverTimestamp(),
+  };
+  if (durationSeconds) doc.expiresAt = new Date(Date.now() + durationSeconds * 1000);
+  const ref = await db.collection('promoCodes').add(doc);
+  return { code, id: ref.id };
+}
 app.post('/admin/promocodes/generate', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const minReward = round2(Number(req.body.minReward));
@@ -5743,14 +5756,7 @@ app.post('/admin/promocodes/generate', async (req, res) => {
   if (maxUses !== null && (!Number.isFinite(maxUses) || maxUses <= 0)) return res.status(400).json({ status: 'error', message: 'Max uses must be a positive number' });
   if (durationSeconds !== null && (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > 315360000)) return res.status(400).json({ status: 'error', message: 'Duration must be a positive number of seconds, at most 10 years' });
   try {
-    const code = await generateUniqueGiftCode();
-    const hash = tcHash(code);
-    const doc = {
-      code: 'tc_' + hash.slice(0, 20), codeLower: hash, codeEnc: tcEncrypt(code), minReward, maxReward, maxUses: maxUses || null, usedBy: [], active: true, buyersOnly,
-      createdBy: req.adminUser?.username || 'owner', createdAt: FieldValue.serverTimestamp(),
-    };
-    if (durationSeconds) doc.expiresAt = new Date(Date.now() + durationSeconds * 1000);
-    await db.collection('promoCodes').add(doc);
+    const { code } = await makeTreasureCode({ minReward, maxReward, maxUses, durationSeconds, buyersOnly }, req.adminUser?.username || 'owner');
     logAdminAction(req, 'giftcode_generated', { code: code.slice(0, 3) + '*******', minReward, maxReward, maxUses, durationSeconds, buyersOnly });
     res.json({ status: 'success', code, minReward, maxReward, buyersOnly });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
@@ -8769,7 +8775,7 @@ function sweepEphemeralState() {
 
 // The Telegram bot (telegram.js): looks after the group, welcomes newcomers, and gives members check-in and referral-target rewards in a private chat.
 // It reads Telegram only when TELEGRAM_BOT_TOKEN is set AND the owner switched it on in Admin > Telegram.
-const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr,
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr,
   money: n => String(currentRegion().currencySymbol || 'FCFA') + ' ' + Math.round(Number(n) || 0).toLocaleString('en-US'),
   phoneHint: lang => { const r = currentRegion(), pre = (Array.isArray(r.prefixes) ? r.prefixes.filter(Boolean) : []).join(lang === 'fr' ? ' ou ' : ' or '), n = r.localLength || 9;
     return lang === 'fr' ? `${n} chiffres${pre ? ' commençant par ' + pre : ''}` : `${n} digits${pre ? ' starting with ' + pre : ''}`; } });
