@@ -2999,6 +2999,9 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 .sn-mem .sn-mmn .g{color:#1f9d3a !important;}.sn-mem .sn-mmn .r{color:#e0453a !important;}
 .sn-mem .sn-mjn,.sn-mem .sn-mph{margin-top:4px;font:600 11.5px/16px 'Poppins',sans-serif !important;color:#7f8a99 !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Loader cover for My: starts at the very top (no line), and the hero skeleton starts flush with the cover */
+#snCover.show.out{opacity:0;transition:opacity .32s ease;pointer-events:none;}
+#loadingScreen{transition:opacity .36s ease;}
+@media (prefers-reduced-motion:reduce){#snCover.show.out,#loadingScreen{transition:none;}}
 #snCover.full{top:0 !important;}#snCover.full .sk-hero{padding-top:63px !important;}
 .sk-hero{margin-top:-15px !important;}
 /* chest only on Home, never over a sheet */

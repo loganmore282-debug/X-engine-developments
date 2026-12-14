@@ -1134,13 +1134,15 @@ function hideLoadingScreen(){
     if (window._snackLoaderProgress) window._snackLoaderProgress(100);
     const go = () => {
       _ldTimer = null;
-      ls.style.display = 'none';
+      // The OPENING cover goes up first, right under the start-up loader, then the start-up loader fades away over it: one white flows into the next.
+      if (_annAfterLoader) { try { snCover(snKind(STATE.page), false); } catch (_) {} }
+      ls.style.opacity = '0'; clearTimeout(window._ldHideT);
+      window._ldHideT = setTimeout(() => { ls.style.display = 'none'; ls.style.opacity = ''; }, window._snackLoaderReadyMs === 0 ? 0 : 380);
       // Opening the app: Home was built underneath the loader, so its icons popped where nobody could see them. Now that the loader is gone the
       // icons pop in front of the member, and the welcome dialog follows right after them (maybeAnnounceOnEntry).
       if (_annAfterLoader) {
         _annAfterLoader = false;
-        // Start-up loader first, then OUR normal loader (the skeleton and the Loading... box), then the Home icons pop and the welcome dialog opens.
-        try { snCover(snKind(STATE.page), false); } catch (_) {}
+        // Start-up loader first, then OUR normal loader (the skeleton and the Loading... box; already up under it), then the Home icons pop and the welcome dialog opens.
         setTimeout(() => { if (STATE.page === 'home') replayPageIn(); }, 640);
         maybeAnnounceOnEntry();
       }
@@ -1156,7 +1158,7 @@ function showLoadingScreen(){
   _annAfterLoader = false;
   if (_ldTimer) { clearTimeout(_ldTimer); _ldTimer = null; }
   const ls = $('loadingScreen'), up = ls.style.display !== 'none';   // the page opens WITH the loader up: when the app's code arrives (late on a slow phone) it asks for the loader again
-  ls.style.display = 'flex';
+  clearTimeout(window._ldHideT); ls.style.opacity = ''; ls.style.display = 'flex';
   if (up) { if (window._snackLoaderResume) window._snackLoaderResume(); }   // already on screen: keep its progress, never start it over (that was the second run from 0%)
   else if (window._snackLoaderRestart) window._snackLoaderRestart();
 }
@@ -5576,8 +5578,9 @@ function snCover(kind, sheet){
   window._snCoverEnd = Date.now() + 650;
   { const ph0 = $('pageHost'); clearTimeout(window._snEnterT); if (ph0) ph0.classList.remove('sn-enter'); }   // a previous page's entrance class must not run under this loader
   c.innerHTML = '<div class="sn-covin">' + snSkel(kind) + '</div><div class="sn-lbox"><i class="sn-spin"></i><b>Loading...</b></div>';
-  clearTimeout(_snCoverT); _snCoverT = setTimeout(() => {
-    c.classList.remove('show');
+  clearTimeout(_snCoverT); clearTimeout(window._snCoverOutT); _snCoverT = setTimeout(() => {
+    c.classList.add('out');   // the white lifts away smoothly (a fade), it does not vanish in one frame
+    clearTimeout(window._snCoverOutT); window._snCoverOutT = setTimeout(() => { c.classList.remove('show', 'out'); }, 330);
     // the page's contents appear one after another as the cover lifts (Share: banner, then each card; Income: the settlement card, then its bar runs)
     if (!sheet) { const ph = $('pageHost'); if (ph) { ph.classList.remove('sn-enter'); void ph.offsetWidth; ph.classList.add('sn-enter'); clearTimeout(window._snEnterT); window._snEnterT = setTimeout(() => ph.classList.remove('sn-enter'), 1500); } }
   }, 650);

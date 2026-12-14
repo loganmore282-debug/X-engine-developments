@@ -78,6 +78,9 @@ const front = http.createServer((req, res) => {
     await p.click('.sn-open'); await sleep(800); ok(/treasure chest key/i.test(await p.evaluate(() => (document.getElementById('snToast') || {}).textContent || '')), 'Chest: an empty key says to enter the key'); await go('closeSheet()');
     await go('openChangeLoginPasswordSheet()'); await has(/Enter old password/, 'Change login password'); await go('closeSheet()');
     await go('openDownloadPage()'); await has(/Download Now/, 'Download APP: Download Now'); await go('closeSheet()');
+    // The white page cover lifts with a fade (it does not vanish in one frame): some frames are between solid and gone.
+    const fadeVals = await p.evaluate(async () => { snCover('list', false); await new Promise(r => setTimeout(r, 630)); const v = []; for (let i = 0; i < 40; i++) { await new Promise(r => requestAnimationFrame(r)); const c = document.getElementById('snCover'); v.push(!c || getComputedStyle(c).display === 'none' ? 0 : +getComputedStyle(c).opacity); } return v; });
+    ok(fadeVals.some(v => v > 0.05 && v < 0.95) && fadeVals[fadeVals.length - 1] === 0, 'the page cover fades away smoothly and is gone at the end', fadeVals.map(v => v.toFixed(2)).join(' '));
     // English mode must never show a French word, and the phone message names the real rule (a leading 0 is dropped).
     const pe = await p.evaluate(() => (typeof phoneErrorText === 'function' ? phoneErrorText() : ''));
     ok(/^Enter 9 digits starting with 6$/.test(pe), 'phone error is English and names the rule', pe);
