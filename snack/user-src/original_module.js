@@ -5927,9 +5927,28 @@ function openDepositFormSheet(){
 window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i = $('depAmount'); if (i) i.value = v; document.querySelectorAll('.sn-pills button').forEach(b => b.classList.toggle('on', Number(b.textContent.replace(/,/g, '')) === v)); } const b = $('depSubmitBtn'); if (b) b.textContent = 'Pay ' + (v || ''); };
 window.snRechCh = function(){};
 window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + Number(min).toLocaleString('en-US') + '.');
-  if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
-  snHold(true, 'Processing...');
-  setTimeout(() => { snHold(false); notify('Recharges are not available right now.'); }, 650); };   // no gateway is connected: nothing else to open (Snack has no other payment pages)
+  const go = () => {
+    if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
+    snHold(true, 'Processing...');
+    setTimeout(() => { snHold(false); notify('Recharges are not available right now.'); }, 650); };
+  if (st.depositNotice !== false) return snDepNotice(go);   // the red maintenance popup first (Admin > Settings switch), then the payment goes on
+  go(); };
+// ---- the red "deposits under maintenance" popup: shown when Pay is tapped, the member taps OK and the payment goes on (processing, then BankPay's page)
+var _snDepCb = null;
+function snDepNotice(cb){
+  if ($('snMnt')) return;   // already showing: a second tap on Pay does nothing
+  _snDepCb = cb;
+  const el = document.createElement('div'); el.id = 'snMnt'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = '<div class="m-card"><svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18.2a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="17.6" r="0.6" fill="#fff"/></svg>'
+    + '<p>Deposits via MTN Money are under maintenance.</p><button type="button" onclick="snDepNoticeOk()">OK</button></div>';
+  document.body.appendChild(el); void el.offsetWidth; el.classList.add('show');
+  try { translateTree(el); } catch (_) {}
+}
+window.snDepNoticeOk = function(){
+  const el = $('snMnt'); if (!el) return;
+  const cb = _snDepCb; _snDepCb = null; el.classList.remove('show');
+  setTimeout(() => { try { el.remove(); } catch (_) {} if (cb) try { cb(); } catch (_) {} }, 180);
+};   // no gateway is connected: nothing else to open (Snack has no other payment pages)
 // ---- BankPay: Pay shows the loader, then goes straight to BankPay's payment page (no card in between); the app checks the order in the background and says when the wallet is credited
 var _snBp = { id: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
 function snBpProc(on){ snHold(!!on, 'Processing...'); }   // OUR loader (skeleton + box) saying Processing..., not a separate popup

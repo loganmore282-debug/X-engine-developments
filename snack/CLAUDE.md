@@ -151,3 +151,7 @@ Snack has no Trade Password. Sign-up, the Withdraw page and My never ask for one
 - **Admin panel**: `adminRtOpen/adminRtClose` in `admin-src/index.html`; on `{"a":1}` it runs the memory-counter check (`fastLiveTick(true)`) immediately; the 1 s timer only runs about every 5 s while the stream is alive.
 - **Server caches** (settings, products, banner) are zeroed by the same hook on every write, so the very next read after a change is fresh.
 - Tests: `test-snack-realtime.js` (27 checks, real server + raw streams: who is notified, auth, caps, no data in a note, burst, reconnect not rate-limited, in `test:audit`) and `test-snack-realtime-ui.js` (browser: credit reaches the phone in under 1.5 s, measured 64 ms; browser suite, not in `test:audit`).
+
+## Deposit maintenance popup (owner, Dec 2026)
+- Tapping Pay on the Recharge page (after the amount checks) first opens a flat red popup (`#snMnt`, `#e60000`, white text, warning icon, white OK button): "Deposits via MTN Money are under maintenance." (French "Les dépôts via MTN Money sont en maintenance."). MTN ONLY, not Orange Money (owner corrected it). Tapping OK continues: the Processing loader, then BankPay's page. A second Pay tap does not stack another popup; nothing is sent to BankPay before OK.
+- Admin > Settings > "Deposit maintenance notice" switch (`depositNotice`, default ON, in `SETTINGS_BOOLEAN_FIELDS`); switch it off when MTN deposits are back and Pay goes straight to the loader. Test: `test-snack-bankpay-ui.js` (29 checks).
