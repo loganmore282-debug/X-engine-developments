@@ -122,6 +122,8 @@ function dropPlan(cfg, nowMs, todayKey, localMin, minuteMs) {
 }
 const dropDue = (cfg, nowMs, todayKey, localMin, minuteMs) => !!dropPlan(cfg, nowMs, todayKey, localMin, minuteMs);
 // ---------- messages the owner sends straight to the bot (formatting, animated emoji, buttons) ----------
+// a Telegram message holds 4096 characters; the saved welcome / treasure text may be 3500, which leaves room for the names and numbers filled in
+const TEXT_MAX = 3500;
 const RICH_EMOJI_RE = /\[\[(\d{5,25})\|([^\]\[|<>&]{1,12})\]\]/g;
 // Text the owner saved is plain text with a few safe tags (<b> <i> <u> <s> <code> <pre> <tg-spoiler> <a href="https://...">). Everything is escaped first, then ONLY those tags are let through,
 // and only when they are balanced (so a stray tag can never make Telegram refuse the message).
@@ -165,7 +167,7 @@ const OT = {
     none: 'Rien n’est en attente. Envoyez-moi d’abord le message (texte, ou image avec légende). Pour des boutons, ajoutez à la fin des lignes : Bouton : Nom | https://lien',
     cancelled: 'Annulé.', unsupported: 'Envoyez l’image comme photo (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Les vidéos et les fichiers ne sont pas pris en charge.',
     empty: 'Ajoutez du texte à votre message, puis renvoyez-le.', noCode: 'Le message du coffre doit contenir {code} à l’endroit où le code doit apparaître. Modifiez-le puis renvoyez-le.',
-    tooLong: 'Le texte est trop long (1000 caractères au maximum). Raccourcissez-le puis renvoyez-le.', picFail: 'Je n’ai pas pu télécharger l’image (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Renvoyez-la.',
+    tooLong: 'Le texte est trop long (3500 caractères au maximum). Raccourcissez-le puis renvoyez-le.', picFail: 'Je n’ai pas pu télécharger l’image (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Renvoyez-la.',
     savedW: (pic, nb) => `✅ Message de bienvenue enregistré (image : ${pic ? 'oui' : 'non'}, boutons : ${nb}). Il sera utilisé pour les nouveaux membres. Testez-le dans le panneau d’administration, onglet Telegram.`,
     savedT: (pic, nb, extra) => `✅ Message du coffre au trésor enregistré (image : ${pic ? 'oui' : 'non'}, bouton : ${nb ? 'oui' : 'non'}). Les prochains codes l’utiliseront.` + (extra ? '\nSeul le premier bouton est gardé.' : ''),
     myid: id => `Votre identifiant Telegram : <code>${id}</code>\nSaisissez-le dans le panneau d’administration, onglet Telegram, pour que le bot n’écoute que vous.`
@@ -176,7 +178,7 @@ const OT = {
     none: 'Nothing is waiting. Send me the message first (text, or a picture with a caption). For buttons, add lines at the end like: Button: Name | https://link',
     cancelled: 'Cancelled.', unsupported: 'Send the picture as a photo (JPG, PNG, WEBP or GIF under 3 MB). Videos and files are not supported.',
     empty: 'Add some text to your message, then send it again.', noCode: 'The treasure chest message must contain {code} where the code should appear. Change it and send it again.',
-    tooLong: 'The text is too long (1000 characters at most). Shorten it and send it again.', picFail: 'I could not download the picture (JPG, PNG, WEBP or GIF under 3 MB). Send it again.',
+    tooLong: 'The text is too long (3500 characters at most). Shorten it and send it again.', picFail: 'I could not download the picture (JPG, PNG, WEBP or GIF under 3 MB). Send it again.',
     savedW: (pic, nb) => `✅ Welcome message saved (picture: ${pic ? 'yes' : 'no'}, buttons: ${nb}). It is used for new members now. Test it in the admin panel, Telegram tab.`,
     savedT: (pic, nb, extra) => `✅ Treasure chest message saved (picture: ${pic ? 'yes' : 'no'}, button: ${nb ? 'yes' : 'no'}). The next codes use it.` + (extra ? '\nOnly the first button is kept.' : ''),
     myid: id => `Your Telegram ID: <code>${id}</code>\nEnter it in the admin panel, Telegram tab, so the bot listens only to you.`
@@ -507,7 +509,7 @@ module.exports = function createBot(ctx) {
     if (data === 'fmt:x') { await putChat(chat.id, { fmt: null }); return say(chat.id, o.cancelled); }
     if (!f || !f.at || Date.now() - f.at > FMT_TTL) return say(chat.id, o.none);
     const welcome = data === 'fmt:w', slug = welcome ? 'welcome' : 'drop', text = String(f.text || '');
-    if (!text.trim()) return say(chat.id, o.empty); if (text.length > 1000) return say(chat.id, o.tooLong); if (!welcome && !/\{code\}/.test(text)) return say(chat.id, o.noCode);
+    if (!text.trim()) return say(chat.id, o.empty); if (text.length > TEXT_MAX) return say(chat.id, o.tooLong); if (!welcome && !/\{code\}/.test(text)) return say(chat.id, o.noCode);
     let pic = null; if (f.fileId) { try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); } }
     const buttons = (Array.isArray(f.buttons) ? f.buttons : []).filter(b => b && b.text && /^https?:\/\/\S{3,480}$/.test(String(b.url || '')));
     const patch = welcome ? { welcomeText: text, welcomeButtons: buttons.slice(0, 4).map(b => ({ text: String(b.text).slice(0, 40), url: String(b.url) })) } : { dropText: text, dropButtonText: buttons[0] ? String(buttons[0].text).slice(0, 40) : '', dropButtonUrl: buttons[0] ? String(buttons[0].url) : '' };
@@ -717,7 +719,7 @@ module.exports = function createBot(ctx) {
         const out = []; for (const x of b.welcomeButtons) { const text = String((x && x.text) || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40), url = String((x && x.url) || '').trim(); if (!text && !url) continue; if (!text) return bad(res, 'Every button needs a name.'); if (!/^https?:\/\/[^\s]{3,480}$/.test(url)) return bad(res, 'Every button needs a link that starts with https://'); out.push({ text, url }); }
         p.welcomeButtons = out;
       }
-      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['welcomeText', 1000], ['dropText', 1000]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
+      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['welcomeText', TEXT_MAX], ['dropText', TEXT_MAX]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
       for (const [k, lo, hi] of [['checkinReward', 1, 100000000], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080], ['welcomeDeleteSecs', 0, 3600]]) if (k in b) { const n = Math.round(Number(b[k])); if (!Number.isFinite(n) || n < lo || n > hi) return bad(res, `${k} must be a number from ${lo} to ${hi}.`); p[k] = n; }
       await saveConfig(p); memberCache.clear(); await audit('bot_settings_saved', Object.keys(p)); res.json({ status: 'success' });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
