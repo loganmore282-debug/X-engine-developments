@@ -3612,6 +3612,8 @@ async function renderSettings(){
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvite" ${s.requireInvitation!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Santa hat on the first letter of the app name</b> <span class="muted">(shows on the Home title and the start-up loader)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sSanta" ${s.santaHat!==false?'checked':''} style="width:auto"></label></div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Christmas SALE ornament on every product</b> <span class="muted">(a red bauble hanging from a string on each product card; "Soldes de Noël" in French)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sXmas" ${s.christmasSale!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require Google Authenticator to withdraw</b> <span class="muted">(On: a member must set it up first, then every withdrawal asks for the Trade Password and a 6-digit code. Off: the Google Authenticator page disappears from the app and nobody is asked for a code; what members already set up is kept)</span></span>
@@ -3699,7 +3701,7 @@ async function renderSettings(){
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
-      requireInvitation:$('sReqInvite').checked, santaHat:$('sSanta').checked, requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,
+      requireInvitation:$('sReqInvite').checked, santaHat:$('sSanta').checked, christmasSale:$('sXmas').checked, requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,
       withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently
