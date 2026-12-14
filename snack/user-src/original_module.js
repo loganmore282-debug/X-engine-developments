@@ -344,6 +344,11 @@ function snHatHtml(text){
   if (!on || !chars.length || /^\s/.test(chars[0])) return esc(text);
   return '<span class="sn-hl">' + esc(chars[0]) + SN_SANTA + '</span>' + esc(chars.slice(1).join(''));
 }
+// The same hat worn on the My page profile circle (same admin switch as the name's hat).
+function snAvatarHat(){
+  if (STATE && STATE.settings && STATE.settings.santaHat === false) return '';
+  return SN_SANTA.replace('class="sn-hat"', 'class="sn-hat sn-avhat"');
+}
 function snBrandText(el, name){
   const on = (STATE && STATE.settings && STATE.settings.santaHat === false) ? false : true;
   const chars = Array.from(String(name || ''));
@@ -5671,7 +5676,7 @@ async function renderAccount(){
   const a = STATE.account || {};
   const phone = localDigits(a.phone) || a.phone || '';
   const row = (ic, label, fn, badge, red) => '<button type="button" class="sn-mrow' + (red ? ' red' : '') + '" onclick="' + fn + '"><span class="sn-mi">' + ic + (badge ? '<i class="sn-mb" id="msgBadge" style="display:none"></i>' : '') + '</span><b>' + label + '</b>' + SN_ICO.chev + '</button>';
-  $('pageHost').innerHTML = '<div class="sn-my"><section class="sn-myh' + (STATE.myBanner ? ' has-img' : '') + '"' + (STATE.myBanner ? ' style="background-image:linear-gradient(180deg,rgba(0,0,0,.28),rgba(0,0,0,.12) 45%,rgba(0,0,0,.30)),url(' + "'" + esc(STATE.myBanner) + "'" + ');background-size:cover;background-position:center"' : '') + '><span class="sn-av">' + (STATE.profileLogo ? '<img src="' + esc(STATE.profileLogo) + '" alt="">' : '<img src="' + (STATE.logo || '') + '" alt="" onerror="this.style.display=\'none\'">') + '</span><h2>' + esc(phone) + '</h2><span class="sn-id">ID: ' + esc(a.publicId || '') + '</span>'
+  $('pageHost').innerHTML = '<div class="sn-my"><section class="sn-myh' + (STATE.myBanner ? ' has-img' : '') + '"' + (STATE.myBanner ? ' style="background-image:linear-gradient(180deg,rgba(0,0,0,.28),rgba(0,0,0,.12) 45%,rgba(0,0,0,.30)),url(' + "'" + esc(STATE.myBanner) + "'" + ');background-size:cover;background-position:center"' : '') + '><span class="sn-avw"><span class="sn-av">' + (STATE.profileLogo ? '<img src="' + esc(STATE.profileLogo) + '" alt="">' : '<img src="' + (STATE.logo || '') + '" alt="" onerror="this.style.display=\'none\'">') + '</span>' + snAvatarHat() + '</span><h2>' + esc(phone) + '</h2><span class="sn-id">ID: ' + esc(a.publicId || '') + '</span>'
     + '<div class="sn-two"><div><b>' + esc(snPlain(a.walletBalance)) + '</b><i>Balance</i></div><div><b>' + esc(snPlain(a.totalDeposited)) + '</b><i>Recharge</i></div></div>'
     + '<div class="sn-two sn-btns"><button type="button" onclick="openDepositSheet()">Recharge</button><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></section>'
     + '<div class="sn-menu">' + row(SN_ICO.msg, 'Messages', 'openMessagesSheet()', true) + row(SN_ICO.wal, 'Wallet', 'openWalletSheet()') + row(SN_ICO.rec, 'Balance Record', "openBalanceRecordSheet('all')") + row(SN_ICO.dl, 'Download APP', 'openDownloadPage()')
