@@ -5569,6 +5569,7 @@ function snCover(kind, sheet){
   let c = $('snCover'); if (!c) { c = document.createElement('div'); c.id = 'snCover'; document.body.appendChild(c); }
   c.className = 'show' + (sheet ? ' sheet' : '') + (kind === 'share' ? ' orange' : '') + (kind === 'my' && !sheet ? ' full' : '');
   window._snCoverEnd = Date.now() + 650;
+  { const ph0 = $('pageHost'); clearTimeout(window._snEnterT); if (ph0) ph0.classList.remove('sn-enter'); }   // a previous page's entrance class must not run under this loader
   c.innerHTML = '<div class="sn-covin">' + snSkel(kind) + '</div><div class="sn-lbox"><i class="sn-spin"></i><b>Loading...</b></div>';
   clearTimeout(_snCoverT); _snCoverT = setTimeout(() => {
     c.classList.remove('show');
@@ -5632,7 +5633,15 @@ async function renderAssets(){
   const [ir, ar] = await Promise.all([api('/investments'), api('/account')]);
   if (ir.status === 'success' && Array.isArray(ir.investments)) STATE.investments = ir.investments;
   if (ar.status === 'success') STATE.account = ar.account;
+  if (ir.status === 'success') liveChanged('investments', ir.investments);
   if (STATE.page !== 'assets') return;
+  snPaintIncome();
+}
+// A repaint over a page that is already showing must not replay the page's entrance animation (that made Share, Team and Income appear twice).
+function snStill(sel){ const h = $('pageHost'); if (h && h.querySelector(sel)) h.classList.remove('sn-enter'); }
+function paintAssets(){ if (STATE.page === 'assets') snPaintIncome(); }
+function snPaintIncome(){
+  snStill('.sn-inc');
   const inv = (STATE.investments || []).filter(i => i && i.status !== 'cancelled');
   const cards = inv.map(i => { const p = (STATE.products || []).find(x => x.key === i.tierKey || x.key === i.key) || {}; const f = p.key ? planFigures(p) : { daily: i.dailyReturn || 0, cycle: i.cycle || 0, expected: i.expectedReturn || 0 };
     return '<article class="sn-ord"><b>' + esc(i.tierName || p.name || 'Order') + '</b><div class="sn-og"><div><b>' + esc(snMoney(i.amount || p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(f.daily)) + '</b><i>Daily profit</i></div><div><b>' + (f.cycle || '') + '</b><i>Days</i></div><div><b>' + esc(snMoney(f.expected)) + '</b><i>Total profit</i></div></div></article>'; }).join('');
@@ -5679,13 +5688,14 @@ function snTick(){
 function snAfterPay(){ if (STATE.page === 'assets' && !_openSheetTitle) renderAssets(); }
 // ---- Share
 async function renderPromo(){
-  const r = await api('/team/stats'); if (r.status === 'success') STATE.teamStats = r;
+  const r = await api('/team/stats'); if (r.status === 'success') { STATE.teamStats = r; liveChanged('team', r); }
   if (STATE.page !== 'promo') return;
   snPaintShare();
 }
 function paintPromo(){ if (STATE.page === 'promo') snPaintShare(); }
 function paintNetwork(){ if (STATE.page === 'network') paintTeam(); }
 function snPaintShare(){
+  snStill('.sn-shr');
   const t = STATE.teamStats || {}, rt = t.commRates || {}, code = String(t.referralCode || '').toUpperCase(), link = promoLink(), img = STATE.promoBanner || STATE.homeBanner;
   const l1 = rt.l1 != null ? rt.l1 : 25, l2 = rt.l2 != null ? rt.l2 : 3, l3 = rt.l3 != null ? rt.l3 : 2;
   const cp = (v, id) => '<div class="sn-cp"><span id="' + id + '">' + esc(v) + '</span><button type="button" onclick="snCopy(\'' + id + '\')">Copy</button></div>';
@@ -5698,7 +5708,7 @@ window.snCopy = function(id){ const el = $(id); const v = el ? el.textContent : 
 // ---- Team
 var _snLv = 1;
 async function renderNetwork(){
-  const r = await api('/team/stats'); if (r.status === 'success') STATE.teamStats = r;
+  const r = await api('/team/stats'); if (r.status === 'success') { STATE.teamStats = r; liveChanged('team', r); }
   if (STATE.page !== 'network') return;
   paintTeam();
   snLoadMembers(_snLv);
@@ -5711,6 +5721,7 @@ function snMemberCard(m){
     + '<div class="sn-mjn">Joined ' + esc(joinedStamp(m.createdAt)) + '</div><div class="sn-mph">' + esc(m.phoneMasked || maskPhone(m.phone)) + '</div></div></article>';
 }
 function paintTeam(){
+  snStill('.sn-team');
   const t = STATE.teamStats || {}, rt = t.commRates || {}, tm = t.team || {}, lc = t.levelCommission || {}, lv = _snLv, k = 'l' + lv;
   const img = STATE.teamBanner || STATE.homeBanner, tab = n => '<button type="button" class="' + (lv === n ? 'on' : '') + '" onclick="snTeamLv(' + n + ')"><b>LV:' + n + '</b><i>Income ' + (rt['l' + n] != null ? rt['l' + n] : 0) + '%</i></button>';
   const members = (STATE.teamMembers || {})[lv];

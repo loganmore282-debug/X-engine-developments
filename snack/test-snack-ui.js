@@ -56,6 +56,14 @@ const front = http.createServer((req, res) => {
     ok(await p.$('.sn-top .sn-mail') || await p.$('.sn-top'), 'Home: the top bar'); ok(await p.$('#ptFloats'), 'the floating chest is there');
     const nav = await p.evaluate(() => [...document.querySelectorAll('nav button, .bottom-nav button, #bottomNav button')].map(x => x.innerText.trim()).filter(Boolean));
     ok(['Home', 'Income', 'Share', 'Team', 'My'].every(w => nav.some(n => n.includes(w))), 'the bottom bar: Home, Income, Share, Team, My', nav);
+    // each tab page appears ONCE: no second paint, and no entrance animation left over from the page before
+    for (const pg of ['promo', 'assets', 'network']) {
+      await p.evaluate(() => { try { showPage('home'); } catch (_) {} }); await sleep(900);
+      await p.evaluate(() => { window.__an = []; if (!window.__anOn) { window.__anOn = 1; document.addEventListener('animationstart', e => { if (e.animationName === 'snUp') window.__an.push(e.target.className); }, true); } });
+      await p.evaluate(pg2 => showPage(pg2), pg); await sleep(3200);
+      const an = await p.evaluate(() => window.__an), cnt = {}; an.forEach(c => { cnt[c] = (cnt[c] || 0) + 1; });
+      ok(an.length > 0 && Object.values(cnt).every(n => n === 1), pg + ': every part appears once, not twice', cnt);
+    }
     // the tab pages
     await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Total Earnings/, 'Income: Total Earnings'); await has(/No Orders/, 'Income: No Orders');
     await go("showPage('promo')"); await has(/Share/, 'Share page'); await has(/Copy/, 'Share: Copy'); await has(/25%/, 'Share: Level 1 is 25%'); await has(/3%/, 'Share: Level 2 is 3%'); await has(/2%/, 'Share: Level 3 is 2%');
