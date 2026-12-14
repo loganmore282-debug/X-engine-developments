@@ -3605,6 +3605,7 @@ async function renderBot(silent){
       <label>Your Telegram ID (a number: send /myid to the bot to see it)</label><input id="ownerTg" inputmode="numeric" maxlength="15" placeholder="123456789" value="${esc(c.ownerTgId||'')}">
       <p class="muted" style="margin:2px 0 4px">How: save your ID, then send the bot a message (text, or a picture with a caption). Bold text, links and animated emoji are kept.</p>
       <p class="muted" style="margin:2px 0 4px">To add buttons, finish the message with lines like: Button: Register now | https://example.com</p>
+      <p class="muted" style="margin:2px 0 4px">A picture with a long text: send the text first, then the picture alone (Telegram limits a picture's caption to about 1000 characters). The bot joins them.</p>
       <p class="muted" style="margin:2px 0 4px">The bot then asks what it is: tap Save as the welcome message, or Save as the treasure chest message.</p>
       <p class="muted" style="margin:2px 0 4px">The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.</p>
       <h3 style="margin:16px 0 4px;font-size:15px">Group</h3>

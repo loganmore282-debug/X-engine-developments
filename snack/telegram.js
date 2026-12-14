@@ -162,7 +162,7 @@ function splitButtons(text) {
 }
 const OT = {
   fr: {
-    got: (len, pic, nb) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).\nQue voulez-vous en faire ?`,
+    got: (len, pic, nb) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).` + (pic ? '' : '\nPour ajouter une image, envoyez-la maintenant (sans légende).') + '\nQue voulez-vous en faire ?',
     btnW: '👋 Enregistrer comme message de bienvenue', btnT: '🎁 Enregistrer comme message du coffre au trésor', btnX: '✖ Annuler',
     none: 'Rien n’est en attente. Envoyez-moi d’abord le message (texte, ou image avec légende). Pour des boutons, ajoutez à la fin des lignes : Bouton : Nom | https://lien',
     cancelled: 'Annulé.', unsupported: 'Envoyez l’image comme photo (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Les vidéos et les fichiers ne sont pas pris en charge.',
@@ -173,7 +173,7 @@ const OT = {
     myid: id => `Votre identifiant Telegram : <code>${id}</code>\nSaisissez-le dans le panneau d’administration, onglet Telegram, pour que le bot n’écoute que vous.`
   },
   en: {
-    got: (len, pic, nb) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).\nWhat should I do with it?`,
+    got: (len, pic, nb) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).` + (pic ? '' : '\nTo add a picture, send it now (no caption needed).') + '\nWhat should I do with it?',
     btnW: '👋 Save as the welcome message', btnT: '🎁 Save as the treasure chest message', btnX: '✖ Cancel',
     none: 'Nothing is waiting. Send me the message first (text, or a picture with a caption). For buttons, add lines at the end like: Button: Name | https://link',
     cancelled: 'Cancelled.', unsupported: 'Send the picture as a photo (JPG, PNG, WEBP or GIF under 3 MB). Videos and files are not supported.',
@@ -499,9 +499,14 @@ module.exports = function createBot(ctx) {
     const sp = splitButtons(raw), body = sp.text, clipped = ents.filter(e => e && e.offset < body.length);
     const buttons = sp.buttons.slice(); const rm = msg.reply_markup && msg.reply_markup.inline_keyboard;
     if (Array.isArray(rm)) for (const row of rm) for (const b of (Array.isArray(row) ? row : [])) if (b && b.text && /^https?:\/\/\S{3,480}$/.test(String(b.url || '')) && !buttons.some(x => x.url === b.url)) buttons.push({ text: String(b.text).slice(0, 40), url: b.url });
-    const stored = entitiesToMarkup(body, clipped).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
-    await putChat(chat.id, { fmt: { text: stored, fileId, buttons: buttons.slice(0, 4), at: Date.now() } });
-    await say(chat.id, o.got(stored.length, !!fileId, Math.min(4, buttons.length)), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }], [{ text: o.btnX, callback_data: 'fmt:x' }]]));
+    let stored = entitiesToMarkup(body, clipped).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim(), btns = buttons.slice(0, 4);
+    // A picture and its text can arrive as two messages (Telegram limits a picture's caption to about 1000 characters, so a long text cannot ride with it): a picture sent alone is added to the text
+    // that is waiting, and a text sent after a picture that is waiting (with no text) takes that picture.
+    const waiting = c.fmt && c.fmt.at && Date.now() - c.fmt.at <= FMT_TTL ? c.fmt : null;
+    if (waiting && fileId && !stored && !btns.length && (waiting.text || (waiting.buttons || []).length)) { stored = String(waiting.text || ''); btns = (waiting.buttons || []).slice(0, 4); }
+    else if (waiting && !fileId && waiting.fileId && !String(waiting.text || '').trim() && !(waiting.buttons || []).length) fileId = waiting.fileId;
+    await putChat(chat.id, { fmt: { text: stored, fileId, buttons: btns, at: Date.now() } });
+    await say(chat.id, o.got(stored.length, !!fileId, btns.length), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }], [{ text: o.btnX, callback_data: 'fmt:x' }]]));
     return true;
   }
   async function ownerSave(cb, data, chat, from, lang) {

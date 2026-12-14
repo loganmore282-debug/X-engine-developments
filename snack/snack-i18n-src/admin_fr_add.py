@@ -246,6 +246,7 @@ D = {
  'To add buttons, finish the message with lines like: Button: Register now | https://example.com': "Pour ajouter des boutons, terminez le message par des lignes comme : Bouton : S'inscrire maintenant | https://exemple.com",
  'The bot then asks what it is: tap Save as the welcome message, or Save as the treasure chest message.': "Le bot demande ensuite de quoi il s'agit : touchez Enregistrer comme message de bienvenue, ou Enregistrer comme message du coffre au trésor.",
  'The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.': "Le message du coffre au trésor doit contenir {code} à l'endroit où le code doit apparaître. Un message sans image supprime l'ancienne image.",
+ "A picture with a long text: send the text first, then the picture alone (Telegram limits a picture's caption to about 1000 characters). The bot joins them.": "Une image avec un long texte : envoyez d'abord le texte, puis l'image seule (Telegram limite la légende d'une image à environ 1000 caractères). Le bot les réunit.",
 }
 # sentences with a changing part (day, time, count, name)
 P = [
