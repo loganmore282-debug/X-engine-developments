@@ -67,6 +67,17 @@ const front = http.createServer((req, res) => {
       const st = await p.evaluate(() => ({ cover: document.getElementById('snCover').classList.contains('show'), lock: document.body.style.overflow, ann: document.getElementById('annBg').classList.contains('show') }));
       ok(!st.cover, 'a cover left up is cleared by itself', st); ok(st.lock !== 'hidden', 'a scroll lock nobody holds is released', st); ok(!st.ann, 'a dialog stuck on the wrong page is closed', st);
       await ctx.close(); }
+    // 5. the app is opened again by a returning member (real loader timing): start-up loader, then OUR loader (the cover), then the welcome dialog -- it must not go missing
+    { const { ctx, p } = await open('669968158', 0); await sleep(3500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await p.evaluate(() => { window.__tl = []; const t0 = performance.now(); let last = ''; window.__iv = setInterval(() => { const ls = document.getElementById('loadingScreen'), c = document.getElementById('snCover'), a = document.getElementById('annBg'); const st = (ls && ls.style.display !== 'none' ? 'L' : '-') + (c && c.classList.contains('show') ? 'C' : '-') + (a && a.classList.contains('show') ? 'A' : '-'); if (st !== last) { window.__tl.push([Math.round(performance.now() - t0), st]); last = st; } }, 30); });
+      await sleep(9000);
+      const tl = await p.evaluate(() => window.__tl), firstA = tl.find(x => x[1][2] === 'A'), lastL = [...tl].reverse().find(x => x[1][0] === 'L'), lastC = [...tl].reverse().find(x => x[1][1] === 'C' && x[1][2] !== 'A');
+      ok(!!firstA, 'a returning member: the welcome dialog opens after the app opens', tl);
+      ok(firstA && lastL && firstA[0] > lastL[0], 'the dialog comes after the start-up loader is gone', tl);
+      ok(firstA && lastC && firstA[0] >= lastC[0], 'the dialog comes after our own loader (the cover) was up', tl);
+      ok(await p.evaluate(() => typeof _annAfterLoader === 'undefined' || _annAfterLoader === false), 'nothing is left waiting for the loader');
+      await ctx.close(); }
   } finally { await b.close(); }
   console.log(fails ? 'FAILED ' + fails + '/' + checks : 'snack-announce OK (' + checks + ' checks)');
 })().catch(e => { console.log('ERROR', e.message.slice(0, 300), out.slice(-300)); fails++; }).finally(() => { try { child.kill('SIGKILL'); } catch (_) {} front.close(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(fails ? 1 : 0); });

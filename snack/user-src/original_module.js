@@ -1145,7 +1145,7 @@ function hideLoadingScreen(){
         _annAfterLoader = false;
         // Start-up loader first, then OUR normal loader (the skeleton and the Loading... box; already up under it), then the Home icons pop and the welcome dialog opens.
         setTimeout(() => { if (STATE.page === 'home') replayPageIn(); }, 640);
-        maybeAnnounceOnEntry();
+        maybeAnnounceOnEntry(true);   // the start-up loader is only FADING now (it keeps display:flex for 0.38 s): without `true` it still looked "up", re-armed the flag and the dialog never came
       }
     };
     // "Loading... 100%" shows for a moment, turns to "Ready" for a few hundred milliseconds, and then the page opens.
@@ -4252,15 +4252,16 @@ function maybeAnnounceAfterSheetBack(title){
 // one deliberately requires a REAL prevPage of assets/network/account, which
 // is never true on a fresh app entry (STATE.page is unset at that point), so
 // this needed its own call rather than trying to make the nav-check pass.
-function maybeAnnounceOnEntry(){
+function maybeAnnounceOnEntry(loaderGoing){
   if (isAnyOverlayOpen()) return;
   // The loader is still up (it stays 2.5 s): do nothing yet -- when it comes down, hideLoadingScreen() replays the Home icons and calls this again, so the
   // icons animate first and the dialog opens right after them, never under the loader.
   const ls = $('loadingScreen');
-  if (ls && ls.style.display !== 'none') { _annAfterLoader = true; clearTimeout(_annNavTimer); return; }
-  // Opening the app: the Home icons pop in first, then the dialog opens over them.
+  if (!loaderGoing && ls && ls.style.display !== 'none') { _annAfterLoader = true; clearTimeout(_annNavTimer); return; }
+  // Opening the app: the Home icons pop in first, then the dialog opens over them. The opening cover (our normal loader) is up for about 0.65 s and fades out over ~0.3 s,
+  // so the dialog waits for that too (start-up loader, then OUR loader, then the dialog).
   clearTimeout(_annNavTimer);
-  _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
+  _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS + 240);
 }
 // A sheet's `title` is also its IDENTITY (the live refresh asks "is the Bank Cards sheet still open?"), so the callers keep passing the short internal name and only
 // what is PRINTED in the header is French.
