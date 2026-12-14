@@ -52,7 +52,7 @@ const wallet = async m => Number((await J('GET', '/account', null, false, m.tok)
   eq(r.j.config.refTiers, [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 24000], [100, 40000], [150, 60000], [200, 80000]].map(([count, reward]) => ({ count, reward })), 'the owner\'s 8 referral tasks are there from the start (5 friends 2000 ... 200 friends 80000)'); eq(r.j.config.botLang, 'fr', 'the bot speaks French unless the owner changes it');
   eq((await J('POST', '/admin/bot/save', { refTiers: [{ count: 2, reward: 100 }, { count: 2, reward: 200 }] }, true)).s, 400, 'two targets with the same number of friends are refused');
   eq((await J('POST', '/admin/bot/save', { refTiers: [{ count: 0, reward: 100 }] }, true)).s, 400, 'a target of 0 friends is refused'); eq((await J('POST', '/admin/bot/save', { checkinReward: 0 }, true)).s, 400, 'a check-in reward of 0 is refused');
-  eq((await J('POST', '/admin/bot/save', { enabled: true, requireGroup: true, checkinEnabled: true, checkinReward: 25, refNeedPurchase: true, botLang: 'auto', refTiers: [{ count: 2, reward: 300 }, { count: 1, reward: 100 }, { count: '', reward: '' }] }, true)).s, 200, 'the owner switches the bot on and sets the check-in and the targets');
+  eq((await J('POST', '/admin/bot/save', { enabled: true, requireGroup: true, checkinEnabled: true, checkinReward: 25, refNeedPurchase: true, refAuto: false, botLang: 'auto', refTiers: [{ count: 2, reward: 300 }, { count: 1, reward: 100 }, { count: '', reward: '' }] }, true)).s, 200, 'the owner switches the bot on and sets the check-in and the targets');
   r = await J('GET', '/admin/bot/status', null, true); eq(r.j.config.refTiers, [{ count: 1, reward: 100 }, { count: 2, reward: 300 }], 'the targets are kept in order, the empty row is dropped'); for (let k = 0; k < 40 && !r.j.running; k++) { await sleep(250); r = await J('GET', '/admin/bot/status', null, true); } ok(r.j.running === true, 'the bot is running');
   const GROUP = -1001; r = await J('POST', '/admin/bot/pair', {}, true); ok(/^[0-9A-F]{8}$/.test(r.j.code), 'a link code is made', r.j);
   say(GROUP, '/link WRONGCODE', { group: true, fromId: 900 }); await waitFor(s => s.chat === String(GROUP) && /not valid/.test(s.text || ''), 'a wrong code is refused');
@@ -119,6 +119,26 @@ const wallet = async m => Number((await J('GET', '/account', null, false, m.tok)
   ok(/Tâche 1 : inviter 1 investisseurs de niveau 1 → Récompense : FCFA 100/.test(textsSince(i0)) && /Tâche 3 : inviter 1000 investisseurs de niveau 1 → Récompense : FCFA 5\u202f000/.test(textsSince(i0)), 'the lines read "Tâche N : inviter X investisseurs de niveau 1 → Récompense : ..." with 5 000 spaced like French', textsSince(i0));
   ok(!/friend\(s\)|Reward/.test(textsSince(i0)), 'no English on that page'); tap(U1, 'm:ci'); await waitFor(s => sent.indexOf(s) >= i0 && /déjà pointé|Présence enregistrée|chiffres/.test(s.text || ''), 'and the check-in answers in French');
   eq((await J('POST', '/admin/bot/save', { botLang: 'auto' }, true)).s, 200, 'back to each member\'s own language'); await sleep(3200);
+  // ---- automatic rewards: paid the moment a friend buys / registers, and the bot writes to the member
+  eq((await J('POST', '/admin/settings/update', { settings: { commL1: 0, commL2: 0, commL3: 0 } }, true)).s, 200, 'no purchase commission, so a wallet change is the reward alone');
+  const mkAuto = async ph => { const m = await mk(ph, M1.code); m.id = ((await J('GET', '/admin/users', null, true)).j.users.find(u => String(u.phone || '').endsWith(ph)) || {}).id; return m; };
+  const frTo = (re, from) => sent.slice(from).filter(x => x.chat === String(U1) && re.test(x.text || '')).length;
+  eq((await J('POST', '/admin/bot/save', { refAuto: true, refNeedPurchase: true, refEnabled: true, botLang: 'fr', refTiers: [{ count: 1, reward: 100 }, { count: 2, reward: 300 }, { count: 4, reward: 700 }, { count: 6, reward: 900 }, { count: 7, reward: 1100 }, { count: 8, reward: 1200 }, { count: 1000, reward: 5000 }] }, true)).s, 200, 'automatic is on, with targets at 4, 6, 7 and 8 friends'); await sleep(3200);
+  let wa = await wallet(M1); i0 = mark(); await buy(M4); await sleep(1800);
+  eq([await wallet(M1) - wa, frTo(/Tâche|Task/, i0)], [0, 0], 'a friend buys but no target is reached: nothing is paid, no message');
+  const N1 = await mkAuto('666000016'); await buy(N1); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === String(U1) && /Récompense de parrainage/.test(s.text || ''), 'the 4th friend buys: the bot writes to the member, in French');
+  ok(/Tâche 3 : inviter 4 investisseurs de niveau 1 → Récompense : FCFA 700/.test(textsSince(i0)) && /FCFA 700/.test(textsSince(i0)) && /ont été ajoutés au compte \+237\*\*\*\*001/.test(textsSince(i0)), 'the message names the task, the amount and the masked account', textsSince(i0));
+  eq(await wallet(M1) - wa, 700, 'FCFA 700 reached the wallet without any tap');
+  wa = await wallet(M1); i0 = mark(); const N2 = await mkAuto('666000017'), N3 = await mkAuto('666000018'); await Promise.all([buy(N2), buy(N3)]); await sleep(3500);
+  eq([await wallet(M1) - wa, frTo(/Tâche 4 : inviter 6/, i0)], [900, 1], 'two friends buy at the same moment: the 6-friend target is paid ONCE and told once');
+  tap(U1, 'm:rr'); await sleep(900); eq(await wallet(M1) - wa, 900, 'tapping the button afterwards pays nothing more');
+  eq((await J('POST', '/admin/bot/save', { refNeedPurchase: false }, true)).s, 200, 'the owner now counts every registered friend'); await sleep(3200);
+  wa = await wallet(M1); i0 = mark(); await mkAuto('666000019'); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === String(U1) && /Tâche 5 : inviter 7/.test(s.text || ''), 'a friend registers (no purchase needed): the 7-friend target is paid and told');
+  eq(await wallet(M1) - wa, 1100, 'FCFA 1 100 reached the wallet at registration');
+  eq((await J('POST', '/admin/bot/save', { refAuto: false }, true)).s, 200, 'the owner switches automatic off'); await sleep(3200);
+  wa = await wallet(M1); i0 = mark(); await mkAuto('666000020'); await sleep(1800); eq([await wallet(M1) - wa, frTo(/Tâche|Task/, i0)], [0, 0], 'with automatic off nothing is paid by itself');
+  tap(U1, 'm:rr'); await waitFor(s => sent.indexOf(s) >= i0 && /Récompense ajoutée/.test(s.text || ''), 'but the button still pays what was reached'); eq(await wallet(M1) - wa, 1200, 'FCFA 1 200 (8 friends) paid by the tap');
+  eq((await J('POST', '/admin/bot/save', { refAuto: true, botLang: 'auto', refNeedPurchase: true }, true)).s, 200, 'automatic back on'); await sleep(3200);
   // the group need not be joined when the owner switches that off
   eq((await J('POST', '/admin/bot/save', { requireGroup: false }, true)).s, 200, 'the owner stops asking for the group'); await sleep(3200); const OUT = 7020; say(OUT, '/start'); await waitFor(s => s.chat === String(OUT) && /What would you like to do/.test(s.text || ''), 'without the rule, anybody gets the menu');
   await J('POST', '/admin/bot/save', { requireGroup: true }, true);

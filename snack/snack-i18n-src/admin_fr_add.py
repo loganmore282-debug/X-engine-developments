@@ -188,6 +188,8 @@ D = {
  'When a member has invited this many friends, they receive the reward once, through the bot. Leave a row empty to skip it. Up to 10 targets.': "Quand un membre a invité ce nombre d'amis, il reçoit la récompense une fois, via le bot. Laissez une ligne vide pour l'ignorer. Jusqu'à 10 objectifs.",
  'Referral rewards are open in the bot': 'Les récompenses de parrainage sont ouvertes dans le bot',
  'Untick to close them. Targets left empty fall back to the 8 standard tasks.': 'Décochez pour les fermer. Les objectifs laissés vides reviennent aux 8 tâches standard.',
+ 'Pay referral rewards automatically': 'Verser les récompenses de parrainage automatiquement',
+ 'The reward is added the moment a friend buys a product and the target is reached, and the bot sends the member a message. Untick if you want members to tap the button to collect.': "La récompense est ajoutée dès qu'un ami achète un produit et que l'objectif est atteint, et le bot envoie un message au membre. Décochez si vous voulez que les membres appuient sur le bouton pour la récupérer.",
 }
 # sentences with a changing part (day, time, count, name)
 P = [

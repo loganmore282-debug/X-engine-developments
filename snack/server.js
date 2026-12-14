@@ -2835,6 +2835,11 @@ function defaultProfileDoc(phone, regionKey) {
 // already landed, wiping registrationDone/walletBalance/referralCode back
 // to defaults and letting the second call register -- and pay the welcome
 // bonus -- a second time).
+// Automatic referral-target rewards (the Telegram bot's feature, see telegram.js referralChanged): called after something that can raise the number of
+// friends who count for a member. Fire and forget: it never throws and never delays the answer to the member. Call sites test typeof first because
+// some tests cut single functions out of this file.
+function botReferralChanged(referrerUid) { if (!referrerUid) return; setTimeout(() => { try { telegramBot.referralChanged(String(referrerUid)).catch(() => {}); } catch (_) {} }, 300); }
+function botReferralOfBuyer(buyerUid) { Promise.resolve().then(async () => { const d = await db.collection('users').doc(buyerUid).get(); if (d.exists && d.data().referredBy) botReferralChanged(d.data().referredBy); }).catch(() => {}); }
 async function completeRegistrationCore(userId, referralCode, pin, phone, opts) {
   return withLock('reg:' + userId, async () => {
     const userRef = db.collection('users').doc(userId);
@@ -2973,6 +2978,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone, opts) 
       });
       try { await welcomeRow(); } catch (e1) { await welcomeRow(); }
     }
+    if (referrerId && typeof botReferralChanged === 'function') botReferralChanged(referrerId);
     return { code: 200, body: { status: 'success', referrerId, welcomeBonus: WELCOME, referralCode: myRefCode, publicId: myPublicId } };
   });
 }
@@ -3188,6 +3194,7 @@ app.post('/invest/create', async (req, res) => {
     // member has already paid for: the row stays pending and the 30 second reconciler pays it.
     if (isFirstInvestment) await creditReferralCommission(invId, userId, liveTier.price).catch(e => console.error('First purchase commission error:', e.message));
     _vipCache.delete(userId);
+    if (typeof botReferralOfBuyer === 'function') botReferralOfBuyer(userId);
     res.json({ status: 'success', investmentId: invId, message: `${liveTier.name} purchased for ${fmtMoney(liveTier.price)}` });
   } catch (e) {
     res.status(400).json({ status: 'error', code: e.code, message: e.message });
@@ -6087,6 +6094,7 @@ app.post('/admin/user/grant-asset', async (req, res) => {
     });
     if (!alreadyGiven) logAdminAction(req, 'asset_grant', { userId, tierKey: tier.key, investmentId: invId, price: Number(tier.price) || 0 });
     _vipCache.delete(userId);
+    if (!alreadyGiven && typeof botReferralOfBuyer === 'function') botReferralOfBuyer(userId);
     res.json({ status: 'success', alreadyGiven, investmentId: invId, message: alreadyGiven ? 'That product was already given.' : `${tier.name} activated for this member` });
   } catch (e) { res.status(400).json({ status: 'error', message: e.message }); }
 });
