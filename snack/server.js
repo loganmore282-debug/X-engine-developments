@@ -194,7 +194,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
 const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save']);
-const HUGE_JSON_ROUTES = new Set(['/admin/about-html/set']);
+const HUGE_JSON_ROUTES = new Set([]);
 // The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only.
 const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);
 const keepRawBody = (req, res, buf) => { if (RAW_BODY_ROUTES.has(req.path)) req.rawBody = buf; };
@@ -566,7 +566,6 @@ const DEFAULT_SETTINGS = {
   myBannerOpacity: 100, myBannerBlur: 0,
   giftCodeHint: 'Enter treasure chest key',
   withdrawWindowEnabled: true, withdrawOpenFrom: '08:00', withdrawOpenTo: '17:00',
-  shareMessage: 'Join me on {app}',
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: '{app}',
   welcomeLines: 'Recharge from FCFA 780 and buy a vip product.\nYour daily profit is paid every 24 hours.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
@@ -693,7 +692,7 @@ async function getSettings() {
     // The currency is written FCFA. Texts the owner (or the first install) saved with the old "CFA" read FCFA too, without anyone re-saving them.
     if (_settingsCache.giftCodeHint === 'Enter gift code (T-XXXX)') _settingsCache.giftCodeHint = DEFAULT_SETTINGS.giftCodeHint;   // Potato's wording, saved by the first install: Snack's page is the Treasure Chest
     if (_settingsCache.welcomeTitle === 'Welcome to {app}') _settingsCache.welcomeTitle = '{app}';   // the welcome popup's title is just the app name
-    for (const k of ['welcomeTitle', 'welcomeLines', 'shareMessage', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily profit is paid every 24 hours.');
+    for (const k of ['welcomeTitle', 'welcomeLines', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily profit is paid every 24 hours.');
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
     refreshHostPolicy(_settingsCache);
     _settingsCacheTs = Date.now();
@@ -901,49 +900,6 @@ async function getAnnouncementImage() {
   } catch (_) { _announceImageCache = _announceImageCache || null; }
   _announceImageCacheTs = Date.now();
   return _announceImageCache;
-}
-// Admin-authored "About" article: an ordered list of {type:'text',text} /
-// {type:'image',image} blocks -- the admin decides the order and whether/
-// where images go (owner: "I will write and put images... every after any
-// group of words I put image or before, or even not to put"). Kept in its
-// own collection/doc, not the settings doc, because it can carry several
-// embedded images -- folding that into /public/settings would bloat EVERY
-// settings fetch on EVERY page load, not just the rare visit to this page.
-let _aboutCache = null, _aboutCacheTs = 0;
-// The About page under its banners is ONE piece of HTML the owner pastes in Admin > Banners > About page. It is cleaned here when it is
-// saved (no scripts, frames, event handlers or javascript: links) and cleaned again by the app before it is shown.
-function cleanAboutHtml(raw) {
-  let h = String(raw == null ? '' : raw).slice(0, 13000000);   // as large as the upload allows (embedded pictures); never cut mid-tag
-  h = h.replace(/<\s*(script|iframe|object|embed|link|meta|base|form|noscript)\b[\s\S]*?(<\s*\/\s*\1\s*>|$)/gi, '');
-  h = h.replace(/<\s*(script|iframe|object|embed|link|meta|base|form|noscript)\b[^>]*>/gi, '');
-  // Attributes are judged TAG BY TAG (never by a pattern over the whole text, which also hit picture data and words in the article):
-  // every on... handler is dropped, and a link / picture whose address is a script scheme (after the browser's own decoding: numeric entities,
-  // tabs, spaces) becomes "#". Everything else is kept exactly as written.
-  const SCHEME_ATTR = /^(href|src|xlink:href|action|formaction|background|poster|data)$/i;
-  h = h.replace(/<([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g, (whole, tag, attrs) => {
-    const self = /\/\s*$/.test(attrs);
-    const kept = [];
-    attrs.replace(/([^\s"'<>\/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g, (m, name, val) => {
-      if (/^on/i.test(name)) return m;
-      if (val && SCHEME_ATTR.test(name)) {
-        const plain = val.replace(/^["']|["']$/g, '').replace(/&#x([0-9a-f]+);?/gi, (_, x) => String.fromCharCode(parseInt(x, 16))).replace(/&#(\d+);?/g, (_, n) => String.fromCharCode(Number(n))).replace(/[\s\u0000-\u001f]+/g, '');
-        if (/^(javascript|vbscript|data:text)/i.test(plain)) { kept.push(name + '="#"'); return m; }
-      }
-      kept.push(m);
-      return m;
-    });
-    return '<' + tag + (kept.length ? ' ' + kept.join(' ') : '') + (self ? ' /' : '') + '>';
-  });
-  return h;
-}
-async function getAboutHtml() {
-  if (Date.now() - _aboutCacheTs < 60 * 1000 && _aboutCache !== null) return _aboutCache;
-  try {
-    const snap = await db.collection('content').doc('about').get();
-    _aboutCache = snap.exists && typeof snap.data().html === 'string' ? cleanAboutHtml(snap.data().html) : '';
-  } catch (_) { _aboutCache = _aboutCache || ''; }
-  _aboutCacheTs = Date.now();
-  return _aboutCache;
 }
 // ── HELPERS ──
 // Gift-code rewards carry cents (owner: "make gift codes to have decimal places
@@ -2835,12 +2791,6 @@ app.get('/public/snack-images', async (req, res) => {
     const icons = {}; SNACK_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
     publicJson(req, res, { status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons }, IMAGE_CACHE);
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
-});
-// Lazy-loaded only when a member actually opens the About page -- not part
-// of /public/settings, see getAboutContent()'s own comment for why.
-app.get('/public/about-content', async (_req, res) => {
-  try { res.json({ status: 'success', html: await getAboutHtml() }); }
-  catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // ═══════════════════════════════════════════
 // REGISTRATION / ACCOUNT
@@ -5196,10 +5146,6 @@ app.post('/admin/settings/update', async (req, res) => {
       t = lines ? t.split(/\r?\n/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8).join('\n') : t.replace(/\s+/g, ' ').trim();
       updates[k] = t.slice(0, max) || (lines ? '' : DEFAULT_SETTINGS[k]);
     }
-    if ('shareMessage' in updates) {
-      const words = String(updates.shareMessage == null ? '' : updates.shareMessage).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-      updates.shareMessage = words || DEFAULT_SETTINGS.shareMessage;
-    }
     if ('giftCodeHint' in updates) {
       const hint = String(updates.giftCodeHint == null ? '' : updates.giftCodeHint).replace(/[<>]/g, '').trim().slice(0, 40);
       updates.giftCodeHint = hint || DEFAULT_SETTINGS.giftCodeHint;
@@ -5247,21 +5193,6 @@ app.post('/admin/settings/update', async (req, res) => {
     logAdminAction(req, 'settings_updated', { fields: Object.keys(updates) });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save settings' }); }
-});
-app.get('/admin/about-html', async (req, res) => {
-  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { const snap = await db.collection('content').doc('about').get(); res.json({ status: 'success', html: snap.exists && typeof snap.data().html === 'string' ? snap.data().html : '' }); }
-  catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the About page' }); }
-});
-app.post('/admin/about-html/set', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    const html = cleanAboutHtml(req.body.html);
-    await db.collection('content').doc('about').set({ html });
-    _aboutCacheTs = 0; _aboutCache = null;
-    logAdminAction(req, 'about_html_set', { length: html.length });
-    res.json({ status: 'success', html });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the About page' }); }
 });
 app.get('/admin/snack-images', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -6619,7 +6550,9 @@ app.post('/admin/deposit', async (req, res) => {
       const uRef = db.collection('users').doc(userId);
       const uSnap = await t.get(uRef);
       if (!uSnap.exists) throw new Error('User not found');
-      t.update(uRef, { walletBalance: FieldValue.increment(amt), totalDeposited: FieldValue.increment(amt) });
+      // A credit from the admin is a gift, not a recharge: it lands in the wallet but is NOT added to totalDeposited,
+      // so it never shows up in the upline's "team deposits".
+      t.update(uRef, { walletBalance: FieldValue.increment(amt) });
       t.set(db.collection('transactions').doc(), { userId, statementId: newStatementId(), type: 'admin_credit', description: creditDesc, amount: amt, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
     }));
     logAdminAction(req, 'manual_credit', { userId, amount: amt, note });
@@ -7031,13 +6964,6 @@ app.post('/admin/bankpay/balance', async (req, res) => {
   try { const v = await bankpayBalance(req.body && req.body.force === true); res.json(v.ok ? { status: 'success', balance: v.balance, currency: v.currency, at: v.at, raw: v.raw } : { status: 'error', message: v.message }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
 });
-// The member's own number as BankPay's page wants it ("0" + 9 digits, like their Cameroon examples), so the page shows it instead of 0000000000. '' when it is not a Cameroon number.
-function bankpayPayerMobile(phone) {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (d.startsWith('237') && d.length > 9) d = d.slice(3);
-  d = d.replace(/^0+/, '');
-  return /^6\d{8}$/.test(d) ? '0' + d : '';
-}
 app.post('/deposit/bankpay/order', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
@@ -7069,7 +6995,7 @@ app.post('/deposit/bankpay/order', async (req, res) => {
     });
     const base = publicApiBase(req);
     // BankPay's FAQ: pay_callbackurl cannot be left blank and must be the same address as pay_notifyurl.
-    const made = await bankpay.createOrder(cfg, { orderId: ref, amount: amt, notifyUrl: base + '/bankpay/notify', callbackUrl: base + '/bankpay/notify', atMs: now, mobile: bankpayPayerMobile(uSnap.data().phone) });
+    const made = await bankpay.createOrder(cfg, { orderId: ref, amount: amt, notifyUrl: base + '/bankpay/notify', callbackUrl: base + '/bankpay/notify', atMs: now });
     if (!made.ok) {
       await depRef.update({ status: 'failed', failureReason: 'The payment service refused the order: ' + String(made.message).slice(0, 120) }).catch(() => {});
       console.error('BankPay order refused for', ref, made.message);
@@ -8405,7 +8331,7 @@ async function computeUserRealTotals(userId) {
     // deposit_reversal carries a negative amount (a manual correction row)
     // and must be included here or a later "Recalculate totals" run would
     // silently wipe the correction back out.
-    if (t.type === 'deposit' || t.type === 'admin_credit' || t.type === 'deposit_reversal') deposited += walletLedgerAmount(t);
+    if (t.type === 'deposit' || t.type === 'deposit_reversal') deposited += walletLedgerAmount(t);   // admin_credit is a gift: not a deposit
     else if (EARNING_TX_TYPES.includes(t.type)) earned += finiteMoney(t.amount);
   });
   let invested = 0;
@@ -8438,7 +8364,7 @@ async function computeRealTotals() {
     const row = totals[t.userId] || (totals[t.userId] = { deposited: 0, earned: 0 });
     // deposit_reversal carries a negative amount (a manual correction row)
     // and must be included here for the same reason as computeUserRealTotals().
-    if (t.type === 'deposit' || t.type === 'admin_credit' || t.type === 'deposit_reversal') row.deposited += walletLedgerAmount(t);
+    if (t.type === 'deposit' || t.type === 'deposit_reversal') row.deposited += walletLedgerAmount(t);   // admin_credit is a gift: not a deposit
     // Every income source that credits totalEarned live must be summed
     // here too, or a "Recalculate totals" run silently wipes it back to
     // zero — cashback/commission/team_reward (Task Center)/promocode

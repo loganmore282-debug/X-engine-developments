@@ -117,4 +117,7 @@ Snack has no Trade Password. Sign-up, the Withdraw page and My never ask for one
 - `test-snack-audit.js` (in test:audit): real-server checks that referrals pay once (L1/L2/L3), rushes of Buy / Withdraw / treasure-key taps never double-charge or double-credit, the dashboard counts New users today in the region's own day, and every non-public route refuses a caller who is not signed in.
 - `deploy/security-check.sh`: read-only VPS check (file permissions, who runs the app, open ports, firewall, ssh, headers, package audit, backups). Prints PASS / WARN / FAIL and never a secret.
 - Dashboard box "New users today" = `stats.newUsersToday` from `/admin/stats` (accounts created since Cameroon midnight).
-
+- **Admin credit = gift.** `/admin/deposit` adds to the wallet only (NOT `totalDeposited`), and "Recalculate totals" no longer counts `admin_credit` as a deposit, so it never shows in an upline's team deposits. A product given with `/admin/user/grant-asset` is `granted: true`; the Income card shows it with a yellow "Gift" tag and Price 0.00 (test-snack-gift.js).
+- **Income card** (running product): picture on top with Gift (left) and Earning/Finished (right) tags; boxes Price | DAYS / Daily | Total (Total = earned so far); footer "Purchase: dd/mm/yyyy hh:mm" and "Expire: ..." in Cameroon time.
+- **BankPay order sends no payer number**: the member types their own on BankPay's page (owner: do not auto-fill it).
+- **Removed from server.js:** the About page (`/public/about-content`, `/admin/about-html*`, the HTML cleaner) and the Share message setting. Snack has neither page.

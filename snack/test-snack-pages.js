@@ -98,27 +98,14 @@ async function member() {
   const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: ph() }, C.tok);
   ok(pay.j.status !== 'success', 'a withdrawal to a number that is not a saved card is refused', pay.j);
 
-  // ---- About page: cleaned HTML, public
-  const dirty = '<h2 onclick="x()">Hello</h2><script>alert(1)</script><a href="javascript:alert(1)">go</a><iframe src="//x"></iframe><p>Fine <b>text</b></p>';
-  r = await J('POST', '/admin/about-html/set', { html: dirty }, null, true);
-  ok(r.j.status === 'success' && !/script|onclick|javascript:|iframe/i.test(r.j.html) && /<h2>Hello<\/h2>/.test(r.j.html) && /<p>Fine <b>text<\/b><\/p>/.test(r.j.html), 'scripts, frames, handlers and javascript: links are removed when saved', r.j);
-  r = await J('GET', '/admin/about-html', null, null, true); ok(r.j.html && !/script/i.test(r.j.html), 'the admin reads it back', r.j);
-  r = await J('GET', '/public/about-content'); ok(r.j.html && /Fine/.test(r.j.html) && !/script|onclick/i.test(r.j.html), 'members get the cleaned page', r.j);
-  r = await J('POST', '/admin/about-html/set', { html: '<p>x</p>' }); ok(r.s === 401, 'only the owner can change it');
+  // ---- the About page and the Share message are gone from the server (Snack has neither page)
+  r = await J('GET', '/public/about-content'); ok(r.s === 404, 'there is no About page route any more', r.s);
+  r = await J('GET', '/admin/about-html', null, null, true); ok(r.s === 404, 'and no admin editor route for it', r.s);
+  r = await J('POST', '/admin/about-html/set', { html: '<p>x</p>' }, null, true); ok(r.s === 404, 'and no save route for it', r.s);
 
-  // ---- settings
-  r = await J('POST', '/admin/settings/update', { settings: { myBannerOpacity: 140 } }, null, true); ok(r.j.status === 'error', 'an opacity above 100 is refused', r.j);
-  r = await J('POST', '/admin/settings/update', { settings: { myBannerBlur: 99 } }, null, true); ok(r.j.status === 'error', 'a blur above 40 is refused', r.j);
-  r = await J('POST', '/admin/settings/update', { settings: { depositMethodNames: ' Pay-A, <b>Pay-B</b>,, Pay-C,Pay-D,Pay-E,Pay-F,Pay-G ', myBannerOpacity: 60, myBannerBlur: 12 } }, null, true);
-  ok(r.j.status === 'success', 'settings saved', r.j);
-  const st = (await J('GET', '/public/settings')).j.settings || {};
-  ok(st.myBannerOpacity === 60 && st.myBannerBlur === 12, 'My banner opacity and blur are saved and public', [st.myBannerOpacity, st.myBannerBlur]);
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '  Type the <b>code</b> ' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Type the bcode/b', 'the Treasure Chest key hint is saved from the admin, without tags');
-  await J('POST', '/admin/settings/update', { settings: { shareMessage: '  Invest with {app} <now>  ' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Invest with {app} now', 'the share message is saved from the admin (tags removed)');
-  await J('POST', '/admin/settings/update', { settings: { shareMessage: '' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Join me on {app}', 'an empty share message falls back to the default');
+  ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === undefined, 'there is no Share message setting any more');
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Enter treasure chest key', 'an empty hint falls back to the Treasure Chest default');
 

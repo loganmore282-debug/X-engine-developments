@@ -3106,8 +3106,7 @@ window.shareTo = function(where){
   if (!_promoLink) return notify('Your invite link is not ready yet.');
   if (!rapidTapGuardOk('share:' + where)) return;
   refreshPromoLink();
-  // The words that go with the link are the admin's (Settings > Share message); {app} stands for the app's name.
-  const words = String(((STATE.settings || {}).shareMessage) || 'Join me on {app}').replace(/\{app\}/gi, brandName());
+  const words = 'Join me on ' + brandName();
   const msg = words + ': ' + _promoLink;
   const u = encodeURIComponent(_promoLink), m = encodeURIComponent(msg);
   const urls = {
@@ -3350,7 +3349,6 @@ async function renderAccount(){
     ${ptMenuRow('card', 'Withdrawal account', 'openWalletSheet()')}
     ${ptMenuRow('bell', 'Gift Code', 'openChestSheet()')}
     ${ptMenuRow('down', 'APP Download', 'openDownloadPage()')}
-    ${ptMenuRow('info', 'About Us', 'openAboutPage()')}
     ${ptMenuRow('globe', 'Language', 'openLangSheet()', false, LANG === 'fr' ? 'Français' : 'English')}
   </div>
   <button type="button" class="pt-logout" onclick="doLogout()">Déconnexion</button>
@@ -5414,16 +5412,6 @@ function ptCleanHtml(html){
   });
   return tpl.innerHTML;
 }
-window.openAboutPage = async function(){
-  openSheet('About Us', `<div class="pt-ab">
-    <div class="pt-abban">${STATE.aboutBanner ? `<img src="${esc(STATE.aboutBanner)}" alt="" onerror="this.style.display='none'">` : ''}<button type="button" class="pt-dlback" onclick="closeSheet()" aria-label="Return"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button></div>
-    <span class="pt-ablogo">${STATE.aboutLogo ? `<img src="${esc(STATE.aboutLogo)}" alt="">` : ''}</span>
-    <div class="pt-abhtml" id="abHtml"></div>
-  </div>`);
-  const r = await api('/public/about-content');
-  const box = $('abHtml');
-  if (box && r.status === 'success') box.innerHTML = ptCleanHtml(r.html);
-};
 
 // Owner: "remove double loading of startup loader or system it's self it
 // can loading the again it reloads automatically without touching it so
@@ -5680,7 +5668,14 @@ function snPaintIncome(){
   snStill('.sn-inc');
   const inv = (STATE.investments || []).filter(i => i && i.status !== 'cancelled');
   const cards = inv.map(i => { const p = (STATE.products || []).find(x => x.key === i.tierKey || x.key === i.key) || {}; const f = p.key ? planFigures(p) : { daily: i.dailyReturn || 0, cycle: i.cycle || 0, expected: i.expectedReturn || 0 };
-    return '<article class="sn-ord"><b>' + esc(i.tierName || p.name || 'Order') + '</b><div class="sn-og"><div><b>' + esc(snMoney(i.amount || p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(f.daily)) + '</b><i>Daily profit</i></div><div><b>' + (f.cycle || '') + '</b><i>Days</i></div><div><b>' + esc(snMoney(f.expected)) + '</b><i>Total profit</i></div></div></article>'; }).join('');
+    const n2 = v => (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), st = planStats(i), gift = !!i.granted, running = i.status === 'active' && !st.matured;
+    const cycle = st.total || f.cycle || 0, startMs = st.createdMs, endMs = startMs + cycle * 86400000;
+    const pic = p.image ? '<img src="' + esc(p.image) + '" alt="" draggable="false" onerror="this.style.display=\'none\'">' : '<span class="sn-glyph">' + esc(String(i.tierLabel || p.name || '?').trim()[0] || '?') + '</span>';
+    // A product the admin gave shows a yellow "Gift" tag and a price of 0: nobody paid for it.
+    return '<article class="sn-ord"><div class="sn-oh">' + pic + (gift ? '<em class="sn-tg gift">Gift</em>' : '') + '<em class="sn-tg ' + (running ? 'on' : 'done') + '">' + (running ? 'Earning' : 'Finished') + '</em></div>'
+      + '<b class="sn-on">' + esc(i.tierLabel || i.tierName || p.name || 'Order') + '</b>'
+      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>DAYS</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned)) + '</b><i>Total</i></div></div>'
+      + '<div class="sn-od"><span>Purchase: ' + esc(snStamp(startMs)) + '</span><span>Expire: ' + esc(snStamp(endMs)) + '</span></div></article>'; }).join('');
   $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Payout every 24 hours</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
     + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Auto credit every 24 hours</span><span id="snPpct">0%</span></div></section>'
     + '<div class="sn-tot">Total Earnings: ' + esc(cur() + ' ' + (Number((STATE.account || {}).totalEarned) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
