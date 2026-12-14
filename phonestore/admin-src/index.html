@@ -3286,6 +3286,7 @@ async function renderSettings(){
     <div class="panel-card">
       <label>App name (up to 24 characters)</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','Phone Store'))}">
       ${sw('sMaint','Maintenance mode',!!s.maintenanceMode,'(members cannot use the app)')}
+      ${sw('sXmas','Christmas SALE sticker on every product',s.christmasSale!==false,'(a white sticker with a fir branch and red baubles hanging from a string on each product card)')}
       <label style="margin-top:8px">Maintenance duration shown to members (minutes)</label><input id="sMaintMin" type="number" min="1" max="10080" value="${esc(v('maintenanceMinutes',30))}">
       <button class="btn block" id="saveApp" style="margin-top:10px">Save</button>
     </div>`;
@@ -3297,7 +3298,7 @@ async function renderSettings(){
   $('saveAnn').onclick = () => save({ annEnabled:$('sAnnOn').checked, tickerGenerated:$('sTickGen').checked, tickerSpeed:Math.max(1,Math.min(10,Math.round(num('sTickSpeed')||5))), annBody:$('sAnnBody').value.replace(/\r/g,'').trim() }, 'Saved');
   $('saveSupport').onclick = () => save({ telegramChannel:$('spCh').value.trim(), telegramGroup:$('spGr').value.trim(), supportTelegram:$('spSv').value.trim(), supportHours:$('spHr').value.trim() }, 'Saved');
   $('saveTexts').onclick = () => save({ aboutText:$('sAbout').value.replace(/\r/g,'').trim(), rulesText:$('sRules').value.replace(/\r/g,'').trim() }, 'Saved');
-  $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };
+  $('saveApp').onclick = async () => { const name=$('brandNameInput').value.trim(); if(!name){ toast('App name cannot be blank','err'); return; } const d = await save({ brandName:name, maintenanceMode:$('sMaint').checked, christmasSale:$('sXmas').checked, maintenanceMinutes:Math.max(1,Math.min(10080,Math.round(num('sMaintMin')||30))) }, 'Saved'); if(d.status==='success') applyAdminBrandName(name); };
 }
 
 

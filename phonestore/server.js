@@ -681,6 +681,7 @@ const DEFAULT_SETTINGS = {
   // an old address being retired, a domain parked for later.
   parkedHosts: [],
   maintenanceMode: false, maintenanceMsg: '',
+  christmasSale: true,   // the swinging "Christmas SALE" sticker on every product card (Admin > Settings > App)
   // How long the maintenance screen tells people to wait ("Please try again in 30 minutes."), set in Admin > Settings. Minutes, 1 to 10080 (a week).
   maintenanceMinutes: 30,
   // Owner: "let's establish a timer ie like saying snow opening in
@@ -8161,7 +8162,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'tickerGenerated', 'maintenanceMode', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'tickerGenerated', 'maintenanceMode', 'christmasSale', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

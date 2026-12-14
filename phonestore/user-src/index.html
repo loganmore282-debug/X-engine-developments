@@ -284,6 +284,11 @@ img{display:block;-webkit-user-drag:none}
 .pc .bn{display:block;margin:15u auto 25u;width:300u;height:56u;border-radius:28u;background:#000;color:#fff;font-size:36u;line-height:56u;text-align:center}
 .pc .bn.so{background:#9ea3ad;color:#fff}
 .pc .gap{height:10u}
+.pc .orn{position:absolute;left:12u;top:-8u;width:236u;z-index:4;pointer-events:none;transform-origin:51.8% 12%;animation:psSwing 3.8s ease-in-out infinite;filter:drop-shadow(0 2px 2px rgba(60,10,10,.25));will-change:transform}
+.pc .orn svg{display:block;width:100%;height:auto;overflow:visible}
+.pc:nth-of-type(2n) .orn{animation-duration:4.4s;animation-delay:-1.4s}.pc:nth-of-type(3n) .orn{animation-duration:3.5s;animation-delay:-2.3s}
+@keyframes psSwing{0%,100%{transform:rotate(4.5deg)}50%{transform:rotate(-4.5deg)}}
+@media (prefers-reduced-motion:reduce){.pc .orn{animation:none}}
 .by{position:fixed;left:50%;top:465u;transform:translateX(-50%);z-index:910;width:612u;background:#fff;border-radius:36u;display:none;padding:22u 0 0}
 .by.show{display:block}
 .by .tp{position:relative;height:126u;margin:0 43u}
