@@ -62,6 +62,19 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => { window.__notes = []; STATE.settings = Object.assign({}, STATE.settings, { botUsername: '' }); openAiAssistant(); }); await sleep(300);
     const toast = await p.evaluate(() => (document.getElementById('snToast') || {}).textContent || ''); ok(/pas encore disponible/.test(toast), 'and the "not available yet" note is French too', toast);
     await p.evaluate(() => { setLang('en'); }); await sleep(600);
+    // the name follows the app name set in the admin
+    const A = (pth, bd) => fetch(base + pth, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(bd || {}) }).then(r => r.json()).catch(() => ({}));
+    const up = await A('/admin/settings/update', { settings: { brandName: 'Zesty' } }); ok(up.status === 'success', 'the app name is changed in the admin', up);
+    await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(7000); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
+    await p.evaluate(() => { showPage('account'); }); await p.waitForSelector('.sn-menu .sn-mrow', { timeout: 15000 }); await sleep(900);
+    i = await info();
+    ok(i.found && i.label === 'Zesty AI Assistant' && !/Snack/.test(i.label), 'after the rename the row reads "Zesty AI Assistant", not Snack', i);
+    await p.evaluate(() => { setLang('fr'); }); await sleep(900);
+    await p.evaluate(() => { showPage('account'); }); await p.waitForSelector('.sn-menu .sn-mrow', { timeout: 15000 }); await sleep(900);
+    i = await info();
+    ok(i.found && i.label === 'Assistant IA Zesty', 'in French it reads "Assistant IA Zesty"', i);
+    await p.evaluate(() => { setLang('en'); }); await sleep(600);
+    await A('/admin/settings/update', { settings: { brandName: 'Snack' } });
     await p.evaluate(() => { showPage('account'); }); await p.waitForSelector('.sn-menu .sn-mrow', { timeout: 15000 }); await sleep(2800);
     await p.evaluate(() => { const r = document.querySelector('.sn-mrow[onclick*="openAiAssistant"]'); if (r) r.scrollIntoView({ block: 'center' }); }); await sleep(400);
     await p.screenshot({ path: process.env.SHOT || path.join(dir, 'my.png') });

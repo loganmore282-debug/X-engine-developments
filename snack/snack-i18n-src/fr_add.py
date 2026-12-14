@@ -2,7 +2,7 @@
 # French for Snack's English text. `python3 snack-i18n-src/build_fr.py` merges this into user-src/lang-fr.json
 # (the base = the inverted Potato dictionary, so every old sentence keeps its French).
 D = {
-'Snack AI Assistant': 'Assistant IA Snack', 'The AI assistant is not available yet.': "L'assistant IA n'est pas encore disponible.",
+'The AI assistant is not available yet.': "L'assistant IA n'est pas encore disponible.",
 'Daily Check-in': 'Présence quotidienne', 'Referral Reward': 'Récompense de parrainage',
 # --- auth
 'Enter phone number': 'Numéro de téléphone',

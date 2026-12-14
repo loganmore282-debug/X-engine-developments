@@ -2487,6 +2487,8 @@ function vBannerHtml(){
 function mgUnread(){ return (STATE.messages || []).filter(m => !m.read).length; }
 // Channel = the Telegram group (or the WhatsApp group when there is none); Service = customer service.
 // The AI assistant is the Telegram bot: its @username comes from the server (the bot reads it from Telegram itself).
+// The row's name follows the app name set in the admin ("Zesty AI Assistant" / "Assistant IA Zesty"); it is built here in the language, so the word swapper leaves it alone.
+function snAiLabel(){ const b = brandName(); return LANG === 'fr' ? 'Assistant IA ' + b : b + ' AI Assistant'; }
 window.openAiAssistant = function(){
   const u = String((STATE.settings || {}).botUsername || '').replace(/^@/, '');
   if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(u)) return notify('The AI assistant is not available yet.');
@@ -5673,7 +5675,7 @@ async function renderAccount(){
     + '<div class="sn-two"><div><b>' + esc(snPlain(a.walletBalance)) + '</b><i>Balance</i></div><div><b>' + esc(snPlain(a.totalDeposited)) + '</b><i>Recharge</i></div></div>'
     + '<div class="sn-two sn-btns"><button type="button" onclick="openDepositSheet()">Recharge</button><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></section>'
     + '<div class="sn-menu">' + row(SN_ICO.msg, 'Messages', 'openMessagesSheet()', true) + row(SN_ICO.wal, 'Wallet', 'openWalletSheet()') + row(SN_ICO.rec, 'Balance Record', "openBalanceRecordSheet('all')") + row(SN_ICO.dl, 'Download APP', 'openDownloadPage()')
-    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + row(SN_ICO.ai, 'Snack AI Assistant', 'openAiAssistant()') + '</div>'
+    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + row(SN_ICO.ai, '<span data-no-i18n>' + esc(snAiLabel()) + '</span>', 'openAiAssistant()') + '</div>'
     + '<div class="sn-menu sn-out">' + row(SN_ICO.out, 'Sign out', 'doLogout()', false, true) + '</div></div>';
   api('/messages').then(r => { if (r.status === 'success') { STATE.messages = r.messages; updateMessageBadge(); } }).catch(() => {});
 }
