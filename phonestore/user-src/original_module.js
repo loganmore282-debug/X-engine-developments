@@ -792,7 +792,7 @@ var A = {
   welOk: function () { closeWelcome(); }, welTg: function () { openLink(setting('telegramChannel', '')); },
   chip: function (el) { var i = $('#rc_amt'); if (i) { i.value = el.dataset.v; rcCheck(); } },
   method: function (el) { S.sel.method = el.dataset.v; var i = $('#rc_amt'), v = i ? i.value : ''; draw(); var j = $('#rc_amt'); if (j) { j.value = v; rcCheck(); } },
-  gpClose: function () { gpLeave(false); }, rcGo: rcGo, gpPick: function (el) { gpPickNet(el.dataset.name); }, gpConfirm: gpConfirm, gpSend: gpSend, gpResults: gpResults, gpCopyAcct: function () { gpCopyId('gpAcct'); }, gpCopyName: function () { gpCopyId('gpName'); }, gpCopyMine: function (el) { gpCopy(G('gpMine').textContent, 'Copied.', true, el); }, gpExpiredClose: gpExpiredClose, mwpResume: mwpResume, copy: function (el) { copyText(el.dataset.v, el.dataset.m || 'Copied'); },
+  gpClose: function () { if (_gp.paidOk) gpFinish(); else gpLeave(false); }, rcGo: rcGo, gpPick: function (el) { gpPickNet(el.dataset.name); }, gpConfirm: gpConfirm, gpSend: gpSend, gpResults: gpResults, gpCopyAcct: function () { gpCopyId('gpAcct'); }, gpCopyName: function () { gpCopyId('gpName'); }, gpCopyMine: function (el) { gpCopy(G('gpMine').textContent, 'Copied.', true, el); }, gpExpiredClose: gpExpiredClose, mwpResume: mwpResume, copy: function (el) { copyText(el.dataset.v, el.dataset.m || 'Copied'); },
   claim: function (el) { claim(el.dataset.v); }, doCheckin: doCheckin, wdGo: wdGo,
   pickBank: function () {
     S.sel.amt = ($('#wd_amt') || {}).value || '';
@@ -1155,6 +1155,7 @@ function gpShow(id, over){
 }
 // Hides the pages and stops the clock and the check (the order stays open on the server for a resume). fromPop: Back already took the history entry.
 function gpLeave(fromPop){
+  gpCoachHide();
   _gpActive = false; clearInterval(_gp.timer); clearInterval(_gp.poll); clearTimeout(_gp.skelT); _gp.timer = null; _gp.poll = null; _gp.busy = false;
   ['pcGpPick', 'pcGpPay', 'gpDone', 'gpExpired'].forEach(function(id){ var el = G(id); if (el) el.classList.remove('show'); });
   _gpLoadN = 0; clearTimeout(_gpLoadHide); var l = G('gpLoading'); if (l) l.classList.remove('show');
@@ -1236,7 +1237,7 @@ function gpOpenPay(o, skeleton){
   gpEnsure(); gpPics();
   _gp.order = o; _gp.amount = Number(o.amount) || 0; _gp.network = o.network;
   _gp.skew = (Number(o.serverNow) || Date.now()) - Date.now(); _gp.expMs = Number(o.expiresAt) || (gpNow() + GP_ORDER_MS);
-  _gp.submitted = false; _gp.finished = false; _gp.busy = false;
+  _gp.submitted = false; _gp.finished = false; _gp.paidOk = false; _gp.busy = false;
   var net = String(o.network || ''), amt = String(Math.round(_gp.amount));
   var shown = String(o.label || net);
   _gp.auto = !!o.auto;
@@ -1382,7 +1383,38 @@ function gpPaidUi(amount){
   var note = document.querySelector('#pcGpPay .gp-note'); if (note) note.innerHTML = 'Your payment was received.<br> Your wallet has been credited.';
   var b = G('gpRefresh'); b.textContent = 'Paid'; b.classList.add('paid'); b.disabled = false; b.onclick = gpFinish;
   gpToast('Payment received. Your wallet has been credited.');
+  _gp.paidOk = true;   // from now on the round X goes back to the app (like Paid) instead of to the Recharge page
+  clearTimeout(_gpCoachT); _gpCoachT = setTimeout(gpCoachShow, 2000);   // two seconds after the payment: the page darkens and only the X stays lit
   loadAccount();
+}
+/* ---- after a paid recharge, 2 seconds later: the page darkens a little, only the round X stays lit, a bubble says "After deposit, tap here to go back and purchase" with an OK.
+   OK takes the dark away (the X is still there); a tap on the X goes back to the app. Four invisible blocks stop taps everywhere except on the X, the lit circle is only for the eye. ---- */
+var _gpCoachT = 0;
+function gpCoachHide(){
+  clearTimeout(_gpCoachT); window.removeEventListener('resize', gpCoachPlace);
+  var c = G('gpCoach'); if (c && c.parentNode) c.parentNode.removeChild(c);
+}
+function gpCoachPlace(){
+  var c = G('gpCoach'), x = document.querySelector('#pcGpPay .gp-x'); if (!c || !x) return;
+  var r = x.getBoundingClientRect(), R = 27, cx = r.left + r.width / 2, cy = r.top + r.height / 2, vw = window.innerWidth, vh = window.innerHeight;
+  function box(el, l, t, w, h){ el.style.left = l + 'px'; el.style.top = t + 'px'; el.style.width = Math.max(0, w) + 'px'; el.style.height = Math.max(0, h) + 'px'; }
+  var ring = c.querySelector('.cr'), q = c.querySelectorAll('.cb');
+  box(ring, cx - R, cy - R, 2 * R, 2 * R);
+  box(q[0], 0, 0, vw, cy - R); box(q[1], 0, cy + R, vw, vh - (cy + R)); box(q[2], 0, cy - R, cx - R, 2 * R); box(q[3], cx + R, cy - R, vw - (cx + R), 2 * R);
+  var tip = c.querySelector('.ct'); tip.style.top = (cy + R + 14) + 'px'; tip.style.right = Math.max(10, vw - (cx + 31)) + 'px';
+  tip.querySelector('.ca').style.right = Math.max(14, Math.min(vw - cx - 8, 60)) + 'px';
+}
+function gpCoachShow(){
+  var pay = G('pcGpPay'); if (!_gpOpen || !_gp.paidOk || !pay || !pay.classList.contains('show') || G('gpCoach')) return;
+  try { pay.scrollTop = 0; } catch (e) {}   // the X scrolls with the page: bring it back into view first
+  var c = document.createElement('div'); c.id = 'gpCoach';
+  c.innerHTML = '<i class="cb"></i><i class="cb"></i><i class="cb"></i><i class="cb"></i><i class="cr"></i>'
+    + '<div class="ct"><i class="ca"></i><p>After deposit, tap here to go back and purchase</p><button type="button" class="co">OK</button></div>';
+  G('gpRoot').appendChild(c);
+  try { translateTree(c); } catch (e) {}
+  c.querySelector('.co').onclick = function(){ c.classList.add('off'); setTimeout(function(){ if (c.parentNode) c.parentNode.removeChild(c); window.removeEventListener('resize', gpCoachPlace); }, 260); };
+  gpCoachPlace(); window.addEventListener('resize', gpCoachPlace);
+  void c.offsetWidth; c.classList.add('on');
 }
 /* ---- the transaction hash / payment SMS ---- */
 /* the transaction ID is read out of the pasted SMS and shown in its own box, which cannot be edited */

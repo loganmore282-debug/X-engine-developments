@@ -5,6 +5,7 @@
 module.exports = {
   rows: [
     ["Approve payment on your phone", "Kakasa okusasula ku ssimu yo"],
+    ["After deposit, tap here to go back and purchase", "Bw'omala okuteeka ssente, nyiga wano okudda emabega ogule"],
     ["Payment request sent to:", "Okusaba okusasula kutumiddwa eri:"],
     ["1: Keep your phone on and wait about a minute", "1: Leka essimu yo nga ekoleezeddwa olindeko eddakiika emu"],
     ["Not received yet. Approve the request on your phone, then tap Refresh.", "Tekinnatuuka. Kakasa okusaba ku ssimu yo, olwo onyige Refresh."],

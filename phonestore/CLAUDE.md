@@ -340,3 +340,9 @@ Owner's picture (white die-cut sticker "Christmas SALE", fir branch, two red bau
 - Engine: `build-core.js` step 2b lifts the shared i18n engine from `admin-src/i18n-shared.js` (English + Luganda columns only) plus `user-src/lang-lg.js` (payment-page rows/patterns, written without a native Luganda reviewer) into the markers `MEMBER I18N` in `original_module.js`; `translateTree`/`i18nBlock`/`i18nElementAttrs` are overridden to act only inside `#gpRoot`.
 - Shared engine fix: `i18nBlock` now also handles a block it already wrote (that block has no inline markup left, so the "is it a sentence" test used to reject it and switching back to English never restored the text).
 - Test: `test-phonestore-language.js` (57 checks, in `test:audit`).
+
+## After a paid recharge: dark "tap the X" tutorial (owner, Dec 2026)
+- 2 seconds after the payment succeeds (`gpPaidUi`), the payment page darkens a little (60%) and only the round X stays lit; a white bubble under it says "After deposit, tap here to go back and purchase" with an OK. OK removes the dark layer (the page and X stay); a tap on the lit X goes back to the app.
+- Once paid (`_gp.paidOk`), the X behaves like the Paid button (`gpFinish`: back to the app, not just to the Recharge page). Before payment it is unchanged (`gpLeave(false)`).
+- `#gpCoach` (inside `#gpRoot`, z-index 860): the container is click-through; four invisible blocks stop taps everywhere except the X; the round lit ring is only for the eye (`box-shadow:0 0 0 200vmax`). Page is scrolled to the top first because the X scrolls with the page. Cancelled by `gpLeave` (`gpCoachHide`). Shows on every paid recharge; Luganda row in `user-src/lang-lg.js`.
+- Test: `test-phonestore-coach.js` (20 checks, in `test:audit`).
