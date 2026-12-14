@@ -79,6 +79,20 @@ const front = http.createServer((req, res) => {
     await go('openChangeLoginPasswordSheet()'); await has(/Enter old password/, 'Change login password'); await go('closeSheet()');
     await go('openChangeTradePasswordSheet()'); await has(/Change Trade Password|Trade/, 'Change trade password'); await go('closeSheet()');
     await go('openDownloadPage()'); await has(/Download Now/, 'Download APP: Download Now'); await go('closeSheet()');
+    // English mode must never show a French word, and the phone message names the real rule (a leading 0 is dropped).
+    const pe = await p.evaluate(() => (typeof phoneErrorText === 'function' ? phoneErrorText() : ''));
+    ok(/^Enter 9 digits starting with 6$/.test(pe), 'phone error is English and names the rule', pe);
+    const frWords = await p.evaluate(() => (document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').match(/Annuler|Confirmer|chiffres/g) || []));
+    ok(frWords.length === 0, 'no French word in the English page markup', frWords.slice(0, 3));
+    // The start-up loader must never restart: showLoadingScreen() while it is up resumes, it does not drop back to 0%.
+    const ld = await p.evaluate(async () => {
+      const ls = document.getElementById('loadingScreen'); const pct = () => parseInt((document.getElementById('ldPct') || {}).textContent) || 0;
+      let restarts = 0; const orig = window._snackLoaderRestart; window._snackLoaderRestart = function () { restarts++; return orig && orig.apply(this, arguments); };
+      ls.style.display = 'flex'; const before = pct(); showLoadingScreen(); const after = pct();
+      window._snackLoaderRestart = orig; hideLoadingScreen && hideLoadingScreen();
+      return { restarts, before, after };
+    });
+    ok(ld.restarts === 0, 'showLoadingScreen() while the loader is up does not restart it', ld);
     ok(errs.length === 0, 'no page throws an error', errs.slice(0, 3));
   } finally { await b.close(); }
   console.log(fails ? 'FAILED ' + fails + '/' + checks : 'snack-ui OK (' + checks + ' checks)');

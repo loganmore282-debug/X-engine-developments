@@ -3319,6 +3319,7 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
     function go(){ if (!window._snackLoaderRaf) { last = 0; window._snackLoaderRaf = requestAnimationFrame(frame); } }
     window._snackLoaderProgress = function(n){ if (n >= 100) { done = true; target = 100; } else target = Math.max(target, Math.min(99, n)); go(); };
     window._snackLoaderReady = function(){};
+    window._snackLoaderResume = function(){ done = false; go(); };   /* the loader is already up and the app asks for it again: carry on from where it is */
     window._snackLoaderRestart = function(){ window._snackLoaderStart = Date.now(); done = false; shown = 0; target = 0; paint(0); go(); };
     paint(0); go();
     var kept = null; try { kept = localStorage.getItem(KEY); } catch (e) {}
@@ -3528,7 +3529,7 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
   <div class="pin-card"><h3>Authenticator code</h3><input id="totpInput" class="pin-input" type="text" name="pt_auth_code" inputmode="numeric" maxlength="6" placeholder="Type the 6-digit code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
     <p class="pin-help" id="totpHelp">Open Google Authenticator and enter the code it shows.</p><p class="pin-warn" id="totpWarn"></p>
     <button type="button" class="pin-alt" id="totpAlt">Use a backup code instead</button>
-    <div class="pin-btns"><button type="button" id="totpNo">Annuler</button><button type="button" id="totpOk">Confirmer</button></div></div>
+    <div class="pin-btns"><button type="button" id="totpNo">Cancel</button><button type="button" id="totpOk">Confirm</button></div></div>
 </div>
 
 <div class="confirm-bg" id="confirmBg" onclick="if(event.target===this)closeConfirm()">

@@ -66,5 +66,7 @@ P = [
 (r'The minimum amount is (.+)', 'Le montant minimum est de $1'),
 (r'Please enter your payment wallet number correctly, (\d+) digits', 'Veuillez saisir correctement votre numéro de portefeuille de paiement à $1 chiffres'),
 (r'Please enter a (.+?) digit phone number', 'Veuillez saisir un numéro de téléphone à $1 chiffres'),
+(r'Enter (.+?) digits starting with (.+)', 'Saisissez $1 chiffres commençant par $2'),
+(r'Enter (.+?) digits', 'Saisissez $1 chiffres'),
 (r'Minimum deposit amount is (.+?)\.', 'Le montant minimum du dépôt est de $1.'),
 ]

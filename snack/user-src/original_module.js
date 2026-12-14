@@ -798,7 +798,9 @@ async function storeCredentialIfPossible(email, pass, displayPhone){
 // The red line under the phone box ('login' or 'reg' screen). Only the phone number gets a line (as on the owner's screen); every other
 // refusal is the notice in the middle of the screen.
 function phoneError(which, msg){ const el = $(which === 'reg' ? 'regPhoneErr' : 'loginPhoneErr'); if (el) el.textContent = msg || ''; }
-function phoneErrorText(){ return 'Please enter a ' + phoneLenWords() + ' chiffres'; }
+// What the red line says: the length AND the first digit (Cameroon: 9 digits starting with 6). A number typed with a leading 0 loses that 0, so
+// "059672005" is 8 digits starting with 5 -- saying only "9 digits" looked wrong to someone who had typed nine.
+function phoneErrorText(){ const pf = regionPrefixes(); return 'Enter ' + phoneLenWords() + ' digits' + (pf.length ? ' starting with ' + pf.join(' or ') : ''); }
 function loginError(where, msg){
   if (!msg) return phoneError('login', '');
   if (where === 'phone') return phoneError('login', msg);
@@ -1155,8 +1157,10 @@ function hideLoadingScreen(){
 function showLoadingScreen(){
   _annAfterLoader = false;
   if (_ldTimer) { clearTimeout(_ldTimer); _ldTimer = null; }
-  $('loadingScreen').style.display = 'flex';
-  if (window._snackLoaderRestart) window._snackLoaderRestart();
+  const ls = $('loadingScreen'), up = ls.style.display !== 'none';   // the page opens WITH the loader up: when the app's code arrives (late on a slow phone) it asks for the loader again
+  ls.style.display = 'flex';
+  if (up) { if (window._snackLoaderResume) window._snackLoaderResume(); }   // already on screen: keep its progress, never start it over (that was the second run from 0%)
+  else if (window._snackLoaderRestart) window._snackLoaderRestart();
 }
 var _artPromise = null, _artLanded = false, _annWaiting = false;
 var _artTries = 0;
