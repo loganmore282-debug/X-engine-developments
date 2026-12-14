@@ -238,6 +238,14 @@ D = {
  'Not set up: cannot withdraw yet': 'Non configuré : ne peut pas encore retirer',
  'Set up, but switched off in Settings: no extra code': 'Configuré, mais désactivé dans les Réglages : aucun code supplémentaire',
  'Switched off in Settings: no extra code': 'Désactivé dans les Réglages : aucun code supplémentaire',
+ 'Send your messages straight to the bot': 'Envoyez vos messages directement au bot',
+ 'Instead of filling in the welcome and treasure chest messages here, write them in Telegram and send them to the bot. It listens only to the Telegram account whose ID you type below.': "Au lieu de remplir ici les messages de bienvenue et du coffre au trésor, écrivez-les dans Telegram et envoyez-les au bot. Il n'écoute que le compte Telegram dont vous saisissez l'identifiant ci-dessous.",
+ 'Your Telegram ID (a number: send /myid to the bot to see it)': 'Votre identifiant Telegram (un nombre : envoyez /myid au bot pour le voir)',
+ 'Your Telegram ID is a number of 5 to 15 digits. Send /myid to the bot to see it.': 'Votre identifiant Telegram est un nombre de 5 à 15 chiffres. Envoyez /myid au bot pour le voir.',
+ 'How: save your ID, then send the bot a message (text, or a picture with a caption). Bold text, links and animated emoji are kept.': 'Comment : enregistrez votre identifiant, puis envoyez un message au bot (du texte, ou une image avec une légende). Le gras, les liens et les émojis animés sont conservés.',
+ 'To add buttons, finish the message with lines like: Button: Register now | https://example.com': "Pour ajouter des boutons, terminez le message par des lignes comme : Bouton : S'inscrire maintenant | https://exemple.com",
+ 'The bot then asks what it is: tap Save as the welcome message, or Save as the treasure chest message.': "Le bot demande ensuite de quoi il s'agit : touchez Enregistrer comme message de bienvenue, ou Enregistrer comme message du coffre au trésor.",
+ 'The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.': "Le message du coffre au trésor doit contenir {code} à l'endroit où le code doit apparaître. Un message sans image supprime l'ancienne image.",
 }
 # sentences with a changing part (day, time, count, name)
 P = [
