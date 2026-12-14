@@ -41,7 +41,7 @@
      frame-ancestors is NOT here: a meta policy cannot express it (the browser
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
-<script>try{if(localStorage.getItem('snack_admin_lang')!=='en'){document.documentElement.classList.add('i18n-wait');setTimeout(function(){document.documentElement.classList.remove('i18n-wait')},2500);}}catch(e){}</script>
+<script>try{if(localStorage.getItem('snack_admin_lang')==='fr'){document.documentElement.classList.add('i18n-wait');setTimeout(function(){document.documentElement.classList.remove('i18n-wait')},2500);}}catch(e){}</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#ff9500">
 <link rel="manifest" href="manifest.json">
@@ -302,6 +302,7 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
 <!-- LOGIN -->
 <div class="login" id="loginView">
   <div class="login-card">
+    <div class="adm-lang" data-no-i18n role="group" aria-label="Language"><button type="button" data-l="en" onclick="setAdminLang('en')">EN</button><button type="button" data-l="fr" onclick="setAdminLang('fr')">FR</button></div>
     <div class="brand">
       <!-- Owner: "in admin panel still has old svgs and icons ie that slanting
            8 and that ladder svg on the home, please let it be snack logo."
@@ -331,6 +332,7 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
         <div class="mk" id="brandMarkTop"><img src="icon-192.png" alt="" width="34" height="34"></div>
         <b data-brandadmin>Snack Admin</b>
         <div class="spacer"></div>
+        <div class="adm-lang" data-no-i18n role="group" aria-label="Language"><button type="button" data-l="en" onclick="setAdminLang('en')">EN</button><button type="button" data-l="fr" onclick="setAdminLang('fr')">FR</button></div>
         <button class="btn ghost sm" id="liveBtn" title="Auto-refresh the current tab as new activity arrives"><span id="liveDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:middle"></span>Live</button>
         <button class="btn ghost sm" id="pushBtn" title="Enable push notifications for new deposits and withdrawal requests on this device/browser. Tapping an alert opens this panel -- it does not approve or send anything by itself.">Notify</button>
         <button class="btn ghost sm hidden" id="installBtn">Install</button>
@@ -374,7 +376,8 @@ const SERVER = '/k7x2';
 // swept for text nodes and the placeholder/title/aria-label/alt attributes; a MutationObserver sweeps whatever the panel draws afterwards,
 // native alert/confirm/prompt text goes through t(). French is the default; the choice is kept per browser (localStorage 'snack_admin_lang').
 var ADM_LANG_KEY = 'snack_admin_lang';
-var LANG = 'en';   // the admin panel is English only
+var LANG = 'en';
+try { if (localStorage.getItem(ADM_LANG_KEY) === 'fr') LANG = 'fr'; } catch (_) {}   // English by default; the EN | FR switch is remembered per browser
 var _FR = null, _FRP = null, _FRK = null, _frLoad = null, _tcache = new Map(), _orig = new WeakMap(), _oattr = new WeakMap(), _mo = null;
 function frLoad(){
   if (_FR) return Promise.resolve(true);
