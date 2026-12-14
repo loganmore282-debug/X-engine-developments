@@ -43,9 +43,16 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   ok(t1 !== t2, 'it swings', [t1, t2]);
   // the picture really paints (not an empty box): some of the ornament area is not the page colour
   const buf = await p.screenshot({ clip: { x: 0, y: 0, width: 360, height: 700 } }); ok(buf.length > 8000, 'the page paints');
+  // the Santa hat on the profile photo (Mine)
+  await p.evaluate(() => tab('mine')); await p.waitForSelector('.mn .hat', { timeout: 8000 });
+  { const h = await p.evaluate(() => { const hat = document.querySelector('.mn .hat'), av = document.querySelector('.mn .av'), a = av.getBoundingClientRect(), r = hat.getBoundingClientRect(), e = document.elementFromPoint(a.left + 20, a.top + 12);
+      return { ok: hat.complete && hat.naturalWidth > 50, pe: getComputedStyle(hat).pointerEvents, overlap: r.bottom > a.top + 5 && r.top < a.top, left: r.left < a.left + a.width / 2, tap: e ? e.className : '', w: r.width }; });
+    ok(h.ok && h.w > 40, 'the Santa hat is there and is a real picture', h); ok(h.overlap && h.left, 'it sits on the top-left of the profile photo', h); ok(h.pe === 'none' && !/hat/.test(h.tap), 'it never blocks a tap on the photo', h); }
+  await p.evaluate(() => tab('product')); await p.waitForSelector('.pc .orn');
   // switched off in the admin
   ok((await J('POST', '/admin/settings/update', { settings: { christmasSale: false } }, null, true)).s === 200, 'the admin switches it off');
   await login(); await p.evaluate(() => go('product')); await p.waitForSelector('.pc', { timeout: 8000 }); await p.waitForTimeout(600);
+  await p.evaluate(() => tab('mine')); await p.waitForSelector('.mn .av'); ok((await p.evaluate(() => document.querySelectorAll('.mn .hat').length)) === 0, 'with the switch off there is no Santa hat'); await p.evaluate(() => tab('product')); await p.waitForSelector('.pc');
   ok((await p.evaluate(() => document.querySelectorAll('.pc .orn').length)) === 0 && (await p.evaluate(() => !document.getElementById('psOrn'))), 'with the switch off there is no ornament and no hidden picture');
   ok(errs.length === 0, 'no script errors', errs);
   await b.close(); console.log('phonestore-ornament OK (' + n + ' checks)');
