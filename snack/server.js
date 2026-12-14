@@ -2492,6 +2492,7 @@ app.get('/public/settings', async (req, res) => {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
+      botUsername: await telegramBot.username().catch(() => ''),   // the Telegram bot's @username: the My page's AI assistant row opens it
       manualPay: manualPayOn,
       bankpayOn: bankpayOn(s),   // the Recharge page pays through BankPay when this is true
       payoutManual: !bankpayPayoutOn(s),

@@ -26,7 +26,7 @@ const DEFAULT_TIERS = [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 2400
 const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refEnabled: true, refAuto: true, refNeedPurchase: true, botLang: 'fr',
   // Treasure chest drops: the bot makes a real treasure code every dropEveryMin minutes (inside the optional Cameroon-time window) and posts it to the group.
   ownerTgId: '',
-  dropPin: true, lastDropPinId: '', dropPinError: '', dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
+  dropPin: true, lastDropPinId: '', dropPinError: '', botUsername: '', dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -596,7 +596,7 @@ module.exports = function createBot(ctx) {
       try {
         if (!TOKEN()) { st.lastError = 'TELEGRAM_BOT_TOKEN is not set'; await new Promise(r => setTimeout(r, 10000)); continue; }
         const cfg = await config(true); if (!cfg.enabled) { await new Promise(r => setTimeout(r, 3000)); continue; }
-        if (!st.me) { st.me = await tg('getMe', {}); await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {}); }
+        if (!st.me) { st.me = await tg('getMe', {}); await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {}); if (st.me && st.me.username && st.me.username !== cfg.botUsername) await saveConfig({ botUsername: String(st.me.username) }).catch(() => {}); }
         const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query'] }, (POLL_SECS + 15) * 1000);
         st.polls++; st.lastOkAt = Date.now(); st.lastError = ''; wait = 1000;
         for (const u of ups) { st.offset = u.update_id + 1; await handle(u); }
@@ -835,6 +835,8 @@ module.exports = function createBot(ctx) {
     const r = await say(cfg.groupChatId, cfg.botLang === 'en' ? 'Test message from the admin panel. The bot can write in this group.' : 'Message de test du panneau d’administration. Le bot peut écrire dans ce groupe.'); res.json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot still in the group?' });
   });
 
-  return { start, stop, config, referralChanged, _state: st };
+  // The bot's own @username (learned from Telegram when it first connects and kept, so the app can open it even right after a restart).
+  const username = async () => { if (st.me && st.me.username) return String(st.me.username); try { return String((await config()).botUsername || ''); } catch (_) { return ''; } };
+  return { start, stop, config, referralChanged, username, _state: st };
 };
 module.exports.picDue = picDue; module.exports.fmtRich = fmtRich; module.exports.entitiesToMarkup = entitiesToMarkup; module.exports.splitButtons = splitButtons; module.exports.dropDue = dropDue; module.exports.inDropWindow = inDropWindow; module.exports.dropPlan = dropPlan; module.exports.parseTimes = parseTimes; module.exports.latestSlot = latestSlot;
