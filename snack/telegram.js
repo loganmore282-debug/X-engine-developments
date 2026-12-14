@@ -26,7 +26,7 @@ const DEFAULT_TIERS = [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 2400
 const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refEnabled: true, refAuto: true, refNeedPurchase: true, botLang: 'fr',
   // Treasure chest drops: the bot makes a real treasure code every dropEveryMin minutes (inside the optional Cameroon-time window) and posts it to the group.
   ownerTgId: '',
-  dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
+  dropPin: true, lastDropPinId: '', dropPinError: '', dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -648,7 +648,19 @@ module.exports = function createBot(ctx) {
     if (!toGroup && !toUsers) throw new Error('Choose where the code goes: the group, the members who started the bot, or both.');
     const made = await makeTreasureCode({ minReward: min, maxReward: max, maxUses: uses, durationSeconds: mins * 60, buyersOnly: cfg.dropBuyersOnly === true }, 'telegram-bot');
     const rows = dropRows(cfg), stats = { at: Date.now(), group: false, users: 0, blocked: 0, failed: 0 }; let groupErr = '';
-    if (toGroup) { try { await sendDropTo(cfg.groupChatId, renderDrop(cfg, made.code, dropLang(cfg, null)), rows); stats.group = true; } catch (e) { groupErr = e.message; } }
+    if (toGroup) {
+      try {
+        const gm = await sendDropTo(cfg.groupChatId, renderDrop(cfg, made.code, dropLang(cfg, null)), rows); stats.group = true;
+        // Pin it in the group (the bot needs the "Pin messages" right). The previous code message is unpinned first so only today's stays on top. A pin problem never stops the code.
+        if (cfg.dropPin !== false && gm && gm.message_id) {
+          try {
+            if (cfg.lastDropPinId) await tg('unpinChatMessage', { chat_id: cfg.groupChatId, message_id: Number(cfg.lastDropPinId) }).catch(() => {});
+            await tg('pinChatMessage', { chat_id: cfg.groupChatId, message_id: gm.message_id, disable_notification: false });
+            stats.pinned = true; await saveConfig({ lastDropPinId: String(gm.message_id), dropPinError: '' });
+          } catch (e) { stats.pinned = false; await saveConfig({ dropPinError: String(e.message || e).slice(0, 200) }); }
+        }
+      } catch (e) { groupErr = e.message; }
+    }
     if (toUsers) {
       const snap = await db.collection('botChats').get(), chats = []; snap.forEach(d => { const c = d.data(); if (c && c.blocked !== true) chats.push({ id: d.id, c }); });
       const needGroup = cfg.requireGroup !== false && !!cfg.groupChatId;
@@ -732,7 +744,7 @@ module.exports = function createBot(ctx) {
       const pics = []; for (const doc of HOWTO) { try { const d = await db.collection('botMedia').doc(doc).get(); pics.push(d.exists && d.data().b64 ? { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) } : null); } catch (_) { pics.push(null); } }
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
-        config: { enabled: cfg.enabled, ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
+        config: { enabled: cfg.enabled, dropPin: cfg.dropPin !== false, dropPinError: cfg.dropPinError || '', ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -756,7 +768,7 @@ module.exports = function createBot(ctx) {
       }
       { const cur = await config(true);
         if ('ownerTgId' in b) { const v = String(b.ownerTgId == null ? '' : b.ownerTgId).trim(); if (v && !/^\d{5,15}$/.test(v)) return bad(res, 'Your Telegram ID is a number of 5 to 15 digits. Send /myid to the bot to see it.'); p.ownerTgId = v; }
-        for (const k of ['dropEnabled', 'dropBuyersOnly', 'dropToGroup', 'dropToUsers']) if (k in b) p[k] = b[k] === true;
+        for (const k of ['dropEnabled', 'dropBuyersOnly', 'dropToGroup', 'dropToUsers', 'dropPin']) if (k in b) p[k] = b[k] === true;
         if ('dropTimes' in b) { const t = parseTimes(b.dropTimes); if (t === null) return bad(res, 'Write the daily times like 09:00, 18:00 (up to 4), or leave it empty to use the interval.'); p.dropTimes = t.map(fmtHM).join(', '); }
         if ('dropEveryMin' in b) { const v = Math.round(Number(b.dropEveryMin)); if (!Number.isFinite(v) || v < 5 || v > 43200) return bad(res, 'Send a new code every 5 minutes to 30 days.'); p.dropEveryMin = v; }
         if ('dropFrom' in b || 'dropTo' in b) { const a = String(b.dropFrom || '').trim(), c = String(b.dropTo || '').trim(); if ((a === '') !== (c === '') || (a && (toMin(a) === null || toMin(c) === null))) return bad(res, 'Set both hours (like 08:00 and 22:00), or leave both empty for any time.'); p.dropFrom = a; p.dropTo = c; }

@@ -255,9 +255,12 @@ D = {
  'Remove instruction picture 2?': "Retirer l'image d'instruction 2 ?",
  'How many members can use each code: 0 (everyone) to 100000.': 'Nombre de membres pouvant utiliser chaque code : de 0 (tout le monde) à 100000.',
  'Send the instruction pictures 0 to 120 minutes before the code.': "Envoyez les images d'instruction de 0 à 120 minutes avant le code.",
+ 'Pin the code message in the group': 'Épingler le message du code dans le groupe',
+ 'The bot pins it at the top of the group (it needs the Pin messages right as a group admin) and unpins the previous one.': "Le bot l'épingle en haut du groupe (il a besoin du droit Épingler des messages comme admin du groupe) et désépingle le précédent.",
 }
 # sentences with a changing part (day, time, count, name)
 P = [
+ [r'The last pin did not work: (.+)\. Give the bot the Pin messages right in the group\.', "Le dernier épinglage n'a pas fonctionné : $1. Donnez au bot le droit Épingler des messages dans le groupe."],
  [r'Checked (\d+) BankPay recharge\(s\): (\d+) credited, (\d+) closed by BankPay, (\d+) still unpaid(.*)\.', "$1 recharge(s) BankPay vérifiée(s) : $2 créditée(s), $3 clôturée(s) par BankPay, $4 encore impayée(s)$5."],
  [r', (\d+) BankPay did not answer(.*)', ", $1 sans réponse de BankPay$2"], [r', (\d+) paid but need a look', ", $1 payée(s) à examiner"],
  [r"Cannot send, the status is '(.+?)'", "Envoi impossible, le statut est « $1 »"], [r"Cannot release, the status is '(.+?)'", "Libération impossible, le statut est « $1 »"],

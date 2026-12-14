@@ -31,7 +31,7 @@ eq(PD({ lastPicSlot: day + ' 19:00' }), null, 'sent once for that time, not agai
 eq(PD({ dropTimes: '09:00, 19:00' }), day + ' 19:00', 'with two times, the next one still ahead is used');
 
 // ---------- 2) the fake Telegram ----------
-const sent = [], calls = []; let queue = [], mid = 100, failAll = false; const blocked = new Set(), inGroup = new Set(['900']);
+const sent = [], calls = []; let queue = [], mid = 100, failAll = false, failPin = false; const blocked = new Set(), inGroup = new Set(['900']);
 const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
   const method = req.url.split('/').pop(); let p = {}; try { p = JSON.parse(b || '{}'); } catch (_) {}
   if (/multipart/.test(req.headers['content-type'] || '')) { p = { __multipart: true }; for (const m of b.matchAll(/name="([a-z_]+)"\r\n\r\n([^\r]*)\r\n--/g)) p[m[1]] = m[2]; if (p.reply_markup) { try { p.reply_markup = JSON.parse(p.reply_markup); } catch (_) {} } }
@@ -47,6 +47,7 @@ const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => {
     return reply(method === 'sendMessage' ? { message_id: id, chat: { id: p.chat_id } } : { message_id: id, photo: [{ file_id: 'FILE-DROP' }] });
   }
   if (method === 'getChatMember') { const id = String(p.user_id); return reply({ status: id === '900' ? 'administrator' : (inGroup.has(id) ? 'member' : 'left'), user: { id: p.user_id } }); }
+  if (method === 'pinChatMessage' && failPin) return refuse(400, 'Bad Request: not enough rights to pin a message');
   if (method === 'getChat') return reply({ id: p.chat_id, title: 'Snack Family' });
   return reply(true);
 }); }).listen(TG);
@@ -98,6 +99,11 @@ const png = (() => { const z = require('zlib'), W = 48, raw = Buffer.alloc((W * 
 
   // ---------- 5) the next drop is a NEW code; the daily-times way ----------
   const g2 = await waitFor(s => s.chat === String(GROUP) && codeOf(s) && codeOf(s) !== code1, 'a second drop makes a NEW code', 12000); ok(codeOf(g2) !== code1, 'a new code every time');
+  const pinned = id => calls.some(c => c.method === 'pinChatMessage' && String(c.p.chat_id) === String(GROUP) && Number(c.p.message_id) === id), unpinned = id => calls.some(c => c.method === 'unpinChatMessage' && String(c.p.chat_id) === String(GROUP) && Number(c.p.message_id) === id);
+  for (let k = 0; k < 60 && !pinned(g2.id); k++) await sleep(50);
+  ok(pinned(g1.id), 'the first code message was PINNED in the group', calls.filter(c => /pin/i.test(c.method)).map(c => [c.method, c.p.message_id])); ok(calls.find(c => c.method === 'pinChatMessage' && Number(c.p.message_id) === g1.id).p.disable_notification === false, 'with a notification, so members see it');
+  ok(pinned(g2.id) && unpinned(g1.id), 'the next code is pinned and the previous one is unpinned, so only the latest stays on top');
+  ok(calls.filter(c => c.method === 'pinChatMessage').every(c => String(c.p.chat_id) === String(GROUP)), 'nothing is ever pinned in a private chat');
   const kPast = new Date(Date.now() + 60 * 60000).toISOString().slice(11, 16); // not used: times are Cameroon time, so we only check the rules below
   eq((await J('POST', '/admin/bot/save', { dropTimes: '00:00' }, true)).s, 200, 'daily times can be saved'); r = await J('GET', '/admin/bot/status', null, true); eq(r.j.config.drop.times, '00:00', 'the daily time is kept'); ok(r.j.config.drop.nextAt > Date.now(), 'the next code is in the future');
   await sleep(1500); const after = sent.filter(s => s.chat === String(GROUP) && codeOf(s)).length; await sleep(2500); eq(sent.filter(s => s.chat === String(GROUP) && codeOf(s)).length, after, 'with a daily time that has already passed today, NO extra code goes out');
@@ -112,6 +118,16 @@ const png = (() => { const z = require('zlib'), W = 48, raw = Buffer.alloc((W * 
   eq((await J('POST', '/admin/bot/save', { dropToUsers: false, dropText: '', botLang: 'en' }, true)).s, 200, 'group only, English, standard message'); let mk1 = sent.length; const g3 = await waitFor(s => sent.indexOf(s) >= mk1 && s.chat === String(GROUP) && codeOf(s), 'a drop with the standard message'); ok(/Treasure chest/.test(g3.caption || g3.text), 'the standard English message is used', g3.caption); await sleep(600); ok(!sent.slice(mk1).some(s => (s.chat === '5001' || s.chat === '5002') && codeOf(s)), 'members who started the bot do not get it when that is switched off');
   eq((await J('POST', '/admin/bot/drop-image/remove', {}, true)).s, 200, 'the picture can be removed'); mk1 = sent.length; const g4 = await waitFor(s => sent.indexOf(s) >= mk1 && s.chat === String(GROUP) && codeOf(s), 'a drop without a picture'); ok(g4.media !== 'sendPhoto' && g4.text, 'without a picture it is a plain message');
   eq((await J('POST', '/admin/bot/save', { dropToGroup: false, dropToUsers: true, botLang: 'fr' }, true)).s, 200, 'members only, French'); mk1 = sent.length; const m5 = await waitFor(s => sent.indexOf(s) >= mk1 && s.chat === '5001' && codeOf(s), 'a member gets a drop'); ok(/Coffre au trésor/.test(m5.text), 'the standard French message is used', m5.text); ok(!sent.slice(mk1).some(s => s.chat === String(GROUP) && codeOf(s)), 'and the group does not get it');
+  // ---------- 7b) pinning: switch it off; a pin refused by Telegram never stops the code ----------
+  eq((await J('POST', '/admin/bot/save', { dropEnabled: false }, true)).s, 200, 'off to reset'); await sleep(700);
+  r = await J('GET', '/admin/bot/status', null, true); eq(r.j.config.dropPin, true, 'pinning is on by default');
+  eq((await J('POST', '/admin/bot/save', { dropPin: false, dropToGroup: true, dropToUsers: false, dropText: '', dropUses: 5, dropEveryMin: 5, dropEnabled: true }, true)).s, 200, 'pinning off, group only'); let nPins = calls.filter(c => c.method === 'pinChatMessage').length; mk1 = sent.length;
+  const np = await waitFor(s => sent.indexOf(s) >= mk1 && s.chat === String(GROUP) && codeOf(s), 'a drop with pinning off'); await sleep(500); eq(calls.filter(c => c.method === 'pinChatMessage').length, nPins, 'with the switch off nothing is pinned');
+  eq((await J('POST', '/admin/bot/save', { dropPin: true }, true)).s, 200, 'pinning on again'); failPin = true; mk1 = sent.length;
+  const fp = await waitFor(s => sent.indexOf(s) >= mk1 && s.chat === String(GROUP) && codeOf(s), 'a drop while Telegram refuses the pin'); ok(!!codeOf(fp), 'the code still goes out when the pin is refused');
+  for (let k = 0; k < 60; k++) { r = await J('GET', '/admin/bot/status', null, true); if (r.j.config.dropPinError) break; await sleep(100); } ok(/rights/.test(r.j.config.dropPinError), 'the panel says the pin did not work and why', r.j.config.dropPinError);
+  failPin = false; mk1 = sent.length; const okp = await waitFor(s => sent.indexOf(s) >= mk1 && s.chat === String(GROUP) && codeOf(s), 'the next drop pins again'); for (let k = 0; k < 60 && !pinned(okp.id); k++) await sleep(50); ok(pinned(okp.id), 'it is pinned'); for (let k = 0; k < 40; k++) { r = await J('GET', '/admin/bot/status', null, true); if (!r.j.config.dropPinError) break; await sleep(100); } eq(r.j.config.dropPinError, '', 'and the error is cleared');
+  eq((await J('POST', '/admin/bot/save', { dropEnabled: false }, true)).s, 200, 'off'); await sleep(700);
   // ---------- 8) the two instruction pictures, everyone can claim (0 uses), the owner's 19:00 / 10-70 / 60 minutes setup ----------
   eq((await J('POST', '/admin/bot/howto1-image', { data: png })).s, 401, 'instruction picture 1 needs the owner key'); eq((await J('POST', '/admin/bot/howto1-image', { data: png }, true)).s, 200, 'instruction picture 1 is saved'); eq((await J('POST', '/admin/bot/howto2-image', { data: png }, true)).s, 200, 'instruction picture 2 is saved');
   r = await J('GET', '/admin/bot/status', null, true); ok(r.j.config.drop.pics[0] && r.j.config.drop.pics[1], 'the panel shows both pictures', r.j.config.drop.pics);
