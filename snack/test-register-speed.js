@@ -1,6 +1,7 @@
 'use strict';
 // Sign-up speed: the Trade Password hash, the member's own referral code / account number and the referrer's look-up run TOGETHER, and a sign-up that
 // is refused gives its claimed account number back. Runs the real completeRegistrationCore against a mock database.
+process.env.SNACK_TRADE_PIN = '1';   // these checks are about the old Trade Password rules, which Snack keeps switched off
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), acorn = require('acorn');
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
 const tree = acorn.parse(src, { ecmaVersion: 'latest' });
@@ -18,7 +19,7 @@ function setup(users, publicIds) {
     get: async () => { const docs = Object.entries(rows[col] || {}).filter(([, r]) => f.every(([a, v]) => r[a] === v)).map(([id, r]) => ({ id, data: () => structuredClone(r), ref: ref(col, id) })); return { docs, empty: !docs.length }; } });
   const db = { collection: c => Object.assign(q(c), { doc: id => ref(c, id) }) };
   const tails = new Map(); const withLock = (key, f) => { const p = tails.get(key) || Promise.resolve(); const nx = p.then(f, f); tails.set(key, nx.catch(() => {})); return nx; };
-  const c = vm.createContext({ db, rows, crypto: require('crypto'), FieldValue: { increment: n => ({ op: 'inc', n }), serverTimestamp: () => new Date(), delete: () => ({ op: 'del' }) }, withLock, Set,
+  const c = vm.createContext({ process, db, rows, crypto: require('crypto'), FieldValue: { increment: n => ({ op: 'inc', n }), serverTimestamp: () => new Date(), delete: () => ({ op: 'del' }) }, withLock, Set,
     defaultProfileDoc: phone => ({ phone, walletBalance: 0, registrationDone: false, status: 'active' }), DEFAULT_REGION_KEY: 'ug', getSettings: async () => ({ welcomeBonus: 7000 }),
     nowStr: () => ({ date: '2026-10-21', time: '10:00' }), newStatementId: () => 's1', _anyMemberExists: false, console,
     scryptHashAsync: async pin => { order.push('hash'); await new Promise(r => setTimeout(r, 30)); return 'h:' + pin; },

@@ -25,7 +25,7 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.evaluate(() => showAuthTab('register')); await sleep(600); s = await st(); ok(/^block\|url/.test(s.bg), 'Create Account: the uploaded banner shows');
     // the password eye is drawn (filled, with size) on Login and on Create Account, and open when tapped
     const eyes = async () => p.evaluate(() => [...document.querySelectorAll('.pa-eye')].filter(e => e.getBoundingClientRect().width > 0).map(e => { const r = e.getBoundingClientRect(), pa = [...e.querySelectorAll('svg')].find(x => getComputedStyle(x).display !== 'none').querySelector('path'); return r.width > 10 && r.height > 10 && getComputedStyle(pa).fill !== 'none' && /158/.test(getComputedStyle(pa).fill); }));
-    let ey = await eyes(); ok(ey.length === 3 && ey.every(Boolean), 'Create Account: all 3 password eyes are drawn (' + JSON.stringify(ey) + ')');
+    let ey = await eyes(); ok(ey.length === 2 && ey.every(Boolean), 'Create Account: both password eyes are drawn (' + JSON.stringify(ey) + ')');
     await p.evaluate(() => showAuthTab('login')); await sleep(400); ey = await eyes(); ok(ey.length === 1 && ey[0], 'Login: the password eye is drawn');
     await p.click('.pa-pw .pa-eye'); ok(await p.evaluate(() => document.getElementById('loginPassword').type === 'text' && !!document.querySelector('.pa-pw .pa-eye.shown')), 'tapping the eye shows the password'); await p.click('.pa-pw .pa-eye');
     // the language card hangs under the EN pill, above the login screen, and the choice sticks

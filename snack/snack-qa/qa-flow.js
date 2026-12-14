@@ -60,7 +60,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     const cs = await J('POST', '/invest/create', { tierId: 'vip2' }, su.j.token); ok(cs.s >= 400, 'a coming-soon product is refused by the server: ' + (cs.j.message || cs.s));
     // 3. WITHDRAW through the page
     await p.evaluate(() => openWithdrawSheet()); await sleep(1500);
-    await p.fill('#witAmount', '1000'); await p.fill('#witPin', '123456'); await sleep(300);
+    await p.fill('#witAmount', '1000'); await sleep(300);
     ok(/850/.test(await T()), 'the page shows "You will receive 850" for 1000 with the 15% fee');
     const b3 = await bal(); await p.click('#witSubmitBtn'); await sleep(3500);
     const b4 = await bal(); ok(Number(b3) - Number(b4) === 1000, 'withdrawing 1000 took 1000 from the wallet at once (' + b3 + ' -> ' + b4 + ')');
@@ -86,10 +86,6 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
     await p.fill('#loginPhone', '611223344'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn'); await sleep(3000); ok(/Incorrect|incorrect/.test(await T()), 'the OLD password no longer works');
     await p.fill('#loginPassword', 'newsecret99'); await p.click('#loginBtn'); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 20000 }).then(() => ok(true, 'the NEW password logs in')).catch(() => ok(false, 'the NEW password logs in')); await sleep(2000);
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
-    // TRADE PASSWORD change through the page
-    await p.evaluate(() => openChangeTradePasswordSheet()); await sleep(900);
-    await p.fill('#tpOld', '123456'); await p.fill('#tpNew', '654321'); await p.fill('#tpNew2', '654321'); await p.click('#tpSaveBtn'); await sleep(2500); console.log('trade pw toast:', (await toast()).slice(0, 80), '|', (await T()).slice(-90).replace(/\n/g, ' '));
-    const wpin = await J('POST', '/withdraw/request', { amount: 5000, pin: '123456', network: (acc0[0] || {}).network, phone: (acc0[0] || {}).phone }, (await J('POST', '/auth/login', { phone: '611223344', password: 'newsecret99' })).j.token); ok(wpin.s >= 400, 'the OLD trade password is refused after the change: ' + (wpin.j.message || '').slice(0, 70));
     // 7. messages: unread dot then read
     await p.evaluate(() => openMessagesSheet()); await sleep(1500); ok(/Hello|Welcome message/.test(await T()), 'the admin message shows in Messages');
     // 8. logout and wrong password

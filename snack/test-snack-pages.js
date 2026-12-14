@@ -25,7 +25,7 @@ const ph = () => '6' + String(70000000 + Math.floor(Math.random() * 9999999)).pa
 async function member() {
   const phone = ph();
   const su = await J('POST', '/auth/signup', { phone, password: 'secret12' });
-  const reg = await J('POST', '/register', { referralCode: '', pin: '123456', phone }, su.j.token);
+  const reg = await J('POST', '/register', { referralCode: '', phone }, su.j.token);
   return { tok: su.j.token, phone, reg };
 }
 (async () => {
@@ -95,7 +95,7 @@ async function member() {
   for (const p of [p3, p4, p5]) { r = await save(p); ok(r.j.status === 'success', 'card saved ' + p, r.j); }
   r = await save(p6); ok(r.s === 400 && r.j.code === 'CARD_LIMIT', 'a sixth card is refused', r.j);
   // a withdrawal goes to a saved card only
-  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: ph(), pin: '123456' }, C.tok);
+  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'Orange Money', phone: ph() }, C.tok);
   ok(pay.j.status !== 'success', 'a withdrawal to a number that is not a saved card is refused', pay.j);
 
   // ---- About page: cleaned HTML, public

@@ -41,7 +41,7 @@ const front = http.createServer((req, res) => {
     ok(/FCFA/.test(await p.evaluate(() => (document.querySelector('.sn-quick') || {}).innerText || '')), 'the Recharge circle says FCFA (not Br)');
     ok(!/\bBr\b/.test(await text()), 'no Br anywhere');
     ok(/FR/.test(await p.evaluate(() => document.querySelector('.sn-en b').textContent)), 'the Home pill says FR');
-    await go('openWithdrawSheet()'); await has(/Montant[\s\S]*Solde[\s\S]*Mot de passe de retrait/, 'Withdraw in French'); await has(/Frais \(15 %\)/, 'the fee line in French'); await go('closeSheet()');
+    await go('openWithdrawSheet()'); await has(/Montant[\s\S]*Solde/, 'Withdraw in French'); await has(/Frais \(15 %\)/, 'the fee line in French'); await go('closeSheet()');
     await go('openDepositFormSheet()'); await has(/Disponible : FCFA/, 'Recharge: Available in French'); await has(/Payer/, 'Pay button in French'); await go('closeSheet()');
     await go("showPage('network')"); await has(/Équipe niv\. 1/, 'Team in French'); await go("showPage('home')");
     // a server message arrives in French too

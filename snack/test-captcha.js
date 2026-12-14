@@ -38,8 +38,8 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   ok(/const MEMBER_PASSWORD_MIN = 6,/.test(server) && !/weakPasswordReason/.test(server) && !fs.existsSync(__dirname + '/weak-passwords.js'), 'passwords: at least 6, no weak-password list');
   ok(/window\.fbCreateUser = async \(email, pass\) =>/.test(html) && !/captchaId/.test(html) && !/loadAuthCaptcha|capError/.test(mod), 'the app no longer sends or asks for a captcha (the owner\'s Create Account has none)');
   ok(/pass\.length < 6\) return notify\('Password must be at least 6 characters'\)/.test(mod), 'the app asks for 6 characters');
-  for (const id of ['authLogo', 'authLogoImg', 'authHeroBg', 'loginPhone', 'loginPassword', 'rememberMe', 'loginBtn', 'regPhone', 'regPassword', 'regPassword2', 'regTradePin', 'regReferral', 'regBtn']) ok(html.includes('id="' + id + '"'), 'markup has ' + id);
-  ok(/placeholder="Enter password"/.test(html) && /placeholder="Please new password again"/.test(html) && /placeholder="Enter withdrawal password"/.test(html) && /placeholder="Enter phone number"/.test(html), 'the words are the owner\'s screenshot words');
+  for (const id of ['authLogo', 'authLogoImg', 'authHeroBg', 'loginPhone', 'loginPassword', 'rememberMe', 'loginBtn', 'regPhone', 'regPassword', 'regPassword2', 'regReferral', 'regBtn']) ok(html.includes('id="' + id + '"'), 'markup has ' + id);
+  ok(/placeholder="Enter password"/.test(html) && /placeholder="Please new password again"/.test(html) && /placeholder="Enter phone number"/.test(html), 'the words are the owner\'s screenshot words');
   ok(/id="loginDial">\+237</.test(html) && /id="regDial">\+237</.test(html), '+237 on both forms');
   ok(/SNACK_IMAGE_SLOTS = \['logo', 'authhero', 'authlogo',/.test(server) && /id="authLogoFile"/.test(R('admin-src/index.html')) && /applyAuthLogo/.test(mod), 'the circle logo is an admin-uploaded slot');
 }

@@ -2906,13 +2906,13 @@ async function completeRegistrationCore(userId, referralCode, pin, phone, opts) 
     // Registration saves the six-digit Trade Password as a server-side
     // scrypt hash. It is never returned to the client.
     const tradePin = String(pin || '');
-    if (!/^\d{6}$/.test(tradePin))
+    if (process.env.SNACK_TRADE_PIN === '1' && !/^\d{6}$/.test(tradePin))
       return { code: 400, body: { status: 'error', code: 'INVALID_TRADE_PIN', message: 'Trade Password must be exactly 6 digits.' } };
     const code = String(referralCode || '').trim();
     let referrerId = null;
     // Speed: the slow pieces start TOGETHER instead of one after another -- the Trade Password hash (CPU), this member's own referral code and
     // account number (database), and the look-up of the referrer's code (database). Only what the answer needs is awaited, where it is needed.
-    const pinHash = scryptHashAsync(tradePin); pinHash.catch(() => {});
+    const pinHash = /^\d{6}$/.test(tradePin) ? scryptHashAsync(tradePin) : Promise.resolve(null); pinHash.catch(() => {});
     const idsPromise = Promise.all([generateUniqueReferralCode(userId), nextRandomPublicId()]); idsPromise.catch(() => {});
     const refLookup = code ? findUserByReferralCode(code) : null; if (refLookup) refLookup.catch(() => {});
     // A sign-up that stops here must not use up the account number it just claimed: give it back (best effort).
@@ -3040,7 +3040,7 @@ app.post('/register', async (req, res) => {
     const already = await db.collection('users').doc(userId).get();
     if (!already.exists || !already.data().registrationDone) {
       const tradePin = textOf(req.body.pin);
-      if (!/^\d{6}$/.test(tradePin)) return res.status(400).json({ status: 'error', code: 'INVALID_TRADE_PIN', message: 'Trade Password must be exactly 6 digits.' });
+      if (process.env.SNACK_TRADE_PIN === '1' && !/^\d{6}$/.test(tradePin)) return res.status(400).json({ status: 'error', code: 'INVALID_TRADE_PIN', message: 'Trade Password must be exactly 6 digits.' });
     }
     const refIn = textOf(req.body.referralCode);
     // No code typed: run the whole registration inside one lock, so that of two simultaneous "first" sign-ups only one can be the first.
@@ -3477,7 +3477,10 @@ const _witRequestInFlight = new Set();
 // /bank/delete for that change.
 const PIN_LOCK_MS = 15 * 60 * 1000;
 const PIN_MAX_FAILS = 5;
+// Snack has NO Trade Password (owner: "Remove trade password"): sign-up and the Withdraw page never ask for one, so the check always passes.
+// SNACK_TRADE_PIN=1 turns the old behaviour back on (used only by the old pin tests).
 async function pinCheck(userId, pin0) {
+  if (process.env.SNACK_TRADE_PIN !== '1') return { ok: true };
   const pin = textOf(pin0);
   if (!/^\d{6}$/.test(pin))
     return { ok: false, code: 'INVALID_PIN', message: 'Enter your 6-digit Trade Password.' };

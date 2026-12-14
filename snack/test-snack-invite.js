@@ -34,7 +34,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
   // the owner can switch the rule off
   await ADM('/admin/settings/update', { settings: { requireInvitation: false } });
   const f = await J('POST', '/auth/signup', { phone: '611000004', password: 'secret12' }); ok(f.s === 200, 'with the setting off, no code is needed');
-  const fr = await J('POST', '/register', { referralCode: '', pin: '123456', phone: '611000004' }, f.j.token); ok(fr.s === 200, 'and registering without a code works', fr.j);
+  const fr = await J('POST', '/register', { referralCode: '', phone: '611000004' }, f.j.token); ok(fr.s === 200, 'and registering without a code works', fr.j);
   await ADM('/admin/settings/update', { settings: { requireInvitation: true } });
   const g = await J('POST', '/auth/signup', { phone: '611000005', password: 'secret12' }); ok(g.s === 400, 'switched back on, the code is needed again');
   // the app never mentions the first member

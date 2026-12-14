@@ -32,7 +32,7 @@ const front = http.createServer((req, res) => {
     // Create Account: the OTP button fills the box and the right code lets the account be made
     await p.evaluate(() => showAuthTab('register')); await sleep(400);
     await has(/Create Account/, 'Create Account page'); ok(await p.$('#regOtp') && await p.$('#regOtpBtn'), 'an OTP box and an OTP button');
-    await p.fill('#regPhone', '611223344'); await p.fill('#regPassword', 'secret12'); await p.fill('#regPassword2', 'secret12'); await p.fill('#regTradePin', '123456'); await p.fill('#regReferral', 'ABCDEF');
+    await p.fill('#regPhone', '611223344'); await p.fill('#regPassword', 'secret12'); await p.fill('#regPassword2', 'secret12'); await p.fill('#regReferral', 'ABCDEF');
     const otpResp = p.waitForResponse(r => /\/auth\/otp/.test(r.url())); await p.click('#regOtpBtn'); const otpJ = await (await otpResp).json(); await sleep(900);
     const otp = otpJ.code; ok(/^\d{5}$/.test(otp), 'the server issued a 5-digit code', otp);
     ok((await p.inputValue('#regOtp')) === '', 'tapping OTP does NOT fill the box (the member types it)');
@@ -68,16 +68,15 @@ const front = http.createServer((req, res) => {
     await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Total Earnings/, 'Income: Total Earnings'); await has(/No Orders/, 'Income: No Orders');
     await go("showPage('promo')"); await has(/Share/, 'Share page'); await has(/Copy/, 'Share: Copy'); await has(/25%/, 'Share: Level 1 is 25%'); await has(/3%/, 'Share: Level 2 is 3%'); await has(/2%/, 'Share: Level 3 is 2%');
     await go("showPage('network')"); await has(/Team LV\.1/, 'Team: Team LV.1'); await has(/Subordinates/, 'Team: Subordinates'); await has(/Total Commission/, 'Team: Total Commission'); await has(/No Members/, 'Team: No Members');
-    await go("showPage('account')"); await has(/Messages[\s\S]*Wallet[\s\S]*Balance Record[\s\S]*Download APP[\s\S]*Change Login Password[\s\S]*Change Trade Password/, 'My: the menu rows'); await has(/ID:/, 'My: the member ID'); await has(/Balance[\s\S]*Recharge/, 'My: Balance and Recharge boxes');
+    await go("showPage('account')"); await has(/Messages[\s\S]*Wallet[\s\S]*Balance Record[\s\S]*Download APP[\s\S]*Change Login Password/, 'My: the menu rows'); ok(!/Trade Password/i.test(await p.evaluate(() => document.body.innerText)), 'My: no Trade Password row'); await has(/ID:/, 'My: the member ID'); await has(/Balance[\s\S]*Recharge/, 'My: Balance and Recharge boxes');
     // sheets
     await go('openMessagesSheet()'); await has(/Messages/, 'Messages page'); await go('closeSheet()');
     await go('openWalletSheet()'); await has(/Bind Bank Address/, 'Wallet: Bind Bank Address'); await has(/Add Wallet/, 'Wallet: Add Wallet'); await go('closeSheet()');
     await go("openBalanceRecordSheet('all')"); await has(/All[\s\S]*Recharge[\s\S]*Withdraw/, 'Balance Record: the three tabs'); await has(/No Records/, 'Balance Record: No Records'); await go('closeSheet()');
-    await go('openWithdrawSheet()'); await has(/Amount[\s\S]*Balance[\s\S]*Withdrawal Password/, 'Withdraw: Amount, Balance, Withdrawal Password'); await has(/Fee \(15%\)/, 'Withdraw: Fee (15%)'); await has(/Bind Bank Card/, 'Withdraw: Bind Bank Card'); await has(/Minimum withdrawal amount is FCFA 140/, 'Withdraw: minimum FCFA 140'); await go('closeSheet()');
+    await go('openWithdrawSheet()'); await has(/Amount[\s\S]*Balance/, 'Withdraw: Amount, Balance'); ok(!/Withdrawal Password/i.test(await p.evaluate(() => document.body.innerText)) && !(await p.$('#witPin')), 'Withdraw: no password box'); await has(/Fee \(15%\)/, 'Withdraw: Fee (15%)'); await has(/Bind Bank Card/, 'Withdraw: Bind Bank Card'); await has(/Minimum withdrawal amount is FCFA 140/, 'Withdraw: minimum FCFA 140'); await go('closeSheet()');
     await go('openChestSheet()'); await has(/Mystery Treasure/, 'Chest: Mystery Treasure'); await has(/Open Chest/, 'Chest: Open Chest');
     await p.click('.sn-open'); await sleep(800); ok(/treasure chest key/i.test(await p.evaluate(() => (document.getElementById('snToast') || {}).textContent || '')), 'Chest: an empty key says to enter the key'); await go('closeSheet()');
     await go('openChangeLoginPasswordSheet()'); await has(/Enter old password/, 'Change login password'); await go('closeSheet()');
-    await go('openChangeTradePasswordSheet()'); await has(/Change Trade Password|Trade/, 'Change trade password'); await go('closeSheet()');
     await go('openDownloadPage()'); await has(/Download Now/, 'Download APP: Download Now'); await go('closeSheet()');
     // English mode must never show a French word, and the phone message names the real rule (a leading 0 is dropped).
     const pe = await p.evaluate(() => (typeof phoneErrorText === 'function' ? phoneErrorText() : ''));
@@ -93,6 +92,7 @@ const front = http.createServer((req, res) => {
       return { restarts, before, after };
     });
     ok(ld.restarts === 0, 'showLoadingScreen() while the loader is up does not restart it', ld);
+    ok(!(await p.$('#regTradePin')), 'Create Account: no withdrawal password box');
     ok(errs.length === 0, 'no page throws an error', errs.slice(0, 3));
   } finally { await b.close(); }
   console.log(fails ? 'FAILED ' + fails + '/' + checks : 'snack-ui OK (' + checks + ' checks)');

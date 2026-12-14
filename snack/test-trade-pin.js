@@ -1,6 +1,7 @@
 // The REAL pinCheck() from server.js against an in-memory user doc: right code passes,
 // wrong codes count, the 5th wrong one locks for 15 minutes (even the right code is
 // refused while locked), a good code resets the counter, and no-PIN / bad shape are refused.
+process.env.SNACK_TRADE_PIN = '1';   // the old Trade Password rules; Snack keeps them switched off, checked at the end
 const fs = require('fs'), crypto = require('crypto'), assert = require('assert');
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
 function fnSource(name) {
@@ -43,7 +44,7 @@ const build = db => new Function('crypto', 'db', 'withLock', 'tsMillis', 'textOf
   ok((await c2.pinCheck('u', '123456')).code === 'NO_PIN', 'an account with no Trade Password is refused, not waved through');
   // registration stores it hashed and requires 6 digits
   const reg = src.slice(src.indexOf('async function completeRegistrationCore'), src.indexOf('// ── OTP endpoints ──'));
-  ok(/INVALID_TRADE_PIN/.test(reg) && /const pinHash = scryptHashAsync\(tradePin\)/.test(reg) && /transactionPinHash = await pinHash/.test(reg), 'sign-up requires and hashes the 6-digit Trade Password');
+  ok(/INVALID_TRADE_PIN/.test(reg) && /const pinHash = \/\^\\d\{6\}\$\/\.test\(tradePin\) \? scryptHashAsync\(tradePin\)/.test(reg) && /transactionPinHash = await pinHash/.test(reg), 'sign-up requires and hashes the 6-digit Trade Password');
   console.log(`PASS: trade password (${n} checks)`);
 })().catch(e => { console.error(e); process.exit(1); });
 
@@ -70,5 +71,10 @@ const build = db => new Function('crypto', 'db', 'withLock', 'tsMillis', 'textOf
   r = await run({ status: 'active', transactionPinHash: lib0.scryptHash('123456') }, { oldPin: '123456', newPin: '482913' });
   ok(r.code === 200, 'the right old one changes it');
   ok(/hasTradePin: !!u\.transactionPinHash/.test(src), '/account tells the app whether a Trade Password exists');
+  // Snack's own setting: no Trade Password at all. With the switch off, a member with no password and no code at all is waved through.
+  const _was = process.env.SNACK_TRADE_PIN; delete process.env.SNACK_TRADE_PIN;
+  { const { doc: d2, db: db2 } = mk(); const c3 = build(db2); d2.transactionPinHash = undefined;
+    ok((await c3.pinCheck('u', undefined)).ok === true && (await c3.pinCheck('u', '')).ok === true, 'Snack default: no Trade Password is asked or checked'); }
+  process.env.SNACK_TRADE_PIN = _was;
   console.log(`PASS: trade password first set (${n} checks so far)`);
 })().catch(e => { console.error(e); process.exit(1); });

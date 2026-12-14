@@ -885,17 +885,15 @@ window.doRegister = async function(){
   const phone = cleanPhone($('regPhone').value);
   const pass = $('regPassword').value;
   const pass2 = $('regPassword2').value;
-  const tradePin = ($('regTradePin').value || '').trim();
   // Referral code box is prefilled from ?ref= (see captureReferralFromUrl)
   // but stays editable -- whatever's in the box at submit time wins,
   // whether that's the link's code, untouched, or something typed by hand.
   // The invitation code is optional.
   const referral = $('regReferral').value.trim();
   if (!phone) return phoneError('reg', phoneErrorText());
-  if (!pass || !pass2 || !tradePin) return regError('Missing required parameter');
+  if (!pass || !pass2) return regError('Missing required parameter');
   if (pass.length < 6) return regError('Password must be at least 6 characters');
   if (pass !== pass2) return regError('The two passwords do not match');
-  if (!/^\d{6}$/.test(tradePin)) return regError('Trade Password must be exactly 6 digits');
   // See firebaseReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
   if (!(window.fbCreateUser && window.fbAuth)) {
@@ -906,7 +904,7 @@ window.doRegister = async function(){
   }
   setBtnLoading('regBtn', true, 'Register', 'Signing up...');
   STATE.refCode = referral; window._snRef = referral;
-  window._pendingRegPin = tradePin;
+  window._pendingRegPin = '';
   window._pendingRegPhone = phone;
   try {
     const email = phoneToEmail(phone);
@@ -1665,7 +1663,7 @@ async function finishSignupToLogin(typedPhone){
   showAuthTab('login');
   if (savedPass) storeCredentialIfPossible(null, savedPass, typedPhone);
   // The Sign Up boxes are emptied a moment AFTER that pane is hidden, so the browser sees the form leave with its values filled in.
-  setTimeout(() => { ['regPhone', 'regPassword', 'regPassword2', 'regTradePin'].forEach(id => { const el = $(id); if (el) el.value = ''; }); }, 1500);
+  setTimeout(() => { ['regPhone', 'regPassword', 'regPassword2'].forEach(id => { const el = $(id); if (el) el.value = ''; }); }, 1500);
   const ph = $('loginPhone'), pw = $('loginPassword');
   if (ph) ph.value = typedPhone;
   if (pw) pw.value = '';
@@ -5131,11 +5129,7 @@ window.submitWithdraw = async function(){
   // COMPULSORY Google Authenticator: no set-up yet -> the member is told and taken to the set-up page BEFORE any Trade Password is asked (the server refuses
   // the withdrawal as well, so a changed app gains nothing).
   if (witNeedsAuthSetup()) return gaRequiredNotice();
-  // The Trade Password is asked in a small dialog, right when the member taps Withdraw (the owner's Withdraw page has no box for it).
-  if ($('pinBg') && $('pinBg').classList.contains('show')) return;   // a second tap while the dialog is open does nothing
-  const witPin = await askTradePin();
-  if (witPin === null) return;
-  if (!/^\d{6}$/.test(witPin)) return notify('Enter your 6-digit Trade Password.');
+  // Snack has no Trade Password: the member taps Withdraw and the request goes straight through.
   // Google Authenticator, when the member turned it on: the code is asked right after the Trade Password. The SERVER enforces it either way.
   let witCode = '';
   if (authRequiredToWithdraw() && STATE.account && STATE.account.twofaEnabled) {
@@ -5146,7 +5140,7 @@ window.submitWithdraw = async function(){
   _withdrawSubmitting = true;
   submitBtn.disabled = true;
   let r;
-  try { r = await post('/withdraw/request', Object.assign({ amount, network: acct.network, phone: acct.phone, pin: witPin }, witCode ? { totp: witCode } : {})); }
+  try { r = await post('/withdraw/request', Object.assign({ amount, network: acct.network, phone: acct.phone }, witCode ? { totp: witCode } : {})); }
   finally {
     _withdrawSubmitting = false;
     submitBtn.disabled = false;
@@ -5634,7 +5628,7 @@ async function renderAccount(){
     + '<div class="sn-two"><div><b>' + esc(snPlain(a.walletBalance)) + '</b><i>Balance</i></div><div><b>' + esc(snPlain(a.totalDeposited)) + '</b><i>Recharge</i></div></div>'
     + '<div class="sn-two sn-btns"><button type="button" onclick="openDepositSheet()">Recharge</button><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></section>'
     + '<div class="sn-menu">' + row(SN_ICO.msg, 'Messages', 'openMessagesSheet()', true) + row(SN_ICO.wal, 'Wallet', 'openWalletSheet()') + row(SN_ICO.rec, 'Balance Record', "openBalanceRecordSheet('all')") + row(SN_ICO.dl, 'Download APP', 'openDownloadPage()')
-    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + row(SN_ICO.pw, 'Change Trade Password', 'openChangeTradePasswordSheet()') + '</div>'
+    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + '</div>'
     + '<div class="sn-menu sn-out">' + row(SN_ICO.out, 'Sign out', 'doLogout()', false, true) + '</div></div>';
   api('/messages').then(r => { if (r.status === 'success') { STATE.messages = r.messages; updateMessageBadge(); } }).catch(() => {});
 }
@@ -5801,7 +5795,6 @@ window.snSaveWallet = async function(){
 function paintWithdrawSheet(s){
   const balance = (STATE.account && STATE.account.walletBalance) || 0, fee = withdrawalFeePct(s), min = Number(s.withdrawMin || s.minWithdraw) || 0;
   $('sheetBody').innerHTML = '<div class="sn-wd"><section class="sn-wc"><h3>Amount</h3><div class="sn-wa"><b>' + esc(cur()) + '</b><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Enter Amount" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');syncWithdrawReceiveAmt();snWdBtn()" autocomplete="off"></div><p class="sn-wbal">Balance: <b id="witBalance">' + esc(Number(balance).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</b></p>'
-    + '<h3>Withdrawal Password</h3><div class="sn-wa sn-wp"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#ffb300" stroke-width="2"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><input id="witPin" type="password" inputmode="numeric" maxlength="6" placeholder="Enter withdrawal password" autocomplete="off"></div>'
     + '<div class="sn-wsum"><p><span>Withdraw Amount</span><b id="witAmt2">' + esc(snPlain(0)) + '</b></p><p><span>Fee (' + fee + '%)</span><b id="witFee">- ' + esc(snPlain(0)) + '</b></p><hr><p class="t"><span>You will receive</span><b id="witReceive">' + esc(snPlain(0)) + '</b></p></div>'
     + '<button class="sn-wgo off" id="witSubmitBtn" type="button" onclick="submitWithdraw()">Withdraw <b id="witGoAmt">0</b></button></section><section class="sn-wacct" id="witWalletBlock">' + witWalletBlockHtml(s) + '</section>'
     + '<ul class="sn-notes"><li>Minimum withdrawal amount is ' + esc(cur()) + ' ' + (min || 140) + '.</li><li>A ' + fee + '% service tax is deducted from every transaction.</li><li>Withdrawal time: ' + esc(((s.withdrawWindow || {}).from) || '08:00:00') + ' - ' + esc(((s.withdrawWindow || {}).to) || '17:00:00') + '.</li><li>Funds usually arrive within 30 minutes (max 24 hours).</li><li>Ensure your bank details are correct to avoid failed payments.</li><li>There is no limit to the number of withdrawals.</li></ul></div>';
@@ -5811,7 +5804,6 @@ function witWalletBlockHtml(s){
   const w = witSelectedWallet(), row = (l, v) => '<div class="sn-wrow"><span>' + l + '</span><b>' + (v ? esc(v) : '') + '</b></div>';
   return row('Real Name', w && w.holder) + row('Bank', w && w.network) + row('Bank Account', w && walletDestDisplay(w)) + '<button id="witBindBtn" class="sn-bind" type="button" onclick="openWalletSheet()">Bind Bank Card</button>';
 }
-window.askTradePin = async function(){ const v = ($('witPin') || {}).value || ''; if (!/^\d{6}$/.test(v)) { notify('Trade password must be exactly 6 digits'); return null; } return v; };
 // ---- Recharge: six amount pills, "Available", amount box, one channel (BankPay), Pay
 var _snRech = { amt: 0, ch: 3 };
 function openDepositFormSheet(){
@@ -5920,10 +5912,9 @@ window.snGetOtp = async function(){
 (function(){ const prev = window.doRegister; window.doRegister = async function(){
   const phone = cleanPhone(($('regPhone') || {}).value || '');
   if (!phone) return notify('Please enter a ' + phoneLenWords() + ' digit phone number');
-  const pass = ($('regPassword') || {}).value || '', pass2 = ($('regPassword2') || {}).value || '', pin = (($('regTradePin') || {}).value || '').trim(), ref = (($('regReferral') || {}).value || '').trim();
+  const pass = ($('regPassword') || {}).value || '', pass2 = ($('regPassword2') || {}).value || '', ref = (($('regReferral') || {}).value || '').trim();
   if (pass.length < 6) return notify('Password must be at least 6 characters');
   if (pass !== pass2) return notify('The two passwords do not match');
-  if (!/^\d{6}$/.test(pin)) return notify('Trade password must be exactly 6 digits');
   const otp = (($('regOtp') || {}).value || '').trim(); if (!otp) return notify('Please enter the OTP');
   window._snOtp = otp;
   return prev.apply(this, arguments);

@@ -12,7 +12,7 @@ Module._resolveFilename = function (req, ...a) { return req === 'mongodb' ? path
 const PORT = 3200 + Math.floor(Math.random() * 90);
 // the folder the server makes its own key file in (on the VPS it is /srv/snack-secrets): empty at the start, so the server has to make the key itself
 const KEYFILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'twofa-e2e-')), 'twofa.key');
-Object.assign(process.env, { PORT: String(PORT), MONGODB_URI: 'mongodb://fake/app', ADMIN_KEY: 'tf-admin-key-123456', NODE_ENV: 'development', TWOFA_KEY_FILE: KEYFILE });
+Object.assign(process.env, { PORT: String(PORT), MONGODB_URI: 'mongodb://fake/app', ADMIN_KEY: 'tf-admin-key-123456', NODE_ENV: 'development', TWOFA_KEY_FILE: KEYFILE, SNACK_TRADE_PIN: '1' });
 const cap = require('./captcha.js'); const realVerify = cap.verify; cap.verify = (id, code) => code === '0000' ? true : realVerify(id, code);
 const totp = require('./totp.js'), first = require('./test-helpers/twofa-first-version.js');   // `first` = the first version's own lock and unlock code, copied as it shipped
 const realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew; const advance = (steps) => { skew += (steps || 1) * 30000; };   // the server shares this clock: a new 30-second step without waiting
