@@ -2,6 +2,7 @@
 # Keys are the English text exactly as the panel draws it (whitespace collapsed). The page sweeps text nodes, so a sentence that has <b> tags in it
 # is several pieces, each translated on its own.
 D = {
+ 'New users today': "Nouveaux utilisateurs aujourd'hui",
  # tabs / headings
  'Recharges': 'Recharges', 'Callbacks': 'Notifications reçues', 'Callbacks: is BankPay calling us?': 'Notifications : BankPay nous appelle-t-il ?',
  'Treasure Keys': 'Clés au trésor', 'Treasure keys': 'Clés au trésor', 'Treasure key hint': 'Indice de la clé au trésor',

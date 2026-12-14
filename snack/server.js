@@ -7581,10 +7581,12 @@ app.get('/admin/stats', async (req, res) => {
       db.collection('withdrawals').where('status', '==', 'processed').limit(STATS_SCAN_LIMIT).get(),
       db.collection('investments').limit(STATS_SCAN_LIMIT).get(),
     ]);
-    let totalUsers = 0, activeUsers = 0, bannedUsers = 0, walletTotal = 0;
+    let totalUsers = 0, activeUsers = 0, bannedUsers = 0, walletTotal = 0, newUsersToday = 0;
+    const todayKey = eatParts(Date.now()).day;   // "today" is the region's own day (Cameroon midnight), not the server's
     usersSnap.forEach(d => {
       const u = d.data();
       totalUsers++;
+      if (u.createdAt && eatParts(u.createdAt).day === todayKey) newUsersToday++;
       if (u.status === 'banned') bannedUsers++; else activeUsers++;
       walletTotal += finiteMoney(u.walletBalance);
     });
@@ -7614,7 +7616,7 @@ app.get('/admin/stats', async (req, res) => {
     res.json({
       status: 'success', truncated,
       stats: {
-        totalUsers, activeUsers, bannedUsers,
+        totalUsers, activeUsers, bannedUsers, newUsersToday,
         walletTotal, depositAmount, withdrawAmount, investedAmount,
         activeInvestments, pendingDepCount, pendingWitCount
       }

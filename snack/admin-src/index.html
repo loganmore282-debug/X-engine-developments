@@ -1391,6 +1391,7 @@ async function renderDashboard(){
     <h2 class="sec">Overview</h2>
     <div class="cards">
       <div class="stat"><div class="n">${stats.totalUsers||0}</div><div class="l">Total users</div></div>
+      <div class="stat"><div class="n">${stats.newUsersToday||0}</div><div class="l">New users today</div></div>
       <div class="stat"><div class="n">${stats.activeUsers||0}</div><div class="l">Active users</div></div>
       <div class="stat"><div class="n">${stats.bannedUsers||0}</div><div class="l">Banned users</div></div>
       ${moneyCards}
