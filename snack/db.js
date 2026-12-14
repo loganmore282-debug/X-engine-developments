@@ -51,6 +51,7 @@ async function closeDb() {
   if (_store) { const x = _store; _store = null; await x.close(); }
   else if (_client) { try { await _client.close(); } catch (_) {} }
 }
+function storeHandle() { return _store; }
 function dbStats() { return _store ? _store.stats() : null; }
 function backupNow(destDir) { if (!_store) throw new Error('the local database is not in use'); return _store.backup(destDir); }
 
@@ -663,4 +664,4 @@ const db = {
   },
 };
 
-module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, writeVersions, closeDb, dbStats, backupNow, usesLocalDb };
+module.exports = { storeHandle, connectMongo, db, FieldValue, Timestamp, pingDb, writeVersions, closeDb, dbStats, backupNow, usesLocalDb };

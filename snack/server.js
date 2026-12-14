@@ -110,7 +110,7 @@ const healthLimiter = rateLimit({ windowMs: 60 * 1000, max: 300, standardHeaders
 // getSettings()/getProducts()'s own 60s in-process cache (see their own
 // comments), so a flood here costs cheap memory reads, not repeated Mongo
 // hits, regardless of how generous this ceiling is.
-const LIVE_POLL_ROUTES = new Set(['/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages']);
+const LIVE_POLL_ROUTES = new Set(['/events', '/account', '/public/settings', '/investments', '/public/products', '/team/stats', '/transactions', '/messages']);
 const livePollLimiter = rateLimit({ windowMs: 60 * 1000, max: 1200, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
@@ -152,7 +152,7 @@ app.use('/admin/login', adminLoginLimiter);
 // that the real reads and actions use.
 const adminLiveLimiter = rateLimit({ windowMs: 60 * 1000, max: 240, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
-app.use('/admin/', (req, res, next) => (req.path === '/live' ? adminLiveLimiter(req, res, next) : adminLimiter(req, res, next)));
+app.use('/admin/', (req, res, next) => ((req.path === '/live' || req.path === '/events') ? adminLiveLimiter(req, res, next) : adminLimiter(req, res, next)));
 // If a Bearer token is a valid staff session, attach req.adminUser so
 // verifyAdmin()/verifyOwner() below can recognise it. A raw master-key
 // Authorization header skips the DB lookup entirely and falls through
@@ -419,7 +419,8 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
 } else console.warn('Admin push alerts: off -- FIREBASE_SERVICE_ACCOUNT is not set');
 
 // ── MONGODB ──
-const { connectMongo, db, FieldValue, pingDb, writeVersions, closeDb, backupNow, usesLocalDb } = require('./db');
+const { connectMongo, db, FieldValue, pingDb, writeVersions, closeDb, backupNow, usesLocalDb, storeHandle } = require('./db');
+const realtime = require('./realtime');
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
@@ -7753,6 +7754,18 @@ app.post('/admin/user/referral-chain', async (req, res) => {
     });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
+// ── LIVE UPDATES (push) ──
+// A held-open stream: the server says "something changed" the moment the database changes and the app fetches the fresh data. See realtime.js.
+// A member signs in with the normal token; a visitor who is not signed in (the login page) only hears about public changes (pictures, texts).
+app.get('/events', async (req, res) => {
+  let uid = '';
+  if (req.headers.authorization) { uid = (await verifyAuth(req).catch(() => null)) || ''; if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' }); }
+  realtime.open(req, res, { uid });
+});
+app.get('/admin/events', (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  realtime.open(req, res, { admin: true });
+});
 // ── LIVE CHANGE CHECK ──
 // Owner: "improve live check speed in admin panel just like how fast the user app updates". The panel calls this every second. It
 // reads NO database: it returns the in-memory write counters of the collections the panel shows (db.js writeVersions), and the panel
@@ -8807,6 +8820,7 @@ connectMongo(MONGODB_URI)
       if (_stopping) return; _stopping = true;
       console.log(sig + ': finishing the requests in flight, then stopping');
       try { telegramBot.stop(); } catch (_) {}
+      try { realtime.stop(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));   // the database is closed cleanly so the last writes are on the disk
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
@@ -8815,6 +8829,7 @@ connectMongo(MONGODB_URI)
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // pm2 sendSignal SIGUSR2 <name> = take a dated backup of the VPS database now (deploy/backup-now.sh). Does nothing while on MongoDB.
     process.on('SIGUSR2', () => { try { backupNow().then(r => console.log('Backup written: ' + r.file + ' (' + r.docs + ' documents)'), e => console.error('Backup failed:', e.message)); } catch (e) { console.error('Backup failed:', e.message); } });
+    try { realtime.start(storeHandle(), (c) => { if (c === 'settings' || c === 'payChannels' || c === 'messages') _settingsCacheTs = 0; if (c === 'products') _productsCacheTs = 0; if (c === 'banners') _bannerCacheTs = 0; }); } catch (e) { console.warn('live stream not started:', e && e.message); }
     telegramBot.start();   // reads Telegram only when TELEGRAM_BOT_TOKEN is set and the owner switched the bot on
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (vip-1 to vip-10)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);

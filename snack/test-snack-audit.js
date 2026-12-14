@@ -103,7 +103,7 @@ const bal = async m => (await acct(m)).walletBalance;
   // ---- 4. AUTHENTICATION: every route that is not public refuses a caller with no sign-in, and nothing crashes
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   const routes = [...src.matchAll(/app\.(get|post)\('([^']+)'/g)].map(m => ({ m: m[1].toUpperCase(), p: m[2] }));
-  const PUBLIC = new RegExp('^/(health|public/|auth/(otp|captcha|signup|login|reset)|admin/(check-key|login)$|bankpay/(notify|payout-notify)|deploy/webhook|deposit/.*/(notify|callback))');
+  const PUBLIC = new RegExp('^/(health|public/|auth/(otp|captcha|signup|login|reset)|admin/(check-key|login)$|bankpay/(notify|payout-notify)|deploy/webhook|deposit/.*/(notify|callback)|events$)');   // /events: a visitor may listen, but only to "something public changed" flags (never data)
   let leaks = [], crashes = [];
   for (const r of routes) {
     const p = r.p.replace(/:[A-Za-z]+/g, 'x');

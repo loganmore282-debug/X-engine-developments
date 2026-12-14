@@ -257,6 +257,7 @@ D = {
  'Send the instruction pictures 0 to 120 minutes before the code.': "Envoyez les images d'instruction de 0 à 120 minutes avant le code.",
  'Pin the code message in the group': 'Épingler le message du code dans le groupe',
  'The bot pins it at the top of the group (it needs the Pin messages right as a group admin) and unpins the previous one.': "Le bot l'épingle en haut du groupe (il a besoin du droit Épingler des messages comme admin du groupe) et désépingle le précédent.",
+'Reply time (average)': 'Temps de réponse (moyen)',
 }
 # sentences with a changing part (day, time, count, name)
 P = [

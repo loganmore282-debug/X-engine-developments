@@ -1993,8 +1993,48 @@ var LIVE_SETTINGS_MS = 30000, _liveSettingsAt = 0;
 // (see their comment there) are sized for exactly this floor, not faster.
 function livePollMs(){
   const s = Number((STATE.settings || {}).livePollMs);
-  return Math.max(1000, Number.isFinite(s) && s > 0 ? s : LIVE_MS);
+  const base = Math.max(1000, Number.isFinite(s) && s > 0 ? s : LIVE_MS);
+  // While the push stream is alive the server tells the app the instant something changes, so the timer is only a safety net.
+  return rtAlive() ? Math.max(base, RT_SAFETY_MS) : base;
 }
+// ── LIVE PUSH ──
+// The server holds a stream open (GET /events) and sends a tiny "something changed" note the moment the database changes: u = this member's own data (balance,
+// records, withdrawals, team), g = something everybody sees (texts, pictures, products). A note carries no data: the app fetches fresh data the normal, authenticated way.
+var RT_SAFETY_MS = 8000, _rt = { ctl: null, timer: null, retry: 1000, seen: 0 }, _liveAgain = false;
+function rtAlive(){ return !!_rt.ctl && Date.now() - _rt.seen < 40000; }
+function rtMsg(blk){
+  _rt.seen = Date.now();
+  var m = /^data: ?(.*)$/m.exec(blk); if (!m) return;
+  var j = null; try { j = JSON.parse(m[1]); } catch (_) { return; }
+  if (!j || j.hello) { if (j && j.hello) rtKick(true, true); return; }
+  if (j.g) _liveSettingsAt = 0;
+  if (j.u) { _liveSeenAt = {}; _liveTeamAt = 0; _liveAccountMoved = true; }
+  rtKick(false, false);
+}
+function rtKick(){
+  if (!_liveTimer && !_liveBusy) return;     // the live loop is not running (signed out)
+  if (_liveBusy) { _liveAgain = true; return; }
+  _liveDelay = 0; scheduleLive(_liveGen, 0);
+}
+function rtOpen(){
+  if (_rt.ctl || document.hidden || !(window.fbAuth && window.fbAuth.currentUser)) return;
+  var ctl = new AbortController(); _rt.ctl = ctl;
+  (async function(){
+    var wait = false;
+    try {
+      var tok = null; try { tok = await window.fbAuth.currentUser.getIdToken(); } catch (_) {}
+      if (!tok) throw new Error('no token');
+      var r = await fetch(API_BASE + '/events', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store', signal: ctl.signal });
+      if (!r.ok || !r.body) throw new Error('no stream');
+      _rt.retry = 1000; _rt.seen = Date.now();
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
+      for (;;) { var x = await rd.read(); if (x.done) break; buf += dec.decode(x.value, { stream: true }); var i; while ((i = buf.indexOf('\n\n')) >= 0) { var blk = buf.slice(0, i); buf = buf.slice(i + 2); rtMsg(blk); } }
+    } catch (_) { wait = true; }
+    if (_rt.ctl === ctl) { _rt.ctl = null; _rt.seen = 0; clearTimeout(_rt.timer); if (_liveTimer || _liveBusy) { _rt.timer = setTimeout(rtOpen, wait ? _rt.retry : 300); _rt.retry = Math.min(15000, _rt.retry * 2); } }
+  })();
+}
+function rtClose(){ try { if (_rt.ctl) { var c = _rt.ctl; _rt.ctl = null; c.abort(); } } catch (_) {} clearTimeout(_rt.timer); _rt.seen = 0; _rt.retry = 1000; }
+window.addEventListener('online', function(){ rtClose(); rtOpen(); });
 // True the first time it sees a given payload, and whenever it changes after
 // that. Keyed per feed, so one busy feed cannot suppress another.
 function liveChanged(key, value){
@@ -2006,7 +2046,8 @@ function liveChanged(key, value){
 function stopLiveRefresh(){
   _liveGen++;
   clearTimeout(_liveTimer); _liveTimer = null; _liveBusy = false;
-  _liveDelay = 0; _liveSigs = {}; _liveTeamAt = 0; _liveSettingsAt = 0; _liveSeenAt = {}; _liveAccountMoved = false;
+  _liveDelay = 0; _liveSigs = {}; _liveTeamAt = 0; _liveSettingsAt = 0; _liveSeenAt = {}; _liveAccountMoved = false; _liveAgain = false;
+  rtClose();
 }
 function scheduleLive(gen, ms){
   clearTimeout(_liveTimer);
@@ -2028,6 +2069,7 @@ async function liveTick(gen){
   // is not, so a sleeping Render instance is not hammered awake by a phone that
   // has been left open on one screen.
   _liveDelay = ok ? livePollMs() : Math.min(LIVE_MAX_MS, Math.max(livePollMs(), _liveDelay || 0) * 2);
+  if (_liveAgain) { _liveAgain = false; _liveDelay = 0; }   // the server said something changed while this refresh was running
   scheduleLive(gen, _liveDelay);
 }
 // Everything the member can currently see, and nothing else. Each branch
@@ -2161,12 +2203,14 @@ function startLiveRefresh(){
   _liveGen++;
   _liveDelay = livePollMs();
   scheduleLive(_liveGen, _liveDelay);
+  rtOpen();
 }
 // Coming back to the app refreshes it at once. Without this the member stares
 // at whatever was on screen when they left until the next tick, which is the
 // single most visible way a polled app feels stale.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && _liveTimer) { _liveDelay = livePollMs(); scheduleLive(_liveGen, 0); }
+  if (document.hidden) { rtClose(); return; }
+  if (_liveTimer) { rtOpen(); _liveDelay = livePollMs(); scheduleLive(_liveGen, 0); }
 });
 // The page's appearing animation (see .mg-enter in the MG styles): on every tab change, and again when a sheet is closed (the back arrow, the phone's
 // Back button) so the page underneath comes back the same way.

@@ -552,6 +552,7 @@ class LocalStore {
     col.docs.set(id, doc);
     for (const ix of col.indexes) ix.add(id, doc);
     this._log({ o: 'p', c, i: id, d: doc });
+    if (this.onChange) { try { this.onChange(c, id, doc, old); } catch (_) {} }
   }
   _del(c, id) {
     const col = this._col(c); const old = col.docs.get(id);
@@ -559,6 +560,7 @@ class LocalStore {
     for (const ix of col.indexes) ix.remove(id, old);
     col.docs.delete(id);
     this._log({ o: 'd', c, i: id });
+    if (this.onChange) { try { this.onChange(c, id, null, old); } catch (_) {} }
   }
   _checkUnique(col, c, id, doc) {
     for (const ix of col.indexes) {

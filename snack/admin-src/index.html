@@ -505,6 +505,7 @@ function clearSession(){
   _adminSession.clear();
   if (_liveTimer) { clearInterval(_liveTimer); _liveTimer = null; }
   if (_fastLiveTimer) { clearInterval(_fastLiveTimer); _fastLiveTimer = null; }
+  adminRtClose();
   _liveSig = null; _livePending = false;
   $('content').innerHTML = '';
   _tab = ''; // invalidate in-flight tab renders immediately
@@ -1346,12 +1347,16 @@ const LIVE_TAB_COLS = {
   referrals: ['users'],
   auditlog: ['adminAuditLog'],
 };
-let _fastLiveTimer = null, _liveSig = null, _livePending = false, _liveRendering = false, _liveAsking = false;
-async function fastLiveTick(){
-  if(document.hidden || !SESSION_TOKEN || _liveAsking) return;
+let _lastFastAt = 0, _liveAgain = false, _fastLiveTimer = null, _liveSig = null, _livePending = false, _liveRendering = false, _liveAsking = false;
+async function fastLiveTick(pushed){
+  if(document.hidden || !SESSION_TOKEN) return;
+  if(_liveAsking) { if(pushed) _liveAgain = true; return; }   // a check is already running: run one more the moment it ends
+  if(!pushed && adminRtAlive() && Date.now() - (_lastFastAt||0) < 5000) return;   // the stream is alive: the timer only checks now and then
+  _lastFastAt = Date.now();
   _liveAsking = true;
   let r;
   try { r = await api('/admin/live'); } finally { _liveAsking = false; }
+  if(_liveAgain) { _liveAgain = false; setTimeout(() => fastLiveTick(true).catch(()=>{}), 0); }
   if(!r || r.status!=='success' || !r.v) return;
   const prev = _liveSig; _liveSig = { boot: r.boot, v: r.v };
   if(!prev) return;   // the first answer only sets the starting point
@@ -1360,11 +1365,36 @@ async function fastLiveTick(){
   if((LIVE_TAB_COLS[_tab]||[]).some(moved)) _livePending = true;
   if(_livePending && liveTick({ noBadges: true })) _livePending = false;
 }
-document.addEventListener('visibilitychange', () => { if(!document.hidden && _fastLiveTimer) fastLiveTick(); });
+document.addEventListener('visibilitychange', () => { if(document.hidden) adminRtClose(); else if(_fastLiveTimer) { adminRtOpen(); fastLiveTick(); } });
+// ── PUSH: the server tells this panel the instant anything an admin looks at changes (GET /admin/events), so the panel reacts at once and the
+// one-second check below only has to run now and then as a safety net. A note carries no data; the panel asks for it the usual way.
+let _art = { ctl: null, timer: null, retry: 1000, seen: 0 };
+function adminRtAlive(){ return !!_art.ctl && Date.now() - _art.seen < 40000; }
+function adminRtClose(){ try { if(_art.ctl) { const c = _art.ctl; _art.ctl = null; c.abort(); } } catch(_){} clearTimeout(_art.timer); _art.seen = 0; _art.retry = 1000; }
+function adminRtOpen(){
+  if(_art.ctl || document.hidden || !SESSION_TOKEN) return;
+  const ctl = new AbortController(); _art.ctl = ctl; const tok = SESSION_TOKEN;
+  (async () => {
+    let wait = false;
+    try {
+      const r = await fetch(SERVER+'/admin/events', { headers:{ Authorization:'Bearer '+tok }, cache:'no-store', signal:ctl.signal });
+      if(r.status === 401) { wait = true; throw new Error('unauthorised'); }
+      if(!r.ok || !r.body) throw new Error('no stream');
+      _art.retry = 1000; _art.seen = Date.now();
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+      for(;;){ const x = await rd.read(); if(x.done) break; buf += dec.decode(x.value, { stream:true }); let i;
+        while((i = buf.indexOf('\n\n')) >= 0){ const blk = buf.slice(0, i); buf = buf.slice(i + 2); _art.seen = Date.now();
+          if(/"a":1/.test(blk) || /"hello":1/.test(blk)) fastLiveTick(true).catch(()=>{}); } }
+    } catch(_) { wait = true; }
+    if(_art.ctl === ctl) { _art.ctl = null; _art.seen = 0; clearTimeout(_art.timer); if(_fastLiveTimer && SESSION_TOKEN) { _art.timer = setTimeout(adminRtOpen, wait ? _art.retry : 300); _art.retry = Math.min(15000, _art.retry * 2); } }
+  })();
+}
+window.addEventListener('online', () => { adminRtClose(); if(_fastLiveTimer) adminRtOpen(); });
 // The 30-second full refresh is the safety net; the real-time part is the one-second change check (fastLiveTick) above.
 function startLive(){
   if(!_liveTimer) _liveTimer=setInterval(liveTick, 30000);
   if(!_fastLiveTimer) { _liveSig = null; _fastLiveTimer=setInterval(fastLiveTick, 1000); fastLiveTick(); }
+  adminRtOpen();
 }
 function setLive(on){ _live=on; const d=$('liveDot'); if(d) d.style.background = on ? 'var(--ok)' : 'var(--sub)';
   $('liveBtn').style.opacity = on ? '1' : '.6'; }
@@ -3593,6 +3623,7 @@ async function renderBot(silent){
     <div class="cards">
       <div class="stat"><div class="n">${r.running?'Running':(r.tokenSet?(c.enabled?'Starting':'Off'):'No token')}</div><div class="l">${r.botUsername?`<a href="https://t.me/${esc(r.botUsername)}" target="_blank" rel="noopener">@${esc(r.botUsername)}</a>`:'Bot'}</div></div>
       <div class="stat"><div class="n">${c.groupLinked?'Linked':'Not linked'}</div><div class="l">Group</div></div>
+      <div class="stat"><div class="n">${r.latency&&r.latency.n?esc(String(r.latency.avgMs))+' ms':'-'}</div><div class="l">Reply time (average)</div></div>
     </div>
     ${!r.tokenSet?`<div class="panel-card" style="color:var(--danger)"><b>The bot token is not set on the server.</b> Make a bot with @BotFather in Telegram, then on the VPS run <code>bash /srv/snack-src/snack/deploy/set-secret.sh TELEGRAM_BOT_TOKEN</code> and paste the token.</div>`:''}
     ${r.lastError?`<div class="panel-card" style="color:var(--danger)">Telegram said: ${esc(r.lastError)}</div>`:''}

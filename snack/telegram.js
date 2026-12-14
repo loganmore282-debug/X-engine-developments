@@ -15,6 +15,22 @@ const crypto = require('node:crypto');
 
 const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.SNACK_TELEGRAM_API) || 'https://api.telegram.org';
 const POLL_SECS = Number(process.env.SNACK_TELEGRAM_POLL_SECS) || 25;
+// Every call to Telegram rides ONE kept-open IPv4 connection pool: no new TLS handshake per message, and no wait on an IPv6 route that goes nowhere.
+const nodeHttp = require('http'), nodeHttps = require('https');
+const AGENT_S = new nodeHttps.Agent({ keepAlive: true, keepAliveMsecs: 20000, maxSockets: 64, maxFreeSockets: 16 });
+const AGENT_P = new nodeHttp.Agent({ keepAlive: true, keepAliveMsecs: 20000, maxSockets: 64, maxFreeSockets: 16 });
+function postJson(url, bodyText, ms) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url), https = u.protocol === 'https:', lib = https ? nodeHttps : nodeHttp; let done = false, timer = null;
+    const fin = (fn, v) => { if (done) return; done = true; clearTimeout(timer); fn(v); };
+    const req = lib.request({ protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method: 'POST', family: 4, agent: https ? AGENT_S : AGENT_P,
+      headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(bodyText) } }, res => {
+      const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => fin(resolve, { status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') })); res.on('error', e => fin(reject, e));
+    });
+    timer = setTimeout(() => { const e = new Error('Telegram did not answer in time'); fin(reject, e); req.destroy(); }, ms);
+    req.on('error', e => fin(reject, e)); req.end(bodyText);
+  });
+}
 // Treasure drops count in real minutes; the two dev-only knobs (ignored in production) let the tests run a "minute" in a fraction of a second.
 const DEV = process.env.NODE_ENV !== 'production';
 const MINUTE_MS = (DEV && Number(process.env.SNACK_TELEGRAM_MINUTE_MS)) || 60000, DROP_TICK_MS = (DEV && Number(process.env.SNACK_TELEGRAM_DROP_TICK_MS)) || 30000;
@@ -210,14 +226,12 @@ module.exports = function createBot(ctx) {
   let cfgCache = null, cfgAt = 0;
 
   // ---------- Telegram ----------
+  // Quick calls (a reply, a delete, a member check) give up after 12 s instead of making everyone wait; getUpdates passes its own, longer time.
   async function tg(method, params, ms) {
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 30000);
-    try {
-      const r = await fetch(API_BASE + '/bot' + TOKEN() + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(params || {}), signal: ac.signal });
-      const j = await r.json().catch(() => null);
-      if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; e.retry = j && j.parameters && j.parameters.retry_after; throw e; }
-      return j.result;
-    } finally { clearTimeout(t); }
+    const r = await postJson(API_BASE + '/bot' + TOKEN() + '/' + method, JSON.stringify(params || {}), ms || 12000);
+    let j = null; try { j = JSON.parse(r.text); } catch (_) {}
+    if (!j || j.ok !== true) { const e = new Error((j && j.description) || ('Telegram answered ' + r.status)); e.code = j && j.error_code; e.retry = j && j.parameters && j.parameters.retry_after; throw e; }
+    return j.result;
   }
   async function tgForm(method, fd, ms) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 60000);
@@ -584,9 +598,22 @@ module.exports = function createBot(ctx) {
       catch (e) { log.error && log.error('Telegram action failed: ' + e.message); return say(chat.id, TX[lang].err); }
     }
   }
+  // How fast the bot answers: the time one update takes to handle, and how long it waited since the person sent it (Telegram + our queue).
+  const lat = { n: 0, avgMs: 0, maxMs: 0, lastMs: 0, lagSec: 0, slow: 0, since: Date.now() };
   async function handle(u) {
-    try { st.lastUpdateAt = Date.now(); if (u.message) await onMessage(u.message); else if (u.callback_query) await onCallback(u.callback_query); }
+    const t0 = Date.now(), sent = u.message ? u.message.date : (u.callback_query && u.callback_query.message ? 0 : 0);
+    try { st.lastUpdateAt = Date.now(); if (sent) lat.lagSec = Math.max(0, Math.round((t0 / 1000 - sent) * 10) / 10); if (u.message) await onMessage(u.message); else if (u.callback_query) await onCallback(u.callback_query); }
     catch (e) { log.error && log.error('Telegram update failed: ' + e.message); }
+    const ms = Date.now() - t0; lat.n++; lat.lastMs = ms; lat.avgMs = Math.round(lat.n === 1 ? ms : lat.avgMs * 0.9 + ms * 0.1); if (ms > lat.maxMs) lat.maxMs = ms; if (ms > 2000) { lat.slow++; log.warn && log.warn('Telegram: one update took ' + ms + ' ms'); }
+  }
+  // Updates are handled AT THE SAME TIME (one waiting line per chat, so one person's messages still keep their order): a slow call for one chat no longer holds up
+  // everyone else, and the loop goes straight back to Telegram for the next update. At most 64 are in the air at once.
+  const lanes = new Map(); let inflight = 0;
+  const chatKeyOf = u => { const m = u.message || (u.callback_query && u.callback_query.message) || {}; return String((m.chat && m.chat.id) || (u.callback_query && u.callback_query.from && u.callback_query.from.id) || 'x'); };
+  function dispatch(u) {
+    const key = chatKeyOf(u), prev = lanes.get(key) || Promise.resolve(); inflight++;
+    const run = prev.then(() => handle(u)).catch(() => {}).then(() => { inflight--; if (lanes.get(key) === run) lanes.delete(key); });
+    lanes.set(key, run); return run;
   }
 
   // ---------- the loop ----------
@@ -599,7 +626,8 @@ module.exports = function createBot(ctx) {
         if (!st.me) { st.me = await tg('getMe', {}); await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {}); if (st.me && st.me.username && st.me.username !== cfg.botUsername) await saveConfig({ botUsername: String(st.me.username) }).catch(() => {}); }
         const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query'] }, (POLL_SECS + 15) * 1000);
         st.polls++; st.lastOkAt = Date.now(); st.lastError = ''; wait = 1000;
-        for (const u of ups) { st.offset = u.update_id + 1; await handle(u); }
+        for (const u of ups) { st.offset = u.update_id + 1; dispatch(u); }
+        while (inflight >= 64 && !st.stop) await new Promise(r => setTimeout(r, 15));   // never more than 64 at once
       } catch (e) {
         st.lastError = e.message; if (e.code === 401) { st.me = null; wait = 30000; } else wait = Math.min(30000, wait * 2);
         await new Promise(r => setTimeout(r, wait));
@@ -742,7 +770,7 @@ module.exports = function createBot(ctx) {
       let image = null, dropImage = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       try { const d = await db.collection('botMedia').doc('drop').get(); if (d.exists && d.data().b64) dropImage = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       const pics = []; for (const doc of HOWTO) { try { const d = await db.collection('botMedia').doc(doc).get(); pics.push(d.exists && d.data().b64 ? { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) } : null); } catch (_) { pics.push(null); } }
-      res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
+      res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', latency: { n: lat.n, avgMs: lat.avgMs, maxMs: lat.maxMs, lastMs: lat.lastMs, lagSec: lat.lagSec, slow: lat.slow }, lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         config: { enabled: cfg.enabled, dropPin: cfg.dropPin !== false, dropPinError: cfg.dropPinError || '', ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });

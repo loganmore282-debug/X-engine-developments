@@ -10,7 +10,7 @@ const srv = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'), dbsrc = 
 ok(/app\.get\('\/admin\/live', \(req, res\) => \{/.test(srv) && /writeVersions\(ADMIN_LIVE_COLLECTIONS\)/.test(srv), 'the server has /admin/live and it reads no database');
 ok(!/'adminSessions'|'memberSessions'/.test(srv.slice(srv.indexOf('const ADMIN_LIVE_COLLECTIONS'), srv.indexOf("app.get('/admin/live'"))), 'session collections (touched by every request) are not watched');
 ok((dbsrc.match(/bumpWrite\(this\._col\)/g) || []).length >= 6 && /module\.exports = \{[^}]*writeVersions/.test(dbsrc), 'every write path in db.js raises its collection counter');
-ok(/req\.path === '\/live' \? adminLiveLimiter/.test(srv), 'the one-second check has its own rate allowance');
+ok(/req\.path === '\/live' \|\| req\.path === '\/events'\) \? adminLiveLimiter/.test(srv), 'the one-second check has its own rate allowance');
 const s2 = fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8');
 ok(!/cm-spinner|cmSpin/.test(s2) && /function spinnerHtml\(\)\{ return '<div class="ld-text">Loading\.\.\.<\/div>'; \}/.test(s2), 'the ring loader is gone; the loader is the words Loading...');
 ok(/function btnBusyHtml\(text\)\{ return '<span class="verify-spin"[^\n]*\+esc\(text\); \}/.test(s2), 'busy buttons are unchanged: their small turning icon and their own word (Removing..., Crediting...)');
