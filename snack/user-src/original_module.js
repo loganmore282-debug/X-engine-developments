@@ -107,6 +107,7 @@ window.setLang = async function(code){
   document.documentElement.lang = code;
   try { if (typeof snIsDefaultBanner === 'function' && snIsDefaultBanner(STATE.homeBanner)) { STATE.homeBanner = snBannerNow(); if (typeof paintHome === 'function') paintHome(); } } catch (_) {}
   swAll(); paintLangButtons();
+  try { snOrnRefresh(); } catch (_) {}
 };
 // The language picker. From the EN pill (login, sign-up, Home) it is a small card hanging under the pill, drawn ABOVE the login
 // screen (a bottom sheet opened underneath it, so nothing seemed to happen); from the My page row it stays a sheet.
@@ -5509,9 +5510,13 @@ function snOrnament(){
   if (STATE && STATE.settings && STATE.settings.christmasSale === false) return '';
   const fr = LANG === 'fr', a = fr ? 'Soldes de' : 'Christmas', b = fr ? 'NOËL' : 'SALE';
   const label = fr ? 'Soldes de Noël' : 'Christmas SALE';
-  return '<span class="sn-orn" role="img" aria-label="' + esc(label) + '"><svg class="sn-orn-svg" viewBox="0 0 132 118" focusable="false"><use href="#snOrnSym"/>'
+  return '<span class="sn-orn" data-no-i18n role="img" aria-label="' + esc(label) + '"><svg class="sn-orn-svg" viewBox="0 0 132 118" focusable="false"><use href="#snOrnSym"/>'
     + '<text class="sn-orn-a" x="64" y="' + (fr ? 71.5 : 76) + '" text-anchor="middle" style="font-size:' + (fr ? 21 : 19) + 'px">' + esc(a) + '</text>'
     + '<text class="sn-orn-b" x="64" y="' + (fr ? 94 : 93) + '" text-anchor="middle" textLength="62" lengthAdjust="spacingAndGlyphs" style="font-size:' + (fr ? 24 : 27) + 'px">' + esc(b) + '</text></svg></span>';
+}
+// The words are chosen when Home is drawn, so a language change redraws every ornament in place (both ways, English <-> French).
+function snOrnRefresh(){
+  document.querySelectorAll('.sn-orn').forEach(o => { const box = document.createElement('div'); box.innerHTML = snOrnament(); const n = box.firstElementChild; if (n) o.replaceWith(n); });
 }
 function paintHome(){
   const products = (STATE.products || []).filter(p => p.active !== false);

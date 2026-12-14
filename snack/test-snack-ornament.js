@@ -48,8 +48,15 @@ const front = http.createServer((req, res) => {
     ok(i.font, 'the brush-script font is loaded from the app itself');
     const t1 = await p.evaluate(() => getComputedStyle(document.querySelector('.sn-orn')).transform); await sleep(900); const t2 = await p.evaluate(() => getComputedStyle(document.querySelector('.sn-orn')).transform);
     ok(t1 !== t2, 'it swings', [t1, t2]);
+    // the owner has uploaded their own Home banner: a language change then does NOT redraw Home by itself (this is what left "Soldes de Noël" on screen in English)
+    await p.evaluate(() => { window.snIsDefaultBanner = () => false; });
     await p.evaluate(() => setLang('fr')); await sleep(1800);
     i = await info(); ok(i.orn === i.cards && i.txt === 'Soldes de NOËL' && i.label === 'Soldes de Noël', 'in French the words are "Soldes de Noël"', i);
+    await p.evaluate(() => setLang('en')); await sleep(1800);
+    i = await info(); ok(i.orn === i.cards && i.txt === 'Christmas SALE' && i.label === 'Christmas SALE', 'back to English the words are "Christmas SALE" again (they do not stay French)', i);
+    await p.evaluate(() => setLang('fr')); await sleep(1500); await p.evaluate(() => setLang('en')); await sleep(1500);
+    i = await info(); ok(i.txt === 'Christmas SALE', 'and it still follows after switching several times', i);
+    ok(await p.evaluate(() => !!document.querySelector('.sn-orn[data-no-i18n]')), 'the ornament is kept out of the page-wide word swapper');
     // switched off in the admin
     await A('/admin/settings/update', { settings: { christmasSale: false } });
     await p.reload({ waitUntil: 'domcontentloaded' }); await sleep(7000); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
