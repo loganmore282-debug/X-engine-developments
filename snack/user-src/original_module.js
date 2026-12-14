@@ -5600,6 +5600,19 @@ function snCover(kind, sheet){
   }, 650);
 }
 snLoading = function(on){ const el = $('snLoad'); if (el) el.classList.remove('show'); };
+// Our own loader (the skeleton and the box), held up until the work is done and saying what is happening ("Processing..." for a payment) instead of a separate popup.
+function snHold(on, label){
+  if (on) {
+    snCover('list', true);
+    clearTimeout(_snCoverT); clearTimeout(window._snCoverOutT);   // it stays until snHold(false)
+    window._snCoverEnd = Date.now() + 25000;                       // the freeze safety net only lets go of it long after
+    const c = $('snCover'), t = c && c.querySelector('.sn-lbox b'); if (t) t.textContent = label || 'Loading...';
+    return;
+  }
+  const c = $('snCover'); if (!c || !c.classList.contains('show') || c.classList.contains('out')) return;
+  window._snCoverEnd = 0; c.classList.add('out');
+  clearTimeout(window._snCoverOutT); window._snCoverOutT = setTimeout(() => { c.classList.remove('show', 'out'); }, 330);
+}
 // Which skeleton belongs to a page (shared by every page change and every Back).
 function snKind(name){ return ({ network: 'team', promo: 'share', account: 'my', home: 'home' })[name] || 'list'; }
 // Back from a My page (Messages, Wallet, Balance Record, Download, the password pages) shows the loader again, like a tab change.
@@ -5843,11 +5856,11 @@ window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i 
 window.snRechCh = function(){};
 window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + Number(min).toLocaleString('en-US') + '.');
   if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
-  let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.add('show');
-  setTimeout(() => { ov.classList.remove('show'); notify('Recharges are not available right now.'); }, 650); };   // no gateway is connected: nothing else to open (Snack has no other payment pages)
+  snHold(true, 'Processing...');
+  setTimeout(() => { snHold(false); notify('Recharges are not available right now.'); }, 650); };   // no gateway is connected: nothing else to open (Snack has no other payment pages)
 // ---- BankPay: Pay shows the loader, then goes straight to BankPay's payment page (no card in between); the app checks the order in the background and says when the wallet is credited
 var _snBp = { id: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
-function snBpProc(on){ let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.toggle('show', !!on); }
+function snBpProc(on){ snHold(!!on, 'Processing...'); }   // OUR loader (skeleton + box) saying Processing..., not a separate popup
 // The order is remembered on this phone, so the app picks it up again when the member comes back from the payment page.
 function snBpSave(on){ try { if (on) localStorage.setItem('snack_bp_pending', JSON.stringify({ id: _snBp.id, amount: _snBp.amount, at: Date.now() })); else localStorage.removeItem('snack_bp_pending'); } catch (_) {} }
 function snBpStop(){ clearTimeout(_snBp.timer); _snBp.open = false; snBpSave(false); }

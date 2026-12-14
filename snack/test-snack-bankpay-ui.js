@@ -10,7 +10,7 @@ const orders = new Map();
 const fake = http.createServer((req, res) => {
   let b = ''; req.on('data', d => b += d); req.on('end', () => {
     const f = Object.fromEntries(new URLSearchParams(b)); res.setHeader('content-type', 'application/json');
-    if (req.url === '/Pay-payment.aspx') { orders.set(f.pay_orderid, { amount: f.pay_amount, closed: false }); return setTimeout(() => res.end(JSON.stringify({ returncode: 200, payurl: 'http://127.0.0.1:' + fake.address().port + '/pay/' + f.pay_orderid })), 900); }   // BankPay takes a moment: the loader has to be seen
+    if (req.url === '/Pay-payment.aspx') { orders.set(f.pay_orderid, { amount: f.pay_amount, closed: false, mobile: f.mobile, signed: f.pay_md5sign, hadMobileInSign: false }); return setTimeout(() => res.end(JSON.stringify({ returncode: 200, payurl: 'http://127.0.0.1:' + fake.address().port + '/pay/' + f.pay_orderid })), 900); }   // BankPay takes a moment: the loader has to be seen
     if (req.url === '/Pay-Trade-query.aspx') { const o = orders.get(f.orderid); if (!o) return res.end(JSON.stringify({ returncode: '-1' })); return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, act_amount: '0', returncode: '00', trade_state: o.closed ? 'CLOSED' : 'NOTPAY' })); }
     res.statusCode = 404; res.end('{}');
   });
@@ -39,11 +39,11 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(await p.evaluate(() => { const b = document.querySelector('.sn-chs.one button'); const r = b.getBoundingClientRect(); return r.width < document.documentElement.clientWidth * 0.6; }), 'the BankPay button is short, not full width');
     // Pay: the loader first, then BankPay's page in this same tab, and no "Complete your payment" card at all
     await p.evaluate(() => snRechAmt(2500)); await p.click('#depSubmitBtn'); await sleep(120);
-    ok(await p.evaluate(() => { const o = document.getElementById('snProc'); return !!o && o.classList.contains('show'); }), 'the loader shows first');
+    ok(await p.evaluate(() => { const o = document.getElementById('snCover'), l = o && o.querySelector('.sn-lbox b'); return !!o && o.classList.contains('show') && !!l && l.textContent === 'Processing...' && !document.querySelector('#snProc.show'); }), 'our own loader shows first and says Processing... (no separate popup)');
     let went = false; for (let i = 0; i < 30 && !went; i++) { await sleep(300); went = /\/pay\//.test(p.url()); }
     ok(went, 'then the page goes to BankPay\'s payment link: ' + p.url());
     // the member comes back to the app (the order was remembered): BankPay's signed notice arrives and the app says so by itself
-    const [ref] = [...orders.keys()]; ok(!!ref, 'the order reached BankPay'); const w0 = await wallet();
+    const [ref] = [...orders.keys()]; ok(!!ref, 'the order reached BankPay'); ok(orders.get(ref).mobile === '0671122334', 'the member\'s own number goes to BankPay (0 + 9 digits), so its page does not fill 0000000000', orders.get(ref)); const w0 = await wallet();
     await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(2500);
     ok(await p.evaluate(() => !document.getElementById('snBp') && !/Complete your payment/.test(document.body.innerText)), 'no "Complete your payment" card appears');
     const f = { memId: MID, orderNo: ref, transId: 'TUI1', payAmount: '2500', datetime: '20261208101010', code: '1' }; f.sign = bankpay.sign(f, SECRET);

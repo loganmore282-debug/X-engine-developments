@@ -15,7 +15,9 @@ const fake = http.createServer((req, res) => {
     if (req.url === '/Pay-payment.aspx') {
       ok(/application\/x-www-form-urlencoded/.test(req.headers['content-type']), 'the order is a form POST, not JSON');
       if (refuse) return res.end(JSON.stringify({ status: 0, msg: 'Merchant ID error' }));
-      const want = bankpay.sign(f, SECRET);
+      const { mobile: payerMobile, ...signedFields } = f;   // BankPay's doc: the payer's mobile is optional and NOT part of the signature
+      const want = bankpay.sign(signedFields, SECRET);
+      if (payerMobile !== undefined) ok(/^06\d{8}$/.test(payerMobile), 'the payer\'s number goes to BankPay as 0 + 9 digits: ' + payerMobile);
       if (f.pay_md5sign !== want) return res.end(JSON.stringify({ status: 0, msg: 'sign error' }));
       eq([f.pay_memberid, f.pay_currency, f.pay_bankcode, f.return_type], [MID, 'XAF', 'bank', 'json'], 'order fields');
       ok(/^[A-Za-z0-9]{16,32}$/.test(f.pay_orderid), 'order id is 16-32 characters: ' + f.pay_orderid);
