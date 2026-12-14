@@ -3607,6 +3607,7 @@ async function renderBot(silent){
       ${sw('ciOn',c.checkinEnabled,'Members can check in through the bot','Once a day (Cameroon time). The member sends their phone number once, no password is needed, and the reward goes to that account.')}
       <label>Check-in reward (${adminCur()})</label><input id="ciAmt" type="number" min="1" step="1" inputmode="numeric" value="${esc(c.checkinReward)}">
       <h3 style="margin:16px 0 4px;font-size:15px">Referral targets</h3>
+      ${sw('refOn',c.refEnabled!==false,'Referral rewards are open in the bot','Untick to close them. Targets left empty fall back to the 8 standard tasks.')}
       <p class="muted" style="margin:0 0 6px">When a member has invited this many friends, they receive the reward once, through the bot. Leave a row empty to skip it. Up to 10 targets.</p>
       ${tierRows}
       ${sw('refBuy',c.refNeedPurchase,'Count only friends who bought a product','Untick to count every friend who joined with the member’s code (easier to cheat with fake accounts).')}
@@ -3642,7 +3643,7 @@ async function renderBot(silent){
   $('botSave').addEventListener('click', async()=>{
     const tiersOut=[...document.querySelectorAll('.refC')].map((el,i)=>({count:el.value.trim(),reward:document.querySelectorAll('.refR')[i].value.trim()}));
     const btns=[...document.querySelectorAll('.welBtnT')].map((el,i)=>({text:el.value.trim(),url:document.querySelectorAll('.welBtnU')[i].value.trim()}));
-    const d=await api('/admin/bot/save',{botLang:$('botLang').value,enabled:$('botOn').checked,requireGroup:$('botReq').checked,checkinEnabled:$('ciOn').checked,checkinReward:$('ciAmt').value,refTiers:tiersOut,refNeedPurchase:$('refBuy').checked,modEnabled:$('modOn').checked,modLinks:$('modLinks').checked,modSpam:$('modSpam').checked,modFlood:$('modFlood').checked,modJoinLeave:$('modJL').checked,modWarn:$('modWarn').checked,floodMax:$('floodMax').value,floodSecs:$('floodSecs').value,strikeLimit:$('strikeLimit').value,muteMinutes:$('muteMinutes').value,bannedWords:$('bannedWords').value,linkAllow:$('linkAllow').value,welcomeEnabled:$('welOn').checked,welcomeText:$('welText').value,welcomeDeleteSecs:$('welSecs').value,welcomeButtons:btns});
+    const d=await api('/admin/bot/save',{botLang:$('botLang').value,enabled:$('botOn').checked,requireGroup:$('botReq').checked,checkinEnabled:$('ciOn').checked,checkinReward:$('ciAmt').value,refTiers:tiersOut,refEnabled:$('refOn').checked,refNeedPurchase:$('refBuy').checked,modEnabled:$('modOn').checked,modLinks:$('modLinks').checked,modSpam:$('modSpam').checked,modFlood:$('modFlood').checked,modJoinLeave:$('modJL').checked,modWarn:$('modWarn').checked,floodMax:$('floodMax').value,floodSecs:$('floodSecs').value,strikeLimit:$('strikeLimit').value,muteMinutes:$('muteMinutes').value,bannedWords:$('bannedWords').value,linkAllow:$('linkAllow').value,welcomeEnabled:$('welOn').checked,welcomeText:$('welText').value,welcomeDeleteSecs:$('welSecs').value,welcomeButtons:btns});
     say(d,'Saved'); if(d.status==='success') renderBot();
   });
   $('botPair').addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); });

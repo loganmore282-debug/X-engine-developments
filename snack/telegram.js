@@ -20,7 +20,7 @@ const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFloo
 // The owner's referral tasks (Tâche 1 .. 8): friends needed -> reward in FCFA.
 const DEFAULT_TIERS = [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 24000], [100, 40000], [150, 60000], [200, 80000]].map(([count, reward]) => ({ count, reward }));
 // botLang: 'fr' (default: the bot always speaks French), 'en', or 'auto' (each member's own Telegram language).
-const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refNeedPurchase: true, botLang: 'fr' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
+const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refEnabled: true, refNeedPurchase: true, botLang: 'fr' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -179,14 +179,16 @@ module.exports = function createBot(ctx) {
     return showMenu(chatId, lang, out);
   }
   const tiersOf = cfg => (Array.isArray(cfg.refTiers) ? cfg.refTiers : []).map(x => ({ count: Math.round(Number(x && x.count)), reward: Math.round(Number(x && x.reward)) })).filter(x => x.count > 0 && x.reward > 0).sort((a, b) => a.count - b.count);
+  // An empty saved list (rows left blank) means "the 8 default tasks", never "no tasks"; the switch below is how the owner closes referral rewards.
+  const tiersFull = cfg => { const t = tiersOf(cfg); return t.length ? t : DEFAULT_TIERS.map(x => Object.assign({}, x)); };
   async function validFriends(uid, needBuy) {
     const snap = await db.collection('users').where('referredBy', '==', uid).get(); let n = 0;
     snap.forEach(d => { const v = d.data(); if (v.status === 'banned' || v.registrationDone === false) return; if (needBuy && !(Number(v.totalInvested) > 0)) return; n++; });
     return n;
   }
   async function referral(chatId, lang, c) {
-    const t = TX[lang], cfg = await config(), tiers = tiersOf(cfg);
-    if (!tiers.length) return showMenu(chatId, lang, t.rrOff);
+    const t = TX[lang], cfg = await config(), tiers = tiersFull(cfg);
+    if (cfg.refEnabled === false) return showMenu(chatId, lang, t.rrOff);
     const uid = c.memberId; let out = null;
     await withLock('botref:' + uid, async () => {
       const u = await db.collection('users').doc(uid).get();
@@ -418,7 +420,7 @@ module.exports = function createBot(ctx) {
       let image = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
-        config: { enabled: cfg.enabled, groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersOf(cfg), refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
+        config: { enabled: cfg.enabled, groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -426,7 +428,7 @@ module.exports = function createBot(ctx) {
     if (!owner(req, res)) return;
     try {
       const b = req.body || {}, p = {};
-      for (const k of ['enabled', 'requireGroup', 'checkinEnabled', 'refNeedPurchase', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn', 'welcomeEnabled']) if (k in b) p[k] = b[k] === true;
+      for (const k of ['enabled', 'requireGroup', 'checkinEnabled', 'refEnabled', 'refNeedPurchase', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn', 'welcomeEnabled']) if (k in b) p[k] = b[k] === true;
       if ('botLang' in b) { if (!['fr', 'en', 'auto'].includes(b.botLang)) return bad(res, 'Choose French, English or each member’s own language.'); p.botLang = b.botLang; }
       if ('refTiers' in b) {
         if (!Array.isArray(b.refTiers) || b.refTiers.length > 12) return bad(res, 'At most 12 referral targets.');

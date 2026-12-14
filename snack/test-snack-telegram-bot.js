@@ -107,6 +107,11 @@ const wallet = async m => Number((await J('GET', '/account', null, false, m.tok)
   const F1 = 7010; inGroup.add('7010'); say(F1, '/start', { lang: 'fr' }); const fr = await waitFor(s => s.chat === String(F1) && /Que souhaitez-vous faire/.test(s.text || ''), 'a French Telegram gets the French menu');
   eq(fr.kb.inline_keyboard.map(row => row[0].text), ['✅ Présence quotidienne', '🎯 Récompenses de parrainage'], 'with French buttons (emojis too)');
   tap(F1, 'm:ci', { lang: 'fr' }); await waitFor(s => s.chat === String(F1) && /chiffres commençant par 6/.test(s.text || ''), 'and the number hint in French');
+  // an empty list of targets (an old save) shows the 8 standard tasks; the switch is what closes referral rewards
+  eq((await J('POST', '/admin/bot/save', { refTiers: [{ count: '', reward: '' }] }, true)).s, 200, 'the owner saves with every row empty'); r = await J('GET', '/admin/bot/status', null, true);
+  eq([r.j.config.refTiers.length, r.j.config.refTiers[0], r.j.config.refTiers[7], r.j.config.refEnabled], [8, { count: 5, reward: 2000 }, { count: 200, reward: 80000 }, true], 'empty rows fall back to the 8 standard tasks');
+  eq((await J('POST', '/admin/bot/save', { refEnabled: false }, true)).s, 200, 'the owner closes referral rewards'); await sleep(3200); i0 = mark(); tap(U1, 'm:rr'); await waitFor(s => sent.indexOf(s) >= i0 && /not open/.test(s.text || ''), 'and the bot says they are not open');
+  eq((await J('POST', '/admin/bot/save', { refEnabled: true, refTiers: [{ count: 1, reward: 100 }, { count: 2, reward: 300 }, { count: 1000, reward: 5000 }] }, true)).s, 200, 'reopened with the earlier targets'); await sleep(3200);
   // the bot speaks French by default, whatever the Telegram language is
   eq((await J('POST', '/admin/bot/save', { botLang: 'xx' }, true)).s, 400, 'an unknown language is refused'); eq((await J('POST', '/admin/bot/save', { botLang: 'fr' }, true)).s, 200, 'the owner picks French'); await sleep(3200);
   i0 = mark(); say(U1, '/start'); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === String(U1) && /Que souhaitez-vous faire/.test(s.text || ''), 'an English-language Telegram still gets the French menu');

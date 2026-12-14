@@ -186,6 +186,8 @@ D = {
  'Choose French, English or each member’s own language.': 'Choisissez le français, l’anglais ou la langue de chaque membre.',
  'At most 12 referral targets.': '12 objectifs de parrainage au maximum.',
  'When a member has invited this many friends, they receive the reward once, through the bot. Leave a row empty to skip it. Up to 10 targets.': "Quand un membre a invité ce nombre d'amis, il reçoit la récompense une fois, via le bot. Laissez une ligne vide pour l'ignorer. Jusqu'à 10 objectifs.",
+ 'Referral rewards are open in the bot': 'Les récompenses de parrainage sont ouvertes dans le bot',
+ 'Untick to close them. Targets left empty fall back to the 8 standard tasks.': 'Décochez pour les fermer. Les objectifs laissés vides reviennent aux 8 tâches standard.',
 }
 # sentences with a changing part (day, time, count, name)
 P = [
