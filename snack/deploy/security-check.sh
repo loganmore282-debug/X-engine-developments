@@ -44,7 +44,10 @@ systemctl is-enabled unattended-upgrades >/dev/null 2>&1 && p "automatic securit
 
 echo "== The code that is served"
 if [ -f "$SNACK/user/index.html" ]; then
-  grep -q "k7x2" "$SNACK/user/index.html" && f "the app bundle shows the server path in plain text" || p "the app bundle hides the server path"
+  # The API prefix (/k7x2) is public by design: every phone has to call it, and it shows in any network tab. What must stay hidden is the admin panel's own address and its routes.
+  AP=$(sed -n 's/^ADMIN_PATH=\${SNACK_ADMIN_PATH:-\([A-Za-z0-9]*\)}.*/\1/p' "$SNACK/deploy/update-vps.sh" 2>/dev/null | head -1)
+  if [ -n "$AP" ] && grep -q "$AP" "$SNACK/user/index.html" "$SNACK/user/sw.js" 2>/dev/null; then f "the member app files contain the hidden admin address"; else p "the member app files do not contain the hidden admin address"; fi
+  grep -q "/admin/" "$SNACK/user/index.html" "$SNACK/user/sw.js" 2>/dev/null && w "the member app files mention an admin route" || p "the member app files mention no admin route"
   grep -qiE 'BANKPAY_KEY|ADMIN_KEY|FIREBASE_SERVICE' "$SNACK/user/index.html" "$SNACK/admin/index.html" 2>/dev/null && f "a secret name appears in the served files" || p "no secret name in the served files"
 fi
 cd /srv/snack-src 2>/dev/null && { [ -z "$(git status --porcelain 2>/dev/null)" ] && p "the code folder matches what was pulled (no hand edits)" || w "files were changed by hand on the server: $(git status --porcelain | head -3 | tr '\n' ' ')"; p "version $(git log --oneline -1 2>/dev/null)"; }
