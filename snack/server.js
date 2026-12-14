@@ -193,7 +193,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // route once, before that route was added here too.
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
-const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save', '/admin/bot/welcome-image', '/admin/bot/drop-image']);
+const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save', '/admin/bot/welcome-image', '/admin/bot/drop-image', '/admin/bot/howto1-image', '/admin/bot/howto2-image']);
 const HUGE_JSON_ROUTES = new Set([]);
 // The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only.
 const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);

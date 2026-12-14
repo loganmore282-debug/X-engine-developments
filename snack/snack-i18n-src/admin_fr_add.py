@@ -247,6 +247,14 @@ D = {
  'The bot then asks what it is: tap Save as the welcome message, or Save as the treasure chest message.': "Le bot demande ensuite de quoi il s'agit : touchez Enregistrer comme message de bienvenue, ou Enregistrer comme message du coffre au trésor.",
  'The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.': "Le message du coffre au trésor doit contenir {code} à l'endroit où le code doit apparaître. Un message sans image supprime l'ancienne image.",
  "A picture with a long text: send the text first, then the picture alone (Telegram limits a picture's caption to about 1000 characters). The bot joins them.": "Une image avec un long texte : envoyez d'abord le texte, puis l'image seule (Telegram limite la légende d'une image à environ 1000 caractères). Le bot les réunit.",
+ 'How many members can use each code (0 = everyone)': 'Combien de membres peuvent utiliser chaque code (0 = tout le monde)',
+ 'Instruction pictures (sent before the code)': "Images d'instruction (envoyées avant le code)",
+ 'Two pictures that show members how to claim. They go to the same places as the code, a few minutes before it (or right before it with 0). Leave them empty to send none.': "Deux images qui montrent aux membres comment réclamer. Elles vont aux mêmes endroits que le code, quelques minutes avant lui (ou juste avant avec 0). Laissez-les vides pour n'en envoyer aucune.",
+ 'Send the pictures this many minutes before the code (0 = right before it)': 'Envoyer les images ce nombre de minutes avant le code (0 = juste avant)',
+ 'Remove instruction picture 1?': "Retirer l'image d'instruction 1 ?",
+ 'Remove instruction picture 2?': "Retirer l'image d'instruction 2 ?",
+ 'How many members can use each code: 0 (everyone) to 100000.': 'Nombre de membres pouvant utiliser chaque code : de 0 (tout le monde) à 100000.',
+ 'Send the instruction pictures 0 to 120 minutes before the code.': "Envoyez les images d'instruction de 0 à 120 minutes avant le code.",
 }
 # sentences with a changing part (day, time, count, name)
 P = [

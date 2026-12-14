@@ -26,7 +26,7 @@ const DEFAULT_TIERS = [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 2400
 const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refEnabled: true, refAuto: true, refNeedPurchase: true, botLang: 'fr',
   // Treasure chest drops: the bot makes a real treasure code every dropEveryMin minutes (inside the optional Cameroon-time window) and posts it to the group.
   ownerTgId: '',
-  dropEnabled: false, dropTimes: '09:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 50, dropMax: 200, dropUses: 20, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
+  dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -163,7 +163,8 @@ function splitButtons(text) {
 const OT = {
   fr: {
     got: (len, pic, nb) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).` + (pic ? '' : '\nPour ajouter une image, envoyez-la maintenant (sans légende).') + '\nQue voulez-vous en faire ?',
-    btnW: '👋 Enregistrer comme message de bienvenue', btnT: '🎁 Enregistrer comme message du coffre au trésor', btnX: '✖ Annuler',
+    btnW: '👋 Enregistrer comme message de bienvenue', btnT: '🎁 Enregistrer comme message du coffre au trésor', btnX: '✖ Annuler', btnP: n => `🖼 Enregistrer comme image d’instruction ${n}`,
+    savedP: n => `✅ Image d’instruction ${n} enregistrée. Les deux images partent avant le message du coffre au trésor.`, needPic: 'Envoyez d’abord l’image (comme photo), puis touchez ce bouton.',
     none: 'Rien n’est en attente. Envoyez-moi d’abord le message (texte, ou image avec légende). Pour des boutons, ajoutez à la fin des lignes : Bouton : Nom | https://lien',
     cancelled: 'Annulé.', unsupported: 'Envoyez l’image comme photo (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Les vidéos et les fichiers ne sont pas pris en charge.',
     empty: 'Ajoutez du texte à votre message, puis renvoyez-le.', noCode: 'Le message du coffre doit contenir {code} à l’endroit où le code doit apparaître. Modifiez-le puis renvoyez-le.',
@@ -174,7 +175,8 @@ const OT = {
   },
   en: {
     got: (len, pic, nb) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).` + (pic ? '' : '\nTo add a picture, send it now (no caption needed).') + '\nWhat should I do with it?',
-    btnW: '👋 Save as the welcome message', btnT: '🎁 Save as the treasure chest message', btnX: '✖ Cancel',
+    btnW: '👋 Save as the welcome message', btnT: '🎁 Save as the treasure chest message', btnX: '✖ Cancel', btnP: n => `🖼 Save as instruction picture ${n}`,
+    savedP: n => `✅ Instruction picture ${n} saved. The two pictures go out before the treasure chest message.`, needPic: 'Send the picture first (as a photo), then tap this button.',
     none: 'Nothing is waiting. Send me the message first (text, or a picture with a caption). For buttons, add lines at the end like: Button: Name | https://link',
     cancelled: 'Cancelled.', unsupported: 'Send the picture as a photo (JPG, PNG, WEBP or GIF under 3 MB). Videos and files are not supported.',
     empty: 'Add some text to your message, then send it again.', noCode: 'The treasure chest message must contain {code} where the code should appear. Change it and send it again.',
@@ -183,6 +185,18 @@ const OT = {
     savedT: (pic, nb, extra) => `✅ Treasure chest message saved (picture: ${pic ? 'yes' : 'no'}, button: ${nb ? 'yes' : 'no'}). The next codes use it.` + (extra ? '\nOnly the first button is kept.' : ''),
     myid: id => `Your Telegram ID: <code>${id}</code>\nEnter it in the admin panel, Telegram tab, so the bot listens only to you.`
   }
+};
+// The two instruction pictures (botMedia/howto1, howto2) go out BEFORE the code: dropPicLeadMin minutes before each daily time (0 = right before the code message).
+// Returns the daily slot ("YYYY-MM-DD HH:MM") whose pictures are due now, or null.
+function picDue(cfg, todayKey, localMin) {
+  const times = parseTimes(cfg && cfg.dropTimes); if (!times || !times.length) return null;
+  const lead = Math.max(0, Math.min(120, Math.round(Number(cfg.dropPicLeadMin) || 0))); if (!(lead > 0)) return null;
+  const next = times.find(m => m > localMin && m - lead <= localMin); if (next === undefined) return null;
+  const key = todayKey + ' ' + fmtHM(next); return (String(cfg.lastPicSlot || '') !== key && String(cfg.lastDropSlot || '') < key) ? key : null;
+}
+const DROP_TEXT_ALL = {
+  fr: '🎁 Coffre au trésor !\n\nCode : {code}\nRécompense : de {min} à {max}\nValable {expires}, pour tous les membres.\n\nEntrez-le vite dans l’application, page « Coffre au trésor » !',
+  en: '🎁 Treasure chest!\n\nCode: {code}\nReward: {min} to {max}\nValid for {expires}, for every member.\n\nEnter it quickly in the app, on the Treasure Chest page!'
 };
 const DROP_TEXT = {
   fr: '🎁 Coffre au trésor !\n\nCode : {code}\nRécompense : de {min} à {max}\nValable {expires}, pour les {uses} premiers membres.\n\nEntrez-le vite dans l’application, page « Coffre au trésor » !',
@@ -506,13 +520,17 @@ module.exports = function createBot(ctx) {
     if (waiting && fileId && !stored && !btns.length && (waiting.text || (waiting.buttons || []).length)) { stored = String(waiting.text || ''); btns = (waiting.buttons || []).slice(0, 4); }
     else if (waiting && !fileId && waiting.fileId && !String(waiting.text || '').trim() && !(waiting.buttons || []).length) fileId = waiting.fileId;
     await putChat(chat.id, { fmt: { text: stored, fileId, buttons: btns, at: Date.now() } });
-    await say(chat.id, o.got(stored.length, !!fileId, btns.length), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }], [{ text: o.btnX, callback_data: 'fmt:x' }]]));
+    await say(chat.id, o.got(stored.length, !!fileId, btns.length), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }]].concat(fileId ? [[{ text: o.btnP(1), callback_data: 'fmt:p1' }], [{ text: o.btnP(2), callback_data: 'fmt:p2' }]] : [], [[{ text: o.btnX, callback_data: 'fmt:x' }]])));
     return true;
   }
   async function ownerSave(cb, data, chat, from, lang) {
     const o = OT[lang], c = await getChat(chat.id), f = c.fmt;
     if (data === 'fmt:x') { await putChat(chat.id, { fmt: null }); return say(chat.id, o.cancelled); }
     if (!f || !f.at || Date.now() - f.at > FMT_TTL) return say(chat.id, o.none);
+    if (data === 'fmt:p1' || data === 'fmt:p2') {   // an instruction picture (the text, if any, is not used)
+      if (!f.fileId) return say(chat.id, o.needPic); let pic; try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); }
+      const n = data === 'fmt:p1' ? 1 : 2; await db.collection('botMedia').doc('howto' + n).set({ mime: pic.mime, b64: pic.b64, size: pic.size, fileId: '', at: Date.now() }); await putChat(chat.id, { fmt: null }); await audit('bot_howto' + n + '_picture_sent', { size: pic.size }); return say(chat.id, o.savedP(n));
+    }
     const welcome = data === 'fmt:w', slug = welcome ? 'welcome' : 'drop', text = String(f.text || '');
     if (!text.trim()) return say(chat.id, o.empty); if (text.length > TEXT_MAX) return say(chat.id, o.tooLong); if (!welcome && !/\{code\}/.test(text)) return say(chat.id, o.noCode);
     let pic = null; if (f.fileId) { try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); } }
@@ -554,7 +572,7 @@ module.exports = function createBot(ctx) {
     tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
     if (!chat || chat.type !== 'private') return;
     const cfg = await config();
-    if (/^fmt:[wtx]$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
+    if (/^fmt:(?:[wtx]|p[12])$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
     if (data === 'ok:join') { memberCache.delete(String(from.id)); if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, true); return showMenu(chat.id, lang); }
     if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, false);
     const c = await getChat(chat.id);
@@ -594,9 +612,9 @@ module.exports = function createBot(ctx) {
   let dropTimer = null, dropBusy = false;
   const spanText = (mins, lang) => { const m = Math.round(mins), fr = lang === 'fr'; if (m >= 1440 && m % 1440 === 0) { const d = m / 1440; return fr ? d + ' jour' + (d > 1 ? 's' : '') : d + ' day' + (d > 1 ? 's' : ''); } if (m >= 60 && m % 60 === 0) { const h = m / 60; return fr ? h + ' heure' + (h > 1 ? 's' : '') : h + ' hour' + (h > 1 ? 's' : ''); } return m + ' minute' + (m > 1 ? 's' : ''); };
   function renderDrop(cfg, code, lang) {
-    const raw = String(cfg.dropText || '').trim() || DROP_TEXT[lang], n = x => esc(numFmt(money(x), lang));
+    const everyone = !(Math.round(Number(cfg.dropUses)) >= 1), raw = String(cfg.dropText || '').trim() || (everyone ? DROP_TEXT_ALL : DROP_TEXT)[lang], n = x => esc(numFmt(money(x), lang));
     return fmtRich(raw).replace(/\{code\}/g, () => '<code>' + esc(code) + '</code>').replace(/\{min\}/g, () => '<b>' + n(cfg.dropMin) + '</b>').replace(/\{max\}/g, () => '<b>' + n(cfg.dropMax) + '</b>')
-      .replace(/\{uses\}/g, () => '<b>' + Math.round(Number(cfg.dropUses)) + '</b>').replace(/\{expires\}/g, () => '<b>' + esc(spanText(cfg.dropExpireMin, lang)) + '</b>');
+      .replace(/\{uses\}/g, () => '<b>' + (everyone ? (lang === 'en' ? 'everyone' : 'tout le monde') : Math.round(Number(cfg.dropUses))) + '</b>').replace(/\{expires\}/g, () => '<b>' + esc(spanText(cfg.dropExpireMin, lang)) + '</b>');
   }
   // When will the next code go out? (a time, or 0 when drops are off)
   function nextDropAt(cfg) {
@@ -625,7 +643,7 @@ module.exports = function createBot(ctx) {
   // who started the bot. A code nobody could be told about is switched off again.
   async function runDrop(cfg) {
     const min = Number(cfg.dropMin), max = Number(cfg.dropMax), uses = Math.round(Number(cfg.dropUses)), mins = Math.round(Number(cfg.dropExpireMin));
-    if (!(min > 0) || !(max >= min) || !(uses >= 1) || !(mins >= 1)) throw new Error('The treasure drop numbers are not valid. Open the Telegram tab and check them.');
+    if (!(min > 0) || !(max >= min) || !(uses >= 0) || !(mins >= 1)) throw new Error('The treasure drop numbers are not valid. Open the Telegram tab and check them.');
     const toGroup = cfg.dropToGroup !== false && !!cfg.groupChatId, toUsers = cfg.dropToUsers !== false;
     if (!toGroup && !toUsers) throw new Error('Choose where the code goes: the group, the members who started the bot, or both.');
     const made = await makeTreasureCode({ minReward: min, maxReward: max, maxUses: uses, durationSeconds: mins * 60, buyersOnly: cfg.dropBuyersOnly === true }, 'telegram-bot');
@@ -649,6 +667,32 @@ module.exports = function createBot(ctx) {
     if (!stats.group && !stats.users) { try { await db.collection('promoCodes').doc(made.id).update({ active: false }); } catch (_) {} throw new Error('Telegram refused the message: ' + (groupErr || 'no member could be reached')); }
     return { made, stats };
   }
+  // The two instruction pictures (how to claim) that go out before the code message.
+  const HOWTO = ['howto1', 'howto2'];
+  async function howtoDocs() { const out = []; for (const doc of HOWTO) { try { const d = await db.collection('botMedia').doc(doc).get(); if (d.exists && d.data().b64) out.push(doc); } catch (_) {} } return out; }
+  async function sendPhotoDoc(chatId, doc) {
+    const ref = db.collection('botMedia').doc(doc), d = await ref.get(), media = d.exists ? d.data() : null; if (!media || !media.b64) return null;
+    const gif = media.mime === 'image/gif', field = gif ? 'animation' : 'photo', method = gif ? 'sendAnimation' : 'sendPhoto';
+    if (media.fileId) { try { return await tg(method, { chat_id: chatId, [field]: media.fileId }); } catch (e) { if (e.code === 403 || e.code === 429) throw e; await ref.update({ fileId: '' }).catch(() => {}); } }
+    const fd = new FormData(); fd.append('chat_id', String(chatId)); fd.append(field, new Blob([Buffer.from(media.b64, 'base64')], { type: media.mime }), doc + '.' + (EXT[media.mime] || 'jpg'));
+    const r = await tgForm(method, fd), id = gif ? (r.animation && r.animation.file_id) : (Array.isArray(r.photo) && r.photo.length ? r.photo[r.photo.length - 1].file_id : ''); if (id) await ref.update({ fileId: id }).catch(() => {}); return r;
+  }
+  // Sends the instruction pictures to the group and/or to everyone who started the bot (the same people the code goes to). A problem with one chat never stops the others.
+  async function sendDropPics(cfg) {
+    const docs = await howtoDocs(); if (!docs.length) return null; const stats = { at: Date.now(), group: false, users: 0, blocked: 0, failed: 0 };
+    const sendAll = async chatId => { for (const doc of docs) { try { await sendPhotoDoc(chatId, doc); } catch (e) { if (e.code === 429 && e.retry) { await sleepMs(Math.min(30, Number(e.retry) || 1) * 1000); await sendPhotoDoc(chatId, doc); } else throw e; } } };
+    if (cfg.dropToGroup !== false && cfg.groupChatId) { try { await sendAll(cfg.groupChatId); stats.group = true; } catch (e) { log.warn && log.warn('Instruction pictures to the group failed: ' + e.message); } }
+    if (cfg.dropToUsers !== false) {
+      const snap = await db.collection('botChats').get(), chats = []; snap.forEach(x => { const c = x.data(); if (c && c.blocked !== true) chats.push({ id: x.id, c }); }); const needGroup = cfg.requireGroup !== false && !!cfg.groupChatId;
+      for (const ch of chats) {
+        if (st.stop) break;
+        try { if (needGroup && !(await inGroup(cfg, Number(ch.id)))) continue; await sendAll(ch.id); stats.users++; }
+        catch (e) { if (e.code === 403) { stats.blocked++; await putChat(ch.id, { blocked: true }).catch(() => {}); } else stats.failed++; }
+        await sleepMs(DEV ? 5 : 40);
+      }
+    }
+    await audit('bot_drop_pictures', { group: stats.group, users: stats.users }); return stats;
+  }
   // The timer calls this every few seconds; the owner never has to press anything. `force` (the panel's "Send one now" test button) ignores the schedule.
   async function dropTick(force) {
     if (dropBusy) return null; dropBusy = true;
@@ -659,9 +703,14 @@ module.exports = function createBot(ctx) {
         if (cfg.enabled !== true || cfg.dropEnabled !== true) return null;
         const times = parseTimes(cfg.dropTimes);
         if (!(times && times.length) && !(Number(cfg.lastDropAt) > 0)) { await saveConfig({ lastDropAt: Date.now() }); return null; }
+        // the instruction pictures go out a few minutes BEFORE the daily time (marked first, so a failure never repeats them)
+        const target = (cfg.dropToGroup !== false && cfg.groupChatId) || cfg.dropToUsers !== false, pk = target ? picDue(cfg, todayKey, localMin) : null;
+        if (pk && (await howtoDocs()).length) { await saveConfig({ lastPicSlot: pk }); cfg.lastPicSlot = pk; try { const ps = await sendDropPics(cfg); if (ps) await saveConfig({ dropPicStats: ps }); } catch (e) { log.warn && log.warn('Instruction pictures failed: ' + e.message); } }
         plan = dropPlan(cfg, Date.now(), todayKey, localMin, MINUTE_MS); if (!plan) return null;
       }
       await saveConfig(Object.assign({ lastDropAt: Date.now() }, plan && plan.slot ? { lastDropSlot: plan.slot } : {}));   // marked BEFORE sending: a failure waits for the next time instead of retrying on every tick
+      // the pictures always come first: right before the code when they were not sent ahead of time (interval way, the test button, or a daily time that was missed)
+      if (force || !plan || !plan.slot || String(cfg.lastPicSlot || '') !== plan.slot) { try { const ps = await sendDropPics(cfg); if (ps) await saveConfig(Object.assign({ dropPicStats: ps }, plan && plan.slot ? { lastPicSlot: plan.slot } : {})); } catch (e) { log.warn && log.warn('Instruction pictures failed: ' + e.message); } }
       try { const r = await runDrop(cfg); await saveConfig({ dropError: '', dropStats: r.stats }); await audit('bot_treasure_drop', { id: r.made.id, group: r.stats.group, users: r.stats.users }); return r.made; }
       catch (e) { await saveConfig({ dropError: String(e.message || e).slice(0, 300) }); throw e; }
     } finally { dropBusy = false; }
@@ -680,9 +729,10 @@ module.exports = function createBot(ctx) {
       const cfg = await config(true);
       let image = null, dropImage = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       try { const d = await db.collection('botMedia').doc('drop').get(); if (d.exists && d.data().b64) dropImage = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
+      const pics = []; for (const doc of HOWTO) { try { const d = await db.collection('botMedia').doc(doc).get(); pics.push(d.exists && d.data().b64 ? { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) } : null); } catch (_) { pics.push(null); } }
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
-        config: { enabled: cfg.enabled, ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, defaultText: DROP_TEXT[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
+        config: { enabled: cfg.enabled, ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -711,7 +761,8 @@ module.exports = function createBot(ctx) {
         if ('dropEveryMin' in b) { const v = Math.round(Number(b.dropEveryMin)); if (!Number.isFinite(v) || v < 5 || v > 43200) return bad(res, 'Send a new code every 5 minutes to 30 days.'); p.dropEveryMin = v; }
         if ('dropFrom' in b || 'dropTo' in b) { const a = String(b.dropFrom || '').trim(), c = String(b.dropTo || '').trim(); if ((a === '') !== (c === '') || (a && (toMin(a) === null || toMin(c) === null))) return bad(res, 'Set both hours (like 08:00 and 22:00), or leave both empty for any time.'); p.dropFrom = a; p.dropTo = c; }
         if ('dropMin' in b || 'dropMax' in b) { const mn = Math.round(Number('dropMin' in b ? b.dropMin : cur.dropMin) * 100) / 100, mx = Math.round(Number('dropMax' in b ? b.dropMax : cur.dropMax) * 100) / 100; if (!Number.isFinite(mn) || mn <= 0 || mn > 100000000) return bad(res, 'The smallest treasure reward must be more than 0.'); if (!Number.isFinite(mx) || mx < mn || mx > 100000000) return bad(res, 'The biggest treasure reward must be at least the smallest one.'); p.dropMin = mn; p.dropMax = mx; }
-        if ('dropUses' in b) { const v = Math.round(Number(b.dropUses)); if (!Number.isFinite(v) || v < 1 || v > 100000) return bad(res, 'How many members can use each code: 1 to 100000.'); p.dropUses = v; }
+        if ('dropUses' in b) { const v = Math.round(Number(b.dropUses)); if (!Number.isFinite(v) || v < 0 || v > 100000) return bad(res, 'How many members can use each code: 0 (everyone) to 100000.'); p.dropUses = v; }
+        if ('dropPicLeadMin' in b) { const v = Math.round(Number(b.dropPicLeadMin)); if (!Number.isFinite(v) || v < 0 || v > 120) return bad(res, 'Send the instruction pictures 0 to 120 minutes before the code.'); p.dropPicLeadMin = v; }
         if ('dropExpireMin' in b) { const v = Math.round(Number(b.dropExpireMin)); if (!Number.isFinite(v) || v < 1 || v > 525600) return bad(res, 'Each code must stay valid for 1 minute to 1 year.'); p.dropExpireMin = v; }
         if ('dropButtonText' in b || 'dropButtonUrl' in b) { const t = String(b.dropButtonText || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40), u = String(b.dropButtonUrl || '').trim(); if ((t === '') !== (u === '') || (u && !/^https:\/\/[^\s<>"]{3,480}$/i.test(u))) return bad(res, 'The treasure button needs a name and a link that starts with https://, or leave both empty.'); p.dropButtonText = t; p.dropButtonUrl = u; }
         if (('dropToGroup' in p ? p.dropToGroup : cur.dropToGroup !== false) === false && ('dropToUsers' in p ? p.dropToUsers : cur.dropToUsers !== false) === false && (p.dropEnabled === true || (cur.dropEnabled === true && p.dropEnabled !== false))) return bad(res, 'Choose where the code goes: the group, the members who started the bot, or both.');
@@ -730,7 +781,7 @@ module.exports = function createBot(ctx) {
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
   // the welcome picture: sent as base64 from the admin panel, checked by its first bytes, kept in its own document
-  for (const slug of ['welcome', 'drop']) {
+  for (const slug of ['welcome', 'drop', 'howto1', 'howto2']) {
   app.post('/admin/bot/' + slug + '-image', async (req, res) => {
     if (!owner(req, res)) return;
     const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).data || ''));
@@ -774,4 +825,4 @@ module.exports = function createBot(ctx) {
 
   return { start, stop, config, referralChanged, _state: st };
 };
-module.exports.fmtRich = fmtRich; module.exports.entitiesToMarkup = entitiesToMarkup; module.exports.splitButtons = splitButtons; module.exports.dropDue = dropDue; module.exports.inDropWindow = inDropWindow; module.exports.dropPlan = dropPlan; module.exports.parseTimes = parseTimes; module.exports.latestSlot = latestSlot;
+module.exports.picDue = picDue; module.exports.fmtRich = fmtRich; module.exports.entitiesToMarkup = entitiesToMarkup; module.exports.splitButtons = splitButtons; module.exports.dropDue = dropDue; module.exports.inDropWindow = inDropWindow; module.exports.dropPlan = dropPlan; module.exports.parseTimes = parseTimes; module.exports.latestSlot = latestSlot;
