@@ -27,6 +27,107 @@ function setting(k, d) { var v = S.s[k]; return v == null || v === '' ? d : v; }
 function link(u) { u = String(u || '').trim(); if (!u) return ''; if (/^@/.test(u)) return 'https://t.me/' + u.slice(1); if (/^https?:\/\//i.test(u)) return u; if (/^(t\.me|wa\.me|chat\.whatsapp\.com)\//i.test(u)) return 'https://' + u; return 'https://t.me/' + u.replace(/^\/+/, ''); }
 function openLink(u) { u = link(u); if (!u) { toast('This link has not been set yet'); return; } window.open(u, '_blank', 'noopener'); }
 
+/* ---------- language: English and Luganda, for the two payment pages only (select network, then the final page) ---------- */
+/* The translator itself (table + engine) is the one the admin panel uses: build-core.js lifts it from admin-src/i18n-shared.js, keeps only the
+   English and Luganda columns, adds user-src/lang-lg.js on top, and writes it between the two markers below. It translates what is already on
+   screen, so no string in this file is wrapped by hand. A text inside [data-no-i18n] is never touched. The owner wants the language for the payment pages
+   ONLY: everything the translator does is cut back to what is inside #gpRoot (both pages, their notices and dialogs); the rest of the app is always English,
+   and the floating button is shown only while those pages are open. */
+var LANGS = [{ code: 'en', name: 'English', native: 'English', tag: 'EN' }, { code: 'lg', name: 'Luganda', native: 'Luganda', tag: 'LU' }];
+var LANG_CODES = LANGS.map(function (l) { return l.code; });
+var LANG = 'en';
+var LANG_KEY = 'ps_lang', FAB_KEY = 'ps_langfab';
+// ==== MEMBER I18N: REPLACED BY build-core.js - BEGIN ====
+// ==== MEMBER I18N: REPLACED BY build-core.js - END ====
+function inPayScope(n) { var e = n && (n.nodeType === 1 ? n : n.parentElement); return !!(e && e.closest && e.closest('#gpRoot')); }
+var _trAll = translateTree, _trBlock = i18nBlock, _trAttrs = i18nElementAttrs;
+translateTree = function (root) { if (!root) return; if (root.nodeType === 9 || root === document.body || root === document.documentElement) { var g = document.getElementById('gpRoot'); if (g) _trAll(g); return; } if (inPayScope(root)) _trAll(root); };
+i18nBlock = function (el) { return inPayScope(el) ? _trBlock(el) : false; };
+i18nElementAttrs = function (el) { if (inPayScope(el)) _trAttrs(el); };
+function langTag(c) { var m = langMeta(c); return m && m.tag ? m.tag : String(c || 'en').toUpperCase(); }
+function setLang(code) {
+  LANG = LANG_CODES.indexOf(code) >= 0 ? code : 'en';
+  try { localStorage.setItem(LANG_KEY, LANG); } catch (_) {}
+  try { document.documentElement.setAttribute('lang', LANG); } catch (_) {}
+  try { translateTree(document.body); } catch (_) {}
+  paintLangFab();
+}
+function nextLang() { return LANG_CODES[(LANG_CODES.indexOf(LANG) + 1) % LANG_CODES.length]; }
+/* the floating button: a white round button with the current language in front (blue) and the other one behind (grey), measured on the owner's picture
+   (112 design pixels across, 38 pixel squares, quarter-circle arcs). Tap = switch language. Drag = move it; on release it settles against the nearest
+   side of the screen, never in the middle of the page. Where it sits is remembered. It exists only while the payment pages are open. */
+var _fab = null, _fabPos = { side: 'r', y: 0.62 };
+function fabSvg(cur, other) {
+  return '<svg viewBox="0 0 112 112" width="100%" height="100%" aria-hidden="true">'
+    + '<path class="fa" d="M70 28.75A13 13 0 0 1 83.25 41.5" fill="none" stroke="#0b6bb8" stroke-width="3.4"/>'
+    + '<path class="fa g" d="M29.25 71A13 13 0 0 0 42.5 84" fill="none" stroke="#b6b6b6" stroke-width="3.4"/>'
+    + '<rect x="51.25" y="52" width="38" height="36" rx="7.5" fill="#b6b6b6"/>'
+    + '<text x="70.25" y="75.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15.5" fill="#fff" data-no-i18n>' + other + '</text>'
+    + '<rect x="23.25" y="23.75" width="38" height="38" rx="7.5" fill="#0b6bb8" stroke="#fff" stroke-width="1.6"/>'
+    + '<text x="42.25" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15.5" fill="#fff" data-no-i18n>' + cur + '</text></svg>';
+}
+function paintLangFab() {
+  if (!_fab) return;
+  _fab.innerHTML = fabSvg(langTag(LANG), langTag(nextLang()));
+  _fab.setAttribute('aria-label', 'Language: ' + langMeta(LANG).name + '. Tap to switch to ' + langMeta(nextLang()).name);
+}
+function placeLangFab(animate) {
+  if (!_fab) return;
+  var w = _fab.offsetWidth || 56, h = _fab.offsetHeight || 56, vw = window.innerWidth, vh = window.innerHeight, edge = Math.round(w * 0.17);
+  var y = Math.max(h * 0.5 + 8, Math.min(vh - h * 1.2 - 8, _fabPos.y * vh));
+  _fab.style.transition = animate ? 'left .22s cubic-bezier(.2,.8,.3,1),top .22s cubic-bezier(.2,.8,.3,1)' : 'none';
+  _fab.style.left = (_fabPos.side === 'l' ? edge : vw - w - edge) + 'px';
+  _fab.style.top = y + 'px';
+}
+function initLangFab() {
+  if (_fab || !document.body) return;
+  try { var sv = JSON.parse(localStorage.getItem(FAB_KEY) || 'null'); if (sv && (sv.side === 'l' || sv.side === 'r') && isFinite(sv.y)) _fabPos = { side: sv.side, y: Math.max(0.05, Math.min(0.95, +sv.y)) }; } catch (_) {}
+  _fab = document.createElement('button'); _fab.type = 'button'; _fab.id = 'langFab'; _fab.setAttribute('data-no-i18n', ''); _fab.setAttribute('translate', 'no');
+  document.body.appendChild(_fab); paintLangFab(); placeLangFab(false);
+  var st = null;
+  _fab.addEventListener('pointerdown', function (e) {
+    if (e.button != null && e.button > 0) return;
+    var r = _fab.getBoundingClientRect(); st = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false };
+    try { _fab.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  _fab.addEventListener('pointermove', function (e) {
+    if (!st || e.pointerId !== st.id) return;
+    if (!st.moved && Math.abs(e.clientX - st.x0) + Math.abs(e.clientY - st.y0) < 8) return;
+    if (!st.moved) { st.moved = true; _fab.classList.add('drag'); _fab.style.transition = 'none'; }
+    var w = _fab.offsetWidth, h = _fab.offsetHeight;
+    _fab.style.left = Math.max(0, Math.min(window.innerWidth - w, e.clientX - st.dx)) + 'px';
+    _fab.style.top = Math.max(0, Math.min(window.innerHeight - h, e.clientY - st.dy)) + 'px';
+    e.preventDefault();
+  });
+  function end(e) {
+    if (!st || e.pointerId !== st.id) return;
+    var was = st; st = null; _fab.classList.remove('drag'); try { _fab.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (was.moved) {
+      var r = _fab.getBoundingClientRect();
+      _fabPos = { side: r.left + r.width / 2 < window.innerWidth / 2 ? 'l' : 'r', y: (r.top) / window.innerHeight };
+      try { localStorage.setItem(FAB_KEY, JSON.stringify(_fabPos)); } catch (_) {}
+      placeLangFab(true);
+    } else if (e.type === 'pointerup') {
+      _fab.classList.remove('fabturn'); void _fab.offsetWidth; _fab.classList.add('fabturn');
+      setLang(nextLang());
+    }
+  }
+  _fab.addEventListener('pointerup', end); _fab.addEventListener('pointercancel', end);
+  _fab.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLang(nextLang()); } });
+  window.addEventListener('resize', function () { placeLangFab(false); });
+  try { new MutationObserver(function () { if (document.body.classList.contains('gp-open')) placeLangFab(false); }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (_) {}
+  window.addEventListener('orientationchange', function () { setTimeout(function () { placeLangFab(false); }, 200); });
+}
+function startLang() {
+  var c = ''; try { c = localStorage.getItem(LANG_KEY) || ''; } catch (_) {}
+  LANG = LANG_CODES.indexOf(c) >= 0 ? c : 'en';
+  try { document.documentElement.setAttribute('lang', LANG); } catch (_) {}
+  try { startI18nObserver(); } catch (_) {}
+  initLangFab();
+  if (LANG !== 'en') { try { translateTree(document.body); } catch (_) {} }
+}
+if (document.body) startLang(); else document.addEventListener('DOMContentLoaded', startLang);
+
 /* ---------- toast, dialog ---------- */
 var _tt = null;
 /* every popup (notices, confirm dialogs, buy dialog) uses the welcome dialog's animation: fade + slight scale, 0.5 s, in and out */

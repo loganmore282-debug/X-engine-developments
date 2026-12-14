@@ -27,6 +27,14 @@ a{color:inherit;text-decoration:none}
 svg.ic{display:block;flex:none;fill:currentColor;fill-rule:evenodd}
 img{display:block;-webkit-user-drag:none}
 .wrap{max-width:540px;margin:0 auto;min-height:100vh;position:relative}
+#langFab{display:none}body.gp-open #langFab{display:block}
+#langFab{position:fixed;left:0;top:0;z-index:850;width:calc(var(--u)*112);height:calc(var(--u)*112);min-width:48px;min-height:48px;padding:0;border:1px solid rgba(110,110,200,.28);border-radius:50%;background:#fff;box-shadow:0 calc(var(--u)*6) calc(var(--u)*22) rgba(0,0,0,.22);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:grab;opacity:.97}
+#langFab.drag{cursor:grabbing;box-shadow:0 calc(var(--u)*12) calc(var(--u)*34) rgba(0,0,0,.32);transform:scale(1.06)}
+#langFab svg{display:block;pointer-events:none}
+#langFab.fabturn .fa{transform-origin:56px 56px;animation:fabSpin .55s cubic-bezier(.3,.7,.3,1)}
+@keyframes fabSpin{from{transform:rotate(0)}to{transform:rotate(180deg)}}
+@media (prefers-reduced-motion:reduce){#langFab.fabturn .fa{animation:none}}
+
 .hide{display:none!important}
 /* ---------- shared: header ---------- */
 .hd{position:sticky;top:0;z-index:20;height:118u;background:#fff}
@@ -516,8 +524,8 @@ html.lock,html.lock body{overflow:hidden}
   @keyframes gpSpin{to{transform:rotate(360deg)}}
   #pcGpPick{background:linear-gradient(180deg,#060606 0,#0f0f0f 6%,#323232 12%,#474747 50%,#4c4c4c 100%);}
   #pcGpPick .gp-wrap{min-height:100%;padding:calc(95px + env(safe-area-inset-top,0px)) 19.9px 36px;box-sizing:border-box;}
-  .gp-card1{background:#fff;border-radius:19.5px;padding:38.6px 20.6px 19.9px;overflow:hidden;}
-  .gp-logo1{display:block;width:36.1px;height:33.2px;margin:0 auto 39.4px;object-fit:contain;}
+  .gp-card1{background:#fff;border-radius:19.5px;padding:calc(var(--u)*56) 20.6px 19.9px;overflow:hidden;}
+  .gp-logo1{display:block;width:calc(var(--u)*94);height:calc(var(--u)*94);margin:0 auto 39.4px;object-fit:cover;border-radius:calc(var(--u)*15);}
   .gp-t{font-size:14px;line-height:17.9px;font-weight:500;color:#535353;margin:0;}
   .gp-amt-line{margin-top:22px;font-size:14px;line-height:19px;font-weight:500;color:#535353;display:flex;align-items:baseline;gap:4px;}
   .gp-amt-line b{font-weight:500;color:#d98225;font-size:15.8px;}
@@ -564,7 +572,7 @@ html.lock,html.lock body{overflow:hidden}
   /* ---- page 2 (every size measured on the owner's screenshots, in 1080 px phone pixels / 2.769) ---- */
   #pcGpPay{background:#f5f5f5;}
   .gp-head{position:relative;height:151.7px;overflow:hidden;background:#101010 none center top/100% 100% no-repeat;}
-  .gp-logo2{position:absolute;left:28.9px;top:calc(20.9px + env(safe-area-inset-top,0px));width:28.9px;height:27.1px;object-fit:contain;z-index:2;}
+  .gp-logo2{position:absolute;left:calc(var(--u)*42);top:calc(var(--u)*24 + env(safe-area-inset-top,0px));width:calc(var(--u)*75);height:calc(var(--u)*75);object-fit:cover;border-radius:calc(var(--u)*15);z-index:2;}
   .gp-ribbon{position:absolute;right:0;top:calc(13.7px + env(safe-area-inset-top,0px));width:152.4px;height:17px;box-sizing:border-box;padding:0 20.6px 0 20px;display:flex;align-items:center;z-index:2;color:#e6e6e6;font-size:9.63px;
     background:rgba(255,255,255,.12);clip-path:polygon(0 0,100% 0,100% 100%,0 100%,3.6px 50%);}
   .gp-timer{position:absolute;right:4.3px;top:calc(39.7px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:0;z-index:2;color:#e8e8e8;}

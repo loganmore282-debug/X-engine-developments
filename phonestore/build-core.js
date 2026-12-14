@@ -66,6 +66,31 @@ if (!fs.existsSync(SRC_MOD)) {
 let source = fs.readFileSync(SRC_MOD, 'utf8');
 log('logic-only src:', source.length, 'bytes');
 
+// ── 2b. Language: English + Luganda ────────────────────────────────────────
+// The translator (table + engine) is the admin panel's: it lives in admin-src/i18n-shared.js. Here only the English and Luganda columns are kept
+// (a smaller bundle), user-src/lang-lg.js is laid on top (its rows win), and the result is written between the two MEMBER I18N markers.
+{
+  const vm = require('vm');
+  const shared = fs.readFileSync(path.join(ROOT, 'admin-src', 'i18n-shared.js'), 'utf8');
+  const lift = name => {
+    const b = `// ==== I18N ${name}: SHARED WITH THE ADMIN PANEL - BEGIN ====\n`, e = `// ==== I18N ${name}: SHARED WITH THE ADMIN PANEL - END ====\n`;
+    const i = shared.indexOf(b), j = shared.indexOf(e);
+    if (i < 0 || j < i) { console.error('Cannot lift the i18n ' + name + ' from admin-src/i18n-shared.js'); process.exit(1); }
+    return shared.slice(i + b.length, j);
+  };
+  const sb = {}; vm.runInNewContext(lift('TABLE') + '\n;this.R = LANG_ROWS; this.P = LANG_PATTERNS;', sb);
+  const keep = r => typeof r[1] === 'string' && r[1] && r[1] !== '=' && r[1] !== r[0];
+  const extra = require(path.join(ROOT, 'user-src', 'lang-lg.js'));
+  const rows = sb.R.map(r => [r[0], r[1]]).filter(keep).concat(extra.rows.map(r => [r[0], r[1]]).filter(keep));
+  const pats = sb.P.map(r => [r[0], r[1]]).filter(keep).concat((extra.patterns || []).map(r => [r[0], r[1]]).filter(keep));
+  const text = 'var LANG_ROWS = ' + JSON.stringify(rows) + ';\nvar LANG_PATTERNS = ' + JSON.stringify(pats) + ';\n' + lift('ENGINE');
+  const mb = '// ==== MEMBER I18N: REPLACED BY build-core.js - BEGIN ====\n', me = '// ==== MEMBER I18N: REPLACED BY build-core.js - END ====\n';
+  const i = source.indexOf(mb), j = source.indexOf(me);
+  if (i < 0 || j < i) { console.error('The MEMBER I18N markers are missing from user-src/original_module.js'); process.exit(1); }
+  source = source.slice(0, i + mb.length) + text + source.slice(j);
+  log('language       :', rows.length, 'rows +', pats.length, 'patterns (English + Luganda),', text.length, 'bytes');
+}
+
 // ── 3. Syntax-check the source ────────────────────────────────────────────
 fs.writeFileSync('/tmp/_snow_src_check.js', source);
 execSync('node --check /tmp/_snow_src_check.js');

@@ -1030,7 +1030,11 @@ function i18nSetBlockHtml(el, text){
     /&lt;(\/?)(b|strong|i|em|u|small|code|br)&gt;/gi, '<$1$2>');
 }
 function i18nBlock(el){
-  if (!i18nBlockOk(el)) return false;
+  // A block we already wrote has no inline markup left to look at (the translated sentence is plain text), so the
+  // "is this a sentence" test would turn it away, and switching back to English could never put the original back.
+  const rec0 = el && el.nodeType === 1 ? _i18nBlock.get(el) : null;
+  const ours = !!(rec0 && el.innerHTML === rec0.written && !el.hasAttribute('data-no-i18n'));
+  if (!ours && !i18nBlockOk(el)) return false;
   const rec = _i18nBlock.get(el);
   // Already written in this language and untouched since: nothing to do. The observer hands a block back here after its own write.
   if (rec && rec.lang === LANG && el.innerHTML === rec.written) return true;
