@@ -46,7 +46,7 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '669968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     // the welcome popup: white card, red X, the owner's lines, Join group
-    await has(/Snack/, 'the welcome popup shows its title (the app name only)'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily profit is paid every 24 hours/, 'the welcome popup lists the owner\'s lines');
+    ok((await p.evaluate(() => { const e = document.querySelector('#annSheet .sn-pop-t'); return e ? e.textContent.trim() : ''; })) === 'Snack', 'the welcome popup shows its title (the app name only)'); ok(await p.evaluate(() => !!document.querySelector('#annSheet .sn-pop-t .sn-hl img.sn-hat')), 'the welcome title wears the Santa hat on its first letter'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily profit is paid every 24 hours/, 'the welcome popup lists the owner\'s lines');
     ok(await p.$('.sn-popx') && await p.$('.sn-pop-img'), 'the welcome popup has the red X and a picture');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // Home

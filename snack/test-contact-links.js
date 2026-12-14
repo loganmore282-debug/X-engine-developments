@@ -22,7 +22,7 @@ let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
   (w.sessionStorage.removeItem('snWelcomeShown'), w.maybeShowAnnouncement());
   const sheet = d.getElementById('annSheet');
   ok(d.getElementById('annBg').classList.contains('show'), 'dialog opens with an admin picture');
-  ok(sheet.querySelector('img.sn-pop-img') && sheet.querySelector('img').getAttribute('src') === 'data:image/png;base64,AAAA', 'the picture is the admin upload');
+  ok(sheet.querySelector('img.sn-pop-img') && sheet.querySelector('img.sn-pop-img').getAttribute('src') === 'data:image/png;base64,AAAA', 'the picture is the admin upload');
   ok(sheet.querySelector('.sn-popx') && sheet.querySelector('.sn-pop-join').textContent.trim() === 'Join group', 'red X top right and Join group');
   assert.equal(sheet.querySelector('.sn-pop-join').getAttribute('href'), 'https://t.me/grp', 'Join group = Telegram group'); n++;
   ok(!/mailto|Email|WhatsApp/i.test(sheet.innerHTML), 'no email or WhatsApp extras');
