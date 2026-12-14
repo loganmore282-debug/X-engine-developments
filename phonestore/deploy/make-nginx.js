@@ -196,6 +196,27 @@ ${proxy()}
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
+` : ''}    # live updates: a held-open stream (see realtime.js), so nginx must not buffer it nor close it after the usual minute
+    location = /${API}/events {
+        limit_req zone=phonestore_api burst=40 nodelay;
+${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
+${proxy(`
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        proxy_cache off;
+        gzip off;`)}
+    }
+${role !== 'member' ? `    location = /${API}/admin/events {
+        limit_req zone=phonestore_api burst=40 nodelay;
+${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
+${proxy(`
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        proxy_cache off;
+        gzip off;`)}
+    }
 ` : ''}    location /${API}/ {
         limit_req zone=phonestore_api burst=200 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
