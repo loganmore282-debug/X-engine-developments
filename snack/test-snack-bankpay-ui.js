@@ -1,6 +1,6 @@
 'use strict';
-// The Recharge page with BankPay connected, in a real browser: only ONE channel (BankPay), Pay goes straight to BankPay's payment page in a new window (no card in
-// between), the app checks the order by itself, a signed paid notice credits the wallet and says so, an order BankPay closed says "Payment not completed", the minimum
+// The Recharge page with BankPay connected, in a real browser: only ONE short channel button (BankPay), Pay shows the loader and then goes to BankPay's payment page in
+// the same tab (no card in between), when the member comes back the app checks the order by itself, a signed paid notice credits the wallet and says so, an order BankPay closed says "Payment not completed", the minimum
 // shows with a comma, and with BankPay switched off the app is told. Runs the REAL server and a fake BankPay.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const bankpay = require('./bankpay');
@@ -10,7 +10,7 @@ const orders = new Map();
 const fake = http.createServer((req, res) => {
   let b = ''; req.on('data', d => b += d); req.on('end', () => {
     const f = Object.fromEntries(new URLSearchParams(b)); res.setHeader('content-type', 'application/json');
-    if (req.url === '/Pay-payment.aspx') { orders.set(f.pay_orderid, { amount: f.pay_amount, closed: false }); return res.end(JSON.stringify({ returncode: 200, payurl: 'http://127.0.0.1:' + fake.address().port + '/pay/' + f.pay_orderid })); }
+    if (req.url === '/Pay-payment.aspx') { orders.set(f.pay_orderid, { amount: f.pay_amount, closed: false }); return setTimeout(() => res.end(JSON.stringify({ returncode: 200, payurl: 'http://127.0.0.1:' + fake.address().port + '/pay/' + f.pay_orderid })), 900); }   // BankPay takes a moment: the loader has to be seen
     if (req.url === '/Pay-Trade-query.aspx') { const o = orders.get(f.orderid); if (!o) return res.end(JSON.stringify({ returncode: '-1' })); return res.end(JSON.stringify({ memberid: MID, orderid: f.orderid, amount: o.amount, act_amount: '0', returncode: '00', trade_state: o.closed ? 'CLOSED' : 'NOTPAY' })); }
     res.statusCode = 404; res.end('{}');
   });
@@ -36,27 +36,32 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(await p.evaluate(() => !!document.getElementById('depSubmitBtn')), 'the Recharge page opens');
     ok(await p.evaluate(() => (STATE.settings || {}).bankpayOn === true), 'the app is told BankPay is connected');
     ok(await p.evaluate(() => { const b = [...document.querySelectorAll('.sn-chs button')]; return b.length === 1 && b[0].textContent.trim() === 'BankPay' && !/ASEBY/i.test(document.body.innerText); }), 'only one channel, BankPay (no ASEBY 1 to 4)');
-    // Pay: straight to BankPay's page in a new window, and no "Complete your payment" card at all
-    await p.evaluate(() => snRechAmt(2500)); await p.click('#depSubmitBtn');
-    let pop = null; for (let i = 0; i < 20 && !pop; i++) { await sleep(300); pop = pops.find(x => x !== p && /\/pay\//.test(x.url())) || null; }
-    ok(!!pop, 'Pay opened BankPay\'s payment page in a new window: ' + pops.map(x => x.url()).join(','));
-    ok(await p.evaluate(() => !document.getElementById('snBp') && !/Complete your payment/.test(document.body.innerText)), 'no "Complete your payment" card appears');
-    // BankPay's signed notice arrives: the money is there and the app says so by itself
+    ok(await p.evaluate(() => { const b = document.querySelector('.sn-chs.one button'); const r = b.getBoundingClientRect(); return r.width < document.documentElement.clientWidth * 0.6; }), 'the BankPay button is short, not full width');
+    // Pay: the loader first, then BankPay's page in this same tab, and no "Complete your payment" card at all
+    await p.evaluate(() => snRechAmt(2500)); await p.click('#depSubmitBtn'); await sleep(120);
+    ok(await p.evaluate(() => { const o = document.getElementById('snProc'); return !!o && o.classList.contains('show'); }), 'the loader shows first');
+    let went = false; for (let i = 0; i < 30 && !went; i++) { await sleep(300); went = /\/pay\//.test(p.url()); }
+    ok(went, 'then the page goes to BankPay\'s payment link: ' + p.url());
+    // the member comes back to the app (the order was remembered): BankPay's signed notice arrives and the app says so by itself
     const [ref] = [...orders.keys()]; ok(!!ref, 'the order reached BankPay'); const w0 = await wallet();
+    await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(2500);
+    ok(await p.evaluate(() => !document.getElementById('snBp') && !/Complete your payment/.test(document.body.innerText)), 'no "Complete your payment" card appears');
     const f = { memId: MID, orderNo: ref, transId: 'TUI1', payAmount: '2500', datetime: '20261208101010', code: '1' }; f.sign = bankpay.sign(f, SECRET);
     const rn = await fetch(base + '/bankpay/notify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(f).toString() }); ok(rn.status === 200, 'the notice is accepted');
-    let said = false; for (let i = 0; i < 24; i++) { await sleep(500); said = await p.evaluate(() => /2,500 added to your wallet/.test(document.body.innerText)); if (said) break; }
+    let said = false; for (let i = 0; i < 30; i++) { await sleep(500); said = await p.evaluate(() => /2,500 added to your wallet/.test(document.body.innerText)); if (said) break; }
     ok(said, 'the app says FCFA 2,500 was added to the wallet'); ok((await wallet()) - w0 === 2500, 'FCFA 2,500 was credited once');
-    ok(await p.evaluate(() => !document.getElementById('sheetBg').classList.contains('show')), 'the Recharge page closes after the payment');
     // a closed order: the app says Payment not completed by itself
-    await sleep(3200); await p.evaluate(() => { try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(1500);
+    await sleep(3200); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(2500);
     const ref2 = [...orders.keys()].find(k => k !== ref); ok(!!ref2, 'a second order reached BankPay'); orders.get(ref2).closed = true;
-    let bad = false; for (let i = 0; i < 24; i++) { await sleep(500); bad = await p.evaluate(() => /Payment not completed/.test(document.body.innerText)); if (bad) break; }
-    ok(bad, 'a closed order says "Payment not completed"');
-    // the minimum amount is written with a comma
+    let bad = false;
+    await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(2500);
+    for (let i = 0; i < 24 && !bad; i++) { await sleep(500); bad = await p.evaluate(() => /Payment not completed/.test(document.body.innerText)); }
+    ok(bad, 'a closed order says "Payment not completed" when the member comes back');
+    // the minimum amount is written with a comma, and the six quick amounts are different and all at or above it
+    await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
     await J('POST', '/admin/settings/update', { settings: { minDeposit: 4000 } }, KEY); await p.evaluate(async () => { STATE.settings = (await (await fetch('/k7x2/public/settings')).json()).settings; }); await sleep(600);
     await p.evaluate(() => { try { openDepositFormSheet(); } catch (_) {} }); await sleep(800);
-    ok(await p.evaluate(() => { const v = [...document.querySelectorAll('.sn-pills button')].map(b => Number(b.textContent.replace(/,/g, ''))); return v.length === 6 && v.every(x => x >= 4000) && Number(document.getElementById('depAmount').value) >= 4000; }), 'the six quick amounts and the start amount are all at or above the minimum');
+    ok(await p.evaluate(() => { const v = [...document.querySelectorAll('.sn-pills button')].map(b => Number(b.textContent.replace(/,/g, ''))); return v.length === 6 && new Set(v).size === 6 && v.every(x => x >= 4000) && Number(document.getElementById('depAmount').value) >= 4000; }), 'the six quick amounts and the start amount are all at or above the minimum');
     await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(700);
     ok(await p.evaluate(() => /Minimum deposit amount is FCFA 4,000\./.test(document.body.innerText)), 'the minimum reads FCFA 4,000 (with a comma)');
     // not connected: switch BankPay off in Admin and the Pay button says so

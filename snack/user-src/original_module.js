@@ -5794,8 +5794,11 @@ window.askTradePin = async function(){ const v = ($('witPin') || {}).value || ''
 var _snRech = { amt: 0, ch: 3 };
 function openDepositFormSheet(){
   const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, prices = (STATE.products || []).filter(p => p.active !== false).map(p => Number(p.price) || 0).filter(Boolean).sort((a, b) => a - b);
-  // Six quick amounts, never below the minimum recharge (a pill under it would only be refused): the first is the cheapest product or the minimum, whichever is higher.
-  const lo = Math.max(prices[0] || min, min), mid = Math.max(prices.find(v => v > lo) || lo * 2.54, lo + 1), pills = [lo, lo * 2, lo * 3, mid, mid * 2, mid * 3].map(v => Math.round(v)); _snRech.amt = _snRech.amt >= min ? _snRech.amt : pills[0];
+  // Six DIFFERENT quick amounts, never below the minimum recharge (a pill under it would only be refused): the first row is the minimum or the cheapest product, doubled and tripled;
+  // the second row starts from the next product price that is not already in the first row.
+  const lo = Math.max(prices[0] || min, min), row1 = [lo, lo * 2, lo * 3].map(v => Math.round(v));
+  let mid = prices.find(v => v > lo && !row1.includes(Math.round(v))) || lo * 5; while (row1.includes(Math.round(mid)) || row1.includes(Math.round(mid * 2)) || row1.includes(Math.round(mid * 3))) mid += lo;
+  const pills = row1.concat([mid, mid * 2, mid * 3].map(v => Math.round(v))); _snRech.amt = _snRech.amt >= min ? _snRech.amt : pills[0];
   openSheet('Recharge', '');
   $('sheetBody').innerHTML = '<div class="sn-rch"><section class="sn-rc1"><div class="sn-pills">' + pills.map(v => '<button type="button" class="' + (_snRech.amt === v ? 'on' : '') + '" onclick="snRechAmt(' + v + ')">' + v.toLocaleString('en-US') + '</button>').join('') + '</div></section>'
     + '<section class="sn-rc1"><p class="sn-av2">Available: ' + esc(snPlain((STATE.account || {}).walletBalance)) + '</p><div class="sn-ab"><b>' + esc(cur()) + '</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="' + _snRech.amt + '" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');snRechAmt(Number(this.value)||0,true)" placeholder="Please enter the Recharge amount"></div></section>'
@@ -5810,26 +5813,23 @@ window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minD
   if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
   let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.add('show');
   Promise.resolve(window.openManualPayFlow ? window.openManualPayFlow(a) : null).catch(() => {}).finally(() => setTimeout(() => ov.classList.remove('show'), 700)); };
-// ---- BankPay: Pay opens BankPay's payment page straight away (no card in between); the app checks the order in the background and says when the wallet is credited
+// ---- BankPay: Pay shows the loader, then goes straight to BankPay's payment page (no card in between); the app checks the order in the background and says when the wallet is credited
 var _snBp = { id: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
 function snBpProc(on){ let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.toggle('show', !!on); }
-// The order is remembered on this phone, so if the payment page had to open in THIS tab (pop-up blocked) the app picks the order up again when it is opened afterwards.
+// The order is remembered on this phone, so the app picks it up again when the member comes back from the payment page.
 function snBpSave(on){ try { if (on) localStorage.setItem('snack_bp_pending', JSON.stringify({ id: _snBp.id, amount: _snBp.amount, at: Date.now() })); else localStorage.removeItem('snack_bp_pending'); } catch (_) {} }
 function snBpStop(){ clearTimeout(_snBp.timer); _snBp.open = false; snBpSave(false); }
 async function snBpStart(amount){
   if (_snBp.busy) return; _snBp.busy = true;
-  // The window must be opened NOW, while the tap still counts (a browser blocks one opened after the wait); its address is filled in once the order exists.
-  let win = null;
-  try { win = window.open('', '_blank'); if (win) win.document.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>BankPay</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#fffaf0"><style>@keyframes s{to{transform:rotate(360deg)}}</style><div style="width:34px;height:34px;border:4px solid #ffd9a3;border-top-color:#ff8a00;border-radius:50%;animation:s .8s linear infinite"></div></body>'); } catch (_) { win = null; }
-  snBpProc(true);
+  snBpProc(true);   // the loader first ...
   let r; try { r = await post('/deposit/bankpay/order', { amount: amount }); } catch (_) { r = null; }
-  snBpProc(false); _snBp.busy = false;
-  const dropWin = () => { try { if (win) win.close(); } catch (_) {} };
-  if (r && r.stale) return dropWin();
-  if (!r || r.status !== 'success' || !r.payUrl) { dropWin(); return notify((r && r.message) || 'Could not start the payment'); }
+  if (r && r.stale) { snBpProc(false); _snBp.busy = false; return; }
+  if (!r || r.status !== 'success' || !r.payUrl) { snBpProc(false); _snBp.busy = false; return notify((r && r.message) || 'Could not start the payment'); }
   _snBp.id = r.depositId; _snBp.amount = r.amount; _snBp.tries = 0; _snBp.open = true; snBpSave(true); snBpSchedule();
-  if (win && !win.closed) { try { win.location.replace(r.payUrl); } catch (_) { win.location.href = r.payUrl; } }
-  else window.location.assign(r.payUrl);
+  // ... then straight to BankPay's page in this same tab (nothing for a browser to block); the loader stays up until the page changes.
+  // The order is remembered on this phone, so when the member comes back the app picks it up and credits the wallet by itself.
+  window.location.assign(r.payUrl);
+  setTimeout(() => { snBpProc(false); _snBp.busy = false; }, 4000);
 }
 function snBpSchedule(){ clearTimeout(_snBp.timer); if (!_snBp.open) return; _snBp.timer = setTimeout(snBpCheck, 3000); }
 async function snBpCheck(){
@@ -5856,6 +5856,7 @@ function snBpResume(){
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && _snBp.open) snBpCheck(); });
 window.addEventListener('focus', () => { if (_snBp.open) snBpCheck(); });
+window.addEventListener('pageshow', e => { if (e.persisted) { snBpProc(false); _snBp.busy = false; if (_snBp.open) snBpCheck(); } });   // back from the payment page without a reload
 setTimeout(snBpResume, 2500);
 // ---- Treasure Chest
 window.openChestSheet = function(){

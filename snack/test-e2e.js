@@ -25,7 +25,7 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
   await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 500000, requireTwofaToWithdraw: false } }, null, true);
   const A = await member('secret12', '123456', ''); const B = await member('secret34', '123456', A.reg.referralCode);
   const prods = (await J('GET', '/public/products')).j.products.filter(p => p.price > 0).sort((a, b) => a.price - b.price); const p1 = prods[0];
-  // ---- daily cashback at 00:00
+  // ---- daily cashback every 24 hours
   const buy = await J('POST', '/invest/create', { tierKey: p1.key }, B.tok); ok(buy.j.status === 'success', 'B buys ' + p1.name + ' (' + p1.price + ', ' + p1.cycle + ' days)', buy.j);
   const acct = async tok => (await J('GET', '/account', null, tok)).j.account;
   { // the Team page's Purchase tile is what the level BOUGHT (not what it recharged), the member row shows the same, and numbers are hidden as 769****67
@@ -79,5 +79,5 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
     ok(ids.every(i => /^[1-9]\d{4}$/.test(String(i))), 'ids are five digits');
     const ua = [...fm.__stores.users.values()].find(u => u.referralCode === A2.reg.referralCode); ok(ua.teamL1Count === N2, "the referrer's Level 1 count is exactly 40: " + ua.teamL1Count);
   }
-  realLog(fails ? fails + ' FAILED' : 'PASS: end-to-end on the real server (sign-up, referral, login, first-purchase commission, daily cashback at 00:00, treasure codes, analytics, withdrawal, concurrent sign-ups)'); process.exit(fails ? 1 : 0);
+  realLog(fails ? fails + ' FAILED' : 'PASS: end-to-end on the real server (sign-up, referral, login, first-purchase commission, daily cashback every 24 hours, treasure codes, analytics, withdrawal, concurrent sign-ups)'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
