@@ -40,6 +40,9 @@ const ALIVE_MS = FAST ? 1500 : 6000;                       // a waiting member w
 const FUTURE_TOL_MS = 600;                   // a stamp may not be later than the server's clock plus this (phones that lie about time gain nothing)
 const MAX_BATCH = 240;                       // stamps taken from one request
 const MAX_STAKES = 9, MAX_SECONDS = 5;
+// EMOJIS between the two players of a duel (during the countdown, the round and on the result screens): ten to pick from, at most five sent by each player per duel, at least this long apart
+const REACT_SET = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\u{1F44E}', '\u{1F44D}', '\u{1F91D}', '\u{1F979}', '\u{1F62B}'];   // laughing, crying, cowboy, cool, clap, thumbs down, thumbs up, handshake, holding back tears, tired
+const REACT_MAX = 5, REACT_GAP_MS = 500;
 const DEFAULT_STAKES = [2500, 5000, 15000, 50000, 200000, 500000];
 // BOOSTS: a member who buys "+N" has every tap count N for the hours the owner set (24 by default). One per level from +2 to +20, each with a price and an on/off switch.
 const BOOST_MIN = 2, BOOST_MAX = 20;
@@ -342,7 +345,7 @@ module.exports = function mountTapDuel(ctx) {
     const duel = duels.get(seat.duelId);
     if (!duel) return Object.assign(base, { phase: 'gone' });
     const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]);
-    const common = Object.assign(base, { boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, asOf: asOfOf(duel, now), aMe: countAt(duel, me, asOfOf(duel, now)), aOpp: countAt(duel, 1 - me, asOfOf(duel, now)), ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
+    const common = Object.assign(base, { boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, reacts: ((duel.react && duel.react[1 - me]) || []).map(r => ({ n: r.n, e: r.e, at: r.at })), myReacts: ((duel.react && duel.react[me]) || []).length, reactMax: REACT_MAX, myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, asOf: asOfOf(duel, now), aMe: countAt(duel, me, asOfOf(duel, now)), aOpp: countAt(duel, 1 - me, asOfOf(duel, now)), ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myTaps: seat.myTaps, oppTaps: seat.oppTaps, net: seat.net, payout: seat.payout, flag: seat.botFlag || '' });
     if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
     if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
@@ -650,6 +653,29 @@ module.exports = function mountTapDuel(ctx) {
   }
   function closeWs() { for (const ws of sockets) { try { ws.close(1001, 'restart'); } catch (_) {} } }
 
+
+  // One emoji to the other player (HTTP in, pushed to the other phone over its WebSocket / stream). Kept in memory with the duel (they are not money, nothing to recover after a restart).
+  function reactCore(uid, b) {
+    b = b || {};
+    const seat = seats.get(String(b.seat || ''));
+    if (!seat || seat.uid !== uid) return { code: 404, message: 'This duel is not open any more.', extra: { code: 'GONE' } };
+    const duel = seat.duelId ? duels.get(seat.duelId) : null;
+    if (!duel) return { code: 409, message: 'Emojis can be sent once the match has started.', extra: { code: 'NODUEL' } };
+    const emoji = String(b.emoji || '');
+    if (!REACT_SET.includes(emoji)) return { code: 400, message: 'Pick one of the emojis.' };
+    const me = duel.seats[0] === seat.id ? 0 : 1, now = setNow(), list = (duel.react || (duel.react = [[], []]))[me];
+    if (list.length >= REACT_MAX) return { code: 429, message: 'You have used your ' + REACT_MAX + ' emojis for this duel.', extra: { code: 'REACT_MAX', left: 0 } };
+    if (list.length && now - list[list.length - 1].at < REACT_GAP_MS) return { code: 429, message: 'One moment...', extra: { code: 'REACT_FAST', left: REACT_MAX - list.length } };
+    const ent = { n: list.length + 1, e: emoji, at: now }; list.push(ent);
+    pushSeat(duel.seats[1 - me], { t: 'react', n: ent.n, e: emoji, at: now });   // to the other phone at once; its next sync carries the same list in case this note is missed
+    return { code: 200, body: { status: 'success', n: ent.n, left: REACT_MAX - list.length } };
+  }
+  app.post('/duel/react', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    const r = reactCore(uid, req.body);
+    if (r.code !== 200) return err(res, r.code, r.message, r.extra);
+    res.set('Cache-Control', 'no-store'); res.json(r.body);
+  });
 
   app.post('/duel/cancel', async (req, res) => {
     const uid = await memberOr401(req, res); if (!uid) return;

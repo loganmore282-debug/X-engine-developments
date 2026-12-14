@@ -53,7 +53,7 @@ function tdWsOpen(){
     var m; try { m = JSON.parse(e.data); } catch (_) { return; }
     if (m.t === 'hi') { w.ready = w.ever = true; _td.wsFails = 0; tdCloseStream(); return; }
     if ((m.t === 'view' || m.t === 'gone') && w.pend[m.n]) { var f = w.pend[m.n]; delete w.pend[m.n]; f(m); return; }
-    if (m.t === 'opp' || m.t === 'done') tdPush(m);
+    if (m.t === 'opp' || m.t === 'done' || m.t === 'react') tdPush(m);
   };
   ws.onclose = function(){
     if (_td.ws === w) _td.ws = null; w.ready = false;
@@ -326,6 +326,7 @@ function tdOpenStream(){
 }
 function tdCloseStream(){ if (_td.stream) { try { _td.stream.abort(); } catch (_) {} _td.stream = null; } }
 function tdPush(m){
+  if (m.t === 'react') { tdEmoIn([{ n: m.n, e: m.e, at: m.at }], m.serverNow); return; }
   if (m.t === 'opp' && _td.view) { var n = Number(m.oppTaps) || 0; if (n >= (Number(_td.view.oppTaps) || 0)) _td.view.oppTaps = n; }
   else if (m.t === 'done') tdKick();
   if (m.t === 'opp' && typeof m.asOf === 'number' && typeof m.aMe === 'number') tdSnap(m.asOf, m.aMe, Number(m.aOpp) || 0);   // counted by the time of each tap: a slow network cannot make the lead look different from the final count
@@ -377,6 +378,7 @@ function tdApply(v, got){
   // a count that arrived on the live stream is never replaced by an older one from a slower answer
   var po = _td.view && _td.view.duelId && _td.view.duelId === v.duelId ? Number(_td.view.oppTaps) || 0 : 0; if (po > (Number(v.oppTaps) || 0)) v.oppTaps = po;
   _td.view = v;
+  tdEmoSync(v);
   if (v.maxTps) _td.maxTps = v.maxTps;
   if (v.duelId) _td.boost = v.boost && v.boost.until ? v.boost : null;
   var ph = v.phase;
@@ -437,7 +439,7 @@ function tdRenderCountdown(main){
   var v = _td.view || {}; tdLoadOppPhoto();
   main.innerHTML = '<div class="td-cd"><div class="td-vsrow"><div class="td-who me">' + tdAvatar('you', 'me') + '<b>You</b></div><div class="td-vs">VS</div><div class="td-who opp">' + tdAvatar((v.opp || {}).tag, 'opp') + '<b>' + esc((v.opp || {}).tag || 'Player') + '</b></div></div>'
     + '<div class="td-pot2"><small>Winner earns</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
-    + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p></div>';
+    + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p>' + tdEmoRow() + '</div>';
   _td.lastCount = -1;
 }
 function tdPaintCount(){
@@ -461,6 +463,7 @@ function tdRenderBattle(main){
     + '<button type="button" class="td-pad" id="tdPad" aria-label="Tap"><span class="td-gloss"></span><span class="td-padbolt">' + TD_ICON.bolt + '</span><b>TAP!</b></button></div>'
     + tdBoostBar()
     + '<p class="td-hint" id="tdHint">Tap the circle as fast as you can</p>'
+    + tdEmoRow()
     + '<div class="td-time" id="tdTimeUp"><span>Time!</span><small>Counting the taps...</small></div></div>';
   var pad = tdEl('tdPad');
   if (_td.phase === 'settling') { var tu0 = tdEl('tdTimeUp'); if (tu0) tu0.classList.add('show'); if (pad) pad.disabled = true; }
@@ -561,12 +564,97 @@ function tdRenderResult(main){
     + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.bolt) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
     + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div></div>'
+    + tdEmoRow()
     + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>'
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }   // the coins pour while the winnings count up; the rain fades out as the final number lands
+  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
+  tdNudgeMaybe(v);   // the coins pour while the winnings count up; the rain fades out as the final number lands
 }
+
+/* ---- emojis: ten to pick from, five sent per player per duel, they float up above the other player's tap circle for two seconds ---- */
+var TD_EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\u{1F44E}', '\u{1F44D}', '\u{1F91D}', '\u{1F979}', '\u{1F62B}'];
+var TD_EMO_ANIM = ['spin', 'cry', 'pop', 'drop', 'clap', 'down', 'up', 'shake', 'glow', 'jit'];   // each emoji moves in its own way (laugh spins 270 degrees, cry shakes and fades, cowboy pops in and out ...)
+var TD_EMO_MAX = 5;
+function tdEmoLeft(){ var m = Number((_td.view || {}).reactMax) || TD_EMO_MAX; return Math.max(0, m - (Number(_td.reactUsed) || 0)); }
+function tdEmoRow(){
+  var pg = _td.emoPage ? 1 : 0, left = tdEmoLeft(), max = Number((_td.view || {}).reactMax) || TD_EMO_MAX, b = '', d = '', i;
+  for (i = 0; i < 5; i++) b += '<button type="button" class="td-eb" onclick="tdEmoSend(' + (pg * 5 + i) + ')" aria-label="Send this emoji">' + TD_EMO[pg * 5 + i] + '</button>';
+  for (i = 0; i < max; i++) d += '<i class="' + (i < max - left ? 'x' : '') + '"></i>';
+  return '<div class="td-emo' + (left <= 0 ? ' off' : '') + '" id="tdEmo"><div class="td-emo-b">' + b + '<button type="button" class="td-eb more" onclick="tdEmoMore()" aria-label="More emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>'
+    + '<div class="td-emo-d" id="tdEmoD">' + d + '<span>' + (left > 0 ? left + ' left' : 'No emojis left') + '</span></div></div>';
+}
+function tdEmoPaint(){ var el = tdEl('tdEmo'); if (!el || !el.parentNode) return; var t = document.createElement('div'); t.innerHTML = tdEmoRow(); el.parentNode.replaceChild(t.firstChild, el); }
+window.tdEmoMore = function(){ _td.emoPage = _td.emoPage ? 0 : 1; tdEmoPaint(); };
+// what the server says: a new duel starts the count again; the other player's list is played once each (a note that arrived first is not played twice)
+function tdEmoSync(v){
+  if (!v || !v.duelId) return;
+  if (_td.reactDuel !== v.duelId) { _td.reactDuel = v.duelId; _td.reactSeen = 0; _td.reactUsed = 0; _td.emoPage = 0; _td.emoBusy = false; }
+  var used = Number(v.myReacts) || 0; if (used > (Number(_td.reactUsed) || 0)) { _td.reactUsed = used; tdEmoPaint(); }
+  if (Array.isArray(v.reacts) && v.reacts.length) tdEmoIn(v.reacts, v.serverNow);
+}
+function tdEmoIn(list, now){
+  for (var i = 0; i < list.length; i++) {
+    var r = list[i], n = Number(r && r.n) || 0; if (!n || n <= (Number(_td.reactSeen) || 0)) continue;
+    _td.reactSeen = n;
+    if (typeof now === 'number' && typeof r.at === 'number' && now - r.at > 4000) continue;   // an old one found in a late answer: not worth showing
+    tdEmoPlay(String(r.e || ''), false);
+  }
+}
+window.tdEmoSend = async function(i){
+  var e = TD_EMO[i], v = _td.view; if (!e || !_td.seat || !v || !v.duelId || !_td.open) return;
+  if (tdEmoLeft() <= 0) { tdToast('You used your ' + (Number(v.reactMax) || TD_EMO_MAX) + ' emojis for this duel'); return; }
+  if (_td.emoBusy) return; _td.emoBusy = true; setTimeout(function(){ _td.emoBusy = false; }, 560);
+  var was = Number(_td.reactUsed) || 0; _td.reactUsed = was + 1; tdEmoPaint(); tdEmoPlay(e, true);
+  try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
+  var r = await post('/duel/react', { seat: _td.seat, emoji: e });
+  if (_td.view && _td.view.duelId !== v.duelId) return;
+  if (r.status === 'success') { var u = (Number(v.reactMax) || TD_EMO_MAX) - (Number(r.left) || 0); if (u > (Number(_td.reactUsed) || 0)) _td.reactUsed = u; }
+  else if (r.code === 'REACT_MAX') _td.reactUsed = Number(v.reactMax) || TD_EMO_MAX;
+  else { _td.reactUsed = Math.max(0, (Number(_td.reactUsed) || 1) - 1); if (r.code !== 'REACT_FAST' && r.message) tdToast(r.message); }
+  tdEmoPaint();
+};
+// one emoji on screen: the other player's above the tap circle (or high on the screen when there is no circle), mine as a small one rising from the picker
+function tdEmoPlay(e, mine){
+  var root = tdEl('tdRoot'); if (!root || !_td.open || !e) return;
+  var layer = tdEl('tdEmoLayer'); if (!layer) { layer = document.createElement('div'); layer.id = 'tdEmoLayer'; layer.className = 'td-emol'; root.appendChild(layer); }
+  var rr = root.getBoundingClientRect(), pw = tdEl('tdPadWrap'), top, k = TD_EMO_ANIM[TD_EMO.indexOf(e)] || 'pop';
+  if (mine) { var bar = tdEl('tdEmo'); top = bar ? bar.getBoundingClientRect().top - rr.top - 4 : rr.height - 120; k = 'mine'; }
+  else if (pw) top = pw.getBoundingClientRect().top - rr.top + 8;
+  else top = rr.height * .3;
+  var el = document.createElement('div'); el.className = 'td-ef ' + k; el.textContent = e;
+  el.style.top = Math.max(60, top) + 'px'; el.style.setProperty('--dx', (mine ? 0 : Math.round(Math.random() * 90 - 45)) + 'px');
+  layer.appendChild(el); while (layer.children.length > 5) layer.removeChild(layer.firstChild);
+  setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, mine ? 1100 : 2100);
+  if (!mine) { try { if (navigator.vibrate) navigator.vibrate(14); } catch (x) {} }
+}
+
+/* ---- the lose screen: the winner had a boost and I had none ---- */
+function tdNudgeMaybe(v){
+  v = v || {}; var c = _td.cfg || {}, list = c.boosts || [];
+  if (v.result !== 'lose' || v.flag || !(Number(v.oppBoost) > 0) || (v.boost && Number(v.boost.level) > 0) || !list.length || _td.nudged === v.duelId) return;
+  _td.nudged = v.duelId;
+  setTimeout(function(){ if (_td.open && _td.phase === 'done' && _td.result && _td.result.duelId === v.duelId) tdNudgeShow(v, list, c); }, 1100);
+}
+function tdNudgeShow(v, list, c){
+  var root = tdEl('tdRoot'); if (!root || tdEl('tdNudge')) return;
+  var low = list.reduce(function(a, b){ return !a || Number(b.price) < Number(a.price) ? b : a; }, null), hrs = Number(c.boostHours) || 24, lv = Number(v.oppBoost);
+  var el = document.createElement('div'); el.id = 'tdNudge'; el.className = 'td-nudge';
+  el.innerHTML = '<div class="td-nudge-c" role="dialog" aria-label="Boost"><div class="td-nudge-ic">' + TD_ICON.bolt + '</div>'
+    + '<h3>Your opponent had a +' + lv + ' boost</h3>'
+    + '<p>Every tap of theirs counted ' + lv + ' times. Buy your boost now and increase your chances of winning.</p>'
+    + (low ? '<div class="td-nudge-p">Boosts from <b>' + CUR + ' ' + tdMoney(low.price) + '</b> &middot; lasts ' + hrs + ' hours</div>' : '')
+    + '<button type="button" class="td-cta" onclick="tdNudgeGo()">' + TD_ICON.bolt + '<span>Buy a boost</span></button>'
+    + '<button type="button" class="td-btn alt" onclick="tdNudgeClose()">Not now</button></div>';
+  root.appendChild(el); requestAnimationFrame(function(){ el.classList.add('on'); });
+  try { if (navigator.vibrate) navigator.vibrate(20); } catch (x) {}
+}
+window.tdNudgeClose = function(){ var el = tdEl('tdNudge'); if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 260); };
+window.tdNudgeGo = function(){
+  tdNudgeClose(); _td.seat = null; _td.phase = 'lobby'; tdRender();
+  setTimeout(function(){ try { go('boosts'); } catch (x) {} }, 450);   // after the duel screen has closed and its history step has gone
+};
 function tdCountUp(el, to, sign, ms){
   if (!el || !to) return; var t0 = Date.now(), dur = ms || 900;
   (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = ms ? 1 - Math.pow(1 - k, 1.6) : 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
