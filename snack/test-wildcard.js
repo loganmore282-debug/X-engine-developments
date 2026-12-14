@@ -1,5 +1,5 @@
 'use strict';
-// Random invite-link addresses: the invite link is https://<4 random characters>.<domain>/#/inviteRegister?invitecode=CODE, new every time; nginx serves every
+// Random invite-link addresses: the invite link is https://<4 random characters>.<domain>/invitecode=CODE, new every time; nginx serves every
 // such address; the app reads the code from that link; the VPS scripts are wired (Hostinger API for the DNS record and the wildcard certificate).
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), cp = require('node:child_process');
 const acorn = require('acorn');
@@ -20,7 +20,7 @@ let { c, copied, els } = kit('mydomain.com', 'app.mydomain.com');
 const seen = new Set();
 for (let i = 0; i < 40; i++) {
   const link = c.promoLink();
-  const m = /^https:\/\/([a-z][a-z0-9]{3})\.mydomain\.com\/#\/inviteRegister\?invitecode=2K3CT$/.exec(link);
+  const m = /^https:\/\/([a-z][a-z0-9]{3})\.mydomain\.com\/invitecode=2K3CT$/.exec(link);
   assert.ok(m, 'link shape: ' + link); assert.ok(!['mail', 'smtp', 'host'].includes(m[1])); seen.add(m[1]);
 }
 assert.ok(seen.size >= 36, 'the address changes every time (' + seen.size + ' different in 40)');
@@ -31,13 +31,14 @@ assert.equal(copied.length, 2); assert.notEqual(copied[0], copied[1], 'two copie
 assert.equal(kit('', 'app.mydomain.com').c.shareOrigin(), 'https://app.mydomain.com');
 assert.equal(kit('mydomain.com', '179.198.197.114', 'http:').c.shareOrigin(), 'http://179.198.197.114');
 assert.equal(kit('mydomain.com', 'other.org').c.shareOrigin(), 'https://other.org');
-assert.equal(kit('', '179.198.197.114', 'http:').c.promoLink(), 'http://179.198.197.114/#/inviteRegister?invitecode=2K3CT');
+assert.equal(kit('', '179.198.197.114', 'http:').c.promoLink(), 'http://179.198.197.114/invitecode=2K3CT');
 // the app reads the code from that link (and from the older forms)
 { const code = fnSrc('captureReferralFromUrl');
   const read = (search, hash, pathname = '/') => { const box = { v: '', tab: '' };
     const ctx = vm.createContext({ location: { search, hash, pathname }, URLSearchParams, STATE: {}, $: () => box, showAuthTab: t => { box.tab = t; }, decodeURIComponent, RegExp });
     vm.runInContext(code + '\ncaptureReferralFromUrl();', ctx); return { ref: ctx.STATE.refCode, tab: box.tab, field: box.value }; };
   assert.equal(read('', '#/inviteRegister?invitecode=2K3CT').ref, '2K3CT'); assert.equal(read('', '#/inviteRegister?invitecode=2K3CT').tab, 'register');
+  assert.equal(read('', '', '/invitecode=KLYSJ').ref, 'KLYSJ'); assert.equal(read('', '', '/invitecode=KLYSJ').tab, 'register'); assert.equal(read('', '', '/InviteCode=KLYSJ').ref, 'KLYSJ'); assert.equal(read('', '', '/refCode=ABCDE').ref, 'ABCDE');   // the short link, in any letter case, and the old one
   assert.equal(read('', '#/inviteRegister?inviteCode=2K3CT').ref, '2K3CT');
   assert.equal(read('?ref=ABCDE', '').ref, 'ABCDE'); assert.equal(read('?v=1&code=ABCDE', '').ref, 'ABCDE'); assert.equal(read('', '').ref, undefined); }
 // the server publishes the domain, from the secret SHARE_DOMAIN, and lets its random addresses reach the API

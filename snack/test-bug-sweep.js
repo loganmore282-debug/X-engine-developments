@@ -26,7 +26,7 @@ ok(/phoneCore\(w\.accountPhone/.test(admin), 'withdrawal search also matches the
 ok(/x\.classList\.toggle\('active',x\.dataset\.df===_depFilter\)/.test(admin) && /x\.classList\.toggle\('active',x\.dataset\.wf===_witFilter\)/.test(admin), 'Deposits / Withdrawals subtab highlight follows the click');
 ok(/upline\.map\(m=>rowHtml\(m\)\)/.test(admin), 'no stray index digits on the referral chain');
 ok(/Math\.round\(parseFloat\(\$\('adjAmt'\)/.test(admin), 'Credit / Debit confirm the whole amount the server will apply');
-ok(/'admins', 'auditlog'\]\.includes\(lastTab\)/.test(admin), 'a staff deep link to an owner tab does not log staff out');
+ok(/'admins', 'auditlog', 'bot'\]\.includes\(lastTab\)/.test(admin), 'a staff deep link to an owner tab (the Telegram bot tab included) does not log staff out');
 
 // member app
 ok(/sheet === 'Balance Detail'/.test(mod) && !/sheet === 'Transaction Statement'/.test(mod), 'Balance Detail live-refreshes (the sheet title test matches)');

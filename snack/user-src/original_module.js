@@ -1376,7 +1376,7 @@ function captureReferralFromUrl(){
       const qIdx = location.hash.indexOf('?');
       if (qIdx !== -1) {
         const hp = new URLSearchParams(location.hash.slice(qIdx + 1));
-        // The CURRENT shared form: <random address>/#/inviteRegister?invitecode=<code> (any capital letters in the name are accepted).
+        // The older shared form: <random address>/#/inviteRegister?invitecode=<code> (any capital letters in the name are accepted). The current form is the short path <random address>/invitecode=<code>, read further down.
         ref = hp.get('invitecode') || hp.get('inviteCode') || hp.get('ref');
       }
     }
@@ -1386,7 +1386,7 @@ function captureReferralFromUrl(){
     // on purpose: links already sent to real people are out of our hands and
     // must not start failing.
     if (!ref) {
-      const m = /\/refCode=([^/?#]+)/.exec(location.pathname);
+      const m = /\/(?:refCode|invitecode)=([^/?#]+)/i.exec(location.pathname);   // <origin>/refCode=<code> (old) and <origin>/invitecode=<code> (current, short)
       if (m) { try { ref = decodeURIComponent(m[1]); } catch (_) { ref = m[1]; } }
     }
     // The CURRENT shared form (owner: "l wanted my link to look like
@@ -2797,7 +2797,7 @@ function paintAssets(loading){
 // which is always a working invite.
 function refreshShareHost(){ STATE.shareHost = ''; return Promise.resolve(); }
 // With a wildcard domain set up on the server (deploy/set-wildcard.sh), every invite link is made on a NEW random 4-character address of it, such as
-// https://tg9s.yourdomain.com/#/inviteRegister?invitecode=2K3CT : every time the Share page paints and every time Copy is tapped, so a link is never the
+// https://tg9s.yourdomain.com/invitecode=2K3CT : every time the Share page paints and every time Copy is tapped, so a link is never the
 // same twice and no one address carries all the sharing. Every such address serves the very same app. Without that setting, or when the app is open on
 // some other address (the IP preview), the link keeps the address the app is open on, which always works.
 var SHARE_LABEL_RESERVED = ['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'];
@@ -3069,7 +3069,7 @@ async function renderPromo(){
 function promoLink(){
   const t = STATE.teamStats || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
-  return code ? `${shareOrigin()}/#/inviteRegister?invitecode=${encodeURIComponent(String(code).toUpperCase())}` : '';
+  return code ? `${shareOrigin()}/invitecode=${encodeURIComponent(String(code).toUpperCase())}` : '';
 }
 var _promoLink = '';
 function paintPromo(){
@@ -3593,6 +3593,8 @@ function statementDescription(t){
   if (t.type === 'commission') return 'Commission';
   if (t.type === 'promocode') return 'Treasure Chest';
   if (t.type === 'order_gift' || t.type === 'app_claim') return 'Treasure Chest';   // the owner: a received gift is the same record as a Gift Code win
+  if (t.type === 'checkin') return 'Daily Check-in';
+  if (t.type === 'referral_target') return 'Referral Reward';
   if (t.type === 'welcome_bonus') return 'Welcome Bonus';
   if (t.type === 'team_reward') return 'Team Reward';
   if (t.type === 'mission_salary') return 'Team Reward';

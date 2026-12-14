@@ -237,6 +237,12 @@ ${hdr(ADMIN_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;', 'add_he
     }
     # Old-style referral links (<origin>/refCode=<code>) are a real path.
     location ^~ /refCode= { rewrite ^ /index.html break; }
+    # The short invite link is https://<random>.<domain>/invitecode=<code> (any capital letters): the app reads the code from the path.
+    location ~* ^/invitecode= {
+        if ($snack_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        rewrite ^ /index.html break;
+${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
+    }
     location = / {
         if ($snack_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         try_files $snack_bot_html /index.html =404;

@@ -112,6 +112,8 @@ function start(which, port) {
        'an old /refCode= link still serves the app');
     ck(invite.body.includes('<!DOCTYPE html') || invite.body.includes('<!doctype html'),
        '  with the real document, not a redirect stub');
+    // the short invite link: https://<random>.<domain>/invitecode=<code> (any letter case) is a path too
+    for (const pth of ['/invitecode=KLYSJ', '/InviteCode=klysj']) { const r = await get(PORT_USER, pth); ck(r.status === 200 && /text\/html/.test(r.headers['content-type'] || '') && /<!doctype html/i.test(r.body), 'the short invite link ' + pth + ' serves the app'); }
     // Deliberately NOT a blanket /* -> index.html: a service worker or a
     // manifest that ever answers with index.html fails in exactly the way
     // this project's stale-cache problems already look.

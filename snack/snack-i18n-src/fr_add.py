@@ -2,6 +2,7 @@
 # French for Snack's English text. `python3 snack-i18n-src/build_fr.py` merges this into user-src/lang-fr.json
 # (the base = the inverted Potato dictionary, so every old sentence keeps its French).
 D = {
+'Daily Check-in': 'Présence quotidienne', 'Referral Reward': 'Récompense de parrainage',
 # --- auth
 'Enter phone number': 'Numéro de téléphone',
 'Please new password': 'Nouveau mot de passe',

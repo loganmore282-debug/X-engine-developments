@@ -350,6 +350,7 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="messages" id="messagesTab">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
+        <button class="tab" data-tab="bot" id="botTab">Telegram</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab" data-tab="paynumbers" id="payMethodsTab">Payment</button>
@@ -548,7 +549,7 @@ const TX_LABELS = {
   deposit: 'Recharge', withdraw: 'Withdraw', commission: 'Commission', team_reward: 'Team reward',
   cashback: 'Product cashback', investment: 'Product purchase',
   promocode: 'Gift code redeemed', admin_credit: 'Credit', admin_debit: 'Adjustment',
-  welcome_bonus: 'Welcome bonus', mission_salary: 'Team reward', order_gift: 'Order gift', app_claim: 'Download App reward', mission_deposit_reward: 'Team reward',
+  welcome_bonus: 'Welcome bonus', checkin: 'Daily check-in', referral_target: 'Referral target', mission_salary: 'Team reward', order_gift: 'Order gift', app_claim: 'Download App reward', mission_deposit_reward: 'Team reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund',
 };
@@ -913,9 +914,9 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payMethodsTab']
+  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payMethodsTab', 'botTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'admins', 'auditlog', 'bot'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
@@ -1188,7 +1189,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','messages','transactions','referrals','settings','banners','paynumbers','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','messages','transactions','referrals','bot','settings','banners','paynumbers','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1207,7 +1208,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence && c.innerHTML === before) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, promocodes:renderPromoCodes, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, bot:renderBot, settings:renderSettings, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1293,7 +1294,7 @@ const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals
 const RENDERERS={ dashboard:()=>renderDashboard(), analytics:()=>renderAnalytics(true), users:()=>quietRefreshUsers(), deposits:()=>quietRefreshDeposits(),
   withdrawals:()=>quietRefreshWithdrawals(), products:()=>renderProducts(),
   promocodes:()=>renderPromoCodes(), transactions:()=>quietRefreshTransactions(), referrals:()=>quietRefreshReferrals(),
-  settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog() };
+  bot:()=>renderBot(true), settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog() };
 function modalOpen(){ const m=$('modalRoot'); return m && !m.classList.contains('hidden'); }
 function contentHasFocus(){
   const c=$('content'), el=document.activeElement;
@@ -3576,6 +3577,90 @@ function wireBannerHandlers(){
 var REGION_OFF_MIN = 60;   // Cameroon: West Africa Time, UTC+1 (the server sends the real value with the settings)
 function openAtToField(ms){ return new Date(Number(ms) + REGION_OFF_MIN * 60000).toISOString().slice(0, 16); }
 function fieldToOpenAt(v){ const t = Date.parse(v + ':00Z'); return Number.isFinite(t) ? t - REGION_OFF_MIN * 60000 : ''; }
+// ── TELEGRAM: the bot that looks after the group and gives check-in / referral-target rewards ──
+async function renderBot(silent){
+  const r = await api('/admin/bot/status');
+  if (staleTab('bot')) return;
+  if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the Telegram bot.</div>'; return; }
+  if (silent && (contentHasFocus() || modalOpen())) return;
+  const c = r.config||{}, m = c.mod||{}, tiers = c.refTiers||[];
+  const sw=(id,on,label,hint)=>`<label style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer"><input id="${id}" type="checkbox" style="width:auto;margin-top:3px"${on?' checked':''}><span><b>${label}</b>${hint?`<br><span class="muted" style="font-size:12.5px">${hint}</span>`:''}</span></label>`;
+  const tierRows=[0,1,2,3,4].map(i=>{ const t=tiers[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="refC" type="number" min="1" step="1" inputmode="numeric" placeholder="Friends, for example 5" value="${t.count!=null?esc(t.count):''}"></div><div style="flex:1"><input class="refR" type="number" min="1" step="1" inputmode="numeric" placeholder="Reward, for example 1000" value="${t.reward!=null?esc(t.reward):''}"></div></div>`; }).join('');
+  const code = r.pairCode ? `<div class="panel-card" style="border:1px dashed var(--line);margin:8px 0"><b>Link the group:</b> add the bot to your Telegram group as an admin, then send this message in the group:<br><code style="font-size:18px;user-select:all">/link ${esc(r.pairCode.code)}</code><br><span class="muted">Valid for ${Math.ceil(r.pairCode.secondsLeft/60)} more minute(s).</span></div>` : '';
+  $('content').innerHTML = `
+    <h2 class="sec">Telegram bot</h2>
+    <div class="cards">
+      <div class="stat"><div class="n">${r.running?'Running':(r.tokenSet?(c.enabled?'Starting':'Off'):'No token')}</div><div class="l">${r.botUsername?`<a href="https://t.me/${esc(r.botUsername)}" target="_blank" rel="noopener">@${esc(r.botUsername)}</a>`:'Bot'}</div></div>
+      <div class="stat"><div class="n">${c.groupLinked?'Linked':'Not linked'}</div><div class="l">Group</div></div>
+    </div>
+    ${!r.tokenSet?`<div class="panel-card" style="color:var(--danger)"><b>The bot token is not set on the server.</b> Make a bot with @BotFather in Telegram, then on the VPS run <code>bash /srv/snack-src/snack/deploy/set-secret.sh TELEGRAM_BOT_TOKEN</code> and paste the token.</div>`:''}
+    ${r.lastError?`<div class="panel-card" style="color:var(--danger)">Telegram said: ${esc(r.lastError)}</div>`:''}
+    ${r.groupError&&c.requireGroup?`<div class="panel-card" style="color:var(--danger)">The bot cannot check who is in the group: ${esc(r.groupError)}. Make the bot an admin of the group.</div>`:''}
+    <div class="panel-card" id="botCard">
+      ${sw('botOn',c.enabled,'The bot is on','Members can write to it, and it looks after the group.')}
+      <h3 style="margin:16px 0 4px;font-size:15px">Group</h3>
+      <div class="switch-row" style="align-items:center;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>Your group</b> <span class="muted">${c.groupLinked?'(linked)':'(not linked)'}</span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" id="botPair">${c.groupLinked?'Link another group':'Link group'}</button>${c.groupLinked?'<button class="btn ghost sm" id="botTest">Send test</button><button class="btn ghost sm" id="botUnlink">Unlink</button>':''}</span></div>
+      ${code}
+      ${sw('botReq',c.requireGroup,'Members must join the group to use the bot','The bot checks that the member is in your group. If you have not linked the group yet, nothing is checked.')}
+      <h3 style="margin:16px 0 4px;font-size:15px">Daily check-in</h3>
+      ${sw('ciOn',c.checkinEnabled,'Members can check in through the bot','Once a day (Cameroon time). The member sends their phone number once, no password is needed, and the reward goes to that account.')}
+      <label>Check-in reward (${adminCur()})</label><input id="ciAmt" type="number" min="1" step="1" inputmode="numeric" value="${esc(c.checkinReward)}">
+      <h3 style="margin:16px 0 4px;font-size:15px">Referral targets</h3>
+      <p class="muted" style="margin:0 0 6px">When a member has invited this many friends, they receive the reward once, through the bot. Leave a row empty to skip it. Up to 5 targets.</p>
+      ${tierRows}
+      ${sw('refBuy',c.refNeedPurchase,'Count only friends who bought a product','Untick to count every friend who joined with the member’s code (easier to cheat with fake accounts).')}
+      <h3 style="margin:16px 0 4px;font-size:15px">Looking after the group</h3>
+      <p class="muted" style="margin:0 0 6px">Make the bot an <b>admin</b> of the group with <b>Delete messages</b> (and <b>Restrict members</b> so it can mute). Admins of the group are never touched.</p>
+      ${sw('modOn',m.modEnabled,'Moderation is on','')}
+      ${sw('modLinks',m.modLinks,'Delete messages with links','')}
+      ${sw('modSpam',m.modSpam,'Delete spam','The same message again and again, forwarded messages, many mentions, very long messages.')}
+      ${sw('modFlood',m.modFlood,'Delete flood','Too many messages too fast.')}
+      ${sw('modJL',m.modJoinLeave,'Delete “joined” and “left” messages','')}
+      ${sw('modWarn',m.modWarn,'Tell the member why the message was removed','The note disappears by itself.')}
+      <div class="row" style="gap:8px;margin-top:6px">
+        <div style="flex:1"><label>Flood: most messages</label><input id="floodMax" type="number" min="2" max="30" step="1" inputmode="numeric" value="${esc(m.floodMax)}"></div>
+        <div style="flex:1"><label>in how many seconds</label><input id="floodSecs" type="number" min="3" max="60" step="1" inputmode="numeric" value="${esc(m.floodSecs)}"></div>
+        <div style="flex:1"><label>Removed messages before a mute (0 = never mute)</label><input id="strikeLimit" type="number" min="0" max="20" step="1" inputmode="numeric" value="${esc(m.strikeLimit)}"></div>
+        <div style="flex:1"><label>Mute for (minutes)</label><input id="muteMinutes" type="number" min="0" max="10080" step="1" inputmode="numeric" value="${esc(m.muteMinutes)}"></div>
+      </div>
+      <label>Banned words and phrases (one per line, or separated by commas; capitals and accents do not matter)</label><textarea id="bannedWords" rows="4">${esc(m.bannedWords)}</textarea>
+      <label>Links that ARE allowed (websites, one per line, for example your own)</label><textarea id="linkAllow" rows="2" placeholder="example.com">${esc(m.linkAllow)}</textarea>
+      <h3 style="margin:16px 0 4px;font-size:15px">Welcome</h3>
+      ${sw('welOn',m.welcomeEnabled,'Welcome new members','')}
+      <label>Welcome message (<code>{name}</code> becomes the new member's name, <code>{group}</code> the group name)</label><textarea id="welText" rows="3">${esc(m.welcomeText)}</textarea>
+      <p class="muted" style="margin:2px 0 6px"><b>Animated emoji:</b> open the bot in Telegram (a private chat) and send it the animated emoji you want. It answers with a code like <code>[[5368324170671202286|🔥]]</code>. Paste that code here where the emoji should be. If Telegram does not allow this bot to use animated emoji, the normal emoji is shown instead.</p>
+      <label>Remove the welcome message after (seconds, 0 = keep it)</label><input id="welSecs" type="number" min="0" max="3600" step="1" inputmode="numeric" value="${esc(m.welcomeDeleteSecs)}">
+      <label>Welcome picture (optional: it is sent with the welcome text under it)</label>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img id="welPrev" alt="" style="max-width:120px;max-height:90px;border-radius:10px;border:1px solid var(--line);${r.welcomeImage?'':'display:none'}"><span class="muted">${r.welcomeImage?('Picture set ('+esc(r.welcomeImage.kb)+' KB)'):'No picture'}</span><input id="welImg" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="max-width:240px">${r.welcomeImage?'<button class="btn ghost sm" id="welImgDel">Remove picture</button>':''}</div>
+      <label>Buttons under the welcome (up to 4: a name, and the link people open when they tap it)</label>
+      ${[0,1,2,3].map(i=>{ const b=(m.welcomeButtons||[])[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="welBtnT" placeholder="Button name, for example Register now" maxlength="40" value="${esc(b.text||'')}"></div><div style="flex:2"><input class="welBtnU" placeholder="https://..." inputmode="url" value="${esc(b.url||'')}"></div></div>`; }).join('')}
+      <button class="btn ghost sm" id="welTest" style="margin-top:4px">Send a test welcome to the group</button>
+      <button class="btn block" id="botSave" style="margin-top:12px">Save</button>
+    </div>`;
+  const say=(d,ok)=>toast(d.status==='success'?ok:(d.message||'Failed'),d.status==='success'?'ok':'err');
+  $('botSave').addEventListener('click', async()=>{
+    const tiersOut=[...document.querySelectorAll('.refC')].map((el,i)=>({count:el.value.trim(),reward:document.querySelectorAll('.refR')[i].value.trim()}));
+    const btns=[...document.querySelectorAll('.welBtnT')].map((el,i)=>({text:el.value.trim(),url:document.querySelectorAll('.welBtnU')[i].value.trim()}));
+    const d=await api('/admin/bot/save',{enabled:$('botOn').checked,requireGroup:$('botReq').checked,checkinEnabled:$('ciOn').checked,checkinReward:$('ciAmt').value,refTiers:tiersOut,refNeedPurchase:$('refBuy').checked,modEnabled:$('modOn').checked,modLinks:$('modLinks').checked,modSpam:$('modSpam').checked,modFlood:$('modFlood').checked,modJoinLeave:$('modJL').checked,modWarn:$('modWarn').checked,floodMax:$('floodMax').value,floodSecs:$('floodSecs').value,strikeLimit:$('strikeLimit').value,muteMinutes:$('muteMinutes').value,bannedWords:$('bannedWords').value,linkAllow:$('linkAllow').value,welcomeEnabled:$('welOn').checked,welcomeText:$('welText').value,welcomeDeleteSecs:$('welSecs').value,welcomeButtons:btns});
+    say(d,'Saved'); if(d.status==='success') renderBot();
+  });
+  $('botPair').addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); });
+  if($('botUnlink')) $('botUnlink').addEventListener('click', async()=>{ if(!confirm('Unlink this group? The bot stops looking after it.')) return; const d=await api('/admin/bot/unlink',{}); say(d,'Unlinked'); renderBot(); });
+  if($('botTest')) $('botTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{}); say(d,'Test message sent'); });
+  if(r.welcomeImage) api('/admin/bot/welcome-image').then(d=>{ if(d&&d.dataUrl&&$('welPrev')){ $('welPrev').src=d.dataUrl; } }).catch(()=>{});
+  $('welImg').addEventListener('change', async()=>{
+    const f=$('welImg').files[0]; if(!f) return;
+    const toData=file=>new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=no; fr.readAsDataURL(file); });
+    try{
+      let data=await toData(f);
+      if(f.type!=='image/gif'){ const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=data; }); const k=Math.min(1,1280/Math.max(img.width,img.height)), cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k); const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height); data=cv.toDataURL('image/jpeg',0.86); }
+      const d=await api('/admin/bot/welcome-image',{data}); say(d,'Picture saved'); if(d.status==='success') renderBot();
+    }catch(_){ toast('Could not read that picture','err'); }
+  });
+  if($('welImgDel')) $('welImgDel').addEventListener('click', async()=>{ if(!confirm('Remove the welcome picture?')) return; const d=await api('/admin/bot/welcome-image/remove',{}); say(d,'Picture removed'); renderBot(); });
+  $('welTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/welcome-test',{}); say(d,'Test welcome sent to the group'); });
+}
+
 async function renderSettings(){
   // Image/banner uploads all moved to their own tab, see renderBanners() --
   // this fetch only needs what Rates/Payments/Support/App name/About

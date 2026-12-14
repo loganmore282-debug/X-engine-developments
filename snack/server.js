@@ -193,7 +193,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // route once, before that route was added here too.
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
-const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save']);
+const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/snack-image/set', '/admin/app-icon/set', '/admin/messages/save', '/admin/bot/welcome-image']);
 const HUGE_JSON_ROUTES = new Set([]);
 // The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only.
 const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);
@@ -423,7 +423,7 @@ const { connectMongo, db, FieldValue, pingDb, writeVersions, closeDb, backupNow,
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
-// The domain whose random subdomains carry invite links (deploy/set-wildcard.sh saves it as SHARE_DOMAIN): https://tg9s.<domain>/#/inviteRegister?invitecode=CODE.
+// The domain whose random subdomains carry invite links (deploy/set-wildcard.sh saves it as SHARE_DOMAIN): https://tg9s.<domain>/invitecode=CODE.
 // Empty = invite links keep the address the app is open on.
 const SHARE_DOMAIN = (() => {
   const d = String(process.env.SHARE_DOMAIN || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^\*\./, '').replace(/\/.*$/, '');
@@ -6476,8 +6476,8 @@ app.post('/admin/user/delete', async (req, res) => {
 // Guarded four ways: owner session, the exact phrase, the owner's master key typed again, and a second acknowledgement when money is still
 // in flight. There is no undo -- take a MongoDB Atlas backup first if there is anything worth keeping.
 const DB_RESET_WIPE = ['users', 'authAccounts', 'publicIds', 'transactions', 'pendingDeposits', 'withdrawals', 'investments', 'bankAccounts',
-  'promoCodes', 'promoRedemptions', 'securityEvents', 'messageReads', 'memberSessions'];
-const DB_RESET_KEEP = ['settings', 'products', 'banners', 'content', 'payChannels', 'messages', 'meta', 'adminUsers', 'adminSessions', 'adminPushTokens', 'adminAuditLog'];
+  'promoCodes', 'promoRedemptions', 'securityEvents', 'messageReads', 'memberSessions', 'botChats'];
+const DB_RESET_KEEP = ['settings', 'products', 'banners', 'content', 'payChannels', 'messages', 'meta', 'adminUsers', 'adminSessions', 'adminPushTokens', 'adminAuditLog', 'botConfig', 'botMedia'];
 const DB_RESET_PHRASE = 'RESET DATABASE';
 let _dbResetting = false;
 async function dbResetPreview() {
@@ -8319,7 +8319,7 @@ app.get('/admin/integrity', async (req, res) => {
 // earned" label is a real misnomer -- this field is cashback PLUS
 // referral commission PLUS gift-code/team-reward
 // bonuses, all folded into one number.
-const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'mission_salary', 'mission_deposit_reward', 'order_gift', 'app_claim'];
+const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'mission_salary', 'mission_deposit_reward', 'order_gift', 'app_claim', 'checkin', 'referral_target'];
 async function computeUserRealTotals(userId) {
   const [txSnap, invSnap, witSnap] = await Promise.all([
     db.collection('transactions').where('userId', '==', userId).limit(50000).get(),
@@ -8759,6 +8759,12 @@ function sweepEphemeralState() {
   } catch (e) { console.error('State sweep error:', e.message); }
 }
 
+// The Telegram bot (telegram.js): looks after the group, welcomes newcomers, and gives members check-in and referral-target rewards in a private chat.
+// It reads Telegram only when TELEGRAM_BOT_TOKEN is set AND the owner switched it on in Admin > Telegram.
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr,
+  money: n => String(currentRegion().currencySymbol || 'FCFA') + ' ' + Math.round(Number(n) || 0).toLocaleString('en-US'),
+  phoneHint: lang => { const r = currentRegion(), pre = (Array.isArray(r.prefixes) ? r.prefixes.filter(Boolean) : []).join(lang === 'fr' ? ' ou ' : ' or '), n = r.localLength || 9;
+    return lang === 'fr' ? `${n} chiffres${pre ? ' commençant par ' + pre : ''}` : `${n} digits${pre ? ' starting with ' + pre : ''}`; } });
 const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 if (!MONGODB_URI && !usesLocalDb()) { console.error('MONGODB_URI env var is required (this server is still on MongoDB: run deploy/migrate-to-vps-db.sh to move it to the VPS)'); process.exit(1); }
@@ -8778,6 +8784,7 @@ connectMongo(MONGODB_URI)
     const gracefulStop = sig => {
       if (_stopping) return; _stopping = true;
       console.log(sig + ': finishing the requests in flight, then stopping');
+      try { telegramBot.stop(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));   // the database is closed cleanly so the last writes are on the disk
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
@@ -8786,6 +8793,7 @@ connectMongo(MONGODB_URI)
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     // pm2 sendSignal SIGUSR2 <name> = take a dated backup of the VPS database now (deploy/backup-now.sh). Does nothing while on MongoDB.
     process.on('SIGUSR2', () => { try { backupNow().then(r => console.log('Backup written: ' + r.file + ' (' + r.docs + ' documents)'), e => console.error('Backup failed:', e.message)); } catch (e) { console.error('Backup failed:', e.message); } });
+    telegramBot.start();   // reads Telegram only when TELEGRAM_BOT_TOKEN is set and the owner switched the bot on
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (vip-1 to vip-10)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
     setTimeout(runReconciler, 15 * 1000);

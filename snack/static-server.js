@@ -149,7 +149,7 @@ const server = http.createServer((req, res) => {
   // already, and it is deliberately scoped to that exact prefix rather than a
   // blanket /* -> index.html, which sitting in front of sw.js and the
   // manifest is a real hazard.
-  if (pathname.startsWith('/refCode=')) pathname = '/index.html';
+  if (pathname.startsWith('/refCode=') || pathname.toLowerCase().startsWith('/invitecode=')) pathname = '/index.html';   // /invitecode=<code> is the short invite link shape
   if (pathname === '/' || pathname.endsWith('/')) pathname += 'index.html';
 
   // Traversal. path.join can climb out of ROOT with enough ../ -- resolve
