@@ -84,6 +84,7 @@ D = {
  'Jan': 'janv.', 'Feb': 'févr.', 'Mar': 'mars', 'Apr': 'avr.', 'May': 'mai', 'Jun': 'juin', 'Jul': 'juil.', 'Aug': 'août', 'Sep': 'sept.', 'Oct': 'oct.', 'Nov': 'nov.', 'Dec': 'déc.',
  'Monday': 'lundi', 'Tuesday': 'mardi', 'Wednesday': 'mercredi', 'Thursday': 'jeudi', 'Friday': 'vendredi', 'Saturday': 'samedi', 'Sunday': 'dimanche',
  'Cameroon': 'Cameroun', 'OPEN': 'OUVERTS', 'CLOSED': 'FERMÉS',
+ 'BankPay did not give the balance.': "BankPay n'a pas donné le solde.", 'Correct phone number': 'Corriger le numéro de téléphone',
  'One line per row': 'Une ligne par ligne', 'Language': 'Langue', 'Courier New': 'Courier New',
 }
 # sentences with a changing part (day, time, count, name)

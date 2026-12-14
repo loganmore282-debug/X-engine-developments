@@ -5823,7 +5823,7 @@ window.snRechCh = function(){};
 window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + Number(min).toLocaleString('en-US') + '.');
   if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
   let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.add('show');
-  Promise.resolve(window.openManualPayFlow ? window.openManualPayFlow(a) : null).catch(() => {}).finally(() => setTimeout(() => ov.classList.remove('show'), 700)); };
+  setTimeout(() => { ov.classList.remove('show'); notify('Recharges are not available right now.'); }, 650); };   // no gateway is connected: nothing else to open (Snack has no other payment pages)
 // ---- BankPay: Pay shows the loader, then goes straight to BankPay's payment page (no card in between); the app checks the order in the background and says when the wallet is credited
 var _snBp = { id: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
 function snBpProc(on){ let ov = $('snProc'); if (!ov) { ov = document.createElement('div'); ov.id = 'snProc'; ov.innerHTML = '<div><i class="sn-spin w"></i><b>Processing...</b></div>'; document.body.appendChild(ov); } ov.classList.toggle('show', !!on); }
