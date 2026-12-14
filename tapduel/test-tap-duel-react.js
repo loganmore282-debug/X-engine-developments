@@ -1,6 +1,6 @@
 'use strict';
 process.env.TAPDUEL_REFERRAL_OPTIONAL = '1';
-// TAP DUEL EMOJIS on the real server: ten emojis to pick from, at most five sent by each player per duel, a short wait between two, only by a player of that duel, sent during the countdown,
+// TAP DUEL EMOJIS on the real server: ten emojis to pick from, as many as a player likes per duel (only a short wait between two), only by a player of that duel, sent during the countdown,
 // the round and after it, pushed to the other phone at once over its WebSocket (and carried on its next sync in case the note is missed), never shown back to the sender.
 //   node test-tap-duel-react.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict'), WebSocket = require('ws');
@@ -29,7 +29,7 @@ function wsPhone(tok) { return new Promise((res, rej) => { const ws = new WebSoc
   eq((await react(C, waiting.j.seat, EMO[0])).s, 409, 'a player still searching has nobody to send an emoji to');
   await J('POST', '/duel/cancel', { seat: waiting.j.seat }, C.tok);
   let va = await until(A, sa, 'countdown'); await until(B, sb, 'countdown');
-  eq([va.reactMax, va.myReacts, va.reacts], [5, 0, []], 'the round starts with no emojis, five to send');
+  eq(va.reacts, [], 'the round starts with no emojis'); ok(va.myReacts === undefined && va.reactMax === undefined, 'there is no count or limit in the answer');
   // B listens on a WebSocket (as the app does) and gets the note the moment A sends
   const wb = await wsPhone(B.tok); await new Promise(r => { wb.ws.send(JSON.stringify({ t: 'sync', n: 1, seat: sb, taps: 0 })); setTimeout(r, 250); });
   // the rules
@@ -37,24 +37,22 @@ function wsPhone(tok) { return new Promise((res, rej) => { const ws = new WebSoc
   eq((await react(C, sa, EMO[0])).s, 404, 'a member who is not in this duel cannot send into it'); eq((await react({ tok: 'bad-token-123456789012345' }, sa, EMO[0])).s, 401, 'signing in is needed');
   eq((await react(B, sa, EMO[0])).s, 404, 'a seat that is the other player\'s is refused too');
   // the first one: during the countdown, in 200 ms the other phone has it
-  let r = await react(A, sa, EMO[0]); eq([r.s, r.j.n, r.j.left], [200, 1, 4], 'the laughing emoji is sent during the countdown (4 left)');
+  let r = await react(A, sa, EMO[0]); eq([r.s, r.j.n], [200, 1], 'the laughing emoji is sent during the countdown');
   await sleep(120);
   ok(wb.pushes.some(p => p.t === 'react' && p.e === EMO[0] && p.n === 1), 'B\'s WebSocket is told at once', wb.pushes);
   eq((await react(A, sa, EMO[1])).s, 429, 'a second one straight away is held back for a moment (not counted)');
   va = (await sync(A, sa)).j; const vb = (await sync(B, sb)).j;
-  eq([va.myReacts, va.reacts.length], [1, 0], 'the sender\'s answer says one is used and shows nothing back to the sender');
-  eq([vb.myReacts, vb.reacts.map(x => x.e), vb.reacts.map(x => x.n)], [0, [EMO[0]], [1]], 'the other player\'s answer carries the list in case the note was missed');
-  // up to five, each after a short wait
-  for (let i = 1; i < 5; i++) { await sleep(560); r = await react(A, sa, EMO[i]); eq([r.s, r.j.n, r.j.left], [200, i + 1, 4 - i], 'emoji ' + (i + 1) + ' of 5'); }
-  await sleep(560); r = await react(A, sa, EMO[5]); eq([r.s, r.j.code], [429, 'REACT_MAX'], 'the sixth is refused: five per duel');
-  eq((await sync(B, sb)).j.reacts.map(x => x.e), EMO.slice(0, 5), 'B has all five, in order');
-  // B is not limited by A's count
-  r = await react(B, sb, EMO[9]); eq([r.s, r.j.left], [200, 4], 'B still has its own five');
+  eq(va.reacts.length, 0, 'the sender\'s answer shows nothing back to the sender');
+  eq([vb.reacts.map(x => x.e), vb.reacts.map(x => x.n)], [[EMO[0]], [1]], 'the other player\'s answer carries the list in case the note was missed');
+  // no limit: twelve in a row, each after the short wait, all accepted and numbered in order; a phone that missed some gets the last six
+  for (let i = 1; i < 12; i++) { await sleep(540); r = await react(A, sa, EMO[i % 10]); eq([r.s, r.j.n], [200, i + 1], 'emoji ' + (i + 1) + ' is accepted (no limit)'); }
+  const lastSix = (await sync(B, sb)).j.reacts; eq(lastSix.map(x => x.n), [7, 8, 9, 10, 11, 12], 'B\'s answer carries the last six, numbered 7 to 12');
+  r = await react(B, sb, EMO[9]); eq([r.s, r.j.n], [200, 1], 'B counts its own from one');
   // after the round: the result screen carries them, and emojis can still be sent
   await until(A, sa, 'done', 30000); const da = await until(B, sb, 'done', 30000);
-  eq(da.reacts.map(x => x.e), EMO.slice(0, 5), 'the result answer still lists them (for a phone that was away)');
-  await sleep(560); r = await react(B, sb, EMO[8]); eq([r.s, r.j.left], [200, 3], 'after the round an emoji can still be sent (the result screens have the row)');
-  eq((await sync(A, sa)).j.reacts.map(x => x.e), [EMO[9], EMO[8]], 'and A sees it on its result');
+  eq(da.reacts.map(x => x.n), [7, 8, 9, 10, 11, 12], 'the result answer still lists the last ones (for a phone that was away)');
+  await sleep(560); r = await react(B, sb, EMO[8]); eq([r.s, r.j.n], [200, 2], 'after the round an emoji can still be sent (the result screens have the row)');
+  eq((await sync(A, sa)).j.reacts.map(x => x.e), [EMO[9], EMO[8]], 'and A sees B\'s two on its result');
   // each emoji of the set is accepted
   const D = await member(), E = await member(); const rd = await J('POST', '/duel/join', { tier: 0, seconds: 5, v: cfg.v }, D.tok), re = await J('POST', '/duel/join', { tier: 0, seconds: 5, v: cfg.v }, E.tok);
   await until(D, rd.j.seat, 'countdown'); const seen = []; for (let i = 0; i < 5; i++) { const x = await react(D, rd.j.seat, EMO[i * 2 + 1]); seen.push(x.s); await sleep(540); }

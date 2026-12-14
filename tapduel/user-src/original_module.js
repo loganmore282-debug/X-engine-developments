@@ -1316,25 +1316,20 @@ function tdRenderResult(main){
   tdNudgeMaybe(v);   // the coins pour while the winnings count up; the rain fades out as the final number lands
 }
 
-/* ---- emojis: ten to pick from, five sent per player per duel, they float up above the other player's tap circle for two seconds ---- */
+/* ---- emojis: ten to pick from, as many as you like (one every half second), they float up above the other player's tap circle for two seconds ---- */
 var TD_EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\u{1F44E}', '\u{1F44D}', '\u{1F91D}', '\u{1F979}', '\u{1F62B}'];
 var TD_EMO_ANIM = ['spin', 'cry', 'pop', 'drop', 'clap', 'down', 'up', 'shake', 'glow', 'jit'];   // each emoji moves in its own way (laugh spins 270 degrees, cry shakes and fades, cowboy pops in and out ...)
-var TD_EMO_MAX = 5;
-function tdEmoLeft(){ var m = Number((_td.view || {}).reactMax) || TD_EMO_MAX; return Math.max(0, m - (Number(_td.reactUsed) || 0)); }
 function tdEmoRow(){
-  var pg = _td.emoPage ? 1 : 0, left = tdEmoLeft(), max = Number((_td.view || {}).reactMax) || TD_EMO_MAX, b = '', d = '', i;
+  var pg = _td.emoPage ? 1 : 0, b = '', i;
   for (i = 0; i < 5; i++) b += '<button type="button" class="td-eb" onclick="tdEmoSend(' + (pg * 5 + i) + ')" aria-label="Send this emoji">' + TD_EMO[pg * 5 + i] + '</button>';
-  for (i = 0; i < max; i++) d += '<i class="' + (i < max - left ? 'x' : '') + '"></i>';
-  return '<div class="td-emo' + (left <= 0 ? ' off' : '') + '" id="tdEmo"><div class="td-emo-b">' + b + '<button type="button" class="td-eb more" onclick="tdEmoMore()" aria-label="More emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div>'
-    + '<div class="td-emo-d" id="tdEmoD">' + d + '<span>' + (left > 0 ? left + ' left' : 'No emojis left') + '</span></div></div>';
+  return '<div class="td-emo" id="tdEmo"><div class="td-emo-b">' + b + '<button type="button" class="td-eb more" onclick="tdEmoMore()" aria-label="More emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div></div>';
 }
 function tdEmoPaint(){ var el = tdEl('tdEmo'); if (!el || !el.parentNode) return; var t = document.createElement('div'); t.innerHTML = tdEmoRow(); el.parentNode.replaceChild(t.firstChild, el); }
 window.tdEmoMore = function(){ _td.emoPage = _td.emoPage ? 0 : 1; tdEmoPaint(); };
 // what the server says: a new duel starts the count again; the other player's list is played once each (a note that arrived first is not played twice)
 function tdEmoSync(v){
   if (!v || !v.duelId) return;
-  if (_td.reactDuel !== v.duelId) { _td.reactDuel = v.duelId; _td.reactSeen = 0; _td.reactUsed = 0; _td.emoPage = 0; _td.emoBusy = false; }
-  var used = Number(v.myReacts) || 0; if (used > (Number(_td.reactUsed) || 0)) { _td.reactUsed = used; tdEmoPaint(); }
+  if (_td.reactDuel !== v.duelId) { _td.reactDuel = v.duelId; _td.reactSeen = 0; _td.emoPage = 0; _td.emoBusy = false; }
   if (Array.isArray(v.reacts) && v.reacts.length) tdEmoIn(v.reacts, v.serverNow);
 }
 function tdEmoIn(list, now){
@@ -1345,18 +1340,12 @@ function tdEmoIn(list, now){
     tdEmoPlay(String(r.e || ''), false);
   }
 }
-window.tdEmoSend = async function(i){
+window.tdEmoSend = function(i){
   var e = TD_EMO[i], v = _td.view; if (!e || !_td.seat || !v || !v.duelId || !_td.open) return;
-  if (tdEmoLeft() <= 0) { tdToast('You used your ' + (Number(v.reactMax) || TD_EMO_MAX) + ' emojis for this duel'); return; }
-  if (_td.emoBusy) return; _td.emoBusy = true; setTimeout(function(){ _td.emoBusy = false; }, 560);
-  var was = Number(_td.reactUsed) || 0; _td.reactUsed = was + 1; tdEmoPaint(); tdEmoPlay(e, true);
+  if (_td.emoBusy) return; _td.emoBusy = true; setTimeout(function(){ _td.emoBusy = false; }, 520);   // one every half second, as fast as the server takes them
+  tdEmoPlay(e, true);
   try { if (navigator.vibrate) navigator.vibrate(8); } catch (x) {}
-  var r = await post('/duel/react', { seat: _td.seat, emoji: e });
-  if (_td.view && _td.view.duelId !== v.duelId) return;
-  if (r.status === 'success') { var u = (Number(v.reactMax) || TD_EMO_MAX) - (Number(r.left) || 0); if (u > (Number(_td.reactUsed) || 0)) _td.reactUsed = u; }
-  else if (r.code === 'REACT_MAX') _td.reactUsed = Number(v.reactMax) || TD_EMO_MAX;
-  else { _td.reactUsed = Math.max(0, (Number(_td.reactUsed) || 1) - 1); if (r.code !== 'REACT_FAST' && r.message) tdToast(r.message); }
-  tdEmoPaint();
+  post('/duel/react', { seat: _td.seat, emoji: e }).then(function(r){ if (r.status !== 'success' && r.code !== 'REACT_FAST' && r.code !== 'GONE' && r.message) tdToast(r.message); });
 };
 // one emoji on screen: the other player's above the tap circle (or high on the screen when there is no circle), mine as a small one rising from the picker
 function tdEmoPlay(e, mine){

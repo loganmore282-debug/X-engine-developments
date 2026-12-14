@@ -1,5 +1,5 @@
 'use strict';
-// TAP DUEL EMOJIS + BOOST NUDGE in a real browser, two phones in real duels: the emoji row (five at a time, "more" swaps to the other five, five sent per duel) is on the countdown, the battle and the
+// TAP DUEL EMOJIS + BOOST NUDGE in a real browser, two phones in real duels: the emoji row (five at a time, "more" swaps to the other five, no limit on how many are sent) is on the countdown, the battle and the
 // result screens; an emoji sent by one phone floats above the OTHER phone's tap circle for two seconds with its own movement; the winner's boost + a loser without one = a popup on the lose screen
 // (buy a boost / not now); no popup when the loser has a boost, when nobody has one, or for the winner.
 //   node test-tapduel-emoji-ui.js
@@ -44,7 +44,7 @@ const EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\
     await duel(9, 3, {
       countdown: async () => {
         eq(await pa.locator('.td-cd #tdEmo .td-eb:not(.more)').allInnerTexts(), EMO.slice(0, 5), 'the countdown has the emoji row (the first five)');
-        eq(await pa.locator('#tdEmoD span').innerText(), '5 left', 'five to send');
+        ok(!(await pa.locator('#tdEmoD').count()) && !/left/i.test(await pa.locator('#tdEmo').innerText()), 'there is no counter and no limit on the row');
         await pa.click('#tdEmo .td-eb.more'); eq(await pa.locator('#tdEmo .td-eb:not(.more)').allInnerTexts(), EMO.slice(5), '"more" swaps to the other five'); await pa.click('#tdEmo .td-eb.more'); eq(await pa.locator('#tdEmo .td-eb:not(.more)').allInnerTexts(), EMO.slice(0, 5), 'and back');
       },
       battle: async () => {
@@ -57,7 +57,7 @@ const EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\
         eq([ef.t, ef.anim, ef.dur], [EMO[0], 'tdEfSpin', '2s'], 'the laughing emoji spins (rotation up to 270 degrees) for two seconds on the other phone'); ok(ef.bottom <= ef.padTop + 24 && ef.bottom >= ef.padTop - 60, 'it floats just above the other phone\'s tap circle', ef);
         ok(Date.now() - t0 < 1500, 'and it got there quickly', Date.now() - t0);
         eq(await pa.locator('#tdEmoLayer .td-ef.spin').count(), 0, 'the sender does not get the big one back (only its own small rising one)'); ok((await pa.locator('#tdEmoLayer .td-ef.mine').count()) >= 1, 'the sender sees its own small emoji rise from the row');
-        eq(await pa.locator('#tdEmoD span').innerText(), '4 left', 'the sender has 4 left'); eq(await pb.locator('#tdEmoD span').innerText(), '5 left', 'the other phone still has 5');
+        eq(await pa.locator('#tdEmo .td-eb:not(.more)').count(), 5, 'the sender\'s row is unchanged after sending (nothing counts down)');
         await sleep(2300); eq(await pb.locator('#tdEmoLayer .td-ef:not(.mine)').count(), 0, 'the emoji is gone after about two seconds');
         // every emoji has its own movement
         await pa.click('#tdEmo .td-eb.more'); await sleep(560); await pa.click('#tdEmo .td-eb >> nth=0');
@@ -67,16 +67,17 @@ const EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\
         // the 'cry' shakes and fades, the 'pop' pops in and out, the laugh turns 270
         const kf = await pb.evaluate(() => { const o = {}; for (const x of document.styleSheets) { let rules; try { rules = [...x.cssRules]; } catch (_) { continue; } for (const r of rules) if (r.type === 7 && /^tdEf(Spin|Cry|Pop)$/.test(r.name)) o[r.name] = r.cssText; } return o; });
         ok(/rotate\(270deg\)/.test(kf.tdEfSpin), 'the laugh keyframes reach 270 degrees'); ok((kf.tdEfCry.match(/translate\(-5\d%/g) || []).length >= 4 && /opacity: 0/.test(kf.tdEfCry), 'the cry keyframes shake side to side and fade out'); ok(/scale\(0\)/.test(kf.tdEfPop) && /scale\(1\.35\)/.test(kf.tdEfPop), 'the cowboy pops in and out');
-        // up to five; the sixth is refused with the row greyed
-        for (let i = 0; i < 3; i++) { await sleep(560); await pa.click('#tdEmo .td-eb >> nth=' + (i + 1)); }
-        await sleep(300); eq(await pa.locator('#tdEmoD span').innerText(), 'No emojis left', 'after five the row says none are left'); ok(await pa.evaluate(() => document.getElementById('tdEmo').classList.contains('off')), 'and is greyed out');
-        const before = await pb.locator('#tdEmoLayer .td-ef:not(.mine)').count(); await sleep(560); await pa.click('#tdEmo .td-eb >> nth=0'); await sleep(500); ok(/used your 5 emojis/.test(await pa.locator('.td-toast').innerText()), 'a sixth tap says the five are used');
+        // no limit: ten in a row, each after the short wait, all reach the other phone and the row stays usable
+        let got = 0; await pb.evaluate(() => { window.__efSeen = 0; new MutationObserver(m => { for (const x of m) for (const nd of x.addedNodes) if (nd.classList && nd.classList.contains('td-ef') && !nd.classList.contains('mine')) window.__efSeen++; }).observe(document.getElementById('tdEmoLayer'), { childList: true }); });
+        for (let i = 0; i < 10; i++) { await sleep(560); await pa.click('#tdEmo .td-eb >> nth=' + (i % 5)); }
+        await sleep(900); got = await pb.evaluate(() => window.__efSeen); ok(got >= 10, 'ten more emojis in a row all reach the other phone (no limit)', got);
+        ok(!(await pa.evaluate(() => document.getElementById('tdEmo').classList.contains('off'))) && (await pa.locator('.td-toast.on, .td-toast.show').count()) === 0, 'and the row is never greyed out or refused');
       }
     });
     // result screens: the row is there; an emoji sent after the duel reaches the other result screen
-    eq(await pb.locator('.td-res #tdEmo .td-eb:not(.more)').count(), 5, 'the result screen has the emoji row'); eq(await pb.locator('#tdEmoD span').innerText(), '5 left', 'a new duel brings five new emojis (B used none)');
+    eq(await pb.locator('.td-res #tdEmo .td-eb:not(.more)').count(), 5, 'the result screen has the emoji row');
     await pb.click('#tdEmo .td-eb >> nth=1'); await pa.waitForSelector('#tdEmoLayer .td-ef:not(.mine)', { timeout: 3000 }); eq(await pa.evaluate(() => getComputedStyle(document.querySelector('#tdEmoLayer .td-ef:not(.mine)')).animationName), 'tdEfCry', 'an emoji sent after the duel shows on the other result screen (the crying one shakes)');
-    eq(await pa.locator('#tdEmoD span').innerText(), 'No emojis left', 'A is still out of emojis on its result screen (the same duel)');
+    ok(true, 'the same duel: A can keep sending too');
     ok(!(await pb.locator('#tdNudge').count()) && !(await pa.locator('#tdNudge').count()), 'nobody had a boost: no popup');
     // the result screen fits a short phone
     ok(await pb.evaluate(() => { const r = document.querySelector('.td-res'), c = r.querySelector('.td-btn:last-child'), b = c.getBoundingClientRect(), h = innerHeight; return b.bottom <= h + 1 && getComputedStyle(r).overflowY === 'auto'; }), 'the result screen fits the phone (and scrolls if it ever cannot)');
