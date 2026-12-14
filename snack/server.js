@@ -564,7 +564,7 @@ const DEFAULT_SETTINGS = {
   // back. With no image set these do nothing at all.
   // The My page banner (Admin > Banners > My page banner): 100 = as uploaded, 0 blur = sharp.
   myBannerOpacity: 100, myBannerBlur: 0,
-  giftCodeHint: 'Enter gift code (T-XXXX)',
+  giftCodeHint: 'Enter treasure chest key',
   withdrawWindowEnabled: true, withdrawOpenFrom: '08:00', withdrawOpenTo: '17:00',
   shareMessage: 'Join me on {app}',
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
@@ -691,6 +691,7 @@ async function getSettings() {
     const stored = snap.exists ? snap.data() : {};
     _settingsCache = Object.assign({}, DEFAULT_SETTINGS, stored);
     // The currency is written FCFA. Texts the owner (or the first install) saved with the old "CFA" read FCFA too, without anyone re-saving them.
+    if (_settingsCache.giftCodeHint === 'Enter gift code (T-XXXX)') _settingsCache.giftCodeHint = DEFAULT_SETTINGS.giftCodeHint;   // Potato's wording, saved by the first install: Snack's page is the Treasure Chest
     if (_settingsCache.welcomeTitle === 'Welcome to {app}') _settingsCache.welcomeTitle = '{app}';   // the welcome popup's title is just the app name
     for (const k of ['welcomeTitle', 'welcomeLines', 'shareMessage', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily profit is paid every 24 hours.');
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];

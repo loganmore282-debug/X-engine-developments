@@ -3648,7 +3648,7 @@ async function renderSettings(){
       <button class="btn block" id="saveRates">Save rates</button>
     </div>
 
-    <h2 class="sec">Payments</h2>
+    <h2 class="sec">App texts</h2>
     <div class="panel-card">
       <h2 class="sec" style="margin:16px 0 4px">Share message</h2>
       <p class="muted" style="margin:0 0 8px">The words that go with the invite link when a member taps WhatsApp or Telegram on the Share page. Write {app} where the app's name should appear. The link is added after your words.</p>
@@ -3658,11 +3658,8 @@ async function renderSettings(){
       <input id="welcomeTitleInput" maxlength="80" value="${esc(v('welcomeTitle','{app}')==='Welcome to {app}'?'{app}':v('welcomeTitle','{app}'))}" placeholder="{app}">
       <textarea id="welcomeLinesInput" rows="5" maxlength="600" style="margin-top:8px;width:100%;box-sizing:border-box" placeholder="One line per row">${esc(v('welcomeLines',''))}</textarea>
       <h2 class="sec" style="margin:16px 0 4px">Treasure key hint</h2>
-      <p class="muted" style="margin:0 0 8px">The grey words inside the code box on the Gift Code page.</p>
-      <input id="giftHintInput" maxlength="40" value="${esc(v('giftCodeHint','Enter gift code (T-XXXX)'))}" placeholder="Enter gift code (T-XXXX)">
-      <h2 class="sec" style="margin:16px 0 4px">Download App claim</h2>
-      <p class="muted" style="margin:0 0 8px">The amount the Claim button on the Download App page pays, once per member. 0 hides the button.</p>
-      <input id="appClaimInput" type="number" min="0" step="1" value="${esc(v('appClaimAmount',0))}" placeholder="0">
+      <p class="muted" style="margin:0 0 8px">The grey words inside the key box on the Treasure Chest page.</p>
+      <input id="giftHintInput" maxlength="40" value="${esc(v('giftCodeHint','Enter treasure chest key'))}" placeholder="Enter treasure chest key">
       <button class="btn block" id="saveDepMethod" style="margin-top:10px">Save</button>
     </div>
 
@@ -3673,13 +3670,6 @@ async function renderSettings(){
       <button class="btn block" id="saveSupport">Save support contacts</button>
     </div>
 
-    <h2 class="sec">Reward tiers</h2>
-    <div class="panel-card" id="taskCard">
-      <p class="muted" style="margin-top:0">The Reward tab on Myteam. A member's team total (everything levels 1 to 3 have bought) decides which tiers are reached. Each reached tier can be claimed ONCE per member, for good: its button then reads Claimed and never comes back. Changing the numbers of a tier never lets a member claim it again.</p>
-      <div id="taskEditor" class="muted">Loading...</div>
-      <button class="btn block" id="saveTasks" style="margin-top:12px" disabled>Save reward tiers</button>
-    </div>
-
     <h2 class="sec">App name</h2>
     <div class="panel-card">
       <p class="muted" style="margin-top:0">Renames the app everywhere inside it &mdash; the browser tab and the app name. Up to 24 characters.</p>
@@ -3688,7 +3678,7 @@ async function renderSettings(){
     </div>`;
   $('saveDepMethod').addEventListener('click', async()=>{
     const d = await api('/admin/settings/update', { settings: {
-      giftCodeHint: $('giftHintInput').value, welcomeTitle: $('welcomeTitleInput').value, welcomeLines: $('welcomeLinesInput').value, shareMessage: $('shareMsgInput').value, appClaimAmount: Math.max(0, Math.round(+$('appClaimInput').value || 0)),
+      giftCodeHint: $('giftHintInput').value, welcomeTitle: $('welcomeTitleInput').value, welcomeLines: $('welcomeLinesInput').value, shareMessage: $('shareMsgInput').value
     } });
     toast(d.status==='success' ? 'Saved.' : (d.message||'Failed'), d.status==='success'?'ok':'err');
   });
@@ -3736,38 +3726,6 @@ async function renderSettings(){
   $('saveSupport').addEventListener('click', async()=>{
     const upd = { supportTelegram:$('spTg').value.trim(), telegramGroup:$('spTgGroup').value.trim() };
     const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Support saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
-  // ── Reward tiers editor: one table of team total / one-time reward, each row keeps its id so edits never re-pay a claimed tier ──
-  const taskRowHtml=(r)=>`<div class="task-row" data-id="${esc(r.id||'')}" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-      <input type="number" min="1" step="1" class="tk-target" value="${r.target||''}" placeholder="Team total" style="flex:1;margin:0">
-      <input type="number" min="1" step="1" class="tk-reward" value="${r.reward||''}" placeholder="Reward" style="flex:1;margin:0">
-      <button class="btn sm danger tk-del" type="button" aria-label="Remove" style="flex:0 0 auto">&times;</button></div>`;
-  const taskTableHtml=(rows)=>`<div class="task-table" style="margin-bottom:16px">
-      <div style="display:flex;gap:8px;margin-bottom:4px"><span class="muted" style="flex:1;font-size:11.5px">Team total (${adminCur()})</span><span class="muted" style="flex:1;font-size:11.5px">Reward (${adminCur()})</span><span style="width:44px"></span></div>
-      <div class="task-rows">${rows.map(taskRowHtml).join('')}</div>
-      <button class="btn sm ghost tk-add" type="button">+ Add tier</button></div>`;
-  const wireTaskTable=(box)=>{
-    box.querySelectorAll('.tk-del').forEach(b=>b.onclick=()=>b.closest('.task-row').remove());
-    box.querySelector('.tk-add').onclick=()=>{ const w=document.createElement('div'); w.innerHTML=taskRowHtml({}); const row=w.firstElementChild; box.querySelector('.task-rows').appendChild(row); row.querySelector('.tk-del').onclick=()=>row.remove(); row.querySelector('.tk-target').focus(); };
-  };
-  const readTaskTable=()=>[...document.querySelectorAll('.task-table .task-row')]
-    .map(r=>({ id:r.dataset.id||'', target:r.querySelector('.tk-target').value.trim(), reward:r.querySelector('.tk-reward').value.trim() }))
-    .filter(r=>r.target!==''||r.reward!=='')
-    .map(r=>({ id:r.id, target:Number(r.target), reward:Number(r.reward) }));
-  api('/admin/salary').then(d=>{
-    const box=$('taskEditor'); if(!box) return;
-    if(d.status!=='success'){ box.textContent=d.message||'Could not load the reward tiers'; return; }
-    box.classList.remove('muted');
-    box.innerHTML=taskTableHtml(d.tiers||[]);
-    box.querySelectorAll('.task-table').forEach(wireTaskTable);
-    $('saveTasks').disabled=false;
-  });
-  $('saveTasks').addEventListener('click', async()=>{
-    const b=$('saveTasks'); if(b.disabled) return; b.disabled=true;
-    const d=await api('/admin/salary/save',{ tiers:readTaskTable() });
-    b.disabled=false;
-    toast(d.status==='success'?'Reward tiers saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ const box=$('taskEditor'); box.innerHTML=taskTableHtml(d.tiers); box.querySelectorAll('.task-table').forEach(wireTaskTable); }
   });
   $('saveBrandName').addEventListener('click', async()=>{
     const name = $('brandNameInput').value.trim();

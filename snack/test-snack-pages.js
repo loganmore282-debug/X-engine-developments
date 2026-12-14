@@ -114,13 +114,13 @@ async function member() {
   const st = (await J('GET', '/public/settings')).j.settings || {};
   ok(st.myBannerOpacity === 60 && st.myBannerBlur === 12, 'My banner opacity and blur are saved and public', [st.myBannerOpacity, st.myBannerBlur]);
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '  Type the <b>code</b> ' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Type the bcode/b', 'the Gift Code hint is saved from the admin, without tags');
+  ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Type the bcode/b', 'the Treasure Chest key hint is saved from the admin, without tags');
   await J('POST', '/admin/settings/update', { settings: { shareMessage: '  Invest with {app} <now>  ' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Invest with {app} now', 'the share message is saved from the admin (tags removed)');
   await J('POST', '/admin/settings/update', { settings: { shareMessage: '' } }, null, true);
   ok(((await J('GET', '/public/settings')).j.settings || {}).shareMessage === 'Join me on {app}', 'an empty share message falls back to the default');
   await J('POST', '/admin/settings/update', { settings: { giftCodeHint: '' } }, null, true);
-  ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Enter gift code (T-XXXX)', 'an empty hint falls back to the default');
+  ok(((await J('GET', '/public/settings')).j.settings || {}).giftCodeHint === 'Enter treasure chest key', 'an empty hint falls back to the Treasure Chest default');
 
   { const fs = require('fs'), rd = f => fs.readFileSync(path.join(root, f), 'utf8');
     ok(/SNACK_ICON_SLOTS = \[[^\]]*'payicon'/.test(rd('server.js')) && /payicon:'Deposit pay button icon/.test(rd('admin-src/index.html')), 'the admin can upload one deposit pay button icon (slot payicon)');

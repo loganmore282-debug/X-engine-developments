@@ -5,6 +5,7 @@ D = {
  'New users today': "Nouveaux utilisateurs aujourd'hui",
  # tabs / headings
  'Recharges': 'Recharges', 'Callbacks': 'Notifications reçues', 'Callbacks: is BankPay calling us?': 'Notifications : BankPay nous appelle-t-il ?',
+ 'App texts': "Textes de l'application", 'The grey words inside the key box on the Treasure Chest page.': 'Les mots gris dans la case de la clé, sur la page du coffre au trésor.', 'Enter treasure chest key': 'Saisissez la clé du coffre au trésor',
  'Treasure Keys': 'Clés au trésor', 'Treasure keys': 'Clés au trésor', 'Treasure key hint': 'Indice de la clé au trésor',
  'Welcome popup': "Fenêtre d'accueil", 'Welcome message': "Message de bienvenue", 'Download APP picture': "Image du téléchargement de l'APP",
  'Snack Admin': 'Admin Snack', 'Snack credit': 'Crédit Snack', 'Snack': 'Snack',

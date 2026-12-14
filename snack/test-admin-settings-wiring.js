@@ -27,8 +27,11 @@ const w = dom.window, $ = id => w.document.getElementById(id), sleep = ms => new
   await sleep(200);
   $('keyInput').value = 'k'; $('loginBtn').click(); await sleep(300);
   w.document.querySelector('[data-tab="settings"]').click(); await sleep(400);
-  assert.ok(calls.some(c => c[0] === '/admin/salary'), 'the Reward tiers table is requested');
-  assert.ok(!/Loading/.test($('taskEditor').textContent), 'and replaces "Loading…"');
+  // Potato's leftovers are gone from Settings: Snack has no Reward tab on Team and no Claim button on the Download page
+  assert.ok(!calls.some(c => c[0] === '/admin/salary'), 'the Reward tiers table is not requested any more');
+  assert.equal($('taskEditor'), null, 'no Reward tiers editor on the Settings page');
+  assert.equal($('appClaimInput'), null, 'no Download App claim box on the Settings page');
+  { const t = $('content').textContent; assert.ok(!/Reward tiers|Download App claim|Gift Code page|T-XXXX/.test(t), 'no Potato wording left on the Settings page'); assert.ok(/Treasure Chest page/.test(t) && /App texts/.test(t), 'the key hint speaks of the Treasure Chest page, under App texts'); assert.equal($('giftHintInput').value, 'Enter treasure chest key', 'the hint box starts with the Treasure Chest wording'); }
   $('brandNameInput').value = 'Snack Gum'; $('saveBrandName').click(); await sleep(150);
   assert.equal(settings.brandName, 'Snack Gum', '"Save app name" saves a new name');
   for (const gone of ['sWeekendCash', 'sWeekendWit', 'sReqReferral']) assert.equal($(gone), null, gone + ' (a removed setting) is not on the page');

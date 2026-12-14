@@ -5351,7 +5351,7 @@ function ptClaimButtonHtml(claim){
   return claim > 0 ? `<button type="button" class="pt-dlbtn claim" id="ptAppClaimBtn" onclick="claimAppReward(this)">${PT_DL_GIFT}<span>Claim ${esc(numGroup(claim, true))}</span></button>` : '';
 }
 window.openDownloadPage = function(){
-  const claim = Number((STATE.settings || {}).appClaimAmount) || 0;
+  const claim = 0;   // Snack has no Claim button on the Download page (the admin control is gone too)
   const faq = [['Installation is blocked by my phone', 'Open Settings, find "Special app access" or "Install unknown apps", and allow your browser to install apps. Then run the APK file again from your browser\'s downloads.'],
     ['The download does not start', 'Make sure you are opening this page in a normal mobile browser. In-app browsers (for example inside social apps) may block APK downloads - tap the menu at the top right and choose "Open in browser".'],
     ['Can I use this app on iPhone?', 'The app is currently available for Android only. Please open this page on an Android phone to download and install it.']];
@@ -5906,7 +5906,7 @@ setTimeout(snBpResume, 2500);
 // ---- Treasure Chest
 window.openChestSheet = function(){
   const src = (STATE.icons && STATE.icons.ordergift) || '/assets/chest.webp';
-  openSheet('Treasure Chest', '<div class="sn-tc"><section><span class="sn-glow"><img src="' + esc(src) + '" alt=""></span><h2>Mystery Treasure</h2><p>Enter your key to unlock the reward</p><input id="chestKey" type="text" placeholder="Enter treasure chest key" maxlength="40" autocomplete="off"><button type="button" id="chestOpenBtn" class="sn-open" onclick="snOpenChest(event)">Open Chest</button></section></div>');
+  openSheet('Treasure Chest', '<div class="sn-tc"><section><span class="sn-glow"><img src="' + esc(src) + '" alt=""></span><h2>Mystery Treasure</h2><p>Enter your key to unlock the reward</p><input id="chestKey" type="text" placeholder="' + esc(((STATE.settings || {}).giftCodeHint) || 'Enter treasure chest key') + '" maxlength="40" autocomplete="off"><button type="button" id="chestOpenBtn" class="sn-open" onclick="snOpenChest(event)">Open Chest</button></section></div>');
 };
 window.snOpenChest = function(e){
   const b = e.currentTarget, rp = document.createElement('i'); rp.className = 'sn-rip'; const r = b.getBoundingClientRect(); rp.style.left = (e.clientX - r.left) + 'px'; rp.style.top = (e.clientY - r.top) + 'px'; b.appendChild(rp); setTimeout(() => rp.remove(), 650);
