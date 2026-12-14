@@ -17,7 +17,10 @@ const API_BASE = (process.env.NODE_ENV !== 'production' && process.env.SNACK_TEL
 const POLL_SECS = Number(process.env.SNACK_TELEGRAM_POLL_SECS) || 25;
 const DAY = 24 * 3600 * 1000;
 const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '', welcomeEnabled: false, welcomeText: 'Welcome {name} to {group}!', welcomeDeleteSecs: 60, welcomeButtons: [] };
-const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: [], refNeedPurchase: true }, MOD_DEFAULTS);
+// The owner's referral tasks (Tâche 1 .. 8): friends needed -> reward in FCFA.
+const DEFAULT_TIERS = [[5, 2000], [10, 4000], [20, 8000], [40, 16000], [60, 24000], [100, 40000], [150, 60000], [200, 80000]].map(([count, reward]) => ({ count, reward }));
+// botLang: 'fr' (default: the bot always speaks French), 'en', or 'auto' (each member's own Telegram language).
+const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: true, checkinEnabled: false, checkinReward: 20, refTiers: DEFAULT_TIERS, refNeedPurchase: true, botLang: 'fr' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
@@ -40,7 +43,7 @@ const TX = {
     ciOk: (amt, m) => `✅ Check-in done! <b>${amt}</b> was added to account ${m}.\nCome back tomorrow for more 🎁`,
     ciAgain: 'You have already checked in today. Come back tomorrow! 🌙',
     rrOff: 'Referral rewards are not open right now.',
-    rrHead: (n, needBuy) => `🎯 <b>Referral rewards</b>\nYou have <b>${n}</b> ${needBuy ? 'friend(s) who joined with your code and bought a product' : 'friend(s) who joined with your code'}.`,
+    rrHead: (n, needBuy) => `🎯 <b>Referral rewards</b>\nYou have <b>${n}</b> ${needBuy ? 'level-1 investor(s) (friends who joined with your code and bought a product)' : 'friend(s) who joined with your code'}.`,
     rrPaid: (amt, m) => `🎉 Reward added: <b>${amt}</b> to account ${m}!`,
     rrNone: 'No new target reached yet. Keep inviting! 💪',
     rrAll: 'You have received every reward. Thank you! 🏆',
@@ -48,7 +51,7 @@ const TX = {
     err: 'Something went wrong. Please try again in a moment.',
     cancel: 'Cancelled.',
     btnCheckin: '✅ Daily check-in', btnRef: '🎯 Referral rewards', btnChange: '🔄 Change number',
-    tier: (count, amt, done) => `${done ? '✅' : '⬜'} ${count} friend(s) → ${amt}${done ? ' (received)' : ''}`,
+    tier: (i, count, amt, done) => `${done ? '✅' : '⬜'} Task ${i}: invite ${count} level-1 investors → Reward: ${amt}${done ? ' (received)' : ''}`,
     removed: (name, why, muted) => `${name}, your message was removed: ${why}.${muted ? ` You are muted for ${muted} minutes.` : ''}`,
     why: { flood: 'too many messages too fast', links: 'links are not allowed here', word: 'a word that is not allowed here', fwd: 'forwarded messages are not allowed here', mention: 'too many mentions', long: 'message too long', dup: 'the same message again and again' },
     emoji: codes => 'Animated emoji code' + (codes.length > 1 ? 's' : '') + ' - copy and paste into your welcome message:\n' + codes.join(' ')
@@ -69,7 +72,7 @@ const TX = {
     ciOk: (amt, m) => `✅ Présence enregistrée ! <b>${amt}</b> ont été ajoutés au compte ${m}.\nRevenez demain pour en recevoir plus 🎁`,
     ciAgain: 'Vous avez déjà pointé aujourd’hui. Revenez demain ! 🌙',
     rrOff: 'Les récompenses de parrainage ne sont pas ouvertes pour le moment.',
-    rrHead: (n, needBuy) => `🎯 <b>Récompenses de parrainage</b>\nVous avez <b>${n}</b> ami(s) ${needBuy ? 'inscrit(s) avec votre code et ayant acheté un produit' : 'inscrit(s) avec votre code'}.`,
+    rrHead: (n, needBuy) => `🎯 <b>Récompenses de parrainage</b>\nVous avez <b>${n}</b> ${needBuy ? 'investisseur(s) de niveau 1 (amis inscrits avec votre code ayant acheté un produit)' : 'ami(s) inscrit(s) avec votre code'}.`,
     rrPaid: (amt, m) => `🎉 Récompense ajoutée : <b>${amt}</b> sur le compte ${m} !`,
     rrNone: 'Aucun nouvel objectif atteint. Continuez à inviter ! 💪',
     rrAll: 'Vous avez reçu toutes les récompenses. Merci ! 🏆',
@@ -77,13 +80,15 @@ const TX = {
     err: 'Une erreur est survenue. Réessayez dans un instant.',
     cancel: 'Annulé.',
     btnCheckin: '✅ Présence quotidienne', btnRef: '🎯 Récompenses de parrainage', btnChange: '🔄 Changer de numéro',
-    tier: (count, amt, done) => `${done ? '✅' : '⬜'} ${count} ami(s) → ${amt}${done ? ' (reçu)' : ''}`,
+    tier: (i, count, amt, done) => `${done ? '✅' : '⬜'} Tâche ${i} : inviter ${count} investisseurs de niveau 1 → Récompense : ${amt}${done ? ' (reçu)' : ''}`,
     removed: (name, why, muted) => `${name}, votre message a été supprimé : ${why}.${muted ? ` Vous êtes en sourdine pendant ${muted} minutes.` : ''}`,
     why: { flood: 'trop de messages trop vite', links: 'les liens ne sont pas autorisés ici', word: 'un mot non autorisé ici', fwd: 'les messages transférés ne sont pas autorisés ici', mention: 'trop de mentions', long: 'message trop long', dup: 'le même message encore et encore' },
     emoji: codes => 'Code' + (codes.length > 1 ? 's' : '') + ' d’émoji animé - copiez-collez dans votre message de bienvenue :\n' + codes.join(' ')
   }
 };
-const langOf = from => (from && /^fr/i.test(String(from.language_code || ''))) ? 'fr' : 'en';
+const langOf = (from, cfg) => { const mode = cfg && (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr'; return mode === 'auto' ? ((from && /^fr/i.test(String(from.language_code || ''))) ? 'fr' : 'en') : mode; };
+// French reads 2 000, English 2,000.
+const numFmt = (str, lang) => lang === 'fr' ? String(str).replace(/,/g, '\u202f') : String(str);
 
 module.exports = function createBot(ctx) {
   const { app, db, FieldValue, withLock, getSettings, verifyOwner, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr, money, phoneHint } = ctx;
@@ -169,7 +174,7 @@ module.exports = function createBot(ctx) {
       const applied = await withLock('bal:' + uid, () => db.collection('users').doc(uid).updateIf({ botCheckinDay: { $ne: today } }, { walletBalance: FieldValue.increment(amount), totalEarned: FieldValue.increment(amount), botCheckinDay: today }));
       if (!applied) { out = t.ciAgain; return; }
       await pay(uid, amount, 'checkin', 'Daily check-in', {});
-      out = t.ciOk(esc(money(amount)), esc(c.phoneMasked || ''));
+      out = t.ciOk(esc(numFmt(money(amount), lang)), esc(c.phoneMasked || ''));
     });
     return showMenu(chatId, lang, out);
   }
@@ -197,8 +202,8 @@ module.exports = function createBot(ctx) {
         await pay(uid, tier.reward, 'referral_target', 'Referral target: ' + tier.count + ' friend(s)', { targetKey: key }); paid += tier.reward;
       }
       const fresh = await db.collection('users').doc(uid).get(), got = (fresh.exists && Array.isArray(fresh.data().botRefClaimed)) ? fresh.data().botRefClaimed : [];
-      const lines = tiers.map(x => t.tier(x.count, esc(money(x.reward)), got.includes('r' + x.count)));
-      const tail = paid > 0 ? t.rrPaid(esc(money(paid)), esc(c.phoneMasked || '')) : (tiers.every(x => got.includes('r' + x.count)) ? t.rrAll : t.rrNone);
+      const lines = tiers.map((x, i) => t.tier(i + 1, x.count, esc(numFmt(money(x.reward), lang)), got.includes('r' + x.count)));
+      const tail = paid > 0 ? t.rrPaid(esc(numFmt(money(paid), lang)), esc(c.phoneMasked || '')) : (tiers.every(x => got.includes('r' + x.count)) ? t.rrAll : t.rrNone);
       out = t.rrHead(n, cfg.refNeedPurchase !== false) + '\n\n' + lines.join('\n') + '\n\n' + tail;
       if (paid > 0) await audit('bot_referral_reward', { uid, amount: paid });
     });
@@ -248,12 +253,12 @@ module.exports = function createBot(ctx) {
   const warnTemp = async (chatId, text) => { if (!text) return; const m = await say(chatId, text); if (m) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), 8000); t.unref && t.unref(); } };
   const del = (chatId, id) => tg('deleteMessage', { chat_id: chatId, message_id: id }).catch(e => { log.warn && log.warn('Telegram could not delete a message (is the bot an admin with Delete messages?): ' + e.message); return null; });
   async function punish(chatId, msg, cfg, whyKey, extraIds) {
-    const u = msg.from || {}, t = TX[langOf(u)];
+    const u = msg.from || {}, t = TX[langOf(u, cfg)];
     await del(chatId, msg.message_id); for (const id of extraIds || []) await del(chatId, id);
     const key = chatId + ':' + u.id, strikes = recent((strikeMap.get(key) || []), DAY).concat(Date.now()); strikeMap.set(key, strikes); if (strikeMap.size > 5000) strikeMap.clear();
     let muted = false;
     if (cfg.strikeLimit > 0 && cfg.muteMinutes > 0 && strikes.length >= cfg.strikeLimit) { muted = !!(await tg('restrictChatMember', { chat_id: chatId, user_id: u.id, permissions: { can_send_messages: false }, until_date: Math.floor(Date.now() / 1000) + cfg.muteMinutes * 60 }).catch(e => { log.warn && log.warn('Telegram could not mute (is "Restrict members" allowed?): ' + e.message); return null; })); if (muted) strikeMap.set(key, []); }
-    if (cfg.modWarn) await warnTemp(chatId, t.removed(esc(u.first_name || 'Member'), esc(t.why[whyKey]), muted ? cfg.muteMinutes : 0));
+    if (cfg.modWarn) await warnTemp(chatId, t.removed(esc(u.first_name || (langOf(u, cfg) === 'fr' ? 'Membre' : 'Member')), esc(t.why[whyKey]), muted ? cfg.muteMinutes : 0));
     await audit('bot_group_removed', { chat: String(chatId), user: String(u.id || ''), reason: whyKey }); return true;
   }
   // the welcome can carry a picture (uploaded in the admin panel; sent once as a file, then by Telegram's file_id) and link buttons ("Register now" ...)
@@ -291,7 +296,7 @@ module.exports = function createBot(ctx) {
     if (!welcomeTimer) welcomeTimer = setTimeout(async () => {
       welcomeTimer = null; const list = Array.from(new Set(welcomeBuf)).slice(0, 8); welcomeBuf = []; const cfg = await config(); if (!cfg.welcomeEnabled || !list.length) return;
       let title = 'this group'; try { title = (await tg('getChat', { chat_id: chatId })).title || title; } catch (_) {}
-      const text = richEmoji(esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText))).replace(/\{name\}/g, '<b>' + list.map(esc).join(', ') + '</b>').replace(/\{group\}/g, esc(title));
+      const text = richEmoji(esc(String(cfg.welcomeText || DEFAULTS.welcomeText))).replace(/\{name\}/g, '<b>' + list.map(esc).join(', ') + '</b>').replace(/\{group\}/g, esc(title));
       const m = await sendWelcome(chatId, text, cfg); if (m && cfg.welcomeDeleteSecs > 0) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), cfg.welcomeDeleteSecs * 1000); t.unref && t.unref(); }
     }, 2500);
     if (welcomeTimer.unref) welcomeTimer.unref();
@@ -347,7 +352,7 @@ module.exports = function createBot(ctx) {
       return;
     }
     if (from.is_bot) return;
-    const lang = langOf(from), t = TX[lang];
+    const lang = langOf(from, await config()), t = TX[lang];
     { const ents = (msg.entities || []).filter(e => e.type === 'custom_emoji'), codes = ents.map(e => `<code>[[${esc(e.custom_emoji_id)}|${esc(text.slice(e.offset, e.offset + e.length) || '*')}]]</code>`);
       if (msg.sticker && msg.sticker.custom_emoji_id) codes.push(`<code>[[${esc(msg.sticker.custom_emoji_id)}|${esc(msg.sticker.emoji || '*')}]]</code>`);
       if (codes.length) return say(chat.id, t.emoji(codes)); }
@@ -362,7 +367,7 @@ module.exports = function createBot(ctx) {
     return showMenu(chat.id, lang);
   }
   async function onCallback(cb) {
-    const data = String(cb.data || ''), chat = cb.message && cb.message.chat, from = cb.from || {}, lang = langOf(from);
+    const data = String(cb.data || ''), chat = cb.message && cb.message.chat, from = cb.from || {}, lang = langOf(from, await config());
     tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
     if (!chat || chat.type !== 'private') return;
     const cfg = await config();
@@ -413,7 +418,7 @@ module.exports = function createBot(ctx) {
       let image = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
-        config: { enabled: cfg.enabled, groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersOf(cfg), refNeedPurchase: cfg.refNeedPurchase !== false,
+        config: { enabled: cfg.enabled, groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersOf(cfg), refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
@@ -422,8 +427,9 @@ module.exports = function createBot(ctx) {
     try {
       const b = req.body || {}, p = {};
       for (const k of ['enabled', 'requireGroup', 'checkinEnabled', 'refNeedPurchase', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn', 'welcomeEnabled']) if (k in b) p[k] = b[k] === true;
+      if ('botLang' in b) { if (!['fr', 'en', 'auto'].includes(b.botLang)) return bad(res, 'Choose French, English or each member’s own language.'); p.botLang = b.botLang; }
       if ('refTiers' in b) {
-        if (!Array.isArray(b.refTiers) || b.refTiers.length > 10) return bad(res, 'At most 10 referral targets.');
+        if (!Array.isArray(b.refTiers) || b.refTiers.length > 12) return bad(res, 'At most 12 referral targets.');
         const out = [], seen = new Set();
         for (const x of b.refTiers) {
           const count = Math.round(Number(x && x.count)), reward = Math.round(Number(x && x.reward)), empty = (x && x.count === '' || x && x.count == null) && (x && x.reward === '' || x && x.reward == null);
@@ -462,7 +468,7 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/welcome-test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true); if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
     let title = 'this group'; try { title = (await tg('getChat', { chat_id: cfg.groupChatId })).title || title; } catch (_) {}
-    const text = richEmoji(esc(String(cfg.welcomeText || MOD_DEFAULTS.welcomeText))).replace(/\{name\}/g, '<b>Test member</b>').replace(/\{group\}/g, esc(title)), r = await sendWelcome(cfg.groupChatId, text, cfg);
+    const text = richEmoji(esc(String(cfg.welcomeText || DEFAULTS.welcomeText))).replace(/\{name\}/g, '<b>Test member</b>').replace(/\{group\}/g, esc(title)), r = await sendWelcome(cfg.groupChatId, text, cfg);
     res.status(r ? 200 : 400).json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot an admin of the group?' });
   });
   app.post('/admin/bot/pair', async (req, res) => {
@@ -474,7 +480,7 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true);
     if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
-    const r = await say(cfg.groupChatId, 'Test message from the admin panel. The bot can write in this group.'); res.json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot still in the group?' });
+    const r = await say(cfg.groupChatId, cfg.botLang === 'en' ? 'Test message from the admin panel. The bot can write in this group.' : 'Message de test du panneau d’administration. Le bot peut écrire dans ce groupe.'); res.json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot still in the group?' });
   });
 
   return { start, stop, config, _state: st };

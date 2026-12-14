@@ -179,6 +179,13 @@ D = {
  'The group is not linked yet.': "Le groupe n'est pas encore lié.",
  'The picture is too big (3 MB at most).': "L'image est trop grande (3 Mo au maximum).",
  'Two targets have the same number of friends.': "Deux objectifs ont le même nombre d'amis.",
+ 'Language the bot speaks': 'Langue du bot',
+ 'French (recommended)': 'Français (recommandé)',
+ 'English': 'Anglais',
+ 'Each member’s own Telegram language': 'La langue Telegram de chaque membre',
+ 'Choose French, English or each member’s own language.': 'Choisissez le français, l’anglais ou la langue de chaque membre.',
+ 'At most 12 referral targets.': '12 objectifs de parrainage au maximum.',
+ 'When a member has invited this many friends, they receive the reward once, through the bot. Leave a row empty to skip it. Up to 10 targets.': "Quand un membre a invité ce nombre d'amis, il reçoit la récompense une fois, via le bot. Laissez une ligne vide pour l'ignorer. Jusqu'à 10 objectifs.",
 }
 # sentences with a changing part (day, time, count, name)
 P = [
