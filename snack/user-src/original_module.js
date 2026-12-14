@@ -959,6 +959,7 @@ window.doRegister = async function(){
 };
 // ── FORGOT PASSWORD: phone -> OTP -> new password, one screen ──
 window.doLogout = function(opts){
+  try { annCancel(); } catch (_) {}
   if (window._logoutPromise) return window._logoutPromise;
   window._logoutPromise = performMemberLogout(opts).finally(() => { window._logoutPromise = null; });
   return window._logoutPromise;
@@ -2267,7 +2268,19 @@ window.closeAnnouncement = function(){
 // The announcement is one portrait picture (uploaded in the admin panel) with
 // Join Channel and Close under it. Join Channel opens the Telegram group link,
 // or the WhatsApp group link when no Telegram group is set.
+// The welcome dialog belongs to Home and to a signed-in member, nowhere else. Every route to it (a late picture, a timer from an earlier visit, a Back press)
+// ends here, so a delayed dialog can never open over another page, the sign-in page or the loader.
+function annMayShow(){
+  const app = $('app'), auth = $('authScreen'), ls = $('loadingScreen');
+  return !!(app && app.style.display !== 'none' && (!auth || auth.style.display === 'none') && (!ls || ls.style.display === 'none') && STATE.page === 'home' && !isAnyOverlayOpen());
+}
+// Stops a dialog that is waiting (timers, the picture) and closes one that is open: used when the member leaves Home or logs out.
+function annCancel(){
+  clearTimeout(_annNavTimer); _annAfterLoader = false;
+  const bg = $('annBg'); if (bg && bg.classList.contains('show')) { try { window.closeAnnouncement(); } catch (_) {} }
+}
 function maybeShowAnnouncement(){
+  if (!annMayShow()) return;
   const s = STATE.settings || {};
   // The picture is fetched behind the loading screen: wait for it, so the dialog opens once, complete.
   if (!_artLanded && !STATE.announcementImage) {
@@ -5608,6 +5621,7 @@ function snKind(name){ return ({ network: 'team', promo: 'share', account: 'my',
 (function(){
   const _show = window.showPage;
   window.showPage = async function(name){
+    if (name !== 'home') { try { annCancel(); } catch (_) {} }   // the welcome dialog stays on Home: a waiting one is dropped, an open one closes
     const kind = snKind(name);
     const first = !(name === 'home' ? STATE.products : name === 'account' ? STATE.account : name === 'network' || name === 'promo' ? STATE.teamStats : STATE.investments);
     if (name !== 'home' && first && $('pageHost')) $('pageHost').innerHTML = snSkel(kind);
@@ -5961,6 +5975,23 @@ window.maybeShowAnnouncement = maybeShowAnnouncement = function(){
   const os = window.openSheet; if (os) window.openSheet = function(){ const r = os.apply(this, arguments); setTimeout(sync, 30); return r; };
   const cs = window.closeSheet; if (cs) window.closeSheet = function(){ const r = cs.apply(this, arguments); setTimeout(sync, 30); return r; };
   setInterval(sync, 500); sync();
+})();
+
+// Safety net against a page that seems frozen: a cover left up, a scroll lock nobody holds, a loader that never lifted, or the welcome dialog sitting on a page that is
+// not Home. Each is cleared by itself within a few seconds, whatever left it behind (a slow phone, a tap at the wrong moment, a tab put to sleep and woken).
+(function(){
+  let lockHits = 0;
+  const unfreeze = () => { try {
+    const c = $('snCover');
+    if (c && c.classList.contains('show') && Date.now() > (window._snCoverEnd || 0) + 2500) c.classList.remove('show', 'out');
+    const held = isScrollLockOverlayOpen() || document.querySelector('.sheet-bg.show,.pay-page.show,#msgDetailBg.show,#notifyBg.show,.pin-bg.show,.sn-win-bg.show');
+    if (!held && (document.body.style.overflow === 'hidden' || document.documentElement.style.overflow === 'hidden')) { if (++lockHits >= 2) { unlockBodyScroll(); lockHits = 0; } } else lockHits = 0;
+    const ls = $('loadingScreen');
+    if (ls && ls.style.display !== 'none' && STATE.account && window._snackLoaderStart && Date.now() - window._snackLoaderStart > 20000) hideLoadingScreen();
+    const ann = $('annBg'), app = $('app'), auth = $('authScreen');
+    if (ann && ann.classList.contains('show') && (STATE.page !== 'home' || !app || app.style.display === 'none' || (auth && auth.style.display !== 'none'))) annCancel();
+  } catch (_) {} };
+  setInterval(unfreeze, 1000); document.addEventListener('visibilitychange', unfreeze); window.addEventListener('pageshow', unfreeze);
 })();
 
 // ==== SNACK TRACED ICONS (generated from the owner's screenshots with potrace; do not edit by hand) ====

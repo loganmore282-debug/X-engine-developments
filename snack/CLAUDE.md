@@ -35,7 +35,7 @@ Harness: `node /tmp/snk/tour.js <root> SNACK <outprefix>` logs in and screenshot
 |---|---|---|
 | header / selected pill / active | `#FFD200` | `#FF9500` |
 | button gradient (135deg) | `#D2AB20 -> #FFD200 -> #FFDF58` | `#FF7A00 -> #FF9500 -> #FFB52E` |
-| page cream | `#FFFCED` / `#FFFFF7` | `#FFF8EF` |
+| page cream | `#FFFCED` / `#FFFFF7` | `#FFF8EE` (cards `#FFFCF7`; later brightened from the muddier `#FFF2E0` / `#FFFAF0`; product/banner placeholders are bright orange `#FFC24D -> #FF9A1F`, not tan) |
 | input / box tint (vip boxes) | `#FFFADC` / `#FFF8D6` | `#FFF1E0` |
 | title blue / amounts | `#035797` | keep `#035797` |
 | text navy | `#0B2A4A` | keep |
