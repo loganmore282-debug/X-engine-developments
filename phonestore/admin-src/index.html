@@ -395,6 +395,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
+        <button class="tab hidden" data-tab="bot" id="botTab">Telegram bot</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
       </div>
     </div>
@@ -505,7 +506,7 @@ const TX_LABELS = {
   deposit: 'Recharge', withdraw: 'Withdraw', commission: 'Commission', team_reward: 'Team bonus',
   checkin: 'Daily reward', turntable: 'Lucky Wheel', cashback: 'Product cashback', investment: 'Product purchase',
   promocode: 'Promo code redeemed', admin_credit: 'Credit', admin_debit: 'Adjustment',
-  welcome_bonus: 'Welcome bonus', mission_salary: 'Mission Center salary',
+  welcome_bonus: 'Welcome bonus', withdrawal_reward: 'Withdrawal reward', mission_salary: 'Mission Center salary',
   mission_deposit_reward: 'Mission Center recharge reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund', investment_return: 'Purchase price returned',
@@ -900,9 +901,9 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab']
+  ['adminsTab', 'auditLogTab', 'botTab', 'productsTab', 'settingsTab', 'bannersTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'banners', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['products', 'settings', 'banners', 'admins', 'auditlog', 'bot'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
@@ -1162,7 +1163,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','messages','transactions','referrals','settings','banners','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','messages','transactions','referrals','settings','banners','admins','auditlog','bot']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1176,7 +1177,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, tasks:renderTasks, giftcodes:renderGiftCodes, banks:renderBanks, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, paymethods:renderPayMethods, banners:renderBanners, admins:renderAdmins, auditlog:renderAuditLog, bot:renderBot }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1262,7 +1263,7 @@ const LIVE_TABS=new Set(['dashboard','analytics','users','deposits','withdrawals
 const RENDERERS={ dashboard:()=>renderDashboard(), analytics:()=>renderAnalytics(true), users:()=>quietRefreshUsers(), deposits:()=>quietRefreshDeposits(),
   withdrawals:()=>quietRefreshWithdrawals(), products:()=>renderProducts(),
   transactions:()=>quietRefreshTransactions(), referrals:()=>quietRefreshReferrals(),
-  settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog() };
+  settings:()=>renderSettings(), admins:()=>renderAdmins(), auditlog:()=>renderAuditLog(), bot:()=>{} };
 function modalOpen(){ const m=$('modalRoot'); return m && !m.classList.contains('hidden'); }
 function contentHasFocus(){
   const c=$('content'), el=document.activeElement;
@@ -3020,6 +3021,7 @@ async function renderBanks(){
 }
 function fmtN(n){ return Number(n||0).toLocaleString('en-US'); }
 const AUDIT_LABELS = {
+  bot_withdrawal_reward:'Bot: withdrawal reward paid', bot_group_removed:'Bot: group message removed', bot_settings_saved:'Telegram bot settings saved', bot_agent_added:'Bot agent added', bot_agent_removed:'Bot agent removed',
   admin_created:'Admin account created', admin_deactivated:'Admin deactivated', admin_reactivated:'Admin reactivated',
   admin_password_reset:'Admin password reset', admin_deleted:'Admin account deleted',
   manual_sms_log_resolved:'Unmatched SMS marked resolved',
@@ -3037,6 +3039,71 @@ const AUDIT_LABELS = {
   deposit_force_credited:'Recharge force-credited', giftcode_generated:'Gift codes generated', giftcode_deactivated:'Gift code deactivated',
   totals_recounted:'Totals recalculated',
 };
+// ── TELEGRAM BOT ──
+async function renderBot(){
+  const r = await api('/admin/bot/status');
+  if (staleTab('bot')) return;
+  if (!r || r.status!=='success'){ loadFailed(r,'the Telegram bot'); return; }
+  const c = r.config||{}, sw = (id,label,on,note) => `<div class="switch-row" style="margin-top:8px"><span><b>${label}</b>${note?` <span class="muted">${note}</span>`:''}</span><label style="width:auto;margin:0"><input type="checkbox" id="${id}" ${on?'checked':''} style="width:auto"></label></div>`;
+  const state = !r.tokenSet ? '<b style="color:var(--danger)">Not connected</b> - the bot token is not set on the server yet (run set-secret.sh TELEGRAM_BOT_TOKEN on the VPS).'
+    : r.running ? `<b style="color:var(--ok,#1a9c4a)">Running</b>${r.botUsername?' as <b>@'+esc(r.botUsername)+'</b>':''}` : (c.enabled ? '<b style="color:var(--danger)">Not running</b>'+(r.lastError?' - '+esc(r.lastError):'') : '<b>Switched off</b>');
+  const link = (role,id,label) => id ? `<span class="muted">Linked (${esc(id)})</span> <button class="btn sm ghost" data-unlink="${role}">Unlink</button> <button class="btn sm ghost" data-test="${role}">Send a test</button>` : `<span class="muted">Not linked</span> <button class="btn sm" data-pair="${role}">Link ${label}</button>`;
+  $('content').innerHTML = `
+    <h2 class="sec">Telegram bot</h2>
+    <div class="panel-card">
+      <p style="margin-top:0">${state}</p>
+      <p class="muted" style="margin:6px 0 0">Open tickets: <b>${r.openTickets||0}</b> &nbsp; Rewards paid today: <b>${r.rewardsToday||0}</b> &nbsp; Rewards paid in all: <b>${r.rewardsTotal||0}</b></p>
+      ${sw('bEnabled','Bot is ON',c.enabled)}
+      ${sw('bJoin','People must join the group AND the channel to use the bot',c.requireJoin!==false)}
+      <button class="btn block" id="bSaveMain" style="margin-top:12px">Save</button>
+    </div>
+    <h2 class="sec">Group and channel</h2>
+    <div class="panel-card">
+      <label>Members group</label><div style="margin:4px 0 10px">${link('group',c.groupChatId,'the members group')}</div>
+      <label>Staff group <span class="muted">(optional: customer service messages arrive here)</span></label><div style="margin:4px 0 10px">${link('staff',c.staffChatId,'the staff group')}</div>
+      <div id="bPairBox" class="muted" style="margin-bottom:10px">${r.pairCode?`In the ${r.pairCode.role==='staff'?'staff':'members'} group, send <b>/link ${esc(r.pairCode.code)}</b> (valid ${Math.ceil(r.pairCode.secondsLeft/60)} min). The bot must already be in that group as an admin.`:''}</div>
+      <label>Channel <span class="muted">(its @username like @mychannel, or its numeric ID; the bot must be an admin of the channel)</span></label>
+      <div class="row"><div><input id="bChannel" value="${esc(c.channelChatId||'')}" placeholder="@mychannel"></div><div style="flex:0 0 auto"><button class="btn sm ghost" data-test="channel">Check channel</button></div></div>
+      ${r.groupError?`<p class="muted" style="color:var(--danger)">Members group: ${esc(r.groupError)}</p>`:''}${r.channelError?`<p class="muted" style="color:var(--danger)">Channel: ${esc(r.channelError)}</p>`:''}
+      <button class="btn block" id="bSaveChan" style="margin-top:12px">Save channel</button>
+    </div>
+    <h2 class="sec">Customer service (inside the bot)</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">What a member writes to the bot is copied to every agent below (and the staff group) as a ticket. An agent answers by replying to it. Each agent must open the bot and press Start once.</p>
+      ${(c.agentIds||[]).length?(c.agentIds||[]).map(a=>`<div class="switch-row"><span>Agent <b>${esc(a)}</b></span><button class="btn sm ghost" data-rmagent="${esc(a)}">Remove</button></div>`).join(''):'<p class="muted">No agents yet.</p>'}
+      <div class="row" style="margin-top:8px"><div><input id="bAgent" placeholder="Agent's Telegram ID (they can send /myid to the bot)" inputmode="numeric"></div><div style="flex:0 0 auto"><button class="btn sm" id="bAddAgent">Add agent</button> <button class="btn sm ghost" data-test="agent">Test</button></div></div>
+    </div>
+    <h2 class="sec">Withdrawal reward</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">A member sends the ID of a completed withdrawal in the members group. The account that made it gets the reward below, once per withdrawal. In the bot's private chat nothing is rewarded.</p>
+      ${sw('bRw','Withdrawal reward is ON',c.rewardEnabled)}
+      <div class="row" style="margin-top:6px"><div><label>Reward amount</label><input id="bRwAmt" type="number" min="1" value="${esc(c.rewardAmount)}"></div><div><label>Only for withdrawals not older than (days)</label><input id="bRwDays" type="number" min="1" max="365" value="${esc(c.rewardMaxAgeDays)}"></div></div>
+      <button class="btn block" id="bSaveRw" style="margin-top:12px">Save</button>
+    </div>
+    <h2 class="sec">Group moderation</h2>
+    <div class="panel-card">
+      ${sw('bMod','Look after the members group',c.modEnabled,'(the bot must be a group admin with Delete messages; Restrict members for mutes)')}
+      ${sw('bModLinks','Remove links',c.modLinks!==false)}${sw('bModSpam','Remove spam (forwards, many mentions, very long or repeated messages)',c.modSpam!==false)}
+      ${sw('bModFlood','Remove flooding (too many messages too fast)',c.modFlood!==false)}${sw('bModJL','Remove the "joined / left" lines',c.modJoinLeave!==false)}${sw('bModWarn','Show a short warning when a message is removed',c.modWarn!==false)}
+      <div class="row" style="margin-top:8px"><div><label>Flood: messages allowed</label><input id="bFMax" type="number" min="2" max="30" value="${esc(c.floodMax)}"></div><div><label>... within (seconds)</label><input id="bFSec" type="number" min="3" max="60" value="${esc(c.floodSecs)}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Mute after this many removals (0 = never)</label><input id="bStr" type="number" min="0" max="20" value="${esc(c.strikeLimit)}"></div><div><label>Mute for (minutes)</label><input id="bMute" type="number" min="0" max="10080" value="${esc(c.muteMinutes)}"></div></div>
+      <label style="margin-top:8px">Links that are allowed (one per line, like example.com)</label><textarea id="bAllow" rows="3">${esc(c.linkAllow||'')}</textarea>
+      <label style="margin-top:8px">Words that are not allowed (one per line, or separated by commas)</label><textarea id="bWords" rows="4">${esc(c.bannedWords||'')}</textarea>
+      <button class="btn block" id="bSaveMod" style="margin-top:12px">Save</button>
+    </div>`;
+  const chk = id => $(id).checked, num = id => Number($(id).value);
+  const save = async (body, ok) => { const d = await api('/admin/bot/save', body); if (d && d.status==='success'){ toast(ok||'Saved'); renderBot(); } else toast((d&&d.message)||'Could not save','err'); };
+  $('bSaveMain').onclick = () => save({ enabled:chk('bEnabled'), requireJoin:chk('bJoin') });
+  $('bSaveChan').onclick = () => save({ channelChatId:$('bChannel').value.trim() });
+  $('bSaveRw').onclick = () => save({ rewardEnabled:chk('bRw'), rewardAmount:num('bRwAmt'), rewardMaxAgeDays:num('bRwDays') });
+  $('bSaveMod').onclick = () => save({ modEnabled:chk('bMod'), modLinks:chk('bModLinks'), modSpam:chk('bModSpam'), modFlood:chk('bModFlood'), modJoinLeave:chk('bModJL'), modWarn:chk('bModWarn'),
+    floodMax:num('bFMax'), floodSecs:num('bFSec'), strikeLimit:num('bStr'), muteMinutes:num('bMute'), linkAllow:$('bAllow').value, bannedWords:$('bWords').value });
+  document.querySelectorAll('[data-pair]').forEach(b => b.onclick = async () => { const d = await api('/admin/bot/pair', { role:b.dataset.pair }); if (d && d.status==='success'){ $('bPairBox').innerHTML = `In the ${d.role==='staff'?'staff':'members'} group, send <b>${esc(d.command)}</b> (valid 10 minutes). The bot must already be in that group as an admin.`; } else toast((d&&d.message)||'Could not make a code','err'); });
+  document.querySelectorAll('[data-unlink]').forEach(b => b.onclick = async () => { if (!confirm('Unlink this group?')) return; const d = await api('/admin/bot/unlink', { role:b.dataset.unlink }); if (d && d.status==='success') renderBot(); else toast('Could not unlink','err'); });
+  document.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => { b.disabled = true; const d = await api('/admin/bot/test', { role:b.dataset.test }); b.disabled = false; if (d && d.status==='success') toast(b.dataset.test==='channel' ? 'The bot can see the channel'+(d.title?': '+d.title:'') : 'Test sent'); else toast((d&&d.message)||'The test failed','err'); });
+  $('bAddAgent').onclick = async () => { const id = $('bAgent').value.trim(); if (!id) return; const d = await api('/admin/bot/agent/add', { id }); if (d && d.status==='success'){ toast('Agent added'); renderBot(); } else toast((d&&d.message)||'Could not add the agent','err'); };
+  document.querySelectorAll('[data-rmagent]').forEach(b => b.onclick = async () => { const d = await api('/admin/bot/agent/remove', { id:b.dataset.rmagent }); if (d && d.status==='success') renderBot(); else toast('Could not remove','err'); });
+}
 async function renderAuditLog(){
   const r = await api('/admin/audit-log');
   if(staleTab('auditlog')) return;

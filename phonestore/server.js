@@ -11324,7 +11324,7 @@ app.get('/admin/integrity', async (req, res) => {
 // earned" label is a real misnomer -- this field is cashback PLUS
 // referral commission PLUS checkin/gift-code/Task-Center/Mission-Center
 // bonuses, all folded into one number.
-const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable'];
+const EARNING_TX_TYPES = ['cashback', 'commission', 'team_reward', 'promocode', 'checkin', 'mission_salary', 'mission_deposit_reward', 'turntable', 'withdrawal_reward'];
 async function computeUserRealTotals(userId) {
   const [txSnap, invSnap, witSnap] = await Promise.all([
     db.collection('transactions').where('userId', '==', userId).limit(50000).get(),
@@ -12112,6 +12112,8 @@ function sweepEphemeralState() {
 
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
 const tapDuel = require('./tapduel.js')({ app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+// ── TELEGRAM BOT (telegram.js): group moderation, customer service in the bot's inbox, withdrawal-ID rewards in the group ──
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, newStatementId, nowStr, fmtMoney, log: console });
 
 // ── PHONE STORE (phonestore.js): check-in, gift codes, Task Center, withdrawal records, pictures, ticker ──
 require('./phonestore.js')({ app, db, FieldValue, verifyAuth, verifyOwner, verifyAdmin, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, round2, textOf, logAdminAction, getProducts, getPhoneStoreImage, maxMoney: MAX_MONEY_AMOUNT });
@@ -12142,6 +12144,7 @@ Promise.resolve().then(() => connectMongo())
       console.log(sig + ': finishing the requests in flight, then stopping');
       // Requests in flight finish, THEN the database is closed (its last writes reach the disk), then the process exits.
       try { realtime.stop(); } catch (_) {}
+      try { telegramBot.stop(); } catch (_) {}
       httpServer.close(() => closeDb().catch(() => {}).then(() => process.exit(0)));
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
@@ -12151,6 +12154,7 @@ Promise.resolve().then(() => connectMongo())
     process.on('SIGTERM', () => gracefulStop('SIGTERM'));
     process.on('SIGINT', () => gracefulStop('SIGINT'));
     tapDuel.start();
+    telegramBot.start();
     // (Phone Store's own routes are mounted below, before listen.)
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (VIP1 to VIP9)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
