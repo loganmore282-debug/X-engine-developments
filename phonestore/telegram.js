@@ -45,6 +45,8 @@ const fmtHM = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m 
 function parseTimes(csv) { const out = []; for (const x of String(csv || '').split(/[,;\s]+/)) { if (!x) continue; const m = toMin(x); if (m === null) return null; if (!out.includes(m)) out.push(m); } return out.length > 6 ? null : out.sort((a, b) => a - b); }
 // the latest daily time that has already passed today: { slot: "YYYY-MM-DD HH:MM", lateMin } ('' when none yet)
 function latestSlot(times, todayKey, localMin) { let best = null; for (const m of times) if (m <= localMin) best = m; return best === null ? null : { slot: todayKey + ' ' + fmtHM(best), lateMin: localMin - best }; }
+// when the NEXT gift code goes out: "today at 19:00", or "tomorrow at 07:00" after the last time of the day ('' when nothing is scheduled)
+function nextGiftWhen(cfg, localMin) { const times = parseTimes(cfg && cfg.giftTimes); if (!times || !times.length) return ''; const t = times.find(m => m > localMin); return t !== undefined ? 'today at ' + fmtHM(t) : 'tomorrow at ' + fmtHM(times[0]); }
 const GIFT_TEXT = '🎁 <b>Gift code!</b>\n\nCode: {code}\nReward: {min} to {max}\nValid for {expires}. Everyone can claim it!\n\nOpen the app, tap Redeem Gift and enter the code.';
 const REF_RE = /^(?:id\s*[:#-]?\s*)?([A-Za-z][A-Za-z0-9]{0,14}\d{10,24})$/i;
 
@@ -347,7 +349,10 @@ module.exports = function createBot(ctx) {
   const makeGiftCode = () => { for (;;) { let c = ''; for (let i = 0; i < 12; i++) c += (GIFT_CH + GIFT_DG)[crypto.randomInt(36)]; if ((c.match(/[0-9]/g) || []).length >= 3 && (c.match(/[a-z]/g) || []).length >= 3) return c; } };
   const giftBody = (cfg, code) => {
     const raw = String(cfg.giftText || '').trim() || GIFT_TEXT, mins = cfg.giftExpireMin, exp = mins % 60 === 0 && mins >= 60 ? (mins / 60) + (mins === 60 ? ' hour' : ' hours') : mins + ' minutes';
-    return esc(raw).replace(/\{code\}/g, () => '<code>' + esc(code) + '</code>').replace(/\{min\}/g, () => '<b>' + esc(fmtMoney(cfg.giftMin)) + '</b>').replace(/\{max\}/g, () => '<b>' + esc(fmtMoney(cfg.giftMax)) + '</b>').replace(/\{expires\}/g, () => esc(exp)).replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>');
+    const nowL = eatNow(), next = nextGiftWhen(cfg, nowL.getUTCHours() * 60 + nowL.getUTCMinutes());
+    // the next time is ALWAYS in the message: where the owner wrote {next} it goes there, otherwise it is added as a last line
+    const withNext = next ? (/\{next\}/.test(raw) ? raw : raw + '\n\n⏰ Next gift code: {next}') : raw.replace(/\{next\}/g, '');
+    return esc(withNext).replace(/\{next\}/g, () => esc(next)).replace(/\{code\}/g, () => '<code>' + esc(code) + '</code>').replace(/\{min\}/g, () => '<b>' + esc(fmtMoney(cfg.giftMin)) + '</b>').replace(/\{max\}/g, () => '<b>' + esc(fmtMoney(cfg.giftMax)) + '</b>').replace(/\{expires\}/g, () => esc(exp)).replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>');
   };
   let giftBusy = false;
   async function giftSend(cfg, slot, byOwner) {

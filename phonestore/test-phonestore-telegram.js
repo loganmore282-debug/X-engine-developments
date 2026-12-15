@@ -147,15 +147,23 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   ok(codeIn([g2]) && codeIn([g2]) !== code1, 'a NEW code'); eq((await J('POST', '/admin/bot/gift-now', {})).s, 401, 'only the owner can send one now'); await sleep(900);
   r = await J('GET', '/admin/bot/status', undefined, null, true); ok(/channel yes, group yes, members \d+/.test(r.j.config.lastGiftInfo || '') && r.j.config.lastGiftCode === codeIn([g2]), 'the panel shows how the last one went', r.j.config.lastGiftInfo); ok(r.j.config.startedMembers >= 1, 'and how many people started the bot', r.j.config.startedMembers);
 
+  // ---- 7b) the NEXT gift time is always in the message ----
+  ok(/Next gift code: tomorrow at \d\d:\d\d/.test(g1.text), 'the first message (one time a day) says when the next code comes: tomorrow at that time', g1.text);
+  ok(/Next gift code: tomorrow at/.test(g2.text) && /valid 1 hour/.test(g2.text), 'the owner\'s own message gets the next time added as a last line', g2.text);
+  eq((await J('POST', '/admin/bot/save', { giftText: 'Code {code}. Next: {next}!', giftTimes: '00:00, 23:59' }, null, true)).s, 200, 'a message with {next} and two times');
+  { const nn = new Date(Date.now() + 3 * 3600000), nm = nn.getUTCHours() * 60 + nn.getUTCMinutes(), want = nm < 23 * 60 + 59 ? 'today at 23:59' : 'tomorrow at 00:00'; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true);
+    const g3 = await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /Next: /.test(s.text || ''), 'a code with {next}'); ok(g3.text.includes('Next: ' + want + '!') && !/Next gift code/.test(g3.text), 'where the owner wrote {next} the time goes there (and is not added twice)', g3.text); }
+  await sleep(1200); await J('POST', '/admin/bot/save', { giftText: '', giftTimes: '07:00, 13:00, 19:00' }, null, true);
+
   // ---- 8) the gift message is pinned in the channel and the group (and the earlier one unpinned) ----
   const pins = () => calls.filter(c => c.method === 'pinChatMessage'), unpins = () => calls.filter(c => c.method === 'unpinChatMessage');
   const pinOf = (chat, textRe) => pins().find(c => String(c.p.chat_id) === chat && sent.some(s => s.chat === chat && s.id === c.p.message_id && textRe.test(s.text || '')));
   ok(pinOf('@psnews', /<code>/) && pinOf(String(GROUP), /<code>/), 'the first gift message was pinned in the channel and in the group'); ok(!pins().some(c => String(c.p.chat_id) === String(U1)), 'nothing is pinned in a member\'s private chat');
   r = await J('GET', '/admin/bot/status', undefined, null, true); eq([r.j.config.giftPin, r.j.config.giftPinError], [true, ''], 'pinning is on by default and no error');
-  const p0 = pins().length, u0 = unpins().length; i0 = mark(); eq((await J('POST', '/admin/bot/gift-now', {}, null, true)).s, 200, 'the next code is sent'); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /GIFT <code>/.test(s.text || ''), 'it reaches the channel'); await sleep(700);
+  const p0 = pins().length, u0 = unpins().length; i0 = mark(); eq((await J('POST', '/admin/bot/gift-now', {}, null, true)).s, 200, 'the next code is sent'); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /Gift code!/.test(s.text || ''), 'it reaches the channel'); await sleep(700);
   eq(pins().length - p0, 2, 'the new message is pinned in the channel and in the group'); eq(unpins().length - u0, 2, 'and the earlier one is unpinned in both (only the newest stays on top)');
-  eq((await J('POST', '/admin/bot/save', { giftPin: false }, null, true)).s, 200, 'the owner switches pinning off'); const p1 = pins().length; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /GIFT <code>/.test(s.text || ''), 'a code is sent'); await sleep(700); eq(pins().length, p1, 'with pinning off nothing is pinned');
-  eq((await J('POST', '/admin/bot/save', { giftPin: true }, null, true)).s, 200, 'pinning is switched on again'); failPin = true; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === String(GROUP) && /GIFT <code>/.test(s.text || ''), 'the code is still sent when Telegram refuses the pin'); await sleep(700);
+  eq((await J('POST', '/admin/bot/save', { giftPin: false }, null, true)).s, 200, 'the owner switches pinning off'); const p1 = pins().length; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /Gift code!/.test(s.text || ''), 'a code is sent'); await sleep(700); eq(pins().length, p1, 'with pinning off nothing is pinned');
+  eq((await J('POST', '/admin/bot/save', { giftPin: true }, null, true)).s, 200, 'pinning is switched on again'); failPin = true; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === String(GROUP) && /Gift code!/.test(s.text || ''), 'the code is still sent when Telegram refuses the pin'); await sleep(700);
   r = await J('GET', '/admin/bot/status', undefined, null, true); ok(/not enough rights/.test(r.j.config.giftPinError || ''), 'and the panel says why the pin failed', r.j.config.giftPinError); failPin = false;
 
   console.log('phonestore telegram bot: ' + n + ' checks passed');
