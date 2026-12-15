@@ -37,7 +37,7 @@ async function member(ref) { const su = await J('POST', '/auth/signup', { phone:
 const acct = async m => (await J('GET', '/account', undefined, m.tok)).j.account;
 const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount, note: 'test' }, null, true);
 (async () => {
-  await boot({ TELEGRAM_BOT_TOKEN: 'test-token', PHONESTORE_TELEGRAM_API: 'http://127.0.0.1:' + TG, PHONESTORE_TELEGRAM_POLL_SECS: '1' });
+  await boot({ TELEGRAM_BOT_TOKEN: 'test-token', PHONESTORE_TELEGRAM_API: 'http://127.0.0.1:' + TG, PHONESTORE_TELEGRAM_POLL_SECS: '1', PHONESTORE_TELEGRAM_GIFT_TICK_MS: '800' });
   // ---- a member who has a completed withdrawal ----
   const A = await member(''); await J('POST', '/admin/settings/update', { settings: { requireInvestToWithdraw: false, minWithdraw: 2500, withdrawFeePct: 20, withdrawMultiple: 0, withdrawMethod: 'manual' } }, null, true);
   await J('POST', '/admin/banks/save', { banks: ['Stanbic Bank'] }, null, true); ok((await J('POST', '/bank/save', { holder: 'Ann Member', network: 'MTN Mobile Money', phone: '0771234567' }, A.tok)).s === 200, 'a payout account is saved');
@@ -122,6 +122,29 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   d0 = dels(); for (let k = 0; k < 7; k++) say(GROUP, 'hi ' + k, { group: true, fromId: 7001 }); await waitCall(c => c.method === 'deleteMessage' && dels() > d0, 'too many messages too fast are removed');
   await waitCall(c => c.method === 'restrictChatMember' && String(c.p.user_id) === '7001', 'a repeat offender is muted');
   say(GROUP, 'hello everyone', { group: true, fromId: 7003 }); await sleep(400);
+
+  // ---- 7) gift codes sent by the bot ----
+  eq((await J('POST', '/admin/bot/save', { giftTimes: 'soon' }, null, true)).s, 400, 'a bad time is refused'); eq((await J('POST', '/admin/bot/save', { giftTimes: '07:00, 13:00, 19:00, 20:00, 21:00, 22:00, 23:00' }, null, true)).s, 400, 'more than 6 times is refused');
+  eq((await J('POST', '/admin/bot/save', { giftMin: 600, giftMax: 100 }, null, true)).s, 400, 'a biggest gift under the smallest is refused'); eq((await J('POST', '/admin/bot/save', { giftExpireMin: 2 }, null, true)).s, 400, 'a code that lives under 5 minutes is refused');
+  r = await J('GET', '/admin/bot/status', undefined, null, true); eq([r.j.config.giftMin, r.j.config.giftMax, r.j.config.giftExpireMin, r.j.config.giftTimes, r.j.config.giftEnabled], [100, 500, 60, '07:00, 13:00, 19:00', false], 'the owner\'s numbers are the defaults: 100 to 500, 60 minutes, 07:00 13:00 19:00, switched off');
+  const codeIn = list => { for (const s of list) { const m = /<code>([a-z0-9]{12})<\/code>/.exec(s.text || ''); if (m) return m[1]; } return ''; };
+  const u3 = new Date(Date.now() + 3 * 3600000), hhmm = String(u3.getUTCHours()).padStart(2, '0') + ':' + String(u3.getUTCMinutes()).padStart(2, '0');
+  eq((await J('POST', '/admin/bot/save', { giftTimes: hhmm, giftEnabled: false }, null, true)).s, 200, 'a time that is now is saved (but switched off)'); i0 = mark(); await sleep(2500); ok(!sent.slice(i0).some(s => /<code>[a-z0-9]{12}<\/code>/.test(s.text || '')), 'switched off: nothing is sent');
+  eq((await J('POST', '/admin/bot/save', { giftEnabled: true }, null, true)).s, 200, 'switched on');
+  const g1 = await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /<code>[a-z0-9]{12}<\/code>/.test(s.text || ''), 'the gift code reaches the channel', 8000); const code1 = codeIn([g1]);
+  await waitFor(s => s.chat === String(GROUP) && codeIn([s]) === code1, 'the same code reaches the members group'); await waitFor(s => s.chat === String(U1) && codeIn([s]) === code1, 'and the member who started the bot');
+  ok(!sent.some(s => s.chat === '80001' && codeIn([s]) === code1), 'the agent who never wrote as a member is not sent it'); ok(/100/.test(g1.text) && /500/.test(g1.text) && /1 hour/.test(g1.text) && /Everyone can claim/.test(g1.text), 'the message names the smallest and biggest gift, one hour and "everyone"', g1.text);
+  await sleep(3200); eq(sent.filter(s => s.chat === '@psnews' && codeIn([s])).length, 1, 'the same time slot is sent ONCE (not again on the next ticks)');
+  const gc = ((await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes || []).find(x => x.code === code1); ok(gc, 'the code is in Gift codes');
+  ok(gc.minReward === 100 && gc.maxReward === 500 && Number(gc.maxUses) === 0, 'range 100 to 500, no limit on people', gc);
+  const left = Number(gc.expiresAt) - Date.now(); ok(left > 59 * 60000 && left <= 60 * 60000, 'and it expires in 60 minutes', left);
+  const B1 = await member(A.code); const wB = (await acct(B1)).walletBalance; r = await J('POST', '/redeem', { code: code1 }, B1.tok); eq(r.s, 200, 'a member redeems it in the app', r.j); ok(r.j.amount >= 100 && r.j.amount <= 500, 'a random amount from 100 to 500', r.j.amount); eq((await acct(B1)).walletBalance, wB + r.j.amount, 'the wallet got it');
+  eq((await J('POST', '/redeem', { code: code1 }, B1.tok)).s, 409, 'the same member cannot redeem it twice'); const B2 = await member(A.code); eq((await J('POST', '/redeem', { code: code1 }, B2.tok)).s, 200, 'but another member can: everyone can claim');
+  // the owner's own message, "send now", and a member who blocked the bot is skipped
+  eq((await J('POST', '/admin/bot/save', { giftEnabled: false, giftText: 'GIFT {code} between {min} and {max}, valid {expires}' }, null, true)).s, 200, 'the owner writes his own message');
+  i0 = mark(); eq((await J('POST', '/admin/bot/gift-now', {}, null, true)).s, 200, 'send one now'); const g2 = await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /GIFT <code>/.test(s.text || ''), 'it uses his message'); ok(/between <b>[^<]*100[^<]*<\/b> and <b>[^<]*500/.test(g2.text) && /valid 1 hour/.test(g2.text), 'with the numbers filled in', g2.text);
+  ok(codeIn([g2]) && codeIn([g2]) !== code1, 'a NEW code'); eq((await J('POST', '/admin/bot/gift-now', {})).s, 401, 'only the owner can send one now'); await sleep(900);
+  r = await J('GET', '/admin/bot/status', undefined, null, true); ok(/channel yes, group yes, members \d+/.test(r.j.config.lastGiftInfo || '') && r.j.config.lastGiftCode === codeIn([g2]), 'the panel shows how the last one went', r.j.config.lastGiftInfo); ok(r.j.config.startedMembers >= 1, 'and how many people started the bot', r.j.config.startedMembers);
 
   console.log('phonestore telegram bot: ' + n + ' checks passed');
   child.kill(); fake.close(); process.exit(0);

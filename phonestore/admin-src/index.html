@@ -3021,7 +3021,7 @@ async function renderBanks(){
 }
 function fmtN(n){ return Number(n||0).toLocaleString('en-US'); }
 const AUDIT_LABELS = {
-  bot_withdrawal_reward:'Bot: withdrawal reward paid', bot_group_removed:'Bot: group message removed', bot_settings_saved:'Telegram bot settings saved', bot_agent_added:'Bot agent added', bot_agent_removed:'Bot agent removed',
+  bot_withdrawal_reward:'Bot: withdrawal reward paid', bot_group_removed:'Bot: group message removed', bot_settings_saved:'Telegram bot settings saved', bot_agent_added:'Bot agent added', bot_agent_removed:'Bot agent removed', bot_gift_sent:'Bot: gift code sent',
   admin_created:'Admin account created', admin_deactivated:'Admin deactivated', admin_reactivated:'Admin reactivated',
   admin_password_reset:'Admin password reset', admin_deleted:'Admin account deleted',
   manual_sms_log_resolved:'Unmatched SMS marked resolved',
@@ -3080,6 +3080,18 @@ async function renderBot(){
       <div class="row" style="margin-top:6px"><div><label>Reward amount</label><input id="bRwAmt" type="number" min="1" value="${esc(c.rewardAmount)}"></div><div><label>Only for withdrawals not older than (days)</label><input id="bRwDays" type="number" min="1" max="365" value="${esc(c.rewardMaxAgeDays)}"></div></div>
       <button class="btn block" id="bSaveRw" style="margin-top:12px">Save</button>
     </div>
+    <h2 class="sec">Gift codes sent by the bot</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">At each time below the bot makes a new gift code and sends it to the channel, the members group and everyone who started the bot. Everyone can claim it once, in the app (Redeem Gift), and each claim gets a random amount between the two numbers. It stops working after the minutes you set. Times are Uganda time.</p>
+      ${sw('bGift','Send gift codes automatically',c.giftEnabled)}
+      <label style="margin-top:8px">Times every day (24-hour, up to 6)</label><input id="bGTimes" value="${esc(c.giftTimes||'')}" placeholder="07:00, 13:00, 19:00">
+      <div class="row" style="margin-top:6px"><div><label>Smallest gift</label><input id="bGMin" type="number" min="1" value="${esc(c.giftMin)}"></div><div><label>Biggest gift</label><input id="bGMax" type="number" min="1" value="${esc(c.giftMax)}"></div><div><label>Valid for (minutes)</label><input id="bGExp" type="number" min="5" max="1440" value="${esc(c.giftExpireMin)}"></div></div>
+      ${sw('bGCh','Send to the channel',c.giftToChannel!==false)}${sw('bGGr','Send to the members group',c.giftToGroup!==false)}${sw('bGUs','Send to everyone who started the bot',c.giftToUsers!==false,'('+(c.startedMembers||0)+' people)')}
+      <label style="margin-top:8px">The message <span class="muted">(leave empty for the standard one; {code} {min} {max} {expires} are filled in)</span></label><textarea id="bGText" rows="5" placeholder="Gift code! Code: {code} ...">${esc(c.giftText||'')}</textarea>
+      ${c.lastGiftInfo?`<p class="muted" style="margin:8px 0 0">Last one: ${esc(c.lastGiftInfo)}${c.lastGiftAt?' · '+esc(fdate(c.lastGiftAt)):''}</p>`:''}
+      <button class="btn block" id="bSaveGift" style="margin-top:12px">Save</button>
+      <button class="btn block ghost" id="bGiftNow" style="margin-top:8px">Send one gift code now (a real code, sent to everyone)</button>
+    </div>
     <h2 class="sec">Group moderation</h2>
     <div class="panel-card">
       ${sw('bMod','Look after the members group',c.modEnabled,'(the bot must be a group admin with Delete messages; Restrict members for mutes)')}
@@ -3096,6 +3108,8 @@ async function renderBot(){
   $('bSaveMain').onclick = () => save({ enabled:chk('bEnabled'), requireJoin:chk('bJoin') });
   $('bSaveChan').onclick = () => save({ channelChatId:$('bChannel').value.trim() });
   $('bSaveRw').onclick = () => save({ rewardEnabled:chk('bRw'), rewardAmount:num('bRwAmt'), rewardMaxAgeDays:num('bRwDays') });
+  $('bSaveGift').onclick = () => save({ giftEnabled:chk('bGift'), giftTimes:$('bGTimes').value.trim(), giftMin:num('bGMin'), giftMax:num('bGMax'), giftExpireMin:num('bGExp'), giftToChannel:chk('bGCh'), giftToGroup:chk('bGGr'), giftToUsers:chk('bGUs'), giftText:$('bGText').value.replace(/\r/g,'').trim() });
+  $('bGiftNow').onclick = async () => { if (!confirm('Send a real gift code now to the channel, the group and everyone who started the bot?')) return; const b = $('bGiftNow'); b.disabled = true; const d = await api('/admin/bot/gift-now', {}); b.disabled = false; if (d && d.status==='success'){ toast('Sending. The result shows under "Last one" in a moment.'); setTimeout(()=>{ if(_tab==='bot') renderBot(); }, 4000); } else toast((d&&d.message)||'Could not send','err'); };
   $('bSaveMod').onclick = () => save({ modEnabled:chk('bMod'), modLinks:chk('bModLinks'), modSpam:chk('bModSpam'), modFlood:chk('bModFlood'), modJoinLeave:chk('bModJL'), modWarn:chk('bModWarn'),
     floodMax:num('bFMax'), floodSecs:num('bFSec'), strikeLimit:num('bStr'), muteMinutes:num('bMute'), linkAllow:$('bAllow').value, bannedWords:$('bWords').value });
   document.querySelectorAll('[data-pair]').forEach(b => b.onclick = async () => { const d = await api('/admin/bot/pair', { role:b.dataset.pair }); if (d && d.status==='success'){ $('bPairBox').innerHTML = `In the ${d.role==='staff'?'staff':'members'} group, send <b>${esc(d.command)}</b> (valid 10 minutes). The bot must already be in that group as an admin.`; } else toast((d&&d.message)||'Could not make a code','err'); });

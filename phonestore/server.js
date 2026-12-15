@@ -12113,7 +12113,7 @@ function sweepEphemeralState() {
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
 const tapDuel = require('./tapduel.js')({ app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 // ── TELEGRAM BOT (telegram.js): group moderation, customer service in the bot's inbox, withdrawal-ID rewards in the group ──
-const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, newStatementId, nowStr, fmtMoney, log: console });
+const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, newStatementId, nowStr, fmtMoney, eatNow, log: console });
 
 // ── PHONE STORE (phonestore.js): check-in, gift codes, Task Center, withdrawal records, pictures, ticker ──
 require('./phonestore.js')({ app, db, FieldValue, verifyAuth, verifyOwner, verifyAdmin, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, round2, textOf, logAdminAction, getProducts, getPhoneStoreImage, maxMoney: MAX_MONEY_AMOUNT });

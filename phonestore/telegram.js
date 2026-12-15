@@ -30,16 +30,26 @@ function postJson(url, bodyText, ms) {
   });
 }
 const DAY = 24 * 3600 * 1000;
+const GIFT_TICK_MS = (process.env.NODE_ENV !== 'production' && Number(process.env.PHONESTORE_TELEGRAM_GIFT_TICK_MS)) || 20000;
 const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '' };
-const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', channelChatId: '', requireJoin: true, agentIds: [], staffChatId: '', rewardEnabled: false, rewardAmount: 500, rewardMaxAgeDays: 30, botUsername: '' }, MOD_DEFAULTS);
+const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', channelChatId: '', requireJoin: true, agentIds: [], staffChatId: '', rewardEnabled: false, rewardAmount: 500, rewardMaxAgeDays: 30, botUsername: '',
+  giftEnabled: false, giftTimes: '07:00, 13:00, 19:00', giftMin: 100, giftMax: 500, giftExpireMin: 60, giftToChannel: true, giftToGroup: true, giftToUsers: true, giftText: '',
+  lastGiftSlot: '', lastGiftAt: 0, lastGiftCode: '', lastGiftInfo: '' }, MOD_DEFAULTS);
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
 // What a withdrawal ID looks like (a letter or two, then the date, the time and four digits). A message that is only such an ID is treated as a reward claim.
+// "07:00, 13:00, 19:00" -> [420, 780, 1140] (sorted, no repeats, at most 6); null when something is not a time
+const toMin = x => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(x || '').trim()); if (!m) return null; const h = +m[1], mi = +m[2]; return h < 24 && mi < 60 ? h * 60 + mi : null; };
+const fmtHM = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function parseTimes(csv) { const out = []; for (const x of String(csv || '').split(/[,;\s]+/)) { if (!x) continue; const m = toMin(x); if (m === null) return null; if (!out.includes(m)) out.push(m); } return out.length > 6 ? null : out.sort((a, b) => a - b); }
+// the latest daily time that has already passed today: { slot: "YYYY-MM-DD HH:MM", lateMin } ('' when none yet)
+function latestSlot(times, todayKey, localMin) { let best = null; for (const m of times) if (m <= localMin) best = m; return best === null ? null : { slot: todayKey + ' ' + fmtHM(best), lateMin: localMin - best }; }
+const GIFT_TEXT = '🎁 <b>Gift code!</b>\n\nCode: {code}\nReward: {min} to {max}\nValid for {expires}. Everyone can claim it!\n\nOpen the app, tap Redeem Gift and enter the code.';
 const REF_RE = /^(?:id\s*[:#-]?\s*)?([A-Za-z][A-Za-z0-9]{0,14}\d{10,24})$/i;
 
 module.exports = function createBot(ctx) {
-  const { app, db, FieldValue, withLock, getSettings, verifyOwner, newStatementId, nowStr, fmtMoney } = ctx;
+  const { app, db, FieldValue, withLock, getSettings, verifyOwner, newStatementId, nowStr, fmtMoney } = ctx, eatNow = ctx.eatNow || (() => new Date(Date.now() + 3 * 3600000));
   const log = ctx.log || console;
   const TOKEN = () => String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
   const st = { running: false, stop: false, offset: 0, me: null, lastError: '', groupError: '', channelError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0 };
@@ -292,7 +302,7 @@ module.exports = function createBot(ctx) {
     if (targetsOf(cfg).includes(String(chat.id)) && !msg.reply_to_message) return;   // an agent writing in their own chat without replying to a ticket: nothing to do
     const c = await getChat(chat.id);
     const recentMsgs = recent(c.flood, 60000); if (recentMsgs.length >= 40) return;
-    await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now() });
+    await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now(), started: true, blocked: false });
     const j = await joined(cfg, from.id); if (!okJoin(j)) return askJoin(chat.id, j);
     if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); if (t) await tellAgents(`Ticket #${t.no} was ended by the member.`); } return say(chat.id, 'Conversation ended. Write to us any time.'); }
     if (/^\/(start|help|menu)\b/i.test(text)) return say(chat.id, 'Write your message here and our customer service will answer you.');
@@ -332,6 +342,53 @@ module.exports = function createBot(ctx) {
     lanes.set(key, run); return run;
   }
 
+  // ---------- gift codes sent by the bot (the owner sets the times, the amounts and how long a code lives) ----------
+  const GIFT_CH = 'abcdefghijklmnopqrstuvwxyz', GIFT_DG = '0123456789';
+  const makeGiftCode = () => { for (;;) { let c = ''; for (let i = 0; i < 12; i++) c += (GIFT_CH + GIFT_DG)[crypto.randomInt(36)]; if ((c.match(/[0-9]/g) || []).length >= 3 && (c.match(/[a-z]/g) || []).length >= 3) return c; } };
+  const giftBody = (cfg, code) => {
+    const raw = String(cfg.giftText || '').trim() || GIFT_TEXT, mins = cfg.giftExpireMin, exp = mins % 60 === 0 && mins >= 60 ? (mins / 60) + (mins === 60 ? ' hour' : ' hours') : mins + ' minutes';
+    return esc(raw).replace(/\{code\}/g, () => '<code>' + esc(code) + '</code>').replace(/\{min\}/g, () => '<b>' + esc(fmtMoney(cfg.giftMin)) + '</b>').replace(/\{max\}/g, () => '<b>' + esc(fmtMoney(cfg.giftMax)) + '</b>').replace(/\{expires\}/g, () => esc(exp)).replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>');
+  };
+  let giftBusy = false;
+  async function giftSend(cfg, slot, byOwner) {
+    if (giftBusy) return { busy: true }; giftBusy = true;
+    try {
+      // the slot is written down BEFORE anything is sent, so a restart or a second tick can never send the same one twice
+      await saveConfig({ lastGiftSlot: slot || cfg.lastGiftSlot || '', lastGiftAt: Date.now() });
+      let code = '', made = false;
+      for (let i = 0; i < 20 && !made; i++) {
+        code = makeGiftCode();
+        made = await withLock('gift:' + code, async () => { const ref = db.collection('giftCodes').doc(code); if ((await ref.get()).exists) return false; await ref.set({ code, minReward: cfg.giftMin, maxReward: cfg.giftMax, amount: cfg.giftMin, maxUses: 0, used: 0, claimedTotal: 0, active: true, expiresAt: Date.now() + cfg.giftExpireMin * 60000, createdAt: Date.now(), source: 'bot' }); return true; });
+      }
+      if (!made) { await saveConfig({ lastGiftInfo: 'Could not make a code' }); return { error: 'Could not make a code' }; }
+      const html = giftBody(cfg, code), res = { code, channel: 0, group: 0, users: 0, usersFailed: 0 };
+      if (cfg.giftToChannel !== false && cfg.channelChatId && await say(cfg.channelChatId, html)) res.channel = 1;
+      if (cfg.giftToGroup !== false && cfg.groupChatId && await say(cfg.groupChatId, html)) res.group = 1;
+      await saveConfig({ lastGiftCode: code, lastGiftInfo: 'Sent' + (byOwner ? ' (test)' : '') + ': channel ' + (res.channel ? 'yes' : 'no') + ', group ' + (res.group ? 'yes' : 'no') + ', members: sending' });
+      if (cfg.giftToUsers !== false) {   // everyone who started the bot, about 25 a second (Telegram's own limit), never blocking the bot's other work
+        const snap = await db.collection('botChats').where('started', '==', true).get();
+        for (const d of snap.docs) {
+          const c = d.data(); if (c.blocked === true) continue; const r = await say(d.id, html);
+          if (r) res.users++; else { res.usersFailed++; await db.collection('botChats').doc(d.id).set({ blocked: true }, { merge: true }).catch(() => {}); }
+          await new Promise(r2 => setTimeout(r2, 40));
+        }
+      }
+      await saveConfig({ lastGiftInfo: 'Sent' + (byOwner ? ' (test)' : '') + ': channel ' + (res.channel ? 'yes' : 'no') + ', group ' + (res.group ? 'yes' : 'no') + ', members ' + res.users + (res.usersFailed ? ' (' + res.usersFailed + ' could not be reached)' : '') });
+      await audit('bot_gift_sent', { code, slot: slot || '', test: !!byOwner, channel: res.channel, group: res.group, users: res.users });
+      return res;
+    } finally { giftBusy = false; }
+  }
+  // each daily time fires once; a time missed because the bot was off fires only if it is less than 20 minutes late (a code is only valid for an hour)
+  async function giftTick() {
+    if (!TOKEN() || !st.me) return;
+    const cfg = await config(); if (!cfg.enabled || !cfg.giftEnabled) return;
+    const times = parseTimes(cfg.giftTimes); if (!times || !times.length) return;
+    const now = eatNow(), todayKey = now.toISOString().slice(0, 10), localMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const cur = latestSlot(times, todayKey, localMin); if (!cur || String(cfg.lastGiftSlot || '') >= cur.slot) return;
+    if (cur.lateMin > 20) { await saveConfig({ lastGiftSlot: cur.slot }); return; }
+    await giftSend(cfg, cur.slot, false);
+  }
+  let giftTimer = null;
   // ---------- the loop ----------
   async function loop() {
     if (st.running) return; st.running = true; st.stop = false; let wait = 1000;
@@ -351,20 +408,21 @@ module.exports = function createBot(ctx) {
     }
     st.running = false;
   }
-  function start() { if (!st.running) loop().catch(e => { st.running = false; log.error && log.error('Telegram loop: ' + e.message); }); }
-  async function stop() { st.stop = true; }
+  function start() { if (!giftTimer) { giftTimer = setInterval(() => { giftTick().catch(e => log.error && log.error('Gift tick: ' + e.message)); }, GIFT_TICK_MS); if (giftTimer.unref) giftTimer.unref(); } if (!st.running) loop().catch(e => { st.running = false; log.error && log.error('Telegram loop: ' + e.message); }); }
+  async function stop() { st.stop = true; if (giftTimer) { clearInterval(giftTimer); giftTimer = null; } }
 
   // ---------- the owner's panel ----------
   const owner = (req, res) => { if (!verifyOwner(req)) { res.status(401).json({ status: 'error', message: 'Unauthorized' }); return false; } return true; };
   app.get('/admin/bot/status', async (req, res) => {
     if (!owner(req, res)) return;
     try {
-      const cfg = await config(true), open = await db.collection('botTickets').where('status', '==', 'open').get(), rw = await db.collection('botRewards').get();
+      const cfg = await config(true), started = (await db.collection('botChats').where('started', '==', true).get()).docs.filter(d => d.data().blocked !== true).length, open = await db.collection('botTickets').where('status', '==', 'open').get(), rw = await db.collection('botRewards').get();
       const day = rw.docs.filter(d => Date.now() - (Number(d.data().at) || 0) < DAY).length;
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : (cfg.botUsername || ''), lastError: st.lastError, lastOkAt: st.lastOkAt, groupError: st.groupError, channelError: st.channelError,
         lag: { avgMs: lat.avgMs, lastMs: lat.lastMs, lagSec: lat.lagSec },
         config: { enabled: cfg.enabled, requireJoin: cfg.requireJoin, groupChatId: cfg.groupChatId, channelChatId: cfg.channelChatId, staffChatId: cfg.staffChatId, agentIds: (cfg.agentIds || []).map(String),
-          rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn,
+          rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, giftEnabled: cfg.giftEnabled, giftTimes: cfg.giftTimes, giftMin: cfg.giftMin, giftMax: cfg.giftMax, giftExpireMin: cfg.giftExpireMin, giftToChannel: cfg.giftToChannel !== false, giftToGroup: cfg.giftToGroup !== false, giftToUsers: cfg.giftToUsers !== false, giftText: cfg.giftText || '', lastGiftAt: cfg.lastGiftAt || 0, lastGiftCode: cfg.lastGiftCode || '', lastGiftInfo: cfg.lastGiftInfo || '', startedMembers: started,
+          modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn,
           floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords },
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, role: cfg.pairRole, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         openTickets: open.docs.length, rewardsToday: day, rewardsTotal: rw.docs.length });
@@ -374,11 +432,13 @@ module.exports = function createBot(ctx) {
     if (!owner(req, res)) return;
     try {
       const b = req.body || {}, p = {};
-      for (const k of ['enabled', 'requireJoin', 'rewardEnabled', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn']) if (k in b) p[k] = b[k] === true;
-      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
-      for (const [k, lo, hi] of [['rewardAmount', 1, 100000000], ['rewardMaxAgeDays', 1, 365], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080]]) if (k in b) {
+      for (const k of ['enabled', 'requireJoin', 'rewardEnabled', 'giftEnabled', 'giftToChannel', 'giftToGroup', 'giftToUsers', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn']) if (k in b) p[k] = b[k] === true;
+      for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['giftText', 1500]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
+      for (const [k, lo, hi] of [['rewardAmount', 1, 100000000], ['rewardMaxAgeDays', 1, 365], ['giftMin', 1, 100000000], ['giftMax', 1, 100000000], ['giftExpireMin', 5, 1440], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080]]) if (k in b) {
         const n = Number(b[k]); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number from ${lo} to ${hi}.` }); p[k] = Math.round(n);
       }
+      if ('giftTimes' in b) { const t = parseTimes(b.giftTimes); if (t === null || !t.length) return res.status(400).json({ status: 'error', message: 'Write the daily times like 07:00, 13:00, 19:00 (24-hour, up to 6).' }); p.giftTimes = t.map(fmtHM).join(', '); }
+      if ('giftMin' in p || 'giftMax' in p) { const cur = await config(true), mn = 'giftMin' in p ? p.giftMin : cur.giftMin, mx = 'giftMax' in p ? p.giftMax : cur.giftMax; if (mx < mn) return res.status(400).json({ status: 'error', message: 'The biggest gift cannot be smaller than the smallest.' }); }
       if ('channelChatId' in b) {
         const v = String(b.channelChatId == null ? '' : b.channelChatId).trim();
         if (v && !/^(@[A-Za-z][A-Za-z0-9_]{3,31}|-?\d{5,20})$/.test(v)) return res.status(400).json({ status: 'error', message: 'The channel is its @username (like @mychannel) or its numeric ID (like -1001234567890).' });
@@ -409,6 +469,13 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/unlink', async (req, res) => {
     if (!owner(req, res)) return; const role = (req.body || {}).role === 'staff' ? 'staffChatId' : 'groupChatId';
     await saveConfig({ [role]: '' }); joinCache.clear(); res.json({ status: 'success' });
+  });
+  app.post('/admin/bot/gift-now', async (req, res) => {
+    if (!owner(req, res)) return; const cfg = await config(true);
+    if (!TOKEN() || !st.me) return res.status(400).json({ status: 'error', message: 'The bot is not running yet. Switch it on and save first.' });
+    if (!(cfg.giftMin >= 1 && cfg.giftMax >= cfg.giftMin)) return res.status(400).json({ status: 'error', message: 'Set the smallest and biggest gift first.' });
+    if (giftBusy) return res.status(409).json({ status: 'error', message: 'A gift code is being sent right now. Wait a moment.' });
+    giftSend(cfg, '', true).catch(e => log.error && log.error('Gift now: ' + e.message)); res.json({ status: 'success' });
   });
   // "Test": the bot writes in the group / staff group / each agent's chat, or looks the channel up, so the owner sees at once whether the bot is allowed there
   app.post('/admin/bot/test', async (req, res) => {
