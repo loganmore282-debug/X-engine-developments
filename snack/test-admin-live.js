@@ -1,7 +1,7 @@
 'use strict';
-// Admin panel real-time (owner: "improve live check speed in admin panel just like the user app") and plain "Loading..." loaders.
+// Admin panel real-time (owner: "improve live check speed in admin panel just like the user app") and the member app's loaders (skeleton + rounded box with a turning ring and a "Loading..." pill).
 // Built panel in a real browser, server stubbed: the panel asks /admin/live every second; the open tab reloads within about a second
-// of a change to a collection it shows, and does NOT reload while nothing changes. Loaders are the words "Loading..." with no animation.
+// of a change to a collection it shows, and does NOT reload while nothing changes. Loaders are the member app's box + skeleton.
 const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
 const assert = require('node:assert/strict'); let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); };
 const ROOT = path.join(__dirname, 'admin');
@@ -12,7 +12,7 @@ ok(!/'adminSessions'|'memberSessions'/.test(srv.slice(srv.indexOf('const ADMIN_L
 ok((dbsrc.match(/bumpWrite\(this\._col\)/g) || []).length >= 6 && /module\.exports = \{[^}]*writeVersions/.test(dbsrc), 'every write path in db.js raises its collection counter');
 ok(/req\.path === '\/live' \|\| req\.path === '\/events'\) \? adminLiveLimiter/.test(srv), 'the one-second check has its own rate allowance');
 const s2 = fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8');
-ok(!/cm-spinner|cmSpin/.test(s2) && /function spinnerHtml\(\)\{ return '<div class="ld-text">Loading\.\.\.<\/div>'; \}/.test(s2), 'the ring loader is gone; the loader is the words Loading...');
+ok(!/cm-spinner|cmSpin/.test(s2) && /function spinnerHtml\(\)\{[^]*?class="ld-spin"><\/i><b>Loading\.\.\.<\/b>/.test(s2) && !/ld-text/.test(s2), 'the loader is the member app box: a turning ring and the Loading... pill over skeleton blocks');
 ok(/function btnBusyHtml\(text\)\{ return '<span class="verify-spin"[^\n]*\+esc\(text\); \}/.test(s2), 'busy buttons are unchanged: their small turning icon and their own word (Removing..., Crediting...)');
 // ── browser ──
 let live = { boot: 'b1', v: { pendingDeposits: 1, withdrawals: 1, users: 1 } }, depCalls = 0, liveCalls = 0, holdDeps = false;
@@ -34,11 +34,12 @@ const server = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     await page.goto('http://127.0.0.1:8879/index.html', { waitUntil: 'load' });
     await page.fill('#keyInput', 'secret'); await page.click('#loginBtn'); await page.waitForSelector('#shell:not(.hidden)');
-    // the loader while a tab is loading: the words, nothing moving
+    // the loader while a tab is loading: the member app box (turning ring + pill) over skeleton blocks
     holdDeps = true;
     await page.click('[data-tab="deposits"]'); await page.waitForTimeout(300);
-    const loading = await page.evaluate(() => { const el = document.querySelector('#content .ld-text'); if (!el) return null; const cs = getComputedStyle(el); return { text: el.textContent, anim: cs.animationName, svg: !!document.querySelector('#content svg.cm-spinner') }; });
-    ok(loading && loading.text === 'Loading...' && loading.anim === 'none' && !loading.svg, 'a tab that is loading shows "Loading..." with no animation: ' + JSON.stringify(loading));
+    const loading = await page.evaluate(() => { const w = document.querySelector('#content .ld-wrap'); if (!w) return null; const sp = w.querySelector('.ld-spin'), b = w.querySelector('.ld-box b'), bx = w.querySelector('.ld-box').getBoundingClientRect(); return { text: b && b.textContent, anim: sp && getComputedStyle(sp).animationName, skel: w.querySelectorAll('.ld-skel .ld-row').length, w: Math.round(bx.width), h: Math.round(bx.height) }; });
+    ok(loading && loading.text === 'Loading...' && loading.anim === 'ldSp' && loading.skel >= 4 && loading.w === 120 && loading.h === 89, 'a tab that is loading shows the member app loader box over skeleton rows: ' + JSON.stringify(loading));
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     holdDeps = false; await page.waitForTimeout(1800);
     // nothing changes for 3 seconds: the list is not reloaded
     const before = depCalls, liveBefore = liveCalls;
@@ -59,7 +60,7 @@ const server = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split
     const t1 = Date.now(); while (depCalls === c2 && Date.now() - t1 < 4000) await page.waitForTimeout(50);
     ok(depCalls > c2, 'after a server restart the tab is refreshed once');
     ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
-    console.log('PASS: admin real-time (one-second change check) and plain Loading... (' + checks + ' checks)');
+    console.log('PASS: admin real-time (one-second change check) and member-app loaders (' + checks + ' checks)');
   } catch (e) { failed = e; }
   await b.close(); server.close(); if (failed) { console.error(failed); process.exitCode = 1; }
 });

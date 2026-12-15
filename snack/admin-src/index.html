@@ -163,9 +163,20 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .t-mut{background:var(--line);color:var(--sub)}
   .table-scroll{overflow-x:auto}
   .empty{color:var(--sub);font-size:13px;padding:18px;text-align:center}
-  /* Owner: every loader in the panel is the plain words "Loading..." -- no spinner, no animation. */
-  .ld-text{padding:40px 0;text-align:center;font-size:14px;font-weight:600;color:var(--sub);}
-  td .ld-text{padding:14px 0;}
+  /* Owner: the panel's loaders are the member app's: skeleton blocks with a small rounded box (turning ring + "Loading..." pill) over them. */
+  .ld-wrap{position:relative;min-height:380px;padding:6px 0;}
+  .ld-skel i,.ld-skel u{display:block;background:#fff1de;border-radius:10px;}
+  .ld-skel u{height:12px;margin:6px 0;}.ld-skel u.w{width:92%;}.ld-skel u.s{width:60%;}
+  .ld-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;}
+  .ld-tiles i{height:64px;background:linear-gradient(135deg,#ffa31a,#ff8000);opacity:.85;}
+  .ld-bar{height:44px;background:var(--gold);opacity:.85;border-radius:10px;margin-bottom:12px;}
+  .ld-row{display:flex;gap:12px;align-items:center;padding:13px 4px;border-bottom:1px solid #fff5e6;}.ld-row>div{flex:1;}.ld-row i{width:44px;height:44px;border-radius:50%;flex:none;}
+  .ld-box{position:absolute;left:50%;top:150px;margin-left:-60px;width:120px;height:89px;border-radius:15px;background:#fffbf3;box-shadow:0 8px 28px rgba(120,80,20,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;}
+  .ld-spin{width:24px;height:24px;border-radius:50%;border:3px solid #fff1c9;border-top-color:var(--gold);border-right-color:var(--gold);animation:ldSp .8s linear infinite;}
+  .ld-box b{padding:5px 14px;border:1.5px solid #ffc46b;border-radius:15px;background:#fffdf5;font:700 12.5px/1.2 'Inter',sans-serif;color:#035797;}
+  @keyframes ldSp{to{transform:rotate(360deg);}}
+  /* inside a table cell: just the small box, no skeleton blocks */
+  td .ld-wrap{min-height:0;padding:10px 0;}td .ld-skel{display:none;}td .ld-box{position:static;margin:0 auto;}
   /* The busy buttons keep their small turning icon and their own word (Removing..., Crediting...): only the ring loaders became "Loading...". */
   .verify-spin{display:inline-flex;animation:verifySpin .9s linear infinite;}
   @keyframes verifySpin{to{transform:rotate(360deg);}}
@@ -528,7 +539,10 @@ async function copyText(str, btn, msg){
     toast(msg || 'Copied to clipboard','ok');
   } catch (e) { toast('Could not copy','err'); }
 }
-function spinnerHtml(){ return '<div class="ld-text">Loading...</div>'; }
+function spinnerHtml(){
+  const row = '<div class="ld-row"><i></i><div><u></u><u class="w"></u><u class="s"></u></div></div>';
+  return '<div class="ld-wrap" role="status"><div class="ld-skel"><div class="ld-tiles"><i></i><i></i><i></i></div><div class="ld-bar"></div>' + row.repeat(5) + '</div><div class="ld-box"><i class="ld-spin"></i><b>Loading...</b></div></div>';
+}
 function btnBusyHtml(text){ return '<span class="verify-spin" style="margin-right:7px;vertical-align:-3px"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a1.6 1.6 0 010 3.2A6.8 6.8 0 1018.8 12a1.6 1.6 0 013.2 0 10 10 0 11-10-10z"/></svg></span>'+esc(text); }
 // Every money amount elsewhere is always a whole shilling -- only a
 // treasure-code reward can ever carry cents (Round 137's randomized rewards),

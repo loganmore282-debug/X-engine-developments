@@ -161,3 +161,6 @@ Snack has no Trade Password. Sign-up, the Withdraw page and My never ask for one
 - It only works while "Approve sends withdrawals through BankPay" is on (`bankpayPayoutOn`); otherwise nothing is sent and `/admin/withdrawals/list` says `autoWithdrawals:false`.
 - `autoApproveWithdrawalsTick` runs every 1 s: each pending row (not `autoHold`, amount within the cap) gets one random wait (`autoSendAt`), then `bankpaySendCore(id, AUTO_REQ)` — the same code as the Approve button (the route is now a thin wrapper over it), so locks, fee, recipient rules and notices are identical. A refusal adds `autoAttempts` and retries after 60 s x tries; after 5 tries the row gets `autoHold:true` and waits for a person.
 - Test: `test-snack-auto-withdrawals.js` (87 checks, in `test:audit`).
+
+## Admin loaders = the member app's
+- The admin panel's loader is no longer the plain words "Loading...": `spinnerHtml()` draws orange skeleton blocks (3 tiles, a bar, 5 rows) with the member app's rounded 120x89 box (turning ring + "Loading..." pill) over them; inside a table cell only the small box shows. Busy buttons keep their small turning icon. `test-admin-live.js` checks the box, its size, the turning ring and the skeleton rows.
