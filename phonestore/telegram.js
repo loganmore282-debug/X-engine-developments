@@ -33,7 +33,7 @@ const DAY = 24 * 3600 * 1000;
 const GIFT_TICK_MS = (process.env.NODE_ENV !== 'production' && Number(process.env.PHONESTORE_TELEGRAM_GIFT_TICK_MS)) || 20000;
 const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFlood: true, modJoinLeave: true, modWarn: true, floodMax: 5, floodSecs: 10, strikeLimit: 3, muteMinutes: 30, linkAllow: '', bannedWords: '' };
 const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', channelChatId: '', requireJoin: true, agentIds: [], staffChatId: '', rewardEnabled: false, rewardAmount: 500, rewardMaxAgeDays: 30, botUsername: '',
-  giftEnabled: false, giftTimes: '07:00, 13:00, 19:00', giftMin: 100, giftMax: 500, giftExpireMin: 60, giftToChannel: true, giftToGroup: true, giftToUsers: true, giftText: '',
+  giftEnabled: false, giftTimes: '07:00, 13:00, 19:00', giftMin: 100, giftMax: 500, giftExpireMin: 60, giftToChannel: true, giftToGroup: true, giftToUsers: true, giftText: '', giftPin: true, lastGiftPins: {}, giftPinError: '',
   lastGiftSlot: '', lastGiftAt: 0, lastGiftCode: '', lastGiftInfo: '' }, MOD_DEFAULTS);
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -362,8 +362,18 @@ module.exports = function createBot(ctx) {
       }
       if (!made) { await saveConfig({ lastGiftInfo: 'Could not make a code' }); return { error: 'Could not make a code' }; }
       const html = giftBody(cfg, code), res = { code, channel: 0, group: 0, users: 0, usersFailed: 0 };
-      if (cfg.giftToChannel !== false && cfg.channelChatId && await say(cfg.channelChatId, html)) res.channel = 1;
-      if (cfg.giftToGroup !== false && cfg.groupChatId && await say(cfg.groupChatId, html)) res.group = 1;
+      const posted = {};   // chat -> the message that carries the code (this is the one that is pinned)
+      if (cfg.giftToChannel !== false && cfg.channelChatId) { const m = await say(cfg.channelChatId, html); if (m) { res.channel = 1; posted[String(cfg.channelChatId)] = m.message_id; } }
+      if (cfg.giftToGroup !== false && cfg.groupChatId) { const m = await say(cfg.groupChatId, html); if (m) { res.group = 1; posted[String(cfg.groupChatId)] = m.message_id; } }
+      // pinned at the top of the channel and the group; the earlier code is unpinned first so only the newest stays on top
+      if (cfg.giftPin !== false) {
+        const pins = Object.assign({}, cfg.lastGiftPins || {}); let pinErr = '';
+        for (const [chat, id] of Object.entries(posted)) {
+          if (pins[chat]) await tg('unpinChatMessage', { chat_id: chat, message_id: pins[chat] }).catch(() => {});
+          try { await tg('pinChatMessage', { chat_id: chat, message_id: id, disable_notification: false }); pins[chat] = id; } catch (e) { pinErr = e.message; log.warn && log.warn('Telegram could not pin the gift code (is the bot an admin that may pin messages?): ' + e.message); }
+        }
+        await saveConfig({ lastGiftPins: pins, giftPinError: pinErr });
+      }
       await saveConfig({ lastGiftCode: code, lastGiftInfo: 'Sent' + (byOwner ? ' (test)' : '') + ': channel ' + (res.channel ? 'yes' : 'no') + ', group ' + (res.group ? 'yes' : 'no') + ', members: sending' });
       if (cfg.giftToUsers !== false) {   // everyone who started the bot, about 25 a second (Telegram's own limit), never blocking the bot's other work
         const snap = await db.collection('botChats').where('started', '==', true).get();
@@ -421,7 +431,7 @@ module.exports = function createBot(ctx) {
       res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : (cfg.botUsername || ''), lastError: st.lastError, lastOkAt: st.lastOkAt, groupError: st.groupError, channelError: st.channelError,
         lag: { avgMs: lat.avgMs, lastMs: lat.lastMs, lagSec: lat.lagSec },
         config: { enabled: cfg.enabled, requireJoin: cfg.requireJoin, groupChatId: cfg.groupChatId, channelChatId: cfg.channelChatId, staffChatId: cfg.staffChatId, agentIds: (cfg.agentIds || []).map(String),
-          rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, giftEnabled: cfg.giftEnabled, giftTimes: cfg.giftTimes, giftMin: cfg.giftMin, giftMax: cfg.giftMax, giftExpireMin: cfg.giftExpireMin, giftToChannel: cfg.giftToChannel !== false, giftToGroup: cfg.giftToGroup !== false, giftToUsers: cfg.giftToUsers !== false, giftText: cfg.giftText || '', lastGiftAt: cfg.lastGiftAt || 0, lastGiftCode: cfg.lastGiftCode || '', lastGiftInfo: cfg.lastGiftInfo || '', startedMembers: started,
+          rewardEnabled: cfg.rewardEnabled, rewardAmount: cfg.rewardAmount, rewardMaxAgeDays: cfg.rewardMaxAgeDays, giftEnabled: cfg.giftEnabled, giftTimes: cfg.giftTimes, giftMin: cfg.giftMin, giftMax: cfg.giftMax, giftExpireMin: cfg.giftExpireMin, giftToChannel: cfg.giftToChannel !== false, giftToGroup: cfg.giftToGroup !== false, giftToUsers: cfg.giftToUsers !== false, giftPin: cfg.giftPin !== false, giftPinError: cfg.giftPinError || '', giftText: cfg.giftText || '', lastGiftAt: cfg.lastGiftAt || 0, lastGiftCode: cfg.lastGiftCode || '', lastGiftInfo: cfg.lastGiftInfo || '', startedMembers: started,
           modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn,
           floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords },
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, role: cfg.pairRole, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
@@ -432,7 +442,7 @@ module.exports = function createBot(ctx) {
     if (!owner(req, res)) return;
     try {
       const b = req.body || {}, p = {};
-      for (const k of ['enabled', 'requireJoin', 'rewardEnabled', 'giftEnabled', 'giftToChannel', 'giftToGroup', 'giftToUsers', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn']) if (k in b) p[k] = b[k] === true;
+      for (const k of ['enabled', 'requireJoin', 'rewardEnabled', 'giftEnabled', 'giftToChannel', 'giftToGroup', 'giftToUsers', 'giftPin', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn']) if (k in b) p[k] = b[k] === true;
       for (const [k, max] of [['bannedWords', 8000], ['linkAllow', 2000], ['giftText', 1500]]) if (k in b) p[k] = String(b[k] == null ? '' : b[k]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
       for (const [k, lo, hi] of [['rewardAmount', 1, 100000000], ['rewardMaxAgeDays', 1, 365], ['giftMin', 1, 100000000], ['giftMax', 1, 100000000], ['giftExpireMin', 5, 1440], ['floodMax', 2, 30], ['floodSecs', 3, 60], ['strikeLimit', 0, 20], ['muteMinutes', 0, 10080]]) if (k in b) {
         const n = Number(b[k]); if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ status: 'error', message: `${k} must be a number from ${lo} to ${hi}.` }); p[k] = Math.round(n);

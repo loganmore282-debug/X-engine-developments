@@ -9,7 +9,7 @@ const { spawn } = require('child_process'), http = require('http'), fs = require
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-tgb-')), API = 5800 + Math.floor(Math.random() * 40), TG = API + 50, KEY = 'ps-admin-key-123456789012', base = 'http://127.0.0.1:' + API, sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0, child, out = ''; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); }, ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 400) : '')); };
 // ---- the fake Telegram ----
-const sent = [], calls = []; const admins = new Set(['900']), inGroup = new Set(['900']), inChannel = new Set(['900']); let queue = [], mid = 100;
+const sent = [], calls = []; const admins = new Set(['900']), inGroup = new Set(['900']), inChannel = new Set(['900']); let queue = [], mid = 100, failPin = false;
 const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {
   const method = req.url.split('/').pop(); let p = {}; try { p = JSON.parse(b || '{}'); } catch (_) {}
   const reply = r => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, result: r })); };
@@ -20,6 +20,7 @@ const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => {
   if (method === 'copyMessage') { const m = { message_id: ++mid }; sent.push({ chat: String(p.chat_id), copied: true, from: String(p.from_chat_id), fromId: p.message_id, replyTo: p.reply_to_message_id, id: m.message_id, kb: p.reply_markup }); return reply(m); }
   if (method === 'getChatMember') { const id = String(p.user_id), ch = String(p.chat_id) === '@psnews' ? inChannel : inGroup; return reply({ status: admins.has(id) ? 'administrator' : (ch.has(id) ? 'member' : 'left'), user: { id: p.user_id } }); }
   if (method === 'getChat') return reply({ id: p.chat_id, title: 'Phone Store Family' });
+  if (method === 'pinChatMessage' && failPin) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 400, description: 'Bad Request: not enough rights to pin a message' })); }
   return reply(true);
 }); }).listen(TG);
 let upd = 1000, msgNo = 5000;
@@ -145,6 +146,17 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   i0 = mark(); eq((await J('POST', '/admin/bot/gift-now', {}, null, true)).s, 200, 'send one now'); const g2 = await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /GIFT <code>/.test(s.text || ''), 'it uses his message'); ok(/between <b>[^<]*100[^<]*<\/b> and <b>[^<]*500/.test(g2.text) && /valid 1 hour/.test(g2.text), 'with the numbers filled in', g2.text);
   ok(codeIn([g2]) && codeIn([g2]) !== code1, 'a NEW code'); eq((await J('POST', '/admin/bot/gift-now', {})).s, 401, 'only the owner can send one now'); await sleep(900);
   r = await J('GET', '/admin/bot/status', undefined, null, true); ok(/channel yes, group yes, members \d+/.test(r.j.config.lastGiftInfo || '') && r.j.config.lastGiftCode === codeIn([g2]), 'the panel shows how the last one went', r.j.config.lastGiftInfo); ok(r.j.config.startedMembers >= 1, 'and how many people started the bot', r.j.config.startedMembers);
+
+  // ---- 8) the gift message is pinned in the channel and the group (and the earlier one unpinned) ----
+  const pins = () => calls.filter(c => c.method === 'pinChatMessage'), unpins = () => calls.filter(c => c.method === 'unpinChatMessage');
+  const pinOf = (chat, textRe) => pins().find(c => String(c.p.chat_id) === chat && sent.some(s => s.chat === chat && s.id === c.p.message_id && textRe.test(s.text || '')));
+  ok(pinOf('@psnews', /<code>/) && pinOf(String(GROUP), /<code>/), 'the first gift message was pinned in the channel and in the group'); ok(!pins().some(c => String(c.p.chat_id) === String(U1)), 'nothing is pinned in a member\'s private chat');
+  r = await J('GET', '/admin/bot/status', undefined, null, true); eq([r.j.config.giftPin, r.j.config.giftPinError], [true, ''], 'pinning is on by default and no error');
+  const p0 = pins().length, u0 = unpins().length; i0 = mark(); eq((await J('POST', '/admin/bot/gift-now', {}, null, true)).s, 200, 'the next code is sent'); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /GIFT <code>/.test(s.text || ''), 'it reaches the channel'); await sleep(700);
+  eq(pins().length - p0, 2, 'the new message is pinned in the channel and in the group'); eq(unpins().length - u0, 2, 'and the earlier one is unpinned in both (only the newest stays on top)');
+  eq((await J('POST', '/admin/bot/save', { giftPin: false }, null, true)).s, 200, 'the owner switches pinning off'); const p1 = pins().length; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /GIFT <code>/.test(s.text || ''), 'a code is sent'); await sleep(700); eq(pins().length, p1, 'with pinning off nothing is pinned');
+  eq((await J('POST', '/admin/bot/save', { giftPin: true }, null, true)).s, 200, 'pinning is switched on again'); failPin = true; i0 = mark(); await J('POST', '/admin/bot/gift-now', {}, null, true); await waitFor(s => sent.indexOf(s) >= i0 && s.chat === String(GROUP) && /GIFT <code>/.test(s.text || ''), 'the code is still sent when Telegram refuses the pin'); await sleep(700);
+  r = await J('GET', '/admin/bot/status', undefined, null, true); ok(/not enough rights/.test(r.j.config.giftPinError || ''), 'and the panel says why the pin failed', r.j.config.giftPinError); failPin = false;
 
   console.log('phonestore telegram bot: ' + n + ' checks passed');
   child.kill(); fake.close(); process.exit(0);
