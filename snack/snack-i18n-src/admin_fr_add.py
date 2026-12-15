@@ -2,6 +2,12 @@
 # Keys are the English text exactly as the panel draws it (whitespace collapsed). The page sweeps text nodes, so a sentence that has <b> tags in it
 # is several pieces, each translated on its own.
 D = {
+ 'Automatic withdrawals': 'Retraits automatiques',
+ '(the server sends each request to BankPay by itself after its own wait. Off = you press Approve on each one. Needs "Approve sends withdrawals through BankPay" switched on in the BankPay settings)': '(le serveur envoie chaque demande à BankPay tout seul après son délai. Désactivé = vous appuyez sur Approuver pour chacune. Nécessite « Approuver envoie les retraits via BankPay » activé dans les réglages BankPay)',
+ 'Shortest wait (seconds)': "Délai le plus court (secondes)", 'Longest wait (seconds)': "Délai le plus long (secondes)",
+ 'Automatic up to (FCFA, 0 = no limit; bigger ones wait for you)': "Automatique jusqu'à (FCFA, 0 = sans limite ; les plus gros attendent votre feu vert)",
+ 'The automatic withdrawal waits and limit must be whole numbers (0 is allowed).': "Les délais et la limite des retraits automatiques doivent être des nombres entiers (0 est permis).",
+ 'The longest wait cannot be shorter than the shortest wait.': "Le délai le plus long ne peut pas être plus court que le plus court.",
  'New users today': "Nouveaux utilisateurs aujourd'hui",
  # tabs / headings
  'Recharges': 'Recharges', 'Callbacks': 'Notifications reçues', 'Callbacks: is BankPay calling us?': 'Notifications : BankPay nous appelle-t-il ?',

@@ -567,6 +567,10 @@ const DEFAULT_SETTINGS = {
   myBannerOpacity: 100, myBannerBlur: 0,
   giftCodeHint: 'Enter treasure chest key',
   withdrawWindowEnabled: true, withdrawOpenFrom: '08:00', withdrawOpenTo: '17:00',
+  // AUTOMATIC WITHDRAWALS (Admin > Settings, like Tap Duel). While ON (and withdrawals go through BankPay), every pending withdrawal is sent to BankPay by the server after its OWN
+  // random wait of autoApproveMinSec..autoApproveMaxSec seconds (so payouts do not leave in one burst). autoApproveMaxAmount: 0 = no limit; a bigger one waits for a person.
+  // autoApproveEnabledAt is stamped by the server when the switch goes from off to on. Off = the owner presses Approve (BankPay) on each one.
+  autoApproveWithdrawalsEnabled: false, autoApproveMinSec: 60, autoApproveMaxSec: 300, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0,
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: '{app}',
   welcomeLines: 'Recharge from FCFA 780 and buy a vip product.\nYour daily profit is paid every 24 hours.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
@@ -5037,6 +5041,7 @@ const SETTINGS_CRITICAL_RANGES = {
   withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
   maxWithdrawalsPerDay: [0, 1000],
+  autoApproveMinSec: [0, 86400], autoApproveMaxSec: [0, 86400], autoApproveMaxAmount: [0, MAX_MONEY_AMOUNT],
   // 0 = not scheduled; upper bound is a plain sanity cap (year 2100), not a
   // real business constraint -- an admin fat-fingering a date shouldn't be
   // able to silently store something outside "any date anyone would ever
@@ -5053,7 +5058,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['autoApproveWithdrawalsEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -5156,6 +5161,16 @@ app.post('/admin/settings/update', async (req, res) => {
       let t = String(updates[k] == null ? '' : updates[k]).replace(/[<>]/g, '');
       t = lines ? t.split(/\r?\n/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8).join('\n') : t.replace(/\s+/g, ' ').trim();
       updates[k] = t.slice(0, max) || (lines ? '' : DEFAULT_SETTINGS[k]);
+    }
+    // Automatic withdrawals: the wait is a range (checked against what is stored when only one end is sent), and the moment the switch goes from off to on is remembered
+    // so waits counted before it was switched on do not all fire at once. The server alone stamps that moment.
+    delete updates.autoApproveEnabledAt;
+    if (['autoApproveMinSec', 'autoApproveMaxSec', 'autoApproveWithdrawalsEnabled'].some(k => k in updates)) {
+      const prev = await getSettings();
+      const lo = 'autoApproveMinSec' in updates ? updates.autoApproveMinSec : Number(prev.autoApproveMinSec);
+      const hi = 'autoApproveMaxSec' in updates ? updates.autoApproveMaxSec : Number(prev.autoApproveMaxSec);
+      if (hi < lo) return res.status(400).json({ status: 'error', message: 'The longest wait cannot be shorter than the shortest wait.' });
+      if (updates.autoApproveWithdrawalsEnabled === true && !prev.autoApproveWithdrawalsEnabled) updates.autoApproveEnabledAt = Date.now();
     }
     if ('giftCodeHint' in updates) {
       const hint = String(updates.giftCodeHint == null ? '' : updates.giftCodeHint).replace(/[<>]/g, '').trim().slice(0, 40);
@@ -7320,44 +7335,43 @@ async function bankpayNoteCheck(ref, q) {
   try { await ref.update({ bankpayCheckedAt: Date.now(), bankpayStateText: q.ok ? (q.state === 'wait' ? 'WAIT PAY (BankPay is still processing it)' : String(q.state_text || q.state)) : ('no answer from BankPay: ' + (q.raw || 'empty')) }); } catch (_) {}
   if (!q.ok) console.warn('BankPay payout query gave no usable answer: ' + (q.raw || 'empty'));
 }
-app.post('/admin/withdraw/bankpay', async (req, res) => {
-  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const witId = String(req.body.withdrawalId || '');
-  if (!witId) return res.status(400).json({ status: 'error', message: 'withdrawalId required' });
-  if (_withdrawInFlight.has(witId) || _bankpayPayoutBusy.has(witId)) return res.status(409).json({ status: 'error', message: 'This withdrawal is being handled right now. Check the list in a moment.' });
+// The BankPay payout itself, shared by the Approve button and by automatic withdrawals. `req` is the admin's request, or a small stand-in made by the automatic sender.
+async function bankpaySendCore(witId, req) {
+  if (!witId) return { code: 400, body: { status: 'error', message: 'withdrawalId required' } };
+  if (_withdrawInFlight.has(witId) || _bankpayPayoutBusy.has(witId)) return { code: 409, body: { status: 'error', message: 'This withdrawal is being handled right now. Check the list in a moment.' } };
   _bankpayPayoutBusy.add(witId);
   _withdrawInFlight.add(witId);   // the same single-writer set Reject and Paid by hand use: a Reject cannot refund a payout that is being sent
   try {
     const sett = await getSettings(), cfg = bankpayCfg(sett);
-    if (!cfg || !bankpayPayoutOn(sett)) return res.status(400).json({ status: 'error', message: 'Withdrawals through BankPay are switched off. Turn them on in Payment first.' });
+    if (!cfg || !bankpayPayoutOn(sett)) return { code: 400, body: { status: 'error', message: 'Withdrawals through BankPay are switched off. Turn them on in Payment first.' } };
     const ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
-    if (!snap.exists) return res.status(404).json({ status: 'error', message: 'Withdrawal not found' });
+    if (!snap.exists) return { code: 404, body: { status: 'error', message: 'Withdrawal not found' } };
     const w = snap.data();
-    if (w.status !== 'pending') return res.status(400).json({ status: 'error', message: `Cannot send, the status is '${w.status}'` });
+    if (w.status !== 'pending') return { code: 400, body: { status: 'error', message: `Cannot send, the status is '${w.status}'` } };
     const amount = Number(w.payLocalNet != null ? w.payLocalNet : w.net) || 0;
     const digits = String(w.phone || '').replace(/\D/g, '');
-    if (!(amount > 0) || !digits) return res.status(400).json({ status: 'error', message: 'This withdrawal has no amount or account number.' });
-    if (!Number.isInteger(amount)) return res.status(400).json({ status: 'error', message: 'BankPay pays whole amounts only, and this one is ' + amount + '. Use Paid by hand.' });
+    if (!(amount > 0) || !digits) return { code: 400, body: { status: 'error', message: 'This withdrawal has no amount or account number.' } };
+    if (!Number.isInteger(amount)) return { code: 400, body: { status: 'error', message: 'BankPay pays whole amounts only, and this one is ' + amount + '. Use Paid by hand.' } };
     // Cameroon: BankPay pays MTN and Orange wallets only (bankname MTN / ORANGE, bankno CM0001 / CM0002, cardnumber = 0 + the number).
     const rec = bankpay.cmRecipient(w.network, w.phone, sett.bankpayPayoutZero !== false);
-    if (!rec) return res.status(400).json({ status: 'error', message: 'BankPay can only pay an MTN Money or Orange Money number (nine digits starting with 6). This withdrawal is to "' + String(w.network || '') + ' ' + String(w.phone || '') + '". Use Paid by hand.' });
+    if (!rec) return { code: 400, body: { status: 'error', message: 'BankPay can only pay an MTN Money or Orange Money number (nine digits starting with 6). This withdrawal is to "' + String(w.network || '') + ' ' + String(w.phone || '') + '". Use Paid by hand.' } };
     // Not enough money at BankPay: say so now instead of letting BankPay refuse it (if the balance cannot be read, go ahead: BankPay will answer for itself).
-    { const bal = await bankpayBalance(true); if (bal.ok && bal.balance < amount) return res.status(400).json({ status: 'error', message: `The BankPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up BankPay first.` }); }
+    { const bal = await bankpayBalance(true); if (bal.ok && bal.balance < amount) return { code: 400, body: { status: 'error', message: `The BankPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up BankPay first.` } }; }
     // An earlier press may have reached BankPay even though the row came back to Pending. Ask BankPay about the old order first: if it knows it, adopt it instead of paying twice.
     if (w.bankpayOrderId) {
       const prev = await bankpay.queryPayout(cfg, w.bankpayOrderId);
-      if (bankpayNoAnswer(prev)) return res.status(409).json({ status: 'error', message: 'This withdrawal was sent to BankPay before, and BankPay did not answer about it. Press Check status in a minute. Not sending it again.' });
+      if (bankpayNoAnswer(prev)) return { code: 409, body: { status: 'error', message: 'This withdrawal was sent to BankPay before, and BankPay did not answer about it. Press Check status in a minute. Not sending it again.' } };
       if (prev.ok && prev.state !== 'refused') {
         const adopted = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'bankpay', bankpayStateText: prev.state_text || '', bankpayCheckedAt: Date.now(), bankpayNote: 'Found the earlier BankPay order: not sent again.' });
         if (adopted) { logAdminAction(req, 'withdrawal_bankpay_readopted', { withdrawalId: witId, orderId: w.bankpayOrderId, state: prev.state_text }); }
-        if (prev.state === 'paid') { await bankpayPayoutSettle(witId, 'paid', 'BankPay confirmed', Number(prev.amount) || 0, ''); return res.json({ status: 'success', message: 'BankPay had already paid this one. It is now Processed.' }); }
-        return res.json({ status: 'success', message: 'BankPay already has this payout (' + (prev.state_text || 'processing') + '). It was not sent again. It turns Processed when BankPay confirms.' });
+        if (prev.state === 'paid') { await bankpayPayoutSettle(witId, 'paid', 'BankPay confirmed', Number(prev.amount) || 0, ''); return { code: 200, body: { status: 'success', message: 'BankPay had already paid this one. It is now Processed.' } }; }
+        return { code: 200, body: { status: 'success', message: 'BankPay already has this payout (' + (prev.state_text || 'processing') + '). It was not sent again. It turns Processed when BankPay confirms.' } };
       }
       // BankPay refused the earlier order: a new order is safe.
     }
     const orderId = 'PW' + Date.now() + crypto.randomBytes(3).toString('hex');
     const claimed = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'bankpay', bankpayOrderId: orderId, bankpaySentBy: req.adminUser?.username || 'owner', bankpaySentAt: FieldValue.serverTimestamp(), bankpayNote: '' });
-    if (!claimed) return res.status(409).json({ status: 'error', message: 'Another admin just acted on this withdrawal. Refresh the list.' });
+    if (!claimed) return { code: 409, body: { status: 'error', message: 'Another admin just acted on this withdrawal. Refresh the list.' } };
     const answer = await bankpay.createPayout(cfg, {
       orderId, bankcode: String(sett.bankpayPayoutBankcode || cfg.bankcode), notifyUrl: publicApiBase(req) + '/bankpay/payout-notify', amount,
       mobile: rec.mobile, email: String(sett.bankpayPayoutEmail || 'payout@example.com'), bankname: rec.bankname, bankno: rec.bankno, cardnumber: rec.cardnumber, accountname: String(w.holder || ''),
@@ -7368,27 +7382,75 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
       if (chk.ok && chk.state !== 'refused') {
         await ref.update({ bankpayStateText: chk.state_text || '', bankpayCheckedAt: Date.now(), bankpayNote: 'BankPay answered "' + answer.message + '" but it has the order (' + (chk.state_text || 'processing') + ').' });
         logAdminAction(req, 'withdrawal_bankpay_sent', { withdrawalId: witId, amount, dest: w.phone, userId: w.userId });
-        return res.json({ status: 'success', message: 'BankPay has the payout (' + (chk.state_text || 'processing') + '). It turns Processed when BankPay confirms.' });
+        return { code: 200, body: { status: 'success', message: 'BankPay has the payout (' + (chk.state_text || 'processing') + '). It turns Processed when BankPay confirms.' } };
       }
       if (bankpayNoAnswer(chk)) {
         await ref.update({ bankpayNote: 'BankPay said "' + answer.message + '" but could not confirm. Press Check status before sending again.' });
-        return res.status(409).json({ status: 'error', message: 'BankPay said "' + answer.message + '" but did not confirm it. Press Check status in a minute. Not sending it again.' });
+        return { code: 409, body: { status: 'error', message: 'BankPay said "' + answer.message + '" but did not confirm it. Press Check status in a minute. Not sending it again.' } };
       }
       await ref.updateIf({ status: 'sending', bankpayOrderId: orderId }, { status: 'pending', payoutMethod: '', bankpayPrevOrderId: orderId, bankpayOrderId: '', bankpayNote: 'BankPay refused: ' + answer.message });
       logAdminAction(req, 'withdrawal_bankpay_refused', { withdrawalId: witId, why: answer.message });
-      return res.status(400).json({ status: 'error', message: 'BankPay did not accept it: ' + answer.message });
+      return { code: 400, body: { status: 'error', message: 'BankPay did not accept it: ' + answer.message } };
     }
     if (answer.ok && answer.accepted) {
       await ref.update({ bankpayTransId: answer.transId, bankpayState: answer.state, bankpayStateText: answer.state, bankpayCheckedAt: Date.now() });
       logAdminAction(req, 'withdrawal_bankpay_sent', { withdrawalId: witId, amount, dest: w.phone, userId: w.userId });
-      return res.json({ status: 'success', message: 'Approved and sent to BankPay. It is now in Processing and turns Processed when BankPay confirms it.' });
+      return { code: 200, body: { status: 'success', message: 'Approved and sent to BankPay. It is now in Processing and turns Processed when BankPay confirms it.' } };
     }
     await ref.update({ bankpayNote: 'BankPay did not answer. Press Check status to see whether it was taken.' });
     logAdminAction(req, 'withdrawal_bankpay_unknown', { withdrawalId: witId });
-    res.json({ status: 'success', message: 'BankPay did not answer. Press Check status in a minute: do not send it again.' });
-  } catch (e) { console.error('bankpay payout:', e.message); res.status(500).json({ status: 'error', message: 'Could not send the payout' }); }
+    return { code: 200, body: { status: 'success', message: 'BankPay did not answer. Press Check status in a minute: do not send it again.' } };
+  } catch (e) { console.error('bankpay payout:', e.message); return { code: 500, body: { status: 'error', message: 'Could not send the payout' } }; }
   finally { _bankpayPayoutBusy.delete(witId); _withdrawInFlight.delete(witId); }
+}
+app.post('/admin/withdraw/bankpay', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const r = await bankpaySendCore(String(req.body.withdrawalId || ''), req);
+  res.status(r.code).json(r.body);
 });
+// AUTOMATIC WITHDRAWALS (ported from Tap Duel). While the owner's switch is ON and withdrawals go through BankPay, every still-pending withdrawal is sent by the server after its OWN
+// random wait. The wait is picked once per withdrawal and written on it (autoSendAt), so a restart does not change it and several requests do not leave together. It uses the very same
+// bankpaySendCore as the Approve button, so it is exactly as safe: the row is claimed first (pending -> sending), BankPay is asked about an earlier order before a new one is made, and
+// a payout that BankPay never answered stays 'sending' for the status sweep instead of being sent twice. In "Paid by hand" mode nothing is sent (nothing real would have moved).
+// A wait chosen before the switch was last turned on (autoSendAt < autoApproveEnabledAt) is thrown away and picked again. Requests are never held back: they are pending at once.
+let _autoTickRunning = false;
+function autoApproveDelayMs(sett) {
+  const lo = Math.max(0, Number(sett.autoApproveMinSec) || 0), hi = Math.max(lo, Number(sett.autoApproveMaxSec) || 0);
+  return Math.round((lo + Math.random() * (hi - lo)) * 1000);
+}
+const AUTO_REQ = { adminUser: { username: 'auto-approve', role: 'owner' }, ip: 'auto', body: {}, protocol: 'http', get: () => '' };
+async function autoApproveWithdrawalsTick() {
+  if (_autoTickRunning) return;
+  _autoTickRunning = true;
+  try {
+    const sett = await getSettings();
+    if (!sett.autoApproveWithdrawalsEnabled || !bankpayPayoutOn(sett)) return;
+    const cap = Number(sett.autoApproveMaxAmount) || 0, since = Number(sett.autoApproveEnabledAt) || 0;
+    let eligible = db.collection('withdrawals').where('status', '==', 'pending').where('autoHold', '!=', true);   // held rows must not fill the window
+    if (cap > 0) eligible = eligible.where('amount', '<=', cap);
+    const snap = await eligible.orderBy('createdAt', 'asc').limit(200).get();
+    const now = Date.now();
+    for (const doc of snap.docs) {
+      const wit = doc.data();
+      if (cap > 0 && wit.amount > cap) continue;   // above the safety cap: left for a person
+      if (wit.autoHold) continue;                  // five failed automatic attempts: left for a person (Approve / Reject)
+      let due = Number(wit.autoSendAt) || 0;
+      if (!due || due < since) {
+        due = now + autoApproveDelayMs(sett);
+        await db.collection('withdrawals').doc(doc.id).update({ autoSendAt: due }).catch(e => console.error('Auto-send time not saved:', e.message));
+      }
+      if (due > now) continue;
+      const out = await bankpaySendCore(doc.id, AUTO_REQ).catch(e => { console.error('Auto-send error:', e.message); return { code: 500 }; });
+      if (out && out.code >= 400) {
+        // BankPay refused it or could not be reached: do not ask again every second. Wait longer each time, and after 5 tries leave it for a person.
+        const tries = (Number(wit.autoAttempts) || 0) + 1;
+        console.error(`Auto-send of withdrawal ${doc.id} failed (try ${tries}): ${(out.body && out.body.message) || out.code}`);
+        await db.collection('withdrawals').doc(doc.id).update(tries >= 5 ? { autoAttempts: tries, autoHold: true } : { autoAttempts: tries, autoSendAt: Date.now() + 60000 * tries }).catch(() => {});
+      }
+    }
+  } catch (e) { console.error('Auto-send tick error:', e.message); }
+  finally { _autoTickRunning = false; }
+}
 app.post('/admin/withdraw/bankpay-check', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
@@ -7491,7 +7553,7 @@ app.post('/admin/withdrawals/list', async (req, res) => {
     // Subagent-audit-caught: same missing-truncated-flag gap as the deposits
     // list above, fixed the same way.
     const truncated = snap.docs.length >= 5000 || unresolvedSnap.docs.length >= 5000;
-    res.json({ status: 'success', withdrawals: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all', bankpayPayout: bankpayPayoutOn(sett) });
+    res.json({ status: 'success', withdrawals: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all', bankpayPayout: bankpayPayoutOn(sett), autoWithdrawals: !!sett.autoApproveWithdrawalsEnabled && bankpayPayoutOn(sett), autoLimit: Number(sett.autoApproveMaxAmount) || 0 });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/withdraw/reject', async (req, res) => {
@@ -8834,6 +8896,7 @@ connectMongo(MONGODB_URI)
     telegramBot.start();   // reads Telegram only when TELEGRAM_BOT_TOKEN is set and the owner switched the bot on
     seedStarterAssetsOnce().then(n => { if (n) console.log(`Created ${n} starter assets (vip-1 to vip-10)`); }).catch(e => console.error('Starter assets:', e.message));
     setInterval(runReconciler, 30 * 1000);
+    setInterval(autoApproveWithdrawalsTick, 1000);
     setTimeout(runReconciler, 15 * 1000);
     // Owner: "make sure there is perfect timing on maturity check, so cron
     // is 1/2 second." Safe to tighten from 1s to 500ms because

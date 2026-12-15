@@ -3806,6 +3806,10 @@ async function renderSettings(){
       <p class="muted" style="margin:6px 0 0">${esc(s.regionName||'Local')} time. Members can withdraw only between these two times, for example 6:00 AM to 4:00 PM. One withdrawal at a time per member, always.</p>
       <p class="muted" id="witNow" style="margin:6px 0 0;font-weight:600"></p>
       <p class="muted" style="font-size:12px;margin:6px 0 0">Leave ON &mdash; the first-ever account is always let through.</p>
+      <div class="switch-row" style="margin-top:12px"><span><b>Automatic withdrawals</b> <span class="muted">(the server sends each request to BankPay by itself after its own wait. Off = you press Approve on each one. Needs "Approve sends withdrawals through BankPay" switched on in the BankPay settings)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sAutoWit" ${s.autoApproveWithdrawalsEnabled===true?'checked':''} style="width:auto"></label></div>
+      <div class="row" style="margin-top:6px"><div><label>Shortest wait (seconds)</label><input id="sAutoMin" type="number" min="0" max="86400" step="1" value="${esc(v('autoApproveMinSec',60))}"></div><div><label>Longest wait (seconds)</label><input id="sAutoMax" type="number" min="0" max="86400" step="1" value="${esc(v('autoApproveMaxSec',300))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Automatic up to (FCFA, 0 = no limit; bigger ones wait for you)</label><input id="sAutoCap" type="number" min="0" step="1" value="${esc(v('autoApproveMaxAmount',0))}"></div></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sMaint" ${s.maintenanceMode?'checked':''} style="width:auto"></label></div>
       <label>Maintenance message (shown to users)</label><input id="sMaintMsg" value="${esc(v('maintenanceMsg',''))}" placeholder="We're topping up our stock, back shortly.">
@@ -3871,7 +3875,10 @@ async function renderSettings(){
     for(const [id,label] of [['sMinDep','Minimum deposit'],['sMinWit','Minimum withdrawal'],['sWelcome','Welcome bonus'],['sFee','Withdrawal fee'],['sC1','Level 1 commission'],['sC2','Level 2 commission'],['sC3','Level 3 commission'],['sMaxWitDay','Withdrawals per day']]){
       if($(id) && $(id).value.trim()===''){ toast(label+' cannot be blank. Type a number (0 is allowed).','err'); $(id).focus(); return; }
     }
+    for(const id of ['sAutoMin','sAutoMax','sAutoCap']){ const t=$(id).value.trim(); if(t===''||!/^\d+$/.test(t)){ toast('The automatic withdrawal waits and limit must be whole numbers (0 is allowed).','err'); $(id).focus(); return; } }
+    if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
+      autoApproveWithdrawalsEnabled:$('sAutoWit').checked, autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
