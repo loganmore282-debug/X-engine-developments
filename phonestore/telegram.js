@@ -47,7 +47,7 @@ function parseTimes(csv) { const out = []; for (const x of String(csv || '').spl
 function latestSlot(times, todayKey, localMin) { let best = null; for (const m of times) if (m <= localMin) best = m; return best === null ? null : { slot: todayKey + ' ' + fmtHM(best), lateMin: localMin - best }; }
 // when the NEXT gift code goes out: "today at 19:00", or "tomorrow at 07:00" after the last time of the day ('' when nothing is scheduled)
 function nextGiftWhen(cfg, localMin) { const times = parseTimes(cfg && cfg.giftTimes); if (!times || !times.length) return ''; const t = times.find(m => m > localMin); return t !== undefined ? 'today at ' + fmtHM(t) : 'tomorrow at ' + fmtHM(times[0]); }
-const GIFT_TEXT = '🎁 <b>Gift code!</b>\n\nCode: {code}\nReward: {min} to {max}\nValid for {expires}. Everyone can claim it!\n\nOpen the app, tap Redeem Gift and enter the code.';
+const GIFT_TEXT = '🎁 <b>Gift code!</b>\n\nCode: {code}\nValid for {expires}. Everyone can claim it!\n\nOpen the app, tap Redeem Gift and enter the code.';
 const REF_RE = /^(?:id\s*[:#-]?\s*)?([A-Za-z][A-Za-z0-9]{0,14}\d{10,24})$/i;
 
 module.exports = function createBot(ctx) {

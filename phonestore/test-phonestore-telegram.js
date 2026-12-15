@@ -134,7 +134,7 @@ const fund = (m, amount) => J('POST', '/admin/deposit', { userId: m.uid, amount,
   eq((await J('POST', '/admin/bot/save', { giftEnabled: true }, null, true)).s, 200, 'switched on');
   const g1 = await waitFor(s => sent.indexOf(s) >= i0 && s.chat === '@psnews' && /<code>[a-z0-9]{12}<\/code>/.test(s.text || ''), 'the gift code reaches the channel', 8000); const code1 = codeIn([g1]);
   await waitFor(s => s.chat === String(GROUP) && codeIn([s]) === code1, 'the same code reaches the members group'); await waitFor(s => s.chat === String(U1) && codeIn([s]) === code1, 'and the member who started the bot');
-  ok(!sent.some(s => s.chat === '80001' && codeIn([s]) === code1), 'the agent who never wrote as a member is not sent it'); ok(/100/.test(g1.text) && /500/.test(g1.text) && /1 hour/.test(g1.text) && /Everyone can claim/.test(g1.text), 'the message names the smallest and biggest gift, one hour and "everyone"', g1.text);
+  ok(!sent.some(s => s.chat === '80001' && codeIn([s]) === code1), 'the agent who never wrote as a member is not sent it'); ok(!/100|500|Reward/.test(g1.text) && /1 hour/.test(g1.text) && /Everyone can claim/.test(g1.text), 'the message does NOT show the reward range; it says one hour and "everyone"', g1.text);
   await sleep(3200); eq(sent.filter(s => s.chat === '@psnews' && codeIn([s])).length, 1, 'the same time slot is sent ONCE (not again on the next ticks)');
   const gc = ((await J('GET', '/admin/giftcodes', undefined, null, true)).j.codes || []).find(x => x.code === code1); ok(gc, 'the code is in Gift codes');
   ok(gc.minReward === 100 && gc.maxReward === 500 && Number(gc.maxUses) === 0, 'range 100 to 500, no limit on people', gc);
