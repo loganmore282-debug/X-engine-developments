@@ -12,7 +12,7 @@ ok(!/'adminSessions'|'memberSessions'/.test(srv.slice(srv.indexOf('const ADMIN_L
 ok((dbsrc.match(/bumpWrite\(this\._col\)/g) || []).length >= 6 && /module\.exports = \{[^}]*writeVersions/.test(dbsrc), 'every write path in db.js raises its collection counter');
 ok(/req\.path === '\/live' \|\| req\.path === '\/events'\) \? adminLiveLimiter/.test(srv), 'the one-second check has its own rate allowance');
 const s2 = fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8');
-ok(!/cm-spinner|cmSpin/.test(s2) && /function spinnerHtml\(\)\{[^]*?class="ld-spin"><\/i><b>Loading\.\.\.<\/b>/.test(s2) && !/ld-text/.test(s2), 'the loader is the member app box: a turning ring and the Loading... pill over skeleton blocks');
+ok(!/cm-spinner|cmSpin/.test(s2) && /function spinnerHtml\(kind\)\{[^]*?class="ld-spin"><\/i><b>Loading\.\.\.<\/b>/.test(s2) && !/ld-text/.test(s2), 'the loader is the member app box: a turning ring and the Loading... pill over skeleton blocks');
 ok(/function btnBusyHtml\(text\)\{ return '<span class="verify-spin"[^\n]*\+esc\(text\); \}/.test(s2), 'busy buttons are unchanged: their small turning icon and their own word (Removing..., Crediting...)');
 // ── browser ──
 let live = { boot: 'b1', v: { pendingDeposits: 1, withdrawals: 1, users: 1 } }, depCalls = 0, liveCalls = 0, holdDeps = false;
@@ -37,8 +37,8 @@ const server = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split
     // the loader while a tab is loading: the member app box (turning ring + pill) over skeleton blocks
     holdDeps = true;
     await page.click('[data-tab="deposits"]'); await page.waitForTimeout(300);
-    const loading = await page.evaluate(() => { const w = document.querySelector('#content .ld-wrap'); if (!w) return null; const sp = w.querySelector('.ld-spin'), b = w.querySelector('.ld-box b'), bx = w.querySelector('.ld-box').getBoundingClientRect(); return { text: b && b.textContent, anim: sp && getComputedStyle(sp).animationName, skel: w.querySelectorAll('.ld-skel .ld-row').length, w: Math.round(bx.width), h: Math.round(bx.height) }; });
-    ok(loading && loading.text === 'Loading...' && loading.anim === 'ldSp' && loading.skel >= 4 && loading.w === 120 && loading.h === 89, 'a tab that is loading shows the member app loader box over skeleton rows: ' + JSON.stringify(loading));
+    const loading = await page.evaluate(() => { const w = document.querySelector('#content .ld-wrap'); if (!w) return null; const sp = w.querySelector('.ld-spin'), b = w.querySelector('.ld-box b'), bx = w.querySelector('.ld-box').getBoundingClientRect(); return { text: b && b.textContent, anim: sp && getComputedStyle(sp).animationName, skel: w.querySelectorAll('.ld-skel .ld-tr').length, kind: w.getAttribute('data-kind'), w: Math.round(bx.width), h: Math.round(bx.height) }; });
+    ok(loading && loading.text === 'Loading...' && loading.anim === 'ldSp' && loading.skel >= 6 && loading.kind === 'table' && loading.w === 120 && loading.h === 89, 'a tab that is loading shows the member app loader box over a skeleton of the table layout: ' + JSON.stringify(loading));
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     holdDeps = false; await page.waitForTimeout(1800);
     // nothing changes for 3 seconds: the list is not reloaded

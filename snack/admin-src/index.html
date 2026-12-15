@@ -165,12 +165,12 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .empty{color:var(--sub);font-size:13px;padding:18px;text-align:center}
   /* Owner: the panel's loaders are the member app's: skeleton blocks with a small rounded box (turning ring + "Loading..." pill) over them. */
   .ld-wrap{position:relative;min-height:380px;padding:6px 0;}
-  .ld-skel i,.ld-skel u{display:block;background:#fff1de;border-radius:10px;}
-  .ld-skel u{height:12px;margin:6px 0;}.ld-skel u.w{width:92%;}.ld-skel u.s{width:60%;}
-  .ld-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;}
-  .ld-tiles i{height:64px;background:linear-gradient(135deg,#ffa31a,#ff8000);opacity:.85;}
-  .ld-bar{height:44px;background:var(--gold);opacity:.85;border-radius:10px;margin-bottom:12px;}
-  .ld-row{display:flex;gap:12px;align-items:center;padding:13px 4px;border-bottom:1px solid #fff5e6;}.ld-row>div{flex:1;}.ld-row i{width:44px;height:44px;border-radius:50%;flex:none;}
+  /* skeletons copy each tab's real layout (white cards, 16px radius, same grids) with pale blocks where the text and numbers go */
+  .ld-b{display:block;background:#f6ecdc;border-radius:8px;}.ld-b.o{background:#ffe2b8;}.ld-b.c{border-radius:50%;}
+  .ld-skel h2.sec{margin-bottom:14px;}.ld-skel .stat .ld-b+.ld-b{margin-top:9px;}
+  .ld-tr{display:flex;gap:14px;align-items:center;padding:13px 8px;border-bottom:1px solid var(--line);}.ld-tr .ld-b{height:12px;}.ld-tr.h{padding:10px 8px;}.ld-tr.h .ld-b{height:10px;opacity:.7;}
+  .ld-tool{display:flex;gap:10px;margin-bottom:14px;}.ld-fld{margin-bottom:14px;}.ld-fld .ld-b+.ld-b{margin-top:7px;}
+  .ld-skel .prod{padding:0;}.ld-skel .prod .ld-b.t{height:90px;border-radius:0;}.ld-skel .prod div.p{padding:12px;}.ld-skel .prod div.p .ld-b+.ld-b{margin-top:8px;}
   .ld-box{position:absolute;left:50%;top:150px;margin-left:-60px;width:120px;height:89px;border-radius:15px;background:#fffbf3;box-shadow:0 8px 28px rgba(120,80,20,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;}
   .ld-spin{width:24px;height:24px;border-radius:50%;border:3px solid #fff1c9;border-top-color:var(--gold);border-right-color:var(--gold);animation:ldSp .8s linear infinite;}
   .ld-box b{padding:5px 14px;border:1.5px solid #ffc46b;border-radius:15px;background:#fffdf5;font:700 12.5px/1.2 'Inter',sans-serif;color:#035797;}
@@ -539,10 +539,23 @@ async function copyText(str, btn, msg){
     toast(msg || 'Copied to clipboard','ok');
   } catch (e) { toast('Could not copy','err'); }
 }
-function spinnerHtml(){
-  const row = '<div class="ld-row"><i></i><div><u></u><u class="w"></u><u class="s"></u></div></div>';
-  return '<div class="ld-wrap" role="status"><div class="ld-skel"><div class="ld-tiles"><i></i><i></i><i></i></div><div class="ld-bar"></div>' + row.repeat(5) + '</div><div class="ld-box"><i class="ld-spin"></i><b>Loading...</b></div></div>';
+function spinnerHtml(kind){
+  const b=(w,h,c)=>'<i class="ld-b'+(c?' '+c:'')+'" style="width:'+w+';height:'+h+'px"></i>';
+  const stat=()=>'<div class="stat">'+b('55%',22)+b('78%',11)+'</div>';
+  const cols=[['24%','18%','28%','14%'],['30%','14%','22%','18%']];
+  const tr=(n,h)=>'<div class="ld-tr'+(h?' h':'')+'">'+cols[n%2].map(w=>b(w,12)).join('')+'</div>';
+  const table=n=>'<div class="panel-card" style="padding:8px 8px 4px">'+tr(0,true)+Array.from({length:n},(_,k)=>tr(k)).join('')+'</div>';
+  const fld=()=>'<div class="ld-fld">'+b('32%',10)+b('100%',38)+'</div>';
+  const card=()=>'<div class="panel-card">'+b('38%',16)+'<div style="height:14px"></div>'+fld()+fld()+b('120px',38,'o')+'</div>';
+  const k=kind||'table';
+  let body;
+  if(k==='dash') body=b('140px',18)+'<div style="height:14px"></div><div class="cards">'+Array.from({length:8},stat).join('')+'</div>'+b('180px',18)+'<div style="height:12px"></div>'+table(5);
+  else if(k==='form') body=card()+card()+card();
+  else if(k==='grid') body='<div class="prod-grid">'+Array.from({length:6},()=>'<div class="prod">'+b('100%',90,'t')+'<div class="p">'+b('70%',14)+b('45%',11)+'</div></div>').join('')+'</div>';
+  else body=b('150px',18)+'<div style="height:14px"></div><div class="ld-tool">'+b('240px',38)+b('90px',38,'o')+'</div>'+table(8);
+  return '<div class="ld-wrap" role="status" data-kind="'+k+'"><div class="ld-skel">'+body+'</div><div class="ld-box"><i class="ld-spin"></i><b>Loading...</b></div></div>';
 }
+const LD_KIND = { dashboard:'dash', analytics:'dash', settings:'form', banners:'form', bot:'form', paynumbers:'form', products:'grid' };
 function btnBusyHtml(text){ return '<span class="verify-spin" style="margin-right:7px;vertical-align:-3px"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a1.6 1.6 0 010 3.2A6.8 6.8 0 1018.8 12a1.6 1.6 0 013.2 0 10 10 0 11-10-10z"/></svg></span>'+esc(text); }
 // Every money amount elsewhere is always a whole shilling -- only a
 // treasure-code reward can ever carry cents (Round 137's randomized rewards),
@@ -1218,9 +1231,9 @@ function switchTab(name){
   c.inert = true; c.setAttribute('aria-busy','true');
   // Another tab: the old tab's page goes at once (a fast failure must not leave it under the new tab's name, with live buttons). The spinner never
   // replaces a page that has already been painted for THIS tab.
-  if (prevTab !== name) c.innerHTML = spinnerHtml();
+  if (prevTab !== name) c.innerHTML = spinnerHtml(LD_KIND[name]);
   const before = c.innerHTML;
-  const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence && c.innerHTML === before) c.innerHTML=spinnerHtml(); }, 120);
+  const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence && c.innerHTML === before) c.innerHTML=spinnerHtml(LD_KIND[name]); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, promocodes:renderPromoCodes, messages:renderMessages, transactions:renderTransactions,
      referrals:renderReferrals, bot:renderBot, settings:renderSettings, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
