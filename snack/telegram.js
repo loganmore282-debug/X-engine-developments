@@ -44,7 +44,7 @@ const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: 
   ownerTgId: '',
   dropPin: true, lastDropPinId: '', dropPinError: '', botUsername: '', dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
-Object.assign(DEFAULTS, { channelChatId: '', channelTitle: '', channelUrl: '', requireJoin: true, agentIds: [], dropToChannel: true, bcStats: null });
+Object.assign(DEFAULTS, { seenChannels: [], channelChatId: '', channelTitle: '', channelUrl: '', requireJoin: true, agentIds: [], dropToChannel: true, bcStats: null });
 const LEAN_T = {
   welcome: 'Welcome {name} to {group} customer service 👋\nWrite your message here and one of our agents will reply.',
   join: '🔒 To use this bot, please join our channel first, then tap “I have joined”.', notYet: '😕 I cannot see you in the channel yet. Join it, then tap “I have joined”.',
@@ -693,6 +693,7 @@ module.exports = function createBot(ctx) {
     if (from.is_bot) return;
     const cfg0 = await config(), lang = langOf(from, cfg0), t = TX[lang];
     if (/^\/myid\b/i.test(text)) return say(chat.id, OT[lang].myid(esc(from.id)));
+    if (LEAN && String(cfg0.ownerTgId || '') === String(from.id) && msg.forward_origin && msg.forward_origin.type === 'channel' && msg.forward_origin.chat) { await noteChannel(msg.forward_origin.chat); return say(chat.id, 'Channel found: <b>' + esc(msg.forward_origin.chat.title || '') + '</b>. Now press <b>Check and save the channel</b> in the admin.'); }
     // LEAN: an agent answers a ticket by replying to it (checked BEFORE the owner's own message flow, so an owner who is also an agent can still answer)
     if (LEAN && targetsOf(cfg0).includes(String(chat.id))) {
       const who = from.username || from.first_name || 'agent';
@@ -745,16 +746,24 @@ module.exports = function createBot(ctx) {
   }
   // How fast the bot answers: the time one update takes to handle, and how long it waited since the person sent it (Telegram + our queue).
   const lat = { n: 0, avgMs: 0, maxMs: 0, lastMs: 0, lagSec: 0, slow: 0, since: Date.now() };
+  // PRIVATE CHANNELS have no @name, and Telegram will not let a bot look a channel up from its invite link. So the bot remembers the channels it is added to (or sees a
+  // post in): the owner then only presses "Check and save the channel" and the bot uses the channel it saw.
+  async function noteChannel(chat) {
+    if (!LEAN || !chat || chat.type !== 'channel' || !chat.id) return;
+    const cfg = await config(true), list = Array.isArray(cfg.seenChannels) ? cfg.seenChannels.slice() : [], id = String(chat.id), title = String(chat.title || '').slice(0, 120), i = list.findIndex(x => x.id === id);
+    if (i >= 0) { if (list[i].title === title) return; list[i] = { id, title, at: Date.now() }; } else list.unshift({ id, title, at: Date.now() });
+    await saveConfig({ seenChannels: list.slice(0, 10) });
+  }
   async function handle(u) {
     const t0 = Date.now(), sent = u.message ? u.message.date : (u.callback_query && u.callback_query.message ? 0 : 0);
-    try { st.lastUpdateAt = Date.now(); if (sent) lat.lagSec = Math.max(0, Math.round((t0 / 1000 - sent) * 10) / 10); if (u.message) await onMessage(u.message); else if (u.callback_query) await onCallback(u.callback_query); }
+    try { st.lastUpdateAt = Date.now(); if (sent) lat.lagSec = Math.max(0, Math.round((t0 / 1000 - sent) * 10) / 10); if (u.message) await onMessage(u.message); else if (u.my_chat_member || u.channel_post) await noteChannel((u.my_chat_member || u.channel_post).chat); else if (u.callback_query) await onCallback(u.callback_query); }
     catch (e) { log.error && log.error('Telegram update failed: ' + e.message); }
     const ms = Date.now() - t0; lat.n++; lat.lastMs = ms; lat.avgMs = Math.round(lat.n === 1 ? ms : lat.avgMs * 0.9 + ms * 0.1); if (ms > lat.maxMs) lat.maxMs = ms; if (ms > 2000) { lat.slow++; log.warn && log.warn('Telegram: one update took ' + ms + ' ms'); }
   }
   // Updates are handled AT THE SAME TIME (one waiting line per chat, so one person's messages still keep their order): a slow call for one chat no longer holds up
   // everyone else, and the loop goes straight back to Telegram for the next update. At most 64 are in the air at once.
   const lanes = new Map(); let inflight = 0;
-  const chatKeyOf = u => { const m = u.message || (u.callback_query && u.callback_query.message) || {}; return String((m.chat && m.chat.id) || (u.callback_query && u.callback_query.from && u.callback_query.from.id) || 'x'); };
+  const chatKeyOf = u => { const m = u.message || u.channel_post || (u.my_chat_member && { chat: u.my_chat_member.chat }) || (u.callback_query && u.callback_query.message) || {}; return String((m.chat && m.chat.id) || (u.callback_query && u.callback_query.from && u.callback_query.from.id) || 'x'); };
   function dispatch(u) {
     const key = chatKeyOf(u), prev = lanes.get(key) || Promise.resolve(); inflight++;
     const run = prev.then(() => handle(u)).catch(() => {}).then(() => { inflight--; if (lanes.get(key) === run) lanes.delete(key); });
@@ -769,7 +778,7 @@ module.exports = function createBot(ctx) {
         if (!TOKEN()) { st.lastError = 'TELEGRAM_BOT_TOKEN is not set'; await new Promise(r => setTimeout(r, 10000)); continue; }
         const cfg = await config(true); if (!cfg.enabled) { await new Promise(r => setTimeout(r, 3000)); continue; }
         if (!st.me) { st.me = await tg('getMe', {}); await tg('deleteWebhook', { drop_pending_updates: false }).catch(() => {}); if (st.me && st.me.username && st.me.username !== cfg.botUsername) await saveConfig({ botUsername: String(st.me.username) }).catch(() => {}); }
-        const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query'] }, (POLL_SECS + 15) * 1000);
+        const ups = await tg('getUpdates', { offset: st.offset, timeout: POLL_SECS, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'channel_post'] }, (POLL_SECS + 15) * 1000);
         st.polls++; st.lastOkAt = Date.now(); st.lastError = ''; wait = 1000;
         for (const u of ups) { st.offset = u.update_id + 1; dispatch(u); }
         while (inflight >= 64 && !st.stop) await new Promise(r => setTimeout(r, 15));   // never more than 64 at once
@@ -919,7 +928,7 @@ module.exports = function createBot(ctx) {
       res.json({ status: 'success', lean: LEAN, chatCount, blockedCount, channel: { id: cfg.channelChatId || '', title: cfg.channelTitle || '', url: cfg.channelUrl || '', require: cfg.requireJoin !== false, error: st.groupError || '' }, agents: targetsOf(cfg), broadcast: cfg.bcStats || null, tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', latency: { n: lat.n, avgMs: lat.avgMs, maxMs: lat.maxMs, lastMs: lat.lastMs, lagSec: lat.lagSec, slow: lat.slow }, lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         config: { enabled: cfg.enabled, dropPin: cfg.dropPin !== false, dropPinError: cfg.dropPinError || '', ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
-          mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
+          mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: (LEAN && (!String(cfg.welcomeText || '').trim() || String(cfg.welcomeText).trim() === DEFAULTS.welcomeText)) ? LEAN_T.welcome : cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
     } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
   });
   app.post('/admin/bot/save', async (req, res) => {
@@ -989,15 +998,22 @@ module.exports = function createBot(ctx) {
   app.post('/admin/bot/channel', async (req, res) => {
     if (!owner(req, res)) return; const b = req.body || {}, raw = String(b.channel == null ? '' : b.channel).trim();
     try {
-      if (!raw) { await saveConfig({ channelChatId: '', channelTitle: '', channelUrl: '' }); memberCache.clear(); return res.json({ status: 'success', cleared: true }); }
-      if (!/^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,15}|https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{3,31})$/.test(raw)) return bad(res, 'Write the channel like @yourchannel (or its number that starts with -100).');
+      const invite = /^https:\/\/t\.me\/(\+|joinchat\/)[A-Za-z0-9_-]{6,}$/.test(raw), detect = b.detect === true || invite || (!raw && /^https:\/\/[^\s]{3,300}$/.test(String(b.url || '').trim()));
+      if (!raw && !detect) { await saveConfig({ channelChatId: '', channelTitle: '', channelUrl: '' }); memberCache.clear(); return res.json({ status: 'success', cleared: true }); }
+      if (!detect && !/^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,15}|https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{3,31})$/.test(raw)) return bad(res, 'Write the channel like @yourchannel (or its number that starts with -100). For a private channel, leave this empty and paste its invite link in the other box.');
       if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.');
-      const ref = raw.startsWith('https://t.me/') ? '@' + raw.split('/').pop() : raw;
+      let ref;
+      if (detect) {
+        const cfg = await config(true), seen = Array.isArray(cfg.seenChannels) ? cfg.seenChannels : [];
+        if (!seen.length) return bad(res, 'The bot has not seen your private channel yet. Add the bot to the channel as an admin, then post anything in the channel (or forward one of its posts to the bot) and press this button again.');
+        if (seen.length > 1) return bad(res, 'The bot has seen more than one channel: ' + seen.map(x => (x.title || 'no name') + ' (' + x.id + ')').join(', ') + '. Type the number of yours (starts with -100) in the Channel box and press the button again.');
+        ref = seen[0].id;
+      } else ref = raw.startsWith('https://t.me/') ? '@' + raw.split('/').pop() : raw;
       let chat; try { chat = await tg('getChat', { chat_id: ref }); } catch (e) { return bad(res, 'Telegram said: ' + e.message + ' (check the name, and add the bot to the channel as an admin).'); }
       let me = st.me; if (!me) { try { me = await tg('getMe', {}); } catch (_) {} }
       try { const m = await tg('getChatMember', { chat_id: chat.id, user_id: me && me.id }); if (!['administrator', 'creator'].includes(m.status)) return bad(res, 'Make the bot an admin of this channel first.'); }
       catch (e) { return bad(res, 'Telegram said: ' + e.message + ' (add the bot to the channel as an admin).'); }
-      let url = chat.username ? 'https://t.me/' + chat.username : ''; const typed = String(b.url || '').trim(); if (/^https:\/\/[^\s]{3,300}$/.test(typed)) url = typed;
+      let url = chat.username ? 'https://t.me/' + chat.username : ''; const typed = String(b.url || '').trim() || (invite ? raw : ''); if (/^https:\/\/[^\s]{3,300}$/.test(typed)) url = typed;
       await saveConfig({ channelChatId: String(chat.id), channelTitle: String(chat.title || '').slice(0, 120), channelUrl: url }); memberCache.clear();
       await audit('bot_channel_set', { id: String(chat.id) }); res.json({ status: 'success', title: chat.title || '', url });
     } catch (e) { res.status(400).json({ status: 'error', message: e.message }); }
