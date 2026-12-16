@@ -46,7 +46,7 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => showAuthTab('login')); await p.fill('#loginPhone', '669968158'); await p.fill('#loginPassword', 'secret12'); await p.click('#loginBtn');
     await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500);
     // the welcome popup: white card, red X, the owner's lines, Join group
-    ok((await p.evaluate(() => { const e = document.querySelector('#annSheet .sn-pop-t'); return e ? e.textContent.trim() : ''; })) === 'Snack', 'the welcome popup shows its title (the app name only)'); ok(await p.evaluate(() => !!document.querySelector('#annSheet .sn-pop-t .sn-hl img.sn-hat')), 'the welcome title wears the Santa hat on its first letter'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily profit is paid every 24 hours/, 'the welcome popup lists the owner\'s lines');
+    ok((await p.evaluate(() => { const e = document.querySelector('#annSheet .sn-pop-t'); return e ? e.textContent.trim() : ''; })) === 'Snack', 'the welcome popup shows its title (the app name only)'); ok(await p.evaluate(() => !!document.querySelector('#annSheet .sn-pop-t .sn-hl img.sn-hat')), 'the welcome title wears the Santa hat on its first letter'); await has(/^(?![\s\S]*Welcome to Snack)/, 'the welcome popup has no "Welcome to" in its title'); await has(/Your daily earnings are added at midnight and credited when your product matures/, 'the welcome popup lists the owner\'s lines');
     ok(await p.$('.sn-popx') && await p.$('.sn-pop-img'), 'the welcome popup has the red X and a picture');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // Home
@@ -65,7 +65,7 @@ const front = http.createServer((req, res) => {
       ok(an.length > 0 && Object.values(cnt).every(n => n === 1), pg + ': every part appears once, not twice', cnt);
     }
     // the tab pages
-    await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Total Earnings/, 'Income: Total Earnings'); await has(/No Orders/, 'Income: No Orders');
+    await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Total locked earnings: FCFA 0\.00/, 'Income: Total locked earnings'); await has(/Other earnings: FCFA 0\.00/, 'Income: Other earnings'); await has(/Earnings added at midnight/, 'Income: earnings added at midnight'); await has(/Credited to your balance at maturity/, 'Income: credited at maturity'); await has(/No Orders/, 'Income: No Orders');
     await go("showPage('promo')"); await has(/Share/, 'Share page'); await has(/Copy/, 'Share: Copy'); await has(/25%/, 'Share: Level 1 is 25%'); await has(/3%/, 'Share: Level 2 is 3%'); await has(/2%/, 'Share: Level 3 is 2%');
     await go("showPage('network')"); await has(/Team LV\.1/, 'Team: Team LV.1'); await has(/Subordinates/, 'Team: Subordinates'); await has(/Total Commission/, 'Team: Total Commission'); await has(/No Members/, 'Team: No Members');
     await go("showPage('account')"); await has(/Messages[\s\S]*Wallet[\s\S]*Balance Record[\s\S]*Download APP[\s\S]*Change Login Password/, 'My: the menu rows'); ok(!/Trade Password/i.test(await p.evaluate(() => document.body.innerText)), 'My: no Trade Password row'); await has(/ID:/, 'My: the member ID'); await has(/Balance[\s\S]*Recharge/, 'My: Balance and Recharge boxes');

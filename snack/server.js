@@ -591,7 +591,7 @@ const DEFAULT_SETTINGS = {
   autoApproveWithdrawalsEnabled: false, autoApproveMinSec: 60, autoApproveMaxSec: 300, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0,
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: '{app}',
-  welcomeLines: 'Recharge from ' + DEFAULT_REGION.currencySymbol + ' ' + regionAmt(780).toLocaleString('en-US') + ' and buy a vip product.\nYour daily profit is paid every 24 hours.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
+  welcomeLines: 'Recharge from ' + DEFAULT_REGION.currencySymbol + ' ' + regionAmt(780).toLocaleString('en-US') + ' and buy a vip product.\nYour daily earnings are added at midnight and credited when your product matures.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
@@ -717,7 +717,7 @@ async function getSettings() {
     // The currency is written FCFA. Texts the owner (or the first install) saved with the old "CFA" read FCFA too, without anyone re-saving them.
     if (_settingsCache.giftCodeHint === 'Enter gift code (T-XXXX)') _settingsCache.giftCodeHint = DEFAULT_SETTINGS.giftCodeHint;   // Potato's wording, saved by the first install: Snack's page is the Treasure Chest
     if (_settingsCache.welcomeTitle === 'Welcome to {app}') _settingsCache.welcomeTitle = '{app}';   // the welcome popup's title is just the app name
-    for (const k of ['welcomeTitle', 'welcomeLines', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily profit is paid every 24 hours.');
+    for (const k of ['welcomeTitle', 'welcomeLines', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily earnings are added at midnight and credited when your product matures.').replace(/Your daily profit is paid every 24 hours\./g, 'Your daily earnings are added at midnight and credited when your product matures.');
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
     refreshHostPolicy(_settingsCache);
     _settingsCacheTs = Date.now();
@@ -1029,21 +1029,27 @@ function eatNextMidnight(ts) {
   const dayStart = Math.floor((ts + tzOffMs()) / 86400000) * 86400000;
   return dayStart + 86400000 - tzOffMs();
 }
-// ── Cashback timing: a rolling 24 HOURS from the purchase (owner: "make daily profit credit 24hrs") ──
-// The k-th payment (k = 1..total) is due exactly k x 24 hours after the purchase. A product bought at 15:03 pays at 15:03 the next day, then
-// every 24 hours, `total` payments in all; the last one is the maturity payment. Cameroon has no daylight saving, so a day is a constant
-// 86,400,000 ms and "24 hours later" is also "the same clock time tomorrow". Every day pays: there is no weekend rest.
+// ── Earnings timing: daily earnings come at MIDNIGHT, the money reaches the balance only at MATURITY ──
+// Owner: "make earnings credit at maturity ... daily earnings are added at midnight, so no putting them on the account balance until mature."
+// The k-th daily earning of a product is due at the k-th local midnight (the region's own clock, Cameroon UTC+1 / Uganda UTC+3) after the day it was
+// bought: bought at 15:03 on the 4th, the first earning is due at 00:00 on the 5th, the second at 00:00 on the 6th, and so on, `total` earnings in all.
+// Each earning is only RECORDED (it counts as "locked earnings"); the last one is the maturity, and that is the moment the whole payout is credited
+// to the wallet in one go. A day is a constant 86,400,000 ms here (neither Cameroon nor Uganda has daylight saving). Every day counts, no weekend rest.
+function payoutDayStartMs(createdMs) {
+  const off = tzOffMs();
+  return Math.floor((createdMs + off) / 86400000) * 86400000 - off;   // 00:00 (region clock) of the day the product was bought
+}
 function payoutDueAtMs(createdMs, k) {
-  return createdMs + Math.max(1, k) * 86400000;
+  return payoutDayStartMs(createdMs) + Math.max(1, k) * 86400000;
 }
 function payoutsDueCount(createdMs, now, total) {
-  if (now < createdMs + 86400000) return 0;
-  return Math.min(total, Math.floor((now - createdMs) / 86400000));
+  const n = Math.floor((now - payoutDayStartMs(createdMs)) / 86400000);
+  return Math.max(0, Math.min(total, n));
 }
-// The instants of the first `total` payments, in one pass (analytics asks for every contract).
+// The instants of the first `total` earnings, in one pass (analytics asks for every contract).
 function payoutInstants(createdMs, total) {
-  const out = [];
-  for (let i = 1; i <= total; i++) out.push(createdMs + i * 86400000);
+  const out = [], d0 = payoutDayStartMs(createdMs);
+  for (let i = 1; i <= total; i++) out.push(d0 + i * 86400000);
   return out;
 }
 function eatParts(ts) {
@@ -1893,7 +1899,7 @@ async function _settleDueInvestmentNow(doc) {
       const f = fresh.data();
       // subagent-audit-caught HIGH bug: banning a member used to have zero
       // effect on their existing investments -- this reconciler runs every
-      // second platform-wide and kept crediting daily cashback into a
+      // second platform-wide and kept crediting earnings into a
       // banned account's wallet for the rest of the investment's cycle
       // regardless, defeating the entire point of a ban (every money-
       // moving/data-reading endpoint checks banned status; this background
@@ -1917,9 +1923,11 @@ async function _settleDueInvestmentNow(doc) {
       const willComplete = newMade >= fTotal;
       const fExpected = Number(f.expectedReturn) || 0;
       const fPaidOut = Number(f.paidOut) || 0;
-      const target = Math.round(fExpected * newMade / fTotal);
-      const amount = Math.max(0, target - fPaidOut);
-      // (amount can be 0 for a tiny payout: the day still counts, so the cursor moves on below without a credit.)
+      // Owner: "earnings are added to the account at maturity, daily earnings are added at midnight". A daily step only RECORDS the day (payoutsMade moves on,
+      // and the day's share counts as "locked earnings" in the app); NOTHING reaches the wallet until the last day, when everything still unpaid is credited
+      // at once. fPaidOut is whatever an older version already paid day by day, so a product bought before this rule is topped up to its full return and is
+      // never paid twice. (amount can also be 0 for a tiny payout: the day still counts, the cursor moves on below without a credit.)
+      const amount = willComplete ? Math.max(0, fExpected - fPaidOut) : 0;
       // Credit first with a deterministic per-investment payout token in the
       // same atomic user-document update. If the process stops after the
       // wallet write but before the investment cursor advances, the active
@@ -1949,7 +1957,7 @@ async function _settleDueInvestmentNow(doc) {
           }
           const { date, time } = nowStr();
           await db.collection('transactions').doc(`cashback:${payoutKey}`).createIfAbsent({
-            userId: f.userId, statementId: newStatementId(), type: 'cashback', description: `${f.tierLabel} daily cashback`,
+            userId: f.userId, statementId: newStatementId(), type: 'cashback', description: `${f.tierLabel} earnings`,
             amount, status: 'success', date, time, investmentId: doc.id, createdAt: FieldValue.serverTimestamp()
           });
         }
@@ -8343,8 +8351,8 @@ function bandOf(h) {
   if (h >= 17 && h < 21) return 'evening';
   return 'night';
 }
-// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls 24 hours after the one before it,
-// the first one 24 hours after purchase (see payoutDueAtMs).
+// Read-only schedule math. A product records one earning at each local midnight (see payoutDueAtMs) but only the LAST one moves money: at maturity the
+// whole payout (what an older version had not already paid day by day) is credited to the wallet. So the cash a day needs is what matures in it.
 function analyticsContractDay(inv, start, end, now) {
   const created0 = tsMillis(inv.createdAt);
   const total = Number(inv.payoutsTotal);
@@ -8354,21 +8362,16 @@ function analyticsContractDay(inv, start, end, now) {
   if (!created0 || !Number.isInteger(total) || total <= 0 ||
       !Number.isFinite(expected) || expected < 0 || !Number.isInteger(made) ||
       made < 0 || made > total || !Number.isFinite(paid) || paid < 0) return null;
-  const target = n => Math.round(expected * n / total);
-  // t[k-1] is the instant of the k-th payment (every 24 hours after the purchase).
-  const t = payoutInstants(created0, total);
-  let first = 1, last = 0, due = 0;
-  while (first <= total && t[first - 1] < start) first++;      // first payment at or after `start`
-  last = first - 1;
-  while (last < total && t[last] < end) last++;                // last payment before `end`
-  while (due < total && t[due] <= now) due++;                  // payments already due
-  const scheduled = last >= first ? target(last) - target(first - 1) : 0;
-  const unpaidFirst = Math.max(first, made + 1);
-  const unpaid = inv.status === 'active' && last >= unpaidFirst
-    ? Math.max(0, target(last) - Math.max(paid, target(unpaidFirst - 1))) : 0;
-  const overdue = inv.status === 'active' && due > made ? Math.max(0, target(due) - paid) : 0;
-  const maturity = t[total - 1];
-  return { scheduled, unpaid, overdue, matures: maturity >= start && maturity < end };
+  const maturity = payoutDueAtMs(created0, total);               // the last earning: the moment the money is credited
+  const inWindow = maturity >= start && maturity < end;
+  const active = inv.status === 'active';
+  const credit = active ? Math.max(0, expected - paid) : expected;  // a finished product: its full return (the split between older daily credits and the final one is not kept)
+  return {
+    scheduled: inWindow ? credit : 0,
+    unpaid: active && inWindow ? credit : 0,
+    overdue: active && maturity <= now ? credit : 0,
+    matures: inWindow,
+  };
 }
 app.post('/admin/analytics', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -9284,6 +9287,23 @@ app.post('/admin/payout-numbers/dedupe', async (req, res) => {
   try { const removed = await dedupeSharedPayoutNumbers('owner'); logAdminAction(req, 'payout_numbers_dedupe', { removed: removed.length }); res.json({ status: 'success', removed: removed.length, details: removed }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payout numbers' }); }
 });
+// One-time move to the MIDNIGHT schedule (earnings recorded at local midnight, paid to the balance at maturity): running investments carry a `nextPayoutAt`
+// aimed 24 hours after their last due time (the previous rule); it is recomputed to the next midnight so the 0.5 s sweep picks each one up on time.
+// Settlement itself never depended on it (it re-derives what is due from the purchase time and the number of earnings already recorded), and what an
+// older version already paid day by day stays in `paidOut`, so the maturity credit only adds the rest: nobody is paid twice and nothing is lost.
+async function migratePayoutsToMidnightOnce() {
+  const marker = db.collection('meta').doc('payoutMidnightLocked');
+  if ((await marker.get()).exists) return 0;
+  const snap = await db.collection('investments').where('status', '==', 'active').limit(20000).get();
+  let n = 0;
+  for (const d of snap.docs) {
+    const x = d.data(), createdMs = tsMillis(x.createdAt), made = Number(x.payoutsMade) || 0, total = Number(x.payoutsTotal) || 0;
+    if (!createdMs || !total || made >= total) continue;
+    await d.ref.update({ nextPayoutAt: new Date(payoutDueAtMs(createdMs, made + 1)) }); n++;
+  }
+  await marker.set({ at: new Date(), moved: n });
+  return n;
+}
 async function migratePayoutsTo24hOnce() {
   const marker = db.collection('meta').doc('payoutRolling24h');
   if ((await marker.get()).exists) return 0;
@@ -9378,7 +9398,7 @@ connectMongo(MONGODB_URI)
     // not a full-ledger scan) -- worth knowing on the M0 free tier, not
     // expected to be a real problem at Snow's current scale.
     startRewardRepair();
-    migratePayoutsTo24hOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the 24-hour payout schedule`); }).catch(e => console.error('24-hour schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); });
+    migratePayoutsTo24hOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the 24-hour payout schedule`); }).catch(e => console.error('24-hour schedule migration:', e.message)).then(() => migratePayoutsToMidnightOnce()).then(n => { if (n) console.log(`Moved ${n} running investments to the midnight schedule (paid at maturity)`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 500); setTimeout(reconcileCashback, 500); });
     dedupeSharedPayoutNumbers('start-up').catch(e => console.error('Shared payout number clean-up:', e.message));
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);

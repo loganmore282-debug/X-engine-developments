@@ -2944,8 +2944,10 @@ function planStats(inv){
   const expected = Number(inv.expectedReturn) || 0;
   const earned = Number(inv.paidOut) || 0;
   const matured = inv.status === 'matured' || made >= total;
+  // Earnings come at each local midnight but reach the balance only at maturity: until then the share of the days gone is LOCKED (what an older version already paid is not).
+  const locked = matured || inv.status === 'cancelled' ? 0 : Math.max(0, Math.round(expected * made / total) - earned);
   return {
-    total, made, expected, earned, matured,
+    total, made, expected, earned, matured, locked,
     amount: Number(inv.amount) || 0,
     daily: Number(inv.dailyPayout) || 0,
     // What is still to come. Clamped at zero so a plan that over-paid by a
@@ -5791,21 +5793,30 @@ function snPaintIncome(){
     // A product the admin gave shows a yellow "Gift" tag and a price of 0: nobody paid for it.
     return '<article class="sn-ord"><div class="sn-oh">' + pic + (gift ? '<em class="sn-tg gift">Gift</em>' : '') + '<em class="sn-tg ' + (running ? 'on' : 'done') + '">' + (running ? 'Earning' : 'Finished') + '</em></div>'
       + '<b class="sn-on">' + esc(i.tierLabel || i.tierName || p.name || 'Order') + '</b>'
-      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>DAYS</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned)) + '</b><i>Total</i></div></div>'
+      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>DAYS</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned + st.locked)) + '</b><i>Total</i></div></div>'
       + '<div class="sn-od"><span>Purchase: ' + esc(snStamp(startMs)) + '</span><span>Expire: ' + esc(snStamp(endMs)) + '</span></div></article>'; }).join('');
-  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Payout every 24 hours</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
-    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Auto credit every 24 hours</span><span id="snPpct">0%</span></div></section>'
-    + '<div class="sn-tot">Total Earnings: ' + esc(cur() + ' ' + (Number((STATE.account || {}).totalEarned) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
+  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Earnings added at midnight</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
+    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Credited to your balance at maturity</span><span id="snPpct">0%</span></div></section>'
+    + '<div class="sn-tot" id="snLocked">Total locked earnings: ' + esc(cur() + ' ' + snMoney2(snLockedTotal())) + '</div>'
+    + '<div class="sn-tot sn-tot2" id="snOther">Other earnings: ' + esc(cur() + ' ' + snMoney2(snOtherEarnings())) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
   if (_snIncSeq !== _snNavSeq) { _snIncSeq = _snNavSeq; snRiseBar(); }
   snTick(); clearInterval(_snIncT); _snIncT = setInterval(() => { if (STATE.page !== 'assets' || !$('snTiles')) { clearInterval(_snIncT); return; } snTick(); }, 1000);
 }
 var _snNavSeq = 0, _snIncSeq = -1, _snRiseUntil = 0;
+// Total locked earnings: the daily earnings recorded so far on the products still running, which reach the balance when each one matures.
+function snMoney2(v){ return (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function snLockedTotal(){ return (STATE.investments || []).reduce((n, i) => n + (i && i.status !== 'cancelled' ? planStats(i).locked : 0), 0); }
+// Other earnings: everything the member earned apart from their products (referrals, check-in, gift codes, rewards, commissions ...) = the wallet's total earned minus what the products have paid.
+function snOtherEarnings(){
+  const paid = (STATE.investments || []).reduce((n, i) => n + (i && i.status !== 'cancelled' ? (Number(i.paidOut) || 0) : 0), 0);
+  return Math.max(0, Math.round(((Number((STATE.account || {}).totalEarned) || 0) - paid) * 100) / 100);
+}
 // Opening Income: the settlement bar starts empty and RISES to where the day is now, the percent counting up with it (starts as the loader goes away).
-// The next payout falls 24 hours after an order's last payout (the first one 24 hours after the purchase): the Income clock counts down to the earliest one among the
-// member's running orders, and the bar shows how much of those 24 hours has gone.
+// Earnings are recorded at each local midnight (the first one at the first midnight after the purchase) and credited to the balance when the product matures: the Income
+// clock counts down to the earliest next midnight among the member's running orders, and the bar shows how much of the day has gone.
 function snCycle(){
   const day = 86400000, now = ptServerNow(); let next = null;
-  (STATE.investments || []).forEach(i => { if (!i || i.status !== 'active') return; const st = planStats(i); if (st.matured || !st.createdMs) return; const nx = st.createdMs + (st.made + 1) * day; if (next === null || nx < next) next = nx; });
+  (STATE.investments || []).forEach(i => { if (!i || i.status !== 'active') return; const st = planStats(i); if (st.matured || !st.createdMs) return; const off = tzOffMs(), nx = Math.floor((st.createdMs + off) / day) * day - off + (st.made + 1) * day; if (next === null || nx < next) next = nx; });
   if (next === null) return { has: false, left: 0, pct: 0 };
   const left = Math.max(0, next - now);
   return { has: true, left, pct: Math.min(100, Math.max(0, (day - left) / day * 100)) };

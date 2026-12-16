@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const acorn = require('acorn');
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
 const ast = acorn.parse(src, { ecmaVersion: 'latest' });
-const names = ['tsMillis', 'eatDayKey', 'eatNextMidnight', 'payoutDueAtMs', 'payoutInstants', 'eatParts', 'bandOf', 'finiteMoney', 'round2', 'analyticsContractDay'];
+const names = ['tsMillis', 'eatDayKey', 'eatNextMidnight', 'payoutDayStartMs', 'payoutDueAtMs', 'payoutInstants', 'eatParts', 'bandOf', 'finiteMoney', 'round2', 'analyticsContractDay'];
 const helpers = names.map(name => {
   const n = ast.body.find(n => n.type === 'FunctionDeclaration' && n.id.name === name);
   assert.ok(n, name); return src.slice(n.start, n.end);
@@ -102,33 +102,45 @@ async function read(body = {}, authorized = true) {
   const start = Date.parse('2026-10-03T21:00:00Z');
   const end = start + 86400000;
   const base = { status: 'active', userId: '0', tierKey: 'p1', createdAt: at('2026-10-02T21:00:00Z'), payoutsTotal: 3, payoutsMade: 0, expectedReturn: 100, paidOut: 0 };
-  assert.equal(contractDay(base, start, end, start).scheduled, 33);
-  assert.equal(contractDay(base, start + 86400000, end + 86400000, start).scheduled, 34);
-  assert.equal(contractDay(base, start + 2 * 86400000, end + 2 * 86400000, start).scheduled, 33);
+  // A product bought at 00:00 local on the 3rd, 3 days: earnings are recorded at midnight on the 4th, 5th and 6th, but ONLY the last one moves money
+  // (the whole payout is credited at maturity), so the cash a day needs is what matures on it: the 6th.
+  const mature = start + 2 * 86400000;   // 00:00 local on the 6th
+  assert.equal(contractDay(base, start, end, start).scheduled, 0);
+  assert.equal(contractDay(base, start + 86400000, end + 86400000, start).scheduled, 0);
+  assert.equal(contractDay(base, mature, mature + 86400000, start).scheduled, 100);
   assert.equal(contractDay(base, start - 86400000, start, start).scheduled, 0);
-  assert.equal(contractDay(base, start, end, start - 1).overdue, 0);
-  assert.equal(contractDay(base, start, end, start).overdue, 33);
+  assert.equal(contractDay(base, mature, mature + 86400000, start).matures, true);
+  assert.equal(contractDay(base, start, end, start).matures, false);
+  assert.equal(contractDay(base, mature, mature + 86400000, mature - 1).overdue, 0);
+  assert.equal(contractDay(base, mature, mature + 86400000, mature).overdue, 100);
+  assert.equal(contractDay({ ...base, payoutsMade: 1, paidOut: 33 }, mature, mature + 86400000, mature - 1).unpaid, 67);
   assert.equal(contractDay({ ...base, payoutsMade: 1, paidOut: 33 }, start, end, end).unpaid, 0);
-  assert.equal(contractDay({ ...base, payoutsMade: 1, paidOut: 33 }, start, end, end).overdue, 34);
-  assert.equal(contractDay({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, start, end, end).scheduled, 33);
-  assert.equal(contractDay({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, start, end, end).unpaid, 0);
-  assert.equal(contractDay({ ...base, createdAt: at('2026-10-03T08:30:00Z') }, start, end, start).scheduled, 33);
+  assert.equal(contractDay({ ...base, payoutsMade: 1, paidOut: 33 }, mature, mature + 86400000, mature).overdue, 67);
+  assert.equal(contractDay({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, mature, mature + 86400000, mature).scheduled, 100);
+  assert.equal(contractDay({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, mature, mature + 86400000, mature).unpaid, 0);
+  assert.equal(contractDay({ ...base, createdAt: at('2026-10-03T08:30:00Z') }, mature, mature + 86400000, start).scheduled, 100);
   assert.equal(contractDay({ ...base, payoutsTotal: 0 }, start, end, start), null);
   assert.equal(contractDay({ ...base, createdAt: null }, start, end, start), null);
   rows.users = [{ status: 'active' }, { status: 'banned' }];
   rows.investments = [base, { ...base, userId: '1' }, { ...base, userId: 'missing' },
     { ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, { ...base, payoutsTotal: 0 }];
-  now = start;
-  const schedules = await read({ day: '2026-10-04' });
-  assert.equal(schedules.schedule.scheduledAmount, 132);
-  assert.equal(schedules.schedule.unpaidAmount, 33);
-  assert.equal(schedules.schedule.pausedUnpaidAmount, 66);
-  assert.equal(schedules.schedule.overdueNowAmount, 33);
-  assert.equal(schedules.schedule.pausedOverdueAmount, 66);
+  now = mature - 3600000;   // an hour before the maturity day starts
+  const schedules = await read({ day: '2026-10-06' });
+  assert.equal(schedules.schedule.scheduledAmount, 400);
+  assert.equal(schedules.schedule.unpaidAmount, 100);
+  assert.equal(schedules.schedule.pausedUnpaidAmount, 200);
+  assert.equal(schedules.schedule.overdueNowAmount, 0);
+  assert.equal(schedules.schedule.pausedOverdueAmount, 0);
   assert.equal(schedules.schedule.invalidContracts, 1);
-  const future = await read({ day: '2026-10-06' });
-  assert.equal(future.schedule.maturingCount, 4);
-  assert.equal(future.schedule.scheduledAmount, 132);
+  assert.equal(schedules.schedule.maturingCount, 4);
+  now = mature + 60000;   // a minute after: still unpaid products are overdue
+  const late = await read({ day: '2026-10-06' });
+  assert.equal(late.schedule.overdueNowAmount, 100);
+  assert.equal(late.schedule.pausedOverdueAmount, 200);
+  now = start;
+  const earlier = await read({ day: '2026-10-04' });
+  assert.equal(earlier.schedule.scheduledAmount, 0);
+  assert.equal(earlier.schedule.maturingCount, 0);
   rows.pendingDeposits.push(dep(11, '2026-09-01T10:00:00Z', { status: 'pending' }));
   rows.withdrawals.push(wit(12, '2026-09-01T10:00:00Z', { status: 'pending' }));
   const queues = await read({ day: '2026-10-04' });

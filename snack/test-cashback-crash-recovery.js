@@ -83,19 +83,23 @@ function harness() {
     nowStr: () => ({ date: '2026-10-06', time: '13:00' }), newStatementId: () => 'statement',
     tzOffMs: () => 10800000, CASHBACK_PARALLEL: 8, setImmediate, withLock: async (_key, work) => work(), _creditingPayouts: new Set(), _sweepingCashback: false, _lastFullCashbackSweep: 0,
   });
-  vm.runInContext([fn('eatNextMidnight'), fn('payoutDueAtMs'), fn('payoutsDueCount'), fn('settleInvestmentIfDue'), fn('_settleDueInvestmentNow'), fn('settleMany'), fn('reconcileCashback')].join('\n'), c);
+  vm.runInContext([fn('eatNextMidnight'), fn('payoutDayStartMs'), fn('payoutDueAtMs'), fn('payoutsDueCount'), fn('settleInvestmentIfDue'), fn('_settleDueInvestmentNow'), fn('settleMany'), fn('reconcileCashback')].join('\n'), c);
   return { state, c };
 }
 
 async function main() {
   const { state, c } = harness();
+  // Two days are due. The first only records the day (nothing reaches the wallet before maturity); the crash comes during the maturity credit itself.
   await assert.rejects(c.settleInvestmentIfDue(await c.db.collection('investments').doc('inv1').get()), /SIMULATED_PROCESS_CRASH_AFTER_WALLET_WRITE/);
   assert.equal(state.investments.inv1.status, 'active', 'the payout cursor is still retryable');
-  assert.equal(state.users.member.walletBalance, 1000, 'the atomic credit of the first day landed before the process stopped');
+  assert.equal(state.investments.inv1.payoutsMade, 1, 'the first day was recorded, with no credit');
+  assert.equal(state.users.member.walletBalance, 2000, 'the atomic maturity credit landed (the whole return, once) before the process stopped');
+  assert.equal(Object.keys(state.transactions).length, 0, 'the ledger row had not been written yet');
   await c.reconcileCashback();
   assert.equal(state.investments.inv1.status, 'matured', 'the reconciler advances the cursor on retry');
-  assert.equal(state.users.member.walletBalance, 2000, 'the retry does not double-credit day 1 and the second day is paid once');
-  assert.equal(Object.keys(state.transactions).length, 2, 'one durable cashback ledger row per day paid');
-  console.log('PASS: crash after wallet credit is retried once; maturity and ledger recover without a duplicate credit');
+  assert.equal(state.users.member.walletBalance, 2000, 'the retry does not credit the maturity payout a second time');
+  assert.equal(Object.keys(state.transactions).length, 1, 'exactly one ledger row, for the maturity credit');
+  assert.equal(state.investments.inv1.paidOut, 2000, 'the product shows the full return as paid');
+  console.log('PASS: crash after the maturity credit is retried once; cursor and ledger recover without a duplicate credit');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

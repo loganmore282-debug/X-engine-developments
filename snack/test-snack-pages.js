@@ -50,7 +50,8 @@ async function member() {
   const buy = await J('POST', '/invest/create', { tierKey: 'vip1' }, A.tok); ok(buy.j.status === 'success', 'A buys VIP-1', buy.j);
   { const inv0 = ((await J('GET', '/investments', null, A.tok)).j.investments || [])[0] || {}, cMs = new Date(inv0.createdAt).getTime(), nMs = new Date(inv0.nextPayoutAt).getTime();
     ok(Math.abs(cMs - Date.now()) < 20000, 'the purchase time reaches the app as a readable date', inv0.createdAt);
-    ok(Math.abs(nMs - (cMs + 86400000)) < 20000, "the order's first payment is due 24 hours after the purchase", [inv0.createdAt, inv0.nextPayoutAt]); }
+    const OFFMS = 3600000, midnightAfter = Math.floor((cMs + OFFMS) / 86400000) * 86400000 + 86400000 - OFFMS;   // the next 00:00 in Cameroon (UTC+1)
+    ok(nMs === midnightAfter, "the order's first earning is due at the next local midnight after the purchase", [inv0.createdAt, inv0.nextPayoutAt]); }
   const b1 = (await acct(A.tok)).walletBalance; ok(Math.round(b0 - b1) === 3000, 'the price is taken: ' + b0 + ' -> ' + b1);
   l = await J('GET', '/gifts/list', null, A.tok); ok(l.j.gifts[0].owned === true && l.j.gifts[1].owned === false, 'the bought product is marked owned', l.j);
   c = await J('POST', '/gifts/claim', { key: 'vip1' }, A.tok);
