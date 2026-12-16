@@ -67,23 +67,40 @@ const flagOf = async m => ((await flags()).flags || []).find(f => f.id === m.uid
   r = await J('POST', '/admin/settings/update', { settings: { referralAntiAbuse: true } }, null, true); eq(r.s, 200, 'switched on again');
   eq((await flags()).enabled, true, 'the list says the guard is on');
 
+  // 4b) the same number used to deposit on two accounts: a manual order with the payer number flags both (live), the scan also reads old deposits
+  r = await J('POST', '/admin/pay-channels/save', { kind: 'manual', name: 'MTN', accountNumber: '0771 000 111', accountName: 'UG MTN' }, null, true); eq(r.s, 200, 'a payment channel to order on');
+  const D1 = await mem('', '31.0.0.1'), D2 = await mem('', '31.0.0.2'), D3 = await mem('', '31.0.0.3');
+  r = await J('POST', '/deposit/manual/order', { amount: 30000, network: 'MTN', phone: '0772345678' }, D1.tok, false, D1.ip); eq(r.s, 200, 'first account orders with its own number'); await sleep(500);
+  eq(await flagOf(D1), undefined, 'one account on a number is fine');
+  r = await J('POST', '/deposit/manual/order', { amount: 30000, network: 'MTN', phone: '+256 772 345 678' }, D2.tok, false, D2.ip); eq(r.s, 200, 'second account orders with the same number written another way'); await sleep(800);
+  let f1 = await flagOf(D1), f2 = await flagOf(D2);
+  ok(f1 && f2 && f1.reason === 'same_deposit_number' && f2.reason === 'same_deposit_number', 'both accounts are flagged for the shared deposit number', [f1, f2]);
+  ok(/deposit number/i.test(f1.reasonText), 'the list says why', f1);
+  eq(await flagOf(D3), undefined, 'an unrelated account is not flagged');
+  r = await J('POST', '/deposit/manual/order', { amount: 30000, network: 'MTN', phone: '0709990001' }, D3.tok, false, D3.ip); eq(r.s, 200, 'a third account on its own number'); await sleep(500);
+  eq(await flagOf(D3), undefined, 'still not flagged');
+
   // 5) the scan reads what is already on file (members from before this update): one withdrawal number on two accounts, IPs already recorded
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  const a = src.indexOf('function referralBlockedOf'), b = src.indexOf('const _ipNoted'), c = src.indexOf('let _referralScanning'), d = src.indexOf('async function markDepositFailed');
+  const a = src.indexOf('function referralBlockedOf'), b = src.indexOf('const _ipNoted'), c = src.indexOf('// The number a member pays FROM'), d = src.indexOf('async function markDepositFailed');
   ok(a > 0 && b > a && c > b && d > c, 'guard source found');
   const mk = (data) => { const store = JSON.parse(JSON.stringify(data)); const users = store.users; const ctx = { console, Set, Map, Array, String, Number, JSON, FieldValue: { serverTimestamp: () => 'now' }, logSecurityEvent() {},
     db: { collection: name => ({ limit() { return this; }, async get() { return { docs: Object.entries(store[name] || {}).map(([id, v]) => ({ id, data: () => v })) }; },
       doc: id => ({ async get() { const v = (store[name] || {})[id]; return { exists: !!v, data: () => v }; }, async update(u) { Object.assign(store[name][id], u); } }) }) } };
     vm.createContext(ctx); vm.runInContext(src.slice(a, b) + src.slice(c, d) + ';this.scan=scanReferralAbuse;this.flag=flagReferralBlock;', ctx); return { ctx, users }; };
-  const old = mk({ users: { u1: {}, u2: {}, u3: {}, u4: { referralBlockOverride: true }, u5: {}, u6: {} },
+  const old = mk({ users: { u1: {}, u2: {}, u3: {}, u4: { referralBlockOverride: true }, u5: {}, u6: {}, u7: {}, u8: {}, u9: {}, u10: {}, u11: {}, u12: {}, u13: {} },
     bankAccounts: { b1: { userId: 'u1', phone: '0771234567' }, b2: { userId: 'u2', phone: '0771234567' }, b3: { userId: 'u5', phone: '0705550000' } },
     withdrawals: { w1: { userId: 'u3', phone: '0709990000' }, w2: { userId: 'u4', phone: '0709990000' }, w3: { userId: 'u5', phone: '123' }, w4: { userId: 'u6', phone: '123' } },
+    pendingDeposits: { p1: { userId: 'u7', phone: '0771110000', status: 'matched' }, p2: { userId: 'u8', phone: '+256771110000', status: 'failed' }, p3: { userId: 'u9', method: 'manual', senderPhone: '+256772220000' }, p4: { userId: 'u10', method: 'manual', senderPhone: 'TXabc123walletaddress' }, p5: { userId: 'u11', method: 'manual', senderPhone: 'TXabc123walletaddress' }, p6: { userId: 'u12', phone: '123' }, p7: { userId: 'u13', phone: '123' } },
     memberIps: { i1: { ip: '1.2.3.4', users: ['u5', 'u6'] }, i2: { ip: '5.6.7.8', users: ['u1'] } } });
   const res = await old.ctx.scan();
   ok(old.users.u1.referralBlocked === true && old.users.u2.referralBlocked === true && old.users.u1.referralBlockReason === 'same_wallet', 'two accounts that saved one number are flagged by the scan', old.users.u1);
   ok(old.users.u3.referralBlocked === true && old.users.u4.referralBlocked !== true, 'an earlier withdrawal to a shared number flags the member (an allowed one stays untouched)');
   ok(old.users.u5.referralBlocked === true && old.users.u6.referralBlocked === true && old.users.u5.referralBlockReason === 'same_ip', 'a shared address already recorded is flagged');
-  ok(res.ipGroups === 1 && res.numberGroups >= 2 && res.flagged >= 5, 'the scan reports what it found', res);
+  ok(old.users.u7.referralBlocked === true && old.users.u8.referralBlocked === true && old.users.u7.referralBlockReason === 'same_deposit_number', 'an old deposit from one number on two accounts flags both, whatever the format or status', old.users.u7);
+  ok(old.users.u9.referralBlocked !== true && old.users.u10.referralBlocked !== true && old.users.u11.referralBlocked !== true, 'a lone number, a wallet address and a too-short number do not flag');
+  ok(old.users.u12.referralBlocked !== true && old.users.u13.referralBlocked !== true, 'a number shorter than 7 digits is ignored');
+  ok(res.ipGroups === 1 && res.numberGroups >= 2 && res.depositGroups === 1 && res.flagged >= 7, 'the scan reports what it found', res);
   eq((await old.ctx.scan()).flagged, 0, 'a second scan flags nobody new');
   // the live scan button
   r = await J('POST', '/admin/referral-flags/scan', {}, null, true); eq(r.s, 200, 'the scan button works'); ok(typeof r.j.flagged === 'number', 'and answers with a count', r.j);

@@ -2246,11 +2246,38 @@ async function _noteMemberIpNow(uid, ip) {
     if (next.length >= 2) await flagReferralBlock(next, 'same_ip', { ip });
   });
 }
+// The number a member pays FROM (a mobile-money deposit's `phone`, a manual order's `senderPhone`). Two accounts paying from the same number are the same person
+// in practice, so both are flagged. Written the same way whatever the format (0771.., +256771.., 256 771 ..): digits only, then the last 9 (the national part).
+// Wallet addresses and anything shorter than 7 digits are not phone numbers and are ignored.
+function depositNumberKey(raw) {
+  const v = String(raw == null ? '' : raw);
+  if (/[a-z]/i.test(v)) return '';
+  const d = v.replace(/\D/g, '');
+  if (d.length < 7 || d.length > 15) return '';
+  return d.length > 9 ? d.slice(-9) : d;
+}
+function noteDepositNumber(uid, raw) {
+  const key = depositNumberKey(raw);
+  if (!uid || !key) return;
+  _noteDepositNumberNow(String(uid), key).catch(e => console.error('noteDepositNumber', e && e.message));
+}
+async function _noteDepositNumberNow(uid, key) {
+  const id = 'dn_' + crypto.createHash('sha256').update(key).digest('hex').slice(0, 24);
+  await withLock('mdn:' + id, async () => {
+    const ref = db.collection('depositNumbers').doc(id), snap = await ref.get();
+    const users = snap.exists && Array.isArray(snap.data().users) ? snap.data().users : [];
+    if (users.includes(uid)) { if (users.length >= 2) await flagReferralBlock([uid], 'same_deposit_number', { last4: key.slice(-4) }); return; }
+    const next = users.concat(uid).slice(-50);
+    if (snap.exists) await ref.update({ users: next, count: next.length, updatedAt: FieldValue.serverTimestamp() });
+    else await ref.set({ last4: key.slice(-4), users: next, count: next.length, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    if (next.length >= 2) await flagReferralBlock(next, 'same_deposit_number', { last4: key.slice(-4) });
+  });
+}
 let _referralScanning = false;
 async function scanReferralAbuse() {
-  if (_referralScanning) return { busy: true, ipGroups: 0, numberGroups: 0, flagged: 0 };
+  if (_referralScanning) return { busy: true, ipGroups: 0, numberGroups: 0, depositGroups: 0, flagged: 0 };
   _referralScanning = true;
-  const out = { busy: false, ipGroups: 0, numberGroups: 0, flagged: 0 };
+  const out = { busy: false, ipGroups: 0, numberGroups: 0, depositGroups: 0, flagged: 0 };
   try {
     const ips = await db.collection('memberIps').limit(100000).get();
     for (const d of ips.docs) {
@@ -2269,6 +2296,18 @@ async function scanReferralAbuse() {
     }
     for (const [num, set] of byNumber) {
       if (set.size >= 2) { out.numberGroups++; out.flagged += await flagReferralBlock([...set], 'same_wallet', { last4: num.slice(-4) }); }
+    }
+    // Deposits: every recharge ever started (any status), by the number paid from.
+    const byPayer = new Map();
+    const deps = await db.collection('pendingDeposits').limit(300000).get();
+    for (const d of deps.docs) {
+      const x = d.data(), key = depositNumberKey(x.method === 'manual' ? x.senderPhone : (x.phone || x.senderPhone));
+      if (!x.userId || !key) continue;
+      let set = byPayer.get(key); if (!set) byPayer.set(key, set = new Set());
+      set.add(String(x.userId));
+    }
+    for (const [key, set] of byPayer) {
+      if (set.size >= 2) { out.depositGroups++; out.flagged += await flagReferralBlock([...set], 'same_deposit_number', { last4: key.slice(-4) }); }
     }
   } finally { _referralScanning = false; }
   return out;
@@ -5661,6 +5700,7 @@ app.post('/deposit/marzpay', async (req, res) => {
       regionKey: currentRegionKey(),
       date, time, createdAt: FieldValue.serverTimestamp()
     });
+    noteDepositNumber(userId, phone);
     if (order) { await order.ref.update({ depositId: depRef.id, reference: ref }); orderLinked = true; }
     // ANSWER FIRST. Owner: "sometimes a prompt may come when the screen is
     // just redirecting to payment page, so it is slow to redirect."
@@ -10153,6 +10193,7 @@ app.post('/deposit/manual/order', async (req, res) => {
         regionKey: currentRegionKey(), date, time,
         expiresAt: new Date(expiresMs), createdAt: FieldValue.serverTimestamp(),
       });
+      if (!isCoin) noteDepositNumber(userId, payerStored);
       fields = { network, assignedNumber: ch.accountNumber, assignedName: ch.accountName, amount: amt, usdtAmount, label: ch.label || '' };
     }
     const coin = cryptoNetworkOf(fields.network);
@@ -10691,7 +10732,7 @@ app.post('/admin/transactions/list', async (req, res) => {
     res.json({ status: 'success', transactions, truncated, regionKey: want || 'all' });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-const REFERRAL_FLAG_REASONS = { same_ip: 'Same IP address as another account', same_wallet: 'Same withdrawal number as another account', same_wallet_try: 'Tried a withdrawal number saved by another account', admin: 'Blocked by the owner' };
+const REFERRAL_FLAG_REASONS = { same_ip: 'Same IP address as another account', same_wallet: 'Same withdrawal number as another account', same_wallet_try: 'Tried a withdrawal number saved by another account', same_deposit_number: 'Same deposit number as another account', admin: 'Blocked by the owner' };
 app.get('/admin/referral-flags', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
