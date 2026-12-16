@@ -28,7 +28,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const A = (p, b) => fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify(b || {}) }).then(r => r.json());
-  await A('/admin/settings/update', { settings: { minDeposit: 5000, minWithdraw: 5000, withdrawFeePct: 10, requireInvestToWithdraw: false, maxWithdrawalsPerMonth: 0, withdrawWindowEnabled: false, depositNotice: false } });
+  await A('/admin/settings/update', { settings: { minDeposit: 5000, minWithdraw: 5000, withdrawFeePct: 10, requireInvestToWithdraw: false, maxWithdrawalsPerMonth: 0, withdrawWindowEnabled: false } });
   // a member who recharged through MarzPay and asked for a withdrawal
   const PH = '772000111', su = await J('POST', '/auth/signup', { phone: PH, password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); const T = su.j.token;
   const o = await J('POST', '/deposit/marzpay/order', { amount: 50000 }, T); await sleep(900); for (const t of collects.values()) t.status = 'completed'; await J('POST', '/deposit/marzpay/status', { depositId: o.j.depositId }, T);

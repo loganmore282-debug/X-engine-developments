@@ -2154,7 +2154,7 @@ async function liveRefreshVisible(){
     if (sr.status === 'success') {
       const changed = liveChanged('settings', sr.settings);
       STATE.settings = sr.settings || {};
-      if (changed) { applyBrandName(); patchAuthRow(); }
+      if (changed) { applyBrandName(); }
     } else { _liveSettingsAt = 0; ok = false; }
   }
 
@@ -3437,7 +3437,6 @@ async function renderAccount(){
     ${ptMenuRow('mail', 'Messages', 'openMessagesSheet()', true)}
     ${ptMenuRow('lock', 'Login Password', 'openChangeLoginPasswordSheet()')}
     ${ptMenuRow('shield', 'Trade Password', 'openChangeTradePasswordSheet()')}
-    ${gaMenuRowHtml()}
     ${ptMenuRow('card', 'Withdrawal account', 'openWalletSheet()')}
     ${ptMenuRow('bell', 'Gift Code', 'openChestSheet()')}
     ${ptMenuRow('down', 'APP Download', 'openDownloadPage()')}
@@ -3971,191 +3970,6 @@ window.submitTradePasswordChange = async function(){
   notify(first ? 'Trade password saved' : 'Trade password changed');
 };
 
-// ── GOOGLE AUTHENTICATOR (the second step of every withdrawal; compulsory unless the owner switches the rule off) ──
-// Owner: "after the Trade Password, one has to put in the authenticator code; one has to enable it; one downloads Google Authenticator."
-// The SERVER decides whether a code is needed (it reads the account); this page only turns it on and off. The secret is made by the server, shown here
-// once as a link, a setup key and a picture drawn on this phone (the vendored qrcode-generator): it is never sent to any outside service.
-var _ga = { view: 'loading', setup: null, codes: null, status: null, action: '', forWithdraw: false, amount: '' };
-// COMPULSORY (owner: "make it compulsory ... if he had not, he has to download and do the process"). The SERVER refuses a withdrawal from a member who has not
-// set it up; the app only tells them first and takes them there (their amount is kept for when they come back).
-// Admin > Settings is the switch of the WHOLE feature (owner: "if I toggle this off, even the category of Google Authenticator in the user panel should go away"):
-// off = no Google Authenticator row on the My page, no code asked at a withdrawal, from anybody. authRequiredToWithdraw() is that switch.
-function authRequiredToWithdraw(){ return (STATE.settings || {}).requireTwofaToWithdraw !== false; }
-function witNeedsAuthSetup(){ return authRequiredToWithdraw() && !!STATE.account && STATE.account.twofaEnabled !== true; }
-// The My page row: drawn only while the feature is on, and added / taken away in place when the setting changes while the page is open (the live settings
-// check calls patchAuthRow; it never repaints the page).
-function gaMenuRowHtml(){ return authRequiredToWithdraw() ? ptMenuRow('auth', 'Google Authenticator', 'openAuthenticatorSheet()').replace('<button ', '<button data-ga-row="1" ') : ''; }
-function patchAuthRow(){
-  const menu = document.querySelector('.pt-menu'); if (!menu) return;
-  const row = menu.querySelector('[data-ga-row]'), want = authRequiredToWithdraw();
-  if (!want && row) row.remove();
-  else if (want && !row) {
-    const t = document.createElement('div'); t.innerHTML = gaMenuRowHtml(); const el = t.firstElementChild; if (!el) return;
-    const after = [...menu.children].find(b => /Mot de passe de transaction/.test(b.textContent || ''));
-    if (after) after.after(el); else menu.appendChild(el);
-  }
-}
-var GA_PLAY = 'https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2';
-var GA_STORE = 'https://apps.apple.com/app/google-authenticator/id388497605';
-// The authenticator reads the phone's own clock: when that is more than 20 seconds away from the server's, its codes cannot match.
-function gaClockSecs(){ return Math.round(Math.abs(_ptSkewMs) / 1000); }
-function gaClockWarning(){
-  const off = gaClockSecs();
-  return off > 20 ? `<p class="pt-ga-warn">Your phone's clock is about ${off} seconds away from the real time, so authenticator codes will not match. Turn on automatic date and time in your phone settings.</p>` : '';
-}
-function gaCodeBox(id, placeholder, any){
-  return `<div class="pt-pbox"><input id="${id}" type="text" ${any ? 'maxlength="11" inputmode="text" autocapitalize="characters"' : 'maxlength="6" inputmode="numeric"'} placeholder="${esc(placeholder)}" autocomplete="one-time-code" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore oninput="ptPwClear()"></div>`;
-}
-// The setup picture: one SVG path of the dark squares, drawn here with a 4-square white border, so a camera can read it.
-function ptQrSvg(text){
-  if (typeof qrcode !== 'function') return '';
-  const q = qrcode(0, 'L'); q.addData(String(text)); q.make();
-  const n = q.getModuleCount(), quiet = 4, size = n + quiet * 2;
-  let d = '';
-  for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (q.isDark(r, c)) { let e = c; while (e < n && q.isDark(r, e)) e++; d += 'M' + (c + quiet) + ' ' + (r + quiet) + 'h' + (e - c) + 'v1h-' + (e - c) + 'z'; c = e; } else c++; } }
-  return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="Image de configuration pour Google Authenticator" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
-}
-function gaOffHtml(){
-  const hero = `<h2>Google Authenticator is required</h2><p>${_ga.forWithdraw ? 'You need it before you can withdraw. ' : ''}After your Trade Password, every withdrawal also asks for a 6-digit code from Google Authenticator. Setup takes about two minutes.</p>`;
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge">${PT_MENU_IC.auth}</span>${hero}</section>
-  <section class="pt-ga-card"><div class="pt-ga-step"><i>1</i><div><b>Download Google Authenticator</b><span>A free app from Google. Install it on your phone first.</span></div></div>
-    <div class="pt-ga-stores"><a href="${GA_PLAY}" target="_blank" rel="noopener">Google Play</a><a href="${GA_STORE}" target="_blank" rel="noopener">App Store</a></div></section>
-  <section class="pt-ga-card"><div class="pt-ga-step"><i>2</i><div><b>Enter your Trade Password</b><span>This confirms it is really you.</span></div></div>
-    <div class="pt-ga-form">${vPwBox('gaPin', 'Enter trade password', true)}<p class="pt-pwerr" id="ptPwErr"></p>
-    <button type="button" class="pt-ga-btn" id="gaStartBtn" onclick="gaStart()">Continuer</button></div></section>${gaClockWarning()}`;
-}
-function gaSetupHtml(){
-  const s = _ga.setup || {}, groups = String(s.secret || '').match(/.{1,4}/g) || [], key = groups.slice(0, 4).join(' ') + '<br>' + groups.slice(4).join(' ');   // two tidy lines of four groups (base32 letters and digits only, nothing to escape)
-  return `<section class="pt-ga-card"><div class="pt-ga-step"><i>1</i><div><b>Add this account to Google Authenticator</b><span>Choose the method that suits you.</span></div></div>
-    <a class="pt-ga-btn" href="${esc(s.otpauth)}">Ouvrir Google Authenticator</a>
-    <p class="pt-ga-note">If nothing opens, install the app first (Google Play or App Store), then use the setup key below.</p>
-    <p class="pt-ga-or"><span>or type the setup key</span></p>
-    <div class="pt-ga-key" id="gaKey">${key}</div>
-    <button type="button" class="pt-ga-btn line" onclick="copyText('${esc(s.secret)}')">Copy the key</button>
-    <p class="pt-ga-note">In the app, tap <b>+</b>, then <b>Enter a setup key</b>. Account: ${esc(s.issuer)}. Key type: <b>Time-based</b>.</p>
-    <p class="pt-ga-or"><span>ou scannez l'image</span></p>
-    <div class="pt-ga-qr" id="gaQr"></div>
-    <p class="pt-ga-note">Scan it with Google Authenticator on another phone or a tablet.</p></section>
-  <section class="pt-ga-card"><div class="pt-ga-step"><i>2</i><div><b>Enter the 6-digit code</b><span>Google Authenticator now shows a 6-digit code for ${esc(s.issuer)}. Enter it here to finish.</span></div></div>
-    <div class="pt-ga-form">${gaCodeBox('gaCode', 'Type the 6-digit code')}<p class="pt-pwerr" id="ptPwErr"></p>
-    <button type="button" class="pt-ga-btn" id="gaConfirmBtn" onclick="gaConfirm()">Activer</button>
-    <button type="button" class="pt-ga-btn line" onclick="gaCancel()">Cancel</button></div></section>${gaClockWarning()}`;
-}
-function gaCodesHtml(){
-  const codes = _ga.codes || [];
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge on">${PT_MENU_IC.tick}</span><h2>Google Authenticator is on</h2><p>Save your backup codes now.</p></section>
-  <section class="pt-ga-card"><b class="pt-ga-h">Vos codes de secours</b>
-    <p class="pt-ga-note left">If you lose your phone, one of these codes lets you withdraw once. Each code works only once. They are shown only now: write them down or copy them and keep them safe.</p>
-    <div class="pt-ga-codes">${codes.map(c => `<span>${esc(c)}</span>`).join('')}</div>
-    <button type="button" class="pt-ga-btn line" onclick="copyText('${esc(codes.join('  '))}')">Copier tous les codes</button>
-    <button type="button" class="pt-ga-btn" onclick="gaCodesDone()">I have saved them</button></section>`;
-}
-function gaOnHtml(){
-  const st = _ga.status || {}, left = Number(st.backupLeft) || 0;
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge on">${PT_MENU_IC.tick}</span><h2>Google Authenticator is on</h2>${st.enabledAt ? `<p>Turned on ${esc(joinedStamp(st.enabledAt))}</p>` : ''}</section>
-  <section class="pt-ga-card"><p class="pt-ga-line">Every withdrawal asks for your Trade Password and a 6-digit code from Google Authenticator.</p>
-    <p class="pt-ga-line"><b>Codes de secours restants :</b> ${left} sur 8</p>${left <= 2 ? '<p class="pt-ga-warn">You are running low on backup codes. Make new ones.</p>' : ''}
-    <button type="button" class="pt-ga-btn line" onclick="gaManage('codes')">Nouveaux codes de secours</button>
-    <button type="button" class="pt-ga-btn" onclick="gaManage('off')">Disable</button></section>${gaClockWarning()}`;
-}
-function gaManageHtml(){
-  const off = _ga.action === 'off';
-  return `<section class="pt-ga-card"><b class="pt-ga-h">${off ? 'Turn off Google Authenticator' : 'Make new backup codes'}</b>
-    <p class="pt-ga-note left">${off ? 'You will not be able to withdraw until you set Google Authenticator up again.' : 'Your old backup codes stop working as soon as the new ones are made.'}</p>
-    <div class="pt-ga-form"><label for="gaPin">Mot de passe de transaction</label>${vPwBox('gaPin', 'Enter trade password', true)}
-    <label for="gaCode">Authenticator code</label>${gaCodeBox('gaCode', '6-digit code or backup code', true)}<p class="pt-pwerr" id="ptPwErr"></p>
-    <button type="button" class="pt-ga-btn" id="gaDoBtn" onclick="gaDoManage()">${off ? 'Turn Off' : 'Make New Codes'}</button>
-    <button type="button" class="pt-ga-btn line" onclick="gaBack()">Cancel</button></div></section>${gaClockWarning()}`;
-}
-function gaDisabledHtml(){
-  return `<section class="pt-ga-card pt-ga-hero"><span class="pt-ga-badge">${PT_MENU_IC.auth}</span><h2>Google Authenticator is switched off</h2><p>It is not needed right now. Withdrawals ask only for your Trade Password.</p></section>`;
-}
-function gaPaint(){
-  const host = $('gaBody'); if (!host) return;
-  const v = _ga.view;
-  host.innerHTML = v === 'loading' ? '<div class="mg-nomem">Loading...</div>'
-    : v === 'error' ? '<div class="v-empty" onclick="gaLoad()">Could not load. Tap to retry.</div>'
-    : v === 'disabled' ? gaDisabledHtml()
-    : v === 'off' ? gaOffHtml() : v === 'setup' ? gaSetupHtml() : v === 'codes' ? gaCodesHtml() : v === 'manage' ? gaManageHtml() : gaOnHtml();
-  if (v === 'setup') { const q = $('gaQr'); if (q) q.innerHTML = ptQrSvg((_ga.setup || {}).otpauth); }
-  $('sheetBg').scrollTop = 0;
-}
-async function gaLoad(){
-  _ga.view = 'loading'; gaPaint();
-  const r = await api('/account/2fa/status');
-  if (r.stale || !$('gaBody')) return;
-  if (r.status !== 'success') { _ga.view = 'error'; return gaPaint(); }
-  _ga.status = r; if (STATE.account) STATE.account.twofaEnabled = r.enabled === true;
-  if (r.available === false) { if (STATE.settings) STATE.settings.requireTwofaToWithdraw = false; patchAuthRow(); _ga.view = 'disabled'; return gaPaint(); }   // the owner switched the feature off
-  if (r.enabled && _ga.forWithdraw) return gaReturnToWithdraw();   // it was already on (the app held an old copy of the account): nothing to set up
-  _ga.view = r.enabled ? 'on' : 'off'; gaPaint();
-}
-window.openAuthenticatorSheet = function(opts){
-  _ga = { view: 'loading', setup: null, codes: null, status: null, action: '', forWithdraw: !!(opts && opts.forWithdraw), amount: (opts && opts.amount) || '' };
-  openSheet('Google Authenticator', '<div class="pt-ga" id="gaBody"></div>');
-  gaLoad();
-};
-window.gaStart = async function(){
-  const pin = ($('gaPin').value || '').trim();
-  if (!/^\d{6}$/.test(pin)) return ptPwError('Enter your 6-digit Trade Password.');
-  const btn = $('gaStartBtn'); btn.disabled = true;
-  const r = await post('/account/2fa/start', { pin });
-  if (r.stale) return;
-  if ($('gaStartBtn')) $('gaStartBtn').disabled = false;
-  if (r.status !== 'success') {
-    if (r.code === 'TWOFA_ALREADY_ON') return gaLoad();
-    return ptPwError(r.message || 'Could not start. Please try again.');
-  }
-  _ga.setup = r; _ga.view = 'setup'; gaPaint();
-};
-window.gaConfirm = async function(){
-  const code = ($('gaCode').value || '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(code)) return ptPwError('Enter the 6-digit code from Google Authenticator.');
-  const btn = $('gaConfirmBtn'); btn.disabled = true;
-  const r = await post('/account/2fa/confirm', { code });
-  if (r.stale) return;
-  if ($('gaConfirmBtn')) $('gaConfirmBtn').disabled = false;
-  if (r.status !== 'success') {
-    if (r.code === 'TWOFA_NO_SETUP') { _ga.setup = null; _ga.view = 'off'; gaPaint(); return notify(r.message); }
-    return ptPwError((r.message || 'Could not turn it on.') + (r.code === 'TWOFA_INVALID' && gaClockSecs() > 20 ? ` Your phone's clock is about ${gaClockSecs()} seconds off.` : ''));
-  }
-  if (STATE.account) STATE.account.twofaEnabled = true;
-  _ga.setup = null; _ga.codes = r.backupCodes || []; _ga.view = 'codes'; gaPaint();
-};
-window.gaCodesDone = function(){ _ga.codes = null; if (_ga.forWithdraw) return gaReturnToWithdraw(); gaLoad(); };
-// Set up from the Withdraw button: back to the Withdraw page with the amount that was typed, and the member can go on (Trade Password, then the code).
-function gaReturnToWithdraw(){
-  const amount = _ga.amount || '';
-  _ga.forWithdraw = false;
-  openWithdrawSheet();
-  const f = $('witAmount'); if (f && amount) { f.value = amount; syncWithdrawReceiveAmt(); }
-  notify('Google Authenticator setup done. You can withdraw now.');
-}
-// Tapping Withdraw without it: say why (the usual notice), then open the set-up page, unless the member has already left the Withdraw page.
-function gaRequiredNotice(){
-  const amount = $('witAmount') ? $('witAmount').value : '';
-  notify('Google Authenticator is required to withdraw. Set it up first.', () => {
-    if (_openSheetTitle !== 'Withdraw') return;
-    openAuthenticatorSheet({ forWithdraw: true, amount });
-  });
-}
-window.gaCancel = function(){ _ga.setup = null; _ga.view = 'off'; gaPaint(); };
-window.gaManage = function(action){ _ga.action = action; _ga.view = 'manage'; gaPaint(); };
-window.gaBack = function(){ _ga.view = 'on'; gaPaint(); };
-window.gaDoManage = async function(){
-  const off = _ga.action === 'off';
-  const pin = ($('gaPin').value || '').trim(), code = ($('gaCode').value || '').trim();
-  if (!/^\d{6}$/.test(pin)) return ptPwError('Enter your 6-digit Trade Password.');
-  if (!code) return ptPwError('Enter the 6-digit code from Google Authenticator, or a backup code.');
-  const btn = $('gaDoBtn'); btn.disabled = true;
-  const r = await post(off ? '/account/2fa/disable' : '/account/2fa/backup-codes', { pin, code });
-  if (r.stale) return;
-  if ($('gaDoBtn')) $('gaDoBtn').disabled = false;
-  if (r.status !== 'success') return ptPwError(r.message || 'Could not finish. Please try again.');
-  if (off) { if (STATE.account) STATE.account.twofaEnabled = false; _ga.view = 'off'; gaPaint(); return notify('Google Authenticator is switched off'); }
-  _ga.codes = r.backupCodes || []; _ga.view = 'codes'; gaPaint();
-};
-
 // ── TREASURE CHEST (Chest.dc.html / ChestSuccess.dc.html) ──
 // The bouncing chest on Home opens this full screen: glowing ring, bouncing
 // chest artwork, key field, OPEN CHEST. A valid key flashes the green
@@ -4360,7 +4174,7 @@ function maybeAnnounceOnEntry(loaderGoing){
 var SHEET_LABELS = {
   'About Us': 'About Us', 'Balance Detail': 'Balance Detail', 'Bank Cards': 'Withdrawal accounts', 'Change Login Password': 'Change login password',
   'Change Trade Password': 'Change Trade Password', 'Deposit': 'Deposit', 'Download App': "Download app", 'Gift Code': 'Gift Code',
-  'Google Authenticator': 'Google Authenticator', 'Messages': 'Messages', 'Order Gifts': 'Order gifts', 'Withdraw': 'Withdraw'
+  'Messages': 'Messages', 'Order Gifts': 'Order gifts', 'Withdraw': 'Withdraw'
 };
 function sheetLabel(title){ const s = String(title == null ? '' : title); return SHEET_LABELS[s] || s; }
 function openSheet(title, bodyHtml){
@@ -4434,7 +4248,6 @@ function resetOverlayState(){
   const win = $('ptClaimBg'); if (win) win.remove();
   const gw = $('ptWinBg'); if (gw) gw.remove();            // the Gift Code win card (it shows the New Balance)
   const pin = $('pinBg'); if (pin) pin.classList.remove('show');   // the Trade Password dialog
-  const tp = $('totpBg'); if (tp) tp.classList.remove('show');     // the authenticator code dialog
   _openSheetTitle = null; _withdrawSubmitting = false;
   try { if (_mp.stage) { const k = localStorage.getItem(WV_RESUME_KEY); mpCloseRoot(); _mp.pushed = 0; if (k) localStorage.setItem(WV_RESUME_KEY, k); } } catch (_) {}   // the payment pages go with the session; where the member was is kept for the next sign-in
 }
@@ -5160,28 +4973,6 @@ function askTradePin(){
     input.onkeydown = e => { if (e.key === 'Enter') done(input.value.trim()); };
   });
 }
-// The second step of a withdrawal, only for a member who turned Google Authenticator on: the 6-digit code (or one backup code). Resolves with the typed text, or null when cancelled.
-function askAuthCode(){
-  return new Promise(resolve => {
-    const bg = $('totpBg'); if (!bg) return resolve('');
-    const input = $('totpInput'); let backup = false;
-    const setMode = b => {
-      backup = b; input.value = ''; input.maxLength = b ? 11 : 6; input.setAttribute('inputmode', b ? 'text' : 'numeric'); input.placeholder = b ? 'Enter a backup code' : 'Type the 6-digit code';
-      $('totpAlt').textContent = b ? 'Use the 6-digit code instead' : 'Use a backup code instead';
-      $('totpHelp').textContent = b ? 'Type one of the backup codes you saved. Each one works only once.' : 'Open Google Authenticator and type the code it shows now.';
-    };
-    setMode(false);
-    const warn = $('totpWarn'); if (warn) { const off = gaClockSecs(); warn.textContent = off > 20 ? `Your phone's clock is about ${off} seconds away from the real time, so the code will not match. Turn on automatic date and time.` : ''; }
-    bg.classList.add('show');
-    setTimeout(() => { try { input.focus(); } catch (_) {} }, 60);
-    const done = v => { bg.classList.remove('show'); $('totpOk').onclick = $('totpNo').onclick = $('totpAlt').onclick = null; bg.onclick = null; input.onkeydown = null; resolve(v); };
-    $('totpOk').onclick = () => done(input.value.trim());
-    $('totpNo').onclick = () => done(null);
-    $('totpAlt').onclick = () => { setMode(!backup); try { input.focus(); } catch (_) {} };
-    bg.onclick = e => { if (e.target === bg) done(null); };
-    input.onkeydown = e => { if (e.key === 'Enter') done(input.value.trim()); };
-  });
-}
 // Transaction Statement (openBalanceRecordSheet()) is cache-first: it paints from
 // whatever STATE.transactions already holds, and per Round 55's own fix,
 // deliberately does NOT repaint once its own background refetch lands (that
@@ -5234,21 +5025,11 @@ window.submitWithdraw = async function(){
   const win = withdrawWindow(STATE.settings || {});
   if (win.enabled && !win.open && !(STATE.account && STATE.account.withdrawAnytime))
     return notify(`Withdrawals are open from ${win.from} to ${win.to}. Please come back then.`);
-  // COMPULSORY Google Authenticator: no set-up yet -> the member is told and taken to the set-up page BEFORE any Trade Password is asked (the server refuses
-  // the withdrawal as well, so a changed app gains nothing).
-  if (witNeedsAuthSetup()) return gaRequiredNotice();
   // Snack has no Trade Password: the member taps Withdraw and the request goes straight through.
-  // Google Authenticator, when the member turned it on: the code is asked right after the Trade Password. The SERVER enforces it either way.
-  let witCode = '';
-  if (authRequiredToWithdraw() && STATE.account && STATE.account.twofaEnabled) {
-    witCode = await askAuthCode();
-    if (witCode === null) return;
-    if (!witCode) return notify('Enter the 6-digit code from Google Authenticator.');
-  }
   _withdrawSubmitting = true;
   submitBtn.disabled = true;
   let r;
-  try { r = await post('/withdraw/request', Object.assign({ amount, network: acct.network, phone: acct.phone }, witCode ? { totp: witCode } : {})); }
+  try { r = await post('/withdraw/request', { amount, network: acct.network, phone: acct.phone }); }
   finally {
     _withdrawSubmitting = false;
     submitBtn.disabled = false;
@@ -5261,14 +5042,6 @@ window.submitWithdraw = async function(){
   }
   if (r.stale) return;
   if (r.status !== 'success') {
-    // Whatever the server says about the rule wins over the app's copy of it (settings are refreshed every 30 seconds): any Google Authenticator refusal means it is ON.
-    if (/^TWOFA_/.test(r.code || '') && STATE.settings) STATE.settings.requireTwofaToWithdraw = true;
-    if (r.code === 'TWOFA_REQUIRED' && STATE.account) STATE.account.twofaEnabled = true;   // the account says it is on: the next tap asks for the code
-    if (r.code === 'TWOFA_SETUP_REQUIRED') {   // the server says it is compulsory and not set up (the app held an old copy of the account or of the rule)
-      if (STATE.account) STATE.account.twofaEnabled = false;
-      if (STATE.settings) STATE.settings.requireTwofaToWithdraw = true;
-      return gaRequiredNotice();
-    }
     return notify(r.message || 'Could not request withdrawal.');
   }
   // Owner: "why when l withdrawal the value still remains???"
@@ -5283,7 +5056,7 @@ window.submitWithdraw = async function(){
   }
   // Owner: "on withdrawal submission, just that notify should say that withdrawal submitted successfully".
   // OK then opens the withdrawal records, where the request shows as processing.
-  notify('Withdrawal submitted successfully' + (r.usedBackupCode ? `. You have ${Number(r.backupLeft) || 0} code${Number(r.backupLeft) === 1 ? '' : 's'} de secours.` : ''), () => openBalanceRecordSheet('withdraw'));
+  notify('Withdrawal submitted successfully', () => openBalanceRecordSheet('withdraw'));
   if (_openSheetTitle === 'Withdraw' && $('witSubmitBtn') === submitBtn) closeSheet({ fromAction: true });
   refreshAfterWithdraw();
 };
@@ -5897,6 +5670,9 @@ window.openMessageDetail = async function(index){
 };
 // ---- Balance Record: All / Recharge / Withdraw
 var _snRecTab = 'all';
+// What each ledger row is called in Records (name, and whether it adds to or takes from the wallet). Anything not listed still shows, under its own type name.
+var SN_REC_KINDS = { deposit: ['Deposit', 1], withdraw: ['Withdraw', -1], cashback: ['Profit', 1], commission: ['Commission', 1], promocode: ['Treasure', 1], checkin: ['Check-in', 1], order_gift: ['Gift', 1], admin_credit: ['Gift', 1], welcome_bonus: ['Bonus', 1], app_claim: ['Bonus', 1], team_reward: ['Team reward', 1], referral_target: ['Reward', 1], mission_salary: ['Salary', 1], mission_deposit_reward: ['Reward', 1], investment: ['Purchase', -1], investment_refund: ['Refund', 1], admin_debit: ['Adjustment', -1] };
+function snRecKind(x){ const k = SN_REC_KINDS[x.type]; if (k) return { name: k[0], sign: k[1] }; const n = String(x.type || 'Record').replace(/_/g, ' '); return { name: n.charAt(0).toUpperCase() + n.slice(1), sign: (Number(x.amount) || 0) < 0 ? -1 : 1 }; }
 window.openBalanceRecordSheet = function(tab){
   _snRecTab = tab === 'deposit' || tab === 'recharge' ? 'recharge' : tab === 'withdraw' ? 'withdraw' : 'all';
   openSheet('All', '<div id="snRec"></div>'); snPaintRec();
@@ -5904,11 +5680,12 @@ window.openBalanceRecordSheet = function(tab){
 };
 function snPaintRec(){
   const box = $('snRec'); if (!box) return; const tab = _snRecTab, all = (STATE.transactions || []).slice().sort((a, b) => (b.createdAt && b.createdAt.seconds || 0) - (a.createdAt && a.createdAt.seconds || 0));
-  const rows = all.filter(x => tab === 'all' ? (x.type === 'deposit' || x.type === 'withdraw' || x.type === 'admin_credit') : tab === 'recharge' ? (x.type === 'deposit' || x.type === 'admin_credit') : x.type === 'withdraw');
+  const rows = all.filter(x => tab === 'all' ? true : tab === 'recharge' ? x.type === 'deposit' : x.type === 'withdraw');
   const tabs = [['all', 'All'], ['recharge', 'Recharge'], ['withdraw', 'Withdraw']].map(([k, l]) => '<button type="button" class="' + (tab === k ? 'on' : '') + '" onclick="_snRecTab=\'' + k + '\';snPaintRec()">' + l + '</button>').join('');
-  const card = x => { const wd = x.type === 'withdraw', amt = Math.abs(Number(x.displayAmount != null ? x.displayAmount : x.amount) || 0), st = String(x.status || ''), ok = /success|processed|paid|matched|completed/i.test(st), bad = /declin|reject|fail/i.test(st);
-    const label = wd ? (ok ? 'Paid' : bad ? 'Failed' : 'Pending') : (ok ? 'Success' : bad ? 'Failed' : 'Pending Deposit');
-    return '<article class="sn-rc"><span class="sn-rl">' + (wd ? 'W' : 'D') + '</span><div><b>' + (wd ? 'Withdraw' : 'Deposit') + '</b><em class="' + (wd ? '-' : '+') + '">' + (wd ? '-' : '+') + esc(snPlain(amt)) + '</em><small>' + esc(snStamp(x.createdAt)) + '</small><span class="' + (ok ? 'ok' : bad ? 'bad' : 'pend') + '">' + label + '</span></div></article>'; };
+  const card = x => {
+    const kd = snRecKind(x), wd = x.type === 'withdraw', dep = x.type === 'deposit', amt = Math.abs(Number(x.displayAmount != null ? x.displayAmount : x.amount) || 0), st = String(x.status || 'success'), ok = /success|processed|paid|matched|completed/i.test(st), bad = /declin|reject|fail/i.test(st);
+    const label = wd ? (ok ? 'Paid' : bad ? 'Failed' : 'Pending') : dep ? (ok ? 'Success' : bad ? 'Failed' : 'Pending Deposit') : (bad ? 'Failed' : 'Success'), good = wd ? ok : dep ? ok : !bad, sign = kd.sign < 0 ? '-' : '+';
+    return '<article class="sn-rc"><span class="sn-rl">' + esc(kd.name.charAt(0)) + '</span><div><b>' + esc(kd.name) + '</b><em class="' + sign + '">' + sign + esc(snPlain(amt)) + '</em><small>' + esc(snStamp(x.createdAt)) + '</small><span class="' + (good ? 'ok' : bad ? 'bad' : 'pend') + '">' + label + '</span></div></article>'; };
   box.innerHTML = '<div class="sn-rtabs">' + tabs + '</div>' + (rows.length ? '<div class="sn-rl2">' + rows.map(card).join('') + '</div>' : '<div class="sn-rcard">' + snEmpty('No Records') + '</div>');
 }
 // ---- Wallet ("Bind Bank Address")
@@ -5974,24 +5751,7 @@ window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minD
     if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
     snHold(true, 'Processing...');
     setTimeout(() => { snHold(false); notify('Recharges are not available right now.'); }, 650); };
-  if (st.depositNotice !== false) return snDepNotice(go);   // the red maintenance popup first (Admin > Settings switch), then the payment goes on
   go(); };
-// ---- the red "deposits under maintenance" popup: shown when Pay is tapped, the member taps OK and the payment goes on (processing, then BankPay's page)
-var _snDepCb = null;
-function snDepNotice(cb){
-  if ($('snMnt')) return;   // already showing: a second tap on Pay does nothing
-  _snDepCb = cb;
-  const el = document.createElement('div'); el.id = 'snMnt'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true');
-  el.innerHTML = '<div class="m-card"><svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18.2a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4.5"/><circle cx="12" cy="17.6" r="0.6" fill="#fff"/></svg>'
-    + '<p>Deposits via MTN Money are under maintenance.</p><button type="button" onclick="snDepNoticeOk()">OK</button></div>';
-  document.body.appendChild(el); void el.offsetWidth; el.classList.add('show');
-  try { translateTree(el); } catch (_) {}
-}
-window.snDepNoticeOk = function(){
-  const el = $('snMnt'); if (!el) return;
-  const cb = _snDepCb; _snDepCb = null; el.classList.remove('show');
-  setTimeout(() => { try { el.remove(); } catch (_) {} if (cb) try { cb(); } catch (_) {} }, 180);
-};   // no gateway is connected: nothing else to open (Snack has no other payment pages)
 // ---- BankPay: Pay shows the loader, then goes straight to BankPay's payment page (no card in between); the app checks the order in the background and says when the wallet is credited
 var _snBp = { id: '', amount: 0, timer: null, busy: false, open: false, tries: 0, seq: 0 };
 function snBpProc(on){ snHold(!!on, 'Processing...'); }   // OUR loader (skeleton + box) saying Processing..., not a separate popup

@@ -22,7 +22,7 @@ const acct = async m => (await J('GET', '/account', null, m.tok)).j.account || {
 const bal = async m => (await acct(m)).walletBalance;
 (async () => {
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
-  await ADM('/admin/settings/update', { settings: { welcomeBonus: 0, withdrawWindowEnabled: false, withdrawMethod: 'manual', maxWithdrawalsPerDay: 0, requireInvestToWithdraw: false, requireTwofaToWithdraw: false } });
+  await ADM('/admin/settings/update', { settings: { welcomeBonus: 0, withdrawWindowEnabled: false, withdrawMethod: 'manual', maxWithdrawalsPerDay: 0, requireInvestToWithdraw: false } });
   const prods = (await J('GET', '/public/products')).j.products || [];
   const vip1 = prods.find(p => p.price > 0 && p.isOpen !== false) || {}; ok(vip1.key, 'a product is open to buy', prods.slice(0, 2));
   const fund = async (m, amt) => ADM('/admin/deposit', { userId: m.uid, amount: amt, description: 'audit' });

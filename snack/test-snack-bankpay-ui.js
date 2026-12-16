@@ -38,17 +38,9 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(await p.evaluate(() => { const b = [...document.querySelectorAll('.sn-chs button')]; return b.length === 1 && b[0].textContent.trim() === 'BankPay' && !/ASEBY/i.test(document.body.innerText); }), 'only one channel, BankPay (no ASEBY 1 to 4)');
     ok(await p.evaluate(() => { const b = document.querySelector('.sn-chs.one button'); const r = b.getBoundingClientRect(); return r.width < document.documentElement.clientWidth * 0.6; }), 'the BankPay button is short, not full width');
     // Pay: the loader first, then BankPay's page in this same tab, and no "Complete your payment" card at all
-    // the red maintenance popup first (on by default): the loader and BankPay only come after OK, and a second Pay tap does not stack another popup
-    ok(await p.evaluate(() => (STATE.settings || {}).depositNotice === true), 'the maintenance notice is on by default');
+    // no maintenance popup any more: Pay goes straight to the loader, and nothing in the page is called snMnt
     await p.evaluate(() => snRechAmt(2500)); await p.click('#depSubmitBtn'); await sleep(450);
-    const pop = await p.evaluate(() => { const e = document.getElementById('snMnt'); if (!e) return null; const c = e.querySelector('.m-card'), cs = getComputedStyle(c), b = c.querySelector('button'); const cv = document.getElementById('snCover'); return { text: c.querySelector('p').textContent, bg: cs.backgroundColor, col: getComputedStyle(c.querySelector('p')).color, btn: b.textContent, show: e.classList.contains('show'), cover: !!cv && cv.classList.contains('show'), z: Number(getComputedStyle(e).zIndex) }; });
-    ok(pop && pop.show && pop.bg === 'rgb(230, 0, 0)' && pop.col === 'rgb(255, 255, 255)' && pop.btn === 'OK', 'a red popup with white text and an OK button opens when Pay is tapped ' + JSON.stringify(pop));
-    ok(pop && /^Deposits via MTN Money are under maintenance\.$/.test(pop.text) && !/Orange/.test(pop.text), 'it says only MTN Money deposits are under maintenance (not Orange Money)');
-    ok(pop && !pop.cover && pop.z >= 9990, 'the loader has not started yet, and the popup sits above the page');
-    await p.evaluate(() => snPay()); ok(await p.evaluate(() => document.querySelectorAll('#snMnt').length === 1), 'a second Pay does not stack another popup');
-    ok(orders.size === 0 && !/\/pay\//.test(p.url()), 'nothing is sent to BankPay before OK');
-    await p.click('#snMnt button'); await sleep(320);
-    ok(await p.evaluate(() => !document.getElementById('snMnt')), 'OK closes the popup');
+    ok(await p.evaluate(() => !document.getElementById('snMnt') && !(window.snDepNotice) && (STATE.settings || {}).depositNotice === undefined), 'there is no maintenance popup, function or setting any more');
     ok(await p.evaluate(() => { const o = document.getElementById('snCover'), l = o && o.querySelector('.sn-lbox b'); return !!o && o.classList.contains('show') && !!l && l.textContent === 'Processing...' && !document.querySelector('#snProc.show'); }), 'our own loader shows first and says Processing... (no separate popup)');
     let went = false; for (let i = 0; i < 30 && !went; i++) { await sleep(300); went = /\/pay\//.test(p.url()); }
     ok(went, 'then the page goes to BankPay\'s payment link: ' + p.url());
@@ -61,7 +53,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     let said = false; for (let i = 0; i < 30; i++) { await sleep(500); said = await p.evaluate(() => /2,500 added to your wallet/.test(document.body.innerText)); if (said) break; }
     ok(said, 'the app says FCFA 2,500 was added to the wallet'); ok((await wallet()) - w0 === 2500, 'FCFA 2,500 was credited once');
     // a closed order: the app says Payment not completed by itself
-    await sleep(3200); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(400); await p.click('#snMnt button'); await sleep(2500);
+    await sleep(3200); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(3000)); await p.click('#depSubmitBtn'); await sleep(2900);
     const ref2 = [...orders.keys()].find(k => k !== ref); ok(!!ref2, 'a second order reached BankPay'); orders.get(ref2).closed = true;
     let bad = false;
     await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(2500);
@@ -77,14 +69,9 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     // not connected: switch BankPay off in Admin and the Pay button says so
     await J('POST', '/admin/settings/update', { settings: { bankpayEnabled: false } }, KEY); await p.evaluate(async () => { try { await refreshSettings(); } catch (_) {} });
     const off = await p.evaluate(async () => { const r = await fetch('/k7x2/public/settings'); const j = await r.json(); return j.settings.bankpayOn; }); ok(off === false, 'switched off in Admin: the app is told BankPay is off');
-    // the popup in French, then switched off in Admin: Pay goes straight to the loader with no popup
+    // in French too: Pay goes straight to the loader, no popup
     await sleep(2500); await p.evaluate(() => { try { setLang('fr'); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(5000)); await p.click('#depSubmitBtn'); await sleep(450);
-    ok(await p.evaluate(() => { const e = document.querySelector('#snMnt .m-card p'); return !!e && /Les dépôts via MTN Money sont en maintenance/.test(e.textContent); }), 'the popup reads in French when the app is in French');
-    await p.click('#snMnt button'); await sleep(500); await p.evaluate(() => { try { closeNotify(); } catch (_) {} try { setLang('en'); } catch (_) {} });
-    await J('POST', '/admin/settings/update', { settings: { depositNotice: false } }, KEY); await p.evaluate(async () => { try { await refreshSettings(); } catch (_) {} }); await sleep(400);
-    ok(await p.evaluate(() => (STATE.settings || {}).depositNotice === false), 'switched off in Admin: the app is told the notice is off');
-    await p.evaluate(() => { try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(5000)); await p.click('#depSubmitBtn'); await sleep(300);
-    ok(await p.evaluate(() => !document.getElementById('snMnt')), 'with the notice off, no popup opens');
+    ok(await p.evaluate(() => !document.getElementById('snMnt')), 'no popup in French either');
     ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   } catch (e) { fails++; console.log('ERROR', e.stack || e); }
   await br.close(); child.kill(); fake.close(); front.close();

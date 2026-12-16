@@ -73,7 +73,16 @@ const front = http.createServer((req, res) => {
     // sheets
     await go('openMessagesSheet()'); await has(/Messages/, 'Messages page'); await go('closeSheet()');
     await go('openWalletSheet()'); await has(/Bind Bank Address/, 'Wallet: Bind Bank Address'); await has(/Add Wallet/, 'Wallet: Add Wallet'); await go('closeSheet()');
-    await go("openBalanceRecordSheet('all')"); await has(/All[\s\S]*Recharge[\s\S]*Withdraw/, 'Balance Record: the three tabs'); await has(/No Records/, 'Balance Record: No Records'); await go('closeSheet()');
+    await go("openBalanceRecordSheet('all')"); await has(/All[\s\S]*Recharge[\s\S]*Withdraw/, 'Balance Record: the three tabs'); await has(/No Records/, 'Balance Record: No Records');
+    // every kind of money record shows in All (profit, commission, treasure, check-in, gift, purchase...), named and signed; Recharge only the real deposits
+    await p.evaluate(() => { const t = (type, amount, o) => Object.assign({ type, amount, status: 'success', createdAt: { seconds: 1800000000 - (t.n = (t.n || 0) + 1) } }, o || {}); STATE.transactions = [t('cashback', 90000), t('commission', 6000), t('promocode', 250), t('checkin', 500), t('investment', -30000), t('admin_credit', 1000), t('deposit', 30000, { status: 'failed' }), t('withdraw', -20000, { status: 'pending' }), t('welcome_bonus', 5500), t('team_reward', 100), t('referral_target', 700), t('some_new_kind', 5)]; _snRecTab = 'all'; snPaintRec(); });
+    const recAll = await p.evaluate(() => document.getElementById('snRec').innerText);
+    for (const w of ['Profit', 'Commission', 'Treasure', 'Check-in', 'Purchase', 'Gift', 'Deposit', 'Withdraw', 'Bonus', 'Team reward', 'Reward', 'Some new kind']) ok(recAll.includes(w), 'Records All shows ' + w, recAll.slice(0, 200));
+    ok(await p.evaluate(() => { const cards = [...document.querySelectorAll('#snRec .sn-rc')]; const pick = n => cards.find(c => c.querySelector('b').textContent === n); return pick('Profit').querySelector('em').textContent.startsWith('+') && pick('Purchase').querySelector('em').textContent.startsWith('-') && pick('Withdraw').querySelector('em').textContent.startsWith('-') && pick('Commission').querySelector('em').textContent.startsWith('+'); }), 'income is shown with + and purchases and withdrawals with -');
+    await p.evaluate(() => { _snRecTab = 'recharge'; snPaintRec(); });
+    ok(await p.evaluate(() => { const n = [...document.querySelectorAll('#snRec .sn-rc b')].map(b => b.textContent); return n.length === 1 && n[0] === 'Deposit'; }), 'Recharge lists only real deposits');
+    await p.evaluate(() => { STATE.transactions = []; });
+    await go('closeSheet()');
     await go('openWithdrawSheet()'); await has(/Amount[\s\S]*Balance/, 'Withdraw: Amount, Balance'); ok(!/Withdrawal Password/i.test(await p.evaluate(() => document.body.innerText)) && !(await p.$('#witPin')), 'Withdraw: no password box'); await has(/Fee \(15%\)/, 'Withdraw: Fee (15%)'); await has(/Bind Bank Card/, 'Withdraw: Bind Bank Card'); await has(/Minimum withdrawal amount is FCFA 140/, 'Withdraw: minimum FCFA 140'); await go('closeSheet()');
     await go('openChestSheet()'); await has(/Mystery Treasure/, 'Chest: Mystery Treasure'); await has(/Open Chest/, 'Chest: Open Chest');
     await p.click('.sn-open'); await sleep(800); ok(/treasure chest key/i.test(await p.evaluate(() => (document.getElementById('snToast') || {}).textContent || '')), 'Chest: an empty key says to enter the key'); await go('closeSheet()');

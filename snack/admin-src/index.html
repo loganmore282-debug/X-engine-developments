@@ -2078,7 +2078,7 @@ async function openReferralChain(uid){
 async function openUser(uid){
   const r = await api('/admin/user/detail',{ userId:uid });
   if(r.status!=='success'){ toast(r.message||'Not found','err'); return; }
-  const u=r.user, twofaReq=r.twofaRequired!==false;   // Google Authenticator compulsory for withdrawals (Settings)
+  const u=r.user;
   // Owner: "money/unknown money is continuing to pile up... a very bad
   // bug bro." Root cause traced to a genuinely misleading label, not a
   // money bug: "Cashback earned" (totalEarned) is actually cashback PLUS
@@ -2162,10 +2162,6 @@ async function openUser(uid){
     <div class="muted" style="font-size:11.5px;margin-top:4px">Free for the member: nothing is taken from their wallet. It runs like a bought product and pays its full return.</div>`:''}
     <h4 style="margin:18px 0 8px;font-size:14px">Saved withdrawal accounts</h4>
     ${(r.bankAccounts||[]).length?(r.bankAccounts).map(a=>`<div class="kv"><span class="k">${esc(a.holder||'Account')}</span><span>${esc(a.network||'')} · ${esc(a.phone||'')}${SESSION_ROLE==='owner'?` <button class="btn danger sm" data-rmbank="${esc(a.id)}" style="margin-left:8px">Remove</button>`:''}</span></div>`).join(''):'<p class="muted" style="margin:0">None saved.</p>'}
-    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Google Authenticator</h4>
-    <div class="kv"><span class="k">Withdrawals</span><span id="twofaState">${twofaReq?(u.twofaEnabled===true?'Protected: a 6-digit code is needed to withdraw':'Not set up: cannot withdraw yet'):(u.twofaEnabled===true?'Set up, but switched off in Settings: no extra code':'Switched off in Settings: no extra code')}</span></div>
-    ${u.twofaEnabled===true?`<p class="muted" style="margin:2px 0 8px;font-size:12px">The member set this up themselves${twofaReq?'':' (it is kept, and applies again when you switch Google Authenticator back on in Settings)'}. If they lost their phone AND their backup codes, switch it off here once you are sure who is asking. They can set it up again themselves.</p>
-    <button class="btn danger sm" id="reset2faBtn">Reset Google Authenticator</button>`:`<p class="muted" style="margin:2px 0 0;font-size:12px">${twofaReq?'The app takes the member there when they tap Withdraw (My, Google Authenticator).':'Google Authenticator is switched off in Settings, so the app does not show it.'}</p>`}`:''}
     ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal limits</h4>
     <div class="kv"><span class="k">This member</span><span id="anyTimeState">${u.withdrawAnytime===true?'Unrestricted: any hour and any number of withdrawals a day':'Follows the withdrawal hours and the daily number'}</span></div>
     <button class="btn ${u.withdrawAnytime===true?'ghost':'sky'} sm" id="anyTimeBtn" style="margin-top:6px">${u.withdrawAnytime===true?'Follow the withdrawal limits':'Make unrestricted (hours and daily number)'}</button>`:''}
@@ -2308,13 +2304,6 @@ async function openUser(uid){
     const d=await api('/admin/user/withdraw-anytime',{userId:uid,enabled:on});
     toast(d.status==='success'?(on?'Unrestricted: any hour, any number a day':'Follows the withdrawal limits again'):(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ u.withdrawAnytime=on; closeModal(); (RENDERERS[_tab]||renderUsers)(); } else b.disabled=false;
-  });
-  $('reset2faBtn')?.addEventListener('click', async()=>{
-    if(!confirm(`Switch off Google Authenticator for ${u.phone}? Do this only when you are sure the person asking is the member (lost phone and lost backup codes). ${twofaReq?'They will have to set it up again before their next withdrawal.':'Google Authenticator is switched off in Settings, so withdrawals need only the Trade Password anyway.'}`)) return;
-    const b=$('reset2faBtn'); b.disabled=true;
-    const d=await api('/admin/user/reset-2fa',{userId:uid});
-    toast(d.status==='success'?'Google Authenticator switched off for this member':(d.message||'Failed'), d.status==='success'?'ok':'err');
-    if(d.status==='success'){ u.twofaEnabled=false; closeModal(); (RENDERERS[_tab]||renderUsers)(); } else b.disabled=false;
   });
   $('delBtn')?.addEventListener('click', async()=>{
     const typed = prompt(`This PERMANENTLY deletes ${u.phone}'s login and personal data (bound withdrawal accounts, treasure-code history, security log, any unmatched pending deposit). Their investments, transactions and withdrawals are KEPT as financial records, orphaned from any login. This cannot be undone.\n\nType DELETE to confirm:`);
@@ -3905,12 +3894,8 @@ async function renderSettings(){
         <label style="width:auto;margin:0"><input type="checkbox" id="sSanta" ${s.santaHat!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Christmas SALE ornament on every product</b> <span class="muted">(a red bauble hanging from a string on each product card; "Soldes de Noël" in French)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sXmas" ${s.christmasSale!==false?'checked':''} style="width:auto"></label></div>
-      <div class="switch-row" style="margin-top:8px"><span><b>Deposit maintenance notice</b> <span class="muted">(a red popup "Deposits via MTN Money are under maintenance" when a member taps Pay; the payment still goes on after OK. Switch it off when deposits are back)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sDepNotice" ${s.depositNotice!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Require a plan before withdrawing</b> <span class="muted">(blocks bonus-only withdrawals)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sReqInvest" ${s.requireInvestToWithdraw!==false?'checked':''} style="width:auto"></label></div>
-      <div class="switch-row" style="margin-top:8px"><span><b>Require Google Authenticator to withdraw</b> <span class="muted">(On: a member must set it up first, then every withdrawal asks for the Trade Password and a 6-digit code. Off: the Google Authenticator page disappears from the app and nobody is asked for a code; what members already set up is kept)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sReqTwofa" ${s.requireTwofaToWithdraw!==false?'checked':''} style="width:auto"></label></div>
       <!-- Owner: "one withdrawal time should be SETTABLE IN ADMIN, such that
            when one tries to withdrawal he sees, that withdrawals start from
            this time to this time, nothing much ie 6pm to 5pm." -->
@@ -4005,7 +3990,7 @@ async function renderSettings(){
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
-      requireInvitation:$('sReqInvite').checked, santaHat:$('sSanta').checked, christmasSale:$('sXmas').checked, depositNotice:$('sDepNotice').checked, requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,
+      requireInvitation:$('sReqInvite').checked, santaHat:$('sSanta').checked, christmasSale:$('sXmas').checked, requireInvestToWithdraw:$('sReqInvest').checked,
       withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value,
       // Sent as raw text; the server splits, validates and de-duplicates it,
       // and rejects the whole save naming the bad line rather than silently
