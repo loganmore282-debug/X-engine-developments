@@ -90,33 +90,50 @@ done
 echo "    /health -> ${H:-(no answer)}"
 [ -n "$OK" ] || { echo "    !! the Uganda server is not healthy. Send me:  pm2 logs snack-ug-server --lines 40 --nostream"; exit 1; }
 
-say "5/7  nginx (its own file; the Cameroon file is never touched; the old Uganda file is kept at $BAK and put back if the new one is refused)"
+say "5/7  HTTPS certificate"
+# Best: the WILDCARD certificate of deploy/set-wildcard.sh (*.<domain>) already covers ug.<domain>, renews by itself and needs no certbot run at all, so nothing
+# of the Cameroon or wildcard nginx files can be touched. Only without it do we ask certbot for a certificate of ug.<domain> alone.
+WILD_CERT=${SNACK_WILD_CERT_DIR:-/etc/letsencrypt/live/snack-wild}
+TLS_DIR=""
+if [ -f "$WILD_CERT/fullchain.pem" ] && [ -f "$WILD_CERT/privkey.pem" ] && command -v openssl >/dev/null 2>&1 \
+   && openssl x509 -in "$WILD_CERT/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | tr -d ' ' | grep -q "DNS:\*\.$DOM"; then
+  TLS_DIR=$WILD_CERT; echo "    using the wildcard certificate (*.$DOM): no new certificate is needed"
+else echo "    no wildcard certificate found: certbot will make one for $UGHOST only"; fi
+
+say "6/7  nginx (its own file; the Cameroon file is never touched; the old Uganda file is kept at $BAK and put back if the new one is refused)"
 [ -f "$CONF" ] && cp "$CONF" "$BAK"
 GEN=/tmp/snack-ug.conf.new
-if (umask 077; SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=$PORT_UG node "$SNACK/deploy/make-nginx.js" prod "$UGHOST" "$ADMIN_PATH" > "$GEN") && cp "$GEN" "$CONF" && nginx -t >/tmp/snack-ug.nginxtest 2>&1; then
+if (umask 077; SNACK_MAIN_TLS_DIR="$TLS_DIR" SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=$PORT_UG node "$SNACK/deploy/make-nginx.js" prod "$UGHOST" "$ADMIN_PATH" > "$GEN") && cp "$GEN" "$CONF" && nginx -t >/tmp/snack-ug.nginxtest 2>&1; then
   echo "    new nginx file accepted"
 else
   echo "    !! nginx refused the new file: putting the old one back"
   if [ -f "$BAK" ]; then cp "$BAK" "$CONF"; else rm -f "$CONF"; fi
-  tail -3 /tmp/snack-ug.nginxtest 2>/dev/null
+  tail -5 /tmp/snack-ug.nginxtest 2>/dev/null
   echo "    Nothing was changed on the live sites. Send me the lines above."
   exit 1
 fi
 rm -f "$GEN"
-
-say "6/7  HTTPS for $UGHOST"
-command -v certbot >/dev/null 2>&1 || { echo "    !! certbot is not installed"; exit 1; }
-certbot --nginx --cert-name snack-ug -d "$UGHOST" --non-interactive --agree-tos --register-unsafely-without-email --redirect --reinstall 2>&1 | tail -3
-if ! grep -q ssl_certificate "$CONF"; then
-  echo "    !! the certificate step did not add HTTPS (lines above). Check that $UGHOST points here, then run this again."
-  [ -f "$BAK" ] && cp "$BAK" "$CONF" || rm -f "$CONF"
-  nginx -t >/dev/null 2>&1 && systemctl reload nginx
-  exit 1
+if [ -n "$TLS_DIR" ]; then
+  sed -i -E 's#return 301 https://#return 308 https://#' "$CONF"
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx && echo "    nginx reloaded"; else echo "    !! nginx test failed, putting the old file back"; if [ -f "$BAK" ]; then cp "$BAK" "$CONF"; else rm -f "$CONF"; fi; nginx -t 2>&1 | tail -4; systemctl reload nginx; exit 1; fi
+else
+  command -v certbot >/dev/null 2>&1 || { echo "    !! certbot is not installed"; exit 1; }
+  # The wildcard file (if any) is put aside while certbot runs, exactly as update-vps.sh does, because certbot would otherwise edit the wildcard server block too.
+  WILD_CONF=${SNACK_WILD_CONF:-/etc/nginx/conf.d/snack.wild.conf}; WILD_BAK=/tmp/snack.wild.keep.ug
+  rm -f "$WILD_BAK"; [ -f "$WILD_CONF" ] && (umask 077; cp -p "$WILD_CONF" "$WILD_BAK") && rm -f "$WILD_CONF"
+  systemctl reload nginx >/dev/null 2>&1
+  COUT=$(certbot --nginx --cert-name snack-ug -d "$UGHOST" --non-interactive --agree-tos --register-unsafely-without-email --redirect --reinstall 2>&1)
+  [ -f "$WILD_BAK" ] && cp -p "$WILD_BAK" "$WILD_CONF"
+  if ! grep -q ssl_certificate "$CONF"; then
+    echo "    !! the certificate step did not add HTTPS. What certbot said:"; echo "$COUT" | grep -v -i "donat\|^- - -\|^$" | tail -14 | sed 's/^/       /'
+    if [ -f "$BAK" ]; then cp "$BAK" "$CONF"; else rm -f "$CONF"; fi
+    nginx -t >/dev/null 2>&1 && systemctl reload nginx
+    echo "    Check that $UGHOST points here, then run this again (or send me the lines above)."; exit 1
+  fi
+  sed -i -E 's#return 301 https://#return 308 https://#' "$CONF"
+  sed -i -E '/^[[:space:]]*listen .*443 ssl/{/http2/!s/443 ssl/443 ssl http2/}' "$CONF"
+  if nginx -t >/dev/null 2>&1; then systemctl reload nginx && echo "    nginx reloaded"; else echo "    !! nginx test failed after certbot, putting the old file back"; if [ -f "$BAK" ]; then cp "$BAK" "$CONF"; else rm -f "$CONF"; fi; nginx -t 2>&1 | tail -4; systemctl reload nginx; exit 1; fi
 fi
-# certbot's redirect answers 301, which turns a payment callback's POST into a GET without its body; 308 keeps the method and the body.
-sed -i -E 's#return 301 https://#return 308 https://#' "$CONF"
-sed -i -E '/^[[:space:]]*listen .*443 ssl/{/http2/!s/443 ssl/443 ssl http2/}' "$CONF"
-if nginx -t >/dev/null 2>&1; then systemctl reload nginx && echo "    nginx reloaded"; else echo "    !! nginx test failed after certbot, putting the old file back"; [ -f "$BAK" ] && cp "$BAK" "$CONF" || rm -f "$CONF"; nginx -t 2>&1 | tail -3; systemctl reload nginx; exit 1; fi
 
 say "7/7  Check from outside"
 H=$(curl -s -m 15 "https://$UGHOST/k7x2/health")

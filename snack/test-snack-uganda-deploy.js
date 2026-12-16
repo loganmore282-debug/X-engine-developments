@@ -27,6 +27,12 @@ ok(tg.every(c => !/unsafe-eval/.test(c) && /object-src 'none'/.test(c) && /base-
 ok(strict.every(c => !/telegram\.org/.test(c)), 'Uganda: the admin panel never allows Telegram');
 const adminBlock = ug.split('location ^~ /Aa1Bb2Cc3/')[1] || ''; ok(/X-Frame-Options "DENY"/.test(adminBlock.slice(0, 1200)) && /frame-ancestors 'none'/.test(adminBlock.slice(0, 1200)), 'Uganda: the admin location keeps X-Frame-Options DENY');
 ok(!/\*\.telegram\.org|frame-ancestors \*|frame-ancestors https:;/.test(ug), 'Uganda: no wildcard framing');
+// ---- an existing (wildcard) certificate instead of certbot
+const ugTls = gen({ SNACK_MAIN_TLS_DIR: '/etc/letsencrypt/live/snack-wild', SNACK_TELEGRAM_MINIAPP: '1', SNACK_NGX_PREFIX: 'snackug', SNACK_API_PORT: '3012' }, ['prod', 'ug.example.com', 'Aa1Bb2Cc3']);
+ok(/listen 443 ssl http2;/.test(ugTls) && /ssl_certificate \/etc\/letsencrypt\/live\/snack-wild\/fullchain\.pem;/.test(ugTls) && /ssl_certificate_key \/etc\/letsencrypt\/live\/snack-wild\/privkey\.pem;/.test(ugTls), 'with SNACK_MAIN_TLS_DIR the host is served over HTTPS with that certificate');
+ok(/listen 80;[\s\S]{0,160}server_name ug\.example\.com;[\s\S]{0,260}return 308 https:\/\/\$host\$request_uri;/.test(ugTls), 'and port 80 only redirects (308 keeps a POST\'s body)');
+ok(!/ssl_certificate/.test(ug) && !/ssl_certificate/.test(cm), 'without it the generated files hold no certificate lines (certbot adds them)');
+ok(spawnSync(process.execPath, ['deploy/make-nginx.js', 'prod', 'ug.example.com', 'Aa1Bb2Cc3'], { cwd: __dirname, env: Object.assign({}, process.env, { SNACK_MAIN_TLS_DIR: '/etc/x;evil' }), encoding: 'utf8' }).status !== 0, 'a bad certificate folder is refused');
 // a bad prefix is refused
 const bad = spawnSync(process.execPath, ['deploy/make-nginx.js', 'prod', 'ug.example.com', 'Aa1Bb2Cc3'], { cwd: __dirname, env: Object.assign({}, process.env, { SNACK_NGX_PREFIX: 'x; evil' }), encoding: 'utf8' }); ok(bad.status !== 0, 'a bad nginx prefix is refused');
 // ---- pm2
@@ -43,7 +49,9 @@ ok(/read -r RAW/.test(su) && /Type the domain you bought/.test(su), 'the script 
 ok(/UGHOST="ug\.\$DOM"/.test(su), 'the host is ug.<domain>'); ok(/\/srv\/snack-ug-secrets/.test(su) && /\/srv\/snack-ug-data/.test(su) && /\/srv\/snack-ug-backups/.test(su) && /PORT_UG=3012/.test(su), 'own secrets, data, backups and port');
 ok(/SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=\$PORT_UG/.test(su), 'the nginx file is made with the Mini App, prefix and port settings');
 ok(/nginx -t/.test(su) && /cp "\$BAK" "\$CONF"/.test(su), 'a refused nginx file is backed out'); ok(/--cert-name snack-ug -d "\$UGHOST"/.test(su), 'its own HTTPS certificate');
-ok(!/snack-server\b/.test(su.replace(/snack-ug-server/g, '')), 'the script never restarts or stops the Cameroon process'); ok(!/rm -rf|rm -f \/etc\/nginx\/conf\.d\/snack\.conf|snack\.wild/.test(su), 'it never deletes the Cameroon nginx files');
+ok(!/snack-server\b/.test(su.replace(/snack-ug-server/g, '')), 'the script never restarts or stops the Cameroon process'); ok(!/rm -rf|rm -f \/etc\/nginx\/conf\.d\/snack\.conf/.test(su) && /cp -p "\$WILD_BAK" "\$WILD_CONF"/.test(su), 'it never deletes the Cameroon nginx file, and the wildcard file is always put back after certbot');
+ok(/snack-wild/.test(su) && /DNS:\\\*\\\.\$DOM/.test(su) && /SNACK_MAIN_TLS_DIR="\$TLS_DIR"/.test(su), 'the wildcard certificate is used when it covers ug.<domain> (no certbot run at all)');
+ok(/grep -v -i "donat/.test(su) && /What certbot said/.test(su), 'a certbot failure shows certbot\'s real message, not just the donation lines');
 ok(!/MARZPAY_KEY=|TELEGRAM_BOT_TOKEN=['"a-z0-9]/.test(su), 'no key or token is written in the script');
 const qu = fs.readFileSync('deploy/quick-update.sh', 'utf8'); ok(/snack-ug-server/.test(qu) && /\/srv\/snack-ug-secrets\/secrets\.local\.js/.test(qu), 'quick-update also updates the Uganda copy, only when it exists');
 console.log(fails ? 'FAILED (' + fails + ')' : 'snack uganda deploy OK (' + n + ' checks)'); process.exit(fails ? 1 : 0);

@@ -324,6 +324,25 @@ if (argv.includes('--wild-only')) {
 
 // SNACK_NGX_PREFIX (default "snack"): the zone, upstream and map names are global in nginx, so a second Snack on the same server (the Uganda copy)
 // needs its own, or the two files would collide ("duplicate zone"). The Cameroon file is untouched (prefix snack).
+// SNACK_MAIN_TLS_DIR: serve the main host(s) over HTTPS with an EXISTING certificate (a folder holding fullchain.pem + privkey.pem, e.g. the wildcard one of
+// deploy/set-wildcard.sh, which already covers ug.<domain>) instead of asking certbot to edit this file. The Uganda set-up uses it, so no certbot run can touch the
+// Cameroon or wildcard files. Port 80 only redirects to https (308 keeps a POST's method and body).
+const MAIN_TLS = String(process.env.SNACK_MAIN_TLS_DIR || '').trim();
+if (MAIN_TLS && (!prod || !/^\/[A-Za-z0-9._\/-]+$/.test(MAIN_TLS) || MAIN_TLS.includes('..'))) { console.error('SNACK_MAIN_TLS_DIR needs prod mode and a plain folder path'); process.exit(1); }
+const mainBlocks = () => {
+  const hosts = [host].concat(extraHosts).join(' '), role = adminHost ? 'member' : 'both';
+  if (!MAIN_TLS) return serverBlock(hosts, role);
+  return `server {
+    listen 80;
+    listen [::]:80;
+    server_name ${hosts};
+    server_tokens off;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 308 https://$host$request_uri; }
+}
+
+` + serverBlock(hosts, role, MAIN_TLS);
+};
 const NGX_PFX = String(process.env.SNACK_NGX_PREFIX || 'snack').trim();
 if (!/^[a-z][a-z0-9]{1,15}$/.test(NGX_PFX)) { console.error('SNACK_NGX_PREFIX must be 2-16 lowercase letters/digits'); process.exit(1); }
 const _write = process.stdout.write.bind(process.stdout);
@@ -368,4 +387,4 @@ map $http_user_agent $snack_bot_html {
 # (options-ssl-nginx.conf) inside each server block, and other sites on this box
 # (Petro) already set them at the top level -- a second copy of any of them in this
 # file makes nginx -t fail with "directive is duplicate" (seen live).
-${serverBlock([host].concat(extraHosts).join(' '), adminHost ? 'member' : 'both')}${adminHost ? '\n' + serverBlock(adminHost, 'admin') : ''}${HOOK_HOST ? '\n' + hookHostBlock() : ''}${WILD ? '\n' + wildBlocks() : ''}`);
+${mainBlocks()}${adminHost ? '\n' + serverBlock(adminHost, 'admin') : ''}${HOOK_HOST ? '\n' + hookHostBlock() : ''}${WILD ? '\n' + wildBlocks() : ''}`);
