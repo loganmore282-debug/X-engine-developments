@@ -3892,6 +3892,8 @@ async function renderSettings(){
         <div><label>L2 commission (%)</label><input id="sC2" type="number" step="1" value="${v('commL2',2)}"></div>
         <div><label>L3 commission (%)</label><input id="sC3" type="number" step="1" value="${v('commL3',1)}"></div>
       </div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Rewards on every purchase</b> <span class="muted">(the upline earns the L1, L2 and L3 percentages on every product a referral buys. Switched off, only their first product pays. Products you give from the admin never pay)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sCommEvery" ${s.commEveryPurchase!==false?'checked':''} style="width:auto"></label></div>
       <div class="row" style="margin-top:6px">
         <div><label>Max withdrawals per user per day (0 = no limit)</label><input id="sMaxWitDay" type="number" min="0" value="${v('maxWithdrawalsPerDay',2)}"></div>
         <div><label>Payment reference starts with</label><input id="sRefPrefix" type="text" maxlength="12" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(v('referencePrefix','S'))}">
@@ -4000,7 +4002,7 @@ async function renderSettings(){
       autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
-      commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
+      commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
       requireInvitation:$('sReqInvite').checked, santaHat:$('sSanta').checked, christmasSale:$('sXmas').checked, depositNotice:$('sDepNotice').checked, requireInvestToWithdraw:$('sReqInvest').checked, requireTwofaToWithdraw:$('sReqTwofa').checked,

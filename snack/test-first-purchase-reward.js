@@ -76,11 +76,12 @@ function seed(){
   return { users:{ buyer:{referredBy:'l1',walletBalance:500000,totalInvested:0,registrationDone:true,status:'active'},
     l1:{referredBy:'l2',walletBalance:0}, l2:{referredBy:'l3',walletBalance:0}, l3:{walletBalance:0} }, investments:{}, transactions:{} };
 }
-function setup(input=seed()){
+const OFF={...rates,commEveryPurchase:false};   // the admin switch "Rewards on every purchase" switched off = the old first-purchase-only rule
+function setup(input=seed(),sett=rates){
   const db=database(input); let serial=0;
   const c=vm.createContext({ db, console:{log(){},warn(){},error(){}},
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new Date() },
-    getSettings:async()=>rates, getProductByKey:async k=>products[k]?{...products[k]}:null,
+    getSettings:async()=>sett, getProductByKey:async k=>products[k]?{...products[k]}:null,
     productOpenState:()=>({open:true}), productExpectedReturn:(t)=>t.price*3, payoutDueAtMs:(m,k)=>m+k*86400000,
     round2:n=>Math.round(n*100)/100, fmtMoney:n=>'UGX '+n, nowStr:()=>({date:'2026-10-21',time:'10:00'}),
     newStatementId:()=>'s-'+ ++serial, verifyAuth:async req=>req.uid, grantTurntableSpins(){}, _vipCache:new Map(),
@@ -94,7 +95,7 @@ function response(){return {code:200,status(code){this.code=code;return this},js
 const commissions=db=>Object.values(db.rows.transactions).filter(t=>t.type==='commission');
 async function main(){
   {
-    const {db,buy}=setup();
+    const {db,buy}=setup(seed(),OFF);
     const r=await buy('buyer','p30');
     assert.equal(r.body.status,'success',JSON.stringify(r.body));
     assert.equal(db.rows.users.buyer.walletBalance,470000);
@@ -112,21 +113,21 @@ async function main(){
   {
     // a product the admin gave is not a purchase: the first REAL purchase still pays
     const input=seed(); input.investments.g1={userId:'buyer',tierKey:'p30',amount:30000,granted:true,status:'active'};
-    const {db,buy}=setup(input);
+    const {db,buy}=setup(input,OFF);
     const r=await buy('buyer','p90'); assert.equal(r.body.status,'success');
     assert.equal(db.rows.users.l1.walletBalance,18000,'20% of 90,000 after a gifted product');
   }
   {
     // a member who bought before this rule (a real purchase already on record) earns the referrers nothing new
     const input=seed(); input.investments.old={userId:'buyer',tierKey:'p30',amount:30000,status:'active',isFirstInvestment:true,commissionBasis:'deposit',commissionPending:false};
-    const {db,buy}=setup(input);
+    const {db,buy}=setup(input,OFF);
     const r=await buy('buyer','p90'); assert.equal(r.body.status,'success');
     assert.equal(commissions(db).length,0); assert.equal(db.rows.users.l1.walletBalance,0);
   }
   {
     // a member whose older first-deposit reward was already issued does not earn a second one
     const input=seed(); input.users.buyer.firstReferralDepositId='dep1';
-    const {db,buy}=setup(input);
+    const {db,buy}=setup(input,OFF);
     const r=await buy('buyer','p30'); assert.equal(r.body.status,'success');
     assert.equal(commissions(db).length,0); assert.equal(db.rows.users.l1.walletBalance,0);
   }
@@ -139,7 +140,7 @@ async function main(){
   }
   {
     // two first purchases at the same instant: one reward only
-    const {db,buy}=setup();
+    const {db,buy}=setup(seed(),OFF);
     const [a,b]=await Promise.all([buy('buyer','p30'),buy('buyer','p90')]);
     assert.equal(a.body.status,'success');assert.equal(b.body.status,'success');
     assert.equal(commissions(db).length,3,'the reward is paid once');
@@ -147,9 +148,50 @@ async function main(){
     assert.equal(firsts.length,1,'exactly one purchase is the first');
     assert.equal(db.rows.users.l1.walletBalance,firsts[0].amount*0.2);
   }
+  // ---- EVERY purchase pays the upline (admin switch ON, the default)
+  {
+    const {c,db,buy}=setup();
+    assert.equal((await buy('buyer','p30')).body.status,'success');
+    assert.equal(db.rows.users.l1.walletBalance,6000,'the first product pays 20%');
+    assert.equal((await buy('buyer','p90')).body.status,'success');
+    assert.equal(db.rows.users.l1.walletBalance,6000+18000,'the second product pays L1 20% of 90,000 too');
+    assert.equal(db.rows.users.l2.walletBalance,1500+4500,'L2 5% on the second product'); assert.equal(db.rows.users.l3.walletBalance,300+900,'L3 1% on the second product');
+    assert.equal(commissions(db).length,6,'three levels for each of the two purchases');
+    const second=Object.values(db.rows.investments).find(i=>i.tierKey==='p90');
+    assert.equal(second.commissionEvery,true); assert.equal(second.isFirstInvestment,false); assert.equal(second.commissionPending,false,'paid, so nothing left pending');
+    // the reconciler or a second call can never pay the same purchase twice
+    const id=Object.keys(db.rows.investments).find(k=>db.rows.investments[k].tierKey==='p90');
+    assert.equal(await c.creditReferralCommission(id,'buyer',90000),false,'a repeat pays nothing'); assert.equal(commissions(db).length,6); assert.equal(db.rows.users.l1.walletBalance,24000);
+    assert.equal((await buy('buyer','p30')).body.status,'success'); assert.equal(db.rows.users.l1.walletBalance,24000+6000,'a third product pays again');
+  }
+  {
+    // two purchases at the same instant: each one pays once
+    const {db,buy}=setup();
+    const [a,b]=await Promise.all([buy('buyer','p30'),buy('buyer','p90')]);
+    assert.equal(a.body.status,'success');assert.equal(b.body.status,'success');
+    assert.equal(commissions(db).length,6,'each purchase paid its three levels once'); assert.equal(db.rows.users.l1.walletBalance,6000+18000);
+  }
+  {
+    // a product the admin gave never pays; the next real purchase does
+    const input=seed(); input.investments.g1={userId:'buyer',tierKey:'p30',amount:30000,granted:true,status:'active'};
+    const {db,buy}=setup(input); assert.equal((await buy('buyer','p90')).body.status,'success'); assert.equal(db.rows.users.l1.walletBalance,18000);
+  }
+  {
+    // a member bought under the old rule: the next purchase pays now (every purchase counts)
+    const input=seed(); input.investments.old={userId:'buyer',tierKey:'p30',amount:30000,status:'active',isFirstInvestment:true,commissionBasis:'deposit',commissionPending:false};
+    const {db,buy}=setup(input); assert.equal((await buy('buyer','p90')).body.status,'success'); assert.equal(db.rows.users.l1.walletBalance,18000); assert.equal(commissions(db).length,3);
+  }
+  {
+    // no referrer: nothing pays and nothing is left pending; the switch off again: only the first
+    const input=seed(); delete input.users.buyer.referredBy; const {db,buy}=setup(input);
+    await buy('buyer','p30'); await buy('buyer','p90'); assert.equal(commissions(db).length,0); assert.ok(Object.values(db.rows.investments).every(i=>i.commissionPending!==true));
+  }
+  {
+    const {db,buy}=setup(seed(),OFF); await buy('buyer','p30'); await buy('buyer','p90'); assert.equal(commissions(db).length,3,'switch off: the second purchase pays nothing');
+  }
   // A deposit no longer creates any commission entitlement.
   const dep=route('/deposit/manual/submit');
   assert(!/commissionBasis:\s*'deposit'/.test(dep) && !/commissionPending/.test(dep), 'a new deposit carries no commission fields');
-  console.log('PASS: referral reward on the first purchase (first purchase only, gifted products and older rewards excluded, one reward under a race, deposits pay nothing)');
+  console.log('PASS: referral reward on every purchase (switch on) or the first only (switch off), gifted products and older rewards excluded, one reward under a race, deposits pay nothing)');
 }
 main().catch(e=>{console.error(e);process.exit(1)});

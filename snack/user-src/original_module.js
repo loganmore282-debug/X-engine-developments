@@ -5783,7 +5783,7 @@ function snPaintIncome(){
     // A product the admin gave shows a yellow "Gift" tag and a price of 0: nobody paid for it.
     return '<article class="sn-ord"><div class="sn-oh">' + pic + (gift ? '<em class="sn-tg gift">Gift</em>' : '') + '<em class="sn-tg ' + (running ? 'on' : 'done') + '">' + (running ? 'Earning' : 'Finished') + '</em></div>'
       + '<b class="sn-on">' + esc(i.tierLabel || i.tierName || p.name || 'Order') + '</b>'
-      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>DAYS</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned + st.locked)) + '</b><i>Total</i></div></div>'
+      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>Lock period</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned + st.locked)) + '</b><i>Total</i></div></div>'
       + '<div class="sn-od"><span>Purchase: ' + esc(snStamp(startMs)) + '</span><span>Expire: ' + esc(snStamp(endMs)) + '</span></div></article>'; }).join('');
   $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Earnings added at midnight</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
     + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Credited to your balance at maturity</span><span id="snPpct">0%</span></div></section>'

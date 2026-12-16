@@ -186,3 +186,8 @@ The SAME code runs a second deployment for Uganda, opened inside Telegram as a *
 - Admin (`renderBot` in `admin-src/index.html`, `const LEAN = !!r.lean`): the Uganda tab shows Channel, Customer service (agents), Message to everyone, owner ID, Treasure chest codes, Welcome; Group link, language, check-in, referral targets, moderation and welcome-timing are hidden (wrapped in `${LEAN?'':`...`}`). The Save handler only sends fields that exist on the page. The time labels say "Uganda time" there (French entries added); the lean-only sections are English only in the admin.
 - The My-page "AI Assistant" row is gone everywhere (see above).
 - Tests: `test-snack-telegram-lean.js` (51 checks, fake Telegram, `SNACK_REGION=ug`) and `test-snack-telegram-lean-ui.js` (45 checks, browser) are in `test:audit`; `test-snack-telegram-bot.js` still covers the Cameroon bot.
+
+## Referral rewards on EVERY purchase (admin switch)
+- Setting `commEveryPurchase` (default ON; Admin > Settings > "Rewards on every purchase"). On: each product a referral buys (not one the admin gives) pays L1/L2/L3 (`commL1/2/3` % of that product's price). Off: only the member's first product pays, as before.
+- Each purchase is its own reward event keyed by its investment id (`commissionEvery: true` on the row, hidden from the member's phone), paid by the same idempotent `_payReferralCommissionNow` as the first-purchase reward, so a repeat call, the 30 s reconciler or a race can never pay one purchase twice. The first-purchase / first-deposit rules are unchanged.
+- Purchases made BEFORE this change and products bought before a referrer was attached are not paid later. `test-first-purchase-reward.js` covers both modes.

@@ -27,7 +27,7 @@ const bal = async m => (await acct(m)).walletBalance;
   const vip1 = prods.find(p => p.price > 0 && p.isOpen !== false) || {}; ok(vip1.key, 'a product is open to buy', prods.slice(0, 2));
   const fund = async (m, amt) => ADM('/admin/deposit', { userId: m.uid, amount: amt, description: 'audit' });
 
-  // ---- 1. REFERRALS: a chain A <- B <- C <- D. D's first purchase pays A, B, C once each, and a second purchase pays nothing more.
+  // ---- 1. REFERRALS: a chain A <- B <- C <- D. D's first purchase pays A, B, C once each; every later purchase pays them again once (switch on), and nothing once the switch is off.
   const A = await member(''); ok(!!A.code && /^[A-Z]{5}$/.test(A.code), 'first member gets a 5-capital-letter code', A.code);
   const B = await member(A.code), C = await member(B.code), D = await member(C.code);
   ok(B.reg.s === 200 && C.reg.s === 200 && D.reg.s === 200, 'B, C, D register under the chain', [B.reg.s, C.reg.s, D.reg.s]);
@@ -45,9 +45,15 @@ const bal = async m => (await acct(m)).walletBalance;
   ok(after2.a === after1.a && after2.b === after1.b && after2.c === after1.c, 'waiting (the reconcile loop) pays nothing more');
   await J('POST', '/invest/create', { tierKey: vip1.key }, D.tok); await sleep(600);
   const after3 = { a: await bal(A), b: await bal(B), c: await bal(C) };
-  ok(after3.a === after1.a && after3.b === after1.b && after3.c === after1.c, 'a second purchase by D pays the chain nothing (first purchase only)');
+  ok(after3.c - after1.c === want(0) && after3.b - after1.b === want(1) && after3.a - after1.a === want(2), 'a second purchase by D pays the chain again, once (rewards on every purchase)', { c: after3.c - after1.c, b: after3.b - after1.b, a: after3.a - after1.a });
+  await sleep(1500); const after3b = { a: await bal(A), b: await bal(B), c: await bal(C) }; ok(after3b.a === after3.a && after3b.b === after3.b && after3b.c === after3.c, 'the reconcile loop does not pay that second purchase twice');
   const tx = (await J('GET', '/transactions', null, A.tok)).j.transactions || [];
-  ok(tx.filter(t => t.type === 'commission').length === 1, 'A has exactly one commission row', tx.filter(t => t.type === 'commission').length);
+  ok(tx.filter(t => t.type === 'commission').length === 2, 'A has one commission row per purchase', tx.filter(t => t.type === 'commission').length);
+  await ADM('/admin/settings/update', { settings: { commEveryPurchase: false } });
+  await J('POST', '/invest/create', { tierKey: vip1.key }, D.tok); await sleep(800);
+  const after4 = { a: await bal(A), b: await bal(B), c: await bal(C) };
+  ok(after4.a === after3.a && after4.b === after3.b && after4.c === after3.c, 'with the admin switch off, a later purchase pays the chain nothing');
+  await ADM('/admin/settings/update', { settings: { commEveryPurchase: true } });
   // a member cannot be their own referrer, and a made-up code is refused
   const self = await J('POST', '/admin/user/attach-referrer', { userId: A.uid, referralCode: A.code }, null);
   const selfAdm = await fetch(base + '/admin/user/attach-referrer', { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify({ userId: A.uid, referralCode: A.code }) }).then(r => r.json());

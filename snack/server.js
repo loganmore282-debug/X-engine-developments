@@ -599,6 +599,7 @@ const DEFAULT_SETTINGS = {
   // An invitation code is needed to sign up, except for the very first member (checked on the server only; nothing in the app says so). Admin > Settings can lift it.
   requireInvitation: process.env.SNACK_REQUIRE_INVITE !== '0',
   santaHat: true,
+  commEveryPurchase: true,   // Level 1/2/3 rewards on EVERY purchase a referral makes (off = only their first purchase, as before) (Admin > Settings)
   depositNotice: true,   // the red "deposits under maintenance" popup shown when Pay is tapped; the payment still goes on after OK (Admin > Settings, switch it off when deposits are back)
   christmasSale: true,   // the hanging "Christmas SALE" ornament on every product card (Admin > Settings)
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
@@ -1979,8 +1980,8 @@ async function _settleDueInvestmentNow(doc) {
   } finally { _creditingPayouts.delete(doc.id); }
 }
 
-// ── REFERRAL COMMISSION (L1/L2/L3, first product purchase) ──
-// A member's referrers are paid once, when that member buys their FIRST product (a deposit pays nothing any more, and a product the admin
+// ── REFERRAL COMMISSION (L1/L2/L3, every product purchase; first only when the admin switch is off) ──
+// A member's referrers are paid on EVERY product that member buys (Admin > Settings > "Rewards on every purchase"; off = only the FIRST product (a deposit pays nothing any more, and a product the admin
 // gives is not a purchase). The reward is a percentage of that product's price. Rewards that were already earned on a first deposit before
 // this rule changed (commissionBasis 'deposit', still pending) are still paid by the same code, so nobody loses what they had earned.
 // Each wallet credit and its idempotency token are written atomically;
@@ -2017,7 +2018,7 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
       // retroactively paid, and provider success alone is not a wallet credit.
       if (source.commissionBasis !== 'deposit' || !source.walletCredited || !depositFullyCredited(source)) return false;
       amount = finiteMoney(source.amount);
-    } else if (source.commissionBasis === 'deposit' || source.isFirstInvestment !== true) {
+    } else if (source.commissionBasis === 'deposit' || (source.isFirstInvestment !== true && source.commissionEvery !== true)) {
       await invRef.update({ commissionPending: false }); return paidAny;
     }
     const paidLevels = invSnap.data().commissionPaidLevels || [];
@@ -3133,7 +3134,7 @@ app.post('/invest/create', async (req, res) => {
     return res.status(400).json({ status: 'error', message: 'This product is not open right now.' });
   try {
     const sett = await getSettings();
-    let invId, liveTier, cycle, expectedReturn, dailyPayout, isFirstInvestment = false;
+    let invId, liveTier, cycle, expectedReturn, dailyPayout, isFirstInvestment = false, commissionEvery = false;
     // NOT db.runTransaction -- that helper just runs queued ops sequentially
     // with no rollback (M0 has no real multi-document transactions), so it
     // gave no real protection here anyway. Awaiting the debit directly lets
@@ -3193,6 +3194,8 @@ app.post('/invest/create', async (req, res) => {
       const priorPlans = await db.collection('investments').where('userId', '==', userId).get();
       // `firstPurchaseDone` is the permanent mark: an admin removing the member's only product later must not make the next purchase a "first" one again.
       isFirstInvestment = !fresh.data().firstReferralDepositId && fresh.data().firstPurchaseDone !== true && !priorPlans.docs.some(d => d.data().granted !== true);
+      // EVERY purchase (not only the first) pays the upline when the switch is on. Each purchase is its own reward event, keyed by its own investment id, so it can never be paid twice.
+      commissionEvery = !isFirstInvestment && (await getSettings()).commEveryPurchase !== false && !!fresh.data().referredBy;
       const invRef = db.collection('investments').doc();
       invId = invRef.id;
       // Debited via increment(), not an absolute newBalance write, so a
@@ -3204,7 +3207,7 @@ app.post('/invest/create', async (req, res) => {
         await invRef.set({
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
           status: 'active', nextPayoutAt: new Date(payoutDueAtMs(Date.now(), 1)), dailyPayout, payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
-          isFirstInvestment, commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment,
+          isFirstInvestment, ...(commissionEvery ? { commissionEvery: true } : {}), commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment || commissionEvery,
           date, time, createdAt: FieldValue.serverTimestamp()
         });
         await db.collection('transactions').add({
@@ -3228,7 +3231,7 @@ app.post('/invest/create', async (req, res) => {
     });
     // The referral reward (Level 1 / 2 / 3) is paid now, on the member's first purchase. A failure here must never fail a purchase the
     // member has already paid for: the row stays pending and the 30 second reconciler pays it.
-    if (isFirstInvestment) await creditReferralCommission(invId, userId, liveTier.price).catch(e => console.error('First purchase commission error:', e.message));
+    if (isFirstInvestment || commissionEvery) await creditReferralCommission(invId, userId, liveTier.price).catch(e => console.error('First purchase commission error:', e.message));
     _vipCache.delete(userId);
     if (typeof botReferralOfBuyer === 'function') botReferralOfBuyer(userId);
     res.json({ status: 'success', investmentId: invId, message: `${liveTier.name} purchased for ${fmtMoney(liveTier.price)}` });
@@ -3258,7 +3261,7 @@ app.get('/investments', async (req, res) => {
       const data = d.data();
       const live = byKey.get(data.tierKey);
       // The commission bookkeeping holds the UPLINE's account ids and amounts: it never goes to the member's phone.
-      const { commissionPlan, commissionPaidLevels, commissionPending, commissionBanBlocked, isFirstInvestment, grantedBy, requestId, ...shown } = data;
+      const { commissionPlan, commissionPaidLevels, commissionPending, commissionBanBlocked, isFirstInvestment, commissionEvery, grantedBy, requestId, ...shown } = data;
       return { id: d.id, ...shown, tierLabel: (live && live.name) || data.tierLabel };
     });
     res.json({ status: 'success', investments });
@@ -5165,7 +5168,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'commEveryPurchase', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
