@@ -610,6 +610,8 @@ app.use(async (req, res, next) => {
 const DEFAULT_SETTINGS = {
   withdrawFeePct: 20, weekendFeePct: null, minWithdraw: 20000, minDeposit: 10000, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
   welcomeBonus: 5000, commL1: 35, commL2: 1, commL3: 1,
+  // Multi-account guard: members who share an IP address with another member, or who tried a withdrawal number another member already has, earn no referral rewards.
+  referralAntiAbuse: true,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
   // admin-editable like every other rate here.
@@ -2196,6 +2198,81 @@ function logSecurityEvent(userId, type, meta) {
   db.collection('securityEvents').add({ userId, type, meta: meta || null, createdAt: FieldValue.serverTimestamp() })
     .catch(e => console.error('logSecurityEvent error:', e.message));
 }
+// ── MULTI-ACCOUNT GUARD ──
+// One person with several accounts (to earn the referral rewards of their own invitations) is stopped without touching any money: a member is FLAGGED
+// (users.referralBlocked) when (1) another member has used the same IP address, (2) they tried to save a withdrawal number another member already
+// has (the save is refused, that is the signal), or (3) the scan finds one withdrawal number on two accounts. A flagged member earns no level 1-3
+// reward, their own first purchase pays their upline nothing, they get no invite spin and cannot claim a team bonus. The owner can allow a member
+// (users.referralBlockOverride) from Admin > Referrals. Existing members are covered too: their IP is recorded the first time they open the app after
+// this update, and the scan (at start-up, every 6 hours, and on the admin button) reads the saved/used withdrawal numbers already on file.
+function referralBlockedOf(u, sett) {
+  return !!u && u.referralBlocked === true && u.referralBlockOverride !== true && (!sett || sett.referralAntiAbuse !== false);
+}
+async function flagReferralBlock(userIds, reason, meta) {
+  let n = 0;
+  for (const uid of [...new Set((userIds || []).map(String))].filter(Boolean)) {
+    try {
+      const ref = db.collection('users').doc(uid), snap = await ref.get();
+      if (!snap.exists) continue;
+      const u = snap.data();
+      if (u.referralBlockOverride === true || u.referralBlocked === true) continue;
+      await ref.update({ referralBlocked: true, referralBlockReason: reason, referralBlockedAt: FieldValue.serverTimestamp() });
+      logSecurityEvent(uid, 'referral_blocked', Object.assign({ reason }, meta || {}));
+      n++;
+    } catch (e) { console.error('flagReferralBlock error:', e.message); }
+  }
+  return n;
+}
+const _ipNoted = new Map();
+function noteMemberIp(uid, rawIp, force) {
+  const ip = ipKey(rawIp);
+  if (!uid || !ip || /^127\./.test(ip) || ip === '0:0:0:0::/64') return;       // this machine itself (a direct local call), never a member's network
+  const prev = _ipNoted.get(uid);
+  if (!force && prev && prev.ip === ip && Date.now() - prev.t < 6 * 3600 * 1000) return;   // already written for this address a moment ago
+  if (_ipNoted.size > 100000) _ipNoted.clear();
+  _ipNoted.set(uid, { ip, t: Date.now() });
+  _noteMemberIpNow(uid, ip).catch(e => { _ipNoted.delete(uid); console.error('noteMemberIp error:', e.message); });
+}
+async function _noteMemberIpNow(uid, ip) {
+  const id = 'ip_' + crypto.createHash('sha256').update(ip).digest('hex').slice(0, 24);
+  await withLock('mip:' + id, async () => {
+    const ref = db.collection('memberIps').doc(id), snap = await ref.get();
+    const users = snap.exists && Array.isArray(snap.data().users) ? snap.data().users : [];
+    // Already listed: when the address is shared, make sure THIS member is flagged (at sign-up their record did not exist yet, so the first pass could not flag them).
+    if (users.includes(uid)) { if (users.length >= 2) await flagReferralBlock([uid], 'same_ip', { ip }); return; }
+    const next = users.concat(uid).slice(-50);
+    if (snap.exists) await ref.update({ users: next, count: next.length, updatedAt: FieldValue.serverTimestamp() });
+    else await ref.set({ ip, users: next, count: next.length, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    if (next.length >= 2) await flagReferralBlock(next, 'same_ip', { ip });
+  });
+}
+let _referralScanning = false;
+async function scanReferralAbuse() {
+  if (_referralScanning) return { busy: true, ipGroups: 0, numberGroups: 0, flagged: 0 };
+  _referralScanning = true;
+  const out = { busy: false, ipGroups: 0, numberGroups: 0, flagged: 0 };
+  try {
+    const ips = await db.collection('memberIps').limit(100000).get();
+    for (const d of ips.docs) {
+      const u = d.data().users;
+      if (Array.isArray(u) && u.length >= 2) { out.ipGroups++; out.flagged += await flagReferralBlock(u, 'same_ip', { ip: d.data().ip }); }
+    }
+    const byNumber = new Map();
+    for (const coll of ['bankAccounts', 'withdrawals']) {
+      const snap = await db.collection(coll).limit(200000).get();
+      for (const d of snap.docs) {
+        const x = d.data(), num = String(x.phone || '').replace(/\s+/g, '').toLowerCase();
+        if (!x.userId || num.length < 7) continue;
+        let set = byNumber.get(num); if (!set) byNumber.set(num, set = new Set());
+        set.add(String(x.userId));
+      }
+    }
+    for (const [num, set] of byNumber) {
+      if (set.size >= 2) { out.numberGroups++; out.flagged += await flagReferralBlock([...set], 'same_wallet', { last4: num.slice(-4) }); }
+    }
+  } finally { _referralScanning = false; }
+  return out;
+}
 async function markDepositFailed(depRef, userId, reason) {
   try { return await _markDepositFailedNow(depRef, userId, reason); }
   finally {
@@ -3312,6 +3389,12 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
       await invRef.update({ commissionBanBlocked: true }).catch(() => {});
       return paidAny;
     }
+    // Multi-account guard: a flagged buyer's purchase pays nobody upstream (the invitation is most likely their own second account).
+    if (referralBlockedOf(buyerSnap.data(), sett)) {
+      await invRef.update({ commissionPending: false, commissionBlocked: 'buyer' }).catch(() => {});
+      logSecurityEvent(buyerId, 'referral_reward_blocked', { side: 'buyer', source: investmentId });
+      return paidAny;
+    }
     const l1Id = buyerSnap.data().referredBy;
     if (!l1Id) { await invRef.update({ commissionPending: false }); return paidAny; }
     const rates = [sett.commL1, sett.commL2, sett.commL3];
@@ -3350,6 +3433,12 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
       // A referrer banned at this exact instant is a TEMPORARY block, not a
       // permanent forfeiture -- see the anyLevelBlockedByBan comment below.
       if (snap.data().status === 'banned') { anyLevelBlockedByBan = true; continue; }
+      // Multi-account guard: a flagged referrer earns nothing. The level is closed (never retried); only the owner's "Allow" affects later rewards.
+      if (referralBlockedOf(snap.data(), sett)) {
+        await invRef.update({ commissionPaidLevels: FieldValue.arrayUnion(i), commissionBlockedLevels: FieldValue.arrayUnion(i) });
+        logSecurityEvent(id, 'referral_reward_blocked', { side: 'referrer', level: i + 1, source: investmentId });
+        continue;
+      }
       const reward = Number(plan[i].reward) || 0;
       if (reward <= 0) continue;
       // A level is not considered paid merely because we STARTED paying it.
@@ -3438,7 +3527,7 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
 // not a false expired-session response that signs out an active member.
 app.use(async (req, res, next) => {
   if (!req.headers.authorization || req.path.startsWith('/admin/') || req.path.startsWith('/public/') || GUARD_EXEMPT.has(req.path)) return next();
-  try { await _decodeAuth(req); next(); }
+  try { const dec = await _decodeAuth(req); if (dec && dec.uid) noteMemberIp(dec.uid, req.ip); next(); }
   catch (_) { res.status(503).json({ status:'error', message:'Session service unavailable. Try again.' }); }
 });
 // ── TEAM BONUS (Home > Bonus) ──
@@ -3510,6 +3599,7 @@ app.post('/bonus/claim', async (req, res) => {
       const first = await uRef.get();
       if (!first.exists) return { code: 404, body: { status: 'error', message: 'User not found' } };
       if (first.data().status === 'banned') return { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } };
+      if (referralBlockedOf(first.data(), sett)) return { code: 403, body: { status: 'error', code: 'REFERRAL_BLOCKED', message: 'Referral rewards are not available for this account.' } };
       const { date, time } = nowStr();
       const ledger = () => db.collection('transactions').doc(`team-bonus:${userId}:${row.id}`).createIfAbsent({
         userId, statementId: newStatementId(), type: 'team_reward', description: `Team Bonus-${idx + 1}: team recharge ${fmtMoney(row.target)}`,
@@ -4682,6 +4772,7 @@ app.post('/register', async (req, res) => {
     // consumed, so requiring it again would fail a registration that in fact
     // already succeeded.
     const result = await completeRegistrationCore(userId, textOf(req.body.referralCode), phone);
+    if (result.code === 200) noteMemberIp(userId, req.ip, true);   // the member's record exists now: an address shared at sign-up can be flagged
     const { referrerId, ...memberBody } = result.body;
     res.status(result.code).json(memberBody);
   } catch (e) {
@@ -5317,7 +5408,7 @@ app.post('/invest/create', async (req, res) => {
     // Spin wheel: a Locking product earns spins, and so does the buyer's first purchase for the member who invited them (the invite counts when it is a real
     // purchase, not just a sign-up). Both are fire-and-forget and idempotent.
     if (plan.locked) grantWheelSpins(userId, 'locked', invId, (await getSettings()).wheelSpinsPerLocked);
-    if (isFirstInvestment) db.collection('users').doc(userId).get().then(async d => { const ref = d.exists && d.data().referredBy; if (ref) await grantWheelSpins(ref, 'invite', userId, (await getSettings()).wheelSpinsPerInvite); }).catch(e => console.error('Spin wheel invite grant:', e.message));
+    if (isFirstInvestment) db.collection('users').doc(userId).get().then(async d => { const ref = d.exists && d.data().referredBy; if (!ref) return; const st = await getSettings(); if (referralBlockedOf(d.data(), st)) return; const rs = await db.collection('users').doc(ref).get(); if (rs.exists && referralBlockedOf(rs.data(), st)) return; await grantWheelSpins(ref, 'invite', userId, st.wheelSpinsPerInvite); }).catch(e => console.error('Spin wheel invite grant:', e.message));
     _vipCache.delete(userId);
     // A first purchase's first cashback is due at this very moment: pay it now instead of waiting for the next sweep tick (a failure here is
     // harmless, the 0.5 s sweep pays it a moment later).
@@ -7611,6 +7702,7 @@ app.post('/bank/save', async (req, res) => {
         });
         return false;
       });
+      if (taken) await flagReferralBlock([userId], 'same_wallet_try', { network: cryptoNet });
       if (taken) return res.status(409).json({ status: 'error', code: 'WALLET_TAKEN', message: 'This wallet address is already used by another member. Please use a different one.' });
       return res.json({ status: 'success' });
     } catch (e) { return res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' }); }
@@ -7669,12 +7761,13 @@ app.post('/bank/save', async (req, res) => {
     // itself -- see /withdraw/request for the actual money-moving path.
     // Up to MAX_SAVED_PAYOUT_ACCOUNTS accounts per member. With an `id` the saved account is edited in place; without one a new account is added (the same
     // bank and number twice is the same account, so it is not added again).
-    let limitHit = false, cardTaken = false;
+    let limitHit = false, cardTaken = false, cardTakenByOther = false;
     // One bank card (the same bank and account number), one place: a card already saved by this member or by any other member says "already been added". Checked under a lock keyed by the card, so two saves at the same moment cannot both succeed.
     await withLock('bank-dest:' + rawNetwork + ':' + destValue, async () => {
     const sameCard = await db.collection('bankAccounts').where('phone', '==', destValue).get();
     const editingId = String(req.body.id || '');
-    if ((sameCard.docs || []).some(d => d.data().network === rawNetwork && d.id !== editingId)) { cardTaken = true; return; }
+    const clash = (sameCard.docs || []).filter(d => d.data().network === rawNetwork && d.id !== editingId);
+    if (clash.length) { cardTaken = true; cardTakenByOther = clash.some(d => d.data().userId !== userId); return; }
     await withLock('bank-save:' + userId, async () => {
       const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
       const rows = mine.docs || [];
@@ -7685,6 +7778,7 @@ app.post('/bank/save', async (req, res) => {
       await db.collection('bankAccounts').add({ userId, holder: verifiedHolder, network: rawNetwork, phone: destValue, createdAt: FieldValue.serverTimestamp() });
     });
     });
+    if (cardTakenByOther) await flagReferralBlock([userId], 'same_wallet_try', { network: rawNetwork });   // tried a number another member has saved: no referral rewards
     if (cardTaken) return res.status(409).json({ status: 'error', code: 'CARD_TAKEN', message: 'This bank card has already been added' });
     if (limitHit) return res.status(400).json({ status: 'error', message: `You can save up to ${MAX_SAVED_PAYOUT_ACCOUNTS} bank accounts. Delete one first.` });
     res.json({ status: 'success' });
@@ -7901,12 +7995,14 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
       uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp()
     });
     if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+    noteMemberIp(uid, req.ip);
     if (registerNow) {
       const result = await completeRegistrationCore(uid, refCode, phone);
       if (result.code !== 200) {   // refused after all (e.g. a code from another currency): take the new login back so the member can try again with the same number
         await accountDoc.delete().catch(() => {});
         const { referrerId, ...body } = result.body; return res.status(result.code).json(body);
       }
+      noteMemberIp(uid, req.ip, true);
       const sess = await sessionPolicy.createMemberSession(db, uid, phone);
       return sessionReply(res, uid, sess, { registered: true, account: await accountForAuth(uid, phone) });
     }
@@ -7956,6 +8052,7 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
       message: `Too many wrong attempts. Try again in ${Math.ceil(outcome.locked / 60)} minute${outcome.locked > 60 ? 's' : ''}.` });
     if (outcome.bad) return bad();
     const acct = outcome.acct;
+    noteMemberIp(acct.uid, req.ip);
     const sess = await sessionPolicy.createMemberSession(db, acct.uid, acct.phone);
     sessionReply(res, acct.uid, sess, req.body.account === true ? { account: await accountForAuth(acct.uid, acct.phone) } : null);
   } catch (e) {
@@ -8165,7 +8262,7 @@ const SETTINGS_CRITICAL_RANGES = {
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
   innerBgOpacity: [0, 100], innerBgBlur: [0, 40],
 };
-const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'tickerGenerated', 'maintenanceMode', 'christmasSale', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['requireReferralCode', 'tickerGenerated', 'maintenanceMode', 'christmasSale', 'usdtAutoCredit', 'openingCountdownEnabled', 'requireInvestToWithdraw', 'autoApproveWithdrawalsEnabled', 'annEnabled', 'turntableEnabled', 'withdrawWindowEnabled', 'blockRootDomain', 'referralAntiAbuse'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -10594,6 +10691,35 @@ app.post('/admin/transactions/list', async (req, res) => {
     res.json({ status: 'success', transactions, truncated, regionKey: want || 'all' });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
+const REFERRAL_FLAG_REASONS = { same_ip: 'Same IP address as another account', same_wallet: 'Same withdrawal number as another account', same_wallet_try: 'Tried a withdrawal number saved by another account', admin: 'Blocked by the owner' };
+app.get('/admin/referral-flags', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    const snap = await db.collection('users').where('referralBlocked', '==', true).limit(3000).get();
+    const flags = snap.docs.map(d => { const u = d.data(); return { id: d.id, phone: u.phone || '', reason: u.referralBlockReason || '', reasonText: REFERRAL_FLAG_REASONS[u.referralBlockReason] || 'Flagged', at: tsMillis(u.referralBlockedAt) || 0, allowed: u.referralBlockOverride === true, status: u.status || 'active' }; })
+      .sort((a, b) => (a.allowed - b.allowed) || (b.at - a.at));
+    res.json({ status: 'success', enabled: sett.referralAntiAbuse !== false, flags, truncated: flags.length >= 3000 });
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+app.post('/admin/referral-flags/override', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const userId = String(req.body.userId || '');
+  if (!userId || typeof req.body.allow !== 'boolean') return res.status(400).json({ status: 'error', message: 'userId and allow (true or false) are required' });
+  try {
+    const ref = db.collection('users').doc(userId), snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    if (req.body.allow) await ref.update({ referralBlockOverride: true });
+    else await ref.update({ referralBlocked: true, referralBlockOverride: false, referralBlockReason: snap.data().referralBlocked === true && snap.data().referralBlockReason ? snap.data().referralBlockReason : 'admin', referralBlockedAt: FieldValue.serverTimestamp() });
+    logAdminAction(req, req.body.allow ? 'referral_allow' : 'referral_block', { userId });
+    res.json({ status: 'success' });
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+app.post('/admin/referral-flags/scan', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { const out = await scanReferralAbuse(); logAdminAction(req, 'referral_scan', out); res.json(Object.assign({ status: 'success' }, out)); }
+  catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
 app.get('/admin/referrals/list', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
@@ -12172,6 +12298,8 @@ Promise.resolve().then(() => connectMongo())
     migrateReferralCodes().then(r => { if (r.done) console.log(`Referral codes changed to the new format: ${r.done} member(s)`); }).catch(e => console.error('Referral code migration:', e.message));
     migratePayoutsToMidnightOnce().then(n => { if (n) console.log(`Moved ${n} running investments to the midnight payout schedule`); }).catch(e => console.error('Midnight schedule migration:', e.message)).then(() => backfillNextPayoutAt()).then(n => { if (n) console.log(`Set the next payout time on ${n} running investments`); }).catch(e => console.error('Backfill nextPayoutAt:', e.message)).then(() => { setInterval(reconcileCashback, 100); setTimeout(reconcileCashback, 100); armMidnightSweep(); });
     setInterval(autoApproveWithdrawalsTick, 1000);
+    setTimeout(() => scanReferralAbuse().catch(e => console.error('referral scan error:', e.message)), Number(process.env.PHONESTORE_REFERRAL_SCAN_DELAY_MS) || 30000).unref();
+    setInterval(() => scanReferralAbuse().catch(e => console.error('referral scan error:', e.message)), 6 * 3600 * 1000).unref();
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);

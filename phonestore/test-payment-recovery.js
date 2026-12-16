@@ -79,7 +79,7 @@ function setup(input = seed()) {
   let serial = 0;
   const c = vm.createContext({ db, console:{log(){},warn(){},error(){}},
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new Date() },
-    getSettings:async()=>({commL1:30,commL2:3,commL3:2}),
+    getSettings:async()=>({commL1:30,commL2:3,commL3:2}), logSecurityEvent(){},
     withUserRegion:async(_id,work)=>work(), nowStr:()=>({date:'2026-09-24',time:'00:00'}),
     newStatementId:()=> 'test-' + ++serial, fmtMoney:n=>'UGX '+n,
     verifyAuth:async()=> 'l1', markDepositAttemptSucceeded(){}, sendAdminPush:async()=>{},
@@ -88,7 +88,7 @@ function setup(input = seed()) {
     wholeTeamDeposits:async()=>250000
   });
   vm.runInContext('const _lockTails=new Map(); const _creditingDeposits=new Set();\n' + [
-    'withLock','finiteMoney','depositFullyCredited','creditReferralCommission','_payReferralCommissionNow','creditDeposit','_creditDepositNow'
+    'withLock','finiteMoney','depositFullyCredited','referralBlockedOf','creditReferralCommission','_payReferralCommissionNow','creditDeposit','_creditDepositNow'
   ].map(fn).join('\n'), c);
   return {c, db, routes};
 }
