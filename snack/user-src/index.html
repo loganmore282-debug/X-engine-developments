@@ -41,7 +41,7 @@
      frame-ancestors is NOT here: a meta policy cannot express it (the browser
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- Owner: "why app still have red upper title color? it takes space even."
      That red band above the app is Android painting the status bar with
      theme-color, and at #e58223 it reads as a separate red title bar sitting
@@ -2761,6 +2761,25 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 /* toast */
 #snMnt{position:fixed;inset:0;z-index:9990;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:0 7vw;opacity:0;transition:opacity .18s;}
 #snMnt.show{opacity:1;}
+.sn-one-lang #langBtn,.sn-one-lang .sn-en,.sn-one-lang .pa-lang{display:none !important;}
+#snMz{position:fixed;inset:0;z-index:9980;background:#fff;display:flex;flex-direction:column;opacity:0;transform:translateY(14px);transition:opacity .2s,transform .22s;font-family:'Poppins',sans-serif;}
+#snMz.show{opacity:1;transform:none;}
+#snMz .z-top{position:relative;display:flex;align-items:center;justify-content:center;height:50px;background:var(--sn-grad);color:var(--sn-navy);flex:none;}
+#snMz .z-top b{font:600 17px 'Poppins',sans-serif;}
+#snMz .z-x{position:absolute;left:6px;top:50%;margin-top:-20px;width:40px;height:40px;border:0;background:none;color:var(--sn-navy);display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;}
+#snMz .z-body{flex:1;overflow-y:auto;padding:34px 24px 24px;text-align:center;color:var(--sn-navy);}
+#snMz .z-ring{position:relative;width:92px;height:92px;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;color:#ff9500;}
+#snMz .z-ring i{position:absolute;inset:0;border-radius:50%;border:4px solid #ffe3b8;border-top-color:#ff9500;animation:snMzSpin 1s linear infinite;}
+@keyframes snMzSpin{to{transform:rotate(360deg);}}
+#snMz h2{margin:0 0 10px;font:600 20px 'Poppins',sans-serif;}
+#snMz .z-amt{margin:0 0 4px;font:700 28px 'Poppins',sans-serif;color:#ff9500;}
+#snMz .z-ph{margin:0 0 14px;font:500 14px 'Poppins',sans-serif;color:#555;}
+#snMz .z-time{margin:0 0 16px;font:600 15px 'Poppins',sans-serif;}
+#snMz .z-hint{margin:0 auto 22px;max-width:340px;font:400 13px/1.55 'Poppins',sans-serif;color:#666;}
+#snMz .z-btn{display:block;width:100%;max-width:340px;height:46px;margin:0 auto;border:0;border-radius:23px;background:var(--sn-grad);color:var(--sn-navy);font:600 16px 'Poppins',sans-serif;-webkit-tap-highlight-color:transparent;}
+#snMz .z-btn:active{transform:scale(.97);}
+#snMz .z-msg{min-height:20px;margin:12px 0 0;font:500 13px 'Poppins',sans-serif;color:#d12;}
+@media (prefers-reduced-motion:reduce){#snMz .z-ring i{animation:none;}}
 #snMnt .m-card{width:100%;max-width:380px;background:#e60000;border-radius:18px;padding:26px 22px 22px;text-align:center;color:#fff;box-shadow:0 14px 40px rgba(0,0,0,.4);transform:scale(.92);transition:transform .22s cubic-bezier(.2,.8,.2,1);}
 #snMnt.show .m-card{transform:scale(1);}
 #snMnt .m-card svg{display:block;margin:0 auto 12px;}
@@ -3307,6 +3326,14 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
 .sn-avw .sn-av{margin:0 !important;}
 .sn-avw .sn-avhat{position:absolute;width:58px;height:auto;left:-14px;top:-15px;transform:rotate(-26deg);transform-origin:70% 85%;pointer-events:none;max-width:none;-webkit-user-drag:none;user-select:none;z-index:2;}
 </style>
+<script>
+// Inside Telegram (the Mini App) the page loads Telegram's own script, which gives the signed sign-in data, the Back button and the safe way to open links. Everywhere else nothing is loaded.
+(function () { try {
+  var inTg = /tgWebApp/.test(location.hash) || /tgWebApp/.test(location.search) || !!window.TelegramWebviewProxy;
+  if (!inTg) return;
+  window.__tgLoad = new Promise(function (res) { var done = false, fin = function () { if (!done) { done = true; res(); } }; var s = document.createElement('script'); s.src = 'https://telegram.org/js/telegram-web-app.js'; s.onload = fin; s.onerror = fin; document.head.appendChild(s); setTimeout(fin, 4000); });
+} catch (e) {} })();
+</script>
 </head>
 <body>
 
@@ -3644,8 +3671,12 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
     const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
     write(s); const u = makeUser(s); announce(u); return { user: u };
   };
-  window.fbCreateUser = async (email, pass) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpId: window._snOtpId || '', otp: window._snOtp || '', referralCode: window._snRef || '' }), email);
-  window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
+  // Inside Telegram: the signed data Telegram gives the Mini App. After a normal sign-in or sign-up the member is tied to this Telegram user, so the next opening signs in by itself.
+  const tgData = () => { try { return (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || ''; } catch (_) { return ''; } };
+  window.snTgLink = async () => { const s = read(), d = tgData(); if (!s || !d) return; try { await call('/auth/telegram/link', { initData: d }, s.token); } catch (_) {} };
+  const linked = r => { if (window.__tgLoad) setTimeout(() => { try { window.snTgLink(); } catch (_) {} }, 50); return r; };
+  window.fbCreateUser = async (email, pass) => linked(open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpId: window._snOtpId || '', otp: window._snOtp || '', referralCode: window._snRef || '' }), email));
+  window.fbSignIn     = async (email, pass) => linked(open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email));
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
   // Change Login Password (Account -> Login Password): the server checks the
@@ -3659,7 +3690,14 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
   // in. A stored session is only "signed in" until the server says otherwise
   // (its first request answers 401 if it was ended or timed out).
   const restored = read();
-  if (restored) announce(makeUser(restored)); else { wipe(); announce(null); }
+  if (restored) announce(makeUser(restored));
+  else if (window.__tgLoad) {
+    // Opened from Telegram with no saved sign-in: ask the server who this Telegram user is; a linked member is signed in at once, anyone else sees the normal sign-in.
+    (async () => {
+      try { await window.__tgLoad; const d = tgData(); if (d) { const r = await call('/auth/telegram', { initData: d }); if (r && r.token) { open(r, String(r.phone || '') + '@snack-platform.com'); return; } } } catch (_) {}
+      wipe(); announce(null);
+    })();
+  } else { wipe(); announce(null); }
 </script>
 
 <script data-nx-core></script>

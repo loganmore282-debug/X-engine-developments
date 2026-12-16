@@ -22,7 +22,7 @@ ok(/const SNACK_AUTH_API = '\/k7x2';/.test(read('user-src/index.html')), 'so doe
 ok(/const SERVER = '\/k7x2';/.test(read('admin-src/index.html')), 'and the admin panel');
 for (const f of ['user-src/index.html', 'admin-src/index.html']) {
   const csp = read(f).match(/Content-Security-Policy" content="([^"]*)"/)[1];
-  ok(/connect-src 'self'(;| https:\/\/\*\.googleapis\.com)/.test(csp) && !/https?:\/\/(?!\*\.googleapis)[a-z0-9.-]+\.(com|net|org)/.test(csp.replace(/fonts\.(googleapis|gstatic)\.com/g, '')), f + ': connect-src is the page\'s own origin');
+  ok(/connect-src 'self'(;| https:\/\/\*\.googleapis\.com)/.test(csp) && !/https?:\/\/(?!\*\.googleapis)[a-z0-9.-]+\.(com|net|org)/.test(csp.replace(/fonts\.(googleapis|gstatic)\.com/g, '').replace(/script-src[^;]*/, m => m.replace('https://telegram.org', ''))), f + ': connect-src is the page\'s own origin');
 }
 ok(!/gstatic\.com\/firebasejs|firebase-app\.js/.test(read('user-src/index.html')) && !/www\.gstatic\.com/.test(read('user-src/index.html').match(/script-src[^;]*/)[0]), 'the member page loads no Google script');
 

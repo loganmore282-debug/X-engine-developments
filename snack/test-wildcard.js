@@ -8,7 +8,7 @@ const tree = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'script', all
 const fnSrc = n => { const x = tree.body.find(t => t.type === 'FunctionDeclaration' && t.id.name === n); assert(x, 'missing ' + n); return src.slice(x.start, x.end); };
 const kit = (domain, host, protocol = 'https:') => {
   const copied = [], els = { '.pt-purl': { textContent: '' } };
-  const c = vm.createContext({ STATE: { settings: { shareDomain: domain }, account: { referralCode: '2k3ct' }, teamStats: {} }, location: { hostname: host, protocol, origin: protocol + '//' + host },
+  const c = vm.createContext({ REGION: { gateway: 'bankpay' }, STATE: { settings: { shareDomain: domain }, account: { referralCode: '2k3ct' }, teamStats: {} }, location: { hostname: host, protocol, origin: protocol + '//' + host },
     window: { crypto: globalThis.crypto }, Uint32Array, Math, String, encodeURIComponent, document: { querySelector: q => els[q] || null }, writeClipboard: t => copied.push(t),
     notify: () => {}, rapidTapGuardOk: () => true });
   vm.runInContext('var SHARE_LABEL_RESERVED = ' + /var SHARE_LABEL_RESERVED = (\[.*?\]);/.exec(src)[1] + ';\nvar _promoLink = "x";\n' + ['shareRand', 'shareLabel', 'shareOrigin', 'promoLink', 'refreshPromoLink'].map(fnSrc).join('\n') +

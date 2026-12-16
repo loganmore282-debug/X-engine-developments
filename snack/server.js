@@ -433,12 +433,27 @@ const SHARE_DOMAIN = (() => {
 // Snack runs for ONE country: Cameroon (+237, the Central African CFA franc, XAF; owner: "it will be Cameroon, even the country code and the time"). A mobile number is +237
 // then 9 digits that start with 6 (MTN 650-654 / 67x / 68x, Orange 655-659 / 69x); there is no trunk 0. The currency CODE stays XAF in storage; what a member READS is FCFA
 // (currencySymbol / currencyLabel()). Cameroon is on West Africa Time, UTC+1 all year (no daylight saving). There is no other region. English and French.
+//
+// UGANDA (the Telegram Mini App copy): the SAME code runs a second deployment with SNACK_REGION=ug (its own port, database, secrets and sub-domain). Uganda is +256 with nine digits
+// starting with 7 (MTN 77/78/76, Airtel 70/75/74; a typed leading 0 is a trunk zero and is dropped), the Uganda shilling UGX, East Africa Time (UTC+3, no daylight saving), English
+// only, and MarzPay (not BankPay) moves the money: `gateway` says which. Cameroon stays the default, so a server started without SNACK_REGION behaves exactly as before.
 const SNACK_REGIONS = {
   cm: { key: 'cm', name: 'Cameroon', currency: 'XAF', currencySymbol: 'FCFA', dialCode: '237', localLength: 9, localLengths: [9], prefixes: ['6'], utcOffsetMin: 60,
-        active: true, isDefault: true, languages: ['en', 'fr'], defaultLang: 'en' },
+        active: true, isDefault: true, languages: ['en', 'fr'], defaultLang: 'en', gateway: 'bankpay', wallets: ['MTN Money', 'Orange Money'], amountScale: 1 },
+  ug: { key: 'ug', name: 'Uganda', currency: 'UGX', currencySymbol: 'UGX', dialCode: '256', localLength: 9, localLengths: [9], prefixes: ['7'], utcOffsetMin: 180,
+        active: true, isDefault: true, languages: ['en'], defaultLang: 'en', gateway: 'marzpay', wallets: ['MTN Money', 'Airtel Money'], amountScale: 6 },
 };
-const DEFAULT_REGION_KEY = 'cm';
-const DEFAULT_REGION = Object.freeze(SNACK_REGIONS[DEFAULT_REGION_KEY]);
+const DEFAULT_REGION_KEY = SNACK_REGIONS[String(process.env.SNACK_REGION || 'cm').trim().toLowerCase()] ? String(process.env.SNACK_REGION || 'cm').trim().toLowerCase() : 'cm';
+const DEFAULT_REGION = Object.freeze(Object.assign({}, SNACK_REGIONS[DEFAULT_REGION_KEY], { isDefault: true }));
+// The starting amounts below are Cameroon's FCFA figures. For another region they are multiplied by its `amountScale` (about what 1 FCFA is in that money) and rounded to a tidy
+// number, so a fresh Uganda install starts with sensible UGX amounts. They are only the first-boot fallback: everything is edited in Admin afterwards.
+function regionAmt(n) {
+  const v = Number(n) * (DEFAULT_REGION.amountScale || 1);
+  if (!(v > 0) || (DEFAULT_REGION.amountScale || 1) === 1) return Number(n);
+  const step = v < 10000 ? 500 : v < 100000 ? 1000 : v < 1000000 ? 5000 : 10000;
+  return Math.max(step, Math.round(v / step) * step);
+}
+const REGION_IS_UG = DEFAULT_REGION_KEY === 'ug';
 let _mainAllowedHosts = [];
 let _baseDomain = 'snack-platform.com';
 let _blockRootDomain = true;
@@ -537,17 +552,19 @@ app.use(async (req, res, next) => {
 // ladder"). Admin panel overrides live in the settings/products collections;
 // these are only the boot fallback.
 const DEFAULT_SETTINGS = {
-  withdrawFeePct: 15, minWithdraw: 140, minDeposit: 780,
+  withdrawFeePct: 15, minWithdraw: regionAmt(140), minDeposit: regionAmt(780),
   // BankPay (Cameroon, XAF). The merchant id and key are NOT here: they live only in the server's secrets (BANKPAY_MEMBER_ID / BANKPAY_KEY).
-  bankpayEnabled: true, bankpayBankcode: 'bank', bankpayPayoutEnabled: false, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@example.com', bankpayPayoutZero: true,
+  telegramAutoLogin: true,    // the Telegram Mini App signs a linked member in by itself
+  marzpayEnabled: true, marzpayPayoutEnabled: false,   // Uganda: MarzPay (its key lives in the server's secrets as MARZPAY_KEY)
+  bankpayEnabled: DEFAULT_REGION.gateway === 'bankpay', bankpayBankcode: 'bank', bankpayPayoutEnabled: false, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@example.com', bankpayPayoutZero: true,
   welcomeBonus: 0, commL1: 25, commL2: 3, commL3: 2,
   // Reward tiers (Myteam > Reward tab): the team's total purchases decide which tiers are reached; each reached tier is claimed ONCE, for good.
   // Edited in the admin panel under Settings > Reward tiers. `id` stays with a row when its numbers are edited, so an edit can never
   // let a member claim the same tier twice.
   salaryTiers: [
-    { id: 's1', target: 500000, reward: 2000 }, { id: 's2', target: 1000000, reward: 4000 }, { id: 's3', target: 3000000, reward: 6000 },
-    { id: 's4', target: 5000000, reward: 8000 }, { id: 's5', target: 10000000, reward: 10000 }, { id: 's6', target: 30000000, reward: 12000 },
-    { id: 's7', target: 50000000, reward: 14000 },
+    { id: 's1', target: regionAmt(500000), reward: regionAmt(2000) }, { id: 's2', target: regionAmt(1000000), reward: regionAmt(4000) }, { id: 's3', target: regionAmt(3000000), reward: regionAmt(6000) },
+    { id: 's4', target: regionAmt(5000000), reward: regionAmt(8000) }, { id: 's5', target: regionAmt(10000000), reward: regionAmt(10000) }, { id: 's6', target: regionAmt(30000000), reward: regionAmt(12000) },
+    { id: 's7', target: regionAmt(50000000), reward: regionAmt(14000) },
   ],
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
   // admin-editable like every other rate here.
@@ -573,7 +590,7 @@ const DEFAULT_SETTINGS = {
   autoApproveWithdrawalsEnabled: false, autoApproveMinSec: 60, autoApproveMaxSec: 300, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0,
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: '{app}',
-  welcomeLines: 'Recharge from FCFA 780 and buy a vip product.\nYour daily profit is paid every 24 hours.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
+  welcomeLines: 'Recharge from ' + DEFAULT_REGION.currencySymbol + ' ' + regionAmt(780).toLocaleString('en-US') + ' and buy a vip product.\nYour daily profit is paid every 24 hours.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
@@ -676,16 +693,16 @@ const DEFAULT_SETTINGS = {
 // was deleted by hand. Every asset a member sees is now one the admin created in Products.
 const DEFAULT_PRODUCTS = [
 // vip-1, vip-3, vip-9 and vip-10 are the owner's own figures; the others are a rising ladder to be edited in Admin > Products.
-  { key: 'vip1', name: 'vip-1', vip: 1, order: 0, price: 780, cycle: 30, multiplier: 5.384615384615385, buyLimit: 3 },
-  { key: 'vip2', name: 'vip-2', vip: 2, order: 1, price: 1980, cycle: 40, multiplier: 8.484848484848484, buyLimit: 3, comingSoon: true },
-  { key: 'vip3', name: 'vip-3', vip: 3, order: 2, price: 4980, cycle: 50, multiplier: 11.04417670682731, buyLimit: 3, comingSoon: true },
-  { key: 'vip4', name: 'vip-4', vip: 4, order: 3, price: 9880, cycle: 60, multiplier: 13.785425101214575, buyLimit: 3, comingSoon: true },
-  { key: 'vip5', name: 'vip-5', vip: 5, order: 4, price: 19880, cycle: 70, multiplier: 16.795774647887324, buyLimit: 3, comingSoon: true },
-  { key: 'vip6', name: 'vip-6', vip: 6, order: 5, price: 29880, cycle: 80, multiplier: 20.0, buyLimit: 3, comingSoon: true },
-  { key: 'vip7', name: 'vip-7', vip: 7, order: 6, price: 39880, cycle: 90, multiplier: 23.40270812437312, buyLimit: 3, comingSoon: true },
-  { key: 'vip8', name: 'vip-8', vip: 8, order: 7, price: 59880, cycle: 100, multiplier: 27.004008016032063, buyLimit: 3, comingSoon: true },
-  { key: 'vip9', name: 'vip-9', vip: 9, order: 8, price: 88880, cycle: 110, multiplier: 33.663366336633665, buyLimit: 3, comingSoon: true },
-  { key: 'vip10', name: 'vip-10', vip: 10, order: 9, price: 98800, cycle: 120, multiplier: 38.8663967611336, buyLimit: 3, comingSoon: true }
+  { key: 'vip1', name: 'vip-1', vip: 1, order: 0, price: regionAmt(780), cycle: 30, multiplier: 5.384615384615385, buyLimit: 3 },
+  { key: 'vip2', name: 'vip-2', vip: 2, order: 1, price: regionAmt(1980), cycle: 40, multiplier: 8.484848484848484, buyLimit: 3, comingSoon: true },
+  { key: 'vip3', name: 'vip-3', vip: 3, order: 2, price: regionAmt(4980), cycle: 50, multiplier: 11.04417670682731, buyLimit: 3, comingSoon: true },
+  { key: 'vip4', name: 'vip-4', vip: 4, order: 3, price: regionAmt(9880), cycle: 60, multiplier: 13.785425101214575, buyLimit: 3, comingSoon: true },
+  { key: 'vip5', name: 'vip-5', vip: 5, order: 4, price: regionAmt(19880), cycle: 70, multiplier: 16.795774647887324, buyLimit: 3, comingSoon: true },
+  { key: 'vip6', name: 'vip-6', vip: 6, order: 5, price: regionAmt(29880), cycle: 80, multiplier: 20.0, buyLimit: 3, comingSoon: true },
+  { key: 'vip7', name: 'vip-7', vip: 7, order: 6, price: regionAmt(39880), cycle: 90, multiplier: 23.40270812437312, buyLimit: 3, comingSoon: true },
+  { key: 'vip8', name: 'vip-8', vip: 8, order: 7, price: regionAmt(59880), cycle: 100, multiplier: 27.004008016032063, buyLimit: 3, comingSoon: true },
+  { key: 'vip9', name: 'vip-9', vip: 9, order: 8, price: regionAmt(88880), cycle: 110, multiplier: 33.663366336633665, buyLimit: 3, comingSoon: true },
+  { key: 'vip10', name: 'vip-10', vip: 10, order: 9, price: regionAmt(98800), cycle: 120, multiplier: 38.8663967611336, buyLimit: 3, comingSoon: true }
 ];
 
 // The active settings document is settings/main.
@@ -1194,7 +1211,7 @@ function depositSenderPhone(body, accountPhone, keys) {
 }
 // Withdrawal ("Bind bank card") accounts for Cameroon: a mobile wallet, MTN or Orange (a phone number, +237, 9 digits) -- the two BankPay can pay out to (its Cameroon list: MTN CM0001,
 // ORANGE CM0002). The admin can pay one by hand or send it through BankPay. Accounts saved under an older network name (Wave and the rest) stay in the database but cannot be chosen again.
-const PAYOUT_ACCOUNT_TYPES = Object.freeze({ 'MTN Money': 'wallet', 'Orange Money': 'wallet' });
+const PAYOUT_ACCOUNT_TYPES = Object.freeze(Object.fromEntries((DEFAULT_REGION.wallets || ['MTN Money', 'Orange Money']).map(w => [w, 'wallet'])));
 const NETWORK_NAMES = new Set(Object.keys(PAYOUT_ACCOUNT_TYPES));
 const ALL_PAYOUT_NETWORKS = new Set([...NETWORK_NAMES, 'Wave', 'Moov Money', 'Afriland First Bank', 'Banque Atlantique', 'BICICI', 'Bridge Bank', 'Coris Bank', 'Ecobank', 'NSIA Banque', 'Orabank', 'Société Générale', 'Stanbic Bank', 'UBA', 'Versus Bank']);
 const PAYOUT_CHOICE_MSG = 'Please choose a bank or wallet from the list.';
@@ -2466,7 +2483,7 @@ function publicRegionView(r) {
   return {
     key: reg.key, name: reg.name, currency: reg.currency, currencySymbol: reg.currencySymbol || reg.currency, dialCode: reg.dialCode,
     localLength: reg.localLength, localLengths: (reg.localLengths && reg.localLengths.length ? reg.localLengths : [reg.localLength]).slice(), prefixes: (reg.prefixes || []).slice(),
-    utcOffsetMin: reg.utcOffsetMin, isDefault: !!reg.isDefault,
+    utcOffsetMin: reg.utcOffsetMin, isDefault: !!reg.isDefault, wallets: (reg.wallets || []).slice(), gateway: reg.gateway || 'bankpay', languages: (reg.languages && reg.languages.length ? reg.languages : ['en', 'fr']).slice(),
     // Which login-address shape this region's accounts use. Sent rather than
     // worked out in the app: it depends on the FOUNDING region's dialling
     // code, which the app has no way of knowing, and the two must agree
@@ -2486,7 +2503,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (['referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText', 'bankpayEnabled', 'bankpayBankcode', 'bankpayPayoutEnabled', 'bankpayPayoutBankcode', 'bankpayPayoutEmail', 'bankpayPayoutZero'].includes(k)) continue;
+      if (['referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayBankcode', 'bankpayPayoutEnabled', 'bankpayPayoutBankcode', 'bankpayPayoutEmail', 'bankpayPayoutZero'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Revalidated every time (no max-age): maintenance mode, the opening
@@ -2501,8 +2518,10 @@ app.get('/public/settings', async (req, res) => {
       botUsername: await telegramBot.username().catch(() => ''),   // the Telegram bot's @username: the My page's AI assistant row opens it
       manualPay: manualPayOn,
       bankpayOn: bankpayOn(s),   // the Recharge page pays through BankPay when this is true
-      payoutManual: !bankpayPayoutOn(s),
-      depositAvailable: manualPayOn || bankpayOn(s),
+      marzpayOn: marzOn(s),      // Uganda: the Recharge page sends an approval request to the member's phone through MarzPay when this is true
+      region: publicRegionView(),
+      payoutManual: !(bankpayPayoutOn(s) || marzPayoutOn(s)),
+      depositAvailable: manualPayOn || bankpayOn(s) || marzOn(s),
     // How many countries this platform runs in. The app only uses it to add
     // "if you signed up on another country's site, sign in there" to a
     // failed login -- an account belongs to one region and its synthetic
@@ -2922,7 +2941,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone, opts) 
       // working". Two regions sharing a currency have no arithmetic problem,
       // which is the only thing this rule was ever protecting.
       if (String(refDoc.data().regionKey || DEFAULT_REGION_KEY) !== DEFAULT_REGION_KEY)
-        return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Cameroon referral code.' } });
+        return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a ' + DEFAULT_REGION.name + ' referral code.' } });
       referrerId = refDoc.id;
     }
 
@@ -4742,7 +4761,7 @@ const memberAuthLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 60, standard
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Wait a few minutes and try again.' } });
 const memberSignupLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 150, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Wait a few minutes and try again.' } });
-const sessionReply = (res, uid, sess) => res.json({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt });
+const sessionReply = (res, uid, sess, extra) => res.json(Object.assign({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt }, extra || {}));
 // The sign-up captcha picture (see captcha.js). Cheap to make, and a new one is asked for every time Sign Up is opened, so it has its own generous limit (many members share one carrier address); the answer never leaves the server.
 const memberCaptchaLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Wait a few minutes and try again.' } });
@@ -4842,6 +4861,63 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
     console.error('Login error:', e.message);
     res.status(500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not sign you in right now. Please try again.' });
   }
+});
+// ── TELEGRAM MINI APP (the Uganda copy opened from the bot's Mini App button) ──
+// Telegram hands the page signed "initData" (who is opening it). We check the signature with the bot's token (HMAC-SHA256 as Telegram documents: the secret is HMAC("WebAppData", token), the
+// data-check-string is the sorted key=value lines without "hash"), so nobody can pretend to be a Telegram user without the token. A Telegram id is linked to ONE member account the first
+// time the member signs in inside Telegram (with their phone and password, which stay as the backup); from then on opening the Mini App signs that member in by itself. The link is
+// removed from any other account when it is made again, so the latest sign-in wins. Switch the whole thing off with the setting `telegramAutoLogin` = false.
+const TG_INITDATA_MAX_AGE_S = 24 * 3600;
+function telegramInitData(raw) {
+  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!token) return { error: 'off' };
+  const str = typeof raw === 'string' ? raw : '';
+  if (!str || str.length > 4096) return { error: 'bad' };
+  let params; try { params = new URLSearchParams(str); } catch (_) { return { error: 'bad' }; }
+  const hash = params.get('hash'); if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return { error: 'bad' };
+  params.delete('hash');
+  const check = [...params.entries()].map(([k, v]) => k + '=' + v).sort().join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(token).digest();
+  const calc = crypto.createHmac('sha256', secret).update(check).digest('hex');
+  if (!crypto.timingSafeEqual(Buffer.from(calc, 'hex'), Buffer.from(hash, 'hex'))) return { error: 'bad' };
+  const age = Math.floor(Date.now() / 1000) - Number(params.get('auth_date') || 0);
+  if (!(age >= -300 && age <= TG_INITDATA_MAX_AGE_S)) return { error: 'old' };
+  let user = null; try { user = JSON.parse(params.get('user') || 'null'); } catch (_) {}
+  const id = user && Number.isSafeInteger(Number(user.id)) && Number(user.id) > 0 ? String(Number(user.id)) : '';
+  if (!id) return { error: 'bad' };
+  return { id, firstName: String(user.first_name || '').slice(0, 40), startParam: String(params.get('start_param') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) };
+}
+app.post('/auth/telegram', memberAuthLimiter, async (req, res) => {
+  try {
+    if ((await getSettings()).telegramAutoLogin === false) return res.json({ status: 'success', linked: false, off: true });
+    const t = telegramInitData(req.body && req.body.initData);
+    if (t.error === 'off') return res.json({ status: 'success', linked: false, off: true });
+    if (t.error) return res.status(401).json({ status: 'error', code: 'BAD_TELEGRAM', message: t.error === 'old' ? 'This Telegram session is too old. Close the app and open it again.' : 'Telegram could not be verified.' });
+    const q = await db.collection('authAccounts').where('telegramId', '==', t.id).limit(1).get();
+    if (q.empty) return res.json({ status: 'success', linked: false, startParam: t.startParam });
+    const acct = q.docs[0].data();
+    if (acct.lockedUntil && tsMillis(acct.lockedUntil) > Date.now()) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', message: 'This account is locked for a few minutes. Try again soon.' });
+    sessionReply(res, acct.uid, await sessionPolicy.createMemberSession(db, acct.uid, acct.phone), { linked: true, phone: acct.phone });
+  } catch (e) { console.error('telegram sign-in:', e.message); res.status(500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not sign you in right now.' }); }
+});
+// Called by the app, signed in, right after a normal sign-in or sign-up inside Telegram: ties this Telegram user to this member.
+app.post('/auth/telegram/link', memberAuthLimiter, async (req, res) => {
+  try {
+    const decoded = await _decodeAuth(req);
+    if (!decoded) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+    if ((await getSettings()).telegramAutoLogin === false) return res.json({ status: 'success', linked: false, off: true });
+    const t = telegramInitData(req.body && req.body.initData);
+    if (t.error === 'off') return res.json({ status: 'success', linked: false, off: true });
+    if (t.error) return res.status(401).json({ status: 'error', code: 'BAD_TELEGRAM', message: 'Telegram could not be verified.' });
+    const mine = await findAccountByUid(decoded.uid);
+    if (!mine) return res.status(404).json({ status: 'error', message: 'Account not found' });
+    await withLock('tglink:' + t.id, async () => {
+      const others = await db.collection('authAccounts').where('telegramId', '==', t.id).get();
+      for (const d of others.docs) if (d.id !== mine.id) await d.ref.update({ telegramId: '' });
+      await mine.ref.update({ telegramId: t.id, telegramLinkedAt: FieldValue.serverTimestamp() });
+    });
+    res.json({ status: 'success', linked: true });
+  } catch (e) { console.error('telegram link:', e.message); res.status(500).json({ status: 'error', message: 'Could not link Telegram' }); }
 });
 app.post('/auth/password/change', memberAuthLimiter, async (req, res) => {
   try {
@@ -5034,7 +5110,7 @@ app.post('/admin/push/unregister', async (req, res) => {
 // rather than letting the admin think they have already set it.
 app.get('/admin/settings', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { res.json({ status: 'success', settings: Object.assign({}, await getSettings(), { regionName: currentRegion().name, regionOffsetMin: currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180 }) }); }
+  try { res.json({ status: 'success', settings: Object.assign({}, await getSettings(), { region: publicRegionView(), regionName: currentRegion().name, regionOffsetMin: currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180 }) }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load settings' }); }
 });
 const SETTINGS_CRITICAL_RANGES = {
@@ -5058,7 +5134,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['autoApproveWithdrawalsEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['telegramAutoLogin', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -5081,7 +5157,7 @@ app.post('/admin/settings/update', async (req, res) => {
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only the Cameroon settings are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only the ' + DEFAULT_REGION.name + ' settings are supported.' });
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -5538,7 +5614,7 @@ app.post('/admin/products/save', async (req, res) => {
   try {
     const list = Array.isArray(req.body.products) ? req.body.products : [];
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Cameroon products are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only ' + DEFAULT_REGION.name + ' products are supported.' });
     const sanitized = [];
     // Owner: "make sure all 2 asset name fields are editable" -- Key is no
     // longer locked once an asset exists, so a save can now be a RENAME
@@ -7408,6 +7484,376 @@ app.post('/admin/withdraw/bankpay', async (req, res) => {
   const r = await bankpaySendCore(String(req.body.withdrawalId || ''), req);
   res.status(r.code).json(r.body);
 });
+// ═══════════════════════════════════════════
+// MARZPAY (the UGANDA copy of Snack; see marzpay.js and CLAUDE.md "Snack Uganda"). Only used when SNACK_REGION=ug (gateway 'marzpay'); a Cameroon server never calls it.
+// RECHARGE: Pay sends an approval request to the member's phone (collect-money); they enter their PIN. The row is a pendingDeposits doc with method 'marzpay' and our own UUID
+// (marzReference). It is credited ONLY after MarzPay's own API says that transaction completed: the member's status poll, the notice MarzPay sends us and the 30-second sweep all
+// ask the API and never trust the notice body, and all credit through creditDeposit (single-writer lock, credit-once). WITHDRAWAL: Approve (or the automatic sender) claims the row
+// pending -> sending, then send-money; it turns Processed when MarzPay's API says completed, or is declined + refunded when the API says failed. A payout MarzPay never answered
+// stays 'sending' for a person (Check status / Release): it is never sent a second time by itself.
+// ═══════════════════════════════════════════
+const marzpayLib = require('./marzpay.js');
+const marz = marzpayLib();
+const MARZ_REGION = DEFAULT_REGION.gateway === 'marzpay';
+const marzOn = sett => MARZ_REGION && !!sett && sett.marzpayEnabled !== false && marz.configured();
+const marzPayoutOn = sett => MARZ_REGION && !!sett && sett.marzpayPayoutEnabled === true && marz.configured();
+const MARZ_ORDER_MS = 15 * 60 * 1000;
+const _marzOrderDebounce = new Map(), _marzPayoutBusy = new Set(), _marzQueryAt = new Map();
+const marzNow = () => Date.now();
+async function marzLog(kind, req, result, extra) { return bankpayLog('marz-' + kind, req, result, extra); }
+// The deposit doc for a notice: by our UUID (reference), or by MarzPay's provider_reference.
+function marzCallbackFields(body) {
+  const b = body && typeof body === 'object' ? body : {};
+  const tx = (b.data && b.data.transaction) || b.transaction || b.data || {};
+  const reference = String(b.reference || tx.reference || (b.data && b.data.reference) || '');
+  const providerRef = String(tx.provider_reference || b.provider_reference || '');
+  const uuid = String(tx.uuid || (b.data && b.data.uuid) || '');
+  let st = String(tx.status || (b.data && b.data.status) || b.status || '').toLowerCase();
+  if (!st) { const e = String(b.event_type || ''); if (/\.completed$|^success$/.test(e)) st = 'completed'; else if (/\.(failed|cancelled|canceled)$|^failure$/.test(e)) st = 'failed'; }
+  return { reference, providerRef, uuid, status: st };
+}
+async function marzFindDeposit(fields) {
+  for (const r of [fields.reference, fields.providerRef]) {
+    if (!r) continue;
+    const q = await db.collection('pendingDeposits').where('marzReference', '==', r).limit(1).get();
+    if (!q.empty) return q.docs[0];
+  }
+  return null;
+}
+// Credit (once) when MarzPay's API itself says the collection completed; the amount asked is what is booked, and a different amount reported by MarzPay is held for a person.
+async function marzSettleDeposit(depId, tx, source) {
+  return withLock('marz:' + depId, async () => {
+    const ref = db.collection('pendingDeposits').doc(depId), snap = await ref.get();
+    if (!snap.exists || snap.data().method !== 'marzpay') return false;
+    const d = snap.data();
+    if (depositFullyCredited(d)) return true;
+    if (!marzpayLib.SUCCESS.has(String(tx && tx.status || ''))) return false;
+    if (tx.amount > 0 && Math.abs(tx.amount - Number(d.amount)) > 0.01) {
+      console.error(`MONEY-SAFETY: MarzPay says recharge ${depId} paid ${tx.amount} but ${d.amount} was asked -- left for a person.`);
+      await ref.update({ marzNote: 'MarzPay reports a different amount (' + tx.amount + ' instead of ' + d.amount + '). Check MarzPay before crediting.' }).catch(() => {});
+      return false;
+    }
+    await ref.update({ paidVia: source, marzNote: '', ...(tx.uuid && !d.marzTxUuid ? { marzTxUuid: tx.uuid } : {}) }).catch(() => {});
+    return creditDeposit(await ref.get(), 'marzpay-' + source);
+  });
+}
+// Ask MarzPay about one recharge and act on its answer. Returns the member-facing state: 'matched' | 'failed' | 'pending'.
+async function marzCheckDeposit(depId, source, opts) {
+  const ref = db.collection('pendingDeposits').doc(depId), snap = await ref.get();
+  if (!snap.exists || snap.data().method !== 'marzpay') return { state: 'missing' };
+  const d = snap.data();
+  if (depositFullyCredited(d)) return { state: 'matched', amount: Number(d.amount) || 0 };
+  // A row failed by the sweep (nobody answered in time) may still be paid late: ask once more. A row failed for a real refusal stays failed.
+  const lateOk = d.status === 'failed' && d.failedBySweep === true;
+  if (d.status !== 'pending' && !lateOk) return { state: d.status === 'failed' ? 'failed' : 'pending', message: d.failureReason || '' };
+  if (!d.marzTxUuid) return { state: d.status === 'failed' ? 'failed' : 'pending', message: d.failureReason || '' };
+  const tx = await marz.getCollect(d.marzTxUuid, opts);
+  const upd = { marzCheckedAt: marzNow(), marzStateText: tx.status ? String(tx.status) : 'no answer from MarzPay' };
+  await ref.update(upd).catch(() => {});
+  if (marzpayLib.SUCCESS.has(tx.status)) { const ok = await marzSettleDeposit(depId, tx, source || 'check'); return ok ? { state: 'matched', amount: Number(d.amount) || 0 } : { state: 'pending' }; }
+  if (marzpayLib.FAILED.has(tx.status) && d.status === 'pending') {
+    await bankpayFail(ref, marzpayLib.userMsg({ message: tx.message }, marzpayLib.FAILED_MSG), { marzState: tx.status });
+    return { state: 'failed', message: marzpayLib.FAILED_MSG };
+  }
+  return { state: lateOk ? 'failed' : 'pending' };
+}
+app.post('/deposit/marzpay/order', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  if (!MARZ_REGION) return res.status(400).json({ status: 'error', message: 'Recharges are not available right now.' });
+  const amt = paymentAmount(req.body.amount);
+  if (isNaN(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Invalid amount' });
+  if (!Number.isInteger(amt)) return res.status(400).json({ status: 'error', message: 'Enter a whole amount.' });
+  if (amt > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
+  try {
+    const [uSnap, sett] = await Promise.all([db.collection('users').doc(userId).get(), getSettings()]);
+    if (!marzOn(sett)) return res.status(400).json({ status: 'error', message: 'Recharges are not available right now.' });
+    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    if (_userBeingDeleted.has(userId)) return res.status(400).json({ status: 'error', message: 'This account is currently being processed. Try again shortly.' });
+    if (uSnap.data().registrationDone === false) return res.status(403).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up before topping up.' });
+    if (amt < sett.minDeposit) return res.status(400).json({ status: 'error', message: `Minimum amount is ${fmtMoney(sett.minDeposit)}` });
+    // The number to pay from: the one typed on the Recharge page, else the member's own account number.
+    const typed = String(req.body.phone == null ? '' : req.body.phone).trim();
+    const phone = marzpayLib.e164(typed || uSnap.data().phone);
+    if (!phone) return res.status(400).json({ status: 'error', message: 'Enter a valid MTN or Airtel number (9 digits starting with 7).' });
+    // One request prompt at a time: a second tap on Pay while a fresh prompt is live shows the SAME prompt instead of sending another one to the phone.
+    const open = await db.collection('pendingDeposits').where('userId', '==', userId).where('status', '==', 'pending').get();
+    const live = (open.docs || []).map(x => ({ id: x.id, ...x.data() })).filter(x => x.method === 'marzpay' && marzNow() - (tsMillis(x.createdAt) || 0) < 90 * 1000 && Number(x.amount) === amt && x.marzPhone === phone)[0];
+    if (live) return res.json({ status: 'success', depositId: live.id, reference: live.ref, amount: amt, phone: '0' + phone.slice(4), expiresAt: tsMillis(live.expiresAt) || marzNow() + MARZ_ORDER_MS, serverNow: marzNow(), reused: true });
+    const last = _marzOrderDebounce.get(userId) || 0;
+    if (marzNow() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+    _marzOrderDebounce.set(userId, marzNow());
+    if (_marzOrderDebounce.size > 20000) for (const [k, t] of _marzOrderDebounce) if (marzNow() - t > 60000) _marzOrderDebounce.delete(k);
+    const ref = await uniqueRef(await mobileMoneyRefPrefix());
+    const marzReference = crypto.randomUUID(), { date, time } = nowStr(), now = marzNow();
+    const depRef = db.collection('pendingDeposits').doc();
+    await depRef.set({
+      userId, method: 'marzpay', provider: 'marzpay', amount: amt, ref, status: 'pending', marzReference, marzPhone: phone, phone: '0' + phone.slice(4),
+      commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [], regionKey: currentRegionKey(), date, time,
+      expiresAt: new Date(now + MARZ_ORDER_MS), createdAt: FieldValue.serverTimestamp(),
+    });
+    await bankpayLedgerPending(depRef.id, userId, amt, ref);
+    // Answer the member first (their screen is waiting), then ask MarzPay; the first status poll is seconds away.
+    res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: amt, phone: '0' + phone.slice(4), expiresAt: now + MARZ_ORDER_MS, serverNow: now });
+    let mp;
+    try { mp = await marz.collect({ amount: amt, phone, reference: marzReference, description: 'Wallet recharge', callbackUrl: publicApiBase(req) + '/marzpay/notify' }); }
+    catch (netErr) { console.error('MarzPay collect network error (ref ' + ref + '):', netErr.message); return; }   // it may be live on the phone: the sweep settles it
+    if (mp.status !== 'success' && mp.status !== 'sandbox') {
+      console.error('MarzPay collect refused (ref ' + ref + '):', JSON.stringify(mp).slice(0, 300));
+      if (!mp.providerDown) await bankpayFail(depRef, marzpayLib.userMsg(mp, 'Could not start the payment'), { marzState: 'refused' });
+      return;
+    }
+    const tx = (mp.data && (mp.data.transaction || mp.data)) || {};
+    await depRef.update({ marzTxUuid: String(tx.uuid || ''), marzStateText: 'prompt sent' }).catch(() => {});
+  } catch (e) { console.error('marzpay order:', e.message); if (!res.headersSent) res.status(500).json({ status: 'error', message: 'Could not start recharge' }); }
+});
+app.post('/deposit/marzpay/status', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    const id = String((req.body || {}).depositId || '');
+    const snap = id ? await db.collection('pendingDeposits').doc(id).get() : null;
+    if (!snap || !snap.exists || snap.data().userId !== userId) return res.status(404).json({ status: 'error', message: 'Not found' });
+    const d = snap.data();
+    if (d.method !== 'marzpay') return res.status(400).json({ status: 'error', message: 'Not a mobile-money recharge' });
+    const r = await marzCheckDeposit(id, 'status', { fast: true });
+    const expired = r.state === 'pending' && (tsMillis(d.expiresAt) || 0) && marzNow() > tsMillis(d.expiresAt) + 5 * 60 * 1000;
+    res.json({ status: 'success', state: expired ? 'expired' : r.state, amountPaid: r.amount || 0, message: r.state === 'failed' ? (d.failureReason || marzpayLib.FAILED_MSG) : '' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment' }); }
+});
+// MarzPay calls this when a recharge completes or fails. The body is NOT trusted: the deposit is found by its UUID and MarzPay's API is asked what really happened.
+app.post('/marzpay/notify', async (req, res) => {
+  res.status(200).json({ status: 'ok' });
+  const f = marzCallbackFields(req.body);
+  let result = 'ignored';
+  try {
+    const doc = await marzFindDeposit(f);
+    if (!doc) { result = 'no such recharge'; return; }
+    const d = doc.data();
+    if (!marzpayLib.SUCCESS.has(f.status) && !marzpayLib.FAILED.has(f.status)) { result = 'not final: ' + (f.status || 'no status'); return; }
+    // A notice may carry the transaction's uuid before our own collect call has recorded it; it is adopted only if MarzPay's API says that uuid belongs to THIS reference.
+    if (!d.marzTxUuid && f.uuid) {
+      const cand = await marz.getCollect(f.uuid);
+      if (cand.reference && cand.reference === d.marzReference) await doc.ref.update({ marzTxUuid: f.uuid }).catch(() => {});
+    }
+    const r = await marzCheckDeposit(doc.id, 'callback');
+    result = r.state === 'matched' ? 'credited' : r.state === 'failed' ? 'closed as failed' : 'still waiting (the API did not confirm)';
+  } catch (e) { result = 'error: ' + String(e.message).slice(0, 80); console.error('marzpay notify:', e.message); }
+  finally { marzLog('deposit-notify', req, result, { order: f.reference.slice(0, 60) }); }
+});
+// Every open recharge is asked about every 25 seconds (a notice that never arrives costs nothing), and one nobody completed is closed after its 15 minutes (a later "completed" answer
+// still credits it: marzCheckDeposit asks failed-by-sweep rows once more for a day).
+let _marzReconciling = false;
+async function reconcileMarzDeposits() {
+  if (_marzReconciling || !MARZ_REGION || !marz.configured()) return 0;
+  _marzReconciling = true;
+  let credited = 0;
+  try {
+    const snap = await db.collection('pendingDeposits').where('method', '==', 'marzpay').limit(2000).get();
+    const now = marzNow(), rows = [];
+    for (const d of snap.docs) {
+      const x = d.data(), age = now - (tsMillis(x.createdAt) || now);
+      if (depositFullyCredited(x)) continue;
+      if ((x.status === 'pending' && age < 6 * 3600 * 1000) || (x.status === 'failed' && x.failedBySweep === true && age < 24 * 3600 * 1000)) rows.push(d);
+    }
+    for (const d of rows.slice(0, 100)) {
+      if (marzNow() - (_marzQueryAt.get(d.id) || 0) < 25 * 1000) continue;
+      _marzQueryAt.set(d.id, marzNow());
+      const x = d.data(), age = marzNow() - (tsMillis(x.createdAt) || marzNow());
+      const r = await marzCheckDeposit(d.id, 'sweep');
+      if (r.state === 'matched' && x.status !== 'matched') credited++;
+      else if (r.state === 'pending' && x.status === 'pending' && age > MARZ_ORDER_MS) await bankpayFail(d.ref, 'The payment was not completed in time. Please try again.', { failedBySweep: true });
+    }
+    if (_marzQueryAt.size > 5000) for (const [k, t] of _marzQueryAt) if (marzNow() - t > 3600000) _marzQueryAt.delete(k);
+  } catch (e) { console.error('reconcileMarzDeposits:', e.message); }
+  finally { _marzReconciling = false; }
+  return credited;
+}
+// ── MarzPay payouts ──
+async function marzPayoutSettle(witId, outcome, why) {
+  return withLock('marz-payout:' + witId, async () => {
+    const ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
+    if (!snap.exists) return 'missing';
+    const w = snap.data();
+    if (w.status !== 'sending' || w.payoutMethod !== 'marzpay') return 'already';
+    if (outcome === 'paid') {
+      const ok = await ref.updateIf({ status: 'sending' }, { status: 'processed', processedBy: w.marzSentBy || 'owner', processedAt: FieldValue.serverTimestamp(), marzState: 'SUCCESS', marzNote: '' });
+      if (!ok) return 'already';
+      await withLock('bal:' + w.userId, async () => {
+        try { await db.collection('users').doc(w.userId).update({ totalWithdrawn: FieldValue.increment(w.net) }); }
+        catch (e) { console.error(`MONEY-SAFETY: totalWithdrawn increment failed AFTER withdrawal ${witId} was paid by MarzPay -- user ${w.userId} is missing +${w.net}.`, e.message); }
+      });
+      await finalizeWithdrawalTransactionRecord(witId, 'processed');
+      return 'paid';
+    }
+    const { declined, refunded } = await declineWithdrawalAndRefund(ref, w.userId, stripHtml(String(why || 'The payout was not completed')).slice(0, 200), ['sending']);
+    if (!declined) return 'already';
+    await finalizeWithdrawalTransactionRecord(witId, 'declined', refunded);
+    return 'refused';
+  });
+}
+// Asks MarzPay about one payout we sent and settles it. Only an EXPLICIT answer settles: 'completed' pays out, 'failed' refunds; silence leaves the row 'sending'.
+async function marzCheckPayout(witId, req) {
+  const ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
+  if (!snap.exists) return { text: 'Withdrawal not found', outcome: 'missing' };
+  const w = snap.data();
+  if (w.status !== 'sending' || w.payoutMethod !== 'marzpay') return { text: `Nothing to check: the status is '${w.status}'.`, outcome: 'none' };
+  if (!w.marzTxUuid) { await ref.update({ marzCheckedAt: marzNow(), marzStateText: 'MarzPay never gave us its id for this payout' }).catch(() => {}); return { text: 'MarzPay did not give its id for this payout, so it cannot be asked. Look at MarzPay\'s own dashboard for it, then Release or Reject it.', outcome: 'noid' }; }
+  const tx = await marz.getSend(w.marzTxUuid);
+  await ref.update({ marzCheckedAt: marzNow(), marzStateText: tx.status ? String(tx.status) : 'no answer from MarzPay' }).catch(() => {});
+  if (marzpayLib.SUCCESS.has(tx.status)) {
+    const expected = Number(w.payLocalNet != null ? w.payLocalNet : w.net) || 0;
+    if (tx.amount > 0 && Math.abs(tx.amount - expected) > 0.01) { await ref.update({ marzNote: 'MarzPay reports a different amount (' + tx.amount + ' instead of ' + expected + '). Check MarzPay before doing anything.' }).catch(() => {}); return { text: 'MarzPay reports a different amount. Left for you to check.', outcome: 'mismatch' }; }
+    const r = await marzPayoutSettle(witId, 'paid'); return { text: r === 'paid' ? 'MarzPay paid it. Marked as processed.' : 'Checked: ' + r, outcome: r };
+  }
+  if (marzpayLib.FAILED.has(tx.status)) { const r = await marzPayoutSettle(witId, 'refused', tx.message || 'MarzPay did not complete the payout'); return { text: r === 'refused' ? 'MarzPay failed it. The member was refunded.' : 'Checked: ' + r, outcome: r }; }
+  return { text: tx.status ? 'MarzPay says it is still ' + tx.status + '. It turns Processed by itself the moment MarzPay finishes.' : 'MarzPay gave no usable answer. Press Check status again in a minute.', outcome: 'wait' };
+}
+// The MarzPay payout itself, shared by the Approve button and by automatic withdrawals.
+async function marzSendCore(witId, req) {
+  if (!witId) return { code: 400, body: { status: 'error', message: 'withdrawalId required' } };
+  if (_withdrawInFlight.has(witId) || _marzPayoutBusy.has(witId)) return { code: 409, body: { status: 'error', message: 'This withdrawal is being handled right now. Check the list in a moment.' } };
+  _marzPayoutBusy.add(witId); _withdrawInFlight.add(witId);
+  try {
+    const sett = await getSettings();
+    if (!marzPayoutOn(sett)) return { code: 400, body: { status: 'error', message: 'Withdrawals through MarzPay are switched off. Turn them on in Payment first.' } };
+    const ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
+    if (!snap.exists) return { code: 404, body: { status: 'error', message: 'Withdrawal not found' } };
+    const w = snap.data();
+    if (w.status !== 'pending') return { code: 400, body: { status: 'error', message: `Cannot send, the status is '${w.status}'` } };
+    const amount = Number(w.payLocalNet != null ? w.payLocalNet : w.net) || 0, phone = marzpayLib.e164(w.phone);
+    if (!(amount > 0) || !phone) return { code: 400, body: { status: 'error', message: 'MarzPay can only pay an MTN or Airtel number (nine digits starting with 7). This withdrawal is to "' + String(w.network || '') + ' ' + String(w.phone || '') + '". Use Paid by hand.' } };
+    if (!Number.isInteger(amount)) return { code: 400, body: { status: 'error', message: 'MarzPay pays whole amounts only, and this one is ' + amount + '. Use Paid by hand.' } };
+    { const bal = await marz.balance(); if (bal.ok && bal.balance < amount) return { code: 400, body: { status: 'error', message: `The MarzPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up MarzPay first.` } }; }
+    // An earlier press may have reached MarzPay even though the row came back to Pending: its id is kept, and asked about first, so a payout is never made twice.
+    if (w.marzTxUuid) {
+      const prev = await marz.getSend(w.marzTxUuid);
+      if (!prev.status) return { code: 409, body: { status: 'error', message: 'This withdrawal was sent to MarzPay before, and MarzPay did not answer about it. Press Check status in a minute. Not sending it again.' } };
+      if (!marzpayLib.FAILED.has(prev.status)) {
+        const adopted = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'marzpay', marzStateText: prev.status, marzCheckedAt: marzNow(), marzNote: 'Found the earlier MarzPay payout: not sent again.' });
+        if (adopted) { logAdminAction(req, 'withdrawal_marzpay_readopted', { withdrawalId: witId, state: prev.status }); }
+        if (marzpayLib.SUCCESS.has(prev.status)) { await marzPayoutSettle(witId, 'paid'); return { code: 200, body: { status: 'success', message: 'MarzPay had already paid this one. It is now Processed.' } }; }
+        return { code: 200, body: { status: 'success', message: 'MarzPay already has this payout (' + prev.status + '). It was not sent again.' } };
+      }
+      // MarzPay says the earlier payout failed: a new one is safe.
+    }
+    const marzReference = crypto.randomUUID();
+    const claimed = await ref.updateIf({ status: 'pending' }, { status: 'sending', payoutMethod: 'marzpay', marzReference, marzTxUuid: '', marzSentBy: (req.adminUser && req.adminUser.username) || 'owner', marzSentAt: FieldValue.serverTimestamp(), marzNote: '' });
+    if (!claimed) return { code: 409, body: { status: 'error', message: 'Another admin just acted on this withdrawal. Refresh the list.' } };
+    let mp;
+    try { mp = await marz.send({ amount, phone, reference: marzReference, description: 'Withdrawal', callbackUrl: publicApiBase(req) + '/marzpay/payout-notify' }); }
+    catch (netErr) { mp = { status: 'error', providerDown: true, message: netErr.message }; }
+    if (mp.status === 'success' || mp.status === 'sandbox') {
+      const tx = (mp.data && (mp.data.transaction || mp.data)) || {};
+      await ref.update({ marzTxUuid: String(tx.uuid || ''), marzStateText: String(tx.status || 'sent'), marzCheckedAt: marzNow() });
+      logAdminAction(req, 'withdrawal_marzpay_sent', { withdrawalId: witId, amount, dest: w.phone, userId: w.userId });
+      return { code: 200, body: { status: 'success', message: 'Approved and sent to MarzPay. It is now in Processing and turns Processed when MarzPay confirms it.' } };
+    }
+    if (!mp.providerDown) {
+      // MarzPay gave a real "no": nothing was sent, the row goes back to Pending.
+      await ref.updateIf({ status: 'sending', marzReference }, { status: 'pending', payoutMethod: '', marzReference: '', marzNote: 'MarzPay refused: ' + String(mp.message || mp.error || 'no reason').slice(0, 160) });
+      logAdminAction(req, 'withdrawal_marzpay_refused', { withdrawalId: witId, why: String(mp.message || '').slice(0, 120) });
+      return { code: 400, body: { status: 'error', message: 'MarzPay did not accept it: ' + marzpayLib.userMsg(mp, 'refused') } };
+    }
+    await ref.update({ marzNote: 'MarzPay did not answer. Press Check status to see whether it was taken.' });
+    logAdminAction(req, 'withdrawal_marzpay_unknown', { withdrawalId: witId });
+    return { code: 200, body: { status: 'success', message: 'MarzPay did not answer. Press Check status in a minute: do not send it again.' } };
+  } catch (e) { console.error('marzpay payout:', e.message); return { code: 500, body: { status: 'error', message: 'Could not send the payout' } }; }
+  finally { _marzPayoutBusy.delete(witId); _withdrawInFlight.delete(witId); }
+}
+app.post('/admin/withdraw/marzpay', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const r = await marzSendCore(String(req.body.withdrawalId || ''), req);
+  res.status(r.code).json(r.body);
+});
+app.post('/admin/withdraw/marzpay-check', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { const r = await marzCheckPayout(String(req.body.withdrawalId || ''), req); res.json({ status: 'success', outcome: r.outcome, message: r.text }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payout' }); }
+});
+// Owner only: a payout MarzPay never confirmed taking goes back to waiting so it can be sent again. Do it only after MarzPay's own dashboard shows no such payout.
+app.post('/admin/withdraw/marzpay-release', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const witId = String(req.body.withdrawalId || ''), ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ status: 'error', message: 'Withdrawal not found' });
+    const w = snap.data();
+    if (w.status !== 'sending' || w.payoutMethod !== 'marzpay') return res.status(400).json({ status: 'error', message: `Nothing to release: the status is '${w.status}'.` });
+    if (w.marzTxUuid) { const tx = await marz.getSend(w.marzTxUuid); if (!tx.status) return res.status(409).json({ status: 'error', message: 'MarzPay has this payout but did not answer about it. Press Check status instead.' }); if (!marzpayLib.FAILED.has(tx.status)) return res.status(409).json({ status: 'error', message: 'MarzPay has this payout (' + tx.status + '). Do not release it: press Check status.' }); }
+    const ok = await ref.updateIf({ status: 'sending' }, { status: 'pending', payoutMethod: '', marzNote: 'Released by the owner after checking MarzPay.' });
+    if (!ok) return res.status(409).json({ status: 'error', message: 'Another admin just acted on it. Refresh the list.' });
+    logAdminAction(req, 'withdrawal_marzpay_released', { withdrawalId: witId });
+    res.json({ status: 'success', message: 'It is back to Pending. You can approve it again.' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not release it' }); }
+});
+app.post('/marzpay/payout-notify', async (req, res) => {
+  res.status(200).json({ status: 'ok' });
+  const f = marzCallbackFields(req.body);
+  let result = 'ignored';
+  try {
+    let q = f.reference ? await db.collection('withdrawals').where('marzReference', '==', f.reference).limit(1).get() : { empty: true };
+    if (q.empty && f.providerRef) q = await db.collection('withdrawals').where('marzReference', '==', f.providerRef).limit(1).get();
+    if (q.empty) { result = 'no such payout'; return; }
+    const doc = q.docs[0], w = doc.data();
+    if (w.status !== 'sending' || w.payoutMethod !== 'marzpay') { result = 'already settled'; return; }
+    if (!w.marzTxUuid && f.uuid) {
+      const cand = await marz.getSend(f.uuid);
+      if (cand.reference === w.marzReference || cand.providerReference === w.marzReference) await doc.ref.update({ marzTxUuid: f.uuid }).catch(() => {});
+    }
+    const r = await marzCheckPayout(doc.id, req);
+    result = r.outcome === 'paid' ? 'processed' : r.outcome === 'refused' ? 'declined and refunded' : r.text.slice(0, 80);
+  } catch (e) { result = 'error: ' + String(e.message).slice(0, 80); console.error('marzpay payout notify:', e.message); }
+  finally { marzLog('payout-notify', req, result, { order: f.reference.slice(0, 60) }); }
+});
+// Payouts MarzPay has taken are asked about every 30 seconds (the notice is only a nudge).
+let _marzPayoutReconciling = false;
+async function reconcileMarzPayouts() {
+  if (_marzPayoutReconciling || !MARZ_REGION || !marz.configured()) return;
+  _marzPayoutReconciling = true;
+  try {
+    const snap = await db.collection('withdrawals').where('status', '==', 'sending').limit(300).get();
+    for (const d of snap.docs) {
+      const w = d.data();
+      if (w.payoutMethod !== 'marzpay' || !w.marzTxUuid) continue;
+      if (marzNow() - (_marzQueryAt.get('w' + d.id) || 0) < 25 * 1000) continue;
+      _marzQueryAt.set('w' + d.id, marzNow());
+      await marzCheckPayout(d.id, AUTO_REQ).catch(e => console.error('marz payout sweep:', e.message));
+    }
+  } catch (e) { console.error('reconcileMarzPayouts:', e.message); }
+  finally { _marzPayoutReconciling = false; }
+}
+// Admin: status, the MarzPay balance (cached 20 s), the notice addresses.
+app.get('/admin/marzpay', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    res.json({ status: 'success', region: MARZ_REGION, configured: marz.configured(), enabled: sett.marzpayEnabled !== false, payoutEnabled: sett.marzpayPayoutEnabled === true,
+      notifyUrl: publicApiBase(req) + '/marzpay/notify', payoutNotifyUrl: publicApiBase(req) + '/marzpay/payout-notify' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read MarzPay' }); }
+});
+let _mzBalCache = { at: 0, v: null };
+app.post('/admin/marzpay/balance', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    if (!marz.configured()) return res.json({ status: 'error', message: 'MarzPay is not connected.' });
+    const force = req.body && req.body.force === true;
+    if (!force && _mzBalCache.v && marzNow() - _mzBalCache.at < 20000) return res.json(_mzBalCache.v);
+    const b = await marz.balance();
+    const v = b.ok ? { status: 'success', balance: b.balance, currency: b.currency, at: marzNow() } : { status: 'error', message: b.message };
+    if (b.ok) _mzBalCache = { at: marzNow(), v };
+    res.json(v);
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the MarzPay balance' }); }
+});
+app.post('/admin/deposit/marzpay-check', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const id = String((req.body || {}).depositId || ''); if (!id) return res.status(400).json({ status: 'error', message: 'depositId required' });
+  try {
+    const r = await marzCheckDeposit(id, 'admin-check');
+    logAdminAction(req, 'deposit_marzpay_checked', { depositId: id, state: r.state });
+    res.json({ status: 'success', outcome: r.state, message: r.state === 'matched' ? 'MarzPay says it is paid. The member\'s wallet is credited.' : r.state === 'failed' ? 'MarzPay says it was not completed.' : r.state === 'missing' ? 'This is not a MarzPay recharge.' : 'MarzPay does not say it is paid yet.' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check it right now' }); }
+});
 // AUTOMATIC WITHDRAWALS (ported from Tap Duel). While the owner's switch is ON and withdrawals go through BankPay, every still-pending withdrawal is sent by the server after its OWN
 // random wait. The wait is picked once per withdrawal and written on it (autoSendAt), so a restart does not change it and several requests do not leave together. It uses the very same
 // bankpaySendCore as the Approve button, so it is exactly as safe: the row is claimed first (pending -> sending), BankPay is asked about an earlier order before a new one is made, and
@@ -7424,7 +7870,7 @@ async function autoApproveWithdrawalsTick() {
   _autoTickRunning = true;
   try {
     const sett = await getSettings();
-    if (!sett.autoApproveWithdrawalsEnabled || !bankpayPayoutOn(sett)) return;
+    if (!sett.autoApproveWithdrawalsEnabled || !(bankpayPayoutOn(sett) || marzPayoutOn(sett))) return;
     const cap = Number(sett.autoApproveMaxAmount) || 0, since = Number(sett.autoApproveEnabledAt) || 0;
     let eligible = db.collection('withdrawals').where('status', '==', 'pending').where('autoHold', '!=', true);   // held rows must not fill the window
     if (cap > 0) eligible = eligible.where('amount', '<=', cap);
@@ -7440,7 +7886,7 @@ async function autoApproveWithdrawalsTick() {
         await db.collection('withdrawals').doc(doc.id).update({ autoSendAt: due }).catch(e => console.error('Auto-send time not saved:', e.message));
       }
       if (due > now) continue;
-      const out = await bankpaySendCore(doc.id, AUTO_REQ).catch(e => { console.error('Auto-send error:', e.message); return { code: 500 }; });
+      const out = await (marzPayoutOn(sett) ? marzSendCore : bankpaySendCore)(doc.id, AUTO_REQ).catch(e => { console.error('Auto-send error:', e.message); return { code: 500 }; });
       if (out && out.code >= 400) {
         // BankPay refused it or could not be reached: do not ask again every second. Wait longer each time, and after 5 tries leave it for a person.
         const tries = (Number(wit.autoAttempts) || 0) + 1;
@@ -7553,7 +7999,7 @@ app.post('/admin/withdrawals/list', async (req, res) => {
     // Subagent-audit-caught: same missing-truncated-flag gap as the deposits
     // list above, fixed the same way.
     const truncated = snap.docs.length >= 5000 || unresolvedSnap.docs.length >= 5000;
-    res.json({ status: 'success', withdrawals: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all', bankpayPayout: bankpayPayoutOn(sett), autoWithdrawals: !!sett.autoApproveWithdrawalsEnabled && bankpayPayoutOn(sett), autoLimit: Number(sett.autoApproveMaxAmount) || 0 });
+    res.json({ status: 'success', withdrawals: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all', bankpayPayout: bankpayPayoutOn(sett), marzpayPayout: marzPayoutOn(sett), gateway: DEFAULT_REGION.gateway, autoWithdrawals: !!sett.autoApproveWithdrawalsEnabled && bankpayPayoutOn(sett), autoLimit: Number(sett.autoApproveMaxAmount) || 0 });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/withdraw/reject', async (req, res) => {
@@ -8915,6 +9361,7 @@ connectMongo(MONGODB_URI)
     setInterval(sweepManualOrders, 5 * 60 * 1000);
     setInterval(sweepBankpayOrders, 5 * 60 * 1000);
     setInterval(() => { reconcileBankpayOrders().catch(() => {}); reconcileBankpayPayouts().catch(() => {}); }, BANKPAY_RECONCILE_MS);
+    if (MARZ_REGION) { setInterval(() => { reconcileMarzDeposits().catch(() => {}); reconcileMarzPayouts().catch(() => {}); }, 30 * 1000); setTimeout(() => { reconcileMarzDeposits().catch(() => {}); reconcileMarzPayouts().catch(() => {}); }, 8000).unref(); }
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
   })
   .catch(e => { console.error('Mongo connection failed:', e.message); process.exit(1); });

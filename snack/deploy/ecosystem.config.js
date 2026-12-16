@@ -24,8 +24,40 @@ let secrets = {};
 try { secrets = require('/srv/snack-secrets/secrets.local.js'); }
 catch (e) { try { secrets = require('./secrets.local.js'); } catch (e2) { secrets = {}; } }
 
+// The Uganda copy (Telegram Mini App) is a SECOND process of the same code: its own port, its own database and backups, its own secrets, SNACK_REGION=ug.
+// It is only defined once deploy/setup-uganda.sh has made its secrets file, so a server without it behaves exactly as before.
+let ugSecrets = null;
+try { ugSecrets = require('/srv/snack-ug-secrets/secrets.local.js'); } catch (e) { ugSecrets = null; }
+
+const base = {
+  script: '../server.js',
+  cwd: __dirname,
+  instances: 1,        // one process only: the money locks are in-process (see the note below)
+  exec_mode: 'fork',
+  max_restarts: 200,
+  min_uptime: '15s',
+  exp_backoff_restart_delay: 1000,
+  kill_timeout: 12000,
+  time: true,
+};
+
 module.exports = {
   apps: [
+    ...(ugSecrets ? [{
+      ...base,
+      name: 'snack-ug-server',
+      env: {
+        NODE_ENV: 'production',
+        UV_THREADPOOL_SIZE: '8',
+        SNACK_REGION: 'ug',
+        PORT: '3012',
+        SNACK_DATA_DIR: '/srv/snack-ug-data',
+        SNACK_BACKUP_DIR: '/srv/snack-ug-backups',
+        ...ugSecrets,
+      },
+      out_file: '/root/.pm2/logs/snack-ug-server-out.log',
+      error_file: '/root/.pm2/logs/snack-ug-server-error.log',
+    }] : []),
     {
       name: 'snack-server',
       script: '../server.js',

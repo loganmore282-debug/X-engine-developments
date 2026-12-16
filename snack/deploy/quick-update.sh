@@ -10,3 +10,8 @@ git log -1 --format='    now at: %h %s'
 cd "$SRC/snack" && npm install --omit=dev --no-audit --no-fund 2>&1 | tail -1
 cd "$SRC/snack/deploy" && pm2 reload ecosystem.config.js --only snack-server --update-env 2>&1 | tail -2
 sleep 4; curl -s -m 8 "http://127.0.0.1:${SNACK_PORT:-3011}/health"; echo
+# The Uganda copy (Telegram Mini App) runs the same code as a second process. It exists only after deploy/setup-uganda.sh, and then it is updated in the same breath.
+if [ -f /srv/snack-ug-secrets/secrets.local.js ]; then
+  cd "$SRC/snack/deploy" && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env 2>&1 | tail -2
+  sleep 4; echo "Uganda:"; curl -s -m 8 "http://127.0.0.1:3012/health"; echo
+fi

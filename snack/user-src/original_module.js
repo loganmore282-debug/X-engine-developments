@@ -99,6 +99,7 @@ function paintLangButtons(){
 }
 window.setLang = async function(code){
   if (code !== 'fr' && code !== 'en') return;
+  if (code === 'fr' && !(REGION.languages || ['en', 'fr']).includes('fr')) return;
   if (code !== LANG) { try { snLangLoader(); } catch (_) {} }
   if (code === 'fr' && !(await frLoad())) { try { notify('French needs the internet the first time. Connect and try again.'); } catch (_) {} return; }
   LANG = code;
@@ -171,7 +172,11 @@ window.openLangSheet = function(ev){
 // The values below are Cameroon's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'cm', name: 'Cameroon', currency: 'XAF', currencySymbol: 'FCFA', dialCode: '237', localLength: 9, localLengths: [9], prefixes: ['6'], utcOffsetMin: 60, isDefault: true };
+var REGION = { key: 'cm', name: 'Cameroon', currency: 'XAF', currencySymbol: 'FCFA', dialCode: '237', localLength: 9, localLengths: [9], prefixes: ['6'], utcOffsetMin: 60, isDefault: true, wallets: ['MTN Money', 'Orange Money'], gateway: 'bankpay', languages: ['en', 'fr'] };
+// The server says which country this copy of Snack is for (Cameroon, or Uganda for the Telegram Mini App). The answer is kept on this phone so the next start paints the right
+// dialling code and currency at once, before any network answer arrives.
+try { const _rc = JSON.parse(localStorage.getItem('snack_region') || 'null'); if (_rc && _rc.key && _rc.dialCode && _rc.currency) REGION = Object.assign(REGION, _rc); } catch (_) {}
+try { document.documentElement.classList.toggle('sn-one-lang', !(REGION.languages || ['en', 'fr']).includes('fr')); } catch (_) {}
 // What a member READS in front of an amount: the symbol (FCFA for XAF); the code stays XAF underneath.
 function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'FCFA'; }
 // A region whose numbers START WITH the 0 keeps it; Cameroon's numbers start with 6 (9 digits), so a typed leading 0 is dropped.
@@ -194,7 +199,21 @@ function regionPrefixes(){ return (REGION && Array.isArray(REGION.prefixes) ? RE
 // (no region in its replies at all) leaves Cameroon's defaults standing
 // instead of blanking the currency.
 function applyRegion(r){
+  const g = r || (STATE && STATE.settings && STATE.settings.region);
+  if (g && g.key && g.dialCode && g.currency) {
+    const old = REGION.key + '|' + REGION.dialCode + '|' + REGION.currency;
+    for (const k of ['key', 'name', 'currency', 'currencySymbol', 'dialCode', 'localLength', 'localLengths', 'prefixes', 'utcOffsetMin', 'wallets', 'gateway', 'languages']) if (g[k] !== undefined) REGION[k] = g[k];
+    try { localStorage.setItem('snack_region', JSON.stringify(REGION)); } catch (_) {}
+    if (old !== REGION.key + '|' + REGION.dialCode + '|' + REGION.currency) { try { SN_PROVIDERS = walProviders(); } catch (_) {} }
+  }
   paintRegionChrome();
+  try { snOneLang(); } catch (_) {}
+}
+// A region with ONE language (Uganda: English) has no language button, no Language row and never opens French, even if this phone remembered French before.
+function snOneLang(){
+  const one = !(REGION.languages || ['en', 'fr']).includes('fr');
+  document.documentElement.classList.toggle('sn-one-lang', one);
+  if (one && LANG === 'fr') { LANG = 'en'; try { localStorage.setItem(LANG_KEY, 'en'); } catch (_) {} try { document.documentElement.lang = 'en'; } catch (_) {} try { setLang('en'); } catch (_) {} }
 }
 // The bits of the SIGN-IN screen that name a country. Repainted from here,
 // because the region arrives from the network AFTER that screen is already
@@ -1402,6 +1421,7 @@ function captureReferralFromUrl(){
     // it exists purely so every generated link is unique (see paintNetwork()'s
     // own comment on why).
     if (!ref) ref = search.get('code');
+    if (!ref) ref = snTgStartParam();   // opened from a Telegram invitation link (t.me/<bot>?startapp=CODE)
     if (!ref) return;
     STATE.refCode = ref;
     // Referral codes are case-sensitive on the server (exact-match lookup,
@@ -3126,7 +3146,10 @@ async function renderPromo(){
 function promoLink(){
   const t = STATE.teamStats || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
-  return code ? `${shareOrigin()}/invitecode=${encodeURIComponent(String(code).toUpperCase())}` : '';
+  if (!code) return '';
+  const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, '');
+  if (REGION.gateway === 'marzpay' && bot) return `https://t.me/${bot}?startapp=${encodeURIComponent(String(code).toUpperCase())}`;   // Uganda: the invitation opens the Mini App
+  return `${shareOrigin()}/invitecode=${encodeURIComponent(String(code).toUpperCase())}`;
 }
 var _promoLink = '';
 function paintPromo(){
@@ -3407,7 +3430,7 @@ async function renderAccount(){
     ${ptMenuRow('card', 'Withdrawal account', 'openWalletSheet()')}
     ${ptMenuRow('bell', 'Gift Code', 'openChestSheet()')}
     ${ptMenuRow('down', 'APP Download', 'openDownloadPage()')}
-    ${ptMenuRow('globe', 'Language', 'openLangSheet()', false, LANG === 'fr' ? 'Français' : 'English')}
+    ${(REGION.languages || ['en', 'fr']).includes('fr') ? ptMenuRow('globe', 'Language', 'openLangSheet()', false, LANG === 'fr' ? 'Français' : 'English') : ''}
   </div>
   <button type="button" class="pt-logout" onclick="doLogout()">Déconnexion</button>
 </div>`;
@@ -3447,8 +3470,8 @@ function formatPhoneDisplay(phone){
 
 // Withdrawal accounts: a mobile wallet (a phone number): MTN or Orange.
 function walShort(n){ return String(n || ''); }
-function walProviders(){ return ['MTN Money', 'Orange Money']; }
-function isMobileMoneyNetwork(network){ return network === 'MTN Money' || network === 'Orange Money'; }
+function walProviders(){ return (REGION && Array.isArray(REGION.wallets) && REGION.wallets.length ? REGION.wallets : ['MTN Money', 'Orange Money']).slice(); }
+function isMobileMoneyNetwork(network){ return walProviders().includes(network); }
 function walFull(label){
   const t = String(label || '').trim().toLowerCase();
   if (!t) return '';
@@ -4703,7 +4726,7 @@ var WV_T = {
 };
 function wvt(k){ return (WV_T[_wv.lang] || WV_T.fr)[k]; }
 _wv.lang = LANG;
-function wvMoney(n){ return 'FCFA ' + (Number(n) || 0).toLocaleString('en-US'); }
+function wvMoney(n){ return cur() + ' ' + (Number(n) || 0).toLocaleString('en-US'); }
 var WV_SVG = {
   x: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12"/></svg>',
   // Traced from the owner's screenshot of the language pill: the blue Americas globe (ring + continents, white sea).
@@ -4904,7 +4927,7 @@ function wvBodyHtml(){
     + '<p class="wv-savet">' + wvt('saveHint') + '</p>';
 }
 function wvTxHint(){ return '<div class="wv-txh"><span class="wv-i">i</span><span>' + wvt('txHint') + '</span></div>'; }
-function wvAmtHtml(){ return '<div class="wv-ar"><span>' + wvt('amount') + '</span><b data-no-i18n>' + esc(String(Math.round(_wv.amount))) + '<small>FCFA</small></b></div>'; }
+function wvAmtHtml(){ return '<div class="wv-ar"><span>' + wvt('amount') + '</span><b data-no-i18n>' + esc(String(Math.round(_wv.amount))) + '<small>' + esc(cur()) + '</small></b></div>'; }
 function wvResultPage(enter){
   _mp.stage = 'wres';
   const o = _wv.order; if (!o) return window.mpClose();
@@ -5871,7 +5894,7 @@ function snPaintRec(){
   box.innerHTML = '<div class="sn-rtabs">' + tabs + '</div>' + (rows.length ? '<div class="sn-rl2">' + rows.map(card).join('') + '</div>' : '<div class="sn-rcard">' + snEmpty('No Records') + '</div>');
 }
 // ---- Wallet ("Bind Bank Address")
-var SN_PROVIDERS = ['MTN Money', 'Orange Money'];
+var SN_PROVIDERS = walProviders();
 window.openWalletSheet = async function(){
   openSheet('Bind Bank Address', '');
   const r = await api('/bank/list'); STATE.bankAccounts = r.status === 'success' && Array.isArray(r.accounts) ? r.accounts : (STATE.bankAccounts || []);
@@ -5919,7 +5942,8 @@ function openDepositFormSheet(){
   openSheet('Recharge', '');
   $('sheetBody').innerHTML = '<div class="sn-rch"><section class="sn-rc1"><div class="sn-pills">' + pills.map(v => '<button type="button" class="' + (_snRech.amt === v ? 'on' : '') + '" onclick="snRechAmt(' + v + ')">' + v.toLocaleString('en-US') + '</button>').join('') + '</div></section>'
     + '<section class="sn-rc1"><p class="sn-av2">Available: ' + esc(snPlain((STATE.account || {}).walletBalance)) + '</p><div class="sn-ab"><b>' + esc(cur()) + '</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="' + _snRech.amt + '" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');snRechAmt(Number(this.value)||0,true)" placeholder="Please enter the Recharge amount"></div></section>'
-    + '<section class="sn-rc1"><div class="sn-chs one"><button type="button" class="on">BankPay</button></div></section>'
+    + '<section class="sn-rc1"><div class="sn-chs one"><button type="button" class="on">' + ((STATE.settings || {}).marzpayOn ? 'Mobile Money' : 'BankPay') + '</button></div></section>'
+    + ((STATE.settings || {}).marzpayOn ? '<section class="sn-rc1"><div class="sn-ab"><b>+' + esc(REGION.dialCode || '256') + '</b><input id="depPhone" type="tel" inputmode="numeric" maxlength="12" autocomplete="off" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')" placeholder="Pay from this number (optional)"></div></section>' : '')
     + '<button type="button" class="sn-pay" id="depSubmitBtn" onclick="snPay()">Pay ' + (_snRech.amt || '') + '</button>'
     + '<ul class="sn-notes"><li>Minimum deposit amount is ' + esc(cur()) + ' ' + esc(Number(min).toLocaleString('en-US')) + '.</li><li>Recharge time: 7*24 hours.</li><li>Please do not save old account recharge.</li></ul></div>';
   snLoading(true, 420);
@@ -5928,6 +5952,7 @@ window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i 
 window.snRechCh = function(){};
 window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + Number(min).toLocaleString('en-US') + '.');
   const go = () => {
+    if (st.marzpayOn) return snMzStart(a);   // Uganda: a prompt goes to the member's phone, the app waits for the approval
     if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
     snHold(true, 'Processing...');
     setTimeout(() => { snHold(false); notify('Recharges are not available right now.'); }, 650); };
@@ -5994,6 +6019,111 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && _s
 window.addEventListener('focus', () => { if (_snBp.open) snBpCheck(); });
 window.addEventListener('pageshow', e => { if (e.persisted) { snBpProc(false); _snBp.busy = false; if (_snBp.open) snBpCheck(); } });   // back from the payment page without a reload
 setTimeout(snBpResume, 2500);
+// ---- MarzPay (Uganda): Pay shows the loader, a prompt goes to the member's phone, and a waiting screen says "Approve payment on your phone" until MarzPay confirms (the app asks every 2.5 seconds)
+var _snMz = { id: '', amount: 0, phone: '', expiresAt: 0, skew: 0, timer: null, tick: null, busy: false, open: false, tries: 0, seq: 0, done: false };
+function snMzSave(on){ try { if (on) localStorage.setItem('snack_mz_pending', JSON.stringify({ id: _snMz.id, amount: _snMz.amount, phone: _snMz.phone, expiresAt: _snMz.expiresAt, skew: _snMz.skew, at: Date.now() })); else localStorage.removeItem('snack_mz_pending'); } catch (_) {} }
+function snMzHint(){
+  const m = String(_snMz.phone || '').replace(/^0/, '');
+  const airtel = /^(70|74|75)/.test(m), net = airtel ? 'Airtel' : 'MTN', code = airtel ? '*185#' : '*165#';
+  return 'Keep your phone on and enter your PIN when the request appears. If you do not see it, dial ' + code + ', open My Account, then My Approvals, choose the pending payment and enter your PIN (' + net + ').';
+}
+function snMzScreen(){
+  let el = $('snMz'); if (el) return el;
+  el = document.createElement('div'); el.id = 'snMz'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = '<div class="z-top"><button type="button" class="z-x" aria-label="Close" onclick="snMzClose()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><b>Mobile Money</b></div>'
+    + '<div class="z-body"><div class="z-ring"><i></i><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg></div>'
+    + '<h2 id="snMzT">Approve payment on your phone</h2><p class="z-amt" id="snMzA"></p><p class="z-ph" id="snMzP"></p><p class="z-time" id="snMzC"></p><p class="z-hint" id="snMzH"></p>'
+    + '<button type="button" class="z-btn" id="snMzR" onclick="snMzRefresh()">Refresh</button><p class="z-msg" id="snMzM"></p></div>';
+  document.body.appendChild(el); return el;
+}
+function snMzPaint(){
+  const el = $('snMz'); if (!el) return;
+  $('snMzA').textContent = cur() + ' ' + Number(_snMz.amount).toLocaleString('en-US'); $('snMzP').textContent = 'Request sent to ' + _snMz.phone; $('snMzH').textContent = snMzHint();
+  const left = Math.max(0, Math.round((Number(_snMz.expiresAt) - (Date.now() + (Number(_snMz.skew) || 0))) / 1000)), mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, '0');
+  $('snMzC').textContent = left > 0 ? 'Time left ' + mm + ':' + ss : 'Waiting for confirmation...';
+  try { translateTree(el); } catch (_) {}
+}
+function snMzOpen(){
+  const el = snMzScreen(); snMzPaint(); void el.offsetWidth; el.classList.add('show'); $('snMzM').textContent = '';
+  clearInterval(_snMz.tick); _snMz.tick = setInterval(snMzPaint, 1000);
+}
+function snMzStop(){ clearTimeout(_snMz.timer); clearInterval(_snMz.tick); _snMz.open = false; snMzSave(false); const el = $('snMz'); if (el) { el.classList.remove('show'); setTimeout(() => { try { if (!_snMz.open) el.remove(); } catch (_) {} }, 220); } }
+// The X only hides the screen: the request stays open on the phone, so the app keeps asking MarzPay in the background and the wallet updates by itself when it is approved.
+window.snMzClose = function(){ clearInterval(_snMz.tick); const el = $('snMz'); if (el) { el.classList.remove('show'); setTimeout(() => { try { if (!$('snMz') || !$('snMz').classList.contains('show')) el.remove(); } catch (_) {} }, 220); } snMzSchedule(4000); notify('The request stays open for a few minutes. If you approve it, your wallet updates by itself.'); };
+function snMzSchedule(d){ clearTimeout(_snMz.timer); if (!_snMz.open) return; _snMz.timer = setTimeout(snMzCheck, d || 2500); }
+async function snMzCheck(manual){
+  if (!_snMz.id || !_snMz.open) return;
+  if (!STATE.account) return snMzSchedule();
+  const id = _snMz.id, seq = ++_snMz.seq; let r;
+  try { r = await post('/deposit/marzpay/status', { depositId: id }); } catch (_) { r = null; }
+  if (!_snMz.open || id !== _snMz.id || seq !== _snMz.seq) return;
+  if (r && r.status === 'success') {
+    if (r.state === 'matched') return snMzFinish(r.amountPaid || _snMz.amount);
+    if (r.state === 'failed') return snMzFailed(r.message);
+    if (r.state === 'expired') return snMzFailed('The payment was not approved in time. Please try again.');
+    if (manual === true) { const m = $('snMzM'); if (m) { m.textContent = 'Not received yet. Approve the request on your phone, then tap Refresh.'; try { translateTree(m); } catch (_) {} } }
+  }
+  if (++_snMz.tries < 500) snMzSchedule(); else snMzStop();
+}
+window.snMzRefresh = function(){ const m = $('snMzM'); if (m) m.textContent = ''; snMzCheck(true); };
+function snMzFailed(msg){ snMzStop(); notify(msg || 'Payment not completed. Please try again.'); }
+function snMzFinish(amount){
+  snMzStop();
+  if ($('depAmount')) { try { closeSheet({ keepHistory: false }); } catch (_) {} }
+  try { refreshAfterWithdraw(); } catch (_) {}
+  notify(cur() + ' ' + Number(amount).toLocaleString('en-US') + ' added to your wallet');
+}
+async function snMzStart(amount){
+  if (_snMz.busy) return; _snMz.busy = true;
+  snHold(true, 'Processing...');
+  const typed = ($('depPhone') || {}).value || '';
+  let r; try { r = await post('/deposit/marzpay/order', typed ? { amount: amount, phone: typed } : { amount: amount }); } catch (_) { r = null; }
+  snHold(false); _snMz.busy = false;
+  if (r && r.stale) return;
+  if (!r || r.status !== 'success' || !r.depositId) return notify((r && r.message) || 'Could not start the payment');
+  _snMz.id = r.depositId; _snMz.amount = r.amount; _snMz.phone = r.phone || ''; _snMz.skew = (Number(r.serverNow) || Date.now()) - Date.now(); _snMz.expiresAt = Number(r.expiresAt) || (Date.now() + _snMz.skew + 15 * 60 * 1000); _snMz.tries = 0; _snMz.open = true; snMzSave(true);
+  snMzOpen(); snMzSchedule(2500);
+}
+function snMzResume(){
+  try {
+    const p = JSON.parse(localStorage.getItem('snack_mz_pending') || 'null');
+    if (!p || !p.id || Date.now() - Number(p.at) > 3 * 3600 * 1000) { snMzSave(false); return; }
+    if (_snMz.open) return; _snMz.id = p.id; _snMz.amount = p.amount; _snMz.phone = p.phone || ''; _snMz.expiresAt = p.expiresAt || 0; _snMz.skew = p.skew || 0; _snMz.open = true; _snMz.tries = 0; snMzSchedule(1500);   // quietly: no screen, the wallet just updates
+  } catch (_) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && _snMz.open) snMzCheck(); });
+window.addEventListener('focus', () => { if (_snMz.open) snMzCheck(); });
+setTimeout(snMzResume, 2500);
+// ---- Inside Telegram (the Mini App): fill the screen, Telegram's own header colour, the Back button closes the open page, links open the Telegram way, and the app code in the start parameter is the invitation code.
+function snTgStartParam(){
+  try { const W = window.Telegram && window.Telegram.WebApp; const sp = (W && W.initDataUnsafe && W.initDataUnsafe.start_param) || new URLSearchParams(String(location.hash || '').replace(/^#/, '')).get('tgWebAppStartParam') || ''; return String(sp).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32); } catch (_) { return ''; }
+}
+function snTgInit(){
+  const W = window.Telegram && window.Telegram.WebApp;
+  if (!W || !W.initData || window._snTg) return; window._snTg = W;
+  document.documentElement.classList.add('sn-in-tg');
+  try { W.ready(); } catch (_) {} try { W.expand(); } catch (_) {}
+  try { W.setHeaderColor('#ff9500'); } catch (_) {} try { W.setBackgroundColor('#ffffff'); } catch (_) {}
+  try { if (W.disableVerticalSwipes) W.disableVerticalSwipes(); } catch (_) {}
+  // Back: Telegram's own Back button is shown while a page or sheet is open (the app keeps one history entry for each) and closes it.
+  try {
+    const BB = W.BackButton; let shown = false;
+    const sync = () => { const want = !!history.state; if (want !== shown) { shown = want; try { want ? BB.show() : BB.hide(); } catch (_) {} } };
+    BB.onClick(() => { try { history.back(); } catch (_) {} });
+    setInterval(sync, 300); window.addEventListener('popstate', () => setTimeout(sync, 30));
+  } catch (_) {}
+  // Links: t.me links open inside Telegram, others in Telegram's browser; the app's own pages stay as they are.
+  const rawOpen = window.open.bind(window);
+  window.open = function (url, t, f) {
+    try { if (typeof url === 'string' && /^https?:\/\//i.test(url)) { if (/^https?:\/\/(t\.me|telegram\.me)\//i.test(url) && W.openTelegramLink) { W.openTelegramLink(url); return null; } if (W.openLink) { W.openLink(url); return null; } } } catch (_) {}
+    return rawOpen(url, t, f);
+  };
+  document.addEventListener('click', e => {
+    const a = e.target && e.target.closest && e.target.closest('a[href]'); if (!a || !/^https?:\/\//i.test(a.href) || a.origin === location.origin) return;
+    try { e.preventDefault(); window.open(a.href); } catch (_) {}
+  }, true);
+}
+if (window.__tgLoad) window.__tgLoad.then(snTgInit); else snTgInit();
 // ---- Treasure Chest
 window.openChestSheet = function(){
   const src = (STATE.icons && STATE.icons.ordergift) || '/assets/chest.webp';
@@ -6107,5 +6237,5 @@ Object.assign(SN_ICO, { plane: SN_TRACED.q_channel, wallet: SN_TRACED.q_withdraw
 Object.assign(NAV_SVG, SN_NAV_TRACED);
 // ==== END TRACED ICONS ====
 // Home "Recharge" round icon: the same green disc as the traced one, but the letters are FCFA (Côte d'Ivoire's currency) instead of the Ethiopian Br.
-SN_ICO.qBr = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.84 -0.50 52.66 52.66" width="52.7" height="52.7"><circle cx="28.17" cy="25.83" r="26.33" fill="#21b35e"/><text x="28.17" y="32.4" text-anchor="middle" font-family="Poppins,Segoe UI,Arial,sans-serif" font-weight="700" font-size="14.6" fill="#fff" letter-spacing="-.5">FCFA</text></svg>';
+Object.defineProperty(SN_ICO, 'qBr', { configurable: true, enumerable: true, get(){ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.84 -0.50 52.66 52.66" width="52.7" height="52.7"><circle cx="28.17" cy="25.83" r="26.33" fill="#21b35e"/><text x="28.17" y="32.4" text-anchor="middle" font-family="Poppins,Segoe UI,Arial,sans-serif" font-weight="700" font-size="14.6" fill="#fff" letter-spacing="-.5">'+esc(cur())+'</text></svg>'; } });
 
