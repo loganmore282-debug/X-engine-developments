@@ -51,7 +51,7 @@ Font **Poppins** everywhere. Toast = blue pill `#075fa8 -> #03447f`, white bold 
   "Invitation code is required", "OTP sent", "Incorrect OTP, please retry", "Registration successful!" (dark rounded box, white tick).
 - **Home:** header bar (mail icon + badge left, brand title centre, **EN** pill right), banner (rounded, admin), white card with 4 round actions **Recharge** (green "Br"), **Withdraw** (orange),
   **Channel** (purple paper plane), **Service** (blue headset); per product: title bar "vip-1" (blue bold, centred), picture with a gold corner tag "0/3" (bought/limit), four tinted boxes
-  Price / Daily profit / Days / Total profit (blue bold value over grey label), **Buy now** pill with cart icon; locked product: darkened picture + lock + "Coming Soon" and a grey pill "Coming Soon".
+  Price / Daily profit / Lock period / Total profit (blue bold value over grey label), **Buy now** pill with cart icon; locked product: darkened picture + lock + "Coming Soon" and a grey pill "Coming Soon".
   Floating animated **treasure chest** at the right above the bar.
 - **Announcement popup:** white rounded card on dimmed+blurred page, red round X (white ring) top right, admin picture, check-list lines, pill **Join group** with paper plane.
 - **Recharge:** header "Recharge" + back arrow; six amount pills (selected = gradient), "Available: Br0.00", amount box ("Br" prefix, blue bold number), four channel pills "1(ASEBY)".."4(aseby)"

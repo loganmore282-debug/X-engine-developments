@@ -5601,7 +5601,7 @@ function snProductHtml(p){
   else btn = '<button class="sn-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')"><span>Coming Soon</span></button>';
   return '<section class="sn-vip" data-key="' + esc(p.key) + '">' + snOrnament() + '<div class="sn-vip-h">' + esc(p.name) + '</div><div class="sn-vip-b">'
     + '<div class="sn-pic' + (locked ? ' locked' : '') + '">' + pic + (limit > 0 ? '<span class="sn-tag">' + owned + '/' + limit + '</span>' : '') + (locked ? '<div class="sn-lockbox">' + SN_ICO.lock + '<b>Coming Soon</b></div>' : '') + '</div>'
-    + '<div class="sn-grid"><div><b>' + esc(snMoney(p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(daily)) + '</b><i>Daily profit</i></div><div><b>' + cycle + '</b><i>Days</i></div><div><b>' + esc(snMoney(expected)) + '</b><i>Total profit</i></div></div>'
+    + '<div class="sn-grid"><div><b>' + esc(snMoney(p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(daily)) + '</b><i>Daily profit</i></div><div><b>' + cycle + '</b><i>Lock period</i></div><div><b>' + esc(snMoney(expected)) + '</b><i>Total profit</i></div></div>'
     + btn + '</div></section>';
 }
 // ---- Christmas ornament: a red "Christmas SALE" / "Soldes de Noël" bauble that hangs from a gold string on every product card and swings.
