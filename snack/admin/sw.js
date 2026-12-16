@@ -1,12 +1,12 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons.
-const CACHE = 'snack-admin-shell-v226';
+const CACHE = 'snack-admin-shell-v227';
 // The panel lives under a secret path on the SAME host as the member app, so
 // everything it owns is addressed relative to this worker (never from '/'),
 // and its cache name has its own prefix so neither worker ever clears the
 // other's cache.
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'vendor/firebase-app-compat.js', 'vendor/firebase-messaging-compat.js', 'lang-fr.json'];
-// The admin panel's own built-in icon (never the one uploaded for the members' app).
-const BRAND_ICON = new URL('icon-192.png', self.location.href).href;
+// The uploaded app icon (Admin > Banners > App icon), served by the server (the icon that ships in the build when none is uploaded).
+const BRAND_ICON = self.location.origin + '/k7x2/public/app-icon-192.png';
 
 // Firebase Messaging background handler -- shows a notification for pushes
 // that arrive while the admin panel tab isn't open/focused. Foreground

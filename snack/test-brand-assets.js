@@ -320,7 +320,7 @@ ck(/app\.get\('\/admin\/brand-assets'[\s\S]{0,120}verifyAdmin\(req\)/.test(src),
   // an uploaded icon changed one of the two and the owner reasonably read
   // that as the upload not working. Serving the bytes correctly is only half
   // the feature; these check the other half, in every file that names an icon.
-  console.log('\n— the member app follows the upload; the admin panel keeps its own built-in icon —');
+  console.log('\n— the member app AND the admin panel follow the uploaded app icon —');
   const ICON192 = `${BACKEND}/public/app-icon-192.png`;
   const ICON512 = `${BACKEND}/public/app-icon-512.png`;
   const read = (p) => fs.readFileSync(__dirname + '/' + p, 'utf8');
@@ -331,8 +331,8 @@ ck(/app\.get\('\/admin\/brand-assets'[\s\S]{0,120}verifyAdmin\(req\)/.test(src),
        `user/manifest.json installs with the uploaded icon, not a local file (${srcs.join(', ')})`);
     const a = JSON.parse(read('admin/manifest.json'));
     const asrcs = (a.icons || []).map(i => i.src);
-    ck(asrcs.length > 0 && asrcs.every(u => /^icon-(192|512)\.png$/.test(u)),
-       `admin/manifest.json installs with the built-in icon files, never the upload (${asrcs.join(', ')})`);
+    ck(asrcs.length > 0 && asrcs.every(u => /^\/k7x2\/public\/app-icon-(192|512)\.png$/.test(u)) && asrcs.includes('/k7x2/public/app-icon-192.png') && asrcs.includes('/k7x2/public/app-icon-512.png'),
+       `admin/manifest.json installs with the uploaded app icon, not the built-in files (${asrcs.join(', ')})`);
   }
   {
     const html = read('user-src/index.html');
@@ -345,13 +345,17 @@ ck(/app\.get\('\/admin\/brand-assets'[\s\S]{0,120}verifyAdmin\(req\)/.test(src),
     const html = read(file).replace(/<!--[\s\S]*?-->/g, '');
     const links = [...html.matchAll(/<link[^>]*rel="(?:apple-touch-)?icon"[^>]*>/g)].map(m => m[0]);
     ck(links.length > 0, `${file} declares an icon link at all`);
-    ck(links.every(l => l.includes('href="icon-192.png"')) && !html.includes('/public/app-icon-'),
-       `${file}'s icon links point at the built-in icon and nothing in it asks for the uploaded one`);
+    ck(links.every(l => l.includes('href="/k7x2/public/app-icon-192.png"')),
+       `${file}'s tab and home-screen icon links point at the uploaded app icon`);
+    const marks = [...html.matchAll(/<div class="mk" id="brandMark(?:Login|Top)">(<img[^>]*>)/g)].map(m => m[1]);
+    ck(marks.length === 2 && marks.every(m => m.includes('src="/k7x2/public/app-icon-192.png"') && /onerror="[^"]*icon-192\.png/.test(m)),
+       `${file}: the login and header marks show the uploaded app icon, with the built-in file only as the fallback if the server cannot be reached`);
+    ck(!html.includes('applyAdminBrandLogo'), `${file}: the Brand logo no longer replaces the header marks`);
   }
   // The admin service worker shows the icon on background push notifications.
   const asw = read('admin/sw.js');
-  ck(/const BRAND_ICON = new URL\('icon-192\.png'/.test(asw) && !asw.includes('/public/app-icon-'),
-     "the admin service worker's push notifications use the built-in icon too");
+  ck(/const BRAND_ICON = self\.location\.origin \+ '\/k7x2\/public\/app-icon-192\.png'/.test(asw),
+     "the admin service worker's push notifications use the uploaded app icon too");
 
   console.log(bad ? `\n${bad} FAILED` : '\nbrand assets: all cases pass');
   process.exit(bad ? 1 : 0);

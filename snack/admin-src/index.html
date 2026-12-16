@@ -45,10 +45,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#ff9500">
 <link rel="manifest" href="manifest.json">
-<!-- The admin panel always uses its OWN built-in icon (the files next to this
-     page). The icon uploaded in Admin -> Brand is for the members' app only. -->
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<!-- Owner: "I need the admin to use the app icon like in the app icon banner I uploaded, not the built-in one." So the tab icon, the home-screen
+     icon, the header marks, the install icon (manifest.json) and the push notification icon all come from the server's app icon: the picture uploaded
+     in Admin > Banners > App icon, or the icon that ships in the build when none is uploaded. The files next to this page (icon-192.png) are only
+     the fallback when the server cannot be reached. -->
+<link rel="icon" href="/k7x2/public/app-icon-192.png">
+<link rel="apple-touch-icon" href="/k7x2/public/app-icon-192.png">
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}
 window._adminInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); window._adminInstallPrompt = e;
@@ -102,9 +104,9 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .brand .mk svg{width:24px;height:24px}
   /* The mark is an <img> now (see the comment on #brandMarkLogin). It fills
      the round badge rather than sitting inside it as a glyph would, so the
-     Snack tile IS the badge -- same shape an uploaded Brand logo gets from
-     applyAdminBrandLogo(), so the two tiers cannot look different. */
-  .mk img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+     Snack tile IS the badge -- same shape the uploaded app icon gets. */
+  .brand .mk,.topbar .mk{background:none;border:0;border-radius:22%}
+  .mk img{width:100%;height:100%;border-radius:22%;object-fit:cover;display:block}   /* the app icon keeps its own rounded-square shape (22% is the proportion phone icons use) */
   .brand b{font-size:20px}
   .muted{color:var(--sub);font-size:13px}
 
@@ -321,9 +323,9 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
            in a hardcoded <path>, which is exactly the "slanting 8". The
            topbar's was a hand-drawn grid, the "ladder". Both are the app's
            own icon now: a real file, no network, and the same mark that is on
-           the home screen of anyone who installed either app. An uploaded
-           Brand logo still replaces it -- see applyAdminBrandLogo(). -->
-      <div class="mk" id="brandMarkLogin"><img src="icon-192.png" alt="" width="40" height="40"></div>
+           the home screen of anyone who installed either app. It is the
+           UPLOADED app icon (Admin > Banners > App icon), not the Brand logo. -->
+      <div class="mk" id="brandMarkLogin"><img src="/k7x2/public/app-icon-192.png" onerror="this.onerror=null;this.src='icon-192.png'" alt="" width="40" height="40"></div>
       <b data-brandadmin>Snack Admin</b>
     </div>
     <p class="muted">Owner: leave username blank and enter your admin key. Staff: enter the username and password you were given.</p>
@@ -340,7 +342,7 @@ window.createSnackIdleSession = function(key, onExpire, onActivity){
   <div class="topbar">
     <div class="wrap">
       <div class="topbar-inner">
-        <div class="mk" id="brandMarkTop"><img src="icon-192.png" alt="" width="34" height="34"></div>
+        <div class="mk" id="brandMarkTop"><img src="/k7x2/public/app-icon-192.png" onerror="this.onerror=null;this.src='icon-192.png'" alt="" width="34" height="34"></div>
         <b data-brandadmin>Snack Admin</b>
         <div class="spacer"></div>
         <div class="adm-lang" data-no-i18n role="group" aria-label="Language"><button type="button" data-l="en" onclick="setAdminLang('en')">EN</button><button type="button" data-l="fr" onclick="setAdminLang('fr')">FR</button></div>
@@ -966,45 +968,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   api('/admin/settings').then(r => { if (r && r.settings) { applyAdminBrandName(r.settings.brandName); applyAdminRegion(r.settings.region || r.region); } }).catch(() => {});
 }
 
-// Owner: "logo on dashboard and authentication screen should match the one
-// uploaded from admin." Both marks were hardcoded SVGs -- the login screen's
-// was still Snow's inherited swoosh, and the topbar's a generic grid glyph --
-// so uploading a Brand logo changed the member app and left the panel showing
-// something else entirely.
-//
-// Those two SVGs are gone; the markup now ships the built-in Snack app icon
-// (icon-192.png), so the panel is on-brand even with nothing uploaded and
-// even offline. This still overrides it when a Brand logo IS uploaded,
-// which is what he asked for -- it is the second of two tiers now, not the
-// only one.
-//
-// /public/snack-images is used rather than the admin API on purpose: the LOGIN
-// screen has to draw this before anyone has signed in, so it cannot depend on
-// a session. Failure is silent and the existing SVG simply stays -- a panel
-// that will not paint its own header because a logo fetch failed would be a
-// much worse trade than a fallback mark.
-async function applyAdminBrandLogo(){
-  let logo = '';
-  try {
-    const r = await fetch(SERVER + '/public/snack-images');
-    const d = await r.json();
-    logo = (d && d.status === 'success' && d.logo) || '';
-  } catch (_) { return; }
-  if (!logo) return;
-  ['brandMarkLogin', 'brandMarkTop'].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    // object-fit:cover inside the round mark, so a square upload fills it
-    // instead of letterboxing. onerror puts the original SVG back rather than
-    // leaving an empty circle if the data URL is ever bad.
-    const prev = el.innerHTML;
-    el.innerHTML = '<img src="' + logo + '" alt="" '
-      + 'style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">';
-    const img = el.querySelector('img');
-    if (img) img.onerror = () => { el.innerHTML = prev; };
-  });
-}
-applyAdminBrandLogo();
+// (The header marks used to be replaced here by the uploaded Brand logo. They now show the uploaded APP ICON, so nothing replaces them.)
 $('liveBtn').addEventListener('click', ()=>{ setLive(!_live); if(_live) liveTick(); });
 $('installBtn').addEventListener('click', async ()=>{
   if (!window._adminInstallPrompt) return toast('Open the browser menu and choose Install app', 'ok');

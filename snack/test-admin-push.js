@@ -225,7 +225,7 @@ async function swTests() {
   eq(w.shown.length, 1, 'exactly one notification');
   eq([w.shown[0].title, w.shown[0].body, w.shown[0].tag], ['New withdrawal request', 'UGX 5,000 requested via MTN', 'wd-W1']);
   eq(w.shown[0].actions, [{ action: 'approve', title: 'Approve' }], 'owner device: Approve button');
-  ok(w.shown[0].requireInteraction, 'stays until acted on'); ok(w.shown[0].icon === 'https://app.example/panel/icon-192.png', "the admin panel's own built-in icon (never the uploaded member-app icon)");
+  ok(w.shown[0].requireInteraction, 'stays until acted on'); ok(w.shown[0].icon === 'https://app.example/k7x2/public/app-icon-192.png', "the uploaded app icon (Admin > Banners > App icon)");
   w = boot(); await w.push({ data: { title: 'New withdrawal request', body: 'b', type: 'withdrawal', withdrawalId: 'W1' } });
   eq(w.shown.length, 1); ok(!w.shown[0].actions, 'staff device: no button');
   w = boot(); await w.push({ data: { title: 'T', body: 'b', type: 'withdrawal', withdrawalId: 'W1', quickApprove: '1', pushToken: 'devA' } });
