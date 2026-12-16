@@ -50,6 +50,7 @@ module.exports = {
         NODE_ENV: 'production',
         UV_THREADPOOL_SIZE: '8',
         SNACK_REGION: 'ug',
+        SNACK_TELEGRAM_ONLY: '1',   // sign-up and sign-in only inside Telegram (switchable in the Uganda admin: Settings)
         PORT: '3012',
         SNACK_DATA_DIR: '/srv/snack-ug-data',
         SNACK_BACKUP_DIR: '/srv/snack-ug-backups',

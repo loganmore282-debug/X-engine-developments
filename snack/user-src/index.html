@@ -2762,6 +2762,16 @@ a.pa-link,.pa-link,.pa-switch,.pa-alt,.pa-alt a{color:var(--sn-blue) !important;
 #snMnt{position:fixed;inset:0;z-index:9990;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:0 7vw;opacity:0;transition:opacity .18s;}
 #snMnt.show{opacity:1;}
 .sn-one-lang #langBtn,.sn-one-lang .sn-en,.sn-one-lang .pa-lang{display:none !important;}
+/* Telegram only (the Uganda copy): outside Telegram nothing of the app shows, only this one screen. */
+body.sn-tg-only > *:not(#snTgOnly){display:none!important}
+#snTgOnly{position:fixed;inset:0;z-index:2147483000;background:linear-gradient(180deg,#fff 0%,#fff6e8 100%);display:flex;align-items:center;justify-content:center;padding:28px 24px;text-align:center;font-family:inherit;color:#1f2430}
+#snTgOnly .sn-tgo{max-width:340px;width:100%}
+#snTgOnly .sn-tgo-ic{display:inline-flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:50%;background:#ff9500;box-shadow:0 10px 26px rgba(255,149,0,.35);margin-bottom:18px}
+#snTgOnly .sn-tgo-ic svg{width:44px;height:44px;fill:#fff}
+#snTgOnly h1{font-size:26px;font-weight:800;margin:0 0 8px;color:#ff9500;letter-spacing:.2px}
+#snTgOnly p{font-size:19px;font-weight:700;margin:0 0 8px}
+#snTgOnly small{display:block;font-size:14px;color:#6b7280;line-height:1.45;margin:0 0 22px}
+#snTgOnly a{display:inline-flex;align-items:center;justify-content:center;height:50px;padding:0 30px;border-radius:25px;background:#ff9500;color:#fff;font-size:17px;font-weight:700;text-decoration:none;box-shadow:0 8px 20px rgba(255,149,0,.32)}
 #snMz{position:fixed;inset:0;z-index:9980;background:#fff;display:flex;flex-direction:column;opacity:0;transform:translateY(14px);transition:opacity .2s,transform .22s;font-family:'Poppins',sans-serif;}
 #snMz.show{opacity:1;transform:none;}
 #snMz .z-top{position:relative;display:flex;align-items:center;justify-content:center;height:50px;background:var(--sn-grad);color:var(--sn-navy);flex:none;}
@@ -3647,7 +3657,7 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
       try {
         resp = await fetch(SNACK_AUTH_API + path, { method: 'POST', signal: ctl.signal,
-          headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+          headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}, tgData() ? { 'X-Telegram-Init': tgData() } : {}),
           body: JSON.stringify(body || {}) });
         data = await resp.json().catch(() => ({}));
       } finally { clearTimeout(timer); }

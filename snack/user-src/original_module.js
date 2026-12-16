@@ -1431,11 +1431,28 @@ function captureReferralFromUrl(){
     showAuthTab('register');
   } catch (_) {}
 }
+// ---- Telegram only (the Uganda copy): outside Telegram the whole app is replaced by ONE screen that sends the person to the bot. (The server refuses sign-up and sign-in without
+// Telegram's signed data anyway; this is what a visitor SEES.)
+function snInTelegram(){ try { const W = window.Telegram && window.Telegram.WebApp; return !!(W && W.initData); } catch (_) { return false; } }
+async function snTgOnlyGate(){
+  try {
+    if (!((STATE.settings || {}).telegramOnly)) return false;
+    if (window.__tgLoad) { try { await window.__tgLoad; } catch (_) {} }
+    if (snInTelegram()) return false;
+    if (document.getElementById('snTgOnly')) return true;
+    const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, '');
+    const d = document.createElement('div'); d.id = 'snTgOnly';
+    d.innerHTML = '<div class="sn-tgo"><span class="sn-tgo-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.6 2.9 10.8c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.2-2.1 4.6 3.4c.8.5 1.5.2 1.7-.8l3.1-14.6c.3-1.2-.5-1.8-1.1-1.5zM8.5 13.2l9.3-5.9c.4-.3.8-.1.5.2l-7.6 6.9-.3 3.1-1.9-4.3z"/></svg></span><h1 data-brandname></h1><p>Open this app in Telegram</p><small>This app works only inside Telegram. Open it from our Telegram bot.</small>' + (bot ? '<a href="https://t.me/' + bot + '" target="_blank" rel="noopener">Open in Telegram</a>' : '') + '</div>';
+    document.body.appendChild(d); document.body.classList.add('sn-tg-only');
+    try { applyBrandName(); } catch (_) {}
+    return true;
+  } catch (_) { return false; }
+}
 // Pulls the public settings while the member is still on the auth screen (brand name and region for the Sign Up form). Failure is silent.
 async function loadAuthSettings(){
   try {
     const s = await api('/public/settings');
-    if (s && s.status === 'success') { STATE.settings = s.settings || {}; applyRegion(); applyBrandName(); }
+    if (s && s.status === 'success') { STATE.settings = s.settings || {}; applyRegion(); applyBrandName(); snTgOnlyGate(); }
   } catch (_) {}
   updateReferralFieldHint();
 }

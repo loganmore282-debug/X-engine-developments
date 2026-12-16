@@ -555,6 +555,7 @@ const DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: regionAmt(140), minDeposit: regionAmt(780),
   // BankPay (Cameroon, XAF). The merchant id and key are NOT here: they live only in the server's secrets (BANKPAY_MEMBER_ID / BANKPAY_KEY).
   telegramAutoLogin: true,    // the Telegram Mini App signs a linked member in by itself
+  telegramOnly: process.env.SNACK_TELEGRAM_ONLY === '1',   // the Uganda copy: sign-up and sign-in work only inside Telegram (the pm2 file sets SNACK_TELEGRAM_ONLY=1 for it); a normal browser sees one screen that points to the bot
   marzpayEnabled: true, marzpayPayoutEnabled: false,   // Uganda: MarzPay (its key lives in the server's secrets as MARZPAY_KEY)
   bankpayEnabled: DEFAULT_REGION.gateway === 'bankpay', bankpayBankcode: 'bank', bankpayPayoutEnabled: false, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@example.com', bankpayPayoutZero: true,
   welcomeBonus: 0, commL1: 25, commL2: 3, commL3: 2,
@@ -2515,9 +2516,10 @@ app.get('/public/settings', async (req, res) => {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
-      botUsername: await telegramBot.username().catch(() => ''),   // the Telegram bot's @username: the My page's AI assistant row opens it
+      botUsername: (await telegramBot.username().catch(() => '')) || _tgMeName,   // the Telegram bot's @username: the My page's AI assistant row opens it
       manualPay: manualPayOn,
       bankpayOn: bankpayOn(s),   // the Recharge page pays through BankPay when this is true
+      telegramOnly: !!s.telegramOnly && !!String(process.env.TELEGRAM_BOT_TOKEN || '').trim(),   // the app shows only a "open this in Telegram" screen outside Telegram
       marzpayOn: marzOn(s),      // Uganda: the Recharge page sends an approval request to the member's phone through MarzPay when this is true
       region: publicRegionView(),
       payoutManual: !(bankpayPayoutOn(s) || marzPayoutOn(s)),
@@ -4784,6 +4786,7 @@ app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
   next();
 });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
+  if (await telegramOnlyBlocked(req, res)) return;
   try {
     // Invitation code: required for everyone except the very first member (see completeRegistrationCore, the authoritative check). Asked here FIRST, before
     // the OTP is used up and before any account is made, so a missing code leaves nothing half-finished behind.
@@ -4815,6 +4818,7 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   }
 });
 app.post('/auth/login', memberAuthLimiter, async (req, res) => {
+  if (await telegramOnlyBlocked(req, res)) return;
   try {
     const phone = cleanPhone(textOf(req.body.phone));
     const password = passwordOf(req.body.password);
@@ -4868,6 +4872,25 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
 // time the member signs in inside Telegram (with their phone and password, which stay as the backup); from then on opening the Mini App signs that member in by itself. The link is
 // removed from any other account when it is made again, so the latest sign-in wins. Switch the whole thing off with the setting `telegramAutoLogin` = false.
 const TG_INITDATA_MAX_AGE_S = 24 * 3600;
+// The bot's @username for the Uganda copy, where the bot module itself stays off: asked from Telegram (getMe) in the BACKGROUND at start and then every hour, never while a member waits.
+let _tgMeName = '';
+async function tgMeRefresh() {
+  const tok = String(process.env.TELEGRAM_BOT_TOKEN || '').trim(); if (!tok) return;
+  try { const r = await fetch('https://api.telegram.org/bot' + tok + '/getMe', { signal: AbortSignal.timeout(5000) }); const j = await r.json(); if (j && j.ok && j.result && /^[A-Za-z0-9_]{3,64}$/.test(String(j.result.username || ''))) _tgMeName = String(j.result.username); } catch (_) {}
+}
+if (String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) { setTimeout(tgMeRefresh, 1500).unref(); setInterval(tgMeRefresh, 3600 * 1000).unref(); }
+// TELEGRAM ONLY (the Uganda copy): a session can be made only by a request that carries Telegram's own signed data (the app sends it in the X-Telegram-Init header), so the website
+// cannot be used from a normal browser: no sign-up, no sign-in, therefore no money route either. Off when the setting is off or the server has no bot token (it could never be satisfied).
+async function telegramOnlyBlocked(req, res) {
+  try {
+    if (!String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) return false;
+    if (!(await getSettings()).telegramOnly) return false;
+    const t = telegramInitData(String(req.get('x-telegram-init') || ''));
+    if (!t.error) return false;
+    res.status(403).json({ status: 'error', code: 'TELEGRAM_ONLY', message: t.error === 'old' ? 'This Telegram session is too old. Close the app and open it again.' : 'This app opens only inside Telegram.' });
+    return true;
+  } catch (e) { console.error('telegram-only check:', e.message); res.status(503).json({ status: 'error', message: 'Please try again.' }); return true; }
+}
 function telegramInitData(raw) {
   const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
   if (!token) return { error: 'off' };
@@ -5134,7 +5157,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['telegramAutoLogin', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'depositNotice', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

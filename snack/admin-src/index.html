@@ -3905,7 +3905,9 @@ async function renderSettings(){
       <div class="row" style="margin-top:6px"><div><label>Shortest wait (seconds)</label><input id="sAutoMin" type="number" min="0" max="86400" step="1" value="${esc(v('autoApproveMinSec',60))}"></div><div><label>Longest wait (seconds)</label><input id="sAutoMax" type="number" min="0" max="86400" step="1" value="${esc(v('autoApproveMaxSec',300))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Automatic up to (${ADMIN_CURSYM}, 0 = no limit; bigger ones wait for you)</label><input id="sAutoCap" type="number" min="0" step="1" value="${esc(v('autoApproveMaxAmount',0))}"></div></div>
       ${ADMIN_UG?`<div class="switch-row" style="margin-top:12px"><span><b>Sign members in automatically inside Telegram</b> <span class="muted">(the Mini App signs in a member who has already signed in once inside Telegram. Off = they always type their phone and password)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sTgAuto" ${s.telegramAutoLogin===false?'':'checked'} style="width:auto"></label></div>`:''}
+        <label style="width:auto;margin:0"><input type="checkbox" id="sTgAuto" ${s.telegramAutoLogin===false?'':'checked'} style="width:auto"></label></div>
+      <div class="switch-row" style="margin-top:12px"><span><b>Open only inside Telegram</b> <span class="muted">(a normal browser shows one screen that points to the bot, and nobody can sign up or sign in from outside Telegram. Switch off only to test in a browser. The admin panel is not affected)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sTgOnly" ${s.telegramOnly===false?'':'checked'} style="width:auto"></label></div>`:''}
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sMaint" ${s.maintenanceMode?'checked':''} style="width:auto"></label></div>
       <label>Maintenance message (shown to users)</label><input id="sMaintMsg" value="${esc(v('maintenanceMsg',''))}" placeholder="We're topping up our stock, back shortly.">
@@ -3974,7 +3976,7 @@ async function renderSettings(){
     for(const id of ['sAutoMin','sAutoMax','sAutoCap']){ const t=$(id).value.trim(); if(t===''||!/^\d+$/.test(t)){ toast('The automatic withdrawal waits and limit must be whole numbers (0 is allowed).','err'); $(id).focus(); return; } }
     if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
-      autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
+      autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
