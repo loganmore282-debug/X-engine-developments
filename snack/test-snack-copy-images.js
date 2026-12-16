@@ -78,6 +78,32 @@ const run = (args, env) => spawnSync(process.execPath, ['deploy/copy-images.js',
     p = run([], { SNACK_TO_URL: 'http://127.0.0.1:' + A }); ok(p.status === 1 && /same server/.test(p.stderr), 'source = destination is refused');
     // the secrets can also be given directly
     p = run(['--dry'], { SNACK_FROM_SECRETS: path.join(dir, 'missing.js'), SNACK_FROM_KEY: KA }); ok(p.status === 0, 'SNACK_FROM_KEY works instead of a secrets file');
+    // ---- product pictures (Admin > Assets): matched by key, only the picture moves
+    const pa = (await J(a, KA, 'GET', '/admin/products')).j.products.filter(x => !x.deleted), pb0 = (await J(b, KB, 'GET', '/admin/products')).j.products.filter(x => !x.deleted);
+    ok(pa.length >= 4 && pb0.length >= 4, 'both servers start with the starter products (' + pa.length + ', ' + pb0.length + ')');
+    const pic = n => url(png(9 + n, 9, [n * 20, 90, 200])), k0 = pa[0].key, k1 = pa[1].key, k2 = pa[2].key;
+    // the source gets prices of its own so a copy that also moved prices would show; pictures on the first three
+    ok((await J(a, KA, 'POST', '/admin/products/save', { products: [{ ...pa[0], image: pic(1), price: pa[0].price + 111, oldKey: k0 }, { ...pa[1], image: pic(2), oldKey: k1 }, { ...pa[2], image: pic(3), oldKey: k2 }] })).s === 200, 'source: three product pictures');
+    ok((await J(b, KB, 'POST', '/admin/products/save', { products: [{ ...pb0[1], image: pic(7), oldKey: pb0[1].key }] })).s === 200, 'destination: its own picture on the second product');
+    const pbBefore = (await J(b, KB, 'GET', '/admin/products')).j.products.filter(x => !x.deleted);
+    const strip = x => JSON.stringify({ ...x, image: '' });
+    let q = run(['--dry', '--no-icon']); ok(q.status === 0 && /Product pictures/.test(q.stdout) && /would copy/.test(q.stdout), 'dry run lists product pictures: ' + q.stdout.slice(-300));
+    ok(JSON.stringify((await J(b, KB, 'GET', '/admin/products')).j.products.filter(x => !x.deleted)) === JSON.stringify(pbBefore), 'dry run changed no product');
+    q = run(['--no-icon']); ok(q.status === 0, 'copy with products exits 0: ' + q.stdout.slice(-300) + q.stderr);
+    const pbAfter = (await J(b, KB, 'GET', '/admin/products')).j.products.filter(x => !x.deleted), by = k => pbAfter.find(x => x.key === k), byB = k => pbBefore.find(x => x.key === k);
+    ok(by(k0).image === pic(1), 'first product: the source picture arrived'); ok(by(k1).image === pic(7), 'second product: the destination\'s own picture was KEPT'); ok(by(k2).image === pic(3), 'third product: the source picture arrived');
+    ok(strip(by(k0)) === strip(byB(k0)) && strip(by(k2)) === strip(byB(k2)), 'only the picture changed: the destination keeps its own name, price, cycle and the rest');
+    ok(by(k0).price !== pa[0].price + 111, 'the source\'s changed price did NOT travel');
+    ok(pbAfter.length === pbBefore.length && pbAfter.every((x, i) => x.key === pbBefore[i].key), 'no product was added, removed or reordered');
+    ok(/\[copied\]\s+product/.test(q.stdout) && /\[kept\]\s+product/.test(q.stdout), 'the report names copied and kept products');
+    q = run(['--overwrite', '--no-icon']); ok((await J(b, KB, 'GET', '/admin/products')).j.products.find(x => x.key === k1).image === pic(2), '--overwrite replaces the destination\'s product picture');
+    await J(b, KB, 'POST', '/admin/products/save', { products: [{ ...(await J(b, KB, 'GET', '/admin/products')).j.products.find(x => x.key === k0), image: '', oldKey: k0 }] });
+    q = run(['--no-products', '--no-icon']); ok(q.status === 0 && !/Product pictures/.test(q.stdout) && !(await J(b, KB, 'GET', '/admin/products')).j.products.find(x => x.key === k0).image, '--no-products leaves product pictures alone');
+    // a source product the destination does not have is reported (and by-position matches by place instead)
+    ok((await J(a, KA, 'POST', '/admin/products/save', { products: [{ ...pa[3], key: 'only-here', oldKey: pa[3].key, image: pic(4) }] })).s === 200, 'source: a product the destination does not have');
+    q = run(['--dry', '--no-icon']); ok(/only-here/.test(q.stdout) && /no product with this key/.test(q.stdout) && /--by-position/.test(q.stdout) && q.status === 2, 'a product with no match is reported with the hint and exits 2');
+    q = run(['--dry', '--no-icon', '--by-position']); ok(/matched by position/.test(q.stdout) && /only-here/.test(q.stdout) && !/no product with this key/.test(q.stdout), '--by-position matches by place in the list');
+    ok((await J(a, KA, 'POST', '/admin/products/delete', { key: 'only-here' })).s === 200, 'source: the extra product removed again');
   } catch (e) { fails++; console.log('ERROR', e.stack || e); }
   for (const c of kids) try { c.kill(); } catch (_) {}
   console.log(fails ? ('copy images: ' + fails + ' FAILED of ' + n + '\n' + out.split('\n').slice(-8).join('\n')) : ('copy images: all ' + n + ' checks pass'));

@@ -1,11 +1,16 @@
 'use strict';
-// Copies the admin-uploaded pictures (Admin > Banners, the Home banner, the announcement picture and the app icon) from one Snack to
-// another, e.g. from the Cameroon Snack to the Uganda copy.
+// Copies the admin-uploaded pictures (Admin > Banners, the Home banner, the announcement picture, the app icon and the PRODUCT pictures of
+// Admin > Assets) from one Snack to another, e.g. from the Cameroon Snack to the Uganda copy.
 //
 //   node deploy/copy-images.js            copy what the Uganda Snack does not have yet
 //   node deploy/copy-images.js --dry      only list what would be copied
 //   node deploy/copy-images.js --overwrite  also replace pictures the Uganda Snack already has
 //   node deploy/copy-images.js --no-icon  leave the app icon alone
+//   node deploy/copy-images.js --no-products  leave the product pictures alone
+//   node deploy/copy-images.js --by-position  match products by their place in the list instead of by their key (vip-1, vip-2 ...)
+//
+// Product pictures: only the picture of a product is copied -- never its name, price, cycle or anything else, which the Uganda Snack keeps as it is.
+// A product is matched by its key (the short name Admin > Assets shows under it, e.g. vip-1).
 //
 // It talks to both servers on this machine through their own admin routes (so every check the admin panel does still applies) and reads
 // the two admin passwords from the two secrets files, so you are never asked for them and they are never printed or saved anywhere.
@@ -17,7 +22,7 @@
 const http = require('http'), https = require('https'), path = require('path'), { URL } = require('url');
 
 const args = process.argv.slice(2);
-const DRY = args.includes('--dry'), OVERWRITE = args.includes('--overwrite'), NO_ICON = args.includes('--no-icon');
+const DRY = args.includes('--dry'), OVERWRITE = args.includes('--overwrite'), NO_ICON = args.includes('--no-icon'), NO_PRODUCTS = args.includes('--no-products'), BY_POS = args.includes('--by-position');
 const FROM = (process.env.SNACK_FROM_URL || 'http://127.0.0.1:3011').replace(/\/+$/, '');
 const TO = (process.env.SNACK_TO_URL || 'http://127.0.0.1:3012').replace(/\/+$/, '');
 
@@ -104,6 +109,36 @@ const kb = s => Math.round(String(s || '').length * 0.75 / 1024) + ' KB';
     const a = await req(FROM, FROM_KEY, 'GET', '/admin/announcement-image'), b = await req(TO, TO_KEY, 'GET', '/admin/announcement-image');
     await copyOne('announcement picture', a.json && a.json.image, b.json && b.json.image, img => req(TO, TO_KEY, 'POST', '/admin/announcement-image/set', { image: img }));
   } catch (e) { note('announcement picture', 'failed', e.message); }
+
+  if (!NO_PRODUCTS) {
+    console.log('\nProduct pictures (Admin > Assets):' + (BY_POS ? '   (matched by position)' : '   (matched by key)'));
+    try {
+      const a = await req(FROM, FROM_KEY, 'GET', '/admin/products'), b = await req(TO, TO_KEY, 'GET', '/admin/products');
+      const okList = r => r.status === 200 && r.json && r.json.status === 'success' && Array.isArray(r.json.products);
+      if (!okList(a) || !okList(b)) note('products', 'failed', 'could not read the product lists');
+      else {
+        const live = l => l.filter(p => p && !p.deleted);
+        const A = live(a.json.products), B = live(b.json.products);
+        const toSave = [];
+        A.forEach((sp, i) => {
+          const label = (sp.name || sp.key) + ' (' + sp.key + ')';
+          const dp = BY_POS ? B[i] : B.find(x => x.key === sp.key);
+          if (!sp.image) return note('product ' + label, 'empty', 'no picture on the source');
+          if (!dp) return note('product ' + label, 'failed', BY_POS ? 'the destination has no product at position ' + (i + 1) : 'the destination has no product with this key (add --by-position to match by place in the list)');
+          if (dp.image && !OVERWRITE) return note('product ' + label, 'kept', 'the destination product "' + (dp.name || dp.key) + '" already has a picture');
+          if (DRY) return note('product ' + label, 'would copy', kb(sp.image) + '  ->  ' + (dp.name || dp.key));
+          toSave.push({ label, sp, dp });
+        });
+        if (toSave.length) {
+          // The destination's own product (its own name, price and the rest) is sent back with ONLY the picture swapped, in one save.
+          const body = { products: toSave.map(t => Object.assign({}, t.dp, { image: t.sp.image, oldKey: t.dp.key })) };
+          const r = await req(TO, TO_KEY, 'POST', '/admin/products/save', body);
+          if (r.status === 200 && r.json && r.json.status === 'success') toSave.forEach(t => note('product ' + t.label, 'copied', kb(t.sp.image) + '  ->  ' + (t.dp.name || t.dp.key)));
+          else toSave.forEach(t => note('product ' + t.label, 'failed', (r.json && r.json.message) || ('error ' + r.status)));
+        }
+      }
+    } catch (e) { note('products', 'failed', e.message); }
+  }
 
   if (!NO_ICON) {
     console.log('\nApp icon:');
