@@ -3,7 +3,6 @@
 # (the base = the inverted Potato dictionary, so every old sentence keeps its French).
 D = {
 'Deposits via MTN Money are under maintenance.': 'Les dépôts via MTN Money sont en maintenance.',
-'The AI assistant is not available yet.': "L'assistant IA n'est pas encore disponible.",
 'Daily Check-in': 'Présence quotidienne', 'Referral Reward': 'Récompense de parrainage',
 # --- auth
 'Enter phone number': 'Numéro de téléphone',

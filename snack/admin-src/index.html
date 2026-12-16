@@ -1577,7 +1577,7 @@ async function renderAnalytics(silent){
     <div class="seg">${[7,30,90].map(d=>`<button class="${_anPeriod===d?'on':''}" data-per="${d}">${d} days</button>`).join('')}</div>
     <div class="panel-card">
       <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><h2 class="sec" style="margin:0;flex:1">Transactions for a day</h2><label class="muted">Select day <input id="analytics-day" type="date" value="${esc(selected.day||a.today)}" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></label><button id="analytics-today" class="btn">Today</button></div>
-      <p class="muted" style="margin:8px 0 12px">Cameroon time (UTC+1). Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
+      <p class="muted" style="margin:8px 0 12px">${ADMIN_UG?'Uganda time (UTC+3)':'Cameroon time (UTC+1)'}. Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
       <div class="cards">
         <div class="stat"><div class="n" style="color:var(--ok)">${ugx(selected.depositsCompletedAmount)}</div><div class="l">Deposits credited (${selected.depositsCompletedCount||0})</div></div>
         <div class="stat"><div class="n" style="color:var(--danger)">${ugx(selected.withdrawalsCompletedAmount)}</div><div class="l">Withdrawals paid (${selected.withdrawalsCompletedCount||0})</div></div>
@@ -2704,7 +2704,7 @@ function editProduct(p, order){
     <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
     <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
-      Upcoming above overrides both. Times are Cameroon time (UTC+1).</div>
+      Upcoming above overrides both. Times are ${ADMIN_UG?'Uganda time (UTC+3)':'Cameroon time (UTC+1)'}.</div>
     <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
     <input id="pOpenAt" type="datetime-local" value="${p.openAt?openAtToField(p.openAt):''}">
     <div class="row2">
@@ -3672,6 +3672,7 @@ async function renderBot(silent){
   if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load the Telegram bot.</div>'; return; }
   if (silent && (contentHasFocus() || modalOpen())) return;
   const c = r.config||{}, m = c.mod||{}, tiers = c.refTiers||[], dr = c.drop||{};
+  const LEAN = !!r.lean, TZN = ADMIN_UG ? 'Uganda time' : 'Cameroon time';
   const dEv = (()=>{ const n=Number(dr.everyMin)||360; return n>=1440&&n%1440===0 ? {n:n/1440,u:1440} : (n>=60&&n%60===0 ? {n:n/60,u:60} : {n:n,u:1}); })();
   const sw=(id,on,label,hint)=>`<label style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer"><input id="${id}" type="checkbox" style="width:auto;margin-top:3px"${on?' checked':''}><span><b>${label}</b>${hint?`<br><span class="muted" style="font-size:12.5px">${hint}</span>`:''}</span></label>`;
   const tierRows=[0,1,2,3,4,5,6,7,8,9].map(i=>{ const t=tiers[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="refC" type="number" min="1" step="1" inputmode="numeric" placeholder="Friends, for example 5" value="${t.count!=null?esc(t.count):''}"></div><div style="flex:1"><input class="refR" type="number" min="1" step="1" inputmode="numeric" placeholder="Reward, for example 1000" value="${t.reward!=null?esc(t.reward):''}"></div></div>`; }).join('');
@@ -3680,15 +3681,18 @@ async function renderBot(silent){
     <h2 class="sec">Telegram bot</h2>
     <div class="cards">
       <div class="stat"><div class="n">${r.running?'Running':(r.tokenSet?(c.enabled?'Starting':'Off'):'No token')}</div><div class="l">${r.botUsername?`<a href="https://t.me/${esc(r.botUsername)}" target="_blank" rel="noopener">@${esc(r.botUsername)}</a>`:'Bot'}</div></div>
-      <div class="stat"><div class="n">${c.groupLinked?'Linked':'Not linked'}</div><div class="l">Group</div></div>
+      <div class="stat"><div class="n">${c.groupLinked?'Linked':'Not linked'}</div><div class="l">${LEAN?'Channel':'Group'}</div></div>
+      ${LEAN?`<div class="stat"><div class="n">${esc(String(r.chatCount||0))}</div><div class="l">People who messaged the bot</div></div>`:''}
       <div class="stat"><div class="n">${r.latency&&r.latency.n?esc(String(r.latency.avgMs))+' ms':'-'}</div><div class="l">Reply time (average)</div></div>
     </div>
     ${!r.tokenSet?`<div class="panel-card" style="color:var(--danger)"><b>The bot token is not set on the server.</b> Make a bot with @BotFather in Telegram, then on the VPS run <code>bash /srv/snack-src/snack/deploy/set-secret.sh TELEGRAM_BOT_TOKEN</code> and paste the token.</div>`:''}
     ${r.lastError?`<div class="panel-card" style="color:var(--danger)">Telegram said: ${esc(r.lastError)}</div>`:''}
-    ${r.groupError&&c.requireGroup?`<div class="panel-card" style="color:var(--danger)">The bot cannot check who is in the group: ${esc(r.groupError)}. Make the bot an admin of the group.</div>`:''}
+    ${r.groupError&&c.requireGroup?`<div class="panel-card" style="color:var(--danger)">The bot cannot check who is in the ${LEAN?'channel':'group'}: ${esc(r.groupError)}. Make the bot an admin of the ${LEAN?'channel':'group'}.</div>`:''}
     <div class="panel-card" id="botCard">
-      ${sw('botOn',c.enabled,'The bot is on','Members can write to it, and it looks after the group.')}
+      ${sw('botOn',c.enabled,'The bot is on',LEAN?'People can write to it (customer service), and it posts the treasure chest codes in your channel.':'Members can write to it, and it looks after the group.')}
+${LEAN?'':`
       <label>Language the bot speaks</label><select id="botLang"><option value="fr"${(c.botLang||'fr')==='fr'?' selected':''}>French (recommended)</option><option value="en"${c.botLang==='en'?' selected':''}>English</option><option value="auto"${c.botLang==='auto'?' selected':''}>Each member’s own Telegram language</option></select>
+`}
       <h3 style="margin:16px 0 4px;font-size:15px">Send your messages straight to the bot</h3>
       <p class="muted" style="margin:0 0 6px">Instead of filling in the welcome and treasure chest messages here, write them in Telegram and send them to the bot. It listens only to the Telegram account whose ID you type below.</p>
       <label>Your Telegram ID (a number: send /myid to the bot to see it)</label><input id="ownerTg" inputmode="numeric" maxlength="15" placeholder="123456789" value="${esc(c.ownerTgId||'')}">
@@ -3697,35 +3701,60 @@ async function renderBot(silent){
       <p class="muted" style="margin:2px 0 4px">A picture with a long text: send the text first, then the picture alone (Telegram limits a picture's caption to about 1000 characters). The bot joins them.</p>
       <p class="muted" style="margin:2px 0 4px">The bot then asks what it is: tap Save as the welcome message, or Save as the treasure chest message.</p>
       <p class="muted" style="margin:2px 0 4px">The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.</p>
+      ${LEAN?`
+      <h3 style="margin:16px 0 4px;font-size:15px">Channel</h3>
+      <p class="muted" style="margin:0 0 6px">Add the bot to your Telegram channel as an <b>admin</b> (with the right to post and pin messages). Then type the channel name and press Check. Treasure chest codes are posted there, and people must join it to use the bot.</p>
+      <div class="row" style="gap:8px"><div style="flex:2"><label>Channel (like @yourchannel)</label><input id="chInp" maxlength="60" placeholder="@yourchannel" value="${esc((r.channel&&r.channel.id)?(r.channel.title||r.channel.id):'')}"></div><div style="flex:2"><label>Link people open to join (https://t.me/...)</label><input id="chUrl" maxlength="300" placeholder="https://t.me/yourchannel" value="${esc((r.channel&&r.channel.url)||'')}"></div></div>
+      <p class="muted" style="margin:2px 0 6px">${r.channel&&r.channel.id?'Linked to: <b>'+esc(r.channel.title||r.channel.id)+'</b>.':'No channel is set yet.'}</p>
+      <button class="btn ghost sm" id="chCheck">Check and save the channel</button> <button class="btn ghost sm" id="chTest">Send a test message there</button>
+      ${sw('botReq',c.requireGroup,'People must join the channel to use the bot','If they have not joined, the bot shows a Join button and writes nothing else. Nothing is checked until a channel is set.')}
+      <h3 style="margin:16px 0 4px;font-size:15px">Customer service</h3>
+      <p class="muted" style="margin:0 0 6px">When someone writes to the bot, their message goes to every agent below as a ticket. An agent answers by <b>replying</b> to the ticket message in the bot chat; the answer goes back to the person. Replying <code>/close</code> ends the ticket, and <code>/tickets</code> lists the open ones.</p>
+      <p class="muted" style="margin:0 0 6px">Each agent must open the bot, press Start, and send <code>/myid</code> to see their Telegram ID.</p>
+      ${(r.agents||[]).length?(r.agents||[]).map(a=>`<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><code>${esc(a)}</code> <button class="btn ghost sm agDel" data-id="${esc(a)}">Remove</button></div>`).join(''):'<p class="muted" style="margin:0 0 6px">No agent yet. Until you add one, people who write get “our agents are not connected yet”.</p>'}
+      <div class="row" style="gap:8px;align-items:flex-end"><div style="flex:2"><label>Agent's Telegram ID</label><input id="agIn" inputmode="numeric" maxlength="15" placeholder="123456789"></div><div style="flex:1"><button class="btn ghost sm" id="agAdd" style="margin-top:4px">Add agent</button></div></div>
+      <button class="btn ghost sm" id="agTest" style="margin-top:4px">Send a test message to the agents</button>
+      <h3 style="margin:16px 0 4px;font-size:15px">Message to everyone who messaged the bot</h3>
+      <p class="muted" style="margin:0 0 6px">${esc(String(r.chatCount||0))} people can be reached${r.blockedCount?' ('+esc(String(r.blockedCount))+' blocked the bot and are skipped)':''}. Bold text and links are kept. To add buttons, finish the message with lines like: <code>Button: Open the app | https://example.com</code> (up to 4).</p>
+      <textarea id="bcText" rows="5" maxlength="3500" placeholder="Write your message here"></textarea>
+      <button class="btn ghost sm" id="bcSend" style="margin-top:6px">Send to everyone</button>
+      ${r.broadcast?`<p class="muted" style="margin:6px 0 2px">${r.broadcast.running?'Sending now: ':'Last message: '}${esc(String(r.broadcast.sent))} of ${esc(String(r.broadcast.total))} sent${r.broadcast.blocked?', '+esc(String(r.broadcast.blocked))+' blocked the bot':''}${r.broadcast.failed?', '+esc(String(r.broadcast.failed))+' failed':''}${r.broadcast.at?' ('+esc(fdate(r.broadcast.at))+')':''}.</p>`:''}
+      `:''}
+${LEAN?'':`
       <h3 style="margin:16px 0 4px;font-size:15px">Group</h3>
       <div class="switch-row" style="align-items:center;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span><b>Your group</b> <span class="muted">${c.groupLinked?'(linked)':'(not linked)'}</span></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" id="botPair">${c.groupLinked?'Link another group':'Link group'}</button>${c.groupLinked?'<button class="btn ghost sm" id="botTest">Send test</button><button class="btn ghost sm" id="botUnlink">Unlink</button>':''}</span></div>
       ${code}
       ${sw('botReq',c.requireGroup,'Members must join the group to use the bot','The bot checks that the member is in your group. If you have not linked the group yet, nothing is checked.')}
+`}
+${LEAN?'':`
       <h3 style="margin:16px 0 4px;font-size:15px">Daily check-in</h3>
       ${sw('ciOn',c.checkinEnabled,'Members can check in through the bot','Once a day (Cameroon time). The member sends their phone number once, no password is needed, and the reward goes to that account.')}
       <label>Check-in reward (${adminCur()})</label><input id="ciAmt" type="number" min="1" step="1" inputmode="numeric" value="${esc(c.checkinReward)}">
+`}
+${LEAN?'':`
       <h3 style="margin:16px 0 4px;font-size:15px">Referral targets</h3>
       ${sw('refOn',c.refEnabled!==false,'Referral rewards are open in the bot','Untick to close them. Targets left empty fall back to the 8 standard tasks.')}
       ${sw('refAuto',c.refAuto!==false,'Pay referral rewards automatically','The reward is added the moment a friend buys a product and the target is reached, and the bot sends the member a message. Untick if you want members to tap the button to collect.')}
       <p class="muted" style="margin:0 0 6px">When a member has invited this many friends, they receive the reward once, through the bot. Leave a row empty to skip it. Up to 10 targets.</p>
       ${tierRows}
       ${sw('refBuy',c.refNeedPurchase,'Count only friends who bought a product','Untick to count every friend who joined with the member’s code (easier to cheat with fake accounts).')}
+`}
       <h3 style="margin:16px 0 4px;font-size:15px">Treasure chest codes by the bot</h3>
       <p class="muted" style="margin:0 0 6px">The bot makes a real treasure chest code by itself and sends it with your message, picture and button. You do nothing each day. Members enter the code on the app's Treasure Chest page.</p>
       ${sw('dropOn',dr.enabled,'Send treasure chest codes automatically','Switch it on and save. The next code goes out at the next time you set below.')}
-      <label>Send every day at (Cameroon time, up to 4 times, for example 09:00, 18:00)</label><input id="dropTimes" placeholder="09:00" maxlength="40" value="${esc(dr.times||'')}">
+      <label>Send every day at (${TZN}, up to 4 times, for example 09:00, 18:00)</label><input id="dropTimes" placeholder="09:00" maxlength="40" value="${esc(dr.times||'')}">
       <p class="muted" style="margin:2px 0 6px">Leave it empty to send by interval instead:</p>
       <div class="row" style="gap:8px">
         <div style="flex:1"><label>Send a new code every</label><input id="dropEvery" type="number" min="1" step="1" inputmode="numeric" value="${esc(dEv.n)}"></div>
         <div style="flex:1"><label>Unit</label><select id="dropUnit"><option value="1"${dEv.u===1?' selected':''}>minutes</option><option value="60"${dEv.u===60?' selected':''}>hours</option><option value="1440"${dEv.u===1440?' selected':''}>days</option></select></div>
       </div>
       <div class="row" style="gap:8px">
-        <div style="flex:1"><label>Only from (Cameroon time)</label><input id="dropFrom" type="time" value="${esc(dr.from||'')}"></div>
+        <div style="flex:1"><label>Only from (${TZN})</label><input id="dropFrom" type="time" value="${esc(dr.from||'')}"></div>
         <div style="flex:1"><label>until</label><input id="dropTo" type="time" value="${esc(dr.to||'')}"></div>
       </div>
       <p class="muted" style="margin:2px 0 6px">The hours only apply to the interval. Leave both empty to send at any hour.</p>
-      ${sw('dropGrp',dr.toGroup,'Post the code in the group','The bot must be able to write in the linked group.')}
-      ${sw('dropPinOn',c.dropPin!==false,'Pin the code message in the group','The bot pins it at the top of the group (it needs the Pin messages right as a group admin) and unpins the previous one.')}
+      ${sw('dropGrp',dr.toGroup,LEAN?'Post the code in the channel':'Post the code in the group',LEAN?'The bot must be an admin of the channel with the right to post messages.':'The bot must be able to write in the linked group.')}
+      ${sw('dropPinOn',c.dropPin!==false,LEAN?'Pin the code message in the channel':'Pin the code message in the group',LEAN?'The bot pins it at the top of the channel (it needs the Pin messages right as a channel admin) and unpins the previous one.':'The bot pins it at the top of the group (it needs the Pin messages right as a group admin) and unpins the previous one.')}
       ${c.dropPinError?`<div class="panel-card" style="color:var(--danger);margin:4px 0">The last pin did not work: ${esc(c.dropPinError)}. Give the bot the Pin messages right in the group.</div>`:''}
       ${sw('dropUsr',dr.toUsers,'Also send the code to everyone who started the bot','Members who wrote to the bot get the same message in their private chat. Members who blocked the bot are skipped.')}
       <div class="row" style="gap:8px">
@@ -3750,6 +3779,7 @@ async function renderBot(silent){
       ${dr.stats?('<p class="muted" style="margin:2px 0 6px">'+(dr.stats.group?'Last send: group reached, ':'Last send: group not reached, ')+esc(dr.stats.users)+' members reached, '+esc(dr.stats.blocked)+' blocked, '+esc(dr.stats.failed)+' failed.</p>'):''}
       ${dr.error?`<div class="panel-card" style="color:var(--danger);margin:4px 0">The last code could not be sent: ${esc(dr.error)}</div>`:''}
       <button class="btn ghost sm" id="dropNow" style="margin-top:2px">Send one code now (test)</button>
+${LEAN?'':`
       <h3 style="margin:16px 0 4px;font-size:15px">Looking after the group</h3>
       <p class="muted" style="margin:0 0 6px">Make the bot an <b>admin</b> of the group with <b>Delete messages</b> (and <b>Restrict members</b> so it can mute). Admins of the group are never touched.</p>
       ${sw('modOn',m.modEnabled,'Moderation is on','')}
@@ -3766,26 +3796,53 @@ async function renderBot(silent){
       </div>
       <label>Banned words and phrases (one per line, or separated by commas; capitals and accents do not matter)</label><textarea id="bannedWords" rows="4">${esc(m.bannedWords)}</textarea>
       <label>Links that ARE allowed (websites, one per line, for example your own)</label><textarea id="linkAllow" rows="2" placeholder="example.com">${esc(m.linkAllow)}</textarea>
+`}
       <h3 style="margin:16px 0 4px;font-size:15px">Welcome</h3>
+${LEAN?'':`
       ${sw('welOn',m.welcomeEnabled,'Welcome new members','')}
-      <label>Welcome message (<code>{name}</code> becomes the new member's name, <code>{group}</code> the group name)</label><textarea id="welText" rows="3">${esc(m.welcomeText)}</textarea>
+`}
+      <label>Welcome message (<code>{name}</code> becomes the person's name, <code>{group}</code> the app name${LEAN?'. Everyone who starts the bot sees it':''})</label><textarea id="welText" rows="3">${esc(m.welcomeText)}</textarea>
       <p class="muted" style="margin:2px 0 6px"><b>Animated emoji:</b> open the bot in Telegram (a private chat) and send it the animated emoji you want. It answers with a code like <code>[[5368324170671202286|🔥]]</code>. Paste that code here where the emoji should be. If Telegram does not allow this bot to use animated emoji, the normal emoji is shown instead.</p>
+${LEAN?'':`
       <label>Remove the welcome message after (seconds, 0 = keep it)</label><input id="welSecs" type="number" min="0" max="3600" step="1" inputmode="numeric" value="${esc(m.welcomeDeleteSecs)}">
+`}
       <label>Welcome picture (optional: it is sent with the welcome text under it)</label>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img id="welPrev" alt="" style="max-width:120px;max-height:90px;border-radius:10px;border:1px solid var(--line);${r.welcomeImage?'':'display:none'}"><span class="muted">${r.welcomeImage?('Picture set ('+esc(r.welcomeImage.kb)+' KB)'):'No picture'}</span><input id="welImg" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="max-width:240px">${r.welcomeImage?'<button class="btn ghost sm" id="welImgDel">Remove picture</button>':''}</div>
       <label>Buttons under the welcome (up to 4: a name, and the link people open when they tap it)</label>
       ${[0,1,2,3].map(i=>{ const b=(m.welcomeButtons||[])[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="welBtnT" placeholder="Button name, for example Register now" maxlength="40" value="${esc(b.text||'')}"></div><div style="flex:2"><input class="welBtnU" placeholder="https://..." inputmode="url" value="${esc(b.url||'')}"></div></div>`; }).join('')}
-      <button class="btn ghost sm" id="welTest" style="margin-top:4px">Send a test welcome to the group</button>
+      <button class="btn ghost sm" id="welTest" style="margin-top:4px">${LEAN?'Send a test welcome to my own Telegram':'Send a test welcome to the group'}</button>
       <button class="btn block" id="botSave" style="margin-top:12px">Save</button>
     </div>`;
   const say=(d,ok)=>toast(d.status==='success'?ok:(d.message||'Failed'),d.status==='success'?'ok':'err');
   $('botSave').addEventListener('click', async()=>{
-    const tiersOut=[...document.querySelectorAll('.refC')].map((el,i)=>({count:el.value.trim(),reward:document.querySelectorAll('.refR')[i].value.trim()}));
-    const btns=[...document.querySelectorAll('.welBtnT')].map((el,i)=>({text:el.value.trim(),url:document.querySelectorAll('.welBtnU')[i].value.trim()}));
-    const d=await api('/admin/bot/save',{ownerTgId:$('ownerTg').value.trim(),dropPicLeadMin:$('dropPicLead').value,dropEnabled:$('dropOn').checked,dropTimes:$('dropTimes').value.trim(),dropToGroup:$('dropGrp').checked,dropToUsers:$('dropUsr').checked,dropPin:$('dropPinOn').checked,dropEveryMin:Math.round(Number($('dropEvery').value)*Number($('dropUnit').value)),dropFrom:$('dropFrom').value,dropTo:$('dropTo').value,dropMin:$('dropMin').value,dropMax:$('dropMax').value,dropUses:$('dropUses').value,dropExpireMin:$('dropExpire').value,dropBuyersOnly:$('dropBuy').checked,dropText:$('dropText').value,dropButtonText:$('dropBtnT').value.trim(),dropButtonUrl:$('dropBtnU').value.trim(),botLang:$('botLang').value,enabled:$('botOn').checked,requireGroup:$('botReq').checked,checkinEnabled:$('ciOn').checked,checkinReward:$('ciAmt').value,refTiers:tiersOut,refEnabled:$('refOn').checked,refAuto:$('refAuto').checked,refNeedPurchase:$('refBuy').checked,modEnabled:$('modOn').checked,modLinks:$('modLinks').checked,modSpam:$('modSpam').checked,modFlood:$('modFlood').checked,modJoinLeave:$('modJL').checked,modWarn:$('modWarn').checked,floodMax:$('floodMax').value,floodSecs:$('floodSecs').value,strikeLimit:$('strikeLimit').value,muteMinutes:$('muteMinutes').value,bannedWords:$('bannedWords').value,linkAllow:$('linkAllow').value,welcomeEnabled:$('welOn').checked,welcomeText:$('welText').value,welcomeDeleteSecs:$('welSecs').value,welcomeButtons:btns});
+    const P={}, ck=(id,k)=>{ const el=$(id); if(el) P[k]=el.checked; }, tx=(id,k)=>{ const el=$(id); if(el) P[k]=el.value.trim(); }, rv=(id,k)=>{ const el=$(id); if(el) P[k]=el.value; };
+    tx('ownerTg','ownerTgId'); rv('dropPicLead','dropPicLeadMin'); ck('dropOn','dropEnabled'); tx('dropTimes','dropTimes');
+    if(LEAN){ ck('dropGrp','dropToChannel'); ck('botReq','requireJoin'); } else { ck('dropGrp','dropToGroup'); ck('botReq','requireGroup'); }
+    ck('dropUsr','dropToUsers'); ck('dropPinOn','dropPin');
+    if($('dropEvery')&&$('dropUnit')) P.dropEveryMin=Math.round(Number($('dropEvery').value)*Number($('dropUnit').value));
+    rv('dropFrom','dropFrom'); rv('dropTo','dropTo'); rv('dropMin','dropMin'); rv('dropMax','dropMax'); rv('dropUses','dropUses'); rv('dropExpire','dropExpireMin'); ck('dropBuy','dropBuyersOnly');
+    rv('dropText','dropText'); tx('dropBtnT','dropButtonText'); tx('dropBtnU','dropButtonUrl'); ck('botOn','enabled');
+    if(!LEAN){
+      rv('botLang','botLang'); ck('ciOn','checkinEnabled'); rv('ciAmt','checkinReward');
+      P.refTiers=[...document.querySelectorAll('.refC')].map((el,i)=>({count:el.value.trim(),reward:document.querySelectorAll('.refR')[i].value.trim()}));
+      ck('refOn','refEnabled'); ck('refAuto','refAuto'); ck('refBuy','refNeedPurchase');
+      ck('modOn','modEnabled'); ck('modLinks','modLinks'); ck('modSpam','modSpam'); ck('modFlood','modFlood'); ck('modJL','modJoinLeave'); ck('modWarn','modWarn');
+      rv('floodMax','floodMax'); rv('floodSecs','floodSecs'); rv('strikeLimit','strikeLimit'); rv('muteMinutes','muteMinutes'); rv('bannedWords','bannedWords'); rv('linkAllow','linkAllow');
+      ck('welOn','welcomeEnabled'); rv('welSecs','welcomeDeleteSecs');
+    }
+    rv('welText','welcomeText'); P.welcomeButtons=[...document.querySelectorAll('.welBtnT')].map((el,i)=>({text:el.value.trim(),url:document.querySelectorAll('.welBtnU')[i].value.trim()}));
+    const d=await api('/admin/bot/save',P);
     say(d,'Saved'); if(d.status==='success') renderBot();
   });
-  $('botPair').addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); });
+  if(LEAN){
+    $('chCheck').addEventListener('click', async()=>{ const d=await api('/admin/bot/channel',{channel:$('chInp').value.trim(),url:$('chUrl').value.trim()}); say(d,d.cleared?'Channel removed':'Channel saved: '+(d.title||'')); if(d.status==='success') renderBot(); });
+    $('chTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{}); say(d,'Test message sent to the channel'); });
+    $('agAdd').addEventListener('click', async()=>{ const id=$('agIn').value.trim(); if(!id) return toast('Type the agent’s Telegram ID','err'); const d=await api('/admin/bot/agent/add',{id}); say(d,'Agent added'); if(d.status==='success') renderBot(); });
+    document.querySelectorAll('.agDel').forEach(b=>b.addEventListener('click', async()=>{ if(!confirm('Remove this agent?')) return; const d=await api('/admin/bot/agent/remove',{id:b.dataset.id}); say(d,'Agent removed'); renderBot(); }));
+    $('agTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{role:'agent'}); say(d,'Test message sent to the agents'); });
+    $('bcSend').addEventListener('click', async()=>{ const t=$('bcText').value.trim(); if(!t) return toast('Write the message first','err'); if(!confirm('Send this message now to '+(r.chatCount||0)+' people? It cannot be taken back.')) return; const d=await api('/admin/bot/broadcast',{text:t}); say(d,'Sending to '+(d.total||0)+' people'); if(d.status==='success'){ $('bcText').value=''; setTimeout(()=>{ if(staleTab('bot')) return; renderBot(true); },2500); } });
+  }
+  if($('botPair')) $('botPair').addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); });
   if($('botUnlink')) $('botUnlink').addEventListener('click', async()=>{ if(!confirm('Unlink this group? The bot stops looking after it.')) return; const d=await api('/admin/bot/unlink',{}); say(d,'Unlinked'); renderBot(); });
   if($('botTest')) $('botTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{}); say(d,'Test message sent'); });
   const picInit=(slug,inpId,prevId,delId,has,okMsg,delMsg)=>{

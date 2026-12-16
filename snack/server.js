@@ -2524,7 +2524,7 @@ app.get('/public/settings', async (req, res) => {
       ...rest,
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
-      botUsername: (await telegramBot.username().catch(() => '')) || _tgMeName,   // the Telegram bot's @username: the My page's AI assistant row opens it
+      botUsername: (await telegramBot.username().catch(() => '')) || _tgMeName,   // the Telegram bot's @username: the Mini App invite links (t.me/<bot>?startapp=CODE) use it
       manualPay: manualPayOn,
       bankpayOn: bankpayOn(s),   // the Recharge page pays through BankPay when this is true
       telegramOnly: !!s.telegramOnly && !!String(process.env.TELEGRAM_BOT_TOKEN || '').trim(),   // the app shows only a "open this in Telegram" screen outside Telegram
@@ -9348,7 +9348,7 @@ function sweepEphemeralState() {
 
 // The Telegram bot (telegram.js): looks after the group, welcomes newcomers, and gives members check-in and referral-target rewards in a private chat.
 // It reads Telegram only when TELEGRAM_BOT_TOKEN is set AND the owner switched it on in Admin > Telegram.
-const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr,
+const telegramBot = require('./telegram.js')({ lean: REGION_IS_UG, app, db, FieldValue, withLock, getSettings, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr,
   money: n => String(currentRegion().currencySymbol || 'FCFA') + ' ' + Math.round(Number(n) || 0).toLocaleString('en-US'),
   phoneHint: lang => { const r = currentRegion(), pre = (Array.isArray(r.prefixes) ? r.prefixes.filter(Boolean) : []).join(lang === 'fr' ? ' ou ' : ' or '), n = r.localLength || 9;
     return lang === 'fr' ? `${n} chiffres${pre ? ' commençant par ' + pre : ''}` : `${n} digits${pre ? ' starting with ' + pre : ''}`; } });

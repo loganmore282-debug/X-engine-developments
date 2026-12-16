@@ -2572,14 +2572,6 @@ function vBannerHtml(){
 }
 function mgUnread(){ return (STATE.messages || []).filter(m => !m.read).length; }
 // Channel = the Telegram group (or the WhatsApp group when there is none); Service = customer service.
-// The AI assistant is the Telegram bot: its @username comes from the server (the bot reads it from Telegram itself).
-// The row's name follows the app name set in the admin ("Zesty AI Assistant" / "Assistant IA Zesty"); it is built here in the language, so the word swapper leaves it alone.
-function snAiLabel(){ const b = brandName(); return LANG === 'fr' ? 'Assistant IA ' + b : b + ' AI Assistant'; }
-window.openAiAssistant = function(){
-  const u = String((STATE.settings || {}).botUsername || '').replace(/^@/, '');
-  if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(u)) return notify('The AI assistant is not available yet.');
-  window.open('https://t.me/' + u, '_blank', 'noopener');
-};
 window.openContactLink = function(kind){
   const s = STATE.settings || {};
   const url = kind === 'channel' ? (s.telegramGroup || '') : (s.supportTelegram || '');
@@ -5650,8 +5642,6 @@ SN_ICO.rec = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffc400"><pa
 SN_ICO.dl = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#ffc400"><path d="M10.6 3h2.8v9h3.1L12 17.4 7.5 12h3.1zM5 19h14v2H5z"/></svg>';
 SN_ICO.pw = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#0b2a4a"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.2c.9 0 1.6.7 1.6 1.6v8c0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6v-8c0-.9.7-1.6 1.6-1.6zm2.2 0h5.6V7.5a2.8 2.8 0 0 0-5.6 0z"/></svg>';
 SN_ICO.out = '<svg viewBox="0 0 24 24" width="24" height="24" fill="#d90f1a"><path d="M5 5l4-2 11 11-2 4z"/></svg>';
-// The AI assistant row's icon: a rounded square holding A and I, drawn as an outline in the same yellow as its neighbours.
-SN_ICO.ai = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#ffc400" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.9" y="2.9" width="18.2" height="18.2" rx="5.4" stroke-width="2.3"/><path d="M6.7 16.4l2.6-7.2 2.6 7.2M7.8 13.9h3" stroke-width="1.9"/><path d="M15.2 9.2v7.2" stroke-width="1.9"/></svg>';
 SN_ICO.clock = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#035797" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 function snPlain(n){ return cur() + ' ' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function snHead(title, back){ return '<div class="sn-ph">' + (back ? '<button type="button" class="sn-pb" onclick="' + back + '" aria-label="Back">' + SN_ICO.back + '</button>' : '') + '<h2>' + esc(title) + '</h2></div>'; }
@@ -5766,7 +5756,7 @@ async function renderAccount(){
     + '<div class="sn-two"><div><b>' + esc(snPlain(a.walletBalance)) + '</b><i>Balance</i></div><div><b>' + esc(snPlain(a.totalDeposited)) + '</b><i>Recharge</i></div></div>'
     + '<div class="sn-two sn-btns"><button type="button" onclick="openDepositSheet()">Recharge</button><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></section>'
     + '<div class="sn-menu">' + row(SN_ICO.msg, 'Messages', 'openMessagesSheet()', true) + row(SN_ICO.wal, 'Wallet', 'openWalletSheet()') + row(SN_ICO.rec, 'Balance Record', "openBalanceRecordSheet('all')") + row(SN_ICO.dl, 'Download APP', 'openDownloadPage()')
-    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + row(SN_ICO.ai, '<span data-no-i18n>' + esc(snAiLabel()) + '</span>', 'openAiAssistant()') + '</div>'
+    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + '</div>'
     + '<div class="sn-menu sn-out">' + row(SN_ICO.out, 'Sign out', 'doLogout()', false, true) + '</div></div>';
   api('/messages').then(r => { if (r.status === 'success') { STATE.messages = r.messages; updateMessageBadge(); } }).catch(() => {});
 }

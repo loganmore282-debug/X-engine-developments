@@ -44,6 +44,17 @@ const DEFAULTS = Object.assign({ enabled: false, groupChatId: '', requireGroup: 
   ownerTgId: '',
   dropPin: true, lastDropPinId: '', dropPinError: '', botUsername: '', dropEnabled: false, dropTimes: '19:00', dropToGroup: true, dropToUsers: true, lastDropSlot: '', lastPicSlot: '', dropPicLeadMin: 5, dropStats: null, dropEveryMin: 360, dropFrom: '', dropTo: '', dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropBuyersOnly: false, dropText: '', dropButtonText: '', dropButtonUrl: '', lastDropAt: 0, dropError: '' }, MOD_DEFAULTS, { welcomeText: 'Bienvenue {name} dans {group} !' });
 
+Object.assign(DEFAULTS, { channelChatId: '', channelTitle: '', channelUrl: '', requireJoin: true, agentIds: [], dropToChannel: true, bcStats: null });
+const LEAN_T = {
+  welcome: 'Welcome {name} to {group} customer service 👋\nWrite your message here and one of our agents will reply.',
+  join: '🔒 To use this bot, please join our channel first, then tap “I have joined”.', notYet: '😕 I cannot see you in the channel yet. Join it, then tap “I have joined”.',
+  joinBtn: '📢 Join our channel', joinedBtn: '✅ I have joined',
+  sent: 'Your message was sent. An agent will reply here.', noAgents: 'Our agents are not connected to this bot yet. Please try again later.', unreachable: 'Our agents cannot be reached right now. Please try again later.',
+  closedByTeam: 'This conversation was closed by our team. Send us a message any time if you need us again.',
+  agentSelf: 'You are one of the agents of this bot, so you cannot open a chat with yourself. To test it, write to the bot from another Telegram account.',
+  agentHelp: 'You are an agent of this bot. Member messages arrive here as tickets: reply to a ticket message to answer. /tickets lists the open ones, and /close (as a reply) ends one.',
+  savedW: (pic, nb) => `✅ Welcome message saved (picture: ${pic ? 'yes' : 'no'}, buttons: ${nb}). Everyone who starts the bot sees it now. Test it in the admin panel, Telegram tab.`
+};
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? '+' + d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
 
@@ -220,6 +231,9 @@ const DROP_TEXT = {
 };
 module.exports = function createBot(ctx) {
   const { app, db, FieldValue, withLock, getSettings, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr, money, phoneHint } = ctx;
+  // LEAN = the Uganda copy: the bot only does customer service in its inbox, makes people join the channel, lets the owner write to everyone who messaged it, has an owner-set welcome
+  // message, and posts the treasure chest codes to the channel. Group moderation, check-in and referral rewards are off there (the Cameroon bot keeps all of them).
+  const LEAN = !!ctx.lean;
   const log = ctx.log || console;
   const TOKEN = () => String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
   const st = { running: false, stop: false, offset: 0, me: null, lastError: '', groupError: '', lastUpdateAt: 0, lastOkAt: 0, polls: 0 };
@@ -245,7 +259,10 @@ module.exports = function createBot(ctx) {
   async function config(force) {
     if (!force && cfgCache && Date.now() - cfgAt < 3000) return cfgCache;
     let d = {}; try { const s = await db.collection('botConfig').doc('main').get(); d = s.exists ? s.data() : {}; } catch (_) {}
-    cfgCache = Object.assign({}, DEFAULTS, d); cfgAt = Date.now(); return cfgCache;
+    cfgCache = Object.assign({}, DEFAULTS, LEAN ? { dropToUsers: false } : {}, d);
+    // the lean bot looks at the CHANNEL where the Cameroon bot looks at the group: the drop, the pin and the "must join" check all follow it
+    if (LEAN) Object.assign(cfgCache, { botLang: 'en', modEnabled: false, welcomeEnabled: false, checkinEnabled: false, refEnabled: false, refAuto: false, groupChatId: cfgCache.channelChatId || '', requireGroup: cfgCache.requireJoin !== false, dropToGroup: cfgCache.dropToChannel !== false });
+    cfgAt = Date.now(); return cfgCache;
   }
   const saveConfig = async patch => { await db.collection('botConfig').doc('main').set(patch, { merge: true }); cfgCache = null; return config(true); };
   const brand = async () => { try { return String((await getSettings()).brandName || 'Snack'); } catch (_) { return 'Snack'; } };
@@ -268,10 +285,118 @@ module.exports = function createBot(ctx) {
     } catch (e) { st.groupError = e.message; v = true; log.warn && log.warn('Telegram could not check the group (is the bot an admin of it?): ' + e.message); }   // Telegram not answering must never lock everybody out
     memberCache.set(k, { t: Date.now(), v }); if (memberCache.size > 5000) memberCache.clear(); return v;
   }
-  async function groupUrl() { try { const u = String((await getSettings()).telegramGroup || '').trim(); return /^https:\/\/[^\s]{3,300}$/.test(u) ? u : ''; } catch (_) { return ''; } }
+  async function groupUrl() {
+    if (LEAN) { const u = String((await config()).channelUrl || '').trim(); return /^https:\/\/[^\s]{3,300}$/.test(u) ? u : ''; }
+    try { const u = String((await getSettings()).telegramGroup || '').trim(); return /^https:\/\/[^\s]{3,300}$/.test(u) ? u : ''; } catch (_) { return ''; }
+  }
   async function askJoin(chatId, lang, again) {
-    const t = TX[lang], url = await groupUrl(), rows = []; if (url) rows.push([{ text: t.joinBtn, url }]); rows.push([{ text: t.joinedBtn, callback_data: 'ok:join' }]);
+    const t = LEAN ? LEAN_T : TX[lang], url = await groupUrl(), rows = []; if (url) rows.push([{ text: t.joinBtn, url }]); rows.push([{ text: t.joinedBtn, callback_data: 'ok:join' }]);
     return say(chatId, again ? t.notYet : t.join, kb(rows));
+  }
+
+  // ---------- LEAN bot: customer service in the inbox (tickets) ----------
+  // A member's message is copied to every agent (each agent's own private chat with the bot) under a ticket; an agent answers by REPLYING to it and the answer is copied back.
+  const targetsOf = cfg => Array.from(new Set((Array.isArray(cfg.agentIds) ? cfg.agentIds : []).map(String)));
+  async function ticketNumber() { return withLock('bot:ticketno', async () => { const r = db.collection('botMeta').doc('tickets'), s0 = await r.get(), n = (s0.exists ? Number(s0.data().n) || 0 : 0) + 1; await r.set({ n }, { merge: true }); return n; }); }
+  const closeKeys = ticketId => ({ reply_markup: { inline_keyboard: [[{ text: 'Close ticket', callback_data: 'tk:x:' + ticketId }]] } });
+  async function openTicket(chatId, from) {
+    const cfg = await config(), c = await getChat(chatId), targets = targetsOf(cfg).filter(t => t !== String(chatId));
+    if (!targets.length) { await say(chatId, targetsOf(cfg).includes(String(chatId)) ? LEAN_T.agentSelf : LEAN_T.noAgents); return null; }
+    if (c.ticketId) { const t = await db.collection('botTickets').doc(c.ticketId).get(); if (t.exists && t.data().status === 'open') return { t: t.data(), fresh: false }; }
+    const no = await ticketNumber(), id = 'T' + no;
+    const t = { id, no, chatId: String(chatId), userName: [from && from.first_name, from && from.last_name].filter(Boolean).join(' ').slice(0, 60), username: (from && from.username) || '', status: 'open', openedAt: Date.now(), heads: {} };
+    await putChat(chatId, { ticketId: id });
+    const text = `<b>Ticket #${no}</b> from ${esc(t.userName || 'a member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}\n<i>Reply to any message of this ticket to answer. Reply /close to end it.</i>`;
+    for (const tg_ of targets) { const head = await say(tg_, text, closeKeys(id)); if (head) { t.heads[tg_] = head.message_id; await db.collection('botRelay').doc(tg_ + ':' + head.message_id).set({ ticketId: id, chatId: String(chatId) }); } }
+    await db.collection('botTickets').doc(id).set(t);
+    if (!Object.keys(t.heads).length) { await db.collection('botTickets').doc(id).update({ status: 'closed', closedAt: Date.now(), closedBy: 'nobody reachable' }); await putChat(chatId, { ticketId: '' }); await say(chatId, LEAN_T.unreachable); return null; }
+    return { t, fresh: true };
+  }
+  async function toStaff(chatId, msg) {
+    const c = await getChat(chatId); if (!c.ticketId) return false;
+    const t = await db.collection('botTickets').doc(c.ticketId).get(); if (!t.exists || t.data().status !== 'open') return false;
+    const heads = t.data().heads || {}; let sent = 0;
+    for (const tg_ of Object.keys(heads)) {
+      const copy = await tg('copyMessage', { chat_id: tg_, from_chat_id: chatId, message_id: msg.message_id, reply_to_message_id: heads[tg_], allow_sending_without_reply: true, reply_markup: closeKeys(c.ticketId).reply_markup }).catch(e => { log.warn && log.warn('copy to an agent failed: ' + e.message); return null; });
+      if (copy) { sent++; await db.collection('botRelay').doc(tg_ + ':' + copy.message_id).set({ ticketId: c.ticketId, chatId: String(chatId) }); }
+    }
+    await db.collection('botTickets').doc(c.ticketId).update({ lastUserAt: Date.now() }); return sent > 0;
+  }
+  async function tellAgents(text, except) { const cfg = await config(); for (const t of targetsOf(cfg)) if (t !== String(except || '')) await say(t, text); }
+  async function closeTicket(ticketId, byLabel) {
+    const r = db.collection('botTickets').doc(ticketId), s0 = await r.get(); if (!s0.exists || s0.data().status !== 'open') return null;
+    await r.update({ status: 'closed', closedAt: Date.now(), closedBy: byLabel || '' }); await putChat(s0.data().chatId, { ticketId: '' }); return s0.data();
+  }
+  // closing a ticket from anywhere (button, /close as a reply, plain /close): the member is told, the buttons disappear, every agent sees who closed it
+  async function closeFull(ticketId, who, replyChat) {
+    const t = await closeTicket(ticketId, who);
+    if (!t) { if (replyChat) await say(replyChat, 'That ticket is already closed.'); return false; }
+    await say(t.chatId, LEAN_T.closedByTeam);
+    for (const [tg_, id] of Object.entries(t.heads || {})) tg('editMessageReplyMarkup', { chat_id: tg_, message_id: id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    await tellAgents(`Ticket #${t.no} closed by ${esc(who)}.`); return true;
+  }
+  async function listTickets(chatId) {
+    const open = (await db.collection('botTickets').where('status', '==', 'open').get()).docs.map(d => d.data()).sort((a, b) => a.openedAt - b.openedAt).slice(0, 20);
+    if (!open.length) return say(chatId, 'No open tickets.');
+    return say(chatId, '<b>Open tickets</b>\n' + open.map(t => `#${t.no} ${esc(t.userName || 'member')}${t.username ? ' (@' + esc(t.username) + ')' : ''}`).join('\n'), { reply_markup: { inline_keyboard: open.map(t => [{ text: 'Close #' + t.no, callback_data: 'tk:x:' + t.id }]) } });
+  }
+  async function closePlain(msg, who) {   // "/close" without replying to a message of a ticket
+    const cfg = await config(); if (!targetsOf(cfg).includes(String(msg.chat.id))) return false;
+    const c = await getChat(msg.chat.id);
+    if (c.lastTicket) { const t = await db.collection('botTickets').doc(c.lastTicket).get(); if (t.exists && t.data().status === 'open') { await closeFull(c.lastTicket, who, msg.chat.id); return true; } }
+    const open = (await db.collection('botTickets').where('status', '==', 'open').get()).docs.map(d => d.data());
+    if (open.length === 1) { await closeFull(open[0].id, who, msg.chat.id); return true; }
+    if (!open.length) { await say(msg.chat.id, 'No open tickets.'); return true; }
+    await say(msg.chat.id, 'There is more than one open ticket. Tap the one to close, or reply /close to that member\'s message.'); await listTickets(msg.chat.id); return true;
+  }
+  async function fromStaff(msg) {
+    const cfg = await config(); if (!targetsOf(cfg).includes(String(msg.chat.id))) return false;
+    const rep = msg.reply_to_message; if (!rep) return false;
+    const link = await db.collection('botRelay').doc(String(msg.chat.id) + ':' + rep.message_id).get(); if (!link.exists) return false;
+    const { ticketId, chatId } = link.data(), t = await db.collection('botTickets').doc(ticketId).get();
+    const who = (msg.from && (msg.from.username || msg.from.first_name)) || 'agent';
+    if (/^\/close(@\w+)?\b/i.test(msg.text || '')) { await closeFull(ticketId, who, msg.chat.id); return true; }
+    await putChat(msg.chat.id, { lastTicket: ticketId });
+    if (!t.exists || t.data().status !== 'open') { await say(msg.chat.id, 'That ticket is closed.', { reply_to_message_id: msg.message_id }); return true; }
+    await tg('copyMessage', { chat_id: chatId, from_chat_id: msg.chat.id, message_id: msg.message_id }).catch(e => log.warn && log.warn('copy to member failed: ' + e.message));
+    await db.collection('botTickets').doc(ticketId).update({ lastAgentAt: Date.now(), lastAgent: who }); return true;
+  }
+  // the welcome the owner set (text, picture, buttons) is what everyone sees when they start the bot
+  async function leanWelcome(chatId, from, cfg) {
+    const saved = String(cfg.welcomeText || '').trim(), raw = (!saved || saved === DEFAULTS.welcomeText) ? LEAN_T.welcome : saved;
+    const text = fmtRich(raw).replace(/\{name\}/g, '<b>' + esc((from && from.first_name) || 'friend') + '</b>').replace(/\{group\}/g, esc(await brand()));
+    return sendWelcome(chatId, text, cfg);
+  }
+  // ---------- LEAN bot: the owner writes to everyone who messaged the bot ----------
+  let bcBusy = false;
+  async function sendBroadcastTo(chatId, rich, rawBody, rows) {
+    const markup = rows && rows.length ? { inline_keyboard: rows } : undefined;
+    try { return await tg('sendMessage', { chat_id: chatId, text: rich, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: markup }); }
+    catch (e) { if (e.code === 403 || e.code === 429) throw e; return tg('sendMessage', { chat_id: chatId, text: rawBody, disable_web_page_preview: true, reply_markup: markup }); }   // Telegram could not read the formatting: the plain text goes instead
+  }
+  async function startBroadcast(raw) {
+    const sp = splitButtons(String(raw || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')), body = sp.text.trim();
+    if (!body) throw new Error('Write the message first.'); if (body.length > TEXT_MAX) throw new Error('The message is too long (' + TEXT_MAX + ' characters at most).');
+    if (!TOKEN() || !st.me) throw new Error('The bot is not running yet. Switch it on and save first.');
+    if (bcBusy) throw new Error('A message is being sent right now. Wait until it is finished.');
+    const rows = sp.buttons.slice(0, 4).map(b => [{ text: b.text, url: b.url }]), rich = fmtRich(body);
+    const snap = await db.collection('botChats').get(), chats = []; snap.forEach(d => { const c = d.data(); if (c && c.blocked !== true) chats.push(d.id); });
+    if (!chats.length) throw new Error('Nobody has messaged the bot yet.');
+    bcBusy = true; const stats = { at: Date.now(), total: chats.length, sent: 0, blocked: 0, failed: 0, running: true, chars: body.length };
+    await saveConfig({ bcStats: stats });
+    (async () => {
+      try {
+        for (const id of chats) {
+          if (st.stop) break;
+          try { try { await sendBroadcastTo(id, rich, body, rows); } catch (e) { if (e.code === 429 && e.retry) { await sleepMs(Math.min(30, Number(e.retry) || 1) * 1000); await sendBroadcastTo(id, rich, body, rows); } else throw e; } stats.sent++; }
+          catch (e) { if (e.code === 403) { stats.blocked++; await putChat(id, { blocked: true }).catch(() => {}); } else stats.failed++; }
+          if ((stats.sent + stats.blocked + stats.failed) % 20 === 0) await saveConfig({ bcStats: Object.assign({}, stats) }).catch(() => {});
+          await sleepMs(DEV ? 5 : 40);   // under Telegram's limit of about 30 messages a second
+        }
+      } catch (e) { log.warn && log.warn('Broadcast stopped: ' + e.message); }
+      stats.running = false; stats.doneAt = Date.now(); await saveConfig({ bcStats: Object.assign({}, stats) }).catch(() => {}); await audit('bot_broadcast', { total: stats.total, sent: stats.sent, blocked: stats.blocked, failed: stats.failed }); bcBusy = false;
+    })();
+    return stats;
   }
 
   // ---------- members, check-in, referral rewards ----------
@@ -553,11 +678,12 @@ module.exports = function createBot(ctx) {
     await saveConfig(patch);
     await db.collection('botMedia').doc(slug).set(pic ? { mime: pic.mime, b64: pic.b64, size: pic.size, fileId: '', at: Date.now() } : { mime: '', b64: '', size: 0, fileId: '', at: Date.now() });
     await putChat(chat.id, { fmt: null }); await audit('bot_' + slug + '_format_sent', { chars: text.length, picture: !!pic, buttons: buttons.length });
-    return say(chat.id, welcome ? o.savedW(!!pic, Math.min(4, buttons.length)) : o.savedT(!!pic, buttons.length > 0, buttons.length > 1));
+    return say(chat.id, welcome ? (LEAN ? LEAN_T.savedW(!!pic, Math.min(4, buttons.length)) : o.savedW(!!pic, Math.min(4, buttons.length))) : o.savedT(!!pic, buttons.length > 0, buttons.length > 1));
   }
   async function onMessage(msg) {
     const chat = msg.chat || {}, from = msg.from || {}, text = typeof msg.text === 'string' ? msg.text : '';
     if (chat.type !== 'private') {
+      if (LEAN) return;   // the lean bot never reads groups or channels
       const cfg = await config(); if (cfg.groupChatId && String(chat.id) === String(cfg.groupChatId) && (await moderate(msg))) return;   // the linked group is looked after
       const cmd = (text.match(/^\/(\w+)(?:@\w+)?(?:\s+(\S+))?/) || []);
       if (cmd[1] === 'chatid') return say(chat.id, `This chat's ID: <code>${esc(chat.id)}</code>`);
@@ -567,8 +693,16 @@ module.exports = function createBot(ctx) {
     if (from.is_bot) return;
     const cfg0 = await config(), lang = langOf(from, cfg0), t = TX[lang];
     if (/^\/myid\b/i.test(text)) return say(chat.id, OT[lang].myid(esc(from.id)));
+    // LEAN: an agent answers a ticket by replying to it (checked BEFORE the owner's own message flow, so an owner who is also an agent can still answer)
+    if (LEAN && targetsOf(cfg0).includes(String(chat.id))) {
+      const who = from.username || from.first_name || 'agent';
+      if (msg.reply_to_message && (await fromStaff(msg))) return;
+      if (/^\/close(@\w+)?\s*$/i.test(text) && (await closePlain(msg, who))) return;
+      if (/^\/tickets\b/i.test(text)) return listTickets(chat.id);
+      if (!isOwnerUser(cfg0, from)) { if (/^\/(start|menu)\b/i.test(text)) return say(chat.id, LEAN_T.agentHelp); return; }   // an agent writing in their own chat without replying to a ticket: nothing to do
+    }
     if (isOwnerUser(cfg0, from) && (await ownerMessage(msg, chat, from, lang))) return;
-    { const ents = (msg.entities || []).filter(e => e.type === 'custom_emoji'), codes = ents.map(e => `<code>[[${esc(e.custom_emoji_id)}|${esc(text.slice(e.offset, e.offset + e.length) || '*')}]]</code>`);
+    if (!LEAN) { const ents = (msg.entities || []).filter(e => e.type === 'custom_emoji'), codes = ents.map(e => `<code>[[${esc(e.custom_emoji_id)}|${esc(text.slice(e.offset, e.offset + e.length) || '*')}]]</code>`);
       if (msg.sticker && msg.sticker.custom_emoji_id) codes.push(`<code>[[${esc(msg.sticker.custom_emoji_id)}|${esc(msg.sticker.emoji || '*')}]]</code>`);
       if (codes.length) return say(chat.id, t.emoji(codes)); }
     const c = await getChat(chat.id);
@@ -576,6 +710,15 @@ module.exports = function createBot(ctx) {
     await putChat(chat.id, { flood: recentMsgs.concat(Date.now()), name: from.first_name || '', username: from.username || '', lastAt: Date.now(), tgLang: /^fr/i.test(String(from.language_code || '')) ? 'fr' : 'en', blocked: false, startedAt: c.startedAt || Date.now() });
     const cfg = await config();
     if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, false);
+    if (LEAN) {
+      // customer service: /start shows the owner's welcome; anything else goes to the agents under a ticket (the first message opens it)
+      if (/^\/(start|menu)\b/i.test(text)) return leanWelcome(chat.id, from, cfg);
+      if (/^\/end\b/i.test(text)) { if (c.ticketId) { const t = await closeTicket(c.ticketId, 'member'); if (t) { await tellAgents(`Ticket #${t.no} was ended by the member.`); return say(chat.id, 'Your conversation was ended. Send a message any time to start a new one.'); } } return say(chat.id, 'You have no open conversation. Just write your message.'); }
+      if (/^\//.test(text)) return;
+      const o = await openTicket(chat.id, from); if (!o) return;
+      if (await toStaff(chat.id, msg)) { if (o.fresh) await say(chat.id, LEAN_T.sent); } else await say(chat.id, LEAN_T.unreachable);
+      return;
+    }
     if (/^\/(start|menu)\b/i.test(text)) { await putChat(chat.id, { flow: '', pending: '' }); return showMenu(chat.id, lang); }
     if (/^\/cancel\b/i.test(text)) { await putChat(chat.id, { flow: '', pending: '' }); return showMenu(chat.id, lang, t.cancel); }
     if (c.flow === 'phone' && text && !/^\//.test(text)) return takePhone(chat.id, from, text, c, lang);
@@ -586,9 +729,11 @@ module.exports = function createBot(ctx) {
     tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
     if (!chat || chat.type !== 'private') return;
     const cfg = await config();
+    if (LEAN && /^tk:x:T\d+$/.test(data)) { if (!targetsOf(cfg).includes(String(chat.id))) return; return void (await closeFull(data.slice(5), from.username || from.first_name || 'agent', chat.id)); }
     if (/^fmt:(?:[wtx]|p[12])$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
-    if (data === 'ok:join') { memberCache.delete(String(from.id)); if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, true); return showMenu(chat.id, lang); }
+    if (data === 'ok:join') { memberCache.delete(String(from.id)); if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, true); return LEAN ? leanWelcome(chat.id, from, cfg) : showMenu(chat.id, lang); }
     if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, false);
+    if (LEAN) return;
     const c = await getChat(chat.id);
     if (data === 'm:chg') { await putChat(chat.id, { flow: 'phone', pending: '' }); return say(chat.id, TX[lang].chg); }
     if (data === 'm:ci' || data === 'm:rr') {
@@ -770,7 +915,8 @@ module.exports = function createBot(ctx) {
       let image = null, dropImage = null; try { const d = await db.collection('botMedia').doc('welcome').get(); if (d.exists && d.data().b64) image = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       try { const d = await db.collection('botMedia').doc('drop').get(); if (d.exists && d.data().b64) dropImage = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       const pics = []; for (const doc of HOWTO) { try { const d = await db.collection('botMedia').doc(doc).get(); pics.push(d.exists && d.data().b64 ? { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) } : null); } catch (_) { pics.push(null); } }
-      res.json({ status: 'success', tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', latency: { n: lat.n, avgMs: lat.avgMs, maxMs: lat.maxMs, lastMs: lat.lastMs, lagSec: lat.lagSec, slow: lat.slow }, lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
+      let chatCount = 0, blockedCount = 0; try { const cs = await db.collection('botChats').get(); cs.forEach(d => { if (d.data().blocked === true) blockedCount++; else chatCount++; }); } catch (_) {}
+      res.json({ status: 'success', lean: LEAN, chatCount, blockedCount, channel: { id: cfg.channelChatId || '', title: cfg.channelTitle || '', url: cfg.channelUrl || '', require: cfg.requireJoin !== false, error: st.groupError || '' }, agents: targetsOf(cfg), broadcast: cfg.bcStats || null, tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', latency: { n: lat.n, avgMs: lat.avgMs, maxMs: lat.maxMs, lastMs: lat.lastMs, lagSec: lat.lagSec, slow: lat.slow }, lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         config: { enabled: cfg.enabled, dropPin: cfg.dropPin !== false, dropPinError: cfg.dropPinError || '', ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });
@@ -780,6 +926,8 @@ module.exports = function createBot(ctx) {
     if (!owner(req, res)) return;
     try {
       const b = req.body || {}, p = {};
+      if (LEAN) { if ('dropToChannel' in b) b.dropToGroup = b.dropToChannel === true; if ('requireJoin' in b) b.requireGroup = b.requireJoin === true; }
+      for (const k of ['dropToChannel', 'requireJoin']) if (k in b) p[k] = b[k] === true;
       for (const k of ['enabled', 'requireGroup', 'checkinEnabled', 'refEnabled', 'refAuto', 'refNeedPurchase', 'modEnabled', 'modLinks', 'modSpam', 'modFlood', 'modJoinLeave', 'modWarn', 'welcomeEnabled']) if (k in b) p[k] = b[k] === true;
       if ('botLang' in b) { if (!['fr', 'en', 'auto'].includes(b.botLang)) return bad(res, 'Choose French, English or each member’s own language.'); p.botLang = b.botLang; }
       if ('refTiers' in b) {
@@ -837,8 +985,54 @@ module.exports = function createBot(ctx) {
   });
   app.post('/admin/bot/' + slug + '-image/remove', async (req, res) => { if (!owner(req, res)) return; await db.collection('botMedia').doc(slug).set({ mime: '', b64: '', size: 0, fileId: '', at: Date.now() }); res.json({ status: 'success' }); });
   }
+  // ---- LEAN bot: the channel, the agents, the message to everyone ----
+  app.post('/admin/bot/channel', async (req, res) => {
+    if (!owner(req, res)) return; const b = req.body || {}, raw = String(b.channel == null ? '' : b.channel).trim();
+    try {
+      if (!raw) { await saveConfig({ channelChatId: '', channelTitle: '', channelUrl: '' }); memberCache.clear(); return res.json({ status: 'success', cleared: true }); }
+      if (!/^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,15}|https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{3,31})$/.test(raw)) return bad(res, 'Write the channel like @yourchannel (or its number that starts with -100).');
+      if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.');
+      const ref = raw.startsWith('https://t.me/') ? '@' + raw.split('/').pop() : raw;
+      let chat; try { chat = await tg('getChat', { chat_id: ref }); } catch (e) { return bad(res, 'Telegram said: ' + e.message + ' (check the name, and add the bot to the channel as an admin).'); }
+      let me = st.me; if (!me) { try { me = await tg('getMe', {}); } catch (_) {} }
+      try { const m = await tg('getChatMember', { chat_id: chat.id, user_id: me && me.id }); if (!['administrator', 'creator'].includes(m.status)) return bad(res, 'Make the bot an admin of this channel first.'); }
+      catch (e) { return bad(res, 'Telegram said: ' + e.message + ' (add the bot to the channel as an admin).'); }
+      let url = chat.username ? 'https://t.me/' + chat.username : ''; const typed = String(b.url || '').trim(); if (/^https:\/\/[^\s]{3,300}$/.test(typed)) url = typed;
+      await saveConfig({ channelChatId: String(chat.id), channelTitle: String(chat.title || '').slice(0, 120), channelUrl: url }); memberCache.clear();
+      await audit('bot_channel_set', { id: String(chat.id) }); res.json({ status: 'success', title: chat.title || '', url });
+    } catch (e) { res.status(400).json({ status: 'error', message: e.message }); }
+  });
+  app.post('/admin/bot/channel-url', async (req, res) => {
+    if (!owner(req, res)) return; const u = String((req.body || {}).url || '').trim();
+    if (u && !/^https:\/\/[^\s]{3,300}$/.test(u)) return bad(res, 'The link must start with https://'); await saveConfig({ channelUrl: u }); res.json({ status: 'success' });
+  });
+  // agents: Telegram user IDs the bot writes to privately (the ID is the chat ID); each must have pressed Start in the bot once
+  app.post('/admin/bot/agent/add', async (req, res) => {
+    if (!owner(req, res)) return; const id = String((req.body || {}).id || '').trim();
+    if (!/^\d{5,15}$/.test(id)) return bad(res, 'A Telegram ID is a number of 5 to 15 digits. The person sends /myid to the bot to see theirs.');
+    if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.');
+    const cfg = await config(true); if (targetsOf(cfg).length >= 20) return bad(res, 'At most 20 agents.');
+    try { await tg('sendMessage', { chat_id: id, parse_mode: 'HTML', text: 'You are now a <b>customer service agent</b> of this bot. Member messages arrive here. Reply to a ticket message to answer.' }); }
+    catch (e) { return bad(res, 'Telegram could not reach that person (' + e.message + '). They must open the bot and press Start first.'); }
+    await saveConfig({ agentIds: Array.from(new Set(targetsOf(cfg).concat(id))) }); await audit('bot_agent_added', { id }); res.json({ status: 'success' });
+  });
+  app.post('/admin/bot/agent/remove', async (req, res) => {
+    if (!owner(req, res)) return; const id = String((req.body || {}).id || '').trim(), cfg = await config(true);
+    await saveConfig({ agentIds: targetsOf(cfg).filter(x => x !== id) }); await audit('bot_agent_removed', { id }); res.json({ status: 'success' });
+  });
+  // the owner's message to everyone who messaged the bot (text, bold/links, up to 4 "Button: Name | https://..." lines)
+  app.post('/admin/bot/broadcast', async (req, res) => {
+    if (!owner(req, res)) return;
+    try { const stats = await startBroadcast((req.body || {}).text); res.json({ status: 'success', total: stats.total }); }
+    catch (e) { res.status(400).json({ status: 'error', message: e.message }); }
+  });
   app.post('/admin/bot/welcome-test', async (req, res) => {
-    if (!owner(req, res)) return; const cfg = await config(true); if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
+    if (!owner(req, res)) return; const cfg = await config(true); if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.');
+    if (LEAN) {   // the welcome is private: the test goes to the owner's own chat with the bot
+      if (!/^\d{5,15}$/.test(String(cfg.ownerTgId || ''))) return bad(res, 'Type your Telegram ID first (send /myid to the bot), save, then test.');
+      const r = await leanWelcome(String(cfg.ownerTgId), { first_name: 'Test member' }, cfg); return res.status(r ? 200 : 400).json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Open the bot and press Start first.' });
+    }
+    if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
     let title = 'this group'; try { title = (await tg('getChat', { chat_id: cfg.groupChatId })).title || title; } catch (_) {}
     const text = fmtRich(String(cfg.welcomeText || DEFAULTS.welcomeText)).replace(/\{name\}/g, '<b>Test member</b>').replace(/\{group\}/g, esc(title)), r = await sendWelcome(cfg.groupChatId, text, cfg);
     res.status(r ? 200 : 400).json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot an admin of the group?' });
@@ -859,7 +1053,13 @@ module.exports = function createBot(ctx) {
   });
   app.post('/admin/bot/test', async (req, res) => {
     if (!owner(req, res)) return; const cfg = await config(true);
-    if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.'); if (!cfg.groupChatId) return bad(res, 'The group is not linked yet.');
+    if (!TOKEN()) return bad(res, 'The bot token is not set on the server yet.');
+    if (LEAN && String((req.body || {}).role || '') === 'agent') {
+      const ids = targetsOf(cfg); if (!ids.length) return bad(res, 'No agent added yet.'); let failed = 0;
+      for (const a of ids) { const r = await say(a, 'Test message from the admin panel. The bot can write to you.'); if (!r) failed++; }
+      return res.json(failed ? { status: 'error', message: failed + ' of ' + ids.length + ' agents could not be reached. Each agent must open the bot and press Start first.' } : { status: 'success' });
+    }
+    if (!cfg.groupChatId) return bad(res, LEAN ? 'The channel is not set yet.' : 'The group is not linked yet.');
     const r = await say(cfg.groupChatId, cfg.botLang === 'en' ? 'Test message from the admin panel. The bot can write in this group.' : 'Message de test du panneau d’administration. Le bot peut écrire dans ce groupe.'); res.json(r ? { status: 'success' } : { status: 'error', message: 'Telegram refused the message. Is the bot still in the group?' });
   });
 

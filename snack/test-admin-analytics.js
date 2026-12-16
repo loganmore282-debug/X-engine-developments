@@ -157,7 +157,7 @@ async function read(body = {}, authorized = true) {
     calls.push(body);
     return { ...a, selectedDay: { ...a.selectedDay, day: body.day || a.today } };
   };
-  dom.window.eval(`const SESSION_ROLE = 'staff';
+  dom.window.eval(`const SESSION_ROLE = 'staff'; var ADMIN_UG = false;
     const $ = id => document.getElementById(id);
     const staleTab = () => false;
     const ugx = n => 'UGX ' + n;
