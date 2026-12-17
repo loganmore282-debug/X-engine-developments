@@ -33,6 +33,7 @@ i18nElementAttrs = function (el) { if (inPayScope(el)) _trAttrs(el); };
 function langTag(c) { var m = langMeta(c); return m && m.tag ? m.tag : String(c || 'en').toUpperCase(); }
 function setLang(code) {
   LANG = LANG_CODES.indexOf(code) >= 0 ? code : 'en';
+  try { document.documentElement.setAttribute('data-gplang', LANG); } catch (_) {}
   try { localStorage.setItem(LANG_KEY, LANG); } catch (_) {}
   try { translateTree(document.body); } catch (_) {}
   paintLangFab();
@@ -106,6 +107,7 @@ function startLang() {
   if (_langStarted) return; _langStarted = true;
   var c = ''; try { c = localStorage.getItem(LANG_KEY) || ''; } catch (_) {}
   LANG = LANG_CODES.indexOf(c) >= 0 ? c : 'en';
+  try { document.documentElement.setAttribute('data-gplang', LANG); } catch (_) {}
   try { startI18nObserver(); } catch (_) {}
   initLangFab();
 }
