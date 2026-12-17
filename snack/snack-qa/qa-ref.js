@@ -17,7 +17,7 @@ const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   const r = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t); console.log('buy:', r.s, JSON.stringify(r.j).slice(0, 90));
   const after = [await bal(a), await bal(b), await bal(c)];
   console.log('commissions A(L3) B(L2) C(L1):', after.map((x, i) => x - before[i]));
-  ok(after[2] - before[2] === 195, 'L1 (25% of 780) = 195'); ok(Math.abs(after[1] - before[1] - 23.4) < 0.01, 'L2 (3% of 780) = 23.40'); ok(Math.abs(after[0] - before[0] - 15.6) < 0.01, 'L3 (2% of 780) = 15.60');
+  ok(after[2] - before[2] === 195, 'L1 (25% of 780) = 195'); ok(after[1] - before[1] === 23, 'L2 (3% of 780 = 23.40) is paid in whole francs: 23'); ok(after[0] - before[0] === 16, 'L3 (2% of 780 = 15.60) is paid in whole francs: 16');
   const r2 = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t); const r3 = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t); const r4 = await J('POST', '/invest/create', { tierKey: 'vip1', expectedPrice: 780 }, d.t);
   ok(r4.s >= 400, 'the 4th purchase of vip-1 is refused (limit 3): ' + (r4.j.message || '')); 
   const t = await J('GET', '/team', null, c.t); console.log('team route:', t.s, JSON.stringify(t.j).slice(0, 160));
