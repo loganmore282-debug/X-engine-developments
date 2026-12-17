@@ -30,6 +30,12 @@ eq(PD({}), day + ' 19:00', 'at 18:55 the pictures for 19:00 are due'); eq(bot.pi
 eq(PD({ lastPicSlot: day + ' 19:00' }), null, 'sent once for that time, not again'); eq(PD({ lastDropSlot: day + ' 19:00' }), null, 'not after the code of that time went out'); eq(PD({ dropPicLeadMin: 0 }), null, 'a lead of 0 means right before the code, not ahead'); eq(PD({ dropPicLeadMin: 30 }), day + ' 19:00', 'a longer lead catches it earlier'); eq(PD({ dropTimes: '' }), null, 'no daily times, no lead');
 eq(PD({ dropTimes: '09:00, 19:00' }), day + ' 19:00', 'with two times, the next one still ahead is used');
 
+// a midnight time (00:00): the pictures go out 5 minutes before midnight for the NEXT day's code, and never twice
+const MID = o => C(Object.assign({ dropTimes: '00:00', dropPicLeadMin: 5 }, o || {}));
+eq(bot.picDue(MID(), day, 1435), '2026-12-16 00:00', 'at 23:55 the pictures for tomorrow 00:00 are due'); eq(bot.picDue(MID(), day, 1434), null, 'at 23:54 it is too early'); eq(bot.picDue(MID(), day, 600), null, 'in the middle of the day nothing is due');
+eq(bot.picDue(MID({ lastPicSlot: '2026-12-16 00:00' }), day, 1436), null, 'sent once, not again'); eq(bot.picDue(MID({ dropTimes: '00:00, 19:00' }), day, 1435), '2026-12-16 00:00', 'with midnight and another time, midnight still gets its pictures'); eq(bot.picDue(MID({ dropTimes: '00:00, 19:00' }), day, 1135), day + ' 19:00', 'and 19:00 still gets its own');
+eq(bot.picDue(MID(), '2026-12-31', 1436), '2027-01-01 00:00', 'across the new year too');
+ok(bot.dropDue(MID({ lastDropSlot: '2026-12-14 00:00' }), T0, day, 0, MIN), 'at 00:00 sharp the midnight code is due'); ok(!bot.dropDue(MID({ lastDropSlot: day + ' 00:00' }), T0, day, 300, MIN), 'and not again later the same day');
 // ---------- 2) the fake Telegram ----------
 const sent = [], calls = []; let queue = [], mid = 100, failAll = false, failPin = false; const blocked = new Set(), inGroup = new Set(['900']);
 const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', async () => {

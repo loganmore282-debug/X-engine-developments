@@ -218,8 +218,11 @@ const OT = {
 function picDue(cfg, todayKey, localMin) {
   const times = parseTimes(cfg && cfg.dropTimes); if (!times || !times.length) return null;
   const lead = Math.max(0, Math.min(120, Math.round(Number(cfg.dropPicLeadMin) || 0))); if (!(lead > 0)) return null;
-  const next = times.find(m => m > localMin && m - lead <= localMin); if (next === undefined) return null;
-  const key = todayKey + ' ' + fmtHM(next); return (String(cfg.lastPicSlot || '') !== key && String(cfg.lastDropSlot || '') < key) ? key : null;
+  const next = times.find(m => m > localMin && m - lead <= localMin); let key;
+  if (next !== undefined) key = todayKey + ' ' + fmtHM(next);
+  else if (times[0] === 0 && localMin >= 1440 - lead) key = new Date(Date.parse(todayKey + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) + ' 00:00';   // a midnight time: its pictures go out in the last minutes of the day before
+  else return null;
+  return (String(cfg.lastPicSlot || '') !== key && String(cfg.lastDropSlot || '') < key) ? key : null;
 }
 const DROP_TEXT_ALL = {
   fr: '🎁 Coffre au trésor !\n\nCode : {code}\nRécompense : de {min} à {max}\nValable {expires}, pour tous les membres.\n\nEntrez-le vite dans l’application, page « Coffre au trésor » !',
@@ -259,7 +262,7 @@ module.exports = function createBot(ctx) {
   async function config(force) {
     if (!force && cfgCache && Date.now() - cfgAt < 3000) return cfgCache;
     let d = {}; try { const s = await db.collection('botConfig').doc('main').get(); d = s.exists ? s.data() : {}; } catch (_) {}
-    cfgCache = Object.assign({}, DEFAULTS, LEAN ? { dropToUsers: false } : {}, d);
+    cfgCache = Object.assign({}, DEFAULTS, LEAN ? { dropToUsers: false, dropTimes: '00:00' } : {}, d);
     // the lean bot looks at the CHANNEL where the Cameroon bot looks at the group: the drop, the pin and the "must join" check all follow it
     if (LEAN) Object.assign(cfgCache, { botLang: 'en', modEnabled: false, welcomeEnabled: false, checkinEnabled: false, refEnabled: false, refAuto: false, groupChatId: cfgCache.channelChatId || '', requireGroup: cfgCache.requireJoin !== false, dropToGroup: cfgCache.dropToChannel !== false });
     cfgAt = Date.now(); return cfgCache;
