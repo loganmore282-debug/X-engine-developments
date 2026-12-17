@@ -3162,9 +3162,10 @@ function promoLink(){
   const t = STATE.teamStats || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
   if (!code) return '';
-  // The invite link is the website link in every country: pasting it in Telegram, WhatsApp, Facebook, ... shows the link preview set in the admin (a t.me
-  // link would show Telegram's own card of the bot, which the app cannot change). Opened outside Telegram on the Uganda copy, the page sends the person on to
-  // https://t.me/<bot>?startapp=CODE (see snTgOnlyGate), so the code still reaches the Mini App.
+  // Uganda (the Telegram Mini App): the invite link is https://t.me/<bot>?startapp=CODE (owner's choice), so the invitation opens the Mini App straight away. Telegram shows
+  // its own card of the bot for it (set in BotFather). Cameroon has no Mini App: it shares the website link, whose preview card is set in the admin.
+  const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, '');
+  if (REGION.gateway === 'marzpay' && bot) return `https://t.me/${bot}?startapp=${encodeURIComponent(String(code).toUpperCase())}`;
   return `${shareOrigin()}/invitecode=${encodeURIComponent(String(code).toUpperCase())}`;
 }
 var _promoLink = '';
