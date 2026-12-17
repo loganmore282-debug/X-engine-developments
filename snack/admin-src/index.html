@@ -877,6 +877,7 @@ var ADMIN_GWSEL = { dep: 'marzpay', pay: 'marzpay' };
 try { const _gs = JSON.parse(localStorage.getItem('snack_admin_gwsel') || 'null'); if (_gs) ADMIN_GWSEL = { dep: _gs.dep === 'pesajet' ? 'pesajet' : 'marzpay', pay: _gs.pay === 'pesajet' ? 'pesajet' : 'marzpay' }; } catch (_) {}
 function setAdminGwSel(st){ if (!st) return; ADMIN_GWSEL = { dep: st.ugDepositGateway === 'pesajet' ? 'pesajet' : 'marzpay', pay: st.ugPayoutGateway === 'pesajet' ? 'pesajet' : 'marzpay' }; try { localStorage.setItem('snack_admin_gwsel', JSON.stringify(ADMIN_GWSEL)); } catch (_) {} }
 function gwOf(g){ return g === 'pesajet' ? 'PesaJet' : 'MarzPay'; }
+function balLabel(){ return ADMIN_UG && ADMIN_GWSEL.pay === 'pesajet' ? 'Net through PesaJet (our own record)' : gwName() + ' balance'; }
 function gwName(kind){ return ADMIN_UG ? gwOf(kind === 'dep' ? ADMIN_GWSEL.dep : ADMIN_GWSEL.pay) : 'BankPay'; }
 const ADMIN_REGION = 'cm';
 function regionByKeyAdmin(){ return ADMIN_REGIONS[0]; }
@@ -1312,8 +1313,8 @@ async function paintBpBal(force){
   _bpBalBusy = true;
   try{
     const d = await api(ADMIN_UG ? '/admin/marzpay/balance' : '/admin/bankpay/balance', force===true ? { force: true } : {});
-    const txt = d.status==='success' ? ((d.currency||ADMIN_CURSYM)+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:0})) : (/does not report a balance/.test(d.message||'') ? 'Not reported' : (d.message||'Not available'));
-    ids.forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; e.title = d.status==='success' ? (gwName()+' answered: '+(d.raw||'')) : ''; });
+    const txt = d.status==='success' ? ((d.currency||ADMIN_CURSYM)+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:0})) : (d.message||'Not available');
+    ids.forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; e.title = d.status==='success' ? (d.own ? (d.note||'') : (gwName()+' answered: '+(d.raw||''))) : ''; });
     const card=$('dashBpCard'); if(card && d.status!=='success' && /not connected/i.test(d.message||'')) card.style.display='none';
   } finally { _bpBalBusy = false; }
 }
@@ -1430,7 +1431,7 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.activeInvestments||0}</div><div class="l">Active plans</div></div>
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
-      <div class="stat" id="dashBpCard"><div class="n" id="dashBpBal">&hellip;</div><div class="l">${gwName()} balance</div></div>
+      <div class="stat" id="dashBpCard"><div class="n" id="dashBpBal">&hellip;</div><div class="l">${balLabel()}</div></div>
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
@@ -2507,7 +2508,7 @@ async function renderWithdrawals(){
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
-    ${_witBankpay?'<div class="panel-card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div style="flex:1">'+gwName()+' balance: <b id="witBpBal">…</b></div><button class="btn sm" id="witBpBalBtn" type="button">Refresh</button></div>':''}
+    ${_witBankpay?'<div class="panel-card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div style="flex:1">'+balLabel()+': <b id="witBpBal">…</b></div><button class="btn sm" id="witBpBalBtn" type="button">Refresh</button></div>':''}
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:` (${witCount(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
@@ -3212,7 +3213,7 @@ function drawPayMarz(){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
       <div class="stat"><div class="n" style="color:${conn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (conn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${conn ? 'The MarzPay key is set' : 'MarzPay: add MARZPAY_KEY to the server secrets'}</div></div>
       <div class="stat"><div class="n" style="color:${pjConn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (pjConn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${pjConn ? (mz.pesajetWebhookSecret ? 'The PesaJet key and webhook secret are set' : 'PesaJet key is set, webhook secret is missing') : 'PesaJet: run deploy/ug-pesajet.sh on the server'}</div></div>
-      <div class="stat"><div class="n" id="bpBal">&hellip;</div><div class="l">${nP} balance (payouts come from it)</div><button class="btn sm" id="bpBalBtn" type="button" style="margin-top:8px">Refresh</button></div>
+      <div class="stat"><div class="n" id="bpBal">&hellip;</div><div class="l">${gP === 'pesajet' ? 'Net through PesaJet (our own record)' : nP + ' balance (payouts come from it)'}</div><button class="btn sm" id="bpBalBtn" type="button" style="margin-top:8px">Refresh</button></div>
       <div class="stat"><div class="n">${mz && mz.enabled === false ? 'Off' : 'On'} / ${mz && mz.payoutEnabled ? 'On' : 'Off'}</div><div class="l">Recharges / Withdrawals through ${nD === nP ? nD : nD + ' / ' + nP}</div></div>
     </div>`;
   const gwSel = (id, cur) => `<select id="${id}" style="max-width:260px"><option value="marzpay"${cur === 'marzpay' ? ' selected' : ''}>MarzPay</option><option value="pesajet"${cur === 'pesajet' ? ' selected' : ''}>PesaJet</option></select>`;
@@ -3221,8 +3222,14 @@ function drawPayMarz(){
       <h3 style="margin:0 0 4px;font-size:15px">Which gateway?</h3>
       <p class="muted" style="margin:0 0 10px;font-size:13px">Choose where members' recharges and your withdrawals go. You can change it any time: a payment already sent always stays with the gateway that made it, so nothing is lost or paid twice. The gateway you choose must show <b>Connected</b> above.</p>
       <div class="row"><div><label>Recharges go through</label>${gwSel('mzGwDep', gD)}</div><div><label>Withdrawals go through</label>${gwSel('mzGwPay', gP)}</div></div>
-      ${gD === 'pesajet' || gP === 'pesajet' ? '<p class="muted" style="margin:10px 0 0;font-size:12px">PesaJet has one webhook address for both recharges and withdrawals. The address to paste into the PesaJet dashboard is printed by <b>bash /srv/snack-src/snack/deploy/ug-pesajet.sh</b> on the server. PesaJet cannot show your balance here.</p>' : ''}
+      ${gD === 'pesajet' || gP === 'pesajet' ? '<p class="muted" style="margin:10px 0 0;font-size:12px">PesaJet has one webhook address for both recharges and withdrawals. The address to paste into the PesaJet dashboard is printed by <b>bash /srv/snack-src/snack/deploy/ug-pesajet.sh</b> on the server. PesaJet publishes no balance, so the cards show our own record of the money that went through it.</p>' : ''}
     </div>`;
+  const moved = (pjConn || gD === 'pesajet' || gP === 'pesajet') ? `
+    <div class="panel-card" style="margin-top:12px" id="pjMoved">
+      <h3 style="margin:0 0 4px;font-size:15px">PesaJet money moved</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Snack's own record of what went through PesaJet. PesaJet publishes no balance endpoint, so this is not the float in your PesaJet account, and it cannot see PesaJet's fees or anything settled out to a bank.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px" id="pjMovedBody"><div class="muted">&hellip;</div></div>
+    </div>` : '';
   const rc = `
     <div class="panel-card" style="margin-top:12px">
       <h3 style="margin:0 0 4px;font-size:15px">Recharges</h3>
@@ -3244,8 +3251,15 @@ function drawPayMarz(){
       <div class="row"><button class="btn sm" id="bpLogRefresh" type="button">Refresh</button></div>
       <div class="table-scroll" style="max-height:340px"><table><thead><tr><th>When</th><th>What</th><th>Request</th><th>Result</th></tr></thead><tbody id="bpLogRows"><tr><td colspan="4" class="muted">&hellip;</td></tr></tbody></table></div>
     </div>`;
-  $('content').innerHTML = `<h2 class="sec">Payment</h2>${strip}${gw}${rc}${wd}${cb}<div style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save</button></div>`;
+  $('content').innerHTML = `<h2 class="sec">Payment</h2>${strip}${gw}${moved}${rc}${wd}${cb}<div style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save</button></div>`;
   if ($('bpBalBtn')) { $('bpBalBtn').onclick = () => paintBpBal(true); if (mz && mz.configured) paintBpBal(); else $('bpBal').textContent = 'Not connected'; }
+  if ($('pjMovedBody')) api('/admin/pesajet/summary', {}).then(d => {
+    const box = $('pjMovedBody'); if (!box) return;
+    if (d.status !== 'success') { box.innerHTML = '<div class="muted">' + esc(d.message || 'Could not read the PesaJet summary') + '</div>'; return; }
+    const f = n => (d.currency || ADMIN_CURSYM) + ' ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }), q = d.summary || {};
+    const cell = (n, l, c) => '<div class="stat"><div class="n">' + f(n) + '</div><div class="l">' + l + (c != null ? ' (' + c + ')' : '') + '</div></div>';
+    box.innerHTML = cell(q.collected, 'Collected', q.collectedCount) + cell(q.paidOut, 'Paid out', q.paidOutCount) + cell(q.pendingIn, 'Waiting in', q.pendingInCount) + cell(q.pendingOut, 'Waiting out', q.pendingOutCount) + cell(q.net, 'Net through PesaJet');
+  }).catch(() => {});
   const loadLog = async () => {
     if (!$('bpLogRows')) return;
     const d = await api('/admin/bankpay/log', {});

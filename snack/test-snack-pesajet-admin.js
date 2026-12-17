@@ -1,7 +1,7 @@
 'use strict';
 // The ADMIN panel of the UGANDA copy with PesaJet chosen (Admin > Payment), in a real browser against a fake PesaJet: the Payment tab shows both gateways and the two choices, a saved choice reaches
 // the server and is remembered, then recharges and withdrawals really go through PesaJet: Approve sends ONE disbursement, the Processing row names PesaJet (not MarzPay) with Check status, a recharge in
-// Deposits names PesaJet, the balance cards say PesaJet cannot report a balance, and no page error.
+// Deposits names PesaJet, the balance cards show Snack's own record of the money moved (PesaJet has no balance call), and no page error.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
 const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-pjad-')), BACK = 6500 + Math.floor(Math.random() * 90), FRONT = 6600 + Math.floor(Math.random() * 90), KEY = 'pjad-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const PJKEY = 'pk_test_' + 'c3'.repeat(24), WHSEC = 'whsec_' + 'd4'.repeat(20);
@@ -46,7 +46,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     await p.selectOption('#mzGwDep', 'pesajet'); await p.selectOption('#mzGwPay', 'pesajet'); await p.check('#mzPoOn'); await p.click('#bpSave'); await sleep(1200);
     const info = await fetch(base + '/admin/marzpay', { headers: { authorization: 'Bearer ' + KEY } }).then(r => r.json());
     ok(info.depositGateway === 'pesajet' && info.payoutGateway === 'pesajet' && info.payoutEnabled === true, 'the choice and the payout switch reached the server: ' + JSON.stringify([info.depositGateway, info.payoutGateway, info.payoutEnabled]));
-    t = await text(); ok(/PesaJet balance/.test(t) && /Members can recharge with PesaJet/.test(t) && /Approve sends withdrawals through PesaJet/.test(t), 'the page now speaks of PesaJet: ' + t.slice(0, 260).replace(/\n/g, ' | '));
+    t = await text(); ok(/Net through PesaJet/.test(t) && /PesaJet money moved/.test(t) && /Members can recharge with PesaJet/.test(t) && /Approve sends withdrawals through PesaJet/.test(t), 'the page now speaks of PesaJet: ' + t.slice(0, 260).replace(/\n/g, ' | '));
     ok(/webhook address/i.test(t) && /ug-pesajet\.sh/.test(t), 'it tells where the PesaJet webhook address comes from');
     // a member recharges through PesaJet and asks for a withdrawal
     const J = async (m, pth, b, tk) => { const r = await fetch(base + pth, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tk ? { authorization: 'Bearer ' + tk } : {}), body: b ? JSON.stringify(b) : undefined }); let j = {}; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
@@ -56,7 +56,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     const w = await J('POST', '/withdraw/request', { amount: 20000, network: 'MTN Money', phone: '773555777', pin: '123456' }, T); ok(w.s === 200, 'a withdrawal is asked');
     await sleep(3300); const o2 = await J('POST', '/deposit/marzpay/order', { amount: 10000 }, T); ok(o2.s === 200, 'a second recharge is started'); await sleep(1500);
     // Withdrawals: Approve sends it through PesaJet and the row names PesaJet
-    await tab('withdrawals'); t = await text(); ok(/PesaJet balance/.test(t) || /PesaJet/.test(t), 'Withdrawals mentions PesaJet'); ok(!/MarzPay/.test(t), 'and not MarzPay: ' + t.slice(0, 200).replace(/\n/g, ' | '));
+    await tab('withdrawals'); t = await text(); ok(/Net through PesaJet/.test(t), 'Withdrawals shows the net through PesaJet (our own record)'); ok(!/MarzPay/.test(t), 'and not MarzPay: ' + t.slice(0, 200).replace(/\n/g, ' | '));
     await p.click('[data-bp]'); await sleep(2200);
     const disb = [...txs.values()].filter(x => x.type === 'DISBURSEMENT'); ok(disb.length === 1 && disb[0].phone === '+256773555777' && disb[0].amount === 18000, 'Approve sent ONE disbursement through PesaJet (UGX 18,000 to +256773555777)');
     await p.click('[data-wf="processing"]'); await sleep(500); t = await p.evaluate(() => document.getElementById('witRows').innerText);
@@ -71,8 +71,10 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     for (const x of txs.values()) if (x.type === 'COLLECTION' && x.status === 'PENDING') x.status = 'COMPLETED';
     await p.click('[data-bpdchk]'); await sleep(2200);
     ok((await J('GET', '/account', null, T)).j.account.walletBalance === 50000 - 20000 + 10000, 'Check status credited the second recharge once (UGX 10,000)');
-    // the dashboard balance card says PesaJet cannot report
-    await tab('dashboard'); t = await text(); ok(/PesaJet balance/.test(t) && !/BankPay/.test(t), 'the dashboard card says PesaJet balance');
+    // the dashboard balance card shows our own record
+    await tab('dashboard'); t = await text(); ok(/Net through PesaJet/.test(t) && !/BankPay/.test(t), 'the dashboard card says Net through PesaJet');
+    // the Payment tab's "PesaJet money moved" card has real numbers: 2 recharges (one credited UGX 50,000 + the second UGX 10,000), one payout UGX 18,000
+    await tab('paynumbers'); await sleep(800); t = await text(); ok(/Collected \(2\)/.test(t) && /Paid out \(1\)/.test(t) && /UGX 60,000/.test(t) && /UGX 18,000/.test(t) && /UGX 42,000/.test(t), 'PesaJet money moved: collected 60,000, paid out 18,000, net 42,000: ' + t.replace(/\n/g, ' | ').slice(300, 800));
     // the choice is remembered after a reload
     await p.reload(); await sleep(2500); await p.fill('#keyInput', KEY).catch(() => {}); await p.click('#loginBtn').catch(() => {}); await sleep(2500);
     ok(await p.evaluate(() => JSON.parse(localStorage.getItem('snack_admin_gwsel') || '{}').pay === 'pesajet'), 'the choice is remembered in the panel');

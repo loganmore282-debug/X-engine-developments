@@ -57,5 +57,3 @@ echo
 echo "    $URL"
 echo
 echo "Then in the Uganda admin -> Payment -> \"Which gateway?\" choose PesaJet for recharges and/or withdrawals and press Save."
-echo "Notes: before PesaJet approves your business only the merchant phone number works; PesaJet may need this server's address (check with:  curl -4 ifconfig.me) allowed for payouts;"
-echo "PesaJet does not report a balance, so the admin shows \"Not reported\"."

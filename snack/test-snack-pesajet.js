@@ -40,7 +40,7 @@ const J = async (m, p, b, tok, adm, hdr) => { const r = await fetch(base + p, { 
 const A = (p, b) => J('POST', p, b || {}, null, true);
 const wallet = async tok => (await J('GET', '/account', null, tok)).j.account.walletBalance;
 let phoneN = 0;
-const num = () => '7' + String(1000000 + (++phoneN) * 7919 + Math.floor(Math.random() * 1000)).padStart(8, '0');
+const num = pre => (pre || '77') + String(100000 + (++phoneN) * 7919 + Math.floor(Math.random() * 1000)).padStart(7, '0');   // 77.. = MTN, 75.. = Airtel (the number decides the network)
 async function member() { const phone = num(); const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); eq(su.s, 200, 'a Ugandan number signs up: ' + JSON.stringify(su.j).slice(0, 100)); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); return { tok: su.j.token, uid: su.j.uid, phone }; }
 const listW = async () => (await A('/admin/withdrawals/list')).j;
 const depRow = async id => { const l = await A('/admin/deposits/list'); const all = (l.j.deposits || l.j.rows || []); return all.find(x => x.id === id); };
@@ -59,6 +59,10 @@ const poll2 = (m, id) => J('POST', '/deposit/marzpay/status', { depositId: id },
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   try {
+    // ---- the network follows the NUMBER first (Tap Duel's rule), then the network the member chose
+    const pjl = require('./pesajet.js'); const pf = pjl.providerFor;
+    eq([pf('Airtel Money', '+256771234567'), pf('MTN Money', '+256751234567'), pf('MTN Money', '+256861234567'), pf('Airtel Money', '+256201234567'), pf('MTN Money', '+256311234567')], ['mtn', 'airtel', 'mtn', 'airtel', 'mtn'], 'a 77 number goes out as mtn even if Airtel was ticked, 75 as airtel, 86/31 as mtn, 20 as airtel');
+    eq([pf('MTN Money', '+256731234567'), pf('Airtel Money', '+256731234567'), pf('Airtel Money', '+256711234567'), pf('', '+256711234567')], ['mtn', 'airtel', 'airtel', ''], 'a number on both networks (073) or an unknown prefix keeps the member\'s choice');
     // ---- only PesaJet has a key here: the admin can see that, and choose
     let info = await J('GET', '/admin/marzpay', null, null, true); eq(info.s, 200, 'admin info');
     eq([info.j.configured, info.j.pesajetConfigured, info.j.pesajetWebhookSecret, info.j.depositGateway, info.j.payoutGateway], [false, true, true, 'marzpay', 'marzpay'], 'MarzPay has no key, PesaJet has; both choices start on MarzPay');
@@ -113,7 +117,7 @@ const poll2 = (m, id) => J('POST', '/deposit/marzpay/status', { depositId: id },
     // ---- WITHDRAWALS through PesaJet
     const wmember = async () => { const m = await member(); const o = await order(m, 100000); await waitFor(async () => [...txs.values()].some(v => v.body.phoneNumber === '+256' + m.phone)); const c = [...txs.values()].find(v => v.body.phoneNumber === '+256' + m.phone); c.status = 'COMPLETED'; await poll2(m, o.j.depositId); ok((await wallet(m.tok)) >= 1, 'funded'); return m; };
     const ask = async (amount, network) => {
-      const m = await wmember(); const acct = num();
+      const m = await wmember(); const acct = num(network === 'Airtel Money' ? '75' : '77');
       eq((await J('POST', '/bank/save', { holder: 'Aisha Nakato', network: network || 'MTN Money', phone: acct }, m.tok)).s, 200, 'wallet saved');
       const w = await J('POST', '/withdraw/request', { amount, network: network || 'MTN Money', phone: acct, pin: '123456' }, m.tok); eq(w.s, 200, 'withdrawal asked: ' + JSON.stringify(w.j).slice(0, 120));
       m.wid = w.j.withdrawalId; m.acct = acct; return m;
@@ -141,8 +145,12 @@ const poll2 = (m, id) => J('POST', '/deposit/marzpay/status', { depositId: id },
     const w4 = await ask(20000); createMode = 'silent'; rr = await A('/admin/withdraw/marzpay', { withdrawalId: w4.wid }); eq(rr.s, 200, 'silence answered: ' + rr.j.message); createMode = 'accept';
     wrow = await row(w4); eq(wrow.status, 'sending', 'stays Processing'); rr = await A('/admin/withdraw/marzpay', { withdrawalId: w4.wid }); eq(rr.s, 400, 'cannot be sent again by Approve');
     rr = await A('/admin/withdraw/marzpay-release', { withdrawalId: w4.wid }); eq(rr.s, 200, 'the owner releases it'); eq((await row(w4)).status, 'pending', 'back to pending');
-    // PesaJet has no balance call: the admin is told so, and a payout is not blocked by it
-    const b = await A('/admin/marzpay/balance', {}); eq(b.j.status, 'error', 'no balance for PesaJet'); ok(/does not report a balance/.test(b.j.message), 'with a clear message: ' + b.j.message);
+    // PesaJet has no balance call: the admin shows Snack's OWN record of the money moved (Tap Duel's approach), and a payout is never blocked by it
+    const b = await A('/admin/marzpay/balance', {}); eq([b.j.status, b.j.own, b.j.currency], ['success', true, 'UGX'], 'the balance card shows our own record in UGX'); ok(/no balance endpoint/.test(b.j.note || ''), 'and says what it is: ' + b.j.note);
+    const sm = await A('/admin/pesajet/summary', {}); eq(sm.j.status, 'success', 'summary answers'); const q = sm.j.summary;
+    eq([q.collectedCount, q.paidOutCount, q.pendingOutCount, q.pendingInCount], [6, 1, 0, 2], 'collected (2 member recharges + 4 funding ones) / paid out (the one Approved and confirmed) / waiting out / waiting in (PesaJet down, held different amount) match what happened: ' + JSON.stringify(q));
+    eq(q.net, q.collected - q.paidOut, 'net = collected - paid out'); ok(q.collected === 430000 && q.paidOut === 18000, 'amounts add up (collected ' + q.collected + ', paid out ' + q.paidOut + ')');
+    const un = await fetch(base + '/admin/pesajet/summary', { method: 'POST' }); eq(un.status, 401, 'the summary needs the admin key');
 
     // ---- AUTOMATIC WITHDRAWALS through PesaJet
     const w6 = await ask(20000), w7 = await ask(20000);

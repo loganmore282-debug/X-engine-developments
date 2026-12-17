@@ -53,14 +53,17 @@ function e164(raw) {
 }
 // PesaJet's `provider` is optional ("mtn" | "airtel", lower-case). Their own detection list: 77 78 76 79 39 -> mtn, 70 75 74 -> airtel; 073 cuts across both networks, so it is left out and
 // PesaJet resolves it itself. A network the member chose (the withdrawal row's "MTN" / "AIRTEL") wins over the prefix.
+// THE NUMBER DECIDES (same rule as Tap Duel, whose PesaJet is live: PesaJet refuses a number on the wrong network with "Phone number prefix 75 is not supported by mtn"):
+// MTN = 77 78 76 79 86 31 39, Airtel = 75 70 74 20. A number on both networks (073) or an unknown prefix falls back to the network the member chose.
 function providerFor(network, phone) {
+  const m = /^\+?256(\d{2})\d{7}$/.exec(String(phone || '').replace(/[^\d+]/g, ''));
+  if (m) {
+    if (['77', '78', '76', '79', '86', '31', '39'].includes(m[1])) return 'mtn';
+    if (['70', '75', '74', '20'].includes(m[1])) return 'airtel';
+  }
   const n = String(network || '').toLowerCase();
   if (n.includes('mtn')) return 'mtn';
   if (n.includes('airtel')) return 'airtel';
-  const m = /^\+256(\d{2})/.exec(String(phone || ''));
-  if (!m) return '';
-  if (['77', '78', '76', '79', '39'].includes(m[1])) return 'mtn';
-  if (['70', '75', '74'].includes(m[1])) return 'airtel';
   return '';
 }
 

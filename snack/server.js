@@ -7701,12 +7701,27 @@ app.get('/admin/marzpay', async (req, res) => {
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read MarzPay' }); }
 });
 let _mzBalCache = { at: 0, v: null };
+// PesaJet publishes no balance endpoint (Tap Duel found the same), so the admin shows Snack's OWN record of the money that went through PesaJet, and says so in those words:
+// collected (recharges really credited), paid out (withdrawals PesaJet confirmed), what is still waiting each way, and the net. It cannot see PesaJet's fees or anything settled to a bank.
+const PESAJET_NOTE = "Snack's own record of money moved through PesaJet. PesaJet publishes no balance endpoint, so this is not the float in your PesaJet account.";
+async function pesajetSummary() {
+  const [depSnap, witSnap] = await Promise.all([db.collection('pendingDeposits').where('gateway', '==', 'pesajet').limit(200000).get(), db.collection('withdrawals').where('payGateway', '==', 'pesajet').limit(200000).get()]);
+  const s = { collected: 0, collectedCount: 0, paidOut: 0, paidOutCount: 0, pendingIn: 0, pendingInCount: 0, pendingOut: 0, pendingOutCount: 0 };
+  for (const d of depSnap.docs) { const r = d.data(), amt = Number(r.amount) || 0; if (r.status === 'matched' && !r.needsManualCredit) { s.collected += amt; s.collectedCount++; } else if (r.status === 'pending' || r.status === 'initiating') { s.pendingIn += amt; s.pendingInCount++; } }
+  for (const d of witSnap.docs) { const r = d.data(), amt = Number(r.net != null ? r.net : r.amount) || 0; if (r.status === 'processed') { s.paidOut += amt; s.paidOutCount++; } else if (r.status === 'sending') { s.pendingOut += amt; s.pendingOutCount++; } }
+  s.net = s.collected - s.paidOut; return s;
+}
+app.post('/admin/pesajet/summary', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { const s = await pesajetSummary(); res.json({ status: 'success', summary: s, currency: currentRegion().currency, configured: pj.configured(), note: PESAJET_NOTE }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the PesaJet summary' }); }
+});
 app.post('/admin/marzpay/balance', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const pg = payGw(await getSettings());
     if (!gwApi(pg).configured()) return res.json({ status: 'error', message: gwName(pg) + ' is not connected.' });
-    if (pg === 'pesajet') return res.json({ status: 'error', message: 'PesaJet does not report a balance. See it in the PesaJet dashboard.' });
+    if (pg === 'pesajet') { const s = await pesajetSummary(); return res.json({ status: 'success', balance: s.net, currency: currentRegion().currency, own: true, note: PESAJET_NOTE, at: marzNow() }); }
     const force = req.body && req.body.force === true;
     if (!force && _mzBalCache.v && marzNow() - _mzBalCache.at < 20000) return res.json(_mzBalCache.v);
     const b = await marz.balance();
