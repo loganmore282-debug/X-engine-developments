@@ -603,6 +603,7 @@ const DEFAULT_SETTINGS = {
   christmasSale: true,   // the hanging "Christmas SALE" ornament on every product card (Admin > Settings)
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
+  tgAppName: 'register',   // Uganda: the short name of the bot's Direct Link (t.me/<bot>/<name>?startapp=CODE); its card (title, description, picture) is set in BotFather
   // One opacity for EVERY product picture (Admin > Banners > Product pictures): 100 = as uploaded.
   // Background treatment for signed-in Home/Assets/Network/Profile and
   // secondary pages. Authentication screens keep their own controls above.
@@ -5079,6 +5080,12 @@ app.post('/admin/settings/update', async (req, res) => {
       const t = String(updates[key] == null ? '' : updates[key]).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim();
       if (t.length > max) return res.status(400).json({ status: 'error', message: `The link preview ${key === 'linkPreviewTitle' ? 'title' : 'text'} must be ${max} characters or fewer.` });
       updates[key] = t;
+    }
+    // The Telegram Direct Link name: letters, digits and underscores only (empty = the plain bot link t.me/<bot>?startapp=CODE).
+    if ('tgAppName' in updates) {
+      const n = String(updates.tgAppName == null ? '' : updates.tgAppName).trim().replace(/^\/+/, '');
+      if (n && !/^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(n)) return res.status(400).json({ status: 'error', message: 'The link name is 3-32 letters, digits or underscores, starting with a letter (like register).' });
+      updates.tgAppName = n;
     }
     // Stamped whenever the admin saves either announcement field, so the
     // Home screen's inline "Latest Announcement" row can show a real date

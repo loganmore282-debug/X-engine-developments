@@ -3508,6 +3508,8 @@ async function renderBanners(){
       <input id="lpTitle" maxlength="70" value="${esc(v('linkPreviewTitle'))}" placeholder="${esc(v('brandName','Snack'))}">
       <label>Text <span class="muted">(up to 260 characters)</span></label>
       <textarea id="lpText" maxlength="260" rows="4" placeholder="Join the ${esc(v('brandName','Snack'))} App and earn a steady income with daily earnings. Invite friends and earn commissions.">${esc(v('linkPreviewText'))}</textarea>
+      ${ADMIN_UG ? `<label>Telegram link name <span class="muted">(the word after the bot name in your BotFather Direct Link, like register in t.me/yourbot/register; the invite link members share is built from it)</span></label>
+      <input id="lpTgApp" maxlength="32" value="${esc(v('tgAppName','register'))}" placeholder="register" autocapitalize="off" autocomplete="off">` : ''}
       <button class="btn sm" id="saveLinkPreview" style="margin-top:8px">Save title and text</button>
       <div class="banner-row" style="margin-top:14px">
         ${linkPreviewImage?`<img class="img-thumb" src="${esc(linkPreviewImage)}" onerror="this.style.opacity=.3" style="aspect-ratio:1200/630;object-fit:cover">`:'<div class="img-thumb" style="opacity:.25"></div>'}
@@ -3636,7 +3638,7 @@ function wireBannerHandlers(){
   wireSnackImageSlot('linkpreview', 'linkPreviewFile', 'linkPreviewClear', 'Link preview picture saved', 'Link preview picture removed');
   const saveLinkPreview = $('saveLinkPreview');
   if (saveLinkPreview) saveLinkPreview.addEventListener('click', async()=>{
-    const d = await api('/admin/settings/update', { settings: { linkPreviewTitle: $('lpTitle').value, linkPreviewText: $('lpText').value } });
+    const d = await api('/admin/settings/update', { settings: Object.assign({ linkPreviewTitle: $('lpTitle').value, linkPreviewText: $('lpText').value }, $('lpTgApp') ? { tgAppName: $('lpTgApp').value } : {}) });
     toast(d.status==='success'?'Link preview words saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
   wireSnackImageSlot('banner2', 'homeSlide2File', 'homeSlide2Clear', 'Slide 2 saved, live on Home', 'Slide 2 removed');
