@@ -102,6 +102,16 @@ log('logic-only src:', source.length, 'bytes');
   log('payment pages :', rows.length, 'rows +', pats.length, 'patterns (English + Luganda),', gp.length, 'bytes');
 }
 
+// ── 2c. The guided tutorial: user-src/tour.js goes between the TOUR markers of the module ─────────────────────────────────────
+{
+  const tb = '// ==== TOUR (the guided tutorial): REPLACED BY build-core.js - BEGIN ====\n', te = '// ==== TOUR (the guided tutorial): REPLACED BY build-core.js - END ====\n';
+  const i = source.indexOf(tb), j = source.indexOf(te);
+  if (i < 0 || j < i) { console.error('The TOUR markers are missing from user-src/original_module.js'); process.exit(1); }
+  const tour = fs.readFileSync(path.join(ROOT, 'user-src', 'tour.js'), 'utf8');
+  source = source.slice(0, i + tb.length) + tour + source.slice(j);
+  log('tutorial      :', tour.length, 'bytes');
+}
+
 // ── 3. Syntax-check the source ────────────────────────────────────────────
 fs.writeFileSync('/tmp/_snow_src_check.js', source);
 execSync('node --check /tmp/_snow_src_check.js');

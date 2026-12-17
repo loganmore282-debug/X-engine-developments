@@ -276,10 +276,11 @@ function gpShow(id, over) {
   // The pages own one history entry: Back closes them and stays on the Recharge sheet.
   try { if (_gpOpen) history.replaceState({ gp: 1 }, ''); else history.pushState({ gp: 1 }, ''); } catch (e) {}
   _gpOpen = true; _gpActive = true;
+  gpTour(id);
 }
 // Hides the pages and stops the clock and the check (the request stays open on the phone, so it is watched quietly). fromPop: Back already took the history entry.
 function gpLeave(fromPop) {
-  gpCoachHide();
+  gpCoachHide(); try { snTour.stop(); } catch (_) {}
   var o = _gp.order, still = !!(o && o.depositId && !_gp.finished && !_gp.paidOk);
   _gpActive = false; clearInterval(_gp.timer); clearInterval(_gp.poll); clearTimeout(_gp.skelT); _gp.timer = null; _gp.poll = null; _gp.busy = false;
   ['pcGpPick', 'pcGpPay', 'gpDone', 'gpExpired'].forEach(function (id) { var el = G(id); if (el) el.classList.remove('show'); });
@@ -453,34 +454,45 @@ function gpPaidUi(amount) {
   clearTimeout(_gpCoachT); _gpCoachT = setTimeout(gpCoachShow, 2000);   // two seconds after the payment: the page darkens and only the X stays lit
   try { refreshAfterWithdraw(); } catch (_) {}
 }
-/* ---- after a paid recharge, 2 seconds later: the page darkens a little, only the round X stays lit, a bubble says "After deposit, tap here to go back and purchase" with an OK.
-   OK takes the dark away (the X is still there); a tap on the X goes back to the app. Four invisible blocks stop taps everywhere except on the X, the lit circle is only for the eye. ---- */
+/* ---- after a paid recharge, 2 seconds later (once on a device): the guided tutorial darkens the page, only the round X stays lit and tappable, "After deposit, tap here to go back and purchase", OK ---- */
 var _gpCoachT = 0;
-function gpCoachHide() {
-  clearTimeout(_gpCoachT); window.removeEventListener('resize', gpCoachPlace);
-  var c = G('gpCoach'); if (c && c.parentNode) c.parentNode.removeChild(c);
-}
-function gpCoachPlace() {
-  var c = G('gpCoach'), x = document.querySelector('#pcGpPay .gp-x'); if (!c || !x) return;
-  var r = x.getBoundingClientRect(), R = 27, cx = r.left + r.width / 2, cy = r.top + r.height / 2, vw = window.innerWidth, vh = window.innerHeight;
-  function box(el, l, t, w, h) { el.style.left = l + 'px'; el.style.top = t + 'px'; el.style.width = Math.max(0, w) + 'px'; el.style.height = Math.max(0, h) + 'px'; }
-  var ring = c.querySelector('.cr'), q = c.querySelectorAll('.cb');
-  box(ring, cx - R, cy - R, 2 * R, 2 * R);
-  box(q[0], 0, 0, vw, cy - R); box(q[1], 0, cy + R, vw, vh - (cy + R)); box(q[2], 0, cy - R, cx - R, 2 * R); box(q[3], cx + R, cy - R, vw - (cx + R), 2 * R);
-  var tip = c.querySelector('.ct'); tip.style.top = (cy + R + 14) + 'px'; tip.style.right = Math.max(10, vw - (cx + 31)) + 'px';
-  tip.querySelector('.ca').style.right = Math.max(14, Math.min(vw - cx - 8, 60)) + 'px';
-}
+function gpCoachHide() { clearTimeout(_gpCoachT); }
 function gpCoachShow() {
-  var pay = G('pcGpPay'); if (!_gpOpen || !_gp.paidOk || !pay || !pay.classList.contains('show') || G('gpCoach')) return;
+  var pay = G('pcGpPay'); if (!_gpOpen || !_gp.paidOk || !pay || !pay.classList.contains('show')) return;
   try { pay.scrollTop = 0; } catch (e) {}   // the X scrolls with the page: bring it back into view first
-  var c = document.createElement('div'); c.id = 'gpCoach';
-  c.innerHTML = '<i class="cb"></i><i class="cb"></i><i class="cb"></i><i class="cb"></i><i class="cr"></i>'
-    + '<div class="ct"><i class="ca"></i><p>After deposit, tap here to go back and purchase</p><button type="button" class="co">OK</button></div>';
-  G('gpRoot').appendChild(c);
-  try { translateTree(c); } catch (e) {}
-  c.querySelector('.co').onclick = function () { c.classList.add('off'); setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); window.removeEventListener('resize', gpCoachPlace); }, 260); };
-  gpCoachPlace(); window.addEventListener('resize', gpCoachPlace);
-  void c.offsetWidth; c.classList.add('on');
+  try { snTour.stop(); } catch (_) {}
+  gpTourRun('gp_paid', [{ sel: '#pcGpPay .gp-x', title: 'Payment received', text: 'After deposit, tap here to go back and purchase', tap: true, pad: 9, radius: 999 }], { last: 'OK' });
+}
+/* ---- the guided tutorial on these pages: ONCE on a device each (the X to cancel first), in the page's language (the EN / LU button) ---- */
+function gpTourRun(key, steps, extra) {
+  var root = G('gpRoot'); if (!root || !window.snTour) return;
+  var o = { root: root, onPaint: function (layer) { try { translateTree(layer); } catch (_) {} } }; for (var k in (extra || {})) o[k] = extra[k];
+  snTour.run(key, steps, o);
+}
+var GP_TOURS = {
+  pcGpPick: ['gp_pick', [
+    { sel: '#pcGpPick .gp-x', title: 'Cancel anytime', text: 'Tap the X to cancel and go back to the app.', pad: 9, radius: 999 },
+    { sel: '#pcGpPick .gp-methods', title: 'Choose your network', text: 'Pick MTN or Airtel, the network of the phone that will pay.', pad: 6, radius: 14 },
+    { sel: '#gpNumBox', title: 'Your phone number', text: 'Type the number that will approve the payment. The request is sent to this phone.', pad: 5, radius: 12 },
+    { sel: '#gpConfirm', title: 'Confirm', text: 'Tap Confirm to send the payment request to your phone.', pad: 5, radius: 999 }]],
+  pcGpPay: ['gp_pay', [
+    { sel: '#pcGpPay .gp-x', title: 'Cancel anytime', text: 'Tap the X to leave. If you already approved on your phone, your wallet still updates by itself.', pad: 9, radius: 999 },
+    { sel: '#pcGpPay .gp-step', title: 'Approve on your phone', text: 'A payment request was sent to your phone. Open it and enter your PIN to approve.', pad: 4, radius: 14 },
+    { sel: '#gpRefresh', title: 'Refresh', text: 'After you approve, tap Refresh to see your payment. It usually takes 1 to 3 minutes.', pad: 5, radius: 999 }]]
+};
+var _gpTourT = 0;
+function gpTour(id) {
+  var t = GP_TOURS[id]; clearTimeout(_gpTourT); try { snTour.stop(); } catch (_) {}
+  if (!t || !window.snTour || snTour.seen(t[0])) return;
+  var tries = 0;
+  (function wait() {
+    _gpTourT = setTimeout(function () {
+      var pg = G(id); if (!_gpOpen || !pg || !pg.classList.contains('show')) return;
+      if (pg.classList.contains('gp-skel') || G('gpLoading') && G('gpLoading').classList.contains('show')) { if (++tries < 20) wait(); return; }   // still loading
+      if (id === 'pcGpPay' && _gp.paidOk) return;   // already paid: the paid tour speaks instead
+      gpTourRun(t[0], t[1]);
+    }, tries ? 500 : 800);
+  })();
 }
 /* ---- a request still open on the phone when the pages are closed (the X, Back, or the app was closed): it is watched quietly, and the wallet updates by itself ---- */
 var _q = { id: '', t: null, n: 0 };

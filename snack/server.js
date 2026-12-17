@@ -553,6 +553,7 @@ app.use(async (req, res, next) => {
 const DEFAULT_SETTINGS = {
   withdrawFeePct: 15, minWithdraw: regionAmt(140), minDeposit: regionAmt(780),
   // BankPay (Cameroon, XAF). The merchant id and key are NOT here: they live only in the server's secrets (BANKPAY_MEMBER_ID / BANKPAY_KEY).
+  tutorialOn: true,           // the guided tutorial (coach marks) shown once on each page and on the payment pages
   telegramAutoLogin: true,    // the Telegram Mini App signs a linked member in by itself
   telegramOnly: process.env.SNACK_TELEGRAM_ONLY === '1',   // the Uganda copy: sign-up and sign-in work only inside Telegram (the pm2 file sets SNACK_TELEGRAM_ONLY=1 for it); a normal browser sees one screen that points to the bot
   marzpayEnabled: true, marzpayPayoutEnabled: false,   // Uganda: mobile-money recharges / payouts on or off (the gateway keys live in the server's secrets: MARZPAY_KEY, PESAJET_API_KEY)
@@ -2539,6 +2540,7 @@ app.get('/public/settings', async (req, res) => {
       manualPay: manualPayOn,
       bankpayOn: bankpayOn(s),   // the Recharge page pays through BankPay when this is true
       telegramOnly: !!s.telegramOnly && !!String(process.env.TELEGRAM_BOT_TOKEN || '').trim(),   // the app shows only a "open this in Telegram" screen outside Telegram
+      tutorialOn: s.tutorialOn !== false,   // the guided tutorial (shown once per page on a phone) can be switched off here
       marzpayOn: marzOn(s),      // Uganda: the Recharge page sends an approval request to the member's phone through MarzPay when this is true
       region: publicRegionView(),
       payoutManual: !(bankpayPayoutOn(s) || marzPayoutOn(s)),
@@ -4953,7 +4955,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes

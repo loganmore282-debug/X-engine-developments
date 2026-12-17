@@ -2565,7 +2565,7 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
 .pt-lrow.on{border-color:#ff9500;background:#fffcf7;}
 .pt-lrow.on i{border-color:#ff9500;background:radial-gradient(circle,#ff9500 0 44%,#fff 46%);}
 /* ==== Uganda payment pages (ported from Phone Store): user-src/gp-pay.js ==== */
-#gpRoot,#langFab,#gpCoach{--u:calc(min(100vw,540px)/720)}
+#gpRoot,#langFab{--u:calc(min(100vw,540px)/720)}
 #langFab{display:none}body.gp-open #langFab{display:block}
 #langFab{position:fixed;left:0;top:0;z-index:9950;width:calc(var(--u)*112);height:calc(var(--u)*112);min-width:48px;min-height:48px;padding:0;border:1px solid rgba(110,110,200,.28);border-radius:50%;background:#fff;box-shadow:0 calc(var(--u)*6) calc(var(--u)*22) rgba(0,0,0,.22);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:grab;opacity:.97}
 #langFab.drag{cursor:grabbing;box-shadow:0 calc(var(--u)*12) calc(var(--u)*34) rgba(0,0,0,.32);transform:scale(1.06)}
@@ -2707,18 +2707,6 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
   .gp-x:active{background:#0d1422;}
   /* on the second page the top right corner holds the expiry ribbon and timer, so the X sits just under them, above the white card */
   #pcGpPay .gp-x{top:calc(56px + env(safe-area-inset-top,0px));}
-  #gpCoach{position:fixed;inset:0;z-index:9960;opacity:0;transition:opacity .35s ease;pointer-events:none;}
-  #gpCoach.on{opacity:1;}
-  #gpCoach.off{opacity:0;pointer-events:none;}
-  #gpCoach .cb{position:fixed;display:block;touch-action:none;pointer-events:auto;}
-  #gpCoach .cr{position:fixed;display:block;border-radius:50%;pointer-events:none;box-shadow:0 0 0 200vmax rgba(0,0,0,.6);animation:gpCoachRing 1.6s ease-in-out infinite;}
-  @keyframes gpCoachRing{0%,100%{outline:2px solid rgba(255,255,255,.85);outline-offset:0;}50%{outline:2px solid rgba(255,255,255,.2);outline-offset:6px;}}
-  #gpCoach .ct{pointer-events:auto;position:fixed;width:min(270px,calc(100vw - 20px));background:#fff;border-radius:14px;padding:15px 16px 14px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35);}
-  #gpCoach .ct p{margin:0 0 12px;font-size:15px;line-height:1.4;font-weight:600;color:#172033;}
-  #gpCoach .ca{position:absolute;top:-8px;width:16px;height:16px;background:#fff;transform:rotate(45deg);border-radius:3px;}
-  #gpCoach .co{display:block;width:100%;height:40px;border:0;border-radius:20px;background:#0b6bb8;color:#fff;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-  #gpCoach .co:active{opacity:.85;}
-  @media (prefers-reduced-motion:reduce){#gpCoach .cr{animation:none;outline:2px solid rgba(255,255,255,.7);}#gpCoach{transition:none;}}
   .gp-loading{position:fixed;left:50%;top:47%;z-index:9921;width:130px;height:130px;transform:translate(-50%,-50%) scale(.94);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
     background:rgba(64,64,64,.92);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;font:400 13.5px/18px Roboto,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;box-shadow:0 6px 22px rgba(0,0,0,.3);}
   .gp-loading.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
@@ -2763,6 +2751,24 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
 .gp-ribbon{white-space:nowrap;}
 html[data-gplang=lg] .gp-warn span{white-space:normal;}
 /* ==== end of the payment pages ==== */
+/* ==== the guided tutorial (coach marks), from the owner's screen recording: the dark is the lit box's own giant shadow, NEXT shrinks it to a dot and opens the next one out of its middle ==== */
+#snTour{position:fixed;inset:0;z-index:9950;opacity:1;transition:opacity .6s ease;font-family:inherit;-webkit-tap-highlight-color:transparent;pointer-events:none;}
+#snTour.out{opacity:0;pointer-events:none;}
+#snTour .tr-bk{position:fixed;inset:0;display:block;touch-action:none;pointer-events:auto;}
+#snTour .tr-pn{position:fixed;display:none;touch-action:none;pointer-events:auto;}
+#snTour .tr-h{position:fixed;left:0;top:0;width:0;height:0;border-radius:14px;box-shadow:0 0 0 200vmax rgba(18,18,18,.88);pointer-events:none;
+  transition:left .4s cubic-bezier(.2,.8,.2,1),top .4s cubic-bezier(.2,.8,.2,1),width .4s cubic-bezier(.2,.8,.2,1),height .4s cubic-bezier(.2,.8,.2,1),border-radius .4s ease;}
+#snTour .tr-h.nt{transition:none;}
+#snTour .tr-t{position:fixed;left:50%;top:50%;transform:translateX(-50%) translateY(6px);width:min(300px,calc(100vw - 36px));text-align:center;color:#fff;pointer-events:none;opacity:0;transition:opacity .22s ease,transform .3s cubic-bezier(.2,.8,.2,1);}
+#snTour .tr-t.in{opacity:1;transform:translateX(-50%) translateY(0);}
+#snTour .tr-ti{display:block;font-family:inherit;font-weight:700;font-size:20px;line-height:1.2;letter-spacing:.1px;margin:0 0 8px;}
+#snTour .tr-tx{margin:0;font-family:inherit;font-weight:400;font-size:15px;line-height:1.38;color:rgba(255,255,255,.92);}
+#snTour .tr-bt{position:fixed;left:16px;right:16px;bottom:79px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;}
+#snTour .tr-bt button{pointer-events:auto;min-width:74px;height:34px;padding:0 20px;border-radius:999px;font-family:inherit;font-weight:700;font-size:13px;line-height:1;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;-webkit-appearance:none;appearance:none;}
+#snTour .tr-sk{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.95);}
+#snTour .tr-nx{background:#fff;color:#141414;border:1.5px solid #fff;margin-left:auto;}
+#snTour .tr-bt button:active{transform:scale(.96);}
+@media (prefers-reduced-motion:reduce){#snTour .tr-h{transition:none;}#snTour .tr-t{transition:opacity .2s ease;transform:translateX(-50%);}#snTour{transition:opacity .2s ease;}}
 </style>
 <script data-snack-idle>
 // Where a login is kept. localStorage, so it survives closing the app or the browser (the server still ends it after its own idle/maximum time);

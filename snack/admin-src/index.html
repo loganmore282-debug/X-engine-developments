@@ -3996,6 +3996,8 @@ async function renderSettings(){
         <label style="width:auto;margin:0"><input type="checkbox" id="sTgAuto" ${s.telegramAutoLogin===false?'':'checked'} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:12px"><span><b>Open only inside Telegram</b> <span class="muted">(a normal browser shows one screen that points to the bot, and nobody can sign up or sign in from outside Telegram. Switch off only to test in a browser. The admin panel is not affected)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sTgOnly" ${s.telegramOnly===false?'':'checked'} style="width:auto"></label></div>`:''}
+      <div class="switch-row" style="margin-top:8px"><span><b>Show the guided tutorial</b> <span class="muted">(each page and the payment pages explain themselves once to a member: a dark screen with one thing lit, then SKIP / NEXT. Off = nobody sees it)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sTutorial" ${s.tutorialOn===false?'':'checked'} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sMaint" ${s.maintenanceMode?'checked':''} style="width:auto"></label></div>
       <label>Maintenance message (shown to users)</label><input id="sMaintMsg" value="${esc(v('maintenanceMsg',''))}" placeholder="We're topping up our stock, back shortly.">
@@ -4064,7 +4066,7 @@ async function renderSettings(){
     for(const id of ['sAutoMin','sAutoMax','sAutoCap']){ const t=$(id).value.trim(); if(t===''||!/^\d+$/.test(t)){ toast('The automatic withdrawal waits and limit must be whole numbers (0 is allowed).','err'); $(id).focus(); return; } }
     if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
-      autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
+      tutorialOn:$('sTutorial').checked, autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked,

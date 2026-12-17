@@ -33,7 +33,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
   await fetch(base + '/admin/settings/update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify({ settings: { minDeposit: 5000 } }) });
   const PHONE = '772123456', su = await J('POST', '/auth/signup', { phone: PHONE, password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token);
   const T = su.j.token;
-  const { chromium } = require('playwright'); const br = await chromium.launch(); const ctx = await br.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }); const p = await ctx.newPage(); const errs = [];
+  const { chromium } = require('playwright'); const br = await chromium.launch(); const ctx = await br.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }); await ctx.addInitScript(() => { try { localStorage.setItem('snTourForce', '1'); ['home', 'assets', 'promo', 'network', 'account'].forEach(k => localStorage.setItem('snTour_page_' + k, '1')); } catch (_) {} }); const p = await ctx.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   const wallet = async () => (await J('GET', '/account', null, T)).j.account.walletBalance;
   const approve = phone => { for (const t of collects.values()) if (t.phone === '+256' + phone && t.status === 'processing') t.status = 'completed'; };
@@ -52,6 +52,21 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     // Pay -> loader -> page 1 (the Phone Store payment pages)
     await p.evaluate(() => snRechAmt(20000)); await p.click('#depSubmitBtn');
     ok(await gpShown('pcGpPick'), 'the select-network page opens');
+    // the guided tutorial (first time on this phone): the X to cancel, the network, the number, Confirm. NEXT shrinks the lit box and opens the next; the dark lifts after the last
+    ok(await p.waitForFunction(() => !!document.querySelector('#gpRoot #snTour .tr-ti'), null, { timeout: 6000 }).then(() => true, () => false), 'page 1 opens its guided tutorial (first time on the phone)');
+    { const seen1 = [];
+      for (let k = 0; k < 4; k++) {
+        await sleep(650);
+        seen1.push(await p.evaluate(() => { const t = document.querySelector('#snTour .tr-ti'), h = document.querySelector('#snTour .tr-h').getBoundingClientRect(), x = document.querySelector('#pcGpPick .gp-x').getBoundingClientRect(); return { t: t.textContent, w: Math.round(h.width), cx: Math.round(h.left + h.width / 2), cy: Math.round(h.top + h.height / 2), xx: Math.round(x.left + x.width / 2), xy: Math.round(x.top + x.height / 2) }; }));
+        if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '-p1-' + k + '.png' });
+        if (k === 0) { ok(Math.abs(seen1[0].cx - seen1[0].xx) <= 3 && Math.abs(seen1[0].cy - seen1[0].xy) <= 3, 'the first lit box is the X to cancel: ' + JSON.stringify(seen1[0]));
+          ok(await p.evaluate(() => { const c = document.getElementById('gpConfirm').getBoundingClientRect(), e = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return !!e && !!e.closest('#snTour'); }), 'while it shows, a tap anywhere else lands on the dark, not on the page under it'); }
+        if (k < 3) { await p.click('#snTour .tr-nx'); await sleep(120); if (k === 0) ok(await p.evaluate(() => { const h = document.querySelector('#snTour .tr-h').getBoundingClientRect(); return h.width < 40; }), 'NEXT shrinks the lit box to a dot first'); }
+      }
+      ok(seen1.map(x => x.t).join(' | ') === 'Cancel anytime | Choose your network | Your phone number | Confirm', 'page 1 tutorial: X to cancel, network, number, Confirm: ' + seen1.map(x => x.t).join(' | '));
+      ok(await p.evaluate(() => document.querySelector('#snTour .tr-sk').style.display !== 'none' && document.querySelector('#snTour .tr-nx').textContent === 'Next'), 'SKIP and NEXT buttons');
+      await p.click('#snTour .tr-nx'); await sleep(1100);
+      ok(await p.evaluate(() => !document.getElementById('snTour') && localStorage.getItem('snTour_gp_pick') === '1'), 'after the last step the dark lifts away, and it is remembered (shown once)'); }
     const pk = await p.evaluate(() => ({ amt: document.getElementById('gpAmt1').textContent, cur: document.getElementById('gpCur1').textContent, dial: document.getElementById('gpDial').textContent, cards: [...document.querySelectorAll('#pcGpPick .gp-m')].map(e => e.dataset.name), w: document.getElementById('pcGpPick').getBoundingClientRect().width, hh: document.getElementById('pcGpPick').getBoundingClientRect().height }));
     ok(pk.amt === '20,000' && pk.cur === 'UGX' && pk.dial === '+256', 'page 1 shows UGX 20,000 and +256: ' + JSON.stringify(pk));
     ok(pk.cards.join() === 'MTN,Airtel', 'two cards, MTN and Airtel: ' + pk.cards); ok(pk.w >= 359 && pk.hh >= 759, 'page 1 fills the screen');
@@ -77,6 +92,11 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(/MTN/.test(w.how) && /\*165#/.test(w.steps) && /My Approvals/.test(w.steps), 'MTN steps with *165#: ' + w.steps);
     ok(/^0(014|015)\d\d$/.test(w.tm) || /^00(14|15)\d\d$/.test(w.tm), 'a countdown from about 15 minutes: ' + w.tm); ok(w.b === 'Refresh', 'a Refresh button');
     ok(collects.size === 1 && [...collects.values()][0].phone === '+256' + PHONE && [...collects.values()][0].amount === 20000, 'ONE collect request reached MarzPay with the right number and amount');
+    // page 2 has its own tutorial (first time): the X first. SKIP ends it
+    ok(await p.waitForFunction(() => { const t = document.querySelector('#gpRoot #snTour .tr-ti'); return !!t && t.textContent === 'Cancel anytime'; }, null, { timeout: 6000 }).then(() => true, () => false), 'page 2 opens its guided tutorial with the X to cancel first');
+    await sleep(500); if (process.env.SHOTS) { await p.screenshot({ path: process.env.SHOTS + '-p2-0.png' }); await p.click('#snTour .tr-nx'); await sleep(1000); await p.screenshot({ path: process.env.SHOTS + '-p2-1.png' }); await p.click('#snTour .tr-nx'); await sleep(1000); await p.screenshot({ path: process.env.SHOTS + '-p2-2.png' }); }
+    await p.click('#snTour .tr-sk'); await sleep(900);
+    ok(await p.evaluate(() => !document.getElementById('snTour') && localStorage.getItem('snTour_gp_pay') === '1'), 'SKIP ends the tutorial (and it is remembered)');
     // Refresh before approving
     await p.click('#gpRefresh'); await sleep(1100);
     ok(/Not received yet/.test(await toastNow()), 'Refresh before approving says it was not received yet: ' + await toastNow());
@@ -85,7 +105,12 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     let said = false; for (let i = 0; i < 30 && !said; i++) { await sleep(500); said = await p.evaluate(() => (document.getElementById('gpRefresh') || {}).textContent === 'Paid'); }
     ok(said, 'the page turns to Paid by itself'); ok((await wallet()) - w0 === 20000, 'credited once: UGX 20,000');
     ok(await p.evaluate(() => document.getElementById('gpPaidN').textContent === '20,000'), 'the paid amount shows 20,000');
-    await sleep(2300); ok(await p.evaluate(() => !!document.getElementById('gpCoach')), 'two seconds after the payment the page darkens and the X is lit (tutorial)');
+    await sleep(2300);
+    { const pc = await p.evaluate(() => { const t = document.querySelector('#gpRoot #snTour'); if (!t) return null; const x = document.querySelector('#pcGpPay .gp-x').getBoundingClientRect(), e = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2);
+        return { title: t.querySelector('.tr-ti').textContent, text: t.querySelector('.tr-tx').textContent, skip: getComputedStyle(t.querySelector('.tr-sk')).display, next: t.querySelector('.tr-nx').textContent, xTappable: !!e && !!e.closest('.gp-x'), hit: e ? e.tagName + '.' + (e.className || e.id || '') : null }; });
+      ok(pc && pc.title === 'Payment received' && /go back and purchase/.test(pc.text) && pc.skip === 'none' && pc.next === 'OK', 'two seconds after the payment the page darkens, only the X is lit, with an OK: ' + JSON.stringify(pc));
+      if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '-paid.png' });
+      ok(pc && pc.xTappable, 'the lit X can still be tapped through the dark: ' + JSON.stringify(pc)); }
     // the tutorial takes the member back: tap the lit X -> pages close, the Recharge sheet is gone too
     await p.evaluate(() => document.querySelector('#pcGpPay .gp-x').click()); await sleep(1200);
     ok(await p.evaluate(() => !document.getElementById('pcGpPay').classList.contains('show') && !document.getElementById('pcGpPick').classList.contains('show')), 'the X closes the payment pages');
@@ -93,14 +118,19 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     // an Airtel number gets the Airtel steps; the typed number is the one asked
     await sleep(1500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800);
     await p.evaluate(() => snRechAmt(10000)); await p.click('#depSubmitBtn'); ok(await gpShown('pcGpPick'), 'page 1 opens again');
+    await p.evaluate(() => localStorage.removeItem('snTour_gp_pay'));   // so page 2 shows its tutorial once more, to see it in Luganda
     await p.click('#pcGpPick .gp-m[data-name="Airtel"]'); await p.fill('#gpPhone', '751234567'); await p.click('#gpConfirm'); ok(await gpShown('pcGpPay'), 'page 2 opens for Airtel'); await sleep(900);
     const aw = await p.evaluate(() => ({ how: document.getElementById('gpHow').textContent, steps: document.getElementById('gpSteps').textContent, mine: document.getElementById('gpMine').textContent }));
     ok(aw.mine === '0751234567' && /AIRTEL/.test(aw.how) && /\*185#/.test(aw.steps), 'a typed Airtel number is used and the steps say *185#: ' + JSON.stringify(aw));
     ok([...collects.values()].some(t => t.phone === '+256751234567'), 'MarzPay was asked to prompt the typed number');
     // the language button: Luganda only on the payment pages, the app stays English
     ok(await p.evaluate(() => { const b = document.getElementById('langFab'); return !!b && /EN|LU/i.test(b.textContent); }), 'the EN / LU button is on the payment pages');
+    ok(await p.waitForFunction(() => !!document.querySelector('#gpRoot #snTour .tr-ti'), null, { timeout: 6000 }).then(() => true, () => false), 'the tutorial is up on page 2 again (its flag was cleared)');
     await p.click('#langFab'); await sleep(900);
-    ok(await p.evaluate(() => !/Approve payment on your phone/.test(document.getElementById('gpStep1T').textContent)), 'one tap on EN / LU turns the payment page into Luganda: ' + await p.evaluate(() => document.getElementById('gpStep1T').textContent));
+    { const lt = await p.evaluate(() => ({ t: document.querySelector('#snTour .tr-ti').textContent, x: document.querySelector('#snTour .tr-tx').textContent, sk: document.querySelector('#snTour .tr-sk').textContent, nx: document.querySelector('#snTour .tr-nx').textContent }));
+      ok(lt.t === 'Sazaamu essaawa yonna' && /Nyiga X/.test(lt.x) && lt.sk === 'Buuka' && lt.nx === 'Eddako', 'the tutorial speaks Luganda with the page: ' + JSON.stringify(lt)); }
+    await p.click('#snTour .tr-sk'); await sleep(900);
+    ok(await p.evaluate(() => !!document.getElementById('langFab')) && await p.evaluate(() => !/Approve payment on your phone/.test(document.getElementById('gpStep1T').textContent)), 'one tap on EN / LU turns the payment page into Luganda: ' + await p.evaluate(() => document.getElementById('gpStep1T').textContent));
     ok(await p.evaluate(() => LANG === 'en' && !document.getElementById('langFab').classList.contains('drag')), 'the rest of the app stays English (Luganda is only on the payment pages)');
     // ...fully: no English word left on the page (MTN/Airtel's own menu names My Account / My Approvals stay as the phone shows them), and nothing breaks out of its box
     const lgChk = await p.evaluate(() => { const t = document.getElementById('gpRoot').innerText, rb = document.getElementById('gpRefresh'), rib = document.querySelector('#pcGpPay .gp-ribbon'); return { left: (t.match(/\b(Refresh|Payment|Approve|Total|Amount|Loading|Confirm|expires|reminder|account)\b/g) || []), pill: rb.scrollWidth <= rb.clientWidth + 1, ribbon: rib.scrollHeight <= rib.clientHeight + 1, lang: document.documentElement.getAttribute('data-gplang') }; });

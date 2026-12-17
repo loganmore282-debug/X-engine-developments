@@ -3,6 +3,8 @@
 # is several pieces, each translated on its own.
 D = {
  'Home page': 'Page Accueil',
+ 'Show the guided tutorial': 'Afficher le tutoriel guidé',
+ '(each page and the payment pages explain themselves once to a member: a dark screen with one thing lit, then SKIP / NEXT. Off = nobody sees it)': '(chaque page et les pages de paiement s\'expliquent une seule fois à un membre : un écran sombre avec un seul élément éclairé, puis PASSER / SUIVANT. Désactivé = personne ne le voit)',
  'Share page': 'Page Partage',
  'Team page': 'Page Équipe',
  'Income page': 'Page Revenus',

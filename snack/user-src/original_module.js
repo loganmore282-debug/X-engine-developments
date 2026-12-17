@@ -5809,6 +5809,18 @@ setTimeout(snBpResume, 2500);
 //      (user-src/gp-pay.js is spliced in here by build-core.js: snGpStart(amount) opens page 1, gpPop() is the Back button, snGpResume() picks up a request still open from before).
 // ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - BEGIN ====
 // ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - END ====
+// ==== TOUR (the guided tutorial): REPLACED BY build-core.js - BEGIN ====
+// ==== TOUR (the guided tutorial): REPLACED BY build-core.js - END ====
+// Every tab page opens its own tour ONCE (after the page has settled); leaving the page stops it.
+(function () {
+  const sp = window.showPage;
+  window.showPage = async function (name) {
+    try { snTour.stop(); } catch (_) {}
+    const r = await sp.apply(this, arguments);
+    try { if (!/^(login|register)$/.test(String(name))) snTour.page(STATE.page); } catch (_) {}
+    return r;
+  };
+})();
 setTimeout(function(){ try { window.snGpResume && window.snGpResume(); } catch (_) {} }, 2500);
 // ---- Inside Telegram (the Mini App): fill the screen, Telegram's own header colour, the Back button closes the open page, links open the Telegram way, and the app code in the start parameter is the invitation code.
 function snTgStartParam(){
