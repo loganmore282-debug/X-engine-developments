@@ -62,20 +62,20 @@ const front = http.createServer((req, res) => {
     ok(await p.evaluate(() => document.getElementById('annBg').classList.contains('show')), 'the welcome dialog is up');
     ok(!(await tour()), 'no tour while the welcome dialog is up');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
-    // HOME: Quick actions -> Our products -> Share
-    let t = await waitTour(6000, 'Quick actions'); ok(t, 'the home tour opens by itself once the dialog is closed');
+    // HOME: Messages -> Language -> News and offers -> the four round actions -> products -> chest -> the five tabs (every step is checked in test-snack-tour-all.js)
+    let t = await waitTour(6000, 'Messages'); ok(t, 'the home tour opens by itself once the dialog is closed');
     await sleep(800);   // the sampler ticks every 25 ms and the words fade in
     { const L = await p.evaluate(() => window.__tl); ok(L.annUp > 0 && L.tour > 0, 'both the dialog and the tour were seen', L); ok(L.tour >= L.annGone && L.annGone > 0, 'the tour started only AFTER the welcome dialog was closed (' + (L.tour - L.annGone) + ' ms later)', L); ok(L.tour - L.annGone >= 500, 'and not in the same instant: a short breath after the close', L); }
     if (t) {
-      await snap('home-1'); ok(/Recharge your wallet/.test(t.text) && t.sk === 'Skip' && t.nx === 'Next', 'first step: title, line, SKIP and NEXT: ' + t.text.slice(0, 40));
-      ok(await covers('.sn-quick', t), 'the lit box is the four round actions');
+      await snap('home-1'); ok(/messages to you/.test(t.text) && t.sk === 'Skip' && t.nx === 'Next', 'first step: title, line, SKIP and NEXT: ' + t.text.slice(0, 40));
+      ok(await covers('.sn-mail', t), 'the lit box is the messages button');
       ok(await p.evaluate(() => { const e = document.querySelector('#snTour .tr-t'); return getComputedStyle(e).opacity > 0.9; }), 'the words are shown');
       ok(await p.evaluate(() => { const c = document.querySelector('.sn-buy').getBoundingClientRect(), e = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return !!e && !!e.closest('#snTour'); }), 'a tap anywhere else lands on the dark, not on the page under it'); }
     await p.click('#snTour .tr-nx'); await sleep(290);
     ok((await tour()).hw < 40, 'NEXT shrinks the lit box to a dot first'); await sleep(900);
-    await snap('home-2'); t = await tour(); ok(t && t.title === 'Our products' && await covers('.sn-vip', t), 'second step lights the first product: ' + (t && t.title));
-    await p.click('#snTour .tr-nx'); await sleep(1000);
-    await snap('home-3'); t = await tour(); ok(t && t.title === 'Share' && await covers('.navitem[data-nav="promo"]', t), 'third step lights the Share tab');
+    await snap('home-2'); t = await tour(); ok(t && t.title === 'Language' && await covers('.sn-en', t), 'second step lights the language button: ' + (t && t.title));
+    for (let i = 0; i < 12; i++) { await p.click("#snTour .tr-nx"); await sleep(1000); }   // News, Recharge, Withdraw, Channel, Service, Products, Buy now, Chest, Income, Share, Team, My
+    await snap('home-3'); t = await tour(); ok(t && t.title === 'My' && await covers('.navitem[data-nav="account"]', t), 'the last step lights the My tab: ' + (t && t.title));
     ok(await p.evaluate(() => document.querySelector('#snTour .tr-t').getBoundingClientRect().bottom < document.querySelector('#snTour .tr-bt').getBoundingClientRect().top), 'the words sit above the buttons');
     await p.click('#snTour .tr-nx'); await sleep(250);
     ok(await p.evaluate(() => { const l = document.getElementById('snTour'); return !l || l.classList.contains('out') || getComputedStyle(l).opacity < 0.9; }), 'after the last NEXT the dark starts to lift away'); ok(await gone(), 'and it is gone');
@@ -83,14 +83,14 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => showPage('assets')); await sleep(300); await p.evaluate(() => showPage('home')); await sleep(3200);
     ok(!(await tour()), 'back on Home: no second tour (once only)');
     // INCOME: SKIP ends the tour
-    await p.evaluate(() => showPage('assets')); t = await waitTour(6000, 'Your earnings'); await snap('assets-1'); ok(t && await covers('.sn-set', t), 'Income opens its tour: the earnings card');
+    await p.evaluate(() => showPage('assets')); t = await waitTour(6000, 'Next settlement'); await snap('assets-1'); ok(t && await covers('.sn-st', t), 'Income opens its tour: the next settlement');
     await sleep(600); await p.click('#snTour .tr-sk'); ok(await gone(), 'SKIP ends the tour'); ok((await seenFlag('assets')) === '1', 'and it is remembered');
     // SHARE / TEAM / MY
-    for (const [pg, first, sel] of [['promo', 'Your invite link', '.sn-cp'], ['network', 'Your team', '.sn-t3'], ['account', 'Your balance', '.sn-two']]) {
+    for (const [pg, first, sel] of [['promo', 'Your invite link', '.sn-cp'], ['network', 'Invest', '.sn-t3 > div'], ['account', 'Your ID', '.sn-id']]) {
       await p.evaluate(g => showPage(g), pg); t = await waitTour(6000, first); await snap(pg + '-1'); ok(t && await covers(sel, t), pg + ' opens its tour: ' + first); await p.click('#snTour .tr-sk'); await gone(); }
     // a tab tap stops a running tour
     await p.evaluate(() => { ['home', 'assets', 'promo', 'network', 'account'].forEach(k => localStorage.removeItem('snTour_page_' + k)); });
-    await p.evaluate(() => showPage('network')); t = await waitTour(6000, 'Your team'); ok(t, 'a tour is running again (flags cleared)');
+    await p.evaluate(() => showPage('network')); t = await waitTour(6000, 'Invest'); ok(t, 'a tour is running again (flags cleared)');
     await p.evaluate(() => showPage('account')); await sleep(300); ok(await p.evaluate(() => !document.getElementById('snTour')), 'changing tab stops the running tour at once');
     // the admin switch turns it off for everyone
     await A('/admin/settings/update', { settings: { tutorialOn: false } });
@@ -103,7 +103,7 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => { try { localStorage.setItem('snack_lang', 'fr'); } catch (_) {} });
     await p.reload(); await p.waitForFunction(() => window.STATE && STATE.account && STATE.account.phone, null, { timeout: 25000 }); await sleep(2500); await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     await p.evaluate(() => showPage('network')); t = await waitTour(7000);
-    await snap('fr-team'); ok(t && t.title === 'Votre équipe' && t.sk === 'Passer' && t.nx === 'Suivant', 'in French the tour speaks French: ' + JSON.stringify(t && { t: t.title, sk: t.sk, nx: t.nx }));
+    await snap('fr-team'); ok(t && t.title === 'Investissement' && t.sk === 'Passer' && t.nx === 'Suivant', 'in French the tour speaks French: ' + JSON.stringify(t && { t: t.title, sk: t.sk, nx: t.nx }));
     ok(t && !/\b(team|invested|recharged)\b/i.test(t.text), 'no English left in the French words: ' + (t && t.text));
     ok(!errs.length, 'no page errors', errs);
     console.log('snack tour: ' + checks + ' checks' + (fails ? ', ' + fails + ' FAILED' : ' passed')); if (fails) process.exitCode = 1;

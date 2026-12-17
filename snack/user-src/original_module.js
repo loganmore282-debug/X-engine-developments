@@ -5828,6 +5828,14 @@ setTimeout(snBpResume, 2500);
     try { if (!/^(login|register)$/.test(String(name))) snTour.page(STATE.page); } catch (_) {}
     return r;
   };
+  // A sheet page (Recharge, Withdraw, Records, Wallet, Messages, Treasure Chest, Download, Password) opens its own tour once, after it has filled in.
+  const os = openSheet;
+  openSheet = function (title) {
+    try { snTour.stop(); } catch (_) {}
+    const r = os.apply(this, arguments);
+    try { snTour.sheet(title); } catch (_) {}
+    return r;
+  };
 })();
 setTimeout(function(){ try { window.snGpResume && window.snGpResume(); } catch (_) {} }, 2500);
 // ---- Inside Telegram (the Mini App): fill the screen, Telegram's own header colour, the Back button closes the open page, links open the Telegram way, and the app code in the start parameter is the invitation code.
