@@ -2445,6 +2445,9 @@ async function runAutoDeploy() {
     // the `pm2` CLI call only has to reach the separate pm2 daemon (a
     // systemd service, not a child of this process) before this process
     // itself goes away.
+    // The Uganda copy (Telegram Mini App) is a second pm2 process on the same code: reload it FIRST (it may not exist on a VPS without it, which is fine),
+    // then this one last, because reloading this process ends this function.
+    try { await runDeployCmd('pm2', ['reload', 'snack-ug-server'], DEPLOY_APP_DIR); console.log('Auto-deploy: Uganda copy reloaded'); } catch (e) { /* no Uganda copy here */ }
     await runDeployCmd('pm2', ['reload', 'snack-server'], DEPLOY_APP_DIR);
     console.log('Auto-deploy: pulled + reloaded successfully');
   } catch (e) {
