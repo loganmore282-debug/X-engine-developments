@@ -7754,6 +7754,16 @@ async function pesajetSummary() {
   for (const d of witSnap.docs) { const r = d.data(), amt = Number(r.net != null ? r.net : r.amount) || 0; if (r.status === 'processed') { s.paidOut += amt; s.paidOutCount++; } else if (r.status === 'sending') { s.pendingOut += amt; s.pendingOutCount++; } }
   s.net = s.collected - s.paidOut; return s;
 }
+// The pages a link can open directly, for Admin > Banners > "Page links". The list is pagelinks.js (shared with nginx and the tests); the bot name and the Mini App
+// link name let the panel also show the Telegram form of each link on the Uganda copy.
+app.post('/admin/page-links', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const s = await getSettings();
+    res.json({ status: 'success', pages: require('./pagelinks.js').PAGES, telegramOnly: !!s.telegramOnly && !!String(process.env.TELEGRAM_BOT_TOKEN || '').trim(),
+      botUsername: ((await telegramBot.username().catch(() => '')) || _tgMeName || '').replace(/^@/, ''), tgAppName: String(s.tgAppName || '').replace(/[^A-Za-z0-9_]/g, '') });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the page list' }); }
+});
 app.post('/admin/pesajet/summary', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try { const s = await pesajetSummary(); res.json({ status: 'success', summary: s, currency: currentRegion().currency, configured: pj.configured(), note: PESAJET_NOTE }); }

@@ -189,28 +189,32 @@ function splitButtons(text) {
 }
 const OT = {
   fr: {
-    got: (len, pic, nb) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).` + (pic ? '' : '\nPour ajouter une image, envoyez-la maintenant (sans légende).') + '\nQue voulez-vous en faire ?',
+    got: (len, pic, nb, mk) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).` + (mk && mk !== 'photo' ? ' Fichier joint : ' + mk + '.' : '') + (pic ? '' : '\nPour ajouter une image, envoyez-la maintenant (sans légende).') + '\nQue voulez-vous en faire ?',
     btnW: '👋 Enregistrer comme message de bienvenue', btnT: '🎁 Enregistrer comme message du coffre au trésor', btnX: '✖ Annuler', btnP: n => `🖼 Enregistrer comme image d’instruction ${n}`,
     savedP: n => `✅ Image d’instruction ${n} enregistrée. Les deux images partent avant le message du coffre au trésor.`, needPic: 'Envoyez d’abord l’image (comme photo), puis touchez ce bouton.',
     none: 'Rien n’est en attente. Envoyez-moi d’abord le message (texte, ou image avec légende). Pour des boutons, ajoutez à la fin des lignes : Bouton : Nom | https://lien',
-    cancelled: 'Annulé.', unsupported: 'Envoyez l’image comme photo (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Les vidéos et les fichiers ne sont pas pris en charge.',
+    cancelled: 'Annulé.', unsupported: 'Envoyez l’image comme photo (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Les vidéos et les fichiers ne sont pas pris en charge.', unsupportedL: 'Envoyez une photo, un GIF, une vidéo ou un fichier. Les autocollants et les messages vocaux ne sont pas pris en charge.',
     empty: 'Ajoutez du texte à votre message, puis renvoyez-le.', noCode: 'Le message du coffre doit contenir {code} à l’endroit où le code doit apparaître. Modifiez-le puis renvoyez-le.',
     tooLong: 'Le texte est trop long (3500 caractères au maximum). Raccourcissez-le puis renvoyez-le.', picFail: 'Je n’ai pas pu télécharger l’image (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Renvoyez-la.',
     savedW: (pic, nb) => `✅ Message de bienvenue enregistré (image : ${pic ? 'oui' : 'non'}, boutons : ${nb}). Il sera utilisé pour les nouveaux membres. Testez-le dans le panneau d’administration, onglet Telegram.`,
     savedT: (pic, nb, extra) => `✅ Message du coffre au trésor enregistré (image : ${pic ? 'oui' : 'non'}, bouton : ${nb ? 'oui' : 'non'}). Les prochains codes l’utiliseront.` + (extra ? '\nSeul le premier bouton est gardé.' : ''),
-    myid: id => `Votre identifiant Telegram : <code>${id}</code>\nSaisissez-le dans le panneau d’administration, onglet Telegram, pour que le bot n’écoute que vous.`
+    myid: id => `Votre identifiant Telegram : <code>${id}</code>\nSaisissez-le dans le panneau d’administration, onglet Telegram, pour que le bot n’écoute que vous.`,
+    btnB: '📣 Envoyer à tous ceux qui ont écrit au bot', bcYes: '✅ Oui, envoyer maintenant', bcAsk: (n, mk, nb) => `Voici l’aperçu ci-dessus. Il partira maintenant vers ${n} personne(s)` + (mk ? ' (avec ' + mk + ')' : '') + (nb ? `, ${nb} bouton(s)` : '') + '. Envoyer ?',
+    bcStarted: n => `✅ Envoi en cours vers ${n} personne(s). Suivez-le dans le panneau d’administration, onglet Telegram, « Historique des messages ».`, photoOnly: 'Le message de bienvenue et celui du coffre ne peuvent avoir qu’une photo (pas de GIF, vidéo ou fichier). Utilisez « Envoyer à tous » pour ceux-là, ou envoyez une photo.'
   },
   en: {
-    got: (len, pic, nb) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).` + (pic ? '' : '\nTo add a picture, send it now (no caption needed).') + '\nWhat should I do with it?',
+    got: (len, pic, nb, mk) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).` + (mk && mk !== 'photo' ? ' Attached: ' + mk + '.' : '') + (pic ? '' : '\nTo add a picture, send it now (no caption needed).') + '\nWhat should I do with it?',
     btnW: '👋 Save as the welcome message', btnT: '🎁 Save as the treasure chest message', btnX: '✖ Cancel', btnP: n => `🖼 Save as instruction picture ${n}`,
     savedP: n => `✅ Instruction picture ${n} saved. The two pictures go out before the treasure chest message.`, needPic: 'Send the picture first (as a photo), then tap this button.',
     none: 'Nothing is waiting. Send me the message first (text, or a picture with a caption). For buttons, add lines at the end like: Button: Name | https://link',
-    cancelled: 'Cancelled.', unsupported: 'Send the picture as a photo (JPG, PNG, WEBP or GIF under 3 MB). Videos and files are not supported.',
+    cancelled: 'Cancelled.', unsupported: 'Send the picture as a photo (JPG, PNG, WEBP or GIF under 3 MB). Videos and files are not supported.', unsupportedL: 'Send a photo, a GIF, a video or a file. Stickers and voice messages are not supported.',
     empty: 'Add some text to your message, then send it again.', noCode: 'The treasure chest message must contain {code} where the code should appear. Change it and send it again.',
     tooLong: 'The text is too long (3500 characters at most). Shorten it and send it again.', picFail: 'I could not download the picture (JPG, PNG, WEBP or GIF under 3 MB). Send it again.',
     savedW: (pic, nb) => `✅ Welcome message saved (picture: ${pic ? 'yes' : 'no'}, buttons: ${nb}). It is used for new members now. Test it in the admin panel, Telegram tab.`,
     savedT: (pic, nb, extra) => `✅ Treasure chest message saved (picture: ${pic ? 'yes' : 'no'}, button: ${nb ? 'yes' : 'no'}). The next codes use it.` + (extra ? '\nOnly the first button is kept.' : ''),
-    myid: id => `Your Telegram ID: <code>${id}</code>\nEnter it in the admin panel, Telegram tab, so the bot listens only to you.`
+    myid: id => `Your Telegram ID: <code>${id}</code>\nEnter it in the admin panel, Telegram tab, so the bot listens only to you.`,
+    btnB: '📣 Send to everyone who messaged the bot', bcYes: '✅ Yes, send it now', bcAsk: (n, mk, nb) => `That is the preview above. It will go to ${n} ${n === 1 ? 'person' : 'people'} now` + (mk ? ' (with a ' + mk + ')' : '') + (nb ? `, ${nb} button(s)` : '') + '. Send it?',
+    bcStarted: n => `✅ Sending to ${n} ${n === 1 ? 'person' : 'people'}. Follow it in the admin panel, Telegram tab, Message history.`, photoOnly: 'The welcome and treasure chest messages can carry a photo only (not a GIF, video or file). Use Send to everyone for those, or send a photo.'
   }
 };
 // The two instruction pictures (botMedia/howto1, howto2) go out BEFORE the code: dropPicLeadMin minutes before each daily time (0 = right before the code message).
@@ -372,34 +376,66 @@ module.exports = function createBot(ctx) {
   }
   // ---------- LEAN bot: the owner writes to everyone who messaged the bot ----------
   let bcBusy = false;
-  async function sendBroadcastTo(chatId, rich, rawBody, rows) {
-    const markup = rows && rows.length ? { inline_keyboard: rows } : undefined;
-    try { return await tg('sendMessage', { chat_id: chatId, text: rich, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: markup }); }
-    catch (e) { if (e.code === 403 || e.code === 429) throw e; return tg('sendMessage', { chat_id: chatId, text: rawBody, disable_web_page_preview: true, reply_markup: markup }); }   // Telegram could not read the formatting: the plain text goes instead
+  const BC_MEDIA = { photo: ['sendPhoto', 'photo'], animation: ['sendAnimation', 'animation'], video: ['sendVideo', 'video'], document: ['sendDocument', 'document'] };
+  const unEsc = h => String(h).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  // ONE member's copy of a message: text only, or a photo / GIF / video / file with the text as its caption (a long text follows the media as its own message, so nothing is cut).
+  // item = { text (the saved markup: <b>, links, animated emoji), buttons: [{text,url}], media: { kind, fileId } | null }
+  async function sendBcTo(chatId, item) {
+    const rich = item.text ? fmtRich(item.text) : '', plain = unEsc(stripRich(rich)), rows = (item.buttons || []).slice(0, 4).map(b => [{ text: b.text, url: b.url }]), markup = rows.length ? { inline_keyboard: rows } : undefined;
+    const sendText = async () => { try { return await tg('sendMessage', { chat_id: chatId, text: rich, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: markup }); } catch (e) { if (e.code === 403 || e.code === 429) throw e; return tg('sendMessage', { chat_id: chatId, text: plain, disable_web_page_preview: true, reply_markup: markup }); } };   // Telegram could not read the formatting: the plain text goes instead
+    const m = item.media && BC_MEDIA[item.media.kind] ? item.media : null;
+    if (!m) return sendText();
+    const [method, field] = BC_MEDIA[m.kind], inCaption = !!rich && rich.length <= 1000, base = { chat_id: chatId, [field]: m.fileId };
+    if (m.kind === 'video') base.supports_streaming = true;
+    const first = Object.assign({}, base, inCaption ? { caption: rich, parse_mode: 'HTML' } : {}, inCaption && markup ? { reply_markup: markup } : (!rich && markup ? { reply_markup: markup } : {}));
+    let sent; try { sent = await tg(method, first); } catch (e) { if (e.code === 403 || e.code === 429 || !inCaption) throw e; sent = await tg(method, Object.assign({}, base, { caption: plain.slice(0, 1000), reply_markup: markup })); }
+    if (rich && !inCaption) await sendText();
+    return sent;
   }
-  async function startBroadcast(raw) {
-    const sp = splitButtons(String(raw || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')), body = sp.text.trim();
-    if (!body) throw new Error('Write the message first.'); if (body.length > TEXT_MAX) throw new Error('The message is too long (' + TEXT_MAX + ' characters at most).');
+  async function bcHistory() { try { const hs = await db.collection('botBroadcasts').orderBy('at', 'desc').limit(30).get(), out = []; hs.forEach(d => { const x = d.data() || {}; out.push({ id: d.id, at: Number(x.at) || 0, by: x.by === 'bot' ? 'bot' : 'admin', text: String(x.text || ''), media: String(x.media || ''), buttons: Number(x.buttons) || 0, total: Number(x.total) || 0, sent: Number(x.sent) || 0, blocked: Number(x.blocked) || 0, failed: Number(x.failed) || 0, running: x.running === true, doneAt: Number(x.doneAt) || 0 }); }); return out; } catch (_) { return []; } }
+  // Starts a broadcast and records it (Admin > Telegram > Message history). Returns the stats at once; the sending carries on in the background.
+  async function startBroadcastItem(item, by) {
+    const body = String(item.text || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim(), media = item.media && BC_MEDIA[item.media.kind] && item.media.fileId ? item.media : null;
+    if (!body && !media) throw new Error('Write the message first.'); if (body.length > TEXT_MAX) throw new Error('The message is too long (' + TEXT_MAX + ' characters at most).');
     if (!TOKEN() || !st.me) throw new Error('The bot is not running yet. Switch it on and save first.');
     if (bcBusy) throw new Error('A message is being sent right now. Wait until it is finished.');
-    const rows = sp.buttons.slice(0, 4).map(b => [{ text: b.text, url: b.url }]), rich = fmtRich(body);
+    const buttons = (item.buttons || []).filter(b => b && b.text && /^https?:\/\/\S{3,480}$/.test(String(b.url || ''))).slice(0, 4).map(b => ({ text: String(b.text).slice(0, 40), url: String(b.url) })), it = { text: body, buttons, media };
     const snap = await db.collection('botChats').get(), chats = []; snap.forEach(d => { const c = d.data(); if (c && c.blocked !== true) chats.push(d.id); });
     if (!chats.length) throw new Error('Nobody has messaged the bot yet.');
     bcBusy = true; const stats = { at: Date.now(), total: chats.length, sent: 0, blocked: 0, failed: 0, running: true, chars: body.length };
-    await saveConfig({ bcStats: stats });
+    const hid = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), hist = () => db.collection('botBroadcasts').doc(hid).set({ at: stats.at, by: by || 'admin', text: body.slice(0, 600), media: media ? media.kind : '', buttons: buttons.length, total: stats.total, sent: stats.sent, blocked: stats.blocked, failed: stats.failed, running: stats.running, doneAt: stats.doneAt || 0 }).catch(() => {});
+    await saveConfig({ bcStats: stats }); await hist();
     (async () => {
       try {
         for (const id of chats) {
           if (st.stop) break;
-          try { try { await sendBroadcastTo(id, rich, body, rows); } catch (e) { if (e.code === 429 && e.retry) { await sleepMs(Math.min(30, Number(e.retry) || 1) * 1000); await sendBroadcastTo(id, rich, body, rows); } else throw e; } stats.sent++; }
+          try { try { await sendBcTo(id, it); } catch (e) { if (e.code === 429 && e.retry) { await sleepMs(Math.min(30, Number(e.retry) || 1) * 1000); await sendBcTo(id, it); } else throw e; } stats.sent++; }
           catch (e) { if (e.code === 403) { stats.blocked++; await putChat(id, { blocked: true }).catch(() => {}); } else stats.failed++; }
-          if ((stats.sent + stats.blocked + stats.failed) % 20 === 0) await saveConfig({ bcStats: Object.assign({}, stats) }).catch(() => {});
+          if ((stats.sent + stats.blocked + stats.failed) % 20 === 0) { await saveConfig({ bcStats: Object.assign({}, stats) }).catch(() => {}); await hist(); }
           await sleepMs(DEV ? 5 : 40);   // under Telegram's limit of about 30 messages a second
         }
       } catch (e) { log.warn && log.warn('Broadcast stopped: ' + e.message); }
-      stats.running = false; stats.doneAt = Date.now(); await saveConfig({ bcStats: Object.assign({}, stats) }).catch(() => {}); await audit('bot_broadcast', { total: stats.total, sent: stats.sent, blocked: stats.blocked, failed: stats.failed }); bcBusy = false;
+      stats.running = false; stats.doneAt = Date.now(); await saveConfig({ bcStats: Object.assign({}, stats) }).catch(() => {}); await hist(); await audit('bot_broadcast', { total: stats.total, sent: stats.sent, blocked: stats.blocked, failed: stats.failed, by: by || 'admin', media: media ? media.kind : '' }); bcBusy = false;
     })();
     return stats;
+  }
+  // the admin box: plain text with the optional "Button: Name | https://link" lines
+  async function startBroadcast(raw) {
+    const sp = splitButtons(String(raw || '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''));
+    return startBroadcastItem({ text: sp.text, buttons: sp.buttons.slice(0, 4) }, 'admin');
+  }
+  // the owner's message in the bot chat: Send to everyone shows the preview (exactly what members will get) and asks; Yes sends it
+  async function bcFromBot(data, chat, f, o) {
+    const text = String(f.text || ''), media = f.bc && BC_MEDIA[f.bc.kind] ? f.bc : null, buttons = (Array.isArray(f.buttons) ? f.buttons : []).filter(b => b && b.text && /^https?:\/\/\S{3,480}$/.test(String(b.url || ''))).slice(0, 4);
+    if (!text.trim() && !media) return say(chat.id, o.empty); if (text.length > TEXT_MAX) return say(chat.id, o.tooLong);
+    const snap = await db.collection('botChats').get(); let n = 0; snap.forEach(d => { const c = d.data(); if (c && c.blocked !== true) n++; });
+    if (!n) return say(chat.id, 'Nobody has messaged the bot yet.');
+    if (data === 'fmt:b') {
+      try { await sendBcTo(String(chat.id), { text, buttons, media }); } catch (e) { log.warn && log.warn('Broadcast preview failed: ' + e.message); return say(chat.id, 'Telegram would not accept this message: ' + esc(String(e.message || '').slice(0, 160))); }
+      return say(chat.id, o.bcAsk(n, media && media.kind !== 'photo' ? media.kind : (media ? 'photo' : ''), buttons.length), kb([[{ text: o.bcYes, callback_data: 'fmt:by' }], [{ text: o.btnX, callback_data: 'fmt:x' }]]));
+    }
+    try { const stats = await startBroadcastItem({ text, buttons, media }, 'bot'); await putChat(chat.id, { fmt: null }); return say(chat.id, o.bcStarted(stats.total)); }
+    catch (e) { return say(chat.id, esc(String(e.message || 'Could not send it'))); }
   }
 
   // ---------- members, check-in, referral rewards ----------
@@ -647,11 +683,14 @@ module.exports = function createBot(ctx) {
     const c = await getChat(chat.id);
     if (msg.media_group_id) { if (c.fmtGroup === msg.media_group_id) return true; await putChat(chat.id, { fmtGroup: msg.media_group_id }); }   // an album: only its first picture counts
     const raw = typeof msg.text === 'string' ? msg.text : (typeof msg.caption === 'string' ? msg.caption : ''), ents = msg.entities || msg.caption_entities || [];
-    let fileId = '';
-    if (Array.isArray(msg.photo) && msg.photo.length) fileId = String((msg.photo[msg.photo.length - 1] || {}).file_id || '');
-    else if (msg.document && /^image\/(jpeg|png|webp|gif)$/.test(String(msg.document.mime_type || ''))) fileId = String(msg.document.file_id || '');
-    else if (msg.animation || msg.video || msg.document || msg.sticker || msg.audio || msg.voice || msg.video_note) { await say(chat.id, o.unsupported); return true; }
-    if (!raw.trim() && !fileId) { await say(chat.id, o.none); return true; }
+    let fileId = '', media = null;   // fileId = a picture the welcome / treasure / instruction flows download; media = what Send to everyone can carry (photo, GIF, video, file)
+    if (Array.isArray(msg.photo) && msg.photo.length) { fileId = String((msg.photo[msg.photo.length - 1] || {}).file_id || ''); media = { kind: 'photo', fileId }; }
+    else if (msg.document && /^image\/(jpeg|png|webp|gif)$/.test(String(msg.document.mime_type || ''))) { fileId = String(msg.document.file_id || ''); media = { kind: 'document', fileId }; }
+    else if (LEAN && msg.animation && msg.animation.file_id) media = { kind: 'animation', fileId: String(msg.animation.file_id) };
+    else if (LEAN && msg.video && msg.video.file_id) media = { kind: 'video', fileId: String(msg.video.file_id) };
+    else if (LEAN && msg.document && msg.document.file_id) media = { kind: 'document', fileId: String(msg.document.file_id) };
+    else if (msg.animation || msg.video || msg.document || msg.sticker || msg.audio || msg.voice || msg.video_note) { await say(chat.id, LEAN ? o.unsupportedL : o.unsupported); return true; }
+    if (!raw.trim() && !media) { await say(chat.id, o.none); return true; }
     const sp = splitButtons(raw), body = sp.text, clipped = ents.filter(e => e && e.offset < body.length);
     const buttons = sp.buttons.slice(); const rm = msg.reply_markup && msg.reply_markup.inline_keyboard;
     if (Array.isArray(rm)) for (const row of rm) for (const b of (Array.isArray(row) ? row : [])) if (b && b.text && /^https?:\/\/\S{3,480}$/.test(String(b.url || '')) && !buttons.some(x => x.url === b.url)) buttons.push({ text: String(b.text).slice(0, 40), url: b.url });
@@ -661,14 +700,20 @@ module.exports = function createBot(ctx) {
     const waiting = c.fmt && c.fmt.at && Date.now() - c.fmt.at <= FMT_TTL ? c.fmt : null;
     if (waiting && fileId && !stored && !btns.length && (waiting.text || (waiting.buttons || []).length)) { stored = String(waiting.text || ''); btns = (waiting.buttons || []).slice(0, 4); }
     else if (waiting && !fileId && waiting.fileId && !String(waiting.text || '').trim() && !(waiting.buttons || []).length) fileId = waiting.fileId;
-    await putChat(chat.id, { fmt: { text: stored, fileId, buttons: btns, at: Date.now() } });
-    await say(chat.id, o.got(stored.length, !!fileId, btns.length), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }]].concat(fileId ? [[{ text: o.btnP(1), callback_data: 'fmt:p1' }], [{ text: o.btnP(2), callback_data: 'fmt:p2' }]] : [], [[{ text: o.btnX, callback_data: 'fmt:x' }]])));
+    // the same pairing for a GIF / video / file and its text (Send to everyone)
+    if (LEAN && waiting && media && !fileId && !stored && !btns.length && (waiting.text || (waiting.buttons || []).length)) { stored = String(waiting.text || ''); btns = (waiting.buttons || []).slice(0, 4); }
+    else if (LEAN && waiting && !media && waiting.bc && !String(waiting.text || '').trim() && !(waiting.buttons || []).length) media = waiting.bc;
+    if (!media && fileId) media = { kind: 'photo', fileId };
+    await putChat(chat.id, { fmt: { text: stored, fileId, buttons: btns, at: Date.now(), bc: media || null } });
+    await say(chat.id, o.got(stored.length, !!fileId, btns.length, media && media.kind), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }]].concat(fileId ? [[{ text: o.btnP(1), callback_data: 'fmt:p1' }], [{ text: o.btnP(2), callback_data: 'fmt:p2' }]] : [], LEAN ? [[{ text: o.btnB, callback_data: 'fmt:b' }]] : [], [[{ text: o.btnX, callback_data: 'fmt:x' }]])));
     return true;
   }
   async function ownerSave(cb, data, chat, from, lang) {
     const o = OT[lang], c = await getChat(chat.id), f = c.fmt;
     if (data === 'fmt:x') { await putChat(chat.id, { fmt: null }); return say(chat.id, o.cancelled); }
     if (!f || !f.at || Date.now() - f.at > FMT_TTL) return say(chat.id, o.none);
+    if (LEAN && (data === 'fmt:b' || data === 'fmt:by')) return bcFromBot(data, chat, f, o);
+    if (LEAN && f.bc && f.bc.kind !== 'photo' && !f.fileId) return say(chat.id, o.photoOnly);   // a GIF / video / file can only be broadcast
     if (data === 'fmt:p1' || data === 'fmt:p2') {   // an instruction picture (the text, if any, is not used)
       if (!f.fileId) return say(chat.id, o.needPic); let pic; try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); }
       const n = data === 'fmt:p1' ? 1 : 2; await db.collection('botMedia').doc('howto' + n).set({ mime: pic.mime, b64: pic.b64, size: pic.size, fileId: '', at: Date.now() }); await putChat(chat.id, { fmt: null }); await audit('bot_howto' + n + '_picture_sent', { size: pic.size }); return say(chat.id, o.savedP(n));
@@ -734,7 +779,7 @@ module.exports = function createBot(ctx) {
     if (!chat || chat.type !== 'private') return;
     const cfg = await config();
     if (LEAN && /^tk:x:T\d+$/.test(data)) { if (!targetsOf(cfg).includes(String(chat.id))) return; return void (await closeFull(data.slice(5), from.username || from.first_name || 'agent', chat.id)); }
-    if (/^fmt:(?:[wtx]|p[12])$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
+    if (/^fmt:(?:[wtxb]|by|p[12])$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
     if (data === 'ok:join') { memberCache.delete(String(from.id)); if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, true); return LEAN ? leanWelcome(chat.id, from, cfg) : showMenu(chat.id, lang); }
     if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, false);
     if (LEAN) return;
@@ -928,7 +973,7 @@ module.exports = function createBot(ctx) {
       try { const d = await db.collection('botMedia').doc('drop').get(); if (d.exists && d.data().b64) dropImage = { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) }; } catch (_) {}
       const pics = []; for (const doc of HOWTO) { try { const d = await db.collection('botMedia').doc(doc).get(); pics.push(d.exists && d.data().b64 ? { mime: d.data().mime, kb: Math.round((d.data().size || 0) / 1024) } : null); } catch (_) { pics.push(null); } }
       let chatCount = 0, blockedCount = 0; try { const cs = await db.collection('botChats').get(); cs.forEach(d => { if (d.data().blocked === true) blockedCount++; else chatCount++; }); } catch (_) {}
-      res.json({ status: 'success', lean: LEAN, chatCount, blockedCount, channel: { id: cfg.channelChatId || '', title: cfg.channelTitle || '', url: cfg.channelUrl || '', require: cfg.requireJoin !== false, error: st.groupError || '' }, agents: targetsOf(cfg), broadcast: cfg.bcStats || null, tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', latency: { n: lat.n, avgMs: lat.avgMs, maxMs: lat.maxMs, lastMs: lat.lastMs, lagSec: lat.lagSec, slow: lat.slow }, lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
+      res.json({ status: 'success', lean: LEAN, chatCount, blockedCount, channel: { id: cfg.channelChatId || '', title: cfg.channelTitle || '', url: cfg.channelUrl || '', require: cfg.requireJoin !== false, error: st.groupError || '' }, agents: targetsOf(cfg), broadcast: cfg.bcStats || null, history: await bcHistory(), tokenSet: !!TOKEN(), running: st.running && !!st.me, botUsername: st.me ? st.me.username : '', latency: { n: lat.n, avgMs: lat.avgMs, maxMs: lat.maxMs, lastMs: lat.lastMs, lagSec: lat.lagSec, slow: lat.slow }, lastError: st.lastError, groupError: st.groupError, lastOkAt: st.lastOkAt, welcomeImage: image,
         pairCode: cfg.pairCode && cfg.pairExpires > Date.now() ? { code: cfg.pairCode, secondsLeft: Math.ceil((cfg.pairExpires - Date.now()) / 1000) } : null,
         config: { enabled: cfg.enabled, dropPin: cfg.dropPin !== false, dropPinError: cfg.dropPinError || '', ownerTgId: String(cfg.ownerTgId || ''), groupLinked: !!cfg.groupChatId, requireGroup: cfg.requireGroup !== false, checkinEnabled: cfg.checkinEnabled === true, checkinReward: cfg.checkinReward, refTiers: tiersFull(cfg), refEnabled: cfg.refEnabled !== false, refAuto: cfg.refAuto !== false, drop: { enabled: cfg.dropEnabled === true, times: cfg.dropTimes || '', toGroup: cfg.dropToGroup !== false, toUsers: cfg.dropToUsers !== false, everyMin: cfg.dropEveryMin, from: cfg.dropFrom || '', to: cfg.dropTo || '', min: cfg.dropMin, max: cfg.dropMax, uses: cfg.dropUses, expireMin: cfg.dropExpireMin, buyersOnly: cfg.dropBuyersOnly === true, text: cfg.dropText || '', buttonText: cfg.dropButtonText || '', buttonUrl: cfg.dropButtonUrl || '', lastAt: Number(cfg.lastDropAt) || 0, nextAt: nextDropAt(cfg), stats: cfg.dropStats || null, error: cfg.dropError || '', image: dropImage, pics, picLead: Number(cfg.dropPicLeadMin) || 0, picStats: cfg.dropPicStats || null, defaultText: (Math.round(Number(cfg.dropUses)) >= 1 ? DROP_TEXT : DROP_TEXT_ALL)[cfg.botLang === 'en' ? 'en' : 'fr'] }, refNeedPurchase: cfg.refNeedPurchase !== false, botLang: (cfg.botLang === 'en' || cfg.botLang === 'auto') ? cfg.botLang : 'fr',
           mod: { modEnabled: cfg.modEnabled, modLinks: cfg.modLinks, modSpam: cfg.modSpam, modFlood: cfg.modFlood, modJoinLeave: cfg.modJoinLeave, modWarn: cfg.modWarn, floodMax: cfg.floodMax, floodSecs: cfg.floodSecs, strikeLimit: cfg.strikeLimit, muteMinutes: cfg.muteMinutes, linkAllow: cfg.linkAllow, bannedWords: cfg.bannedWords, welcomeEnabled: cfg.welcomeEnabled, welcomeText: (LEAN && (!String(cfg.welcomeText || '').trim() || String(cfg.welcomeText).trim() === DEFAULTS.welcomeText)) ? LEAN_T.welcome : cfg.welcomeText, welcomeDeleteSecs: cfg.welcomeDeleteSecs, welcomeButtons: cfg.welcomeButtons || [] } } });

@@ -3354,6 +3354,27 @@ function drawPayNumbers(){
     if (d.status === 'success' && _bp) _bp = Object.assign({}, _bp, { bankcode: $('bpCode').value.trim(), enabled: $('bpOn').checked, payoutEnabled: $('bpPoOn').checked, payoutZero: $('bpPoZero').checked, payoutBankcode: $('bpPoCode').value.trim(), payoutEmail: $('bpPoMail').value.trim() });
   };
 }
+// Banners > Page links: every page a link can open, with its path and the full link, one tap to copy. The list comes from the server (pagelinks.js).
+async function drawPageLinks(){
+  const rows = $('plRows'), inp = $('plOrigin'); if (!rows || !inp) return;
+  let saved = ''; try { saved = localStorage.getItem('snk_pl_origin') || ''; } catch (_) {}
+  inp.value = saved || location.origin;
+  const r = await api('/admin/page-links', {}); if (!$('plRows')) return;
+  if (r.status !== 'success') { rows.innerHTML = '<tr><td colspan="4">' + esc(r.message || 'Could not load the page list') + '</td></tr>'; return; }
+  const bot = r.botUsername || '', app = r.tgAppName || '';
+  const origin = () => String(inp.value || '').trim().replace(/\/+$/, '');
+  const draw = () => {
+    const o = origin();
+    rows.innerHTML = (r.pages || []).map(p => {
+      const url = o + '/' + p.slug;
+      return '<tr><td><b>' + esc(p.name) + '</b><div class="muted" style="font-size:12px">' + esc(p.note || '') + '</div></td><td><code>/' + esc(p.slug) + '</code></td><td style="word-break:break-all"><code>' + esc(url) + '</code></td><td><button class="btn sm ghost" data-plcopy="' + esc(url) + '">Copy</button></td></tr>';
+    }).join('');
+    const tg = $('plTg'); if (tg) tg.innerHTML = (r.telegramOnly && bot) ? 'On Telegram, the same page opens from <code>https://t.me/' + esc(bot) + (app ? '/' + esc(app) : '') + '?startapp=go_share</code> (swap <code>share</code> for any page name above).' : '';
+  };
+  draw();
+  inp.addEventListener('input', () => { try { localStorage.setItem('snk_pl_origin', origin()); } catch (_) {} draw(); });
+  rows.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-plcopy]'); if (b) copyText(b.getAttribute('data-plcopy'), b, 'Link copied'); });
+}
 async function renderBanners(){
   const [r, br, cir, bar, annr] = await Promise.all([
     api('/admin/settings'), api('/admin/banner'), api('/admin/snack-images'), api('/admin/brand-assets'), api('/admin/announcement-image')
@@ -3501,6 +3522,15 @@ async function renderBanners(){
       <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="loaderBgFile" accept="image/*" hidden></label>
     </div>
 
+    <h2 class="sec">Page links</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">Give someone a link that opens one page of the app directly. The member signs in first if needed, then lands on that page. Only you see this list.</p>
+      <label>Website address <span class="muted">(the address members open the app on)</span></label>
+      <input id="plOrigin" maxlength="120" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <div class="table-scroll" style="margin-top:10px"><table><thead><tr><th>Page</th><th>Path</th><th>Full link</th><th></th></tr></thead><tbody id="plRows"><tr><td colspan="4">${spinnerHtml()}</td></tr></tbody></table></div>
+      <p class="muted" id="plTg" style="margin-bottom:0"></p>
+    </div>
+
     <h2 class="sec">Link preview (Telegram)</h2>
     <div class="panel-card">
       <p class="muted" style="margin-top:0">What shows when someone pastes a link to the app in Telegram, WhatsApp, Facebook, X, Slack, Discord and other apps: the app name, your text, and a wide picture underneath. The Cameroon invite link is this website link, so it shows this card everywhere; on the Uganda copy the invite link members share is the t.me link of the bot, which shows Telegram's own card of the bot (set in BotFather), and this card shows for the website link. Those apps remember a link for a while, so a change may take some time to show on a link that was already shared. (A link that starts with t.me shows Telegram's own card of the bot, set in BotFather, not this one.)</p>
@@ -3633,6 +3663,7 @@ function wireBannerHandlers(){
       if (d.status==='success') renderBanners();
     })());
   });
+  drawPageLinks();
   wireSnackImageSlot('authhero', 'authHeroFile', 'authHeroClear', 'Banner saved, live on Log In and Sign Up', 'Banner removed');
   wireSnackImageSlot('authlogo', 'authLogoFile', 'authLogoClear', 'Circle logo saved, live on Log In and Sign Up', 'Circle logo removed');
   wireSnackImageSlot('linkpreview', 'linkPreviewFile', 'linkPreviewClear', 'Link preview picture saved', 'Link preview picture removed');
@@ -3734,10 +3765,14 @@ ${LEAN?'':`
       <div class="row" style="gap:8px;align-items:flex-end"><div style="flex:2"><label>Agent's Telegram ID</label><input id="agIn" inputmode="numeric" maxlength="15" placeholder="123456789"></div><div style="flex:1"><button class="btn ghost sm" id="agAdd" style="margin-top:4px">Add agent</button></div></div>
       <button class="btn ghost sm" id="agTest" style="margin-top:4px">Send a test message to the agents</button>
       <h3 style="margin:16px 0 4px;font-size:15px">Message to everyone who messaged the bot</h3>
-      <p class="muted" style="margin:0 0 6px">${esc(String(r.chatCount||0))} people can be reached${r.blockedCount?' ('+esc(String(r.blockedCount))+' blocked the bot and are skipped)':''}. Bold text and links are kept. To add buttons, finish the message with lines like: <code>Button: Open the app | https://example.com</code> (up to 4).</p>
+      <p class="muted" style="margin:0 0 6px">${esc(String(r.chatCount||0))} people can be reached${r.blockedCount?' ('+esc(String(r.blockedCount))+' blocked the bot and are skipped)':''}.</p>
+      <div class="panel-card" style="background:var(--soft,rgba(255,149,0,.08));margin:0 0 8px"><b>Easiest: write it in the bot chat.</b> <span class="muted">Open your bot in Telegram (your Telegram ID must be saved above) and send the message there. For <b>bold</b>, select the text and choose Bold in Telegram's own menu. Attach a photo, GIF or video, or send them together. For buttons, finish the text with lines like <code>Button: Open the app | https://example.com</code> (up to 4). The bot shows a preview exactly as members will see it, then asks before it sends.</span></div>
+      <p class="muted" style="margin:0 0 6px">Or type a plain message here (bold with &lt;b&gt;text&lt;/b&gt;, links and Button lines work too):</p>
       <textarea id="bcText" rows="5" maxlength="3500" placeholder="Write your message here"></textarea>
       <button class="btn ghost sm" id="bcSend" style="margin-top:6px">Send to everyone</button>
       ${r.broadcast?`<p class="muted" style="margin:6px 0 2px">${r.broadcast.running?'Sending now: ':'Last message: '}${esc(String(r.broadcast.sent))} of ${esc(String(r.broadcast.total))} sent${r.broadcast.blocked?', '+esc(String(r.broadcast.blocked))+' blocked the bot':''}${r.broadcast.failed?', '+esc(String(r.broadcast.failed))+' failed':''}${r.broadcast.at?' ('+esc(fdate(r.broadcast.at))+')':''}.</p>`:''}
+      <h3 style="margin:16px 0 4px;font-size:15px">Message history</h3>
+      ${(r.history||[]).length?`<div class="table-scroll"><table><thead><tr><th>When</th><th>From</th><th>Message</th><th>Sent</th></tr></thead><tbody>${(r.history||[]).map(h=>`<tr><td>${esc(fdate(h.at))}</td><td>${h.by==='bot'?'Bot chat':'Admin box'}</td><td style="max-width:260px;word-break:break-word">${esc(String(h.text||'').replace(/<[^>]*>/g,'').slice(0,140))||'<i>(no text)</i>'}${h.media?` <span class="muted">[${esc(h.media==='animation'?'GIF':h.media)}]</span>`:''}${h.buttons?` <span class="muted">[${esc(String(h.buttons))} button${h.buttons===1?'':'s'}]</span>`:''}</td><td>${esc(String(h.sent))} of ${esc(String(h.total))}${h.running?' (sending)':''}${h.blocked?`<div class="muted" style="font-size:12px">${esc(String(h.blocked))} blocked</div>`:''}${h.failed?`<div class="muted" style="font-size:12px">${esc(String(h.failed))} failed</div>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted" style="margin:0">Nothing sent yet. Every message you send to everyone is listed here.</p>'}
       `:''}
 ${LEAN?'':`
       <h3 style="margin:16px 0 4px;font-size:15px">Group</h3>

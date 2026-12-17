@@ -18,7 +18,7 @@ const fake = http.createServer((req, res) => { let b = ''; req.on('data', d => {
   if (method === 'sendMessage' && rejectEmoji && /<tg-emoji/.test(p.text || '')) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: can't parse entities" })); }
   if (method === 'sendMessage' && forbid.has(String(p.chat_id))) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' })); }
   if (method === 'sendMessage') { const m = { message_id: ++mid, chat: { id: p.chat_id } }; sent.push({ chat: String(p.chat_id), text: p.text, id: m.message_id, kb: p.reply_markup }); return reply(m); }
-  if (method === 'sendPhoto' || method === 'sendAnimation') { const id = ++mid; sent.push({ chat: String(p.chat_id), media: method, upload: !!p.__multipart, fileId: p.photo || p.animation, caption: p.caption, kb: p.reply_markup, id }); return reply({ message_id: id, photo: [{ file_id: 'FILE-1' }] }); }
+  if (method === 'sendPhoto' || method === 'sendAnimation' || method === 'sendVideo' || method === 'sendDocument') { const id = ++mid; sent.push({ chat: String(p.chat_id), media: method, upload: !!p.__multipart, fileId: p.photo || p.animation || p.video || p.document, caption: p.caption, kb: p.reply_markup, id }); return reply({ message_id: id, photo: [{ file_id: 'FILE-1' }] }); }
   if (method === 'getChatMember') { const id = String(p.user_id); if (slowIds.has(id)) await sleep(2500); return reply({ status: admins.has(id) ? 'administrator' : (inGroup.has(id) ? 'member' : 'left'), user: { id: p.user_id } }); }
   if (method === 'copyMessage') { const m = { message_id: ++mid }; copies.push({ to: String(p.chat_id), from: String(p.from_chat_id), reply: p.reply_to_message_id, id: m.message_id }); return reply(m); }
   if (method === 'getChat') return reply({ id: p.chat_id, title: 'Snack Family' });
@@ -98,6 +98,45 @@ const boot = async env => { child = spawn(process.execPath, ['server.js'], { cwd
   for (let k = 0; k < 80 && (await status()).broadcast.running; k++) await sleep(150); const bc = (await status()).broadcast; eq([bc.running, bc.sent + bc.blocked + bc.failed], [false, total], 'it finishes and every person is accounted for'); eq(bc.blocked, 1, 'one person had blocked the bot');
   for (const who of ['900', '901']) { const m = sent.find(s => after(i0)(s) && s.chat === who && /Big news/.test(s.text)); ok(m && /<b>Big news<\/b>/.test(m.text) && ((m.kb || {}).inline_keyboard || []).flat().some(b => b.url === 'https://app.example'), 'person ' + who + ' got it with bold text and the button', m); }
   ok(!sent.some(s => after(i0)(s) && s.chat === '902'), 'the person who blocked the bot got nothing'); eq((await status()).chatCount, total - 1, 'and is not counted any more');
+  // ---- the owner writes the message IN THE BOT CHAT: bold (Telegram's own), a GIF / photo / video, buttons; a preview, a question, then it goes out and is kept in the history
+  { const done = async () => { for (let k = 0; k < 120 && (await status()).broadcast.running; k++) await sleep(100); };
+    // a GIF with a bold caption and a button line
+    i0 = mark(); say(70000, undefined, { extra: { animation: { file_id: 'GIF-1' }, caption: 'Flash sale now\nButton: Open the app | https://app.example', caption_entities: [{ type: 'bold', offset: 0, length: 5 }] } });
+    const got = await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'the bot takes a GIF from the owner'); ok(/Attached: animation/.test(got.text), 'and says a GIF is attached', got.text);
+    ok(((got.kb || {}).inline_keyboard || []).flat().some(b => b.callback_data === 'fmt:b' && /Send to everyone/.test(b.text)), 'it offers Send to everyone', got.kb);
+    i0 = mark(); tap(70000, 'fmt:b', { fromId: 70000 }); const prev = await waitFor(s => after(i0)(s) && s.chat === '70000' && s.media === 'sendAnimation', 'the owner first sees the preview');
+    ok(prev.fileId === 'GIF-1' && /<b>Flash<\/b> sale now/.test(prev.caption) && !/Button:/.test(prev.caption) && ((prev.kb || {}).inline_keyboard || []).flat().some(b => b.url === 'https://app.example'), 'the preview is the GIF with the bold caption and the button', prev);
+    const ask = await waitFor(s => after(i0)(s) && s.chat === '70000' && /Send it\?/.test(s.text || ''), 'then it asks'); ok(/with a animation/.test(ask.text) && /1 button/.test(ask.text) && ((ask.kb || {}).inline_keyboard || []).flat().some(b => b.callback_data === 'fmt:by'), 'the question says what goes out and has the Yes button', ask.text);
+    ok(!sent.some(s => after(i0)(s) && (s.chat === '900' || s.chat === '901')), 'nobody got anything before the owner said yes');
+    i0 = mark(); tap(70000, 'fmt:by', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Sending to/.test(s.text), 'the owner is told it is sending'); await done();
+    for (const who of ['900', '901']) { const m = sent.find(s => after(i0)(s) && s.chat === who && s.media === 'sendAnimation'); ok(m && m.fileId === 'GIF-1' && /<b>Flash<\/b> sale now/.test(m.caption) && ((m.kb || {}).inline_keyboard || []).flat().some(b => b.url === 'https://app.example'), 'person ' + who + ' got the GIF with the bold caption and the button', m); }
+    ok(!sent.some(s => after(i0)(s) && s.chat === '902'), 'the person who blocked the bot still gets nothing');
+    // asking twice does not send twice
+    i0 = mark(); tap(70000, 'fmt:by', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000', 'a second Yes gets an answer'); await sleep(600); ok(!sent.some(s => after(i0)(s) && (s.chat === '900' || s.chat === '901')), 'a second Yes sends nothing: the message was already sent');
+    // a photo with a long text: the text follows as its own message so nothing is cut
+    const long = 'L'.repeat(1500);
+    i0 = mark(); say(70000, undefined, { extra: { photo: [{ file_id: 'P-1' }, { file_id: 'P-2' }], caption: long + '\nButton: More | https://app.example/more' } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'the bot takes a photo with a long text');
+    tap(70000, 'fmt:b', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Send it\?/.test(s.text || ''), 'the long photo message gets its preview and question');
+    i0 = mark(); tap(70000, 'fmt:by', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Sending to/.test(s.text), 'and goes out'); await done();
+    { const ph = sent.find(s => after(i0)(s) && s.chat === '900' && s.media === 'sendPhoto'), tx = sent.find(s => after(i0)(s) && s.chat === '900' && /^L{100}/.test(s.text || ''));
+      ok(ph && ph.fileId === 'P-2' && !ph.caption, 'the photo goes first with no caption (the largest size)', ph); ok(tx && tx.text.length >= 1500 && ((tx.kb || {}).inline_keyboard || []).flat().some(b => b.url === 'https://app.example/more'), 'and the full text follows with the button', tx && tx.text.length); }
+    // a video alone (no text) and a text-only message with bold
+    i0 = mark(); say(70000, undefined, { extra: { video: { file_id: 'VID-1' } } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'the bot takes a video without any text'); tap(70000, 'fmt:b', { fromId: 70000 });
+    await waitFor(s => after(i0)(s) && s.chat === '70000' && s.media === 'sendVideo', 'the video preview'); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Send it\?/.test(s.text || ''), 'and its question'); tap(70000, 'fmt:by', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Sending to/.test(s.text || ''), 'the video goes out'); await done();
+    ok(sent.some(s => after(i0)(s) && s.chat === '900' && s.media === 'sendVideo' && s.fileId === 'VID-1'), 'a video alone is sent');
+    i0 = mark(); say(70000, 'Hello bold world', { extra: { entities: [{ type: 'bold', offset: 6, length: 4 }] } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'the bot takes a text with bold'); tap(70000, 'fmt:b', { fromId: 70000 });
+    await waitFor(s => after(i0)(s) && s.chat === '70000' && /Send it\?/.test(s.text || ''), 'the text-only question'); tap(70000, 'fmt:by', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Sending to/.test(s.text || ''), 'the text goes out'); await done();
+    ok(sent.some(s => after(i0)(s) && s.chat === '901' && s.text === 'Hello <b>bold</b> world'), 'a text with Telegram bold reaches members as bold');
+    // a GIF cannot be the welcome message
+    const wBefore = (await status()).config.mod.welcomeText; i0 = mark(); say(70000, undefined, { extra: { animation: { file_id: 'GIF-2' }, caption: 'not a welcome' } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'a GIF arrives again');
+    i0 = mark(); tap(70000, 'fmt:w', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /photo only/.test(s.text || ''), 'a GIF cannot be saved as the welcome'); eq((await status()).config.mod.welcomeText, wBefore, 'and the welcome message is unchanged');
+    // only the owner can do any of this
+    i0 = mark(); tap(901, 'fmt:by', { fromId: 901 }); await sleep(500); ok(!sent.some(s => after(i0)(s) && s.chat === '900'), 'a member tapping Send to everyone does nothing');
+    // the history
+    const h = (await status()).history; ok(Array.isArray(h) && h.length >= 5, 'the history lists the messages sent', h && h.length); ok(h[0].by === 'bot' && h[0].media === '' && /Hello <b>bold<\/b> world/.test(h[0].text), 'the newest is the text sent from the bot chat', h[0]);
+    ok(h.some(x => x.by === 'bot' && x.media === 'animation' && x.buttons === 1 && x.sent >= 2 && x.total === x.sent), 'the GIF is there: media, one button, sent to everyone', h.map(x => JSON.stringify(x)));
+    ok(h.some(x => x.by === 'bot' && x.media === 'video') && h.some(x => x.by === 'bot' && x.media === 'photo') && h.some(x => x.by === 'admin' && /Big news/.test(x.text)), 'the video, the photo and the earlier admin-box message are listed too');
+    ok(h.every((x, i) => i === 0 || h[i - 1].at >= x.at), 'newest first'); }
   // ---- 9) the treasure chest goes to the CHANNEL
   eq((await J('POST', '/admin/bot/save', { dropMin: 10, dropMax: 70, dropUses: 0, dropExpireMin: 60, dropToChannel: false, dropPin: true }, true)).s, 200, 'the treasure numbers are saved'); eq((await J('POST', '/admin/bot/drop-now', {}, true)).s, 400, 'with nowhere to post, no code is made');
   eq((await J('POST', '/admin/bot/save', { dropToChannel: true }, true)).s, 200, 'the channel is switched back on'); i0 = mark(); eq((await J('POST', '/admin/bot/drop-now', {}, true)).s, 200, 'a code is posted');

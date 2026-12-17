@@ -108,7 +108,7 @@ function setup(settings,customImage){
 // wiring
 const nginx=fs.readFileSync(__dirname+'/deploy/make-nginx.js','utf8'), adm=fs.readFileSync(__dirname+'/admin-src/index.html','utf8'), srv=source;
 assert.match(nginx,/map \$http_user_agent \$snack_tg_bot \{\s+default 0;\s+~\*\([^)]*WhatsApp[^)]*TelegramBot[^)]*\) 1;/,'every link-preview crawler (Telegram, WhatsApp, Facebook, ...) is matched');
-assert.equal((nginx.match(/if \(\$snack_tg_bot\) \{ rewrite \^ \/\$\{API\}\/public\/link-preview-page last; \}/g)||[]).length,4,'the four app addresses (home, /refCode=, /invitecode= and the plain app page) send the crawlers to the preview page');
+assert.equal((nginx.match(/if \(\$snack_tg_bot\) \{ rewrite \^ \/\$\{API\}\/public\/link-preview-page last; \}/g)||[]).length,5,'the five app addresses (home, /refCode=, /invitecode=, the page paths like /share, and the plain app page) send the crawlers to the preview page');
 assert.ok(!/default 0;\s+~\*TelegramBot 1;/.test(nginx),'it is no longer Telegram only');
 const out=require('node:child_process').execFileSync('node',['deploy/make-nginx.js','dev','Tq5m8zr'],{encoding:'utf8',cwd:__dirname});
 assert.match(out,/location = \/ \{\n\s+if \(\$snack_tg_bot\)/,'the generated config routes Telegram on the home address');

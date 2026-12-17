@@ -68,6 +68,7 @@ if (HOOK_TOKEN && !/^[a-z0-9]{16,64}$/.test(HOOK_TOKEN)) { console.error('SNACK_
 const HOOK_HOST = String(process.env.SNACK_HOOK_HOST || '').trim().toLowerCase();
 if (HOOK_HOST && (!HOOK_TOKEN || mode !== 'prod' || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(HOOK_HOST))) { console.error('SNACK_HOOK_HOST needs prod mode, SNACK_HOOK_TOKEN and a full host name'); process.exit(1); }
 const ROOT = process.env.SNACK_ROOT || '/srv/snack-src/snack';
+const PAGE_SLUGS = require(require('path').join(__dirname, '..', 'pagelinks.js')).SLUGS;   // the paths that open a page of the app directly
 const prod = mode === 'prod';
 
 // SNACK_TELEGRAM_MINIAPP=1 (the Uganda copy): the member app may be shown inside Telegram (web.telegram.org and the apps) and may load Telegram's own
@@ -267,6 +268,12 @@ ${hdr(ADMIN_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;', 'add_he
     location ^~ /refCode= { rewrite ^ /index.html break; }
     # The short invite link is https://<random>.<domain>/invitecode=<code> (any capital letters): the app reads the code from the path.
     location ~* ^/invitecode= {
+        if ($snack_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        rewrite ^ /index.html break;
+${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
+    }
+    # A link straight to a page of the app (https://<host>/share, /team, /income ...): the app opens that page after sign-in. The list is pagelinks.js.
+    location ~* ^/(${PAGE_SLUGS.join('|')})/?$ {
         if ($snack_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
         rewrite ^ /index.html break;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
