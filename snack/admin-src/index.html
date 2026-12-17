@@ -3475,7 +3475,7 @@ async function renderBanners(){
 
     <h2 class="sec">Link preview (Telegram)</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">What Telegram shows when someone pastes a link to the app: the app name, your text, and a wide picture underneath. WhatsApp and other apps show no preview at all. Telegram remembers a link for a while, so a change may take some time to show on a link that was already shared.</p>
+      <p class="muted" style="margin-top:0">What shows when someone pastes a link to the app in Telegram, WhatsApp, Facebook, X, Slack, Discord and other apps: the app name, your text, and a wide picture underneath. The invite link in the app is this website link, so it shows this card everywhere. Those apps remember a link for a while, so a change may take some time to show on a link that was already shared. (A link that starts with t.me shows Telegram's own card of the bot, set in BotFather, not this one.)</p>
       <label>Title <span class="muted">(up to 70 characters; empty = the app name)</span></label>
       <input id="lpTitle" maxlength="70" value="${esc(v('linkPreviewTitle'))}" placeholder="${esc(v('brandName','Snack'))}">
       <label>Text <span class="muted">(up to 260 characters)</span></label>

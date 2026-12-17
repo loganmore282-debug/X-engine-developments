@@ -65,7 +65,7 @@ const stub = (data, sp) => `(function(){ var calls = window.__tgCalls = []; var 
     const c1 = await s.p.evaluate(() => window.__tgCalls.slice()); ok(c1.includes('tglink:https://t.me/somebot'), 't.me links open inside Telegram'); ok(c1.includes('link:https://example.com/page'), 'other links open in Telegram\'s browser');
     // ---- 5. the invite link is a t.me link
     await s.p.evaluate(() => { STATE.settings = STATE.settings || {}; STATE.settings.botUsername = 'snackugbot'; STATE.account = Object.assign({}, STATE.account, { referralCode: 'abcde' }); });
-    ok((await s.p.evaluate(() => promoLink())) === 'https://t.me/snackugbot?startapp=ABCDE', 'the invite link opens the Mini App: https://t.me/<bot>?startapp=CODE'); await s.ctx.close();
+    ok(/^https?:\/\/[^/]+\/invitecode=ABCDE$/.test(await s.p.evaluate(() => promoLink())), 'the invite link is the website link (its preview card works in every messenger), not a t.me link'); await s.ctx.close();
     // ---- 6. the next opening signs that member in WITHOUT typing
     s = await open(initData(U1), ''); await sleep(3500);
     ok(await signedIn(s.p), 'the next opening signs the linked member in by itself'); ok(!(await s.p.isVisible('#loginPhone')), 'no sign-in form is shown');

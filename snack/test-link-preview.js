@@ -107,15 +107,15 @@ function setup(settings,customImage){
 })().catch(e=>{console.error(e);process.exit(1)});
 // wiring
 const nginx=fs.readFileSync(__dirname+'/deploy/make-nginx.js','utf8'), adm=fs.readFileSync(__dirname+'/admin-src/index.html','utf8'), srv=source;
-assert.match(nginx,/map \$http_user_agent \$snack_tg_bot \{\s+default 0;\s+~\*TelegramBot 1;/,'only Telegram is matched');
-assert.equal((nginx.match(/if \(\$snack_tg_bot\) \{ rewrite \^ \/\$\{API\}\/public\/link-preview-page last; \}/g)||[]).length,4,'the four app addresses (home, /refCode=, /invitecode= and the plain app page) send Telegram to the preview page');
-assert.match(nginx,/map \$http_user_agent \$snack_bot_html \{[\s\S]*WhatsApp[\s\S]*'\/no-preview\.html'/,'WhatsApp still gets the empty page, so no preview');
+assert.match(nginx,/map \$http_user_agent \$snack_tg_bot \{\s+default 0;\s+~\*\([^)]*WhatsApp[^)]*TelegramBot[^)]*\) 1;/,'every link-preview crawler (Telegram, WhatsApp, Facebook, ...) is matched');
+assert.equal((nginx.match(/if \(\$snack_tg_bot\) \{ rewrite \^ \/\$\{API\}\/public\/link-preview-page last; \}/g)||[]).length,4,'the four app addresses (home, /refCode=, /invitecode= and the plain app page) send the crawlers to the preview page');
+assert.ok(!/default 0;\s+~\*TelegramBot 1;/.test(nginx),'it is no longer Telegram only');
 const out=require('node:child_process').execFileSync('node',['deploy/make-nginx.js','dev','Tq5m8zr'],{encoding:'utf8',cwd:__dirname});
 assert.match(out,/location = \/ \{\n\s+if \(\$snack_tg_bot\)/,'the generated config routes Telegram on the home address');
 assert.match(out,/location = \/share\.html \{\n\s+if \(\$snack_tg_bot\)/,'and on the share address');
 assert.ok(/id="lpTitle"/.test(adm) && /id="lpText"/.test(adm) && /linkPreviewTitle: \$\('lpTitle'\)\.value, linkPreviewText: \$\('lpText'\)\.value/.test(adm), 'the admin edits the title and the text and saves them');
 assert.ok(/\[\['linkPreviewTitle', 70\], \['linkPreviewText', 260\]\]/.test(srv) && /linkPreviewTitle: '', linkPreviewText: ''/.test(srv), 'the server trims and caps them, and defaults are empty');
 assert.ok(/id="linkPreviewFile"/.test(adm)&&/wireSnackImageSlot\('linkpreview'/.test(adm)&&/fileToWideDataUrl/.test(adm),'and uploads a wide picture');
-assert.ok(/WhatsApp and other apps show no preview at all/.test(adm),'the panel says WhatsApp shows none');
+assert.ok(/Telegram, WhatsApp, Facebook/.test(adm)&&!/show no preview at all/.test(adm),'the panel says the card shows in every messenger');
 assert.ok(/'linkPreviewTitle', 'linkPreviewText'[,\]][^\n]*\.includes\(k\)/.test(srv)&&/'loaderbg', 'linkpreview'[^\]]*\]/.test(srv),'the words stay out of the public settings; the picture is a normal admin slot');
 console.log('PASS: link preview wiring (nginx, admin)');

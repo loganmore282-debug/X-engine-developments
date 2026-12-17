@@ -373,11 +373,12 @@ map $http_user_agent $snack_bad_ua {
 
 # Link-preview crawlers (WhatsApp, Telegram, ...) get an empty page, every real
 # browser gets the real one (see no-preview.html and snack/CLAUDE.md).
-# Telegram's crawler alone is shown a link preview (site name, text and a wide picture, all set in Admin > Banners > Link preview). It is sent to the
-# app's own server, which builds the page from those settings. WhatsApp and every other crawler stay on the empty page below.
+# EVERY link-preview crawler (Telegram, WhatsApp, Facebook, X/Twitter, Slack, LinkedIn, Discord, Skype, Reddit, Pinterest, VK, Viber, LINE) is shown the same link
+# preview (site name, text and a wide picture, all set in Admin > Banners > Link preview). It is sent to the app's own server, which builds the page from those
+# settings. (The empty page below is now only a fallback and is no longer reached by these crawlers.)
 map $http_user_agent $snack_tg_bot {
     default 0;
-    ~*TelegramBot 1;
+    ~*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|redditbot|Pinterest|vkShare|Viber|line-poker) 1;
 }
 map $http_user_agent $snack_bot_html {
     default '';

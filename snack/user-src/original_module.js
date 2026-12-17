@@ -1441,9 +1441,13 @@ async function snTgOnlyGate(){
     if (snInTelegram()) return false;
     if (document.getElementById('snTgOnly')) return true;
     const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, '');
+    const inv = (/\/(?:refCode|invitecode)=([A-Za-z0-9]{3,12})/i.exec(location.pathname) || [])[1] || '';   // an invite link opened in a normal browser: pass the code on to the Mini App
+    const tgHref = bot ? 'https://t.me/' + bot + (inv ? '?startapp=' + inv.toUpperCase() : '') : '';
     const d = document.createElement('div'); d.id = 'snTgOnly';
-    d.innerHTML = '<div class="sn-tgo"><span class="sn-tgo-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.6 2.9 10.8c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.2-2.1 4.6 3.4c.8.5 1.5.2 1.7-.8l3.1-14.6c.3-1.2-.5-1.8-1.1-1.5zM8.5 13.2l9.3-5.9c.4-.3.8-.1.5.2l-7.6 6.9-.3 3.1-1.9-4.3z"/></svg></span><h1 data-brandname></h1><p>Open this app in Telegram</p><small>This app works only inside Telegram. Open it from our Telegram bot.</small>' + (bot ? '<a href="https://t.me/' + bot + '" target="_blank" rel="noopener">Open in Telegram</a>' : '') + '</div>';
+    d.innerHTML = '<div class="sn-tgo"><span class="sn-tgo-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.6 2.9 10.8c-1.2.5-1.2 1.2-.2 1.5l4.7 1.5 1.8 5.6c.2.6.1.8.7.8.5 0 .7-.2 1-.5l2.2-2.1 4.6 3.4c.8.5 1.5.2 1.7-.8l3.1-14.6c.3-1.2-.5-1.8-1.1-1.5zM8.5 13.2l9.3-5.9c.4-.3.8-.1.5.2l-7.6 6.9-.3 3.1-1.9-4.3z"/></svg></span><h1 data-brandname></h1><p>Open this app in Telegram</p><small>This app works only inside Telegram. Open it from our Telegram bot.</small>' + (bot ? '<a href="' + tgHref + '" target="_blank" rel="noopener">Open in Telegram</a>' : '') + '</div>';
     document.body.appendChild(d); document.body.classList.add('sn-tg-only');
+    // an invite link: after a moment open the Mini App on its own (once per visit, so coming back does not bounce again); the button stays for anyone it did not open for
+    if (tgHref && inv) { let seen = false; try { seen = sessionStorage.getItem('snTgGo') === inv; sessionStorage.setItem('snTgGo', inv); } catch (_) {} if (!seen) setTimeout(() => { try { location.href = tgHref; } catch (_) {} }, 900); }
     try { applyBrandName(); } catch (_) {}
     return true;
   } catch (_) { return false; }
@@ -3158,8 +3162,9 @@ function promoLink(){
   const t = STATE.teamStats || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
   if (!code) return '';
-  const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, '');
-  if (REGION.gateway === 'marzpay' && bot) return `https://t.me/${bot}?startapp=${encodeURIComponent(String(code).toUpperCase())}`;   // Uganda: the invitation opens the Mini App
+  // The invite link is the website link in every country: pasting it in Telegram, WhatsApp, Facebook, ... shows the link preview set in the admin (a t.me
+  // link would show Telegram's own card of the bot, which the app cannot change). Opened outside Telegram on the Uganda copy, the page sends the person on to
+  // https://t.me/<bot>?startapp=CODE (see snTgOnlyGate), so the code still reaches the Mini App.
   return `${shareOrigin()}/invitecode=${encodeURIComponent(String(code).toUpperCase())}`;
 }
 var _promoLink = '';
