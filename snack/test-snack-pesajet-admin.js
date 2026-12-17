@@ -47,7 +47,12 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     const info = await fetch(base + '/admin/marzpay', { headers: { authorization: 'Bearer ' + KEY } }).then(r => r.json());
     ok(info.depositGateway === 'pesajet' && info.payoutGateway === 'pesajet' && info.payoutEnabled === true, 'the choice and the payout switch reached the server: ' + JSON.stringify([info.depositGateway, info.payoutGateway, info.payoutEnabled]));
     t = await text(); ok(/Net through PesaJet/.test(t) && /PesaJet money moved/.test(t) && /Members can recharge with PesaJet/.test(t) && /Approve sends withdrawals through PesaJet/.test(t), 'the page now speaks of PesaJet: ' + t.slice(0, 260).replace(/\n/g, ' | '));
-    ok(/webhook address/i.test(t) && /ug-pesajet\.sh/.test(t), 'it tells where the PesaJet webhook address comes from');
+    ok(/A webhook is set up/.test(t), 'with a webhook secret saved the panel says a webhook is set up');
+    // the server answers as if no webhook secret were saved (what a Tap Duel style setup without a webhook looks like)
+    await p.route('**/admin/marzpay', async route => { const resp = await route.fetch(); const j = await resp.json(); j.pesajetWebhookSecret = false; await route.fulfill({ response: resp, json: j }); });
+    await tab('dashboard'); await tab('paynumbers'); await sleep(600); t = await text();
+    ok(/The PesaJet key is set\. No webhook is used/.test(t) && /No webhook is needed: leave it empty in the PesaJet dashboard/.test(t) && !/webhook secret is missing/.test(t), 'with no webhook secret it says no webhook is needed (like Tap Duel), not that something is missing: ' + t.slice(0, 400).replace(/\n/g, ' | '));
+    await p.unroute('**/admin/marzpay');
     // a member recharges through PesaJet and asks for a withdrawal
     const J = async (m, pth, b, tk) => { const r = await fetch(base + pth, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tk ? { authorization: 'Bearer ' + tk } : {}), body: b ? JSON.stringify(b) : undefined }); let j = {}; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
     const PH = '772000222', su = await J('POST', '/auth/signup', { phone: PH, password: 'secret12' }); await J('POST', '/register', { referralCode: '', pin: '123456' }, su.j.token); const T = su.j.token;

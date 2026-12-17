@@ -3212,7 +3212,7 @@ function drawPayMarz(){
   const strip = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
       <div class="stat"><div class="n" style="color:${conn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (conn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${conn ? 'The MarzPay key is set' : 'MarzPay: add MARZPAY_KEY to the server secrets'}</div></div>
-      <div class="stat"><div class="n" style="color:${pjConn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (pjConn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${pjConn ? (mz.pesajetWebhookSecret ? 'The PesaJet key and webhook secret are set' : 'PesaJet key is set, webhook secret is missing') : 'PesaJet: run deploy/ug-pesajet.sh on the server'}</div></div>
+      <div class="stat"><div class="n" style="color:${pjConn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (pjConn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${pjConn ? (mz.pesajetWebhookSecret ? 'The PesaJet key and webhook secret are set' : 'The PesaJet key is set. No webhook is used: payments are checked with PesaJet every few seconds') : 'PesaJet: run ug-pesajet.sh on the server to save the key'}</div></div>
       <div class="stat"><div class="n" id="bpBal">&hellip;</div><div class="l">${gP === 'pesajet' ? 'Net through PesaJet (our own record)' : nP + ' balance (payouts come from it)'}</div><button class="btn sm" id="bpBalBtn" type="button" style="margin-top:8px">Refresh</button></div>
       <div class="stat"><div class="n">${mz && mz.enabled === false ? 'Off' : 'On'} / ${mz && mz.payoutEnabled ? 'On' : 'Off'}</div><div class="l">Recharges / Withdrawals through ${nD === nP ? nD : nD + ' / ' + nP}</div></div>
     </div>`;
@@ -3222,7 +3222,7 @@ function drawPayMarz(){
       <h3 style="margin:0 0 4px;font-size:15px">Which gateway?</h3>
       <p class="muted" style="margin:0 0 10px;font-size:13px">Choose where members' recharges and your withdrawals go. You can change it any time: a payment already sent always stays with the gateway that made it, so nothing is lost or paid twice. The gateway you choose must show <b>Connected</b> above.</p>
       <div class="row"><div><label>Recharges go through</label>${gwSel('mzGwDep', gD)}</div><div><label>Withdrawals go through</label>${gwSel('mzGwPay', gP)}</div></div>
-      ${gD === 'pesajet' || gP === 'pesajet' ? '<p class="muted" style="margin:10px 0 0;font-size:12px">PesaJet has one webhook address for both recharges and withdrawals. The address to paste into the PesaJet dashboard is printed by <b>bash /srv/snack-src/snack/deploy/ug-pesajet.sh</b> on the server. PesaJet publishes no balance, so the cards show our own record of the money that went through it.</p>' : ''}
+      ${gD === 'pesajet' || gP === 'pesajet' ? `<p class="muted" style="margin:10px 0 0;font-size:12px">${mz && mz.pesajetWebhookSecret ? 'A webhook is set up: PesaJet calls us and Snack still checks every payment with PesaJet itself.' : 'No webhook is needed: leave it empty in the PesaJet dashboard. Snack asks PesaJet about every payment itself, so a payment is settled a few seconds after PesaJet confirms it.'} PesaJet publishes no balance, so the cards show our own record of the money that went through it.</p>` : ''}
     </div>`;
   const moved = (pjConn || gD === 'pesajet' || gP === 'pesajet') ? `
     <div class="panel-card" style="margin-top:12px" id="pjMoved">

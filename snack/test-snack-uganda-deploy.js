@@ -50,7 +50,7 @@ ok(/UGHOST="ug\.\$DOM"/.test(su), 'the host is ug.<domain>'); ok(/\/srv\/snack-u
 ok(/SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=\$PORT_UG/.test(su), 'the nginx file is made with the Mini App, prefix and port settings');
 // ---- PesaJet (second Uganda gateway)
 const up = fs.readFileSync('deploy/ug-pesajet.sh', 'utf8');
-ok(/PESAJET_API_KEY PESAJET_WEBHOOK_SECRET/.test(up) && /set-secret\.js/.test(up) && !/PESAJET_API_KEY=|whsec_[a-f0-9]{8}/.test(up), 'ug-pesajet.sh saves both keys with set-secret.js (typed hidden) and holds no key');
+ok(/KEYS="PESAJET_API_KEY"; \[ "\$WEBHOOK" = 1 \] && KEYS="PESAJET_API_KEY PESAJET_WEBHOOK_SECRET"/.test(up) && /No webhook is needed/.test(up) && /set-secret\.js/.test(up) && !/PESAJET_API_KEY=|whsec_[a-f0-9]{8}/.test(up), 'ug-pesajet.sh saves both keys with set-secret.js (typed hidden) and holds no key');
 ok(/\/srv\/snack-ug-secrets/.test(up) && !/snack-secrets\/secrets|\/srv\/snack-data|3011/.test(up), 'it only touches the Uganda secrets, never the Cameroon ones');
 ok(/setup-uganda\.sh/.test(up) && /h-\$TOKEN\/pesajet/.test(up) && /\^\[a-z0-9\]\{16,64\}\$/.test(up), 'the address is secret (a 16-64 character token) and goes in through the Uganda setup');
 ok(/hook-token/.test(su) && /SNACK_HOOK_TOKEN="\$HOOK_TOKEN"/.test(su), 'setup-uganda.sh keeps the secret address on every re-run');
