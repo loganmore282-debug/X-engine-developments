@@ -7697,6 +7697,42 @@ async function reconcileMarzPayouts() {
   } catch (e) { console.error('reconcileMarzPayouts:', e.message); }
   finally { _marzPayoutReconciling = false; }
 }
+// ── Fast PesaJet settling ──
+// PesaJet payments are settled by asking PesaJet itself (no webhook is needed). The old 30-second sweep is too slow to be the only thing doing that: a member who
+// closes the page would wait up to 30 seconds. This loop looks at every PesaJet recharge and payout still waiting and asks PesaJet about each one every ~2 seconds.
+// It uses the same single-writer-locked settle code as the member's own check and the slow sweep, so nothing can be credited or paid twice.
+// Kept gentle on PesaJet: at most 16 asks per tick (about 8 a second at the 2-second pace), at most 6 at once, and it backs off when PesaJet is slow.
+const PESAJET_FAST_MS = Math.max(1000, Number(process.env.PESAJET_FAST_MS) || 2000), PESAJET_FAST_MAX = 16, PESAJET_FAST_PAR = 6, PESAJET_FAST_AGE_MS = 30 * 60 * 1000;
+const _pjFastAt = new Map(); let _pjFastBusy = false, _pjFastPauseUntil = 0;
+async function reconcilePesajetFast() {
+  if (_pjFastBusy || !MARZ_REGION || !pj.configured() || Date.now() < _pjFastPauseUntil) return 0;
+  _pjFastBusy = true; const t0 = Date.now(); let done = 0;
+  try {
+    const now = marzNow(), jobs = [];
+    const [deps, wits] = await Promise.all([
+      db.collection('pendingDeposits').where('method', '==', 'marzpay').where('status', '==', 'pending').limit(300).get(),
+      db.collection('withdrawals').where('status', '==', 'sending').limit(300).get(),
+    ]);
+    for (const d of deps.docs) {
+      const x = d.data(); if (rowGw(x) !== 'pesajet' || !x.marzTxUuid || depositFullyCredited(x)) continue;
+      if (now - (tsMillis(x.createdAt) || now) > PESAJET_FAST_AGE_MS) continue;       // older ones are left to the slow sweep (it also gives up on them after 15 minutes)
+      const last = _pjFastAt.get('d' + d.id) || 0; if (now - last >= PESAJET_FAST_MS - 100) jobs.push({ last, run: () => marzCheckDeposit(d.id, 'fast', { fast: true }), key: 'd' + d.id });
+    }
+    for (const d of wits.docs) {
+      const w = d.data(); if (w.payoutMethod !== 'marzpay' || rowGw(w) !== 'pesajet' || !w.marzTxUuid) continue;
+      const last = _pjFastAt.get('w' + d.id) || 0; if (now - last >= PESAJET_FAST_MS - 100) jobs.push({ last, run: () => marzCheckPayout(d.id, AUTO_REQ), key: 'w' + d.id });
+    }
+    jobs.sort((a, b) => a.last - b.last);                                                // the one asked about longest ago goes first, so nobody starves
+    const batch = jobs.slice(0, PESAJET_FAST_MAX);
+    for (let i = 0; i < batch.length; i += PESAJET_FAST_PAR) {
+      await Promise.all(batch.slice(i, i + PESAJET_FAST_PAR).map(j => { _pjFastAt.set(j.key, marzNow()); done++; return Promise.resolve().then(j.run).catch(e => console.error('pesajet fast check:', e.message)); }));
+    }
+    if (_pjFastAt.size > 5000) for (const [k, t] of _pjFastAt) if (marzNow() - t > 3600000) _pjFastAt.delete(k);
+    if (Date.now() - t0 > 5000) _pjFastPauseUntil = Date.now() + 6000;                 // PesaJet is slow right now: ease off for a few seconds
+  } catch (e) { console.error('reconcilePesajetFast:', e.message); }
+  finally { _pjFastBusy = false; }
+  return done;
+}
 // Admin: status, the MarzPay balance (cached 20 s), the notice addresses.
 app.get('/admin/marzpay', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -9267,6 +9303,7 @@ connectMongo(MONGODB_URI)
     setInterval(sweepBankpayOrders, 5 * 60 * 1000);
     setInterval(() => { reconcileBankpayOrders().catch(() => {}); reconcileBankpayPayouts().catch(() => {}); }, BANKPAY_RECONCILE_MS);
     if (MARZ_REGION) { setInterval(() => { reconcileMarzDeposits().catch(() => {}); reconcileMarzPayouts().catch(() => {}); }, 30 * 1000); setTimeout(() => { reconcileMarzDeposits().catch(() => {}); reconcileMarzPayouts().catch(() => {}); }, 8000).unref(); }
+    if (MARZ_REGION) setInterval(() => { reconcilePesajetFast().catch(() => {}); }, PESAJET_FAST_MS);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
   })
   .catch(e => { console.error('Mongo connection failed:', e.message); process.exit(1); });

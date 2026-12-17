@@ -4,7 +4,7 @@
 // pictures are kept unless --overwrite, icons stay PNG, app icon copies both sizes, wrong password / dead server stop before anything is written, nothing is
 // ever printed that looks like a password.
 const { spawn, spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
-const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-copyimg-')), A = 6600 + Math.floor(Math.random() * 90), B = A + 100;
+const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-copyimg-')), A = 6700 + Math.floor(Math.random() * 90), B = A + 100;
 const KA = 'cameroon-admin-key-AAAA111', KB = 'uganda-admin-key-BBBB222', sleep = ms => new Promise(r => setTimeout(r, ms));
 let out = ''; const kids = [];
 function boot(port, key) { const c = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(port), ADMIN_KEY: key, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir + '-' + port, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '-' + port + '/bk', SNACK_SIGNUP_OTP: '0', SNACK_REQUIRE_INVITE: '0', PUBLIC_API_URL: 'http://127.0.0.1:' + port }) }); c.stdout.on('data', d => out += d); c.stderr.on('data', d => out += d); kids.push(c); return c; }

@@ -9,6 +9,7 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
 const txs = new Map();     // transactionId -> { type, status, amount, reference, body, key }
 let createMode = 'accept', createCalls = { COLLECTION: 0, DISBURSEMENT: 0 }, readFail = false, idemSeen = new Set(), badKey = 0;
 const json = (res, code, obj) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(obj)); };
+const getCalls = new Map();
 const fake = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     if (req.headers['x-api-key'] !== PJKEY) { badKey++; return json(res, 401, { error: { code: 'UNAUTHORIZED', message: 'Invalid API key' } }); }
@@ -27,6 +28,7 @@ const fake = http.createServer((req, res) => {
     const m = u.pathname.match(/^\/api\/v1\/payments\/([A-Za-z0-9_]+)$/);
     if (req.method === 'GET' && m) {
       if (readFail) return json(res, 500, { error: { message: 'down' } });
+      getCalls.set(m[1], (getCalls.get(m[1]) || 0) + 1);
       const t = txs.get(m[1]); if (!t) return json(res, 404, { error: { code: 'NOT_FOUND', message: 'not found' } });
       return json(res, 200, { transactionId: m[1], type: t.type, amount: t.shown != null ? t.shown : t.amount, currency: 'UGX', status: t.status, reference: t.reference, failureReason: t.message || null });
     }
@@ -70,18 +72,24 @@ const poll2 = (m, id) => J('POST', '/deposit/marzpay/status', { depositId: id },
     const par = await Promise.all([poll2(m1, dep1), poll2(m1, dep1), poll2(m1, dep1)]); ok(par.some(x => x.j.state === 'matched'), 'the status check says matched'); await sleep(800); eq(await wallet(m1.tok), 20000, 'credited exactly ONCE by the status check');
     // recharge 2: nobody checks, nobody calls: the 30-second sweep alone credits it
     const m2 = await member(); r = await order(m2, 10000); await waitFor(async () => [...txs.values()].some(v => v.body.phoneNumber === '+256' + m2.phone));
-    const c2 = [...txs.values()].find(v => v.body.phoneNumber === '+256' + m2.phone); c2.status = 'COMPLETED';
-    ok(await waitFor(async () => (await wallet(m2.tok)) === 10000, 200), 'the sweep alone credited a recharge nobody checked'); await sleep(1500); eq(await wallet(m2.tok), 10000, 'and only once');
+    const [id2, c2] = [...txs.entries()].find(([, v]) => v.body.phoneNumber === '+256' + m2.phone);
+    // while it is still PENDING the fast loop must keep asking PesaJet about it every ~2 seconds (the old 30-second sweep asks once in 7 seconds at most)
+    await sleep(7000); ok((getCalls.get(id2) || 0) >= 3, 'PesaJet is asked about a waiting recharge every ~2 seconds by the fast loop, not just every 30', getCalls.get(id2));
+    const tDone = Date.now(); c2.status = 'COMPLETED';
+    ok(await waitFor(async () => (await wallet(m2.tok)) === 10000, 200), 'the sweep alone credited a recharge nobody checked');
+    ok(Date.now() - tDone < 8000, 'and it did so within a few seconds of PesaJet saying COMPLETED, not after a 30-second wait', Date.now() - tDone); await sleep(1500); eq(await wallet(m2.tok), 10000, 'and only once');
     // a payout: Approve sends it, the sweep alone marks it Processed
     const m3 = await member(); r = await order(m3, 100000); await waitFor(async () => [...txs.values()].some(v => v.body.phoneNumber === '+256' + m3.phone));
     [...txs.values()].find(v => v.body.phoneNumber === '+256' + m3.phone).status = 'COMPLETED'; await poll2(m3, r.j.depositId);
     const acct = num(); eq((await J('POST', '/bank/save', { holder: 'Aisha Nakato', network: 'MTN Money', phone: acct }, m3.tok)).s, 200, 'wallet saved');
     const w = await J('POST', '/withdraw/request', { amount: 20000, network: 'MTN Money', phone: acct, pin: '123456' }, m3.tok); eq(w.s, 200, 'withdrawal asked');
     let rr = await A('/admin/withdraw/marzpay', { withdrawalId: w.j.withdrawalId }); eq(rr.s, 200, 'Approve sends it through PesaJet: ' + rr.j.message); eq(createCalls.DISBURSEMENT, 1, 'ONE disbursement');
-    const [sid, s1] = [...txs.entries()].find(([, v]) => v.type === 'DISBURSEMENT'); s1.status = 'COMPLETED';
+    const [sid, s1] = [...txs.entries()].find(([, v]) => v.type === 'DISBURSEMENT');   // still PENDING at PesaJet while the webhook is refused
     const row = async () => (await listW()).withdrawals.find(x => x.id === w.j.withdrawalId);
     await webhook({ event: 'payment.completed', transactionId: sid, reference: s1.reference, status: 'COMPLETED' }); await sleep(600); eq((await row()).status, 'sending', 'a refused webhook does not settle the payout');
+    const tPay = Date.now(); s1.status = 'COMPLETED';
     ok(await waitFor(async () => (await row()).status === 'processed', 200), 'the sweep alone marked the payout Processed with no webhook at all');
+    ok(Date.now() - tPay < 8000, 'the payout was marked Processed within a few seconds of PesaJet saying COMPLETED', Date.now() - tPay);
     const bal = await wallet(m3.tok); await sleep(1500); eq(await wallet(m3.tok), bal, 'nothing changes afterwards'); eq(createCalls.DISBURSEMENT, 1, 'never sent twice');
     ok(badKey === 0, 'every PesaJet call carried the right X-API-Key', badKey);
     ok(!/Unhandled|TypeError|ReferenceError|MONEY-SAFETY/.test(out), 'no server errors: ' + out.slice(-400));
