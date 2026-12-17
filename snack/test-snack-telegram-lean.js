@@ -129,9 +129,11 @@ const boot = async env => { child = spawn(process.execPath, ['server.js'], { cwd
     i0 = mark(); say(70000, 'Hello bold world', { extra: { entities: [{ type: 'bold', offset: 6, length: 4 }] } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'the bot takes a text with bold'); tap(70000, 'fmt:b', { fromId: 70000 });
     await waitFor(s => after(i0)(s) && s.chat === '70000' && /Send it\?/.test(s.text || ''), 'the text-only question'); tap(70000, 'fmt:by', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Sending to/.test(s.text || ''), 'the text goes out'); await done();
     ok(sent.some(s => after(i0)(s) && s.chat === '901' && s.text === 'Hello <b>bold</b> world'), 'a text with Telegram bold reaches members as bold');
-    // a GIF cannot be the welcome message
-    const wBefore = (await status()).config.mod.welcomeText; i0 = mark(); say(70000, undefined, { extra: { animation: { file_id: 'GIF-2' }, caption: 'not a welcome' } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'a GIF arrives again');
-    i0 = mark(); tap(70000, 'fmt:w', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /photo only/.test(s.text || ''), 'a GIF cannot be saved as the welcome'); eq((await status()).config.mod.welcomeText, wBefore, 'and the welcome message is unchanged');
+    // a GIF can be the welcome message (kept as Telegram's own file_id)
+    i0 = mark(); say(70000, undefined, { extra: { animation: { file_id: 'GIF-2' }, caption: 'GIF welcome {name}' } }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'a GIF arrives again');
+    i0 = mark(); tap(70000, 'fmt:w', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Welcome message saved \(media: yes/.test(s.text || ''), 'a GIF can be saved as the welcome'); { const st = await status(); eq(st.welcomeImage && st.welcomeImage.kind, 'animation', 'the welcome media is a GIF'); eq(st.config.mod.welcomeText, 'GIF welcome {name}', 'and the welcome text is the caption'); }
+    i0 = mark(); say(901, '/start'); const wg = await waitFor(s => after(i0)(s) && s.chat === '901' && s.media === 'sendAnimation', 'a new member sees the GIF welcome'); eq(wg.fileId, 'GIF-2', 'with the saved file');
+    i0 = mark(); say(70000, 'Welcome back {name}'); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Message received/.test(s.text), 'text only again'); i0 = mark(); tap(70000, 'fmt:w', { fromId: 70000 }); await waitFor(s => after(i0)(s) && s.chat === '70000' && /Welcome message saved \(media: no/.test(s.text || ''), 'a text-only welcome removes the GIF');
     // only the owner can do any of this
     i0 = mark(); tap(901, 'fmt:by', { fromId: 901 }); await sleep(500); ok(!sent.some(s => after(i0)(s) && s.chat === '900'), 'a member tapping Send to everyone does nothing');
     // the history

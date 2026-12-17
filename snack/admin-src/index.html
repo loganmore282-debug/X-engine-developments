@@ -3763,6 +3763,7 @@ async function renderBot(silent){
   if (silent && (contentHasFocus() || modalOpen())) return;
   const c = r.config||{}, m = c.mod||{}, tiers = c.refTiers||[], dr = c.drop||{};
   const LEAN = !!r.lean, TZN = ADMIN_UG ? 'Uganda time' : 'Cameroon time';
+  const mediaNote = x => { if(!x) return 'No media'; const w={photo:'Picture',animation:'GIF',video:'Video',document:'File'}[x.kind]||'Media'; return w+' set ('+esc(x.kb)+' KB'+(x.name?', '+esc(x.name):'')+')'; };
   const dEv = (()=>{ const n=Number(dr.everyMin)||360; return n>=1440&&n%1440===0 ? {n:n/1440,u:1440} : (n>=60&&n%60===0 ? {n:n/60,u:60} : {n:n,u:1}); })();
   const sw=(id,on,label,hint)=>`<label style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer"><input id="${id}" type="checkbox" style="width:auto;margin-top:3px"${on?' checked':''}><span><b>${label}</b>${hint?`<br><span class="muted" style="font-size:12.5px">${hint}</span>`:''}</span></label>`;
   const tierRows=[0,1,2,3,4,5,6,7,8,9].map(i=>{ const t=tiers[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="refC" type="number" min="1" step="1" inputmode="numeric" placeholder="Friends, for example 5" value="${t.count!=null?esc(t.count):''}"></div><div style="flex:1"><input class="refR" type="number" min="1" step="1" inputmode="numeric" placeholder="Reward, for example 1000" value="${t.reward!=null?esc(t.reward):''}"></div></div>`; }).join('');
@@ -3864,10 +3865,10 @@ ${LEAN?'':`
       <p class="muted" style="margin:0 0 6px">Two pictures that show members how to claim. They go to the same places as the code, a few minutes before it (or right before it with 0). Leave them empty to send none.</p>
       ${[1,2].map(n=>`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px"><b>${n}</b><img id="howPrev${n}" alt="" style="max-width:100px;max-height:76px;border-radius:10px;border:1px solid var(--line);${(dr.pics||[])[n-1]?'':'display:none'}"><span class="muted">${(dr.pics||[])[n-1]?('Picture set ('+esc((dr.pics||[])[n-1].kb)+' KB)'):'No picture'}</span><input id="howImg${n}" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="max-width:220px">${(dr.pics||[])[n-1]?`<button class="btn ghost sm" id="howDel${n}">Remove picture</button>`:''}</div>`).join('')}
       <label>Send the pictures this many minutes before the code (0 = right before it)</label><input id="dropPicLead" type="number" min="0" max="120" step="1" inputmode="numeric" value="${esc(dr.picLead)}">
-      <label>Picture sent with the message (optional)</label>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img id="dropPrev" alt="" style="max-width:120px;max-height:90px;border-radius:10px;border:1px solid var(--line);${dr.image?'':'display:none'}"><span class="muted">${dr.image?('Picture set ('+esc(dr.image.kb)+' KB)'):'No picture'}</span><input id="dropImg" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="max-width:240px">${dr.image?'<button class="btn ghost sm" id="dropImgDel">Remove picture</button>':''}</div>
-      <label>Button under the message (optional: a name, and a link that starts with https://)</label>
-      <div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input id="dropBtnT" placeholder="Open the app" maxlength="40" value="${esc(dr.buttonText||'')}"></div><div style="flex:2"><input id="dropBtnU" placeholder="https://..." inputmode="url" value="${esc(dr.buttonUrl||'')}"></div></div>
+      <label>Media sent with the message (optional: a picture, a GIF, a video or a file. You can also send it to the bot in Telegram)</label>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img id="dropPrev" alt="" style="max-width:120px;max-height:90px;border-radius:10px;border:1px solid var(--line);${dr.image&&dr.image.preview&&dr.image.kind!=='video'&&dr.image.kind!=='document'?'':'display:none'}"><span class="muted">${mediaNote(dr.image)}</span><input id="dropImg" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf,application/zip,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain" style="max-width:240px">${dr.image?'<button class="btn ghost sm" id="dropImgDel">Remove media</button>':''}</div>
+      <label>Buttons under the message (up to 4: a name, and a link that starts with https://)</label>
+      ${[0,1,2,3].map(i=>{ const b=(dr.buttons||[])[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="dropBtnT" placeholder="Open the app" maxlength="40" value="${esc(b.text||'')}"></div><div style="flex:2"><input class="dropBtnU" placeholder="https://..." inputmode="url" value="${esc(b.url||'')}"></div></div>`; }).join('')}
       <p class="muted" style="margin:2px 0 6px">${dr.lastAt?('Last code sent: '+esc(fdate(dr.lastAt))+'.'):'No code sent yet.'} ${dr.enabled&&dr.nextAt?('Next code: '+esc(fdate(dr.nextAt))+'.'):''}</p>
       ${dr.stats?('<p class="muted" style="margin:2px 0 6px">'+(dr.stats.group?'Last send: group reached, ':'Last send: group not reached, ')+esc(dr.stats.users)+' members reached, '+esc(dr.stats.blocked)+' blocked, '+esc(dr.stats.failed)+' failed.</p>'):''}
       ${dr.error?`<div class="panel-card" style="color:var(--danger);margin:4px 0">The last code could not be sent: ${esc(dr.error)}</div>`:''}
@@ -3899,8 +3900,8 @@ ${LEAN?'':`
 ${LEAN?'':`
       <label>Remove the welcome message after (seconds, 0 = keep it)</label><input id="welSecs" type="number" min="0" max="3600" step="1" inputmode="numeric" value="${esc(m.welcomeDeleteSecs)}">
 `}
-      <label>Welcome picture (optional: it is sent with the welcome text under it)</label>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img id="welPrev" alt="" style="max-width:120px;max-height:90px;border-radius:10px;border:1px solid var(--line);${r.welcomeImage?'':'display:none'}"><span class="muted">${r.welcomeImage?('Picture set ('+esc(r.welcomeImage.kb)+' KB)'):'No picture'}</span><input id="welImg" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="max-width:240px">${r.welcomeImage?'<button class="btn ghost sm" id="welImgDel">Remove picture</button>':''}</div>
+      <label>Welcome media (optional: a picture, a GIF, a video or a file. It is sent with the welcome text under it. You can also send it to the bot in Telegram)</label>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><img id="welPrev" alt="" style="max-width:120px;max-height:90px;border-radius:10px;border:1px solid var(--line);${r.welcomeImage&&r.welcomeImage.preview&&r.welcomeImage.kind!=='video'&&r.welcomeImage.kind!=='document'?'':'display:none'}"><span class="muted">${mediaNote(r.welcomeImage)}</span><input id="welImg" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf,application/zip,application/msword,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain" style="max-width:240px">${r.welcomeImage?'<button class="btn ghost sm" id="welImgDel">Remove media</button>':''}</div>
       <label>Buttons under the welcome (up to 4: a name, and the link people open when they tap it)</label>
       ${[0,1,2,3].map(i=>{ const b=(m.welcomeButtons||[])[i]||{}; return `<div class="row" style="gap:8px;margin-bottom:6px"><div style="flex:1"><input class="welBtnT" placeholder="Button name, for example Register now" maxlength="40" value="${esc(b.text||'')}"></div><div style="flex:2"><input class="welBtnU" placeholder="https://..." inputmode="url" value="${esc(b.url||'')}"></div></div>`; }).join('')}
       <button class="btn ghost sm" id="welTest" style="margin-top:4px">${LEAN?'Send a test welcome to my own Telegram':'Send a test welcome to the group'}</button>
@@ -3914,7 +3915,7 @@ ${LEAN?'':`
     ck('dropUsr','dropToUsers'); ck('dropPinOn','dropPin');
     if($('dropEvery')&&$('dropUnit')) P.dropEveryMin=Math.round(Number($('dropEvery').value)*Number($('dropUnit').value));
     rv('dropFrom','dropFrom'); rv('dropTo','dropTo'); rv('dropMin','dropMin'); rv('dropMax','dropMax'); rv('dropUses','dropUses'); rv('dropExpire','dropExpireMin'); ck('dropBuy','dropBuyersOnly');
-    rv('dropText','dropText'); tx('dropBtnT','dropButtonText'); tx('dropBtnU','dropButtonUrl'); ck('botOn','enabled');
+    rv('dropText','dropText'); P.dropButtons=[...document.querySelectorAll('.dropBtnT')].map((el,i)=>({text:el.value.trim(),url:document.querySelectorAll('.dropBtnU')[i].value.trim()})); ck('botOn','enabled');
     if(!LEAN){
       rv('botLang','botLang'); ck('ciOn','checkinEnabled'); rv('ciAmt','checkinReward');
       P.refTiers=[...document.querySelectorAll('.refC')].map((el,i)=>({count:el.value.trim(),reward:document.querySelectorAll('.refR')[i].value.trim()}));
@@ -3938,21 +3939,23 @@ ${LEAN?'':`
   if($('botPair')) $('botPair').addEventListener('click', async()=>{ const d=await api('/admin/bot/pair',{}); if(d.status!=='success') return toast(d.message||'Failed','err'); renderBot(); });
   if($('botUnlink')) $('botUnlink').addEventListener('click', async()=>{ if(!confirm('Unlink this group? The bot stops looking after it.')) return; const d=await api('/admin/bot/unlink',{}); say(d,'Unlinked'); renderBot(); });
   if($('botTest')) $('botTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/test',{}); say(d,'Test message sent'); });
-  const picInit=(slug,inpId,prevId,delId,has,okMsg,delMsg)=>{
-    if(has) api('/admin/bot/'+slug+'-image').then(d=>{ if(d&&d.dataUrl&&$(prevId)){ $(prevId).src=d.dataUrl; } }).catch(()=>{});
+  const picInit=(slug,inpId,prevId,delId,has,okMsg,delMsg,anyKind)=>{
+    if(has) api('/admin/bot/'+slug+'-image').then(d=>{ if(d&&d.dataUrl&&$(prevId)){ $(prevId).src=d.dataUrl; $(prevId).style.display=''; } }).catch(()=>{});
     $(inpId).addEventListener('change', async()=>{
       const f=$(inpId).files[0]; if(!f) return;
       const toData=file=>new Promise((ok,no)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=no; fr.readAsDataURL(file); });
       try{
+        const isPic=/^image\/(jpeg|png|webp)$/.test(f.type);
+        if(!isPic&&f.size>5*1024*1024) return toast('That file is too big (5 MB at most here). Send a bigger one to the bot in Telegram instead.','err');
         let data=await toData(f);
-        if(f.type!=='image/gif'){ const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=data; }); const k=Math.min(1,1280/Math.max(img.width,img.height)), cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k); const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height); data=cv.toDataURL('image/jpeg',0.86); }
-        const d=await api('/admin/bot/'+slug+'-image',{data}); say(d,okMsg); if(d.status==='success') renderBot();
-      }catch(_){ toast('Could not read that picture','err'); }
+        if(isPic){ const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=data; }); const k=Math.min(1,1280/Math.max(img.width,img.height)), cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k); const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height); data=cv.toDataURL('image/jpeg',0.86); }
+        const d=await api('/admin/bot/'+slug+'-image',{data,name:f.name}); say(d,okMsg); if(d.status==='success') renderBot();
+      }catch(_){ toast('Could not read that file','err'); }
     });
-    if($(delId)) $(delId).addEventListener('click', async()=>{ if(!confirm(delMsg)) return; const d=await api('/admin/bot/'+slug+'-image/remove',{}); say(d,'Picture removed'); renderBot(); });
+    if($(delId)) $(delId).addEventListener('click', async()=>{ if(!confirm(delMsg)) return; const d=await api('/admin/bot/'+slug+'-image/remove',{}); say(d,'Removed'); renderBot(); });
   };
-  picInit('welcome','welImg','welPrev','welImgDel',!!r.welcomeImage,'Picture saved','Remove the welcome picture?');
-  picInit('drop','dropImg','dropPrev','dropImgDel',!!(dr&&dr.image),'Picture saved','Remove the picture from the treasure chest message?');
+  picInit('welcome','welImg','welPrev','welImgDel',!!r.welcomeImage,'Media saved','Remove the welcome media?',true);
+  picInit('drop','dropImg','dropPrev','dropImgDel',!!(dr&&dr.image),'Media saved','Remove the media from the treasure chest message?',true);
   [1,2].forEach(n=>picInit('howto'+n,'howImg'+n,'howPrev'+n,'howDel'+n,!!((dr.pics||[])[n-1]),'Picture saved','Remove instruction picture '+n+'?'));
   $('dropNow').addEventListener('click', async()=>{ const d=await api('/admin/bot/drop-now',{}); say(d,'Treasure chest code sent to the group'); if(d.status==='success') renderBot(); });
   $('welTest').addEventListener('click', async()=>{ const d=await api('/admin/bot/welcome-test',{}); say(d,'Test welcome sent to the group'); });
