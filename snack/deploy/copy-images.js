@@ -91,9 +91,13 @@ const kb = s => Math.round(String(s || '').length * 0.75 / 1024) + ' KB';
   }
 
   console.log('\nPictures (Admin > Banners):');
-  const slots = Object.keys(src.json).filter(k => k !== 'status' && k !== 'icons');
+  const slots = Object.keys(src.json).filter(k => k !== 'status' && k !== 'icons' && k !== 'pay');
   for (const slot of slots) {
     await copyOne(slot, src.json[slot], dst.json[slot], img => req(TO, TO_KEY, 'POST', '/admin/snack-image/set', { slot, image: img }));
+  }
+  console.log('\nPayment page pictures (Admin > Banners > Payment pages):');
+  for (const slot of Object.keys(src.json.pay || {})) {
+    await copyOne(slot, src.json.pay[slot], (dst.json.pay || {})[slot], img => req(TO, TO_KEY, 'POST', '/admin/snack-image/set', { slot, image: img }));
   }
   console.log('\nIcons (Admin > Banners > icons):');
   for (const slot of Object.keys(src.json.icons || {})) {

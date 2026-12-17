@@ -72,6 +72,36 @@ for (const f of fs.readdirSync(path.join(ROOT, 'user-src')).filter(n => /^vendor
 }
 log('logic-only src:', source.length, 'bytes');
 
+// ── 2b. The Phone Store payment pages (Uganda): user-src/gp-pay.js, with the English + Luganda translator lifted in ─────────────
+// The translator (table + engine) is Phone Store's: user-src/i18n-lg-shared.js. Only the English and Luganda columns are kept, user-src/lang-lg.js is laid
+// on top (its rows win), and the result goes between the MEMBER I18N markers of gp-pay.js; gp-pay.js then goes between the GP PAY markers of the module.
+{
+  const vm = require('vm');
+  let gp = fs.readFileSync(path.join(ROOT, 'user-src', 'gp-pay.js'), 'utf8');
+  const shared = fs.readFileSync(path.join(ROOT, 'user-src', 'i18n-lg-shared.js'), 'utf8');
+  const lift = name => {
+    const b = `// ==== I18N ${name}: SHARED WITH THE ADMIN PANEL - BEGIN ====\n`, e = `// ==== I18N ${name}: SHARED WITH THE ADMIN PANEL - END ====\n`;
+    const i = shared.indexOf(b), j = shared.indexOf(e);
+    if (i < 0 || j < i) { console.error('Cannot lift the i18n ' + name + ' from user-src/i18n-lg-shared.js'); process.exit(1); }
+    return shared.slice(i + b.length, j);
+  };
+  const sb = {}; vm.runInNewContext(lift('TABLE') + '\n;this.R = LANG_ROWS; this.P = LANG_PATTERNS;', sb);
+  const keep = r => typeof r[1] === 'string' && r[1] && r[1] !== '=' && r[1] !== r[0];
+  const extra = require(path.join(ROOT, 'user-src', 'lang-lg.js'));
+  const rows = sb.R.map(r => [r[0], r[1]]).filter(keep).concat(extra.rows.map(r => [r[0], r[1]]).filter(keep));
+  const pats = sb.P.map(r => [r[0], r[1]]).filter(keep).concat((extra.patterns || []).map(r => [r[0], r[1]]).filter(keep));
+  const text = 'var LANG_ROWS = ' + JSON.stringify(rows) + ';\nvar LANG_PATTERNS = ' + JSON.stringify(pats) + ';\n' + lift('ENGINE');
+  const ib = '// ==== MEMBER I18N: REPLACED BY build-core.js - BEGIN ====\n', ie = '// ==== MEMBER I18N: REPLACED BY build-core.js - END ====\n';
+  let i = gp.indexOf(ib), j = gp.indexOf(ie);
+  if (i < 0 || j < i) { console.error('The MEMBER I18N markers are missing from user-src/gp-pay.js'); process.exit(1); }
+  gp = gp.slice(0, i + ib.length) + text + gp.slice(j);
+  const mb = '// ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - BEGIN ====\n', me = '// ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - END ====\n';
+  i = source.indexOf(mb); j = source.indexOf(me);
+  if (i < 0 || j < i) { console.error('The GP PAY markers are missing from user-src/original_module.js'); process.exit(1); }
+  source = source.slice(0, i + mb.length) + gp + source.slice(j);
+  log('payment pages :', rows.length, 'rows +', pats.length, 'patterns (English + Luganda),', gp.length, 'bytes');
+}
+
 // ── 3. Syntax-check the source ────────────────────────────────────────────
 fs.writeFileSync('/tmp/_snow_src_check.js', source);
 execSync('node --check /tmp/_snow_src_check.js');

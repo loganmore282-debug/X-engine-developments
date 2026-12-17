@@ -3386,6 +3386,7 @@ async function renderBanners(){
   const bannerImage = br.image||'';
   const authHeroImage = cir.authhero||'';
   const authLogoImage = cir.authlogo||'';
+  const payPics = cir.pay||{};
   const linkPreviewImage = cir.linkpreview||'';
   const homeSlide2Image = cir.banner2||'';
   const homeSlide3Image = cir.banner3||'';
@@ -3560,6 +3561,20 @@ async function renderBanners(){
       <label class="btn block file-btn" style="margin-top:10px">Upload circle logo<input type="file" id="authLogoFile" accept="image/*" hidden></label>
     </div>
 
+    <h2 class="sec">Payment pages (Uganda recharge)</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">The pictures on the two payment pages a member sees after tapping Pay. Leave one empty to keep the built-in picture. Use the labels below.</p>
+      ${[['paylogo','payLogo','Pick page: top logo','Small logo at the top of the Pick page (about 400&times;400).'],['payhead','payHead','Payment page: top picture','Wide picture on the Payment page, about 1200&times;500.'],['paymtn','payMtn','MTN card','The MTN choice on the Pick page, about 400&times;400.'],['payairtel','payAirtel','Airtel card','The Airtel choice on the Pick page, about 400&times;400.']].map(([k,id,t,h])=>`
+      <div style="margin-top:12px"><b>${t}</b> <span class="muted">${h}</span>
+        <div class="banner-row" style="margin-top:6px">
+          ${payPics[k]?`<img class="img-thumb" src="${esc(payPics[k])}" style="object-fit:contain" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
+          <div style="flex:1;min-width:0;font-size:12px">${payPics[k]?'Custom image':'<span class="muted">Built-in</span>'}</div>
+          ${payPics[k]?`<button class="btn danger sm" id="${id}Clear">Remove</button>`:''}
+        </div>
+        <label class="btn block file-btn" style="margin-top:8px">Upload<input type="file" id="${id}File" accept="image/*" hidden></label>
+      </div>`).join('')}
+    </div>
+
     <h2 class="sec">Login &amp; Sign Up banner</h2>
     <div class="panel-card">
       <p class="muted" style="margin-top:0">The banner photo at the top of Log In and Sign Up (it fades into the form). Wide, about 1200&times;600.</p>
@@ -3666,6 +3681,7 @@ function wireBannerHandlers(){
   drawPageLinks();
   wireSnackImageSlot('authhero', 'authHeroFile', 'authHeroClear', 'Banner saved, live on Log In and Sign Up', 'Banner removed');
   wireSnackImageSlot('authlogo', 'authLogoFile', 'authLogoClear', 'Circle logo saved, live on Log In and Sign Up', 'Circle logo removed');
+  [['paylogo','payLogo'],['payhead','payHead'],['paymtn','payMtn'],['payairtel','payAirtel']].forEach(([k,id])=>wireSnackImageSlot(k, id+'File', id+'Clear', 'Payment picture saved', 'Payment picture removed'));
   wireSnackImageSlot('linkpreview', 'linkPreviewFile', 'linkPreviewClear', 'Link preview picture saved', 'Link preview picture removed');
   const saveLinkPreview = $('saveLinkPreview');
   if (saveLinkPreview) saveLinkPreview.addEventListener('click', async()=>{

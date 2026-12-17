@@ -70,6 +70,7 @@ async function waitFor(f, ms) { for (let i = 0; i < (ms || 40); i++) { if (await
     const m1 = await member();
     let r = await order(m1, 2000); eq(r.s, 400, 'below the minimum is refused'); r = await order(m1, 20000, { phone: '123' }); eq(r.s, 400, 'a bad number is refused');
     r = await order(m1, 20000); eq(r.s, 200, 'recharge started: ' + JSON.stringify(r.j).slice(0, 120)); const dep1 = r.j.depositId;
+    ok(/^(MTN|Airtel)$/.test(r.j.network), 'the order names its network: ' + r.j.network);
     eq(r.j.phone, '0' + m1.phone, 'the number the prompt goes to is the member\'s own, shown as 0 + nine digits');
     ok(await waitFor(async () => collectCalls === 1), 'MarzPay got the collect request'); eq(collectCalls, 1, 'exactly ONE collect request');
     const c1 = [...collects.values()][0]; eq(c1.body.phone_number, '+256' + m1.phone, 'sent to +256 + the member number'); eq(c1.body.amount, 20000, 'the amount asked');
@@ -162,6 +163,7 @@ async function waitFor(f, ms) { for (let i = 0; i < (ms || 40); i++) { if (await
     // ---- the sweep closes an unpaid recharge only after its time (not tested for 15 minutes here) and the app shows no BankPay
     const hb = await J('GET', '/public/settings'); ok(!(hb.j.settings || hb.j).bankpayOn, 'no BankPay on the Uganda copy', hb.j);
     r = await J('POST', '/deposit/bankpay/order', { amount: 20000 }, m1.tok); ok(r.s >= 400, 'a BankPay order is refused on the Uganda copy', r.j);
+    { const ra = await order(await member(), 10000, { phone: '0751234567', network: 'MTN' }); eq(ra.s, 200, 'an Airtel number is accepted'); eq(ra.j.network, 'Airtel', 'the NUMBER decides: a 75.. number is Airtel even when MTN was chosen: ' + ra.j.network); }
     const noise = out.split('\n').filter(l => !/paid 3000 but 10000 was asked|DATABASE_ERROR|collect refused|collect network|MarzPay status read/.test(l)).join('\n');   // the held-amount warning and the fake outage are on purpose
     ok(!/Unhandled|TypeError|ReferenceError|MONEY-SAFETY/.test(noise), 'no server errors: ' + noise.slice(-500));
     console.log('snack marzpay: ' + n + ' checks passed');

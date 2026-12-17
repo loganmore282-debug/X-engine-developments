@@ -769,7 +769,14 @@ async function getHomeBanner() {
 // Transparent cut-out ICONS the owner uploads in the admin panel (Banners > Icons); the panel removes each picture's background and crops it
 // tight before saving, so these are always PNGs. To add an icon, add its name here AND its label in admin-src (SNACK_ICON_LABELS).
 const SNACK_ICON_SLOTS = ['navhome', 'navincome', 'navteam', 'navshare', 'navmy', 'recharge', 'withdraw', 'service', 'channel', 'ordergift', 'downloadapp', 'payicon'];
-const SNACK_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', 'downloadbg', ...SNACK_ICON_SLOTS];
+const SNACK_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', 'downloadbg', 'paylogo', 'payhead', 'paymtn', 'payairtel', ...SNACK_ICON_SLOTS];
+const PAY_PIC_SLOTS = ['paylogo', 'payhead', 'paymtn', 'payairtel'];
+// Which network a Uganda number belongs to (the payment pages show that network's instructions). The prefix decides; a number on both (073) or an unknown prefix keeps the member's choice.
+function netOfPhone(phone, chosen) {
+  const m = /^\+?256(\d{2})\d{7}$/.exec(String(phone || '').replace(/[^\d+]/g, ''));
+  if (m) { if (['77', '78', '76', '79', '86', '31', '39'].includes(m[1])) return 'MTN'; if (['70', '75', '74', '20'].includes(m[1])) return 'Airtel'; }
+  return chosen === 'Airtel' ? 'Airtel' : 'MTN';
+}
 const _snackImageCache = {};
 const LEGACY_IMAGE_PREFIX = ['c','h','i','p','z','-'].join('');
 async function getSnackImage(slot) {
@@ -2822,7 +2829,8 @@ app.get('/public/snack-images', async (req, res) => {
     ]);
     const iconList = await Promise.all(SNACK_ICON_SLOTS.map(getSnackImage));
     const icons = {}; SNACK_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
-    publicJson(req, res, { status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons }, IMAGE_CACHE);
+    const payList = await Promise.all(PAY_PIC_SLOTS.map(getSnackImage)), pay = {}; PAY_PIC_SLOTS.forEach((k, n) => { if (payList[n]) pay[k] = payList[n]; });   // the payment pages' own pictures (Admin > Banners > Payment pages)
+    publicJson(req, res, { status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons, pay }, IMAGE_CACHE);
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // ═══════════════════════════════════════════
@@ -5123,7 +5131,8 @@ app.get('/admin/snack-images', async (req, res) => {
     ]);
     const iconList = await Promise.all(SNACK_ICON_SLOTS.map(getSnackImage));
     const icons = {}; SNACK_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
-    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons });
+    const payList = await Promise.all(PAY_PIC_SLOTS.map(getSnackImage)), pay = {}; PAY_PIC_SLOTS.forEach((k, n) => { pay[k] = payList[n] || null; });
+    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons, pay });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/snack-image/set', async (req, res) => {
@@ -7403,10 +7412,12 @@ app.post('/deposit/marzpay/order', async (req, res) => {
     const typed = String(req.body.phone == null ? '' : req.body.phone).trim();
     const phone = lib.e164(typed || uSnap.data().phone);
     if (!phone) return res.status(400).json({ status: 'error', message: 'Enter a valid MTN or Airtel number (9 digits starting with 7).' });
+    const chosenNet = /^airtel/i.test(String(req.body.network || '')) ? 'Airtel' : /^mtn/i.test(String(req.body.network || '')) ? 'MTN' : '';
+    const payNet = netOfPhone(phone, chosenNet);   // the number decides (the payment pages show the right instructions); the member's choice only settles a number on both networks
     // One request prompt at a time: a second tap on Pay while a fresh prompt is live shows the SAME prompt instead of sending another one to the phone.
     const open = await db.collection('pendingDeposits').where('userId', '==', userId).where('status', '==', 'pending').get();
     const live = (open.docs || []).map(x => ({ id: x.id, ...x.data() })).filter(x => x.method === 'marzpay' && marzNow() - (tsMillis(x.createdAt) || 0) < 90 * 1000 && Number(x.amount) === amt && x.marzPhone === phone)[0];
-    if (live) return res.json({ status: 'success', depositId: live.id, reference: live.ref, amount: amt, phone: '0' + phone.slice(4), expiresAt: tsMillis(live.expiresAt) || marzNow() + MARZ_ORDER_MS, serverNow: marzNow(), reused: true });
+    if (live) return res.json({ status: 'success', depositId: live.id, reference: live.ref, amount: amt, phone: '0' + phone.slice(4), network: payNet, expiresAt: tsMillis(live.expiresAt) || marzNow() + MARZ_ORDER_MS, serverNow: marzNow(), reused: true });
     const last = _marzOrderDebounce.get(userId) || 0;
     if (marzNow() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
     _marzOrderDebounce.set(userId, marzNow());
@@ -7415,13 +7426,13 @@ app.post('/deposit/marzpay/order', async (req, res) => {
     const marzReference = crypto.randomUUID(), { date, time } = nowStr(), now = marzNow();
     const depRef = db.collection('pendingDeposits').doc();
     await depRef.set({
-      userId, method: 'marzpay', provider: 'marzpay', gateway: gwn, amount: amt, ref, status: 'pending', marzReference, marzPhone: phone, phone: '0' + phone.slice(4),
+      userId, method: 'marzpay', provider: 'marzpay', gateway: gwn, amount: amt, ref, status: 'pending', marzReference, marzPhone: phone, phone: '0' + phone.slice(4), payNetwork: payNet,
       commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [], regionKey: currentRegionKey(), date, time,
       expiresAt: new Date(now + MARZ_ORDER_MS), createdAt: FieldValue.serverTimestamp(),
     });
     await bankpayLedgerPending(depRef.id, userId, amt, ref);
     // Answer the member first (their screen is waiting), then ask MarzPay; the first status poll is seconds away.
-    res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: amt, phone: '0' + phone.slice(4), expiresAt: now + MARZ_ORDER_MS, serverNow: now });
+    res.json({ status: 'success', depositId: depRef.id, reference: ref, amount: amt, phone: '0' + phone.slice(4), network: payNet, expiresAt: now + MARZ_ORDER_MS, serverNow: now });
     let mp;
     try { mp = await api.collect({ amount: amt, phone, reference: marzReference, description: 'Wallet recharge', callbackUrl: publicApiBase(req) + '/marzpay/notify' }); }
     catch (netErr) { console.error(gwName(gwn) + ' collect network error (ref ' + ref + '):', netErr.message); return; }   // it may be live on the phone: the sweep settles it

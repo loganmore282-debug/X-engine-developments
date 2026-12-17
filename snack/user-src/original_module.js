@@ -1289,6 +1289,7 @@ function applyBootArtwork(ai, ci){
   STATE.authLogoImage = (ci.status === 'success' && ci.authlogo) ? ci.authlogo : null;
   // Transparent cut-out icons uploaded in the admin panel (Banners > Icons): { ordergift, downloadapp, ... }, each a PNG data URL or null.
   STATE.icons = (ci.status === 'success' && ci.icons && typeof ci.icons === 'object') ? ci.icons : {};
+  STATE.payPics = (ci.status === 'success' && ci.pay && typeof ci.pay === 'object') ? ci.pay : {};   // Admin > Banners > Payment pages
   applyAuthLogo();
   applyAuthTagline();
   applyAuthBackgrounds();
@@ -4285,6 +4286,7 @@ document.addEventListener('click', (e) => {
   const inp = box.querySelector('input'); if (inp) inp.focus();
 });
 window.addEventListener('popstate', (ev) => {
+  if (typeof window.gpPop === 'function' && window.gpPop()) return;   // the Uganda payment pages own their history entry
   if (_dlgIgnorePop) { _dlgIgnorePop = false; return; }       // the removal of a leftover dialog entry: nothing to close
   if (anyDialogOpen()) { closeTopDialog(); return; }            // Back closes the dialog and stays where it is
   // The message detail sits ON TOP of the Messages sheet and carries its own
@@ -5745,7 +5747,6 @@ function openDepositFormSheet(){
   $('sheetBody').innerHTML = '<div class="sn-rch"><section class="sn-rc1"><div class="sn-pills">' + pills.map(v => '<button type="button" class="' + (_snRech.amt === v ? 'on' : '') + '" onclick="snRechAmt(' + v + ')">' + v.toLocaleString('en-US') + '</button>').join('') + '</div></section>'
     + '<section class="sn-rc1"><p class="sn-av2">Available: ' + esc(snPlain((STATE.account || {}).walletBalance)) + '</p><div class="sn-ab"><b>' + esc(cur()) + '</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="' + _snRech.amt + '" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');snRechAmt(Number(this.value)||0,true)" placeholder="Please enter the Recharge amount"></div></section>'
     + '<section class="sn-rc1"><div class="sn-chs one"><button type="button" class="on">' + ((STATE.settings || {}).marzpayOn ? 'Mobile Money' : 'BankPay') + '</button></div></section>'
-    + ((STATE.settings || {}).marzpayOn ? '<section class="sn-rc1"><div class="sn-ab"><b>+' + esc(REGION.dialCode || '256') + '</b><input id="depPhone" type="tel" inputmode="numeric" maxlength="12" autocomplete="off" oninput="this.value=this.value.replace(/[^0-9]/g,\'\')" placeholder="Pay from this number (optional)"></div></section>' : '')
     + '<button type="button" class="sn-pay" id="depSubmitBtn" onclick="snPay()">Pay ' + (_snRech.amt || '') + '</button>'
     + '<ul class="sn-notes"><li>Minimum deposit amount is ' + esc(cur()) + ' ' + esc(Number(min).toLocaleString('en-US')) + '.</li><li>Recharge time: 7*24 hours.</li><li>Please do not save old account recharge.</li></ul></div>';
   snLoading(true, 420);
@@ -5754,7 +5755,7 @@ window.snRechAmt = function(v, typing){ _snRech.amt = v; if (!typing) { const i 
 window.snRechCh = function(){};
 window.snPay = function(){ const st = STATE.settings || {}, min = Number(st.minDeposit || st.depositMin) || 780, a = Number(_snRech.amt) || 0; if (!a) return notify('Please enter the Recharge amount'); if (a < min) return notify('Minimum deposit amount is ' + cur() + ' ' + Number(min).toLocaleString('en-US') + '.');
   const go = () => {
-    if (st.marzpayOn) return snMzStart(a);   // Uganda: a prompt goes to the member's phone, the app waits for the approval
+    if (st.marzpayOn) { snHold(true, 'Processing...'); return setTimeout(() => { snHold(false); window.snGpStart(a); }, 520); }   // Uganda: the loader, then the payment pages (page 1: MTN or Airtel and the number to pay from)
     if (st.bankpayOn) return snBpStart(a);   // BankPay is connected: the payment page opens from here
     snHold(true, 'Processing...');
     setTimeout(() => { snHold(false); notify('Recharges are not available right now.'); }, 650); };
@@ -5804,81 +5805,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && _s
 window.addEventListener('focus', () => { if (_snBp.open) snBpCheck(); });
 window.addEventListener('pageshow', e => { if (e.persisted) { snBpProc(false); _snBp.busy = false; if (_snBp.open) snBpCheck(); } });   // back from the payment page without a reload
 setTimeout(snBpResume, 2500);
-// ---- MarzPay (Uganda): Pay shows the loader, a prompt goes to the member's phone, and a waiting screen says "Approve payment on your phone" until MarzPay confirms (the app asks every 2.5 seconds)
-var _snMz = { id: '', amount: 0, phone: '', expiresAt: 0, skew: 0, timer: null, tick: null, busy: false, open: false, tries: 0, seq: 0, done: false };
-function snMzSave(on){ try { if (on) localStorage.setItem('snack_mz_pending', JSON.stringify({ id: _snMz.id, amount: _snMz.amount, phone: _snMz.phone, expiresAt: _snMz.expiresAt, skew: _snMz.skew, at: Date.now() })); else localStorage.removeItem('snack_mz_pending'); } catch (_) {} }
-function snMzHint(){
-  const m = String(_snMz.phone || '').replace(/^0/, '');
-  const airtel = /^(70|74|75)/.test(m), net = airtel ? 'Airtel' : 'MTN', code = airtel ? '*185#' : '*165#';
-  return 'Keep your phone on and enter your PIN when the request appears. If you do not see it, dial ' + code + ', open My Account, then My Approvals, choose the pending payment and enter your PIN (' + net + ').';
-}
-function snMzScreen(){
-  let el = $('snMz'); if (el) return el;
-  el = document.createElement('div'); el.id = 'snMz'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-  el.innerHTML = '<div class="z-top"><button type="button" class="z-x" aria-label="Close" onclick="snMzClose()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><b>Mobile Money</b></div>'
-    + '<div class="z-body"><div class="z-ring"><i></i><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg></div>'
-    + '<h2 id="snMzT">Approve payment on your phone</h2><p class="z-amt" id="snMzA"></p><p class="z-ph" id="snMzP"></p><p class="z-time" id="snMzC"></p><p class="z-hint" id="snMzH"></p>'
-    + '<button type="button" class="z-btn" id="snMzR" onclick="snMzRefresh()">Refresh</button><p class="z-msg" id="snMzM"></p></div>';
-  document.body.appendChild(el); return el;
-}
-function snMzPaint(){
-  const el = $('snMz'); if (!el) return;
-  $('snMzA').textContent = cur() + ' ' + Number(_snMz.amount).toLocaleString('en-US'); $('snMzP').textContent = 'Request sent to ' + _snMz.phone; $('snMzH').textContent = snMzHint();
-  const left = Math.max(0, Math.round((Number(_snMz.expiresAt) - (Date.now() + (Number(_snMz.skew) || 0))) / 1000)), mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, '0');
-  $('snMzC').textContent = left > 0 ? 'Time left ' + mm + ':' + ss : 'Waiting for confirmation...';
-  try { translateTree(el); } catch (_) {}
-}
-function snMzOpen(){
-  const el = snMzScreen(); snMzPaint(); void el.offsetWidth; el.classList.add('show'); $('snMzM').textContent = '';
-  clearInterval(_snMz.tick); _snMz.tick = setInterval(snMzPaint, 1000);
-}
-function snMzStop(){ clearTimeout(_snMz.timer); clearInterval(_snMz.tick); _snMz.open = false; snMzSave(false); const el = $('snMz'); if (el) { el.classList.remove('show'); setTimeout(() => { try { if (!_snMz.open) el.remove(); } catch (_) {} }, 220); } }
-// The X only hides the screen: the request stays open on the phone, so the app keeps asking MarzPay in the background and the wallet updates by itself when it is approved.
-window.snMzClose = function(){ clearInterval(_snMz.tick); const el = $('snMz'); if (el) { el.classList.remove('show'); setTimeout(() => { try { if (!$('snMz') || !$('snMz').classList.contains('show')) el.remove(); } catch (_) {} }, 220); } snMzSchedule(4000); notify('The request stays open for a few minutes. If you approve it, your wallet updates by itself.'); };
-function snMzSchedule(d){ clearTimeout(_snMz.timer); if (!_snMz.open) return; _snMz.timer = setTimeout(snMzCheck, d || 2500); }
-async function snMzCheck(manual){
-  if (!_snMz.id || !_snMz.open) return;
-  if (!STATE.account) return snMzSchedule();
-  const id = _snMz.id, seq = ++_snMz.seq; let r;
-  try { r = await post('/deposit/marzpay/status', { depositId: id }); } catch (_) { r = null; }
-  if (!_snMz.open || id !== _snMz.id || seq !== _snMz.seq) return;
-  if (r && r.status === 'success') {
-    if (r.state === 'matched') return snMzFinish(r.amountPaid || _snMz.amount);
-    if (r.state === 'failed') return snMzFailed(r.message);
-    if (r.state === 'expired') return snMzFailed('The payment was not approved in time. Please try again.');
-    if (manual === true) { const m = $('snMzM'); if (m) { m.textContent = 'Not received yet. Approve the request on your phone, then tap Refresh.'; try { translateTree(m); } catch (_) {} } }
-  }
-  if (++_snMz.tries < 500) snMzSchedule(); else snMzStop();
-}
-window.snMzRefresh = function(){ const m = $('snMzM'); if (m) m.textContent = ''; snMzCheck(true); };
-function snMzFailed(msg){ snMzStop(); notify(msg || 'Payment not completed. Please try again.'); }
-function snMzFinish(amount){
-  snMzStop();
-  if ($('depAmount')) { try { closeSheet({ keepHistory: false }); } catch (_) {} }
-  try { refreshAfterWithdraw(); } catch (_) {}
-  notify(cur() + ' ' + Number(amount).toLocaleString('en-US') + ' added to your wallet');
-}
-async function snMzStart(amount){
-  if (_snMz.busy) return; _snMz.busy = true;
-  snHold(true, 'Processing...');
-  const typed = ($('depPhone') || {}).value || '';
-  let r; try { r = await post('/deposit/marzpay/order', typed ? { amount: amount, phone: typed } : { amount: amount }); } catch (_) { r = null; }
-  snHold(false); _snMz.busy = false;
-  if (r && r.stale) return;
-  if (!r || r.status !== 'success' || !r.depositId) return notify((r && r.message) || 'Could not start the payment');
-  _snMz.id = r.depositId; _snMz.amount = r.amount; _snMz.phone = r.phone || ''; _snMz.skew = (Number(r.serverNow) || Date.now()) - Date.now(); _snMz.expiresAt = Number(r.expiresAt) || (Date.now() + _snMz.skew + 15 * 60 * 1000); _snMz.tries = 0; _snMz.open = true; snMzSave(true);
-  snMzOpen(); snMzSchedule(2500);
-}
-function snMzResume(){
-  try {
-    const p = JSON.parse(localStorage.getItem('snack_mz_pending') || 'null');
-    if (!p || !p.id || Date.now() - Number(p.at) > 3 * 3600 * 1000) { snMzSave(false); return; }
-    if (_snMz.open) return; _snMz.id = p.id; _snMz.amount = p.amount; _snMz.phone = p.phone || ''; _snMz.expiresAt = p.expiresAt || 0; _snMz.skew = p.skew || 0; _snMz.open = true; _snMz.tries = 0; snMzSchedule(1500);   // quietly: no screen, the wallet just updates
-  } catch (_) {}
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden && _snMz.open) snMzCheck(); });
-window.addEventListener('focus', () => { if (_snMz.open) snMzCheck(); });
-setTimeout(snMzResume, 2500);
+// ---- MarzPay / PesaJet (Uganda): Pay shows the loader, then the Phone Store payment pages open: page 1 picks MTN or Airtel and the number to pay from, page 2 says "Approve payment on your phone"
+//      (user-src/gp-pay.js is spliced in here by build-core.js: snGpStart(amount) opens page 1, gpPop() is the Back button, snGpResume() picks up a request still open from before).
+// ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - BEGIN ====
+// ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - END ====
+setTimeout(function(){ try { window.snGpResume && window.snGpResume(); } catch (_) {} }, 2500);
 // ---- Inside Telegram (the Mini App): fill the screen, Telegram's own header colour, the Back button closes the open page, links open the Telegram way, and the app code in the start parameter is the invitation code.
 function snTgStartParam(){
   try { const W = window.Telegram && window.Telegram.WebApp; const sp = (W && W.initDataUnsafe && W.initDataUnsafe.start_param) || new URLSearchParams(String(location.hash || '').replace(/^#/, '')).get('tgWebAppStartParam') || ''; return String(sp).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32); } catch (_) { return ''; }

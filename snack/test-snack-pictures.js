@@ -5,7 +5,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const front = http.createServer((req, res) => { if (req.url.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: BACK, path: req.url.slice(5), method: req.method, headers: Object.assign({}, req.headers, { host: '127.0.0.1:' + BACK }) }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(p); return; } let f = req.url.split('?')[0]; if (f === '/' || !/\.[a-z0-9]+$/i.test(f)) f = '/index.html'; fs.readFile(path.join(ROOT, 'user', path.normalize(f).replace(/^(\.\.[\/\\])+/, '')), (e, buf) => { if (e) { res.writeHead(404); res.end('nf'); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); res.end(buf); }); });
 // 1x1 PNG in a different colour per slot
 const PNGS = { home: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==' };
-for (const k of ['home','s2','s3','share','team','my','dl','ann','prof','logo','hero','lg']) fs.writeFileSync(require('path').join(require('os').tmpdir(), 'snack-pic-' + k + '.png'), Buffer.from(PNGS.home, 'base64'));
+for (const k of ['home','s2','s3','share','team','my','dl','ann','prof','logo','hero','lg','pl','ph','pm','pa']) fs.writeFileSync(require('path').join(require('os').tmpdir(), 'snack-pic-' + k + '.png'), Buffer.from(PNGS.home, 'base64'));
 const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').join(require('os').tmpdir(), 'snack-pic-' + k + '.png')).toString('base64');
 (async () => {
   let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } };
@@ -13,6 +13,11 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
   const A = (p, b) => fetch(base + p, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
   ok((await A('/admin/banner/set', { image: du('home') })).status === 'success', 'home banner saved');
   for (const [slot, k] of [['authhero', 'hero'], ['authlogo', 'lg'], ['banner2', 's2'], ['banner3', 's3'], ['promobanner', 'share'], ['teambanner', 'team'], ['mybanner', 'my'], ['downloadbg', 'dl'], ['profilelogo', 'prof']]) ok((await A('/admin/snack-image/set', { slot, image: du(k) })).status === 'success', slot + ' saved');
+  // the four pictures of the payment pages (Admin > Banners > Payment pages)
+  for (const [slot, k] of [['paylogo', 'pl'], ['payhead', 'ph'], ['paymtn', 'pm'], ['payairtel', 'pa']]) ok((await A('/admin/snack-image/set', { slot, image: du(k) })).status === 'success', slot + ' saved');
+  { const pb = await (await fetch(base + '/public/snack-images')).json(), ad = await (await fetch(base + '/admin/snack-images', { headers: { authorization: 'Bearer ' + KEY } })).json();
+    ok(pb.pay && pb.pay.paylogo && pb.pay.payhead && pb.pay.paymtn && pb.pay.payairtel, 'the app is given the four payment-page pictures'); ok(ad.pay && ad.pay.payhead && ad.pay.paymtn, 'the admin lists them');
+    ok((await A('/admin/snack-image/clear', { slot: 'payhead' })).status === 'success', 'a payment picture can be removed'); const pb2 = await (await fetch(base + '/public/snack-images')).json(); ok(pb2.pay && !pb2.pay.payhead && pb2.pay.paymtn, 'only the removed one is gone'); }
   ok((await A('/admin/announcement-image/set', { image: du('ann') })).status === 'success', 'welcome picture saved');
   const pub = await (await fetch(base + '/public/snack-images')).json(); const adm = await (await fetch(base + '/admin/snack-images', { headers: { authorization: 'Bearer ' + KEY } })).json();
   for (const k of ['authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'teambanner', 'mybanner', 'downloadbg', 'profilelogo']) { ok(!!pub[k], 'the app is given ' + k); ok(!!adm[k], 'the admin panel lists ' + k); }
