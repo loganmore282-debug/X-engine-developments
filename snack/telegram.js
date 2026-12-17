@@ -69,6 +69,7 @@ const TX = {
     badPhone: hint => `That does not look like a valid number. Send ${hint}.`,
     notFound: m => `I cannot find an account with ${m}. Check the number and try again.`,
     banned: '⛔ This account is suspended. Please contact customer service.',
+    refBlocked: '⛔ Referral rewards are not available for this account.',
     unfinished: 'This account has not finished its registration yet. Finish it in the app first.',
     linked: m => `✅ Linked to account <b>${m}</b>.`,
     tooMany: '⏳ Too many tries. Please try again tomorrow.',
@@ -99,6 +100,7 @@ const TX = {
     badPhone: hint => `Ce numéro n’est pas valide. Envoyez ${hint}.`,
     notFound: m => `Je ne trouve aucun compte avec ${m}. Vérifiez le numéro et réessayez.`,
     banned: '⛔ Ce compte est suspendu. Veuillez contacter le service client.',
+    refBlocked: '⛔ Les récompenses de parrainage ne sont pas disponibles pour ce compte.',
     unfinished: 'Ce compte n’a pas encore terminé son inscription. Terminez-la d’abord dans l’application.',
     linked: m => `✅ Relié au compte <b>${m}</b>.`,
     tooMany: '⏳ Trop d’essais. Réessayez demain.',
@@ -237,7 +239,7 @@ const DROP_TEXT = {
   en: '🎁 Treasure chest!\n\nCode: {code}\nReward: {min} to {max}\nValid for {expires}, for the first {uses} members.\n\nEnter it quickly in the app, on the Treasure Chest page!'
 };
 module.exports = function createBot(ctx) {
-  const { app, db, FieldValue, withLock, getSettings, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr, money, phoneHint } = ctx;
+  const { app, db, FieldValue, withLock, getSettings, referralBlockedOf, verifyOwner, makeTreasureCode, memberAccountId, cleanPhone, eatNow, newStatementId, nowStr, money, phoneHint } = ctx;
   // LEAN = the Uganda copy: the bot only does customer service in its inbox, makes people join the channel, lets the owner write to everyone who messaged it, has an owner-set welcome
   // message, and posts the treasure chest codes to the channel. Group moderation, check-in and referral rewards are off there (the Cameroon bot keeps all of them).
   const LEAN = !!ctx.lean;
@@ -472,8 +474,10 @@ module.exports = function createBot(ctx) {
   // An empty saved list (rows left blank) means "the 8 default tasks", never "no tasks"; the switch below is how the owner closes referral rewards.
   const tiersFull = cfg => { const t = tiersOf(cfg); return t.length ? t : DEFAULT_TIERS.map(x => Object.assign({}, x)); };
   async function validFriends(uid, needBuy) {
-    const snap = await db.collection('users').where('referredBy', '==', uid).get(); let n = 0;
-    snap.forEach(d => { const v = d.data(); if (v.status === 'banned' || v.registrationDone === false) return; if (needBuy && !(Number(v.totalInvested) > 0)) return; n++; });
+    const snap = await db.collection('users').where('referredBy', '==', uid).get(); let n = 0, sett = null;
+    try { sett = await getSettings(); } catch (_) {}
+    // A friend the multi-account guard has flagged (same address / same withdrawal or deposit number as another account) does not count toward a target.
+    snap.forEach(d => { const v = d.data(); if (v.status === 'banned' || v.registrationDone === false) return; if (referralBlockedOf && referralBlockedOf(v, sett)) return; if (needBuy && !(Number(v.totalInvested) > 0)) return; n++; });
     return n;
   }
   // Pays every target the member has reached and not yet received. ONE place for the button and for the automatic trigger: it runs under the member's
@@ -485,6 +489,7 @@ module.exports = function createBot(ctx) {
       if (!u.exists) { res = { s: 'notfound' }; return; }
       if (u.data().status === 'banned') { res = { s: 'banned' }; return; }
       if (u.data().registrationDone === false) { res = { s: 'unfinished' }; return; }
+      if (referralBlockedOf && referralBlockedOf(u.data(), await getSettings())) { res = { s: 'blocked' }; return; }   // a flagged member earns no referral target
       const n = await validFriends(uid, cfg.refNeedPurchase !== false); let paid = 0; const won = [];
       for (let i = 0; i < tiers.length; i++) {
         const tier = tiers[i]; if (n < tier.count) break;
@@ -503,7 +508,7 @@ module.exports = function createBot(ctx) {
     const t = TX[lang], cfg = await config(), tiers = tiersFull(cfg);
     if (cfg.refEnabled === false) return showMenu(chatId, lang, t.rrOff);
     const r = await claimTargets(c.memberId, cfg, tiers); let out;
-    if (r.s === 'notfound') out = t.notFound(esc(c.phoneMasked || '')); else if (r.s === 'banned') out = t.banned; else if (r.s === 'unfinished') out = t.unfinished;
+    if (r.s === 'notfound') out = t.notFound(esc(c.phoneMasked || '')); else if (r.s === 'banned') out = t.banned; else if (r.s === 'blocked') out = t.refBlocked; else if (r.s === 'unfinished') out = t.unfinished;
     else {
       const lines = tiers.map((x, i) => t.tier(i + 1, x.count, esc(numFmt(money(x.reward), lang)), r.got.includes('r' + x.count)));
       const tail = r.paid > 0 ? t.rrPaid(esc(numFmt(money(r.paid), lang)), esc(c.phoneMasked || '')) : (tiers.every(x => r.got.includes('r' + x.count)) ? t.rrAll : t.rrNone);

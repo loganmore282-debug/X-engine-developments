@@ -82,13 +82,13 @@ function setup(input = seed()) {
     getSettings:async()=>({commL1:30,commL2:3,commL3:2}),
     withUserRegion:async(_id,work)=>work(), nowStr:()=>({date:'2026-09-24',time:'00:00'}),
     newStatementId:()=> 'test-' + ++serial, fmtMoney:n=>'UGX '+n,
-    verifyAuth:async()=> 'l1', markDepositAttemptSucceeded(){}, sendAdminPush:async()=>{},
+    verifyAuth:async()=> 'l1', markDepositAttemptSucceeded(){}, logSecurityEvent(){}, sendAdminPush:async()=>{},
     app:{post:(path,handler)=>{routes[path]=handler}},
     TEAM_MILESTONES:[{target:5,reward:5000}], TEAM_DEPOSIT_MILESTONES:[{target:250000,reward:5000}],
     activeL1Count:async()=>5, wholeTeamDeposits:async()=>250000
   });
   vm.runInContext('const _lockTails=new Map(); const _creditingDeposits=new Set();\n' + [
-    'withLock','finiteMoney','depositFullyCredited','creditReferralCommission','creditDepositReferralCommission','_payReferralCommissionNow','creditDeposit','_creditDepositNow'
+    'withLock','finiteMoney','depositFullyCredited','referralBlockedOf','creditReferralCommission','creditDepositReferralCommission','_payReferralCommissionNow','creditDeposit','_creditDepositNow'
   ].map(fn).join('\n'), c);
   return {c, db, routes};
 }

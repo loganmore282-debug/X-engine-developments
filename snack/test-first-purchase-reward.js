@@ -84,11 +84,11 @@ function setup(input=seed(),sett=rates){
     getSettings:async()=>sett, getProductByKey:async k=>products[k]?{...products[k]}:null,
     productOpenState:()=>({open:true}), productExpectedReturn:(t)=>t.price*3, payoutDueAtMs:(m,k)=>m+k*86400000,
     round2:n=>Math.round(n*100)/100, fmtMoney:n=>'UGX '+n, nowStr:()=>({date:'2026-10-21',time:'10:00'}),
-    newStatementId:()=>'s-'+ ++serial, verifyAuth:async req=>req.uid, verifyAuthFresh:async req=>req.uid, grantTurntableSpins(){}, _vipCache:new Map(),
+    newStatementId:()=>'s-'+ ++serial, verifyAuth:async req=>req.uid, verifyAuthFresh:async req=>req.uid, grantTurntableSpins(){}, logSecurityEvent(){}, _vipCache:new Map(),
     app:{post:(p,h)=>{ctxRoutes[p]=h}}
   });
   const ctxRoutes={}; c.ctxRoutes=ctxRoutes;
-  vm.runInContext('const _lockTails=new Map();\n'+['withLock','finiteMoney','creditReferralCommission','_payReferralCommissionNow'].map(fn).join('\n')+'\n'+route('/invest/create'),c);
+  vm.runInContext('const _lockTails=new Map();\n'+['withLock','finiteMoney','referralBlockedOf','creditReferralCommission','_payReferralCommissionNow'].map(fn).join('\n')+'\n'+route('/invest/create'),c);
   return {c,db,buy:(uid,tierKey)=>{const res=response();return ctxRoutes['/invest/create']({uid,body:{tierKey}},res).then(()=>res)}};
 }
 function response(){return {code:200,status(code){this.code=code;return this},json(body){this.body=body;return this}}}

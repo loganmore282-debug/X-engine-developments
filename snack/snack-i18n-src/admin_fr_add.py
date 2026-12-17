@@ -2,6 +2,26 @@
 # Keys are the English text exactly as the panel draws it (whitespace collapsed). The page sweeps text nodes, so a sentence that has <b> tags in it
 # is several pieces, each translated on its own.
 D = {
+ 'Multi-account guard': 'Protection multi-comptes',
+ 'No referral rewards for multi-accounts': 'Aucune récompense de parrainage pour les multi-comptes',
+ '(a member who shares an IP address with another account, who tried a withdrawal number another account already has, or who deposited from the same number as another account, earns no level 1-3 reward, no team reward and no referral target in the bot, and their own purchases pay their upline nothing)': "(un membre qui partage une adresse IP avec un autre compte, qui a essayé un numéro de retrait déjà utilisé par un autre compte, ou qui a rechargé depuis le même numéro qu'un autre compte, ne gagne aucune récompense de niveau 1 à 3, aucune récompense d'équipe ni aucun objectif de parrainage dans le bot, et ses propres achats ne rapportent rien à son parrain)",
+ 'Scan now': 'Analyser maintenant',
+ 'Scanning...': 'Analyse en cours...',
+ 'Nobody is blocked.': "Personne n'est bloqué.",
+ 'Why': 'Pourquoi',
+ 'Since': 'Depuis',
+ 'Allow rewards': 'Autoriser les récompenses',
+ 'Allowed': 'Autorisé',
+ 'Blocked': 'Bloqué',
+ 'Block again': 'Bloquer à nouveau',
+ 'A scan is already running.': 'Une analyse est déjà en cours.',
+ 'Showing the first 3,000 only.': 'Seuls les 3 000 premiers sont affichés.',
+ 'Same IP address as another account': "Même adresse IP qu'un autre compte",
+ 'Same withdrawal number as another account': "Même numéro de retrait qu'un autre compte",
+ 'Tried a withdrawal number saved by another account': 'A essayé un numéro de retrait enregistré par un autre compte',
+ 'Same deposit number as another account': "Même numéro de recharge qu'un autre compte",
+ 'Blocked by the owner': 'Bloqué par le propriétaire',
+ 'Flagged': 'Signalé',
  'Home page': 'Page Accueil',
  'Show the guided tutorial': 'Afficher le tutoriel guidé',
  '(each page and the payment pages explain themselves once to a member: a dark screen with one thing lit, then SKIP / NEXT. Off = nobody sees it)': '(chaque page et les pages de paiement s\'expliquent une seule fois à un membre : un écran sombre avec un seul élément éclairé, puis PASSER / SUIVANT. Désactivé = personne ne le voit)',
@@ -308,6 +328,9 @@ D = {
 }
 # sentences with a changing part (day, time, count, name)
 P = [
+ [r'(\d+) blocked, (\d+) allowed by you\. Phones on mobile data can share one address, so check a member before you leave them blocked\. Allowing a member only affects rewards from now on\.', "$1 bloqué(s), $2 autorisé(s) par vous. Les téléphones en données mobiles peuvent partager une même adresse : vérifiez un membre avant de le laisser bloqué. Autoriser un membre n'a d'effet que sur les récompenses à venir."],
+ [r'(\d+) blocked\. Phones on mobile data can share one address, so check a member before you leave them blocked\. Allowing a member only affects rewards from now on\.', "$1 bloqué(s). Les téléphones en données mobiles peuvent partager une même adresse : vérifiez un membre avant de le laisser bloqué. Autoriser un membre n'a d'effet que sur les récompenses à venir."],
+ [r'Done: (\d+) newly blocked\.', "Terminé : $1 nouveau(x) bloqué(s)."],
  [r'The last pin did not work: (.+)\. Give the bot the Pin messages right in the group\.', "Le dernier épinglage n'a pas fonctionné : $1. Donnez au bot le droit Épingler des messages dans le groupe."],
  [r'Checked (\d+) BankPay recharge\(s\): (\d+) credited, (\d+) closed by BankPay, (\d+) still unpaid(.*)\.', "$1 recharge(s) BankPay vérifiée(s) : $2 créditée(s), $3 clôturée(s) par BankPay, $4 encore impayée(s)$5."],
  [r', (\d+) BankPay did not answer(.*)', ", $1 sans réponse de BankPay$2"], [r', (\d+) paid but need a look', ", $1 payée(s) à examiner"],

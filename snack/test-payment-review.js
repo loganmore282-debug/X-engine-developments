@@ -37,9 +37,9 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const db = { collection: n => n === 'bankAccounts' ? { ...chain(rows), add: async row => { log.added++; log.addedRows.push(row); } } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ phone: '600000000', status: 'active' }) }) }) } };
     let handler; const app = { post: (p, h) => { if (p === '/bank/save') handler = h; } };
     const i = src.indexOf('const BANK_CARD_LIMIT'), j = src.indexOf("app.get('/bank/list'");
-    new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'NETWORK_NAMES', 'ALL_PAYOUT_NETWORKS', 'PAYOUT_CHOICE_MSG', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue', 'console',
+    new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'NETWORK_NAMES', 'ALL_PAYOUT_NETWORKS', 'PAYOUT_CHOICE_MSG', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue', 'console', 'flagReferralBlock',
       src.slice(i, j))(v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), app, db, async () => 'u1', s => String(s || '').trim(), { 'Ecobank': 'bank', 'Orange Money': 'wallet' }, new Set(['Orange Money']), new Set(['Orange Money', 'Ecobank']), 'Choose Ecobank or Wave.', p => String(p).replace(/\D/g, ''), () => 'bad phone',
-      async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 }, console);
+      async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 }, console, async () => 0);
     const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
     await handler({ body: { holder: 'A B', network: network === undefined ? 'Orange Money' : network, phone } }, res); return { code, body, ...log };
   }

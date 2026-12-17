@@ -3125,8 +3125,30 @@ let _refs=[];
 // "View referral chain" button (the actual team + deposits this feature
 // is about), so no new modal/endpoint was needed, only a wider search.
 let _refAllUsers = [];
+// Multi-account guard card (top of Referrals): members who earn no referral rewards, why, and the owner's Allow / Block buttons.
+function referralGuardHtml(rf){
+  const flags = (rf && rf.flags) || [], on = !rf || rf.enabled !== false, blocked = flags.filter(f=>!f.allowed).length;
+  const rows = flags.map(f=>`<tr><td><b>${esc(f.phone||'')}</b></td><td>${esc(f.reasonText||'')}</td><td>${esc(fdate(f.at))}</td><td style="text-align:right">${f.allowed
+    ?`<span class="tag t-ok">Allowed</span> <button class="btn sm ghost" data-rgblock="${esc(f.id)}">Block again</button>`
+    :`<button class="btn sm" data-rgallow="${esc(f.id)}">Allow rewards</button>`}</td></tr>`).join('');
+  return `<div class="panel-card" id="rgCard" style="margin-bottom:12px">
+    <h2 class="sec" style="font-size:15px;margin:0 0 6px">Multi-account guard</h2>
+    <div class="switch-row"><span><b>No referral rewards for multi-accounts</b> <span class="muted">(a member who shares an IP address with another account, who tried a withdrawal number another account already has, or who deposited from the same number as another account, earns no level 1-3 reward, no team reward and no referral target in the bot, and their own purchases pay their upline nothing)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="rgOn" ${on?'checked':''} style="width:auto"></label></div>
+    <p class="muted" style="margin:8px 0">${blocked} blocked${flags.length-blocked?`, ${flags.length-blocked} allowed by you`:''}. Phones on mobile data can share one address, so check a member before you leave them blocked. Allowing a member only affects rewards from now on.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn sm" id="rgScan">Scan now</button><span class="muted" id="rgScanNote"></span></div>
+    ${flags.length?`<div class="table-scroll"><table><thead><tr><th>Member</th><th>Why</th><th>Since</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Nobody is blocked.</div>'}
+    ${rf && rf.truncated?'<p class="muted">Showing the first 3,000 only.</p>':''}
+  </div>`;
+}
+function wireReferralGuard(){
+  const reload = async (note) => { const rf = await api('/admin/referral-flags'); const c = $('rgCard'); if(!c || rf.status!=='success') return; c.outerHTML = referralGuardHtml(rf); wireReferralGuard(); if(note && $('rgScanNote')) $('rgScanNote').textContent = note; };
+  const on = $('rgOn'); if(on) on.onchange = async () => { const d = await api('/admin/settings/update', { settings:{ referralAntiAbuse:on.checked } }); toast(d.status==='success'?'Saved':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status!=='success') on.checked = !on.checked; };
+  const scan = $('rgScan'); if(scan) scan.onclick = async () => { scan.disabled = true; $('rgScanNote').textContent = 'Scanning...'; const d = await api('/admin/referral-flags/scan', {}); scan.disabled = false; const note = d.status==='success'?(d.busy?'A scan is already running.':`Done: ${d.flagged} newly blocked.`):(d.message||'Failed'); $('rgScanNote').textContent = note; if(d.status==='success') reload(note); };
+  document.querySelectorAll('[data-rgallow]').forEach(b=>b.onclick = async () => { const d = await api('/admin/referral-flags/override', { userId:b.dataset.rgallow, allow:true }); toast(d.status==='success'?'Allowed':(d.message||'Failed'), d.status==='success'?'ok':'err'); reload(); });
+  document.querySelectorAll('[data-rgblock]').forEach(b=>b.onclick = async () => { const d = await api('/admin/referral-flags/override', { userId:b.dataset.rgblock, allow:false }); toast(d.status==='success'?'Blocked':(d.message||'Failed'), d.status==='success'?'ok':'err'); reload(); });
+}
 async function renderReferrals(){
-  const [r, ru] = await Promise.all([api('/admin/referrals/list'), api('/admin/users')]);
+  const [r, ru, rf] = await Promise.all([api('/admin/referrals/list'), api('/admin/users'), api('/admin/referral-flags')]);
   if(staleTab('referrals')) return;
   if(loadFailed(r,'referrals') || ru.status!=='success') return;
   _refs = r.referrals||[];
@@ -3138,11 +3160,13 @@ async function renderReferrals(){
   // building a paginated UI that isn't needed at any realistic scale today.
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0" id="refsCount">Referrals (${_refs.length}${r.truncated?'+':''})</h2></div>
+    ${referralGuardHtml(rf)}
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_refs.length+' referrals only. The platform has more than this list can currently display.</div>':''}
     <div class="panel-card" style="margin-bottom:6px"><input id="refSearch" placeholder="Search any phone number or referral code"></div>
     <p class="muted" id="refSearchHint" style="margin:0 0 12px">Find any member here -- tap the result to see their team size and their team's total deposits.</p>
     <div id="refTableWrap"></div>`;
   $('refSearch').addEventListener('input', drawRefs);
+  wireReferralGuard();
   drawRefs();
 }
 function drawRefs(){
