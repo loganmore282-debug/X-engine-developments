@@ -1532,6 +1532,14 @@ async function verifyAuth(req) {
 // `phone` is the phone number the account was created with (kept on the
 // session), so /register and /account/create-profile never trust a phone the
 // caller types in.
+// For the routes that move money: the session is read from the database again (never from the 30-second memory copy), so a session that was ended, expired or went idle a moment ago
+// cannot start a recharge, an order or a withdrawal.
+async function verifyAuthFresh(req) {
+  const header = (req && req.headers.authorization) || '';
+  if (!header.startsWith('Bearer ')) return null;
+  try { const d = await sessionPolicy.checkMemberSession(db, header.slice(7), false, Date.now()); return d ? d.uid : null; }
+  catch (e) { console.error('Session check failed:', e.message); if (req) req._authTransient = true; return null; }
+}
 async function verifyAuthWithEmail(req) {
   const decoded = await _decodeAuth(req);
   return decoded ? { uid: decoded.uid, phone: cleanPhone(decoded.phone || '') || null, key: decoded.key } : null;
@@ -3129,7 +3137,7 @@ app.get('/account', async (req, res) => {
 // INVESTMENTS
 // ═══════════════════════════════════════════
 app.post('/invest/create', async (req, res) => {
-  const userId = await verifyAuth(req);
+  const userId = await verifyAuthFresh(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   const tier = await getProductByKey(req.body.tierKey);
   if (!tier) return res.status(400).json({ status: 'error', message: 'Unknown product' });
@@ -3536,7 +3544,7 @@ async function reconcileWithdrawalCreations() {
   }
 }
 app.post('/withdraw/request', async (req, res) => {
-  const userId = await verifyAuth(req);
+  const userId = await verifyAuthFresh(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   if (_witRequestInFlight.has(userId))
     return res.status(429).json({ status: 'error', message: 'A withdrawal is already being processed. Please wait a moment.' });
@@ -6729,7 +6737,7 @@ app.post('/admin/pay-channels/delete', async (req, res) => {
 });
 // Creates (or re-points) the member's one open order. The link and QR are only handed out once the wallet number is known.
 app.post('/deposit/manual/order', async (req, res) => {
-  const userId = await verifyAuth(req);
+  const userId = await verifyAuthFresh(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   const amt = paymentAmount(req.body.amount);
   if (isNaN(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Invalid amount' });
@@ -6904,7 +6912,7 @@ function bankpayPayerMobile(phone) {
   return /^6\d{8}$/.test(d) ? '0' + d : '';
 }
 app.post('/deposit/bankpay/order', async (req, res) => {
-  const userId = await verifyAuth(req);
+  const userId = await verifyAuthFresh(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   const amt = paymentAmount(req.body.amount);
   if (isNaN(amt) || amt <= 0) return res.status(400).json({ status: 'error', message: 'Invalid amount' });
@@ -7362,6 +7370,18 @@ async function marzSettleDeposit(depId, tx, source) {
     const d = snap.data(), NM = gwName(rowGw(d));
     if (depositFullyCredited(d)) return true;
     if (!marzpayLib.SUCCESS.has(String(tx && tx.status || ''))) return false;
+    // The answer must be about THIS order: the gateway's reference (when it gives one) has to be the one we sent for it.
+    if (tx.reference && d.marzReference && String(tx.reference) !== String(d.marzReference)) {
+      console.error(`MONEY-SAFETY: ${NM} answered recharge ${depId} with another order's reference -- left for a person.`);
+      await ref.update({ marzNote: '' + NM + ' answered with a different order reference. Check ' + NM + ' before crediting.' }).catch(() => {});
+      return false;
+    }
+    // ...and it must SAY how much was paid, exactly what was asked: no figure from the gateway means nothing is credited here (a person checks it).
+    if (!(Number(tx.amount) > 0)) {
+      console.error(`MONEY-SAFETY: ${NM} said recharge ${depId} is paid but gave no amount -- left for a person.`);
+      await ref.update({ marzNote: '' + NM + ' says paid but did not state the amount. Check ' + NM + ' before crediting.' }).catch(() => {});
+      return false;
+    }
     if (tx.amount > 0 && Math.abs(tx.amount - Number(d.amount)) > 0.01) {
       console.error(`MONEY-SAFETY: ${NM} says recharge ${depId} paid ${tx.amount} but ${d.amount} was asked -- left for a person.`);
       await ref.update({ marzNote: '' + NM + ' reports a different amount (' + tx.amount + ' instead of ' + d.amount + '). Check ' + NM + ' before crediting.' }).catch(() => {});
@@ -7391,8 +7411,17 @@ async function marzCheckDeposit(depId, source, opts) {
   }
   return { state: lateOk ? 'failed' : 'pending' };
 }
+// A member cannot make the gateway prompt phones over and over (each order sends a payment request to a phone): at most 6 new orders per member and 4 per phone number in 15 minutes.
+const _marzOrderLog = new Map();
+function marzOrderBurst(key, limit, windowMs) {
+  const now = Date.now(), a = (_marzOrderLog.get(key) || []).filter(t => now - t < windowMs);
+  if (a.length >= limit) { _marzOrderLog.set(key, a); return true; }
+  a.push(now); _marzOrderLog.set(key, a);
+  if (_marzOrderLog.size > 20000) for (const [k, v] of _marzOrderLog) if (!v.length || now - v[v.length - 1] > windowMs) _marzOrderLog.delete(k);
+  return false;
+}
 app.post('/deposit/marzpay/order', async (req, res) => {
-  const userId = await verifyAuth(req);
+  const userId = await verifyAuthFresh(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   if (!MARZ_REGION) return res.status(400).json({ status: 'error', message: 'Recharges are not available right now.' });
   const amt = paymentAmount(req.body.amount);
@@ -7420,6 +7449,7 @@ app.post('/deposit/marzpay/order', async (req, res) => {
     if (live) return res.json({ status: 'success', depositId: live.id, reference: live.ref, amount: amt, phone: '0' + phone.slice(4), network: payNet, expiresAt: tsMillis(live.expiresAt) || marzNow() + MARZ_ORDER_MS, serverNow: marzNow(), reused: true });
     const last = _marzOrderDebounce.get(userId) || 0;
     if (marzNow() - last < 3000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+    if (marzOrderBurst('u:' + userId, 6, 15 * 60 * 1000) || marzOrderBurst('p:' + phone, 4, 15 * 60 * 1000)) return res.status(429).json({ status: 'error', message: 'Too many recharge attempts. Please wait a few minutes and try again.' });
     _marzOrderDebounce.set(userId, marzNow());
     if (_marzOrderDebounce.size > 20000) for (const [k, t] of _marzOrderDebounce) if (marzNow() - t > 60000) _marzOrderDebounce.delete(k);
     const ref = await uniqueRef(await mobileMoneyRefPrefix());
@@ -7460,7 +7490,8 @@ app.post('/deposit/marzpay/status', async (req, res) => {
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not check the payment' }); }
 });
 // MarzPay calls this when a recharge completes or fails. The body is NOT trusted: the deposit is found by its UUID and MarzPay's API is asked what really happened.
-app.post('/marzpay/notify', async (req, res) => {
+const gatewayCallbackLimiter = rateLimit({ windowMs: 60 * 1000, max: 240, standardHeaders: false, legacyHeaders: false, message: { status: 'error', message: 'Too many requests.' } });
+app.post('/marzpay/notify', gatewayCallbackLimiter, async (req, res) => {
   res.status(200).json({ status: 'ok' });
   const f = marzCallbackFields(req.body);
   let result = 'ignored';
@@ -7653,7 +7684,7 @@ function pesajetFields(body) {
   if (!st) { const e = String(b.event || ''); if (/completed$/.test(e)) st = 'completed'; else if (/failed$/.test(e)) st = 'failed'; else if (/expired$/.test(e)) st = 'expired'; }
   return { event: String(b.event || ''), reference: String(tx.reference || '').slice(0, 80), uuid: String(tx.transactionId || tx.id || '').slice(0, 80), status: st };
 }
-app.post('/pesajet/webhook', async (req, res) => {
+app.post('/pesajet/webhook', gatewayCallbackLimiter, async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   if (!pjLib.verifyWebhook(req.rawBody, body, req.get('x-webhook-signature'), process.env.PESAJET_WEBHOOK_SECRET || '')) {
     marzLog('pesajet-webhook', req, 'refused: bad or missing signature', { order: pesajetFields(body).reference.slice(0, 60) });

@@ -27,7 +27,7 @@ const fake = http.createServer((req, res) => {
     if (req.method === 'GET' && m) {
       if (readFail) return json(res, 500, { status: 'error' });
       const t = (m[1] === 'collect' ? collects : sends).get(m[2]); if (!t) return json(res, 404, { status: 'error', message: 'not found' });
-      return json(res, 200, { status: 'success', data: { transaction: { uuid: m[2], reference: t.reference, status: t.status, amount: { raw: t.shown != null ? t.shown : t.amount }, message: t.message || '' } } });
+      return json(res, 200, { status: 'success', data: { transaction: { uuid: m[2], reference: t.shownRef != null ? t.shownRef : t.reference, status: t.status, amount: { raw: t.shown != null ? t.shown : t.amount }, message: t.message || '' } } });
     }
     if (req.method === 'GET' && u.pathname === '/balance') {
       ok(u.searchParams.get('country') === 'UG', 'balance asks for UG');
@@ -107,6 +107,28 @@ async function waitFor(f, ms) { for (let i = 0; i < (ms || 40); i++) { if (await
     const c5 = [...collects.values()].find(v => v.body.phone_number === '+256' + m5.phone); c5.status = 'completed'; c5.shown = 3000;
     eq((await J('POST', '/deposit/marzpay/status', { depositId: d5 }, m5.tok)).j.state, 'pending', 'a different amount is not credited'); eq(await wallet(m5.tok), 0, 'wallet untouched');
     ok(/different amount/i.test((await depRow(d5) || {}).marzNote || ''), 'a note for the admin');
+    // the gateway says "paid" but names no amount: nothing is credited, a person checks it
+    const m5b = await member(); r = await order(m5b, 10000); const d5b = r.j.depositId; await waitFor(async () => [...collects.values()].some(v => v.body.phone_number === '+256' + m5b.phone));
+    const c5b = [...collects.values()].find(v => v.body.phone_number === '+256' + m5b.phone); c5b.status = 'completed'; c5b.shown = 0;
+    eq((await J('POST', '/deposit/marzpay/status', { depositId: d5b }, m5b.tok)).j.state, 'pending', 'paid with no amount stated: not credited'); eq(await wallet(m5b.tok), 0, 'wallet untouched (no amount)');
+    ok(/did not state the amount/i.test((await depRow(d5b) || {}).marzNote || ''), 'a note for the admin (no amount)');
+    // the gateway answers with ANOTHER order's reference: nothing is credited
+    const m5c = await member(); r = await order(m5c, 10000); const d5c = r.j.depositId; await waitFor(async () => [...collects.values()].some(v => v.body.phone_number === '+256' + m5c.phone));
+    const c5c = [...collects.values()].find(v => v.body.phone_number === '+256' + m5c.phone); c5c.status = 'completed'; c5c.shownRef = 'someone-elses-order';
+    eq((await J('POST', '/deposit/marzpay/status', { depositId: d5c }, m5c.tok)).j.state, 'pending', 'another order\'s reference: not credited'); eq(await wallet(m5c.tok), 0, 'wallet untouched (wrong reference)');
+    ok(/different order reference/i.test((await depRow(d5c) || {}).marzNote || ''), 'a note for the admin (wrong reference)');
+    // order spam: a member gets 6 new prompts in 15 minutes, then a friendly 429 (and the phone is NOT asked again)
+    { const ms = await member(); let last = null; const before = collectCalls;
+      for (let i = 0; i < 8; i++) { last = await order(ms, 10000 + i * 1000); if (last.s === 429 && /Too many recharge attempts/.test(last.j.message || '')) break; await sleep(3100); }
+      eq(last.s, 429, 'a member who keeps asking for new prompts is stopped'); ok(/Too many recharge attempts/.test(last.j.message), 'with a friendly message: ' + last.j.message); ok(collectCalls - before <= 6, 'at most 6 prompts were sent: ' + (collectCalls - before)); }
+    // one phone number cannot be prompted over and over by many members
+    { const victim = num(); let blocked = 0; for (let i = 0; i < 6; i++) { const mv = await member(); const rv = await order(mv, 10000, { phone: '0' + victim }); if (rv.s === 429) blocked++; }
+      ok(blocked >= 2, 'a phone number gets at most 4 prompts in 15 minutes (blocked ' + blocked + ' of 6)'); }
+    // a session that was ended is refused at once on the money routes
+    { const me = await member(); const a1 = await order(me, 10000); eq(a1.s, 200, 'a signed-in member can order');
+      await A('/admin/ban', { userId: me.uid, action: 'ban', reason: 'test' }); await A('/admin/ban', { userId: me.uid, action: 'unban' });
+      const a2 = await order(me, 11000); eq(a2.s, 401, 'the ended session is refused at once (401), even after the member was allowed back');
+      const a3 = await J('POST', '/withdraw/request', { amount: 20000, network: 'MTN Money', phone: num(), pin: '123456' }, me.tok); eq(a3.s, 401, 'and a withdrawal with it is refused too'); }
     // the number can be typed (pay from another phone)
     const m6 = await member(), other = num(); r = await order(m6, 10000, { phone: '0' + other }); eq(r.s, 200, 'another number accepted'); eq(r.j.phone, '0' + other, 'prompt goes to the typed number');
     // someone else's deposit id is not readable
@@ -164,7 +186,7 @@ async function waitFor(f, ms) { for (let i = 0; i < (ms || 40); i++) { if (await
     const hb = await J('GET', '/public/settings'); ok(!(hb.j.settings || hb.j).bankpayOn, 'no BankPay on the Uganda copy', hb.j);
     r = await J('POST', '/deposit/bankpay/order', { amount: 20000 }, m1.tok); ok(r.s >= 400, 'a BankPay order is refused on the Uganda copy', r.j);
     { const ra = await order(await member(), 10000, { phone: '0751234567', network: 'MTN' }); eq(ra.s, 200, 'an Airtel number is accepted'); eq(ra.j.network, 'Airtel', 'the NUMBER decides: a 75.. number is Airtel even when MTN was chosen: ' + ra.j.network); }
-    const noise = out.split('\n').filter(l => !/paid 3000 but 10000 was asked|DATABASE_ERROR|collect refused|collect network|MarzPay status read/.test(l)).join('\n');   // the held-amount warning and the fake outage are on purpose
+    const noise = out.split('\n').filter(l => !/paid 3000 but 10000 was asked|gave no amount|with another order's reference|DATABASE_ERROR|collect refused|collect network|MarzPay status read/.test(l)).join('\n');   // the held-amount warning and the fake outage are on purpose
     ok(!/Unhandled|TypeError|ReferenceError|MONEY-SAFETY/.test(noise), 'no server errors: ' + noise.slice(-500));
     console.log('snack marzpay: ' + n + ' checks passed');
   } finally { child.kill(); fake.close(); }

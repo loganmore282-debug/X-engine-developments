@@ -30,6 +30,7 @@ module.exports = {
     ["Could not start recharge", "Tetusobodde kutandika kuteeka ssente"],
     ["Enter a valid MTN or Airtel number (9 digits starting with 7).", "Wandiika ennamba ya MTN oba Airtel entuufu (ennamba 9 ezitandika n'7)."],
     ["Please wait a moment.", "Lindako akaseera katono."],
+    ["Too many recharge attempts. Please wait a few minutes and try again.", "Weegezezzaako emirundi mingi. Lindako eddakiika ntonotono oddemu."],
     ["Recharges are not available right now.", "Okuteeka ssente tekuliiwo kati."],
     ["Account suspended. Contact customer service.", "Akawunti ewereddwa. Tuukirira obuweereza bwa bakasitoma."],
     ["Please sign in again", "Ddamu oyingire"],

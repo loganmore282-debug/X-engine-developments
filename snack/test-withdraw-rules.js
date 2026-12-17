@@ -174,6 +174,7 @@ function run(state, body) {
   const sandbox = {
     console, crypto,
     verifyAuth: async () => 'u1',
+    verifyAuthFresh: async () => 'u1',
     withLock: (_k, fn) => fn(),
     getSettings: async () => state.settings,
     // Stands in for the real pinCheck (proved separately in test-trade-pin.js): only
@@ -236,7 +237,7 @@ function run(state, body) {
     } },
   };
   const fn = new Function('sandbox', `
-    const { console, crypto, verifyAuth, withLock, getSettings, pinCheck, twofaOn, twofaCheck, twofaFail, twofaSpend, cleanPhone,
+    const { console, crypto, verifyAuth, verifyAuthFresh, withLock, getSettings, pinCheck, twofaOn, twofaCheck, twofaFail, twofaSpend, cleanPhone,
             uniqueRef, mobileMoneyRefPrefix, textOf, nowStr, fmtMoney, logSecurityEvent, sendAdminPush,
             sendWithdrawalSmsAlert, NETWORK_NAMES, MAX_MONEY_AMOUNT,
             _witRequestInFlight, _userBeingDeleted, FieldValue, db,
