@@ -43,11 +43,19 @@ ok(/SNACK_REGION: 'ug'/.test(ecoSrc) && /PORT: '3012'/.test(ecoSrc) && /SNACK_DA
 ok(/instances: 1/.test(ecoSrc.split("name: 'snack-ug-server'")[0]) , 'one process only (the money locks are in-process)');
 ok(!/snack-data|3011/.test(ecoSrc.slice(ecoSrc.indexOf("name: 'snack-ug-server'"), ecoSrc.indexOf("name: 'snack-server'"))), 'the Uganda process never touches the Cameroon data or port');
 // ---- scripts
-for (const f of ['setup-uganda.sh', 'quick-update.sh', 'backup-now.sh']) { const r = spawnSync('bash', ['-n', 'deploy/' + f], { cwd: __dirname, encoding: 'utf8' }); ok(r.status === 0, f + ' is valid bash: ' + r.stderr.slice(0, 120)); }
+for (const f of ['setup-uganda.sh', 'ug-pesajet.sh', 'quick-update.sh', 'backup-now.sh']) { const r = spawnSync('bash', ['-n', 'deploy/' + f], { cwd: __dirname, encoding: 'utf8' }); ok(r.status === 0, f + ' is valid bash: ' + r.stderr.slice(0, 120)); }
 const su = fs.readFileSync('deploy/setup-uganda.sh', 'utf8');
 ok(/read -r RAW/.test(su) && /Type the domain you bought/.test(su), 'the script asks for the domain'); ok(/read -r -s -p/.test(su) && /set-secret\.js/.test(su), 'passwords and keys are typed hidden and saved by set-secret.js');
 ok(/UGHOST="ug\.\$DOM"/.test(su), 'the host is ug.<domain>'); ok(/\/srv\/snack-ug-secrets/.test(su) && /\/srv\/snack-ug-data/.test(su) && /\/srv\/snack-ug-backups/.test(su) && /PORT_UG=3012/.test(su), 'own secrets, data, backups and port');
 ok(/SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=\$PORT_UG/.test(su), 'the nginx file is made with the Mini App, prefix and port settings');
+// ---- PesaJet (second Uganda gateway)
+const up = fs.readFileSync('deploy/ug-pesajet.sh', 'utf8');
+ok(/PESAJET_API_KEY PESAJET_WEBHOOK_SECRET/.test(up) && /set-secret\.js/.test(up) && !/PESAJET_API_KEY=|whsec_[a-f0-9]{8}/.test(up), 'ug-pesajet.sh saves both keys with set-secret.js (typed hidden) and holds no key');
+ok(/\/srv\/snack-ug-secrets/.test(up) && !/snack-secrets\/secrets|\/srv\/snack-data|3011/.test(up), 'it only touches the Uganda secrets, never the Cameroon ones');
+ok(/setup-uganda\.sh/.test(up) && /h-\$TOKEN\/pesajet/.test(up) && /\^\[a-z0-9\]\{16,64\}\$/.test(up), 'the address is secret (a 16-64 character token) and goes in through the Uganda setup');
+ok(/hook-token/.test(su) && /SNACK_HOOK_TOKEN="\$HOOK_TOKEN"/.test(su), 'setup-uganda.sh keeps the secret address on every re-run');
+{ const r = spawnSync('node', ['deploy/make-nginx.js', 'prod', 'ug.example.com', 'ADM12345'], { cwd: __dirname, encoding: 'utf8', env: Object.assign({}, process.env, { SNACK_HOOK_TOKEN: 'abcdef0123456789abcd', SNACK_TELEGRAM_MINIAPP: '1', SNACK_NGX_PREFIX: 'snackug', SNACK_API_PORT: '3012' }) });
+  ok(r.status === 0 && /location = \/k7x2\/h-abcdef0123456789abcd\/pesajet \{/.test(r.stdout) && /rewrite \^ \/pesajet\/webhook break;/.test(r.stdout) && /location = \/k7x2\/pesajet\/webhook \{ return 404; \}/.test(r.stdout), 'nginx serves the secret PesaJet address of the Uganda copy and closes the plain one'); }
 ok(/nginx -t/.test(su) && /cp "\$BAK" "\$CONF"/.test(su), 'a refused nginx file is backed out'); ok(/--cert-name snack-ug -d "\$UGHOST"/.test(su), 'its own HTTPS certificate');
 ok(!/snack-server\b/.test(su.replace(/snack-ug-server/g, '')), 'the script never restarts or stops the Cameroon process'); ok(!/rm -rf|rm -f \/etc\/nginx\/conf\.d\/snack\.conf/.test(su) && /cp -p "\$WILD_BAK" "\$WILD_CONF"/.test(su), 'it never deletes the Cameroon nginx file, and the wildcard file is always put back after certbot');
 ok(/snack-wild/.test(su) && /DNS:\\\*\\\.\$DOM/.test(su) && /SNACK_MAIN_TLS_DIR="\$TLS_DIR"/.test(su), 'the wildcard certificate is used when it covers ug.<domain> (no certbot run at all)');

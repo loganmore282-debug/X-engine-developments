@@ -872,7 +872,12 @@ const ADMIN_REGIONS = [{ key: 'cm', name: 'Cameroon', currency: 'XAF' }];
 var ADMIN_UG = false, ADMIN_CURSYM = 'FCFA', ADMIN_TZ = 'Africa/Douala';
 try { const _ar = JSON.parse(localStorage.getItem('snack_admin_region') || 'null'); if (_ar && _ar.cur) { ADMIN_UG = !!_ar.ug; ADMIN_CURSYM = _ar.cur; ADMIN_TZ = ADMIN_UG ? 'Africa/Kampala' : 'Africa/Douala'; } } catch (_) {}
 function applyAdminRegion(rg){ if (!rg || !rg.gateway) return; ADMIN_UG = rg.gateway === 'marzpay'; ADMIN_CURSYM = rg.currencySymbol || rg.currency || 'FCFA'; ADMIN_TZ = ADMIN_UG ? 'Africa/Kampala' : 'Africa/Douala'; try { localStorage.setItem('snack_admin_region', JSON.stringify({ ug: ADMIN_UG, cur: ADMIN_CURSYM })); } catch (_) {} }
-function gwName(){ return ADMIN_UG ? 'MarzPay' : 'BankPay'; }
+// Uganda: the owner chooses MarzPay or PesaJet separately for recharges ('dep') and withdrawals (default). A row always names the gateway that made IT.
+var ADMIN_GWSEL = { dep: 'marzpay', pay: 'marzpay' };
+try { const _gs = JSON.parse(localStorage.getItem('snack_admin_gwsel') || 'null'); if (_gs) ADMIN_GWSEL = { dep: _gs.dep === 'pesajet' ? 'pesajet' : 'marzpay', pay: _gs.pay === 'pesajet' ? 'pesajet' : 'marzpay' }; } catch (_) {}
+function setAdminGwSel(st){ if (!st) return; ADMIN_GWSEL = { dep: st.ugDepositGateway === 'pesajet' ? 'pesajet' : 'marzpay', pay: st.ugPayoutGateway === 'pesajet' ? 'pesajet' : 'marzpay' }; try { localStorage.setItem('snack_admin_gwsel', JSON.stringify(ADMIN_GWSEL)); } catch (_) {} }
+function gwOf(g){ return g === 'pesajet' ? 'PesaJet' : 'MarzPay'; }
+function gwName(kind){ return ADMIN_UG ? gwOf(kind === 'dep' ? ADMIN_GWSEL.dep : ADMIN_GWSEL.pay) : 'BankPay'; }
 const ADMIN_REGION = 'cm';
 function regionByKeyAdmin(){ return ADMIN_REGIONS[0]; }
 function adminOneRegion(){ return 'cm'; }
@@ -965,7 +970,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   // -- an admin who lands on Dashboard would otherwise sit under the old name
   // until they happened to visit Settings. Not awaited and failure is silent:
   // this is a heading, and nothing else on the screen should wait for it.
-  api('/admin/settings').then(r => { if (r && r.settings) { applyAdminBrandName(r.settings.brandName); applyAdminRegion(r.settings.region || r.region); } }).catch(() => {});
+  api('/admin/settings').then(r => { if (r && r.settings) { applyAdminBrandName(r.settings.brandName); applyAdminRegion(r.settings.region || r.region); setAdminGwSel(r.settings); } }).catch(() => {});
 }
 
 // (The header marks used to be replaced here by the uploaded Brand logo. They now show the uploaded APP ICON, so nothing replaces them.)
@@ -1307,7 +1312,7 @@ async function paintBpBal(force){
   _bpBalBusy = true;
   try{
     const d = await api(ADMIN_UG ? '/admin/marzpay/balance' : '/admin/bankpay/balance', force===true ? { force: true } : {});
-    const txt = d.status==='success' ? ((d.currency||ADMIN_CURSYM)+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:0})) : (d.message||'Not available');
+    const txt = d.status==='success' ? ((d.currency||ADMIN_CURSYM)+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:0})) : (/does not report a balance/.test(d.message||'') ? 'Not reported' : (d.message||'Not available'));
     ids.forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; e.title = d.status==='success' ? (gwName()+' answered: '+(d.raw||'')) : ''; });
     const card=$('dashBpCard'); if(card && d.status!=='success' && /not connected/i.test(d.message||'')) card.style.display='none';
   } finally { _bpBalBusy = false; }
@@ -2348,7 +2353,7 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:4px"><h2 class="sec" style="flex:1;margin:0">Deposits</h2>${ADMIN_UG?'':'<button class="btn sm" id="depBpAll" type="button">Check all BankPay recharges</button>'}</div>
-    <p class="muted" style="margin:0 0 12px">Every recharge order, all time. A ${gwName()} recharge is credited by itself the moment ${gwName()} confirms it; <b>Check status</b> asks ${gwName()} about one right now. Force-credit is for a recharge you have checked yourself.</p>
+    <p class="muted" style="margin:0 0 12px">Every recharge order, all time. A ${gwName('dep')} recharge is credited by itself the moment ${gwName('dep')} confirms it; <b>Check status</b> asks ${gwName('dep')} about one right now. Force-credit is for a recharge you have checked yourself.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
@@ -2386,7 +2391,7 @@ function drawDeps(){
     const methodLabel = isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
       : d.method==='marzpay'
-        ? `MarzPay<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>${d.marzTxUuid?'MarzPay ID: '+cp(d.marzTxUuid):'prompt not confirmed yet'}${d.marzPhone?'<br>Prompt sent to '+esc(d.marzPhone):''}${d.marzStateText?'<br>MarzPay says: '+esc(d.marzStateText)+(bpWhen?' · checked '+bpWhen:''):''}${d.marzNote?'<br>'+esc(d.marzNote):''}</span>`
+        ? `${gwOf(d.gateway)}<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>${d.marzTxUuid?gwOf(d.gateway)+' ID: '+cp(d.marzTxUuid):'prompt not confirmed yet'}${d.marzPhone?'<br>Prompt sent to '+esc(d.marzPhone):''}${d.marzStateText?'<br>'+gwOf(d.gateway)+' says: '+esc(d.marzStateText)+(bpWhen?' · checked '+bpWhen:''):''}${d.marzNote?'<br>'+esc(d.marzNote):''}</span>`
       : d.method==='bankpay'
         ? `BankPay<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>BankPay ID: ${d.transId?cp(d.transId):'not received yet'}${d.bankpayStateText?'<br>BankPay says: '+esc(d.bankpayStateText)+(bpWhen?' · checked '+bpWhen:''):''}</span>`
         : 'Recharge';
@@ -2524,7 +2529,7 @@ function witStatusPill(w){
   }
   if(w.status==='sending' && w.payoutMethod==='marzpay'){
     const when = w.marzCheckedAt ? new Date(Number(w.marzCheckedAt)).toLocaleTimeString('en-GB',{timeZone:ADMIN_TZ,hour:'2-digit',minute:'2-digit'}) : '';
-    return `<span class="pill-tag t-warn">Processing</span>${w.marzNote?`<br><span class="muted" style="font-size:11px">${esc(w.marzNote)}</span>`:''}<br><span class="muted" style="font-size:11px;word-break:break-all">${w.marzStateText?'MarzPay: '+esc(w.marzStateText)+(when?' &middot; checked '+when:''):'Sent to MarzPay, waiting for its answer'}</span>`;
+    return `<span class="pill-tag t-warn">Processing</span>${w.marzNote?`<br><span class="muted" style="font-size:11px">${esc(w.marzNote)}</span>`:''}<br><span class="muted" style="font-size:11px;word-break:break-all">${w.marzStateText?gwOf(w.payGateway)+': '+esc(w.marzStateText)+(when?' &middot; checked '+when:''):'Sent to '+gwOf(w.payGateway)+', waiting for its answer'}</span>`;
   }
   if(w.status==='sending') return `<span class="pill-tag t-bad">Stuck sending</span>`;
   if(w.status==='pending' && (w.bankpayNote||w.marzNote)) return `<span class="pill-tag t-warn">Awaiting approval</span><br><span class="muted" style="font-size:11px">${esc(w.bankpayNote||w.marzNote)}</span>`;
@@ -2542,7 +2547,7 @@ function drawWits(){
     const code = w.referralCode;
     const who = esc(w.accountPhone||'') + (w.holder ? `<br><span class="muted" style="font-size:11px">${esc(w.holder)}</span>` : '');   // the MEMBER's number first, then the payee's name
     const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px">${esc(w.phone||'')}</span>`
-      + (w.marzTxUuid?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>MarzPay ID: ${cp(w.marzTxUuid)}</span>`:'')
+      + (w.marzTxUuid?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>${gwOf(w.payGateway)} ID: ${cp(w.marzTxUuid)}</span>`:'')
       + (w.bankpayOrderId?`<br><span class="muted" style="font-size:11px;word-break:break-all" data-no-i18n>Our order: ${cp(w.bankpayOrderId)}<br>BankPay ID: ${w.bankpayTransId?cp(w.bankpayTransId):'not received yet'}</span>`:'');
     return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}${w.ref?`<br>${cp(w.ref)}`:''}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
@@ -3194,43 +3199,52 @@ let _bp = null, _paySet = {};
 async function renderPayNumbers(){
   const st = await api('/admin/settings');
   if (staleTab('paynumbers')) return;
-  _paySet = (st && st.settings) || {};
+  _paySet = (st && st.settings) || {}; setAdminGwSel(_paySet);
   try { const b = await api(ADMIN_UG ? '/admin/marzpay' : '/admin/bankpay'); _bp = b && b.status === 'success' ? b : null; } catch (_) { _bp = null; }
   if (ADMIN_UG) return drawPayMarz();
   drawPayNumbers();
 }
 // ── Payment: MarzPay (Uganda, UGX). The API key lives only in the server's secrets (MARZPAY_KEY); nothing secret is typed here.
 function drawPayMarz(){
-  const mz = _bp, conn = !!(mz && mz.configured);
+  const mz = _bp, conn = !!(mz && mz.configured), pjConn = !!(mz && mz.pesajetConfigured), gD = (mz && mz.depositGateway === 'pesajet') ? 'pesajet' : 'marzpay', gP = (mz && mz.payoutGateway === 'pesajet') ? 'pesajet' : 'marzpay', nD = gwOf(gD), nP = gwOf(gP);
   const sw = (id, on, label, hint) => `<label style="display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer"><input id="${id}" type="checkbox" style="width:auto;margin-top:3px"${on ? ' checked' : ''}><span><b>${label}</b><br><span class="muted" style="font-size:12.5px">${hint}</span></span></label>`;
   const strip = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
-      <div class="stat"><div class="n" style="color:${conn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (conn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${conn ? 'The MarzPay key is set' : 'Add MARZPAY_KEY to the server secrets'}</div></div>
-      <div class="stat"><div class="n" id="bpBal">&hellip;</div><div class="l">MarzPay balance (payouts come from it)</div><button class="btn sm" id="bpBalBtn" type="button" style="margin-top:8px">Refresh</button></div>
-      <div class="stat"><div class="n">${mz && mz.enabled === false ? 'Off' : 'On'} / ${mz && mz.payoutEnabled ? 'On' : 'Off'}</div><div class="l">Recharges / Withdrawals through MarzPay</div></div>
+      <div class="stat"><div class="n" style="color:${conn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (conn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${conn ? 'The MarzPay key is set' : 'MarzPay: add MARZPAY_KEY to the server secrets'}</div></div>
+      <div class="stat"><div class="n" style="color:${pjConn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (pjConn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${pjConn ? (mz.pesajetWebhookSecret ? 'The PesaJet key and webhook secret are set' : 'PesaJet key is set, webhook secret is missing') : 'PesaJet: run deploy/ug-pesajet.sh on the server'}</div></div>
+      <div class="stat"><div class="n" id="bpBal">&hellip;</div><div class="l">${nP} balance (payouts come from it)</div><button class="btn sm" id="bpBalBtn" type="button" style="margin-top:8px">Refresh</button></div>
+      <div class="stat"><div class="n">${mz && mz.enabled === false ? 'Off' : 'On'} / ${mz && mz.payoutEnabled ? 'On' : 'Off'}</div><div class="l">Recharges / Withdrawals through ${nD === nP ? nD : nD + ' / ' + nP}</div></div>
+    </div>`;
+  const gwSel = (id, cur) => `<select id="${id}" style="max-width:260px"><option value="marzpay"${cur === 'marzpay' ? ' selected' : ''}>MarzPay</option><option value="pesajet"${cur === 'pesajet' ? ' selected' : ''}>PesaJet</option></select>`;
+  const gw = `
+    <div class="panel-card">
+      <h3 style="margin:0 0 4px;font-size:15px">Which gateway?</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Choose where members' recharges and your withdrawals go. You can change it any time: a payment already sent always stays with the gateway that made it, so nothing is lost or paid twice. The gateway you choose must show <b>Connected</b> above.</p>
+      <div class="row"><div><label>Recharges go through</label>${gwSel('mzGwDep', gD)}</div><div><label>Withdrawals go through</label>${gwSel('mzGwPay', gP)}</div></div>
+      ${gD === 'pesajet' || gP === 'pesajet' ? '<p class="muted" style="margin:10px 0 0;font-size:12px">PesaJet has one webhook address for both recharges and withdrawals. The address to paste into the PesaJet dashboard is printed by <b>bash /srv/snack-src/snack/deploy/ug-pesajet.sh</b> on the server. PesaJet cannot show your balance here.</p>' : ''}
     </div>`;
   const rc = `
-    <div class="panel-card">
+    <div class="panel-card" style="margin-top:12px">
       <h3 style="margin:0 0 4px;font-size:15px">Recharges</h3>
       <p class="muted" style="margin:0 0 6px;font-size:13px">Members tap Pay on the Recharge page and a request goes to their phone (MTN or Airtel). They enter their PIN to approve it. Their wallet is credited by itself when MarzPay confirms, and a request nobody approves closes after 15 minutes.</p>
-      ${sw('mzOn', !(mz && mz.enabled === false), 'Members can recharge with MarzPay', 'Untick to close recharges.')}
-      <div style="margin-top:10px"><label>Notification address (sent to MarzPay with every request, nothing to enter)</label><input readonly value="${esc((mz && mz.notifyUrl) || '')}" onclick="this.select()"></div>
+      ${sw('mzOn', !(mz && mz.enabled === false), 'Members can recharge with ' + nD, 'Untick to close recharges.')}
+      <div style="margin-top:10px"><label>MarzPay notification address (sent to MarzPay with every request, nothing to enter)</label><input readonly value="${esc((mz && mz.notifyUrl) || '')}" onclick="this.select()"></div>
     </div>`;
   const wd = `
     <div class="panel-card" style="margin-top:12px">
       <h3 style="margin:0 0 4px;font-size:15px">Withdrawals</h3>
       <p class="muted" style="margin:0 0 6px;font-size:13px">With this on, <b>Approve</b> on a pending withdrawal sends the money from your MarzPay balance and moves the row to <b>Processing</b>; it turns <b>Processed</b> when MarzPay confirms. Nothing is sent by itself unless Automatic withdrawals is on in Settings. MarzPay pays <b>MTN Money</b> and <b>Airtel Money</b> numbers only, in whole shillings. Anything else: use <b>Paid by hand</b>.</p>
-      ${sw('mzPoOn', !!(mz && mz.payoutEnabled), 'Approve sends withdrawals through MarzPay', 'Untick to approve by hand only.')}
-      <div style="margin-top:10px"><label>Payout notification address (sent to MarzPay with every payout)</label><input readonly value="${esc((mz && mz.payoutNotifyUrl) || '')}" onclick="this.select()"></div>
+      ${sw('mzPoOn', !!(mz && mz.payoutEnabled), 'Approve sends withdrawals through ' + nP, 'Untick to approve by hand only.')}
+      <div style="margin-top:10px"><label>MarzPay payout notification address (sent to MarzPay with every payout)</label><input readonly value="${esc((mz && mz.payoutNotifyUrl) || '')}" onclick="this.select()"></div>
     </div>`;
   const cb = `
     <div class="panel-card" style="margin-top:12px">
-      <h3 style="margin:0 0 4px;font-size:15px">Callbacks: is MarzPay calling us?</h3>
+      <h3 style="margin:0 0 4px;font-size:15px">Callbacks: is the gateway calling us?</h3>
       <p class="muted" style="margin:0 0 10px;font-size:13px">Every call MarzPay makes to this server is listed with what the server did with it. The server never trusts the call itself: it asks MarzPay's API what really happened. <b>Empty</b> means MarzPay has not reached us yet; recharges are still found by the 30-second check.</p>
       <div class="row"><button class="btn sm" id="bpLogRefresh" type="button">Refresh</button></div>
       <div class="table-scroll" style="max-height:340px"><table><thead><tr><th>When</th><th>What</th><th>Request</th><th>Result</th></tr></thead><tbody id="bpLogRows"><tr><td colspan="4" class="muted">&hellip;</td></tr></tbody></table></div>
     </div>`;
-  $('content').innerHTML = `<h2 class="sec">Payment</h2>${strip}${rc}${wd}${cb}<div style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save</button></div>`;
+  $('content').innerHTML = `<h2 class="sec">Payment</h2>${strip}${gw}${rc}${wd}${cb}<div style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save</button></div>`;
   if ($('bpBalBtn')) { $('bpBalBtn').onclick = () => paintBpBal(true); if (mz && mz.configured) paintBpBal(); else $('bpBal').textContent = 'Not connected'; }
   const loadLog = async () => {
     if (!$('bpLogRows')) return;
@@ -3239,7 +3253,7 @@ function drawPayMarz(){
     if (d.status !== 'success') { $('bpLogRows').innerHTML = '<tr><td colspan="4" class="empty">'+esc(d.message||'Could not load')+'</td></tr>'; return; }
     const rows = (d.rows || []).filter(r => /^marz-/.test(r.kind || ''));
     const t = x => new Date(Number(x)).toLocaleString('en-GB',{timeZone:ADMIN_TZ,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-    const kind = k => /deposit/.test(k) ? 'Recharge notice' : /payout/.test(k) ? 'Withdrawal notice' : 'Notice';
+    const kind = k => /pesajet/.test(k) ? 'PesaJet notice' : /deposit/.test(k) ? 'Recharge notice' : /payout/.test(k) ? 'Withdrawal notice' : 'Notice';
     $('bpLogRows').innerHTML = rows.length ? rows.map(r=>`<tr><td>${t(r.at)}</td><td>${kind(r.kind)}<br><span class="muted" style="font-size:11px">${esc(r.method)} from ${esc(r.ip)}</span></td><td data-no-i18n>${esc(r.order||'')}</td><td style="color:${/^refused|failed|error/i.test(r.result)?'var(--danger)':/credited|processed/.test(r.result)?'var(--ok)':''}">${esc(r.result)}</td></tr>`).join('')
       : '<tr><td colspan="4" class="empty">No call from MarzPay has reached this server yet.</td></tr>';
   };
@@ -3247,10 +3261,10 @@ function drawPayMarz(){
   const sv = $('bpSave');
   if (sv) sv.onclick = async () => {
     sv.disabled = true;
-    const d = await api('/admin/settings/update', { settings: { marzpayEnabled: $('mzOn').checked, marzpayPayoutEnabled: $('mzPoOn').checked } });
+    const d = await api('/admin/settings/update', { settings: { marzpayEnabled: $('mzOn').checked, marzpayPayoutEnabled: $('mzPoOn').checked, ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value } });
     sv.disabled = false;
-    toast(d.status === 'success' ? 'MarzPay saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success' && _bp) _bp = Object.assign({}, _bp, { enabled: $('mzOn').checked, payoutEnabled: $('mzPoOn').checked });
+    toast(d.status === 'success' ? 'Payment saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success' && _bp) { _bp = Object.assign({}, _bp, { enabled: $('mzOn').checked, payoutEnabled: $('mzPoOn').checked, depositGateway: $('mzGwDep').value, payoutGateway: $('mzGwPay').value }); setAdminGwSel({ ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value }); drawPayMarz(); }
   };
 }
 function drawPayNumbers(){

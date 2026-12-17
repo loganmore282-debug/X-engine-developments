@@ -103,7 +103,8 @@ else echo "    no wildcard certificate found: certbot will make one for $UGHOST 
 say "6/7  nginx (its own file; the Cameroon file is never touched; the old Uganda file is kept at $BAK and put back if the new one is refused)"
 [ -f "$CONF" ] && cp "$CONF" "$BAK"
 GEN=/tmp/snack-ug.conf.new
-if (umask 077; SNACK_MAIN_TLS_DIR="$TLS_DIR" SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=$PORT_UG node "$SNACK/deploy/make-nginx.js" prod "$UGHOST" "$ADMIN_PATH" > "$GEN") && cp "$GEN" "$CONF" && nginx -t >/tmp/snack-ug.nginxtest 2>&1; then
+HOOK_TOKEN=""; [ -s "$SECRETS_DIR/hook-token" ] && HOOK_TOKEN=$(tr -d '[:space:]' < "$SECRETS_DIR/hook-token")   # the secret PesaJet webhook address of deploy/ug-pesajet.sh: kept on every re-run
+if (umask 077; SNACK_HOOK_TOKEN="$HOOK_TOKEN" SNACK_MAIN_TLS_DIR="$TLS_DIR" SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=$PORT_UG node "$SNACK/deploy/make-nginx.js" prod "$UGHOST" "$ADMIN_PATH" > "$GEN") && cp "$GEN" "$CONF" && nginx -t >/tmp/snack-ug.nginxtest 2>&1; then
   echo "    new nginx file accepted"
 else
   echo "    !! nginx refused the new file: putting the old one back"
