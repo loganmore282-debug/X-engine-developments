@@ -1,7 +1,7 @@
 'use strict';
 // Live push in the real app: a balance change appears on the phone within a second even though the safety-net timer only runs every 8 seconds.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snack-rtui-')), BACK = 3900 + Math.floor(Math.random() * 90), FRONT = 3990 + Math.floor(Math.random() * 90), KEY = 'ui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snack-rtui-')), BACK = 3900 + Math.floor(Math.random() * 90), FRONT = 3990 + Math.floor(Math.random() * 50), KEY = 'ui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const env = Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '0', SNACK_REQUIRE_INVITE: '0' });
 const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env }); let out = ''; child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d);
 const sleep = ms => new Promise(r => setTimeout(r, ms)); let fails = 0, checks = 0;

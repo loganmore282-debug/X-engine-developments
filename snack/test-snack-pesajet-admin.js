@@ -3,7 +3,7 @@
 // the server and is remembered, then recharges and withdrawals really go through PesaJet: Approve sends ONE disbursement, the Processing row names PesaJet (not MarzPay) with Check status, a recharge in
 // Deposits names PesaJet, the balance cards show Snack's own record of the money moved (PesaJet has no balance call), and no page error.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
-const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-pjad-')), BACK = 6500 + Math.floor(Math.random() * 90), FRONT = 6700 + Math.floor(Math.random() * 90), KEY = 'pjad-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
+const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-pjad-')), BACK = 6500 + Math.floor(Math.random() * 60), FRONT = 6700 + Math.floor(Math.random() * 90), KEY = 'pjad-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const PJKEY = 'pk_test_' + 'c3'.repeat(24), WHSEC = 'whsec_' + 'd4'.repeat(20);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const txs = new Map();

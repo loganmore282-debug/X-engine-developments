@@ -714,6 +714,7 @@ function showAuthTab(tab){
   paSyncInvite();
   if (changed && $('authScreen').style.display !== 'none') paEnter();
   stopSmsCodeListener();
+  try { if (reg) snTour.auth(); else snTour.stop(); } catch (_) {}   // the one tutorial on the OTP box of Create Account
 }
 // The eye on a password box: shows what was typed, and hides it again.
 window.toggleAuthEye = function(btn){

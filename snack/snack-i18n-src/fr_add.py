@@ -215,6 +215,8 @@ D = {
 'Tap a message to read it. A dot means you have not read it yet.': "Touchez un message pour le lire. Un point signifie que vous ne l'avez pas encore lu.",
 'Enter a treasure key to unlock a reward.': 'Saisissez une clé du trésor pour débloquer une récompense.',
 'Treasure key': 'Clé du trésor',
+'Your OTP code': 'Votre code OTP',
+'Tap OTP. Your code shows here as a small picture. Read it and type it in this box yourself.': 'Touchez OTP. Votre code s’affiche ici sous forme de petite image. Lisez-le et saisissez-le vous-même dans cette case.',
 'Type the treasure key here.': 'Saisissez ici la clé du trésor.',
 'Tap Open Chest to unlock your reward.': 'Touchez Ouvrir le coffre pour débloquer votre récompense.',
 'Old password': 'Ancien mot de passe',

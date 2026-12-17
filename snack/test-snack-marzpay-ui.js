@@ -3,7 +3,7 @@
 // the loader -> a waiting screen "Approve payment on your phone" (amount, number, hint with the right shortcode, countdown), the member approves on the "phone" and the app says the
 // wallet was credited by itself; Refresh before approving says "Not received yet"; a refused prompt says so; a prompt left open is picked up again after a reload.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
-const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-mzui-')), BACK = 6000 + Math.floor(Math.random() * 90), FRONT = 6100 + Math.floor(Math.random() * 90), KEY = 'mzui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
+const ROOT = __dirname, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snk-mzui-')), BACK = 6001 + Math.floor(Math.random() * 89), FRONT = 6100 + Math.floor(Math.random() * 90), KEY = 'mzui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const MZKEY = Buffer.from('apikey:apisecret').toString('base64');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const collects = new Map(); let collectMode = 'accept';

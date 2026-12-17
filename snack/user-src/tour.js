@@ -38,7 +38,7 @@ function scroller(e) { for (var n = e.parentNode; n && n.nodeType === 1; n = n.p
 
 // A tour that scrolls down to a product card puts the page back where it was when it ends.
 function grabScroll() {
-  var out = [], ids = ['sheetBg', 'pageHost', 'app'];
+  var out = [], ids = ['sheetBg', 'pageHost', 'app', 'authScroll'];
   var se = document.scrollingElement || document.documentElement; out.push([se, se.scrollTop]);
   for (var i = 0; i < ids.length; i++) { var n = document.getElementById(ids[i]); if (n) out.push([n, n.scrollTop]); }
   return out;
@@ -308,6 +308,25 @@ function sheet(title) {
   })();
 }
 
+/* ---- the Create Account page: ONE tour on the OTP box (shown once per device, only while the Create Account tab is the one on screen) ---- */
+var AUTH = [
+  { sel: '.pa-otp', title: 'Your OTP code', text: 'Tap OTP. Your code shows here as a small picture. Read it and type it in this box yourself.', radius: 16, pad: 6 }
+];
+function auth() {
+  clearTimeout(_pt); if (T) stop(true);
+  if (seen('auth_otp') || !on()) return;
+  var tries = 0;
+  (function wait() {
+    _pt = setTimeout(function () {
+      var pane = document.getElementById('registerPane'), scr = document.getElementById('authScreen');
+      if (!pane || pane.style.display === 'none' || !scr || scr.style.display === 'none') return;   // the member went to Login, or into the app
+      if (!ready()) { if (++tries < 600) wait(); return; }
+      if (!shown(el(AUTH[0].sel))) { if (++tries < 14) wait(); return; }   // the sign-up code is switched off, or the page is still opening
+      run('auth_otp', AUTH);
+    }, tries ? 700 : 1400);
+  })();
+}
+
 window.addEventListener('popstate', function () { if (T) stop(true); });   // the phone's Back button: a RUNNING tour gives way at once (a tour still waiting for its page keeps waiting)
-window.snTour = { run: run, page: page, sheet: sheet, defs: { pages: PAGES, sheets: SHEETS }, stop: function () { clearTimeout(_pt); stop(true); }, seen: seen, active: function () { return !!T; } };
+window.snTour = { run: run, page: page, sheet: sheet, auth: auth, defs: { pages: PAGES, sheets: SHEETS }, stop: function () { clearTimeout(_pt); stop(true); }, seen: seen, active: function () { return !!T; } };
 })();

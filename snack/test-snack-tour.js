@@ -2,7 +2,7 @@
 // The guided tutorial (coach marks), from the owner's screen recording: each tab page opens its own tour ONCE after it has settled (never while the welcome dialog is up),
 // NEXT shrinks the lit box and opens the next, SKIP ends it, a tab tap stops it, the admin switch turns it off, and it speaks French. The real server + the built app in a phone-sized browser.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snack-ui-')), BACK = 3900 + Math.floor(Math.random() * 90), FRONT = 3990 + Math.floor(Math.random() * 90), KEY = 'ui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snack-ui-')), BACK = 3900 + Math.floor(Math.random() * 90), FRONT = 3990 + Math.floor(Math.random() * 50), KEY = 'ui-admin-key-123456', base = 'http://127.0.0.1:' + BACK;
 const env = Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SNACK_DATA_DIR: dir, SNACK_DB_FRESH: '1', SNACK_BACKUP_DIR: dir + '/bk', SNACK_SIGNUP_OTP: '1' });
 const child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env }); let out = ''; child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d);
 const sleep = ms => new Promise(r => setTimeout(r, ms)); let fails = 0, checks = 0;
@@ -18,7 +18,7 @@ const front = http.createServer((req, res) => {
   await new Promise(r => front.listen(FRONT, '127.0.0.1', r));
   const { chromium } = require('playwright'); const b = await chromium.launch();
   try {
-    const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }); await ctx.addInitScript(() => { try { localStorage.setItem('snTourForce', '1'); } catch (_) {} });
+    const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }); await ctx.addInitScript(() => { try { localStorage.setItem('snTourForce', '1'); localStorage.setItem('snTour_auth_otp', '1'); } catch (_) {} });   // (the Create Account tour has its own test, test-snack-tour-auth.js)
     // a sampler: when did the tutorial layer, the welcome dialog and its closing first show up? (the tour must come AFTER the dialog was shown and closed)
     await ctx.addInitScript(() => { window.__tl = { tour: 0, annUp: 0, annGone: 0 }; setInterval(() => { const n = Date.now(), a = document.getElementById('annBg'), up = !!(a && a.classList.contains('show')); if (up && !window.__tl.annUp) window.__tl.annUp = n; if (!up && window.__tl.annUp && !window.__tl.annGone) window.__tl.annGone = n; if (document.getElementById('snTour') && !window.__tl.tour) window.__tl.tour = n; }, 25); });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
