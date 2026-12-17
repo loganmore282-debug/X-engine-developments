@@ -147,6 +147,7 @@ function ready() {   // nothing in the way: no loader, no cover, no welcome dial
   var ls = document.getElementById('loadingScreen'); if (ls && ls.offsetParent !== null && getComputedStyle(ls).display !== 'none' && getComputedStyle(ls).opacity > 0.05) return false;
   var cv = document.getElementById('snCover'); if (cv && cv.classList.contains('show')) return false;
   var an = document.getElementById('annBg'); if (an && an.classList.contains('show')) return false;
+  try { if (window.snAnnBusy && window.snAnnBusy()) return false; } catch (_) {}   // the welcome dialog is still on its way, or has only just been closed
   if (document.querySelector('.sheet-bg.show') || document.getElementById('msgDetailBg') && document.getElementById('msgDetailBg').classList.contains('show')) return false;
   if (document.getElementById('gpRoot') && document.querySelector('#gpRoot .gp-ov.show')) return false;
   return true;

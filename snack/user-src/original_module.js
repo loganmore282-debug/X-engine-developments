@@ -2355,7 +2355,7 @@ window.showPage = async function(name){
 // The announcement dialog: one picture (admin) with Join Channel under it and a round X.
 window.closeAnnouncement = function(){
   const bg = $('annBg');
-  if (bg) { if (bg.classList.contains('show')) dlgClosed(); bg.classList.remove('show'); }
+  if (bg) { if (bg.classList.contains('show')) { dlgClosed(); _annClosedAt = Date.now(); } bg.classList.remove('show'); }
   if (!isScrollLockOverlayOpen()) unlockBodyScroll();
 };
 // The announcement is one portrait picture (uploaded in the admin panel) with
@@ -2369,7 +2369,7 @@ function annMayShow(){
 }
 // Stops a dialog that is waiting (timers, the picture) and closes one that is open: used when the member leaves Home or logs out.
 function annCancel(){
-  clearTimeout(_annNavTimer); _annAfterLoader = false;
+  annDisarm(); _annAfterLoader = false;
   const bg = $('annBg'); if (bg && bg.classList.contains('show')) { try { window.closeAnnouncement(); } catch (_) {} }
 }
 function maybeShowAnnouncement(){
@@ -4136,15 +4136,25 @@ function isScrollLockOverlayOpen(){
 // part of this rule to begin with once the old sheet-based mechanism was
 // removed -- nothing extra needed excluding them.
 // Back on Home it waits for the page to appear first, briefly (as Cookie's does while its page loads), so the dialog never jumps in on top of a half-drawn page.
-var _annNavTimer = null;
+var _annNavTimer = null, _annTimerOn = false, _annClosedAt = 0;
+// ONE place that arms the dialog's timer, so "is the welcome dialog still on its way?" has an answer (the guided tutorial waits for it).
+function annArm(fn, ms){
+  clearTimeout(_annNavTimer); _annTimerOn = true;
+  _annNavTimer = setTimeout(() => { _annTimerOn = false; fn(); }, ms);
+}
+function annDisarm(){ clearTimeout(_annNavTimer); _annTimerOn = false; }
+// True from the moment the app opens until the welcome dialog has been shown AND closed (or has been given up on): the tutorial never starts in that time.
+window.snAnnBusy = function(){
+  const bg = $('annBg');
+  return !!(_annAfterLoader || _annTimerOn || (typeof _annWaiting !== 'undefined' && _annWaiting) || (bg && bg.classList.contains('show')) || (Date.now() - _annClosedAt < 900));
+};
 // The last Home icon finishes popping at 0.195 s delay + 0.36 s = 0.555 s; the dialog opens right then, never before.
 var PT_ANN_AFTER_ICONS = 720;   // Snack: the loader (about 0.65 s) comes first, then the welcome dialog
 function maybeAnnounceAfterHomeNav(prevPage, prevSheet){
   const fromSheet = prevSheet === 'Deposit' || prevSheet === 'Withdraw';   // the Home icon tapped while Deposit / Withdraw is open
   if (!fromSheet && ['assets', 'promo', 'network', 'salary', 'account'].indexOf(prevPage) === -1) return;
   if (isAnyOverlayOpen()) return;         // something else is already in front
-  clearTimeout(_annNavTimer);
-  _annNavTimer = setTimeout(() => {
+  annArm(() => {
     if (STATE.page !== 'home' || isAnyOverlayOpen()) return;   // left Home again, or something opened meanwhile
     maybeShowAnnouncement();
   }, PT_ANN_AFTER_ICONS);   // the Home icons pop first, then the dialog opens over them (a visit from another tab as much as a return from Deposit / Withdraw)
@@ -4153,9 +4163,8 @@ function maybeAnnounceAfterHomeNav(prevPage, prevSheet){
 // Only a plain Back: a sheet that closes itself after a submitted deposit/withdrawal, or because a tab was tapped, does not call this.
 function maybeAnnounceAfterSheetBack(title){
   if (title !== 'Deposit' && title !== 'Withdraw') return;
-  clearTimeout(_annNavTimer);
   // The Home icons pop in first (about 0.6 s), then the dialog opens over them.
-  _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
+  annArm(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
 }
 // Owner: "l also wanted the dialog to show when on every visit ie logging in
 // again, registration like that." A second, independent trigger alongside
@@ -4171,11 +4180,10 @@ function maybeAnnounceOnEntry(loaderGoing){
   // The loader is still up (it stays 2.5 s): do nothing yet -- when it comes down, hideLoadingScreen() replays the Home icons and calls this again, so the
   // icons animate first and the dialog opens right after them, never under the loader.
   const ls = $('loadingScreen');
-  if (!loaderGoing && ls && ls.style.display !== 'none') { _annAfterLoader = true; clearTimeout(_annNavTimer); return; }
+  if (!loaderGoing && ls && ls.style.display !== 'none') { _annAfterLoader = true; annDisarm(); return; }
   // Opening the app: the Home icons pop in first, then the dialog opens over them. The opening cover (our normal loader) is up for about 0.65 s and fades out over ~0.3 s,
   // so the dialog waits for that too (start-up loader, then OUR loader, then the dialog).
-  clearTimeout(_annNavTimer);
-  _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS + 240);
+  annArm(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS + 240);
 }
 // A sheet's `title` is also its IDENTITY (the live refresh asks "is the Bank Cards sheet still open?"), so the callers keep passing the short internal name and only
 // what is PRINTED in the header is French.

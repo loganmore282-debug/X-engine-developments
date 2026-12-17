@@ -19,6 +19,8 @@ const front = http.createServer((req, res) => {
   const { chromium } = require('playwright'); const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' }); await ctx.addInitScript(() => { try { localStorage.setItem('snTourForce', '1'); } catch (_) {} });
+    // a sampler: when did the tutorial layer, the welcome dialog and its closing first show up? (the tour must come AFTER the dialog was shown and closed)
+    await ctx.addInitScript(() => { window.__tl = { tour: 0, annUp: 0, annGone: 0 }; setInterval(() => { const n = Date.now(), a = document.getElementById('annBg'), up = !!(a && a.classList.contains('show')); if (up && !window.__tl.annUp) window.__tl.annUp = n; if (!up && window.__tl.annUp && !window.__tl.annGone) window.__tl.annGone = n; if (document.getElementById('snTour') && !window.__tl.tour) window.__tl.tour = n; }, 25); });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     const text = () => p.evaluate(() => document.body.innerText);
     const has = async (re, m) => { const t = await text(); ok(re.test(t), m, t.slice(0, 160)); };
@@ -61,7 +63,10 @@ const front = http.createServer((req, res) => {
     ok(!(await tour()), 'no tour while the welcome dialog is up');
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // HOME: Quick actions -> Our products -> Share
-    let t = await waitTour(6000, 'Quick actions'); ok(t, 'the home tour opens by itself once the dialog is closed'); if (t) {
+    let t = await waitTour(6000, 'Quick actions'); ok(t, 'the home tour opens by itself once the dialog is closed');
+    await sleep(800);   // the sampler ticks every 25 ms and the words fade in
+    { const L = await p.evaluate(() => window.__tl); ok(L.annUp > 0 && L.tour > 0, 'both the dialog and the tour were seen', L); ok(L.tour >= L.annGone && L.annGone > 0, 'the tour started only AFTER the welcome dialog was closed (' + (L.tour - L.annGone) + ' ms later)', L); ok(L.tour - L.annGone >= 500, 'and not in the same instant: a short breath after the close', L); }
+    if (t) {
       await snap('home-1'); ok(/Recharge your wallet/.test(t.text) && t.sk === 'Skip' && t.nx === 'Next', 'first step: title, line, SKIP and NEXT: ' + t.text.slice(0, 40));
       ok(await covers('.sn-quick', t), 'the lit box is the four round actions');
       ok(await p.evaluate(() => { const e = document.querySelector('#snTour .tr-t'); return getComputedStyle(e).opacity > 0.9; }), 'the words are shown');
