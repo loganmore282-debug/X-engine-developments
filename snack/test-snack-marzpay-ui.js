@@ -106,6 +106,9 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(said, 'the page turns to Paid by itself'); ok((await wallet()) - w0 === 20000, 'credited once: UGX 20,000');
     ok(await p.evaluate(() => document.getElementById('gpPaidN').textContent === '20,000'), 'the paid amount shows 20,000');
     await sleep(2300);
+    // the owner's phone: the EN / LU button had been dragged to the top right, right over the X. During the tutorial it steps aside, so the X (not the button) is what is lit and tapped.
+    { const fab = await p.evaluate(() => { const f = document.getElementById('langFab'), x = document.querySelector('#pcGpPay .gp-x').getBoundingClientRect(); f.style.left = Math.round(x.left + x.width / 2 - f.offsetWidth / 2) + 'px'; f.style.top = Math.round(x.top + x.height / 2 - f.offsetHeight / 2) + 'px'; return new Promise(r => setTimeout(() => { const e = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2); r({ fabHidden: getComputedStyle(f).visibility === 'hidden' || getComputedStyle(f).opacity === '0', hitIsX: !!e && !!e.closest('.gp-x'), hit: e ? (e.id || e.className || e.tagName) : null }); }, 400)); });
+      ok(fab.fabHidden && fab.hitIsX, 'with the language button parked over the X, it steps aside and the X is what is there: ' + JSON.stringify(fab)); }
     { const pc = await p.evaluate(() => { const t = document.querySelector('#gpRoot #snTour'); if (!t) return null; const x = document.querySelector('#pcGpPay .gp-x').getBoundingClientRect(), e = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2);
         return { title: t.querySelector('.tr-ti').textContent, text: t.querySelector('.tr-tx').textContent, skip: getComputedStyle(t.querySelector('.tr-sk')).display, next: t.querySelector('.tr-nx').textContent, xTappable: !!e && !!e.closest('.gp-x'), hit: e ? e.tagName + '.' + (e.className || e.id || '') : null }; });
       ok(pc && pc.title === 'Payment received' && /go back and purchase/.test(pc.text) && pc.skip === 'none' && pc.next === 'OK', 'two seconds after the payment the page darkens, only the X is lit, with an OK: ' + JSON.stringify(pc));
@@ -126,7 +129,9 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     // the language button: Luganda only on the payment pages, the app stays English
     ok(await p.evaluate(() => { const b = document.getElementById('langFab'); return !!b && /EN|LU/i.test(b.textContent); }), 'the EN / LU button is on the payment pages');
     ok(await p.waitForFunction(() => !!document.querySelector('#gpRoot #snTour .tr-ti'), null, { timeout: 6000 }).then(() => true, () => false), 'the tutorial is up on page 2 again (its flag was cleared)');
-    await p.click('#langFab'); await sleep(900);
+    ok(await p.evaluate(() => getComputedStyle(document.getElementById('langFab')).visibility === 'hidden'), 'while the tutorial is up the EN / LU button is out of the way (it can never sit over what is lit)');
+    // the language is changed by the button's own handler here (a person does it before or after the tutorial: the tutorial re-reads the language)
+    await p.evaluate(() => document.getElementById('langFab').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))); await sleep(900);
     { const lt = await p.evaluate(() => ({ t: document.querySelector('#snTour .tr-ti').textContent, x: document.querySelector('#snTour .tr-tx').textContent, sk: document.querySelector('#snTour .tr-sk').textContent, nx: document.querySelector('#snTour .tr-nx').textContent }));
       ok(lt.t === 'Sazaamu essaawa yonna' && /Nyiga X/.test(lt.x) && lt.sk === 'Buuka' && lt.nx === 'Eddako', 'the tutorial speaks Luganda with the page: ' + JSON.stringify(lt)); }
     await p.click('#snTour .tr-sk'); await sleep(900);

@@ -49,6 +49,7 @@ function putScroll(list, smooth) {
 }
 function stop(now) {
   if (!T) return; var t = T; T = null; putScroll(t.scr, !now);
+  try { document.body.classList.remove('sn-touring'); } catch (_) {}
   clearTimeout(t.t1); clearTimeout(t.t2); clearInterval(t.follow); window.removeEventListener('resize', t.onResize);
   if (now || !t.layer) { if (t.layer && t.layer.parentNode) t.layer.parentNode.removeChild(t.layer); return; }
   t.layer.classList.add('out');   // the dark lifts away slowly, like the recording
@@ -72,6 +73,7 @@ function run(key, steps, opts) {
       tb = layer.querySelector('.tr-t'), ti = layer.querySelector('.tr-ti'), tx = layer.querySelector('.tr-tx'), bt = layer.querySelector('.tr-bt'),
       sk = layer.querySelector('.tr-sk'), nx = layer.querySelector('.tr-nx');
   T = { layer: layer, t1: 0, t2: 0, i: -1, onResize: null, scr: grabScroll() };
+  try { document.body.classList.add('sn-touring'); } catch (_) {}   // the floating EN / LU button steps aside: it must never sit over (or take the place of) the lit thing
   var me = T; mark(key);
   var pending = steps.slice(), cur = null, busy = false, first = true;
 
