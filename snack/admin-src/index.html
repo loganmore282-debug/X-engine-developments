@@ -3753,11 +3753,10 @@ ${LEAN?'':`
       <p class="muted" style="margin:2px 0 4px">The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.</p>
       ${LEAN?`
       <h3 style="margin:16px 0 4px;font-size:15px">Channel</h3>
-      <p class="muted" style="margin:0 0 6px">Add the bot to your Telegram channel as an <b>admin</b> (with the right to post and pin messages). Then press Check. <b>Private channel</b> (its link looks like https://t.me/+…): leave the channel box empty, paste the link in the other box, post anything in the channel so the bot sees it, then press Check. <b>Public channel</b>: type its @name instead. Treasure chest codes are posted there, and people must join it to use the bot.</p>
+      <p class="muted" style="margin:0 0 6px">Add the bot to your Telegram channel as an <b>admin</b> (with the right to post and pin messages). Then press Check. <b>Private channel</b> (its link looks like https://t.me/+…): leave the channel box empty, paste the link in the other box, post anything in the channel so the bot sees it, then press Check. <b>Public channel</b>: type its @name instead. Treasure chest codes are posted there. People do not have to join it to use the bot.</p>
       <div class="row" style="gap:8px"><div style="flex:2"><label>Channel (like @yourchannel; empty for a private channel)</label><input id="chInp" maxlength="60" placeholder="@yourchannel" value="${esc((r.channel&&r.channel.id)?r.channel.id:'')}"></div><div style="flex:2"><label>Link people open to join (https://t.me/...)</label><input id="chUrl" maxlength="300" placeholder="https://t.me/yourchannel" value="${esc((r.channel&&r.channel.url)||'')}"></div></div>
       <p class="muted" style="margin:2px 0 6px">${r.channel&&r.channel.id?'Linked to: <b>'+esc(r.channel.title||r.channel.id)+'</b>.':'No channel is set yet.'}</p>
       <button class="btn ghost sm" id="chCheck">Check and save the channel</button> <button class="btn ghost sm" id="chTest">Send a test message there</button>
-      ${sw('botReq',c.requireGroup,'People must join the channel to use the bot','If they have not joined, the bot shows a Join button and writes nothing else. Nothing is checked until a channel is set.')}
       <h3 style="margin:16px 0 4px;font-size:15px">Customer service</h3>
       <p class="muted" style="margin:0 0 6px">When someone writes to the bot, their message goes to every agent below as a ticket. An agent answers by <b>replying</b> to the ticket message in the bot chat; the answer goes back to the person. Replying <code>/close</code> ends the ticket, and <code>/tickets</code> lists the open ones.</p>
       <p class="muted" style="margin:0 0 6px">Each agent must open the bot, press Start, and send <code>/myid</code> to see their Telegram ID.</p>
@@ -3871,7 +3870,7 @@ ${LEAN?'':`
   $('botSave').addEventListener('click', async()=>{
     const P={}, ck=(id,k)=>{ const el=$(id); if(el) P[k]=el.checked; }, tx=(id,k)=>{ const el=$(id); if(el) P[k]=el.value.trim(); }, rv=(id,k)=>{ const el=$(id); if(el) P[k]=el.value; };
     tx('ownerTg','ownerTgId'); rv('dropPicLead','dropPicLeadMin'); ck('dropOn','dropEnabled'); tx('dropTimes','dropTimes');
-    if(LEAN){ ck('dropGrp','dropToChannel'); ck('botReq','requireJoin'); } else { ck('dropGrp','dropToGroup'); ck('botReq','requireGroup'); }
+    if(LEAN){ ck('dropGrp','dropToChannel'); } else { ck('dropGrp','dropToGroup'); ck('botReq','requireGroup'); }
     ck('dropUsr','dropToUsers'); ck('dropPinOn','dropPin');
     if($('dropEvery')&&$('dropUnit')) P.dropEveryMin=Math.round(Number($('dropEvery').value)*Number($('dropUnit').value));
     rv('dropFrom','dropFrom'); rv('dropTo','dropTo'); rv('dropMin','dropMin'); rv('dropMax','dropMax'); rv('dropUses','dropUses'); rv('dropExpire','dropExpireMin'); ck('dropBuy','dropBuyersOnly');

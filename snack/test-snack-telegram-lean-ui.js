@@ -39,7 +39,8 @@ let n = 0; const assert = require('node:assert/strict'); const ok = (c, m, x) =>
     const txt = await p.evaluate(() => document.getElementById('content').innerText);
     for (const w of ['Channel', 'Customer service', 'Message to everyone who messaged the bot', 'Treasure chest codes by the bot', 'Welcome', 'Uganda time']) ok(txt.includes(w), 'the lean tab shows: ' + w);
     for (const w of ['Daily check-in', 'Referral targets', 'Looking after the group', 'Language the bot speaks', 'Delete messages with links', 'Cameroon', 'Welcome new members', 'Link the group']) ok(!txt.includes(w), 'the lean tab does NOT show: ' + w);
-    for (const id of ['chInp', 'chUrl', 'chCheck', 'agIn', 'agAdd', 'agTest', 'bcText', 'bcSend', 'welText', 'welImg', 'dropOn', 'dropGrp', 'dropPinOn', 'ownerTg', 'botOn', 'botReq', 'botSave']) ok(await p.$('#' + id), 'the element is there: #' + id);
+    for (const id of ['chInp', 'chUrl', 'chCheck', 'agIn', 'agAdd', 'agTest', 'bcText', 'bcSend', 'welText', 'welImg', 'dropOn', 'dropGrp', 'dropPinOn', 'ownerTg', 'botOn', 'botSave']) ok(await p.$('#' + id), 'the element is there: #' + id);
+    ok(!(await p.$('#botReq')), 'there is no "must join the channel" switch any more');
     for (const id of ['ciOn', 'refOn', 'modOn', 'botLang', 'welOn', 'welSecs', 'botPair', 'floodMax', 'refAuto']) ok(!(await p.$('#' + id)), 'the old element is gone: #' + id);
     ok(/^Welcome \{name\} to \{group\} customer service/.test(await p.inputValue('#welText')) && !/Bienvenue/.test(await p.inputValue('#welText')), 'an unset welcome shows the English default, not the French one');
     ok(!/Animated emoji/.test(await p.evaluate(() => document.body.innerText)), 'the animated-emoji instructions are not shown on the lean bot');

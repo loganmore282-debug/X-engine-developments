@@ -65,11 +65,13 @@ const boot = async env => { child = spawn(process.execPath, ['server.js'], { cwd
   // ---- 4) groups are not looked after any more
   say(-1001, 'visit http://spam.example now', { group: true, fromId: 55 }); await quiet(900);
   ok(!sent.some(s => s.chat === '-1001') && !calls.some(c => ['deleteMessage', 'restrictChatMember'].includes(c.method)), 'a message with a link in a group is left alone (no moderation)');
-  // ---- 5) a person must join the channel
-  i0 = mark(); say(900, '/start'); const jn = await waitFor(s => after(i0)(s) && s.chat === '900' && /join our channel/i.test(s.text), 'the join message');
-  const rows = ((jn.kb || {}).inline_keyboard || []).flat(); ok(rows.some(b => b.url === 'https://t.me/snackug' && /channel/i.test(b.text)) && rows.some(b => b.callback_data === 'ok:join'), 'with a Join button and an "I have joined" button', rows);
-  inGroup.add('900'); i0 = mark(); tap(900, 'ok:join', { fromId: 900 }); const wl = await waitFor(s => after(i0)(s) && s.chat === '900' && /customer service/.test(s.text), 'the welcome after joining');
+  // ---- 5) nobody is asked to join first: /start answers with the welcome straight away
+  i0 = mark(); const c0 = calls.length; say(900, '/start'); const wl = await waitFor(s => after(i0)(s) && s.chat === '900' && /customer service/.test(s.text), 'the welcome straight away');
   ok(/Welcome <b>Tester<\/b> to .*customer service/.test(wl.text) && !/check-in|Referral/i.test(wl.text) && !wl.kb, 'the standard welcome has no menu, no check-in, no referral button', wl);
+  ok(!sent.some(s => after(i0)(s) && s.chat === '900' && /join our channel|I have joined/i.test((s.text || '') + JSON.stringify(s.kb || {}))), 'no "join the channel" message and no Join button');
+  ok(!calls.slice(c0).some(c => c.method === 'getChatMember' && String(c.p && c.p.user_id) === '900'), 'the bot does not even check channel membership');
+  inGroup.delete('900'); i0 = mark(); say(900, '/start'); await waitFor(s => after(i0)(s) && s.chat === '900' && /customer service/.test(s.text), 'a person who is NOT in the channel gets the welcome too');
+  eq((await status()).config.requireGroup, false, 'the join rule stays off even though the admin save tried to switch it on'); eq((await status()).channel.require, false, 'and the channel card shows it is not required');
   // ---- 6) customer service
   i0 = mark(); say(900, 'I need help with my withdrawal'); const head = await waitFor(s => after(i0)(s) && s.chat === '80000' && /Ticket #1/.test(s.text), 'the ticket reaches the agent');
   await waitFor(s => after(i0)(s) && s.chat === '900' && /Your message was sent/.test(s.text), 'the person is told it was sent'); await waitCall(() => copies.some(c => c.to === '80000' && c.from === '900'), 'the message is copied to the agent');
