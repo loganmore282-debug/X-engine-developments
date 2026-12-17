@@ -191,12 +191,12 @@ function splitButtons(text) {
 }
 const OT = {
   fr: {
-    got: (len, pic, nb, mk) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).` + (mk && mk !== 'photo' ? ' Fichier joint : ' + mk + '.' : '') + (pic ? '' : '\nPour ajouter une image, envoyez-la maintenant (sans légende).') + '\nQue voulez-vous en faire ?',
+    got: (len, pic, nb, mk) => `Message reçu : ${len} caractères, image : ${pic ? 'oui' : 'non'}, ${nb} bouton(s).` + (mk && mk !== 'photo' ? ' Fichier joint : ' + mk + '.' : '') + (pic ? '' : '\nPour ajouter une image, envoyez-la maintenant (sans légende).') + (len === 0 && pic ? '\nSans texte : l’enregistrement ne change que le média, le texte reste comme il est.' : (len > 0 && !pic ? '\nSans média : l’enregistrement garde le média actuel (utilisez les boutons Retirer pour l’enlever).' : '')) + '\nQue voulez-vous en faire ?',
     btnW: '👋 Enregistrer comme message de bienvenue', btnT: '🎁 Enregistrer comme message du coffre au trésor', btnX: '✖ Annuler', btnP: n => `🖼 Enregistrer comme image d’instruction ${n}`,
     savedP: n => `✅ Image d’instruction ${n} enregistrée. Les deux images partent avant le message du coffre au trésor.`, needPic: 'Envoyez d’abord l’image (comme photo), puis touchez ce bouton.',
     none: 'Rien n’est en attente. Envoyez-moi d’abord le message (texte, ou image avec légende). Pour des boutons, ajoutez à la fin des lignes : Bouton : Nom | https://lien',
     cancelled: 'Annulé.', unsupported: 'Envoyez une photo, un GIF, une vidéo ou un fichier. Les autocollants et les messages vocaux ne sont pas pris en charge.', unsupportedL: 'Envoyez une photo, un GIF, une vidéo ou un fichier. Les autocollants et les messages vocaux ne sont pas pris en charge.',
-    empty: 'Ajoutez du texte à votre message, puis renvoyez-le.', noCode: 'Le message du coffre doit contenir {code} à l’endroit où le code doit apparaître. Modifiez-le puis renvoyez-le.',
+    empty: 'Ajoutez du texte ou un média (image, GIF, vidéo, fichier) à votre message, puis renvoyez-le.', savedMW: '✅ Média de bienvenue enregistré. Le texte et les boutons ne changent pas.', savedMT: '✅ Média du coffre au trésor enregistré. Le texte et les boutons ne changent pas.', btnRW: '🗑 Retirer le média de bienvenue', btnRT: '🗑 Retirer le média du coffre au trésor', removedMW: '✅ Le média de bienvenue est retiré.', removedMT: '✅ Le média du coffre au trésor est retiré.', noCode: 'Le message du coffre doit contenir {code} à l’endroit où le code doit apparaître. Modifiez-le puis renvoyez-le.',
     tooLong: 'Le texte est trop long (3500 caractères au maximum). Raccourcissez-le puis renvoyez-le.', picFail: 'Je n’ai pas pu télécharger l’image (JPG, PNG, WEBP ou GIF de moins de 3 Mo). Renvoyez-la.',
     savedW: (pic, nb) => `✅ Message de bienvenue enregistré (média : ${pic ? 'oui' : 'non'}, boutons : ${nb}). Il sera utilisé pour les nouveaux membres. Testez-le dans le panneau d’administration, onglet Telegram.`,
     savedT: (pic, nb, extra) => `✅ Message du coffre au trésor enregistré (média : ${pic ? 'oui' : 'non'}, boutons : ${nb ? 'oui' : 'non'}). Les prochains codes l’utiliseront.` + (extra ? '\nSeuls les 4 premiers boutons sont gardés.' : ''),
@@ -205,12 +205,12 @@ const OT = {
     bcStarted: n => `✅ Envoi en cours vers ${n} personne(s). Suivez-le dans le panneau d’administration, onglet Telegram, « Historique des messages ».`
   },
   en: {
-    got: (len, pic, nb, mk) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).` + (mk && mk !== 'photo' ? ' Attached: ' + mk + '.' : '') + (pic ? '' : '\nTo add a picture, send it now (no caption needed).') + '\nWhat should I do with it?',
+    got: (len, pic, nb, mk) => `Message received: ${len} characters, picture: ${pic ? 'yes' : 'no'}, ${nb} button(s).` + (mk && mk !== 'photo' ? ' Attached: ' + mk + '.' : '') + (pic ? '' : '\nTo add a picture, send it now (no caption needed).') + (len === 0 && pic ? '\nNo text: saving only changes the media, the text stays as it is.' : (len > 0 && !pic ? '\nNo media: saving keeps the current media (use the Remove buttons to take it away).' : '')) + '\nWhat should I do with it?',
     btnW: '👋 Save as the welcome message', btnT: '🎁 Save as the treasure chest message', btnX: '✖ Cancel', btnP: n => `🖼 Save as instruction picture ${n}`,
     savedP: n => `✅ Instruction picture ${n} saved. The two pictures go out before the treasure chest message.`, needPic: 'Send the picture first (as a photo), then tap this button.',
     none: 'Nothing is waiting. Send me the message first (text, or a picture with a caption). For buttons, add lines at the end like: Button: Name | https://link',
     cancelled: 'Cancelled.', unsupported: 'Send a photo, a GIF, a video or a file. Stickers and voice messages are not supported.', unsupportedL: 'Send a photo, a GIF, a video or a file. Stickers and voice messages are not supported.',
-    empty: 'Add some text to your message, then send it again.', noCode: 'The treasure chest message must contain {code} where the code should appear. Change it and send it again.',
+    empty: 'Add some text or some media (a picture, GIF, video or file) to your message, then send it again.', savedMW: '✅ Welcome media saved. The text and buttons stay as they are.', savedMT: '✅ Treasure chest media saved. The text and buttons stay as they are.', btnRW: '🗑 Remove the welcome media', btnRT: '🗑 Remove the treasure chest media', removedMW: '✅ The welcome media is removed.', removedMT: '✅ The treasure chest media is removed.', noCode: 'The treasure chest message must contain {code} where the code should appear. Change it and send it again.',
     tooLong: 'The text is too long (3500 characters at most). Shorten it and send it again.', picFail: 'I could not download the picture (JPG, PNG, WEBP or GIF under 3 MB). Send it again.',
     savedW: (pic, nb) => `✅ Welcome message saved (media: ${pic ? 'yes' : 'no'}, buttons: ${nb}). It is used for new members now. Test it in the admin panel, Telegram tab.`,
     savedT: (pic, nb, extra) => `✅ Treasure chest message saved (media: ${pic ? 'yes' : 'no'}, buttons: ${nb ? 'yes' : 'no'}). The next codes use it.` + (extra ? '\nOnly the first 4 buttons are kept.' : ''),
@@ -715,28 +715,37 @@ module.exports = function createBot(ctx) {
     else if (waiting && !media && waiting.bc && !String(waiting.text || '').trim() && !(waiting.buttons || []).length) media = waiting.bc;
     if (!media && fileId) media = { kind: 'photo', fileId };
     await putChat(chat.id, { fmt: { text: stored, fileId, buttons: btns, at: Date.now(), bc: media || null } });
-    await say(chat.id, o.got(stored.length, !!(fileId || media), btns.length, media && media.kind), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }]].concat(fileId ? [[{ text: o.btnP(1), callback_data: 'fmt:p1' }], [{ text: o.btnP(2), callback_data: 'fmt:p2' }]] : [], LEAN ? [[{ text: o.btnB, callback_data: 'fmt:b' }]] : [], [[{ text: o.btnX, callback_data: 'fmt:x' }]])));
+    await say(chat.id, o.got(stored.length, !!(fileId || media), btns.length, media && media.kind), kb([[{ text: o.btnW, callback_data: 'fmt:w' }], [{ text: o.btnT, callback_data: 'fmt:t' }]].concat(fileId ? [[{ text: o.btnP(1), callback_data: 'fmt:p1' }], [{ text: o.btnP(2), callback_data: 'fmt:p2' }]] : [], LEAN ? [[{ text: o.btnB, callback_data: 'fmt:b' }]] : [], [[{ text: o.btnRW, callback_data: 'fmt:rw' }], [{ text: o.btnRT, callback_data: 'fmt:rt' }]], [[{ text: o.btnX, callback_data: 'fmt:x' }]])));
     return true;
   }
   async function ownerSave(cb, data, chat, from, lang) {
     const o = OT[lang], c = await getChat(chat.id), f = c.fmt;
     if (data === 'fmt:x') { await putChat(chat.id, { fmt: null }); return say(chat.id, o.cancelled); }
+    if (data === 'fmt:rw' || data === 'fmt:rt') {   // take the saved media away (the text and buttons stay)
+      const slugR = data === 'fmt:rw' ? 'welcome' : 'drop'; await db.collection('botMedia').doc(slugR).set({ kind: '', mime: '', name: '', b64: '', size: 0, fileId: '', at: Date.now() }); await audit('bot_' + slugR + '_media_removed', {}); return say(chat.id, data === 'fmt:rw' ? o.removedMW : o.removedMT);
+    }
     if (!f || !f.at || Date.now() - f.at > FMT_TTL) return say(chat.id, o.none);
     if (LEAN && (data === 'fmt:b' || data === 'fmt:by')) return bcFromBot(data, chat, f, o);
     if (data === 'fmt:p1' || data === 'fmt:p2') {   // an instruction picture (the text, if any, is not used)
       if (!f.fileId) return say(chat.id, o.needPic); let pic; try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); }
       const n = data === 'fmt:p1' ? 1 : 2; await db.collection('botMedia').doc('howto' + n).set({ mime: pic.mime, b64: pic.b64, size: pic.size, fileId: '', at: Date.now() }); await putChat(chat.id, { fmt: null }); await audit('bot_howto' + n + '_picture_sent', { size: pic.size }); return say(chat.id, o.savedP(n));
     }
-    const welcome = data === 'fmt:w', slug = welcome ? 'welcome' : 'drop', text = String(f.text || '');
-    if (!text.trim()) return say(chat.id, o.empty); if (text.length > TEXT_MAX) return say(chat.id, o.tooLong); if (!welcome && !/\{code\}/.test(text)) return say(chat.id, o.noCode);
+    const welcome = data === 'fmt:w', slug = welcome ? 'welcome' : 'drop', text = String(f.text || ''), hasText = !!text.trim();
+    // One by one: a message with text saves the text (and its buttons); a message with media saves the media; a message with both saves both. A text alone keeps the media that is saved; a media alone keeps the text.
     const viaId = !f.fileId && f.bc && f.bc.fileId && f.bc.kind && f.bc.kind !== 'photo' ? f.bc : null;   // a GIF / video / file: kept as Telegram's file_id (no download, no size limit of ours)
-    let pic = null; if (f.fileId) { try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); } }
     const buttons = (Array.isArray(f.buttons) ? f.buttons : []).filter(b => b && b.text && /^https?:\/\/\S{3,480}$/.test(String(b.url || '')));
-    const patch = welcome ? { welcomeText: text, welcomeButtons: buttons.slice(0, 4).map(b => ({ text: String(b.text).slice(0, 40), url: String(b.url) })) } : { dropText: text, dropButtons: buttons.filter(b => /^https:\/\//i.test(String(b.url))).slice(0, 4).map(b => ({ text: String(b.text).slice(0, 40), url: String(b.url) })), dropButtonText: '', dropButtonUrl: '' };
-    await saveConfig(patch);
-    await db.collection('botMedia').doc(slug).set(pic ? { kind: pic.mime === 'image/gif' ? 'animation' : 'photo', mime: pic.mime, b64: pic.b64, size: pic.size, fileId: '', at: Date.now() } : viaId ? { kind: viaId.kind, mime: viaId.mime || '', name: viaId.name || '', b64: '', size: viaId.size || 0, fileId: viaId.fileId, at: Date.now() } : { kind: '', mime: '', b64: '', size: 0, fileId: '', at: Date.now() });
+    if (!hasText && !f.fileId && !viaId) return say(chat.id, o.empty);
+    if (hasText && text.length > TEXT_MAX) return say(chat.id, o.tooLong); if (hasText && !welcome && !/\{code\}/.test(text)) return say(chat.id, o.noCode);
+    let pic = null; if (f.fileId) { try { pic = await downloadPicture(f.fileId); } catch (e) { log.warn && log.warn('Owner picture failed: ' + e.message); return say(chat.id, o.picFail); } }
+    const btnList = buttons.slice(0, 4).map(b => ({ text: String(b.text).slice(0, 40), url: String(b.url) }));
+    let patch = null;
+    if (hasText) patch = welcome ? { welcomeText: text, welcomeButtons: btnList } : { dropText: text, dropButtons: btnList.filter(b => /^https:\/\//i.test(b.url)), dropButtonText: '', dropButtonUrl: '' };
+    else if (btnList.length) patch = welcome ? { welcomeButtons: btnList } : { dropButtons: btnList.filter(b => /^https:\/\//i.test(b.url)), dropButtonText: '', dropButtonUrl: '' };
+    if (patch) await saveConfig(patch);
+    if (pic || viaId) await db.collection('botMedia').doc(slug).set(pic ? { kind: pic.mime === 'image/gif' ? 'animation' : 'photo', mime: pic.mime, b64: pic.b64, size: pic.size, fileId: '', at: Date.now() } : { kind: viaId.kind, mime: viaId.mime || '', name: viaId.name || '', b64: '', size: viaId.size || 0, fileId: viaId.fileId, at: Date.now() });
     await putChat(chat.id, { fmt: null }); await audit('bot_' + slug + '_format_sent', { chars: text.length, picture: !!pic, media: viaId ? viaId.kind : '', buttons: buttons.length });
-    const hasMedia = !!(pic || viaId);
+    let hasMedia = !!(pic || viaId); if (!hasMedia && hasText) { try { const cur = await db.collection('botMedia').doc(slug).get(); hasMedia = !!(cur.exists && (cur.data().b64 || cur.data().fileId)); } catch (_) {} }   // a text alone keeps the saved media
+    if (!hasText) return say(chat.id, welcome ? o.savedMW : o.savedMT);
     return say(chat.id, welcome ? (LEAN ? LEAN_T.savedW(hasMedia, Math.min(4, buttons.length)) : o.savedW(hasMedia, Math.min(4, buttons.length))) : o.savedT(hasMedia, buttons.length > 0, buttons.length > 4));
   }
   async function onMessage(msg) {
@@ -790,7 +799,7 @@ module.exports = function createBot(ctx) {
     if (!chat || chat.type !== 'private') return;
     const cfg = await config();
     if (LEAN && /^tk:x:T\d+$/.test(data)) { if (!targetsOf(cfg).includes(String(chat.id))) return; return void (await closeFull(data.slice(5), from.username || from.first_name || 'agent', chat.id)); }
-    if (/^fmt:(?:[wtxb]|by|p[12])$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
+    if (/^fmt:(?:[wtxb]|by|p[12]|r[wt])$/.test(data)) { if (!isOwnerUser(cfg, from)) return; return ownerSave(cb, data, chat, from, lang); }
     if (data === 'ok:join') { memberCache.delete(String(from.id)); if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, true); return LEAN ? leanWelcome(chat.id, from, cfg) : showMenu(chat.id, lang); }
     if (!(await inGroup(cfg, from.id))) return askJoin(chat.id, lang, false);
     if (LEAN) return;

@@ -3791,7 +3791,7 @@ ${LEAN?'':`
       <p class="muted" style="margin:2px 0 4px">To add buttons, finish the message with lines like: Button: Register now | https://example.com</p>
       <p class="muted" style="margin:2px 0 4px">A picture with a long text: send the text first, then the picture alone (Telegram limits a picture's caption to about 1000 characters). The bot joins them.</p>
       <p class="muted" style="margin:2px 0 4px">The bot then asks what it is: tap Save as the welcome message, or Save as the treasure chest message.</p>
-      <p class="muted" style="margin:2px 0 4px">The treasure chest message must contain {code} where the code goes. A message without a picture removes the old picture.</p>
+      <p class="muted" style="margin:2px 0 4px">The treasure chest message must contain {code} where the code goes. A message without media keeps the saved media, and a message with only media keeps the saved text. The Remove buttons in the bot chat, or Remove media here, take the media away.</p>
       ${LEAN?`
       <h3 style="margin:16px 0 4px;font-size:15px">Channel</h3>
       <p class="muted" style="margin:0 0 6px">Add the bot to your Telegram channel as an <b>admin</b> (with the right to post and pin messages). Then press Check. <b>Private channel</b> (its link looks like https://t.me/+…): leave the channel box empty, paste the link in the other box, post anything in the channel so the bot sees it, then press Check. <b>Public channel</b>: type its @name instead. Treasure chest codes are posted there. People do not have to join it to use the bot.</p>
