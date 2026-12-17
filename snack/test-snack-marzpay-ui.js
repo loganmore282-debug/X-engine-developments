@@ -55,6 +55,16 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     const pk = await p.evaluate(() => ({ amt: document.getElementById('gpAmt1').textContent, cur: document.getElementById('gpCur1').textContent, dial: document.getElementById('gpDial').textContent, cards: [...document.querySelectorAll('#pcGpPick .gp-m')].map(e => e.dataset.name), w: document.getElementById('pcGpPick').getBoundingClientRect().width, hh: document.getElementById('pcGpPick').getBoundingClientRect().height }));
     ok(pk.amt === '20,000' && pk.cur === 'UGX' && pk.dial === '+256', 'page 1 shows UGX 20,000 and +256: ' + JSON.stringify(pk));
     ok(pk.cards.join() === 'MTN,Airtel', 'two cards, MTN and Airtel: ' + pk.cards); ok(pk.w >= 359 && pk.hh >= 759, 'page 1 fills the screen');
+    // a fresh page, not the Recharge page showing through: page 1 is the opaque black-to-grey page, page 2 the opaque light page, and the Recharge sheet is hidden under them
+    ok(await p.evaluate(() => /linear-gradient/.test(getComputedStyle(document.getElementById('pcGpPick')).backgroundImage)), 'page 1 has its own dark background (nothing shows through)');
+    // the sizes are Phone Store's real phone pixels: the Confirm pill is 170.5 x 45.1 phone pixels whatever the phone (Snack's layout is 360 wide and scaled, --gpk undoes that)
+    for (const w of [360, 390, 412]) {
+      await p.setViewportSize({ width: w, height: 800 }); await sleep(500);
+      const cz = await p.evaluate(() => { const r = document.getElementById('gpConfirm').getBoundingClientRect(); return { w: r.width, h: r.height, k: getComputedStyle(document.documentElement).getPropertyValue('--gpk'), iw: innerWidth, sw: screen.width }; });
+      const scale = cz.sw && cz.iw ? cz.sw / cz.iw : 1;
+      ok(Math.abs(cz.w * scale - 170.5) < 1.5 && Math.abs(cz.h * scale - 45.1) < 1.5, 'the Confirm pill is 170.5 x 45.1 phone pixels on a ' + w + ' wide phone: ' + JSON.stringify(cz));
+    }
+    await p.setViewportSize({ width: 360, height: 760 }); await sleep(400);
     await p.click('#gpConfirm'); await sleep(300); ok(/select a payment method/i.test(await toastNow()), 'Confirm with no network picked says so: ' + await toastNow());
     await p.click('#pcGpPick .gp-m[data-name="MTN"]'); await p.click('#gpConfirm'); await sleep(300); ok(/enter payment account number/i.test(await toastNow()), 'Confirm with no number says so: ' + await toastNow());
     await p.fill('#gpPhone', '77212'); await p.click('#gpConfirm'); await sleep(300); ok(/format is incorrect/i.test(await toastNow()), 'a short number is refused: ' + await toastNow()); await sleep(2600);

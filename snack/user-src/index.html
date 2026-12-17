@@ -2576,6 +2576,10 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
   .gp-ov{position:fixed;inset:0;z-index:9900;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:Roboto,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;-webkit-tap-highlight-color:transparent;}
   .gp-ov.show{display:block;animation:gpFade .32s ease both;}
   body.gp-open{overflow:hidden;}
+  @keyframes gpFade{from{opacity:0}to{opacity:1}}
+  @keyframes gpRise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes gpSpin{to{transform:rotate(360deg)}}
+  #pcGpPick{background:linear-gradient(180deg,#060606 0,#0f0f0f 6%,#323232 12%,#474747 50%,#4c4c4c 100%);}
   #pcGpPick .gp-wrap{min-height:100%;padding:calc(95px + env(safe-area-inset-top,0px)) 19.9px 36px;box-sizing:border-box;}
   .gp-card1{background:#fff;border-radius:19.5px;padding:calc(var(--u)*56) 20.6px 19.9px;overflow:hidden;}
   .gp-logo1{display:block;width:calc(var(--u)*94);height:calc(var(--u)*94);margin:0 auto 39.4px;object-fit:cover;border-radius:calc(var(--u)*15);}
@@ -2619,6 +2623,11 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
   .gp-btn:active{transform:scale(.97);filter:brightness(.95);}
   .gp-btn[disabled]{opacity:.55;pointer-events:none;}
   .gp-btn::after{content:'';position:absolute;top:0;left:-60%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.4),transparent);transform:skewX(-18deg);animation:gpShine 3.6s ease-in-out infinite;}
+  @keyframes gpShine{0%,55%{left:-60%}100%{left:130%}}
+  #gpConfirm{width:170.5px;height:45.1px;font-size:15px;box-shadow:none;}
+  #gpConfirm svg{width:19px;height:19px;}
+  /* ---- page 2 (every size measured on the owner's screenshots, in 1080 px phone pixels / 2.769) ---- */
+  #pcGpPay{background:#f5f5f5;}
   .gp-head{position:relative;height:151.7px;overflow:hidden;background:#101010 none center top/100% 100% no-repeat;}
   .gp-logo2{position:absolute;left:calc(var(--u)*42);top:calc(var(--u)*24 + env(safe-area-inset-top,0px));width:calc(var(--u)*75);height:calc(var(--u)*75);object-fit:cover;border-radius:calc(var(--u)*15);z-index:2;}
   .gp-ribbon{position:absolute;right:0;top:calc(13.7px + env(safe-area-inset-top,0px));width:152.4px;height:17px;box-sizing:border-box;padding:0 20.6px 0 20px;display:flex;align-items:center;z-index:2;color:#e6e6e6;font-size:9.63px;
@@ -2673,6 +2682,9 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
   .gp-ta::placeholder{color:#b4b4b4;font-weight:500;}
   .gp-lose{font-size:10px;line-height:13.7px;color:#444;font-weight:500;margin:7.2px 0 0;}
   .gp-lose i{font-style:normal;color:#d0021b;}
+  #gpSubmit{width:152.4px;height:34.7px;font-size:13.2px;font-weight:500;margin:6.1px auto 0;background:#e58608;box-shadow:none;gap:7px;padding:0;}
+  #gpSubmit i{display:block;width:19.86px;height:19.86px;flex:none;}
+  #gpSubmit i svg{width:100%;height:100%;display:block;}
   .gp-how{font-size:10.7px;line-height:16px;font-weight:500;color:#8b8b8b;margin:0 0 9.9px;}
   .gp-how b{font-weight:500;color:#ba524f;}
   .gp-steps{margin:0;padding:0;list-style:none;font-size:10.8px;line-height:15px;font-weight:500;color:#8b8b8b;}
@@ -2730,6 +2742,9 @@ body.mp-open .bottom-nav,body.mp-open #app{visibility:hidden !important;}
   #pcGpPick.busy .gp-card1{opacity:.8;filter:saturate(.8);transition:opacity .3s ease,filter .3s ease;}
   #pcGpPick .gp-card1{transition:opacity .3s ease,filter .3s ease;}
   @media (prefers-reduced-motion:reduce){.gp-ov.show,.gp-card2,.gp-btn::after,.gp-pop .gp-step>*{animation:none !important;}}
+  
+  /* The whole payment page is the dark particle field (full page, fixed behind the words; makeParticleField draws it), with the cards sitting on it. */
+  /* "The transaction has expired": the white card on the dark screen (the owner's recording) */
   .gp-exp{position:fixed;inset:0;z-index:9921;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:30px;}
   .gp-exp.show{display:flex;animation:gpFade .25s ease both;}
   .gp-exp .c{width:80%;max-width:330px;background:#fff;border-radius:24px;padding:26px 14px 34px;text-align:center;animation:gpRise .35s ease both;}

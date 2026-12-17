@@ -189,6 +189,16 @@ let outHtml = html;
 outHtml = outHtml.replace('<head>', '<head>\n' + guardTag);
 // Snack's own text is English; the French dictionary (lang-fr.json) is fetched only when a member picks French (and kept by the service worker).
 outHtml = outHtml.replace('<script data-nx-core></script>', `<script data-nx-core>${loaderIife}</script>`);
+// The payment pages (user-src/index.html, between the "Uganda payment pages" and "end of the payment pages" comments) are Phone Store's, whose sizes are real phone pixels.
+// Snack's viewport is "width=360" (every other page is drawn for 360 and scaled up), so here every px of that block becomes calc(var(--gpk)*N): gp-pay.js sets --gpk to
+// (layout width / phone width) px, which makes each size come out as the same real size as on Phone Store, on every phone. Media conditions are left alone; 0px stays 0px.
+{
+  const a = outHtml.indexOf('/* ==== Uganda payment pages'), b = outHtml.indexOf('/* ==== end of the payment pages ==== */');
+  if (a < 0 || b < a) { console.error('The payment-pages CSS markers are missing from user-src/index.html'); process.exit(1); }
+  const blk = outHtml.slice(a, b).replace(/(@media[^{]*\{)|(?<![\w.#-])(-?\d*\.?\d+)px\b/g, (m, med, n) => med ? med : (Number(n) === 0 ? m : 'calc(var(--gpk,1px)*' + n + ')'));
+  outHtml = outHtml.slice(0, a) + blk + outHtml.slice(b);
+  log('payment pages CSS: px sizes scaled by --gpk');
+}
 
 if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 fs.writeFileSync(OUT_HTML, outHtml);

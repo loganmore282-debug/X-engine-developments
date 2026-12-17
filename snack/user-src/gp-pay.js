@@ -96,7 +96,7 @@ function initLangFab() {
   }
   _fab.addEventListener('pointerup', end); _fab.addEventListener('pointercancel', end);
   _fab.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLang(nextLang()); } });
-  window.addEventListener('resize', function () { placeLangFab(false); });
+  window.addEventListener('resize', function () { setGpK(); placeLangFab(false); });
   try { new MutationObserver(function () { if (document.body.classList.contains('gp-open')) placeLangFab(false); }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (_) {}
   window.addEventListener('orientationchange', function () { setTimeout(function () { placeLangFab(false); }, 200); });
 }
@@ -189,7 +189,17 @@ var GP_DOM = `  <div class="gp-ov" id="pcGpPick">
   </div>
 `;
 // The pages and their notices are built once, the first time they are needed.
+// Snack's page is drawn 360 wide and scaled to the phone ("width=360"), but these pages are Phone Store's, whose sizes are real phone pixels: --gpk is the number of layout pixels
+// that make one real phone pixel (build-core.js turns every px of the payment pages' CSS into calc(var(--gpk)*N)). On a desktop window (the meta is ignored) it stays 1.
+function setGpK() {
+  try {
+    var sw = Math.min(screen.width || 0, screen.height || 0) || screen.width || 0, iw = window.innerWidth || 0, k = 1;
+    if (sw > 0 && sw <= 700 && iw > 0 && iw <= 700) k = Math.max(0.6, Math.min(1.25, iw / sw));
+    document.documentElement.style.setProperty('--gpk', k + 'px');
+  } catch (_) {}
+}
 function gpEnsure() {
+  setGpK();
   if (G('pcGpPick')) return;
   var wrap = document.createElement('div'); wrap.id = 'gpRoot'; wrap.innerHTML = GP_DOM
     + '<div class="gp-toast" id="gpToast" role="status"></div>'
