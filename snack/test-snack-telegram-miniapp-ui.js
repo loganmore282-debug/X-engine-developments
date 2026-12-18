@@ -63,13 +63,21 @@ const stub = (data, sp) => `(function(){ var calls = window.__tgCalls = []; var 
     // ---- 4. links open the Telegram way
     await s.p.evaluate(() => { window.open('https://t.me/somebot'); window.open('https://example.com/page'); });
     const c1 = await s.p.evaluate(() => window.__tgCalls.slice()); ok(c1.includes('tglink:https://t.me/somebot'), 't.me links open inside Telegram'); ok(c1.includes('link:https://example.com/page'), 'other links open in Telegram\'s browser');
-    // ---- 5. the invite link is a t.me link
+    // ---- 5. the link everyone is given is the REAL link; the bot's t.me link is only for the Telegram share button
     await s.p.evaluate(() => { STATE.settings = STATE.settings || {}; STATE.settings.botUsername = 'snackugbot'; STATE.account = Object.assign({}, STATE.account, { referralCode: 'abcde' }); });
     await s.p.evaluate(() => { STATE.settings.tgAppName = ''; });
-    ok((await s.p.evaluate(() => promoLink())) === 'https://t.me/snackugbot?startapp=ABCDE', 'no link name set: the plain bot link opens the Mini App');
-    await s.p.evaluate(() => { STATE.settings.tgAppName = 'register'; }); ok((await s.p.evaluate(() => promoLink())) === 'https://t.me/snackugbot/register?startapp=ABCDE', 'with the Direct Link name: https://t.me/<bot>/register?startapp=CODE (its card is set in BotFather)');
-    await s.p.evaluate(() => { STATE.settings.tgAppName = 'bad name/..'; }); ok((await s.p.evaluate(() => promoLink())) === 'https://t.me/snackugbot/badname?startapp=ABCDE', 'a bad character never reaches the link');
-    await s.p.evaluate(() => { STATE.settings.botUsername = ''; }); ok(/^https?:\/\/[^/]+\/invitecode=ABCDE$/.test(await s.p.evaluate(() => promoLink())), 'until the bot username is known it falls back to the website link, which still opens the Mini App'); await s.ctx.close();
+    ok(/^https?:\/\/[^/]+\/invitecode=ABCDE$/.test(await s.p.evaluate(() => promoLink())), 'the shown / copied / shared link is the real website link, never the bot link: ' + await s.p.evaluate(() => promoLink()));
+    ok((await s.p.evaluate(() => tgBotLink())) === 'https://t.me/snackugbot?startapp=ABCDE', 'no link name set: the plain bot link opens the Mini App');
+    await s.p.evaluate(() => { STATE.settings.tgAppName = 'register'; }); ok((await s.p.evaluate(() => tgBotLink())) === 'https://t.me/snackugbot/register?startapp=ABCDE', 'with the Direct Link name: https://t.me/<bot>/register?startapp=CODE (its card is set in BotFather)');
+    await s.p.evaluate(() => { STATE.settings.tgAppName = 'bad name/..'; }); ok((await s.p.evaluate(() => tgBotLink())) === 'https://t.me/snackugbot/badname?startapp=ABCDE', 'a bad character never reaches the bot link');
+    await s.p.evaluate(() => { STATE.settings.tgAppName = 'register'; });
+    { const sh = await s.p.evaluate(async () => { const seen = []; const wo = window.open; window.open = u => { seen.push(String(u)); }; try { STATE.page = 'promo'; await refreshPromoLink(); shareTo('telegram'); shareTo('whatsapp'); } finally { window.open = wo; } return seen; });
+      ok(sh.length === 2 && sh[0].startsWith('https://t.me/share/url?url=' + encodeURIComponent('https://t.me/snackugbot/register?startapp=ABCDE')), 'the Telegram share button carries the bot link: ' + (sh[0] || ''));
+      ok(sh[1].startsWith('https://wa.me/?text=') && decodeURIComponent(sh[1]).includes('/invitecode=ABCDE') && !/t\.me/.test(decodeURIComponent(sh[1])), 'WhatsApp carries the real link, not the bot link: ' + (sh[1] || '')); }
+    // Uganda's rotating address is exactly 2 characters (letters or digits), never the app's own "ug"
+    { const lb = await s.p.evaluate(() => { const o = []; for (let i = 0; i < 400; i++) o.push(shareLabel()); return o; });
+      ok(lb.every(x => /^[a-z0-9]{2}$/.test(x) && x !== 'ug') && new Set(lb).size > 40, 'rotating addresses are 2 characters (t4, ge, 3f ...) and vary: ' + lb.slice(0, 6).join(',')); }
+    await s.p.evaluate(() => { STATE.settings.botUsername = ''; }); ok(/^https?:\/\/[^/]+\/invitecode=ABCDE$/.test(await s.p.evaluate(() => promoLink())), 'and without a bot username the link is still the real one'); await s.ctx.close();
     // ---- 6. the next opening signs that member in WITHOUT typing
     s = await open(initData(U1), ''); await sleep(3500);
     ok(await signedIn(s.p), 'the next opening signs the linked member in by itself'); ok(!(await s.p.isVisible('#loginPhone')), 'no sign-in form is shown');

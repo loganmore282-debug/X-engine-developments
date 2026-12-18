@@ -45,6 +45,12 @@ if [ -n "$MYIP" ] && [ "$HIP" != "$MYIP" ]; then
 fi
 echo "    DNS is right: $UGHOST -> $HIP"
 
+# The wildcard certificate (*.<domain>) of deploy/set-wildcard.sh, when there is one: it covers ug.<domain> AND the two-character invite-link addresses (t4.<domain>, ge.<domain>...).
+WILD_CERT=${SNACK_WILD_CERT_DIR:-/etc/letsencrypt/live/snack-wild}
+WILD_OK=""
+if [ -f "$WILD_CERT/fullchain.pem" ] && [ -f "$WILD_CERT/privkey.pem" ] && command -v openssl >/dev/null 2>&1 \
+   && openssl x509 -in "$WILD_CERT/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | tr -d ' ' | grep -q "DNS:\*\.$DOM"; then WILD_OK=1; fi
+
 say "2/7  Packages"
 cd "$SNACK" || exit 1
 npm install --omit=dev --no-audit --no-fund 2>&1 | tail -1
@@ -67,6 +73,8 @@ if has ADMIN_KEY; then echo "    Uganda admin password already saved"; else
   put ADMIN_KEY "$AK"; unset AK
 fi
 put PUBLIC_URL "https://$UGHOST/k7x2"
+# Rotating two-character invite addresses (t4.<domain>, ge.<domain>...): only with the wildcard certificate, and the app is told the domain so it can make them.
+if [ -n "$WILD_OK" ]; then put SHARE_DOMAIN "$DOM"; echo "    invite links will use rotating two-character addresses of $DOM"; else echo "    no wildcard certificate: invite links keep the address the app is open on"; fi
 for K in MARZPAY_KEY TELEGRAM_BOT_TOKEN; do
   if has "$K"; then echo "    $K already saved"; else
     case "$K" in
@@ -93,10 +101,8 @@ echo "    /health -> ${H:-(no answer)}"
 say "5/7  HTTPS certificate"
 # Best: the WILDCARD certificate of deploy/set-wildcard.sh (*.<domain>) already covers ug.<domain>, renews by itself and needs no certbot run at all, so nothing
 # of the Cameroon or wildcard nginx files can be touched. Only without it do we ask certbot for a certificate of ug.<domain> alone.
-WILD_CERT=${SNACK_WILD_CERT_DIR:-/etc/letsencrypt/live/snack-wild}
 TLS_DIR=""
-if [ -f "$WILD_CERT/fullchain.pem" ] && [ -f "$WILD_CERT/privkey.pem" ] && command -v openssl >/dev/null 2>&1 \
-   && openssl x509 -in "$WILD_CERT/fullchain.pem" -noout -ext subjectAltName 2>/dev/null | tr -d ' ' | grep -q "DNS:\*\.$DOM"; then
+if [ -n "$WILD_OK" ]; then
   TLS_DIR=$WILD_CERT; echo "    using the wildcard certificate (*.$DOM): no new certificate is needed"
 else echo "    no wildcard certificate found: certbot will make one for $UGHOST only"; fi
 
@@ -104,7 +110,10 @@ say "6/7  nginx (its own file; the Cameroon file is never touched; the old Ugand
 [ -f "$CONF" ] && cp "$CONF" "$BAK"
 GEN=/tmp/snack-ug.conf.new
 HOOK_TOKEN=""; [ -s "$SECRETS_DIR/hook-token" ] && HOOK_TOKEN=$(tr -d '[:space:]' < "$SECRETS_DIR/hook-token")   # the secret PesaJet webhook address of deploy/ug-pesajet.sh: kept on every re-run
-if (umask 077; SNACK_HOOK_TOKEN="$HOOK_TOKEN" SNACK_MAIN_TLS_DIR="$TLS_DIR" SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=$PORT_UG node "$SNACK/deploy/make-nginx.js" prod "$UGHOST" "$ADMIN_PATH" > "$GEN") && cp "$GEN" "$CONF" && nginx -t >/tmp/snack-ug.nginxtest 2>&1; then
+SHORT_DOM=""; [ -n "$TLS_DIR" ] && SHORT_DOM=$DOM   # the two-character invite addresses are served only with the wildcard certificate
+# nginx's table of names must be bigger for them. If the server already sets it somewhere else, ours is not added (a second one would be refused).
+NOHASH=""; if grep -rqsE '^[[:space:]]*server_names_hash_(max_size|bucket_size)' /etc/nginx/nginx.conf /etc/nginx/conf.d --exclude="$(basename "$CONF")"; then NOHASH=1; fi
+if (umask 077; SNACK_SHORT_DOMAIN="$SHORT_DOM" SNACK_NO_HASH="$NOHASH" SNACK_HOOK_TOKEN="$HOOK_TOKEN" SNACK_MAIN_TLS_DIR="$TLS_DIR" SNACK_TELEGRAM_MINIAPP=1 SNACK_NGX_PREFIX=snackug SNACK_API_PORT=$PORT_UG node "$SNACK/deploy/make-nginx.js" prod "$UGHOST" "$ADMIN_PATH" > "$GEN") && cp "$GEN" "$CONF" && nginx -t >/tmp/snack-ug.nginxtest 2>&1; then
   echo "    new nginx file accepted"
 else
   echo "    !! nginx refused the new file: putting the old one back"

@@ -2897,13 +2897,16 @@ function refreshShareHost(){ STATE.shareHost = ''; return Promise.resolve(); }
 // https://tg9s.yourdomain.com/invitecode=2K3CT : every time the Share page paints and every time Copy is tapped, so a link is never the
 // same twice and no one address carries all the sharing. Every such address serves the very same app. Without that setting, or when the app is open on
 // some other address (the IP preview), the link keeps the address the app is open on, which always works.
-var SHARE_LABEL_RESERVED = ['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo'];
+var SHARE_LABEL_RESERVED = ['mail', 'smtp', 'imap', 'pop3', 'ftp1', 'cpan', 'whm1', 'host', 'test', 'demo', 'ug'];
 function shareRand(n){
   try { const a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] % n; } catch (_) { return Math.floor(Math.random() * n); }
 }
 function shareLabel(){
   const letters = 'abcdefghijklmnopqrstuvwxyz', all = letters + '0123456789';
-  let out = letters[shareRand(letters.length)];   // exactly 4 characters, like tg9s, mcqk or once
+  // Cameroon: exactly 4 characters, a letter first (tg9s, mcqk, once). Uganda (the Mini App copy): exactly 2, letters or digits (t4, ge, r4, xc, 3f): the server lists those 1295 addresses by name,
+  // so they can never be taken by the Cameroon wildcard block (whose own addresses are 4 characters).
+  if (REGION.gateway === 'marzpay') { const o2 = all[shareRand(all.length)] + all[shareRand(all.length)]; return SHARE_LABEL_RESERVED.indexOf(o2) >= 0 ? shareLabel() : o2; }
+  let out = letters[shareRand(letters.length)];
   for (let i = 1; i < 4; i++) out += all[shareRand(all.length)];
   return SHARE_LABEL_RESERVED.indexOf(out) >= 0 ? shareLabel() : out;
 }
@@ -3165,15 +3168,19 @@ async function renderPromo(){
   if (STATE.page !== 'promo') return;
   paintPromo();
 }
+// The link everyone is given (shown, copied, WhatsApp, Facebook, X...): the REAL link of the app, https://<rotating address>/invitecode=CODE. Uganda: the address is two characters (t4.<domain>).
 function promoLink(){
   const t = STATE.teamStats || {};
   const code = (STATE.account || {}).referralCode || t.referralCode || '';
   if (!code) return '';
-  // Uganda (the Telegram Mini App): the invite link is https://t.me/<bot>?startapp=CODE (owner's choice), so the invitation opens the Mini App straight away. Telegram shows
-  // its own card of the bot for it (set in BotFather). Cameroon has no Mini App: it shares the website link, whose preview card is set in the admin.
-  const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, ''), app = String((STATE.settings || {}).tgAppName || '').replace(/[^A-Za-z0-9_]/g, '');
-  if (REGION.gateway === 'marzpay' && bot) return `https://t.me/${bot}${app ? '/' + app : ''}?startapp=${encodeURIComponent(String(code).toUpperCase())}`;   // the Direct Link of the Mini App (its card is set in BotFather)
   return `${shareOrigin()}/invitecode=${encodeURIComponent(String(code).toUpperCase())}`;
+}
+// Uganda (the Telegram Mini App): the bot's own link, https://t.me/<bot>/<app>?startapp=CODE. It is ONLY for the Telegram share button (the Direct Link's card is set in BotFather); '' when there is none.
+function tgBotLink(){
+  const t = STATE.teamStats || {}, code = (STATE.account || {}).referralCode || t.referralCode || '';
+  const bot = String((STATE.settings || {}).botUsername || '').replace(/^@/, ''), app = String((STATE.settings || {}).tgAppName || '').replace(/[^A-Za-z0-9_]/g, '');
+  if (!code || REGION.gateway !== 'marzpay' || !bot) return '';
+  return `https://t.me/${bot}${app ? '/' + app : ''}?startapp=${encodeURIComponent(String(code).toUpperCase())}`;
 }
 var _promoLink = '';
 function paintPromo(){
@@ -3215,7 +3222,7 @@ window.shareTo = function(where){
   const msg = words + ': ' + _promoLink;
   const u = encodeURIComponent(_promoLink), m = encodeURIComponent(msg);
   const urls = {
-    telegram: 'https://t.me/share/url?url=' + u + '&text=' + encodeURIComponent(words),
+    telegram: 'https://t.me/share/url?url=' + encodeURIComponent(tgBotLink() || _promoLink) + '&text=' + encodeURIComponent(words),   // Uganda: the bot link, only here
     whatsapp: 'https://wa.me/?text=' + m,
     facebook: 'https://www.facebook.com/sharer/sharer.php?u=' + u,
     x: 'https://twitter.com/intent/tweet?text=' + m,
