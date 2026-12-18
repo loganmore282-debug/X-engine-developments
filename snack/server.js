@@ -402,7 +402,7 @@ app.use((req, _res, next) => { try { stripMongoOperators(req.body); } catch (_) 
 let pushAdminReady = false;
 // Why admin alerts cannot go out, in plain words -- shown in the admin panel when
 // Notify is switched on, so "Notify: on" never hides a server that sends nothing.
-let pushAdminWhy = 'The server has no push key: FIREBASE_SERVICE_ACCOUNT is not set in the secrets file. On the VPS run: bash /srv/snack-src/snack/deploy/copy-secret.sh FIREBASE_SERVICE_ACCOUNT then pm2 restart snack-server';
+let pushAdminWhy = 'The server has no push key: FIREBASE_SERVICE_ACCOUNT is not set in the secrets file. On the VPS run: ' + (String(process.env.SNACK_REGION || '').toLowerCase() === 'ug' ? 'SNACK_APP=ug ' : '') + 'bash /srv/snack-src/snack/deploy/copy-secret.sh FIREBASE_SERVICE_ACCOUNT   (it restarts the server by itself)';
 // The Firebase project the admin panel gets its device tokens from. The push
 // key must belong to the SAME project, or every alert is refused.
 const PUSH_PROJECT = 'chnpetrol';
