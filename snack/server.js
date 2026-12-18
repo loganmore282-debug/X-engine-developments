@@ -4953,6 +4953,11 @@ async function takeSmsBudget(sett) {
     return true;
   });
 }
+// A text MarzSMS refused or could not take is not counted: only texts that were really handed over use up the day's cap.
+async function giveBackSmsBudget() {
+  const day = new Date(Date.now() + DEFAULT_REGION.utcOffsetMin * 60000).toISOString().slice(0, 10);
+  return withLock('smsbudget', async () => { const ref = db.collection('smsLog').doc(day), snap = await ref.get(), used = snap.exists ? (Number(snap.data().count) || 0) : 0; if (used > 0) await ref.set({ count: used - 1, day }); });
+}
 async function smsBudgetState() {
   const sett = await getSettings(), day = new Date(Date.now() + DEFAULT_REGION.utcOffsetMin * 60000).toISOString().slice(0, 10);
   const snap = await db.collection('smsLog').doc(day).get();
@@ -5008,7 +5013,7 @@ app.post('/auth/reset/request', resetCodeLimiter, async (req, res) => {
       issueResetCode(snap.id).then(async r => {
         if (!r.code) return;
         if (!(await takeSmsBudget(sett))) { console.warn('Reset text not sent: the daily text limit is reached.'); return; }
-        await marzSmsSend(cleanPhone(String(acct.phone)) || phone, await resetSmsText(r.code));
+        try { await marzSmsSend(cleanPhone(String(acct.phone)) || phone, await resetSmsText(r.code)); } catch (e) { await giveBackSmsBudget().catch(() => {}); throw e; }
       }).catch(e => console.warn('Reset text not sent: ' + String(e.message).slice(0, 160)));
     }
     res.json({ status: 'success', message: RESET_SENT_MSG });
@@ -5046,7 +5051,7 @@ app.post('/admin/sms/test', async (req, res) => {
   _lastSmsTest = Date.now();
   try {
     if (!(await takeSmsBudget(await getSettings()))) return res.status(429).json({ status: 'error', message: 'The daily text limit is reached (Settings > text messages per day).' });
-    await marzSmsSend(to, await resetSmsText('123456'));
+    try { await marzSmsSend(to, await resetSmsText('123456')); } catch (e) { await giveBackSmsBudget().catch(() => {}); throw e; }
     logAdminAction(req, 'sms_test_sent', {}); res.json({ status: 'success', message: 'Test text sent to ' + to + '. If it does not arrive in a minute, check the MarzSMS balance and key.' });
   } catch (e) { res.status(502).json({ status: 'error', message: 'MarzSMS refused it: ' + String(e.message).slice(0, 140) }); }
 });

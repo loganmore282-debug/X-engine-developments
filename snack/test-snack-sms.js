@@ -93,7 +93,10 @@ const waitSms = async (pred, what, ms) => { const t0 = Date.now(); for (;;) { co
     const PHf = '6' + rnd(61000000, 9000000); await J('POST', '/auth/signup', { phone: PHf, password: 'flaky-pass-123' }); sent.length = 0; hits = 0; mode = 'flaky';
     r = await J('POST', '/auth/reset/request', { phone: PHf }); eq(r.s, 200, 'asking works while MarzSMS is flaky'); await waitSms(() => true, 'the text after one retry'); eq([sent.length, hits], [1, 2], 'a 5xx is retried once and the text arrives once');
     const PHr = '6' + rnd(62000000, 9000000); await J('POST', '/auth/signup', { phone: PHr, password: 'refuse-pass-123' }); sent.length = 0; hits = 0; mode = 'refuse';
+    const usedBefore = (await J('GET', '/admin/sms/status', undefined, null, true)).j.used;
     r = await J('POST', '/auth/reset/request', { phone: PHr }); eq(r.s, 200, 'a refusing MarzSMS does not change the answer (nobody can tell numbers apart)'); await sleep(600); eq([sent.length, hits], [0, 1], 'and a 4xx is not retried'); mode = 'ok';
+    eq((await J('GET', '/admin/sms/status', undefined, null, true)).j.used, usedBefore, 'a refused text does not use up the day\'s cap');
+    mode = 'refuse'; const ub2 = (await J('GET', '/admin/sms/status', undefined, null, true)).j.used; await sleep(8200); r = await J('POST', '/admin/sms/test', { to: '672000111' }, null, true); eq(r.s, 502, 'a refused test text tells the admin why'); ok(/Invalid credentials/.test(r.j.message) && !r.j.message.includes(GOOD_KEY), 'with MarzSMS\'s words and never the key', r.j.message); eq((await J('GET', '/admin/sms/status', undefined, null, true)).j.used, ub2, 'and does not use up the cap'); mode = 'ok';
     r = await J('POST', '/admin/sms/test', { to: '672000111' }, null, true); await sleep(0);
     ok(!out.includes(GOOD_KEY), 'the MarzSMS key is never in the server log'); ok(!/\b\d{6}\b is your/.test(out), 'and neither is a reset code');
 
