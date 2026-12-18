@@ -5534,10 +5534,17 @@ function snKind(name){ return ({ network: 'team', promo: 'share', account: 'my',
 (function(){
   const _show = window.showPage;
   window.showPage = async function(name){
+    name = name === 'products' ? 'home' : name === 'catalog' ? 'assets' : name === 'team' ? 'network' : name === 'referral' ? 'promo' : name;
     if (name !== 'home') { try { annCancel(); } catch (_) {} }   // the welcome dialog stays on Home: a waiting one is dropped, an open one closes
     const kind = snKind(name);
     const first = !(name === 'home' ? STATE.products : name === 'account' ? STATE.account : name === 'network' || name === 'promo' ? STATE.teamStats : STATE.investments);
-    if (name !== 'home' && first && $('pageHost')) $('pageHost').innerHTML = snSkel(kind);
+    if (name !== 'home' && $('pageHost')) {
+      // The new tab shows at once: its loading skeleton the first time, otherwise what it showed last (the figures refresh a moment later).
+      // Without this the PREVIOUS tab's content stayed under the new tab's highlight until the server answered (slow phone / cold start),
+      // so Income could show Share, Team could show My, and so on.
+      if (first) $('pageHost').innerHTML = snSkel(kind);
+      else { try { if (name === 'assets') snPaintIncome(); else if (name === 'promo') snPaintShare(); else if (name === 'network') paintTeam(); else if (name === 'account') renderAccount(); } catch (_) {} }
+    }
     _snNavSeq++;
     snCover(kind, false);
     const r = await _show.call(this, name);
