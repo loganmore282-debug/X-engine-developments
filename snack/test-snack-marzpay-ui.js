@@ -44,7 +44,17 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(await p.evaluate(() => REGION.currency === 'UGX' && REGION.dialCode === '256'), 'the region is Uganda: UGX, +256');
     await p.evaluate(() => { try { openDepositFormSheet(); } catch (e) { window.__e = String(e); } }); await sleep(900);
     ok(await p.evaluate(() => !!document.getElementById('depSubmitBtn')), 'the Recharge page opens');
-    ok(await p.evaluate(() => { const b = [...document.querySelectorAll('.sn-chs button')]; return b.length === 1 && b[0].textContent.trim() === 'Mobile Money' && !/BankPay|FCFA/i.test(document.body.innerText); }), 'one channel, Mobile Money (no BankPay, no FCFA on the page)');
+    ok(await p.evaluate(() => { const b = [...document.querySelectorAll('.sn-chs button')]; return b.length === 1 && b[0].textContent.trim() === 'Uganda Pay' && !/BankPay|FCFA/i.test(document.body.innerText); }), 'one channel, Uganda Pay (no BankPay, no FCFA on the page)');
+    // the admin can rename the payment method; the app shows the new name after its settings reload
+    const rn = await fetch(base + '/admin/settings/update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify({ settings: { payMethodName: '  <b>Pay Uganda</b> "x"  ' } }) }).then(r => r.json());
+    ok(rn.status === 'success', 'the admin can save a payment method name');
+    const pub = await fetch(base + '/public/settings').then(r => r.json());
+    ok(pub.settings && pub.settings.payMethodName === 'Pay Uganda x', 'the name is cleaned (no tags or quotes) and public: ' + JSON.stringify(pub.settings && pub.settings.payMethodName));
+    await p.evaluate(async () => { try { closeSheet(); } catch (_) {} const r = await api('/public/settings'); if (r.status === 'success') Object.assign(STATE.settings, r.settings); openDepositFormSheet(); }); await sleep(900);
+    ok(await p.evaluate(() => { const b = document.querySelector('.sn-chs button'); return !!b && b.textContent.trim() === 'Pay Uganda x'; }), 'the Recharge page shows the name the admin typed');
+    await fetch(base + '/admin/settings/update', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify({ settings: { payMethodName: '' } }) });
+    await p.evaluate(async () => { try { closeSheet(); } catch (_) {} const r = await api('/public/settings'); if (r.status === 'success') Object.assign(STATE.settings, r.settings); openDepositFormSheet(); }); await sleep(900);
+    ok(await p.evaluate(() => document.querySelector('.sn-chs button').textContent.trim() === 'Uganda Pay'), 'a blank name goes back to Uganda Pay');
     ok(await p.evaluate(() => !document.getElementById('depPhone')), 'no number box on the Recharge page (the number is typed on the payment pages)');
     ok(await p.evaluate(() => /UGX/.test(document.querySelector('.sn-ab b').textContent) && /UGX 5,000/.test(document.querySelector('.sn-notes').textContent)), 'amounts are in UGX, the minimum UGX 5,000');
     const gpShown = async id => { for (let i = 0; i < 30; i++) { await sleep(300); if (await p.evaluate(i2 => { const e = document.getElementById(i2); return !!e && e.classList.contains('show'); }, id)) return true; } return false; };

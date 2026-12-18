@@ -3259,6 +3259,7 @@ function drawPayMarz(){
       <h3 style="margin:0 0 4px;font-size:15px">Recharges</h3>
       <p class="muted" style="margin:0 0 6px;font-size:13px">Members tap Pay on the Recharge page and a request goes to their phone (MTN or Airtel). They enter their PIN to approve it. Their wallet is credited by itself when MarzPay confirms, and a request nobody approves closes after 15 minutes.</p>
       ${sw('mzOn', !(mz && mz.enabled === false), 'Members can recharge with ' + nD, 'Untick to close recharges.')}
+      <div style="margin-top:10px"><label>Payment method name (the button on the Recharge page; blank = Uganda Pay)</label><input id="mzMethodName" maxlength="24" placeholder="Uganda Pay" value="${esc((mz && mz.payMethodName) || '')}"></div>
       <div style="margin-top:10px"><label>MarzPay notification address (sent to MarzPay with every request, nothing to enter)</label><input readonly value="${esc((mz && mz.notifyUrl) || '')}" onclick="this.select()"></div>
     </div>`;
   const wd = `
@@ -3299,10 +3300,10 @@ function drawPayMarz(){
   const sv = $('bpSave');
   if (sv) sv.onclick = async () => {
     sv.disabled = true;
-    const d = await api('/admin/settings/update', { settings: { marzpayEnabled: $('mzOn').checked, marzpayPayoutEnabled: $('mzPoOn').checked, ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value } });
+    const d = await api('/admin/settings/update', { settings: { marzpayEnabled: $('mzOn').checked, marzpayPayoutEnabled: $('mzPoOn').checked, payMethodName: $('mzMethodName') ? $('mzMethodName').value : '', ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value } });
     sv.disabled = false;
     toast(d.status === 'success' ? 'Payment saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success' && _bp) { _bp = Object.assign({}, _bp, { enabled: $('mzOn').checked, payoutEnabled: $('mzPoOn').checked, depositGateway: $('mzGwDep').value, payoutGateway: $('mzGwPay').value }); setAdminGwSel({ ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value }); drawPayMarz(); }
+    if (d.status === 'success' && _bp) { _bp = Object.assign({}, _bp, { enabled: $('mzOn').checked, payoutEnabled: $('mzPoOn').checked, payMethodName: $('mzMethodName') ? $('mzMethodName').value.trim() : '', depositGateway: $('mzGwDep').value, payoutGateway: $('mzGwPay').value }); setAdminGwSel({ ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value }); drawPayMarz(); }
   };
 }
 function drawPayNumbers(){

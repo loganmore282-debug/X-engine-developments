@@ -5808,7 +5808,7 @@ function openDepositFormSheet(){
   openSheet('Recharge', '');
   $('sheetBody').innerHTML = '<div class="sn-rch"><section class="sn-rc1"><div class="sn-pills">' + pills.map(v => '<button type="button" class="' + (_snRech.amt === v ? 'on' : '') + '" onclick="snRechAmt(' + v + ')">' + v.toLocaleString('en-US') + '</button>').join('') + '</div></section>'
     + '<section class="sn-rc1"><p class="sn-av2">Available: ' + esc(snPlain((STATE.account || {}).walletBalance)) + '</p><div class="sn-ab"><b>' + esc(cur()) + '</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" value="' + _snRech.amt + '" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');snRechAmt(Number(this.value)||0,true)" placeholder="Please enter the Recharge amount"></div></section>'
-    + '<section class="sn-rc1"><div class="sn-chs one"><button type="button" class="on">' + ((STATE.settings || {}).marzpayOn ? 'Mobile Money' : 'BankPay') + '</button></div></section>'
+    + '<section class="sn-rc1"><div class="sn-chs one"><button type="button" class="on">' + (esc(String((STATE.settings || {}).payMethodName || '').trim()) || ((STATE.settings || {}).marzpayOn ? 'Uganda Pay' : 'BankPay')) + '</button></div></section>'
     + '<button type="button" class="sn-pay" id="depSubmitBtn" onclick="snPay()">Pay ' + (_snRech.amt || '') + '</button>'
     + '<ul class="sn-notes"><li>Minimum deposit amount is ' + esc(cur()) + ' ' + esc(Number(min).toLocaleString('en-US')) + '.</li><li>Recharge time: 7*24 hours.</li><li>Please do not save old account recharge.</li></ul></div>';
   snLoading(true, 420);

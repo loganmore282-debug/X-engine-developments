@@ -563,6 +563,7 @@ const DEFAULT_SETTINGS = {
   telegramAutoLogin: true,    // the Telegram Mini App signs a linked member in by itself
   telegramOnly: process.env.SNACK_TELEGRAM_ONLY === '1',   // the Uganda copy: sign-up and sign-in work only inside Telegram (the pm2 file sets SNACK_TELEGRAM_ONLY=1 for it); a normal browser sees one screen that points to the bot
   marzpayEnabled: true, marzpayPayoutEnabled: false,   // Uganda: mobile-money recharges / payouts on or off (the gateway keys live in the server's secrets: MARZPAY_KEY, PESAJET_API_KEY)
+  payMethodName: '',   // the name on the Recharge page's payment-method button (blank = the built-in name: Uganda Pay)
   ugDepositGateway: 'marzpay', ugPayoutGateway: 'marzpay',   // Uganda: which gateway takes NEW recharges / sends NEW payouts: 'marzpay' or 'pesajet' (a payment is always asked about at the gateway that holds it)
   bankpayEnabled: DEFAULT_REGION.gateway === 'bankpay', bankpayBankcode: 'bank', bankpayPayoutEnabled: false, bankpayPayoutBankcode: 'bank', bankpayPayoutEmail: 'payout@example.com', bankpayPayoutZero: true,
   welcomeBonus: 0, commL1: 25, commL2: 3, commL3: 2,
@@ -5440,6 +5441,10 @@ app.post('/admin/settings/update', async (req, res) => {
       if (!/^[^\s@<>]{1,64}@[^\s@<>]{1,200}$/.test(v) || v.length > 120) return res.status(400).json({ status: 'error', message: 'Enter a valid e-mail address (BankPay asks for one with every payout).' });
       updates.bankpayPayoutEmail = v;
     }
+    if ('payMethodName' in updates) {
+      const v = String(updates.payMethodName == null ? '' : updates.payMethodName).replace(/<[^>]*>/g, '').replace(/[\u0000-\u001f<>"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+      updates.payMethodName = v;
+    }
     for (const gk of ['ugDepositGateway', 'ugPayoutGateway']) {
       if (!(gk in updates)) continue;
       const v = String(updates[gk] == null ? '' : updates[gk]).trim();
@@ -8216,7 +8221,7 @@ app.get('/admin/marzpay', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const sett = await getSettings();
-    res.json({ status: 'success', region: MARZ_REGION, configured: marz.configured(), enabled: sett.marzpayEnabled !== false, payoutEnabled: sett.marzpayPayoutEnabled === true,
+    res.json({ status: 'success', region: MARZ_REGION, configured: marz.configured(), enabled: sett.marzpayEnabled !== false, payoutEnabled: sett.marzpayPayoutEnabled === true, payMethodName: String(sett.payMethodName || ''),
       pesajetConfigured: pj.configured(), pesajetWebhookSecret: !!process.env.PESAJET_WEBHOOK_SECRET, depositGateway: depGw(sett), payoutGateway: payGw(sett),
       notifyUrl: publicApiBase(req) + '/marzpay/notify', payoutNotifyUrl: publicApiBase(req) + '/marzpay/payout-notify' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read MarzPay' }); }
