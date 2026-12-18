@@ -107,8 +107,48 @@ module.exports = function createMarzPay(opts) {
     } catch (e) { return { ok: false, message: 'MarzPay did not answer', raw: String(e && e.message || e).slice(0, 160) }; }
   }
 
+  // PHONE VERIFICATION (a KYC lookup of the name registered on a Uganda mobile-money number; not an OTP). One call: POST /phone-verification/verify { phone_number: "256XXXXXXXXX" } answers
+  // the registered name. It is billed as a verification query, so callers cache what they learn. The answer is always one of these kinds, never an exception:
+  //   ok (name)  |  not_registered (400: no mobile-money name on that number)  |  not_subscribed (403)  |  bad_key (401: key or server IP not allowed)  |  unavailable (503, 5xx, a timeout, anything unreadable)
+  async function verifyPhone(phone) {
+    const num = String(e164(phone) || '').replace(/\D/g, '');
+    if (!num) return { ok: false, kind: 'not_registered', message: 'That is not a valid Uganda mobile number.' };
+    let resp, d;
+    try {
+      resp = await f(base + '/phone-verification/verify', { method: 'POST', signal: AbortSignal.timeout(12000), headers: Object.assign({ 'Content-Type': 'application/json' }, auth()), body: JSON.stringify({ phone_number: num }) });
+      d = await resp.json().catch(() => null);
+    } catch (e) { return { ok: false, kind: 'unavailable', message: 'The number check did not answer.' }; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return { ok: false, kind: 'unavailable', message: 'The number check sent something unreadable.' };
+    const raw = String(d.message || d.error || (d.data && d.data.message) || '').slice(0, 160);
+    if (resp.status === 401) return { ok: false, kind: 'bad_key', message: 'MarzPay refused the key or this server\'s address for the number check.', raw };
+    if (resp.status === 403) return { ok: false, kind: 'not_subscribed', message: 'The business is not subscribed to Phone Number Verification.', raw };
+    if (resp.status >= 500 || resp.status === 408 || resp.status === 429) return { ok: false, kind: 'unavailable', message: 'The number check is busy right now.', raw };
+    const data = (d.data && typeof d.data === 'object') ? d.data : {};
+    const name = String(data.full_name || [data.first_name, data.last_name].filter(Boolean).join(' ') || '').replace(/\s+/g, ' ').trim();
+    if (resp.ok && d.success !== false && name) return { ok: true, name: name.slice(0, 60) };
+    // a 404 (no such route) is NOT "no name": it is the service missing, so it falls to unavailable below
+    if (resp.status === 400 || resp.status === 422 || (resp.ok && d.success === false)) return { ok: false, kind: 'not_registered', message: 'This number has no registered mobile-money name.', raw };
+    return { ok: false, kind: 'unavailable', message: 'The number check gave no answer.', raw };
+  }
+  // Whether the business is subscribed to Phone Number Verification (a free read). true / false / null (MarzPay did not say).
+  async function verifySubscribed() {
+    try {
+      const resp = await f(base + '/phone-verification/subscription-status', { signal: AbortSignal.timeout(TIMEOUT), headers: auth() });
+      const d = await resp.json().catch(() => null);
+      if (resp.status === 401) return { ok: false, kind: 'bad_key', subscribed: null };
+      if (resp.status === 403) return { ok: true, subscribed: false };
+      if (!resp.ok || !d || typeof d !== 'object') return { ok: false, kind: 'unavailable', subscribed: null };
+      const x = (d.data && typeof d.data === 'object') ? d.data : d, pick = [x.subscribed, x.is_subscribed, d.subscribed, d.is_subscribed].find(v => typeof v === 'boolean');
+      if (typeof pick === 'boolean') return { ok: true, subscribed: pick };
+      const st = String(x.status || x.subscription_status || '').toLowerCase();
+      if (/^(active|subscribed)$/.test(st)) return { ok: true, subscribed: true };
+      if (/^(inactive|not[_ ]?subscribed|expired|none)$/.test(st)) return { ok: true, subscribed: false };
+      return { ok: true, subscribed: null };
+    } catch (e) { return { ok: false, kind: 'unavailable', subscribed: null }; }
+  }
+
   const configured = () => !!key();
-  return { collect, send, getCollect, getSend, balance, configured };
+  return { collect, send, getCollect, getSend, balance, verifyPhone, verifySubscribed, configured };
 };
 module.exports.SUCCESS = SUCCESS;
 module.exports.FAILED = FAILED;

@@ -5718,17 +5718,50 @@ window.openWalletSheet = async function(){
   snPaintWallet(false);
 };
 function snPaintWallet(form){
+  const vf = !!form && snVerifyOn();
+  if (form) _snVer = { key: '', name: '', manual: false };
   const list = STATE.bankAccounts || [], w = list.find(a => a.isDefault === true) || list[0], mask = v => '****' + String(v || '').slice(-4);
-  const card = '<div class="sn-bc"><span class="sn-chip">'+SN_ICO.chip+'</span><b>' + esc(w ? w.network : 'Bank') + '</b>' + (w ? '<em>' + esc(w.phone) + '</em>' : '') + '<strong>' + esc(w ? w.holder : 'Real Name') + '</strong></div>';
-  const f = form ? '<div class="sn-wf"><label>Wallet Provider</label><div class="sn-sel"><input id="walProv" type="text" autocomplete="off" placeholder="Type wallet provider to search" oninput="snProv()" onfocus="snProv()"><div class="sn-dd" id="walDd"></div></div><label>Wallet Account</label><input id="walAcc" class="sn-in" type="text" inputmode="numeric" maxlength="34" placeholder="Enter wallet account"><label>Account Holder Name</label><input id="walName" class="sn-in" type="text" maxlength="60" placeholder="Enter account holder name"><div class="sn-wb"><button type="button" class="c" onclick="snPaintWallet(false)">Cancel</button><button type="button" class="o" id="walOk" onclick="snSaveWallet()">Confirm</button></div></div>' : '';
+  const card = '<div class="sn-bc"><span class="sn-chip">'+SN_ICO.chip+'</span><b>' + esc(w ? w.network : 'Bank') + '</b>' + (w ? '<em>' + esc(w.phone) + '</em>' : '') + '<strong>' + esc(w ? w.holder : 'Real Name') + (w && w.verified ? SN_VTICK : '') + '</strong></div>';
+  const f = form ? '<div class="sn-wf"><label>Wallet Provider</label><div class="sn-sel"><input id="walProv" type="text" autocomplete="off" placeholder="Type wallet provider to search" oninput="snProv()" onfocus="snProv()"><div class="sn-dd" id="walDd"></div></div><label>Wallet Account</label>' + (vf ? '<div class="sn-vrow"><input id="walAcc" class="sn-in" type="text" inputmode="numeric" maxlength="14" placeholder="Enter wallet account" oninput="snAccInput(this)"><button type="button" class="sn-vbtn" id="walVerify" onclick="snVerify()">Verify</button></div>' : '<input id="walAcc" class="sn-in" type="text" inputmode="numeric" maxlength="34" placeholder="Enter wallet account">') + '<label>Account Holder Name</label>' + (vf ? '<input id="walName" class="sn-in" type="text" maxlength="60" readonly placeholder="Tap Verify to get the registered name">' : '<input id="walName" class="sn-in" type="text" maxlength="60" placeholder="Enter account holder name">') + '<div class="sn-wb"><button type="button" class="c" onclick="snPaintWallet(false)">Cancel</button><button type="button" class="o" id="walOk" onclick="snSaveWallet()">Confirm</button></div></div>' : '';
   const mine = list.length ? '<h3 class="sn-yw">Your Wallet</h3>' + list.map(a => '<div class="sn-wr" onclick="snPickWallet(\'' + esc(a.id) + '\')"><b>' + esc(a.network) + '</b><span>' + mask(a.phone) + '</span><em>' + esc(a.holder) + '</em></div>').join('') : '';
   $('sheetBody').innerHTML = '<div class="sn-wal">' + card + (form ? '' : '<button type="button" class="sn-add" onclick="snPaintWallet(true)">' + (list.length ? 'Edit Wallet' : 'Add Wallet') + '</button>') + f + (form || list.length ? mine : '') + '</div>';
 }
 window.snProv = function(){ const v = ($('walProv').value || '').trim().toLowerCase(), dd = $('walDd'); const hit = SN_PROVIDERS.filter(p => p.toLowerCase().includes(v)); dd.innerHTML = hit.map(p => '<button type="button" onclick="snSetProv(this.textContent)">' + esc(p) + '</button>').join(''); dd.classList.toggle('open', !!hit.length); };
 window.snSetProv = function(v){ $('walProv').value = v; $('walDd').classList.remove('open'); };
+// ---- Number check: the member taps Verify, MarzPay answers the name registered on the number (Uganda copy; the server tells the app with settings.verifyFeature)
+var SN_VTICK = '<svg class="sn-vt" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#17a34a"/><path d="M7.2 12.4l3.2 3.2 6.4-6.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+var _snVer = { key: '', name: '', manual: false };
+function snVerifyOn(){ try { return !!(STATE.settings && STATE.settings.verifyFeature === true && STATE.settings.walletVerify !== false); } catch (_) { return false; } }
+function snNumKey(v){ return String(v || '').replace(/\D/g, '').slice(-9); }
+// Typing in the number box takes the check back: a name only belongs to the number it was found for.
+window.snAccInput = function(el){
+  sanitizePhoneInput(el);
+  const b = $('walVerify'), nm = $('walName');
+  if (_snVer.key && snNumKey(el.value) !== _snVer.key) { _snVer.key = ''; _snVer.name = ''; if (nm && !_snVer.manual) nm.value = ''; }
+  if (b) { b.disabled = false; b.classList.remove('ok'); b.textContent = 'Verify'; }
+};
+window.snVerify = async function(){
+  const acc = $('walAcc'), b = $('walVerify'), nm = $('walName'); if (!acc || !b || !nm) return;
+  if (String(acc.value).replace(/\D/g, '').length < localLen()) return notify('Enter a valid wallet phone number.');
+  if (_snVer.key && snNumKey(acc.value) === _snVer.key) return;
+  b.disabled = true; b.textContent = 'Verifying…';
+  const r = await post('/bank/verify', { phone: acc.value });
+  if (!$('walVerify')) return;
+  if (r.status === 'success' && r.result === 'ok') {
+    _snVer = { key: snNumKey(acc.value), name: String(r.name || ''), manual: false };
+    nm.value = _snVer.name; nm.readOnly = true; b.textContent = 'Verified'; b.classList.add('ok'); b.disabled = true; return;
+  }
+  b.disabled = false; b.textContent = 'Verify';
+  if (r.status === 'success' && r.result === 'unavailable') {   // the check is not available: the member types the name, and saving still works
+    _snVer = { key: '', name: '', manual: true }; nm.readOnly = false; nm.placeholder = 'Enter account holder name'; nm.focus();
+    return notify('The number check is not available right now. Enter the account holder name yourself.');
+  }
+  notify(r.message || 'Could not check this number. Please try again.');
+};
 window.snPickWallet = async function(id){ const r = await post('/bank/select', { id }); if (r.status === 'success') { const l = await api('/bank/list'); if (l.status === 'success') STATE.bankAccounts = l.accounts; snPaintWallet(false); } };
 window.snSaveWallet = async function(){
   const network = ($('walProv').value || '').trim(), phone = ($('walAcc').value || '').trim(), holder = ($('walName').value || '').trim();
+  if (snVerifyOn() && $('walVerify') && !_snVer.manual && (!_snVer.key || _snVer.key !== snNumKey(phone))) return notify('Tap Verify to check this number first.');
   if (!network || !phone || !holder || !SN_PROVIDERS.includes(network)) return notify('Please fill in all required fields');
   const b = $('walOk'); b.disabled = true; const r = await post('/bank/save', { network, phone, holder }); b.disabled = false;
   if (r.status !== 'success') return notify(r.message || 'Could not save');

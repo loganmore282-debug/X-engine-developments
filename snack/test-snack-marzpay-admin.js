@@ -76,6 +76,8 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     await tab('settings'); await sleep(800);
     ok(await p.evaluate(() => !!document.getElementById('sSmsReset') && !!document.getElementById('sSmsCap') && !!document.getElementById('smsTestBtn')), 'Settings (Uganda) has the text-reset switch, the daily cap and the test box');
     ok(/MarzSMS key is not set/i.test(await p.evaluate(() => document.getElementById('smsState').innerText)), 'and says the MarzSMS key is not set yet');
+    ok(await p.evaluate(() => !!document.getElementById('sVerify') && !!document.getElementById('sVerifyCap') && !!document.getElementById('verifyTestBtn') && !!document.getElementById('verifyState')), 'Settings (Uganda) has the number-check switch, the daily cap, the status line and the check box');
+    await sleep(600); ok(!/Checking the number check/i.test(await p.evaluate(() => document.getElementById('verifyState').innerText)), 'the number-check status line is filled in');
     ok(!(await p.evaluate(() => !!document.getElementById('sEmailReq') || !!document.getElementById('emTestBtn'))), 'and no email switch is left');
     await p.uncheck('#sSmsReset'); await p.fill('#sSmsCap', '120'); await p.click('#saveRates'); await sleep(1200);
     const ss = (await (await fetch('http://127.0.0.1:' + BACK + '/public/settings')).json()).settings; ok(ss.smsReset === false && ss.smsDailyCap === 120, 'switching the text reset off and setting the daily cap is saved');

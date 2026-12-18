@@ -4029,6 +4029,12 @@ async function renderSettings(){
       <input id="sSmsCap" type="number" min="0" max="100000" value="${esc(String(s.smsDailyCap==null?300:s.smsDailyCap))}">
       <p class="muted" id="smsState" style="margin:6px 0 0">Checking the MarzSMS key…</p>
       <div class="row" style="margin-top:6px"><div style="flex:2"><input id="smsTestTo" type="tel" inputmode="numeric" placeholder="Send a test text to this phone…"></div><button class="btn sky sm" id="smsTestBtn" type="button">Send test</button></div>`:''}
+      ${ADMIN_UG?`<div class="switch-row" style="margin-top:12px"><span><b>Check a withdrawal number before it is saved</b> <span class="muted">(when a member adds a mobile-money number they tap Verify; MarzPay answers the name registered on it and that name becomes the account holder. A number with no registered name cannot be saved. If the check is not available, members type the name and saving still works. Needs "Phone Number Verification" subscribed in the MarzPay marketplace)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sVerify" ${s.walletVerify===false?'':'checked'} style="width:auto"></label></div>
+      <label style="margin-top:8px">Number checks per day, at most <span class="muted">(every new number checked is billed. A number checked before is remembered and costs nothing. 0 = check none)</span></label>
+      <input id="sVerifyCap" type="number" min="0" max="100000" value="${esc(String(s.verifyDailyCap==null?300:s.verifyDailyCap))}">
+      <p class="muted" id="verifyState" style="margin:6px 0 0">Checking the number check…</p>
+      <div class="row" style="margin-top:6px"><div style="flex:2"><input id="verifyTestTo" type="tel" inputmode="numeric" placeholder="Check this phone number…"></div><button class="btn sky sm" id="verifyTestBtn" type="button">Check number</button></div>`:''}
       <div class="switch-row" style="margin-top:8px"><span><b>Show the guided tutorial</b> <span class="muted">(each page and the payment pages explain themselves once to a member: a dark screen with one thing lit, then SKIP / NEXT. Off = nobody sees it)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sTutorial" ${s.tutorialOn===false?'':'checked'} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
@@ -4090,6 +4096,15 @@ async function renderSettings(){
   // MarzSMS key status + texts sent today + a test text (the codes for "Forgot password?" go out through it)
   if(ADMIN_UG) api('/admin/sms/status').then(r=>{ const el=$('smsState'); if(!el) return; if(!r||r.status!=='success'){ el.textContent='Could not read the text-message status.'; return; }
     el.innerHTML=r.ready?`The MarzSMS key is set. Texts sent today: <b>${esc(String(r.used))}</b> of ${esc(String(r.cap))}. Send a test to be sure it reaches a phone.`:`<span style="color:#d9534f"><b>The MarzSMS key is not set on the server yet.</b> Members cannot get a reset code until it is. Run <code>bash /srv/snack-src/snack/deploy/set-sms.sh</code> on the VPS.</span>`; }).catch(()=>{});
+  if(ADMIN_UG) api('/admin/verify/status').then(r=>{ const el=$('verifyState'); if(!el) return; if(!r||r.status!=='success'){ el.textContent='Could not read the number-check status.'; return; }
+    const sub=r.subscribed===true?'The business is subscribed.':r.subscribed===false?'<span style="color:#d9534f"><b>The business is not subscribed to Phone Number Verification.</b> Subscribe in the MarzPay marketplace. Until then members type the holder name themselves.</span>':'MarzPay did not say whether the business is subscribed. Check one number to be sure.';
+    el.innerHTML=r.ready?`${sub} Numbers checked today: <b>${esc(String(r.used))}</b> of ${esc(String(r.cap))}.`:`<span style="color:#d9534f"><b>The MarzPay key is not set on the server.</b></span>`; }).catch(()=>{});
+  $('verifyTestBtn')?.addEventListener('click', async()=>{
+    const to=$('verifyTestTo').value.trim(); if(!to) return toast('Type the phone number to check','err');
+    const b=$('verifyTestBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Checking…';
+    const d=await api('/admin/verify/test',{to}); b.disabled=false; b.textContent=lbl;
+    toast(d.message||(d.status==='success'?'Done':'Failed'), d.status==='success'?'ok':'err');
+  });
   $('smsTestBtn')?.addEventListener('click', async()=>{
     const to=$('smsTestTo').value.trim(); if(!to) return toast('Type the phone number to send the test to','err');
     const b=$('smsTestBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Sending…';
@@ -4108,7 +4123,7 @@ async function renderSettings(){
     for(const id of ['sAutoMin','sAutoMax','sAutoCap']){ const t=$(id).value.trim(); if(t===''||!/^\d+$/.test(t)){ toast('The automatic withdrawal waits and limit must be whole numbers (0 is allowed).','err'); $(id).focus(); return; } }
     if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
-      tutorialOn:$('sTutorial').checked, ...($('sSmsReset')?{smsReset:$('sSmsReset').checked}:{}), ...($('sSmsCap')?{smsDailyCap:Math.max(0,Math.floor(Number($('sSmsCap').value)||0))}:{}), autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
+      tutorialOn:$('sTutorial').checked, ...($('sSmsReset')?{smsReset:$('sSmsReset').checked}:{}), ...($('sVerify')?{walletVerify:$('sVerify').checked}:{}), ...($('sVerifyCap')?{verifyDailyCap:Math.max(0,Math.floor(Number($('sVerifyCap').value)||0))}:{}), ...($('sSmsCap')?{smsDailyCap:Math.max(0,Math.floor(Number($('sSmsCap').value)||0))}:{}), autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked,

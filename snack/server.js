@@ -455,6 +455,7 @@ function regionAmt(n) {
 }
 const REGION_IS_UG = DEFAULT_REGION_KEY === 'ug';
 // "Forgot password?" by a 6-digit text message (MarzSMS) belongs to the UGANDA copy only: the Cameroon copy has no "Forgot password?" and none of the routes.
+const VERIFY_FEATURE = REGION_IS_UG || process.env.SNACK_VERIFY_FEATURE === '1';   // the number check at the Bind Bank Address screen (MarzPay Phone Verification): the Uganda copy only; the env switch is for the tests
 const RESET_FEATURE = REGION_IS_UG || process.env.SNACK_RESET_FEATURE === '1';   // the env switch exists only so the tests can run the screens in the default (Cameroon) region
 let _mainAllowedHosts = [];
 let _baseDomain = 'snack-platform.com';
@@ -603,6 +604,10 @@ const DEFAULT_SETTINGS = {
   // Forgot password: a member gets a 6-digit code by text message at the phone number that is their login (Admin > Settings can switch it off and caps how many texts go out
   // a day, because every text costs money; the MarzSMS key is set once on the VPS with deploy/set-sms.sh). 0 = send none.
   resetFeature: RESET_FEATURE, smsReset: RESET_FEATURE, smsDailyCap: 300,
+  // Withdrawal number check: when a member adds a mobile-money number to withdraw to, they tap Verify and MarzPay answers the name registered on it (that name becomes the account holder).
+  // A number with no registered name cannot be saved. If the check is unavailable (not subscribed, key not allowed, service busy) the member types the name and saving still works.
+  // Each lookup is billed, so a day's total is capped (0 = none) and a member may check only a few new numbers a day.
+  verifyFeature: VERIFY_FEATURE, walletVerify: VERIFY_FEATURE, verifyDailyCap: 300,
   // Multi-account guard: members who share an IP address with another member, who tried a withdrawal number another member already has, or who pay from the same number as another member earn no referral rewards.
   referralAntiAbuse: true,
   // An invitation code is needed to sign up, except for the very first member (checked on the server only; nothing in the app says so). Admin > Settings can lift it.
@@ -4065,6 +4070,122 @@ app.post('/admin/withdraw/process', async (req, res) => {
   if (result.code === 200) logAdminAction(req, 'withdrawal_processed', { withdrawalId, ...result.meta });
   res.status(result.code).json(result.body);
 });
+// ---------- WITHDRAWAL NUMBER CHECK (MarzPay Phone Verification; the Uganda copy only) ----------
+// The member adds a mobile-money number and taps Verify: MarzPay answers the name registered on that number, and that name (not what was typed) becomes the account holder. A number with no
+// registered name is refused. If the check itself is unavailable (the business is not subscribed, the key or server address is not allowed, the service is busy, the day's cap is reached)
+// saving still works with the name the member typed, so a problem on the gateway never stops withdrawals. The server asks MarzPay itself when a number is saved: nothing the app says
+// about a name is trusted. Every lookup is billed, so what was learned is cached (a name 90 days, "no name" 6 hours), a day's total is capped (Admin > Settings; 0 = none) and a member
+// may look up only a few new numbers a day (a name lookup must not become a way to find out who owns any number).
+const VERIFY_NAME_TTL = 90 * 24 * 3600 * 1000, VERIFY_NONE_TTL = 6 * 3600 * 1000;
+const VERIFY_MEMBER_DAILY = Number(process.env.SNACK_VERIFY_MEMBER_DAILY) > 0 ? Math.floor(Number(process.env.SNACK_VERIFY_MEMBER_DAILY)) : 6;
+const verifyOn = sett => VERIFY_FEATURE && !!sett && sett.walletVerify !== false && marz.configured();
+const ugDayKey = () => new Date(Date.now() + DEFAULT_REGION.utcOffsetMin * 60000).toISOString().slice(0, 10);
+async function takeVerifyBudget(cap) {
+  const c = Math.max(0, Math.floor(Number(cap)));
+  return withLock('verifybudget', async () => {
+    const ref = db.collection('verifyLog').doc(ugDayKey()), snap = await ref.get(), used = snap.exists ? (Number(snap.data().count) || 0) : 0;
+    if (!(used < c)) return false;
+    await ref.set({ count: used + 1, day: ugDayKey() }); return true;
+  });
+}
+async function giveBackVerifyBudget() {
+  return withLock('verifybudget', async () => { const ref = db.collection('verifyLog').doc(ugDayKey()), snap = await ref.get(), used = snap.exists ? (Number(snap.data().count) || 0) : 0; if (used > 0) await ref.set({ count: used - 1, day: ugDayKey() }); });
+}
+async function verifyBudgetState() {
+  const sett = await getSettings(), snap = await db.collection('verifyLog').doc(ugDayKey()).get();
+  return { used: snap.exists ? (Number(snap.data().count) || 0) : 0, cap: Math.max(0, Math.floor(Number(sett.verifyDailyCap) || 0)) };
+}
+async function takeVerifyMember(userId) {
+  return withLock('verifymember:' + userId, async () => {
+    const ref = db.collection('verifyLog').doc(ugDayKey() + ':' + userId), snap = await ref.get(), used = snap.exists ? (Number(snap.data().count) || 0) : 0;
+    if (used >= VERIFY_MEMBER_DAILY) return false;
+    await ref.set({ count: used + 1, day: ugDayKey(), userId }); return true;
+  });
+}
+async function giveBackVerifyMember(userId) {
+  return withLock('verifymember:' + userId, async () => { const ref = db.collection('verifyLog').doc(ugDayKey() + ':' + userId), snap = await ref.get(), used = snap.exists ? (Number(snap.data().count) || 0) : 0; if (used > 0) await ref.set({ count: used - 1, day: ugDayKey(), userId }); });
+}
+// One lookup: { ok:true, name } | { ok:false, kind } where kind is not_registered | member_limit | cap | not_subscribed | bad_key | unavailable. `phone` is the cleaned +256 form.
+async function lookupWalletName(userId, phone, sett) {
+  const digits = String(phone).replace(/\D/g, '');
+  return withLock('verifyphone:' + digits, async () => {
+    const cref = db.collection('phoneNames').doc(digits), cs = await cref.get(), now = Date.now();
+    if (cs.exists) {
+      const c = cs.data() || {};
+      if (c.name && now - (Number(c.at) || 0) < VERIFY_NAME_TTL) return { ok: true, name: String(c.name), cached: true };
+      if (c.notRegistered && now - (Number(c.at) || 0) < VERIFY_NONE_TTL) return { ok: false, kind: 'not_registered', cached: true };
+    }
+    if (!(await takeVerifyMember(userId))) return { ok: false, kind: 'member_limit' };
+    if (!(await takeVerifyBudget(sett.verifyDailyCap))) { await giveBackVerifyMember(userId).catch(() => {}); return { ok: false, kind: 'cap' }; }
+    const r = await marz.verifyPhone(phone);
+    if (r.ok) await cref.set({ name: r.name, at: now, notRegistered: false });
+    else if (r.kind === 'not_registered') await cref.set({ notRegistered: true, at: now });
+    else {   // a lookup that did not happen is not counted
+      await giveBackVerifyBudget().catch(() => {}); await giveBackVerifyMember(userId).catch(() => {});
+      console.warn('Number check: MarzPay answered "' + r.kind + '"' + (r.raw ? ' (' + String(r.raw).slice(0, 80) + ')' : ''));
+    }
+    return r;
+  });
+}
+app.use(['/bank/verify', '/admin/verify'], (req, res, next) => VERIFY_FEATURE ? next() : res.status(404).json({ status: 'error', message: 'Not found' }));
+const verifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { status: 'error', message: 'Too many number checks. Please wait a few minutes.' } });
+// The member taps Verify. result: ok (name) | not_registered | unavailable (the app lets the member type the name) -- errors are real errors (sign-in, bad number, too many).
+app.post('/bank/verify', verifyLimiter, async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const uSnap = await db.collection('users').doc(userId).get();
+    if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    const phone = cleanPhone(textOf(req.body.phone));
+    if (!phone) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
+    const sett = await getSettings();
+    if (!verifyOn(sett)) return res.json({ status: 'success', result: 'unavailable' });
+    const v = await lookupWalletName(userId, phone, sett);
+    if (v.ok) return res.json({ status: 'success', result: 'ok', name: v.name });
+    if (v.kind === 'not_registered') return res.json({ status: 'success', result: 'not_registered', message: 'This number has no registered mobile-money name. Check the number and try again.' });
+    if (v.kind === 'member_limit') return res.status(429).json({ status: 'error', code: 'VERIFY_LIMIT', message: 'You have checked many numbers today. Please try again tomorrow.' });
+    res.json({ status: 'success', result: 'unavailable' });
+  } catch (e) { console.error('bank verify:', e.message); res.json({ status: 'success', result: 'unavailable' }); }
+});
+// Admin: is the check ready, is the business subscribed, how many lookups went today, and look one number up (counts like a member's).
+app.get('/admin/verify/status', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const b = await verifyBudgetState(), sub = marz.configured() ? await marz.verifySubscribed() : { ok: false, kind: 'no_key', subscribed: null };
+    res.json({ status: 'success', ready: marz.configured(), subscribed: sub.subscribed, used: b.used, cap: b.cap });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the number-check status.' }); }
+});
+let _lastVerifyTest = 0;
+app.post('/admin/verify/test', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  if (!marz.configured()) return res.status(503).json({ status: 'error', message: 'The MarzPay key is not set on the server.' });
+  if (Date.now() - _lastVerifyTest < 3000) return res.status(429).json({ status: 'error', message: 'Wait a few seconds before the next check.' });
+  const phone = cleanPhone(textOf(req.body.to)); if (!phone) return res.status(400).json({ status: 'error', message: 'Type the phone number to check.' });
+  _lastVerifyTest = Date.now();
+  try {
+    const v = await lookupWalletName('admin-check', phone, await getSettings());
+    logAdminAction(req, 'verify_test', {});
+    if (v.ok) return res.json({ status: 'success', message: 'Registered name: ' + v.name });
+    const why = { not_registered: 'This number has no registered mobile-money name.', member_limit: 'The test limit for today is reached.', cap: 'The daily limit is reached (Settings > number checks per day).',
+      not_subscribed: 'The business is not subscribed to Phone Number Verification. Subscribe in the MarzPay marketplace.', bad_key: 'MarzPay refused the key or this server\'s address. Check the key and the address whitelist.', unavailable: 'MarzPay did not answer. Try again in a moment.' }[v.kind] || 'The check did not work.';
+    res.status(v.kind === 'not_registered' ? 200 : 502).json({ status: v.kind === 'not_registered' ? 'success' : 'error', message: why });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'The check failed.' }); }
+});
+// What /bank/save does with the number check: { name } when MarzPay gave the registered name (it becomes the holder), { refuse } to stop the save, or neither when the check is off or unavailable
+// (the name the member typed stands). A number another member already holds is skipped (refused later without a billed lookup).
+async function verifyForSave(userId, network, destValue) {
+  if (PAYOUT_ACCOUNT_TYPES[network] !== 'wallet') return {};
+  const sett = await getSettings();
+  if (!verifyOn(sett)) return {};
+  const heldBy = ((await db.collection('bankAccounts').where('phone', '==', destValue).get()).docs || []).some(d => ALL_PAYOUT_NETWORKS.has(d.data().network));
+  if (heldBy) return {};
+  const v = await lookupWalletName(userId, destValue, sett);
+  if (v.ok) { const name = stripHtml(v.name).slice(0, 60); return name ? { name } : {}; }
+  if (v.kind === 'not_registered') return { refuse: { status: 400, body: { status: 'error', code: 'NOT_REGISTERED', message: 'This number has no registered mobile-money name. Check the number and try again.' } } };
+  if (v.kind === 'member_limit') return { refuse: { status: 429, body: { status: 'error', code: 'VERIFY_LIMIT', message: 'You have checked many numbers today. Please try again tomorrow.' } } };
+  return {};   // not available right now: the typed name stands
+}
+
 // Owner-only "Approve" straight from a push notification, with the admin panel
 // closed (no page, no login session). The device's own service worker posts the
 // withdrawal id plus the token/secret pair that arrived inside the push it
@@ -4127,7 +4248,7 @@ const BANK_CARD_LIMIT = 5;
 app.post('/bank/save', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const holder = stripHtml(textOf(req.body.holder)).trim();
+  let holder = stripHtml(textOf(req.body.holder)).trim();
   const rawNetwork = String(req.body.network || '').trim();
   if (!holder || !rawNetwork) return res.status(400).json({ status: 'error', message: 'Fill in all fields' });
   // A holder name is a name: at most 60 characters and at least one letter (a 300-character or all-digit holder broke the Wallet card).
@@ -4154,6 +4275,11 @@ app.post('/bank/save', async (req, res) => {
     // ONE PAYOUT ACCOUNT, ONE MEMBER: a wallet number that another member already holds cannot be bound again; the member
     // is asked to use a different one. Checked under a lock keyed by the number itself, so two members saving the same number at the same
     // moment cannot both succeed.
+    // NUMBER CHECK (Uganda): MarzPay's registered name becomes the holder; a number with no name is refused; if the check is unavailable the typed name stands.
+    const vf = await verifyForSave(userId, rawNetwork, destValue);
+    if (vf.refuse) return res.status(vf.refuse.status).json(vf.refuse.body);
+    const verifiedName = vf.name || '';
+    if (verifiedName) holder = verifiedName;
     const taken = await withLock('bank-dest:mm:' + destValue, async () => {
       const same = await db.collection('bankAccounts').where('phone', '==', destValue).get();
       const other = (same.docs || []).some(d => {
@@ -4167,7 +4293,7 @@ app.post('/bank/save', async (req, res) => {
         const rows = mine.docs || [];
         if (rows.some(d => d.data().phone === destValue && ALL_PAYOUT_NETWORKS.has(d.data().network))) { verdict = 'exists'; return; }
         if (rows.length >= BANK_CARD_LIMIT) { verdict = 'limit'; return; }
-        await db.collection('bankAccounts').add({ userId, holder, network: rawNetwork, phone: destValue, isDefault: rows.length === 0, createdAt: FieldValue.serverTimestamp() });
+        await db.collection('bankAccounts').add({ userId, holder, network: rawNetwork, phone: destValue, isDefault: rows.length === 0, verified: !!verifiedName, createdAt: FieldValue.serverTimestamp() });
       });
       return verdict;
     });
@@ -5228,7 +5354,7 @@ app.get('/admin/settings', async (req, res) => {
 const SETTINGS_CRITICAL_RANGES = {
   withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
-  maxWithdrawalsPerDay: [0, 1000], smsDailyCap: [0, 100000],
+  maxWithdrawalsPerDay: [0, 1000], smsDailyCap: [0, 100000], verifyDailyCap: [0, 100000],
   autoApproveMinSec: [0, 86400], autoApproveMaxSec: [0, 86400], autoApproveMaxAmount: [0, MAX_MONEY_AMOUNT],
   // 0 = not scheduled; upper bound is a plain sanity cap (year 2100), not a
   // real business constraint -- an admin fat-fingering a date shouldn't be
@@ -5246,7 +5372,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['smsReset', 'referralAntiAbuse', 'tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['smsReset', 'walletVerify', 'referralAntiAbuse', 'tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -5267,6 +5393,8 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.resetFeature;   // set by the copy itself (Uganda only), never by a save
+    delete updates.verifyFeature;
+    if (!VERIFY_FEATURE) { delete updates.walletVerify; delete updates.verifyDailyCap; }
     if (!RESET_FEATURE) { delete updates.smsReset; delete updates.smsDailyCap; }
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
