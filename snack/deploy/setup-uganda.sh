@@ -73,7 +73,7 @@ for K in MARZPAY_KEY TELEGRAM_BOT_TOKEN; do
       MARZPAY_KEY) echo "    MarzPay key: the Basic key of your MarzPay account (api_key:api_secret, base64) -- the same one your other Uganda apps use." ;;
       TELEGRAM_BOT_TOKEN) echo "    Telegram bot token: from @BotFather, for the NEW Uganda bot (not the Cameroon one)." ;;
     esac
-    node "$SNACK/deploy/set-secret.js" "$K" || echo "    (skipped: you can save it later with:  SNACK_SECRETS_FILE=$FILE node $SNACK/deploy/set-secret.js $K   then   cd $SNACK/deploy \&\& pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env)"
+    node "$SNACK/deploy/set-secret.js" "$K" || echo "    (skipped: you can save it later with:  SNACK_SECRETS_FILE=$FILE node $SNACK/deploy/set-secret.js $K   then   cd $SNACK/deploy && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env)"
   fi
 done
 

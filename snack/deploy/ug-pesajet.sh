@@ -36,7 +36,7 @@ done
 
 if [ "$WEBHOOK" != 1 ]; then
   say "2/2  Start using it"
-  ( cd "$SNACK/deploy" && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env >/dev/null 2>&1 ) && echo "    the Uganda server reloaded with the key" || echo "    !! could not reload: run  cd $SNACK/deploy \&\& pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env"
+  ( cd "$SNACK/deploy" && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env >/dev/null 2>&1 ) && echo "    the Uganda server reloaded with the key" || echo "    !! could not reload: run  cd $SNACK/deploy && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env"
   echo
   echo "DONE. No webhook is needed: leave the webhook empty in the PesaJet dashboard, like Tap Duel."
   echo "Now in the Uganda admin -> Payment -> \"Which gateway?\" choose PesaJet for recharges and/or withdrawals and press Save."
