@@ -36,7 +36,7 @@ done
 
 if [ "$WEBHOOK" != 1 ]; then
   say "2/2  Start using it"
-  pm2 reload snack-ug-server --update-env >/dev/null 2>&1 && echo "    the Uganda server reloaded with the key" || echo "    !! could not reload: run  pm2 reload snack-ug-server --update-env"
+  ( cd "$SNACK/deploy" && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env >/dev/null 2>&1 ) && echo "    the Uganda server reloaded with the key" || echo "    !! could not reload: run  cd $SNACK/deploy \&\& pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env"
   echo
   echo "DONE. No webhook is needed: leave the webhook empty in the PesaJet dashboard, like Tap Duel."
   echo "Now in the Uganda admin -> Payment -> \"Which gateway?\" choose PesaJet for recharges and/or withdrawals and press Save."
@@ -55,7 +55,7 @@ bash "$SNACK/deploy/setup-uganda.sh" "$DOM" < /dev/null > /tmp/snack-ug-pesajet.
 if grep -q "^DONE\." /tmp/snack-ug-pesajet.log; then echo "    the Uganda server and nginx are updated"; else
   echo "    !! the setup did not finish. Last lines:"; tail -14 /tmp/snack-ug-pesajet.log | sed 's/^/       /'; exit 1
 fi
-pm2 reload snack-ug-server --update-env >/dev/null 2>&1 || true
+( cd "$SNACK/deploy" && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env >/dev/null 2>&1 ) || true
 
 say "4/4  Check"
 URL="https://$UGHOST/k7x2/h-$TOKEN/pesajet"

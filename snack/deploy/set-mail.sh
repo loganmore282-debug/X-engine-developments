@@ -33,6 +33,7 @@ unset SNACK_SECRET_VALUE
 node "$SNACK/deploy/set-secret.js" MAIL_PASS || exit 1
 
 say "3/3  Reload the Uganda server"
-pm2 reload snack-ug-server --update-env >/dev/null 2>&1 && echo "    snack-ug-server reloaded" || echo "    !! could not reload: run  pm2 reload snack-ug-server --update-env"
+# The new settings are read from the secrets file by ecosystem.config.js, so the reload must go through that file (a bare "pm2 reload <name>" keeps the old settings).
+( cd "$SNACK/deploy" && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env >/dev/null 2>&1 ) && echo "    snack-ug-server reloaded" || echo "    !! could not reload: run  cd $SNACK/deploy && pm2 startOrReload ecosystem.config.js --only snack-ug-server --update-env"
 echo
 echo "DONE. In the Uganda admin open Settings: it shows \"Mail login is set\". Type your own address in \"Send a test email to\" and press Send test."
