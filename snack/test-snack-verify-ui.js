@@ -61,6 +61,15 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     const lst = await J('GET', '/bank/list', null, su.j.token); ok(lst.j.accounts.length === 1 && lst.j.accounts[0].holder === 'MARY NAKAMYA' && lst.j.accounts[0].verified === true && lst.j.accounts[0].network === 'MTN Money', 'the verified account is saved with the registered name');
     await shot('4-saved-card');
     ok(await p.evaluate(() => /MARY NAKAMYA/.test(document.querySelector('.sn-bc strong').textContent) && !!document.querySelector('.sn-bc strong .sn-vt')), 'the card shows the name with a green tick');
+    // 7b) the saved number is final: no Add/Edit button, a note instead, the rows cannot be tapped, and the server refuses a second number or a switch
+    ok(await p.evaluate(() => STATE.settings.walletLock === true && !document.querySelector('.sn-add') && /cannot be changed here/.test((document.querySelector('.sn-wlock') || {}).textContent || '') && [...document.querySelectorAll('.sn-wr')].every(e => !e.getAttribute('onclick'))), 'a saved number cannot be changed by the member: no Edit button, a contact-customer-service note, rows not tappable');
+    { const a1 = lst.j.accounts[0];
+      let r2 = await J('POST', '/bank/save', { holder: 'Other Person', network: 'Airtel Money', phone: '0751000009' }, su.j.token); ok(r2.s === 403 && r2.j.code === 'CARD_LOCKED' && /contact customer service/i.test(r2.j.message), 'the server refuses a second number: ' + JSON.stringify(r2.j));
+      r2 = await J('POST', '/bank/select', { id: a1.id }, su.j.token); ok(r2.s === 403 && r2.j.code === 'CARD_LOCKED', 'and refuses to switch the active number');
+      const l9 = await J('GET', '/bank/list', null, su.j.token); ok(l9.j.accounts.length === 1 && l9.j.accounts[0].phone === a1.phone, 'the saved number is untouched');
+      const rm = await fetch(base + '/admin/user/remove-bank-account', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify({ userId: a1.userId, accountId: a1.id }) }); ok(rm.ok, 'the admin can remove it');
+      await p.evaluate(() => openWalletSheet()); await sleep(1500);
+      ok(await p.evaluate(() => !!document.querySelector('.sn-add') && !document.querySelector('.sn-wlock')), 'after the admin removed it, the member can add a number again'); }
     // 8) the check is unavailable: the member types the name
     mode = 'notsub'; await p.evaluate(() => snPaintWallet(true)); await sleep(500); await p.evaluate(() => snSetProv('Airtel Money')); await p.fill('#walAcc', '0751000003'); await p.click('#walVerify');
     ok(/not available right now/i.test(await notice()), 'when the check is not available the member is told'); st = await state(); ok(!st.ro && st.btn === 'Verify', 'and the name box opens for typing');

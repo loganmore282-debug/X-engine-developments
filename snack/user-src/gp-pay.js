@@ -283,6 +283,7 @@ function gpLeave(fromPop) {
   gpCoachHide(); try { snTour.stop(); } catch (_) {}
   var o = _gp.order, still = !!(o && o.depositId && !_gp.finished && !_gp.paidOk);
   _gpActive = false; clearInterval(_gp.timer); clearInterval(_gp.poll); clearTimeout(_gp.skelT); _gp.timer = null; _gp.poll = null; _gp.busy = false;
+  _gp.hold = null; clearInterval(_gp.holdT); _gp.holdT = null; _gp.resumed = false; markClosed();
   ['pcGpPick', 'pcGpPay', 'gpDone', 'gpExpired'].forEach(function (id) { var el = G(id); if (el) el.classList.remove('show'); });
   _gpLoadN = 0; clearTimeout(_gpLoadHide); var l = G('gpLoading'); if (l) l.classList.remove('show');
   document.body.classList.remove('gp-open');
@@ -299,6 +300,7 @@ function gpPop() {
 // Paid (or the OK after a payment): back to the app (the Recharge sheet is left too), the account asked again.
 function gpFinish() {
   var wasOpen = _gpOpen;
+  if (wasOpen && _gp.resumed) { gpLeave(false); try { refreshAfterWithdraw(); } catch (e) {} return; }   // brought back after a reload: no Recharge sheet under it, one step back only
   gpLeave(true);
   if (wasOpen) { try { closeSheet({ keepHistory: true }); } catch (e) {} try { _gpIgnorePop = true; setTimeout(function () { _gpIgnorePop = false; }, 700); history.go(-2); } catch (e) { _gpIgnorePop = false; } }
   try { refreshAfterWithdraw(); } catch (e) {}
@@ -330,6 +332,14 @@ async function gpConfirm() {
   if (!d9) { gpToast('The mobile phone number format is incorrect'); return; }
   _gp.busy = true; G('gpConfirm').disabled = true; G('pcGpPick').classList.add('busy'); gpLoading(true);
   var r, airtel = /^airtel$/i.test(_gp.network);
+  // The guide on page 2 has not been seen yet: page 2 opens first and the request is sent to the phone only when that guide ends (Skip or the last step).
+  var guided = false; try { guided = !!(window.snTour && snTour.enabled && snTour.enabled() && !snTour.seen('gp_pay')); } catch (_) {}
+  if (guided) {
+    _gp.hold = { phone: d9, airtel: airtel, at: Date.now() };
+    var ho = { status: 'success', held: true, depositId: '', reference: '', amount: _gp.amount, network: airtel ? 'Airtel' : 'MTN', label: airtel ? 'Airtel' : 'MTN', payerPhone: '0' + d9, serverNow: Date.now(), expiresAt: Date.now() + GP_AUTO_MS };
+    gpOpenPay(ho, true);
+    return;
+  }
   try { r = await post('/deposit/marzpay/order', { amount: _gp.amount, phone: dialPlus() + d9, network: airtel ? 'Airtel' : 'MTN' }); } catch (_) { r = null; }
   _gp.busy = false;
   if (r && r.stale) { gpLoading(false); G('gpConfirm').disabled = false; G('pcGpPick').classList.remove('busy'); return; }
@@ -340,8 +350,30 @@ async function gpConfirm() {
   }
   var net = /^(airtel|mtn)$/i.test(String(r.network || '')) ? (/^airtel$/i.test(r.network) ? 'Airtel' : 'MTN') : (airtel ? 'Airtel' : 'MTN');
   var o = { status: 'success', auto: true, depositId: r.depositId, reference: r.reference || '', amount: Number(r.amount) || _gp.amount, network: net, label: net, payerPhone: r.phone || ('0' + d9), serverNow: Number(r.serverNow) || Date.now(), expiresAt: Number(r.expiresAt) || (Date.now() + GP_AUTO_MS) };
-  saveQuiet(o);
+  saveQuiet(o, true);
   gpOpenPay(o, true);   // page 2 fades in as an empty skeleton while the Loading box is still up, then the values fill in
+}
+// The held request: sent when page 2's guide ends (Skip or the last step), or by the safety check if the guide could not start. Leaving the page before that sends nothing.
+async function gpSendHeld() {
+  var h = _gp.hold; if (!h || !_gpActive || _gp.sending) return;
+  _gp.sending = true; _gp.hold = null; clearInterval(_gp.holdT); _gp.holdT = null; _gp.busy = true; gpLoading(true);
+  var r; try { r = await post('/deposit/marzpay/order', { amount: _gp.amount, phone: dialPlus() + h.phone, network: h.airtel ? 'Airtel' : 'MTN' }); } catch (_) { r = null; }
+  _gp.sending = false; _gp.busy = false; gpLoading(false);
+  if (r && r.stale) return;
+  var ok = r && r.status === 'success' && r.depositId;
+  var net = ok ? (/^(airtel|mtn)$/i.test(String(r.network || '')) ? (/^airtel$/i.test(r.network) ? 'Airtel' : 'MTN') : (h.airtel ? 'Airtel' : 'MTN')) : '';
+  var o = ok ? { status: 'success', auto: true, depositId: r.depositId, reference: r.reference || '', amount: Number(r.amount) || _gp.amount, network: net, label: net, payerPhone: r.phone || ('0' + h.phone), serverNow: Number(r.serverNow) || Date.now(), expiresAt: Number(r.expiresAt) || (Date.now() + GP_AUTO_MS) } : null;
+  if (!_gpActive) { if (o) { saveQuiet(o, false); watchQuiet(o); } return; }   // the member left while it was sent: the request is open on the phone, so it is watched quietly
+  if (!o) {   // it could not be sent: back to page 1 with the reason
+    gpToast((r && r.message) || 'Could not start the payment');
+    var pay = G('pcGpPay'); if (pay) pay.classList.remove('show');
+    G('gpConfirm').disabled = false; G('pcGpPick').classList.remove('busy'); _gp.order = null; _gp.finished = false;
+    clearInterval(_gp.timer); _gp.timer = null;
+    gpShow('pcGpPick');
+    return;
+  }
+  saveQuiet(o, true);
+  gpOpenPay(o, false);   // the same page fills in with the real request
 }
 /* ---- page 2 ---- */
 function gpOpenPay(o, skeleton) {
@@ -353,7 +385,7 @@ function gpOpenPay(o, skeleton) {
   gpHeadArt();
   var shownPhone = '+' + String((window.REGION && REGION.dialCode) || '256') + ' ' + String(o.payerPhone || '').replace(/^0/, '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
   G('gpStep1T').innerHTML = 'Approve payment on your phone';
-  G('gpCopySub').innerHTML = 'A payment request was sent to your <b>' + esc2(shown) + '</b> phone. Enter your PIN to approve';
+  G('gpCopySub').innerHTML = o.held ? 'The payment request will be sent to your <b>' + esc2(shown) + '</b> phone when the guide ends' : 'A payment request was sent to your <b>' + esc2(shown) + '</b> phone. Enter your PIN to approve';
   G('gpAcctLab').textContent = 'Payment request sent to:';
   G('gpMineSec').style.display = o.payerPhone ? '' : 'none'; G('gpMine').textContent = o.payerPhone || '';
   G('gpAcct').className = 'gp-big';
@@ -384,7 +416,17 @@ function gpOpenPay(o, skeleton) {
   } else { ov.classList.remove('gp-skel'); gpShow('pcGpPay'); }
   try { translateTree(G('gpRoot')); } catch (_) {}
   gpTick();
-  clearInterval(_gp.timer); clearInterval(_gp.poll);
+  clearInterval(_gp.timer); clearInterval(_gp.poll); clearInterval(_gp.holdT); _gp.holdT = null;
+  if (o.held) {
+    // Nothing is sent yet. Safety: if the guide never starts (or ends without telling us), the request is sent anyway after a while, so the page never hangs.
+    var t0 = Date.now();
+    _gp.holdT = setInterval(function () {
+      if (!_gp.hold) { clearInterval(_gp.holdT); _gp.holdT = null; return; }
+      var guideOn = false; try { guideOn = !!snTour.active(); } catch (_) {}
+      if (!guideOn && Date.now() - t0 > 12000) gpSendHeld();
+    }, 1500);
+    return;
+  }
   _gp.timer = setInterval(gpTick, 250);
   _gp.poll = setInterval(function () { if (!document.hidden) gpCheck(false); }, 3000);
   setTimeout(function () { if (!document.hidden) gpCheck(false); }, 900);
@@ -421,7 +463,7 @@ function gpDialog(kind, title, text) {
 }
 /* ---- Refresh: where is this order now? ---- */
 async function gpCheck(manual) {
-  if (!_gp.order || _gp.finished || _gp.busy) return;
+  if (!_gp.order || !_gp.order.depositId || _gp.finished || _gp.busy) return;
   if (manual) { _gp.busy = true; G('gpRefresh').disabled = true; gpLoading(true); }
   var r;
   try { r = await post('/deposit/marzpay/status', { depositId: _gp.order.depositId }); }
@@ -474,29 +516,40 @@ var GP_TOURS = {
     { sel: '#pcGpPick .gp-x', title: 'Cancel anytime', text: 'Tap the X to cancel and go back to the app.', pad: 9, radius: 999 },
     { sel: '#pcGpPick .gp-methods', title: 'Choose your network', text: 'Pick MTN or Airtel, the network of the phone that will pay.', pad: 6, radius: 14 },
     { sel: '#gpNumBox', title: 'Your phone number', text: 'Type the number that will approve the payment. The request is sent to this phone.', pad: 5, radius: 12 },
-    { sel: '#gpConfirm', title: 'Confirm', text: 'Tap Confirm to send the payment request to your phone.', pad: 5, radius: 999 }]],
+    { sel: '#gpConfirm', title: 'Confirm', text: 'Tap Confirm to go on to the payment request.', pad: 5, radius: 999 }]],
   pcGpPay: ['gp_pay', [
     { sel: '#pcGpPay .gp-x', title: 'Cancel anytime', text: 'Tap the X to leave. If you already approved on your phone, your wallet still updates by itself.', pad: 9, radius: 999 },
     { sel: '#pcGpPay .gp-step', title: 'Approve on your phone', text: 'A payment request was sent to your phone. Open it and enter your PIN to approve.', pad: 4, radius: 14 },
     { sel: '#gpRefresh', title: 'Refresh', text: 'After you approve, tap Refresh to see your payment. It usually takes 1 to 3 minutes.', pad: 5, radius: 999 }]]
 };
 var _gpTourT = 0;
+// While the request is held, the words on page 2 say it goes out when the guide ends.
+function gpTourSteps(id) {
+  var t = GP_TOURS[id]; if (!t) return null;
+  if (id !== 'pcGpPay' || !_gp.hold) return t[1];
+  return [
+    { sel: '#pcGpPay .gp-x', title: 'Cancel anytime', text: 'Tap the X to leave. Nothing is sent to your phone until this guide ends.', pad: 9, radius: 999 },
+    { sel: '#pcGpPay .gp-step', title: 'Approve on your phone', text: 'The payment request is sent to your phone when this guide ends. Then open it and enter your PIN to approve.', pad: 4, radius: 14 },
+    { sel: '#gpRefresh', title: 'Refresh', text: 'After you approve, tap Refresh to see your payment. When this guide ends, the request is sent to your phone.', pad: 5, radius: 999 }];
+}
 function gpTour(id) {
   var t = GP_TOURS[id]; clearTimeout(_gpTourT); try { snTour.stop(); } catch (_) {}
-  if (!t || !window.snTour || snTour.seen(t[0])) return;
+  if (!t || !window.snTour || snTour.seen(t[0])) { if (id === 'pcGpPay' && _gp.hold) gpSendHeld(); return; }   // no guide to wait for: send it
   var tries = 0;
   (function wait() {
     _gpTourT = setTimeout(function () {
       var pg = G(id); if (!_gpOpen || !pg || !pg.classList.contains('show')) return;
-      if (pg.classList.contains('gp-skel') || G('gpLoading') && G('gpLoading').classList.contains('show')) { if (++tries < 20) wait(); return; }   // still loading
+      if (pg.classList.contains('gp-skel') || G('gpLoading') && G('gpLoading').classList.contains('show')) { if (++tries < 20) wait(); else if (id === 'pcGpPay' && _gp.hold) gpSendHeld(); return; }   // still loading
       if (id === 'pcGpPay' && _gp.paidOk) return;   // already paid: the paid tour speaks instead
-      gpTourRun(t[0], t[1]);
+      gpTourRun(t[0], gpTourSteps(id), id === 'pcGpPay' ? { onEnd: gpSendHeld } : null);
     }, tries ? 500 : 800);
   })();
 }
 /* ---- a request still open on the phone when the pages are closed (the X, Back, or the app was closed): it is watched quietly, and the wallet updates by itself ---- */
 var _q = { id: '', t: null, n: 0 };
-function saveQuiet(o) { try { localStorage.setItem(PEND_KEY, JSON.stringify({ id: o.depositId, amount: o.amount, expiresAt: o.expiresAt, skew: (Number(o.serverNow) || Date.now()) - Date.now(), at: Date.now() })); } catch (_) {} }
+function saveQuiet(o, open) { try { localStorage.setItem(PEND_KEY, JSON.stringify({ id: o.depositId, amount: o.amount, expiresAt: o.expiresAt, skew: (Number(o.serverNow) || Date.now()) - Date.now(), at: Date.now(), open: !!open, network: o.network, label: o.label, payerPhone: o.payerPhone, reference: o.reference })); } catch (_) {} }
+// The member closed the page himself (the X, Back, Paid): it must not come back by itself after a reload.
+function markClosed() { try { var p = JSON.parse(localStorage.getItem(PEND_KEY) || 'null'); if (p && p.open) { p.open = false; localStorage.setItem(PEND_KEY, JSON.stringify(p)); } } catch (_) {} }
 function clearQuiet() { clearTimeout(_q.t); _q.id = ''; try { localStorage.removeItem(PEND_KEY); } catch (_) {} }
 function watchQuiet(o) {
   if (!o || !o.depositId) return;
@@ -519,6 +572,18 @@ window.snGpResume = function () {
   try {
     var p = JSON.parse(localStorage.getItem(PEND_KEY) || 'null');
     if (!p || !p.id || Date.now() - Number(p.at) > 3 * 3600 * 1000) { clearQuiet(); return; }
+    // The page was open when the app was left (to approve on the phone) and the app came back fresh: bring the "Approve payment" page back, not the home screen.
+    var left = Number(p.expiresAt) - (Date.now() + (Number(p.skew) || 0));
+    if (p.open && p.network && left > 0) {
+      var tries = 0;
+      (function back() {
+        if (_gpOpen) return;
+        if (!(window.STATE && STATE.account)) { if (++tries < 30) setTimeout(back, 500); else watchQuiet({ depositId: p.id, amount: p.amount }); return; }
+        _gp.resumed = true; _gp.amount = Number(p.amount) || 0;
+        gpOpenPay({ status: 'success', auto: true, depositId: p.id, reference: p.reference || '', amount: Number(p.amount) || 0, network: p.network, label: p.label || p.network, payerPhone: p.payerPhone || '', serverNow: Date.now() + (Number(p.skew) || 0), expiresAt: Number(p.expiresAt) }, false);
+      })();
+      return;
+    }
     if (_q.id === p.id) return;
     watchQuiet({ depositId: p.id, amount: p.amount });
   } catch (_) {}

@@ -456,6 +456,8 @@ function regionAmt(n) {
 const REGION_IS_UG = DEFAULT_REGION_KEY === 'ug';
 // "Forgot password?" by a 6-digit text message (MarzSMS) belongs to the UGANDA copy only: the Cameroon copy has no "Forgot password?" and none of the routes.
 const VERIFY_FEATURE = REGION_IS_UG || process.env.SNACK_VERIFY_FEATURE === '1';   // the number check at the Bind Bank Address screen (MarzPay Phone Verification): the Uganda copy only; the env switch is for the tests
+const WALLET_LOCKED_MSG = 'Your withdrawal number is saved and cannot be changed here. To change it, contact customer service.';
+const WALLET_LOCK = REGION_IS_UG || process.env.SNACK_WALLET_LOCK === '1';   // a saved withdrawal number cannot be changed by the member (only the admin removes it): the Uganda copy only; the env switch is for the tests
 const RESET_FEATURE = REGION_IS_UG || process.env.SNACK_RESET_FEATURE === '1';   // the env switch exists only so the tests can run the screens in the default (Cameroon) region
 let _mainAllowedHosts = [];
 let _baseDomain = 'snack-platform.com';
@@ -607,7 +609,7 @@ const DEFAULT_SETTINGS = {
   // Withdrawal number check: when a member adds a mobile-money number to withdraw to, they tap Verify and MarzPay answers the name registered on it (that name becomes the account holder).
   // A number with no registered name cannot be saved. If the check is unavailable (not subscribed, key not allowed, service busy) the member types the name and saving still works.
   // Each lookup is billed, so a day's total is capped (0 = none) and a member may check only a few new numbers a day.
-  verifyFeature: VERIFY_FEATURE, walletVerify: VERIFY_FEATURE, verifyDailyCap: 300,
+  verifyFeature: VERIFY_FEATURE, walletVerify: VERIFY_FEATURE, verifyDailyCap: 300, walletLock: WALLET_LOCK,
   // Multi-account guard: members who share an IP address with another member, who tried a withdrawal number another member already has, or who pay from the same number as another member earn no referral rewards.
   referralAntiAbuse: true,
   // An invitation code is needed to sign up, except for the very first member (checked on the server only; nothing in the app says so). Admin > Settings can lift it.
@@ -4267,6 +4269,11 @@ app.post('/bank/save', async (req, res) => {
   try {
     const uSnap = await db.collection('users').doc(userId).get();
     if (uSnap.exists && uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    // A saved withdrawal number is final (Uganda): the member cannot add another or change it. Only the admin can remove it (then the member saves a new one). Checked before the paid number check.
+    if (WALLET_LOCK) {
+      const had = await db.collection('bankAccounts').where('userId', '==', userId).get();
+      if ((had.docs || []).length) return res.status(403).json({ status: 'error', code: 'CARD_LOCKED', message: WALLET_LOCKED_MSG });
+    }
     // No OTP step when saving a payout wallet (owner decision): the member is already signed in, and withdrawals still need the Trade Password.
     // Saving/removing a payout destination here doesn't move any money by
     // itself -- see /withdraw/request for the actual money-moving path.
@@ -4291,12 +4298,14 @@ app.post('/bank/save', async (req, res) => {
       await withLock('bank-save:' + userId, async () => {
         const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
         const rows = mine.docs || [];
+        if (WALLET_LOCK && rows.length) { verdict = 'locked'; return; }   // two saves at the same moment: only the first one is kept
         if (rows.some(d => d.data().phone === destValue && ALL_PAYOUT_NETWORKS.has(d.data().network))) { verdict = 'exists'; return; }
         if (rows.length >= BANK_CARD_LIMIT) { verdict = 'limit'; return; }
         await db.collection('bankAccounts').add({ userId, holder, network: rawNetwork, phone: destValue, isDefault: rows.length === 0, verified: !!verifiedName, createdAt: FieldValue.serverTimestamp() });
       });
       return verdict;
     });
+    if (taken === 'locked') return res.status(403).json({ status: 'error', code: 'CARD_LOCKED', message: WALLET_LOCKED_MSG });
     if (taken === 'exists') return res.status(409).json({ status: 'error', code: 'CARD_EXISTS', message: 'This account is already saved.' });
     if (taken === 'limit') return res.status(400).json({ status: 'error', code: 'CARD_LIMIT', message: `You can save up to ${BANK_CARD_LIMIT} withdrawal accounts.` });
     if (taken === true) await flagReferralBlock([userId], 'same_wallet_try', { network: rawNetwork });   // tried a number another member has saved: no referral rewards
@@ -4313,6 +4322,7 @@ app.post('/bank/select', async (req, res) => {
   try {
     const id = textOf(req.body.id);
     if (!id) return res.status(400).json({ status: 'error', message: 'Choose an account.' });
+    if (WALLET_LOCK) return res.status(403).json({ status: 'error', code: 'CARD_LOCKED', message: WALLET_LOCKED_MSG });   // the saved number is final: no switching either
     let found = false;
     await withLock('bank-save:' + userId, async () => {
       const mine = await db.collection('bankAccounts').where('userId', '==', userId).get();
@@ -5394,6 +5404,7 @@ app.post('/admin/settings/update', async (req, res) => {
     const updates = req.body.settings || {};
     delete updates.resetFeature;   // set by the copy itself (Uganda only), never by a save
     delete updates.verifyFeature;
+    delete updates.walletLock;   // set by the copy itself (Uganda only), never by a save
     if (!VERIFY_FEATURE) { delete updates.walletVerify; delete updates.verifyDailyCap; }
     if (!RESET_FEATURE) { delete updates.smsReset; delete updates.smsDailyCap; }
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)

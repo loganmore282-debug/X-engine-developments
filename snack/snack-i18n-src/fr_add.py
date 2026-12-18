@@ -111,6 +111,7 @@ D = {
 'Verify': 'Vérifier', 'Verifying…': 'Vérification…', 'Verified': 'Vérifié',
 'Tap Verify to get the registered name': 'Touchez Vérifier pour obtenir le nom enregistré',
 'Tap Verify to check this number first.': 'Touchez Vérifier pour contrôler ce numéro d\'abord.',
+'Your withdrawal number is saved and cannot be changed here. To change it, contact customer service.': 'Votre numéro de retrait est enregistré et ne peut pas être modifié ici. Pour le changer, contactez le service client.',
 'The number check is not available right now. Enter the account holder name yourself.': 'Le contrôle du numéro n\'est pas disponible pour le moment. Saisissez vous-même le nom du titulaire du compte.',
 'Could not check this number. Please try again.': 'Impossible de contrôler ce numéro. Veuillez réessayer.',
 'This number has no registered mobile-money name. Check the number and try again.': 'Ce numéro n\'a aucun nom enregistré sur le mobile money. Vérifiez le numéro et réessayez.',

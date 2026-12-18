@@ -91,12 +91,25 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     ok(w.a === '20,000' && w.c === 'UGX', 'the amount: ' + w.a + ' ' + w.c); ok(/772 123 456/.test(w.acct) && w.mine === '0' + PHONE, 'the number: ' + w.acct + ' / ' + w.mine);
     ok(/MTN/.test(w.how) && /\*165#/.test(w.steps) && /My Approvals/.test(w.steps), 'MTN steps with *165#: ' + w.steps);
     ok(/^0(014|015)\d\d$/.test(w.tm) || /^00(14|15)\d\d$/.test(w.tm), 'a countdown from about 15 minutes: ' + w.tm); ok(w.b === 'Refresh', 'a Refresh button');
-    ok(collects.size === 1 && [...collects.values()][0].phone === '+256' + PHONE && [...collects.values()][0].amount === 20000, 'ONE collect request reached MarzPay with the right number and amount');
+    // the guide on page 2 has not been seen: the page is open but NOTHING was sent to the phone yet
+    await sleep(1500);
+    ok(collects.size === 0, 'page 2 is open with its guide up, and no request has reached MarzPay yet: ' + collects.size);
+    ok(await p.evaluate(() => !localStorage.getItem('snack_mz_pending')), 'nothing is saved as pending while the request is held');
+    ok(await p.evaluate(() => /will be sent to your/.test(document.getElementById('gpCopySub').textContent)), 'the page says the request will be sent when the guide ends: ' + await p.evaluate(() => document.getElementById('gpCopySub').textContent));
     // page 2 has its own tutorial (first time): the X first. SKIP ends it
     ok(await p.waitForFunction(() => { const t = document.querySelector('#gpRoot #snTour .tr-ti'); return !!t && t.textContent === 'Cancel anytime'; }, null, { timeout: 6000 }).then(() => true, () => false), 'page 2 opens its guided tutorial with the X to cancel first');
     await sleep(500); if (process.env.SHOTS) { await p.screenshot({ path: process.env.SHOTS + '-p2-0.png' }); await p.click('#snTour .tr-nx'); await sleep(1000); await p.screenshot({ path: process.env.SHOTS + '-p2-1.png' }); await p.click('#snTour .tr-nx'); await sleep(1000); await p.screenshot({ path: process.env.SHOTS + '-p2-2.png' }); }
-    await p.click('#snTour .tr-sk'); await sleep(900);
+    ok(await p.evaluate(() => /Nothing is sent to your phone until this guide ends/.test(document.querySelector('#snTour .tr-tx').textContent)), 'the guide says nothing is sent until it ends');
+    ok(collects.size === 0, 'still nothing sent while the guide is read');
+    await p.click('#snTour .tr-sk'); await sleep(1800);
     ok(await p.evaluate(() => !document.getElementById('snTour') && localStorage.getItem('snTour_gp_pay') === '1'), 'SKIP ends the tutorial (and it is remembered)');
+    ok(collects.size === 1 && [...collects.values()][0].phone === '+256' + PHONE && [...collects.values()][0].amount === 20000, 'when SKIP ends the guide, ONE collect request reaches MarzPay with the right number and amount: ' + collects.size);
+    ok(await p.evaluate(() => /was sent to your/.test(document.getElementById('gpCopySub').textContent) && !!JSON.parse(localStorage.getItem('snack_mz_pending') || 'null').open), 'then the page says it was sent, and the order is saved as open');
+    // the member leaves to approve and the app comes back fresh (a reload): the Approve page is brought back, not the home screen
+    await p.goto('http://127.0.0.1:' + FRONT + '/');
+    ok(await gpShown('pcGpPay') || await (async () => { for (let i = 0; i < 20; i++) { await sleep(500); if (await p.evaluate(() => { const e = document.getElementById('pcGpPay'); return !!e && e.classList.contains('show'); })) return true; } return false; })(), 'after a reload the Approve page comes back by itself');
+    ok(await p.evaluate(() => /Approve payment on your phone/.test(document.getElementById('gpStep1T').textContent) && document.getElementById('gpAmt2').textContent === '20,000'), 'it is the same page again, with the same amount');
+    ok(collects.size === 1, 'the reload sent no second request: ' + collects.size);
     // Refresh before approving
     await p.click('#gpRefresh'); await sleep(1100);
     ok(/Not received yet/.test(await toastNow()), 'Refresh before approving says it was not received yet: ' + await toastNow());
@@ -125,7 +138,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     await p.click('#pcGpPick .gp-m[data-name="Airtel"]'); await p.fill('#gpPhone', '751234567'); await p.click('#gpConfirm'); ok(await gpShown('pcGpPay'), 'page 2 opens for Airtel'); await sleep(900);
     const aw = await p.evaluate(() => ({ how: document.getElementById('gpHow').textContent, steps: document.getElementById('gpSteps').textContent, mine: document.getElementById('gpMine').textContent }));
     ok(aw.mine === '0751234567' && /AIRTEL/.test(aw.how) && /\*185#/.test(aw.steps), 'a typed Airtel number is used and the steps say *185#: ' + JSON.stringify(aw));
-    ok([...collects.values()].some(t => t.phone === '+256751234567'), 'MarzPay was asked to prompt the typed number');
+    ok(![...collects.values()].some(t => t.phone === '+256751234567'), 'the Airtel request is held too while its guide is up');
     // the language button: Luganda only on the payment pages, the app stays English
     ok(await p.evaluate(() => { const b = document.getElementById('langFab'); return !!b && /EN|LU/i.test(b.textContent); }), 'the EN / LU button is on the payment pages');
     ok(await p.waitForFunction(() => !!document.querySelector('#gpRoot #snTour .tr-ti'), null, { timeout: 6000 }).then(() => true, () => false), 'the tutorial is up on page 2 again (its flag was cleared)');
@@ -134,7 +147,8 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     await p.evaluate(() => document.getElementById('langFab').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))); await sleep(900);
     { const lt = await p.evaluate(() => ({ t: document.querySelector('#snTour .tr-ti').textContent, x: document.querySelector('#snTour .tr-tx').textContent, sk: document.querySelector('#snTour .tr-sk').textContent, nx: document.querySelector('#snTour .tr-nx').textContent }));
       ok(lt.t === 'Sazaamu essaawa yonna' && /Nyiga X/.test(lt.x) && lt.sk === 'Buuka' && lt.nx === 'Eddako', 'the tutorial speaks Luganda with the page: ' + JSON.stringify(lt)); }
-    await p.click('#snTour .tr-sk'); await sleep(900);
+    await p.click('#snTour .tr-sk'); await sleep(1800);
+    ok([...collects.values()].some(t => t.phone === '+256751234567'), 'when the guide ends MarzPay is asked to prompt the typed number');
     ok(await p.evaluate(() => !!document.getElementById('langFab')) && await p.evaluate(() => !/Approve payment on your phone/.test(document.getElementById('gpStep1T').textContent)), 'one tap on EN / LU turns the payment page into Luganda: ' + await p.evaluate(() => document.getElementById('gpStep1T').textContent));
     ok(await p.evaluate(() => LANG === 'en' && !document.getElementById('langFab').classList.contains('drag')), 'the rest of the app stays English (Luganda is only on the payment pages)');
     // ...fully: no English word left on the page (MTN/Airtel's own menu names My Account / My Approvals stay as the phone shows them), and nothing breaks out of its box
@@ -146,6 +160,22 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     const w1 = await wallet(); approve('751234567'); await p.goto('http://127.0.0.1:' + FRONT + '/'); await sleep(2500);
     let later = false; for (let i = 0; i < 40 && !later; i++) { await sleep(500); later = (await wallet()) - w1 === 10000; }
     ok(later, 'after a reload the app finds the approved order and credits UGX 10,000 once'); ok((await wallet()) - w1 === 10000, 'credited once: UGX 10,000');
+    // leaving page 2 while its guide is up sends NOTHING; reading the guide to its last step sends the request
+    const openPick = async () => { await sleep(1500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800); await p.evaluate(() => snRechAmt(10000)); await p.click('#depSubmitBtn'); return gpShown('pcGpPick'); };
+    { const c0 = collects.size;
+      ok(await openPick(), 'page 1 opens (leave test)'); await p.evaluate(() => localStorage.removeItem('snTour_gp_pay'));
+      await p.click('#pcGpPick .gp-m[data-name="MTN"]'); await p.fill('#gpPhone', '780000111'); await p.click('#gpConfirm'); ok(await gpShown('pcGpPay'), 'page 2 opens (leave test)');
+      ok(await p.waitForFunction(() => !!document.querySelector('#gpRoot #snTour .tr-ti'), null, { timeout: 6000 }).then(() => true, () => false), 'its guide is up');
+      await p.evaluate(() => document.querySelector('#pcGpPay .gp-x').click()); await sleep(3500);
+      ok(collects.size === c0, 'the member left with the X before the guide ended: nothing was sent to a phone (' + c0 + ' -> ' + collects.size + ')');
+      ok(await p.evaluate(() => !document.getElementById('pcGpPay').classList.contains('show')), 'and the page is closed');
+      ok(await openPick(), 'page 1 opens (finish test)'); await p.evaluate(() => localStorage.removeItem('snTour_gp_pay'));
+      await p.click('#pcGpPick .gp-m[data-name="MTN"]'); await p.fill('#gpPhone', '780000222'); await p.click('#gpConfirm'); ok(await gpShown('pcGpPay'), 'page 2 opens (finish test)');
+      ok(await p.waitForFunction(() => !!document.querySelector('#gpRoot #snTour .tr-ti'), null, { timeout: 6000 }).then(() => true, () => false), 'its guide is up again');
+      for (let k = 0; k < 3; k++) { await p.click('#snTour .tr-nx'); await sleep(1100); }
+      await sleep(1500);
+      ok(collects.size === c0 + 1 && [...collects.values()].some(t => t.phone === '+256780000222'), 'the last step ends the guide and only then the request is sent (' + c0 + ' -> ' + collects.size + ')');
+      await p.evaluate(() => document.querySelector('#pcGpPay .gp-x').click()); await sleep(900); }
     // MarzPay refuses the prompt: the member is told
     collectMode = 'refuse'; await sleep(3500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} try { openDepositFormSheet(); } catch (_) {} }); await sleep(800);
     await p.evaluate(() => snRechAmt(10000)); await p.click('#depSubmitBtn'); ok(await gpShown('pcGpPick'), 'page 1 opens (refusal test)');

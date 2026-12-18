@@ -5723,9 +5723,11 @@ function snPaintWallet(form){
   const list = STATE.bankAccounts || [], w = list.find(a => a.isDefault === true) || list[0], mask = v => '****' + String(v || '').slice(-4);
   const card = '<div class="sn-bc"><span class="sn-chip">'+SN_ICO.chip+'</span><b>' + esc(w ? w.network : 'Bank') + '</b>' + (w ? '<em>' + esc(w.phone) + '</em>' : '') + '<strong>' + esc(w ? w.holder : 'Real Name') + (w && w.verified ? SN_VTICK : '') + '</strong></div>';
   const f = form ? '<div class="sn-wf"><label>Wallet Provider</label><div class="sn-sel"><input id="walProv" type="text" autocomplete="off" placeholder="Type wallet provider to search" oninput="snProv()" onfocus="snProv()"><div class="sn-dd" id="walDd"></div></div><label>Wallet Account</label>' + (vf ? '<div class="sn-vrow"><input id="walAcc" class="sn-in" type="text" inputmode="numeric" maxlength="14" placeholder="Enter wallet account" oninput="snAccInput(this)"><button type="button" class="sn-vbtn" id="walVerify" onclick="snVerify()">Verify</button></div>' : '<input id="walAcc" class="sn-in" type="text" inputmode="numeric" maxlength="34" placeholder="Enter wallet account">') + '<label>Account Holder Name</label>' + (vf ? '<input id="walName" class="sn-in" type="text" maxlength="60" readonly placeholder="Tap Verify to get the registered name">' : '<input id="walName" class="sn-in" type="text" maxlength="60" placeholder="Enter account holder name">') + '<div class="sn-wb"><button type="button" class="c" onclick="snPaintWallet(false)">Cancel</button><button type="button" class="o" id="walOk" onclick="snSaveWallet()">Confirm</button></div></div>' : '';
-  const mine = list.length ? '<h3 class="sn-yw">Your Wallet</h3>' + list.map(a => '<div class="sn-wr" onclick="snPickWallet(\'' + esc(a.id) + '\')"><b>' + esc(a.network) + '</b><span>' + mask(a.phone) + '</span><em>' + esc(a.holder) + '</em></div>').join('') : '';
-  $('sheetBody').innerHTML = '<div class="sn-wal">' + card + (form ? '' : '<button type="button" class="sn-add" onclick="snPaintWallet(true)">' + (list.length ? 'Edit Wallet' : 'Add Wallet') + '</button>') + f + (form || list.length ? mine : '') + '</div>';
+  const lock = snWalletLocked(list);   // Uganda: a saved number is final, only the admin can change it
+  const mine = list.length ? '<h3 class="sn-yw">Your Wallet</h3>' + list.map(a => '<div class="sn-wr"' + (lock ? '' : ' onclick="snPickWallet(\'' + esc(a.id) + '\')"') + '><b>' + esc(a.network) + '</b><span>' + mask(a.phone) + '</span><em>' + esc(a.holder) + '</em></div>').join('') : '';
+  $('sheetBody').innerHTML = '<div class="sn-wal">' + card + (lock ? '<p class="sn-wlock">Your withdrawal number is saved and cannot be changed here. To change it, contact customer service.</p>' : (form ? '' : '<button type="button" class="sn-add" onclick="snPaintWallet(true)">' + (list.length ? 'Edit Wallet' : 'Add Wallet') + '</button>')) + (lock ? '' : f) + (form || list.length ? mine : '') + '</div>';
 }
+function snWalletLocked(list){ try { return !!(STATE.settings && STATE.settings.walletLock === true && (list || STATE.bankAccounts || []).length); } catch (_) { return false; } }
 window.snProv = function(){ const v = ($('walProv').value || '').trim().toLowerCase(), dd = $('walDd'); const hit = SN_PROVIDERS.filter(p => p.toLowerCase().includes(v)); dd.innerHTML = hit.map(p => '<button type="button" onclick="snSetProv(this.textContent)">' + esc(p) + '</button>').join(''); dd.classList.toggle('open', !!hit.length); };
 window.snSetProv = function(v){ $('walProv').value = v; $('walDd').classList.remove('open'); };
 // ---- Number check: the member taps Verify, MarzPay answers the name registered on the number (Uganda copy; the server tells the app with settings.verifyFeature)
@@ -5758,13 +5760,13 @@ window.snVerify = async function(){
   }
   notify(r.message || 'Could not check this number. Please try again.');
 };
-window.snPickWallet = async function(id){ const r = await post('/bank/select', { id }); if (r.status === 'success') { const l = await api('/bank/list'); if (l.status === 'success') STATE.bankAccounts = l.accounts; snPaintWallet(false); } };
+window.snPickWallet = async function(id){ if (snWalletLocked()) return; const r = await post('/bank/select', { id }); if (r.status === 'success') { const l = await api('/bank/list'); if (l.status === 'success') STATE.bankAccounts = l.accounts; snPaintWallet(false); } };
 window.snSaveWallet = async function(){
   const network = ($('walProv').value || '').trim(), phone = ($('walAcc').value || '').trim(), holder = ($('walName').value || '').trim();
   if (snVerifyOn() && $('walVerify') && !_snVer.manual && (!_snVer.key || _snVer.key !== snNumKey(phone))) return notify('Tap Verify to check this number first.');
   if (!network || !phone || !holder || !SN_PROVIDERS.includes(network)) return notify('Please fill in all required fields');
   const b = $('walOk'); b.disabled = true; const r = await post('/bank/save', { network, phone, holder }); b.disabled = false;
-  if (r.status !== 'success') return notify(r.message || 'Could not save');
+  if (r.status !== 'success') { if (r.code === 'CARD_LOCKED') { try { const l0 = await api('/bank/list'); if (l0.status === 'success') STATE.bankAccounts = l0.accounts; snPaintWallet(false); } catch (_) {} } return notify(r.message || 'Could not save'); }
   const l = await api('/bank/list'); if (l.status === 'success') STATE.bankAccounts = l.accounts; notify('Saved'); snPaintWallet(false);
 };
 // ---- Withdraw
@@ -5778,7 +5780,7 @@ function paintWithdrawSheet(s){
 window.snWdBtn = function(){ const v = Number(($('witAmount') || {}).value) || 0, b = $('witSubmitBtn'); if (b) b.classList.toggle('off', !v); const g = $('witGoAmt'); if (g) g.textContent = v || 0; };
 function witWalletBlockHtml(s){
   const w = witSelectedWallet(), row = (l, v) => '<div class="sn-wrow"><span>' + l + '</span><b>' + (v ? esc(v) : '') + '</b></div>';
-  return row('Real Name', w && w.holder) + row('Bank', w && w.network) + row('Bank Account', w && walletDestDisplay(w)) + '<button id="witBindBtn" class="sn-bind" type="button" onclick="openWalletSheet()">Bind Bank Card</button>';
+  return row('Real Name', w && w.holder) + row('Bank', w && w.network) + row('Bank Account', w && walletDestDisplay(w)) + (snWalletLocked() ? '' : '<button id="witBindBtn" class="sn-bind" type="button" onclick="openWalletSheet()">Bind Bank Card</button>');
 }
 // ---- Recharge: six amount pills, "Available", amount box, one channel (BankPay), Pay
 var _snRech = { amt: 0, ch: 3 };

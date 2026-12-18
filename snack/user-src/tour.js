@@ -51,6 +51,8 @@ function stop(now) {
   if (!T) return; var t = T; T = null; putScroll(t.scr, !now);
   try { document.body.classList.remove('sn-touring'); } catch (_) {}
   clearTimeout(t.t1); clearTimeout(t.t2); clearInterval(t.follow); window.removeEventListener('resize', t.onResize);
+  // opts.onEnd: the tour finished or was skipped (its own end). A tour stopped from outside (stop(true): the page was left, Back) does not call it.
+  if (!now && t.onEnd) { var fe = t.onEnd; setTimeout(function () { try { fe(); } catch (_) {} }, 0); }
   if (now || !t.layer) { if (t.layer && t.layer.parentNode) t.layer.parentNode.removeChild(t.layer); return; }
   t.layer.classList.add('out');   // the dark lifts away slowly, like the recording
   setTimeout(function () { if (t.layer.parentNode) t.layer.parentNode.removeChild(t.layer); }, 620);
@@ -72,7 +74,7 @@ function run(key, steps, opts) {
   var layer = build(opts), hole = layer.querySelector('.tr-h'), bk = layer.querySelector('.tr-bk'), pn = layer.querySelectorAll('.tr-pn'),
       tb = layer.querySelector('.tr-t'), ti = layer.querySelector('.tr-ti'), tx = layer.querySelector('.tr-tx'), bt = layer.querySelector('.tr-bt'),
       sk = layer.querySelector('.tr-sk'), nx = layer.querySelector('.tr-nx');
-  T = { layer: layer, t1: 0, t2: 0, i: -1, onResize: null, scr: grabScroll() };
+  T = { layer: layer, t1: 0, t2: 0, i: -1, onResize: null, scr: grabScroll(), onEnd: typeof opts.onEnd === 'function' ? opts.onEnd : null };
   try { document.body.classList.add('sn-touring'); } catch (_) {}   // the floating EN / LU button steps aside: it must never sit over (or take the place of) the lit thing
   var me = T; mark(key);
   var pending = steps.slice(), cur = null, busy = false, first = true;
@@ -328,5 +330,5 @@ function auth() {
 }
 
 window.addEventListener('popstate', function () { if (T) stop(true); });   // the phone's Back button: a RUNNING tour gives way at once (a tour still waiting for its page keeps waiting)
-window.snTour = { run: run, page: page, sheet: sheet, auth: auth, defs: { pages: PAGES, sheets: SHEETS }, stop: function () { clearTimeout(_pt); stop(true); }, seen: seen, active: function () { return !!T; } };
+window.snTour = { run: run, page: page, sheet: sheet, auth: auth, defs: { pages: PAGES, sheets: SHEETS }, stop: function () { clearTimeout(_pt); stop(true); }, seen: seen, enabled: function () { return on(); }, active: function () { return !!T; } };
 })();
