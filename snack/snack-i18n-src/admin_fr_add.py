@@ -336,18 +336,14 @@ D = {
  'Pin the code message in the group': 'Épingler le message du code dans le groupe',
  'The bot pins it at the top of the group (it needs the Pin messages right as a group admin) and unpins the previous one.': "Le bot l'épingle en haut du groupe (il a besoin du droit Épingler des messages comme admin du groupe) et désépingle le précédent.",
 'Reply time (average)': 'Temps de réponse (moyen)',
- # --- email at sign-up + reset by email
- 'Ask for an email when signing up': "Demander un e-mail à l'inscription",
- '(the email is where a forgotten password is reset with a 6-digit code. Off = the box is optional)': "(l'e-mail sert à réinitialiser un mot de passe oublié avec un code à 6 chiffres. Désactivé = la case est facultative)",
- 'Members can reset their password by email': "Les membres peuvent réinitialiser leur mot de passe par e-mail",
- '(shows "Forgot password?" on the login page. Needs the mail login set on the server)': '(affiche « Mot de passe oublié ? » sur la page de connexion. Demande la connexion e-mail réglée sur le serveur)',
- 'Checking the mail login…': "Vérification de la connexion e-mail…", 'Send test': 'Envoyer un test',
- 'Could not read the mail status.': "Impossible de lire l'état de l'e-mail.",
- 'Type the email address to send the test to': "Saisissez l'adresse e-mail pour le test",
- 'Email': 'E-mail', 'Save email': "Enregistrer l'e-mail", 'Email saved': 'E-mail enregistré', 'Email removed': 'E-mail supprimé',
- 'Enter a valid email address': 'Saisissez une adresse e-mail valide',
- '(password reset codes are sent here': '(les codes de réinitialisation sont envoyés ici', ', confirmed': ', confirmé', ', not confirmed yet': ', pas encore confirmé',
- 'No email saved': 'Aucun e-mail enregistré',
+ # --- forgot password by text message (MarzSMS)
+ 'Members can reset their password by text message': "Les membres peuvent réinitialiser leur mot de passe par SMS",
+ '(shows "Forgot password?" on the login page. A 6-digit code is texted to the member\'s own phone number through MarzSMS. Needs the MarzSMS key set on the server)': '(affiche « Mot de passe oublié ? » sur la page de connexion. Un code à 6 chiffres est envoyé par SMS au numéro du membre via MarzSMS. Demande la clé MarzSMS réglée sur le serveur)',
+ 'Text messages per day, at most': 'SMS par jour, au maximum', '(every text costs money. 0 = send none)': "(chaque SMS coûte de l'argent. 0 = n'en envoyer aucun)",
+ 'Checking the MarzSMS key…': "Vérification de la clé MarzSMS…", 'Send test': 'Envoyer un test',
+ 'Could not read the text-message status.': "Impossible de lire l'état des SMS.",
+ 'Type the phone number to send the test to': 'Saisissez le numéro de téléphone pour le test',
+ 'Send a test text to this phone…': 'Envoyer un SMS de test à ce numéro…',
 }
 # sentences with a changing part (day, time, count, name)
 P = [

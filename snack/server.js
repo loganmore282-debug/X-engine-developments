@@ -6,7 +6,6 @@ const { createFailGuard } = require('./security-guard');
 const totp = require('./totp');
 const passwordVault = require('./password-vault');
 const captcha = require('./captcha');
-const mailer = require('./mailer');
 const bankpay = require('./bankpay');
 const express     = require('express');
 const admin       = require('firebase-admin');
@@ -455,8 +454,8 @@ function regionAmt(n) {
   return Math.max(step, Math.round(v / step) * step);
 }
 const REGION_IS_UG = DEFAULT_REGION_KEY === 'ug';
-// Email at sign-up + password reset by an emailed code belongs to the UGANDA copy only: the Cameroon copy has no email box, no "Forgot password?" and none of the routes.
-const EMAIL_FEATURE = REGION_IS_UG || process.env.SNACK_EMAIL_FEATURE === '1';   // the env switch exists only so the tests can run the screens in the default (Cameroon) region
+// "Forgot password?" by a 6-digit text message (MarzSMS) belongs to the UGANDA copy only: the Cameroon copy has no "Forgot password?" and none of the routes.
+const RESET_FEATURE = REGION_IS_UG || process.env.SNACK_RESET_FEATURE === '1';   // the env switch exists only so the tests can run the screens in the default (Cameroon) region
 let _mainAllowedHosts = [];
 let _baseDomain = 'snack-platform.com';
 let _blockRootDomain = true;
@@ -601,8 +600,9 @@ const DEFAULT_SETTINGS = {
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
   signupOtp: process.env.SNACK_SIGNUP_OTP !== '0',
-  // Email: Create Account asks for an email address, and a member who forgot the password gets a 6-digit code at that address (Admin > Settings can switch either off; the mail login is set once on the VPS with deploy/set-mail.sh).
-  emailFeature: EMAIL_FEATURE, emailRequired: EMAIL_FEATURE && process.env.SNACK_REQUIRE_EMAIL !== '0', emailReset: EMAIL_FEATURE,
+  // Forgot password: a member gets a 6-digit code by text message at the phone number that is their login (Admin > Settings can switch it off and caps how many texts go out
+  // a day, because every text costs money; the MarzSMS key is set once on the VPS with deploy/set-sms.sh). 0 = send none.
+  resetFeature: RESET_FEATURE, smsReset: RESET_FEATURE, smsDailyCap: 300,
   // Multi-account guard: members who share an IP address with another member, who tried a withdrawal number another member already has, or who pay from the same number as another member earn no referral rewards.
   referralAntiAbuse: true,
   // An invitation code is needed to sign up, except for the very first member (checked on the server only; nothing in the app says so). Admin > Settings can lift it.
@@ -4738,10 +4738,6 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
       const done = await db.collection('users').where('registrationDone', '==', true).limit(1).get();
       if (!done.empty) return res.status(400).json({ status: 'error', code: 'REFERRAL_REQUIRED', message: 'Invitation code is required' });
     }
-    // The email address (used only to send a password-reset code): required unless Admin > Settings turned that off; when given it must be a real-looking address.
-    const emailRaw = EMAIL_FEATURE ? normEmail(textOf(req.body.email)) : ''; const settingsNow = await getSettings();
-    if (EMAIL_FEATURE && !emailRaw && settingsNow.emailRequired !== false) return res.status(400).json({ status: 'error', code: 'EMAIL_REQUIRED', message: 'Enter your email address.' });
-    if (emailRaw && !mailer.validAddr(emailRaw)) return res.status(400).json({ status: 'error', code: 'BAD_EMAIL', message: 'That email address is not valid.' });
     // The Create Account screen's OTP box: the OTP button asks /auth/otp for a 5-digit code (a picture + the digits, filled into the box). The code is single use,
     // lives 5 minutes and is checked here, so a made-up code never passes. Switch off with the setting `signupOtp` = false.
     if ((await getSettings()).signupOtp !== false) {
@@ -4756,8 +4752,7 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
     const uid = newMemberUid();
     const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent({
-      uid, phone, passwordHash: await scryptHashAsync(password), ...sealedPasswordField(uid, password), failCount: 0, createdAt: FieldValue.serverTimestamp(),
-      ...(emailRaw ? { email: emailRaw, emailVerified: false, emailAddedAt: FieldValue.serverTimestamp() } : {})
+      uid, phone, passwordHash: await scryptHashAsync(password), ...sealedPasswordField(uid, password), failCount: 0, createdAt: FieldValue.serverTimestamp()
     });
     if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
     noteMemberIp(uid, req.ip);
@@ -4921,67 +4916,100 @@ app.post('/auth/password/change', memberAuthLimiter, async (req, res) => {
   }
 });
 
-// ---------- EMAIL: a password-reset code, and adding / changing the email while signed in ----------
-// The code is 6 digits from the system's secure random generator, kept only as a salted HMAC (never the digits), valid 10 minutes, burned after 5 wrong tries, one
-// active code per member (a new one replaces the old), at most one a minute and five an hour. The reset answers the same whether or not the number has an account or an
-// email, so nobody can use it to find out who is a member, and the mail goes out in the background so the answer time says nothing either.
-const normEmail = v => String(v == null ? '' : v).trim().toLowerCase().slice(0, 120);
-const maskEmail = e => { const m = /^([^@]+)@(.+)$/.exec(String(e || '')); if (!m) return ''; const d = m[2].split('.'); return m[1][0] + '***@' + d[0][0] + '***.' + d.slice(1).join('.'); };
-const EMAIL_CODE_TTL = 10 * 60 * 1000, EMAIL_CODE_TRIES = 5, EMAIL_RESEND_MS = Number(process.env.SNACK_EMAIL_RESEND_MS) >= 0 ? Number(process.env.SNACK_EMAIL_RESEND_MS) : 60 * 1000, EMAIL_SENDS_PER_HOUR = 5;   // (the resend wait can be shortened by the environment only for the automated tests)
-const emailPepper = () => String(process.env.ADMIN_KEY || process.env.FIREBASE_SERVICE_ACCOUNT || process.env.MONGODB_URI || 'snack-email-code').slice(0, 96);
-const emailCodeHash = (salt, code) => crypto.createHmac('sha256', emailPepper()).update(salt + ':' + code).digest('hex');
-const mailConfig = () => mailer.configFrom(process.env);
-// Makes a new code for one slot (purpose + owner) and stores its hash. Returns { code } or { why } (a code asked for too soon / too often is not made).
-async function issueEmailCode(slot, email, extra) {
-  return withLock('emailcode:' + slot, async () => {
-    const ref = db.collection('emailCodes').doc(slot), snap = await ref.get(), old = snap.exists ? snap.data() : {}, now = Date.now();
-    if (now - (Number(old.sentAt) || 0) < EMAIL_RESEND_MS) return { why: 'cooldown' };
+// ---------- FORGOT PASSWORD: a 6-digit code by text message (MarzSMS) ----------
+// The code is 6 digits from the system's secure random generator, kept only as a salted HMAC (never the digits), valid 10 minutes, burned after 5 wrong tries, one active
+// code per member (a new one replaces the old), at most one a minute and five an hour per member. The text goes ONLY to the phone number that is the account's own login,
+// never to a number typed in the request, and only for a number that has an account: the answer is the same for every number (so nobody can use it to find out who is a
+// member) and the text is sent in the background so the answer time says nothing either. Every text costs money, so a day's total is capped (Admin > Settings; 0 = none).
+const RESET_CODE_TTL = 10 * 60 * 1000, RESET_CODE_TRIES = 5, RESET_RESEND_MS = Number(process.env.SNACK_RESET_RESEND_MS) >= 0 ? Number(process.env.SNACK_RESET_RESEND_MS) : 60 * 1000, RESET_SENDS_PER_HOUR = 5;   // (the resend wait can be shortened by the environment only for the automated tests)
+const resetPepper = () => String(process.env.ADMIN_KEY || process.env.FIREBASE_SERVICE_ACCOUNT || process.env.MONGODB_URI || 'snack-reset-code').slice(0, 96);
+const resetCodeHash = (salt, code) => crypto.createHmac('sha256', resetPepper()).update(salt + ':' + code).digest('hex');
+const MARZSMS_BASE = process.env.MARZSMS_BASE || 'https://sms.wearemarz.com/api/v1';   // (a different address only for the automated tests)
+const marzSmsReady = () => !!String(process.env.MARZSMS_KEY || '').trim();
+// MarzSMS is a SEPARATE MarzPay product (its own dashboard and key, MARZSMS_KEY = base64 of "api_key:api_secret"). One transient failure (a network error, a timeout or a 5xx) is retried
+// once; a 4xx is a definite answer (bad key, bad number, out of credit) and is never retried. MarzSMS answers {success,message,error} with no `status` field, so resp.ok decides.
+async function marzSmsSend(recipient, message) {
+  const attempt = async () => {
+    let resp;
+    try {
+      resp = await fetch(MARZSMS_BASE + '/sms/send', { method: 'POST', signal: AbortSignal.timeout(10000),
+        headers: { 'Authorization': 'Basic ' + String(process.env.MARZSMS_KEY || '').trim(), 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient, message }) });
+    } catch (e) { e.transient = true; throw e; }
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.success === false) { const err = new Error(String(data.message || data.error || ('MarzSMS HTTP ' + resp.status)).slice(0, 160)); err.transient = resp.status >= 500; throw err; }
+    return data;
+  };
+  try { return await attempt(); }
+  catch (e) { if (!e.transient) throw e; await new Promise(r => setTimeout(r, 400)); return attempt(); }
+}
+// Counts today's texts (Uganda day) against the cap; false = the cap is reached and nothing is sent.
+async function takeSmsBudget(sett) {
+  const cap = Math.max(0, Math.floor(Number(sett && sett.smsDailyCap)));
+  const day = new Date(Date.now() + DEFAULT_REGION.utcOffsetMin * 60000).toISOString().slice(0, 10);
+  return withLock('smsbudget', async () => {
+    const ref = db.collection('smsLog').doc(day), snap = await ref.get(), used = snap.exists ? (Number(snap.data().count) || 0) : 0;
+    if (!(used < cap)) return false;
+    await ref.set({ count: used + 1, day });
+    return true;
+  });
+}
+async function smsBudgetState() {
+  const sett = await getSettings(), day = new Date(Date.now() + DEFAULT_REGION.utcOffsetMin * 60000).toISOString().slice(0, 10);
+  const snap = await db.collection('smsLog').doc(day).get();
+  return { used: snap.exists ? (Number(snap.data().count) || 0) : 0, cap: Math.max(0, Math.floor(Number(sett.smsDailyCap) || 0)) };
+}
+// Makes a new code for one member and stores its hash. Returns { code } or { why } (a code asked for too soon / too often is not made).
+async function issueResetCode(slot) {
+  return withLock('resetcode:' + slot, async () => {
+    const ref = db.collection('resetCodes').doc(slot), snap = await ref.get(), old = snap.exists ? snap.data() : {}, now = Date.now();
+    if (now - (Number(old.sentAt) || 0) < RESET_RESEND_MS) return { why: 'cooldown' };
     const recent = (Array.isArray(old.sends) ? old.sends : []).filter(t => now - t < 3600000);
-    if (recent.length >= EMAIL_SENDS_PER_HOUR) return { why: 'limit' };
+    if (recent.length >= RESET_SENDS_PER_HOUR) return { why: 'limit' };
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'), salt = crypto.randomBytes(8).toString('hex');
-    await ref.set(Object.assign({ hash: emailCodeHash(salt, code), salt, email, expiresAt: now + EMAIL_CODE_TTL, tries: 0, sentAt: now, sends: recent.concat(now) }, extra || {}));
+    await ref.set({ hash: resetCodeHash(salt, code), salt, expiresAt: now + RESET_CODE_TTL, tries: 0, sentAt: now, sends: recent.concat(now) });
     return { code };
   });
 }
 // Checks a code. A right code is used up at once; a wrong one counts a try, and the fifth wrong try burns the code.
-async function takeEmailCode(slot, code) {
-  return withLock('emailcode:' + slot, async () => {
-    const ref = db.collection('emailCodes').doc(slot), snap = await ref.get();
+async function takeResetCode(slot, code) {
+  return withLock('resetcode:' + slot, async () => {
+    const ref = db.collection('resetCodes').doc(slot), snap = await ref.get();
     if (!snap.exists) return { ok: false };
     const d = snap.data();
-    if (!(Number(d.expiresAt) > Date.now()) || (Number(d.tries) || 0) >= EMAIL_CODE_TRIES || !d.hash) { await ref.update({ expiresAt: 0, hash: '' }).catch(() => {}); return { ok: false }; }
-    const given = Buffer.from(emailCodeHash(String(d.salt || ''), String(code || '').replace(/\D/g, '').slice(0, 6)), 'hex'), real = Buffer.from(String(d.hash), 'hex');
+    if (!(Number(d.expiresAt) > Date.now()) || (Number(d.tries) || 0) >= RESET_CODE_TRIES || !d.hash) { await ref.update({ expiresAt: 0, hash: '' }).catch(() => {}); return { ok: false }; }
+    const given = Buffer.from(resetCodeHash(String(d.salt || ''), String(code || '').replace(/\D/g, '').slice(0, 6)), 'hex'), real = Buffer.from(String(d.hash), 'hex');
     const same = given.length === real.length && crypto.timingSafeEqual(given, real);
-    if (!same) { const tries = (Number(d.tries) || 0) + 1; await ref.update(tries >= EMAIL_CODE_TRIES ? { tries, expiresAt: 0, hash: '' } : { tries }); return { ok: false }; }
-    await ref.update({ expiresAt: 0, hash: '', tries: EMAIL_CODE_TRIES });   // used: it can never be used again
-    return { ok: true, email: d.email || '', data: d };
+    if (!same) { const tries = (Number(d.tries) || 0) + 1; await ref.update(tries >= RESET_CODE_TRIES ? { tries, expiresAt: 0, hash: '' } : { tries }); return { ok: false }; }
+    await ref.update({ expiresAt: 0, hash: '', tries: RESET_CODE_TRIES });   // used: it can never be used again
+    return { ok: true };
   });
 }
-// The message (French first in Cameroon, English in Uganda).
-async function sendEmailCode(to, code, kind) {
-  const brand = brandName(await getSettings()), mins = EMAIL_CODE_TTL / 60000, reset = kind === 'reset';
-  const en = { subject: reset ? `Your ${brand} password reset code` : `Confirm your email for ${brand}`, lead: reset ? `Your ${brand} password reset code is:` : `Your ${brand} email confirmation code is:`, tail: `It works for ${mins} minutes and only once. If you did not ask for it, ignore this email: nothing has changed. Never tell this code to anyone. ${brand} staff will never ask for it.` };
-  const fr = { subject: reset ? `Votre code de réinitialisation du mot de passe ${brand}` : `Confirmez votre e-mail pour ${brand}`, lead: reset ? `Votre code de réinitialisation du mot de passe ${brand} est :` : `Votre code de confirmation d’e-mail ${brand} est :`, tail: `Il est valable ${mins} minutes et une seule fois. Si vous ne l’avez pas demandé, ignorez cet e-mail : rien n’a changé. Ne donnez jamais ce code à personne. L’équipe ${brand} ne le demandera jamais.` };
-  const langs = REGION_IS_UG ? [en] : [fr, en];
-  const text = langs.map(l => `${l.lead}\n\n${code}\n\n${l.tail}`).join('\n\n----------\n\n');
-  const html = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;color:#1f2937">' + langs.map(l => `<p style="font-size:15px;margin:18px 0 8px">${l.lead}</p><p style="font-size:30px;letter-spacing:6px;font-weight:700;margin:6px 0 14px;color:#111">${code}</p><p style="font-size:13px;color:#6b7280;line-height:1.5">${l.tail}</p>`).join('<hr style="border:0;border-top:1px solid #e5e7eb;margin:20px 0">') + '</div>';
-  return mailer.send({ to, subject: langs[0].subject, text, html }, mailConfig());
+// The text (plain ASCII, one SMS segment).
+async function resetSmsText(code) {
+  const brand = String(brandName(await getSettings()) || 'Snack').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 20) || 'Snack';
+  return code + ' is your ' + brand + ' password reset code. It works for ' + (RESET_CODE_TTL / 60000) + ' minutes. Never share it with anyone.';
 }
-const emailCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false,
+// 40 asks per 15 minutes per address (mobile networks put many members behind one address, so this is a loose net; what really limits texts is one a minute and five an hour per member, no text for an unknown number, and the daily cap)
+const resetCodeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Wait a few minutes and try again.' } });
-const RESET_SENT_MSG = 'If this phone number has an email address saved, a 6-digit code was sent to it. It works for 10 minutes.';
-app.use(['/auth/reset', '/auth/email', '/admin/email', '/admin/user/set-email'], (req, res, next) => EMAIL_FEATURE ? next() : res.status(404).json({ status: 'error', message: 'Not found' }));
-app.post('/auth/reset/request', emailCodeLimiter, async (req, res) => {
+const RESET_SENT_MSG = 'If this phone number has an account, a 6-digit code was sent to it by text message. It works for 10 minutes.';
+app.use(['/auth/reset', '/admin/sms'], (req, res, next) => RESET_FEATURE ? next() : res.status(404).json({ status: 'error', message: 'Not found' }));
+app.post('/auth/reset/request', resetCodeLimiter, async (req, res) => {
   if (await telegramOnlyBlocked(req, res)) return;
   try {
-    if ((await getSettings()).emailReset === false) return res.status(403).json({ status: 'error', code: 'RESET_OFF', message: 'Resetting the password by email is switched off. Please contact customer service.' });
-    if (!mailConfig().ready) return res.status(503).json({ status: 'error', code: 'EMAIL_NOT_SET_UP', message: 'Email is not available right now. Please contact customer service.' });
+    const sett = await getSettings();
+    if (sett.smsReset === false) return res.status(403).json({ status: 'error', code: 'RESET_OFF', message: 'Resetting the password by text message is switched off. Please contact customer service.' });
+    if (!marzSmsReady()) return res.status(503).json({ status: 'error', code: 'SMS_NOT_SET_UP', message: 'Text messages are not available right now. Please contact customer service.' });
     const phone = cleanPhone(textOf(req.body.phone));
     if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: badPhoneMessage() });
     const snap = await db.collection('authAccounts').doc(memberAccountId(phone)).get(), acct = snap.exists ? snap.data() : null;
-    if (acct && mailer.validAddr(String(acct.email || ''))) {
-      // in the background: the answer is the same, and as quick, for every number
-      issueEmailCode('reset:' + snap.id, acct.email).then(r => r.code ? sendEmailCode(acct.email, r.code, 'reset') : null).catch(e => console.warn('Reset email not sent: ' + String(e.message).slice(0, 160)));
+    if (acct && acct.phone) {
+      // in the background: the answer is the same, and as quick, for every number. The text goes to the account's OWN saved number.
+      issueResetCode(snap.id).then(async r => {
+        if (!r.code) return;
+        if (!(await takeSmsBudget(sett))) { console.warn('Reset text not sent: the daily text limit is reached.'); return; }
+        await marzSmsSend(cleanPhone(String(acct.phone)) || phone, await resetSmsText(r.code));
+      }).catch(e => console.warn('Reset text not sent: ' + String(e.message).slice(0, 160)));
     }
     res.json({ status: 'success', message: RESET_SENT_MSG });
   } catch (e) { console.error('reset request:', e.message); res.status(500).json({ status: 'error', message: 'Could not send the code right now. Please try again.' }); }
@@ -4989,82 +5017,40 @@ app.post('/auth/reset/request', emailCodeLimiter, async (req, res) => {
 app.post('/auth/reset/confirm', memberAuthLimiter, async (req, res) => {
   if (await telegramOnlyBlocked(req, res)) return;
   try {
-    if ((await getSettings()).emailReset === false) return res.status(403).json({ status: 'error', code: 'RESET_OFF', message: 'Resetting the password by email is switched off. Please contact customer service.' });
+    if ((await getSettings()).smsReset === false) return res.status(403).json({ status: 'error', code: 'RESET_OFF', message: 'Resetting the password by text message is switched off. Please contact customer service.' });
     const phone = cleanPhone(textOf(req.body.phone)), code = textOf(req.body.code).replace(/\D/g, '');
     const password = tidyPassword(passwordOf(req.body.password));
     const bad = () => res.status(400).json({ status: 'error', code: 'BAD_CODE', message: 'That code is not correct or has expired. Ask for a new one.' });
     if (!phone || code.length !== 6) return bad();
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX) return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
     const snap = await db.collection('authAccounts').doc(memberAccountId(phone)).get();
-    if (!snap.exists) { await takeEmailCode('reset:none', code).catch(() => {}); return bad(); }   // the same answer for an unknown number
-    const taken = await takeEmailCode('reset:' + snap.id, code);
+    if (!snap.exists) { await takeResetCode('none', code).catch(() => {}); return bad(); }   // the same answer for an unknown number
+    const taken = await takeResetCode(snap.id, code);
     if (!taken.ok) return bad();
     await setMemberPassword(snap.data().uid, password);   // ends every session; the member signs in with the new password
-    await snap.ref.update({ emailVerified: true }).catch(() => {});
-    try { logSecurityEvent(String(snap.data().uid), 'password_reset_by_email', { ip: req.ip }); } catch (_) {}
+    try { logSecurityEvent(String(snap.data().uid), 'password_reset_by_sms', { ip: req.ip }); } catch (_) {}
     res.json({ status: 'success', message: 'Your password was changed. Sign in with the new password.' });
   } catch (e) { console.error('reset confirm:', e.message); res.status(500).json({ status: 'error', message: 'Could not change the password right now. Please try again.' }); }
 });
-// Signed in: what email is saved (masked), and adding / changing it. Changing it needs the current password AND a code sent to the NEW address.
-app.post('/auth/email/status', memberAuthLimiter, async (req, res) => {
-  try {
-    const decoded = await _decodeAuth(req); if (!decoded) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
-    const acct = await findAccountByUid(decoded.uid), s = await getSettings();
-    res.json({ status: 'success', email: acct ? maskEmail(acct.email) : '', verified: !!(acct && acct.emailVerified), canSend: mailConfig().ready, resetOn: s.emailReset !== false });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read your email.' }); }
-});
-app.post('/auth/email/send', emailCodeLimiter, async (req, res) => {
-  try {
-    const decoded = await _decodeAuth(req); if (!decoded) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
-    if (!mailConfig().ready) return res.status(503).json({ status: 'error', code: 'EMAIL_NOT_SET_UP', message: 'Email is not available right now. Please contact customer service.' });
-    const email = normEmail(textOf(req.body.email)); if (!mailer.validAddr(email)) return res.status(400).json({ status: 'error', code: 'BAD_EMAIL', message: 'That email address is not valid.' });
-    const acct = await findAccountByUid(decoded.uid); if (!acct) return res.status(404).json({ status: 'error', message: 'Account not found' });
-    if (acct.lockedUntil && tsMillis(acct.lockedUntil) > Date.now()) return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong attempts. Try again in a few minutes.' });
-    const given = passwordOf(req.body.password); let ok = await scryptVerifyAsync(given, acct.passwordHash);
-    if (!ok) for (const alt of passwordRetries(given)) { if (await scryptVerifyAsync(alt, acct.passwordHash)) { ok = true; break; } }
-    if (!ok) { await recordLoginFailure(acct.id); return res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Your current password is incorrect.' }); }
-    const r = await issueEmailCode('verify:' + decoded.uid, email, { uid: String(decoded.uid) });
-    if (!r.code) return res.status(429).json({ status: 'error', code: 'TOO_SOON', message: r.why === 'limit' ? 'Too many codes asked for. Try again in an hour.' : 'A code was just sent. Wait a minute before asking for another.' });
-    try { await sendEmailCode(email, r.code, 'verify'); } catch (e) { console.warn('Verify email not sent: ' + String(e.message).slice(0, 160)); return res.status(502).json({ status: 'error', code: 'EMAIL_FAILED', message: 'The email could not be sent. Check the address and try again.' }); }
-    res.json({ status: 'success', message: 'A 6-digit code was sent to ' + maskEmail(email) + '.' });
-  } catch (e) { console.error('email send:', e.message); res.status(500).json({ status: 'error', message: 'Could not send the code right now.' }); }
-});
-app.post('/auth/email/confirm', memberAuthLimiter, async (req, res) => {
-  try {
-    const decoded = await _decodeAuth(req); if (!decoded) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
-    const taken = await takeEmailCode('verify:' + decoded.uid, textOf(req.body.code).replace(/\D/g, ''));
-    if (!taken.ok || !mailer.validAddr(taken.email)) return res.status(400).json({ status: 'error', code: 'BAD_CODE', message: 'That code is not correct or has expired. Ask for a new one.' });
-    const acct = await findAccountByUid(decoded.uid); if (!acct) return res.status(404).json({ status: 'error', message: 'Account not found' });
-    await acct.ref.update({ email: taken.email, emailVerified: true, emailAddedAt: FieldValue.serverTimestamp() });
-    res.json({ status: 'success', email: maskEmail(taken.email), message: 'Your email is saved.' });
-  } catch (e) { console.error('email confirm:', e.message); res.status(500).json({ status: 'error', message: 'Could not save your email right now.' }); }
-});
-// Admin: is the mail login set on the server, send a test, and set / clear one member's email (for a member who mistyped it or has none).
-app.get('/admin/email/status', (req, res) => {
-  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const c = mailConfig(); res.json({ status: 'success', ready: c.ready, host: c.host, port: c.port, secure: c.secure, from: c.from, loginSet: !!(c.user && c.pass) });
-});
-let _lastMailTest = 0;
-app.post('/admin/email/test', async (req, res) => {
+// Admin: is the MarzSMS key set on the server, how many texts went out today, and send one test text to a number.
+app.get('/admin/sms/status', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  if (Date.now() - _lastMailTest < 8000) return res.status(429).json({ status: 'error', message: 'Wait a few seconds before sending another test.' });
-  _lastMailTest = Date.now();
-  const to = normEmail(textOf(req.body.to)); if (!mailer.validAddr(to)) return res.status(400).json({ status: 'error', message: 'Type the email address to send the test to.' });
-  try { await sendEmailCode(to, '123456', 'verify'); logAdminAction(req, 'email_test_sent', {}); res.json({ status: 'success', message: 'Test email sent to ' + maskEmail(to) + '. It shows the code 123456.' }); }
-  catch (e) { res.status(502).json({ status: 'error', message: String(e.message).slice(0, 220) }); }
+  try { const b = await smsBudgetState(); res.json({ status: 'success', ready: marzSmsReady(), used: b.used, cap: b.cap }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the text-message status.' }); }
 });
-app.post('/admin/user/set-email', async (req, res) => {
+app.post('/admin/sms/test', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const userId = String(req.body.userId || ''), email = normEmail(textOf(req.body.email));
-  if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
-  if (email && !mailer.validAddr(email)) return res.status(400).json({ status: 'error', message: 'That email address is not valid.' });
+  if (!marzSmsReady()) return res.status(503).json({ status: 'error', message: 'The MarzSMS key is not set on the server yet. Run  bash /srv/snack-src/snack/deploy/set-sms.sh  on the VPS.' });
+  if (Date.now() - _lastSmsTest < 8000) return res.status(429).json({ status: 'error', message: 'Wait a few seconds before sending another test.' });
+  const to = cleanPhone(textOf(req.body.to)); if (!to) return res.status(400).json({ status: 'error', message: 'Type the phone number the test text should go to.' });
+  _lastSmsTest = Date.now();
   try {
-    const acct = await findAccountByUid(userId); if (!acct) return res.status(404).json({ status: 'error', message: 'No login exists for this member' });
-    await acct.ref.update(email ? { email, emailVerified: false, emailAddedAt: FieldValue.serverTimestamp() } : { email: FieldValue.delete(), emailVerified: false });
-    logAdminAction(req, 'user_email_set', { userId, cleared: !email });
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+    if (!(await takeSmsBudget(await getSettings()))) return res.status(429).json({ status: 'error', message: 'The daily text limit is reached (Settings > text messages per day).' });
+    await marzSmsSend(to, await resetSmsText('123456'));
+    logAdminAction(req, 'sms_test_sent', {}); res.json({ status: 'success', message: 'Test text sent to ' + to + '. If it does not arrive in a minute, check the MarzSMS balance and key.' });
+  } catch (e) { res.status(502).json({ status: 'error', message: 'MarzSMS refused it: ' + String(e.message).slice(0, 140) }); }
 });
+let _lastSmsTest = 0;
 app.post('/auth/session/activity', async (req, res) => {
   if (!(await verifyAuth(req))) return res.status(401).json({ status: 'error', message: 'Session expired. Log in again.' });
   res.json({ status: 'success' });
@@ -5237,7 +5223,7 @@ app.get('/admin/settings', async (req, res) => {
 const SETTINGS_CRITICAL_RANGES = {
   withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
-  maxWithdrawalsPerDay: [0, 1000],
+  maxWithdrawalsPerDay: [0, 1000], smsDailyCap: [0, 100000],
   autoApproveMinSec: [0, 86400], autoApproveMaxSec: [0, 86400], autoApproveMaxAmount: [0, MAX_MONEY_AMOUNT],
   // 0 = not scheduled; upper bound is a plain sanity cap (year 2100), not a
   // real business constraint -- an admin fat-fingering a date shouldn't be
@@ -5255,7 +5241,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['emailRequired', 'emailReset', 'referralAntiAbuse', 'tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['smsReset', 'referralAntiAbuse', 'tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -5275,8 +5261,8 @@ app.post('/admin/settings/update', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const updates = req.body.settings || {};
-    delete updates.emailFeature;   // set by the copy itself (Uganda only), never by a save
-    if (!EMAIL_FEATURE) { delete updates.emailRequired; delete updates.emailReset; }
+    delete updates.resetFeature;   // set by the copy itself (Uganda only), never by a save
+    if (!RESET_FEATURE) { delete updates.smsReset; delete updates.smsDailyCap; }
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
@@ -6096,9 +6082,8 @@ app.post('/admin/user/detail', async (req, res) => {
       const t = d.data();
       if (EARNING_TX_TYPES.includes(t.type)) earnedBreakdown[t.type] += finiteMoney(t.amount);
     });
-    const loginAcct = await findAccountByUid(userId).catch(() => null);
     res.json({
-      status: 'success', user: { id: uSnap.id, ...userSafe, hasPayoutPin: !!transactionPinHash, loginEmail: (loginAcct && loginAcct.email) || '', emailVerified: !!(loginAcct && loginAcct.emailVerified) },
+      status: 'success', user: { id: uSnap.id, ...userSafe, hasPayoutPin: !!transactionPinHash },
       investments: invSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       transactions: txSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       withdrawals: witSnap.docs.map(d => ({ id: d.id, ...d.data() })),

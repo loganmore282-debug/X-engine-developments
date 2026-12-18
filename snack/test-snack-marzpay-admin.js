@@ -72,12 +72,13 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
     for (const c of collects.values()) if (c.status === 'processing') c.status = 'completed';
     await p.click('[data-bpdchk]'); await sleep(2200);
     ok((await J('GET', '/account', null, T)).j.account.walletBalance === 50000 - 20000 + 10000, 'Check status credited the second recharge once (UGX 10,000)');
-    // Settings: the Uganda copy has the Email switches and the mail state (this test server has no mail login)
+    // Settings: the Uganda copy has the text-message switch, the daily cap and the MarzSMS state (this test server has no MarzSMS key), and nothing about email
     await tab('settings'); await sleep(800);
-    ok(await p.evaluate(() => !!document.getElementById('sEmailReq') && !!document.getElementById('sEmailReset') && !!document.getElementById('emTestBtn')), 'Settings (Uganda) has the Email switches and the test box');
-    ok(/mail login is not set/i.test(await p.evaluate(() => document.getElementById('emailState').innerText)), 'and says the mail login is not set yet');
-    await p.uncheck('#sEmailReq'); await p.click('#saveRates'); await sleep(1200);
-    ok((await (await fetch('http://127.0.0.1:' + BACK + '/public/settings')).json()).settings.emailRequired === false, 'switching "Ask for an email" off is saved');
+    ok(await p.evaluate(() => !!document.getElementById('sSmsReset') && !!document.getElementById('sSmsCap') && !!document.getElementById('smsTestBtn')), 'Settings (Uganda) has the text-reset switch, the daily cap and the test box');
+    ok(/MarzSMS key is not set/i.test(await p.evaluate(() => document.getElementById('smsState').innerText)), 'and says the MarzSMS key is not set yet');
+    ok(!(await p.evaluate(() => !!document.getElementById('sEmailReq') || !!document.getElementById('emTestBtn'))), 'and no email switch is left');
+    await p.uncheck('#sSmsReset'); await p.fill('#sSmsCap', '120'); await p.click('#saveRates'); await sleep(1200);
+    const ss = (await (await fetch('http://127.0.0.1:' + BACK + '/public/settings')).json()).settings; ok(ss.smsReset === false && ss.smsDailyCap === 120, 'switching the text reset off and setting the daily cap is saved');
     ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   } catch (e) { fails++; console.log('ERROR', e.stack || e); }
   await br.close(); child.kill(); fake.close(); front.close();

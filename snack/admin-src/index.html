@@ -2124,12 +2124,7 @@ async function openUser(uid){
       <button class="btn ${u.status==='banned'?'ghost':'danger'} sm" id="banBtn">${u.status==='banned'?'Unban':'Ban'}</button>
       <button class="btn danger sm" id="delBtn" title="Permanently deletes the login and personal data. Investments/transactions/withdrawals are kept as financial records.">Delete account</button>`:'<p class="muted" style="margin:0">Credit, debit, ban and delete are owner-only.</p>'}
     </div>
-    ${SESSION_ROLE==='owner'&&ADMIN_UG?`<label style="margin-top:14px">Email <span class="muted">(password reset codes are sent here${u.loginEmail?(u.emailVerified?', confirmed':', not confirmed yet'):''})</span></label>
-    <div class="row">
-      <div style="flex:2"><input id="emSet" type="email" value="${esc(u.loginEmail||'')}" placeholder="No email saved"></div>
-      <button class="btn sky sm" id="emSetBtn" title="Save this email for the member. Empty removes it.">Save email</button>
-    </div>
-    <label style="margin-top:14px">Reset password</label>
+    ${SESSION_ROLE==='owner'?`<label style="margin-top:14px">Reset password</label>
     <div class="row">
       <div style="flex:2"><input id="pwNew" type="text" placeholder="New password (min 6 chars)"></div>
       <button class="btn sky sm" id="pwBtn" title="Set a new login password for this user">Reset password</button>
@@ -2269,15 +2264,6 @@ async function openUser(uid){
     });
     $('pwCopyBtn')?.addEventListener('click', async()=>{ try{ await navigator.clipboard.writeText($('pwShown').value); toast('Copied','ok'); }catch(_){ $('pwShown').select(); toast('Press copy on your keyboard','ok'); } });
   }
-  $('emSetBtn')?.addEventListener('click', async()=>{
-    const em=$('emSet').value.trim();
-    if(em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return toast('Enter a valid email address','err');
-    if(!confirm(em?`Save ${em} as the email of ${u.phone}?`:`Remove the email of ${u.phone}? They will not be able to reset their password by email.`)) return;
-    const b=$('emSetBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Saving…';
-    const d=await api('/admin/user/set-email',{userId:uid,email:em});
-    b.disabled=false; b.textContent=lbl;
-    toast(d.status==='success'?(em?'Email saved':'Email removed'):(d.message||'Failed'), d.status==='success'?'ok':'err');
-  });
   $('pwBtn')?.addEventListener('click', async()=>{
     const np=$('pwNew').value.trim();
     if(np.length<6) return toast('New password must be at least 6 characters','err');
@@ -4037,12 +4023,12 @@ async function renderSettings(){
         <label style="width:auto;margin:0"><input type="checkbox" id="sTgAuto" ${s.telegramAutoLogin===false?'':'checked'} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:12px"><span><b>Open only inside Telegram</b> <span class="muted">(a normal browser shows one screen that points to the bot, and nobody can sign up or sign in from outside Telegram. Switch off only to test in a browser. The admin panel is not affected)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sTgOnly" ${s.telegramOnly===false?'':'checked'} style="width:auto"></label></div>`:''}
-      ${ADMIN_UG?`<div class="switch-row" style="margin-top:12px"><span><b>Ask for an email when signing up</b> <span class="muted">(the email is where a forgotten password is reset with a 6-digit code. Off = the box is optional)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sEmailReq" ${s.emailRequired===false?'':'checked'} style="width:auto"></label></div>
-      <div class="switch-row" style="margin-top:8px"><span><b>Members can reset their password by email</b> <span class="muted">(shows "Forgot password?" on the login page. Needs the mail login set on the server)</span></span>
-        <label style="width:auto;margin:0"><input type="checkbox" id="sEmailReset" ${s.emailReset===false?'':'checked'} style="width:auto"></label></div>
-      <p class="muted" id="emailState" style="margin:6px 0 0">Checking the mail login…</p>
-      <div class="row" style="margin-top:6px"><div style="flex:2"><input id="emTestTo" type="email" placeholder="Send a test email to…"></div><button class="btn sky sm" id="emTestBtn" type="button">Send test</button></div>`:''}
+      ${ADMIN_UG?`<div class="switch-row" style="margin-top:12px"><span><b>Members can reset their password by text message</b> <span class="muted">(shows "Forgot password?" on the login page. A 6-digit code is texted to the member's own phone number through MarzSMS. Needs the MarzSMS key set on the server)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sSmsReset" ${s.smsReset===false?'':'checked'} style="width:auto"></label></div>
+      <label style="margin-top:8px">Text messages per day, at most <span class="muted">(every text costs money. 0 = send none)</span></label>
+      <input id="sSmsCap" type="number" min="0" max="100000" value="${esc(String(s.smsDailyCap==null?300:s.smsDailyCap))}">
+      <p class="muted" id="smsState" style="margin:6px 0 0">Checking the MarzSMS key…</p>
+      <div class="row" style="margin-top:6px"><div style="flex:2"><input id="smsTestTo" type="tel" inputmode="numeric" placeholder="Send a test text to this phone…"></div><button class="btn sky sm" id="smsTestBtn" type="button">Send test</button></div>`:''}
       <div class="switch-row" style="margin-top:8px"><span><b>Show the guided tutorial</b> <span class="muted">(each page and the payment pages explain themselves once to a member: a dark screen with one thing lit, then SKIP / NEXT. Off = nobody sees it)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sTutorial" ${s.tutorialOn===false?'':'checked'} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Maintenance mode</b> <span class="muted">(blocks the app for users)</span></span>
@@ -4101,13 +4087,13 @@ async function renderSettings(){
   }
   ['sWitWindow','sWitFrom','sWitTo'].forEach(id=>{ const e=$(id); if(e){ e.addEventListener('change',refreshWitNow); e.addEventListener('input',refreshWitNow); } });
   refreshWitNow();
-  // Mail login status + a test email (the codes for "Forgot password?" go out through it)
-  if(ADMIN_UG) api('/admin/email/status').then(r=>{ const el=$('emailState'); if(!el) return; if(!r||r.status!=='success'){ el.textContent='Could not read the mail status.'; return; }
-    el.innerHTML=r.ready?`Mail login is set: <b>${esc(r.from||'')}</b> through ${esc(r.host)}:${esc(r.port)}. Send a test to be sure it reaches an inbox.`:`<span style="color:#d9534f"><b>The mail login is not set on the server yet.</b> Members cannot get a reset code until it is. Run <code>bash /srv/snack-src/snack/deploy/set-mail.sh</code> on the VPS.</span>`; }).catch(()=>{});
-  $('emTestBtn')?.addEventListener('click', async()=>{
-    const to=$('emTestTo').value.trim(); if(!to) return toast('Type the email address to send the test to','err');
-    const b=$('emTestBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Sending…';
-    const d=await api('/admin/email/test',{to}); b.disabled=false; b.textContent=lbl;
+  // MarzSMS key status + texts sent today + a test text (the codes for "Forgot password?" go out through it)
+  if(ADMIN_UG) api('/admin/sms/status').then(r=>{ const el=$('smsState'); if(!el) return; if(!r||r.status!=='success'){ el.textContent='Could not read the text-message status.'; return; }
+    el.innerHTML=r.ready?`The MarzSMS key is set. Texts sent today: <b>${esc(String(r.used))}</b> of ${esc(String(r.cap))}. Send a test to be sure it reaches a phone.`:`<span style="color:#d9534f"><b>The MarzSMS key is not set on the server yet.</b> Members cannot get a reset code until it is. Run <code>bash /srv/snack-src/snack/deploy/set-sms.sh</code> on the VPS.</span>`; }).catch(()=>{});
+  $('smsTestBtn')?.addEventListener('click', async()=>{
+    const to=$('smsTestTo').value.trim(); if(!to) return toast('Type the phone number to send the test to','err');
+    const b=$('smsTestBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Sending…';
+    const d=await api('/admin/sms/test',{to}); b.disabled=false; b.textContent=lbl;
     toast(d.status==='success'?(d.message||'Test sent'):(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
   { const px=$('sRefPrefix'), pv=$('sRefPrefixPreview');
@@ -4122,7 +4108,7 @@ async function renderSettings(){
     for(const id of ['sAutoMin','sAutoMax','sAutoCap']){ const t=$(id).value.trim(); if(t===''||!/^\d+$/.test(t)){ toast('The automatic withdrawal waits and limit must be whole numbers (0 is allowed).','err'); $(id).focus(); return; } }
     if(+$('sAutoMax').value < +$('sAutoMin').value){ toast('The longest wait cannot be shorter than the shortest wait.','err'); $('sAutoMax').focus(); return; }
     const upd = {
-      tutorialOn:$('sTutorial').checked, ...($('sEmailReq')?{emailRequired:$('sEmailReq').checked}:{}), ...($('sEmailReset')?{emailReset:$('sEmailReset').checked}:{}), autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
+      tutorialOn:$('sTutorial').checked, ...($('sSmsReset')?{smsReset:$('sSmsReset').checked}:{}), ...($('sSmsCap')?{smsDailyCap:Math.max(0,Math.floor(Number($('sSmsCap').value)||0))}:{}), autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked,
