@@ -229,7 +229,7 @@ function snOneLang(){
 function paintRegionChrome(){
   try {
     const d = dialPlus();
-    for (const id of ['loginDial', 'regDial']) { const el = $(id); if (el) el.textContent = d; }
+    for (const id of ['loginDial', 'regDial', 'rsDial']) { const el = $(id); if (el) el.textContent = d; }
     // The country and currency are NOT printed on the sign-in screen. They
     // were, briefly, as a way to make a wrongly-mapped address visible --
     // owner: "why showing the country and currency, that should not be
@@ -698,19 +698,22 @@ function paLogoPlay(){
 }
 function paEnter(){
   const root = $('authScroll'); if (!root) return;
-  const pane = $('registerPane').style.display !== 'none' ? $('registerPane') : $('loginPane');
+  const pane = $('registerPane').style.display !== 'none' ? $('registerPane') : ($('resetPane') && $('resetPane').style.display !== 'none') ? $('resetPane') : $('loginPane');
   const items = [$('authTitle')].concat(Array.prototype.filter.call(pane.children, el => el.offsetParent !== null && /(^| )(pa-f|pa-rem|pa-btn|pa-alt)( |$)/.test(el.className)));
   items.forEach((el, i) => { el.setAttribute('data-pa-i', i); el.style.setProperty('--pa-d', (0.17 + 0.06 * i).toFixed(2) + 's'); });
   root.classList.remove('pa-entering'); void root.offsetWidth; root.classList.add('pa-entering');
   clearTimeout(_paEnterTimer); _paEnterTimer = setTimeout(() => root.classList.remove('pa-entering'), 1100);
 }
 function showAuthTab(tab){
-  const reg = tab === 'register';
-  const changed = ($('registerPane').style.display !== 'none') !== reg;
-  $('loginPane').style.display = reg ? 'none' : '';
+  const reg = tab === 'register', rst = tab === 'reset' && !!$('resetPane') && emailResetOn();
+  const was = $('registerPane').style.display !== 'none' ? 'register' : ($('resetPane') && $('resetPane').style.display !== 'none') ? 'reset' : 'login';
+  const changed = was !== (reg ? 'register' : rst ? 'reset' : 'login');
+  $('loginPane').style.display = (reg || rst) ? 'none' : '';
   $('registerPane').style.display = reg ? '' : 'none';
-  const title = $('authTitle'); if (title) title.textContent = reg ? 'Create Account' : 'Login';
-  phoneError('login', ''); phoneError('reg', '');
+  if ($('resetPane')) { $('resetPane').style.display = rst ? '' : 'none'; if (rst) resetPaneStart(); }
+  const title = $('authTitle'); if (title) title.textContent = reg ? 'Create Account' : rst ? 'Reset password' : 'Login';
+  phoneError('login', ''); phoneError('reg', ''); phoneError('rs', '');
+  emailBoxSync();
   paSyncInvite();
   if (changed && $('authScreen').style.display !== 'none') paEnter();
   stopSmsCodeListener();
@@ -749,6 +752,8 @@ function fbErrMsg(e){
   if (code === 'auth/user-not-found') return 'No account found for that number.';
   if (code === 'auth/bad-otp') { try { window._snOtpId = ''; const b = $('regOtpBtn'); if (b) { b.className = 'pa-otpbtn'; b.textContent = 'OTP'; } const o = $('regOtp'); if (o) o.value = ''; } catch (_) {} return 'Incorrect OTP, please retry'; }
   if (code === 'auth/referral-required') return 'Invitation code is required';
+  if (code === 'auth/email-required') return 'Enter your email address.';
+  if (code === 'auth/bad-email') return 'Enter a valid email address.';
   if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
   if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
   if (code === 'auth/too-many-requests') return 'Too many attempts. Try again shortly.';
@@ -823,7 +828,7 @@ async function storeCredentialIfPossible(email, pass, displayPhone){
 }
 // The red line under the phone box ('login' or 'reg' screen). Only the phone number gets a line (as on the owner's screen); every other
 // refusal is the notice in the middle of the screen.
-function phoneError(which, msg){ const el = $(which === 'reg' ? 'regPhoneErr' : 'loginPhoneErr'); if (el) el.textContent = msg || ''; }
+function phoneError(which, msg){ const el = $(which === 'reg' ? 'regPhoneErr' : which === 'rs' ? 'rsPhoneErr' : 'loginPhoneErr'); if (el) el.textContent = msg || ''; }
 // What the red line says: the length AND the first digit (Cameroon: 9 digits starting with 6). A number typed with a leading 0 loses that 0, so
 // "059672005" is 8 digits starting with 5 -- saying only "9 digits" looked wrong to someone who had typed nine.
 function phoneErrorText(){ const pf = regionPrefixes(); return 'Enter ' + phoneLenWords() + ' digits' + (pf.length ? ' starting with ' + pf.join(' or ') : ''); }
@@ -1235,6 +1240,7 @@ async function boot(){
     repaintAfterBootData();
   }).catch(() => {});
   STATE.settings = s.status === 'success' ? s.settings : {};
+  try { emailBoxSync(); } catch (_) {}
   // The region that owns this hostname, so the landing screen, Sign Up and
   // the product list already read in the right currency before anybody has
   // signed in. Replaced by the MEMBER's own region the moment /account
@@ -5547,7 +5553,7 @@ async function renderAccount(){
     + '<div class="sn-two"><div><b>' + esc(snPlain(a.walletBalance)) + '</b><i>Balance</i></div><div><b>' + esc(snPlain(a.totalDeposited)) + '</b><i>Recharge</i></div></div>'
     + '<div class="sn-two sn-btns"><button type="button" onclick="openDepositSheet()">Recharge</button><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></section>'
     + '<div class="sn-menu">' + row(SN_ICO.msg, 'Messages', 'openMessagesSheet()', true) + row(SN_ICO.wal, 'Wallet', 'openWalletSheet()') + row(SN_ICO.rec, 'Balance Record', "openBalanceRecordSheet('all')") + row(SN_ICO.dl, 'Download APP', 'openDownloadPage()')
-    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + '</div>'
+    + row(SN_ICO.pw, 'Change Login Password', 'openChangeLoginPasswordSheet()') + (emailFeatureOn() ? row(SN_ICO.msg, 'Email', 'openEmailSheet()') : '') + '</div>'
     + '<div class="sn-menu sn-out">' + row(SN_ICO.out, 'Sign out', 'doLogout()', false, true) + '</div></div>';
   api('/messages').then(r => { if (r.status === 'success') { STATE.messages = r.messages; updateMessageBadge(); } }).catch(() => {});
 }
@@ -5934,10 +5940,120 @@ window.snGetOtp = async function(){
   const pass = ($('regPassword') || {}).value || '', pass2 = ($('regPassword2') || {}).value || '', ref = (($('regReferral') || {}).value || '').trim();
   if (pass.length < 6) return notify('Password must be at least 6 characters');
   if (pass !== pass2) return notify('The two passwords do not match');
+  const em = emailFeatureOn() ? emailText(($('regEmail') || {}).value) : '';
+  if (emailNeeded() && !em) return notify('Enter your email address.');
+  if (em && !emailOk(em)) return notify('Enter a valid email address.');
+  window._snEmail = em;
   const otp = (($('regOtp') || {}).value || '').trim(); if (!otp) return notify('Please enter the OTP');
   window._snOtp = otp;
   return prev.apply(this, arguments);
 }; })();
+
+// ---- Email: asked at sign-up, and used to reset a forgotten password with a 6-digit code mailed to it
+function emailText(v){ return String(v == null ? '' : v).trim().toLowerCase(); }
+function emailOk(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) && v.length <= 120; }
+// The email features belong to the Uganda copy only; the server tells the app (emailFeature), and the Cameroon app never shows them.
+function emailFeatureOn(){ try { return !!(STATE.settings && STATE.settings.emailFeature === true); } catch (_) { return false; } }
+function emailNeeded(){ try { return emailFeatureOn() && STATE.settings.emailRequired !== false; } catch (_) { return false; } }
+function emailResetOn(){ try { return emailFeatureOn() && STATE.settings.emailReset !== false; } catch (_) { return false; } }
+function emailBoxSync(){
+  const box = $('regEmail'); if (box) box.placeholder = emailNeeded() ? 'Enter email' : 'Enter email (optional)';
+  const er = $('regEmailRow'); if (er) er.style.display = emailFeatureOn() ? '' : 'none';
+  const fl = $('forgotLink'); if (fl) fl.style.display = emailResetOn() ? '' : 'none';
+}
+var _rsSent = false, _rsTimer = 0;
+function resetPaneStart(){
+  _rsSent = false; clearInterval(_rsTimer);
+  const s2 = $('rsStep2'); if (s2) s2.style.display = 'none';
+  const sb = $('rsSend'); if (sb) { sb.style.display = ''; sb.disabled = false; sb.textContent = 'Send code'; }
+  ['rsCode', 'rsPass', 'rsPass2'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+  const n = $('rsNote'); if (n) n.textContent = 'Enter your phone number. We email a 6-digit code to the address on your account.';
+  const lg = $('loginPhone'), rp = $('rsPhone'); if (rp && lg && lg.value && !rp.value) rp.value = lg.value;
+}
+function resetCountdown(secs){
+  const a = $('rsResend'); if (!a) return; clearInterval(_rsTimer); let left = secs;
+  const paint = () => { if (left > 0) { a.textContent = 'Send the code again (' + left + 's)'; a.style.opacity = '.55'; a.style.pointerEvents = 'none'; } else { a.textContent = 'Send the code again'; a.style.opacity = ''; a.style.pointerEvents = ''; clearInterval(_rsTimer); } };
+  paint(); _rsTimer = setInterval(() => { left--; paint(); }, 1000);
+}
+window.resetSendCode = async function(){
+  phoneError('rs', '');
+  const phone = cleanPhone(($('rsPhone') || {}).value || '');
+  if (!phone) return phoneError('rs', phoneErrorText());
+  const sb = $('rsSend'); if (sb && sb.style.display !== 'none') { sb.disabled = true; sb.textContent = 'Sending...'; }
+  try {
+    const r = await window.snAuthCall('/auth/reset/request', { phone }, false);
+    _rsSent = true;
+    const s2 = $('rsStep2'); if (s2) s2.style.display = '';
+    if (sb) sb.style.display = 'none';
+    const n = $('rsNote'); if (n) n.textContent = (r && r.message) || 'If this phone number has an email address saved, a 6-digit code was sent to it. It works for 10 minutes.';
+    resetCountdown(60);
+    try { const c = $('rsCode'); if (c) c.focus(); } catch (_) {}
+  } catch (e) {
+    if (sb) { sb.disabled = false; sb.textContent = 'Send code'; }
+    const code = e && e.code || '';
+    if (/RESET_OFF|EMAIL_NOT_SET_UP/.test(String(e && e.message)) ) return notify(e.message);
+    notify(code === 'auth/too-many-requests' ? 'Too many tries. Please wait a little and try again.' : (e && e.message && code !== 'auth/network-request-failed' ? e.message : fbErrMsg(e)));
+  }
+};
+window.resetConfirm = async function(){
+  phoneError('rs', '');
+  const phone = cleanPhone(($('rsPhone') || {}).value || '');
+  if (!phone) return phoneError('rs', phoneErrorText());
+  const code = (($('rsCode') || {}).value || '').replace(/\D/g, '');
+  const p1 = ($('rsPass') || {}).value || '', p2 = ($('rsPass2') || {}).value || '';
+  if (code.length !== 6) return notify('Enter the 6-digit code from your email.');
+  if (p1.length < 6) return notify('Password must be at least 6 characters');
+  if (p1 !== p2) return notify('The two passwords do not match');
+  setBtnLoading('rsBtn', true, 'Reset password', 'Resetting...');
+  try {
+    await window.snAuthCall('/auth/reset/confirm', { phone, code, password: p1 }, false);
+    setBtnLoading('rsBtn', false, 'Reset password');
+    notify('Password changed. You can log in now.');
+    const lp = $('loginPhone'), lw = $('loginPassword'); showAuthTab('login');
+    if (lp) lp.value = ($('rsPhone') || {}).value || ''; if (lw) { lw.value = ''; try { lw.focus(); } catch (_) {} }
+  } catch (e) {
+    setBtnLoading('rsBtn', false, 'Reset password');
+    const m = String((e && e.message) || '');
+    notify(e && e.code === 'auth/too-many-requests' ? 'Too many tries. Please wait a little and try again.' : (m && e.code !== 'auth/network-request-failed' ? m : fbErrMsg(e)));
+  }
+};
+// My > Email: add or change the address that password resets are sent to (the code goes to the NEW address first)
+window.openEmailSheet = async function(){
+  let st = {}; try { const r = await window.snAuthCall('/auth/email/status', {}, true); st = r || {}; } catch (_) {}
+  const cur = st.email ? '<p class="sn-pwn">' + esc(st.email) + (st.verified ? '' : ' (not confirmed yet)') + '</p>' : '<p class="sn-pwn">No email saved yet.</p>';
+  openSheet('Email', '<div class="sn-pw">' + cur
+    + '<div id="emStep1"><label>New email address</label><input id="emNew" type="email" inputmode="email" placeholder="name@example.com" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120"><label>Your login password</label><input id="emPass" type="password" placeholder="Enter your password" autocomplete="off"><p class="sn-pwe" id="emErr"></p><button type="button" class="sn-pwb" id="emSend" onclick="emailSheetSend()">Send code</button></div>'
+    + '<div id="emStep2" style="display:none;"><label>6-digit code from your email</label><input id="emCode" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" oninput="this.value=this.value.replace(/\\D/g,\'\')"><p class="sn-pwe" id="emErr2"></p><button type="button" class="sn-pwb" id="emOk" onclick="emailSheetConfirm()">Confirm</button></div></div>');
+};
+window.emailSheetSend = async function(){
+  const e1 = $('emErr'); if (e1) e1.textContent = '';
+  const email = emailText(($('emNew') || {}).value), password = ($('emPass') || {}).value || '';
+  if (!emailOk(email)) { if (e1) e1.textContent = 'Enter a valid email address.'; return; }
+  if (!password) { if (e1) e1.textContent = 'Enter your login password.'; return; }
+  const b = $('emSend'); if (b) { b.disabled = true; b.textContent = 'Sending...'; }
+  try {
+    await window.snAuthCall('/auth/email/send', { email, password }, true);
+    window._snEmailPending = email;
+    const s1 = $('emStep1'), s2 = $('emStep2'); if (s1) s1.style.display = 'none'; if (s2) s2.style.display = '';
+    notify('Code sent. Check your email.');
+  } catch (e) {
+    if (b) { b.disabled = false; b.textContent = 'Send code'; }
+    if (e1) e1.textContent = (e && e.message && e.code !== 'auth/network-request-failed') ? e.message : fbErrMsg(e);
+  }
+};
+window.emailSheetConfirm = async function(){
+  const e2 = $('emErr2'); if (e2) e2.textContent = '';
+  const code = (($('emCode') || {}).value || '').replace(/\D/g, '');
+  if (code.length !== 6) { if (e2) e2.textContent = 'Enter the 6-digit code from your email.'; return; }
+  const b = $('emOk'); if (b) { b.disabled = true; b.textContent = 'Checking...'; }
+  try {
+    await window.snAuthCall('/auth/email/confirm', { email: window._snEmailPending || '', code }, true);
+    notify('Email saved.'); try { closeSheet(); } catch (_) {}
+  } catch (e) {
+    if (b) { b.disabled = false; b.textContent = 'Confirm'; }
+    if (e2) e2.textContent = (e && e.message && e.code !== 'auth/network-request-failed') ? e.message : fbErrMsg(e);
+  }
+};
 
 // ---- default pictures until the owner uploads his own in Admin
 var SN_LOGO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a00"/><stop offset="1" stop-color="#ffb52e"/></linearGradient></defs><circle cx="48" cy="48" r="46" fill="url(#g)"/><path d="M62 31c-3-4-8-6-14-6-8 0-13 4-13 10 0 14 27 7 27 22 0 6-6 10-14 10-7 0-12-3-15-7" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>');

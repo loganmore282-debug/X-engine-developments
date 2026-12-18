@@ -310,7 +310,7 @@ function sheet(title) {
 
 /* ---- the Create Account page: ONE tour on the OTP box (shown once per device, only while the Create Account tab is the one on screen) ---- */
 var AUTH = [
-  { sel: '.pa-otp', title: 'Your OTP code', text: 'Tap OTP. Your code shows here as a small picture. Read it and type it in this box yourself.', radius: 16, pad: 6 }
+  { sel: '#registerPane .pa-otp', title: 'Your OTP code', text: 'Tap OTP. Your code shows here as a small picture. Read it and type it in this box yourself.', radius: 16, pad: 6 }
 ];
 function auth() {
   clearTimeout(_pt); if (T) stop(true);

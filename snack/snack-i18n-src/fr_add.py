@@ -228,6 +228,21 @@ D = {
 'Save': 'Enregistrer',
 'Tap here to change your password.': 'Touchez ici pour changer votre mot de passe.',
 'Tap here to put the app on your phone, so you can open it like any other app.': "Touchez ici pour mettre l'application sur votre téléphone, et l'ouvrir comme n'importe quelle autre application.",
+# --- email at sign-up + password reset by emailed code
+'Enter email': 'Entrez votre e-mail', 'Enter email (optional)': 'Entrez votre e-mail (facultatif)',
+'Enter your email address.': 'Entrez votre adresse e-mail.', 'Enter a valid email address.': 'Entrez une adresse e-mail valide.',
+'Forgot password?': 'Mot de passe oublié ?', 'Reset password': 'Réinitialiser le mot de passe', 'Back to Login': 'Retour à la connexion',
+'Enter your phone number. We email a 6-digit code to the address on your account.': 'Entrez votre numéro de téléphone. Nous envoyons un code à 6 chiffres à l\'adresse e-mail de votre compte.',
+'If this phone number has an email address saved, a 6-digit code was sent to it. It works for 10 minutes.': 'Si ce numéro a une adresse e-mail enregistrée, un code à 6 chiffres y a été envoyé. Il est valable 10 minutes.',
+'Send code': 'Envoyer le code', 'Sending...': 'Envoi...', 'Send the code again': 'Renvoyer le code', 'Resetting...': 'Réinitialisation...',
+'6-digit code': 'Code à 6 chiffres', 'New password again': 'Nouveau mot de passe encore',
+'Enter the 6-digit code from your email.': 'Entrez le code à 6 chiffres reçu par e-mail.',
+'Password changed. You can log in now.': 'Mot de passe changé. Vous pouvez vous connecter.',
+'Too many tries. Please wait a little and try again.': 'Trop d\'essais. Patientez un peu puis réessayez.',
+'Email': 'E-mail', 'No email saved yet.': 'Aucun e-mail enregistré.', 'New email address': 'Nouvelle adresse e-mail', 'Your login password': 'Votre mot de passe de connexion',
+'Enter your password': 'Entrez votre mot de passe', 'Enter your login password.': 'Entrez votre mot de passe de connexion.',
+'6-digit code from your email': 'Code à 6 chiffres reçu par e-mail', 'Code sent. Check your email.': 'Code envoyé. Vérifiez votre e-mail.',
+'Checking...': 'Vérification...', 'Email saved.': 'E-mail enregistré.',
 }
 # (regex on the whole text, French with $1 $2 for the captured pieces)
 P = [
