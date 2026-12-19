@@ -1592,7 +1592,7 @@ async function renderAnalytics(silent){
       </div>
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Cashback schedule for ${esc(selected.day||a.today)}</h2>
-      <p class="muted">Earnings: each product records its daily earning at midnight, but the money reaches the wallet only when the product matures (its last midnight), all at once. Scheduled cashback is what matures on this day; members decide when to withdraw. Future purchases and deposits are unknown.</p>
+      <p class="muted">Earnings: each product earns 24 payments a day, one at every full hour, and each reaches the wallet when it is due; with hourly crediting off (Settings), the days are only recorded at midnight and the whole payout reaches the wallet when the product matures. Scheduled cashback is what falls due on this day; members decide when to withdraw. Future purchases and deposits are unknown.</p>
       <div class="cards">
         <div class="stat"><div class="n">${ugx(schedule.scheduledAmount)}</div><div class="l">Contract cashback scheduled for this day</div></div>
         <div class="stat"><div class="n">${ugx(schedule.unpaidAmount)}</div><div class="l">This day's cashback still unpaid (eligible accounts)</div></div>
@@ -1656,7 +1656,7 @@ async function renderAnalytics(silent){
       <p class="muted" style="margin-top:0">Every active or finished purchase held (the newest 10,000), most purchased first.</p>
       <div class="table-scroll"><table><thead><tr><th>#</th><th>Product</th><th>Times purchased</th><th>Active now</th><th>Total invested</th></tr></thead><tbody>${mostRows}</tbody></table></div>
       <h3 style="margin:16px 0 6px">Maturity dates</h3>
-      <p class="muted" style="margin-top:0">The day each active plan matures (its last midnight), when its whole payout is credited to the wallet. "Cashback to credit" is what is still unpaid, shown on that day. Overdue plans are counted on today.</p>
+      <p class="muted" style="margin-top:0">The day each active plan matures (its last midnight). "Cashback to credit" is what is still unpaid, shown on that day. Overdue plans are counted on today.</p>
       <div class="table-scroll"><table><thead><tr><th>Date</th><th>Plans maturing</th><th>Invested</th><th>Cashback to credit</th></tr></thead><tbody>${matRows}</tbody></table></div>
       <h3 style="margin:16px 0 6px">Next plans to mature</h3>
       <div class="table-scroll"><table><thead><tr><th>Member</th><th>Product</th><th>Invested</th><th>Cashback to credit</th><th>Matures</th></tr></thead><tbody>${nextRows}</tbody></table></div>
@@ -4003,6 +4003,8 @@ async function renderSettings(){
         <div><label>L2 commission (%)</label><input id="sC2" type="number" step="1" value="${v('commL2',2)}"></div>
         <div><label>L3 commission (%)</label><input id="sC3" type="number" step="1" value="${v('commL3',1)}"></div>
       </div>
+      <div class="switch-row" style="margin-top:8px"><span><b>Credit earnings every hour</b> <span class="muted">(on: a product's return reaches the member's balance in 24 small payments a day, one at every full hour. Off: the days are only recorded at midnight and everything is credited when the product matures. A product bought while it was off is brought up to date within a minute)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="sEarnHourly" ${s.earningsHourly!==false?'checked':''} style="width:auto"></label></div>
       <div class="switch-row" style="margin-top:8px"><span><b>Rewards on every purchase</b> <span class="muted">(the upline earns the L1, L2 and L3 percentages on every product a referral buys. Switched off, only their first product pays. Products you give from the admin never pay)</span></span>
         <label style="width:auto;margin:0"><input type="checkbox" id="sCommEvery" ${s.commEveryPurchase!==false?'checked':''} style="width:auto"></label></div>
       <div class="row" style="margin-top:6px">
@@ -4141,7 +4143,7 @@ async function renderSettings(){
       tutorialOn:$('sTutorial').checked, ...($('sSmsReset')?{smsReset:$('sSmsReset').checked}:{}), ...($('sVerify')?{walletVerify:$('sVerify').checked}:{}), ...($('sVerifyCap')?{verifyDailyCap:Math.max(0,Math.floor(Number($('sVerifyCap').value)||0))}:{}), ...($('sSmsCap')?{smsDailyCap:Math.max(0,Math.floor(Number($('sSmsCap').value)||0))}:{}), autoApproveWithdrawalsEnabled:$('sAutoWit').checked, ...($('sTgAuto')?{telegramAutoLogin:$('sTgAuto').checked}:{}), ...($('sTgOnly')?{telegramOnly:$('sTgOnly').checked}:{}), autoApproveMinSec:+$('sAutoMin').value, autoApproveMaxSec:+$('sAutoMax').value, autoApproveMaxAmount:+$('sAutoCap').value,
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
-      commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked,
+      commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value, commEveryPurchase:$('sCommEvery').checked, earningsHourly:$('sEarnHourly').checked,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
       referencePrefix:$('sRefPrefix').value.trim(),
       requireInvitation:$('sReqInvite').checked, santaHat:$('sSanta').checked, christmasSale:$('sXmas').checked, requireInvestToWithdraw:$('sReqInvest').checked,

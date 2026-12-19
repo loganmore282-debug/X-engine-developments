@@ -2946,14 +2946,18 @@ function planStats(inv){
   const total = Number(inv.payoutsTotal)
     || (prod && Number(prod.cycle))
     || 150;
-  const made = Math.min(Number(inv.payoutsMade) || 0, total);
   const expected = Number(inv.expectedReturn) || 0;
   const earned = Number(inv.paidOut) || 0;
+  // Hourly crediting keeps `hoursMade` (steps paid, 24 a day); a product that never ran hourly is read from what it was paid. `made` is the whole days recorded, `frac` the days done as a fraction (continuous progress).
+  const H = total * 24;
+  const hours = Number.isInteger(inv.hoursMade) && inv.hoursMade >= 0 ? Math.min(inv.hoursMade, H) : (expected > 0 && earned > 0 ? Math.min(H, Math.floor(earned * H / expected + 1e-9)) : 0);
+  const made = Math.min(Number(inv.payoutsMade) || 0, total);
+  const frac = Number.isInteger(inv.hoursMade) ? Math.min(total, hours / 24) : made;
   const matured = inv.status === 'matured' || made >= total;
-  // Earnings come at each local midnight but reach the balance only at maturity: until then the share of the days gone is LOCKED (what an older version already paid is not).
+  // Earnings come at each local midnight. In maturity mode they reach the balance only when the product matures: until then the share of the days gone is LOCKED (what was already paid is not). In daily mode this is 0 once the midnight step has run (a product bought under the old rule releases what it had accrued at its next midnight).
   const locked = matured || inv.status === 'cancelled' ? 0 : Math.max(0, Math.round(expected * made / total) - earned);
   return {
-    total, made, expected, earned, matured, locked,
+    total, made, frac, hours, expected, earned, matured, locked,
     amount: Number(inv.amount) || 0,
     daily: Number(inv.dailyPayout) || 0,
     // What is still to come. Clamped at zero so a plan that over-paid by a
@@ -2971,7 +2975,7 @@ function myAssetRowHtml(inv){
   const thumb = p.image
     ? `<img src="${esc(p.image)}" alt="" onerror="this.outerHTML='&lt;span&gt;${initial}&lt;/span&gt;'">`
     : `<span>${initial}</span>`;
-  const progress = st.total > 0 ? Math.max(0, Math.min(100, (st.made / st.total) * 100)) : 0;
+  const progress = st.total > 0 ? Math.max(0, Math.min(100, (st.frac / st.total) * 100)) : 0;
   return `
   <div class="my-asset-row ${st.matured ? 'done' : ''}">
     <div class="mar-head">
@@ -5594,9 +5598,9 @@ function snPaintIncome(){
       + '<b class="sn-on">' + esc(i.tierLabel || i.tierName || p.name || 'Order') + '</b>'
       + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>Lock period</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned + st.locked)) + '</b><i>Total</i></div></div>'
       + '<div class="sn-od"><span>Purchase: ' + esc(snStamp(startMs)) + '</span><span>Expire: ' + esc(snStamp(endMs)) + '</span></div></article>'; }).join('');
-  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>Earnings added at midnight</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
-    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>Credited to your balance at maturity</span><span id="snPpct">0%</span></div></section>'
-    + '<div class="sn-tot" id="snLocked">Total locked earnings: ' + esc(cur() + ' ' + snMoney2(snLockedTotal())) + '</div>'
+  $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>' + (snEarnHourly() ? 'Earnings added every hour' : 'Earnings added at midnight') + '</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
+    + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>' + (snEarnHourly() ? 'Credited to your balance every hour' : 'Credited to your balance at maturity') + '</span><span id="snPpct">0%</span></div></section>'
+    + (snEarnHourly() && !snLockedTotal() ? '' : '<div class="sn-tot" id="snLocked">Total locked earnings: ' + esc(cur() + ' ' + snMoney2(snLockedTotal())) + '</div>')
     + '<div class="sn-tot sn-tot2" id="snOther">Other earnings: ' + esc(cur() + ' ' + snMoney2(snOtherEarnings())) + '</div>' + (cards || snEmpty('No Orders')) + '</div>';
   if (_snIncSeq !== _snNavSeq) { _snIncSeq = _snNavSeq; snRiseBar(); }
   snTick(); clearInterval(_snIncT); _snIncT = setInterval(() => { if (STATE.page !== 'assets' || !$('snTiles')) { clearInterval(_snIncT); return; } snTick(); }, 1000);
@@ -5604,6 +5608,7 @@ function snPaintIncome(){
 var _snNavSeq = 0, _snIncSeq = -1, _snRiseUntil = 0;
 // Total locked earnings: the daily earnings recorded so far on the products still running, which reach the balance when each one matures.
 function snMoney2(v){ return (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function snEarnHourly(){ return !((STATE.settings || {}).earningsHourly === false); }   // earnings reach the balance every hour (the default) or, when the admin switches it off, only when a product matures
 function snLockedTotal(){ return (STATE.investments || []).reduce((n, i) => n + (i && i.status !== 'cancelled' ? planStats(i).locked : 0), 0); }
 // Other earnings: everything the member earned apart from their products (referrals, check-in, gift codes, rewards, commissions ...) = the wallet's total earned minus what the products have paid.
 function snOtherEarnings(){
@@ -5614,11 +5619,18 @@ function snOtherEarnings(){
 // Earnings are recorded at each local midnight (the first one at the first midnight after the purchase) and credited to the balance when the product matures: the Income
 // clock counts down to the earliest next midnight among the member's running orders, and the bar shows how much of the day has gone.
 function snCycle(){
-  const day = 86400000, now = ptServerNow(); let next = null;
-  (STATE.investments || []).forEach(i => { if (!i || i.status !== 'active') return; const st = planStats(i); if (st.matured || !st.createdMs) return; const off = tzOffMs(), nx = Math.floor((st.createdMs + off) / day) * day - off + (st.made + 1) * day; if (next === null || nx < next) next = nx; });
+  // Hourly crediting (the default): the next payment is at the next full clock hour, so the clock counts down to it and the bar is the share of the hour gone.
+  // Maturity mode: the earnings are recorded at the next local midnight, the bar is the share of the day gone.
+  const hourly = snEarnHourly(), unit = hourly ? 3600000 : 86400000, now = ptServerNow(); let next = null;
+  (STATE.investments || []).forEach(i => {
+    if (!i || i.status !== 'active') return; const st = planStats(i); if (st.matured || !st.createdMs) return;
+    const nx = hourly ? Math.floor(st.createdMs / 3600000) * 3600000 + (st.hours + 1) * 3600000
+      : (() => { const off = tzOffMs(); return Math.floor((st.createdMs + off) / unit) * unit - off + (st.made + 1) * unit; })();
+    if (next === null || nx < next) next = nx;
+  });
   if (next === null) return { has: false, left: 0, pct: 0 };
   const left = Math.max(0, next - now);
-  return { has: true, left, pct: Math.min(100, Math.max(0, (day - left) / day * 100)) };
+  return { has: true, left, pct: Math.min(100, Math.max(0, (unit - Math.min(left, unit)) / unit * 100)) };
 }
 function snRiseBar(){
   const f = $('snPfill'), p = $('snPpct'); if (!f) return;

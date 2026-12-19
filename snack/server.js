@@ -599,7 +599,7 @@ const DEFAULT_SETTINGS = {
   autoApproveWithdrawalsEnabled: false, autoApproveMinSec: 60, autoApproveMaxSec: 300, autoApproveMaxAmount: 0, autoApproveEnabledAt: 0,
   // The welcome popup members see after signing in (white card, red X, a picture, these lines and a Join group button).
   welcomeTitle: '{app}',
-  welcomeLines: 'Recharge from ' + DEFAULT_REGION.currencySymbol + ' ' + regionAmt(780).toLocaleString('en-US') + ' and buy a vip product.\nYour daily earnings are added at midnight and credited when your product matures.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
+  welcomeLines: 'Recharge from ' + DEFAULT_REGION.currencySymbol + ' ' + regionAmt(780).toLocaleString('en-US') + ' and buy a vip product.\nYour earnings are credited to your balance every hour.\nInvite friends and earn 25%, 3% and 2%.\nWithdraw between 08:00 and 17:00.',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
   // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
@@ -616,6 +616,7 @@ const DEFAULT_SETTINGS = {
   // An invitation code is needed to sign up, except for the very first member (checked on the server only; nothing in the app says so). Admin > Settings can lift it.
   requireInvitation: process.env.SNACK_REQUIRE_INVITE !== '0',
   santaHat: true,
+  earningsHourly: true,   // true: a product's earnings are credited to the wallet every hour (1/24 of the daily earning); false: recorded at midnight but credited only when the product matures (Admin > Settings)
   commEveryPurchase: true,   // Level 1/2/3 rewards on EVERY purchase a referral makes (off = only their first purchase, as before) (Admin > Settings)
   christmasSale: true,   // the hanging "Christmas SALE" ornament on every product card (Admin > Settings)
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
@@ -727,7 +728,8 @@ async function getSettings() {
     // The currency is written FCFA. Texts the owner (or the first install) saved with the old "CFA" read FCFA too, without anyone re-saving them.
     if (_settingsCache.giftCodeHint === 'Enter gift code (T-XXXX)') _settingsCache.giftCodeHint = DEFAULT_SETTINGS.giftCodeHint;   // Potato's wording, saved by the first install: Snack's page is the Treasure Chest
     if (_settingsCache.welcomeTitle === 'Welcome to {app}') _settingsCache.welcomeTitle = '{app}';   // the welcome popup's title is just the app name
-    for (const k of ['welcomeTitle', 'welcomeLines', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, 'Your daily earnings are added at midnight and credited when your product matures.').replace(/Your daily profit is paid every 24 hours\./g, 'Your daily earnings are added at midnight and credited when your product matures.');
+    const EARN_LINE = _settingsCache.earningsHourly === false ? 'Your daily earnings are added at midnight and credited when your product matures.' : 'Your earnings are credited to your balance every hour.';   // the welcome text follows the admin switch
+    for (const k of ['welcomeTitle', 'welcomeLines', 'giftCodeHint']) if (typeof _settingsCache[k] === 'string') _settingsCache[k] = _settingsCache[k].replace(/\bCFA\b/g, 'FCFA').replace(/Your daily profit is paid at 00:00\./g, EARN_LINE).replace(/Your daily profit is paid every 24 hours\./g, EARN_LINE).replace(/Your daily earnings are (?:added at midnight and credited when your product matures|credited to your balance at midnight|credited to your balance every hour)\./g, EARN_LINE);
     _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
     refreshHostPolicy(_settingsCache);
     _settingsCacheTs = Date.now();
@@ -1062,6 +1064,18 @@ function payoutDueAtMs(createdMs, k) {
 function payoutsDueCount(createdMs, now, total) {
   const n = Math.floor((now - payoutDayStartMs(createdMs)) / 86400000);
   return Math.max(0, Math.min(total, n));
+}
+// HOURLY crediting (Admin > Settings "Credit earnings every hour", the default): a product of `total` days pays in total*24 steps, one at each full clock hour after the hour it was
+// bought in (bought 15:20 -> the first step is at 16:00, the last exactly `total` days after 15:00). Region offsets are whole hours, so the UTC hour is the local hour.
+const HOUR_MS = 3600000;
+function hourAnchorMs(createdMs) { return Math.floor(createdMs / HOUR_MS) * HOUR_MS; }
+function hourDueAtMs(createdMs, j) { return hourAnchorMs(createdMs) + Math.max(1, j) * HOUR_MS; }
+function hoursDueCount(createdMs, now, H) { return Math.max(0, Math.min(H, Math.floor((now - hourAnchorMs(createdMs)) / HOUR_MS))); }
+// How many hourly steps a product has already been paid. Products that never ran hourly have no `hoursMade`: it is read from what they were paid (paidOut of the return, in hours).
+function hoursMadeOf(inv, H) {
+  if (Number.isInteger(inv.hoursMade) && inv.hoursMade >= 0) return Math.min(inv.hoursMade, H);
+  const expected = Number(inv.expectedReturn) || 0, paid = Number(inv.paidOut) || 0;
+  return expected > 0 && paid > 0 ? Math.min(H, Math.max(0, Math.floor(paid * H / expected + 1e-9))) : 0;
 }
 // The instants of the first `total` earnings, in one pass (analytics asks for every contract).
 function payoutInstants(createdMs, total) {
@@ -2012,7 +2026,7 @@ async function settleInvestmentIfDue(doc) {
   // midnight used to pay for two days under a new token while the first day's credit was already in the wallet). A member who is
   // several days behind (a restart, a deploy) is caught up by repeating the pass right here.
   let paidAny = false;
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 800; i++) {   // up to 30 days of hourly steps in one go
     if (!(await _settleDueInvestmentNow(doc))) break;
     paidAny = true;
     const fresh = await doc.ref.get();
@@ -2024,6 +2038,7 @@ async function settleInvestmentIfDue(doc) {
 async function _settleDueInvestmentNow(doc) {
   const inv = doc.data();
   if (inv.status !== 'active') return false;
+  if ((await getSettings()).earningsHourly !== false) return _settleHourStep(doc);
   const total = Number(inv.payoutsTotal) || 0;
   const made  = Number(inv.payoutsMade) || 0;
   if (!total || made >= total) return false;
@@ -2071,10 +2086,10 @@ async function _settleDueInvestmentNow(doc) {
       const willComplete = newMade >= fTotal;
       const fExpected = Number(f.expectedReturn) || 0;
       const fPaidOut = Number(f.paidOut) || 0;
-      // Owner: "earnings are added to the account at maturity, daily earnings are added at midnight". A daily step only RECORDS the day (payoutsMade moves on,
-      // and the day's share counts as "locked earnings" in the app); NOTHING reaches the wallet until the last day, when everything still unpaid is credited
-      // at once. fPaidOut is whatever an older version already paid day by day, so a product bought before this rule is topped up to its full return and is
-      // never paid twice. (amount can also be 0 for a tiny payout: the day still counts, the cursor moves on below without a credit.)
+      // Maturity mode (Admin > Settings "Credit earnings every hour" switched off): a daily step only RECORDS the day (payoutsMade moves on, and the day's share counts
+      // as "locked earnings" in the app); NOTHING reaches the wallet until the last day, when everything still unpaid is credited at once. fPaidOut is whatever
+      // was already paid (hourly, or by an older version day by day), so a product is topped up to its full return and never paid twice. (amount can also be 0 for
+      // a tiny payout: the day still counts, the cursor moves on below without a credit.) The default, hourly mode, runs in _settleHourStep() instead.
       const amount = willComplete ? Math.max(0, fExpected - fPaidOut) : 0;
       // Credit first with a deterministic per-investment payout token in the
       // same atomic user-document update. If the process stops after the
@@ -2121,6 +2136,83 @@ async function _settleDueInvestmentNow(doc) {
         });
       });
       if (payoutBlocked) return;
+      paid = true;
+    });
+    return paid;
+  } finally { _creditingPayouts.delete(doc.id); }
+}
+
+// HOURLY crediting: ONE hour step per call (so a crash and retry pays the SAME hour under the same token `<investmentId>:h<j>`; a member who is behind is caught up by
+// the loop in settleInvestmentIfDue). Step j pays the cumulative share due by then minus what was already paid (cumulative rounding: the steps add up to the exact
+// return, and the last one tops up whatever is left, so a product that was paid by an older rule is never paid twice). The ledger keeps ONE row per product per day
+// (`cashback:<id>:d<n>`) that grows through the day, each hour added once (its token is kept in the row), so the statement is not flooded by 24 rows a day.
+async function _settleHourStep(doc) {
+  const inv = doc.data();
+  if (inv.status !== 'active') return false;
+  const total = Number(inv.payoutsTotal) || 0, H = total * 24;
+  const createdMs = tsMillis(inv.createdAt);
+  if (!total || !createdMs) return false;
+  const hMade0 = hoursMadeOf(inv, H);
+  if (hoursDueCount(createdMs, Date.now(), H) - hMade0 <= 0) {
+    // Nothing is due: put the hint at the real next step (a stale hint, e.g. from the midnight schedule, would be re-read on every sweep or wait for the 5-minute full pass).
+    if (hMade0 < H && tsMillis(inv.nextPayoutAt) !== hourDueAtMs(createdMs, hMade0 + 1)) doc.ref.update({ nextPayoutAt: new Date(hourDueAtMs(createdMs, hMade0 + 1)) }).catch(() => {});
+    return false;
+  }
+  if (_creditingPayouts.has(doc.id)) return false;
+  _creditingPayouts.add(doc.id);
+  let paid = false;
+  try {
+    await withLock('payout:' + doc.id, async () => {
+      const fresh = await doc.ref.get();
+      if (!fresh.exists || fresh.data().status !== 'active') return;
+      const f = fresh.data();
+      // A banned member is paid nothing and the cursor does not move; the product resumes (and catches up from real elapsed time) the moment the ban is lifted.
+      const uSnap = await db.collection('users').doc(f.userId).get();
+      if (!uSnap.exists || uSnap.data().status === 'banned') {
+        await doc.ref.update({ nextPayoutAt: new Date(Date.now() + 10 * 60 * 1000) }).catch(() => {});
+        return;
+      }
+      const fHMade = hoursMadeOf(f, H);
+      if (hoursDueCount(createdMs, Date.now(), H) - fHMade <= 0) return;
+      const j = fHMade + 1, willComplete = j >= H;
+      const fExpected = Number(f.expectedReturn) || 0, fPaidOut = Number(f.paidOut) || 0;
+      const cum = willComplete ? fExpected : Math.round(fExpected * j / H);
+      const amount = Math.max(0, cum - fPaidOut);
+      const payoutKey = `${doc.id}:h${j}`;
+      const txRef = db.collection('transactions').doc(`cashback:${doc.id}:d${Math.floor((j - 1) / 24)}`);
+      let payoutBlocked = false;
+      await withLock('bal:' + f.userId, async () => {
+        if (amount > 0) {
+          const userRef = db.collection('users').doc(f.userId);
+          const applied = await userRef.updateIf(
+            { creditedPayoutKeys: { $ne: payoutKey }, status: { $ne: 'banned' } },
+            { walletBalance: FieldValue.increment(amount), totalEarned: FieldValue.increment(amount), creditedPayoutKeys: FieldValue.arrayUnion(payoutKey) }
+          );
+          if (!applied) {
+            const check = await userRef.get();
+            if (!check.exists) throw new Error(`Hourly payout ${payoutKey} could not be verified -- user ${f.userId} is missing.`);
+            if (!(check.data().creditedPayoutKeys || []).includes(payoutKey)) {
+              if (check.data().status === 'banned') { payoutBlocked = true; return; }
+              throw new Error(`Hourly payout ${payoutKey} could not be verified.`);
+            }
+          }
+          const { date, time } = nowStr();
+          const made = await txRef.createIfAbsent({
+            userId: f.userId, statementId: newStatementId(), type: 'cashback', description: `${f.tierLabel} earnings`,
+            amount, status: 'success', date, time, investmentId: doc.id, hourTokens: [payoutKey], createdAt: FieldValue.serverTimestamp()
+          });
+          if (!made) await txRef.updateIf({ hourTokens: { $ne: payoutKey } }, { amount: FieldValue.increment(amount), hourTokens: FieldValue.arrayUnion(payoutKey) });
+        }
+        // The cursor moves on only after the credit and its ledger line are durable (still inside bal:<userId>, like recountAllTotals() expects).
+        await doc.ref.update({
+          hoursMade: j, payoutsMade: Math.min(total, Math.floor(j / 24)), paidOut: FieldValue.increment(amount),
+          status: willComplete ? 'matured' : 'active',
+          nextPayoutAt: willComplete ? null : new Date(hourDueAtMs(createdMs, j + 1)),
+        });
+      });
+      if (payoutBlocked) return;
+      // The cursor is past this hour, so its once-only token is no longer needed: drop it, or a member's document would gather 24 tokens a day per product.
+      if (amount > 0) db.collection('users').doc(f.userId).update({ creditedPayoutKeys: FieldValue.arrayRemove(payoutKey) }).catch(() => {});
       paid = true;
     });
     return paid;
@@ -2692,6 +2784,7 @@ app.get('/public/settings', async (req, res) => {
       manualPay: manualPayOn,
       bankpayOn: bankpayOn(s),   // the Recharge page pays through BankPay when this is true
       telegramOnly: !!s.telegramOnly && !!String(process.env.TELEGRAM_BOT_TOKEN || '').trim(),   // the app shows only a "open this in Telegram" screen outside Telegram
+      earningsHourly: s.earningsHourly !== false,   // earnings reach the balance every hour (true) or only at maturity (false)
       tutorialOn: s.tutorialOn !== false,   // the guided tutorial (shown once per page on a phone) can be switched off here
       marzpayOn: marzOn(s),      // Uganda: the Recharge page sends an approval request to the member's phone through MarzPay when this is true
       region: publicRegionView(),
@@ -3375,7 +3468,7 @@ app.post('/invest/create', async (req, res) => {
       try {
         await invRef.set({
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
-          status: 'active', nextPayoutAt: new Date(payoutDueAtMs(Date.now(), 1)), dailyPayout, payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
+          status: 'active', nextPayoutAt: new Date((await getSettings()).earningsHourly !== false ? hourDueAtMs(Date.now(), 1) : payoutDueAtMs(Date.now(), 1)), dailyPayout, payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
           isFirstInvestment, ...(commissionEvery ? { commissionEvery: true } : {}), commissionBasis: 'investment', commissionPaidLevels: [], commissionPending: isFirstInvestment || commissionEvery,
           date, time, createdAt: FieldValue.serverTimestamp()
         });
@@ -5386,7 +5479,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['smsReset', 'walletVerify', 'referralAntiAbuse', 'tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['smsReset', 'walletVerify', 'referralAntiAbuse', 'tutorialOn', 'telegramAutoLogin', 'telegramOnly', 'autoApproveWithdrawalsEnabled', 'marzpayEnabled', 'marzpayPayoutEnabled', 'bankpayEnabled', 'bankpayPayoutEnabled', 'bankpayPayoutZero', 'maintenanceMode', 'requireInvitation', 'santaHat', 'christmasSale', 'commEveryPurchase', 'earningsHourly', 'requireInvestToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -6451,7 +6544,7 @@ app.post('/admin/user/grant-asset', async (req, res) => {
       const { date, time } = nowStr();
       const created = await invRef.createIfAbsent({
         userId, tierKey: tier.key, tierLabel: tier.name, amount: price, cycle, expectedReturn,
-        status: 'active', nextPayoutAt: new Date(payoutDueAtMs(Date.now(), 1)), dailyPayout: Math.round(expectedReturn / cycle), payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
+        status: 'active', nextPayoutAt: new Date((await getSettings()).earningsHourly !== false ? hourDueAtMs(Date.now(), 1) : payoutDueAtMs(Date.now(), 1)), dailyPayout: Math.round(expectedReturn / cycle), payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
         isFirstInvestment: false, commissionBasis: 'deposit', commissionPaidLevels: [], commissionPending: false,
         granted: true, grantedBy: (req.adminUser && req.adminUser.username) || 'owner', requestId,
         date, time, createdAt: FieldValue.serverTimestamp()
@@ -8774,9 +8867,10 @@ function bandOf(h) {
   if (h >= 17 && h < 21) return 'evening';
   return 'night';
 }
-// Read-only schedule math. A product records one earning at each local midnight (see payoutDueAtMs) but only the LAST one moves money: at maturity the
-// whole payout (what an older version had not already paid day by day) is credited to the wallet. So the cash a day needs is what matures in it.
-function analyticsContractDay(inv, start, end, now) {
+// Read-only schedule math. Hourly mode (the default, Admin > Settings): a product pays total*24 steps, one at each full clock hour after the hour it was bought in (see hourDueAtMs),
+// each step being the cumulative share due by then minus what was already paid, so the cash a day needs is the steps falling in it. Maturity mode: the days are only recorded
+// (at local midnight) and the LAST one moves money, so the cash a day needs is what matures in it.
+function analyticsContractDay(inv, start, end, now, hourly) {
   const created0 = tsMillis(inv.createdAt);
   const total = Number(inv.payoutsTotal);
   const expected = Number(inv.expectedReturn);
@@ -8785,15 +8879,28 @@ function analyticsContractDay(inv, start, end, now) {
   if (!created0 || !Number.isInteger(total) || total <= 0 ||
       !Number.isFinite(expected) || expected < 0 || !Number.isInteger(made) ||
       made < 0 || made > total || !Number.isFinite(paid) || paid < 0) return null;
-  const maturity = payoutDueAtMs(created0, total);               // the last earning: the moment the money is credited
-  const inWindow = maturity >= start && maturity < end;
   const active = inv.status === 'active';
+  if (hourly) {
+    const H = total * 24, anchor = hourAnchorMs(created0);
+    const matures = anchor + H * HOUR_MS >= start && anchor + H * HOUR_MS < end;
+    const cum = j => j <= 0 ? 0 : j >= H ? expected : Math.round(expected * j / H);
+    const from = active ? hoursMadeOf(inv, H) + 1 : 1;            // a finished product: every step, as it was due (how the credits were split is not kept)
+    const base = active ? paid : 0;                                // what is already in the wallet counts against the first step still to come
+    const sum = (a, b) => (b < a ? 0 : cum(b) - (a === from ? base : cum(a - 1)));   // the steps a..b (cumulative, so rounding never drifts)
+    const stepOf = t => Math.floor((t - anchor) / HOUR_MS);
+    const a = Math.max(from, Math.ceil((start - anchor) / HOUR_MS)), b = Math.min(H, Math.ceil((end - anchor) / HOUR_MS) - 1);
+    const scheduled = Math.max(0, sum(a, b));
+    const nowStep = Math.min(H, stepOf(now));
+    return { scheduled, unpaid: active ? scheduled : 0, overdue: active ? Math.max(0, sum(from, nowStep)) : 0, matures };
+  }
+  const maturity = payoutDueAtMs(created0, total);               // the last earning: the moment the money is credited
+  const matures = maturity >= start && maturity < end;
   const credit = active ? Math.max(0, expected - paid) : expected;  // a finished product: its full return (the split between older daily credits and the final one is not kept)
   return {
-    scheduled: inWindow ? credit : 0,
-    unpaid: active && inWindow ? credit : 0,
+    scheduled: matures ? credit : 0,
+    unpaid: active && matures ? credit : 0,
     overdue: active && maturity <= now ? credit : 0,
-    matures: inWindow,
+    matures,
   };
 }
 app.post('/admin/analytics', async (req, res) => {
@@ -8981,6 +9088,7 @@ app.post('/admin/analytics', async (req, res) => {
       row.remainingPayout += Math.max(0, finiteMoney(inv.expectedReturn) - finiteMoney(inv.paidOut));
     });
 
+    const analyticsHourly = (await getSettings()).earningsHourly !== false;
     const accounts = new Map();
     usersSnap.forEach(d => accounts.set(d.id, d.data()));
     const schedule = { scheduledAmount: 0, unpaidAmount: 0, overdueNowAmount: 0,
@@ -8990,7 +9098,7 @@ app.post('/admin/analytics', async (req, res) => {
     contractSnap.forEach(d => {
       const inv = d.data();
       if (!mine(inv)) return;
-      const day = analyticsContractDay(inv, selectedDayStart, selectedDayEnd, nowMs);
+      const day = analyticsContractDay(inv, selectedDayStart, selectedDayEnd, nowMs, analyticsHourly);
       if (!day) { schedule.invalidContracts++; return; }
       schedule.scheduledAmount += day.scheduled;
       if (day.matures) schedule.maturingCount++;
@@ -9003,7 +9111,7 @@ app.post('/admin/analytics', async (req, res) => {
     activeInvSnap.forEach(d => {
       const inv = d.data();
       if (!mine(inv)) return;
-      const day = analyticsContractDay(inv, selectedDayStart, selectedDayEnd, nowMs);
+      const day = analyticsContractDay(inv, selectedDayStart, selectedDayEnd, nowMs, analyticsHourly);
       if (!day) return;
       const account = accounts.get(inv.userId);
       if (!account || account.status === 'banned') schedule.pausedOverdueAmount += day.overdue;
@@ -9027,7 +9135,7 @@ app.post('/admin/analytics', async (req, res) => {
         const amount = finiteMoney(inv.amount), expected = finiteMoney(inv.expectedReturn), remaining = Math.max(0, expected - finiteMoney(inv.paidOut));
         plans.active.count++; plans.active.invested += amount; plans.active.expected += expected; plans.active.remaining += remaining;
         if (!created || !Number.isInteger(total) || total <= 0) return;
-        const at = payoutDueAtMs(created, total);   // the last payment, `total` x 24 hours after the purchase
+        const at = analyticsHourly ? hourDueAtMs(created, total * 24) : payoutDueAtMs(created, total);   // the last payment: `total` x 24 hours after the hour of purchase (hourly) or at the last midnight
         if (at <= nowMs) plans.active.dueNow++;
         const day = eatDayKey(new Date(Math.max(at, nowMs)));
         const g = byDay.get(day) || { day, count: 0, invested: 0, cashback: 0 };

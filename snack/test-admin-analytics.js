@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const acorn = require('acorn');
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
 const ast = acorn.parse(src, { ecmaVersion: 'latest' });
-const names = ['tsMillis', 'eatDayKey', 'eatNextMidnight', 'payoutDayStartMs', 'payoutDueAtMs', 'payoutInstants', 'eatParts', 'bandOf', 'finiteMoney', 'round2', 'analyticsContractDay'];
+const names = ['tsMillis', 'eatDayKey', 'eatNextMidnight', 'payoutDayStartMs', 'payoutDueAtMs', 'hourAnchorMs', 'hourDueAtMs', 'hoursMadeOf', 'payoutInstants', 'eatParts', 'bandOf', 'finiteMoney', 'round2', 'analyticsContractDay'];
 const helpers = names.map(name => {
   const n = ast.body.find(n => n.type === 'FunctionDeclaration' && n.id.name === name);
   assert.ok(n, name); return src.slice(n.start, n.end);
@@ -29,16 +29,18 @@ const db = { collection(name) {
   } };
 } };
 let handler;
-new Function('app', 'db', 'Date', 'console', `
+let testSettings = {};
+new Function('app', 'db', 'Date', 'console', 'readTestSettings', `
 const tzOffMs = () => 180 * 60000;
 
 const DEFAULT_REGION_KEY = 'ug';
-const getSettings = async () => ({});
+const HOUR_MS = 3600000;
+const getSettings = async () => readTestSettings();   // earningsHourly is read live by the analytics route
 const verifyAdmin = req => req.authorized !== false;
 const adminRegionFilter = () => null;
 const rowRegionKey = () => 'ug';
 ${helpers}\n${route}
-`)({ post(path, fn) { handler = fn; } }, db, Clock, { error() {} });
+`)({ post(path, fn) { handler = fn; } }, db, Clock, { error() {} }, () => testSettings);
 async function read(body = {}, authorized = true) {
   let code = 200, data;
   await handler({ body, authorized }, { status(n) { code = n; return this; }, json(d) { data = d; } });
@@ -98,12 +100,12 @@ async function read(body = {}, authorized = true) {
   await read({}, false);
   now = Date.parse('2026-10-04T21:00:00Z');
   assert.equal((await read()).selectedDay.day, '2026-10-05');
-  const contractDay = new Function(`const tzOffMs = () => 10800000;  ${helpers}; return analyticsContractDay;`)();
+  const contractDay = new Function(`const tzOffMs = () => 10800000; const HOUR_MS = 3600000;  ${helpers}; return analyticsContractDay;`)();
   const start = Date.parse('2026-10-03T21:00:00Z');
   const end = start + 86400000;
   const base = { status: 'active', userId: '0', tierKey: 'p1', createdAt: at('2026-10-02T21:00:00Z'), payoutsTotal: 3, payoutsMade: 0, expectedReturn: 100, paidOut: 0 };
-  // A product bought at 00:00 local on the 3rd, 3 days: earnings are recorded at midnight on the 4th, 5th and 6th, but ONLY the last one moves money
-  // (the whole payout is credited at maturity), so the cash a day needs is what matures on it: the 6th.
+  // MATURITY MODE (earningsHourly off; contractDay's fifth argument is absent). A product bought at 00:00 local on the 3rd, 3 days: earnings are recorded at
+  // midnight on the 4th, 5th and 6th, but ONLY the last one moves money (the whole payout is credited at maturity), so the cash a day needs is what matures on it: the 6th.
   const mature = start + 2 * 86400000;   // 00:00 local on the 6th
   assert.equal(contractDay(base, start, end, start).scheduled, 0);
   assert.equal(contractDay(base, start + 86400000, end + 86400000, start).scheduled, 0);
@@ -124,6 +126,28 @@ async function read(body = {}, authorized = true) {
   rows.users = [{ status: 'active' }, { status: 'banned' }];
   rows.investments = [base, { ...base, userId: '1' }, { ...base, userId: 'missing' },
     { ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, { ...base, payoutsTotal: 0 }];
+  // HOURLY MODE (the default): 72 steps over 3 days, one at each full hour after the hour of purchase (21:00Z on the 2nd): the cash a day needs is the steps falling in it.
+  // 100 over 72 hours with cumulative rounding: 32 in the first 23 hours, then 33, 34 and the last 1.
+  const D = (inv, a, b, n) => contractDay(inv, a, b, n, true);
+  assert.equal(D(base, start - 86400000, start, start - 1).scheduled, 32);
+  assert.equal(D(base, start, end, start - 1).scheduled, 33);
+  assert.equal(D(base, start + 86400000, end + 86400000, start).scheduled, 34);
+  assert.equal(D(base, mature, mature + 86400000, start).scheduled, 1);
+  assert.equal(32 + 33 + 34 + 1, 100);
+  assert.equal(D(base, start - 2 * 86400000, start - 86400000, start - 1).scheduled, 0);
+  assert.equal(D(base, mature, mature + 86400000, start).matures, true);
+  assert.equal(D(base, start, end, start).matures, false);
+  assert.equal(D(base, start, end, start - 1).overdue, 32);   // 23 hours gone: 32 is due
+  assert.equal(D(base, mature, mature + 86400000, start + 86400000).overdue, 67);
+  assert.equal(D(base, mature, mature + 86400000, mature).overdue, 100);
+  assert.equal(D({ ...base, payoutsMade: 1, paidOut: 33 }, start, end, end).unpaid, 32);   // 33 paid = 23 hours: the next steps 24..47 are worth 32 more
+  assert.equal(D({ ...base, payoutsMade: 1, paidOut: 33 }, mature, mature + 86400000, mature).overdue, 67);
+  assert.equal(D({ ...base, payoutsMade: 1, paidOut: 0 }, mature, mature + 86400000, start + 86400000).overdue, 67);   // days recorded, nothing paid: everything elapsed is due at once
+  assert.equal(D({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, mature, mature + 86400000, mature).scheduled, 1);
+  assert.equal(D({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, mature, mature + 86400000, mature).unpaid, 0);
+  assert.equal(D({ ...base, status: 'matured', payoutsMade: 3, paidOut: 100 }, mature, mature + 86400000, mature).overdue, 0);
+  assert.equal(D({ ...base, payoutsTotal: 0 }, start, end, start), null);
+  testSettings = { earningsHourly: false };
   now = mature - 3600000;   // an hour before the maturity day starts
   const schedules = await read({ day: '2026-10-06' });
   assert.equal(schedules.schedule.scheduledAmount, 400);
@@ -137,6 +161,17 @@ async function read(body = {}, authorized = true) {
   const late = await read({ day: '2026-10-06' });
   assert.equal(late.schedule.overdueNowAmount, 100);
   assert.equal(late.schedule.pausedOverdueAmount, 200);
+  testSettings = {};   // hourly mode through the route: the day of maturity holds only the very last step (1) of each product
+  now = mature - 3600000;
+  const hourly = await read({ day: '2026-10-06' });
+  assert.equal(hourly.schedule.scheduledAmount, 4);
+  assert.equal(hourly.schedule.unpaidAmount, 1);
+  assert.equal(hourly.schedule.pausedUnpaidAmount, 2);
+  assert.equal(hourly.schedule.overdueNowAmount, 99);
+  assert.equal(hourly.schedule.pausedOverdueAmount, 198);
+  assert.equal(hourly.schedule.invalidContracts, 1);
+  assert.equal(hourly.schedule.maturingCount, 4);
+  testSettings = { earningsHourly: false };
   now = start;
   const earlier = await read({ day: '2026-10-04' });
   assert.equal(earlier.schedule.scheduledAmount, 0);

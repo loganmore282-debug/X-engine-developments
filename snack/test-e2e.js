@@ -34,22 +34,22 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
     ok(tm.members && tm.members[0] && tm.members[0].invested === p1.price && /^\d{3}\*{4}\d{2,3}$/.test(tm.members[0].phoneMasked), 'the member row shows the amount bought and a number like 769****67', tm);
   }
   const a0 = await acct(B.tok), w0 = a0.walletBalance, e0 = a0.totalEarned;
-  await sleep(2500); ok((await acct(B.tok)).walletBalance === w0, 'nothing reaches the balance before maturity');
+  await sleep(2500); ok((await acct(B.tok)).walletBalance === w0, 'nothing reaches the balance before the first full hour');
   const inv = [...fm.__stores.investments.values()].find(i => i.userId === B.uid); ok(inv && inv.status === 'active', 'investment is active');
-  // Earnings come at each local midnight (Cameroon, UTC+1) but are only credited at maturity.
-  const OFFMS = 3600000, DAYMS = 86400000, todayStart = Math.floor((Date.now() + OFFMS) / DAYMS) * DAYMS - OFFMS;   // 00:00 today, local
-  inv.createdAt = new Date(todayStart - 6 * 3600000); inv.nextPayoutAt = new Date(todayStart);   // bought yesterday at 18:00: exactly ONE midnight has passed
+  // Earnings are credited at every full clock hour (1/24 of the daily earning), starting at the next full hour after the purchase.
+  const HM = 3600000, H = inv.payoutsTotal * 24, cumOf = j => j >= H ? inv.expectedReturn : Math.round(inv.expectedReturn * j / H);
+  inv.createdAt = new Date(Date.now() - (3 * HM + 20 * 60000)); inv.nextPayoutAt = new Date(Date.now() - 1000);   // bought 3 h 20 min ago: three or four full hours have passed
   await sleep(3500);
-  const w1 = (await acct(B.tok)).walletBalance;
-  ok(inv.payoutsMade === 1 && inv.status === 'active', 'the first midnight records ONE day of earnings: payoutsMade = ' + inv.payoutsMade);
-  ok(Math.round(w1 - w0) === 0 && (inv.paidOut || 0) === 0, 'but the day is only locked: the balance did not move (+' + (w1 - w0) + ')');
-  ok(((await acct(B.tok)).totalEarned || 0) === (e0 || 0), 'the earnings total did not move while locked');
-  await sleep(2500); ok((await acct(B.tok)).walletBalance === w1 && inv.payoutsMade === 1, 'and no second day until the next midnight');
+  const w1 = (await acct(B.tok)).walletBalance, steps = inv.hoursMade;
+  ok(steps >= 3 && steps <= 4 && inv.status === 'active', 'the hourly steps are paid: hoursMade = ' + steps);
+  ok(Math.round(w1 - w0) === cumOf(steps) && Math.round(inv.paidOut || 0) === cumOf(steps), 'the balance holds exactly the share of those hours: +' + (w1 - w0) + ' expected ' + cumOf(steps));
+  ok(Math.round(((await acct(B.tok)).totalEarned || 0) - (e0 || 0)) === cumOf(steps), 'the earnings total moved with it');
+  await sleep(2500); ok((await acct(B.tok)).walletBalance === w1 && inv.hoursMade === steps, 'and nothing more inside the same hour');
   inv.createdAt = new Date(Date.now() - (inv.payoutsTotal * 86400000 + 5000)); inv.nextPayoutAt = new Date(Date.now() - 1000);
-  await sleep(3500);
-  const w2 = (await acct(B.tok)).walletBalance; ok(Math.round(w2 - w0) === Math.round(inv.expectedReturn), 'at maturity the WHOLE return is credited at once: +' + (w2 - w0) + ' expected ' + inv.expectedReturn);
+  for (let i = 0; i < 40 && inv.status !== 'matured'; i++) await sleep(500);
+  const w2 = (await acct(B.tok)).walletBalance; ok(Math.round(w2 - w0) === Math.round(inv.expectedReturn), 'by maturity the hourly steps add up to the WHOLE return, exactly: +' + (w2 - w0) + ' expected ' + inv.expectedReturn);
   await sleep(2500); const w3 = (await acct(B.tok)).walletBalance; ok(w3 === w2, 'and never paid twice');
-  ok([...fm.__stores.investments.values()].find(i => i.userId === B.uid).status === 'matured', 'the product becomes matured after its last day');
+  ok([...fm.__stores.investments.values()].find(i => i.userId === B.uid).status === 'matured', 'the product becomes matured after its last hour');
   // ---- treasure codes
   const g1 = await J('POST', '/admin/promocodes/generate', { minReward: 1000, maxReward: 1000, buyersOnly: true }, null, true); ok(g1.j.status === 'success' && /^[A-Z0-9]{10}$/.test(g1.j.code), 'buyers-only code generated: ' + g1.j.code, g1.j);
   const g2 = await J('POST', '/admin/promocodes/generate', { minReward: 500, maxReward: 500 }, null, true);
@@ -82,5 +82,5 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
     ok(ids.every(i => /^[1-9]\d{4}$/.test(String(i))), 'ids are five digits');
     const ua = [...fm.__stores.users.values()].find(u => u.referralCode === A2.reg.referralCode); ok(ua.teamL1Count === N2, "the referrer's Level 1 count is exactly 40: " + ua.teamL1Count);
   }
-  realLog(fails ? fails + ' FAILED' : 'PASS: end-to-end on the real server (sign-up, referral, login, first-purchase commission, earnings at midnight, credited at maturity, treasure codes, analytics, withdrawal, concurrent sign-ups)'); process.exit(fails ? 1 : 0);
+  realLog(fails ? fails + ' FAILED' : 'PASS: end-to-end on the real server (sign-up, referral, login, first-purchase commission, earnings credited every hour, treasure codes, analytics, withdrawal, concurrent sign-ups)'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
