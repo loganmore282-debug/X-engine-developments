@@ -46,7 +46,8 @@
   const CR = c => `<div class="catrow" data-go="#/c/${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${sub(c)}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr">${c.free ? '<div class="p" style="color:var(--g)">FREE</div>' : `<div class="p">${ugx(c.price)}</div><div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
   const FOOT = '<div class="foot">18+ &middot; Tips are opinions, not guarantees. Bet responsibly.</div>';
 const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>`).join('') + '</svg>';
-  const skel = () => `<div class="lw"><div style="height:12px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld">${SPN}</div></div>`;
+  // The spinner is only for the categories (home, the Categories list and opening a category); other pages keep the plain skeleton cards.
+  const skel = spin => `<div class="${spin ? 'lw' : ''}"><div style="height:12px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>${spin ? `<div class="sk"></div><div class="ld">${SPN}</div>` : ''}</div>`;
   const homeSkel = () => `<div class="lw"><div class="sk bn"></div><div class="sk hd"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld" style="top:230px">${SPN}</div></div>`;
 
   const app = $('app');
@@ -77,7 +78,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
 <h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
   }
   async function vCats(seq) {
-    page(head('Categories', TG()) + `<div class="sc">${skel()}</div>` + nav('cat')); wire();
+    page(head('Categories', TG()) + `<div class="sc">${skel(1)}</div>` + nav('cat')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     page(head('Categories', TG()) + `<div class="sc"><div style="height:10px"></div>${d.categories.length ? d.categories.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('cat')); wire();
@@ -89,7 +90,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : '<div class="empty">No free tips today yet. Check back soon.</div>'}</div>` + nav('gift')); wire();
   }
   async function vCategory(seq, id, yest) {
-    page(head('&nbsp;', TG(), true) + `<div class="sc">${skel()}</div>` + nav('cat')); wire();
+    page(head('&nbsp;', TG(), true) + `<div class="sc">${skel(1)}</div>` + nav('cat')); wire();
     let d; try { d = await api('/category/' + encodeURIComponent(id) + (yest ? '?day=yesterday' : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     const c = d.category, n = d.games.length, title = esc(c.name) + (c.hot ? FL : '');
