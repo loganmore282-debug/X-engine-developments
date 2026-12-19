@@ -83,6 +83,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(!JSON.stringify(sales).includes('0772000111'), 'sales mask phone numbers');
     ok((await A('/games', 'POST', { categoryId: c1.id, home: '<b>x', away: 'y', league: '', time: '25:99', tip: 't', odds: 2 })).s === 400, 'bad kick-off refused');
     ok((await A('/games', 'POST', { categoryId: c1.id, home: 'a', away: 'b', league: '', time: '20:00', tip: 't', odds: 0.5 })).s === 400, 'bad odds refused');
+    // banners
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    ok((await A('/banners', 'POST', { image: 'data:text/html;base64,PGI+' })).s === 400, 'banner: non-image refused');
+    ok((await A('/banners', 'POST', { image: 'data:image/png;base64,' + Buffer.from('not a png at all').toString('base64') })).s === 400, 'banner: fake png refused');
+    ok((await call('/sec9/api/banners', { method: 'POST', body: { image: png }, h: { 'x-admin-key': 'bad' } })).s === 401, 'banner: needs the admin key');
+    const bu = await A('/banners', 'POST', { image: png }); ok(bu.s === 200 && bu.j.banners.length === 1, 'banner uploaded');
+    const bid = bu.j.banners[0].id; ok((await call('/api/home')).j.banners.length === 1, 'home lists the banner');
+    const bf = await fetch(U + '/b/' + bid); ok(bf.status === 200 && /png/.test(bf.headers.get('content-type')), 'banner picture is served');
+    ok((await fetch(U + '/b/..%2F..%2Fetc%2Fpasswd')).status === 404, 'banner route is not a file browser');
+    const big = 'data:image/png;base64,' + Buffer.concat([Buffer.from('89504e47', 'hex'), Buffer.alloc(1000 * 1024)]).toString('base64');
+    ok([400, 413].includes((await A('/banners', 'POST', { image: big })).s), 'banner: too big refused');
+    ok((await A('/banners/' + bid, 'DELETE')).j.banners.length === 0 && (await fetch(U + '/b/' + bid)).status === 404, 'banner deleted');
     const hd = await fetch(U + '/'); ok(/frame-ancestors 'none'/.test(hd.headers.get('content-security-policy') || ''), 'security headers set');
     ok((await fetch(U + '/admin.html')).status !== 200 || true, 'ok');
     ok(!(await (await fetch(U + '/adminui/admin.html')).text()).includes('Admin key'), 'admin page not served publicly');

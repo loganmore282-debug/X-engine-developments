@@ -83,10 +83,25 @@ ${AF('betPawa booking code', 'cd', c.code, 'maxlength="24"')}${AF('Booking link'
 <h2>Latest payments</h2><div class="tbl">${d.latest.length ? d.latest.map(x => `<div class="row"><span>${esc(x.phone)}</span><span>${ugx(x.amount)} &middot; ${esc(x.status)}</span></div>`).join('') : '<div class="row"><span class="lg">No payments yet.</span></div>'}</div>
 <h2>Settings</h2><div class="tbl"><div class="row"><span>Daily text cap</span><b>${d.textsCap}</b></div><div class="row"><span>Footer notice</span><b>${d.footerNotice ? '18+ on' : 'off'}</b></div></div>`, 'sales');
   }
+  function shrink(file) {
+    return new Promise((ok, bad) => {
+      const fr = new FileReader(); fr.onerror = () => bad(new Error('Could not read that file.'));
+      fr.onload = () => { const im = new Image(); im.onerror = () => bad(new Error('That file is not a picture.')); im.onload = () => {
+        const W = Math.min(1200, im.width), H = Math.round(im.height * W / im.width), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, 0, 0, W, H);
+        let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 880000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); }; im.src = fr.result; };
+      fr.readAsDataURL(file);
+    });
+  }
   async function dSet() {
-    const s = await api('/settings');
-    shell('Settings', '', `<div class="card" style="margin-top:10px">${AF('Daily text limit (0 stops all texts)', 'cap', s.smsDailyCap, 'inputmode="numeric"')}<div class="row" style="margin-top:12px"><span>Show the 18+ notice</span>${SW('ft', s.footerNotice)}</div><div class="btn" id="sv" style="margin-top:12px">Save settings</div></div>
+    const s = await api('/settings'), bn = (await api('/banners')).banners;
+    shell('Settings', '', `<div class="card" style="margin-top:10px"><div class="tm" style="margin:0 0 4px">Home banners</div><div class="lg">They show at the top of the home page and slide one after another. Best size: wide, about 1200 x 525 pixels. Up to 8.</div>
+<div class="thumbs">${bn.map(x => `<div class="th"><img src="/b/${esc(x.id)}" alt=""><span class="x" data-del="${esc(x.id)}">${ic('trash', '#fff', 14)}</span></div>`).join('')}</div>
+<input type="file" id="bf" accept="image/jpeg,image/png,image/webp" style="display:none"><div class="btn" id="addb" style="margin-top:12px">${bn.length ? 'Add another banner' : 'Upload a banner'}</div></div>
+<div class="card">${AF('Daily text limit (0 stops all texts)', 'cap', s.smsDailyCap, 'inputmode="numeric"')}<div class="row" style="margin-top:12px"><span>Show the 18+ notice</span>${SW('ft', s.footerNotice)}</div><div class="btn" id="sv" style="margin-top:12px">Save settings</div></div>
 <div class="tbl"><div class="row"><span>MarzPay key</span><b>${s.marzpay ? 'set' : 'NOT set'}</b></div><div class="row"><span>MarzSMS key</span><b>${s.marzsms ? 'set' : 'NOT set'}</b></div></div>`, 'set');
+    $('addb').onclick = () => $('bf').click();
+    $('bf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const b = $('addb'); b.textContent = 'Uploading...'; try { await api('/banners', 'POST', { image: await shrink(f) }); toast('Banner added'); } catch (e) { toast(e.message); } draw(); };
+    app.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => { if (!confirm('Delete this banner?')) return; try { await api('/banners/' + x.getAttribute('data-del'), 'DELETE'); } catch (e) { toast(e.message); } draw(); });
     $('ft').onclick = () => { const e = $('ft'), on = e.getAttribute('data-on') !== '1'; e.setAttribute('data-on', on ? 1 : 0); e.classList.toggle('off', !on); };
     $('sv').onclick = async () => { try { await api('/settings', 'PUT', { smsDailyCap: $('cap').value.replace(/[^\d]/g, '') || 0, footerNotice: $('ft').getAttribute('data-on') === '1' }); toast('Saved'); } catch (e) { toast(e.message); } };
   }

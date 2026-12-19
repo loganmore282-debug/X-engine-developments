@@ -14,7 +14,8 @@ const ADMIN_KEY = String(process.env.ADMIN_KEY || '');
 const ADMIN_PATH = String(process.env.ADMIN_PATH || '').replace(/[^A-Za-z0-9_-]/g, '');
 const UG_OFFSET_MS = 3 * 3600 * 1000;
 const store = open(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.env.TIPS_BACKUP_DIR || '/srv/kicktips-backups');
-const C = { cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
+const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'banners'); fs.mkdirSync(BAN_DIR, { recursive: true, mode: 0o700 });
+const C = { ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
 const DEFAULTS = { smsDailyCap: 600, footerNotice: true };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
@@ -38,7 +39,8 @@ app.use((req, res, next) => {
   if (/^\/(api|.*\/api)\//.test(req.path)) res.setHeader('Cache-Control', 'no-store');
   next();
 });
-app.use(express.json({ limit: '20kb' }));
+const jsonSmall = express.json({ limit: '20kb' }), jsonBanner = express.json({ limit: '1.3mb' });
+app.use((req, res, next) => (req.method === 'POST' && /\/api\/banners$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
 const pub = (req, res, next) => hit('pub:' + ip(req), 240, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
 const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
@@ -53,6 +55,11 @@ const paidOrder = (dev, catId, day) => C.order.all().find(o => o.status === 'pai
 const publicGame = g => ({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away, odds: Number(g.odds) });
 const fullGame = g => Object.assign(publicGame(g), { tip: g.tip, result: g.result || 'pending', score: g.score || '' });
 
+const bannerList = () => C.ban.all().sort((a, b) => a.createdAt - b.createdAt).map(b => ({ id: b.id, v: b.createdAt }));
+app.get('/b/:id', (req, res) => {
+  const b = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.ban.get(req.params.id) : null; if (!b) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400'); res.type(b.mime); res.sendFile(path.join(BAN_DIR, b.id + '.' + b.ext));
+});
 app.get('/api/home', pub, (req, res) => {
   const today = ugDay(), cats = C.cat.all().sort((a, b) => (a.order - b.order) || a.createdAt - b.createdAt);
   let tipsToday = 0, free = null, freeCount = 0;
@@ -62,7 +69,7 @@ app.get('/api/home', pub, (req, res) => {
     if (c.free) { freeCount += gs.length; if (!free && gs.length) free = Object.assign({ category: c.name }, fullGame(gs[0])); }
     return Object.assign(catPub(c), { games: gs.length, totalOdds: totalOdds(gs), yesterday: ys.total ? { won: ys.won, total: ys.total } : null });
   });
-  res.json({ today, tipsToday, freeCount, categoryCount: list.filter(c => !c.free).length, rate7: rate7(), free, categories: list, footerNotice: settings().footerNotice !== false });
+  res.json({ banners: bannerList(), today, tipsToday, freeCount, categoryCount: list.filter(c => !c.free).length, rate7: rate7(), free, categories: list, footerNotice: settings().footerNotice !== false });
 });
 app.get('/api/free', pub, (req, res) => {
   const today = ugDay(), out = [];
@@ -245,6 +252,19 @@ adm.get('/api/sales', (req, res) => {
   res.json({ salesToday: paidToday.reduce((a, o) => a + o.amount, 0), categoriesBought: paidToday.length, textsUsed: used, textsCap: Math.max(0, Math.floor(Number(s.smsDailyCap) || 0)), rate7: rate7(), footerNotice: s.footerNotice !== false,
     latest: orders.sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map(o => ({ phone: maskPhone(o.phone), amount: o.amount, status: o.status === 'paid' ? 'paid' : o.status === 'failed' ? 'failed' : 'waiting', smsSent: !!o.smsSentAt })) });
 });
+adm.get('/api/banners', (req, res) => res.json({ banners: bannerList() }));
+adm.post('/api/banners', (req, res) => {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String((req.body || {}).image || ''));
+  if (!m) return res.status(400).json({ error: 'Choose a JPG, PNG or WebP picture.' });
+  const buf = Buffer.from(m[2], 'base64'); if (buf.length > 900 * 1024) return res.status(400).json({ error: 'That picture is too big. Use one under 900 KB.' });
+  const hex = buf.slice(0, 12).toString('hex'), okMagic = m[1] === 'image/jpeg' ? hex.startsWith('ffd8ff') : m[1] === 'image/png' ? hex.startsWith('89504e47') : (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP');
+  if (!okMagic) return res.status(400).json({ error: 'That file is not a real picture.' });
+  if (C.ban.all().length >= 8) return res.status(400).json({ error: 'You can have up to 8 banners. Delete one first.' });
+  const id = uuid(), ext = m[1] === 'image/jpeg' ? 'jpg' : m[1] === 'image/png' ? 'png' : 'webp';
+  fs.writeFileSync(path.join(BAN_DIR, id + '.' + ext), buf, { mode: 0o600 }); C.ban.set(id, { id, mime: m[1], ext, createdAt: Date.now() });
+  res.json({ banners: bannerList() });
+});
+adm.delete('/api/banners/:id', (req, res) => { const b = C.ban.get(req.params.id); if (b) { try { fs.unlinkSync(path.join(BAN_DIR, b.id + '.' + b.ext)); } catch (_) {} C.ban.del(b.id); } res.json({ banners: bannerList() }); });
 adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, marzpay: marz.configured(), marzsms: sms.ready() }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice }); res.json({ ok: true }); });
 if (ADMIN_PATH) {
@@ -258,7 +278,7 @@ app.use(express.static(PUB, { index: false, maxAge: 0, setHeaders: r => r.setHea
 app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); res.sendFile(path.join(PUB, 'index.html')); });
-app.use((err, req, res, next) => { if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
+app.use((err, req, res, next) => { if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big. Use a smaller picture.' }); if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
 
 // A payment is also checked in the background, so it still settles (and the text still goes out) if the visitor closes the page.
 const recon = setInterval(async () => {

@@ -45,7 +45,9 @@
   const sub = c => `${c.games} game${c.games === 1 ? '' : 's'}${c.totalOdds ? ' &middot; total odds ' + od(c.totalOdds) : ''}`;
   const CR = c => `<div class="catrow" data-go="#/c/${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${sub(c)}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr">${c.free ? '<div class="p" style="color:var(--g)">FREE</div>' : `<div class="p">${ugx(c.price)}</div><div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
   const FOOT = '<div class="foot">18+ &middot; Tips are opinions, not guarantees. Bet responsibly.</div>';
-  const skel = () => '<div style="height:12px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
+const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity="${(0.28 + i * 0.1).toFixed(2)}"/>`).join('') + '</svg>';
+  const skel = () => `<div class="lw"><div style="height:12px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld">${SPN}</div></div>`;
+  const homeSkel = () => `<div class="lw"><div class="sk bn"></div><div class="sk hd"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld" style="top:230px">${SPN}</div></div>`;
 
   const app = $('app');
   let cur = { seq: 0 };
@@ -58,15 +60,21 @@
   const failView = (m, retry) => { page(head('pawa<b>Tips</b>', TG()) + `<div class="sc"><div class="empty">${esc(m)}<div class="btn alt" id="retry" style="margin-top:14px">Try again</div></div></div>` + nav('home')); wire(); const r = $('retry'); if (r) r.onclick = retry; };
 
   // ---------- screens ----------
+  let banT = null;
+  const bannerHtml = list => (list && list.length) ? `<div class="bn" id="bn">${list.map((b, i) => `<img src="/b/${esc(b.id)}" alt="" class="${i === 0 ? 'on' : ''}" ${i === 0 ? '' : 'loading="lazy"'}>`).join('')}${list.length > 1 ? `<div class="dots">${list.map((b, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>` : '';
+  function startBanners() {
+    clearInterval(banT); const bn = $('bn'); if (!bn) return; const im = bn.querySelectorAll('img'), dt = bn.querySelectorAll('.dots i'); if (im.length < 2) return; let k = 0;
+    banT = setInterval(() => { if (!document.body.contains(bn)) return clearInterval(banT); im[k].classList.remove('on'); dt[k].classList.remove('on'); k = (k + 1) % im.length; im[k].classList.add('on'); dt[k].classList.add('on'); }, 4500);
+  }
   async function vHome(seq) {
-    page(head('pawa<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">${skel()}</div>` + nav('home')); wire();
+    page(head('pawa<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">${homeSkel()}</div>` + nav('home')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     const cats = d.categories.filter(c => !c.free);
     page(head('pawa<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">
-<div class="hero"><div class="d">${esc(dLong(d.today).toUpperCase())}</div><h3>${d.tipsToday ? `${d.tipsToday} tip${d.tipsToday === 1 ? '' : 's'} ready<br>for today` : 'New tips<br>coming soon'}</h3><div class="stats"><div class="st"><b>${d.freeCount}</b>free</div><div class="st"><b>${d.categoryCount}</b>categories</div><div class="st"><b>${d.rate7 == null ? '&ndash;' : d.rate7 + '%'}</b>won, last 7 days</div></div></div>
+${bannerHtml(d.banners)}
 ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all</small></h2><div class="card"><div class="row"><span class="lg">${esc(d.free.league)} &middot; ${esc(d.free.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(d.free.match)}</div><div class="tip"><span>Tip</span><b>${esc(d.free.tip)} &middot; ${od(d.free.odds)}</b></div></div>` : ''}
-<h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire();
+<h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
   }
   async function vCats(seq) {
     page(head('Categories', TG()) + `<div class="sc">${skel()}</div>` + nav('cat')); wire();
@@ -203,7 +211,7 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
   }
 
   function route() {
-    closeSheet(); const seq = ++cur.seq, h = (location.hash || '#/').slice(1), q = h.indexOf('?'), p = q < 0 ? h : h.slice(0, q), qs = q < 0 ? '' : h.slice(q + 1);
+    closeSheet(); clearInterval(banT); const seq = ++cur.seq, h = (location.hash || '#/').slice(1), q = h.indexOf('?'), p = q < 0 ? h : h.slice(0, q), qs = q < 0 ? '' : h.slice(q + 1);
     let m;
     if (p === '/' || p === '') vHome(seq);
     else if (p === '/categories') vCats(seq);
@@ -215,11 +223,11 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
   }
   window.addEventListener('hashchange', route);
   route();
-  // The start-up loader (#splash in index.html) stays at least 1.4 s, then fades once the first screen has real content (or after 7 s, whatever happens).
+  // The start-up loader (#splash in index.html) shows 1.5 s and fades; the spinner then shows where the categories load.
   (function () {
     const sp = $('splash'), t0 = Date.now(); if (!sp) return;
     const done = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
-    const tick = () => { const el = Date.now() - t0; if ((el >= 1400 && !document.querySelector('#app .sk')) || el > 7000) done(); else setTimeout(tick, 100); };
+    const tick = () => { const el = Date.now() - t0; if (el >= 1500) done(); else setTimeout(tick, 100); };
     tick();
   })();
   setInterval(() => { if (document.visibilityState === 'visible' && /^#?\/?$|^#\/(categories|free)$/.test(location.hash || '#/') && !sheetEl) { cur.seq++; route(); } }, 60000);
