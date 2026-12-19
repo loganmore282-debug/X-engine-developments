@@ -3419,6 +3419,7 @@ async function renderBanners(){
   const logoImage = cir.logo||'';
   const profileLogoImage = cir.profilelogo||'';
   const loaderBgImage = cir.loaderbg||'';
+  const loaderWallImage = cir.loaderwall||'';
   const teamBannerImage = cir.teambanner||'', myBannerImage = cir.mybanner||'', aboutBannerImage = cir.aboutbanner||'', aboutLogoImage = cir.aboutlogo||'';
   const announcementImage = (annr && annr.image) || '';
   const appIconImage = bar.appIcon||'';
@@ -3537,9 +3538,20 @@ async function renderBanners(){
       <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="downloadBgFile" accept="image/*" hidden></label>
     </div>
 
-    <h2 class="sec">Loading screen box picture</h2>
+    <h2 class="sec">Loading screen background</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The square picture in the middle of the red start-up screen, above the app name and the loading bar. The app rounds its corners by itself. Square, about 600&times;600. Without one, the box is left empty.</p>
+      <p class="muted" style="margin-top:0">The picture behind the whole start-up screen: it covers the page, with the round logo, the loading bar and the percentage on top of it. A tall picture, about 1080&times;1920, works best on a phone; the middle is always kept. A busy or dark picture is fine, the percentage turns white. Without one, the start-up screen stays plain cream.</p>
+      <div class="banner-row">
+        ${loaderWallImage?`<img class="img-thumb" src="${esc(loaderWallImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
+        <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${loaderWallImage?'Custom image':'<span class="muted">Not set</span>'}</div>
+        ${loaderWallImage?`<button class="btn danger sm" id="loaderWallClear">Remove</button>`:''}
+      </div>
+      <label class="btn block file-btn" style="margin-top:10px">Upload image<input type="file" id="loaderWallFile" accept="image/*" hidden></label>
+    </div>
+
+    <h2 class="sec">Loading screen logo picture</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin-top:0">The round picture inside the loading ring, above the loading bar. The app rounds it by itself. Square, about 600&times;600. Without one, the app's own logo is shown.</p>
       <div class="banner-row">
         ${loaderBgImage?`<img class="img-thumb" src="${esc(loaderBgImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${loaderBgImage?'Custom image':'<span class="muted">Not set</span>'}</div>
@@ -3660,10 +3672,11 @@ function wireBannerHandlers(){
           // resolution than the banners.
           const maxDim = slot==='logo' ? 800
                        : slot==='loaderbg' ? 1080
+                       : slot==='loaderwall' ? 1600
                        : slot==='authhero' ? 1600
                        : slot==='authlogo' ? 480
                        : 1280;
-          const image = slot==='linkpreview' ? await fileToWideDataUrl(f, 1200, 630, 0.85) : await fileToDataUrl(f, maxDim, slot==='loaderbg' ? 0.7 : 0.82);
+          const image = slot==='linkpreview' ? await fileToWideDataUrl(f, 1200, 630, 0.85) : await fileToDataUrl(f, maxDim, (slot==='loaderbg' || slot==='loaderwall') ? 0.7 : 0.82);
           const d = await api('/admin/snack-image/set', { slot, image });
           toast(d.status==='success'?savedMsg:(d.message||'Failed'), d.status==='success'?'ok':'err');
           if (d.status==='success') renderBanners();
@@ -3749,6 +3762,7 @@ function wireBannerHandlers(){
     toast(d.status==='success'?'My page banner look saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
   wireSnackImageSlot('loaderbg', 'loaderBgFile', 'loaderBgClear', 'Loading screen picture saved', 'Loading screen picture removed');
+  wireSnackImageSlot('loaderwall', 'loaderWallFile', 'loaderWallClear', 'Loading screen background saved', 'Loading screen background removed');
   wireSnackImageSlot('profilelogo', 'profileLogoFile', 'profileLogoClear', 'Profile logo saved, live for every member', 'Profile logo removed');
   wireSnackImageSlot('logo', 'brandLogoFile', 'brandLogoClear', 'Brand logo saved', 'Brand logo removed');
 }

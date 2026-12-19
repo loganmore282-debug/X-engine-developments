@@ -330,6 +330,10 @@ a{color:inherit;}
 #loadingScreen .ld-trk{fill:none;stroke:#fff3e2;stroke-width:5.4;}
 #loadingScreen .ld-arc{fill:none;stroke:#ff9500;stroke-width:5.4;stroke-linecap:round;stroke-dasharray:326.7;stroke-dashoffset:326.7;}
 #loadingScreen .ld-box{position:absolute;left:12.5px;top:12.5px;width:85px;height:85px;border-radius:50%;background:#ff9500 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ffb347'/%3E%3Cstop offset='1' stop-color='%23ff6a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='50' cy='50' r='50' fill='url(%23g)'/%3E%3Cpath d='M62 33c-3-5-9-8-15-8-9 0-15 5-15 12 0 18 31 9 31 27 0 8-7 12-16 12-7 0-14-3-18-9' fill='none' stroke='%23fff' stroke-width='11' stroke-linecap='round'/%3E%3C/svg%3E") center/cover no-repeat;}
+#loadingScreen.has-wall{background-size:cover;background-position:center;background-repeat:no-repeat;}
+#loadingScreen.has-wall .ld-trk{stroke:rgba(255,255,255,.55);}
+#loadingScreen.has-wall .ld-bar{background:rgba(255,255,255,.5);}
+#loadingScreen.has-wall .ld-pct{color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.6);}
 #loadingScreen .ld-name{display:none;}
 #loadingScreen .ld-bar{margin-top:35px;width:202px;height:5.7px;border-radius:3px;background:#fff3e2;overflow:hidden;flex:none;}
 #loadingScreen .ld-bar i{display:block;height:100%;width:0;border-radius:3px;background:#ff9500;}
@@ -3531,7 +3535,22 @@ body:not(.sn-onhome) #ptFloats,body.sn-sheetopen #ptFloats{display:none !importa
     paint(0); go();
     var kept = null; try { kept = localStorage.getItem(KEY); } catch (e) {}
     if (kept && box) box.style.backgroundImage = 'url("' + kept + '")';
+    /* The whole-screen background picture (Admin > Banners > Loading screen background): same idea, its own stored copy. */
+    var WK = 'snack_loader_wall', wkept = null; try { wkept = localStorage.getItem(WK); } catch (e) {}
+    function wall(u){ if (!ls) return; if (u) { ls.style.backgroundImage = 'url("' + u + '")'; ls.classList.add('has-wall'); } else { ls.style.backgroundImage = ''; ls.classList.remove('has-wall'); } }
+    if (wkept) wall(wkept);
     if (!window.fetch || !window.FileReader) return;
+    fetch('/k7x2/public/loader-wall', { cache: 'no-cache' }).then(function(r){ if (r.status === 404) { try { localStorage.removeItem(WK); } catch (e) {} if (wkept) wall(''); return null; } return r.ok ? r.blob() : null; }).then(function(b){
+      if (!b || b.size > 1800000) return;
+      var fr = new FileReader();
+      fr.onload = function(){
+        var u = String(fr.result || '');
+        if (u.indexOf('data:image/') !== 0 || u === wkept) return;
+        try { localStorage.setItem(WK, u); } catch (e) {}
+        if (!wkept) wall(u);
+      };
+      fr.readAsDataURL(b);
+    }).catch(function(){});
     fetch('/k7x2/public/loader-image', { cache: 'no-cache' }).then(function(r){ if (r.status === 404) { try { localStorage.removeItem(KEY); } catch (e) {} if (box && kept) box.style.backgroundImage = 'none'; return null; } return r.ok ? r.blob() : null; }).then(function(b){
       if (!b || b.size > 1500000) return;
       var fr = new FileReader();

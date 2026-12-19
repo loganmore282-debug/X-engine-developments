@@ -786,7 +786,7 @@ async function getHomeBanner() {
 // Transparent cut-out ICONS the owner uploads in the admin panel (Banners > Icons); the panel removes each picture's background and crops it
 // tight before saving, so these are always PNGs. To add an icon, add its name here AND its label in admin-src (SNACK_ICON_LABELS).
 const SNACK_ICON_SLOTS = ['navhome', 'navincome', 'navteam', 'navshare', 'navmy', 'recharge', 'withdraw', 'service', 'channel', 'ordergift', 'downloadapp', 'payicon'];
-const SNACK_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', 'downloadbg', 'paylogo', 'payhead', 'paymtn', 'payairtel', ...SNACK_ICON_SLOTS];
+const SNACK_IMAGE_SLOTS = ['logo', 'authhero', 'authlogo', 'banner2', 'banner3', 'promobanner', 'profilelogo', 'loaderbg', 'linkpreview', 'teambanner', 'mybanner', 'aboutbanner', 'aboutlogo', 'downloadbg', 'loaderwall', 'paylogo', 'payhead', 'paymtn', 'payairtel', ...SNACK_ICON_SLOTS];
 const PAY_PIC_SLOTS = ['paylogo', 'payhead', 'paymtn', 'payairtel'];
 // Which network a Uganda number belongs to (the payment pages show that network's instructions). The prefix decides; a number on both (073) or an unknown prefix keeps the member's choice.
 function netOfPhone(phone, chosen) {
@@ -2922,9 +2922,10 @@ app.get('/public/announcement-image', async (req, res) => {
 // launch. stale-while-revalidate: it is painted from the cache at once and
 // refreshed in the background, so it never delays the app; a re-upload
 // shows on the open after next.
-app.get('/public/loader-image', async (req, res) => {
+// One real image per start-up slot: the picture inside the ring (loaderbg) and the whole-screen background (loaderwall).
+const sendLoaderPic = slot => async (req, res) => {
   try {
-    const image = await getSnackImage('loaderbg');
+    const image = await getSnackImage(slot);
     const m = /^data:(image\/(?:png|jpe?g|webp|gif));base64,(.+)$/.exec(image || '');
     if (!m) return res.status(404).end();
     const buf = Buffer.from(m[2], 'base64');
@@ -2933,7 +2934,9 @@ app.get('/public/loader-image', async (req, res) => {
     if (req.headers['if-none-match'] === etag) return res.status(304).end();
     res.send(buf);
   } catch (e) { res.status(500).end(); }
-});
+};
+app.get('/public/loader-image', sendLoaderPic('loaderbg'));
+app.get('/public/loader-wall', sendLoaderPic('loaderwall'));
 // Snack artwork needed by the current member surfaces, fetched together.
 // The path nginx puts in front of this server's routes (API in deploy/make-nginx.js and the app's own API base): a crawler needs the picture's full address.
 const PUBLIC_API_PREFIX = 'k7x2';
@@ -5569,17 +5572,17 @@ app.post('/admin/settings/update', async (req, res) => {
 app.get('/admin/snack-images', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg] = await Promise.all([
+    const [logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, loaderwall] = await Promise.all([
       getSnackImage('logo'),
       getSnackImage('authhero'), getSnackImage('authlogo'), getSnackImage('banner2'),
       getSnackImage('banner3'), getSnackImage('promobanner'),
       getSnackImage('profilelogo'), getSnackImage('loaderbg'), getSnackImage('linkpreview'),
-      getSnackImage('teambanner'), getSnackImage('mybanner'), getSnackImage('aboutbanner'), getSnackImage('aboutlogo'), getSnackImage('downloadbg'),
+      getSnackImage('teambanner'), getSnackImage('mybanner'), getSnackImage('aboutbanner'), getSnackImage('aboutlogo'), getSnackImage('downloadbg'), getSnackImage('loaderwall'),
     ]);
     const iconList = await Promise.all(SNACK_ICON_SLOTS.map(getSnackImage));
     const icons = {}; SNACK_ICON_SLOTS.forEach((k, n) => { icons[k] = iconList[n] || null; });
     const payList = await Promise.all(PAY_PIC_SLOTS.map(getSnackImage)), pay = {}; PAY_PIC_SLOTS.forEach((k, n) => { pay[k] = payList[n] || null; });
-    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, icons, pay });
+    res.json({ status: 'success', logo, authhero, authlogo, banner2, banner3, promobanner, profilelogo, loaderbg, linkpreview, teambanner, mybanner, aboutbanner, aboutlogo, downloadbg, loaderwall, icons, pay });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/snack-image/set', async (req, res) => {
