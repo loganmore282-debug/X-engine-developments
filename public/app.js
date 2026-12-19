@@ -55,15 +55,15 @@
     app.querySelectorAll('[data-back]').forEach(e => e.addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/'; }));
     const tg = $('tg'); if (tg) tg.addEventListener('click', () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); route(); });
   }
-  const failView = (m, retry) => { page(head('Kick<b>Tips</b>', TG()) + `<div class="sc"><div class="empty">${esc(m)}<div class="btn alt" id="retry" style="margin-top:14px">Try again</div></div></div>` + nav('home')); wire(); const r = $('retry'); if (r) r.onclick = retry; };
+  const failView = (m, retry) => { page(head('pawa<b>Tips</b>', TG()) + `<div class="sc"><div class="empty">${esc(m)}<div class="btn alt" id="retry" style="margin-top:14px">Try again</div></div></div>` + nav('home')); wire(); const r = $('retry'); if (r) r.onclick = retry; };
 
   // ---------- screens ----------
   async function vHome(seq) {
-    page(head('Kick<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">${skel()}</div>` + nav('home')); wire();
+    page(head('pawa<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">${skel()}</div>` + nav('home')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     const cats = d.categories.filter(c => !c.free);
-    page(head('Kick<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">
+    page(head('pawa<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">
 <div class="hero"><div class="d">${esc(dLong(d.today).toUpperCase())}</div><h3>${d.tipsToday ? `${d.tipsToday} tip${d.tipsToday === 1 ? '' : 's'} ready<br>for today` : 'New tips<br>coming soon'}</h3><div class="stats"><div class="st"><b>${d.freeCount}</b>free</div><div class="st"><b>${d.categoryCount}</b>categories</div><div class="st"><b>${d.rate7 == null ? '&ndash;' : d.rate7 + '%'}</b>won, last 7 days</div></div></div>
 ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all</small></h2><div class="card"><div class="row"><span class="lg">${esc(d.free.league)} &middot; ${esc(d.free.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(d.free.match)}</div><div class="tip"><span>Tip</span><b>${esc(d.free.tip)} &middot; ${od(d.free.odds)}</b></div></div>` : ''}
 <h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire();
@@ -215,5 +215,12 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
   }
   window.addEventListener('hashchange', route);
   route();
+  // The start-up loader (#splash in index.html) stays at least 1.4 s, then fades once the first screen has real content (or after 7 s, whatever happens).
+  (function () {
+    const sp = $('splash'), t0 = Date.now(); if (!sp) return;
+    const done = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 500); };
+    const tick = () => { const el = Date.now() - t0; if ((el >= 1400 && !document.querySelector('#app .sk')) || el > 7000) done(); else setTimeout(tick, 100); };
+    tick();
+  })();
   setInterval(() => { if (document.visibilityState === 'visible' && /^#?\/?$|^#\/(categories|free)$/.test(location.hash || '#/') && !sheetEl) { cur.seq++; route(); } }, 60000);
 })();

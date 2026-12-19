@@ -1,8 +1,10 @@
-# KickTips — project memory (read first)
+# pawaTips (code name KickTips) — project memory (read first)
 
 A betting-tips website for Uganda (UGX, +256). **No accounts.** A visitor picks a category, pays ONCE per category by mobile money (MarzPay), and every tip in it unlocks; the tips are also
 texted (MarzSMS) to the paying number. The owner's design was approved as mockups (light + dark); the build reproduces them exactly — do not add screens or features that were not in them.
 
+- The site is called **pawaTips** (owner's choice); folders, pm2 process (`kicktips-server`) and the git branch keep the old code name `kicktips`.
+- Start-up loader: near-white page, italic black "pawa" + lime "Tips", pale-green line with two broken lime bars running across it one after the other (`#splash` in `public/index.html`, hidden by `public/app.js` once the first screen has loaded, at least 1.4 s).
 - `server.js` — one Express server: public API, MarzPay collect + status, MarzSMS delivery, admin API under a secret path. `store.js` — own tiny database (journal + snapshot, daily backups).
   `marzpay.js` / `marzsms.js` — copied from Snack Uganda. `public/` — member site (`app.js`, `style.css`). `adminui/` — admin panel, served ONLY at `/<ADMIN_PATH>/`.
 - **Money/leak rules (never regress):** a tip's text, the booking code and the link are NEVER sent to a browser until the server has seen the payment succeed for that device + category + day.

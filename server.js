@@ -1,5 +1,5 @@
 'use strict';
-// KickTips: a betting-tips site with NO accounts. A visitor picks a category, pays once by mobile money (MarzPay) and every tip in it unlocks; a copy is texted (MarzSMS)
+// pawaTips: a betting-tips site with NO accounts. A visitor picks a category, pays once by mobile money (MarzPay) and every tip in it unlocks; a copy is texted (MarzSMS)
 // to the number that paid. A tip's text is NEVER sent to a browser until the server has seen the payment succeed. Money paths run under withLock() (one process, one writer).
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 try { const s = require(process.env.TIPS_SECRETS_FILE || '/srv/kicktips-secrets/secrets.local.js'); for (const k of Object.keys(s)) if (process.env[k] === undefined) process.env[k] = String(s[k]); } catch (_) {}
@@ -82,7 +82,7 @@ const maskPhone = n => '0' + n.slice(0, 3) + ' ***' + n.slice(-3);
 function smsText(o) {
   const c = C.cat.get(o.categoryId) || {}, gs = gamesOf(o.categoryId, o.day);
   const lines = gs.map((g, i) => (i + 1) + '. ' + g.home + ' v ' + g.away + ': ' + g.tip + ' @' + Number(g.odds).toFixed(2));
-  return ('KickTips ' + (c.name || '') + ' ' + dayLabel(o.day) + '\n' + lines.join('\n') + '\nTotal odds ' + totalOdds(gs).toFixed(2) + (c.code ? '\nbetPawa code ' + c.code : '') + (c.link ? '\n' + c.link : '')).replace(/[^\x20-\x7E\n]/g, '');
+  return ('pawaTips ' + (c.name || '') + ' ' + dayLabel(o.day) + '\n' + lines.join('\n') + '\nTotal odds ' + totalOdds(gs).toFixed(2) + (c.code ? '\nbetPawa code ' + c.code : '') + (c.link ? '\n' + c.link : '')).replace(/[^\x20-\x7E\n]/g, '');
 }
 async function takeBudget() {
   return withLock('smsbudget', async () => { const day = ugDay(), cap = Math.max(0, Math.floor(Number(settings().smsDailyCap) || 0)), cur = C.sms.get(day) || { count: 0 }; if (!(cur.count < cap)) return false; C.sms.set(day, { count: cur.count + 1, day }); return true; });
@@ -142,7 +142,7 @@ app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}
     if (made.err) return res.status(429).json({ error: made.err });
     let o = made.o;
     if (made.fresh) {
-      const r = await marz.collect({ amount: o.amount, phone, reference: o.ref, description: 'KickTips ' + c.name });
+      const r = await marz.collect({ amount: o.amount, phone, reference: o.ref, description: 'pawaTips ' + c.name });
       if (r.status === 'error' && !r.providerDown) { C.order.update(o.id, { status: 'failed', message: userMsg(r) }); return res.status(502).json({ error: userMsg(r) }); }
     }
     res.json({ orderId: o.id, status: orderOut(o).status });
@@ -180,7 +180,7 @@ app.post('/api/recover/request', pub, async (req, res) => {
       if (now - (cur.sentAt || 0) < 60000 || recent.length >= 4) return;
       const code = String(crypto.randomInt(0, 10000)).padStart(4, '0'), salt = crypto.randomBytes(8).toString('hex');
       C.rec.set(n, { hash: crypto.createHmac('sha256', ADMIN_KEY || 'kicktips').update(salt + ':' + code).digest('hex'), salt, expiresAt: now + 10 * 60000, tries: 0, sentAt: now, sends: recent.concat(now) });
-      try { await sendSms(n, 'KickTips code: ' + code + '. It works for 10 minutes. Do not share it.'); } catch (_) { C.rec.del(n); }
+      try { await sendSms(n, 'pawaTips code: ' + code + '. It works for 10 minutes. Do not share it.'); } catch (_) { C.rec.del(n); }
     });
   } catch (e) { console.error('recover: ' + e.message); }
 });
@@ -269,6 +269,6 @@ const recon = setInterval(async () => {
     }
   } catch (e) { console.error('reconcile: ' + e.message); }
 }, 5000); recon.unref();
-const server = app.listen(PORT, () => console.log('KickTips listening on ' + PORT));
+const server = app.listen(PORT, () => console.log('pawaTips listening on ' + PORT));
 const stop = () => { try { server.close(); store.close(); } catch (_) {} process.exit(0); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);

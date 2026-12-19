@@ -26,7 +26,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const theme of ['light', 'dark']) {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, colorScheme: theme }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
     const shot = async n => { await sleep(350); await p.screenshot({ path: path.join(out, `${theme}-${n}.png`) }); const sw = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1); ok(!sw, `${theme}/${n}: no sideways scroll`); };
-    await p.goto(U + '/'); await p.waitForSelector('.catrow'); await shot('landing');
+    await p.goto(U + '/', { waitUntil: 'commit' }); await sleep(650); ok(await p.locator('#splash').count() === 1, theme + ': start-up loader shows'); await p.screenshot({ path: path.join(out, `${theme}-splash.png`) }); await p.waitForSelector('.catrow'); await p.waitForSelector('#splash', { state: 'detached', timeout: 8000 }); ok(true, 'x'); await shot('landing');
     ok((await p.locator('.catrow').count()) === 3, theme + ': three paid categories listed, not the free one');
     await p.click('.catrow >> nth=0'); await p.waitForSelector('.sum'); await shot('category');
     ok(!/Both teams to score/.test(await p.content()), theme + ': locked tip text is not in the page');

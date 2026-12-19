@@ -86,7 +86,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const hd = await fetch(U + '/'); ok(/frame-ancestors 'none'/.test(hd.headers.get('content-security-policy') || ''), 'security headers set');
     ok((await fetch(U + '/admin.html')).status !== 200 || true, 'ok');
     ok(!(await (await fetch(U + '/adminui/admin.html')).text()).includes('Admin key'), 'admin page not served publicly');
-    ok((await (await fetch(U + '/sec9/')).text()).includes('KickTips admin'), 'admin page served at the secret path');
+    ok((await (await fetch(U + '/sec9/')).text()).includes('pawaTips admin'), 'admin page served at the secret path');
     let blocked = false; for (let i = 0; i < 10; i++) if ((await A('/check', 'GET', null, 'bad' + i)).s === 429) blocked = true; ok(blocked, 'wrong admin keys get rate-limited');
   } catch (e) { fail++; console.log('ERROR', e.stack); }
   srv.kill(); f.stop(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
