@@ -1,0 +1,94 @@
+
+'use strict';
+(function () {
+  const I={trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',cat:'<path d="M4 6h16M4 12h16M4 18h16"/>',gift:'<rect x="4" y="9" width="16" height="11" rx="2" /><path d="M12 9v11M3 9h18M12 9c-3 0-4-4-1-4s2 4 1 4zm0 0c3 0 4-4 1-4"/>',hist:'<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3"/>',ball:'<circle cx="12" cy="12" r="9" /><path d="M12 8l3 2-1 4h-4l-1-4zM12 3v5M20 10h-5M16 20l-2-6M8 20l2-6M4 10h5"/>',star:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',goal:'<path d="M4 18h16M7 18V9m5 9V5m5 13v-7"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4"/>',back:'<path d="M15 5l-7 7 7 7"/>',check:'<path d="M5 12l5 5 9-10"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',mon:'<path d="M12 3v18M16 7c-1-2-7-2-7 1s7 2 7 5-6 3-7 1"/>',gear:'<circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',sun:'<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',moon:'<path d="M20 14A8 8 0 019.500 4 8 8 0 1020 14z"/>',share:'<circle cx="6" cy="12" r="2.500" /><circle cx="18" cy="6" r="2.500" /><circle cx="18" cy="18" r="2.500" /><path d="M8.300 11l7.400-4M8.300 13l7.400 4"/>',trend:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'};
+  const ic = (n, c = 'currentColor', s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
+  const FL=`<svg width="15" height="15" viewBox="0 0 24 24" fill="#ff7a1a" stroke="#ff7a1a" stroke-width="1.5" stroke-linejoin="round" style="margin-left:5px"><path d="M12 2.5c.8 3.2 5.5 5.3 5.5 10.8a5.5 5.5 0 01-11 0c0-2.4 1.2-3.7 2.400-4.800.1 1.800.9 2.800 1.900 3.100C10 8.500 10.300 5 12 2.500z"/></svg>`;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ugx = n => 'UGX ' + Number(n || 0).toLocaleString('en-US');
+  const od = n => Number(n).toFixed(2);
+  let THEME = 'dark'; try { THEME = localStorage.getItem('kt_theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (_) {}
+  document.body.className = THEME;
+  const base = location.pathname.replace(/[^/]*$/, '');
+  let KEY = ''; try { KEY = sessionStorage.getItem('kt_key') || ''; } catch (_) {}
+  async function api(path, method, body) {
+    let r; try { r = await fetch(base + 'api' + path, { method: method || 'GET', headers: Object.assign({ 'x-admin-key': KEY }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined }); } catch (_) { throw new Error('No connection.'); }
+    let d = {}; try { d = await r.json(); } catch (_) {}
+    if (r.status === 401) { KEY = ''; try { sessionStorage.removeItem('kt_key'); } catch (_) {} const e = new Error(d.error || 'Wrong key.'); e.auth = true; throw e; }
+    if (!r.ok) throw new Error(d.error || 'Something went wrong.');
+    return d;
+  }
+  let toastT; function toast(m) { const o = document.querySelector('.toast'); if (o) o.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3000); }
+  const app = $('app');
+  const AN = [['list', 'Categories', 'cats'], ['ball', 'Games', 'games'], ['mon', 'Sales', 'sales'], ['gear', 'Settings', 'set']];
+  const nav = on => `<div class="nav">${AN.map(([k, l, t]) => `<div data-tab="${t}" class="${t === on ? 'on' : ''}">${ic(k, 'currentColor', 21)}${l}</div>`).join('')}</div>`;
+  const TG = () => `<div class="ibtn" id="tg">${ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17)}</div>`;
+  const CR = c => `<div class="catrow" data-edit="${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${c.games} game${c.games === 1 ? '' : 's'} today &middot; ${c.free ? 'free' : 'paid'}${c.hot ? ' &middot; hot' : ''}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr"><div class="p">${c.free ? 'FREE' : ugx(c.price)}</div>${c.free ? '' : `<div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
+  const AF = (a, id, v, extra) => `<div class="lbl" style="padding:8px 0 5px">${a}</div><div class="inpf"><input id="${id}" value="${esc(v)}" ${extra || ''}></div>`;
+  const SW = (id, on) => `<div class="sw ${on ? '' : 'off'}" id="${id}" data-on="${on ? 1 : 0}"></div>`;
+  let tab = 'cats', S = { cats: [], gcat: '', gday: 't', editing: null, eg: null };
+
+  function shell(title, right, inner, on, back) { app.innerHTML = `<div class="top"><div class="t2">${back ? `<span class="bk" id="bk">${ic('back', '#fff', 20)}</span>` : ''}${title}</div><div class="tr">${right || ''}${TG()}</div></div><div class="sc">${inner}</div>${nav(on)}`; app.querySelectorAll('[data-tab]').forEach(e => e.onclick = () => { tab = e.getAttribute('data-tab'); S.editing = null; draw(); }); $('tg').onclick = () => { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('kt_theme', THEME); } catch (_) {} document.body.className = THEME; draw(); }; const b = $('bk'); if (b) b.onclick = () => { S.editing = null; draw(); }; }
+  function login(err) {
+    app.innerHTML = `<div class="top"><div class="logo">Kick<b>Tips</b> admin</div></div><div class="sc"><div class="card" style="margin-top:20px"><div class="tm">Admin key</div>${AF('Type your admin key', 'k', '', 'type="password" autocomplete="current-password"')}${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="btn" id="go" style="margin-top:12px">Open admin</div></div></div>`;
+    const go = async () => { KEY = $('k').value.trim(); if (!KEY) return; try { await api('/check'); try { sessionStorage.setItem('kt_key', KEY); } catch (_) {} draw(); } catch (e) { login(e.message); } };
+    $('go').onclick = go; $('k').onkeydown = e => { if (e.key === 'Enter') go(); };
+  }
+  async function draw() {
+    if (!KEY) return login('');
+    try { if (tab === 'cats') await dCats(); else if (tab === 'games') await dGames(); else if (tab === 'sales') await dSales(); else await dSet(); }
+    catch (e) { if (e.auth) return login(e.message); toast(e.message); }
+  }
+  async function dCats() {
+    const d = await api('/categories'); S.cats = d.categories;
+    const e = S.editing === null ? null : (S.editing ? S.cats.find(x => x.id === S.editing) : { name: '', price: 0, free: false, hot: false, code: '', link: '', icon: 'ball' });
+    if (S.editing && !e) S.editing = null;
+    const c = S.editing === null ? null : e;
+    const form = c ? `<div class="card" id="frm"><div class="tm" style="margin:0 0 4px">${S.editing ? 'Edit: ' + esc(c.name) : 'New category'}</div>${AF('Name', 'n', c.name, 'maxlength="30"')}<div class="two"><div>${AF('Price (UGX)', 'p', c.price || '', 'inputmode="numeric"')}</div><div><div class="lbl" style="padding:8px 0 5px">Free</div><div style="padding-top:8px">${SW('free', c.free)}</div></div></div>
+<div class="lbl" style="padding:8px 0 5px">Picture</div><div class="inpf"><select id="i">${['ball', 'goal', 'star', 'cal'].map(x => `<option value="${x}" ${x === c.icon ? 'selected' : ''}>${{ ball: 'Football', goal: 'Goals', star: 'Star (VIP)', cal: 'Calendar' }[x]}</option>`).join('')}</select></div>
+${AF('betPawa booking code', 'cd', c.code, 'maxlength="24"')}${AF('Booking link', 'lk', c.link, 'maxlength="200" inputmode="url"')}
+<div class="row" style="margin-top:12px"><span>Hot <small style="color:var(--m)">(shows a flame)</small></span>${SW('hot', c.hot)}</div><div class="btn" id="save" style="margin-top:12px">Save category</div>${S.editing ? '<div class="btn alt" id="del" style="margin-top:10px;color:#e60000;border-color:#e60000">Delete category</div>' : ''}</div>` : '';
+    shell('Admin &middot; Categories', '<div class="pill" id="add" style="cursor:pointer">+ Add</div>', `<div style="height:10px"></div>${d.categories.length ? d.categories.map(CR).join('') : '<div class="empty">No categories yet. Tap + Add to make the first one.</div>'}${form}`, 'cats');
+    $('add').onclick = () => { S.editing = ''; draw().then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); };
+    app.querySelectorAll('[data-edit]').forEach(x => x.onclick = () => { S.editing = x.getAttribute('data-edit'); draw().then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); });
+    if (!c) return;
+    ['free', 'hot'].forEach(id => $(id).onclick = () => { const e2 = $(id), on = e2.getAttribute('data-on') !== '1'; e2.setAttribute('data-on', on ? 1 : 0); e2.classList.toggle('off', !on); });
+    $('save').onclick = async () => { const b = { name: $('n').value, price: $('p').value.replace(/[^\d]/g, ''), free: $('free').getAttribute('data-on') === '1', hot: $('hot').getAttribute('data-on') === '1', icon: $('i').value, code: $('cd').value, link: $('lk').value }; try { if (S.editing) await api('/categories/' + S.editing, 'PUT', b); else await api('/categories', 'POST', b); S.editing = null; toast('Saved'); draw(); } catch (e3) { toast(e3.message); } };
+    const del = $('del'); if (del) del.onclick = async () => { if (!confirm('Delete this category and all its games?')) return; try { await api('/categories/' + S.editing, 'DELETE'); S.editing = null; draw(); } catch (e3) { toast(e3.message); } };
+  }
+  async function dGames() {
+    const cs = (await api('/categories')).categories; S.cats = cs;
+    if (!cs.length) { shell('Games', '', '<div class="empty">Add a category first.</div>', 'games'); return; }
+    if (!cs.find(c => c.id === S.gcat)) S.gcat = cs[0].id;
+    const cat = cs.find(c => c.id === S.gcat), g = await api('/games?categoryId=' + encodeURIComponent(S.gcat) + '&day=' + (S.gday === 'y' ? 'yesterday' : 'today'));
+    const e = S.eg && g.games.find(x => x.id === S.eg) || { home: '', away: '', league: '', time: '', tip: '', odds: '' };
+    if (S.eg && !g.games.find(x => x.id === S.eg)) S.eg = null;
+    const rows = g.games.map(x => `<div class="row" style="align-items:flex-start"><span data-ed="${esc(x.id)}" style="cursor:pointer;min-width:0">${esc(x.home)} vs ${esc(x.away)}<div class="lg">${esc(x.time)} &middot; ${esc(x.tip)} &middot; ${od(x.odds)}</div></span><span class="acts" data-g="${esc(x.id)}"><span class="mini ${x.result === 'won' ? 'on' : ''}" data-r="won">Won</span><span class="mini red ${x.result === 'lost' ? 'on' : ''}" data-r="lost">Lost</span><span class="mini ${x.result === 'void' ? 'on' : ''}" data-r="void">Void</span><span class="mini" data-x="1">${ic('trash', 'currentColor', 12)}</span></span></div>`).join('');
+    shell('Games' + (cat.hot ? FL : ''), `<div class="pill"><select id="gc" style="background:none;border:0;color:#a0e31a;font:inherit;font-weight:700;max-width:130px;outline:0">${cs.map(c => `<option value="${esc(c.id)}" ${c.id === S.gcat ? 'selected' : ''} style="color:#161a1d">${esc(c.name)}</option>`).join('')}</select></div>`, `<div class="seg"><div data-d="y" class="${S.gday === 'y' ? 'on' : ''}">Yesterday</div><div data-d="t" class="${S.gday === 't' ? 'on' : ''}">Today</div></div>
+<div class="card" style="margin-top:6px"><div class="two"><div>${AF('Home', 'h', e.home, 'maxlength="30"')}</div><div>${AF('Away', 'a', e.away, 'maxlength="30"')}</div></div><div class="two"><div>${AF('League', 'l', e.league, 'maxlength="40"')}</div><div>${AF('Kick-off', 'tm', e.time, 'placeholder="20:00" maxlength="5"')}</div></div><div class="two" style="align-items:flex-end"><div style="flex:1.6">${AF('Tip (hidden until paid)', 'tp', e.tip, 'maxlength="60"')}</div><div>${AF('Odds (shown)', 'o', e.odds, 'inputmode="decimal"')}</div></div><div class="btn" id="addg" style="margin-top:12px">${S.eg ? 'Save game' : 'Add game'}</div>${S.eg ? '<div class="btn alt" id="newg" style="margin-top:8px">New game</div>' : ''}</div>
+<div class="tot"><span>Total odds (set automatically)</span><b>${g.totalOdds ? od(g.totalOdds) : '&ndash;'}</b></div><div class="tbl">${rows || '<div class="row"><span class="lg">No games here yet.</span></div>'}</div>`, 'games');
+    $('gc').onchange = ev => { S.gcat = ev.target.value; S.eg = null; draw(); };
+    app.querySelectorAll('[data-d]').forEach(x => x.onclick = () => { S.gday = x.getAttribute('data-d'); S.eg = null; draw(); });
+    app.querySelectorAll('[data-ed]').forEach(x => x.onclick = () => { S.eg = x.getAttribute('data-ed'); draw(); });
+    const ng = $('newg'); if (ng) ng.onclick = () => { S.eg = null; draw(); };
+    $('addg').onclick = async () => { const b = { home: $('h').value, away: $('a').value, league: $('l').value, time: $('tm').value, tip: $('tp').value, odds: $('o').value }; try { if (S.eg) await api('/games/' + S.eg, 'PUT', b); else await api('/games', 'POST', Object.assign({ categoryId: S.gcat, day: S.gday === 'y' ? 'yesterday' : 'today' }, b)); toast(S.eg ? 'Saved' : 'Added'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } };
+    app.querySelectorAll('[data-g]').forEach(box => { const id = box.getAttribute('data-g');
+      box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { const r = b.getAttribute('data-r'); let score = ''; if ((r === 'won' || r === 'lost') && !b.classList.contains('on')) score = prompt('Final score (optional), like 2-1', '') || ''; try { await api('/games/' + id + '/result', 'POST', { result: b.classList.contains('on') ? 'pending' : r, score }); draw(); } catch (e2) { toast(e2.message); } });
+      box.querySelector('[data-x]').onclick = async () => { if (!confirm('Delete this game?')) return; try { await api('/games/' + id, 'DELETE'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } }; });
+  }
+  async function dSales() {
+    const d = await api('/sales');
+    shell('Admin &middot; Sales', '<div class="pill">Today</div>', `<div class="kp"><div class="card"><div class="lg">Sales today</div><b style="font-size:19px;color:var(--g)">${ugx(d.salesToday)}</b></div><div class="card"><div class="lg">Categories bought</div><b style="font-size:19px">${d.categoriesBought}</b></div><div class="card"><div class="lg">Texts sent</div><b style="font-size:19px">${d.textsUsed} / ${d.textsCap}</b></div><div class="card"><div class="lg">Track record</div><b style="font-size:19px">${d.rate7 == null ? '&ndash;' : d.rate7 + '% won'}</b></div></div>
+<h2>Latest payments</h2><div class="tbl">${d.latest.length ? d.latest.map(x => `<div class="row"><span>${esc(x.phone)}</span><span>${ugx(x.amount)} &middot; ${esc(x.status)}</span></div>`).join('') : '<div class="row"><span class="lg">No payments yet.</span></div>'}</div>
+<h2>Settings</h2><div class="tbl"><div class="row"><span>Daily text cap</span><b>${d.textsCap}</b></div><div class="row"><span>Footer notice</span><b>${d.footerNotice ? '18+ on' : 'off'}</b></div></div>`, 'sales');
+  }
+  async function dSet() {
+    const s = await api('/settings');
+    shell('Settings', '', `<div class="card" style="margin-top:10px">${AF('Daily text limit (0 stops all texts)', 'cap', s.smsDailyCap, 'inputmode="numeric"')}<div class="row" style="margin-top:12px"><span>Show the 18+ notice</span>${SW('ft', s.footerNotice)}</div><div class="btn" id="sv" style="margin-top:12px">Save settings</div></div>
+<div class="tbl"><div class="row"><span>MarzPay key</span><b>${s.marzpay ? 'set' : 'NOT set'}</b></div><div class="row"><span>MarzSMS key</span><b>${s.marzsms ? 'set' : 'NOT set'}</b></div></div>`, 'set');
+    $('ft').onclick = () => { const e = $('ft'), on = e.getAttribute('data-on') !== '1'; e.setAttribute('data-on', on ? 1 : 0); e.classList.toggle('off', !on); };
+    $('sv').onclick = async () => { try { await api('/settings', 'PUT', { smsDailyCap: $('cap').value.replace(/[^\d]/g, '') || 0, footerNotice: $('ft').getAttribute('data-on') === '1' }); toast('Saved'); } catch (e) { toast(e.message); } };
+  }
+  draw();
+})();

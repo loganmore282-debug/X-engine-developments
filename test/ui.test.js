@@ -1,0 +1,52 @@
+'use strict';
+// Opens the real site in a phone-sized browser against fake MarzPay/MarzSMS, walks the main screens in light and dark, checks for page errors / sideways scrolling, saves screenshots.
+// Run: NODE_PATH=$(npm root -g) node test/ui.test.js [outDir]
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const { chromium } = require('playwright'); const fakes = require('./fakes');
+const out = process.argv[2] || path.join(os.tmpdir(), 'kt-shots'); fs.mkdirSync(out, { recursive: true });
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const f = fakes(), fp = await f.start(), port = 3800 + Math.floor(Math.random() * 90), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-'));
+  const env = Object.assign({}, process.env, { PORT: String(port), ADMIN_KEY: 'adminkey123', ADMIN_PATH: 'sec9', MARZPAY_KEY: 'k', MARZSMS_KEY: 'k', MARZPAY_BASE: 'http://127.0.0.1:' + fp, MARZSMS_BASE: 'http://127.0.0.1:' + fp, TIPS_DATA_DIR: dir + '/d', TIPS_BACKUP_DIR: dir + '/b', TIPS_SECRETS_FILE: dir + '/none.js' });
+  const srv = spawn('node', ['server.js'], { env, stdio: 'ignore' });
+  for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${port}/health`); break; } catch (_) { await sleep(150); } }
+  const U = `http://127.0.0.1:${port}`, A = async (p, m, b) => (await (await fetch(U + '/sec9/api' + p, { method: m || 'GET', headers: { 'x-admin-key': 'adminkey123', 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })).json());
+  const mk = async (c, rows, day, res) => { for (const [i, r] of rows.entries()) { const g = (await A('/games', 'POST', Object.assign({ categoryId: c.id, day }, r))).game; if (res && res[i]) await A('/games/' + g.id + '/result', 'POST', { result: res[i], score: res[i] === 'won' ? '2-1' : '0-2' }); } };
+  const cat = async b => (await A('/categories', 'POST', b)).category;
+  const c1 = await cat({ name: "Today's football", price: 3000, icon: 'ball', hot: true, code: '7KQ9XA', link: 'https://example.com/b/7KQ9XA' }), c2 = await cat({ name: 'Over / Under goals', price: 2000, icon: 'goal' }), c3 = await cat({ name: 'VIP multibet', price: 5000, icon: 'star', hot: true, code: 'VIP77Z' }), cf = await cat({ name: 'Free picks', free: true, icon: 'cal' });
+  const G = (h, a, l, t, tp, o) => ({ home: h, away: a, league: l, time: t, tip: tp, odds: o });
+  await mk(c1, [G('Liverpool', 'Spurs', 'Premier League', '20:00', 'Both teams to score', 1.72), G('Inter', 'Napoli', 'Serie A', '21:45', 'Over 2.5 goals', 1.85), G('Valencia', 'Getafe', 'La Liga', '22:00', 'Home or draw', 1.4)], 'today');
+  await mk(c1, [G('Arsenal', 'Chelsea', 'Premier League', '20:00', 'Over 1.5 goals', 1.35), G('Roma', 'Lazio', 'Serie A', '21:45', 'Home win', 1.95), G('Sevilla', 'Betis', 'La Liga', '22:00', 'Both teams to score', 1.8), G('PSG', 'Lyon', 'Ligue 1', '22:00', 'Over 2.5 goals', 1.85)], 'yesterday', ['won', 'lost', 'won', 'won']);
+  await mk(c2, [G('Ajax', 'PSV', 'Eredivisie', '19:30', 'Over 2.5 goals', 1.6), G('Celtic', 'Rangers', 'Scottish Prem', '20:00', 'Under 3.5 goals', 1.4)], 'today');
+  await mk(c2, [G('Benfica', 'Porto', 'Primeira', '20:00', 'Over 1.5 goals', 1.3)], 'yesterday', ['won']);
+  await mk(c3, [G('Bayern', 'Dortmund', 'Bundesliga', '19:30', 'Home win', 1.5), G('Man City', 'Everton', 'Premier League', '20:00', 'Home win', 1.3)], 'today');
+  await mk(cf, [G('Arsenal', 'Chelsea', 'Premier League', '20:00', 'Over 1.5 goals', 1.35)], 'today');
+  const b = await chromium.launch(); const errs = [];
+  for (const theme of ['light', 'dark']) {
+    const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, colorScheme: theme }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
+    const shot = async n => { await sleep(350); await p.screenshot({ path: path.join(out, `${theme}-${n}.png`) }); const sw = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1); ok(!sw, `${theme}/${n}: no sideways scroll`); };
+    await p.goto(U + '/'); await p.waitForSelector('.catrow'); await shot('landing');
+    ok((await p.locator('.catrow').count()) === 3, theme + ': three paid categories listed, not the free one');
+    await p.click('.catrow >> nth=0'); await p.waitForSelector('.sum'); await shot('category');
+    ok(!/Both teams to score/.test(await p.content()), theme + ': locked tip text is not in the page');
+    await p.click('[data-seg=y]'); await p.waitForSelector('.won'); await shot('catyest');
+    ok((await p.locator('.won').count()) === 3 && (await p.locator('.lost').count()) === 1, theme + ': yesterday shows 3 won and 1 lost boxes');
+    await p.click('#cta'); await p.waitForSelector('.sheet'); await p.fill('#ph', '0772000111'); await shot('unlock');
+    await p.click('#pay'); await p.waitForSelector('.spin'); await shot('waiting');
+    const ref = Object.keys(f.st.collects).pop(); await fetch(`http://127.0.0.1:${fp}/fake/approve/${ref}`);
+    await p.waitForSelector('.code', { timeout: 15000 }); await sleep(600); await shot('revealed');
+    ok(/Both teams to score/.test(await p.content()), theme + ': tips visible after paying'); ok(/7KQ9XA/.test(await p.content()), theme + ': booking code visible');
+    await p.click('.nav [data-go="#/history"]'); await p.waitForSelector('.hc'); await shot('history');
+    await p.click('.nav [data-go="#/free"]'); await p.waitForSelector('.card'); await shot('free');
+    await p.click('#tg'); await sleep(200); ok((await p.evaluate(() => document.body.className)) !== theme, theme + ': theme toggle flips');
+    // admin
+    await p.goto(U + '/sec9/'); await p.fill('#k', 'adminkey123'); await p.click('#go'); await p.waitForSelector('.catrow'); await shot('admincat');
+    await p.click('[data-edit] >> nth=0'); await p.waitForSelector('#save'); await shot('adminedit'); await p.click('#add'); await sleep(300); await p.click('.nav [data-tab=games]'); await p.waitForSelector('#addg'); await p.click('[data-ed] >> nth=0'); await sleep(300); await shot('admingames');
+    await p.click('.nav [data-tab=sales]'); await p.waitForSelector('.kp'); await shot('adminsales'); await p.click('.nav [data-tab=set]'); await p.waitForSelector('#sv'); await shot('adminset');
+    await ctx.close();
+  }
+  await b.close(); srv.kill(); f.stop(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+  ok(errs.length === 0, 'no browser errors: ' + errs.slice(0, 3).join(' | '));
+  console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);
+})();

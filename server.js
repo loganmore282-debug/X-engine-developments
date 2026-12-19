@@ -1,0 +1,274 @@
+'use strict';
+// KickTips: a betting-tips site with NO accounts. A visitor picks a category, pays once by mobile money (MarzPay) and every tip in it unlocks; a copy is texted (MarzSMS)
+// to the number that paid. A tip's text is NEVER sent to a browser until the server has seen the payment succeed. Money paths run under withLock() (one process, one writer).
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+try { const s = require(process.env.TIPS_SECRETS_FILE || '/srv/kicktips-secrets/secrets.local.js'); for (const k of Object.keys(s)) if (process.env[k] === undefined) process.env[k] = String(s[k]); } catch (_) {}
+const express = require('express');
+const { open, withLock } = require('./store');
+const marz = require('./marzpay')();
+const { e164, SUCCESS, FAILED, FAILED_MSG, userMsg } = require('./marzpay');
+const sms = require('./marzsms');
+
+const PORT = Number(process.env.PORT) || 3013;
+const ADMIN_KEY = String(process.env.ADMIN_KEY || '');
+const ADMIN_PATH = String(process.env.ADMIN_PATH || '').replace(/[^A-Za-z0-9_-]/g, '');
+const UG_OFFSET_MS = 3 * 3600 * 1000;
+const store = open(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.env.TIPS_BACKUP_DIR || '/srv/kicktips-backups');
+const C = { cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
+const DEFAULTS = { smsDailyCap: 600, footerNotice: true };
+const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
+const uuid = () => crypto.randomUUID();
+
+// ---- days (Uganda time) ----
+const ugDay = (off = 0) => new Date(Date.now() + UG_OFFSET_MS + off * 86400000).toISOString().slice(0, 10);
+const dayLabel = d => { const t = new Date(d + 'T00:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][t.getUTCDay()] + ' ' + t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()]; };
+const dayShort = d => { const t = new Date(d + 'T00:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][t.getUTCDay()]; };
+
+// ---- small limiter (per key, sliding window) ----
+const hits = new Map();
+function hit(key, max, ms) { const now = Date.now(), a = (hits.get(key) || []).filter(t => now - t < ms); if (a.length >= max) { hits.set(key, a); return false; } a.push(now); hits.set(key, a); return true; }
+setInterval(() => { const now = Date.now(); for (const [k, a] of hits) { const f = a.filter(t => now - t < 3600000); if (f.length) hits.set(k, f); else hits.delete(k); } }, 60000).unref();
+
+const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  if (/^\/(api|.*\/api)\//.test(req.path)) res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+app.use(express.json({ limit: '20kb' }));
+const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
+const pub = (req, res, next) => hit('pub:' + ip(req), 240, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
+const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
+
+// ---- games, totals, results ----
+const gamesOf = (catId, day) => C.game.all().filter(g => g.categoryId === catId && g.day === day).sort((a, b) => (a.time + a.id).localeCompare(b.time + b.id));
+const totalOdds = gs => gs.length ? Math.round(gs.filter(g => g.result !== 'void').reduce((p, g) => p * Number(g.odds), 1) * 100) / 100 : 0;
+const tally = gs => { const won = gs.filter(g => g.result === 'won').length, lost = gs.filter(g => g.result === 'lost').length; return { won, lost, total: won + lost }; };
+function rate7() { let won = 0, tot = 0; for (let i = 1; i <= 7; i++) { const set = new Set(C.cat.all().map(c => c.id)); for (const g of C.game.all()) if (g.day === ugDay(-i) && set.has(g.categoryId)) { if (g.result === 'won') { won++; tot++; } else if (g.result === 'lost') tot++; } } return tot >= 5 ? Math.round(won * 100 / tot) : null; }
+const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, free: !!c.free, price: c.free ? 0 : c.price });
+const paidOrder = (dev, catId, day) => C.order.all().find(o => o.status === 'paid' && o.categoryId === catId && o.day === day && o.devices.includes(dev)) || null;
+const publicGame = g => ({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away, odds: Number(g.odds) });
+const fullGame = g => Object.assign(publicGame(g), { tip: g.tip, result: g.result || 'pending', score: g.score || '' });
+
+app.get('/api/home', pub, (req, res) => {
+  const today = ugDay(), cats = C.cat.all().sort((a, b) => (a.order - b.order) || a.createdAt - b.createdAt);
+  let tipsToday = 0, free = null, freeCount = 0;
+  const list = cats.map(c => {
+    const gs = gamesOf(c.id, today), ys = tally(gamesOf(c.id, ugDay(-1)));
+    tipsToday += gs.length;
+    if (c.free) { freeCount += gs.length; if (!free && gs.length) free = Object.assign({ category: c.name }, fullGame(gs[0])); }
+    return Object.assign(catPub(c), { games: gs.length, totalOdds: totalOdds(gs), yesterday: ys.total ? { won: ys.won, total: ys.total } : null });
+  });
+  res.json({ today, tipsToday, freeCount, categoryCount: list.filter(c => !c.free).length, rate7: rate7(), free, categories: list, footerNotice: settings().footerNotice !== false });
+});
+app.get('/api/free', pub, (req, res) => {
+  const today = ugDay(), out = [];
+  for (const c of C.cat.all().filter(c => c.free)) for (const g of gamesOf(c.id, today)) out.push(Object.assign({ category: c.name }, fullGame(g)));
+  res.json({ today, games: out });
+});
+app.get('/api/category/:id', pub, device, (req, res) => {
+  const c = C.cat.get(req.params.id); if (!c) return res.status(404).json({ error: 'Category not found.' });
+  const yest = req.query.day === 'yesterday', day = yest ? ugDay(-1) : ugDay(), gs = gamesOf(c.id, day);
+  if (yest) { const t = tally(gs); return res.json({ category: catPub(c), day, games: gs.map(fullGame), summary: t, totalOdds: totalOdds(gs) }); }
+  const po = paidOrder(req.device, c.id, day), unlocked = !!c.free || !!po;
+  res.json({ category: catPub(c), day, unlocked, totalOdds: totalOdds(gs), games: gs.map(g => unlocked ? fullGame(g) : publicGame(g)), code: unlocked ? (c.code || '') : null, link: unlocked ? (c.link || '') : null, phone: po ? po.phone : null, orderId: po ? po.id : null, hasCode: !!c.code, firstKickoff: gs.length ? gs[0].time : null });
+});
+
+// ---- paying ----
+const maskPhone = n => '0' + n.slice(0, 3) + ' ***' + n.slice(-3);
+function smsText(o) {
+  const c = C.cat.get(o.categoryId) || {}, gs = gamesOf(o.categoryId, o.day);
+  const lines = gs.map((g, i) => (i + 1) + '. ' + g.home + ' v ' + g.away + ': ' + g.tip + ' @' + Number(g.odds).toFixed(2));
+  return ('KickTips ' + (c.name || '') + ' ' + dayLabel(o.day) + '\n' + lines.join('\n') + '\nTotal odds ' + totalOdds(gs).toFixed(2) + (c.code ? '\nbetPawa code ' + c.code : '') + (c.link ? '\n' + c.link : '')).replace(/[^\x20-\x7E\n]/g, '');
+}
+async function takeBudget() {
+  return withLock('smsbudget', async () => { const day = ugDay(), cap = Math.max(0, Math.floor(Number(settings().smsDailyCap) || 0)), cur = C.sms.get(day) || { count: 0 }; if (!(cur.count < cap)) return false; C.sms.set(day, { count: cur.count + 1, day }); return true; });
+}
+async function giveBackBudget() { return withLock('smsbudget', async () => { const day = ugDay(), cur = C.sms.get(day); if (cur && cur.count > 0) C.sms.set(day, { count: cur.count - 1, day }); }); }
+async function sendSms(phone, text) {
+  if (!sms.ready()) throw new Error('MarzSMS is not set up');
+  if (!(await takeBudget())) { const e = new Error('The daily text limit is reached'); e.capped = true; throw e; }
+  try { return await sms.send(phone, text); } catch (e) { await giveBackBudget(); throw e; }
+}
+// Sends the order's tips once. The "claimed" mark is written before sending, so two callers can never both send; a failed send puts it back for a later retry.
+async function deliverSms(id) {
+  return withLock('sms:' + id, async () => {
+    const o = C.order.get(id); if (!o || o.status !== 'paid' || o.smsSentAt || (o.smsTries || 0) >= 4) return;
+    if (Date.now() - (o.smsLastTry || 0) < 45000 && o.smsTries) return;
+    C.order.update(id, { smsTries: (o.smsTries || 0) + 1, smsLastTry: Date.now() });
+    try { await sendSms(o.phone, smsText(o)); C.order.update(id, { smsSentAt: Date.now(), smsError: null }); }
+    catch (e) { C.order.update(id, { smsError: String(e.message).slice(0, 120) }); }
+  });
+}
+// Looks the payment up at MarzPay and settles it. Only a "success" that names this order's own reference and amount makes it paid; the lock makes it happen once.
+async function checkOrder(id, fast) {
+  return withLock('order:' + id, async () => {
+    let o = C.order.get(id); if (!o || o.status !== 'pending') return o;
+    if (Date.now() - (o.checkedAt || 0) < 1500) return o;
+    C.order.update(id, { checkedAt: Date.now() });
+    const tx = await marz.getCollect(o.ref, { fast: !!fast });
+    o = C.order.get(id); if (!o || o.status !== 'pending') return o;
+    const st = String(tx.status || '').toLowerCase();
+    if (SUCCESS.has(st)) {
+      if ((tx.reference && tx.reference !== o.ref) || (tx.amount && Math.round(tx.amount) !== o.amount)) return C.order.update(id, { status: 'hold', holdWhy: 'reference or amount did not match' });
+      o = C.order.update(id, { status: 'paid', paidAt: Date.now() }); deliverSms(id).catch(() => {}); return o;
+    }
+    if (FAILED.has(st)) return C.order.update(id, { status: 'failed', message: FAILED_MSG });
+    if (Date.now() - o.createdAt > 15 * 60000) return C.order.update(id, { status: 'failed', message: FAILED_MSG });
+    return o;
+  });
+}
+const orderOut = o => ({ id: o.id, status: o.status === 'hold' ? 'pending' : o.status, message: o.message || null, smsSent: !!o.smsSentAt });
+
+app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}).device || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); }, async (req, res) => {
+  try {
+    if (!hit('pay:' + ip(req), 8, 60000)) return res.status(429).json({ error: 'Too many tries. Please wait a minute.' });
+    const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c || c.free || !(c.price > 0)) return res.status(400).json({ error: 'This category cannot be bought.' });
+    const phone = e164(b.phone); if (!phone) return res.status(400).json({ error: 'Enter a valid MTN or Airtel number.' });
+    const national = phone.slice(4), day = ugDay();
+    if (!gamesOf(c.id, day).length) return res.status(409).json({ error: 'No tips have been added to this category yet today.' });
+    if (!marz.configured()) return res.status(503).json({ error: 'Payments are not available right now.' });
+    const made = await withLock('pay:' + req.device + ':' + c.id, async () => {
+      const mine = C.order.all().filter(o => o.categoryId === c.id && o.day === day && o.devices.includes(req.device));
+      const paid = mine.find(o => o.status === 'paid'); if (paid) return { o: paid };
+      const live = mine.find(o => o.status === 'pending' && Date.now() - o.createdAt < 4 * 60000 && o.phone === national); if (live) return { o: live };
+      const recent = C.order.all().filter(o => o.phone === national && o.status === 'pending' && Date.now() - o.createdAt < 3600000).length; if (recent >= 4) return { err: 'Too many payments are waiting for this number. Please finish or wait.' };
+      const id = uuid(), o = C.order.set(id, { id, devices: [req.device], phone: national, categoryId: c.id, day, amount: c.price, status: 'pending', ref: uuid(), createdAt: Date.now() });
+      return { o, fresh: true };
+    });
+    if (made.err) return res.status(429).json({ error: made.err });
+    let o = made.o;
+    if (made.fresh) {
+      const r = await marz.collect({ amount: o.amount, phone, reference: o.ref, description: 'KickTips ' + c.name });
+      if (r.status === 'error' && !r.providerDown) { C.order.update(o.id, { status: 'failed', message: userMsg(r) }); return res.status(502).json({ error: userMsg(r) }); }
+    }
+    res.json({ orderId: o.id, status: orderOut(o).status });
+  } catch (e) { console.error('pay: ' + e.message); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }
+});
+app.get('/api/order/:id', pub, device, async (req, res) => {
+  let o = C.order.get(req.params.id); if (!o || !o.devices.includes(req.device)) return res.status(404).json({ error: 'Not found.' });
+  if (o.status === 'pending') o = (await checkOrder(o.id, true)) || o;
+  res.json(orderOut(o));
+});
+app.get('/api/order/:id/tips', pub, device, (req, res) => {
+  const o = C.order.get(req.params.id); if (!o || !o.devices.includes(req.device) || o.status !== 'paid') return res.status(404).json({ error: 'Not found.' });
+  const c = C.cat.get(o.categoryId) || { id: o.categoryId, name: 'Category', icon: 'ball', price: 0 }, gs = gamesOf(o.categoryId, o.day);
+  res.json({ orderId: o.id, category: catPub(c), day: o.day, games: gs.map(fullGame), summary: tally(gs), totalOdds: totalOdds(gs), code: c.code || '', link: c.link || '', phone: o.phone, smsSent: !!o.smsSentAt });
+});
+app.post('/api/order/:id/resend', pub, device, async (req, res) => {
+  const o = C.order.get(req.params.id); if (!o || !o.devices.includes(req.device) || o.status !== 'paid') return res.status(404).json({ error: 'Not found.' });
+  if (!hit('resend:' + o.id, 3, 3600000) || !hit('resend1:' + o.id, 1, 60000)) return res.status(429).json({ error: 'Please wait a minute before asking again.' });
+  try { await sendSms(o.phone, smsText(o)); C.order.update(o.id, { smsSentAt: Date.now(), smsError: null }); res.json({ ok: true }); } catch (e) { res.status(502).json({ error: e.capped ? 'Texts are paused for today.' : 'The text could not be sent.' }); }
+});
+app.get('/api/history', pub, device, (req, res) => {
+  const out = C.order.all().filter(o => o.devices.includes(req.device) && (o.status === 'paid' || o.status === 'pending')).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(o => {
+    const c = C.cat.get(o.categoryId) || { name: 'Category', icon: 'ball' }, gs = gamesOf(o.categoryId, o.day), t = tally(gs);
+    return { id: o.id, status: o.status === 'hold' ? 'pending' : o.status, category: catPub(Object.assign({ id: o.categoryId, price: 0 }, c)), categoryId: o.categoryId, day: o.day, createdAt: o.createdAt, amount: o.amount, bar: gs.map(g => g.result === 'won' ? 'w' : g.result === 'lost' ? 'l' : 'p'), won: t.won, decided: t.total, games: gs.length };
+  });
+  res.json({ orders: out });
+});
+app.post('/api/recover/request', pub, async (req, res) => {
+  res.json({ ok: true });                                   // the same answer for every number, so it can't be used to find out who has bought
+  try {
+    const phone = e164((req.body || {}).phone); if (!phone || !hit('rr:' + ip(req), 6, 3600000)) return; const n = phone.slice(4);
+    if (!C.order.all().some(o => o.phone === n && o.status === 'paid')) return;
+    await withLock('rec:' + n, async () => {
+      const cur = C.rec.get(n) || {}, now = Date.now(), recent = (cur.sends || []).filter(t => now - t < 3600000);
+      if (now - (cur.sentAt || 0) < 60000 || recent.length >= 4) return;
+      const code = String(crypto.randomInt(0, 10000)).padStart(4, '0'), salt = crypto.randomBytes(8).toString('hex');
+      C.rec.set(n, { hash: crypto.createHmac('sha256', ADMIN_KEY || 'kicktips').update(salt + ':' + code).digest('hex'), salt, expiresAt: now + 10 * 60000, tries: 0, sentAt: now, sends: recent.concat(now) });
+      try { await sendSms(n, 'KickTips code: ' + code + '. It works for 10 minutes. Do not share it.'); } catch (_) { C.rec.del(n); }
+    });
+  } catch (e) { console.error('recover: ' + e.message); }
+});
+app.post('/api/recover/confirm', pub, async (req, res) => {
+  const b = req.body || {}, phone = e164(b.phone), dev = String(b.device || ''), code = String(b.code || '');
+  if (!phone || !/^[a-f0-9]{32}$/.test(dev) || !/^\d{4}$/.test(code)) return res.status(400).json({ error: 'Enter the 4-digit code.' });
+  if (!hit('rc:' + ip(req), 12, 900000)) return res.status(429).json({ error: 'Too many tries. Please wait a while.' });
+  const n = phone.slice(4);
+  const r = await withLock('rec:' + n, async () => {
+    const cur = C.rec.get(n); if (!cur || Date.now() > cur.expiresAt || cur.tries >= 5) return false;
+    const h = crypto.createHmac('sha256', ADMIN_KEY || 'kicktips').update(cur.salt + ':' + code).digest('hex');
+    if (!crypto.timingSafeEqual(Buffer.from(h), Buffer.from(cur.hash))) { C.rec.update(n, { tries: cur.tries + 1 }); return false; }
+    C.rec.del(n); let k = 0;
+    for (const o of C.order.all()) if (o.phone === n && o.status === 'paid' && !o.devices.includes(dev) && o.devices.length < 6) { C.order.update(o.id, { devices: o.devices.concat(dev) }); k++; }
+    return { k };
+  });
+  if (!r) return res.status(400).json({ error: 'That code is not right or has expired.' });
+  res.json({ ok: true, restored: r.k });
+});
+
+// ---- admin (hidden path + key) ----
+const keyOk = req => { const k = String(req.get('x-admin-key') || ''); const a = Buffer.from(k), b = Buffer.from(ADMIN_KEY); return !!ADMIN_KEY && a.length === b.length && crypto.timingSafeEqual(a, b); };
+const adm = express.Router();
+adm.use((req, res, next) => {
+  if (!hit('adm:' + ip(req), 300, 60000)) return res.status(429).json({ error: 'Too many requests.' });
+  if (!keyOk(req)) { if (!hit('admbad:' + ip(req), 8, 60000)) return res.status(429).json({ error: 'Too many wrong keys.' }); return res.status(401).json({ error: 'Wrong key.' }); }
+  next();
+});
+const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+const ICONS = ['ball', 'goal', 'star', 'cal'];
+adm.get('/api/check', (req, res) => res.json({ ok: true }));
+adm.get('/api/categories', (req, res) => { const today = ugDay(); res.json({ categories: C.cat.all().sort((a, b) => (a.order - b.order) || a.createdAt - b.createdAt).map(c => Object.assign({}, c, { games: gamesOf(c.id, today).length, totalOdds: totalOdds(gamesOf(c.id, today)), yesterday: (t => t.total ? { won: t.won, total: t.total } : null)(tally(gamesOf(c.id, ugDay(-1)))) })) }); });
+function catFields(b, base) {
+  const name = str(b.name, 30); if (!name) return { error: 'Give the category a name.' };
+  const free = !!b.free, price = Math.round(Number(b.price) || 0); if (!free && !(price >= 500 && price <= 1000000)) return { error: 'The price must be between 500 and 1,000,000.' };
+  const link = str(b.link, 200); if (link && !/^https?:\/\/[^\s<>"']+$/i.test(link)) return { error: 'The link must start with http:// or https://.' };
+  const code = str(b.code, 24); if (code && !/^[A-Za-z0-9-]+$/.test(code)) return { error: 'The booking code can only have letters, numbers and dashes.' };
+  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, code, link }) };
+}
+adm.post('/api/categories', (req, res) => { const r = catFields(req.body || {}, { createdAt: Date.now(), order: C.cat.all().length }); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(); res.json({ category: C.cat.set(id, Object.assign(r.v, { id })) }); });
+adm.put('/api/categories/:id', (req, res) => { const cur = C.cat.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = catFields(req.body || {}, cur); if (r.error) return res.status(400).json({ error: r.error }); res.json({ category: C.cat.set(cur.id, r.v) }); });
+adm.delete('/api/categories/:id', (req, res) => { for (const g of C.game.all()) if (g.categoryId === req.params.id) C.game.del(g.id); res.json({ ok: C.cat.del(req.params.id) }); });
+adm.get('/api/games', (req, res) => { const day = req.query.day === 'yesterday' ? ugDay(-1) : ugDay(); res.json({ day, games: gamesOf(String(req.query.categoryId || ''), day), totalOdds: totalOdds(gamesOf(String(req.query.categoryId || ''), day)) }); });
+function gameFields(b) {
+  const home = str(b.home, 30), away = str(b.away, 30), tip = str(b.tip, 60), league = str(b.league, 40), time = str(b.time, 5), odds = Math.round(Number(b.odds) * 100) / 100;
+  if (!home || !away || !tip) return { error: 'Home, away and the tip are needed.' };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: 'The kick-off time must look like 20:00.' };
+  if (!(odds >= 1.01 && odds <= 1000)) return { error: 'The odds must be between 1.01 and 1000.' };
+  return { v: { home, away, tip, league, time, odds } };
+}
+adm.post('/api/games', (req, res) => {
+  const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
+  const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(), day = b.day === 'yesterday' ? ugDay(-1) : ugDay();
+  res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
+});
+adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v)) }); });
+adm.post('/api/games/:id/result', (req, res) => { const b = req.body || {}; if (!['won', 'lost', 'void', 'pending'].includes(b.result)) return res.status(400).json({ error: 'Pick won, lost or void.' }); const g = C.game.update(req.params.id, { result: b.result, score: str(b.score, 10) }); if (!g) return res.status(404).json({ error: 'Not found.' }); res.json({ game: g }); });
+adm.delete('/api/games/:id', (req, res) => res.json({ ok: C.game.del(req.params.id) }));
+adm.get('/api/sales', (req, res) => {
+  const today = ugDay(), startMs = Date.parse(today + 'T00:00:00Z') - UG_OFFSET_MS, orders = C.order.all(), paidToday = orders.filter(o => o.status === 'paid' && o.paidAt >= startMs);
+  const s = settings(), used = (C.sms.get(today) || { count: 0 }).count;
+  res.json({ salesToday: paidToday.reduce((a, o) => a + o.amount, 0), categoriesBought: paidToday.length, textsUsed: used, textsCap: Math.max(0, Math.floor(Number(s.smsDailyCap) || 0)), rate7: rate7(), footerNotice: s.footerNotice !== false,
+    latest: orders.sort((a, b) => b.createdAt - a.createdAt).slice(0, 8).map(o => ({ phone: maskPhone(o.phone), amount: o.amount, status: o.status === 'paid' ? 'paid' : o.status === 'failed' ? 'failed' : 'waiting', smsSent: !!o.smsSentAt })) });
+});
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, marzpay: marz.configured(), marzsms: sms.ready() }); });
+adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice }); res.json({ ok: true }); });
+if (ADMIN_PATH) {
+  app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
+  app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));
+  app.get('/' + ADMIN_PATH, (req, res) => res.redirect('/' + ADMIN_PATH + '/'));
+  app.use('/' + ADMIN_PATH, express.static(path.join(__dirname, 'adminui'), { index: false, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
+}
+const PUB = path.join(__dirname, 'public');
+app.use(express.static(PUB, { index: false, maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
+app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
+app.get('/health', (req, res) => res.json({ ok: true }));
+app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); res.sendFile(path.join(PUB, 'index.html')); });
+app.use((err, req, res, next) => { if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
+
+// A payment is also checked in the background, so it still settles (and the text still goes out) if the visitor closes the page.
+const recon = setInterval(async () => {
+  try {
+    for (const o of C.order.all()) {
+      if (o.status === 'pending' || o.status === 'hold') { if (o.status === 'pending' && (Date.now() - o.createdAt < 120000 || Date.now() - (o.checkedAt || 0) > 15000)) await checkOrder(o.id, false); }
+      else if (o.status === 'paid' && !o.smsSentAt && (o.smsTries || 0) < 4) await deliverSms(o.id);
+    }
+  } catch (e) { console.error('reconcile: ' + e.message); }
+}, 5000); recon.unref();
+const server = app.listen(PORT, () => console.log('KickTips listening on ' + PORT));
+const stop = () => { try { server.close(); store.close(); } catch (_) {} process.exit(0); };
+process.on('SIGTERM', stop); process.on('SIGINT', stop);

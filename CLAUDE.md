@@ -1,0 +1,14 @@
+# KickTips — project memory (read first)
+
+A betting-tips website for Uganda (UGX, +256). **No accounts.** A visitor picks a category, pays ONCE per category by mobile money (MarzPay), and every tip in it unlocks; the tips are also
+texted (MarzSMS) to the paying number. The owner's design was approved as mockups (light + dark); the build reproduces them exactly — do not add screens or features that were not in them.
+
+- `server.js` — one Express server: public API, MarzPay collect + status, MarzSMS delivery, admin API under a secret path. `store.js` — own tiny database (journal + snapshot, daily backups).
+  `marzpay.js` / `marzsms.js` — copied from Snack Uganda. `public/` — member site (`app.js`, `style.css`). `adminui/` — admin panel, served ONLY at `/<ADMIN_PATH>/`.
+- **Money/leak rules (never regress):** a tip's text, the booking code and the link are NEVER sent to a browser until the server has seen the payment succeed for that device + category + day.
+  A payment unlocks only when MarzPay reports success for that order's own reference AND amount; it happens once (`withLock`), and the text is sent once (claimed before sending). Recovery by text code answers the same for every number.
+- Days are Uganda time (UTC+3). Colours measured from the owner's betPawa screenshots (lime `#9ce800`, charcoal `#252a2d`, dark page `#161a1d`, light page `#f2f2f2`); flame `#ff7a1a` (SVG, never emoji).
+- Secrets only in `/srv/kicktips-secrets/secrets.local.js` (ADMIN_KEY, ADMIN_PATH, MARZPAY_KEY, MARZSMS_KEY); typed hidden with `deploy/set-secret.sh`. Never commit them.
+- VPS: pm2 `kicktips-server` on port 3013, test address `http://<ip>:8113/` (plain HTTP). `deploy/setup.sh` (first time), `deploy/update.sh`, `deploy/show-links.sh`. After changing a secret use `pm2 startOrReload ... --update-env` (a plain `pm2 reload` keeps the old value).
+- Tests: `NODE_PATH=$(npm root -g) node test/run-all.js` (server money/leak test with fake MarzPay + MarzSMS, and a phone-size browser test that saves screenshots). Tests ran only against local fakes, never real MarzPay/MarzSMS.
+- Open items: no domain/HTTPS yet; the MarzSMS recipient format follows Snack's (national 9 digits) and is unconfirmed on the live service; owner must check Uganda's gambling-advice rules themselves.
