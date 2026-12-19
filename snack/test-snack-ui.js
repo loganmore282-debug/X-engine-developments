@@ -51,7 +51,7 @@ const front = http.createServer((req, res) => {
     await p.evaluate(() => { try { closeAnnouncement(); } catch (e) {} });
     // Home
     await has(/Recharge[\s\S]*Withdraw[\s\S]*Channel[\s\S]*Service/, 'Home: the four round actions');
-    await has(/vip-1/, 'Home: vip-1'); await has(/Price[\s\S]*Daily profit[\s\S]*Lock period[\s\S]*Total profit/, 'Home: the four boxes');
+    await has(/vip-1/, 'Home: vip-1'); await has(/Price[\s\S]*Hourly earnings[\s\S]*Period[\s\S]*Total profit/, 'Home: the four boxes');
     { const fit = await p.evaluate(() => { const bad = []; document.querySelectorAll('.sn-grid > div').forEach(d => { const i = d.querySelector('i'); if (i && (i.scrollWidth > d.clientWidth || i.getBoundingClientRect().height > 18)) bad.push(i.textContent); }); return bad; }); ok(fit.length === 0, 'Home: every box label fits on one line (' + fit.join(',') + ')'); }
     await has(/Buy now/, 'Home: Buy now'); await has(/Coming Soon/, 'Home: a locked product says Coming Soon');
     ok(await p.$('.sn-top .sn-mail') || await p.$('.sn-top'), 'Home: the top bar'); ok(await p.$('#ptFloats'), 'the floating chest is there');

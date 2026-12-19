@@ -5399,7 +5399,7 @@ function snProductHtml(p){
   else btn = '<button class="sn-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')"><span>Coming Soon</span></button>';
   return '<section class="sn-vip" data-key="' + esc(p.key) + '">' + snOrnament() + '<div class="sn-vip-h">' + esc(p.name) + '</div><div class="sn-vip-b">'
     + '<div class="sn-pic' + (locked ? ' locked' : '') + '">' + pic + (limit > 0 ? '<span class="sn-tag">' + owned + '/' + limit + '</span>' : '') + (locked ? '<div class="sn-lockbox">' + SN_ICO.lock + '<b>Coming Soon</b></div>' : '') + '</div>'
-    + '<div class="sn-grid"><div><b>' + esc(snMoney(p.price)) + '</b><i>Price</i></div><div><b>' + esc(snMoney(daily)) + '</b><i>Daily profit</i></div><div><b>' + cycle + '</b><i>Lock period</i></div><div><b>' + esc(snMoney(expected)) + '</b><i>Total profit</i></div></div>'
+    + '<div class="sn-grid"><div><b>' + esc(snMoney(p.price)) + '</b><i>Price</i></div><div><b>' + esc(snEarnHourly() ? snMoney(daily / 24) : snMoney(daily)) + '</b><i>' + (snEarnHourly() ? 'Hourly earnings' : 'Daily profit') + '</i></div><div><b>' + cycle + '</b><i>Period</i></div><div><b>' + esc(snMoney(expected)) + '</b><i>Total profit</i></div></div>'
     + btn + '</div></section>';
 }
 // ---- Christmas ornament: a red "Christmas SALE" / "Soldes de Noël" bauble that hangs from a gold string on every product card and swings.
@@ -5596,7 +5596,7 @@ function snPaintIncome(){
     // A product the admin gave shows a yellow "Gift" tag and a price of 0: nobody paid for it.
     return '<article class="sn-ord"><div class="sn-oh">' + pic + (gift ? '<em class="sn-tg gift">Gift</em>' : '') + '<em class="sn-tg ' + (running ? 'on' : 'done') + '">' + (running ? 'Earning' : 'Finished') + '</em></div>'
       + '<b class="sn-on">' + esc(i.tierLabel || i.tierName || p.name || 'Order') + '</b>'
-      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>Lock period</i></div><div><b>' + esc(n2(st.daily || f.daily)) + '</b><i>Daily</i></div><div><b>' + esc(n2(st.earned + st.locked)) + '</b><i>Total</i></div></div>'
+      + '<div class="sn-og"><div><b>' + esc(n2(gift ? 0 : (i.amount || p.price))) + '</b><i>Price</i></div><div><b>' + cycle + '</b><i>Period</i></div><div><b>' + esc(n2(snEarnHourly() ? (st.daily || f.daily) / 24 : (st.daily || f.daily))) + '</b><i>' + (snEarnHourly() ? 'Hourly' : 'Daily') + '</i></div><div><b>' + esc(n2(st.earned + st.locked)) + '</b><i>Total</i></div></div>'
       + '<div class="sn-od"><span>Purchase: ' + esc(snStamp(startMs)) + '</span><span>Expire: ' + esc(snStamp(endMs)) + '</span></div></article>'; }).join('');
   $('pageHost').innerHTML = '<div class="sn-inc">' + snHead('Income') + '<section class="sn-set"><span class="sn-clk">' + SN_ICO.clock + '</span><div class="sn-st"><b>Next settlement</b><i>' + (snEarnHourly() ? 'Earnings added every hour' : 'Earnings added at midnight') + '</i></div><div class="sn-tiles" id="snTiles"><u>00</u><s>:</s><u>00</u><s>:</s><u>00</u></div>'
     + '<div class="sn-pbar"><i id="snPfill"></i></div><div class="sn-pl"><span>' + (snEarnHourly() ? 'Credited to your balance every hour' : 'Credited to your balance at maturity') + '</span><span id="snPpct">0%</span></div></section>'

@@ -31,7 +31,7 @@ const J = async (m, p, b, t) => { const r = await fetch(base + p, { method: m, h
   const inv = (await J('GET', '/investments', null, dn.t)).j.investments || []; ok(inv.length === 1 && inv[0].granted === true, 'the member sees it flagged as a gift', inv[0]);
   // the app draws it with a Gift tag and the Purchase / Expire line
   const js = fs.readFileSync(path.join(__dirname, 'user-src', 'original_module.js'), 'utf8');
-  ok(/sn-tg gift">Gift</.test(js) && /Purchase: /.test(js) && /Expire: /.test(js) && />Lock period</.test(js), 'the Income card has the Gift tag, the Lock period box and the Purchase / Expire line');
+  ok(/sn-tg gift">Gift</.test(js) && /Purchase: /.test(js) && /Expire: /.test(js) && />Period</.test(js), 'the Income card has the Gift tag, the Lock period box and the Purchase / Expire line');
   child.kill('SIGKILL'); fs.rmSync(dir, { recursive: true, force: true });
   console.log(fails ? 'FAILED ' + fails + '/' + checks : 'snack-gift OK (' + checks + ' checks)'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERROR', e.message, e.cause && e.cause.message, out.slice(-400)); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });

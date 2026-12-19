@@ -50,7 +50,7 @@ D = {
 'Messages': 'Messages',
 'Recharge': 'Recharge',
 'Service': 'Service',
-'Daily profit': 'Gain quotidien', 'Lock period': 'Période de blocage',
+'Daily profit': 'Gain quotidien', 'Lock period': 'Période de blocage', 'Hourly earnings': 'Gain horaire', 'Period': 'Période', 'Hourly': 'Par heure',
 'Total profit': 'Gain total',
 'Buy now': 'Acheter',
 'Join group': 'Rejoindre le groupe',
