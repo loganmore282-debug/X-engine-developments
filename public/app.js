@@ -45,7 +45,7 @@
   const sub = c => `${c.games} game${c.games === 1 ? '' : 's'}${c.totalOdds ? ' &middot; total odds ' + od(c.totalOdds) : ''}`;
   const CR = c => `<div class="catrow" data-go="#/c/${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${sub(c)}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr">${c.free ? '<div class="p" style="color:var(--g)">FREE</div>' : `<div class="p">${ugx(c.price)}</div><div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
   const FOOT = '<div class="foot">18+ &middot; Tips are opinions, not guarantees. Bet responsibly.</div>';
-const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity="${(0.28 + i * 0.1).toFixed(2)}"/>`).join('') + '</svg>';
+const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>`).join('') + '</svg>';
   const skel = () => `<div class="lw"><div style="height:12px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld">${SPN}</div></div>`;
   const homeSkel = () => `<div class="lw"><div class="sk bn"></div><div class="sk hd"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld" style="top:230px">${SPN}</div></div>`;
 

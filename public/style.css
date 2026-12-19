@@ -105,7 +105,7 @@ body.dark .toast{background:#31373a}
 /* loading spinner (owner's picture) shown over the skeletons */
 .lw{position:relative;min-height:340px}
 .ld{position:absolute;left:0;right:0;top:150px;display:flex;justify-content:center;pointer-events:none;z-index:2}
-.spn{width:38px;height:38px;color:#2a2e30;animation:spn .8s steps(8) infinite}
+.spn{width:38px;height:38px;color:#2a2e30;animation:spn .9s linear infinite}
 body.dark .spn{color:#e8ebec}
 @keyframes spn{to{transform:rotate(360deg)}}
 .sk.bn{height:auto;aspect-ratio:16/7;border-radius:20px;margin-top:12px}
