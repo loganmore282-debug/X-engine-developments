@@ -68,6 +68,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const em = await p.evaluate(() => { const i = document.querySelector('.em .ill').getBoundingClientRect(), h = document.querySelector('.em h3'); return { w: Math.round(i.width), t: h.textContent, fs: getComputedStyle(h).fontSize }; });
     ok(em.w >= 148 && em.w <= 154 && em.fs === '17px' && /no tips here/.test(em.t), theme + ': empty state has the 151 px illustration and a 17 px heading (' + em.w + 'px)'); await shot('empty');
     await p.click('.hx'); await p.waitForFunction(() => !document.querySelector('.hsh'), null, { timeout: 3000 });
+    await p.click('.catrow:has-text("VIP multibet")'); await p.waitForSelector('[data-seg=y]'); await p.click('[data-seg=y]'); await p.waitForSelector('.em .ill');
+    ok(/There are no tips in this category yet\./.test(await p.locator('.em h3').innerText()) && await p.locator('.em .eb').count() === 1, theme + ': a category with no tips says so, with a Browse categories button'); await shot('catempty');
     await p.evaluate(() => { location.hash = '#/zzz'; }); await p.waitForSelector('.e4 .ill4');
     ok(await p.evaluate(() => !!document.querySelector('.top') && !!document.querySelector('.nav') && /Page not found/.test(document.querySelector('.e4 h3').textContent)), theme + ': unknown page shows the 404 view with the header and bottom bar'); await shot('notfound');
     const r404 = await p.goto(U + '/no/such/page', { waitUntil: 'domcontentloaded' }); await p.waitForSelector('.e4 .ill4'); ok(r404.status() === 404 && await p.locator('.nav').count() === 1, theme + ': an unknown address answers 404 and still shows the app'); await p.goto(U + '/', { waitUntil: 'domcontentloaded' }); await p.waitForSelector('.catrow');
