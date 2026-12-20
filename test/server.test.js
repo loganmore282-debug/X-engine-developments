@@ -118,6 +118,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await A('/news/' + nid, 'PUT', { title: 'Derby moved', body: 'New text', removeImage: true }); ok((await fetch(U + '/n/' + nid)).status === 404 && (await call('/api/news/' + nid)).j.article.img === 0, 'news: picture can be removed');
     ok((await A('/news/' + nid, 'DELETE')).j.news.length === 1 && (await call('/api/news/' + nid)).s === 404, 'news: article deleted');
     await A('/news/' + n2.j.id, 'DELETE');
+    ok((await fetch(U + '/no/such/page')).status === 404 && (await fetch(U + '/')).status === 200, 'unknown address answers 404, home answers 200');
     const hd = await fetch(U + '/'); ok(/frame-ancestors 'none'/.test(hd.headers.get('content-security-policy') || ''), 'security headers set');
     ok((await fetch(U + '/admin.html')).status !== 200 || true, 'ok');
     ok(!(await (await fetch(U + '/adminui/admin.html')).text()).includes('Admin key'), 'admin page not served publicly');

@@ -47,6 +47,8 @@
   const CTA = t => `<div class="cta"><div class="btn" id="cta">${ic('lock', '#112500', 18)}${t}</div></div>`;
   const sub = c => `${c.games} game${c.games === 1 ? '' : 's'}${c.totalOdds ? ' &middot; total odds ' + od(c.totalOdds) : ''}`;
   const CR = c => `<div class="catrow" data-go="#/c/${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${sub(c)}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr">${c.free ? '<div class="p" style="color:var(--g)">FREE</div>' : `<div class="p">${ugx(c.price)}</div><div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
+  const ILL_E = '<svg viewBox="0 0 150 150" class="ill" aria-hidden="true"><circle cx="75" cy="75" r="68" fill="none" stroke="#d0e898" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/><g transform="rotate(-8 70 70)"><rect x="34" y="28" width="68" height="88" rx="9" fill="#f0f0f0" stroke="#185818" stroke-width="3.5"/><rect x="45" y="42" width="30" height="6" rx="3" fill="#90d000"/><rect x="45" y="56" width="46" height="5" rx="2.5" fill="#d0e898"/><rect x="45" y="68" width="40" height="5" rx="2.5" fill="#d0e898"/><rect x="45" y="80" width="46" height="5" rx="2.5" fill="#d0e898"/><rect x="45" y="97" width="24" height="9" rx="4.5" fill="#90d000"/></g><circle cx="108" cy="104" r="19" fill="#fff" stroke="#185818" stroke-width="3.5"/><path d="M108 94l8 6-3 9h-10l-3-9z" fill="#185818"/><path d="M108 94v-7M116 100l7-3M113 109l5 6M103 109l-5 6M100 100l-7-3" stroke="#185818" stroke-width="2.5" stroke-linecap="round"/><path d="M118 36l2.6 6.4 6.4 2.6-6.4 2.6L118 54l-2.6-6.4L109 45l6.4-2.6z" fill="#90d000"/><circle cx="30" cy="40" r="3.5" fill="#90d000"/><circle cx="127" cy="70" r="2.5" fill="#d0e898"/></svg>', ILL_404 = '<svg viewBox="0 0 240 180" class="ill4" aria-hidden="true"><path d="M8 158h224" stroke="#185818" stroke-width="3.5" stroke-linecap="round"/><g stroke="#d0e898" stroke-width="2"><path d="M128 76v78M144 76v78M160 76v78M176 76v78M192 76v78M208 76v78"/><path d="M114 94h108M114 112h108M114 130h108"/></g><path d="M110 154V72h116v82" fill="none" stroke="#185818" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path d="M110 154V72h116v82" fill="none" stroke="#f0f0f0" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><rect x="40" y="62" width="8" height="96" rx="3" fill="#f0f0f0" stroke="#185818" stroke-width="3"/><rect x="6" y="22" width="82" height="48" rx="10" fill="#90d000" stroke="#185818" stroke-width="3.5"/><text x="47" y="58" text-anchor="middle" font-size="30" font-weight="800" fill="#085840" font-family="system-ui,Arial,sans-serif">404</text><circle cx="86" cy="143" r="15" fill="#fff" stroke="#185818" stroke-width="3.5"/><path d="M86 134l7 5-2.6 8h-8.8l-2.6-8z" fill="#185818"/><path d="M86 134v-6M93 139l6-2M90.4 147l4 5M81.6 147l-4 5M79 139l-6-2" stroke="#185818" stroke-width="2.4" stroke-linecap="round"/><path d="M206 36l2.6 6.4 6.4 2.6-6.4 2.6L206 54l-2.6-6.4L197 45l6.4-2.6z" fill="#90d000"/><circle cx="168" cy="40" r="3.5" fill="#90d000"/><circle cx="24" cy="100" r="2.5" fill="#d0e898"/></svg>';
+  const EMPTY = (text, btn) => `<div class="em">${ILL_E}<h3>${text}</h3>${btn ? '<div class="btn eb" data-go="#/">Browse categories</div>' : ''}</div>`;
   const FOOT = '<div class="foot">18+ &middot; Tips are opinions, not guarantees. Bet responsibly.</div>';
 const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>`).join('') + '</svg>';
   // The spinner is only for the categories (home, the Categories list and opening a category); other pages keep the plain skeleton cards.
@@ -79,24 +81,24 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
     page(head('pawa<b>Tips</b>', TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">
 ${bannerHtml(d.banners)}
 ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all</small></h2><div class="card"><div class="row"><span class="lg">${esc(d.free.league)} &middot; ${esc(d.free.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(d.free.match)}</div><div class="tip"><span>Tip</span><b>${esc(d.free.tip)} &middot; ${od(d.free.odds)}</b></div></div>` : ''}
-<h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
+<h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : EMPTY('There are no categories yet.')}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
   }
   async function vVip(seq) {
     page(head('VIP', TG()) + `<div class="sc">${skel(1)}</div>` + nav('crown')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     const v = d.categories.filter(c => c.vip);
-    page(head('VIP', TG()) + `<div class="sc"><div style="height:10px"></div>${v.length ? v.map(CR).join('') : '<div class="empty">No VIP tips yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('crown')); wire();
+    page(head('VIP', TG()) + `<div class="sc"><div style="height:10px"></div>${v.length ? v.map(CR).join('') : EMPTY('There are no VIP tips yet.', 1)}${d.footerNotice ? FOOT : ''}</div>` + nav('crown')); wire();
   }
   async function vFree(seq) {
     page(head('Free tips', TG()) + `<div class="sc">${skel()}</div>` + nav('gift')); wire();
     let d; try { d = await api('/free'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
-    page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : '<div class="empty">No free tips today yet. Check back soon.</div>'}</div>` + nav('gift')); wire();
+    page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : EMPTY('There are no free tips today yet.', 1)}</div>` + nav('gift')); wire();
   }
   const fdate = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Kampala' });
   // The News page slides in from the left edge (still a full page); the bottom bar stays put. Not replayed for a theme toggle or the 60-second refresh.
-  let noSlide = false, lastOutside = '#/';   // lastOutside: the page the X on News returns to
+  let noSlide = false, lastOutside = '#/', keepUnder = false;   // lastOutside: the page the X on News / the History sheet returns to
   async function vNews(seq) {
     const slide = !noSlide; noSlide = false;
     page(head('News', TG() + NX()) + `<div class="sc">${skel()}</div>`); wire();
@@ -104,7 +106,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     let d; try { d = await api('/news'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (slide && Date.now() - t0 < 320) await new Promise(r => setTimeout(r, 320 - (Date.now() - t0)));   // let the slide finish before the cards replace the skeleton
     if (seq !== cur.seq) return;
-    page(head('News', TG() + NX()) + `<div class="sc"><div style="height:10px"></div>${d.news.length ? d.news.map(n => `<div class="nw" data-go="#/n/${esc(n.id)}">${n.img ? `<img src="/n/${esc(n.id)}?v=${n.img}" alt="" loading="lazy">` : ''}<div class="nb"><small>${esc(fdate(n.at))}</small><b>${esc(n.title)}</b><p>${esc(n.excerpt)}</p></div></div>`).join('') : '<div class="empty">No news yet. Check back soon.</div>'}</div>`); wire();
+    page(head('News', TG() + NX()) + `<div class="sc"><div style="height:10px"></div>${d.news.length ? d.news.map(n => `<div class="nw" data-go="#/n/${esc(n.id)}">${n.img ? `<img src="/n/${esc(n.id)}?v=${n.img}" alt="" loading="lazy">` : ''}<div class="nb"><small>${esc(fdate(n.at))}</small><b>${esc(n.title)}</b><p>${esc(n.excerpt)}</p></div></div>`).join('') : EMPTY('There is no news yet.')}</div>`); wire();
   }
   async function vArticle(seq, id) {
     page(head('News', TG() + NX(), true) + `<div class="sc">${skel()}</div>`); wire();
@@ -122,9 +124,9 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     if (yest) {
       const t = d.summary || { won: 0, total: 0 };
       body = (t.total ? `<div class="sum"><div><div class="k">Yesterday's record</div><div class="big">${t.won} of ${t.total}</div></div><div class="r"><b>${Math.round(t.won * 100 / t.total)}% won</b><span>Marked after full time</span></div></div>` : '')
-        + (n ? RESULTS(d.games, d.day) : '<div class="empty">No tips were posted in this category yesterday.</div>');
+        + (n ? RESULTS(d.games, d.day) : EMPTY('There are no tips in this category yet.', 1));
     } else if (!n) {
-      body = '<div class="empty">No tips have been added to this category yet today. Check back soon.</div>';
+      body = EMPTY('There are no tips in this category yet.', 1);
     } else if (d.unlocked) {
       const open = d.link ? `<a class="btn alt" style="margin-top:8px" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${ic('ext', 'currentColor', 16)}Open on betPawa</a>` : '';
       const ph = d.phone ? '0' + d.phone.slice(0, 3) + ' ' + d.phone.slice(3, 6) + ' ' + d.phone.slice(6) : '';
@@ -151,8 +153,8 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
   function copyText(t) { const ok = () => toast('Copied ' + t); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, () => fallback()); else fallback(); function fallback() { const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (_) { toast(t); } a.remove(); } }
 
   // ---------- unlock sheet (pay with mobile money) ----------
-  let sheetEl = null, pollT = null;
-  function closeSheet() { clearTimeout(pollT); pollT = null; if (sheetEl) { sheetEl.remove(); sheetEl = null; } }
+  let sheetEl = null, pollT = null, hsEl = null, recEl = null;
+  function closeSheet() { clearTimeout(pollT); pollT = null; if (sheetEl) { sheetEl.remove(); sheetEl = null; } if (hsEl) { hsEl.remove(); hsEl = null; } if (recEl) { recEl.remove(); recEl = null; } }
   function openSheet(c, n, done) {
     closeSheet();
     sheetEl = document.createElement('div');
@@ -190,33 +192,48 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
 
   // ---------- history ----------
   let HF = 'all';
+  // History opens as a bottom sheet that slides up over the page behind it (that page stays; the X slides the sheet down and returns to it).
   async function vHistory(seq) {
-    const top = head('My tips', '<div class="pill">This phone</div>', true);
-    page(top + `<div class="sc">${skel()}</div>` + nav('hist')); wire();
-    let d; try { d = await api('/history'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
+    closeSheet();
+    if (!app.firstElementChild) vHome(seq);
+    hsEl = document.createElement('div'); document.body.appendChild(hsEl);
+    const box = hsEl;
+    const shut = () => { if (box.__go) return; box.__go = 1; box.querySelector('.hsh').classList.add('dn'); box.querySelector('.dim').classList.add('dn'); setTimeout(() => { keepUnder = true; location.hash = lastOutside; }, 230); };
+    box.innerHTML = `<div class="dim hdim"></div><div class="hsh"><div class="hh"><div class="ht">History</div><div class="hx" aria-label="Close">${ic('x', 'currentColor', 16)}</div></div><div class="hsc">${skel()}</div></div>`;
+    box.querySelector('.hx').onclick = shut; box.querySelector('.dim').onclick = shut;
+    const body = box.querySelector('.hsc');
+    let d; try { d = await api('/history'); } catch (e) { if (seq !== cur.seq) return; body.innerHTML = `<div class="em"><h3>${esc(e.message)}</h3><div class="btn eb" id="retry">Try again</div></div>`; $('retry').onclick = route; return; }
     if (seq !== cur.seq) return;
     const stat = o => o.status === 'pending' ? 'waiting' : (o.games === 0 || o.decided < o.games) ? 'pending' : (o.won * 2 > o.decided ? 'won' : 'lost');
     const when = o => { const ms = o.createdAt, t = new Date(ms + 3 * 3600000), day = t.toISOString().slice(0, 10), now = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10), y = new Date(Date.now() + 3 * 3600000 - 86400000).toISOString().slice(0, 10); return day === now ? 'Today ' + t.toISOString().slice(11, 16) : day === y ? 'Yesterday' : dLong(day); };
-    const list = d.orders.filter(o => HF === 'all' || stat(o) === HF);
-    const cards = list.map(o => {
-      const s = stat(o), bars = o.bar.length ? o.bar.map(b => `<i class="${b === 'l' ? 'l' : b === 'p' ? 'p' : ''}"></i>`).join('') : '<i class="p"></i>';
-      const line = s === 'waiting' ? 'Waiting for payment' : s === 'pending' ? `${o.games} tip${o.games === 1 ? '' : 's'} &middot; pending` : `<b style="color:var(--g);font-size:13px">${o.won} of ${o.decided} won</b>`;
-      return `<div class="hc" ${s === 'waiting' ? '' : `data-go="#/o/${esc(o.id)}"`}><div class="row"><b>${esc(o.category.name)}${o.category.hot ? FL : ''}</b><span class="lg">${esc(when(o))}</span></div><div class="bar">${bars}</div><div class="row"><span class="lg">${line}</span><span class="lg">${ugx(o.amount)}</span></div></div>`;
-    }).join('');
-    page(top + `<div class="chips">${[['all', 'All'], ['won', 'Won'], ['lost', 'Lost'], ['pending', 'Pending']].map(([k, l]) => `<div class="chip ${HF === k ? 'on' : ''}" data-f="${k}">${l}</div>`).join('')}</div><div class="sc">${cards || '<div class="empty">Nothing here yet. Tips you unlock will show up here.</div>'}
-<div class="card" style="margin-top:4px"><div class="tm">New phone or cleared browser?</div><div class="lg">We text a 4-digit code to your payment number to bring your tips back.</div><div class="btn alt" id="rec" style="margin-top:10px">Recover my tips</div></div></div>` + nav('hist'), () => {
-      wire(); app.querySelectorAll('[data-f]').forEach(e => e.addEventListener('click', () => { HF = e.getAttribute('data-f'); route(); }));
+    const draw = () => {
+      const list = d.orders.filter(o => HF === 'all' || stat(o) === HF);
+      const cards = list.map(o => {
+        const s = stat(o), bars = o.bar.length ? o.bar.map(b => `<i class="${b === 'l' ? 'l' : b === 'p' ? 'p' : ''}"></i>`).join('') : '<i class="p"></i>';
+        const line = s === 'waiting' ? 'Waiting for payment' : s === 'pending' ? `${o.games} tip${o.games === 1 ? '' : 's'} &middot; pending` : `<b style="color:var(--g);font-size:13px">${o.won} of ${o.decided} won</b>`;
+        return `<div class="hc" ${s === 'waiting' ? '' : `data-go="#/o/${esc(o.id)}"`}><div class="row"><b>${esc(o.category.name)}${o.category.hot ? FL : ''}</b><span class="lg">${esc(when(o))}</span></div><div class="bar">${bars}</div><div class="row"><span class="lg">${line}</span><span class="lg">${ugx(o.amount)}</span></div></div>`;
+      }).join('');
+      const empty = d.orders.length ? EMPTY('There are no tips here.') : EMPTY('You have not unlocked any tips yet.', 1);
+      body.innerHTML = `<div class="chips">${[['all', 'All'], ['won', 'Won'], ['lost', 'Lost'], ['pending', 'Pending']].map(([k, l]) => `<div class="chip ${HF === k ? 'on' : ''}" data-f="${k}">${l}</div>`).join('')}</div><div class="hl">${cards || empty}
+<div class="card" style="margin-top:4px"><div class="tm">New phone or cleared browser?</div><div class="lg">We text a 4-digit code to your payment number to bring your tips back.</div><div class="btn alt" id="rec" style="margin-top:10px">Recover my tips</div></div></div>`;
+      body.querySelectorAll('[data-go]').forEach(e => e.addEventListener('click', () => { location.hash = e.getAttribute('data-go'); }));
+      body.querySelectorAll('[data-f]').forEach(e => e.addEventListener('click', () => { HF = e.getAttribute('data-f'); draw(); }));
       $('rec').onclick = openRecover;
-    });
+    };
+    draw();
+  }
+  function v404(seq) {
+    page(head('pawa<b>Tips</b>', TG()) + `<div class="sc"><div class="e4">${ILL_404}<h3>Page not found</h3><p>The page you are looking for does not exist or has moved.</p><div class="btn eb" data-go="#/" data-home="1">Go to Home</div></div></div>` + nav('home')); wire();
+    app.querySelectorAll('[data-home]').forEach(e => e.addEventListener('click', () => { if (location.pathname !== '/') history.replaceState(null, '', '/'); }, true));
   }
   function openRecover() {
-    closeSheet(); sheetEl = document.createElement('div'); document.body.appendChild(sheetEl);
-    const render = inner => { sheetEl.innerHTML = `<div class="dim" id="dim"></div><div class="sheet"><div class="grab"></div>${inner}</div>`; $('dim').onclick = closeSheet; };
+    if (recEl) recEl.remove(); recEl = document.createElement('div'); recEl.className = 'recw'; document.body.appendChild(recEl); const mine = recEl, closeRec = () => { mine.remove(); if (recEl === mine) recEl = null; };
+    const render = inner => { mine.innerHTML = `<div class="dim" id="dim"></div><div class="sheet"><div class="grab"></div>${inner}</div>`; mine.querySelector('.dim').onclick = closeRec; };
     let phone = (lsGet('kt_phone') || '').replace(/\D/g, '').slice(-9);
     const one = err => { render(`<div style="font-size:18px;font-weight:800">Recover my tips</div><div class="lbl">The number you paid with</div><div class="inp"><span class="pf">+256</span><input id="ph" type="tel" inputmode="numeric" maxlength="12" placeholder="772 000 111" value="${esc(phone)}"></div>${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">If this number has bought tips, we text it a 4-digit code.</div><div class="btn" id="go">Send me the code</div>`);
       $('go').onclick = async () => { const p = $('ph').value.replace(/\s/g, ''); if (!/^0?7\d{8}$/.test(p)) return one('Enter a valid MTN or Airtel number.'); phone = p; try { await api('/recover/request', { method: 'POST', body: { phone: p } }); } catch (e) { return one(e.message); } two(''); }; };
     const two = err => { render(`<div style="font-size:18px;font-weight:800">Enter the code</div><div class="note" style="text-align:left">If that number has bought tips, a 4-digit code is on its way. It works for 10 minutes.</div><div class="inp"><input id="cd" type="tel" inputmode="numeric" maxlength="4" placeholder="0000" style="letter-spacing:8px;font-size:22px;text-align:center"></div>${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="btn" id="ok" style="margin-top:12px">Bring my tips back</div>`);
-      $('ok').onclick = async () => { const code = $('cd').value.trim(); if (!/^\d{4}$/.test(code)) return two('Enter the 4-digit code.'); try { const r = await api('/recover/confirm', { method: 'POST', body: { phone, code, device: DEV } }); lsSet('kt_phone', phone); closeSheet(); toast(r.restored ? 'Your tips are back on this phone.' : 'Done. Nothing new to restore.'); route(); } catch (e) { two(e.message); } }; };
+      $('ok').onclick = async () => { const code = $('cd').value.trim(); if (!/^\d{4}$/.test(code)) return two('Enter the 4-digit code.'); try { const r = await api('/recover/confirm', { method: 'POST', body: { phone, code, device: DEV } }); lsSet('kt_phone', phone); closeRec(); toast(r.restored ? 'Your tips are back on this phone.' : 'Done. Nothing new to restore.'); route(); } catch (e) { two(e.message); } }; };
     one('');
   }
   async function vOrder(seq, id) {
@@ -236,7 +253,9 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
 
   function route() {
     closeSheet(); clearInterval(banT); const seq = ++cur.seq, h = (location.hash || '#/').slice(1), q = h.indexOf('?'), p = q < 0 ? h : h.slice(0, q), qs = q < 0 ? '' : h.slice(q + 1);
-    let m; if (!/^\/(news|n\/)/.test(p)) lastOutside = '#' + h;
+    let m; if (!/^\/(news|n\/|history)/.test(p)) lastOutside = '#' + h;
+    if (keepUnder) { keepUnder = false; if ('#' + h === lastOutside && app.firstElementChild) { startBanners(); return; } }
+    if (!/^\/?(index\.html)?$/.test(location.pathname)) return v404(seq);
     if (p === '/' || p === '') vHome(seq);
     else if (p === '/vip') vVip(seq);
     else if (p === '/free') vFree(seq);
@@ -245,7 +264,7 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
     else if (p === '/history') vHistory(seq);
     else if ((m = /^\/c\/([A-Za-z0-9-]+)$/.exec(p))) vCategory(seq, m[1], /(^|&)d=y(&|$)/.test(qs));
     else if ((m = /^\/o\/([A-Za-z0-9-]+)$/.exec(p))) vOrder(seq, m[1]);
-    else vHome(seq);
+    else v404(seq);
   }
   window.addEventListener('hashchange', route);
   route();
