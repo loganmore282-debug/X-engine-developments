@@ -150,3 +150,7 @@ body.dark .spn{color:#e8ebec}
 .btn.eb{display:inline-flex;width:auto;height:34px;padding:0 13px;border-radius:8px;font-size:13px;box-shadow:none}
 .e4{text-align:center;padding:30px 24px 20px}.e4 .ill4{width:66%;max-width:316px;height:auto;display:block;margin:0 auto}.e4 p{font-size:13px;line-height:1.6;color:var(--m);max-width:250px;margin:0 auto 16px}
 @media(prefers-reduced-motion:reduce){.hsh,.hdim{animation:none}}
+
+/* Green promo bar above the bottom bar (text and the category it opens are set in admin > Settings) */
+.promo{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#9ce800;color:#112500;font-size:12.5px;font-weight:700;line-height:1.25;padding:6px 14px;min-height:26px}
+.promo.go{cursor:pointer}.promo span{flex:1;min-width:0}.promo+.nav{margin-top:8px}

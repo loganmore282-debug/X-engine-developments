@@ -22,6 +22,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await mk(c2, [G('Benfica', 'Porto', 'Primeira', '20:00', 'Over 1.5 goals', 1.3)], 'yesterday', ['won']);
   await mk(c3, [G('Bayern', 'Dortmund', 'Bundesliga', '19:30', 'Home win', 1.5), G('Man City', 'Everton', 'Premier League', '20:00', 'Home win', 1.3)], 'today');
   await mk(cf, [G('Arsenal', 'Chelsea', 'Premier League', '20:00', 'Over 1.5 goals', 1.35)], 'today');
+  await A('/settings', 'PUT', { smsDailyCap: 600, footerNotice: true, promoOn: true, promoText: 'Buy VIP single and get 1 free tip today', promoCat: c3.id });
   const tiny = (await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')).arrayBuffer());
   await A('/banners', 'POST', { image: 'data:image/png;base64,' + Buffer.from(tiny).toString('base64') });
   // a 640x360 test picture (green gradient) built here, so the News cards show a real image
@@ -68,6 +69,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const em = await p.evaluate(() => { const i = document.querySelector('.em .ill').getBoundingClientRect(), h = document.querySelector('.em h3'); return { w: Math.round(i.width), t: h.textContent, fs: getComputedStyle(h).fontSize }; });
     ok(em.w >= 148 && em.w <= 154 && em.fs === '17px' && /no tips here/.test(em.t), theme + ': empty state has the 151 px illustration and a 17 px heading (' + em.w + 'px)'); await shot('empty');
     await p.click('.hx'); await p.waitForFunction(() => !document.querySelector('.hsh'), null, { timeout: 3000 });
+    const pb = await p.evaluate(() => { const b = document.querySelector('.promo'), n = document.querySelector('.nav'); if (!b) return null; const r = b.getBoundingClientRect(), q = n.getBoundingClientRect(); return { bg: getComputedStyle(b).backgroundColor, gap: Math.round(q.top - r.bottom), w: Math.round(r.width), t: b.textContent.trim() }; });
+    ok(pb && pb.bg === 'rgb(156, 232, 0)' && pb.gap >= 0 && pb.gap <= 10 && /Buy VIP single/.test(pb.t), theme + ': green promo bar sits right above the bottom bar (gap ' + (pb && pb.gap) + ')'); await shot('promo');
+    await p.click('.promo'); await p.waitForFunction(() => /^#\/c\//.test(location.hash)); ok(await p.waitForFunction(() => /VIP multibet/.test(document.querySelector('.top').innerText), null, { timeout: 4000 }).then(() => true, () => false), theme + ': tapping the promo bar opens its category');
+    await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector('.catrow');
+    const fl = await p.evaluate(() => { const s = document.querySelector('.catrow svg[aria-label=Hot]'); return s ? [s.getAttribute('fill') || s.querySelector('path').getAttribute('fill'), Math.round(s.getBoundingClientRect().height)] : null; }); ok(fl && fl[0] === '#fe993f' && fl[1] === 14, theme + ': the hot flame is the traced solid #fe993f one');
     await p.click('.catrow:has-text("VIP multibet")'); await p.waitForSelector('[data-seg=y]'); await p.click('[data-seg=y]'); await p.waitForSelector('.em .ill');
     ok(/There are no tips in this category yet\./.test(await p.locator('.em h3').innerText()) && await p.locator('.em .eb').count() === 1, theme + ': a category with no tips says so, with a Browse categories button'); await shot('catempty');
     await p.evaluate(() => { location.hash = '#/zzz'; }); await p.waitForSelector('.e4 .ill4');
@@ -80,6 +86,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.click('.nav [data-tab=news]'); await p.waitForSelector('.catrow'); ok((await p.locator('.catrow').count()) === 2, theme + ': admin News lists the 2 articles'); ok(await p.evaluate(() => { const n = document.querySelector('.nav'); return n.scrollWidth <= n.clientWidth + 1; }), theme + ': admin five-item bar fits'); await shot('adminnews');
     await p.click('#add'); await p.waitForSelector('#nsv'); await p.fill('#nt', 'Draft title'); await p.fill('#nb', 'Draft text'); await sleep(200); await shot('adminnewsform');
     await p.click('.nav [data-tab=sales]'); await p.waitForSelector('.kp'); await shot('adminsales'); await p.click('.nav [data-tab=set]'); await p.waitForSelector('#sv'); await shot('adminset');
+    await p.fill('#pt', 'Buy VIP single and get 2 free tips'); await p.selectOption('#pc', { label: 'Over / Under goals' }); await p.click('#sv'); await sleep(500);
+    const pj = (await (await fetch(U + '/api/promo')).json()).promo; ok(pj && pj.text === 'Buy VIP single and get 2 free tips' && pj.cat === c2.id, theme + ': admin Settings saves the promo text and its category');
+    await A('/settings', 'PUT', { smsDailyCap: 600, footerNotice: true, promoOn: true, promoText: 'Buy VIP single and get 1 free tip today', promoCat: c3.id });
+
     await ctx.close();
   }
   await b.close(); srv.kill(); f.stop(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}

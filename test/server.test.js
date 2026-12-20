@@ -76,6 +76,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(/SECRET-TIP-1/.test(JSON.stringify((await call('/api/category/' + c1.id, { h: { 'x-device': DEV2 } })).j)), 'restored device is unlocked');
     ok((await call('/api/recover/confirm', { method: 'POST', body: { phone: '0772000111', code: code[1], device: 'd'.repeat(32) } })).s === 400, 'a code works once');
     // text cap
+    // green promo bar
+    ok((await call('/api/promo')).j.promo === null, 'promo bar is off by default');
+    const pcid = (await A('/categories', 'GET')).j.categories[0].id;
+    await A('/settings', 'PUT', { smsDailyCap: 600, footerNotice: true, promoOn: true, promoText: '  Buy <b>VIP</b>   single and get a free tip ', promoCat: pcid });
+    let pr = (await call('/api/promo')).j.promo; ok(pr && pr.text === 'Buy b VIP /b single and get a free tip' && pr.cat === pcid, 'promo bar: text cleaned of tags and spaces, category kept');
+    await A('/settings', 'PUT', { smsDailyCap: 600, footerNotice: true, promoOn: true, promoText: 'Hello', promoCat: 'no-such-category' }); ok((await call('/api/promo')).j.promo.cat === '', 'promo bar: an unknown category is dropped');
+    ok((await A('/settings', 'PUT', { smsDailyCap: 600, footerNotice: true, promoOn: true, promoText: 'x'.repeat(121), promoCat: '' })).s === 400, 'promo bar: text over 120 characters refused');
+    await A('/settings', 'PUT', { smsDailyCap: 600, footerNotice: true, promoOn: true, promoText: '   ', promoCat: '' }); ok((await call('/api/promo')).j.promo === null, 'promo bar: an empty text keeps it off');
     await A('/settings', 'PUT', { smsDailyCap: 0, footerNotice: true }); const n0 = f.st.sms.length;
     await call('/api/recover/request', { method: 'POST', body: { phone: '0772000111' } }); await sleep(300); ok(f.st.sms.length === n0, 'daily text cap 0 sends nothing');
     // admin bits
