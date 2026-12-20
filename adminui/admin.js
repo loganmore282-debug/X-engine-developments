@@ -28,13 +28,26 @@
   let FX = false;       // true while a page the person just opened is being drawn: it fades in once
   const AN = [['list', 'Categories', 'cats'], ['ball', 'Games', 'games'], ['news', 'News', 'news'], ['mon', 'Sales', 'sales'], ['gear', 'Settings', 'set']];
   const nav = on => `<div class="nav">${AN.map(([k, l, t]) => `<div data-tab="${t}" class="${t === on ? 'on' : ''}">${ic(k, 'currentColor', 21)}${l}</div>`).join('')}</div>`;
+  // Changing the theme: the new colours spread out as a circle from the toggle button (View Transitions; a flat circle where the browser lacks them).
+  function themeSwap(btn, apply) {
+    const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+    if (document.startViewTransition) {
+      const t = document.startViewTransition(apply);
+      t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+      return;
+    }
+    const cv = document.createElement('div'); cv.style.cssText = `position:fixed;inset:0;z-index:99;pointer-events:none;background:${THEME === 'light' ? '#161a1d' : '#f2f2f2'};clip-path:circle(0px at ${x}px ${y}px)`; document.body.appendChild(cv);
+    const an = cv.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 600, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    an.onfinish = () => { apply(); cv.remove(); };
+  }
   const TG = () => `<div class="ibtn" id="tg">${ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17)}</div>`;
   const CR = c => `<div class="catrow" data-edit="${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${c.games} game${c.games === 1 ? '' : 's'} today &middot; ${c.free ? 'free' : 'paid'}${c.hot ? ' &middot; hot' : ''}${c.vip ? ' &middot; VIP' : ''}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr"><div class="p">${c.free ? 'FREE' : ugx(c.price)}</div>${c.free ? '' : `<div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
   const AF = (a, id, v, extra) => `<div class="lbl" style="padding:8px 0 5px">${a}</div><div class="inpf"><input id="${id}" value="${esc(v)}" ${extra || ''}></div>`;
   const SW = (id, on) => `<div class="sw ${on ? '' : 'off'}" id="${id}" data-on="${on ? 1 : 0}"></div>`;
   let tab = 'cats', S = { news: null, npic: undefined, cats: [], gcat: '', gday: 't', editing: null, eg: null, bulk: null };
 
-  function shell(title, right, inner, on, back) { app.innerHTML = `<div class="top"><div class="t2">${back ? `<span class="bk" id="bk">${ic('back', '#fff', 20)}</span>` : ''}${title}</div><div class="tr">${right || ''}${TG()}</div></div><div class="sc${FX ? ' fx' : ''}">${inner}</div>${nav(on)}`; app.querySelectorAll('[data-tab]').forEach(e => e.onclick = () => { tab = e.getAttribute('data-tab'); S.editing = null; draw(true); }); $('tg').onclick = () => { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('kt_theme', THEME); } catch (_) {} document.body.className = THEME; draw(); }; const b = $('bk'); if (b) b.onclick = () => { S.editing = null; draw(); }; }
+  function shell(title, right, inner, on, back) { app.innerHTML = `<div class="top"><div class="t2">${back ? `<span class="bk" id="bk">${ic('back', '#fff', 20)}</span>` : ''}${title}</div><div class="tr">${right || ''}${TG()}</div></div><div class="sc${FX ? ' fx' : ''}">${inner}</div>${nav(on)}`; app.querySelectorAll('[data-tab]').forEach(e => e.onclick = () => { tab = e.getAttribute('data-tab'); S.editing = null; draw(true); }); $('tg').onclick = () => { const tg = $('tg'); if (tg.__sw) return; tg.__sw = 1; setTimeout(() => { tg.__sw = 0; }, 800); themeSwap(tg, () => { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('kt_theme', THEME); } catch (_) {} document.body.className = THEME; document.querySelectorAll('#tg').forEach(e => { e.innerHTML = ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17); }); }); }; const b = $('bk'); if (b) b.onclick = () => { S.editing = null; draw(); }; }
   function login(err) {
     app.innerHTML = `<div class="top"><div class="logo">pawa<b>Tips</b> admin</div></div><div class="sc"><div class="card" style="margin-top:20px"><div class="tm">Admin key</div>${AF('Type your admin key', 'k', '', 'type="password" autocomplete="current-password"')}${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="btn" id="go" style="margin-top:12px">Open admin</div></div></div>`;
     const go = async () => { KEY = $('k').value.trim(); if (!KEY) return; try { $('go').textContent = 'Opening\u2026'; await api('/check'); try { sessionStorage.setItem('kt_key', KEY); } catch (_) {} draw(true); } catch (e) { login(e.message); } };
@@ -44,18 +57,25 @@
   // Hold a row for a moment, then drag it up or down; on release the new order is saved. Works with a finger (touch) and with a mouse.
   function sortable(box, sel, idAttr, save) {
     if (!box || box.querySelectorAll(sel).length < 2) return;
-    const sc = app.querySelector('.sc'); let cand = null, el = null, y0 = 0, sx = 0, sy = 0, tm = 0, lastY = 0, raf = 0, order0 = '', block = 0;
+    const sc = app.querySelector('.sc'); let cand = null, el = null, y0 = 0, sx = 0, sy = 0, ay = 0, tm = 0, lastY = 0, raf = 0, order0 = '', block = 0;
     const ids = () => [...box.querySelectorAll(sel)].map(x => x.getAttribute(idAttr));
     const cancel = () => { clearTimeout(tm); cand = null; };
-    const put = () => { el.style.transform = `translateY(${lastY - y0}px) scale(1.02)`; };
-    const place = () => {                       // swap places with a neighbour once the dragged row passes its middle
-      let n; const c = () => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-      while ((n = el.nextElementSibling) && n.matches(sel)) { const r = n.getBoundingClientRect(); if (c() > r.top + r.height / 2) { const t0 = el.offsetTop; n.after(el); y0 += el.offsetTop - t0; } else break; }
-      while ((n = el.previousElementSibling) && n.matches(sel)) { const r = n.getBoundingClientRect(); if (c() < r.top + r.height / 2) { const t0 = el.offsetTop; n.before(el); y0 += el.offsetTop - t0; } else break; }
+    const put = () => { el.style.transform = `translateY(${lastY - y0}px) scale(1.012)`; };
+    // the row that gets passed glides into its new place instead of jumping
+    const glide = (n, from) => { const d = from - n.getBoundingClientRect().top; if (!d) return; n.style.transition = 'none'; n.style.transform = `translateY(${d}px)`; void n.offsetHeight; n.style.transition = 'transform .17s ease'; n.style.transform = ''; setTimeout(() => { n.style.transition = ''; }, 200); };
+    const place = () => {                       // swap places once the dragged row's middle passes a neighbour's middle (layout numbers, so gliding rows never confuse it)
+      let n; const mid = () => el.offsetTop + el.offsetHeight / 2 + (lastY - y0);
+      while ((n = el.nextElementSibling) && n.matches(sel) && mid() > n.offsetTop + n.offsetHeight / 2) { const f = n.getBoundingClientRect().top, t0 = el.offsetTop; n.after(el); y0 += el.offsetTop - t0; glide(n, f); }
+      while ((n = el.previousElementSibling) && n.matches(sel) && mid() < n.offsetTop + n.offsetHeight / 2) { const f = n.getBoundingClientRect().top, t0 = el.offsetTop; n.before(el); y0 += el.offsetTop - t0; glide(n, f); }
       put();
     };
-    const loop = () => { if (!el) return; const r = sc.getBoundingClientRect(); let d = 0; if (lastY < r.top + 70) d = -9; else if (lastY > r.bottom - 70) d = 9; if (d) { const b = sc.scrollTop; sc.scrollTop = b + d; const real = sc.scrollTop - b; if (real) { y0 -= real; place(); } } raf = requestAnimationFrame(loop); };
-    const go = () => { if (!cand) return; el = cand; cand = null; y0 = lastY; order0 = ids().join(','); el.classList.add('lift'); app.classList.add('sorting'); try { navigator.vibrate && navigator.vibrate(18); } catch (_) {} put(); raf = requestAnimationFrame(loop); };
+    const loop = () => {                        // gentle auto-scroll, only near the edge and only once the finger has really moved
+      if (!el) return; const r = sc.getBoundingClientRect(); let d = 0; const z = 64;
+      if (Math.abs(lastY - ay) > 14) { if (lastY < r.top + z) d = -Math.ceil(7 * (r.top + z - lastY) / z); else if (lastY > r.bottom - z) d = Math.ceil(7 * (lastY - (r.bottom - z)) / z); }
+      if (d) { const b = sc.scrollTop; sc.scrollTop = b + d; const real = sc.scrollTop - b; if (real) { y0 -= real; place(); } }
+      raf = requestAnimationFrame(loop);
+    };
+    const go = () => { if (!cand) return; el = cand; cand = null; y0 = lastY; ay = lastY; order0 = ids().join(','); el.classList.add('lift'); app.classList.add('sorting'); try { navigator.vibrate && navigator.vibrate(18); } catch (_) {} put(); raf = requestAnimationFrame(loop); };
     const end = async () => {
       if (!el) return cancel(); cancelAnimationFrame(raf); el.classList.remove('lift'); el.style.transform = ''; app.classList.remove('sorting'); block = Date.now() + 450; el = null;
       const list = ids(); if (list.join(',') === order0) return;
@@ -69,6 +89,7 @@
     box.addEventListener('mousedown', ev => { if (ev.button === 0) down(ev.target, ev.clientY, ev.clientX); });
     window.addEventListener('mousemove', ev => { if (el || cand) mv(ev.clientY, ev.clientX, ev); }); window.addEventListener('mouseup', () => { if (el || cand) end(); });
     box.addEventListener('contextmenu', ev => { if (el || cand) ev.preventDefault(); });
+    box.addEventListener('selectstart', ev => { if (el || cand) ev.preventDefault(); });
     box.addEventListener('click', ev => { if (Date.now() < block) { ev.stopPropagation(); ev.preventDefault(); } }, true);
   }
   const SCORES = ['0-0', '1-0', '0-1', '1-1', '2-0', '0-2', '2-1', '1-2', '2-2', '3-0', '0-3', '3-1', '1-3', '3-2', '2-3', '3-3', '4-0', '0-4', '4-1', '1-4', '4-2', '2-4', '4-3', '3-4'];
@@ -82,6 +103,17 @@
     box.querySelectorAll('[data-s]').forEach(c => c.onclick = () => shut(c.getAttribute('data-s')));
     box.querySelector('#nosc').onclick = () => shut('');
     box.querySelector('#osb').onclick = () => { const v = box.querySelector('#osc').value.trim(); if (!/^\d{1,2}\s*[-:]\s*\d{1,2}$/.test(v)) return toast('Type the score like 2-1.'); shut(v.replace(/\s/g, '').replace(':', '-')); };
+  }
+  // A proper dialog instead of the browser's confirm box: icon, title, short text, Cancel and a red action button.
+  function ask(title, text, okText) {
+    return new Promise(res => {
+      const w = document.createElement('div'); w.className = 'dlgw';
+      w.innerHTML = `<div class="dim fin"></div><div class="dlg" role="alertdialog"><div class="dic">${ic('trash', '#e60000', 26)}</div><div class="dt">${esc(title)}</div><div class="dx">${esc(text)}</div><div class="dbtn"><div class="btn alt" id="dn">Cancel</div><div class="btn red" id="dy">${esc(okText || 'Delete')}</div></div></div>`;
+      document.body.appendChild(w); let done = false;
+      const close = v => { if (done) return; done = true; document.removeEventListener('keydown', key); const d = w.querySelector('.dlg'); d.classList.add('out'); w.querySelector('.dim').classList.add('fout'); setTimeout(() => { w.remove(); res(v); }, 150); };
+      const key = e => { if (e.key === 'Escape') close(false); }; document.addEventListener('keydown', key);
+      w.querySelector('.dim').onclick = () => close(false); w.querySelector('#dn').onclick = () => close(false); w.querySelector('#dy').onclick = () => close(true);
+    });
   }
   const TT = { cats: 'Admin &middot; Categories', games: 'Games', news: 'Admin &middot; News', sales: 'Admin &middot; Sales', set: 'Settings' };
   // fresh = the person just opened this page: draw the header and bottom bar at once with a spinner, then fill in the page.
@@ -109,7 +141,7 @@ ${AF('betPawa booking code', 'cd', c.code, 'maxlength="24"')}${AF('Booking link'
     if (!c) return;
     ['free', 'hot', 'vip'].forEach(id => $(id).onclick = () => { const e2 = $(id), on = e2.getAttribute('data-on') !== '1'; e2.setAttribute('data-on', on ? 1 : 0); e2.classList.toggle('off', !on); });
     $('save').onclick = async () => { const b = { name: $('n').value, price: $('p').value.replace(/[^\d]/g, ''), free: $('free').getAttribute('data-on') === '1', hot: $('hot').getAttribute('data-on') === '1', vip: $('vip').getAttribute('data-on') === '1', icon: $('i').value, code: $('cd').value, link: $('lk').value }; try { if (S.editing) await api('/categories/' + S.editing, 'PUT', b); else await api('/categories', 'POST', b); S.editing = null; toast('Saved'); draw(); } catch (e3) { toast(e3.message); } };
-    const del = $('del'); if (del) del.onclick = async () => { if (!confirm('Delete this category and all its games?')) return; try { await api('/categories/' + S.editing, 'DELETE'); S.editing = null; draw(); } catch (e3) { toast(e3.message); } };
+    const del = $('del'); if (del) del.onclick = async () => { if (!await ask('Delete this category?', 'Its games go with it. This cannot be undone.')) return; try { await api('/categories/' + S.editing, 'DELETE'); S.editing = null; draw(); } catch (e3) { toast(e3.message); } };
   }
   const EX = '20:00 | Premier League | Liverpool vs Spurs | Both teams to score | 1.72\n21:45 | Serie A | Inter vs Napoli | Over 2.5 goals | 1.85';
   function bulkCard() {
@@ -158,7 +190,7 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
     $('addg').onclick = async () => { const b = { home: $('h').value, away: $('a').value, league: $('l').value, time: $('tm').value, tip: $('tp').value, odds: $('o').value }; try { if (S.eg) await api('/games/' + S.eg, 'PUT', b); else await api('/games', 'POST', Object.assign({ categoryId: S.gcat, day: S.gday === 'y' ? 'yesterday' : 'today' }, b)); toast(S.eg ? 'Saved' : 'Added'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } };
     app.querySelectorAll('[data-g]').forEach(box => { const id = box.getAttribute('data-g');
       box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { const r = b.getAttribute('data-r'); const send = async score => { try { await api('/games/' + id + '/result', 'POST', { result: b.classList.contains('on') ? 'pending' : r, score }); draw(); } catch (e2) { toast(e2.message); } }; if ((r === 'won' || r === 'lost') && !b.classList.contains('on')) scoreSheet((r === 'won' ? 'Won' : 'Lost') + ': ' + (box.parentElement.querySelector('[data-ed="' + id + '"]').firstChild.textContent || ''), send); else send(''); });
-      box.querySelector('[data-x]').onclick = async () => { if (!confirm('Delete this game?')) return; try { await api('/games/' + id, 'DELETE'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } }; });
+      box.querySelector('[data-x]').onclick = async () => { if (!await ask('Delete this game?', 'It is removed from the list for good.')) return; try { await api('/games/' + id, 'DELETE'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } }; });
   }
   async function dSales() {
     const d = await api('/sales');
@@ -201,7 +233,7 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
       try { if (S.news) await api('/news/' + S.news, 'PUT', b); else await api('/news', 'POST', b); S.news = null; S.npic = undefined; S.nrm = false; S.draft = null; toast('Saved'); } catch (e3) { toast(e3.message); }
       draw();
     };
-    const del = $('ndel'); if (del) del.onclick = async () => { if (!confirm('Delete this article?')) return; try { await api('/news/' + S.news, 'DELETE'); S.news = null; S.npic = undefined; } catch (e3) { toast(e3.message); } draw(); };
+    const del = $('ndel'); if (del) del.onclick = async () => { if (!await ask('Delete this article?', 'Members will no longer see it. This cannot be undone.')) return; try { await api('/news/' + S.news, 'DELETE'); S.news = null; S.npic = undefined; } catch (e3) { toast(e3.message); } draw(); };
   }
   async function dSet() {
     const s = await api('/settings'), bn = (await api('/banners')).banners, cats = (await api('/categories')).categories;
@@ -215,7 +247,7 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
 <div class="tbl"><div class="row"><span>MarzPay key</span><b>${s.marzpay ? 'set' : 'NOT set'}</b></div><div class="row"><span>MarzSMS key</span><b>${s.marzsms ? 'set' : 'NOT set'}</b></div></div>`, 'set');
     $('addb').onclick = () => $('bf').click();
     $('bf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const b = $('addb'); b.textContent = 'Uploading...'; try { await api('/banners', 'POST', { image: await shrink(f) }); toast('Banner added'); } catch (e) { toast(e.message); } draw(); };
-    app.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => { if (!confirm('Delete this banner?')) return; try { await api('/banners/' + x.getAttribute('data-del'), 'DELETE'); } catch (e) { toast(e.message); } draw(); });
+    app.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => { if (!await ask('Delete this banner?', 'It disappears from the Home page.')) return; try { await api('/banners/' + x.getAttribute('data-del'), 'DELETE'); } catch (e) { toast(e.message); } draw(); });
     $('po').onclick = () => { const e = $('po'), on = e.getAttribute('data-on') !== '1'; e.setAttribute('data-on', on ? 1 : 0); e.classList.toggle('off', !on); };
     $('ft').onclick = () => { const e = $('ft'), on = e.getAttribute('data-on') !== '1'; e.setAttribute('data-on', on ? 1 : 0); e.classList.toggle('off', !on); };
     $('sv').onclick = async () => { try { await api('/settings', 'PUT', { smsDailyCap: $('cap').value.replace(/[^\d]/g, '') || 0, footerNotice: $('ft').getAttribute('data-on') === '1', promoOn: $('po').getAttribute('data-on') === '1', promoText: $('pt').value, promoCat: $('pc').value }); toast('Saved'); } catch (e) { toast(e.message); } };

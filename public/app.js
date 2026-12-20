@@ -40,6 +40,19 @@
   const promoHtml = () => PROMO && PROMO.text ? `<div class="promo ${PROMO.cat ? 'go' : ''}" id="promo"><span>${esc(PROMO.text)}</span>${PROMO.cat ? ic('next', '#112500', 14) : ''}</div>` : '';
   const nav = on => promoHtml() + `<div class="nav">${MN.map(([k, l, h]) => `<div data-go="${h}" class="${k === on ? 'on' : ''}">${ic(k, 'currentColor', 21)}${l}</div>`).join('')}</div>`;
   const NX = () => `<div class="ibtn" id="nx" aria-label="Close">${ic('x', '#a0e31a', 17)}</div>`;
+  // Changing the theme: the new colours spread out as a circle from the toggle button (View Transitions; a flat circle where the browser lacks them).
+  function themeSwap(btn, apply) {
+    const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return apply();
+    if (document.startViewTransition) {
+      const t = document.startViewTransition(apply);
+      t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+      return;
+    }
+    const cv = document.createElement('div'); cv.style.cssText = `position:fixed;inset:0;z-index:99;pointer-events:none;background:${THEME === 'light' ? '#161a1d' : '#f2f2f2'};clip-path:circle(0px at ${x}px ${y}px)`; document.body.appendChild(cv);
+    const an = cv.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 600, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    an.onfinish = () => { apply(); cv.remove(); };
+  }
   const TG = () => `<div class="ibtn" id="tg" aria-label="Theme">${ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17)}</div>`;
   const head = (title, right, back) => `<div class="top">${back ? `<div class="t2"><span class="bk" data-back="1">${ic('back', '#fff', 20)}</span>${title}</div>` : `<div class="logo">${title}</div>`}<div class="tr">${right || ''}</div></div>`;
   const GM = (g, day, unlocked) => `<div class="g"><div class="tm0"><b>${esc(g.time)}</b><small>${esc(dShort(day))}</small></div><div class="mi"><b>${esc(g.match)}</b><small>${esc(g.league)}</small>${unlocked ? `<div class="tipl">${esc(g.tip)}</div>` : ''}</div><div class="rt"><span class="odd">${od(g.odds)}</span>${unlocked ? '' : `<div class="lk">${ic('lock', 'currentColor', 16)}</div>`}</div></div>`;
@@ -66,7 +79,7 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
     app.querySelectorAll('[data-go]').forEach(e => e.addEventListener('click', () => { location.hash = e.getAttribute('data-go'); }));
     app.querySelectorAll('[data-back]').forEach(e => e.addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/'; }));
     const nx = $('nx'); if (nx) nx.addEventListener('click', () => { if (nx.__go) return; nx.__go = 1; app.querySelectorAll('.top,.sc').forEach(e => { e.classList.remove('sl'); e.classList.add('slo'); }); setTimeout(() => { location.hash = lastOutside; }, 250); });
-    const tg = $('tg'); if (tg) tg.addEventListener('click', () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); noSlide = true; route(); });
+    const tg = $('tg'); if (tg) tg.addEventListener('click', () => { if (tg.__sw) return; tg.__sw = 1; setTimeout(() => { tg.__sw = 0; }, 800); themeSwap(tg, () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); document.querySelectorAll('#tg').forEach(e => { e.innerHTML = ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17); }); }); });
   }
   const failView = (m, retry) => { page(head('pawa<b>Tips</b>', TG()) + `<div class="sc"><div class="empty">${esc(m)}<div class="btn alt" id="retry" style="margin-top:14px">Try again</div></div></div>` + nav('home')); wire(); const r = $('retry'); if (r) r.onclick = retry; };
 

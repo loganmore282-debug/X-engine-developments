@@ -114,7 +114,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.click('.nav [data-tab=cats]'); await p.waitForSelector('#cl .catrow'); const cats0 = (await A('/categories')).categories.map(x => x.id); ok(cats0.length >= 2, theme + ': 2+ categories to reorder');
     const cdp = await p.context().newCDPSession(p); const r0 = await p.locator('#cl .catrow').nth(0).boundingBox(), rl = await p.locator('#cl .catrow').nth(cats0.length - 1).boundingBox();
     const tp = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: rl.x + 40, y }] });
-    await tp('touchStart', rl.y + rl.height / 2); await sleep(520); for (let k = 0; k <= 12; k++) { await tp('touchMove', rl.y + rl.height / 2 + (r0.y - rl.y) * (k / 12)); await sleep(16); } await tp('touchEnd', 0); await sleep(800);
+    await tp('touchStart', rl.y + rl.height / 2); await sleep(520); for (let k = 0; k <= 12; k++) { await tp('touchMove', rl.y + rl.height / 2 + (r0.y - rl.y - 14) * (k / 12)); await sleep(16); } await tp('touchEnd', 0); await sleep(800);
     const cats1 = (await A('/categories')).categories.map(x => x.id); ok(cats1[0] === cats0[cats0.length - 1], theme + ': a finger hold-and-drag moved the last category to the top');
     const pub = (await (await fetch(U + '/api/home')).json()).categories.map(x => x.id); ok(pub[0] === cats1[0], theme + ': members see the same category order');
     // opening a tab draws the page frame at once and then the content
