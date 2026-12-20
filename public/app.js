@@ -127,7 +127,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     const segHtml = SEG(yest ? 'y' : 't');
     if (yest) {
       const t = d.summary || { won: 0, total: 0 };
-      body = (t.total ? `<div class="sum"><div><div class="k">Yesterday's record</div><div class="big">${t.won} of ${t.total}</div></div><div class="r"><b>${Math.round(t.won * 100 / t.total)}% won</b><span>Marked after full time</span></div></div>` : '')
+      body = (t.total ? `<div class="sum"><div><div class="k">Yesterday's record</div><div class="big">${t.won} of ${t.total}</div></div></div>` : '')
         + (n ? RESULTS(d.games, d.day) : EMPTY('There are no tips in this category yet.', 1));
     } else if (!n) {
       body = EMPTY('There are no tips in this category yet.', 1);
@@ -146,8 +146,10 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     if (yest && !c.free) { /* today's tips may still be locked: offer the unlock from the yesterday view too */
       try { const t = await api('/category/' + encodeURIComponent(id)); if (seq !== cur.seq) return; if (!t.unlocked && t.games.length) { d.todayGames = t.games.length; cta = CTA(`Unlock today's ${t.games.length} tip${t.games.length === 1 ? '' : 's'} &middot; ${ugx(c.price)}`); d.canUnlock = true; } } catch (_) {}
     }
-    page(head(title, right, true) + segHtml + `<div class="sc">${body}${cta ? '' : ''}</div>${cta}` + nav('home'), () => {
+    page(head(title, right, true) + `<div class="sc"><div class="sgw" id="sgw">${segHtml}</div>${body}</div>${cta}` + nav('home'), () => {
       wire();
+      // Yesterday/Today slide away while scrolling down (more room for the games) and come back on any scroll up
+      const scEl = app.querySelector('.sc'), sg = $('sgw'); if (scEl && sg) { let last = 0; scEl.addEventListener('scroll', () => { const t = scEl.scrollTop, dlt = t - last; if (t <= 24 || dlt < -4) sg.classList.remove('hide'); else if (dlt > 4) sg.classList.add('hide'); last = t; }, { passive: true }); }
       app.querySelectorAll('[data-seg]').forEach(e => e.addEventListener('click', () => { const y = e.getAttribute('data-seg') === 'y'; if (y !== !!yest) location.hash = '#/c/' + id + (y ? '?d=y' : ''); }));
       const cb = $('cta'); if (cb) cb.onclick = () => openSheet(c, d.games.length || d.todayGames || 0, () => { location.hash = '#/c/' + id; route(); });
       const cp = $('cp'); if (cp) cp.onclick = () => copyText(d.code);
@@ -162,7 +164,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
   function openSheet(c, n, done) {
     closeSheet();
     sheetEl = document.createElement('div');
-    const render = (inner) => { sheetEl.innerHTML = `<div class="dim" id="dim"></div><div class="sheet"><div class="grab"></div>${inner}</div>`; $('dim').onclick = () => { if (!sheetEl.__busy) closeSheet(); }; };
+    const render = (inner) => { const first = !sheetEl.__shown; sheetEl.__shown = 1; sheetEl.innerHTML = `<div class="dim${first ? ' fin' : ''}" id="dim"></div><div class="sheet${first ? ' sup' : ''}"><div class="grab"></div>${inner}</div>`; $('dim').onclick = () => { if (sheetEl.__busy) return; const el = sheetEl; el.querySelector('.sheet').classList.add('sdn'); $('dim').classList.add('fout'); setTimeout(() => { if (sheetEl === el) closeSheet(); }, 190); }; };
     document.body.appendChild(sheetEl);
     const saved = (lsGet('kt_phone') || '').replace(/\D/g, '').slice(-9);
     const form = (err) => {

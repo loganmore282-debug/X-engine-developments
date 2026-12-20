@@ -166,3 +166,11 @@ body.dark .spn{color:#e8ebec}
 .catrow,.tbl .row[data-gid]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lift{position:relative;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.38);opacity:.97;transition:box-shadow .15s}
 .sorting,.sorting *{cursor:grabbing}
+
+/* tips page: Yesterday/Today bar hides while scrolling down; unlock sheet slides up/down (same motion as History) */
+.sgw{position:sticky;top:0;z-index:4;background:var(--bg);transition:transform .22s cubic-bezier(.25,.46,.45,.94);padding-bottom:2px}
+.sgw.hide{transform:translateY(-110%)}
+.sheet.sup{animation:hsUp .315s cubic-bezier(.22,.61,.36,1) both,fdIn .1s linear both}
+.sheet.sdn{animation:hsDn .18s cubic-bezier(.4,0,.9,.6) both}
+.dim.fin{animation:fdIn .315s ease-out both}.dim.fout{animation:fdOut .19s ease-in both}
+@media (prefers-reduced-motion:reduce){.sheet.sup,.sheet.sdn,.dim.fin,.dim.fout,.sgw{animation:none;transition:none}}
