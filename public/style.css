@@ -129,11 +129,11 @@ body.dark .spn{color:#e8ebec}
 .ab{padding:14px 16px 8px}.ab small{color:var(--m);font-size:11px;font-weight:700}.ab h1{font-size:20px;line-height:1.3;margin:5px 0 12px}.at{font-size:14.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 .inpf textarea{background:none;border:0;outline:0;color:var(--t);font:inherit;width:100%;min-height:170px;resize:vertical;line-height:1.5}
 .nthumb{width:54px;height:54px;border-radius:12px;object-fit:cover;background:var(--card2);flex:none}
-@keyframes slL{from{transform:translateX(-100%)}to{transform:none}}
-.sl{animation:slL .27s cubic-bezier(.25,.46,.45,.94) both}
+@keyframes slR{from{transform:translateX(100%)}to{transform:none}}
+.sl{animation:slR .27s cubic-bezier(.25,.46,.45,.94) both}
 @media (prefers-reduced-motion:reduce){.sl{animation:none}}
-@keyframes slLo{from{transform:none}to{transform:translateX(-100%)}}
-.slo{animation:slLo .25s cubic-bezier(.55,.085,.68,.53) both}
+@keyframes slRo{from{transform:none}to{transform:translateX(100%)}}
+.slo{animation:slRo .25s cubic-bezier(.55,.085,.68,.53) both}
 @media (prefers-reduced-motion:reduce){.slo{animation:none}}
 
 /* History bottom sheet (slides up over the page; X at the top right) */

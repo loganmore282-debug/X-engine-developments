@@ -116,7 +116,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : EMPTY('There are no free tips today yet.', 1)}</div>` + nav('gift')); wire();
   }
   const fdate = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Kampala' });
-  // The News page slides in from the left edge (still a full page); the bottom bar stays put. Not replayed for a theme toggle or the 60-second refresh.
+  // The News page slides in from the right edge (and back out to the right) (still a full page); the bottom bar stays put. Not replayed for a theme toggle or the 60-second refresh.
   let noSlide = false, lastOutside = '#/', keepUnder = false;   // lastOutside: the page the X on News / the History sheet returns to
   async function vNews(seq) {
     const slide = !noSlide; noSlide = false;
