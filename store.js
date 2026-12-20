@@ -3,6 +3,7 @@
 // answered), a snapshot written at start-up and every 5,000 changes, and a daily copy of the snapshot kept for 14 days. One server process only,
 // so money paths use withLock() (in-process single-writer locks) exactly as the other apps do.
 const fs = require('fs'), path = require('path');
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);   // ids come from the web: '__proto__' or 'constructor' must never find anything
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 function open(dir, backupDir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -33,11 +34,11 @@ function open(dir, backupDir) {
   compact(); backup(); setInterval(backup, 3600000).unref();
   const write = (c, i, d) => { fs.writeSync(fd, JSON.stringify({ c, i, d }) + '\n'); fs.fsyncSync(fd); if (++lines > 5000) compact(); };
   const col = name => ({
-    get: id => { const d = (data[name] || {})[id]; return d === undefined ? null : clone(d); },
+    get: id => { const c = data[name] || {}; return own(c, id) ? clone(c[id]) : null; },
     all: () => Object.values(data[name] || {}).map(clone),
     set: (id, doc) => { (data[name] = data[name] || {})[id] = clone(doc); write(name, id, doc); return clone(doc); },
-    update: (id, patch) => { const cur = (data[name] || {})[id]; if (cur === undefined) return null; const nx = Object.assign({}, cur, clone(patch)); data[name][id] = nx; write(name, id, nx); return clone(nx); },
-    del: id => { if ((data[name] || {})[id] === undefined) return false; delete data[name][id]; write(name, id, null); return true; }
+    update: (id, patch) => { const c = data[name] || {}; if (!own(c, id)) return null; const cur = c[id]; const nx = Object.assign({}, cur, clone(patch)); data[name][id] = nx; write(name, id, nx); return clone(nx); },
+    del: id => { if (!own(data[name] || {}, id)) return false; delete data[name][id]; write(name, id, null); return true; }
   });
   return { col, close: () => { try { compact(); fs.closeSync(fd); } catch (_) {} } };
 }

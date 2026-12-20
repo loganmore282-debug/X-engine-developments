@@ -17,6 +17,7 @@ const store = open(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.en
 const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'banners'); fs.mkdirSync(BAN_DIR, { recursive: true, mode: 0o700 });
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
 const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
+const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
 const DEFAULTS = { smsDailyCap: 600, footerNotice: true };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
@@ -43,7 +44,7 @@ app.use((req, res, next) => {
 const jsonSmall = express.json({ limit: '32kb' }), jsonBanner = express.json({ limit: '1.3mb' });
 app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && /\/api\/(banners|news)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
-const pub = (req, res, next) => hit('pub:' + ip(req), 240, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
+const pub = (req, res, next) => hit('pub:' + ip(req), 900, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
 const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
 
 // ---- games, totals, results ----
@@ -136,18 +137,20 @@ async function deliverSms(id) {
 // Looks the payment up at MarzPay and settles it. Only a "success" that names this order's own reference and amount makes it paid; the lock makes it happen once.
 async function checkOrder(id, fast) {
   return withLock('order:' + id, async () => {
-    let o = C.order.get(id); if (!o || o.status !== 'pending') return o;
+    let o = C.order.get(id); const late = o && o.status === 'failed' && o.timedOut && Date.now() - o.createdAt < LATE_WINDOW;
+    if (!o || (o.status !== 'pending' && !late)) return o;
     if (Date.now() - (o.checkedAt || 0) < 1500) return o;
     C.order.update(id, { checkedAt: Date.now() });
     const tx = await marz.getCollect(o.ref, { fast: !!fast });
-    o = C.order.get(id); if (!o || o.status !== 'pending') return o;
+    o = C.order.get(id); if (!o || (o.status !== 'pending' && !(o.status === 'failed' && o.timedOut))) return o;
     const st = String(tx.status || '').toLowerCase();
     if (SUCCESS.has(st)) {
       if ((tx.reference && tx.reference !== o.ref) || (tx.amount && Math.round(tx.amount) !== o.amount)) return C.order.update(id, { status: 'hold', holdWhy: 'reference or amount did not match' });
       o = C.order.update(id, { status: 'paid', paidAt: Date.now() }); deliverSms(id).catch(() => {}); return o;
     }
+    if (o.status === 'failed') return o;                                   // a late check that found nothing new
     if (FAILED.has(st)) return C.order.update(id, { status: 'failed', message: FAILED_MSG });
-    if (Date.now() - o.createdAt > 15 * 60000) return C.order.update(id, { status: 'failed', message: FAILED_MSG });
+    if (Date.now() - o.createdAt > ORDER_TTL) return C.order.update(id, { status: 'failed', timedOut: true, message: FAILED_MSG });
     return o;
   });
 }
@@ -155,7 +158,7 @@ const orderOut = o => ({ id: o.id, status: o.status === 'hold' ? 'pending' : o.s
 
 app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}).device || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); }, async (req, res) => {
   try {
-    if (!hit('pay:' + ip(req), 8, 60000)) return res.status(429).json({ error: 'Too many tries. Please wait a minute.' });
+    if (!hit('pay:' + ip(req), 40, 60000) || !hit('payd:' + req.device, 6, 60000)) return res.status(429).json({ error: 'Too many tries. Please wait a minute.' });
     const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c || c.free || !(c.price > 0)) return res.status(400).json({ error: 'This category cannot be bought.' });
     const phone = e164(b.phone); if (!phone) return res.status(400).json({ error: 'Enter a valid MTN or Airtel number.' });
     const national = phone.slice(4), day = ugDay();
@@ -203,7 +206,7 @@ app.get('/api/history', pub, device, (req, res) => {
 app.post('/api/recover/request', pub, async (req, res) => {
   res.json({ ok: true });                                   // the same answer for every number, so it can't be used to find out who has bought
   try {
-    const phone = e164((req.body || {}).phone); if (!phone || !hit('rr:' + ip(req), 6, 3600000)) return; const n = phone.slice(4);
+    const phone = e164((req.body || {}).phone); if (!phone || !hit('rr:' + ip(req), 30, 3600000)) return; const n = phone.slice(4);
     if (!C.order.all().some(o => o.phone === n && o.status === 'paid')) return;
     await withLock('rec:' + n, async () => {
       const cur = C.rec.get(n) || {}, now = Date.now(), recent = (cur.sends || []).filter(t => now - t < 3600000);
@@ -217,7 +220,7 @@ app.post('/api/recover/request', pub, async (req, res) => {
 app.post('/api/recover/confirm', pub, async (req, res) => {
   const b = req.body || {}, phone = e164(b.phone), dev = String(b.device || ''), code = String(b.code || '');
   if (!phone || !/^[a-f0-9]{32}$/.test(dev) || !/^\d{4}$/.test(code)) return res.status(400).json({ error: 'Enter the 4-digit code.' });
-  if (!hit('rc:' + ip(req), 12, 900000)) return res.status(429).json({ error: 'Too many tries. Please wait a while.' });
+  if (!hit('rc:' + ip(req), 60, 900000)) return res.status(429).json({ error: 'Too many tries. Please wait a while.' });
   const n = phone.slice(4);
   const r = await withLock('rec:' + n, async () => {
     const cur = C.rec.get(n); if (!cur || Date.now() > cur.expiresAt || cur.tries >= 5) return false;
@@ -325,13 +328,16 @@ app.use(express.static(PUB, { index: false, maxAge: 0, setHeaders: r => r.setHea
 app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); res.sendFile(path.join(PUB, 'index.html')); });
-app.use((err, req, res, next) => { if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big. Use a smaller picture.' }); if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
+app.use((err, req, res, next) => { if (err && (err.status === 400 || err.statusCode === 400) && err.type !== 'entity.parse.failed' && err.type !== 'entity.too.large') return res.status(400).json({ error: 'Bad request.' }); if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big. Use a smaller picture.' }); if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
 
 // A payment is also checked in the background, so it still settles (and the text still goes out) if the visitor closes the page.
+// A bug in one request must never take the whole site down: log it and keep serving.
+process.on('unhandledRejection', e => console.error('unhandled: ' + (e && e.message))); process.on('uncaughtException', e => console.error('uncaught: ' + (e && e.message)));
 const recon = setInterval(async () => {
   try {
     for (const o of C.order.all()) {
       if (o.status === 'pending' || o.status === 'hold') { if (o.status === 'pending' && (Date.now() - o.createdAt < 120000 || Date.now() - (o.checkedAt || 0) > 15000)) await checkOrder(o.id, false); }
+      else if (o.status === 'failed' && o.timedOut && Date.now() - o.createdAt < LATE_WINDOW && Date.now() - (o.checkedAt || 0) > LATE_GAP) await checkOrder(o.id, false);
       else if (o.status === 'paid' && !o.smsSentAt && (o.smsTries || 0) < 4) await deliverSms(o.id);
     }
   } catch (e) { console.error('reconcile: ' + e.message); }
