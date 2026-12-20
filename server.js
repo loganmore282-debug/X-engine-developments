@@ -54,8 +54,8 @@ const tally = gs => { const won = gs.filter(g => g.result === 'won').length, los
 function rate7() { let won = 0, tot = 0; for (let i = 1; i <= 7; i++) { const set = new Set(C.cat.all().map(c => c.id)); for (const g of C.game.all()) if (g.day === ugDay(-i) && set.has(g.categoryId)) { if (g.result === 'won') { won++; tot++; } else if (g.result === 'lost') tot++; } } return tot >= 5 ? Math.round(won * 100 / tot) : null; }
 const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, vip: !!c.vip, free: !!c.free, price: c.free ? 0 : c.price });
 const paidOrder = (dev, catId, day) => C.order.all().find(o => o.status === 'paid' && o.categoryId === catId && o.day === day && o.devices.includes(dev)) || null;
-const publicGame = g => Object.assign({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away, odds: Number(g.odds) }, g.live ? { live: { s: g.live.s, m: g.live.m, h: g.live.h, a: g.live.a } } : {});
-const fullGame = g => Object.assign(publicGame(g), { tip: g.tip, result: g.result || 'pending', score: g.score || '' });
+const publicGame = g => Object.assign({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away }, g.live ? { live: { s: g.live.s, m: g.live.m, h: g.live.h, a: g.live.a } } : {});
+const fullGame = g => Object.assign(publicGame(g), { odds: Number(g.odds), tip: g.tip, result: g.result || 'pending', score: g.score || '' });
 
 const bannerList = () => C.ban.all().sort((a, b) => a.createdAt - b.createdAt).map(b => ({ id: b.id, v: b.createdAt }));
 app.get('/b/:id', (req, res) => {

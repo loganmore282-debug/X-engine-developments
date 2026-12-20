@@ -30,6 +30,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(lk.j.unlocked === false && lk.j.games.length === 2, 'locked view');
     ok(!/SECRET-TIP|7KQ9XA|betpawa/.test(txt), 'locked view leaks no tip, code or link');
     ok(Math.abs(lk.j.totalOdds - 1.72 * 1.85) < 0.01, 'total odds shown');
+    ok(lk.j.games.every(g => !('odds' in g)) && !/1\.72|1\.85/.test(txt), 'locked view does not send the odds of each game, only the total');
     ok(/FREE-TIP/.test(JSON.stringify((await call('/api/free')).j)), 'free tip readable');
     ok(!/SECRET-TIP/.test(JSON.stringify((await call('/api/home')).j)), 'home leaks nothing');
     // pay
