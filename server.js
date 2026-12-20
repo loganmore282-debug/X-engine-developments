@@ -18,7 +18,7 @@ const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'ba
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
 const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
 const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
-const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '' };
+const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', liveEveryMin: 5 };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
 
@@ -54,7 +54,7 @@ const tally = gs => { const won = gs.filter(g => g.result === 'won').length, los
 function rate7() { let won = 0, tot = 0; for (let i = 1; i <= 7; i++) { const set = new Set(C.cat.all().map(c => c.id)); for (const g of C.game.all()) if (g.day === ugDay(-i) && set.has(g.categoryId)) { if (g.result === 'won') { won++; tot++; } else if (g.result === 'lost') tot++; } } return tot >= 5 ? Math.round(won * 100 / tot) : null; }
 const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, vip: !!c.vip, free: !!c.free, price: c.free ? 0 : c.price });
 const paidOrder = (dev, catId, day) => C.order.all().find(o => o.status === 'paid' && o.categoryId === catId && o.day === day && o.devices.includes(dev)) || null;
-const publicGame = g => ({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away, odds: Number(g.odds) });
+const publicGame = g => Object.assign({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away, odds: Number(g.odds) }, g.live ? { live: { s: g.live.s, m: g.live.m, h: g.live.h, a: g.live.a } } : {});
 const fullGame = g => Object.assign(publicGame(g), { tip: g.tip, result: g.result || 'pending', score: g.score || '' });
 
 const bannerList = () => C.ban.all().sort((a, b) => a.createdAt - b.createdAt).map(b => ({ id: b.id, v: b.createdAt }));
@@ -253,7 +253,7 @@ function catFields(b, base) {
   const free = !!b.free, price = Math.round(Number(b.price) || 0); if (!free && !(price >= 500 && price <= 1000000)) return { error: 'The price must be between 500 and 1,000,000.' };
   const link = str(b.link, 200); if (link && !/^https?:\/\/[^\s<>"']+$/i.test(link)) return { error: 'The link must start with http:// or https://.' };
   const code = str(b.code, 24); if (code && !/^[A-Za-z0-9-]+$/.test(code)) return { error: 'The booking code can only have letters, numbers and dashes.' };
-  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, vip: !!b.vip, code, link }) };
+  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, vip: !!b.vip, live: !!b.live, code, link }) };
 }
 adm.post('/api/categories', (req, res) => { const r = catFields(req.body || {}, { createdAt: Date.now(), order: C.cat.all().length }); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(); res.json({ category: C.cat.set(id, Object.assign(r.v, { id })) }); });
 adm.put('/api/categories/:id', (req, res) => { const cur = C.cat.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = catFields(req.body || {}, cur); if (r.error) return res.status(400).json({ error: r.error }); res.json({ category: C.cat.set(cur.id, r.v) }); });
@@ -271,7 +271,7 @@ adm.post('/api/games', (req, res) => {
   const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(), day = b.day === 'yesterday' ? ugDay(-1) : ugDay();
   res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
 });
-adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v)) }); });
+adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null } : {})) }); });
 adm.post('/api/games/bulk', (req, res) => {
   const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
   const list = Array.isArray(b.games) ? b.games : []; if (!list.length) return res.status(400).json({ error: 'There are no games to add.' }); if (list.length > 60) return res.status(400).json({ error: 'Add up to 60 games at a time.' });
@@ -280,7 +280,7 @@ adm.post('/api/games/bulk', (req, res) => {
   rows.forEach((v, i) => { const id = uuid(); C.game.set(id, Object.assign(v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: now + i })); });
   res.json({ added: rows.length });
 });
-adm.post('/api/games/:id/result', (req, res) => { const b = req.body || {}; if (!['won', 'lost', 'void', 'pending'].includes(b.result)) return res.status(400).json({ error: 'Pick won, lost or void.' }); const g = C.game.update(req.params.id, { result: b.result, score: str(b.score, 10) }); if (!g) return res.status(404).json({ error: 'Not found.' }); res.json({ game: g }); });
+adm.post('/api/games/:id/result', (req, res) => { const b = req.body || {}; if (!['won', 'lost', 'void', 'pending'].includes(b.result)) return res.status(400).json({ error: 'Pick won, lost or void.' }); const g = C.game.update(req.params.id, { result: b.result, score: str(b.score, 10), resultBy: b.result === 'pending' ? '' : 'admin' }); if (!g) return res.status(404).json({ error: 'Not found.' }); res.json({ game: g }); });
 // Hold-and-drag ordering from the admin: the browser sends the whole list of ids in the new order.
 const idList = v => Array.isArray(v) && v.length <= 500 && v.every(x => typeof x === 'string' && x.length < 80) ? v : null;
 adm.post('/api/reorder/categories', (req, res) => {
@@ -332,10 +332,11 @@ function saveNews(req, res, old) {
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', marzpay: marz.configured(), marzsms: sms.ready() }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit } }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); const pt = String(b.promoText == null ? '' : b.promoText).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim(); if (pt.length > 120) return res.status(400).json({ error: 'The promo text can be up to 120 characters.' });
   const pc = typeof b.promoCat === 'string' && C.cat.get(b.promoCat) ? b.promoCat : '';
-  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc }); res.json({ ok: true }); });
+  const every = b.liveEveryMin == null ? (Number(settings().liveEveryMin) || 5) : Math.round(Number(b.liveEveryMin)); if (!(every >= 2 && every <= 15)) return res.status(400).json({ error: 'Check live scores every 2 to 15 minutes.' });
+  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every }); res.json({ ok: true }); });
 if (ADMIN_PATH) {
   app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
   app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));
@@ -348,6 +349,82 @@ app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); res.status(404).sendFile(path.join(PUB, 'index.html')); });
 app.use((err, req, res, next) => { if (err && (err.status === 400 || err.statusCode === 400) && err.type !== 'entity.parse.failed' && err.type !== 'entity.too.large') return res.status(400).json({ error: 'Bad request.' }); if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big. Use a smaller picture.' }); if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
+
+// ---------- live scores (API-Football) ----------
+// The server reads each match's score and status from API-Football for the categories that have "Live scores" switched on. Members never call it, so they never use the daily allowance.
+const LIVE = require('./apifootball');
+const LIVE_RESERVE = 8;   // calls kept back for settling games that are over
+const quota = { day: '', used: 0, remaining: null, limit: null };
+function quotaNow() { if (quota.day !== ugDay()) { quota.day = ugDay(); quota.used = 0; quota.remaining = null; } const limit = quota.limit || 100; return { used: quota.used, remaining: quota.remaining != null ? quota.remaining : Math.max(0, limit - quota.used), limit }; }
+const liveApi = process.env.API_FOOTBALL_KEY ? LIVE.client({ key: process.env.API_FOOTBALL_KEY, base: process.env.API_FOOTBALL_BASE, onQuota: q => { quota.remaining = q.remaining; if (q.limit) quota.limit = q.limit; } }) : null;
+const liveCall = async fn => { quotaNow(); quota.used++; if (quota.remaining != null) quota.remaining = Math.max(0, quota.remaining - 1); return fn(); };
+const startMs = g => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(g.day || ''), t = /^(\d\d):(\d\d)$/.exec(g.time || ''); return m && t ? Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]) - UG_OFFSET_MS : NaN; };
+const dayFixtures = new Map();   // date -> { at, list }: every match on that day (one request, kept for 3 hours)
+async function fixturesOn(date, maxAgeMs) {
+  const c = dayFixtures.get(date); if (c && Date.now() - c.at < (maxAgeMs == null ? 3 * 3600000 : maxAgeMs)) return c.list;
+  const list = await liveCall(() => liveApi.fixturesByDate(date)); dayFixtures.set(date, { at: Date.now(), list }); return list;
+}
+const liveSnap = f => ({ s: f.s, m: f.m, h: f.h, a: f.a });
+let lastLinkTry = 0, lastPoll = 0, liveBusy = false;
+async function liveTick() {
+  if (!liveApi || liveBusy) return; liveBusy = true;
+  try {
+    const cats = new Set(C.cat.all().filter(c => c.live).map(c => c.id)); if (!cats.size) return;
+    const now = Date.now(), games = C.game.all().filter(g => cats.has(g.categoryId) && !(g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s))) && now > startMs(g) - 3 * 3600000 && now < startMs(g) + 4 * 3600000);
+    // 1. find the match for games that are not linked yet (one request per day, then none for hours)
+    const unlinked = games.filter(g => !g.fx && !g.fxNo && now - (g.fxTried || 0) > 10 * 60000);
+    if (unlinked.length && quotaNow().remaining > LIVE_RESERVE + 4 && now - lastLinkTry > 20000) {
+      lastLinkTry = now;
+      for (const date of [...new Set(unlinked.map(g => g.day))]) {
+        let list; try { list = await fixturesOn(date); } catch (e) { console.error('live list: ' + e.message); for (const g of unlinked) if (g.day === date) C.game.update(g.id, { fxTried: now }); continue; }
+        for (const g of unlinked) if (g.day === date) { const r = LIVE.candidates(g, list); C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxTried: now, live: liveSnap(r.auto) } : { fxTried: now }); }
+      }
+    }
+    // 2. read the score of linked games that are on now (or about to start)
+    const due = games.filter(g => g.fx && now > startMs(g) - 10 * 60000), overdue = due.some(g => now > startMs(g) + 110 * 60000);
+    const q = quotaNow(); let every = Math.max(2, Math.min(15, Number(settings().liveEveryMin) || 5)) * 60000; if (q.remaining < 30) every *= 3;
+    if (!due.length || now - lastPoll < (process.env.KT_LIVE_EVERY_MS ? Number(process.env.KT_LIVE_EVERY_MS) : every)) return;
+    if (q.remaining <= LIVE_RESERVE && !overdue) return;
+    lastPoll = now; const ids = [...new Set(due.map(g => g.fx))];
+    for (let i = 0; i < ids.length; i += 20) {
+      let rows; try { rows = await liveCall(() => liveApi.fixturesByIds(ids.slice(i, i + 20))); } catch (e) { console.error('live scores: ' + e.message); break; }
+      const by = new Map(rows.map(f => [f.id, f]));
+      for (const g of due) { const f = by.get(g.fx); if (f) liveApply(g.id, f); }
+    }
+  } catch (e) { console.error('live: ' + e.message); } finally { liveBusy = false; }
+}
+function liveApply(id, f) {
+  const g = C.game.get(id); if (!g) return; const patch = {}, snap = liveSnap(f), was = g.live || {};
+  if (was.s !== snap.s || was.m !== snap.m || was.h !== snap.h || was.a !== snap.a) patch.live = snap;
+  if (LIVE.FINAL.has(f.s) && Number.isInteger(f.h) && Number.isInteger(f.a)) {
+    const score = f.h + '-' + f.a; if (g.score !== score && (g.resultBy !== 'admin' || !g.score)) patch.score = score;
+    if ((g.result || 'pending') === 'pending') { const r = LIVE.tipResult(g.tip, g.home, g.away, f.h, f.a); if (r) { patch.result = r; patch.resultBy = 'auto'; } }
+  } else if (LIVE.DEAD.has(f.s) && (g.result || 'pending') === 'pending') { patch.result = 'void'; patch.resultBy = 'auto'; }
+  if (Object.keys(patch).length) C.game.update(id, patch);
+}
+const liveTimer = setInterval(liveTick, Number(process.env.KT_LIVE_TICK_MS) || 30000); liveTimer.unref();
+// Admin: the best-fitting matches for a game, so a wrong or missing match can be fixed by hand.
+adm.get('/api/live/candidates', async (req, res) => {
+  if (!liveApi) return res.status(400).json({ error: 'The live-score key is not set on the server yet.' });
+  const g = C.game.get(String(req.query.gameId || '')); if (!g) return res.status(404).json({ error: 'Game not found.' });
+  try { const list = await fixturesOn(g.day, 20 * 60000), r = LIVE.candidates(g, list, String(req.query.q || '').slice(0, 40)); res.json({ matches: r.list.map(f => ({ id: f.id, time: f.time, league: f.league, home: f.home, away: f.away, s: f.s, h: f.h, a: f.a })), auto: r.auto ? r.auto.id : null }); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
+adm.post('/api/games/:id/link', async (req, res) => {
+  const g = C.game.get(req.params.id); if (!g) return res.status(404).json({ error: 'Not found.' }); const b = req.body || {};
+  if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: true, live: null }) });
+  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null }) });   // forget the link and look for it again
+  const id = Math.round(Number(b.fixtureId)); if (!(id > 0 && id < 1e10)) return res.status(400).json({ error: 'Bad match.' });
+  const f = ((dayFixtures.get(g.day) || {}).list || []).find(x => x.id === id);
+  res.json({ game: C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxNo: false, live: f ? liveSnap(f) : null }) });
+  setImmediate(() => { lastPoll = 0; liveTick(); });
+});
+// Admin: one real request to see that the key works and what the plan allows.
+adm.post('/api/live/test', async (req, res) => {
+  if (!liveApi) return res.json({ ok: false, error: 'No key yet. On the server run: bash /srv/kicktips-src/deploy/set-secret.sh API_FOOTBALL_KEY' });
+  try { const list = await fixturesOn(ugDay(), 0), q = quotaNow(); res.json({ ok: true, matches: list.length, remaining: q.remaining, limit: q.limit }); }
+  catch (e) { res.json({ ok: false, error: e.message }); }
+});
 
 // A payment is also checked in the background, so it still settles (and the text still goes out) if the visitor closes the page.
 // A bug in one request must never take the whole site down: log it and keep serving.

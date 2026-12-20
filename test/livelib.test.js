@@ -1,0 +1,39 @@
+'use strict';
+// The team-name matcher and the tip checker (pure functions). Run: node test/livelib.test.js
+const L = require('../apifootball');
+let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL', m); } };
+// names
+ok(L.teamScore('Spurs', 'Tottenham Hotspur') >= 0.74, 'Spurs = Tottenham Hotspur');
+ok(L.teamScore('Man City', 'Manchester City') >= 0.74, 'Man City = Manchester City');
+ok(L.teamScore('Man Utd', 'Manchester United') >= 0.74, 'Man Utd = Manchester United');
+ok(L.teamScore('Atlético Madrid', 'Atletico Madrid') === 1, 'accents ignored');
+ok(L.teamScore('Real Madrid', 'Real Sociedad') < 0.74, 'Real Madrid is not Real Sociedad');
+ok(L.teamScore('Manchester City', 'Manchester United') < 0.74, 'City is not United');
+ok(L.teamScore('Inter', 'Inter Milan') >= 0.74 && L.teamScore('Bayern', 'Bayern Munich') >= 0.74, 'short names fit');
+ok(L.teamScore('Liverpool FC', 'Liverpool') === 1 && L.teamScore('', 'Liverpool') === 0, 'FC dropped, empty is 0');
+// matching a game to fixtures
+const fx = (id, time, home, away, league) => ({ id, date: '2026-12-20', time, home, away, league: league || 'L', s: 'NS', m: null, h: null, a: null });
+const day = [fx(1, '20:00', 'Liverpool', 'Tottenham Hotspur', 'Premier League'), fx(2, '20:00', 'Everton', 'Fulham'), fx(3, '21:45', 'Inter', 'Napoli', 'Serie A'), fx(4, '03:00', 'Liverpool', 'Tottenham Hotspur', 'Friendly')];
+let c = L.candidates({ home: 'Liverpool', away: 'Spurs', time: '20:00' }, day);
+ok(c.auto && c.auto.id === 1, 'game is matched to the 20:00 fixture, not the 03:00 one');
+c = L.candidates({ home: 'Inter', away: 'Napoli', time: '22:00' }, day); ok(c.auto && c.auto.id === 3, 'an hour off still matches');
+c = L.candidates({ home: 'Arsenal', away: 'Chelsea', time: '20:00' }, day); ok(c.auto === null && c.list.length > 0, 'no fit: nothing auto-linked, a list to pick from');
+c = L.candidates({ home: 'Liverpool', away: 'Spurs', time: '20:00' }, [fx(7, '20:00', 'Liverpool', 'Tottenham Hotspur'), fx(8, '20:10', 'Liverpool', 'Tottenham Hotspur')]); ok(c.auto === null, 'two equal fits: not guessed');
+c = L.candidates({ home: 'Liverpool', away: 'Spurs', time: '20:00' }, day, 'napoli'); ok(c.list.length === 1 && c.list[0].id === 3, 'search narrows the list');
+// tips
+const T = (tip, h, a, exp, home = 'Liverpool', away = 'Tottenham Hotspur') => ok(L.tipResult(tip, home, away, h, a) === exp, `"${tip}" ${h}-${a} -> ${exp} (got ${L.tipResult(tip, home, away, h, a)})`);
+T('1', 2, 1, 'won'); T('1', 1, 1, 'lost'); T('X', 1, 1, 'won'); T('2', 0, 1, 'won'); T('Home win', 3, 0, 'won'); T('Away win', 3, 0, 'lost'); T('Draw', 0, 0, 'won');
+T('Liverpool to win', 2, 0, 'won'); T('Liverpool to win', 0, 2, 'lost'); T('Spurs', 0, 2, 'won'); T('Tottenham to win', 1, 0, 'lost');
+T('1X', 1, 1, 'won'); T('1X', 0, 1, 'lost'); T('X2', 0, 0, 'won'); T('12', 2, 2, 'lost'); T('12', 3, 2, 'won'); T('Home or draw', 0, 0, 'won'); T('Liverpool or draw', 0, 1, 'lost'); T('Draw or Spurs', 1, 2, 'won');
+T('Over 2.5', 2, 1, 'won'); T('Over 2.5 goals', 1, 1, 'lost'); T('Under 2.5', 1, 1, 'won'); T('Under 3.5', 3, 1, 'lost'); T('o1.5', 1, 1, 'won'); T('Over 2', 1, 1, 'void'); T('Over 0.5', 0, 0, 'lost');
+T('BTTS', 1, 1, 'won'); T('Both teams to score', 2, 0, 'lost'); T('BTTS No', 2, 0, 'won'); T('GG', 0, 0, 'lost'); T('NG', 0, 0, 'won'); T('Both teams to score - No', 1, 1, 'lost');
+T('Draw no bet Liverpool', 1, 1, 'void'); T('DNB Home', 2, 1, 'won'); T('DNB 2', 2, 1, 'lost');
+// unclear tips stay for the admin
+for (const t of ['Over 2.5 and BTTS', '1X & Over 1.5', 'Over 0.5 first half', 'Handicap -1', 'Asian handicap +1.5', 'Correct score 2-1', 'Over 8.5 corners', 'Anytime scorer Salah', 'To win to nil', 'Over 2.5 goals + Home win', '', 'Banana']) T(t, 2, 1, null);
+ok(L.tipResult('1', 'A', 'B', null, 1) === null && L.tipResult('1', 'A', 'B', 'x', 1) === null, 'no score yet -> no decision');
+// the fixture shape
+const f = L.fixture({ fixture: { id: 9, date: '2026-12-20T20:00:00+03:00', status: { short: 'AET', elapsed: 120 } }, league: { name: 'Cup' }, teams: { home: { name: 'A' }, away: { name: 'B' } }, goals: { home: 3, away: 2 }, score: { fulltime: { home: 2, away: 2 } } });
+ok(f.id === 9 && f.time === '20:00' && f.date === '2026-12-20' && f.h === 2 && f.a === 2 && f.s === 'AET', 'extra time uses the 90-minute score');
+const f2 = L.fixture({ fixture: { id: 10, date: '2026-12-20T20:00:00+03:00', status: { short: '1H', elapsed: 33 } }, league: {}, teams: { home: { name: 'A' }, away: { name: 'B' } }, goals: { home: 1, away: 0 }, score: { fulltime: { home: null, away: null } } });
+ok(f2.h === 1 && f2.a === 0 && f2.m === 33, 'a live game uses the running score');
+console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);

@@ -217,3 +217,6 @@ body.dark .spn{color:#e8ebec}
 .dts i{font-style:normal;margin-left:.16em;animation:dtv 3s linear infinite}.dts i:nth-child(1){animation:none}.dts i:nth-child(2){opacity:0;animation-name:dt2}.dts i:nth-child(3){opacity:0;animation-name:dt3}
 @keyframes dt2{0%,33.3%{opacity:0}33.4%,100%{opacity:1}}@keyframes dt3{0%,66.6%{opacity:0}66.7%,100%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.dts i:nth-child(2),.dts i:nth-child(3){animation:none;opacity:1}}
+.lvb{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:11px;font-weight:800;color:var(--m)}.lvb.on{color:#ff3b30}.lvb i{width:6px;height:6px;border-radius:50%;background:#ff3b30;animation:lvp 1.2s ease-in-out infinite}@keyframes lvp{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){.lvb i{animation:none}}
+.lkc{display:inline-block;margin-top:6px;max-width:100%;font-size:11px;font-weight:700;line-height:1.35;border:1px solid var(--ln);border-radius:8px;padding:4px 8px;cursor:pointer}.lkc.ok{border-color:#9ce800}.lkc.warn{border-color:#f0a000;color:#f0a000}.lkc.off{color:var(--m)}
+.qsw .sheet{color:var(--t)}
