@@ -126,3 +126,6 @@ body.dark .spn{color:#e8ebec}
 .ab{padding:14px 16px 8px}.ab small{color:var(--m);font-size:11px;font-weight:700}.ab h1{font-size:20px;line-height:1.3;margin:5px 0 12px}.at{font-size:14.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 .inpf textarea{background:none;border:0;outline:0;color:var(--t);font:inherit;width:100%;min-height:170px;resize:vertical;line-height:1.5}
 .nthumb{width:54px;height:54px;border-radius:12px;object-fit:cover;background:var(--card2);flex:none}
+@keyframes slL{from{transform:translateX(-100%)}to{transform:none}}
+.sl{animation:slL .3s cubic-bezier(.22,.8,.3,1) both}
+@media (prefers-reduced-motion:reduce){.sl{animation:none}}

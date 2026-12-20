@@ -58,7 +58,7 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
   function wire() {
     app.querySelectorAll('[data-go]').forEach(e => e.addEventListener('click', () => { location.hash = e.getAttribute('data-go'); }));
     app.querySelectorAll('[data-back]').forEach(e => e.addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/'; }));
-    const tg = $('tg'); if (tg) tg.addEventListener('click', () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); route(); });
+    const tg = $('tg'); if (tg) tg.addEventListener('click', () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); noSlide = true; route(); });
   }
   const failView = (m, retry) => { page(head('pawa<b>Tips</b>', TG()) + `<div class="sc"><div class="empty">${esc(m)}<div class="btn alt" id="retry" style="margin-top:14px">Try again</div></div></div>` + nav('home')); wire(); const r = $('retry'); if (r) r.onclick = retry; };
 
@@ -93,9 +93,14 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : '<div class="empty">No free tips today yet. Check back soon.</div>'}</div>` + nav('gift')); wire();
   }
   const fdate = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Kampala' });
+  // The News page slides in from the left edge (still a full page); the bottom bar stays put. Not replayed for a theme toggle or the 60-second refresh.
+  let noSlide = false;
   async function vNews(seq) {
+    const slide = !noSlide; noSlide = false;
     page(head('News', TG()) + `<div class="sc">${skel()}</div>` + nav('news')); wire();
+    const t0 = Date.now(); if (slide) app.querySelectorAll('.top,.sc').forEach(e => e.classList.add('sl'));
     let d; try { d = await api('/news'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
+    if (slide && Date.now() - t0 < 320) await new Promise(r => setTimeout(r, 320 - (Date.now() - t0)));   // let the slide finish before the cards replace the skeleton
     if (seq !== cur.seq) return;
     page(head('News', TG()) + `<div class="sc"><div style="height:10px"></div>${d.news.length ? d.news.map(n => `<div class="nw" data-go="#/n/${esc(n.id)}">${n.img ? `<img src="/n/${esc(n.id)}?v=${n.img}" alt="" loading="lazy">` : ''}<div class="nb"><small>${esc(fdate(n.at))}</small><b>${esc(n.title)}</b><p>${esc(n.excerpt)}</p></div></div>`).join('') : '<div class="empty">No news yet. Check back soon.</div>'}</div>` + nav('news')); wire();
   }
@@ -249,5 +254,5 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
     const tick = () => { const el = Date.now() - t0; if (el >= 1500) done(); else setTimeout(tick, 100); };
     tick();
   })();
-  setInterval(() => { if (document.visibilityState === 'visible' && /^#?\/?$|^#\/(categories|free|news)$/.test(location.hash || '#/') && !sheetEl) { cur.seq++; route(); } }, 60000);
+  setInterval(() => { if (document.visibilityState === 'visible' && /^#?\/?$|^#\/(categories|free|news)$/.test(location.hash || '#/') && !sheetEl) { cur.seq++; noSlide = true; route(); } }, 60000);
 })();
