@@ -19,3 +19,4 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 - Open items: no domain/HTTPS yet; the MarzSMS recipient format follows Snack's (national 9 digits) and is unconfirmed on the live service; owner must check Uganda's gambling-advice rules themselves.
 
 - Bottom-bar icons (Home, VIP crown, Free tips gift, History clock) are traced from the owner's green icon picks; they live in the `I` map in `public/app.js`.
+- News tab (after Free tips): articles with an optional picture and plain text, posted in Admin > News. Public `GET /api/news`, `/api/news/:id`, pictures at `/n/:id`; admin `GET/POST/PUT/DELETE /<ADMIN_PATH>/api/news`. Text is shown escaped (no HTML, no links); title <= 120, text <= 8000, picture JPG/PNG/WebP <= 900 KB, max 300 articles. Icon: phone with lines and a football (traced from the owner's picture).

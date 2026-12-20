@@ -1,7 +1,7 @@
 
 'use strict';
 (function () {
-  const I={trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',cat:'<path d="M4 6h16M4 12h16M4 18h16"/>',gift:'<rect x="4" y="9" width="16" height="11" rx="2" /><path d="M12 9v11M3 9h18M12 9c-3 0-4-4-1-4s2 4 1 4zm0 0c3 0 4-4 1-4"/>',hist:'<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3"/>',ball:'<circle cx="12" cy="12" r="9" /><path d="M12 8l3 2-1 4h-4l-1-4zM12 3v5M20 10h-5M16 20l-2-6M8 20l2-6M4 10h5"/>',star:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',goal:'<path d="M4 18h16M7 18V9m5 9V5m5 13v-7"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4"/>',back:'<path d="M15 5l-7 7 7 7"/>',check:'<path d="M5 12l5 5 9-10"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',mon:'<path d="M12 3v18M16 7c-1-2-7-2-7 1s7 2 7 5-6 3-7 1"/>',gear:'<circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',sun:'<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',moon:'<path d="M20 14A8 8 0 019.500 4 8 8 0 1020 14z"/>',share:'<circle cx="6" cy="12" r="2.500" /><circle cx="18" cy="6" r="2.500" /><circle cx="18" cy="18" r="2.500" /><path d="M8.300 11l7.400-4M8.300 13l7.400 4"/>',trend:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'};
+  const I={trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',home:'<path d="M4 11l8-7 8 7v9H4z"/>',cat:'<path d="M4 6h16M4 12h16M4 18h16"/>',gift:'<rect x="4" y="9" width="16" height="11" rx="2" /><path d="M12 9v11M3 9h18M12 9c-3 0-4-4-1-4s2 4 1 4zm0 0c3 0 4-4 1-4"/>',hist:'<circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3"/>',ball:'<circle cx="12" cy="12" r="9" /><path d="M12 8l3 2-1 4h-4l-1-4zM12 3v5M20 10h-5M16 20l-2-6M8 20l2-6M4 10h5"/>',star:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',goal:'<path d="M4 18h16M7 18V9m5 9V5m5 13v-7"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4"/>',back:'<path d="M15 5l-7 7 7 7"/>',check:'<path d="M5 12l5 5 9-10"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9"/>',ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',mon:'<path d="M12 3v18M16 7c-1-2-7-2-7 1s7 2 7 5-6 3-7 1"/>',gear:'<circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',sun:'<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>',moon:'<path d="M20 14A8 8 0 019.500 4 8 8 0 1020 14z"/>',share:'<circle cx="6" cy="12" r="2.500" /><circle cx="18" cy="6" r="2.500" /><circle cx="18" cy="18" r="2.500" /><path d="M8.300 11l7.400-4M8.300 13l7.400 4"/>',news:'<path d="M16.200 8.400V4.900a3.500 3.500 0 00-3.500-3.500H5.900a3.500 3.500 0 00-3.500 3.500v14.600a3.500 3.500 0 003.500 3.500H10"/><path d="M5.400 1.500v2.100a2.600 2.600 0 002.600 2.600h2.600a2.600 2.600 0 002.600-2.600V1.500M5.400 9.600h7.800M5.400 13h4.900M5.400 16.500h3.400M5.400 19.800h3.200"/><circle cx="16.300" cy="16.900" r="5.700"/><path d="M16.300 15.600l1.400 1.200-.5 1.200h-1.800l-.5-1.200zM16.300 15.600v-3.400M17.700 16.800l2.600-2.300M14.900 16.800l-2.500-2.100M17.200 18l2.800 1.800M15.400 18l-2.600 2"/>',trend:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>'};
   const ic = (n, c = 'currentColor', s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n] || ''}</svg>`;
   const FL=`<svg width="15" height="15" viewBox="0 0 24 24" fill="#ff7a1a" stroke="#ff7a1a" stroke-width="1.5" stroke-linejoin="round" style="margin-left:5px"><path d="M12 2.5c.8 3.2 5.5 5.3 5.5 10.8a5.5 5.5 0 01-11 0c0-2.4 1.2-3.7 2.400-4.800.1 1.800.9 2.800 1.900 3.100C10 8.500 10.300 5 12 2.500z"/></svg>`;
   const $ = id => document.getElementById(id);
@@ -21,13 +21,13 @@
   }
   let toastT; function toast(m) { const o = document.querySelector('.toast'); if (o) o.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3000); }
   const app = $('app');
-  const AN = [['list', 'Categories', 'cats'], ['ball', 'Games', 'games'], ['mon', 'Sales', 'sales'], ['gear', 'Settings', 'set']];
+  const AN = [['list', 'Categories', 'cats'], ['ball', 'Games', 'games'], ['news', 'News', 'news'], ['mon', 'Sales', 'sales'], ['gear', 'Settings', 'set']];
   const nav = on => `<div class="nav">${AN.map(([k, l, t]) => `<div data-tab="${t}" class="${t === on ? 'on' : ''}">${ic(k, 'currentColor', 21)}${l}</div>`).join('')}</div>`;
   const TG = () => `<div class="ibtn" id="tg">${ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17)}</div>`;
   const CR = c => `<div class="catrow" data-edit="${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${c.games} game${c.games === 1 ? '' : 's'} today &middot; ${c.free ? 'free' : 'paid'}${c.hot ? ' &middot; hot' : ''}${c.vip ? ' &middot; VIP' : ''}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr"><div class="p">${c.free ? 'FREE' : ugx(c.price)}</div>${c.free ? '' : `<div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
   const AF = (a, id, v, extra) => `<div class="lbl" style="padding:8px 0 5px">${a}</div><div class="inpf"><input id="${id}" value="${esc(v)}" ${extra || ''}></div>`;
   const SW = (id, on) => `<div class="sw ${on ? '' : 'off'}" id="${id}" data-on="${on ? 1 : 0}"></div>`;
-  let tab = 'cats', S = { cats: [], gcat: '', gday: 't', editing: null, eg: null, bulk: null };
+  let tab = 'cats', S = { news: null, npic: undefined, cats: [], gcat: '', gday: 't', editing: null, eg: null, bulk: null };
 
   function shell(title, right, inner, on, back) { app.innerHTML = `<div class="top"><div class="t2">${back ? `<span class="bk" id="bk">${ic('back', '#fff', 20)}</span>` : ''}${title}</div><div class="tr">${right || ''}${TG()}</div></div><div class="sc">${inner}</div>${nav(on)}`; app.querySelectorAll('[data-tab]').forEach(e => e.onclick = () => { tab = e.getAttribute('data-tab'); S.editing = null; draw(); }); $('tg').onclick = () => { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('kt_theme', THEME); } catch (_) {} document.body.className = THEME; draw(); }; const b = $('bk'); if (b) b.onclick = () => { S.editing = null; draw(); }; }
   function login(err) {
@@ -37,7 +37,7 @@
   }
   async function draw() {
     if (!KEY) return login('');
-    try { if (tab === 'cats') await dCats(); else if (tab === 'games') await dGames(); else if (tab === 'sales') await dSales(); else await dSet(); }
+    try { if (tab === 'cats') await dCats(); else if (tab === 'games') await dGames(); else if (tab === 'news') await dNews(); else if (tab === 'sales') await dSales(); else await dSet(); }
     catch (e) { if (e.auth) return login(e.message); toast(e.message); }
   }
   async function dCats() {
@@ -115,6 +115,34 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
         let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 880000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); }; im.src = fr.result; };
       fr.readAsDataURL(file);
     });
+  }
+  const fd = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Kampala' });
+  async function dNews() {
+    const d = await api('/news'), list = d.news, ed = S.news === null ? null : (S.news ? list.find(x => x.id === S.news) : { id: '', title: '', body: '', img: 0 });
+    if (S.news && !ed) S.news = null;
+    const shown = S.npic === undefined ? (ed && ed.img ? '/n/' + ed.id + '?v=' + ed.img : '') : S.npic;
+    const form = ed ? `<div class="card" id="frm"><div class="tm" style="margin:0 0 4px">${S.news ? 'Edit article' : 'New article'}</div>${AF('Title', 'nt', ed.title, 'maxlength="120"')}
+<div class="lbl" style="padding:8px 0 5px">Text</div><div class="inpf"><textarea id="nb" maxlength="8000">${esc(ed.body)}</textarea></div>
+<div class="lbl" style="padding:8px 0 5px">Picture (optional)</div><div id="npv">${shown ? `<div class="thumbs"><div class="th"><img src="${esc(shown)}" alt=""><span class="x" id="npx">${ic('trash', '#fff', 14)}</span></div></div>` : ''}</div>
+<input type="file" id="nf" accept="image/jpeg,image/png,image/webp" style="display:none"><div class="btn alt" id="npb" style="margin-top:8px">${shown ? 'Change picture' : 'Choose a picture'}</div>
+<div class="btn" id="nsv" style="margin-top:12px">${S.news ? 'Save article' : 'Post article'}</div>${S.news ? '<div class="btn alt" id="ndel" style="margin-top:10px;color:#e60000;border-color:#e60000">Delete article</div>' : ''}</div>` : '';
+    shell('Admin &middot; News', '<div class="pill" id="add" style="cursor:pointer">+ New</div>', `<div style="height:10px"></div>${list.length ? list.map(n => `<div class="catrow" data-edit="${esc(n.id)}">${n.img ? `<img class="nthumb" src="/n/${esc(n.id)}?v=${n.img}" alt="">` : `<div class="ic">${ic('news', '#8dc73f', 24)}</div>`}<div class="mid"><b>${esc(n.title)}</b><small>${esc(fd(n.at))} &middot; ${esc(n.excerpt.slice(0, 50))}</small></div></div>`).join('') : '<div class="empty">No articles yet. Tap + New to post the first one.</div>'}${form}`, 'news');
+    const open = id => { S.news = id; S.npic = undefined; S.nrm = false; draw().then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); };
+    $('add').onclick = () => open('');
+    app.querySelectorAll('[data-edit]').forEach(x => x.onclick = () => open(x.getAttribute('data-edit')));
+    if (!ed) return;
+    const pv = src => src ? `<div class="thumbs"><div class="th"><img src="${esc(src)}" alt=""><span class="x" id="npx">${ic('trash', '#fff', 14)}</span></div></div>` : '';
+    const bindX = () => { const x = $('npx'); if (x) x.onclick = () => { S.npic = ''; S.nrm = true; $('npv').innerHTML = ''; $('npb').textContent = 'Choose a picture'; }; };
+    $('npb').onclick = () => $('nf').click();
+    $('nf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; try { S.npic = await shrink(f); S.nrm = false; $('npv').innerHTML = pv(S.npic); $('npb').textContent = 'Change picture'; bindX(); } catch (e) { toast(e.message); } };
+    bindX();
+    $('nsv').onclick = async () => {
+      const b = { title: $('nt').value, body: $('nb').value }; if (S.npic) b.image = S.npic; else if (S.nrm) b.removeImage = true;
+      const btn = $('nsv'); btn.textContent = 'Saving...';
+      try { if (S.news) await api('/news/' + S.news, 'PUT', b); else await api('/news', 'POST', b); S.news = null; S.npic = undefined; S.nrm = false; S.draft = null; toast('Saved'); } catch (e3) { toast(e3.message); }
+      draw();
+    };
+    const del = $('ndel'); if (del) del.onclick = async () => { if (!confirm('Delete this article?')) return; try { await api('/news/' + S.news, 'DELETE'); S.news = null; S.npic = undefined; } catch (e3) { toast(e3.message); } draw(); };
   }
   async function dSet() {
     const s = await api('/settings'), bn = (await api('/banners')).banners;

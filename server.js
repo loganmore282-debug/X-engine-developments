@@ -15,7 +15,8 @@ const ADMIN_PATH = String(process.env.ADMIN_PATH || '').replace(/[^A-Za-z0-9_-]/
 const UG_OFFSET_MS = 3 * 3600 * 1000;
 const store = open(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.env.TIPS_BACKUP_DIR || '/srv/kicktips-backups');
 const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'banners'); fs.mkdirSync(BAN_DIR, { recursive: true, mode: 0o700 });
-const C = { ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
+const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
+const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
 const DEFAULTS = { smsDailyCap: 600, footerNotice: true };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
@@ -40,7 +41,7 @@ app.use((req, res, next) => {
   next();
 });
 const jsonSmall = express.json({ limit: '32kb' }), jsonBanner = express.json({ limit: '1.3mb' });
-app.use((req, res, next) => (req.method === 'POST' && /\/api\/banners$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
+app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && /\/api\/(banners|news)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
 const pub = (req, res, next) => hit('pub:' + ip(req), 240, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
 const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
@@ -59,6 +60,28 @@ const bannerList = () => C.ban.all().sort((a, b) => a.createdAt - b.createdAt).m
 app.get('/b/:id', (req, res) => {
   const b = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.ban.get(req.params.id) : null; if (!b) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=86400'); res.type(b.mime); res.sendFile(path.join(BAN_DIR, b.id + '.' + b.ext));
+});
+// ---------- news (articles the owner posts: picture + text) ----------
+const stripText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/\r\n?/g, '\n').trim().slice(0, max);
+const newsRow = n => ({ id: n.id, title: n.title, excerpt: n.body.replace(/\s+/g, ' ').slice(0, 150), img: n.ext ? n.updatedAt : 0, at: n.createdAt });
+const newsSorted = () => C.news.all().sort((a, b) => b.createdAt - a.createdAt);
+// A picture sent as a data: URL: only real JPG / PNG / WebP, within the size limit.
+function readImage(dataUrl, maxKb) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) return { error: 'Choose a JPG, PNG or WebP picture.' };
+  const buf = Buffer.from(m[2], 'base64'); if (buf.length > maxKb * 1024) return { error: 'That picture is too big. Use one under ' + maxKb + ' KB.' };
+  const hex = buf.slice(0, 12).toString('hex'), okMagic = m[1] === 'image/jpeg' ? hex.startsWith('ffd8ff') : m[1] === 'image/png' ? hex.startsWith('89504e47') : (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP');
+  if (!okMagic) return { error: 'That file is not a real picture.' };
+  return { buf, mime: m[1], ext: m[1] === 'image/jpeg' ? 'jpg' : m[1] === 'image/png' ? 'png' : 'webp' };
+}
+app.get('/n/:id', (req, res) => {
+  const n = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.news.get(req.params.id) : null; if (!n || !n.ext) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400'); res.type(n.mime); res.sendFile(path.join(NEWS_DIR, n.id + '.' + n.ext));
+});
+app.get('/api/news', pub, (req, res) => res.json({ news: newsSorted().slice(0, 60).map(newsRow) }));
+app.get('/api/news/:id', pub, (req, res) => {
+  const n = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.news.get(req.params.id) : null; if (!n) return res.status(404).json({ error: 'That article is not available.' });
+  res.json({ article: Object.assign(newsRow(n), { body: n.body }) });
 });
 app.get('/api/home', pub, (req, res) => {
   const today = ugDay(), cats = C.cat.all().sort((a, b) => (a.order - b.order) || a.createdAt - b.createdAt);
@@ -273,6 +296,22 @@ adm.post('/api/banners', (req, res) => {
   res.json({ banners: bannerList() });
 });
 adm.delete('/api/banners/:id', (req, res) => { const b = C.ban.get(req.params.id); if (b) { try { fs.unlinkSync(path.join(BAN_DIR, b.id + '.' + b.ext)); } catch (_) {} C.ban.del(b.id); } res.json({ banners: bannerList() }); });
+const dropPic = n => { if (n && n.ext) { try { fs.unlinkSync(path.join(NEWS_DIR, n.id + '.' + n.ext)); } catch (_) {} } };
+adm.get('/api/news', (req, res) => res.json({ news: newsSorted().map(n => Object.assign(newsRow(n), { body: n.body })) }));
+function saveNews(req, res, old) {
+  const b = req.body || {}, title = stripText(b.title, 120), body = stripText(b.body, 8000);
+  if (!title) return res.status(400).json({ error: 'Write a title.' }); if (!body) return res.status(400).json({ error: 'Write the article text.' });
+  let pic = null; if (b.image) { pic = readImage(b.image, 900); if (pic.error) return res.status(400).json({ error: pic.error }); }
+  if (!old && C.news.all().length >= 300) return res.status(400).json({ error: 'You have 300 articles. Delete an old one first.' });
+  const id = old ? old.id : uuid(), now = Date.now(); let ext = old ? old.ext : '', mime = old ? old.mime : '';
+  if (pic) { dropPic(old); fs.writeFileSync(path.join(NEWS_DIR, id + '.' + pic.ext), pic.buf, { mode: 0o600 }); ext = pic.ext; mime = pic.mime; }
+  else if (old && b.removeImage) { dropPic(old); ext = ''; mime = ''; }
+  C.news.set(id, { id, title, body, ext, mime, createdAt: old ? old.createdAt : now, updatedAt: now });
+  res.json({ news: newsSorted().map(n => Object.assign(newsRow(n), { body: n.body })), id });
+}
+adm.post('/api/news', (req, res) => saveNews(req, res, null));
+adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
+adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
 adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, marzpay: marz.configured(), marzsms: sms.ready() }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice }); res.json({ ok: true }); });
 if (ADMIN_PATH) {

@@ -24,6 +24,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await mk(cf, [G('Arsenal', 'Chelsea', 'Premier League', '20:00', 'Over 1.5 goals', 1.35)], 'today');
   const tiny = (await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')).arrayBuffer());
   await A('/banners', 'POST', { image: 'data:image/png;base64,' + Buffer.from(tiny).toString('base64') });
+  // a 640x360 test picture (green gradient) built here, so the News cards show a real image
+  const zlib = require('zlib'), crc = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }; })();
+  const chunk = (ty, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(ty), d]), c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const W = 640, H = 360, raw = Buffer.alloc((W * 3 + 1) * H); for (let y = 0; y < H; y++) { raw[y * (W * 3 + 1)] = 0; for (let x = 0; x < W; x++) { const o = y * (W * 3 + 1) + 1 + x * 3; raw[o] = 30 + (x >> 4); raw[o + 1] = 120 + (y >> 2); raw[o + 2] = 40; } }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const pic = 'data:image/png;base64,' + Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+  await A('/news', 'POST', { title: 'Weekend football preview: five matches to watch', body: 'The league heads into a big weekend. Here is what to expect from the top matches.\n\nWe look at form, injuries and the odds, so you can decide with the facts in front of you.', image: pic });
+  await A('/news', 'POST', { title: 'How to read the odds <b>safely</b>', body: 'Odds are the price of a result. A lower number means the bookmaker thinks it is more likely.' });
   const b = await chromium.launch(); const errs = [];
   for (const theme of ['light', 'dark']) {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, colorScheme: theme }); const p = await ctx.newPage(); p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
@@ -41,12 +49,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(/Both teams to score/.test(await p.content()), theme + ': tips visible after paying'); ok(/7KQ9XA/.test(await p.content()), theme + ': booking code visible');
     await p.click('.nav [data-go="#/history"]'); await p.waitForSelector('.hc'); await shot('history');
     await p.click('.nav [data-go="#/vip"]'); await p.waitForSelector('.catrow'); ok((await p.locator('.catrow').count()) === 1, theme + ': VIP tab lists only the VIP category'); await shot('vip'); await p.click('.nav [data-go="#/free"]'); await p.waitForSelector('.card'); await shot('free');
+    await p.click('.nav [data-go="#/news"]'); await p.waitForSelector('.nw'); ok((await p.locator('.nw').count()) === 2 && (await p.locator('.nw img').count()) === 1, theme + ': News lists 2 articles, 1 with a picture'); await p.waitForFunction(() => [...document.images].every(i => i.complete && i.naturalWidth > 0)); await shot('news');
+    ok(await p.evaluate(() => { const n = document.querySelector('.nav'); return n.scrollWidth <= n.clientWidth + 1; }), theme + ': five-item bottom bar fits');
+    await p.click('.nw >> nth=0'); await p.waitForSelector('.ab h1'); ok((await p.locator('.ab h1 b').count()) === 0 && /<b>safely<\/b>/.test(await p.locator('.ab h1').innerText()), theme + ': article title is shown as plain text'); ok((await p.locator('.ai').count()) === 0, theme + ': article without a picture has no picture slot');
+    await p.goBack(); await p.waitForSelector('.nw'); await p.click('.nw >> nth=1'); await p.waitForSelector('.ai'); await sleep(300); await shot('article');
     await p.click('#tg'); await sleep(200); ok((await p.evaluate(() => document.body.className)) !== theme, theme + ': theme toggle flips');
     // admin
     await p.goto(U + '/sec9/'); await p.fill('#k', 'adminkey123'); await p.click('#go'); await p.waitForSelector('.catrow'); await shot('admincat');
     await p.click('[data-edit] >> nth=0'); await p.waitForSelector('#save'); await shot('adminedit'); await p.click('#add'); await sleep(300); await p.click('.nav [data-tab=games]'); await p.waitForSelector('#addg'); await p.click('[data-ed] >> nth=0'); await sleep(300); await shot('admingames');
     await p.click('#bulkb'); await p.fill('#bt', '20:00 | Premier League | Liverpool vs Spurs | Both teams to score | 1.72\n21:45 Serie A | Inter vs Napoli - Over 2.5 goals @ 1.85\nbroken line'); await p.click('#barr'); await p.waitForSelector('.gd'); ok((await p.locator('.gd').count()) === 3, theme + ': bulk paste arranged 3 rows'); ok((await p.locator('#badd.dis').count()) === 1, theme + ': a bad row blocks adding'); await shot('adminbulk');
     await p.locator('[data-i="2"]').first().scrollIntoViewIfNeeded(); await p.click('[data-rm="2"]'); await p.waitForSelector('#badd:not(.dis)'); const nb = await p.locator('.tbl .row').count(); await p.click('#badd'); await p.waitForSelector('#bulkb'); ok((await p.locator('.tbl .row').count()) === nb + 2, theme + ': bulk add put 2 games in the list');
+    await p.click('.nav [data-tab=news]'); await p.waitForSelector('.catrow'); ok((await p.locator('.catrow').count()) === 2, theme + ': admin News lists the 2 articles'); ok(await p.evaluate(() => { const n = document.querySelector('.nav'); return n.scrollWidth <= n.clientWidth + 1; }), theme + ': admin five-item bar fits'); await shot('adminnews');
+    await p.click('#add'); await p.waitForSelector('#nsv'); await p.fill('#nt', 'Draft title'); await p.fill('#nb', 'Draft text'); await sleep(200); await shot('adminnewsform');
     await p.click('.nav [data-tab=sales]'); await p.waitForSelector('.kp'); await shot('adminsales'); await p.click('.nav [data-tab=set]'); await p.waitForSelector('#sv'); await shot('adminset');
     await ctx.close();
   }
