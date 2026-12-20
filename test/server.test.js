@@ -83,6 +83,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(!JSON.stringify(sales).includes('0772000111'), 'sales mask phone numbers');
     ok((await A('/games', 'POST', { categoryId: c1.id, home: '<b>x', away: 'y', league: '', time: '25:99', tip: 't', odds: 2 })).s === 400, 'bad kick-off refused');
     ok((await A('/games', 'POST', { categoryId: c1.id, home: 'a', away: 'b', league: '', time: '20:00', tip: 't', odds: 0.5 })).s === 400, 'bad odds refused');
+    // bulk add + VIP flag
+    const vc = (await A('/categories', 'POST', { name: 'VIP slip', price: 5000, vip: true })).j.category; ok(vc.vip === true && (await call('/api/home')).j.categories.find(c => c.id === vc.id).vip === true, 'VIP flag saved and shown');
+    const bk = await A('/games/bulk', 'POST', { categoryId: vc.id, day: 'today', games: [{ time: '20:00', home: 'A', away: 'B', league: 'L', tip: 'T1', odds: '1.5' }, { time: '21:00', home: 'C', away: 'D', league: '', tip: 'T2', odds: '2.1' }] });
+    ok(bk.s === 200 && bk.j.added === 2 && (await A('/games?categoryId=' + vc.id)).j.games.length === 2, 'bulk add adds every game');
+    const bad = await A('/games/bulk', 'POST', { categoryId: vc.id, day: 'today', games: [{ time: '20:00', home: 'E', away: 'F', league: '', tip: 'T3', odds: '1.5' }, { time: '99:99', home: 'G', away: 'H', league: '', tip: 'T4', odds: '1.5' }] });
+    ok(bad.s === 400 && /Game 2/.test(bad.j.error) && (await A('/games?categoryId=' + vc.id)).j.games.length === 2, 'bulk add is all-or-nothing and names the bad row');
+    ok((await A('/games/bulk', 'POST', { categoryId: vc.id, games: [] })).s === 400, 'bulk add: empty refused');
+    ok((await call('/sec9/api/games/bulk', { method: 'POST', body: { categoryId: vc.id, games: [{}] }, h: { 'x-admin-key': 'bad' } })).s === 401, 'bulk add needs the admin key');
     // banners
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     ok((await A('/banners', 'POST', { image: 'data:text/html;base64,PGI+' })).s === 400, 'banner: non-image refused');

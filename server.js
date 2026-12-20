@@ -39,7 +39,7 @@ app.use((req, res, next) => {
   if (/^\/(api|.*\/api)\//.test(req.path)) res.setHeader('Cache-Control', 'no-store');
   next();
 });
-const jsonSmall = express.json({ limit: '20kb' }), jsonBanner = express.json({ limit: '1.3mb' });
+const jsonSmall = express.json({ limit: '32kb' }), jsonBanner = express.json({ limit: '1.3mb' });
 app.use((req, res, next) => (req.method === 'POST' && /\/api\/banners$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
 const pub = (req, res, next) => hit('pub:' + ip(req), 240, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
@@ -50,7 +50,7 @@ const gamesOf = (catId, day) => C.game.all().filter(g => g.categoryId === catId 
 const totalOdds = gs => gs.length ? Math.round(gs.filter(g => g.result !== 'void').reduce((p, g) => p * Number(g.odds), 1) * 100) / 100 : 0;
 const tally = gs => { const won = gs.filter(g => g.result === 'won').length, lost = gs.filter(g => g.result === 'lost').length; return { won, lost, total: won + lost }; };
 function rate7() { let won = 0, tot = 0; for (let i = 1; i <= 7; i++) { const set = new Set(C.cat.all().map(c => c.id)); for (const g of C.game.all()) if (g.day === ugDay(-i) && set.has(g.categoryId)) { if (g.result === 'won') { won++; tot++; } else if (g.result === 'lost') tot++; } } return tot >= 5 ? Math.round(won * 100 / tot) : null; }
-const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, free: !!c.free, price: c.free ? 0 : c.price });
+const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, vip: !!c.vip, free: !!c.free, price: c.free ? 0 : c.price });
 const paidOrder = (dev, catId, day) => C.order.all().find(o => o.status === 'paid' && o.categoryId === catId && o.day === day && o.devices.includes(dev)) || null;
 const publicGame = g => ({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away, odds: Number(g.odds) });
 const fullGame = g => Object.assign(publicGame(g), { tip: g.tip, result: g.result || 'pending', score: g.score || '' });
@@ -225,7 +225,7 @@ function catFields(b, base) {
   const free = !!b.free, price = Math.round(Number(b.price) || 0); if (!free && !(price >= 500 && price <= 1000000)) return { error: 'The price must be between 500 and 1,000,000.' };
   const link = str(b.link, 200); if (link && !/^https?:\/\/[^\s<>"']+$/i.test(link)) return { error: 'The link must start with http:// or https://.' };
   const code = str(b.code, 24); if (code && !/^[A-Za-z0-9-]+$/.test(code)) return { error: 'The booking code can only have letters, numbers and dashes.' };
-  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, code, link }) };
+  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, vip: !!b.vip, code, link }) };
 }
 adm.post('/api/categories', (req, res) => { const r = catFields(req.body || {}, { createdAt: Date.now(), order: C.cat.all().length }); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(); res.json({ category: C.cat.set(id, Object.assign(r.v, { id })) }); });
 adm.put('/api/categories/:id', (req, res) => { const cur = C.cat.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = catFields(req.body || {}, cur); if (r.error) return res.status(400).json({ error: r.error }); res.json({ category: C.cat.set(cur.id, r.v) }); });
@@ -244,6 +244,14 @@ adm.post('/api/games', (req, res) => {
   res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
 });
 adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v)) }); });
+adm.post('/api/games/bulk', (req, res) => {
+  const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
+  const list = Array.isArray(b.games) ? b.games : []; if (!list.length) return res.status(400).json({ error: 'There are no games to add.' }); if (list.length > 60) return res.status(400).json({ error: 'Add up to 60 games at a time.' });
+  const rows = []; for (let i = 0; i < list.length; i++) { const r = gameFields(list[i] || {}); if (r.error) return res.status(400).json({ error: 'Game ' + (i + 1) + ': ' + r.error }); rows.push(r.v); }
+  const day = b.day === 'yesterday' ? ugDay(-1) : ugDay(), now = Date.now();
+  rows.forEach((v, i) => { const id = uuid(); C.game.set(id, Object.assign(v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: now + i })); });
+  res.json({ added: rows.length });
+});
 adm.post('/api/games/:id/result', (req, res) => { const b = req.body || {}; if (!['won', 'lost', 'void', 'pending'].includes(b.result)) return res.status(400).json({ error: 'Pick won, lost or void.' }); const g = C.game.update(req.params.id, { result: b.result, score: str(b.score, 10) }); if (!g) return res.status(404).json({ error: 'Not found.' }); res.json({ game: g }); });
 adm.delete('/api/games/:id', (req, res) => res.json({ ok: C.game.del(req.params.id) }));
 adm.get('/api/sales', (req, res) => {

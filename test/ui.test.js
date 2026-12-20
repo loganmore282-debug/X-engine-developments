@@ -14,7 +14,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const U = `http://127.0.0.1:${port}`, A = async (p, m, b) => (await (await fetch(U + '/sec9/api' + p, { method: m || 'GET', headers: { 'x-admin-key': 'adminkey123', 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })).json());
   const mk = async (c, rows, day, res) => { for (const [i, r] of rows.entries()) { const g = (await A('/games', 'POST', Object.assign({ categoryId: c.id, day }, r))).game; if (res && res[i]) await A('/games/' + g.id + '/result', 'POST', { result: res[i], score: res[i] === 'won' ? '2-1' : '0-2' }); } };
   const cat = async b => (await A('/categories', 'POST', b)).category;
-  const c1 = await cat({ name: "Today's football", price: 3000, icon: 'ball', hot: true, code: '7KQ9XA', link: 'https://example.com/b/7KQ9XA' }), c2 = await cat({ name: 'Over / Under goals', price: 2000, icon: 'goal' }), c3 = await cat({ name: 'VIP multibet', price: 5000, icon: 'star', hot: true, code: 'VIP77Z' }), cf = await cat({ name: 'Free picks', free: true, icon: 'cal' });
+  const c1 = await cat({ name: "Today's football", price: 3000, icon: 'ball', hot: true, code: '7KQ9XA', link: 'https://example.com/b/7KQ9XA' }), c2 = await cat({ name: 'Over / Under goals', price: 2000, icon: 'goal' }), c3 = await cat({ name: 'VIP multibet', price: 5000, icon: 'star', hot: true, vip: true, code: 'VIP77Z' }), cf = await cat({ name: 'Free picks', free: true, icon: 'cal' });
   const G = (h, a, l, t, tp, o) => ({ home: h, away: a, league: l, time: t, tip: tp, odds: o });
   await mk(c1, [G('Liverpool', 'Spurs', 'Premier League', '20:00', 'Both teams to score', 1.72), G('Inter', 'Napoli', 'Serie A', '21:45', 'Over 2.5 goals', 1.85), G('Valencia', 'Getafe', 'La Liga', '22:00', 'Home or draw', 1.4)], 'today');
   await mk(c1, [G('Arsenal', 'Chelsea', 'Premier League', '20:00', 'Over 1.5 goals', 1.35), G('Roma', 'Lazio', 'Serie A', '21:45', 'Home win', 1.95), G('Sevilla', 'Betis', 'La Liga', '22:00', 'Both teams to score', 1.8), G('PSG', 'Lyon', 'Ligue 1', '22:00', 'Over 2.5 goals', 1.85)], 'yesterday', ['won', 'lost', 'won', 'won']);
@@ -40,11 +40,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.waitForSelector('.code', { timeout: 15000 }); await sleep(600); await shot('revealed');
     ok(/Both teams to score/.test(await p.content()), theme + ': tips visible after paying'); ok(/7KQ9XA/.test(await p.content()), theme + ': booking code visible');
     await p.click('.nav [data-go="#/history"]'); await p.waitForSelector('.hc'); await shot('history');
-    await p.click('.nav [data-go="#/free"]'); await p.waitForSelector('.card'); await shot('free');
+    await p.click('.nav [data-go="#/vip"]'); await p.waitForSelector('.catrow'); ok((await p.locator('.catrow').count()) === 1, theme + ': VIP tab lists only the VIP category'); await shot('vip'); await p.click('.nav [data-go="#/free"]'); await p.waitForSelector('.card'); await shot('free');
     await p.click('#tg'); await sleep(200); ok((await p.evaluate(() => document.body.className)) !== theme, theme + ': theme toggle flips');
     // admin
     await p.goto(U + '/sec9/'); await p.fill('#k', 'adminkey123'); await p.click('#go'); await p.waitForSelector('.catrow'); await shot('admincat');
     await p.click('[data-edit] >> nth=0'); await p.waitForSelector('#save'); await shot('adminedit'); await p.click('#add'); await sleep(300); await p.click('.nav [data-tab=games]'); await p.waitForSelector('#addg'); await p.click('[data-ed] >> nth=0'); await sleep(300); await shot('admingames');
+    await p.click('#bulkb'); await p.fill('#bt', '20:00 | Premier League | Liverpool vs Spurs | Both teams to score | 1.72\n21:45 Serie A | Inter vs Napoli - Over 2.5 goals @ 1.85\nbroken line'); await p.click('#barr'); await p.waitForSelector('.gd'); ok((await p.locator('.gd').count()) === 3, theme + ': bulk paste arranged 3 rows'); ok((await p.locator('#badd.dis').count()) === 1, theme + ': a bad row blocks adding'); await shot('adminbulk');
+    await p.locator('[data-i="2"]').first().scrollIntoViewIfNeeded(); await p.click('[data-rm="2"]'); await p.waitForSelector('#badd:not(.dis)'); const nb = await p.locator('.tbl .row').count(); await p.click('#badd'); await p.waitForSelector('#bulkb'); ok((await p.locator('.tbl .row').count()) === nb + 2, theme + ': bulk add put 2 games in the list');
     await p.click('.nav [data-tab=sales]'); await p.waitForSelector('.kp'); await shot('adminsales'); await p.click('.nav [data-tab=set]'); await p.waitForSelector('#sv'); await shot('adminset');
     await ctx.close();
   }

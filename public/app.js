@@ -33,7 +33,7 @@
   function toast(m) { const o = document.querySelector('.toast'); if (o) o.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
 
   // ---------- pieces (same markup as the approved design) ----------
-  const MN = [['home', 'Home', '#/'], ['cat', 'Categories', '#/categories'], ['gift', 'Free tips', '#/free'], ['hist', 'History', '#/history']];
+  const MN = [['home', 'Home', '#/'], ['star', 'VIP', '#/vip'], ['gift', 'Free tips', '#/free'], ['hist', 'History', '#/history']];
   const nav = on => `<div class="nav">${MN.map(([k, l, h]) => `<div data-go="${h}" class="${k === on ? 'on' : ''}">${ic(k, 'currentColor', 21)}${l}</div>`).join('')}</div>`;
   const TG = () => `<div class="ibtn" id="tg" aria-label="Theme">${ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17)}</div>`;
   const head = (title, right, back) => `<div class="top">${back ? `<div class="t2"><span class="bk" data-back="1">${ic('back', '#fff', 20)}</span>${title}</div>` : `<div class="logo">${title}</div>`}<div class="tr">${right || ''}</div></div>`;
@@ -77,11 +77,12 @@ ${bannerHtml(d.banners)}
 ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all</small></h2><div class="card"><div class="row"><span class="lg">${esc(d.free.league)} &middot; ${esc(d.free.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(d.free.match)}</div><div class="tip"><span>Tip</span><b>${esc(d.free.tip)} &middot; ${od(d.free.odds)}</b></div></div>` : ''}
 <h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
   }
-  async function vCats(seq) {
-    page(head('Categories', TG()) + `<div class="sc">${skel(1)}</div>` + nav('cat')); wire();
+  async function vVip(seq) {
+    page(head('VIP', TG()) + `<div class="sc">${skel(1)}</div>` + nav('star')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
-    page(head('Categories', TG()) + `<div class="sc"><div style="height:10px"></div>${d.categories.length ? d.categories.map(CR).join('') : '<div class="empty">No categories yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('cat')); wire();
+    const v = d.categories.filter(c => c.vip);
+    page(head('VIP', TG()) + `<div class="sc"><div style="height:10px"></div>${v.length ? v.map(CR).join('') : '<div class="empty">No VIP tips yet. Check back soon.</div>'}${d.footerNotice ? FOOT : ''}</div>` + nav('star')); wire();
   }
   async function vFree(seq) {
     page(head('Free tips', TG()) + `<div class="sc">${skel()}</div>` + nav('gift')); wire();
@@ -90,7 +91,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : '<div class="empty">No free tips today yet. Check back soon.</div>'}</div>` + nav('gift')); wire();
   }
   async function vCategory(seq, id, yest) {
-    page(head('&nbsp;', TG(), true) + `<div class="sc">${skel(1)}</div>` + nav('cat')); wire();
+    page(head('&nbsp;', TG(), true) + `<div class="sc">${skel(1)}</div>` + nav('home')); wire();
     let d; try { d = await api('/category/' + encodeURIComponent(id) + (yest ? '?day=yesterday' : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     const c = d.category, n = d.games.length, title = esc(c.name) + (c.hot ? FL : '');
@@ -117,7 +118,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     if (yest && !c.free) { /* today's tips may still be locked: offer the unlock from the yesterday view too */
       try { const t = await api('/category/' + encodeURIComponent(id)); if (seq !== cur.seq) return; if (!t.unlocked && t.games.length) { d.todayGames = t.games.length; cta = CTA(`Unlock today's ${t.games.length} tip${t.games.length === 1 ? '' : 's'} &middot; ${ugx(c.price)}`); d.canUnlock = true; } } catch (_) {}
     }
-    page(head(title, right, true) + segHtml + `<div class="sc">${body}${cta ? '' : ''}</div>${cta}` + nav('cat'), () => {
+    page(head(title, right, true) + segHtml + `<div class="sc">${body}${cta ? '' : ''}</div>${cta}` + nav('home'), () => {
       wire();
       app.querySelectorAll('[data-seg]').forEach(e => e.addEventListener('click', () => { const y = e.getAttribute('data-seg') === 'y'; if (y !== !!yest) location.hash = '#/c/' + id + (y ? '?d=y' : ''); }));
       const cb = $('cta'); if (cb) cb.onclick = () => openSheet(c, d.games.length || d.todayGames || 0, () => { location.hash = '#/c/' + id; route(); });
@@ -215,7 +216,7 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
     closeSheet(); clearInterval(banT); const seq = ++cur.seq, h = (location.hash || '#/').slice(1), q = h.indexOf('?'), p = q < 0 ? h : h.slice(0, q), qs = q < 0 ? '' : h.slice(q + 1);
     let m;
     if (p === '/' || p === '') vHome(seq);
-    else if (p === '/categories') vCats(seq);
+    else if (p === '/vip') vVip(seq);
     else if (p === '/free') vFree(seq);
     else if (p === '/history') vHistory(seq);
     else if ((m = /^\/c\/([A-Za-z0-9-]+)$/.exec(p))) vCategory(seq, m[1], /(^|&)d=y(&|$)/.test(qs));

@@ -1,0 +1,16 @@
+'use strict';
+const { parse } = require('../adminui/parse'); let pass = 0, fail = 0; const eq = (a, b, m) => { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log('FAIL', m, JSON.stringify(a), '!=', JSON.stringify(b)); } };
+const f = r => [r.time, r.home, r.away, r.league, r.tip, r.odds];
+let r = parse('20:00 | Premier League | Liverpool vs Spurs | Both teams to score | 1.72\n21:45 | Serie A | Inter vs Napoli | Over 2.5 goals | 1.85');
+eq(r.length, 2, 'two lines'); eq(f(r[0]), ['20:00', 'Liverpool', 'Spurs', 'Premier League', 'Both teams to score', '1.72'], 'pipe format'); eq(r[1].ok, true, 'second ok');
+r = parse('20:00 Liverpool vs Spurs - Over 2.5 goals @ 1.85'); eq(f(r[0]), ['20:00', 'Liverpool', 'Spurs', '', 'Over 2.5 goals', '1.85'], 'single line with @');
+r = parse('Premier League | 20:00 | Arsenal - Chelsea | Over 1.5 goals | 1.35'); eq(f(r[0]), ['20:00', 'Arsenal', 'Chelsea', 'Premier League', 'Over 1.5 goals', '1.35'], 'league first, dash between teams');
+r = parse('20:00 Premier League\nLiverpool vs Spurs\nBoth teams to score @1.72\n\n21:45 Serie A\nInter v Napoli\nOver 2.5 goals @1.85'); eq(r.length, 2, 'blocks'); eq(f(r[1]), ['21:45', 'Inter', 'Napoli', 'Serie A', 'Over 2.5 goals', '1.85'], 'block format');
+r = parse('Liverpool vs Spurs | BTTS | 1.72'); eq(r[0].ok, false, 'missing time flagged'); eq(r[0].why, 'no kick-off time', 'why time');
+r = parse('9:30 | Ajax vs PSV | Over 2.5 | 1.60'); eq(f(r[0]), ['09:30', 'Ajax', 'PSV', '', 'Over 2.5', '1.60'], 'one-digit hour, no league');
+r = parse('20:00 | Roma vs Lazio | Home win | 1.5'); eq(r[0].odds, '1.5', 'one-decimal odds');
+r = parse('20:00 | Roma vs Lazio | Home win'); eq(r[0].ok, false, 'missing odds flagged');
+r = parse('20:00 Man City vs Everton | Over 2.5 goals 1.40'); eq(f(r[0]), ['20:00', 'Man City', 'Everton', '', 'Over 2.5 goals', '1.40'], 'trailing odds after tip');
+eq(parse('').length, 0, 'empty'); eq(parse('\n\n  \n').length, 0, 'blank');
+eq(parse(Array.from({ length: 70 }, (_, i) => `20:00 | A${i} vs B${i} | tip | 1.5`).join('\n')).length, 60, 'capped at 60');
+console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);
