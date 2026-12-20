@@ -13,4 +13,10 @@ r = parse('20:00 | Roma vs Lazio | Home win'); eq(r[0].ok, false, 'missing odds 
 r = parse('20:00 Man City vs Everton | Over 2.5 goals 1.40'); eq(f(r[0]), ['20:00', 'Man City', 'Everton', '', 'Over 2.5 goals', '1.40'], 'trailing odds after tip');
 eq(parse('').length, 0, 'empty'); eq(parse('\n\n  \n').length, 0, 'blank');
 eq(parse(Array.from({ length: 70 }, (_, i) => `20:00 | A${i} vs B${i} | tip | 1.5`).join('\n')).length, 60, 'capped at 60');
+// a number that is part of the tip is not the odds; 12-hour times are not guessed
+const P = t => parse(t)[0], ok = (c, m) => eq(!!c, true, m);
+ok(P('20:00 | PL | Arsenal vs Chelsea | Over 2.5').why === 'no odds', 'a tip ending in a line is not read as odds');
+ok(P('20:00 | PL | Arsenal vs Chelsea | Over 2.5 | 1.85').ok && P('20:00 | PL | Arsenal vs Chelsea | Over 2.5 | 1.85').odds === '1.85', 'tip + odds still read');
+ok(/24-hour/.test(P('8:00 PM | PL | Arsenal vs Chelsea | Home win | 1.85').why), 'AM/PM time is refused, not misread');
+ok(parse(Array.from({ length: 62 }, (_, i) => '20:00 | L | A' + i + ' vs B | Home win | 1.5').join('\n')).cut === 2, 'rows beyond 60 are counted');
 console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);

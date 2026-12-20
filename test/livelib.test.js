@@ -36,4 +36,13 @@ const f = L.fixture({ fixture: { id: 9, date: '2026-12-20T20:00:00+03:00', statu
 ok(f.id === 9 && f.time === '20:00' && f.date === '2026-12-20' && f.h === 2 && f.a === 2 && f.s === 'AET', 'extra time uses the 90-minute score');
 const f2 = L.fixture({ fixture: { id: 10, date: '2026-12-20T20:00:00+03:00', status: { short: '1H', elapsed: 33 } }, league: {}, teams: { home: { name: 'A' }, away: { name: 'B' } }, goals: { home: 1, away: 0 }, score: { fulltime: { home: null, away: null } } });
 ok(f2.h === 1 && f2.a === 0 && f2.m === 33, 'a live game uses the running score');
+// tips that are not plain match results must be left for the admin
+const TR = (tip, h, a) => L.tipResult(tip, 'Arsenal', 'Brighton', h, a);
+ok(TR('Arsenal over 1.5', 1, 1) === null, 'a team total (Arsenal over 1.5) is not graded as match goals');
+ok(TR('Brighton under 0.5', 1, 0) === null, 'a team total (Brighton under 0.5) is not graded');
+ok(TR('Arsenal -1', 1, 0) === null && TR('Arsenal 2-0', 2, 0) === null, 'handicaps and scores are left for the admin');
+ok(TR('Over 3.5 Yellow', 2, 2) === null && TR('Over 0.5 1T', 1, 0) === null, 'over lines on cards / half time are not graded as goals');
+ok(TR('Over 2.75', 2, 1) === null, 'a quarter line is left for the admin');
+ok(TR('Over 2.5 goals', 2, 1) === 'won' && TR('Under 2.5', 2, 1) === 'lost' && TR('Over 2', 1, 1) === 'void', 'plain over / under still decided');
+ok(TR('Arsenal', 2, 0) === 'won' && TR('Arsenal or draw', 0, 1) === 'lost' && TR('Both teams to score', 1, 1) === 'won', 'plain 1X2 / double chance / BTTS still decided');
 console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);

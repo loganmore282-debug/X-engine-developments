@@ -42,7 +42,7 @@ app.use((req, res, next) => {
   next();
 });
 const jsonSmall = express.json({ limit: '32kb' }), jsonBanner = express.json({ limit: '1.3mb' });
-app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && /\/api\/(banners|news)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
+app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && req.get('x-admin-key') && /\/api\/(banners|news)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
 const pub = (req, res, next) => hit('pub:' + ip(req), 900, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
 const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
@@ -148,7 +148,11 @@ async function checkOrder(id, fast) {
     const st = String(tx.status || '').toLowerCase();
     if (SUCCESS.has(st)) {
       if ((tx.reference && tx.reference !== o.ref) || (tx.amount && Math.round(tx.amount) !== o.amount)) return C.order.update(id, { status: 'hold', holdWhy: 'reference or amount did not match' });
-      o = C.order.update(id, { status: 'paid', paidAt: Date.now() }); deliverSms(id).catch(() => {}); return o;
+      const dup = C.order.all().find(x => x.id !== id && x.status === 'paid' && x.categoryId === o.categoryId && x.day === o.day && x.devices.some(d => o.devices.includes(d)));
+      if (dup) return C.order.update(id, { status: 'hold', holdWhy: 'second payment for the same category and day: refund this one' });
+      const today = ugDay(), patch = { status: 'paid', paidAt: Date.now() };
+      if (o.day !== today && gamesOf(o.categoryId, today).length) patch.day = today;   // paid after Uganda midnight: the buyer gets today's tips, not yesterday's finished ones
+      o = C.order.update(id, patch); deliverSms(id).catch(() => {}); return o;
     }
     if (o.status === 'failed') return o;                                   // a late check that found nothing new
     if (FAILED.has(st)) return C.order.update(id, { status: 'failed', message: FAILED_MSG });
@@ -170,7 +174,7 @@ app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}
       const mine = C.order.all().filter(o => o.categoryId === c.id && o.day === day && o.devices.includes(req.device));
       const paid = mine.find(o => o.status === 'paid'); if (paid) return { o: paid };
       const live = mine.find(o => o.status === 'pending' && Date.now() - o.createdAt < 4 * 60000 && o.phone === national); if (live) return { o: live };
-      const recent = C.order.all().filter(o => o.phone === national && o.status === 'pending' && Date.now() - o.createdAt < 3600000).length; if (recent >= 4) return { err: 'Too many payments are waiting for this number. Please finish or wait.' };
+      const recent = C.order.all().filter(o => o.phone === national && Date.now() - o.createdAt < 3600000).length; if (recent >= 6) return { err: 'Too many payment requests for this number. Please try again in an hour.' };
       const id = uuid(), o = C.order.set(id, { id, devices: [req.device], phone: national, categoryId: c.id, day, amount: c.price, status: 'pending', ref: uuid(), createdAt: Date.now() });
       return { o, fresh: true };
     });
@@ -271,7 +275,7 @@ adm.post('/api/games', (req, res) => {
   const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(), day = b.day === 'yesterday' ? ugDay(-1) : ugDay();
   res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
 });
-adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null } : {})) }); });
+adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
 adm.post('/api/games/bulk', (req, res) => {
   const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
   const list = Array.isArray(b.games) ? b.games : []; if (!list.length) return res.status(400).json({ error: 'There are no games to add.' }); if (list.length > 60) return res.status(400).json({ error: 'Add up to 60 games at a time.' });
@@ -347,6 +351,24 @@ const PUB = path.join(__dirname, 'public');
 app.use(express.static(PUB, { index: false, maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
 app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
 app.get('/health', (req, res) => res.json({ ok: true }));
+// Live updates (Server-Sent Events). Only the NAME of what changed is sent (never any data), so every phone and the admin then re-read what each is allowed to see.
+const streams = new Set(), streamIp = new Map(); let streamPending = new Set(), streamTimer = null;
+const STREAM_TOPICS = new Set(['news', 'banners', 'categories', 'games', 'orders', 'settings']);
+store.onChange(c => {
+  if (!STREAM_TOPICS.has(c)) return; streamPending.add(c);
+  if (!streamTimer) streamTimer = setTimeout(() => {
+    streamTimer = null; const t = [...streamPending]; streamPending = new Set(); const line = 'data: ' + JSON.stringify({ t }) + '\n\n';
+    for (const r of streams) { try { r.write(line); } catch (_) {} }
+  }, 250);
+});
+app.get('/api/stream', (req, res) => {
+  const k = ip(req), n = streamIp.get(k) || 0; if (n >= 8 || streams.size >= 3000) return res.status(429).end();
+  streamIp.set(k, n + 1);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.write('retry: 3000\n\n'); streams.add(res);
+  const beat = setInterval(() => { try { res.write(': ' + Date.now() + '\n\n'); } catch (_) {} }, 15000);
+  req.on('close', () => { clearInterval(beat); streams.delete(res); const m = (streamIp.get(k) || 1) - 1; if (m <= 0) streamIp.delete(k); else streamIp.set(k, m); });
+});
 app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); res.status(404).sendFile(path.join(PUB, 'index.html')); });
 app.use((err, req, res, next) => { if (err && (err.status === 400 || err.statusCode === 400) && err.type !== 'entity.parse.failed' && err.type !== 'entity.too.large') return res.status(400).json({ error: 'Bad request.' }); if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big. Use a smaller picture.' }); if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
 
@@ -370,6 +392,7 @@ async function liveTick() {
   if (!liveApi || liveBusy) return; liveBusy = true;
   try {
     const cats = new Set(C.cat.all().filter(c => c.live).map(c => c.id)); if (!cats.size) return;
+    for (const g of C.game.all()) if (cats.has(g.categoryId) && g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s)) && !g.score && (g.result || 'pending') === 'pending') liveApply(g.id, g.live);   // no request needed
     const now = Date.now(), games = C.game.all().filter(g => cats.has(g.categoryId) && !(g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s))) && now > startMs(g) - 3 * 3600000 && now < startMs(g) + 4 * 3600000);
     // 1. find the match for games that are not linked yet (one request per day, then none for hours)
     const unlinked = games.filter(g => !g.fx && !g.fxNo && now - (g.fxTried || 0) > 10 * 60000);
@@ -377,7 +400,7 @@ async function liveTick() {
       lastLinkTry = now;
       for (const date of [...new Set(unlinked.map(g => g.day))]) {
         let list; try { list = await fixturesOn(date); } catch (e) { console.error('live list: ' + e.message); for (const g of unlinked) if (g.day === date) C.game.update(g.id, { fxTried: now }); continue; }
-        for (const g of unlinked) if (g.day === date) { const r = LIVE.candidates(g, list); C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxTried: now, live: liveSnap(r.auto) } : { fxTried: now }); }
+        for (const g of unlinked) if (g.day === date) { const r = LIVE.candidates(g, list); C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxTried: now, live: liveSnap(r.auto) } : { fxTried: now }); if (r.auto) liveApply(g.id, r.auto); }
       }
     }
     // 2. read the score of linked games that are on now (or about to start)
@@ -416,7 +439,9 @@ adm.post('/api/games/:id/link', async (req, res) => {
   if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null }) });   // forget the link and look for it again
   const id = Math.round(Number(b.fixtureId)); if (!(id > 0 && id < 1e10)) return res.status(400).json({ error: 'Bad match.' });
   const f = ((dayFixtures.get(g.day) || {}).list || []).find(x => x.id === id);
-  res.json({ game: C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxNo: false, live: f ? liveSnap(f) : null }) });
+  const out = C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxNo: false, live: f ? liveSnap(f) : null });
+  if (f) liveApply(g.id, f);   // a match that is already over is graded now
+  res.json({ game: C.game.get(g.id) || out });
   setImmediate(() => { lastPoll = 0; liveTick(); });
 });
 // Admin: one real request to see that the key works and what the plan allows.

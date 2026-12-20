@@ -9,7 +9,10 @@ function open(dir, backupDir) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const snapF = path.join(dir, 'snapshot.json'), jrnF = path.join(dir, 'journal.jsonl');
   let data = {};
-  try { data = JSON.parse(fs.readFileSync(snapF, 'utf8')); } catch (_) {}
+  if (fs.existsSync(snapF)) {
+    try { data = JSON.parse(fs.readFileSync(snapF, 'utf8')); }
+    catch (e) { try { fs.renameSync(snapF, snapF + '.corrupt-' + Date.now()); } catch (_) {} throw new Error('snapshot.json is damaged and was kept as .corrupt: restore a copy from the backup folder. (' + e.message + ')'); }   // never start empty over real data
+  }
   try {
     for (const l of fs.readFileSync(jrnF, 'utf8').split('\n')) {
       if (!l) continue; let r; try { r = JSON.parse(l); } catch (_) { continue; }   // a half-written last line is ignored
@@ -27,12 +30,14 @@ function open(dir, backupDir) {
   function backup() {
     if (!backupDir) return; const day = new Date().toISOString().slice(0, 10); if (day === lastBackup) return; lastBackup = day;
     try {
-      fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 }); fs.copyFileSync(snapF, path.join(backupDir, 'snapshot-' + day + '.json'));
+      fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 }); compact();   // the copy must contain everything written so far, not only the last snapshot
+      const bf = path.join(backupDir, 'snapshot-' + day + '.json'); fs.copyFileSync(snapF, bf);
       const old = fs.readdirSync(backupDir).filter(n => /^snapshot-/.test(n)).sort(); while (old.length > 14) fs.unlinkSync(path.join(backupDir, old.shift()));
     } catch (e) { console.error('backup failed: ' + e.message); }
   }
   compact(); backup(); setInterval(backup, 3600000).unref();
-  const write = (c, i, d) => { fs.writeSync(fd, JSON.stringify({ c, i, d }) + '\n'); fs.fsyncSync(fd); if (++lines > 5000) compact(); };
+  const listeners = [];
+  const write = (c, i, d) => { fs.writeSync(fd, JSON.stringify({ c, i, d }) + '\n'); fs.fsyncSync(fd); if (++lines > 5000) compact(); for (const f of listeners) { try { f(c); } catch (_) {} } };
   const col = name => ({
     get: id => { const c = data[name] || {}; return own(c, id) ? clone(c[id]) : null; },
     all: () => Object.values(data[name] || {}).map(clone),
@@ -40,7 +45,7 @@ function open(dir, backupDir) {
     update: (id, patch) => { const c = data[name] || {}; if (!own(c, id)) return null; const cur = c[id]; const nx = Object.assign({}, cur, clone(patch)); data[name][id] = nx; write(name, id, nx); return clone(nx); },
     del: id => { if (!own(data[name] || {}, id)) return false; delete data[name][id]; write(name, id, null); return true; }
   });
-  return { col, close: () => { try { compact(); fs.closeSync(fd); } catch (_) {} } };
+  return { col, onChange: f => { listeners.push(f); }, close: () => { try { compact(); fs.closeSync(fd); } catch (_) {} } };
 }
 const locks = new Map();
 // Runs fn alone for this key: calls with the same key wait for each other (so two requests can never both credit one payment).

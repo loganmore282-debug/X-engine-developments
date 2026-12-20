@@ -77,8 +77,14 @@ function tipResult(tip, home, away, h, a) {
   // both teams to score
   if (/\b(btts|gg|ng|both teams to score|both teams score|both score|bts)\b/.test(n)) { const no = /\b(no|ng|not)\b/.test(n); const both = h > 0 && a > 0; return (no ? !both : both) ? 'won' : 'lost'; }
   // over / under a line of goals
-  let m = /\b(over|under|o|u)\s*(\d+(?:\s\d+)?)\b/.exec(n.replace(/(\d)\s*[.,]\s*(\d)/g, '$1 $2'));
-  if (m) { const line = Number(m[2].replace(' ', '.')); if (!(line >= 0.5 && line <= 12)) return null; if (total === line) return 'void'; const over = m[1][0] === 'o'; return (over ? total > line : total < line) ? 'won' : 'lost'; }
+  const nn = n.replace(/(\d)\s*[.,]\s*(\d)/g, '$1 $2');
+  let m = /\b(over|under|o|u)\s*(\d+(?:\s\d+)?)\b/.exec(nn);
+  if (m) {
+    // only a bare "Over 2.5" (optionally "goals"/"total"/"ft") is decided; "Arsenal over 1.5", "over 3.5 yellow", "over 0.5 1T" are not match goals
+    const left = nn.replace(m[0], ' ').replace(/\b(goals?|total|ft|full time|match|game|in the)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (left) return null;
+    const line = Number(m[2].replace(' ', '.')); if (!(line >= 0.5 && line <= 12) || (line * 2) % 1 !== 0) return null;   // quarter lines (2.75) are split bets: admin decides
+    if (total === line) return 'void'; const over = m[1][0] === 'o'; return (over ? total > line : total < line) ? 'won' : 'lost';
+  }
   // draw no bet
   if (/\b(dnb|draw no bet)\b/.test(n)) { const side = sideOf(n.replace(/\b(dnb|draw no bet)\b/, ' ').trim(), home, away); if (side !== 'H' && side !== 'A') return null; return out === 'D' ? 'void' : out === side ? 'won' : 'lost'; }
   // 1X2 and double chance
@@ -92,6 +98,7 @@ function tipResult(tip, home, away, h, a) {
 }
 function sideOf(t, home, away) {
   t = String(t).trim(); if (t === '1' || t === 'home' || t === 'h') return 'H'; if (t === '2' || t === 'away' || t === 'a') return 'A'; if (t === 'x' || t === 'draw' || t === 'd') return 'D';
+  if (/\d/.test(t)) return null;   // "Arsenal -1", "Man U 2-0" are handicaps / scores, never a plain win
   const hs = teamScore(t, home), as = teamScore(t, away); if (hs >= 0.74 && as < 0.74) return 'H'; if (as >= 0.74 && hs < 0.74) return 'A'; return null;
 }
 module.exports = { client, fixture, teamScore, candidates, fit, tipResult, FINAL, DEAD, norm };
