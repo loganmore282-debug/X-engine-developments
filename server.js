@@ -48,7 +48,7 @@ const pub = (req, res, next) => hit('pub:' + ip(req), 900, 60000) ? next() : res
 const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
 
 // ---- games, totals, results ----
-const gamesOf = (catId, day) => C.game.all().filter(g => g.categoryId === catId && g.day === day).sort((a, b) => (a.time + a.id).localeCompare(b.time + b.id));
+const gamesOf = (catId, day) => C.game.all().filter(g => g.categoryId === catId && g.day === day).sort((a, b) => ((a.pos == null ? 1e9 : a.pos) - (b.pos == null ? 1e9 : b.pos)) || (a.time + a.id).localeCompare(b.time + b.id)); // admin can hold-and-drag games into any order (pos); new games go last
 const totalOdds = gs => gs.length ? Math.round(gs.filter(g => g.result !== 'void').reduce((p, g) => p * Number(g.odds), 1) * 100) / 100 : 0;
 const tally = gs => { const won = gs.filter(g => g.result === 'won').length, lost = gs.filter(g => g.result === 'lost').length; return { won, lost, total: won + lost }; };
 function rate7() { let won = 0, tot = 0; for (let i = 1; i <= 7; i++) { const set = new Set(C.cat.all().map(c => c.id)); for (const g of C.game.all()) if (g.day === ugDay(-i) && set.has(g.categoryId)) { if (g.result === 'won') { won++; tot++; } else if (g.result === 'lost') tot++; } } return tot >= 5 ? Math.round(won * 100 / tot) : null; }
@@ -281,6 +281,21 @@ adm.post('/api/games/bulk', (req, res) => {
   res.json({ added: rows.length });
 });
 adm.post('/api/games/:id/result', (req, res) => { const b = req.body || {}; if (!['won', 'lost', 'void', 'pending'].includes(b.result)) return res.status(400).json({ error: 'Pick won, lost or void.' }); const g = C.game.update(req.params.id, { result: b.result, score: str(b.score, 10) }); if (!g) return res.status(404).json({ error: 'Not found.' }); res.json({ game: g }); });
+// Hold-and-drag ordering from the admin: the browser sends the whole list of ids in the new order.
+const idList = v => Array.isArray(v) && v.length <= 500 && v.every(x => typeof x === 'string' && x.length < 80) ? v : null;
+adm.post('/api/reorder/categories', (req, res) => {
+  const ids = idList((req.body || {}).ids); if (!ids) return res.status(400).json({ error: 'Bad list.' });
+  const have = new Set(C.cat.all().map(c => c.id)); let n = 0; for (const id of ids) if (have.delete(id)) C.cat.update(id, { order: n++ });
+  for (const id of have) C.cat.update(id, { order: n++ }); // anything the browser did not know about keeps going after
+  res.json({ ok: true });
+});
+adm.post('/api/reorder/games', (req, res) => {
+  const b = req.body || {}, ids = idList(b.ids); if (!ids) return res.status(400).json({ error: 'Bad list.' });
+  const day = b.day === 'yesterday' ? ugDay(-1) : ugDay(), mine = gamesOf(String(b.categoryId || ''), day), have = new Set(mine.map(g => g.id)); let n = 0;
+  for (const id of ids) if (have.delete(id)) C.game.update(id, { pos: n++ });
+  for (const g of mine) if (have.has(g.id)) C.game.update(g.id, { pos: n++ });
+  res.json({ ok: true });
+});
 adm.delete('/api/games/:id', (req, res) => res.json({ ok: C.game.del(req.params.id) }));
 adm.get('/api/sales', (req, res) => {
   const today = ugDay(), startMs = Date.parse(today + 'T00:00:00Z') - UG_OFFSET_MS, orders = C.order.all(), paidToday = orders.filter(o => o.status === 'paid' && o.paidAt >= startMs);

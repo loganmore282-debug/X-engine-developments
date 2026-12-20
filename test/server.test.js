@@ -132,6 +132,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(!(await (await fetch(U + '/adminui/admin.html')).text()).includes('Admin key'), 'admin page not served publicly');
     ok((await (await fetch(U + '/sec9/')).text()).includes('pawaTips admin'), 'admin page served at the secret path');
     let blocked = false; for (let i = 0; i < 10; i++) if ((await A('/check', 'GET', null, 'bad' + i)).s === 429) blocked = true; ok(blocked, 'wrong admin keys get rate-limited');
+    // hold-and-drag ordering: categories and games keep the order the admin sets, members see it too, bad lists are refused
+    {
+      const ids0 = (await A('/categories')).j.categories.map(c => c.id); ok(ids0.length >= 2, 'reorder: there are 2+ categories');
+      const rev = ids0.slice().reverse(); ok((await A('/reorder/categories', 'POST', { ids: rev })).s === 200, 'reorder categories accepted');
+      ok((await A('/categories')).j.categories.map(c => c.id).join() === rev.join(), 'admin list follows the new category order');
+      ok((await call('/api/home')).j.categories.map(c => c.id).join() === rev.join(), 'members see the new category order');
+      ok((await A('/reorder/categories', 'POST', { ids: rev.slice(0, 1).concat(['nope', 'x'.repeat(200)]) })).s === 400, 'a list with a bad id is refused');
+      ok((await A('/reorder/categories', 'POST', { ids: 'x' })).s === 400, 'a non-list is refused');
+      ok((await A('/categories')).j.categories.map(c => c.id).join() === rev.join(), 'a refused list changed nothing');
+      const cg = ids0[0], gl = (await A('/games?categoryId=' + cg + '&day=today')).j.games.map(g => g.id);
+      if (gl.length >= 3) { const nw = [gl[2], gl[0], gl[1]].concat(gl.slice(3)); ok((await A('/reorder/games', 'POST', { categoryId: cg, day: 'today', ids: nw })).s === 200, 'reorder games accepted'); ok((await A('/games?categoryId=' + cg + '&day=today')).j.games.map(g => g.id).join() === nw.join(), 'admin list follows the new game order'); ok((await call('/api/category/' + cg)).j.games.map(g => g.id).join() === nw.join(), 'members see the new game order'); }
+      else ok(true, 'reorder games skipped (fewer than 3 games in the first category)');
+    }
   } catch (e) { fail++; console.log('ERROR', e.stack); }
   srv.kill(); f.stop(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
   if (fail) console.log(log.slice(-600));

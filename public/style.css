@@ -156,3 +156,13 @@ body.dark .spn{color:#e8ebec}
 /* Green promo bar above the bottom bar (text and the category it opens are set in admin > Settings) */
 .promo{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#9ce800;color:#112500;font-size:12.5px;font-weight:700;line-height:1.25;padding:6px 14px;min-height:26px}
 .promo.go{cursor:pointer}.promo span{flex:1;min-width:0}
+
+/* admin: smooth page switch, quick picks, hold-and-drag ordering */
+.sc.fx{animation:fdIn .16s ease-out both}
+.hint{margin:6px 16px 4px;font-size:11.5px;color:var(--m);text-align:center}
+.qk{display:flex;flex-wrap:wrap;gap:7px;padding:2px 0 4px}.qk .chip{padding:7px 11px}
+.qs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}.qs .chip{text-align:center;padding:11px 0;font-size:14px;font-weight:700;border-radius:12px}
+.qsw .dim{z-index:40}.qsw .sheet{z-index:41}
+.catrow,.tbl .row[data-gid]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lift{position:relative;z-index:6;box-shadow:0 10px 26px rgba(0,0,0,.38);opacity:.97;transition:box-shadow .15s}
+.sorting,.sorting *{cursor:grabbing}

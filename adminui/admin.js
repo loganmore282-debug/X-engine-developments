@@ -23,6 +23,9 @@
   }
   let toastT; function toast(m) { const o = document.querySelector('.toast'); if (o) o.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3000); }
   const app = $('app');
+  const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>`).join('') + '</svg>';
+  const LOADING = `<div class="lw"><div class="ld">${SPN}</div></div>`; // blank page + one spinner that only shows if loading takes a moment
+  let FX = false;       // true while a page the person just opened is being drawn: it fades in once
   const AN = [['list', 'Categories', 'cats'], ['ball', 'Games', 'games'], ['news', 'News', 'news'], ['mon', 'Sales', 'sales'], ['gear', 'Settings', 'set']];
   const nav = on => `<div class="nav">${AN.map(([k, l, t]) => `<div data-tab="${t}" class="${t === on ? 'on' : ''}">${ic(k, 'currentColor', 21)}${l}</div>`).join('')}</div>`;
   const TG = () => `<div class="ibtn" id="tg">${ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17)}</div>`;
@@ -31,19 +34,67 @@
   const SW = (id, on) => `<div class="sw ${on ? '' : 'off'}" id="${id}" data-on="${on ? 1 : 0}"></div>`;
   let tab = 'cats', S = { news: null, npic: undefined, cats: [], gcat: '', gday: 't', editing: null, eg: null, bulk: null };
 
-  function shell(title, right, inner, on, back) { app.innerHTML = `<div class="top"><div class="t2">${back ? `<span class="bk" id="bk">${ic('back', '#fff', 20)}</span>` : ''}${title}</div><div class="tr">${right || ''}${TG()}</div></div><div class="sc">${inner}</div>${nav(on)}`; app.querySelectorAll('[data-tab]').forEach(e => e.onclick = () => { tab = e.getAttribute('data-tab'); S.editing = null; draw(); }); $('tg').onclick = () => { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('kt_theme', THEME); } catch (_) {} document.body.className = THEME; draw(); }; const b = $('bk'); if (b) b.onclick = () => { S.editing = null; draw(); }; }
+  function shell(title, right, inner, on, back) { app.innerHTML = `<div class="top"><div class="t2">${back ? `<span class="bk" id="bk">${ic('back', '#fff', 20)}</span>` : ''}${title}</div><div class="tr">${right || ''}${TG()}</div></div><div class="sc${FX ? ' fx' : ''}">${inner}</div>${nav(on)}`; app.querySelectorAll('[data-tab]').forEach(e => e.onclick = () => { tab = e.getAttribute('data-tab'); S.editing = null; draw(true); }); $('tg').onclick = () => { THEME = THEME === 'light' ? 'dark' : 'light'; try { localStorage.setItem('kt_theme', THEME); } catch (_) {} document.body.className = THEME; draw(); }; const b = $('bk'); if (b) b.onclick = () => { S.editing = null; draw(); }; }
   function login(err) {
     app.innerHTML = `<div class="top"><div class="logo">pawa<b>Tips</b> admin</div></div><div class="sc"><div class="card" style="margin-top:20px"><div class="tm">Admin key</div>${AF('Type your admin key', 'k', '', 'type="password" autocomplete="current-password"')}${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="btn" id="go" style="margin-top:12px">Open admin</div></div></div>`;
-    const go = async () => { KEY = $('k').value.trim(); if (!KEY) return; try { await api('/check'); try { sessionStorage.setItem('kt_key', KEY); } catch (_) {} draw(); } catch (e) { login(e.message); } };
+    const go = async () => { KEY = $('k').value.trim(); if (!KEY) return; try { $('go').textContent = 'Opening\u2026'; await api('/check'); try { sessionStorage.setItem('kt_key', KEY); } catch (_) {} draw(true); } catch (e) { login(e.message); } };
     $('go').onclick = go; $('k').onkeydown = e => { if (e.key === 'Enter') go(); };
   }
-  async function draw() {
-    if (!KEY) return login('');
-    try { if (tab === 'cats') await dCats(); else if (tab === 'games') await dGames(); else if (tab === 'news') await dNews(); else if (tab === 'sales') await dSales(); else await dSet(); }
-    catch (e) { if (e.auth) return login(e.message); toast(e.message); }
+  async function draw0(fn, cached) { try { await fn(cached); } catch (e) { if (e.auth) return login(e.message); toast(e.message); } }
+  // Hold a row for a moment, then drag it up or down; on release the new order is saved. Works with a finger (touch) and with a mouse.
+  function sortable(box, sel, idAttr, save) {
+    if (!box || box.querySelectorAll(sel).length < 2) return;
+    const sc = app.querySelector('.sc'); let cand = null, el = null, y0 = 0, sx = 0, sy = 0, tm = 0, lastY = 0, raf = 0, order0 = '', block = 0;
+    const ids = () => [...box.querySelectorAll(sel)].map(x => x.getAttribute(idAttr));
+    const cancel = () => { clearTimeout(tm); cand = null; };
+    const put = () => { el.style.transform = `translateY(${lastY - y0}px) scale(1.02)`; };
+    const place = () => {                       // swap places with a neighbour once the dragged row passes its middle
+      let n; const c = () => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+      while ((n = el.nextElementSibling) && n.matches(sel)) { const r = n.getBoundingClientRect(); if (c() > r.top + r.height / 2) { const t0 = el.offsetTop; n.after(el); y0 += el.offsetTop - t0; } else break; }
+      while ((n = el.previousElementSibling) && n.matches(sel)) { const r = n.getBoundingClientRect(); if (c() < r.top + r.height / 2) { const t0 = el.offsetTop; n.before(el); y0 += el.offsetTop - t0; } else break; }
+      put();
+    };
+    const loop = () => { if (!el) return; const r = sc.getBoundingClientRect(); let d = 0; if (lastY < r.top + 70) d = -9; else if (lastY > r.bottom - 70) d = 9; if (d) { const b = sc.scrollTop; sc.scrollTop = b + d; const real = sc.scrollTop - b; if (real) { y0 -= real; place(); } } raf = requestAnimationFrame(loop); };
+    const go = () => { if (!cand) return; el = cand; cand = null; y0 = lastY; order0 = ids().join(','); el.classList.add('lift'); app.classList.add('sorting'); try { navigator.vibrate && navigator.vibrate(18); } catch (_) {} put(); raf = requestAnimationFrame(loop); };
+    const end = async () => {
+      if (!el) return cancel(); cancelAnimationFrame(raf); el.classList.remove('lift'); el.style.transform = ''; app.classList.remove('sorting'); block = Date.now() + 450; el = null;
+      const list = ids(); if (list.join(',') === order0) return;
+      try { await save(list); toast('Order saved'); } catch (e) { toast(e.message); } draw();
+    };
+    const down = (t, y, x) => { const r = t.closest && t.closest(sel); if (!r || !box.contains(r)) return; cand = r; sx = x; sy = y; lastY = y; clearTimeout(tm); tm = setTimeout(go, 380); };
+    const mv = (y, x, ev) => { lastY = y; if (el) { if (ev && ev.cancelable) ev.preventDefault(); place(); } else if (cand && (Math.abs(y - sy) > 8 || Math.abs(x - sx) > 8)) cancel(); };
+    box.addEventListener('touchstart', ev => { if (ev.touches.length === 1) down(ev.target, ev.touches[0].clientY, ev.touches[0].clientX); else cancel(); }, { passive: true });
+    box.addEventListener('touchmove', ev => mv(ev.touches[0].clientY, ev.touches[0].clientX, ev), { passive: false });
+    box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+    box.addEventListener('mousedown', ev => { if (ev.button === 0) down(ev.target, ev.clientY, ev.clientX); });
+    window.addEventListener('mousemove', ev => { if (el || cand) mv(ev.clientY, ev.clientX, ev); }); window.addEventListener('mouseup', () => { if (el || cand) end(); });
+    box.addEventListener('contextmenu', ev => { if (el || cand) ev.preventDefault(); });
+    box.addEventListener('click', ev => { if (Date.now() < block) { ev.stopPropagation(); ev.preventDefault(); } }, true);
   }
-  async function dCats() {
-    const d = await api('/categories'); S.cats = d.categories;
+  const SCORES = ['0-0', '1-0', '0-1', '1-1', '2-0', '0-2', '2-1', '1-2', '2-2', '3-0', '0-3', '3-1', '1-3', '3-2', '2-3', '3-3', '4-0', '0-4', '4-1', '1-4', '4-2', '2-4', '4-3', '3-4'];
+  const TIPS = [['Home win', 'W1'], ['Draw', 'D'], ['Away win', 'W2'], ['Home or Draw', '1X'], ['Away or Draw', 'X2'], ['Home or Away', '12'], ['Over 1.5 goals'], ['Over 2.5 goals'], ['Over 3.5 goals'], ['Under 2.5 goals'], ['Under 3.5 goals'], ['Both teams to score'], ['Both teams not to score']];
+  // A sheet from the bottom to pick the final score with one tap (or type another), used when marking a game won or lost.
+  function scoreSheet(title, done) {
+    const box = document.createElement('div'); box.className = 'qsw';
+    box.innerHTML = `<div class="dim"></div><div class="sheet"><div class="grab"></div><div class="tm" style="margin:6px 0 2px">${esc(title)}</div><div class="lg" style="padding:0 0 8px">Pick the final score (home - away)</div><div class="qs">${SCORES.map(x => `<div class="chip" data-s="${x}">${x}</div>`).join('')}</div><div class="two" style="align-items:flex-end"><div style="flex:1.4">${AF('Other score', 'osc', '', 'maxlength="7" placeholder="5-2"')}</div><div><div class="btn" id="osb" style="margin-top:0">Use it</div></div></div><div class="btn alt" id="nosc" style="margin-top:10px">Save without a score</div></div>`;
+    document.body.appendChild(box); const shut = v => { box.remove(); if (v !== null) done(v); };
+    box.querySelector('.dim').onclick = () => shut(null);
+    box.querySelectorAll('[data-s]').forEach(c => c.onclick = () => shut(c.getAttribute('data-s')));
+    box.querySelector('#nosc').onclick = () => shut('');
+    box.querySelector('#osb').onclick = () => { const v = box.querySelector('#osc').value.trim(); if (!/^\d{1,2}\s*[-:]\s*\d{1,2}$/.test(v)) return toast('Type the score like 2-1.'); shut(v.replace(/\s/g, '').replace(':', '-')); };
+  }
+  const TT = { cats: 'Admin &middot; Categories', games: 'Games', news: 'Admin &middot; News', sales: 'Admin &middot; Sales', set: 'Settings' };
+  // fresh = the person just opened this page: draw the header and bottom bar at once with a spinner, then fill in the page.
+  async function draw(fresh) {
+    if (!KEY) return login('');
+    if (fresh) { FX = false; shell(TT[tab] || 'Admin', '', LOADING, tab); }
+    FX = !!fresh;
+    try { if (tab === 'cats') await dCats(); else if (tab === 'games') await dGames(); else if (tab === 'news') await dNews(); else if (tab === 'sales') await dSales(); else await dSet(); }
+    catch (e) { FX = false; if (e.auth) return login(e.message); if (fresh) shell(TT[tab] || 'Admin', '', '<div class="empty">Could not load. Check the connection, then tap the tab again.</div>', tab); toast(e.message); }
+    FX = false;
+  }
+  async function dCats(cached) {
+    const d = cached && S.cats.length ? { categories: S.cats } : await api('/categories'); S.cats = d.categories;
     const e = S.editing === null ? null : (S.editing ? S.cats.find(x => x.id === S.editing) : { name: '', price: 0, free: false, hot: false, code: '', link: '', icon: 'ball' });
     if (S.editing && !e) S.editing = null;
     const c = S.editing === null ? null : e;
@@ -51,9 +102,10 @@
 <div class="lbl" style="padding:8px 0 5px">Picture</div><div class="inpf"><select id="i">${['ball', 'goal', 'star', 'cal'].map(x => `<option value="${x}" ${x === c.icon ? 'selected' : ''}>${{ ball: 'Football', goal: 'Goals', star: 'Star (VIP)', cal: 'Calendar' }[x]}</option>`).join('')}</select></div>
 ${AF('betPawa booking code', 'cd', c.code, 'maxlength="24"')}${AF('Booking link', 'lk', c.link, 'maxlength="200" inputmode="url"')}
 <div class="row" style="margin-top:12px"><span>Hot <small style="color:var(--m)">(shows a flame)</small></span>${SW('hot', c.hot)}</div><div class="row" style="margin-top:12px"><span>VIP <small style="color:var(--m)">(also shows in the VIP tab)</small></span>${SW('vip', c.vip)}</div><div class="btn" id="save" style="margin-top:12px">Save category</div>${S.editing ? '<div class="btn alt" id="del" style="margin-top:10px;color:#e60000;border-color:#e60000">Delete category</div>' : ''}</div>` : '';
-    shell('Admin &middot; Categories', '<div class="pill" id="add" style="cursor:pointer">+ Add</div>', `<div style="height:10px"></div>${d.categories.length ? d.categories.map(CR).join('') : '<div class="empty">No categories yet. Tap + Add to make the first one.</div>'}${form}`, 'cats');
-    $('add').onclick = () => { S.editing = ''; draw().then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); };
-    app.querySelectorAll('[data-edit]').forEach(x => x.onclick = () => { S.editing = x.getAttribute('data-edit'); draw().then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); });
+    shell('Admin &middot; Categories', '<div class="pill" id="add" style="cursor:pointer">+ Add</div>', `<div style="height:10px"></div>${d.categories.length ? `<div id="cl">${d.categories.map(CR).join('')}</div>${d.categories.length > 1 ? '<div class="hint">Hold a category for a moment, then drag it up or down to move it.</div>' : ''}` : '<div class="empty">No categories yet. Tap + Add to make the first one.</div>'}${form}`, 'cats');
+    $('add').onclick = () => { S.editing = ''; draw0(dCats, true).then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); };
+    app.querySelectorAll('[data-edit]').forEach(x => x.onclick = () => { S.editing = x.getAttribute('data-edit'); draw0(dCats, true).then(() => { const f = $('frm'); if (f) f.scrollIntoView({ block: 'start' }); }); });
+    sortable($('cl'), '.catrow', 'data-edit', list => api('/reorder/categories', 'POST', { ids: list }));
     if (!c) return;
     ['free', 'hot', 'vip'].forEach(id => $(id).onclick = () => { const e2 = $(id), on = e2.getAttribute('data-on') !== '1'; e2.setAttribute('data-on', on ? 1 : 0); e2.classList.toggle('off', !on); });
     $('save').onclick = async () => { const b = { name: $('n').value, price: $('p').value.replace(/[^\d]/g, ''), free: $('free').getAttribute('data-on') === '1', hot: $('hot').getAttribute('data-on') === '1', vip: $('vip').getAttribute('data-on') === '1', icon: $('i').value, code: $('cd').value, link: $('lk').value }; try { if (S.editing) await api('/categories/' + S.editing, 'PUT', b); else await api('/categories', 'POST', b); S.editing = null; toast('Saved'); draw(); } catch (e3) { toast(e3.message); } };
@@ -83,24 +135,29 @@ ${AF('betPawa booking code', 'cd', c.code, 'maxlength="24"')}${AF('Booking link'
     const add = $('badd'); if (add) add.onclick = async () => { if (B.rows.some(r => !r.ok)) return; try { const r = await api('/games/bulk', 'POST', { categoryId: S.gcat, day: S.gday === 'y' ? 'yesterday' : 'today', games: B.rows.map(r => ({ time: r.time, home: r.home, away: r.away, league: r.league, tip: r.tip, odds: r.odds })) }); S.bulk = null; toast(r.added + ' games added'); draw(); } catch (e) { toast(e.message); } };
   }
   async function dGames() {
-    const cs = (await api('/categories')).categories; S.cats = cs;
+    const gq = id => api('/games?categoryId=' + encodeURIComponent(id) + '&day=' + (S.gday === 'y' ? 'yesterday' : 'today'));
+    const [cr, g0] = await Promise.all([api('/categories'), S.gcat ? gq(S.gcat).catch(() => null) : null]); const cs = cr.categories; S.cats = cs;   // both at once: one round trip, not two
     if (!cs.length) { shell('Games', '', '<div class="empty">Add a category first.</div>', 'games'); return; }
-    if (!cs.find(c => c.id === S.gcat)) S.gcat = cs[0].id;
-    const cat = cs.find(c => c.id === S.gcat), g = await api('/games?categoryId=' + encodeURIComponent(S.gcat) + '&day=' + (S.gday === 'y' ? 'yesterday' : 'today'));
+    let g = g0; if (!cs.find(c => c.id === S.gcat)) { S.gcat = cs[0].id; g = null; } if (!g) g = await gq(S.gcat);
+    const cat = cs.find(c => c.id === S.gcat);
     const e = S.eg && g.games.find(x => x.id === S.eg) || { home: '', away: '', league: '', time: '', tip: '', odds: '' };
     if (S.eg && !g.games.find(x => x.id === S.eg)) S.eg = null;
-    const rows = g.games.map(x => `<div class="row" style="align-items:flex-start"><span data-ed="${esc(x.id)}" style="cursor:pointer;min-width:0">${esc(x.home)} vs ${esc(x.away)}<div class="lg">${esc(x.time)} &middot; ${esc(x.tip)} &middot; ${od(x.odds)}</div></span><span class="acts" data-g="${esc(x.id)}"><span class="mini ${x.result === 'won' ? 'on' : ''}" data-r="won">Won</span><span class="mini red ${x.result === 'lost' ? 'on' : ''}" data-r="lost">Lost</span><span class="mini ${x.result === 'void' ? 'on' : ''}" data-r="void">Void</span><span class="mini" data-x="1">${ic('trash', 'currentColor', 12)}</span></span></div>`).join('');
+    const rows = g.games.map(x => `<div class="row" data-gid="${esc(x.id)}" style="align-items:flex-start"><span data-ed="${esc(x.id)}" style="cursor:pointer;min-width:0">${esc(x.home)} vs ${esc(x.away)}<div class="lg">${esc(x.time)} &middot; ${esc(x.tip)} &middot; ${od(x.odds)}</div></span><span class="acts" data-g="${esc(x.id)}"><span class="mini ${x.result === 'won' ? 'on' : ''}" data-r="won">Won</span><span class="mini red ${x.result === 'lost' ? 'on' : ''}" data-r="lost">Lost</span><span class="mini ${x.result === 'void' ? 'on' : ''}" data-r="void">Void</span><span class="mini" data-x="1">${ic('trash', 'currentColor', 12)}</span></span></div>`).join('');
     shell('Games' + (cat.hot ? FL : ''), `<div class="pill"><select id="gc" style="background:none;border:0;color:#a0e31a;font:inherit;font-weight:700;max-width:130px;outline:0">${cs.map(c => `<option value="${esc(c.id)}" ${c.id === S.gcat ? 'selected' : ''} style="color:#161a1d">${esc(c.name)}</option>`).join('')}</select></div>`, `<div class="seg"><div data-d="y" class="${S.gday === 'y' ? 'on' : ''}">Yesterday</div><div data-d="t" class="${S.gday === 't' ? 'on' : ''}">Today</div></div>
-${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF('Home', 'h', e.home, 'maxlength="30"')}</div><div>${AF('Away', 'a', e.away, 'maxlength="30"')}</div></div><div class="two"><div>${AF('League', 'l', e.league, 'maxlength="40"')}</div><div>${AF('Kick-off', 'tm', e.time, 'placeholder="20:00" maxlength="5"')}</div></div><div class="two" style="align-items:flex-end"><div style="flex:1.6">${AF('Tip (hidden until paid)', 'tp', e.tip, 'maxlength="60"')}</div><div>${AF('Odds (shown)', 'o', e.odds, 'inputmode="decimal"')}</div></div><div class="btn" id="addg" style="margin-top:12px">${S.eg ? 'Save game' : 'Add game'}</div>${S.eg ? '<div class="btn alt" id="newg" style="margin-top:8px">New game</div>' : ''}</div>
-<div class="tot"><span>Total odds (set automatically)</span><b>${g.totalOdds ? od(g.totalOdds) : '&ndash;'}</b></div><div class="tbl">${rows || '<div class="row"><span class="lg">No games here yet.</span></div>'}</div>`, 'games');
+${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF('Home', 'h', e.home, 'maxlength="30"')}</div><div>${AF('Away', 'a', e.away, 'maxlength="30"')}</div></div><div class="two"><div>${AF('League', 'l', e.league, 'maxlength="40"')}</div><div>${AF('Kick-off', 'tm', e.time, 'placeholder="20:00" maxlength="5"')}</div></div><div class="two" style="align-items:flex-end"><div style="flex:1.6">${AF('Tip (hidden until paid)', 'tp', e.tip, 'maxlength="60"')}</div><div>${AF('Odds (shown)', 'o', e.odds, 'inputmode="decimal"')}</div></div><div class="lbl" style="padding:8px 0 5px">Quick tips</div><div class="qk" id="qk">${TIPS.map(([t], i) => `<div class="chip" data-q="${i}">${t}</div>`).join('')}</div><div class="btn" id="addg" style="margin-top:12px">${S.eg ? 'Save game' : 'Add game'}</div>${S.eg ? '<div class="btn alt" id="newg" style="margin-top:8px">New game</div>' : ''}</div>
+<div class="tot"><span>Total odds (set automatically)</span><b>${g.totalOdds ? od(g.totalOdds) : '&ndash;'}</b></div><div class="tbl" id="gl">${rows || '<div class="row"><span class="lg">No games here yet.</span></div>'}</div>${g.games.length > 1 ? '<div class="hint">Hold a game for a moment, then drag it up or down to move it.</div>' : ''}`, 'games');
     wireBulk();
-    $('gc').onchange = ev => { S.gcat = ev.target.value; S.eg = null; draw(); };
-    app.querySelectorAll('[data-d]').forEach(x => x.onclick = () => { S.gday = x.getAttribute('data-d'); S.eg = null; draw(); });
+    $('gc').onchange = ev => { S.gcat = ev.target.value; S.eg = null; draw(true); };
+    app.querySelectorAll('[data-d]').forEach(x => x.onclick = () => { S.gday = x.getAttribute('data-d'); S.eg = null; draw(true); });
     app.querySelectorAll('[data-ed]').forEach(x => x.onclick = () => { S.eg = x.getAttribute('data-ed'); draw(); });
+    const qkSet = () => { const v = $('tp').value.trim(); app.querySelectorAll('[data-q]').forEach(c => { const t = TIPS[+c.getAttribute('data-q')][0]; c.classList.toggle('on', v === t || v === tipText(+c.getAttribute('data-q'))); }); };
+    const tipText = i => { const t = TIPS[i][0], h = $('h').value.trim(), a = $('a').value.trim(); if (t === 'Home win') return h ? h + ' to win' : t; if (t === 'Away win') return a ? a + ' to win' : t; if (t === 'Home or Draw') return h ? h + ' or Draw' : t; if (t === 'Away or Draw') return a ? a + ' or Draw' : t; if (t === 'Home or Away') return h && a ? h + ' or ' + a : t; return t; };
+    app.querySelectorAll('[data-q]').forEach(c => c.onclick = () => { $('tp').value = tipText(+c.getAttribute('data-q')); qkSet(); }); $('tp').oninput = qkSet; qkSet();
+    sortable($('gl'), '.row[data-gid]', 'data-gid', list => api('/reorder/games', 'POST', { categoryId: S.gcat, day: S.gday === 'y' ? 'yesterday' : 'today', ids: list }));
     const ng = $('newg'); if (ng) ng.onclick = () => { S.eg = null; draw(); };
     $('addg').onclick = async () => { const b = { home: $('h').value, away: $('a').value, league: $('l').value, time: $('tm').value, tip: $('tp').value, odds: $('o').value }; try { if (S.eg) await api('/games/' + S.eg, 'PUT', b); else await api('/games', 'POST', Object.assign({ categoryId: S.gcat, day: S.gday === 'y' ? 'yesterday' : 'today' }, b)); toast(S.eg ? 'Saved' : 'Added'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } };
     app.querySelectorAll('[data-g]').forEach(box => { const id = box.getAttribute('data-g');
-      box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { const r = b.getAttribute('data-r'); let score = ''; if ((r === 'won' || r === 'lost') && !b.classList.contains('on')) score = prompt('Final score (optional), like 2-1', '') || ''; try { await api('/games/' + id + '/result', 'POST', { result: b.classList.contains('on') ? 'pending' : r, score }); draw(); } catch (e2) { toast(e2.message); } });
+      box.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { const r = b.getAttribute('data-r'); const send = async score => { try { await api('/games/' + id + '/result', 'POST', { result: b.classList.contains('on') ? 'pending' : r, score }); draw(); } catch (e2) { toast(e2.message); } }; if ((r === 'won' || r === 'lost') && !b.classList.contains('on')) scoreSheet((r === 'won' ? 'Won' : 'Lost') + ': ' + (box.parentElement.querySelector('[data-ed="' + id + '"]').firstChild.textContent || ''), send); else send(''); });
       box.querySelector('[data-x]').onclick = async () => { if (!confirm('Delete this game?')) return; try { await api('/games/' + id, 'DELETE'); S.eg = null; draw(); } catch (e2) { toast(e2.message); } }; });
   }
   async function dSales() {
