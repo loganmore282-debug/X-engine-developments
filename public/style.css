@@ -40,8 +40,9 @@ body.dark .sum{background:#252a2d}
 .btn{border-radius:16px;padding:15px;text-align:center;font-weight:800;font-size:15px;background:#9ce800;color:#112500;display:flex;justify-content:center;align-items:center;gap:8px;box-shadow:0 6px 18px #9ce80044}
 .btn.alt{background:transparent;border:2px solid #9ce800;color:var(--g);box-shadow:none;padding:11px}
 .btn s{text-decoration:none;opacity:.7;font-weight:700;font-size:12px}
-.nav{margin:0 12px 12px;display:flex;justify-content:space-around;padding:7px;background:var(--nav);border-radius:22px;color:var(--navt);font-size:10px;box-shadow:0 6px 20px #0003}
-.nav div{text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 9px;border-radius:16px}.nav .on{background:#3d5904;color:#a0e31a;font-weight:700}body.light .nav .on{background:#9ce800;color:#112500}
+.nav{display:flex;margin:0;padding:4px 0 calc(6px + env(safe-area-inset-bottom));background:var(--bg);color:#abafb2;font-size:11px;line-height:1.2}
+.nav div{flex:1;min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 0;border-radius:0;background:none;white-space:nowrap}.nav .on{background:none;color:#9ce800;font-weight:400}
+body.light .nav{background:#fff;color:#7b8084;border-top:1px solid var(--ln)}body.light .nav .on{background:none;color:var(--g)}
 .sheet{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:30;max-height:92vh;overflow-y:auto;bottom:0;background:var(--sheet);border-radius:26px 26px 0 0;padding:10px 16px 18px}.grab{width:40px;height:4px;border-radius:3px;background:var(--ln);margin:0 auto 12px}
 .dim{position:fixed;inset:0;background:var(--dim);z-index:29}
 .ck{display:flex;gap:9px;align-items:center;font-size:13px;margin:7px 0}.ck i{width:20px;height:20px;border-radius:50%;background:#9ce800;display:flex;align-items:center;justify-content:center;flex:none}
@@ -153,4 +154,4 @@ body.dark .spn{color:#e8ebec}
 
 /* Green promo bar above the bottom bar (text and the category it opens are set in admin > Settings) */
 .promo{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#9ce800;color:#112500;font-size:12.5px;font-weight:700;line-height:1.25;padding:6px 14px;min-height:26px}
-.promo.go{cursor:pointer}.promo span{flex:1;min-width:0}.promo+.nav{margin-top:8px}
+.promo.go{cursor:pointer}.promo span{flex:1;min-width:0}
