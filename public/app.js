@@ -54,8 +54,9 @@
   const FOOT = '<div class="foot">18+ &middot; Tips are opinions, not guarantees. Bet responsibly.</div>';
 const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,2,3,4,5,6,7].map(i => `<line x1="18" y1="3.5" x2="18" y2="10.5" transform="rotate(${i * 45} 18 18)" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>`).join('') + '</svg>';
   // The spinner is only for the categories (home, the Categories list and opening a category); other pages keep the plain skeleton cards.
-  const skel = spin => `<div class="${spin ? 'lw' : ''}"><div style="height:12px"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>${spin ? `<div class="sk"></div><div class="ld">${SPN}</div>` : ''}</div>`;
-  const homeSkel = () => `<div class="lw"><div class="sk bn"></div><div class="sk hd"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="ld" style="top:230px">${SPN}</div></div>`;
+  // betPawa style: the content area is blank and one small spinner sits in the middle (it only appears if loading takes a moment)
+  const skel = () => `<div class="lw"><div class="ld">${SPN}</div></div>`;
+  const homeSkel = skel;
 
   const app = $('app');
   let cur = { seq: 0 };
@@ -64,7 +65,7 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
     const pr = $('promo'); if (pr && PROMO && PROMO.cat) pr.addEventListener('click', () => { location.hash = '#/c/' + PROMO.cat; });
     app.querySelectorAll('[data-go]').forEach(e => e.addEventListener('click', () => { location.hash = e.getAttribute('data-go'); }));
     app.querySelectorAll('[data-back]').forEach(e => e.addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/'; }));
-    const nx = $('nx'); if (nx) nx.addEventListener('click', () => { if (nx.__go) return; nx.__go = 1; app.querySelectorAll('.top,.sc').forEach(e => { e.classList.remove('sl'); e.classList.add('slo'); }); setTimeout(() => { location.hash = lastOutside; }, 230); });
+    const nx = $('nx'); if (nx) nx.addEventListener('click', () => { if (nx.__go) return; nx.__go = 1; app.querySelectorAll('.top,.sc').forEach(e => { e.classList.remove('sl'); e.classList.add('slo'); }); setTimeout(() => { location.hash = lastOutside; }, 250); });
     const tg = $('tg'); if (tg) tg.addEventListener('click', () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); noSlide = true; route(); });
   }
   const failView = (m, retry) => { page(head('pawa<b>Tips</b>', TG()) + `<div class="sc"><div class="empty">${esc(m)}<div class="btn alt" id="retry" style="margin-top:14px">Try again</div></div></div>` + nav('home')); wire(); const r = $('retry'); if (r) r.onclick = retry; };
@@ -201,7 +202,7 @@ ${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">You'll get a
     if (!app.firstElementChild) vHome(seq);
     hsEl = document.createElement('div'); document.body.appendChild(hsEl);
     const box = hsEl;
-    const shut = () => { if (box.__go) return; box.__go = 1; box.querySelector('.hsh').classList.add('dn'); box.querySelector('.dim').classList.add('dn'); setTimeout(() => { keepUnder = true; location.hash = lastOutside; }, 230); };
+    const shut = () => { if (box.__go) return; box.__go = 1; box.querySelector('.hsh').classList.add('dn'); box.querySelector('.dim').classList.add('dn'); setTimeout(() => { keepUnder = true; location.hash = lastOutside; }, 240); };
     box.innerHTML = `<div class="dim hdim"></div><div class="hsh"><div class="hh"><div class="ht">History</div><div class="hx" aria-label="Close">${ic('x', 'currentColor', 16)}</div></div><div class="hsc">${skel()}</div></div>`;
     box.querySelector('.hx').onclick = shut; box.querySelector('.dim').onclick = shut;
     const body = box.querySelector('.hsc');
