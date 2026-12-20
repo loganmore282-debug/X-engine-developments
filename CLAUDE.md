@@ -18,5 +18,6 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 - Tests: `NODE_PATH=$(npm root -g) node test/run-all.js` (server money/leak test with fake MarzPay + MarzSMS, and a phone-size browser test that saves screenshots). Tests ran only against local fakes, never real MarzPay/MarzSMS.
 - Open items: no domain/HTTPS yet; the MarzSMS recipient format follows Snack's (national 9 digits) and is unconfirmed on the live service; owner must check Uganda's gambling-advice rules themselves.
 
-- Bottom-bar icons (Home, VIP crown, Free tips gift, History clock) are traced from the owner's green icon picks; they live in the `I` map in `public/app.js`.
+- Bottom-bar icons (Home, VIP crown, Free tips gift, History clock) are traced pixel-for-pixel from the owner's green icon picks (filled shapes from `IF`, not hand-drawn strokes); they live in the `IF` map in `public/app.js`.
 - News tab (after Free tips): articles with an optional picture and plain text, posted in Admin > News. Public `GET /api/news`, `/api/news/:id`, pictures at `/n/:id`; admin `GET/POST/PUT/DELETE /<ADMIN_PATH>/api/news`. Text is shown escaped (no HTML, no links); title <= 120, text <= 8000, picture JPG/PNG/WebP <= 900 KB, max 300 articles. Icon: phone with lines and a football (traced from the owner's picture).
+- Icons Home/VIP/Free tips/History/News: filled paths in `IF` (app.js, and News also in admin.js) traced by contour from the owner's pictures; to re-trace use the picture's edge at half brightness, one constant scale for all four green ones.
