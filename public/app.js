@@ -176,9 +176,10 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
   function closeSheet() { clearTimeout(pollT); pollT = null; if (sheetEl) { sheetEl.remove(); sheetEl = null; } if (hsEl) { hsEl.remove(); hsEl = null; } if (recEl) { recEl.remove(); recEl = null; } }
   // The unlock sheet is laid out like betPawa's deposit pages: choose MTN or Airtel, then the number, the fixed amount and a green button, with the instructions underneath.
   const NETS = { mtn: { name: 'MTN', pre: /^0?(7[678]|39)\d/ }, airtel: { name: 'Airtel', pre: /^0?(7[045]|20)\d/ } };
+  // The real MTN MoMo and Airtel Money logos (the owner's pictures, cropped square with their own background colour).
   const NLOGO = {
-    mtn: '<svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#064a6c"/><ellipse cx="24" cy="15" rx="9" ry="8" fill="#ffcb05"/><path d="M19 17c3-8 9-8 11-2" stroke="#064a6c" stroke-width="2.6" fill="none" stroke-linecap="round"/><text x="24" y="35" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="11.5" fill="#ffcb05">MoMo</text><text x="24" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-size="4.8" fill="#ffcb05">from MTN</text></svg>',
-    airtel: '<svg viewBox="0 0 48 48"><rect width="48" height="48" fill="#e4001b"/><circle cx="22.5" cy="26" r="7.2" stroke="#fff" stroke-width="4.6" fill="none"/><path d="M31 17.5v12.5c0 3.4 1.6 5 5 5" stroke="#fff" stroke-width="4.6" fill="none" stroke-linecap="round"/></svg>'
+    mtn: '<img src="/net-mtn.png" alt="MTN MoMo" width="156" height="156" draggable="false">',
+    airtel: '<img src="/net-airtel.png" alt="Airtel Money" width="156" height="156" draggable="false">'
   };
   const DOTS = '<span class="dts"><i>.</i><i>.</i><i>.</i></span>';   // one more dot every second, then back to one
   function openSheet(c, n, done) {
@@ -194,13 +195,13 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
       render(`<div class="pmt">Buying pawaTips</div><div class="pms">You can easily buy your pawaTips using Mobile Money.</div>
 <div class="pmw"><b>${esc(c.name)}</b><span>${n} tip${n === 1 ? '' : 's'}</span><span>${ugx(c.price)}</span></div>
 <div class="pml">Select your payment method</div>
-${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl">${NLOGO[k]}</div><div class="mid"><b>${NETS[k].name}</b><small>Pay ${ugx(c.price)}</small></div>${ic('next', 'currentColor', 18)}</div>`).join('')}`);
+${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" data-n="${k}">${NLOGO[k]}</div><div class="mid"><b>${NETS[k].name}</b><small>Pay ${ugx(c.price)}</small></div>${ic('next', 'currentColor', 18)}</div>`).join('')}`);
       sheetEl.querySelectorAll('[data-net]').forEach(e => e.onclick = () => { net = e.getAttribute('data-net'); form(''); });
     };
     const form = (err) => {
       render(`<div class="pmb" id="pmb">${ic('back', 'currentColor', 18)}<span>Use a different payment method</span></div>
 <div class="pmt">Pay using ${NETS[net].name}</div><div class="pms">Simply enter your mobile money number below. Make sure that you have a mobile money account and enough funds to pay.</div>
-<div class="pcard"><div class="pnum"><div class="nl s">${NLOGO[net]}</div><div class="pf2"><small>Your mobile number</small><div class="pin"><span>+256</span><input id="ph" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="772 000 111" value="${esc(typed)}"></div></div></div>
+<div class="pcard"><div class="pnum"><div class="nl s" data-n="${net}">${NLOGO[net]}</div><div class="pf2"><small>Your mobile number</small><div class="pin"><span>+256</span><input id="ph" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="12" placeholder="772 000 111" value="${esc(typed)}"></div></div></div>
 <div class="perr" id="perr">${err ? esc(err) : ''}</div>
 <div class="pam"><span>Amount</span><span class="mut">Fixed price</span></div><div class="pamf"><span class="cur">UGX</span><span class="val">${num}</span></div><div class="pmm">All ${n} tip${n === 1 ? '' : 's'} in ${esc(c.name)}</div>
 <div class="btn dis" id="pay">Pay ${ugx(c.price)}</div></div>
