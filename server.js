@@ -19,7 +19,7 @@ const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'ba
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
 const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), push: store.col('push'), set: store.col('settings'), sms: store.col('smsLog'), block: store.col('blocks') };
 const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
-const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', pushWon: true, liveEveryMin: 5, liveMode: 'failover', helpTelegram: '', helpWhatsapp: '', helpEmail: '' };
+const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', pushWon: true, liveEveryMin: 5, liveMode: 'failover', helpTelegram: '', helpWhatsapp: '', helpEmail: '', maintOn: false, maintTitle: '', maintText: '', maintAt: 0 };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
 
@@ -46,6 +46,16 @@ const jsonSmall = express.json({ limit: '32kb' }), jsonBanner = express.json({ l
 app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && req.get('x-admin-key') && /\/api\/(banners|news)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
 const pub = (req, res, next) => hit('pub:' + ip(req), 900, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
+// Maintenance mode (admin switch): members get the maintenance screen and every member request answers 503, except the status check, the live stream and a payment status check.
+// The admin panel is on its own path and keeps working, and the background sweeps keep settling payments and sending texts, so nothing already paid is lost.
+const MAINT_TITLE = "pawaTips is getting a tune-up", MAINT_TEXT = "We'll be back very soon. Any payment you already made is safe, and your tips will still be texted to you.";
+const maintInfo = () => { const s = settings(); return { on: !!s.maintOn, title: s.maintTitle || MAINT_TITLE, text: s.maintText || MAINT_TEXT, since: Number(s.maintAt) || 0 }; };
+app.use('/api', (req, res, next) => {
+  const m = maintInfo(); if (!m.on) return next();
+  const p = req.path; if (p === '/status' || p === '/stream' || (req.method === 'GET' && /^\/order\/[^/]+$/.test(p))) return next();
+  res.status(503).json({ maintenance: true, title: m.title, text: m.text, error: m.title });
+});
+app.get('/api/status', pub, (req, res) => { const m = maintInfo(); res.json({ maint: m.on, title: m.title, text: m.text }); });
 const device = (req, res, next) => { const d = String(req.get('x-device') || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); };
 
 // ---- games, totals, results ----
@@ -468,7 +478,12 @@ function saveNews(req, res, old) {
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, liveMode: s.liveMode === 'share' ? 'share' : 'failover', live: { providers: PROV.map(p => ({ id: p.id, name: p.name, keySet: !!p.api, unlimited: !!p.unlimited, remaining: p.quota().remaining, limit: p.quota().limit, used: p.quota().used, lastOk: p.state.lastOk, lastErr: p.state.lastErr, lastErrAt: p.state.lastErrAt })), keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ maint: { on: !!s.maintOn, title: s.maintTitle || '', text: s.maintText || '', since: Number(s.maintAt) || 0, defaultTitle: MAINT_TITLE, defaultText: MAINT_TEXT }, smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, liveMode: s.liveMode === 'share' ? 'share' : 'failover', live: { providers: PROV.map(p => ({ id: p.id, name: p.name, keySet: !!p.api, unlimited: !!p.unlimited, remaining: p.quota().remaining, limit: p.quota().limit, used: p.quota().used, lastOk: p.state.lastOk, lastErr: p.state.lastErr, lastErrAt: p.state.lastErrAt })), keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
+adm.put('/api/maintenance', (req, res) => {
+  const b = req.body || {}, clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n), cur = settings(), on = !!b.on;
+  C.set.set('main', Object.assign({}, C.set.get('main') || {}, { maintOn: on, maintTitle: clean(b.title, 60), maintText: clean(b.text, 220), maintAt: on ? (cur.maintOn && Number(cur.maintAt) ? Number(cur.maintAt) : Date.now()) : 0 }));
+  res.json({ ok: true, maint: maintInfo() });
+});
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); const pt = String(b.promoText == null ? '' : b.promoText).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim(); if (pt.length > 120) return res.status(400).json({ error: 'The promo text can be up to 120 characters.' });
   const pc = typeof b.promoCat === 'string' && C.cat.get(b.promoCat) ? b.promoCat : '';
   const every = b.liveEveryMin == null ? (Number(settings().liveEveryMin) || 5) : Math.round(Number(b.liveEveryMin)); if (!(every >= 2 && every <= 15)) return res.status(400).json({ error: 'Check live scores every 2 to 15 minutes.' });
@@ -477,7 +492,7 @@ adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.ro
   if (tg === null) return res.status(400).json({ error: 'The Telegram link is not valid. Use a link like https://t.me/yourname, or @yourname.' });
   if (wa === null) return res.status(400).json({ error: 'The WhatsApp link is not valid. Use a phone number like 0772000111, or a link that starts with https://wa.me/.' });
   if (em === null) return res.status(400).json({ error: 'The email address is not valid.' });
-  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, liveMode: mode, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
+  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, liveMode: mode, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em, maintOn: !!cur.maintOn, maintTitle: cur.maintTitle || '', maintText: cur.maintText || '', maintAt: Number(cur.maintAt) || 0 }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
 if (ADMIN_PATH) {
   app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
   app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));

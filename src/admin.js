@@ -118,10 +118,10 @@
     box.querySelector('#osb').onclick = () => { const v = box.querySelector('#osc').value.trim(); if (!/^\d{1,2}\s*[-:]\s*\d{1,2}$/.test(v)) return toast('Type the score like 2-1.'); shut(v.replace(/\s/g, '').replace(':', '-')); };
   }
   // A proper dialog instead of the browser's confirm box: icon, title, short text, Cancel and a red action button.
-  function ask(title, text, okText) {
+  function ask(title, text, okText, icon, tone) {
     return new Promise(res => {
       const w = document.createElement('div'); w.className = 'dlgw';
-      w.innerHTML = `<div class="dim fin"></div><div class="dlg" role="alertdialog"><div class="dic">${ic('trash', '#e60000', 26)}</div><div class="dt">${esc(title)}</div><div class="dx">${esc(text)}</div><div class="dbtn"><div class="btn alt" id="dn">Cancel</div><div class="btn red" id="dy">${esc(okText || 'Delete')}</div></div></div>`;
+      w.innerHTML = `<div class="dim fin"></div><div class="dlg" role="alertdialog"><div class="dic">${ic(icon || 'trash', '#e60000', 26)}</div><div class="dt">${esc(title)}</div><div class="dx">${esc(text)}</div><div class="dbtn"><div class="btn alt" id="dn">Cancel</div><div class="btn red" id="dy">${esc(okText || 'Delete')}</div></div></div>`;
       document.body.appendChild(w); let done = false;
       const close = v => { if (done) return; done = true; document.removeEventListener('keydown', key); const d = w.querySelector('.dlg'); d.classList.add('out'); w.querySelector('.dim').classList.add('fout'); setTimeout(() => { w.remove(); res(v); }, 150); };
       const key = e => { if (e.key === 'Escape') close(false); }; document.addEventListener('keydown', key);
@@ -315,8 +315,12 @@ ${S.news ? '' : `<div class="row" style="margin-top:12px"><span>Send a notificat
     const del = $('ndel'); if (del) del.onclick = async () => { if (!await ask('Delete this article?', 'Members will no longer see it. This cannot be undone.')) return; try { await api('/news/' + S.news, 'DELETE'); S.news = null; S.npic = undefined; } catch (e3) { toast(e3.message); } draw(); };
   }
   async function dSet() {
-    const s = await api('/settings'), bn = (await api('/banners')).banners, cats = (await api('/categories')).categories;
-    shell('Settings', '', `<div class="card" style="margin-top:10px"><div class="tm" style="margin:0 0 4px">Home banners</div><div class="lg">They show at the top of the home page and slide one after another. Best size: wide, about 1200 x 525 pixels. Up to 8.</div>
+    const s = await api('/settings'), bn = (await api('/banners')).banners, cats = (await api('/categories')).categories, mt = s.maint || { on: false, title: '', text: '', since: 0, defaultTitle: '', defaultText: '' };
+    shell('Settings', '', `<div class="card" style="margin-top:10px" id="mtc"><div class="tm" style="margin:0 0 4px">Maintenance mode</div><div class="lg">Members see a "we'll be back" screen at once and cannot browse or buy. This admin panel, payments already made and the tip texts keep working. Members return by themselves when you turn it off.</div>
+<div class="row" style="margin-top:12px"><span>Status</span><b id="mts" style="color:${mt.on ? '#e60000' : 'inherit'}">${mt.on ? 'ON since ' + new Date(mt.since || Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Kampala' }) + ' (Uganda time)' : 'Off'}</b></div>
+${AF('Title members see (up to 60 characters)', 'mtt', mt.title, 'maxlength="60" placeholder="' + esc(mt.defaultTitle) + '"')}${AF('Message members see (up to 220 characters)', 'mtm', mt.text, 'maxlength="220" placeholder="' + esc(mt.defaultText) + '"')}
+<div class="lg" style="text-align:left;margin-top:6px">Leave a box empty to use the standard wording (shown in grey).</div><div class="btn ${mt.on ? '' : 'red'}" id="mtb" style="margin-top:12px">${mt.on ? 'Turn maintenance OFF' : 'Turn maintenance ON'}</div></div>
+<div class="card" style="margin-top:10px"><div class="tm" style="margin:0 0 4px">Home banners</div><div class="lg">They show at the top of the home page and slide one after another. Best size: wide, about 1200 x 525 pixels. Up to 8.</div>
 <div class="thumbs">${bn.map(x => `<div class="th"><img src="/b/${esc(x.id)}" alt=""><span class="x" data-del="${esc(x.id)}">${ic('trash', '#fff', 14)}</span></div>`).join('')}</div>
 <input type="file" id="bf" accept="image/jpeg,image/png,image/webp" style="display:none"><div class="btn" id="addb" style="margin-top:12px">${bn.length ? 'Add another banner' : 'Upload a banner'}</div></div>
 <div class="card"><div class="tm" style="margin:0 0 4px">Green bar above the bottom bar</div><div class="lg">Shows on every page that has the bottom bar. Write a short line, for example "Buy VIP single and get a free tip". Pick a category and the bar opens it when tapped.</div>
@@ -332,6 +336,7 @@ ${AF('Check scores every (minutes, 2 to 15)', 'lve', s.liveEveryMin, 'inputmode=
 <div class="card"><div class="tm" style="margin:0 0 6px">Notifications</div><div class="row"><span>Phones that turned them on</span><b>${s.pushSubs || 0}</b></div><div class="row" style="margin-top:12px"><span>Tell a buyer when their tips win</span>${SW('pw', s.pushWon)}</div><div class="lg" style="margin-top:8px;text-align:left">New articles are sent from the News tab (a switch on each new article). The alert goes once, when every game of the category has a result and most of them won.</div></div>
 <div class="card">${AF('Daily text limit (0 stops all texts)', 'cap', s.smsDailyCap, 'inputmode="numeric"')}<div class="row" style="margin-top:12px"><span>Show the 18+ notice</span>${SW('ft', s.footerNotice)}</div><div class="btn" id="sv" style="margin-top:12px">Save settings</div></div>
 <div class="tbl"><div class="row"><span>MarzPay key</span><b>${s.marzpay ? 'set' : 'NOT set'}</b></div><div class="row"><span>MarzSMS key</span><b>${s.marzsms ? 'set' : 'NOT set'}</b></div></div>`, 'set');
+    $('mtb').onclick = async () => { const on = !mt.on; if (on && !await ask('Turn on maintenance?', 'Members will see the maintenance screen right away and cannot browse or buy until you turn it off.', 'Turn on', 'gear')) return; const b = $('mtb'); b.style.pointerEvents = 'none'; try { await api('/maintenance', 'PUT', { on, title: $('mtt').value, text: $('mtm').value }); toast(on ? 'Maintenance is ON' : 'Maintenance is OFF'); } catch (e) { toast(e.message); } draw(); };
     $('addb').onclick = () => $('bf').click();
     $('bf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const b = $('addb'); b.textContent = 'Uploading...'; try { await api('/banners', 'POST', { image: await shrink(f) }); toast('Banner added'); } catch (e) { toast(e.message); } draw(); };
     app.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => { if (!await ask('Delete this banner?', 'It disappears from the Home page.')) return; try { await api('/banners/' + x.getAttribute('data-del'), 'DELETE'); } catch (e) { toast(e.message); } draw(); });
