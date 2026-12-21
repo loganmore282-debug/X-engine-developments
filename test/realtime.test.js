@@ -12,7 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const srv = spawn('node', ['server.js'], { cwd: path.join(__dirname, '..'), env, stdio: 'ignore' });
   for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${port}/health`); break; } catch (_) { await sleep(150); } }
   const U = `http://127.0.0.1:${port}`, A = async (p, m, b) => (await (await fetch(U + '/sec9/api' + p, { method: m || 'GET', headers: { 'x-admin-key': 'adminkey123', 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })).json());
-  const cat = (await A('/categories', 'POST', { name: 'Football today', price: 3000 })).category;
+  const cat = (await A('/categories', 'POST', { name: 'Football today', price: 3000, code: 'ABC123' })).category;
   await A('/games', 'POST', { categoryId: cat.id, day: 'today', home: 'Arsenal', away: 'Chelsea', league: 'EPL', time: '20:00', tip: 'Home win', odds: 1.6 });
   const b = await chromium.launch(); const errs = [];
   try {
@@ -26,8 +26,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     let n = 1; for (let i = 0; i < 40 && n < 2; i++) { await sleep(150); n = await p.locator('.catrow').count(); }
     ok(n === 2, 'a category added in admin appears on the open Home page by itself (' + n + ' rows)'); ok(Date.now() - t0 < 4000, 'and quickly (' + (Date.now() - t0) + ' ms)');
     ok(!sawSpinner, 'the refresh does not flash the loading spinner');
+    // 1b. anti-copy: nothing is selectable, long-press / right-click do nothing, typing fields still work
+    const nc = await p.evaluate(() => { const a = document.querySelector('.catrow'), cm = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); a.dispatchEvent(cm); const ss = new Event('selectstart', { bubbles: true, cancelable: true }); a.dispatchEvent(ss); const r = document.createRange(); r.selectNodeContents(a); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return { us: getComputedStyle(a).userSelect, cm: cm.defaultPrevented, ss: ss.defaultPrevented, sel: String(s).length }; });
+    ok(nc.us === 'none' && nc.cm && nc.ss, 'text is not selectable and the long-press / right-click menu is blocked (' + JSON.stringify(nc) + ')');
+    await sleep(200); ok((await p.evaluate(() => String(getSelection()).length)) === 0, 'a selection made by script is removed at once');
     // 2. payment sheet
     await p.click('.catrow >> nth=0'); await p.waitForSelector('#cta'); await p.click('#cta'); await p.waitForSelector('[data-net="mtn"]'); await p.click('[data-net="mtn"]'); await p.waitForSelector('#ph');
+    ok((await p.locator('#ph').evaluate(e => getComputedStyle(e).userSelect)) === 'text', 'number fields can still be typed in and selected');
     await p.fill('#ph', '+256 772 000 111'); ok(!(await p.locator('#pay').evaluate(e => e.classList.contains('dis'))), 'a pasted +256 number is accepted');
     await p.fill('#ph', '0392000111'); ok(await p.locator('#pay').evaluate(e => e.classList.contains('dis')), 'a number the server would refuse (039...) keeps Pay grey');
     await p.fill('#ph', '0772000111');
@@ -42,6 +47,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(2500); const ref = Object.keys(f.st.collects).pop(); await fetch(`http://127.0.0.1:${fp}/fake/approve/${ref}`); const a0 = Date.now();
     let gone = false; for (let i = 0; i < 60 && !gone; i++) { await sleep(100); gone = (await p.locator('.sheet').count()) === 0; }
     ok(gone, 'the sheet closes by itself once the payment settles'); console.log('settled in', Date.now() - a0, 'ms');
+    await p.waitForSelector('#cp', { timeout: 8000 }); await p.click('#cp'); await sleep(400);
+    ok(/Copied/.test(await p.evaluate(() => (document.querySelector('.toast') || {}).textContent || '')), 'the booking-code Copy button still works with anti-copy on');
     // 4. News: X then Back does not bring News back
     await p.goto(U + '/'); await p.waitForSelector('.catrow'); await p.click('.nav [data-go="#/news"]'); await p.waitForSelector('.nw, .em'); await p.click('#nx'); await sleep(700);
     ok(await p.evaluate(() => location.hash === '#/' || location.hash === ''), 'X on News returns to Home (' + await p.evaluate(() => location.hash) + ')');
