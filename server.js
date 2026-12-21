@@ -459,9 +459,11 @@ async function liveTick() {
   try {
     const cats = new Set(C.cat.all().filter(c => c.live).map(c => c.id)); if (!cats.size) return;
     for (const g of C.game.all()) if (cats.has(g.categoryId) && g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s)) && !g.score && (g.result || 'pending') === 'pending') liveApply(g.id, g.live);   // no request needed
-    const now = Date.now(), games = C.game.all().filter(g => cats.has(g.categoryId) && !(g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s))) && now > startMs(g) - 3 * 3600000 && now < startMs(g) + 4 * 3600000);
+    const now = Date.now(), notDone = g => cats.has(g.categoryId) && !(g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s))), games = C.game.all().filter(g => notDone(g) && now > startMs(g) - 3 * 3600000 && now < startMs(g) + 4 * 3600000);
+    // finding the match needs only the day's list (one request per day, shared by every game), so it starts as soon as the game exists; scores are read from 3 hours before kick-off
+    const linkable = C.game.all().filter(g => notDone(g) && now > startMs(g) - 30 * 3600000 && now < startMs(g) + 4 * 3600000);
     // 1. find the match for games that are not linked yet (one request per day, then none for hours)
-    const unlinked = games.filter(g => !g.fx && !g.fxNo && now - (g.fxTried || 0) > 10 * 60000);
+    const unlinked = linkable.filter(g => !g.fx && !g.fxNo && now - (g.fxTried || 0) > 10 * 60000);
     const q0 = quotaNow(), enough = q0.remaining > LIVE_RESERVE + 4;
     // each waiting game says why it is still unlinked, so the admin chip never just sits at "Looking for the match..." with no reason
     const note = (g, t) => { if (g.fxNote !== t) C.game.update(g.id, { fxNote: t }); };

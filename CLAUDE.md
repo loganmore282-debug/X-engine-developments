@@ -88,3 +88,8 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 - `SLIP(games, day, totalOdds)` in `public/app.js` draws "Multibet n" + Won/Lost/Pending pill, won/lost count pills, ODDS box, then one block per tip (time `8:00 pm, Fri 04/09`, traced ball icon `ball2`, `Home - Away`, odds with dot, score or WIN/LOST, league, market). Used for Yesterday/older days, History order pages and the unlocked Today page. Status: any lost tip = Lost; all settled and won = Won (adds the confetti + trophy banner "WINNING ALL n TIPS"); else Pending. Void tips are ignored.
 - Assets (traced from the owner's screenshots): `public/confetti.svg`, `public/trophy.webp`, ball path in `IF.ball2`. Sizes were measured at 384 CSS px / 2.8125 dpr; do not eyeball them. Class names are `s-won`/`pl-won` etc. on purpose: bare `.won`/`.lost` are old global box styles and `.bn` is the banner.
 - Compare harness (not in repo): render at 384 px wide, dpr 2.8125 with Roboto and lay the screenshot crop beside it.
+
+## Live matching time + Yesterday (Dec 21)
+- The live-score time handling is correct: every API call sends `timezone=Africa/Kampala`, games are typed in Uganda time, and both sides are compared in Uganda time. The "3 hours" is only a lead time, not a timezone offset.
+- The server now searches for a game's match as soon as the game exists (one request for the whole day, cached 3 h; window 30 h before kick-off). Scores are still read only from 3 hours before kick-off. `test/early.test.js` proves it.
+- Yesterday / older-day pages no longer show the Unlock button (members unlock on Today).

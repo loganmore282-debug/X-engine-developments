@@ -60,7 +60,7 @@ const ugDay = off => new Date(Date.now() + 3 * 3600000 + off * 86400000).toISOSt
     await p.click('[data-seg="' + ugDay(-5) + '"]'); await sleep(400); await p.goBack(); await sleep(500); ok(!/^#\/c\//.test(await p.evaluate(() => location.hash)), 'one Back press leaves the category from an older day');
     // direct link to an older day, and the unlock button is offered from there
     await p.goto(U + '/#/c/cat1?d=' + ugDay(-2)); await p.waitForSelector('.bs'); await sleep(400);
-    ok((await p.locator('.bs').count()) === 1 && (await p.locator('[data-seg="' + ugDay(-2) + '"].on').count()) === 1 && (await p.locator('#cta').count()) === 1 && /Unlock today/.test(await p.locator('#cta').innerText()), 'a direct link opens that day and still offers today\'s unlock');
+    ok((await p.locator('.bs').count()) === 1 && (await p.locator('[data-seg="' + ugDay(-2) + '"].on').count()) === 1 && (await p.locator('#cta').count()) === 0, 'a direct link opens that day, with no unlock button on a past day');
     await p.goto(U + '/#/c/cat1?d=2020-02-30'); await p.waitForSelector('.seg'); await sleep(400); ok((await p.locator('[data-seg].on').count()) === 1, 'a made-up date in the link does not break the page');
     // a category with no history keeps the plain two-way switch
     await p.goto(U + '/#/c/cat2'); await p.waitForSelector('.seg'); await sleep(400);

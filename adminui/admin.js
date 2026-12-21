@@ -190,9 +190,8 @@ ${AF('betPawa booking code', 'cd', c.code, 'maxlength="24"')}${AF('Booking link'
     const l = x.live, sc = l && Number.isInteger(l.h) && Number.isInteger(l.a) ? ' ' + l.h + '-' + l.a : '', st = !l ? '' : ['1H', '2H', 'ET', 'P', 'LIVE'].includes(l.s) ? 'Live ' + (l.m != null ? l.m + "'" : '') + sc : (LIVE_TXT[l.s] || l.s) + sc;
     if (x.fx) return `<div class="lkc ok" data-lk="${esc(x.id)}">${esc(x.fxName || 'Linked')}${st ? ' &middot; ' + esc(st) : ''}${x.resultBy === 'auto' ? ' &middot; result set automatically' : ''} &middot; Change</div>`;
     if (x.fxNo) return `<div class="lkc off" data-lk="${esc(x.id)}">Not tracked &middot; Change</div>`;
-    // why it is still unlinked: the server's own note, or "too early" (it starts looking 3 hours before kick-off, in Uganda time)
-    let why = x.fxNote || ''; const ko = Date.parse((x.day || '') + 'T' + (x.time || '') + ':00Z'), nowUg = Date.now() + 3 * 3600000;
-    if (!why && ko > nowUg + 3 * 3600000) { const at = new Date(ko - 3 * 3600000), hm = at.toISOString().slice(11, 16), sameDay = at.toISOString().slice(0, 10) === String(x.day); why = 'It starts looking at ' + hm + (sameDay ? '' : ' the day before') + ', 3 hours before kick-off.'; }
+    // why it is still unlinked: the server's own note (it searches as soon as the game exists, one request per day)
+    const why = x.fxNote || '';
     return `<div class="lkc warn" data-lk="${esc(x.id)}">${why ? esc(why) : 'Looking for the match...'} &middot; Tap to link it yourself</div>`;
   }
   function linkSheet(gid, done) {

@@ -245,9 +245,6 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
         + (d.hasCode ? `<div class="code"><div class="lg">betPawa booking code</div><div class="c" style="color:var(--m)">&bull;&bull;&bull;&bull;&bull;&bull;</div></div>` : '');
       cta = CTA(`Unlock all ${n} tip${n === 1 ? '' : 's'} &middot; ${ugx(c.price)}`);
     }
-    if (yest && !c.free) { /* today's tips may still be locked: offer the unlock from the yesterday view too */
-      try { const t = await api('/category/' + encodeURIComponent(id)); if (seq !== cur.seq) return; if (!t.unlocked && t.games.length) { d.todayGames = t.games.length; cta = CTA(`Unlock today's ${t.games.length} tip${t.games.length === 1 ? '' : 's'} &middot; ${ugx(c.price)}`); d.canUnlock = true; } } catch (_) {}
-    }
     page(head(title, right, true) + `<div class="sc"><div class="sgw" id="sgw">${segHtml}</div>${body}</div>${cta}` + nav('home'), () => {
       wire();
       // Yesterday/Today slide away while scrolling down (more room for the games) and come back on any scroll up
