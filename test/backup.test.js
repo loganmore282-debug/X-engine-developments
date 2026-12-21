@@ -33,7 +33,7 @@ const wait = async (fn, ms = 7000) => { for (let t = 0; t < ms; t += 120) { cons
     ok(!!first && first.live.h === 1, 'failover: members see the MAIN service\'s score (33\', 1-0)');
     await sleep(1500); ok(hl.st.calls === 0, 'failover: the backup is not asked while the main one works (' + hl.st.calls + ' calls)');
     let s = (await call('/sec9/api/settings')).j;
-    ok(s.liveMode === 'failover' && s.live.providers.length === 2 && s.live.providers.every(p => p.keySet), 'settings list both services, both with a key, mode failover');
+    ok(s.liveMode === 'failover' && s.live.providers.length === 3 && s.live.providers.filter(p => p.keySet).length === 2, 'settings list all three services, two with a key, mode failover');
     // ---------- 2. the main one fails: the backup takes over, finds the match by names, follows it, settles the tip ----------
     api.st.planError = true;
     hl.st.matches = [hlm(901, 'Liverpool', 'Tottenham Hotspur', 'Premier League', 'First half', 21, '0 - 0')];
