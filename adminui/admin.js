@@ -279,7 +279,7 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
     return new Promise((ok, bad) => {
       const fr = new FileReader(); fr.onerror = () => bad(new Error('Could not read that file.'));
       fr.onload = () => { const im = new Image(); im.onerror = () => bad(new Error('That file is not a picture.')); im.onload = () => {
-        const W = Math.min(1200, im.width), H = Math.round(im.height * W / im.width), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, 0, 0, W, H);
+        const k = Math.min(1, 1200 / im.width, 1600 / im.height), W = Math.max(1, Math.round(im.width * k)), H = Math.max(1, Math.round(im.height * k)), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, 0, 0, W, H);
         let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 880000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); }; im.src = fr.result; };
       fr.readAsDataURL(file);
     });
@@ -291,7 +291,8 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
     const shown = S.npic === undefined ? (ed && ed.img ? '/n/' + ed.id + '?v=' + ed.img : '') : S.npic;
     const form = ed ? `<div class="card" id="frm"><div class="tm" style="margin:0 0 4px">${S.news ? 'Edit article' : 'New article'}</div>${AF('Title', 'nt', ed.title, 'maxlength="120"')}
 <div class="lbl" style="padding:8px 0 5px">Text</div><div class="inpf"><textarea id="nb" maxlength="8000">${esc(ed.body)}</textarea></div>
-<div class="lbl" style="padding:8px 0 5px">Picture (optional)</div><div id="npv">${shown ? `<div class="thumbs"><div class="th"><img src="${esc(shown)}" alt=""><span class="x" id="npx">${ic('trash', '#fff', 14)}</span></div></div>` : ''}</div>
+<div class="lbl" style="padding:8px 0 5px">Picture (optional)</div><div id="npv">${shown ? `<div class="thumbs"><div class="th fit"><img class="bgi" src="${esc(shown)}" alt=""><img class="fgi" src="${esc(shown)}" alt=""><span class="x" id="npx">${ic('trash', '#fff', 14)}</span></div></div>` : ''}</div>
+<div style="font-size:12px;line-height:1.5;color:var(--m);padding:6px 0 0">Best size: 1200 x 675 (wide, 16:9). Any picture is shown whole in the same card size; spare space is filled with a soft blur of the picture, so nothing is cut off.</div>
 <input type="file" id="nf" accept="image/jpeg,image/png,image/webp" style="display:none"><div class="btn alt" id="npb" style="margin-top:8px">${shown ? 'Change picture' : 'Choose a picture'}</div>
 ${S.news ? '' : `<div class="row" style="margin-top:12px"><span>Send a notification to members</span>${SW('nn', S.nnotify !== false)}</div>`}<div class="btn" id="nsv" style="margin-top:12px">${S.news ? 'Save article' : 'Post article'}</div>${S.news ? '<div class="btn alt" id="ndel" style="margin-top:10px;color:#e60000;border-color:#e60000">Delete article</div>' : ''}</div>` : '';
     shell('Admin &middot; News', '<div class="pill" id="add" style="cursor:pointer">+ New</div>', `<div style="height:10px"></div>${list.length ? list.map(n => `<div class="catrow" data-edit="${esc(n.id)}">${n.img ? `<img class="nthumb" src="/n/${esc(n.id)}?v=${n.img}" alt="">` : `<div class="ic">${ic('news', '#8dc73f', 24)}</div>`}<div class="mid"><b>${esc(n.title)}</b><small>${esc(fd(n.at))} &middot; ${esc(n.excerpt.slice(0, 50))}</small></div></div>`).join('') : '<div class="empty">No articles yet. Tap + New to post the first one.</div>'}${form}`, 'news');
@@ -299,7 +300,7 @@ ${S.news ? '' : `<div class="row" style="margin-top:12px"><span>Send a notificat
     $('add').onclick = () => open('');
     app.querySelectorAll('[data-edit]').forEach(x => x.onclick = () => open(x.getAttribute('data-edit')));
     if (!ed) return;
-    const pv = src => src ? `<div class="thumbs"><div class="th"><img src="${esc(src)}" alt=""><span class="x" id="npx">${ic('trash', '#fff', 14)}</span></div></div>` : '';
+    const pv = src => src ? `<div class="thumbs"><div class="th fit"><img class="bgi" src="${esc(src)}" alt=""><img class="fgi" src="${esc(src)}" alt=""><span class="x" id="npx">${ic('trash', '#fff', 14)}</span></div></div>` : '';
     const bindX = () => { const x = $('npx'); if (x) x.onclick = () => { S.npic = ''; S.nrm = true; $('npv').innerHTML = ''; $('npb').textContent = 'Choose a picture'; }; };
     $('npb').onclick = () => $('nf').click();
     $('nf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; try { S.npic = await shrink(f); S.nrm = false; $('npv').innerHTML = pv(S.npic); $('npb').textContent = 'Change picture'; bindX(); } catch (e) { toast(e.message); } };

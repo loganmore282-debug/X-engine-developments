@@ -84,7 +84,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       ok(late.filter(c => !c.vis).every(c => !c.in), theme + ': cards below the fold wait until they scroll into view (' + late.filter(c => !c.vis).length + ' waiting)');
       ok(late.filter(c => c.ld !== null).every((c, i) => !c.vis || c.ld), theme + ': pictures that loaded have faded in');
       await p.mouse.move(2, 2); await sleep(1400);   // off any card, so no hover zoom
-      const fit2 = await p.evaluate(() => [...document.querySelectorAll('.np')].filter(np => np.querySelector('img.lded')).map(np => { const a = np.getBoundingClientRect(), b = np.querySelector('img').getBoundingClientRect(); return Math.abs(b.top - a.top) + Math.abs(b.bottom - a.bottom); }));
+      const fit2 = await p.evaluate(() => [...document.querySelectorAll('.np')].filter(np => np.querySelector('img.lded')).map(np => { const a = np.getBoundingClientRect(), b = np.querySelector('img.fgi').getBoundingClientRect(); return Math.abs(b.top - a.top) + Math.abs(b.bottom - a.bottom); }));
       ok(fit2.length >= 1 && fit2.every(v => v < 1.5), theme + ': pictures in the list exactly fill their box (' + fit2.map(v => v.toFixed(1)).join(',') + ')');
       ok((await p.evaluate(() => [...document.querySelectorAll('.np img')].every(i => getComputedStyle(i).marginTop === '0px'))), theme + ': list pictures carry no stray margin');
       await p.screenshot({ path: path.join(out, theme + '-news-animated.png') });
@@ -101,7 +101,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       await sleep(1500);
       const a1 = await p.evaluate(() => ({ up: [...document.querySelectorAll('.up')].map(e => Number(getComputedStyle(e).opacity)), paras: document.querySelectorAll('.at p').length, ld: !!document.querySelector('.ap img.lded'), txt: document.querySelector('.at').innerText, tc: getComputedStyle(document.querySelector('.at p')).whiteSpace }));
       ok(a0.up.some(o => o < 1), theme + ': the title and paragraphs start hidden and rise in'); ok(a1.up.every(o => o === 1) && a1.paras === 3 && a1.ld === true, theme + ': then everything is visible: 3 paragraphs, picture shown (' + a1.paras + ')');
-      const fit = await p.evaluate(() => { const ap = document.querySelector('.ap'), im = ap.querySelector('img'), a = ap.getBoundingClientRect(), b = im.getBoundingClientRect(); return [Math.round(b.top - a.top), Math.round(b.height - a.height), Math.round(b.width - a.width)]; });
+      const fit = await p.evaluate(() => { const ap = document.querySelector('.ap'), im = ap.querySelector('img.fgi'), a = ap.getBoundingClientRect(), b = im.getBoundingClientRect(); return [Math.round(b.top - a.top), Math.round(b.height - a.height), Math.round(b.width - a.width)]; });
       ok(fit.every(v => v === 0), theme + ': the article picture exactly fills its box, with no gap (' + fit.join(',') + ')');
       ok(/First paragraph of article \d\.\nSecond line of the same paragraph\./.test(a1.txt) && a1.tc === 'pre-wrap', theme + ': a single line break inside a paragraph is kept');
       await p.screenshot({ path: path.join(out, theme + '-article-animated.png') });

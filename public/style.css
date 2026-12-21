@@ -237,7 +237,7 @@ body.dark .spn{color:#e8ebec}
 .nw.rv{opacity:0}
 .nw.rv.in{opacity:1;animation:nwIn .7s cubic-bezier(.22,1,.36,1) backwards;animation-delay:var(--d,0ms)}
 @keyframes nwIn{from{opacity:0;transform:translateY(26px) scale(.975)}}
-@media (hover:hover){.nw:hover{transform:translateY(-3px);box-shadow:0 12px 28px #0000003a}.nw:hover .np img.lded{transform:scale(1.05)}}
+@media (hover:hover){.nw:hover{transform:translateY(-3px);box-shadow:0 12px 28px #0000003a}.nw:hover .np img.fgi.lded{transform:scale(1.03)}}
 .nw:active{transform:scale(.982)}
 .nwk{pointer-events:none}.nwk .nb{padding:14px}
 .up{animation:upIn .65s cubic-bezier(.22,1,.36,1) backwards;animation-delay:var(--d,0ms)}
@@ -320,3 +320,9 @@ body.light .nav .nbdg{box-shadow:0 0 0 2px #fff}
 /* Help: Get the app */
 .nbt{height:30px;padding:0 14px;border-radius:15px;background:#9ce800;color:#112500;font-size:12.5px;font-weight:800;display:flex;align-items:center}
 .nsw{width:46px;height:26px;border-radius:13px;background:var(--ln);position:relative;transition:background .2s;flex:none}.nsw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}.nsw.on{background:#9ce800}.nsw.on i{transform:translateX(20px)}
+
+/* News pictures: the card is always 16:9. The whole picture sits inside (fgi); a soft blurred copy of it (bgi) fills any spare space, so nothing is cut off. */
+.np img.bgi,.ap img.bgi,.th.fit img.bgi{filter:blur(18px) brightness(.82) saturate(1.15);transform:scale(1.5);object-fit:cover}
+.np img.bgi.lded,.ap img.bgi.lded{transform:scale(1.5)}
+.np img.fgi,.ap img.fgi,.th.fit img.fgi{object-fit:contain}
+.thumbs .th.fit{aspect-ratio:16/9}.th.fit img{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
