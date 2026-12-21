@@ -31,7 +31,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(nc.us === 'none' && nc.cm && nc.ss, 'text is not selectable and the long-press / right-click menu is blocked (' + JSON.stringify(nc) + ')');
     await sleep(200); ok((await p.evaluate(() => String(getSelection()).length)) === 0, 'a selection made by script is removed at once');
     // 2. payment sheet
-    await p.click('.catrow >> nth=0'); await p.waitForSelector('#cta'); await p.click('#cta'); await p.waitForSelector('[data-net="mtn"]'); await p.click('[data-net="mtn"]'); await p.waitForSelector('#ph');
+    await p.click('.catrow:has(.l) >> nth=0'); await p.waitForSelector('#cta'); await p.click('#cta'); await p.waitForSelector('[data-net="mtn"]'); await p.click('[data-net="mtn"]'); await p.waitForSelector('#ph');
     ok((await p.locator('#ph').evaluate(e => getComputedStyle(e).userSelect)) === 'text', 'number fields can still be typed in and selected');
     await p.fill('#ph', '+256 772 000 111'); ok(!(await p.locator('#pay').evaluate(e => e.classList.contains('dis'))), 'a pasted +256 number is accepted');
     await p.fill('#ph', '0392000111'); ok(await p.locator('#pay').evaluate(e => e.classList.contains('dis')), 'a number the server would refuse (039...) keeps Pay grey');

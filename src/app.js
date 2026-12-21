@@ -156,7 +156,7 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
     page(head('pawa<b>Tips</b>', HELPB + TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">${homeSkel()}</div>` + nav('home')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
-    const cats = d.categories.filter(c => !c.free);
+    const cats = d.categories;   // free categories are listed here too (a FREE tag instead of a price); the VIP tab shows only paid ones
     page(head('pawa<b>Tips</b>', HELPB + TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">
 ${bannerHtml(d.banners)}
 <h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : EMPTY('There are no categories yet.')}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
