@@ -19,7 +19,7 @@ const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'ba
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
 const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), push: store.col('push'), set: store.col('settings'), sms: store.col('smsLog'), block: store.col('blocks') };
 const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
-const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', pushWon: true, liveEveryMin: 5, helpTelegram: '', helpWhatsapp: '', helpEmail: '' };
+const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', pushWon: true, liveEveryMin: 5, liveMode: 'failover', helpTelegram: '', helpWhatsapp: '', helpEmail: '' };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
 
@@ -463,15 +463,16 @@ function saveNews(req, res, old) {
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, liveMode: s.liveMode === 'share' ? 'share' : 'failover', live: { providers: PROV.map(p => ({ id: p.id, name: p.name, keySet: !!p.api, remaining: p.quota().remaining, limit: p.quota().limit, lastOk: p.state.lastOk, lastErr: p.state.lastErr, lastErrAt: p.state.lastErrAt })), keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); const pt = String(b.promoText == null ? '' : b.promoText).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim(); if (pt.length > 120) return res.status(400).json({ error: 'The promo text can be up to 120 characters.' });
   const pc = typeof b.promoCat === 'string' && C.cat.get(b.promoCat) ? b.promoCat : '';
   const every = b.liveEveryMin == null ? (Number(settings().liveEveryMin) || 5) : Math.round(Number(b.liveEveryMin)); if (!(every >= 2 && every <= 15)) return res.status(400).json({ error: 'Check live scores every 2 to 15 minutes.' });
+  const mode = b.liveMode === undefined ? (settings().liveMode === 'share' ? 'share' : 'failover') : b.liveMode; if (mode !== 'failover' && mode !== 'share') return res.status(400).json({ error: 'Choose how to use the two scores services.' });
   const cur = settings(), tg = b.helpTelegram === undefined ? cur.helpTelegram : cleanTelegram(b.helpTelegram), wa = b.helpWhatsapp === undefined ? cur.helpWhatsapp : cleanWhatsapp(b.helpWhatsapp), em = b.helpEmail === undefined ? cur.helpEmail : cleanEmail(b.helpEmail);
   if (tg === null) return res.status(400).json({ error: 'The Telegram link is not valid. Use a link like https://t.me/yourname, or @yourname.' });
   if (wa === null) return res.status(400).json({ error: 'The WhatsApp link is not valid. Use a phone number like 0772000111, or a link that starts with https://wa.me/.' });
   if (em === null) return res.status(400).json({ error: 'The email address is not valid.' });
-  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
+  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, liveMode: mode, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
 if (ADMIN_PATH) {
   app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
   app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));
@@ -510,6 +511,12 @@ const LIVE_RESERVE = 8;   // calls kept back for settling games that are over
 const quota = { day: '', used: 0, remaining: null, limit: null };
 function quotaNow() { if (quota.day !== ugDay()) { quota.day = ugDay(); quota.used = 0; quota.remaining = null; } const limit = quota.limit || 100; return { used: quota.used, remaining: quota.remaining != null ? quota.remaining : Math.max(0, limit - quota.used), limit }; }
 const liveApi = process.env.API_FOOTBALL_KEY ? LIVE.client({ key: process.env.API_FOOTBALL_KEY, base: process.env.API_FOOTBALL_BASE, onQuota: q => { quota.remaining = q.remaining; if (q.limit) quota.limit = q.limit; } }) : null;
+// The BACKUP service (Highlightly). It has its own daily allowance and its own match ids (a game's id there is kept as fx2).
+const HL = require('./highlightly');
+const hlQuota = { day: '', used: 0, remaining: null, limit: 100 };
+function hlQuotaNow() { if (hlQuota.day !== ugDay()) { hlQuota.day = ugDay(); hlQuota.used = 0; hlQuota.remaining = null; } return { used: hlQuota.used, remaining: hlQuota.remaining != null ? hlQuota.remaining : Math.max(0, hlQuota.limit - hlQuota.used), limit: hlQuota.limit }; }
+const hlApi = process.env.HIGHLIGHTLY_KEY ? HL.client({ key: process.env.HIGHLIGHTLY_KEY, base: process.env.HIGHLIGHTLY_BASE, onCall: () => { hlQuotaNow(); hlQuota.used++; if (hlQuota.remaining != null) hlQuota.remaining = Math.max(0, hlQuota.remaining - 1); }, onQuota: q => { hlQuota.remaining = q.remaining; if (q.limit) hlQuota.limit = q.limit; } }) : null;
+const hlState = { lastOk: 0, lastErr: '', lastErrAt: 0 };
 const liveCall = async fn => { quotaNow(); quota.used++; if (quota.remaining != null) quota.remaining = Math.max(0, quota.remaining - 1); return fn(); };
 const startMs = g => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(g.day || ''), t = /^(\d\d):(\d\d)$/.exec(g.time || ''); return m && t ? Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]) - UG_OFFSET_MS : NaN; };
 const dayFixtures = new Map();   // date -> { at, list }: every match on that day (one request, kept for 3 hours)
@@ -519,8 +526,9 @@ async function fixturesOn(date, maxAgeMs) {
 }
 const liveSnap = f => ({ s: f.s, m: f.m, h: f.h, a: f.a });
 let lastLinkTry = 0, lastPoll = 0, liveBusy = false;
+const PROV = [{ id: 'apifootball', name: 'API-Football', api: liveApi, quota: quotaNow, state: liveState, get: day => liveCall(() => liveApi.fixturesByDate(day)) }, { id: 'highlightly', name: 'Highlightly', api: hlApi, quota: hlQuotaNow, state: hlState, get: day => hlApi.fixturesByDate(day) }];
 async function liveTick() {
-  if (!liveApi || liveBusy) return; liveBusy = true;
+  if ((!liveApi && !hlApi) || liveBusy) return; liveBusy = true;
   try {
     const cats = new Set(C.cat.all().filter(c => c.live).map(c => c.id)); if (!cats.size) return;
     for (const g of C.game.all()) if (cats.has(g.categoryId) && g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s)) && !g.score && (g.result || 'pending') === 'pending') liveApply(g.id, g.live);   // no request needed
@@ -529,10 +537,10 @@ async function liveTick() {
     const linkable = C.game.all().filter(g => notDone(g) && now > startMs(g) - 30 * 3600000 && now < startMs(g) + 4 * 3600000);
     // 1. find the match for games that are not linked yet (one request per day, then none for hours)
     const unlinked = linkable.filter(g => !g.fx && !g.fxNo && now - (g.fxTried || 0) > 10 * 60000);
-    const q0 = quotaNow(), enough = q0.remaining > LIVE_RESERVE + 4;
+    const q0 = quotaNow(), enough = !!liveApi && q0.remaining > LIVE_RESERVE + 4;
     // each waiting game says why it is still unlinked, so the admin chip never just sits at "Looking for the match..." with no reason
     const note = (g, t) => { if (g.fxNote !== t) C.game.update(g.id, { fxNote: t }); };
-    if (unlinked.length && !enough) for (const g of unlinked) note(g, 'Waiting: only ' + q0.remaining + ' of ' + q0.limit + ' live-score requests are left today.');
+    if (liveApi && unlinked.length && !enough) for (const g of unlinked) note(g, 'Waiting: only ' + q0.remaining + ' of ' + q0.limit + ' live-score requests are left today.');
     if (unlinked.length && enough && now - lastLinkTry > 20000) {
       lastLinkTry = now;
       for (const date of [...new Set(unlinked.map(g => g.day))]) {
@@ -541,25 +549,38 @@ async function liveTick() {
       }
     }
     // 2. read the score of linked games that are on now (or about to start)
-    const due = games.filter(g => g.fx && now > startMs(g) - 10 * 60000), overdue = due.some(g => now > startMs(g) + 110 * 60000);
-    const q = quotaNow(), want = Math.max(2, Math.min(15, Number(settings().liveEveryMin) || 5)) * 60000;
+    const due = games.filter(g => (g.fx || (hlApi && !g.fxNo)) && now > startMs(g) - 10 * 60000), overdue = due.some(g => now > startMs(g) + 110 * 60000);
+    const provs = PROV.filter(p => p.api), q = { remaining: provs.reduce((n, p) => n + p.quota().remaining, 0) }, want = Math.max(2, Math.min(15, Number(settings().liveEveryMin) || 5)) * 60000;
     // The daily allowance (100 on the free plan) must last until it resets at 00:00 UTC (03:00 Uganda): spread what is left over the half-hours that still have a match on, never faster than the admin's setting and never slower than every 20 minutes.
     let every = want;
     if (Number.isFinite(q.remaining)) {
-      const spare = q.remaining - LIVE_RESERVE, resetAt = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1);
+      const spare = q.remaining - LIVE_RESERVE * provs.length, resetAt = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1);
       let slots = 0; for (let t = now; t < resetAt; t += 1800000) if (C.game.all().some(g => notDone(g) && t >= startMs(g) - 10 * 60000 && t <= startMs(g) + 150 * 60000)) slots++;
       every = spare > 0 ? Math.max(want, Math.min(20 * 60000, Math.ceil(Math.max(1, slots * 0.5) * 3600000 / spare))) : 10 * 60000;
     }
     liveState.gapMs = every;
     if (!due.length || now - lastPoll < (process.env.KT_LIVE_EVERY_MS ? Number(process.env.KT_LIVE_EVERY_MS) : every)) return;
-    if (q.remaining <= LIVE_RESERVE && !overdue) return;
+    if (q.remaining <= LIVE_RESERVE * provs.length && !overdue) return;
     // One request per day returns EVERY match of that day with its current status, minute and score. (Asking for matches by id is refused on the free plan: "Free plans do not have access to the Ids parameter".)
+    // Which service to ask: "failover" = the main one, and the backup only when the main one has no allowance left or fails; "share" = the one with the most unused allowance first, so both are used evenly.
+    const share = settings().liveMode === 'share'; let order = provs.filter(p => p.quota().remaining > LIVE_RESERVE || overdue);
+    if (share && order.length > 1) order.sort((x, y) => y.quota().remaining / y.quota().limit - x.quota().remaining / x.quota().limit);
     lastPoll = now;
     for (const day of [...new Set(due.map(g => g.day))]) {
-      let rows; try { rows = await liveCall(() => liveApi.fixturesByDate(day)); } catch (e) { console.error('live scores: ' + e.message); liveState.lastErr = String(e.message || 'no answer').slice(0, 200); liveState.lastErrAt = Date.now(); break; }
-      liveState.lastOk = Date.now(); liveState.lastErr = ''; dayFixtures.set(day, { at: Date.now(), list: rows });
-      const by = new Map(rows.map(f => [f.id, f]));
-      for (const g of due) if (g.day === day) { const f = by.get(g.fx); if (f) liveApply(g.id, f); }
+      for (const p of order) {   // the first service that answers is used; a failure moves on to the next
+        let rows; try { rows = await p.get(day); } catch (e) { console.error('live scores (' + p.id + '): ' + e.message); p.state.lastErr = String(e.message || 'no answer').slice(0, 200); p.state.lastErrAt = Date.now(); continue; }
+        p.state.lastOk = Date.now(); p.state.lastErr = '';
+        if (p.id === 'apifootball') { dayFixtures.set(day, { at: Date.now(), list: rows }); const by = new Map(rows.map(f => [f.id, f])); for (const g of due) if (g.day === day && g.fx) { const f = by.get(g.fx); if (f) liveApply(g.id, f); } }
+        else {   // the backup has its own ids: match each game by team names and kick-off once, then follow it by that id
+          const by = new Map(rows.map(f => [f.id, f]));
+          for (const g of due) if (g.day === day) {
+            let f = g.fx2 && by.get(g.fx2);
+            if (!f) { const r = LIVE.candidates(g, rows); if (r.auto) { f = r.auto; C.game.update(g.id, { fx2: f.id, fx2Name: f.home + ' vs ' + f.away }); } }
+            if (f) liveApply(g.id, f);
+          }
+        }
+        break;
+      }
     }
   } catch (e) { console.error('live: ' + e.message); } finally { liveBusy = false; }
 }
@@ -582,8 +603,8 @@ adm.get('/api/live/candidates', async (req, res) => {
 });
 adm.post('/api/games/:id/link', async (req, res) => {
   const g = C.game.get(req.params.id); if (!g) return res.status(404).json({ error: 'Not found.' }); const b = req.body || {};
-  if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: true, live: null }) });
-  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: false, fxTried: 0, fxNote: '', live: null }) });   // forget the link and look for it again
+  if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fx2: null, fx2Name: '', fxNo: true, live: null }) });
+  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fx2: null, fx2Name: '', fxNo: false, fxTried: 0, fxNote: '', live: null }) });   // forget the link and look for it again
   const id = Math.round(Number(b.fixtureId)); if (!(id > 0 && id < 1e10)) return res.status(400).json({ error: 'Bad match.' });
   const f = ((dayFixtures.get(g.day) || {}).list || []).find(x => x.id === id);
   const out = C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxNo: false, live: f ? liveSnap(f) : null });
@@ -593,6 +614,12 @@ adm.post('/api/games/:id/link', async (req, res) => {
 });
 // Admin: one real request to see that the key works and what the plan allows.
 adm.post('/api/live/test', async (req, res) => {
+  if (req.body && req.body.provider === 'highlightly') {
+    if (!hlApi) return res.json({ ok: false, error: 'No backup key yet. On the server run: bash /srv/kicktips-src/deploy/set-secret.sh HIGHLIGHTLY_KEY' });
+    try { const list = await hlApi.fixturesByDate(ugDay()), q = hlQuotaNow(); hlState.lastOk = Date.now(); hlState.lastErr = ''; res.json({ ok: true, matches: list.length, remaining: q.remaining, limit: q.limit, plan: hlApi.plan(), shape: hlApi.sample().slice(0, 40), sample: list[0] ? { match: list[0].home + ' vs ' + list[0].away, league: list[0].league, time: list[0].time, status: list[0].s, minute: list[0].m, score: list[0].h + '-' + list[0].a } : null }); }
+    catch (e) { hlState.lastErr = String(e.message || '').slice(0, 200); hlState.lastErrAt = Date.now(); res.json({ ok: false, error: e.message }); }
+    return;
+  }
   if (!liveApi) return res.json({ ok: false, error: 'No key yet. On the server run: bash /srv/kicktips-src/deploy/set-secret.sh API_FOOTBALL_KEY' });
   try { const list = await fixturesOn(ugDay(), 0), q = quotaNow(); res.json({ ok: true, matches: list.length, remaining: q.remaining, limit: q.limit }); }
   catch (e) { res.json({ ok: false, error: e.message }); }

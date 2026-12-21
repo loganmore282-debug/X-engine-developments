@@ -44,11 +44,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), out = process.argv[2] |
     await p.fill('#lkq', 'burnley'); await sleep(900); ok((await p.locator('#lkl .row').count()) === 1, theme + ': searching narrows it to one');
     await p.click('#lkl .row'); await p.waitForSelector('.lkc.ok >> text=Burnley'); ok(true, theme + ': picking a match links it');
     // settings
-    await p.click('.nav [data-tab="set"]'); await p.waitForSelector('#lvt'); ok(/set/.test(await p.locator('.card', { hasText: 'Live scores' }).first().innerText()), theme + ': Settings says the key is set');
-    ok(await p.locator('#lvq').count() === 1, 'requests left today shown'); await p.click('#lvt'); await p.waitForFunction(() => /Connected/.test(document.querySelector('#lvr').textContent), null, { timeout: 6000 });
-    ok(/Connected\. 3 matches found today\./.test(await p.innerText('#lvr')), theme + ': the test button reports the matches found'); await shot('settings');
+    await p.click('.nav [data-tab="set"]'); await p.waitForSelector('.lvt[data-p="apifootball"]'); ok(/set/.test(await p.locator('.card', { hasText: 'Live scores' }).first().innerText()), theme + ': Settings says the key is set');
+    ok(await p.locator('#lvq-apifootball').count() === 1, 'requests left today shown'); await p.click('.lvt[data-p="apifootball"]'); await p.waitForFunction(() => /Connected/.test(document.querySelector('#lvr-apifootball').textContent), null, { timeout: 6000 });
+    ok(/Connected\. 3 matches found today\./.test(await p.innerText('#lvr-apifootball')), theme + ': the test button reports the matches found'); await shot('settings');
     await p.fill('#lve', '9'); await p.click('#sv'); await sleep(500); ok((await A('/settings')).liveEveryMin === 9, theme + ': the interval is saved');
-    api.st.planError = true; await p.click('#lvt'); await p.waitForFunction(() => /Free plans/.test(document.querySelector('#lvr').textContent), null, { timeout: 6000 }); ok(true, theme + ': a plan problem is shown in the API\'s words'); api.st.planError = false;
+    api.st.planError = true; await p.click('.lvt[data-p="apifootball"]'); await p.waitForFunction(() => /Free plans/.test(document.querySelector('#lvr-apifootball').textContent), null, { timeout: 6000 }); ok(true, theme + ': a plan problem is shown in the API\'s words'); api.st.planError = false;
     // member: the live badge
     const m = await ctx.newPage(); await m.goto(U + '/'); await m.waitForSelector('.catrow'); await m.click('.catrow >> nth=0'); await m.waitForSelector('.bs.s-lock .bl');
     await m.waitForSelector('.lvb.on', { timeout: 6000 }); const lv = await m.locator('.lvb.on').first().innerText(); ok(/33'/.test(lv) && /1 - 0/.test(lv), theme + ': members see "33\' - 1 - 0" (' + lv.replace(/\n/g, ' ') + ')');

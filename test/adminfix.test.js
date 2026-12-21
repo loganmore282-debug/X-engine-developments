@@ -52,8 +52,8 @@ async function boot(api, ap, port) {
     const before = await p.locator('[data-g]').count();
     await p.locator('[data-g] [data-x]').nth(before - 3).scrollIntoViewIfNeeded(); const y1 = await p.evaluate(() => document.querySelector('.sc').scrollTop);
     await p.locator('[data-g] [data-x]').nth(before - 3).click(); await p.waitForSelector('.dlg'); await p.click('.dlg .btn:not(.alt)'); await sleep(900);
-    const after = await p.locator('[data-g]').count(), y2 = await p.evaluate(() => document.querySelector('.sc').scrollTop);
-    ok(after === before - 1, 'the game is gone (' + before + ' -> ' + after + ')'); ok(y2 > 0 && Math.abs(y2 - y1) <= 120, 'after deleting, the page stays where it was (' + y1 + ' -> ' + y2 + ')');
+    const mx1 = await p.evaluate(() => { const sc = document.querySelector('.sc'); return sc.scrollHeight - sc.clientHeight; }); const after = await p.locator('[data-g]').count(), y2 = await p.evaluate(() => document.querySelector('.sc').scrollTop);
+    ok(after === before - 1, 'the game is gone (' + before + ' -> ' + after + ')'); ok(y2 > 0 && Math.abs(y2 - Math.min(y1, mx1)) <= 12, 'after deleting, the page stays where it was, or at the new bottom when the list got shorter than the scroll position (' + y1 + ' -> ' + y2 + ', new bottom ' + mx1 + ')');
     // marking a result also keeps the place
     await p.evaluate(() => { const sc = document.querySelector('.sc'); sc.scrollTop = sc.scrollHeight; }); await sleep(250); const y3 = await p.evaluate(() => document.querySelector('.sc').scrollTop);
     await p.locator('[data-g] [data-r="void"]').last().click(); await sleep(900); const y4 = await p.evaluate(() => document.querySelector('.sc').scrollTop);
