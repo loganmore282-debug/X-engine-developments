@@ -80,3 +80,6 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 - `GET /api/users?q=&filter=all|paid|blocked` (latest 60, search normalises 0772…/+256…/772…), `GET /api/users/:phone`, `POST /api/users/:phone/block {note}`, `POST /api/users/:phone/unblock`.
 - Blocking writes a `blocks` record for the phone (`p<phone>`) and for every device (`d<device>`) in that phone's orders. Blocked phone/device cannot pay (403), restore history, get recovery codes, get texts, or read paid tips. Unblock removes all of them. Money already in flight is not auto-refunded.
 - Tests: `test/users.test.js` (in `run-all.js`).
+
+## Start-up loader follows the theme
+- `public/boot.js` (sync script in `<head>`, CSP-safe) adds `light`/`dark` to `<html>` from `kt_theme` (else the phone setting) before first paint; `html.dark #splash` etc. in `style.css`. `applyTheme` keeps the html class in step. Always use `classList` on `<html>` — `className =` would wipe the `nc` (anti-copy) class.

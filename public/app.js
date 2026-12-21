@@ -29,7 +29,7 @@
   let DEV = lsGet('kt_dev');
   if (!/^[a-f0-9]{32}$/.test(DEV || '')) { const a = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(a); DEV = Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); lsSet('kt_dev', DEV); }
   let THEME = lsGet('kt_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  const applyTheme = () => { document.body.className = THEME; const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = '#252a2d'; };
+  const applyTheme = () => { document.body.className = THEME; document.documentElement.classList.remove('light', 'dark'); document.documentElement.classList.add(THEME); const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = '#252a2d'; };
   applyTheme();
 
   async function api(path, opt) {
