@@ -51,7 +51,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), out = process.argv[2] |
     // member: the live badge
     const m = await ctx.newPage(); await m.goto(U + '/'); await m.waitForSelector('.catrow'); await m.click('.catrow >> nth=0'); await m.waitForSelector('.bs.s-lock .bl');
     await m.waitForSelector('.lvb.on', { timeout: 6000 }); const lv = await m.locator('.lvb.on').first().innerText(); ok(/33'/.test(lv) && /1 - 0/.test(lv), theme + ': members see "33\' - 1 - 0" (' + lv.replace(/\n/g, ' ') + ')');
-    ok(await m.locator('.lvb >> text=FT').count() >= 1, theme + ': a finished game shows FT'); const dot = await m.evaluate(() => { const i = document.querySelector('.lvb.on i'); return i ? getComputedStyle(i).animationName : ''; }); ok(dot === 'lvp', theme + ': the live dot pulses');
+    ok(await m.locator('.lvb >> text=FT').count() >= 1, theme + ': a finished game shows FT'); const dot = await m.evaluate(() => { const i = document.querySelector('.lvb.on i'); return i ? getComputedStyle(i).animationName : ''; }); ok(dot === 'lvp', theme + ': the live dot pulses'); const lc = await m.evaluate(() => { const e = document.querySelector('.lvb.on'), i = e.querySelector('i'); return [getComputedStyle(e).color, getComputedStyle(i).backgroundColor]; }); ok(lc[0] === 'rgb(252, 120, 0)' && lc[1] === 'rgb(252, 120, 0)', theme + ': the live minute, score and dot are betPawa orange (' + lc.join(' / ') + ')');
     ok(!(await m.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)), theme + ': no sideways scroll'); await sleep(300); await m.screenshot({ path: path.join(out, `${theme}-member.png`) });
     await ctx.close();
   }
