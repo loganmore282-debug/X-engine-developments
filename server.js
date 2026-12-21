@@ -182,9 +182,9 @@ app.get('/api/home', pub, (req, res) => {
   res.json({ banners: bannerList(), today, tipsToday, freeCount, categoryCount: list.filter(c => !c.free).length, rate7: rate7(), free, categories: list, footerNotice: settings().footerNotice !== false });
 });
 app.get('/api/free', pub, (req, res) => {
-  const today = ugDay(), out = [];
-  for (const c of C.cat.all().filter(c => c.free)) for (const g of gamesOf(c.id, today)) out.push(Object.assign({ category: c.name }, fullGame(g)));
-  res.json({ today, games: out });
+  const today = ugDay(), out = [], groups = [];
+  for (const c of C.cat.all().filter(c => c.free)) { const gs = gamesOf(c.id, today); if (!gs.length) continue; for (const g of gs) out.push(Object.assign({ category: c.name }, fullGame(g))); groups.push({ category: catPub(c), games: gs.map(fullGame), totalOdds: totalOdds(gs) }); }
+  res.json({ today, games: out, groups });
 });
 const realDay = q => { const t = Date.parse(q + 'T00:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === q; };   // '2024-13-45' and '2020-02-30' are not days
 // Every earlier day this category has games on (newest first, at most 30), so a member can read the whole record and not only yesterday's.
@@ -295,7 +295,7 @@ app.post('/api/order/:id/resend', pub, device, async (req, res) => {
 app.get('/api/history', pub, device, (req, res) => {
   const out = blockedDev(req.device) ? [] : C.order.all().filter(o => o.devices.includes(req.device) && !blockedPhone(o.phone) && (o.status === 'paid' || o.status === 'pending')).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map(o => {
     const c = C.cat.get(o.categoryId) || { name: 'Category', icon: 'ball' }, gs = gamesOf(o.categoryId, o.day), t = tally(gs);
-    return { id: o.id, status: o.status === 'hold' ? 'pending' : o.status, category: catPub(Object.assign({ id: o.categoryId, price: 0 }, c)), categoryId: o.categoryId, day: o.day, createdAt: o.createdAt, amount: o.amount, bar: gs.map(g => g.result === 'won' ? 'w' : g.result === 'lost' ? 'l' : 'p'), won: t.won, decided: t.total, games: gs.length };
+    return { id: o.id, status: o.status === 'hold' ? 'pending' : o.status, category: catPub(Object.assign({ id: o.categoryId, price: 0 }, c)), categoryId: o.categoryId, day: o.day, createdAt: o.createdAt, amount: o.amount, bar: gs.map(g => g.result === 'won' ? 'w' : g.result === 'lost' ? 'l' : 'p'), won: t.won, decided: t.total, games: gs.length, slip: o.status === 'paid' ? gs.map(fullGame) : [], totalOdds: totalOdds(gs) };
   });
   res.json({ orders: out });
 });

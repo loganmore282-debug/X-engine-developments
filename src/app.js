@@ -157,7 +157,6 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
     const cats = d.categories.filter(c => !c.free);
     page(head('pawa<b>Tips</b>', HELPB + TG() + `<div class="ibtn" data-go="#/history">${ic('hist', '#a0e31a', 17)}</div>`) + `<div class="sc">
 ${bannerHtml(d.banners)}
-${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all</small></h2><div class="card"><div class="row"><span class="lg">${esc(d.free.league)} &middot; ${esc(d.free.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(d.free.match)}</div><div class="tip"><span>Tip</span><b>${esc(d.free.tip)} &middot; ${od(d.free.odds)}</b></div></div>` : ''}
 <h2>Categories <small>Pay once per category</small></h2>${cats.length ? cats.map(CR).join('') : EMPTY('There are no categories yet.')}${d.footerNotice ? FOOT : ''}</div>` + nav('home')); wire(); startBanners();
   }
   async function vVip(seq) {
@@ -171,7 +170,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     page(head('Free tips', TG()) + `<div class="sc">${skel()}</div>` + nav('gift')); wire();
     let d; try { d = await api('/free'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
-    page(head('Free tips', TG()) + `<div class="sc"><div style="height:10px"></div>${d.games.length ? d.games.map(g => `<div class="card"><div class="row"><span class="lg">${esc(g.category)} &middot; ${esc(g.league)} &middot; ${esc(g.time)}</span><span class="tag tf">FREE</span></div><div class="tm">${esc(g.match)}</div><div class="tip"><span>Tip</span><b>${esc(g.tip)} &middot; ${od(g.odds)}</b></div></div>`).join('') : EMPTY('There are no free tips today yet.', 1)}</div>` + nav('gift')); wire();
+    page(head('Free tips', TG()) + `<div class="sc"><div style="height:2px"></div>${(d.groups || []).length ? d.groups.map(x => SLIP(x.games, d.today, x.totalOdds, x.category.name)).join('') : EMPTY('There are no free tips today yet.', 1)}</div>` + nav('gift')); wire();
   }
   const fdate = ms => { const t = new Date(Number(ms) + 3 * 3600000); return isNaN(t) ? '' : t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };   // Uganda date, 'Sep' like everywhere else (the browser's en-GB gives 'Sept')
   // The News page slides in from the right edge (and back out to the right) (still a full page); the bottom bar stays put. Not replayed for a theme toggle or the 60-second refresh.
@@ -394,6 +393,7 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
       const cards = list.map(o => {
         const s = stat(o), bars = o.bar.length ? o.bar.map(b => `<i class="${b === 'l' ? 'l' : b === 'p' ? 'p' : ''}"></i>`).join('') : '<i class="p"></i>';
         const line = s === 'waiting' ? 'Waiting for payment' : s === 'pending' ? `${o.games} tip${o.games === 1 ? '' : 's'} &middot; pending` : `<b style="color:var(--g);font-size:13px">${o.won} of ${o.decided} won</b>`;
+        if (s !== 'waiting' && (o.slip || []).length) return `<div class="hc hso" data-go="#/o/${esc(o.id)}"><div class="hsoh"><span>Bought ${esc(when(o))}</span><span>${ugx(o.amount)}</span></div>${SLIP(o.slip, o.day, o.totalOdds, o.category.name)}</div>`;   // the same slip as the category page (trophy strip when every tip won)
         return `<div class="hc" ${s === 'waiting' ? '' : `data-go="#/o/${esc(o.id)}"`}><div class="row"><b>${esc(o.category.name)}${o.category.hot ? FL : ''}</b><span class="lg">${esc(when(o))}</span></div><div class="bar">${bars}</div><div class="row"><span class="lg">${line}</span><span class="lg">${ugx(o.amount)}</span></div></div>`;
       }).join('');
       const empty = d.orders.length ? EMPTY('There are no tips here.') : EMPTY('You have not unlocked any tips yet.', 1);
