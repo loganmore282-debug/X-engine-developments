@@ -24,7 +24,7 @@ const { fakeApi, raw, ugDay, ugTime } = require('./fakeapi');
     const put = (live) => call('/sec9/api/categories/' + c.id, { method: 'PUT', body: { name: 'Live', price: 2000, live } });
     ok((await put(true)).j.category.live === true, 'the category stores the Live switch');
     const linked = await wait(async () => { const gs = await games(c.id); return gs.every(g => g.fx) ? gs : null; });
-    ok(!!linked, 'all three games were linked to fixtures'); ok(api.st.calls.date === 1, 'one request found every match of the day (calls ' + api.st.calls.date + ')');
+    ok(!!linked, 'all three games were linked to fixtures'); ok(api.st.calls.date >= 1 && api.st.calls.date <= 3, 'one request per day covers every match, not one per game (calls ' + api.st.calls.date + ')'); ok(api.st.calls.ids === 0, 'the free plan refuses matches-by-id, so the server never asks that way (' + api.st.calls.ids + ')');
     const L = linked || []; ok(L.find(g => g.id === g1.id).fx === 101 && L.find(g => g.id === g3.id).fx === 102 && L.find(g => g.id === g2.id).fx === 103, 'each game got the right fixture (Spurs = Tottenham Hotspur)');
     ok(api.st.seenKey === 'livekey', 'the key is sent in the x-apisports-key header');
     // 3. a live score reaches members
@@ -44,7 +44,7 @@ const { fakeApi, raw, ugDay, ugTime } = require('./fakeapi');
     ok(f1 && f1.result === 'won' && f1.score === '2-1' && f1.resultBy === 'auto', 'Home win 2-1 -> won, score 2-1, marked automatic');
     ok(f2 && f2.result === 'pending' && f2.score === '3-2', 'a combined tip is NOT decided; it keeps the score and waits for the admin');
     ok(f3 && f3.result === 'lost' && f3.resultBy === 'admin', 'a result the admin set by hand is never changed');
-    const idsAfter = api.st.calls.ids; await sleep(1500); ok(api.st.calls.ids === idsAfter, 'finished games are no longer asked about');
+    const idsAfter = api.st.calls.date; await sleep(1500); ok(api.st.calls.date === idsAfter, 'finished games are no longer asked about');
     // 5. editing the teams drops the link
     const ed = (await call('/sec9/api/games/' + g1.id, { method: 'PUT', body: { home: 'Liverpool', away: 'Everton', league: 'L', time: ugTime(), tip: 'Home win', odds: 1.8 } })).j.game;
     ok(ed.fx === null && ed.live === null, 'changing a team clears the old link and the old score');
@@ -58,7 +58,7 @@ const { fakeApi, raw, ugDay, ugTime } = require('./fakeapi');
     // 7. budget guard: with only a few calls left, games that are not overdue are not polled
     const g4 = await addGame('Napoli', 'Roma', 'Home win'); api.st.fixtures.push(raw(104, 'Napoli', 'Roma', 'Serie A', 'NS', null, null, null));
     await call('/sec9/api/games/' + g4.id + '/link', { method: 'POST', body: { fixtureId: 104 } }); await sleep(900);
-    api.st.remaining = 5; await sleep(1200); /* the server learns the new allowance from the next answer */ const before = api.st.calls.ids; await sleep(1600); ok(api.st.calls.ids === before, 'only a few calls left -> it stops polling games that are not overdue');
+    api.st.remaining = 5; await sleep(1200); /* the server learns the new allowance from the next answer */ const before = api.st.calls.date; await sleep(1600); ok(api.st.calls.date === before, 'only a few calls left -> it stops polling games that are not overdue');
     api.st.remaining = 90;
     // 8. settings and the test button; the key never leaves the server
     const s = (await call('/sec9/api/settings')).j; ok(s.live && s.live.keySet === true && s.liveEveryMin === 5, 'settings say the key is set and the interval');

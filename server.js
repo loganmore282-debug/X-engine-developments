@@ -65,7 +65,11 @@ const liveState = { gapMs: 0, lastOk: 0, lastErr: '', lastErrAt: 0 };
 const liveStale = g => {
   const l = g.live; if (!l || !PLAYING.has(l.s)) return false; const now = Date.now(), t = startMs(g);
   if (Number.isFinite(t) && now - t > 4 * 3600000) return true;   // no match lasts this long
-  const s = liveSeen.get(g.id); return s != null && now - s > (Number(process.env.KT_LIVE_STALE_MS) || Math.max(10 * 60000, liveState.gapMs * 1.5 + 120000));
+  const limit = Number(process.env.KT_LIVE_STALE_MS) || Math.max(10 * 60000, liveState.gapMs * 1.5 + 120000), s = liveSeen.get(g.id);
+  if (s != null) return now - s > limit;
+  // not confirmed since the server started: judge by when the score last changed (a half-time break is the longest it can stay the same) and by how long ago the game began
+  if (Number.isFinite(t) && now - t > 150 * 60000) return true;
+  return g.liveAt != null && now - g.liveAt > 25 * 60000;
 };
 const publicGame = g => Object.assign({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away }, g.live && !liveStale(g) ? { live: { s: g.live.s, m: g.live.m, h: g.live.h, a: g.live.a } } : {});
 const fullGame = g => Object.assign(publicGame(g), { odds: Number(g.odds), tip: g.tip, result: g.result || 'pending', score: g.score || '' });
@@ -549,18 +553,19 @@ async function liveTick() {
     liveState.gapMs = every;
     if (!due.length || now - lastPoll < (process.env.KT_LIVE_EVERY_MS ? Number(process.env.KT_LIVE_EVERY_MS) : every)) return;
     if (q.remaining <= LIVE_RESERVE && !overdue) return;
-    lastPoll = now; const ids = [...new Set(due.map(g => g.fx))];
-    for (let i = 0; i < ids.length; i += 20) {
-      let rows; try { rows = await liveCall(() => liveApi.fixturesByIds(ids.slice(i, i + 20))); } catch (e) { console.error('live scores: ' + e.message); liveState.lastErr = String(e.message || 'no answer').slice(0, 200); liveState.lastErrAt = Date.now(); break; }
-      liveState.lastOk = Date.now(); liveState.lastErr = '';
+    // One request per day returns EVERY match of that day with its current status, minute and score. (Asking for matches by id is refused on the free plan: "Free plans do not have access to the Ids parameter".)
+    lastPoll = now;
+    for (const day of [...new Set(due.map(g => g.day))]) {
+      let rows; try { rows = await liveCall(() => liveApi.fixturesByDate(day)); } catch (e) { console.error('live scores: ' + e.message); liveState.lastErr = String(e.message || 'no answer').slice(0, 200); liveState.lastErrAt = Date.now(); break; }
+      liveState.lastOk = Date.now(); liveState.lastErr = ''; dayFixtures.set(day, { at: Date.now(), list: rows });
       const by = new Map(rows.map(f => [f.id, f]));
-      for (const g of due) { const f = by.get(g.fx); if (f) liveApply(g.id, f); }
+      for (const g of due) if (g.day === day) { const f = by.get(g.fx); if (f) liveApply(g.id, f); }
     }
   } catch (e) { console.error('live: ' + e.message); } finally { liveBusy = false; }
 }
 function liveApply(id, f) {
   const g = C.game.get(id); if (!g) return; const patch = {}, snap = liveSnap(f), was = g.live || {}; liveSeen.set(id, Date.now());   // every score the service gives (matching, linking or polling) counts as just confirmed
-  if (was.s !== snap.s || was.m !== snap.m || was.h !== snap.h || was.a !== snap.a) patch.live = snap;
+  if (was.s !== snap.s || was.m !== snap.m || was.h !== snap.h || was.a !== snap.a) { patch.live = snap; patch.liveAt = Date.now(); }
   if (LIVE.FINAL.has(f.s) && Number.isInteger(f.h) && Number.isInteger(f.a)) {
     const score = f.h + '-' + f.a; if (g.score !== score && (g.resultBy !== 'admin' || !g.score)) patch.score = score;
     if ((g.result || 'pending') === 'pending') { const r = LIVE.tipResult(g.tip, g.home, g.away, f.h, f.a); if (r) { patch.result = r; patch.resultBy = 'auto'; } }
