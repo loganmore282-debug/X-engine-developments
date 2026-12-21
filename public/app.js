@@ -123,16 +123,21 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
   let cur = { seq: 0 };
   // A quiet refresh (live update / timer) keeps what is on screen until the new page is ready, keeps the scroll position, and never swaps a list for an error.
   let quietSeq = 0, quietNext = false;
+  let lastHtml = '';
+  const SK_RE = /class="lw"|class="nw nwk"|class="skl"/;   // a loading placeholder
   function page(html, onMount) {
-    const quiet = quietSeq && quietSeq === cur.seq; if (quiet && html.indexOf('class="lw"') >= 0) return;
+    const quiet = quietSeq && quietSeq === cur.seq;
+    // A background refresh never swaps what is on screen for a placeholder, and does nothing at all when nothing changed (so nothing flashes or replays its fade-in).
+    if (quiet && SK_RE.test(html)) return;
+    const sig = html.replace(/ rv"/g, '"'); if (quiet && sig === lastHtml) return; lastHtml = sig;
     const old = quiet && app.querySelector('.sc'), keep = old ? old.scrollTop : 0;
     app.innerHTML = html; const sc = app.querySelector('.sc'); if (sc) sc.scrollTop = keep; if (onMount) onMount();
   }
   const root = () => { if (!/^\/?(index\.html)?$/.test(location.pathname)) history.replaceState(null, '', '/'); };   // on an unknown address (/nope) the bar must still work
   function wire() {
     const pr = $('promo'); if (pr && PROMO && PROMO.cat) pr.addEventListener('click', () => { root(); location.hash = '#/c/' + PROMO.cat; });
-    app.querySelectorAll('[data-go]').forEach(e => e.addEventListener('click', () => { root(); location.hash = e.getAttribute('data-go'); }));
-    app.querySelectorAll('[data-back]').forEach(e => e.addEventListener('click', () => { const f = e.getAttribute('data-back') || ''; if (history.length > 1) history.back(); else location.hash = f.charAt(0) === '#' ? f : '#/'; }));
+    app.querySelectorAll('[data-go]').forEach(e => { if (e.__g) return; e.__g = 1; e.addEventListener('click', () => { root(); location.hash = e.getAttribute('data-go'); }); });
+    app.querySelectorAll('[data-back]').forEach(e => { if (e.__b) return; e.__b = 1; e.addEventListener('click', () => { const f = e.getAttribute('data-back') || ''; if (history.length > 1) history.back(); else location.hash = f.charAt(0) === '#' ? f : '#/'; }); });
     const nx = $('nx'); if (nx) nx.addEventListener('click', () => { if (nx.__go) return; nx.__go = 1; app.querySelectorAll('.top,.sc').forEach(e => { e.classList.remove('sl'); e.classList.add('slo'); }); setTimeout(() => { root(); location.replace(lastOutside); }, 250); });
     const tg = $('tg'); if (tg) tg.addEventListener('click', () => { if (tg.__sw) return; tg.__sw = 1; setTimeout(() => { tg.__sw = 0; }, 800); themeSwap(tg, () => { THEME = THEME === 'light' ? 'dark' : 'light'; lsSet('kt_theme', THEME); applyTheme(); document.querySelectorAll('#tg').forEach(e => { e.innerHTML = ic(THEME === 'light' ? 'moon' : 'sun', '#a0e31a', 17); }); }); });
   }
@@ -235,6 +240,8 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
   }
   async function vHelp(seq) {
     const q = quietNow(seq);
+    // A background refresh of the Help page only refreshes the contact buttons in place: the rest never changes, so it is never redrawn.
+    if (q && app.querySelector('#happ') && app.querySelector('#hct')) { try { const d = await api('/help'); helpC = d.help || null; if (seq === cur.seq && $('hct')) { const h = contactCard(helpC); if ($('hct').innerHTML !== h) $('hct').innerHTML = h; } } catch (_) {} return; }
     page(head('Help', TG(), '#/') + `<div class="sc${q ? ' nq' : ''}"><p class="hint">We are here to help. Reach us in a tap, or find a quick answer below.</p><div id="hct">${helpC ? contactCard(helpC) : ''}</div><div class="hlb">Get the app</div><div class="hcard" id="happ">${appCard()}</div><div class="hlb">Help Centre</div><div class="hcard">${HELP_DOCS.map((x, i) => `<div class="hr" style="--i:${i + 3}" data-go="#/help/${x[0]}"><span class="hi">${ic(x[2], 'currentColor', 22)}</span><span class="hm"><b>${x[1]}</b></span><span class="ha">${ic('next', 'currentColor', 18)}</span></div>`).join('')}</div></div>` + nav('home')); wire();
     wireApp(); if (window.KTA) window.KTA.refresh();
     try { const d = await api('/help'); helpC = d.help || null; if (seq === cur.seq && $('hct')) { const h = contactCard(helpC); if (!$('hct').innerHTML || $('hct').innerHTML !== h) $('hct').innerHTML = h; } } catch (_) {}

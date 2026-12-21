@@ -113,3 +113,7 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 - Admin form says the best size: 1200 x 675. `shrink()` keeps the whole picture: scale so width <= 1200 and height <= 1600, JPEG, under 880 KB. The server only checks type/size (no resizing library).
 - Tests that look at the card picture use `img.fgi` (`ui`, `help`); `test/pics.test.js` proves equal card size and that the face near the top of a tall picture is visible.
 - Icons: the Help "Get the app" bell and phone were redrawn (cleaner bell with a flared lip, wider phone with a bigger arrow and tray line).
+
+## Quiet refresh and live scores (glitch fixes)
+- A background refresh (every SSE signal and every 60 s) must never swap what is on screen for a loading placeholder, and must do nothing when the html did not change (`page()` keeps `lastHtml`, skips placeholders `class="lw|nw nwk|skl"`). `wire()` listeners are guarded so a kept page never double-fires. `vHelp` refreshes only the contact buttons on a quiet pass. `test/flash.test.js` proves it (fails on the old code).
+- A live score is never shown as live when it was not confirmed recently: `liveSeen` (every score the service gives) + `liveStale()` hide an in-play score after `max(10 min, 1.5 x poll gap + 2 min)` or 4 h after kick-off; admin sees the last score marked "not confirmed" and Settings shows last checked / last problem. The poll gap spreads the day's remaining allowance over the half-hours that still have a match (2 to 20 min). `test/stale.test.js`.

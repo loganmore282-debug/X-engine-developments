@@ -58,7 +58,16 @@ const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, vip: 
 const BLOCK_MSG = 'This number or device can no longer buy tips. If you think this is a mistake, contact us from the Help page.';
 const blockedPhone = n => !!(n && C.block.get('p' + n)), blockedDev = d => !!(d && C.block.get('d' + d));
 const paidOrder = (dev, catId, day) => { const o = C.order.all().find(o => o.status === 'paid' && o.categoryId === catId && o.day === day && o.devices.includes(dev)) || null; return o && (blockedPhone(o.phone) || blockedDev(dev)) ? null : o; };
-const publicGame = g => Object.assign({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away }, g.live ? { live: { s: g.live.s, m: g.live.m, h: g.live.h, a: g.live.a } } : {});
+// A score that is "in play" but has not been confirmed for a while is never shown as live: a game that finished while the server could not ask (daily allowance used, service down) would otherwise sit at "12'" for hours.
+const PLAYING = new Set(['1H', '2H', 'ET', 'P', 'LIVE', 'HT', 'BT', 'SUSP', 'INT']);
+const liveSeen = new Map();   // game id -> when the scores service last confirmed it
+const liveState = { gapMs: 0, lastOk: 0, lastErr: '', lastErrAt: 0 };
+const liveStale = g => {
+  const l = g.live; if (!l || !PLAYING.has(l.s)) return false; const now = Date.now(), t = startMs(g);
+  if (Number.isFinite(t) && now - t > 4 * 3600000) return true;   // no match lasts this long
+  const s = liveSeen.get(g.id); return s != null && now - s > (Number(process.env.KT_LIVE_STALE_MS) || Math.max(10 * 60000, liveState.gapMs * 1.5 + 120000));
+};
+const publicGame = g => Object.assign({ id: g.id, time: g.time, league: g.league, match: g.home + ' vs ' + g.away }, g.live && !liveStale(g) ? { live: { s: g.live.s, m: g.live.m, h: g.live.h, a: g.live.a } } : {});
 const fullGame = g => Object.assign(publicGame(g), { odds: Number(g.odds), tip: g.tip, result: g.result || 'pending', score: g.score || '' });
 
 const bannerList = () => C.ban.all().sort((a, b) => a.createdAt - b.createdAt).map(b => ({ id: b.id, v: b.createdAt }));
@@ -340,7 +349,7 @@ function catFields(b, base) {
 adm.post('/api/categories', (req, res) => { const r = catFields(req.body || {}, { createdAt: Date.now(), order: C.cat.all().length }); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(); res.json({ category: C.cat.set(id, Object.assign(r.v, { id })) }); });
 adm.put('/api/categories/:id', (req, res) => { const cur = C.cat.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = catFields(req.body || {}, cur); if (r.error) return res.status(400).json({ error: r.error }); res.json({ category: C.cat.set(cur.id, r.v) }); });
 adm.delete('/api/categories/:id', (req, res) => { for (const g of C.game.all()) if (g.categoryId === req.params.id) C.game.del(g.id); res.json({ ok: C.cat.del(req.params.id) }); });
-adm.get('/api/games', (req, res) => { const day = req.query.day === 'yesterday' ? ugDay(-1) : ugDay(); res.json({ day, games: gamesOf(String(req.query.categoryId || ''), day), totalOdds: totalOdds(gamesOf(String(req.query.categoryId || ''), day)) }); });
+adm.get('/api/games', (req, res) => { const day = req.query.day === 'yesterday' ? ugDay(-1) : ugDay(), gs = gamesOf(String(req.query.categoryId || ''), day); res.json({ day, games: gs.map(g => g.live ? Object.assign({}, g, { liveAge: liveSeen.has(g.id) ? Math.round((Date.now() - liveSeen.get(g.id)) / 1000) : null, liveStale: liveStale(g) }) : g), totalOdds: totalOdds(gs) }); });
 function gameFields(b) {
   const home = str(b.home, 30), away = str(b.away, 30), tip = str(b.tip, 60), league = str(b.league, 40), time = str(b.time, 5), odds = Math.round(Number(b.odds) * 100) / 100;
   if (!home || !away || !tip) return { error: 'Home, away and the tip are needed.' };
@@ -450,7 +459,7 @@ function saveNews(req, res, old) {
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit } }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); const pt = String(b.promoText == null ? '' : b.promoText).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim(); if (pt.length > 120) return res.status(400).json({ error: 'The promo text can be up to 120 characters.' });
   const pc = typeof b.promoCat === 'string' && C.cat.get(b.promoCat) ? b.promoCat : '';
   const every = b.liveEveryMin == null ? (Number(settings().liveEveryMin) || 5) : Math.round(Number(b.liveEveryMin)); if (!(every >= 2 && every <= 15)) return res.status(400).json({ error: 'Check live scores every 2 to 15 minutes.' });
@@ -529,19 +538,28 @@ async function liveTick() {
     }
     // 2. read the score of linked games that are on now (or about to start)
     const due = games.filter(g => g.fx && now > startMs(g) - 10 * 60000), overdue = due.some(g => now > startMs(g) + 110 * 60000);
-    const q = quotaNow(); let every = Math.max(2, Math.min(15, Number(settings().liveEveryMin) || 5)) * 60000; if (q.remaining < 30) every *= 3;
+    const q = quotaNow(), want = Math.max(2, Math.min(15, Number(settings().liveEveryMin) || 5)) * 60000;
+    // The daily allowance (100 on the free plan) must last until it resets at 00:00 UTC (03:00 Uganda): spread what is left over the half-hours that still have a match on, never faster than the admin's setting and never slower than every 20 minutes.
+    let every = want;
+    if (Number.isFinite(q.remaining)) {
+      const spare = q.remaining - LIVE_RESERVE, resetAt = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1);
+      let slots = 0; for (let t = now; t < resetAt; t += 1800000) if (C.game.all().some(g => notDone(g) && t >= startMs(g) - 10 * 60000 && t <= startMs(g) + 150 * 60000)) slots++;
+      every = spare > 0 ? Math.max(want, Math.min(20 * 60000, Math.ceil(Math.max(1, slots * 0.5) * 3600000 / spare))) : 10 * 60000;
+    }
+    liveState.gapMs = every;
     if (!due.length || now - lastPoll < (process.env.KT_LIVE_EVERY_MS ? Number(process.env.KT_LIVE_EVERY_MS) : every)) return;
     if (q.remaining <= LIVE_RESERVE && !overdue) return;
     lastPoll = now; const ids = [...new Set(due.map(g => g.fx))];
     for (let i = 0; i < ids.length; i += 20) {
-      let rows; try { rows = await liveCall(() => liveApi.fixturesByIds(ids.slice(i, i + 20))); } catch (e) { console.error('live scores: ' + e.message); break; }
+      let rows; try { rows = await liveCall(() => liveApi.fixturesByIds(ids.slice(i, i + 20))); } catch (e) { console.error('live scores: ' + e.message); liveState.lastErr = String(e.message || 'no answer').slice(0, 200); liveState.lastErrAt = Date.now(); break; }
+      liveState.lastOk = Date.now(); liveState.lastErr = '';
       const by = new Map(rows.map(f => [f.id, f]));
       for (const g of due) { const f = by.get(g.fx); if (f) liveApply(g.id, f); }
     }
   } catch (e) { console.error('live: ' + e.message); } finally { liveBusy = false; }
 }
 function liveApply(id, f) {
-  const g = C.game.get(id); if (!g) return; const patch = {}, snap = liveSnap(f), was = g.live || {};
+  const g = C.game.get(id); if (!g) return; const patch = {}, snap = liveSnap(f), was = g.live || {}; liveSeen.set(id, Date.now());   // every score the service gives (matching, linking or polling) counts as just confirmed
   if (was.s !== snap.s || was.m !== snap.m || was.h !== snap.h || was.a !== snap.a) patch.live = snap;
   if (LIVE.FINAL.has(f.s) && Number.isInteger(f.h) && Number.isInteger(f.a)) {
     const score = f.h + '-' + f.a; if (g.score !== score && (g.resultBy !== 'admin' || !g.score)) patch.score = score;
