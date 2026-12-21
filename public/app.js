@@ -43,6 +43,7 @@
   }
   let toastT = null;
   function toast(m) { const o = document.querySelector('.toast'); if (o) o.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200); }
+  window.__ktToast = toast;   // alerts.js uses it for the short messages (install, notifications)
 
   // ---------- pieces (same markup as the approved design) ----------
   const MN = [['home', 'Home', '#/'], ['crown', 'VIP', '#/vip'], ['gift', 'Free tips', '#/free'], ['news', 'News', '#/news'], ['hist', 'History', '#/history']];
@@ -215,24 +216,19 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     const rows = r.filter(x => x[2]).map((x, i) => `<a class="hr" style="--i:${i}" href="${esc(x[2])}" target="_blank" rel="noopener noreferrer"><span class="hi">${ic(x[3], 'currentColor', 22)}</span><span class="hm"><b>${x[0]}</b><small>${x[1]}</small></span><span class="ha">${ic('ext', 'currentColor', 18)}</span></a>`).join('');
     return rows ? `<div class="hcard">${rows}</div>` : '';
   };
-  // "Get the app": install it, and turn notifications on or off (news with pictures, and a message when your tips win).
-  let appHow = false;
+  // "Get the app": one tap installs it, one tap turns notifications on or off. No instructions: a short message appears only if the phone cannot.
   const appCard = () => {
-    const K = window.KTA, st = K ? K.state() : { installed: false, canInstall: false, secure: false, push: 'unsupported' };
-    const row = (i, ic2, t, sub, act, key) => `<div class="hr" style="--i:${i}"${key ? ` data-app="${key}" role="button" tabindex="0"` : ''}><span class="hi">${ic(ic2, 'currentColor', 22)}</span><span class="hm"><b>${t}</b><small>${sub}</small></span>${act ? `<span class="ha">${act}</span>` : ''}</div>`;
+    const K = window.KTA, st = K ? K.state() : { installed: false, push: 'unsupported' };
+    const row = (i, ic2, t, sub, act, key) => `<div class="hr" style="--i:${i}" data-app="${key}" role="button" tabindex="0"><span class="hi">${ic(ic2, 'currentColor', 22)}</span><span class="hm"><b>${t}</b><small>${sub}</small></span><span class="ha">${act}</span></div>`;
     const sw = on => `<span class="nsw${on ? ' on' : ''}"><i></i></span>`;
-    const inst = st.installed ? row(3, 'phone', 'Install the app', 'Installed on this phone', '')
-      : st.canInstall ? row(3, 'phone', 'Install the app', appHow ? esc(K.howTo()) : 'Add pawaTips to your home screen.', '<span class="nbt">Install</span>', 'install')
-      : row(3, 'phone', 'Install the app', esc(K ? K.howTo() : ''), '');
-    const P = { on: ['On: news and won tickets.', sw(true), 'push'], off: ['Get news, and know the moment your tips win.', sw(false), 'push'], blocked: ['Blocked. Allow notifications for this site in your browser settings.', '', ''], 'needs-install': ['Install the app first, then turn this on.', '', ''], unsupported: [st.secure ? 'This browser cannot show notifications.' : 'Needs a secure (https) address to work.', '', ''] }[st.push] || ['', '', ''];
-    return inst + row(4, 'bell', 'Notifications', P[0], P[1], P[2]);
+    return row(3, 'phone', 'Install the app', st.installed ? 'Installed on this phone' : 'Add pawaTips to your phone.', st.installed ? '' : '<span class="nbt">Install</span>', 'install')
+      + row(4, 'bell', 'Notifications', 'News and won tickets.', sw(st.push === 'on'), 'push');
   };
   function wireApp() {
     const box = $('happ'); if (!box || box.__w) return; box.__w = 1; const K = window.KTA; if (!K) return;
-    const redraw = () => { const b = $('happ'); if (b) { b.innerHTML = appCard(); } };
+    const redraw = () => { const b = $('happ'); if (b) b.innerHTML = appCard(); };
     const act = async e => { const r = e.target.closest('[data-app]'); if (!r) return; const k = r.getAttribute('data-app');
-      if (k === 'install') { const o = await K.install(); if (o === 'howto') appHow = true; redraw(); }
-      else if (k === 'push') { if (K.state().push === 'on') await K.disable(); else { const o = await K.enable(); if (!o.ok && o.why === 'blocked') toast('Notifications are blocked for this site in your browser settings.'); } redraw(); } };
+      if (k === 'install') await K.tapInstall(); else if (k === 'push') await K.tapPush(); redraw(); };
     box.addEventListener('click', act); box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(e); } });
     K.on(() => redraw());
   }

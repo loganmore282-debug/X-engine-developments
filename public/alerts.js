@@ -56,10 +56,20 @@
     if (!deferred) return Promise.resolve('howto');
     var d = deferred; return Promise.resolve(d.prompt()).then(function () { return d.userChoice; }).then(function (c) { deferred = null; if (c && c.outcome === 'accepted') justInstalled = true; fire(); return c && c.outcome === 'accepted' ? 'accepted' : 'dismissed'; }).catch(function () { return 'howto'; });
   }
-  function howTo() {
-    if (ios) return 'Tap the Share button in Safari, then Add to Home Screen.';
-    if (/android/i.test(ua)) return 'Open the browser menu (the three dots), then tap Install app or Add to Home screen.';
-    return 'Open the browser menu and choose Install pawaTips, or Add to Home screen.';
+  // The one tap on Install: the browser's own box when it offers one, otherwise a short message (iPhones have no install box, so they are told once, on the tap).
+  function say(m) { try { if (win.__ktToast) win.__ktToast(m); } catch (_) {} }
+  function tapInstall() {
+    if (state().installed) { say('pawaTips is already on this phone.'); return Promise.resolve('installed'); }
+    return install().then(function (r) { if (r === 'howto') say(ios ? 'Tap Share, then Add to Home Screen.' : 'Your browser cannot install pawaTips here.'); return r; });
+  }
+  // The one tap on Notifications: on or off; a short message when it cannot.
+  function tapPush() {
+    var s = pushState();
+    if (s === 'on') return disable().then(function () { return 'off'; });
+    if (s === 'needs-install') { say('Add pawaTips to your Home Screen first.'); return Promise.resolve('no'); }
+    if (s === 'unsupported') { say('Notifications are not available here.'); return Promise.resolve('no'); }
+    if (s === 'blocked') { say('Notifications are blocked for this site.'); return Promise.resolve('no'); }
+    return enable().then(function (o) { if (!o.ok && o.why === 'blocked') say('Notifications are blocked for this site.'); else if (!o.ok && o.why === 'error') say('Could not turn notifications on.'); return o.ok ? 'on' : 'no'; });
   }
 
   // ----- the banner above the page (like betPawa's install bar) -----
@@ -76,11 +86,11 @@
     var w = wanted(); if (w === shown) return;
     if (bar) { var old = bar; bar = null; old.classList.remove('in'); doc.documentElement.classList.remove('ib'); setTimeout(function () { old.remove(); }, 320); }
     shown = w; if (!w) return;
-    var t = w === 'notify' ? ['Turn on notifications', 'Get news, and know the moment your tips win.', 'Turn on'] : w === 'ios' ? ['Install pawaTips', 'Tap the Share button, then Add to Home Screen.', ''] : ['Install pawaTips', 'Get tips and win alerts on your phone.', 'Install'];
+    var t = w === 'notify' ? ['Turn on notifications', 'Get news, and know the moment your tips win.', 'Turn on'] : ['Install pawaTips', 'Get tips and win alerts on your phone.', 'Install'];
     var el = doc.createElement('div'); el.className = 'ibar'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', t[0]);
     el.innerHTML = '<img class="ibi" src="/icon-192.png" alt="" width="40" height="40"><div class="ibt"><b>' + esc(t[0]) + '</b><small>' + esc(t[1]) + '</small></div>' + (t[2] ? '<div class="ibb" role="button" tabindex="0">' + esc(t[2]) + '</div>' : '') + '<div class="ibx" role="button" tabindex="0" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></div>';
     doc.body.appendChild(el); bar = el; void el.offsetWidth; el.classList.add('in'); doc.documentElement.classList.add('ib');
-    var act = function () { if (w === 'notify') enable().then(function (r) { if (!r.ok) put('kt_nb_x', String(Date.now() + 14 * DAY)); paint(); }); else install().then(function (r) { if (r === 'howto') { var sm = el.querySelector('small'); if (sm) sm.textContent = howTo(); } else if (r === 'dismissed') { put('kt_ib_x', String(Date.now() + 7 * DAY)); paint(); } }); };
+    var act = function () { if (w === 'notify') enable().then(function (r) { if (!r.ok) put('kt_nb_x', String(Date.now() + 14 * DAY)); paint(); }); else tapInstall().then(function (r) { if (r === 'dismissed') { put('kt_ib_x', String(Date.now() + 7 * DAY)); paint(); } }); };
     var b = el.querySelector('.ibb'); if (b) { b.addEventListener('click', act); b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } }); }
     var x = el.querySelector('.ibx'), close = function () { put(w === 'notify' ? 'kt_nb_x' : 'kt_ib_x', String(Date.now() + (w === 'notify' ? 14 : 7) * DAY)); paint(); };
     x.addEventListener('click', close); x.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); close(); } });
@@ -89,7 +99,7 @@
   win.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; fire(); });
   win.addEventListener('appinstalled', function () { deferred = null; justInstalled = true; fire(); });
   try { matchMedia('(display-mode: standalone)').addEventListener('change', fire); } catch (_) {}
-  win.KTA = { state: state, enable: enable, disable: disable, install: install, howTo: howTo, refresh: refresh, on: function (f) { listeners.push(f); }, badge: function (n) { try { if (n > 0 && nav.setAppBadge) nav.setAppBadge(n); else if (nav.clearAppBadge) nav.clearAppBadge(); } catch (_) {} } };
+  win.KTA = { state: state, enable: enable, disable: disable, install: install, tapInstall: tapInstall, tapPush: tapPush, refresh: refresh, on: function (f) { listeners.push(f); }, badge: function (n) { try { if (n > 0 && nav.setAppBadge) nav.setAppBadge(n); else if (nav.clearAppBadge) nav.clearAppBadge(); } catch (_) {} } };
   if (secure && 'serviceWorker' in nav) reg().catch(function () {});
   // wait for the start-up loader to finish before the banner slides in
   setTimeout(function () { win.__ktAlertsReady = true; refresh().then(paint); }, 2300);
