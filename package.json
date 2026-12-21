@@ -1,1 +1,18 @@
-{"name":"kicktips","version":"1.0.0","private":true,"main":"server.js","scripts":{"start":"node server.js","test":"node test/run-all.js"},"dependencies":{"express":"^4.19.2","web-push":"^4.0.0"}}
+{
+  "name": "kicktips",
+  "version": "1.0.0",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run-all.js",
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "^4.1.0"
+  }
+}
