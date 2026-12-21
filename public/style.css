@@ -185,6 +185,7 @@ body.dark .spn{color:#e8ebec}
 .dlg .dt{font-size:18px;font-weight:800}.dlg .dx{font-size:13.5px;color:var(--m);margin:8px 0 18px;line-height:1.4}
 .dlg .dbtn{display:flex;gap:10px}.dlg .dbtn .btn{flex:1;margin-top:0}
 .btn.red{background:#e60000;color:#fff;box-shadow:none}
+.bdg{font-size:11px;font-weight:700;color:#fff;background:#e60000;border-radius:10px;padding:3px 8px;flex:none}
 @keyframes dlgIn{from{opacity:0;transform:scale(.92) translateY(8px)}to{opacity:1;transform:none}}@keyframes dlgOut{to{opacity:0;transform:scale(.95)}}
 @media (prefers-reduced-motion:reduce){.dlg,.dlg.out{animation:none}}
 
