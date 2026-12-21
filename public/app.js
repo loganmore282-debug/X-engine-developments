@@ -68,7 +68,6 @@
   const head = (title, right, back) => `<div class="top">${back ? `<div class="t2"><span class="bk" data-back="${typeof back === 'string' ? back : '1'}">${ic('back', '#fff', 20)}</span>${title}</div>` : `<div class="logo">${title}</div>`}<div class="tr">${right || ''}</div></div>`;
   const LIVE_ON = ['1H', '2H', 'ET', 'P', 'LIVE'], LIVE_TXT = { HT: 'HT', BT: 'Break', FT: 'FT', AET: 'FT', PEN: 'FT', AWD: 'FT', WO: 'FT', PST: 'Postponed', CANC: 'Cancelled', SUSP: 'Paused', INT: 'Paused', ABD: 'Abandoned' };
   const liveBadge = g => { const l = g.live; if (!l || !l.s) return ''; const on = LIVE_ON.includes(l.s), txt = on ? (l.m != null ? l.m + "'" : 'LIVE') : LIVE_TXT[l.s]; if (!txt) return ''; const sc = Number.isInteger(l.h) && Number.isInteger(l.a) && (on || LIVE_TXT[l.s] === 'HT' || LIVE_TXT[l.s] === 'FT' || LIVE_TXT[l.s] === 'Paused') ? ' &middot; ' + l.h + ' - ' + l.a : ''; return `<div class="lvb${on ? ' on' : ''}">${on ? '<i></i>' : ''}${esc(txt)}${sc}</div>`; };
-  const GM = (g, day, unlocked) => `<div class="g"><div class="tm0"><b>${esc(g.time)}</b><small>${esc(dShort(day))}</small></div><div class="mi"><b>${esc(g.match)}</b><small>${esc(g.league)}</small>${liveBadge(g)}${unlocked ? `<div class="tipl">${esc(g.tip)}</div>` : ''}</div><div class="rt">${unlocked ? `<span class="odd">${od(g.odds)}</span>` : `<div class="lkp">${ic('lock', 'currentColor', 16)}</div>`}</div></div>`;
   // betPawa-style slip: "Multibet n" + status pill, won/lost counts, total odds, then one block per tip (time, ball, match, odds, league, market).
   const legTime = (day, time) => { const m = /^(\d{1,2}):(\d\d)$/.exec(String(time || '')); if (!m || !/^\d{4}-\d\d-\d\d$/.test(String(day))) return esc(String(time || '')); const h = +m[1]; return `${h % 12 || 12}:${m[2]} ${h >= 12 ? 'pm' : 'am'}, ${DOW[dp(day).getUTCDay()]} ${day.slice(8, 10)}/${day.slice(5, 7)}`; };
   const legName = n => esc(String(n || '').replace(/\s+(?:vs\.?|v)\s+/i, ' - '));
@@ -82,6 +81,10 @@
     return `<div class="bs s-${st}">${hero}<div class="bsb"><div class="bh"><div class="bt">Multibet<i class="bnum">${n}</i></div><div class="bpl">${st === 'won' ? '<img class="bti" src="/trophy.webp" alt="" width="26" height="26">' : ''}<span class="pl pl-${st}">${st === 'won' ? 'Won' : st === 'lost' ? 'Lost' : 'Pending'}</span></div></div>`
       + ((w || l) ? `<div class="bcn">${w ? `<span class="cw"><i></i>${w}</span>` : ''}${l ? `<span class="cl"><i></i>${l}</span>` : ''}</div>` : '')
       + `<div class="bo"><span>ODDS</span><b>${od(total)}</b></div>${gs.map(leg).join('')}</div></div>`; };
+  // Today's locked view: the same slip as the results, with a padlock where each tip and odds would be (the server sends neither).
+  const SLIPL = (gs, day, total) => {
+    const leg = g => `<div class="bl"><div class="bl1"><span class="bd">${legTime(day, g.time)}</span><span class="bo2 lk">${ic('lock', 'currentColor', 15)}</span></div><div class="bl2"><span class="bm">${ic('ball2', 'currentColor', 18)}<span>${legName(g.match)}</span></span></div><div class="bld">${esc(g.league)}</div>${liveBadge(g)}<div class="blm lk">${ic('lock', 'currentColor', 12)}<span>Unlock to see the tip</span></div></div>`;
+    return `<div class="bs s-lock"><div class="bsb"><div class="bh"><div class="bt">Multibet<i class="bnum">${gs.length}</i></div><div class="bpl"><span class="pl pl-pending pl-lk">${ic('lock', 'currentColor', 11)}Locked</span></div></div><div class="bo"><span>ODDS</span><b>${od(total)}</b></div>${gs.map(leg).join('')}</div></div>`; };
   // Day switch: Yesterday and Today, plus a pill for every earlier day with games (scrolls sideways, oldest at the left, Today at the right).
   const DLAB = dLong;   // 'Sat 19 Dec', the same helper as the game rows
   const SEG = (on, days, yday) => { const older = (days || []).filter(x => x.day !== yday).map(x => x.day).reverse(), many = older.length > 0; return `<div class="seg${many ? ' many' : ''}">` + older.map(d => `<div data-seg="${d}" class="${on === d ? 'on' : ''}">${DLAB(d)}</div>`).join('') + `<div data-seg="y" class="${on === 'y' ? 'on' : ''}">Yesterday</div><div data-seg="t" class="${on === 't' ? 'on' : ''}">Today</div></div>`; };
@@ -241,7 +244,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
         + SLIP(d.games, d.day, d.totalOdds)
         + (d.orderId ? `<div class="ln2" style="text-align:center"><span id="again" style="text-decoration:underline;cursor:pointer">Text me these tips again</span></div>` : '');
     } else {
-      body = `<div class="sum"><div><div class="k">Total odds</div><div class="big">${od(d.totalOdds)}</div></div><div class="r"><b>${n} game${n === 1 ? '' : 's'}</b><span>First kick-off ${esc(d.firstKickoff || '')}</span></div></div>` + d.games.map(g => GM(g, d.day, false)).join('')
+      body = SLIPL(d.games, d.day, d.totalOdds)
         + (d.hasCode ? `<div class="code"><div class="lg">betPawa booking code</div><div class="c" style="color:var(--m)">&bull;&bull;&bull;&bull;&bull;&bull;</div></div>` : '');
       cta = CTA(`Unlock all ${n} tip${n === 1 ? '' : 's'} &middot; ${ugx(c.price)}`);
     }

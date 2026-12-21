@@ -49,7 +49,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), out = process.argv[2] |
     await p.fill('#lve', '9'); await p.click('#sv'); await sleep(500); ok((await A('/settings')).liveEveryMin === 9, theme + ': the interval is saved');
     api.st.planError = true; await p.click('#lvt'); await p.waitForFunction(() => /Free plans/.test(document.querySelector('#lvr').textContent), null, { timeout: 6000 }); ok(true, theme + ': a plan problem is shown in the API\'s words'); api.st.planError = false;
     // member: the live badge
-    const m = await ctx.newPage(); await m.goto(U + '/'); await m.waitForSelector('.catrow'); await m.click('.catrow >> nth=0'); await m.waitForSelector('.g');
+    const m = await ctx.newPage(); await m.goto(U + '/'); await m.waitForSelector('.catrow'); await m.click('.catrow >> nth=0'); await m.waitForSelector('.bs.s-lock .bl');
     await m.waitForSelector('.lvb.on', { timeout: 6000 }); const lv = await m.locator('.lvb.on').first().innerText(); ok(/33'/.test(lv) && /1 - 0/.test(lv), theme + ': members see "33\' - 1 - 0" (' + lv.replace(/\n/g, ' ') + ')');
     ok(await m.locator('.lvb >> text=FT').count() >= 1, theme + ': a finished game shows FT'); const dot = await m.evaluate(() => { const i = document.querySelector('.lvb.on i'); return i ? getComputedStyle(i).animationName : ''; }); ok(dot === 'lvp', theme + ': the live dot pulses');
     ok(!(await m.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)), theme + ': no sideways scroll'); await sleep(300); await m.screenshot({ path: path.join(out, `${theme}-member.png`) });
