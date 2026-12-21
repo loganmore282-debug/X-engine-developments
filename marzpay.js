@@ -155,5 +155,13 @@ module.exports.FAILED = FAILED;
 module.exports.userMsg = userMsg;
 module.exports.e164 = e164;
 module.exports.BUSY_MSG = BUSY_MSG;
+// The reason MarzPay gives for a failed payment, turned into a plain sentence. Not enough money names the member's own network (MTN or Airtel, from the number); anything else stays the general message.
+const NO_FUNDS = /insufficient|not enough|low balance|no funds|balance is too low|exceeds.*balance/i;
+function failMsg(reason, phone) {
+  if (!NO_FUNDS.test(String(reason || ''))) return FAILED_MSG;
+  const n = String(phone || '').replace(/\D/g, '').slice(-9), who = /^(77|78|76|39|31)/.test(n) ? 'MTN ' : /^(70|74|75|20)/.test(n) ? 'Airtel ' : 'mobile money ';
+  return 'Insufficient funds in your ' + who + 'account to complete this transaction. Please fund your account and try again.';
+}
 module.exports.FAILED_MSG = FAILED_MSG;
+module.exports.failMsg = failMsg;
 module.exports.COUNTRY = COUNTRY;

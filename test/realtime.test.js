@@ -40,10 +40,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.click('#pay'); await p.waitForSelector('#perr'); await sleep(300);
     ok(/Too many tries/.test(await p.locator('#perr').innerText()), 'a payment error stays visible on the sheet');
     await p.unroute('**/api/pay');
-    await p.click('#pay'); await p.waitForSelector('.wait'); await sleep(300);
+    await p.click('#pay'); await p.waitForFunction(() => /Processing/.test((document.querySelector('#pay') || {}).textContent || '')); await sleep(900);
+    ok((await p.locator('.wait').count()) === 0, 'no separate waiting page: Processing stays on the pay page');
     await p.click('#pmx'); await sleep(400); ok((await p.locator('.sheet').count()) === 0, 'the sheet can be closed while waiting for the phone');
+    // 2b. not enough money: the payment fails and the red box names it, with the Pay button back
+    f.st.failReason = 'Insufficient funds in the subscriber account'; await p.click('#cta'); await p.waitForSelector('[data-net="mtn"]'); await p.click('[data-net="mtn"]'); await p.waitForSelector('#ph'); await p.fill('#ph', '0772000333'); await p.click('#pay');
+    await p.waitForFunction(() => /Processing/.test((document.querySelector('#pay') || {}).textContent || '')); await sleep(1300); await fetch(`http://127.0.0.1:${fp}/fake/fail/${Object.keys(f.st.collects).pop()}`);
+    await p.waitForSelector('#perr.box', { timeout: 15000 }); const eb = await p.evaluate(() => { const e = document.querySelector('#perr'); return { t: e.textContent, bg: getComputedStyle(e).backgroundColor, c: getComputedStyle(e).color, pay: document.querySelector('#pay').textContent.trim(), dis: document.querySelector('#pay').classList.contains('dis'), proc: !!document.querySelector('.pcard.proc') }; });
+    ok(eb.t === 'Insufficient funds in your MTN account to complete this transaction. Please fund your account and try again.' && eb.bg === 'rgb(146, 38, 26)' && eb.c === 'rgb(255, 255, 255)', 'not enough money shows the red box with the message (' + eb.t + ' / ' + eb.bg + ')');
+    ok(/^Pay UGX/.test(eb.pay) && !eb.dis && !eb.proc, 'the Pay button is back and the amount is no longer dimmed'); f.st.failReason = '';
+    await p.click('#pmx'); await sleep(400);
     // 3. open it again, pay, and the sheet closes the moment the server settles the payment
-    await p.click('#cta'); await p.waitForSelector('[data-net="mtn"]'); await p.click('[data-net="mtn"]'); await p.waitForSelector('#ph'); await p.fill('#ph', '0772000222'); await p.click('#pay'); await p.waitForSelector('.wait');
+    await p.click('#cta'); await p.waitForSelector('[data-net="mtn"]'); await p.click('[data-net="mtn"]'); await p.waitForSelector('#ph'); await p.fill('#ph', '0772000222'); await p.click('#pay'); await p.waitForFunction(() => /Processing/.test((document.querySelector('#pay') || {}).textContent || ''));
     await sleep(2500); const ref = Object.keys(f.st.collects).pop(); await fetch(`http://127.0.0.1:${fp}/fake/approve/${ref}`); const a0 = Date.now();
     let gone = false; for (let i = 0; i < 60 && !gone; i++) { await sleep(100); gone = (await p.locator('.sheet').count()) === 0; }
     ok(gone, 'the sheet closes by itself once the payment settles'); console.log('settled in', Date.now() - a0, 'ms');
@@ -71,7 +79,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const after = (await A('/categories')).categories.filter(c => c.name === 'Dbl').length; ok(after === 1, 'a double tap on Save makes one category (' + after + ')');
     ok(errs.length === 0, 'no page errors (' + errs.slice(0, 2).join(' | ') + ')');
     await c2.close();
-  } catch (e) { ok(false, 'crashed: ' + e.stack.split('\n').slice(0, 3).join(' | ')); }
+  } catch (e) { ok(false, 'crashed: ' + e.stack.split('\n').slice(0, 6).join(' | ')); }
   await b.close(); srv.kill(); f.stop(); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
   console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);
 })();

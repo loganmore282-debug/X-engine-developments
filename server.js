@@ -6,7 +6,7 @@ try { const s = require(process.env.TIPS_SECRETS_FILE || '/srv/kicktips-secrets/
 const express = require('express');
 const { open, withLock } = require('./store');
 const marz = require('./marzpay')();
-const { e164, SUCCESS, FAILED, FAILED_MSG, userMsg } = require('./marzpay');
+const { e164, SUCCESS, FAILED, FAILED_MSG, userMsg, failMsg } = require('./marzpay');
 const sms = require('./marzsms');
 
 const PORT = Number(process.env.PORT) || 3013;
@@ -180,11 +180,12 @@ async function checkOrder(id, fast) {
       o = C.order.update(id, patch); deliverSms(id).catch(() => {}); return o;
     }
     if (o.status === 'failed') return o;                                   // a late check that found nothing new
-    if (FAILED.has(st)) return C.order.update(id, { status: 'failed', message: FAILED_MSG });
+    if (FAILED.has(st)) return C.order.update(id, { status: 'failed', message: failMsg(tx.message, o.phone) });
     if (Date.now() - o.createdAt > ORDER_TTL) return C.order.update(id, { status: 'failed', timedOut: true, message: FAILED_MSG });
     return o;
   });
 }
+const NO_FUNDS_RE = /insufficient|not enough|low balance|no funds|balance is too low|exceeds.*balance/i;
 const orderOut = o => ({ id: o.id, status: o.status === 'hold' ? 'pending' : o.status, message: o.message || null, smsSent: !!o.smsSentAt });
 
 app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}).device || ''); if (!/^[a-f0-9]{32}$/.test(d)) return res.status(400).json({ error: 'Missing device.' }); req.device = d; next(); }, async (req, res) => {
@@ -208,7 +209,7 @@ app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}
     let o = made.o;
     if (made.fresh) {
       const r = await marz.collect({ amount: o.amount, phone, reference: o.ref, description: 'pawaTips ' + c.name });
-      if (r.status === 'error' && !r.providerDown) { C.order.update(o.id, { status: 'failed', message: userMsg(r) }); return res.status(502).json({ error: userMsg(r) }); }
+      if (r.status === 'error' && !r.providerDown) { const fm = NO_FUNDS_RE.test(String(r.message || '')) ? failMsg(r.message, o.phone) : userMsg(r); C.order.update(o.id, { status: 'failed', message: fm }); return res.status(502).json({ error: fm }); }
     }
     res.json({ orderId: o.id, status: orderOut(o).status });
   } catch (e) { console.error('pay: ' + e.message); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }

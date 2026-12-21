@@ -295,26 +295,25 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
       render(`<div class="pmb" id="pmb">${ic('back', 'currentColor', 18)}<span>Use a different payment method</span></div>
 <div class="pmt">Pay using ${NETS[net].name}</div><div class="pms">Simply enter your mobile money number below. Make sure that you have a mobile money account and enough funds to pay.</div>
 <div class="pcard"><div class="pnum"><div class="nl s" data-n="${net}">${NLOGO[net]}</div><div class="pf2"><small>Your mobile number</small><div class="pin"><span>+256</span><input id="ph" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" placeholder="772 000 111" value="${esc(typed)}"></div></div></div>
-<div class="perr" id="perr">${err ? esc(err) : ''}</div>
+<div class="perr${err ? ' box' : ''}" id="perr">${err ? esc(err) : ''}</div>
 <div class="pam"><span>Amount</span><span class="mut">Fixed price</span></div><div class="pamf"><span class="cur">UGX</span><span class="val">${num}</span></div><div class="pmm">All ${n} tip${n === 1 ? '' : 's'} in ${esc(c.name)}</div>
 <div class="btn dis" id="pay">Pay ${ugx(c.price)}</div></div>
 <div class="pmn"><b>What happens next?</b>Confirm the payment request on your phone and your tips unlock here.</div>
 <div class="pmn"><b>Note:</b>The tips, the betPawa booking code and the link are also texted to this number.</div>
 <div class="pmk"><div class="ck"><i>${ic('check', '#112500', 12)}</i>All ${n} tip${n === 1 ? '' : 's'}, readable straight away</div><div class="ck"><i>${ic('check', '#112500', 12)}</i>betPawa booking code and link</div><div class="ck"><i>${ic('check', '#112500', 12)}</i>A copy texted to your number</div></div>`, slide);
       const ph = $('ph'), pay = $('pay'), pe = $('perr');
-      const check = typing => { const v = nat(ph.value), okLen = /^0?7\d{8}$/.test(v), mine = NETS[net].pre.test(v); let m = ''; if (okLen && !mine) m = 'That looks like ' + (net === 'mtn' ? 'an Airtel' : 'an MTN') + ' number. Choose ' + (net === 'mtn' ? 'Airtel' : 'MTN') + ' instead, or use a ' + NETS[net].name + ' number.'; if (m) pe.textContent = m; else if (typing) pe.textContent = ''; pay.classList.toggle('dis', !(okLen && mine)); return okLen && mine; };
+      const check = typing => { const v = nat(ph.value), okLen = /^0?7\d{8}$/.test(v), mine = NETS[net].pre.test(v); let m = ''; if (okLen && !mine) m = 'That looks like ' + (net === 'mtn' ? 'an Airtel' : 'an MTN') + ' number. Choose ' + (net === 'mtn' ? 'Airtel' : 'MTN') + ' instead, or use a ' + NETS[net].name + ' number.'; if (m) { pe.textContent = m; pe.classList.remove('box'); } else if (typing) { pe.textContent = ''; pe.classList.remove('box'); } pay.classList.toggle('dis', !(okLen && mine)); return okLen && mine; };
       ph.addEventListener('input', () => { typed = ph.value; check(true); }); check(); $('pmb').onclick = () => { if (!sheetEl.__busy) pick(); };
       pay.onclick = () => { if (pay.classList.contains('dis') || sheetEl.__busy) return; start(nat(ph.value)); };
     };
     async function start(phone) {
-      const sh = sheetEl; lsSet('kt_phone', phone); sheetEl.__busy = true; const pay = $('pay'); pay.classList.add('busy'); pay.innerHTML = 'Processing' + DOTS; $('ph').disabled = true; const pb = $('pmb'); if (pb) pb.style.opacity = '.4';
+      const sh = sheetEl; lsSet('kt_phone', phone); sheetEl.__busy = true; const pay = $('pay'); pay.classList.add('busy', 'dis'); pay.innerHTML = 'Processing' + DOTS; sheetEl.querySelector('.pcard').classList.add('proc'); $('perr').textContent = ''; $('perr').classList.remove('box'); $('ph').disabled = true; const pb = $('pmb'); if (pb) pb.style.opacity = '.4';
       let r; try { r = await api('/pay', { method: 'POST', body: { device: DEV, categoryId: c.id, phone } }); } catch (e) { if (sheetEl !== sh) return; sheetEl.__busy = false; return form(e.message); }
       if (sheetEl !== sh) return;   // closed while the request was on its way: the order is kept and still settles in the background
       poll(r.orderId, Date.now());
     }
-    function waiting(id, msg) { sheetEl.__wait = 1; render(`<div class="wait"><div class="spin"></div><b>${esc(msg || 'Check your phone')}</b><div class="lg">Approve the mobile money prompt on your phone. This page unlocks by itself once you do.</div><div class="wd">Waiting for confirmation${DOTS}</div></div>`, true); }
     function poll(id, t0) {
-      waiting(id, 'Approve the payment on your phone');
+      sheetEl.__wait = 1;   // the prompt is on the phone: the sheet stays on the same page showing Processing, and can be closed
       const sh = sheetEl, tick = async () => {
         if (!sheetEl || sheetEl !== sh) return;
         let s; try { s = await api('/order/' + id); } catch (_) { if (sheetEl !== sh) return; if (Date.now() - t0 > 4 * 60000) { sheetEl.__busy = false; sheetEl.__wait = 0; return form('We could not reach the server. If money left your phone, your tips will still unlock and be texted to you.'); } pollT = setTimeout(tick, 3000); return; }

@@ -76,9 +76,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .empty{margin:30px 24px;text-align:center;color:var(--m);font-size:13px;line-height:1.6}
 .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ch);color:#fff;border-radius:14px;padding:11px 16px;font-size:13px;font-weight:700;z-index:50;max-width:88%;text-align:center;box-shadow:0 6px 20px #0004}
 body.dark .toast{background:#31373a}
-.spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--ln);border-top-color:#9ce800;animation:sp .9s linear infinite;margin:14px auto}
+
 @keyframes sp{to{transform:rotate(360deg)}}
-.wait{text-align:center;padding:10px 4px 6px}.wait b{font-size:15px;display:block;margin-top:4px}.wait .lg{margin-top:6px;line-height:1.5}
+
 .sk{margin:0 16px 10px;height:64px;border-radius:18px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:sh 1.2s linear infinite}
 @keyframes sh{to{background-position:-200% 0}}
 .ico{width:40px;height:40px}
@@ -199,7 +199,7 @@ body.dark .spn{color:#e8ebec}
 
 /* unlock sheet: tall, betPawa-style deposit pages */
 .sheet.tall{top:9%;max-height:none;background:var(--bg);color:var(--t);padding:8px 16px 26px;border-radius:22px 22px 0 0}
-.pmx{position:absolute;right:14px;top:12px;width:32px;height:32px;border-radius:50%;background:var(--card);color:var(--t);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pmx{position:absolute;z-index:2;right:14px;top:12px;width:32px;height:32px;border-radius:50%;background:var(--card);color:var(--t);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .pmt{font-size:19px;font-weight:800;letter-spacing:-.3px;margin:8px 0 6px;padding-right:36px}
 .pms{font-size:13px;line-height:1.5;margin-bottom:12px}
 .pmw{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:4px}.pmw b{font-size:12px;background:#9ce800;color:#112500;border-radius:20px;padding:5px 10px;line-height:14px}.pmw span{background:var(--card);border-radius:20px;padding:5px 10px;line-height:14px;font-size:12px;font-weight:700;color:var(--m)}
@@ -211,14 +211,14 @@ body.dark .spn{color:#e8ebec}
 .pcard{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:12px;box-shadow:var(--sh);margin-top:6px}
 .pnum{background:var(--bg);border:1px solid var(--ln);border-radius:14px;padding:10px 12px;display:flex;gap:12px;align-items:center}
 .pf2{flex:1;min-width:0}.pf2 small{font-size:11.5px;color:var(--m);display:block}.pin{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:16px;font-weight:600}.pin span{color:var(--t)}.pin input{background:none;border:0;outline:0;color:var(--t);font:inherit;width:100%;min-width:0;padding:2px 0}
-.perr{color:#e60000;font-size:12px;line-height:1.4;margin:8px 2px 0}.perr:empty{display:none}
+.perr{color:#e60000;font-size:12px;line-height:1.4;margin:8px 2px 0}.perr:empty{display:none}.perr.box{background:#92261a;color:#fff;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.45;margin:10px 0 4px}.pcard.proc .pam,.pcard.proc .pamf,.pcard.proc .pmm{opacity:.45}
 .pam{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;margin:14px 2px 7px}.pam .mut{font-size:12px;color:var(--m)}
 .pamf{display:flex;border:1px solid var(--ln);border-radius:14px;overflow:hidden;background:var(--bg)}.pamf .cur{padding:11px 14px;font-size:14px;border-right:1px solid var(--ln);color:var(--m)}.pamf .val{padding:11px 14px;font-weight:700;font-size:15px;flex:1}
 .pmm{font-size:12px;color:var(--m);margin:7px 2px 12px}
 .pcard .btn.dis{background:var(--card2);color:var(--m);box-shadow:none;opacity:1}.pcard .btn.busy{pointer-events:none}
 .pmn{font-size:13px;line-height:1.5;margin:14px 2px 0}.pmn b{font-weight:800;margin-right:7px}
 .pmk{margin:14px 2px 0}
-.wait .wd{margin-top:12px;font-size:12px;color:var(--m)}
+
 .dts i{font-style:normal;margin-left:.16em;animation:dtv 3s linear infinite}.dts i:nth-child(1){animation:none}.dts i:nth-child(2){opacity:0;animation-name:dt2}.dts i:nth-child(3){opacity:0;animation-name:dt3}
 @keyframes dt2{0%,33.3%{opacity:0}33.4%,100%{opacity:1}}@keyframes dt3{0%,66.6%{opacity:0}66.7%,100%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.dts i:nth-child(2),.dts i:nth-child(3){animation:none;opacity:1}}

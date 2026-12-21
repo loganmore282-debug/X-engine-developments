@@ -68,7 +68,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const slowPay = async r => { await sleep(4300); try { await r.continue(); } catch (_) {} }; await p.route('**/api/pay', slowPay); await p.click('#pay'); await p.waitForFunction(() => { const b = document.querySelector('#pay'); return b && /Processing/.test(b.textContent); }); await sleep(120);
     const dots = []; for (let k = 0; k < 7; k++) { dots.push(await p.evaluate(() => [...document.querySelectorAll('#pay .dts i')].filter(i => getComputedStyle(i).opacity === '1').length)); await sleep(500); }
     ok(Math.min(...dots) === 1 && Math.max(...dots) === 3 && dots.includes(2), theme + ': Processing dots grow one by one and start over (' + dots.join(',') + ')'); await shot('processing');
-    await p.waitForSelector('.spin'); await p.unroute('**/api/pay', slowPay); ok(/Waiting for confirmation/.test(await p.locator('.wd').innerText()) && (await p.locator('.wd .dts i').count()) === 3, theme + ': the waiting page has the dots too'); await shot('waiting');
+    await p.unroute('**/api/pay', slowPay); await sleep(5200);   // the request has gone through and the prompt is on the phone: the page does not change
+    ok((await p.locator('.wait').count()) === 0 && (await p.locator('.spin').count()) === 0, theme + ': there is no separate waiting page');
+    ok(/Processing/.test(await p.locator('#pay').innerText()) && (await p.locator('#pay .dts i').count()) === 3 && await p.evaluate(() => document.querySelector('#pay').classList.contains('dis')), theme + ': the grey Processing button stays on the same page while the phone is asked');
+    ok(await p.evaluate(() => +getComputedStyle(document.querySelector('.pcard .pam')).opacity < 0.9 && !!document.querySelector('.pcard.proc')), theme + ': the Amount block is dimmed while processing'); await shot('waiting');
     const ref = Object.keys(f.st.collects).pop(); await fetch(`http://127.0.0.1:${fp}/fake/approve/${ref}`);
     await p.waitForFunction(() => /7KQ9XA/.test(document.body.innerText), null, { timeout: 15000 }); await sleep(600); await shot('revealed');
     ok(/Both teams to score/.test(await p.content()), theme + ': tips visible after paying'); ok(/7KQ9XA/.test(await p.content()), theme + ': booking code visible');

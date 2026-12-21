@@ -61,7 +61,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // failed payment
     f.st.collectFail = false; const p4 = await call('/api/pay', { method: 'POST', body: { device: 'c'.repeat(32), categoryId: c1.id, phone: '0756000333' } }); const ref4 = Object.keys(f.st.collects)[2];
     await fetch(`http://127.0.0.1:${fp}/fake/fail/${ref4}`); await sleep(1700);
-    ok((await call('/api/order/' + p4.j.orderId, { h: { 'x-device': 'c'.repeat(32) } })).j.status === 'failed', 'failed payment shows failed');
+    const o4 = (await call('/api/order/' + p4.j.orderId, { h: { 'x-device': 'c'.repeat(32) } })).j;
+    ok(o4.status === 'failed', 'failed payment shows failed'); ok(/^This payment was not completed/.test(o4.message), 'a failure with no reason keeps the general message');
+    // not enough money: the member is told so, naming their own network (0756 is Airtel)
+    f.st.failReason = 'Insufficient funds in the subscriber account'; const p5 = await call('/api/pay', { method: 'POST', body: { device: 'd'.repeat(32), categoryId: c1.id, phone: '0756000444' } }); const ref5 = Object.keys(f.st.collects).pop();
+    await fetch(`http://127.0.0.1:${fp}/fake/fail/${ref5}`); await sleep(1700);
+    const o5 = (await call('/api/order/' + p5.j.orderId, { h: { 'x-device': 'd'.repeat(32) } })).j;
+    ok(o5.status === 'failed' && o5.message === 'Insufficient funds in your Airtel account to complete this transaction. Please fund your account and try again.', 'not enough money: a clear message naming Airtel: ' + o5.message); f.st.failReason = '';
     // history + results
     const g = (await A('/games?categoryId=' + c1.id)).j.games[0]; await A('/games/' + g.id + '/result', 'POST', { result: 'won', score: '2-1' });
     const h = (await call('/api/history')).j; ok(h.orders.length === 1 && h.orders[0].bar[0] === 'w', 'history shows the result');
