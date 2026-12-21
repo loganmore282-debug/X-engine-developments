@@ -184,7 +184,7 @@ app.get('/api/home', pub, (req, res) => {
 app.get('/api/free', pub, (req, res) => {
   const today = ugDay(), out = [], groups = [];
   for (const c of C.cat.all().filter(c => c.free)) { const gs = gamesOf(c.id, today); if (!gs.length) continue; for (const g of gs) out.push(Object.assign({ category: c.name }, fullGame(g))); groups.push({ category: catPub(c), games: gs.map(fullGame), totalOdds: totalOdds(gs) }); }
-  res.json({ today, games: out, groups });
+  res.json({ today, games: out, groups, categories: C.cat.all().filter(c => c.free).map(catPub) });
 });
 const realDay = q => { const t = Date.parse(q + 'T00:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === q; };   // '2024-13-45' and '2020-02-30' are not days
 // Every earlier day this category has games on (newest first, at most 30), so a member can read the whole record and not only yesterday's.

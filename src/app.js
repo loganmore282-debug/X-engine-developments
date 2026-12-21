@@ -166,10 +166,11 @@ ${bannerHtml(d.banners)}
     const v = d.categories.filter(c => !c.free);   // every paid category is a VIP category, no switch to flip
     page(head('VIP', TG()) + `<div class="sc"><div style="height:10px"></div>${v.length ? v.map(CR).join('') : EMPTY('There are no VIP tips yet.', 1)}${d.footerNotice ? FOOT : ''}</div>` + nav('crown')); wire();
   }
-  async function vFree(seq) {
+  async function vFree(seq, which) {
     page(head('Free tips', TG()) + `<div class="sc">${skel()}</div>` + nav('gift')); wire();
     let d; try { d = await api('/free'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
+    if ((d.categories || []).length === 1) return vCategory(seq, d.categories[0].id, which, true);   // the free category: Today / Yesterday / earlier days, booking code and link, like VIP
     page(head('Free tips', TG()) + `<div class="sc"><div style="height:2px"></div>${(d.groups || []).length ? d.groups.map(x => SLIP(x.games, d.today, x.totalOdds, x.category.name)).join('') : EMPTY('There are no free tips today yet.', 1)}</div>` + nav('gift')); wire();
   }
   const fdate = ms => { const t = new Date(Number(ms) + 3 * 3600000); return isNaN(t) ? '' : t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };   // Uganda date, 'Sep' like everywhere else (the browser's en-GB gives 'Sept')
@@ -266,13 +267,14 @@ ${bannerHtml(d.banners)}
     const tog = e => { const it = e.currentTarget.parentNode, on = !it.classList.contains('open'); it.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     app.querySelectorAll('[data-q]').forEach(e => { e.addEventListener('click', tog); e.addEventListener('keydown', k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); tog(k); } }); });
   }
-  async function vCategory(seq, id, which) {   // which: '' = today, 'y' = yesterday, 'YYYY-MM-DD' = an earlier day
-    page(head('&nbsp;', TG(), true) + `<div class="sc">${skel(1)}</div>` + nav('home')); wire();
+  async function vCategory(seq, id, which, fr) {   // which: '' = today, 'y' = yesterday, 'YYYY-MM-DD' = an earlier day; fr: the Free tips tab (the free category drawn as a category: no back arrow, Free tips bar, days switch inside #/free)
+    const base = fr ? '#/free' : '#/c/' + id, NV = fr ? 'gift' : 'home';
+    page((fr ? head('Free tips', TG()) : head('&nbsp;', TG(), true)) + `<div class="sc">${skel(1)}</div>` + nav(NV)); wire();
     let d; try { d = await api('/category/' + encodeURIComponent(id) + (which ? '?day=' + (which === 'y' ? 'yesterday' : which) : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
     if (which && which !== 'y' && d.day !== which) which = '';   // the server did not accept that date (made up or in the future): show today
     const yest = !!which;
-    const c = d.category, n = d.games.length, title = esc(c.name) + (c.hot ? FL : '');
+    const c = d.category, n = d.games.length, title = fr ? 'Free tips' : esc(c.name) + (c.hot ? FL : '');
     let body = '', cta = '', right = TG();
     const segHtml = SEG(which || 't', d.days, d.yday);
     if (yest) {
@@ -282,7 +284,7 @@ ${bannerHtml(d.banners)}
     } else if (d.unlocked) {
       const open = d.link ? `<a class="btn alt" style="margin-top:8px" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${ic('ext', 'currentColor', 16)}Open on betPawa</a>` : '';
       const ph = d.phone ? '0' + d.phone.slice(0, 3) + ' ' + d.phone.slice(3, 6) + ' ' + d.phone.slice(6) : '';
-      right = `<div class="pill">${ic('check', '#a0e31a', 14)}${c.free ? 'Free' : 'Unlocked'}</div>`;
+      if (!fr) right = `<div class="pill">${ic('check', '#a0e31a', 14)}${c.free ? 'Free' : 'Unlocked'}</div>`;
       body = (d.code ? `<div class="code" style="margin-top:10px;border-style:solid"><div class="row"><div class="lg">betPawa booking code</div>${ph ? `<div class="lg">Texted to ${esc(ph)}</div>` : ''}</div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${open}</div>` : '')
         + SLIP(d.games, d.day, d.totalOdds, c.name)
         + (d.orderId ? `<div class="ln2" style="text-align:center"><span id="again" style="text-decoration:underline;cursor:pointer">Text me these tips again</span></div>` : '');
@@ -291,14 +293,14 @@ ${bannerHtml(d.banners)}
         + (d.hasCode ? `<div class="code"><div class="lg">betPawa booking code</div><div class="c" style="color:var(--m)">&bull;&bull;&bull;&bull;&bull;&bull;</div></div>` : '');
       cta = CTA(`Unlock all ${n} tip${n === 1 ? '' : 's'} &middot; ${ugx(c.price)}`);
     }
-    page(head(title, right, true) + `<div class="sc"><div class="sgw" id="sgw">${segHtml}</div>${body}</div>${cta}` + nav('home'), () => {
+    page((fr ? head(title, right) : head(title, right, true)) + `<div class="sc"><div class="sgw" id="sgw">${segHtml}</div>${body}</div>${cta}` + nav(NV), () => {
       wire();
       // Yesterday/Today slide away while scrolling down (more room for the games) and come back on any scroll up
       const scEl = app.querySelector('.sc'), sg = $('sgw'); if (scEl && sg) { let last = 0; scEl.addEventListener('scroll', () => { const t = scEl.scrollTop, dlt = t - last; if (t <= 24 || dlt < -4) sg.classList.remove('hide'); else if (dlt > 4) sg.classList.add('hide'); last = t; }, { passive: true }); }
-      app.querySelectorAll('[data-seg]').forEach(e => e.addEventListener('click', () => { const v = e.getAttribute('data-seg'), nw = v === 't' ? '' : v; if (nw !== (which || '')) location.replace('#/c/' + id + (nw ? '?d=' + nw : '')); }));   // replace, not push: switching Yesterday/Today many times must not pile up Back steps
+      app.querySelectorAll('[data-seg]').forEach(e => e.addEventListener('click', () => { const v = e.getAttribute('data-seg'), nw = v === 't' ? '' : v; if (nw !== (which || '')) location.replace(base + (nw ? '?d=' + nw : '')); }));   // replace, not push: switching Yesterday/Today many times must not pile up Back steps
       
       { const sg2 = app.querySelector('.seg.many'), on = sg2 && sg2.querySelector('.on'); if (sg2 && on) sg2.scrollLeft = Math.max(0, on.offsetLeft - (sg2.clientWidth - on.offsetWidth) / 2); }   // the chosen day is centred when there are many
-      const cb = $('cta'); if (cb) cb.onclick = () => openSheet(c, d.todayGames || d.games.length || 0, () => { location.hash = '#/c/' + id; route(); });
+      const cb = $('cta'); if (cb) cb.onclick = () => openSheet(c, d.todayGames || d.games.length || 0, () => { location.hash = base; route(); });
       const cp = $('cp'); if (cp) cp.onclick = () => copyText(d.code);
       const ag = $('again'); if (ag) ag.onclick = async () => { try { await api('/order/' + d.orderId + '/resend', { method: 'POST', body: {} }); toast('Sent. The text is on its way.'); } catch (e) { toast(e.message); } };
     });
@@ -441,7 +443,7 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
     if (!/^\/?(index\.html)?$/.test(location.pathname)) return v404(seq);
     if (p === '/' || p === '') vHome(seq);
     else if (p === '/vip') vVip(seq);
-    else if (p === '/free') vFree(seq);
+    else if (p === '/free') vFree(seq, ((/(?:^|&)d=(y|\d{4}-\d\d-\d\d)(?:&|$)/.exec(qs) || [])[1] || ''));
     else if (p === '/news') vNews(seq);
     else if ((m = /^\/n\/([a-f0-9-]{36})$/.exec(p))) vArticle(seq, m[1]);
     else if (p === '/help') vHelp(seq);
