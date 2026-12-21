@@ -52,7 +52,7 @@ const gamesOf = (catId, day) => C.game.all().filter(g => g.categoryId === catId 
 const totalOdds = gs => gs.length ? Math.round(gs.filter(g => g.result !== 'void').reduce((p, g) => p * Number(g.odds), 1) * 100) / 100 : 0;
 const tally = gs => { const won = gs.filter(g => g.result === 'won').length, lost = gs.filter(g => g.result === 'lost').length; return { won, lost, total: won + lost }; };
 function rate7() { let won = 0, tot = 0; for (let i = 1; i <= 7; i++) { const set = new Set(C.cat.all().map(c => c.id)); for (const g of C.game.all()) if (g.day === ugDay(-i) && set.has(g.categoryId)) { if (g.result === 'won') { won++; tot++; } else if (g.result === 'lost') tot++; } } return tot >= 5 ? Math.round(won * 100 / tot) : null; }
-const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, vip: !!c.vip, free: !!c.free, price: c.free ? 0 : c.price });
+const catPub = c => ({ id: c.id, name: c.name, icon: c.icon, hot: !!c.hot, vip: !c.free, free: !!c.free, price: c.free ? 0 : c.price });
 // Blocked people (Users tab in admin): a blocked phone number and every device it used cannot buy, restore history, get texts or read paid tips.
 const BLOCK_MSG = 'This number or device can no longer buy tips. If you think this is a mistake, contact us from the Help page.';
 const blockedPhone = n => !!(n && C.block.get('p' + n)), blockedDev = d => !!(d && C.block.get('d' + d));
@@ -284,7 +284,7 @@ function catFields(b, base) {
   const free = !!b.free, price = Math.round(Number(b.price) || 0); if (!free && !(price >= 500 && price <= 1000000)) return { error: 'The price must be between 500 and 1,000,000.' };
   const link = str(b.link, 200); if (link && !/^https?:\/\/[^\s<>"']+$/i.test(link)) return { error: 'The link must start with http:// or https://.' };
   const code = str(b.code, 24); if (code && !/^[A-Za-z0-9-]+$/.test(code)) return { error: 'The booking code can only have letters, numbers and dashes.' };
-  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, vip: !!b.vip, live: !!b.live, code, link }) };
+  return { v: Object.assign({}, base, { name, icon: ICONS.includes(b.icon) ? b.icon : (base.icon || 'ball'), price: free ? 0 : price, free, hot: !!b.hot, live: !!b.live, code, link }) };
 }
 adm.post('/api/categories', (req, res) => { const r = catFields(req.body || {}, { createdAt: Date.now(), order: C.cat.all().length }); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(); res.json({ category: C.cat.set(id, Object.assign(r.v, { id })) }); });
 adm.put('/api/categories/:id', (req, res) => { const cur = C.cat.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = catFields(req.body || {}, cur); if (r.error) return res.status(400).json({ error: r.error }); res.json({ category: C.cat.set(cur.id, r.v) }); });

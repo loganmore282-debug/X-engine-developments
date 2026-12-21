@@ -5,7 +5,7 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 
 - The site is called **pawaTips** (owner's choice); folders, pm2 process (`kicktips-server`) and the git branch keep the old code name `kicktips`.
 - Start-up loader: near-white page, italic black "pawa" + lime "Tips", pale-green line with two broken lime bars running across it one after the other (`#splash` in `public/index.html`, hidden by `public/app.js` after 1.5 s; the spinner + skeletons then show where the categories load; the spinner is used only for categories, other pages show plain skeleton cards)
-- Icon: the owner's "pT" logo (`public/icon-*.png`, `favicon-*.png`, `apple-touch-icon.png`, `manifest.webmanifest`). Bottom bar: Home, VIP (categories flagged VIP in admin), Free tips, History; the full category list lives on Home.
+- Icon: the owner's "pT" logo (`public/icon-*.png`, `favicon-*.png`, `apple-touch-icon.png`, `manifest.webmanifest`). Bottom bar: Home, VIP (every paid category appears there automatically; there is no VIP switch any more, `catPub.vip = !free`), Free tips, History; the full category list lives on Home.
 - Admin > Games > "Paste many games": `adminui/parse.js` arranges pasted lines (time, teams, league, tip, odds) into editable rows; `POST /api/games/bulk` adds them all-or-nothing (max 60).
 - Bottom bar is **full width and flat** like betPawa (no rounded pill, no margins; bg = page bg in dark / white in light; inactive `#abafb2`, active lime `#9ce800` icon + label, 11 px labels, 20 px icons), flush with the screen bottom; the promo strip sits right above it.
 - Hot flame = solid `#fe993f`, traced from the owner's betPawa flame (14 px tall); promo bar = lime strip above the bottom bar, text + target category set in admin > Settings (`/api/promo`, settings `promoOn/promoText/promoCat`, cached in localStorage `kt_promo`).
@@ -94,3 +94,5 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 - The live-score time handling is correct: every API call sends `timezone=Africa/Kampala`, games are typed in Uganda time, and both sides are compared in Uganda time. The "3 hours" is only a lead time, not a timezone offset.
 - The server now searches for a game's match as soon as the game exists (one request for the whole day, cached 3 h; window 30 h before kick-off). Scores are still read only from 3 hours before kick-off. `test/early.test.js` proves it.
 - Yesterday / older-day pages no longer show the Unlock button (members unlock on Today).
+
+- Type scale (member app): page title 16-19, section heading 15, body 13-13.5, labels 11.5-12. The unlock/payment sheet was one step down from its first version (title 19, body 13, method name 15, number 16) so it sits with the rest of the app. The slip header shows the CATEGORY NAME (not "Multibet"), cut with an ellipsis if long.

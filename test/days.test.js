@@ -47,7 +47,7 @@ const ugDay = off => new Date(Date.now() + 3 * 3600000 + off * 86400000).toISOSt
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page itself does not scroll sideways');
     if (process.argv[2]) { fs.mkdirSync(process.argv[2], { recursive: true }); await p.screenshot({ path: path.join(process.argv[2], 'days-today.png') }); }
     const len0 = await p.evaluate(() => history.length);
-    await p.click('[data-seg="' + ugDay(-2) + '"]'); await p.waitForSelector('.bs'); await sleep(400);
+    await p.click('[data-seg="' + ugDay(-2) + '"]'); await p.waitForSelector('.bs:not(.s-lock)'); await sleep(400);
     const rec = await p.locator('.bs').innerText(); ok(/Won/.test(rec) && /WINNING ALL 2 TIPS/.test(rec), 'an older day whose tips all won shows the Won slip with the congratulations banner (' + rec.replace(/\s+/g, ' ').slice(0, 90) + ')');
     ok((await p.locator('.bo2.w').count()) === 2 && (await p.evaluate(() => document.querySelector('.seg .on').getAttribute('data-seg'))) === ugDay(-2), 'its two won tips show and its pill is lit');
     ok(await p.evaluate(() => { const s = document.querySelector('.seg'), e = s.querySelector('.on'), r = e.getBoundingClientRect(), q = s.getBoundingClientRect(); return r.left >= q.left - 1 && r.right <= q.right + 1; }), 'the chosen pill is brought fully into view');

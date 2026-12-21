@@ -93,7 +93,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok((await A('/games', 'POST', { categoryId: c1.id, home: '<b>x', away: 'y', league: '', time: '25:99', tip: 't', odds: 2 })).s === 400, 'bad kick-off refused');
     ok((await A('/games', 'POST', { categoryId: c1.id, home: 'a', away: 'b', league: '', time: '20:00', tip: 't', odds: 0.5 })).s === 400, 'bad odds refused');
     // bulk add + VIP flag
-    const vc = (await A('/categories', 'POST', { name: 'VIP slip', price: 5000, vip: true })).j.category; ok(vc.vip === true && (await call('/api/home')).j.categories.find(c => c.id === vc.id).vip === true, 'VIP flag saved and shown');
+    const vc = (await A('/categories', 'POST', { name: 'VIP slip', price: 5000 })).j.category; const fc = (await A('/categories', 'POST', { name: 'Gift picks', free: true })).j.category; { const hc = (await call('/api/home')).j.categories; ok(hc.find(c => c.id === vc.id).vip === true && hc.find(c => c.id === fc.id).vip === false, 'every paid category is VIP on its own, a free one is not (no switch)'); }
     const bk = await A('/games/bulk', 'POST', { categoryId: vc.id, day: 'today', games: [{ time: '20:00', home: 'A', away: 'B', league: 'L', tip: 'T1', odds: '1.5' }, { time: '21:00', home: 'C', away: 'D', league: '', tip: 'T2', odds: '2.1' }] });
     ok(bk.s === 200 && bk.j.added === 2 && (await A('/games?categoryId=' + vc.id)).j.games.length === 2, 'bulk add adds every game');
     const bad = await A('/games/bulk', 'POST', { categoryId: vc.id, day: 'today', games: [{ time: '20:00', home: 'E', away: 'F', league: '', tip: 'T3', odds: '1.5' }, { time: '99:99', home: 'G', away: 'H', league: '', tip: 'T4', odds: '1.5' }] });

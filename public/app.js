@@ -140,7 +140,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     page(head('VIP', TG()) + `<div class="sc">${skel(1)}</div>` + nav('crown')); wire();
     let d; try { d = await api('/home'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
-    const v = d.categories.filter(c => c.vip);
+    const v = d.categories.filter(c => !c.free);   // every paid category is a VIP category, no switch to flip
     page(head('VIP', TG()) + `<div class="sc"><div style="height:10px"></div>${v.length ? v.map(CR).join('') : EMPTY('There are no VIP tips yet.', 1)}${d.footerNotice ? FOOT : ''}</div>` + nav('crown')); wire();
   }
   async function vFree(seq) {
