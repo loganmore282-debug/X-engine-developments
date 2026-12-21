@@ -120,12 +120,16 @@ app.get('/api/free', pub, (req, res) => {
   for (const c of C.cat.all().filter(c => c.free)) for (const g of gamesOf(c.id, today)) out.push(Object.assign({ category: c.name }, fullGame(g)));
   res.json({ today, games: out });
 });
+const realDay = q => { const t = Date.parse(q + 'T00:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === q; };   // '2024-13-45' and '2020-02-30' are not days
+// Every earlier day this category has games on (newest first, at most 30), so a member can read the whole record and not only yesterday's.
+function pastDays(catId, today) { const by = new Map(); for (const g of C.game.all()) if (g.categoryId === catId && typeof g.day === 'string' && g.day < today) { if (!by.has(g.day)) by.set(g.day, []); by.get(g.day).push(g); } return [...by.keys()].sort().reverse().slice(0, 30).map(d => { const t = tally(by.get(d)); return { day: d, won: t.won, total: t.total }; }); }
 app.get('/api/category/:id', pub, device, (req, res) => {
   const c = C.cat.get(req.params.id); if (!c) return res.status(404).json({ error: 'Category not found.' });
-  const yest = req.query.day === 'yesterday', day = yest ? ugDay(-1) : ugDay(), gs = gamesOf(c.id, day);
-  if (yest) { const t = tally(gs); return res.json({ category: catPub(c), day, games: gs.map(fullGame), summary: t, totalOdds: totalOdds(gs) }); }
+  const today = ugDay(), q = String(req.query.day || ''), asked = /^\d{4}-\d\d-\d\d$/.test(q) && q < today && realDay(q) ? q : '';   // only a real earlier date is accepted
+  const yest = q === 'yesterday' || !!asked, day = asked || (yest ? ugDay(-1) : today), gs = gamesOf(c.id, day), days = pastDays(c.id, today), yday = ugDay(-1);
+  if (yest) { const t = tally(gs); return res.json({ category: catPub(c), day, games: gs.map(fullGame), summary: t, totalOdds: totalOdds(gs), days, yday }); }
   const po = paidOrder(req.device, c.id, day), unlocked = !!c.free || !!po;
-  res.json({ category: catPub(c), day, unlocked, totalOdds: totalOdds(gs), games: gs.map(g => unlocked ? fullGame(g) : publicGame(g)), code: unlocked ? (c.code || '') : null, link: unlocked ? (c.link || '') : null, phone: po ? po.phone : null, orderId: po ? po.id : null, hasCode: !!c.code, firstKickoff: gs.length ? gs[0].time : null });
+  res.json({ category: catPub(c), day, unlocked, totalOdds: totalOdds(gs), games: gs.map(g => unlocked ? fullGame(g) : publicGame(g)), code: unlocked ? (c.code || '') : null, link: unlocked ? (c.link || '') : null, phone: po ? po.phone : null, orderId: po ? po.id : null, hasCode: !!c.code, firstKickoff: gs.length ? gs[0].time : null, days, yday });
 });
 
 // ---- paying ----

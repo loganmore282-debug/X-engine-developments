@@ -26,6 +26,7 @@ h2{font-size:14px;padding:14px 16px 8px;display:flex;justify-content:space-betwe
 .yc{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:10px;font-weight:800;border-radius:20px;padding:3px 8px;background:#9ce800;color:#112500}
 .pr{text-align:right;flex:none}.pr .p{font-size:13px;font-weight:800}.pr .l{font-size:10px;color:var(--m);display:flex;align-items:center;gap:3px;justify-content:flex-end;margin-top:3px}
 .seg{margin:12px 16px 6px;background:var(--seg);border-radius:14px;padding:4px;display:flex}.seg div{flex:1;text-align:center;padding:9px;border-radius:11px;font-size:13px;font-weight:700;color:var(--m)}.seg .on{background:#9ce800;color:#112500}
+.seg.many{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.seg.many::-webkit-scrollbar{display:none}.seg.many div{flex:0 0 auto;padding:9px 16px;white-space:nowrap}
 .sum{margin:10px 16px 8px;border-radius:20px;padding:14px;background:var(--ch);color:#fff;display:flex;justify-content:space-between;align-items:center;position:relative;overflow:hidden}
 body.dark .sum{background:#252a2d}
 .sum .big{font-size:30px;font-weight:800;color:#9ce800;letter-spacing:-1px;line-height:1}.sum .k{font-size:11px;color:#aab0b4;margin-bottom:4px}.sum .r{text-align:right}.sum .r b{display:block;font-size:15px}.sum .r span{font-size:11px;color:#aab0b4}

@@ -68,3 +68,5 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 
 - **Back button and tabs:** the Yesterday/Today switch uses `location.replace`, so it never adds history entries (before, six switches meant six Back presses). The unlock sheet's number page (and the waiting page) slide up from the bottom like the first step (`render(inner, slide)`); an error redraw stays put.
 - **Help icons:** book, doc, cookie, telegram and whatsapp were redrawn by an agent (cleaner at 22 px); the Terms no longer has a "Governing law and disputes" section (19 sections).
+
+- **Older days:** the category page's day switch is a sideways-scrolling row: every earlier day that has games (newest 30, oldest at the left), then Yesterday, then Today. `GET /api/category/:id?day=yesterday|YYYY-MM-DD` (only a real date before today, else it falls back to today) returns that day's results; every category answer carries `days` `[{day, won, total}]` and `yday`. Links are `#/c/<id>?d=y` or `?d=YYYY-MM-DD`. Past days show results only (never a lock), like Yesterday; `test/days.test.js` seeds old games straight into the journal because the admin only writes today and yesterday.

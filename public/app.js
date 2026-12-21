@@ -71,7 +71,9 @@
   const GM = (g, day, unlocked) => `<div class="g"><div class="tm0"><b>${esc(g.time)}</b><small>${esc(dShort(day))}</small></div><div class="mi"><b>${esc(g.match)}</b><small>${esc(g.league)}</small>${liveBadge(g)}${unlocked ? `<div class="tipl">${esc(g.tip)}</div>` : ''}</div><div class="rt">${unlocked ? `<span class="odd">${od(g.odds)}</span>` : `<div class="lkp">${ic('lock', 'currentColor', 16)}</div>`}</div></div>`;
   const RS = (g, day) => { const w = g.result === 'won'; return `<div class="${w ? 'won' : 'lost'}"><div class="row"><span class="s">${esc(g.league)} &middot; ${esc(dShort(day))} ${esc(g.time)}</span><span class="res">${w ? 'WON' : 'LOST'}</span></div><div class="tm" style="margin:3px 0">${esc(g.match)}${g.score ? ` <span class="s">&middot; ${esc(g.score)}</span>` : ''}</div><div class="row"><span class="s">${esc(g.tip)}</span><b>Odds ${od(g.odds)}</b></div></div>`; };
   const RESULTS = (gs, day) => gs.map(g => (g.result === 'won' || g.result === 'lost') ? RS(g, day) : GM(g.result === 'void' ? Object.assign({}, g, { tip: g.tip + ' (void)' }) : g, day, true)).join('');
-  const SEG = (on, id) => `<div class="seg"><div data-seg="y" class="${on === 'y' ? 'on' : ''}">Yesterday</div><div data-seg="t" class="${on === 't' ? 'on' : ''}">Today</div></div>`;
+  // Day switch: Yesterday and Today, plus a pill for every earlier day with games (scrolls sideways, oldest at the left, Today at the right).
+  const DLAB = d => { const t = new Date(d + 'T00:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][t.getUTCDay()] + ' ' + t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()]; };
+  const SEG = (on, days, yday) => { const older = (days || []).filter(x => x.day !== yday).map(x => x.day).reverse(), many = older.length > 0; return `<div class="seg${many ? ' many' : ''}">` + older.map(d => `<div data-seg="${d}" class="${on === d ? 'on' : ''}">${DLAB(d)}</div>`).join('') + `<div data-seg="y" class="${on === 'y' ? 'on' : ''}">Yesterday</div><div data-seg="t" class="${on === 't' ? 'on' : ''}">Today</div></div>`; };
   const CTA = t => `<div class="cta"><div class="btn" id="cta">${ic('lock', '#112500', 18)}${t}</div></div>`;
   const sub = c => !c.games ? 'No tips yet' : `${c.games} game${c.games === 1 ? '' : 's'}${c.totalOdds ? ' &middot; total odds ' + od(c.totalOdds) : ''}`;
   const CR = c => `<div class="catrow" data-go="#/c/${esc(c.id)}"><div class="ic">${ic(c.icon || 'ball', '#8dc73f', 24)}</div><div class="mid"><b>${esc(c.name)}${c.hot ? FL : ''}</b><small>${sub(c)}</small>${c.yesterday ? `<span class="yc">${ic('check', '#112500', 11)}Yesterday ${c.yesterday.won}/${c.yesterday.total} won</span>` : ''}</div><div class="pr">${c.free ? '<div class="p" style="color:var(--g)">FREE</div>' : `<div class="p">${ugx(c.price)}</div><div class="l">${ic('lock', 'currentColor', 11)}Locked</div>`}</div></div>`;
@@ -207,16 +209,18 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     const tog = e => { const it = e.currentTarget.parentNode, on = !it.classList.contains('open'); it.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     app.querySelectorAll('[data-q]').forEach(e => { e.addEventListener('click', tog); e.addEventListener('keydown', k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); tog(k); } }); });
   }
-  async function vCategory(seq, id, yest) {
+  async function vCategory(seq, id, which) {   // which: '' = today, 'y' = yesterday, 'YYYY-MM-DD' = an earlier day
     page(head('&nbsp;', TG(), true) + `<div class="sc">${skel(1)}</div>` + nav('home')); wire();
-    let d; try { d = await api('/category/' + encodeURIComponent(id) + (yest ? '?day=yesterday' : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
+    let d; try { d = await api('/category/' + encodeURIComponent(id) + (which ? '?day=' + (which === 'y' ? 'yesterday' : which) : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
+    if (which && which !== 'y' && d.day !== which) which = '';   // the server did not accept that date (made up or in the future): show today
+    const yest = !!which;
     const c = d.category, n = d.games.length, title = esc(c.name) + (c.hot ? FL : '');
     let body = '', cta = '', right = TG();
-    const segHtml = SEG(yest ? 'y' : 't');
+    const segHtml = SEG(which || 't', d.days, d.yday);
     if (yest) {
       const t = d.summary || { won: 0, total: 0 };
-      body = (t.total ? `<div class="sum"><div><div class="k">Yesterday's record</div><div class="big">${t.won} of ${t.total}</div></div></div>` : '')
+      body = (t.total ? `<div class="sum"><div><div class="k">${which === 'y' ? "Yesterday's record" : 'Record for ' + DLAB(d.day)}</div><div class="big">${t.won} of ${t.total}</div></div></div>` : '')
         + (n ? RESULTS(d.games, d.day) : EMPTY('There are no tips in this category yet.', 1));
     } else if (!n) {
       body = EMPTY('There are no tips in this category yet.', 1);
@@ -239,8 +243,9 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
       wire();
       // Yesterday/Today slide away while scrolling down (more room for the games) and come back on any scroll up
       const scEl = app.querySelector('.sc'), sg = $('sgw'); if (scEl && sg) { let last = 0; scEl.addEventListener('scroll', () => { const t = scEl.scrollTop, dlt = t - last; if (t <= 24 || dlt < -4) sg.classList.remove('hide'); else if (dlt > 4) sg.classList.add('hide'); last = t; }, { passive: true }); }
-      app.querySelectorAll('[data-seg]').forEach(e => e.addEventListener('click', () => { const y = e.getAttribute('data-seg') === 'y'; if (y !== !!yest) location.replace('#/c/' + id + (y ? '?d=y' : '')); }));   // replace, not push: switching Yesterday/Today many times must not pile up Back steps
+      app.querySelectorAll('[data-seg]').forEach(e => e.addEventListener('click', () => { const v = e.getAttribute('data-seg'), nw = v === 't' ? '' : v; if (nw !== (which || '')) location.replace('#/c/' + id + (nw ? '?d=' + nw : '')); }));   // replace, not push: switching Yesterday/Today many times must not pile up Back steps
       
+      { const sg2 = app.querySelector('.seg.many'), on = sg2 && sg2.querySelector('.on'); if (sg2 && on) sg2.scrollLeft = Math.max(0, on.offsetLeft - (sg2.clientWidth - on.offsetWidth) / 2); }   // the chosen day is centred when there are many
       const cb = $('cta'); if (cb) cb.onclick = () => openSheet(c, d.todayGames || d.games.length || 0, () => { location.hash = '#/c/' + id; route(); });
       const cp = $('cp'); if (cp) cp.onclick = () => copyText(d.code);
       const ag = $('again'); if (ag) ag.onclick = async () => { try { await api('/order/' + d.orderId + '/resend', { method: 'POST', body: {} }); toast('Sent. The text is on its way.'); } catch (e) { toast(e.message); } };
@@ -391,7 +396,7 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
     else if (p === '/help') vHelp(seq);
     else if ((m = /^\/help\/(rules|faq|about|terms|privacy|cookies)$/.exec(p))) vDoc(seq, m[1]);
     else if (p === '/history') vHistory(seq);
-    else if ((m = /^\/c\/([A-Za-z0-9-]+)$/.exec(p))) vCategory(seq, m[1], /(^|&)d=y(&|$)/.test(qs));
+    else if ((m = /^\/c\/([A-Za-z0-9-]+)$/.exec(p))) vCategory(seq, m[1], ((/(?:^|&)d=(y|\d{4}-\d\d-\d\d)(?:&|$)/.exec(qs) || [])[1] || ''));
     else if ((m = /^\/o\/([A-Za-z0-9-]+)$/.exec(p))) vOrder(seq, m[1]);
     else v404(seq);
   }
