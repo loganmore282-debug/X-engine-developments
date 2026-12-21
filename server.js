@@ -8,6 +8,7 @@ const { open, withLock } = require('./store');
 const marz = require('./marzpay')();
 const { e164, SUCCESS, FAILED, FAILED_MSG, userMsg, failMsg } = require('./marzpay');
 const sms = require('./marzsms');
+const PUSH = require('./push');
 
 const PORT = Number(process.env.PORT) || 3013;
 const ADMIN_KEY = String(process.env.ADMIN_KEY || '');
@@ -16,9 +17,9 @@ const UG_OFFSET_MS = 3 * 3600 * 1000;
 const store = open(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.env.TIPS_BACKUP_DIR || '/srv/kicktips-backups');
 const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'banners'); fs.mkdirSync(BAN_DIR, { recursive: true, mode: 0o700 });
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
-const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog'), block: store.col('blocks') };
+const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), push: store.col('push'), set: store.col('settings'), sms: store.col('smsLog'), block: store.col('blocks') };
 const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
-const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', liveEveryMin: 5, helpTelegram: '', helpWhatsapp: '', helpEmail: '' };
+const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', pushWon: true, liveEveryMin: 5, helpTelegram: '', helpWhatsapp: '', helpEmail: '' };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
 
@@ -82,11 +83,60 @@ app.get('/n/:id', (req, res) => {
   const n = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.news.get(req.params.id) : null; if (!n || !n.ext) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=86400'); res.type(n.mime); res.sendFile(path.join(NEWS_DIR, n.id + '.' + n.ext));
 });
+app.get('/api/news/unread', pub, (req, res) => {
+  const since = Number(req.query.since) || 0, all = C.news.all(); let latest = 0, n = 0; for (const a of all) { if (a.createdAt > latest) latest = a.createdAt; if (a.createdAt > since) n++; }
+  res.json({ count: Math.min(n, 99), latest });
+});
 app.get('/api/news', pub, (req, res) => res.json({ news: newsSorted().slice(0, 60).map(newsRow) }));
 app.get('/api/news/:id', pub, (req, res) => {
   const n = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.news.get(req.params.id) : null; if (!n) return res.status(404).json({ error: 'That article is not available.' });
   res.json({ article: Object.assign(newsRow(n), { body: n.body }) });
 });
+// ---------- push notifications (news and won tickets) ----------
+// A member's phone subscribes (Help page or the top banner); the server then sends a short message with a title, text and, for news, the article picture.
+const PUSH_LOCAL = process.env.KT_PUSH_ALLOW_LOCAL === '1';
+const pushKey = PUSH.init(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.env.PUSH_SUBJECT || 'mailto:noreply@pawatips.app').publicKey;
+app.get('/api/push/key', pub, (req, res) => res.json({ key: pushKey }));
+app.post('/api/push/subscribe', pub, device, (req, res) => {
+  if (!hit('pushsub:' + ip(req), 30, 60000)) return res.status(429).json({ error: 'Too many tries. Please wait a minute.' });
+  const s = PUSH.cleanSub((req.body || {}).subscription, PUSH_LOCAL); if (!s) return res.status(400).json({ error: 'This browser sent a notification address we cannot use.' });
+  const id = PUSH.idOf(s.endpoint), old = C.push.get(id);
+  if (!old && C.push.all().length >= 100000) return res.status(503).json({ error: 'Notifications are full right now.' });
+  const mine = C.push.all().filter(x => x.device === req.device && x.id !== id).sort((a, b) => a.createdAt - b.createdAt); while (mine.length >= 2) C.push.del(mine.shift().id);   // one phone keeps at most 3 addresses
+  C.push.set(id, { id, endpoint: s.endpoint, keys: s.keys, device: req.device, createdAt: old ? old.createdAt : Date.now(), updatedAt: Date.now() });
+  res.json({ ok: true });
+});
+app.post('/api/push/unsubscribe', pub, device, (req, res) => {
+  const ep = String((req.body || {}).endpoint || ''), x = C.push.get(PUSH.idOf(ep)); if (x && x.device === req.device) C.push.del(x.id);
+  res.json({ ok: true });
+});
+// Sends to every subscription the filter allows, a few at a time; an address the push service says is gone is removed.
+async function pushTo(filter, payload) {
+  const subs = C.push.all().filter(filter), out = { sent: 0, gone: 0, failed: 0 };
+  for (let i = 0; i < subs.length; i += 20) await Promise.all(subs.slice(i, i + 20).map(async s => {
+    const r = await PUSH.send(s, payload);
+    if (r === 'ok') { out.sent++; } else if (r === 'gone') { out.gone++; C.push.del(s.id); } else out.failed++;
+  }));
+  return out;
+}
+const oneLine = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s; };
+const pushNews = n => pushTo(() => true, { kind: 'news', title: oneLine(n.title, 90), body: oneLine(n.body, 140), image: n.ext ? '/n/' + n.id + '?v=' + n.updatedAt : '', url: '/#/n/' + n.id, tag: 'news-' + n.id }).catch(e => console.error('push news: ' + e.message));
+// A won ticket: once every game of the category and day has a result and more than half of them won (the same rule the History page uses), each phone that bought it gets one alert.
+let scanT = null, scanning = false;
+async function scanWins() {
+  if (scanning || settings().pushWon === false) return; scanning = true;   // decided tickets are noted even when nobody is subscribed, so a phone that subscribes later is not sent old results
+  try {
+    const since = ugDay(-2), orders = C.order.all().filter(o => o.status === 'paid' && !o.wonPushAt && o.day >= since);
+    for (const o of orders) {
+      const gs = gamesOf(o.categoryId, o.day); if (!gs.length || gs.some(g => (g.result || 'pending') === 'pending')) continue;
+      const t = tally(gs); if (!t.total || t.won * 2 <= t.total) { C.order.update(o.id, { wonPushAt: -1 }); continue; }   // decided, but not a win: nothing to send, and never look at it again
+      const c = C.cat.get(o.categoryId); C.order.update(o.id, { wonPushAt: Date.now() });
+      const devs = new Set(o.devices); await pushTo(s => devs.has(s.device), { kind: 'win', title: 'Your tips won!', body: (c ? c.name + ': ' : '') + t.won + ' of ' + t.total + ' tips won. Tap to see the results.', image: '', url: '/#/o/' + o.id, tag: 'win-' + o.id }).catch(() => {});
+    }
+  } finally { scanning = false; }
+}
+store.onChange(c => { if (c === 'games' || c === 'settings') { clearTimeout(scanT); scanT = setTimeout(() => scanWins().catch(e => console.error('wins: ' + e.message)), Number(process.env.KT_WIN_SCAN_MS) || 4000); } });
+setInterval(() => scanWins().catch(() => {}), 10 * 60000).unref(); setTimeout(() => scanWins().catch(() => {}), 20000).unref();
 // Help page contacts. The admin may type a link, a @name or a phone number; we keep one clean, safe address (or '' for "not shown").
 function cleanTelegram(v) {
   v = String(v == null ? '' : v).trim(); if (!v) return '';
@@ -393,13 +443,14 @@ function saveNews(req, res, old) {
   const id = old ? old.id : uuid(), now = Date.now(); let ext = old ? old.ext : '', mime = old ? old.mime : '';
   if (pic) { dropPic(old); fs.writeFileSync(path.join(NEWS_DIR, id + '.' + pic.ext), pic.buf, { mode: 0o600 }); ext = pic.ext; mime = pic.mime; }
   else if (old && b.removeImage) { dropPic(old); ext = ''; mime = ''; }
-  C.news.set(id, { id, title, body, ext, mime, createdAt: old ? old.createdAt : now, updatedAt: now });
+  const row = C.news.set(id, { id, title, body, ext, mime, createdAt: old ? old.createdAt : now, updatedAt: now });
+  if (!old && b.notify !== false) pushNews(row);   // a new article is pushed to everyone who turned notifications on (never an edit)
   res.json({ news: newsSorted().map(n => Object.assign(newsRow(n), { body: n.body })), id });
 }
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit } }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit } }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); const pt = String(b.promoText == null ? '' : b.promoText).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim(); if (pt.length > 120) return res.status(400).json({ error: 'The promo text can be up to 120 characters.' });
   const pc = typeof b.promoCat === 'string' && C.cat.get(b.promoCat) ? b.promoCat : '';
   const every = b.liveEveryMin == null ? (Number(settings().liveEveryMin) || 5) : Math.round(Number(b.liveEveryMin)); if (!(every >= 2 && every <= 15)) return res.status(400).json({ error: 'Check live scores every 2 to 15 minutes.' });
@@ -407,7 +458,7 @@ adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.ro
   if (tg === null) return res.status(400).json({ error: 'The Telegram link is not valid. Use a link like https://t.me/yourname, or @yourname.' });
   if (wa === null) return res.status(400).json({ error: 'The WhatsApp link is not valid. Use a phone number like 0772000111, or a link that starts with https://wa.me/.' });
   if (em === null) return res.status(400).json({ error: 'The email address is not valid.' });
-  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
+  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
 if (ADMIN_PATH) {
   app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
   app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));

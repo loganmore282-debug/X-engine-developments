@@ -303,3 +303,20 @@ body.dark .spn{color:#e8ebec}
 .pl-lk{display:inline-flex;align-items:center;gap:4px}.pl-lk svg{flex:none}
 .bo2.lk{color:var(--m)}.bo2.lk svg{display:block}
 .blm.lk{display:flex;align-items:center;gap:6px;color:var(--m);font-weight:400}.blm.lk svg{flex:none}
+
+/* unread news badge (like betPawa's betslip number) */
+.nav div{position:relative}.nav .nbdg{position:absolute;top:0;left:calc(50% + 3px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#9ce800;color:#112500;font-size:10.5px;font-weight:800;line-height:17px;text-align:center;font-style:normal;box-shadow:0 0 0 2px var(--bg);animation:nbdgIn .3s cubic-bezier(.22,1.4,.36,1) both}
+body.light .nav .nbdg{box-shadow:0 0 0 2px #fff}
+@keyframes nbdgIn{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
+/* install / notification banner above the page */
+#app{transition:top .3s cubic-bezier(.22,.61,.36,1)}html.ib #app{top:64px}
+.ibar{position:fixed;top:0;left:50%;width:100%;max-width:480px;height:64px;box-sizing:border-box;transform:translate(-50%,-100%);display:flex;align-items:center;gap:11px;padding:0 10px 0 12px;background:var(--card);color:var(--t);border-bottom:1px solid var(--ln);z-index:26;transition:transform .3s cubic-bezier(.22,.61,.36,1)}
+.ibar.in{transform:translate(-50%,0)}
+.ibi{width:40px;height:40px;border-radius:10px;flex:none;object-fit:cover}
+.ibt{flex:1;min-width:0}.ibt b{display:block;font-size:13.5px;font-weight:800;line-height:1.25}.ibt small{display:block;font-size:11.5px;line-height:1.3;color:var(--m);margin-top:1px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ibb{flex:none;height:32px;padding:0 15px;border-radius:16px;background:#9ce800;color:#112500;font-size:13px;font-weight:800;display:flex;align-items:center;cursor:pointer;user-select:none}
+.ibx{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--m);cursor:pointer}
+@media(prefers-reduced-motion:reduce){#app,.ibar,.nav .nbdg{transition:none;animation:none}}
+/* Help: Get the app */
+.nbt{height:30px;padding:0 14px;border-radius:15px;background:#9ce800;color:#112500;font-size:12.5px;font-weight:800;display:flex;align-items:center}
+.nsw{width:46px;height:26px;border-radius:13px;background:var(--ln);position:relative;transition:background .2s;flex:none}.nsw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}.nsw.on{background:#9ce800}.nsw.on i{transform:translateX(20px)}
