@@ -285,8 +285,8 @@ ${bannerHtml(d.banners)}
       const open = d.link ? `<a class="btn alt" style="margin-top:8px" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${ic('ext', 'currentColor', 16)}Open on betPawa</a>` : '';
       const ph = d.phone ? '0' + d.phone.slice(0, 3) + ' ' + d.phone.slice(3, 6) + ' ' + d.phone.slice(6) : '';
       if (!fr) right = `<div class="pill">${ic('check', '#a0e31a', 14)}${c.free ? 'Free' : 'Unlocked'}</div>`;
-      body = (d.code ? `<div class="code" style="margin-top:10px;border-style:solid"><div class="row"><div class="lg">betPawa booking code</div>${ph ? `<div class="lg">Texted to ${esc(ph)}</div>` : ''}</div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${open}</div>` : '')
-        + SLIP(d.games, d.day, d.totalOdds, c.name)
+      body = SLIP(d.games, d.day, d.totalOdds, c.name)
+      + (d.code ? `<div class="code" style="border-style:solid"><div class="row"><div class="lg">betPawa booking code</div>${ph ? `<div class="lg">Texted to ${esc(ph)}</div>` : ''}</div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${open}</div>` : '')
         + (d.orderId ? `<div class="ln2" style="text-align:center"><span id="again" style="text-decoration:underline;cursor:pointer">Text me these tips again</span></div>` : '');
     } else {
       body = SLIPL(d.games, d.day, d.totalOdds, c.name)
@@ -427,8 +427,8 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
     if (seq !== cur.seq) return;
     const c = d.category, t = d.summary, n = d.games.length;
     page(head(esc(c.name) + (c.hot ? FL : ''), `<div class="pill">${esc(dLong(d.day))}</div>`, true) + `<div class="sc">`
-      + (d.code ? `<div class="code" style="border-style:solid"><div class="row"><div class="lg">betPawa booking code</div></div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${d.link ? `<a class="btn alt" style="margin-top:8px" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${ic('ext', 'currentColor', 16)}Open on betPawa</a>` : ''}</div>` : '')
       + SLIP(d.games, d.day, d.totalOdds, c.name)
+      + (d.code ? `<div class="code" style="border-style:solid"><div class="row"><div class="lg">betPawa booking code</div></div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${d.link ? `<a class="btn alt" style="margin-top:8px" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${ic('ext', 'currentColor', 16)}Open on betPawa</a>` : ''}</div>` : '')
       + `<div class="ln2" style="text-align:center"><span id="again" style="text-decoration:underline;cursor:pointer">Text me these tips again</span></div></div>` + nav('hist'), () => {
       wire(); const cp = $('cp'); if (cp) cp.onclick = () => copyText(d.code);
       $('again').onclick = async () => { try { await api('/order/' + d.orderId + '/resend', { method: 'POST', body: {} }); toast('Sent. The text is on its way.'); } catch (e) { toast(e.message); } };
