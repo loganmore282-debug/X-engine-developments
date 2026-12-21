@@ -297,7 +297,7 @@ adm.post('/api/games', (req, res) => {
   const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(), day = b.day === 'yesterday' ? ugDay(-1) : ugDay();
   res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
 });
-adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
+adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, fxNote: '', live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
 adm.post('/api/games/bulk', (req, res) => {
   const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
   const list = Array.isArray(b.games) ? b.games : []; if (!list.length) return res.status(400).json({ error: 'There are no games to add.' }); if (list.length > 60) return res.status(400).json({ error: 'Add up to 60 games at a time.' });
@@ -422,11 +422,15 @@ async function liveTick() {
     const now = Date.now(), games = C.game.all().filter(g => cats.has(g.categoryId) && !(g.live && (LIVE.FINAL.has(g.live.s) || LIVE.DEAD.has(g.live.s))) && now > startMs(g) - 3 * 3600000 && now < startMs(g) + 4 * 3600000);
     // 1. find the match for games that are not linked yet (one request per day, then none for hours)
     const unlinked = games.filter(g => !g.fx && !g.fxNo && now - (g.fxTried || 0) > 10 * 60000);
-    if (unlinked.length && quotaNow().remaining > LIVE_RESERVE + 4 && now - lastLinkTry > 20000) {
+    const q0 = quotaNow(), enough = q0.remaining > LIVE_RESERVE + 4;
+    // each waiting game says why it is still unlinked, so the admin chip never just sits at "Looking for the match..." with no reason
+    const note = (g, t) => { if (g.fxNote !== t) C.game.update(g.id, { fxNote: t }); };
+    if (unlinked.length && !enough) for (const g of unlinked) note(g, 'Waiting: only ' + q0.remaining + ' of ' + q0.limit + ' live-score requests are left today.');
+    if (unlinked.length && enough && now - lastLinkTry > 20000) {
       lastLinkTry = now;
       for (const date of [...new Set(unlinked.map(g => g.day))]) {
-        let list; try { list = await fixturesOn(date); } catch (e) { console.error('live list: ' + e.message); for (const g of unlinked) if (g.day === date) C.game.update(g.id, { fxTried: now }); continue; }
-        for (const g of unlinked) if (g.day === date) { const r = LIVE.candidates(g, list); C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxTried: now, live: liveSnap(r.auto) } : { fxTried: now }); if (r.auto) liveApply(g.id, r.auto); }
+        let list; try { list = await fixturesOn(date); } catch (e) { console.error('live list: ' + e.message); for (const g of unlinked) if (g.day === date) C.game.update(g.id, { fxTried: now, fxNote: 'The scores service said: ' + String(e.message || 'no answer').slice(0, 200) }); continue; }
+        for (const g of unlinked) if (g.day === date) { const r = LIVE.candidates(g, list); C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxTried: now, fxNote: '', live: liveSnap(r.auto) } : { fxTried: now, fxNote: 'No match found among the ' + list.length + ' games listed for ' + dayLabel(date) + ' (tried every 10 minutes).' }); if (r.auto) liveApply(g.id, r.auto); }
       }
     }
     // 2. read the score of linked games that are on now (or about to start)
@@ -462,7 +466,7 @@ adm.get('/api/live/candidates', async (req, res) => {
 adm.post('/api/games/:id/link', async (req, res) => {
   const g = C.game.get(req.params.id); if (!g) return res.status(404).json({ error: 'Not found.' }); const b = req.body || {};
   if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: true, live: null }) });
-  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: false, fxTried: 0, live: null }) });   // forget the link and look for it again
+  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxNo: false, fxTried: 0, fxNote: '', live: null }) });   // forget the link and look for it again
   const id = Math.round(Number(b.fixtureId)); if (!(id > 0 && id < 1e10)) return res.status(400).json({ error: 'Bad match.' });
   const f = ((dayFixtures.get(g.day) || {}).list || []).find(x => x.id === id);
   const out = C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxNo: false, live: f ? liveSnap(f) : null });
