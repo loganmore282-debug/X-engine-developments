@@ -76,5 +76,9 @@ async function boot(extra, pre) {
   const day = new Date().toISOString().slice(0, 10), bf = d4 + '/b/snapshot-' + day + '.json'; fs.rmSync(bf, { force: true });
   st4.close(); st4 = open(d4 + '/d', d4 + '/b'); st4.col('orders').set('o10', { id: 'o10' }); st4.close();
   ok(/o9/.test(fs.readFileSync(bf, 'utf8')), 'the daily backup contains the orders written before it (not an old snapshot)');
+  // the push keys are saved with the backups: without them every phone would have to turn notifications on again
+  const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'kt-s3-')); fs.mkdirSync(d5 + '/d'); fs.writeFileSync(d5 + '/d/vapid.json', '{"publicKey":"P","privateKey":"Q"}', { mode: 0o600 });
+  let st5 = open(d5 + '/d', d5 + '/b'); st5.close(); const vb = d5 + '/b/vapid.json';
+  ok(fs.existsSync(vb) && fs.readFileSync(vb, 'utf8') === '{"publicKey":"P","privateKey":"Q"}' && (fs.statSync(vb).mode & 0o077) === 0, 'the push keys are copied next to the daily backup, readable only by the owner');
   console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);
 })();

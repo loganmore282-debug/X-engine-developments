@@ -27,8 +27,9 @@ function open(dir, backupDir) {
     if (fd !== null) fs.closeSync(fd);
     fs.writeFileSync(jrnF, '', { mode: 0o600 }); fd = fs.openSync(jrnF, 'a', 0o600); lines = 0;
   }
+  function backupKeys() { try { const vf = path.join(dir, 'vapid.json'), vb = path.join(backupDir, 'vapid.json'); if (!fs.existsSync(vf)) return; const cur = fs.readFileSync(vf, 'utf8'); if (fs.existsSync(vb) && fs.readFileSync(vb, 'utf8') === cur) return; fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(vb, cur, { mode: 0o600 }); } catch (_) {} }   // the phones' push subscriptions only work with these same keys
   function backup() {
-    if (!backupDir) return; const day = new Date().toISOString().slice(0, 10); if (day === lastBackup) return; lastBackup = day;
+    if (!backupDir) return; backupKeys(); const day = new Date().toISOString().slice(0, 10); if (day === lastBackup) return; lastBackup = day;
     try {
       fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 }); compact();   // the copy must contain everything written so far, not only the last snapshot
       const bf = path.join(backupDir, 'snapshot-' + day + '.json'); fs.copyFileSync(snapF, bf);
