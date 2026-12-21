@@ -83,3 +83,8 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 
 ## Start-up loader follows the theme
 - `public/boot.js` (sync script in `<head>`, CSP-safe) adds `light`/`dark` to `<html>` from `kt_theme` (else the phone setting) before first paint; `html.dark #splash` etc. in `style.css`. `applyTheme` keeps the html class in step. Always use `classList` on `<html>` — `className =` would wipe the `nc` (anti-copy) class.
+
+## Tip slip (betPawa-style results)
+- `SLIP(games, day, totalOdds)` in `public/app.js` draws "Multibet n" + Won/Lost/Pending pill, won/lost count pills, ODDS box, then one block per tip (time `8:00 pm, Fri 04/09`, traced ball icon `ball2`, `Home - Away`, odds with dot, score or WIN/LOST, league, market). Used for Yesterday/older days, History order pages and the unlocked Today page. Status: any lost tip = Lost; all settled and won = Won (adds the confetti + trophy banner "WINNING ALL n TIPS"); else Pending. Void tips are ignored.
+- Assets (traced from the owner's screenshots): `public/confetti.svg`, `public/trophy.webp`, ball path in `IF.ball2`. Sizes were measured at 384 CSS px / 2.8125 dpr; do not eyeball them. Class names are `s-won`/`pl-won` etc. on purpose: bare `.won`/`.lost` are old global box styles and `.bn` is the banner.
+- Compare harness (not in repo): render at 384 px wide, dpr 2.8125 with Roboto and lay the screenshot crop beside it.

@@ -47,20 +47,20 @@ const ugDay = off => new Date(Date.now() + 3 * 3600000 + off * 86400000).toISOSt
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page itself does not scroll sideways');
     if (process.argv[2]) { fs.mkdirSync(process.argv[2], { recursive: true }); await p.screenshot({ path: path.join(process.argv[2], 'days-today.png') }); }
     const len0 = await p.evaluate(() => history.length);
-    await p.click('[data-seg="' + ugDay(-2) + '"]'); await p.waitForSelector('.sum'); await sleep(400);
-    const rec = await p.locator('.sum').innerText(); ok(/Record for/.test(rec) && /2 of 2/.test(rec), 'an older day shows "Record for ..." with its score (' + rec.replace(/\s+/g, ' ') + ')');
-    ok((await p.locator('.won').count()) === 2 && (await p.evaluate(() => document.querySelector('.seg .on').getAttribute('data-seg'))) === ugDay(-2), 'its two won boxes show and its pill is lit');
+    await p.click('[data-seg="' + ugDay(-2) + '"]'); await p.waitForSelector('.bs'); await sleep(400);
+    const rec = await p.locator('.bs').innerText(); ok(/Won/.test(rec) && /WINNING ALL 2 TIPS/.test(rec), 'an older day whose tips all won shows the Won slip with the congratulations banner (' + rec.replace(/\s+/g, ' ').slice(0, 90) + ')');
+    ok((await p.locator('.bo2.w').count()) === 2 && (await p.evaluate(() => document.querySelector('.seg .on').getAttribute('data-seg'))) === ugDay(-2), 'its two won tips show and its pill is lit');
     ok(await p.evaluate(() => { const s = document.querySelector('.seg'), e = s.querySelector('.on'), r = e.getBoundingClientRect(), q = s.getBoundingClientRect(); return r.left >= q.left - 1 && r.right <= q.right + 1; }), 'the chosen pill is brought fully into view');
     if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], 'days-older.png') });
-    await p.click('[data-seg="' + ugDay(-3) + '"]'); await sleep(450); ok((await p.locator('.lost').count()) === 1 && (await p.locator('.sum').innerText()).includes('0 of 1'), 'another day opens its own record');
-    await p.click('[data-seg=y]'); await sleep(450); ok(/Yesterday's record/.test(await p.locator('.sum').innerText()), 'Yesterday still says "Yesterday\'s record"');
-    await p.click('[data-seg="' + ugDay(-9) + '"]'); await sleep(450); ok(!(await p.locator('.sum').count()) && (await p.locator('.won,.lost').count()) === 0 && /Home\d/.test(await p.locator('.sc').innerText()), 'a day with nothing settled still lists its games, with no record card');
+    await p.click('[data-seg="' + ugDay(-3) + '"]'); await sleep(450); ok((await p.locator('.bo2.x').count()) === 1 && (await p.locator('.bs .pl-lost').count()) === 1, 'another day opens its own slip, marked Lost');
+    await p.click('[data-seg=y]'); await sleep(450); ok((await p.locator('.bs').count()) === 1 && (await p.locator('[data-seg=y].on').count()) === 1, 'Yesterday shows its slip');
+    await p.click('[data-seg="' + ugDay(-9) + '"]'); await sleep(450); ok((await p.locator('.bs .pl-pending').count()) === 1 && (await p.locator('.bo2.w,.bo2.x').count()) === 0 && /Home/.test(await p.locator('.sc').innerText()), 'a day with nothing settled still lists its games, as a Pending slip');
     await p.click('[data-seg=t]'); await sleep(450); ok((await p.locator('[data-seg=t].on').count()) === 1 && (await p.locator('#cta').count()) === 1, 'Today is back with the unlock button');
     ok((await p.evaluate(() => history.length)) === len0, 'switching between all those days added no Back steps');
     await p.click('[data-seg="' + ugDay(-5) + '"]'); await sleep(400); await p.goBack(); await sleep(500); ok(!/^#\/c\//.test(await p.evaluate(() => location.hash)), 'one Back press leaves the category from an older day');
     // direct link to an older day, and the unlock button is offered from there
-    await p.goto(U + '/#/c/cat1?d=' + ugDay(-2)); await p.waitForSelector('.sum'); await sleep(400);
-    ok(/Record for/.test(await p.locator('.sum').innerText()) && (await p.locator('#cta').count()) === 1 && /Unlock today/.test(await p.locator('#cta').innerText()), 'a direct link opens that day and still offers today\'s unlock');
+    await p.goto(U + '/#/c/cat1?d=' + ugDay(-2)); await p.waitForSelector('.bs'); await sleep(400);
+    ok((await p.locator('.bs').count()) === 1 && (await p.locator('[data-seg="' + ugDay(-2) + '"].on').count()) === 1 && (await p.locator('#cta').count()) === 1 && /Unlock today/.test(await p.locator('#cta').innerText()), 'a direct link opens that day and still offers today\'s unlock');
     await p.goto(U + '/#/c/cat1?d=2020-02-30'); await p.waitForSelector('.seg'); await sleep(400); ok((await p.locator('[data-seg].on').count()) === 1, 'a made-up date in the link does not break the page');
     // a category with no history keeps the plain two-way switch
     await p.goto(U + '/#/c/cat2'); await p.waitForSelector('.seg'); await sleep(400);
