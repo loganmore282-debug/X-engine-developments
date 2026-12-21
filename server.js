@@ -18,7 +18,7 @@ const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'ba
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
 const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), set: store.col('settings'), sms: store.col('smsLog') };
 const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
-const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', liveEveryMin: 5 };
+const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', liveEveryMin: 5, helpTelegram: '', helpWhatsapp: '', helpEmail: '' };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
 const uuid = () => crypto.randomUUID();
 
@@ -84,6 +84,24 @@ app.get('/api/news/:id', pub, (req, res) => {
   const n = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.news.get(req.params.id) : null; if (!n) return res.status(404).json({ error: 'That article is not available.' });
   res.json({ article: Object.assign(newsRow(n), { body: n.body }) });
 });
+// Help page contacts. The admin may type a link, a @name or a phone number; we keep one clean, safe address (or '' for "not shown").
+function cleanTelegram(v) {
+  v = String(v == null ? '' : v).trim(); if (!v) return '';
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me)\/(.+)$/i.exec(v), rest = (m ? m[1] : v.replace(/^@/, '')).replace(/[?#].*$/, '').replace(/\/+$/, '');
+  if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(rest) || /^\+[A-Za-z0-9_-]{6,40}$/.test(rest) || /^joinchat\/[A-Za-z0-9_-]{6,40}$/.test(rest)) return 'https://t.me/' + rest;
+  return null;
+}
+function cleanWhatsapp(v) {
+  v = String(v == null ? '' : v).trim(); if (!v) return '';
+  let m = /^(?:https?:\/\/)?(?:www\.)?wa\.me\/(\+?\d{7,15})(?:[/?#].*)?$/i.exec(v); if (m) return 'https://wa.me/' + m[1].replace('+', '');
+  m = /^(?:https?:\/\/)?(?:api\.)?whatsapp\.com\/send\/?\?(?:.*&)?phone=(\+?\d{7,15})(?:&.*)?$/i.exec(v); if (m) return 'https://wa.me/' + m[1].replace('+', '');
+  m = /^(?:https?:\/\/)?chat\.whatsapp\.com\/([A-Za-z0-9]{10,40})\/?(?:[?#].*)?$/i.exec(v); if (m) return 'https://chat.whatsapp.com/' + m[1];
+  m = /^(?:https?:\/\/)?(?:www\.)?whatsapp\.com\/channel\/([A-Za-z0-9_-]{10,60})\/?(?:[?#].*)?$/i.exec(v); if (m) return 'https://whatsapp.com/channel/' + m[1];
+  if (/^\+?[\d\s()-]{7,20}$/.test(v)) { let d = v.replace(/\D/g, ''); if (/^0\d{9}$/.test(d)) d = '256' + d.slice(1); else if (/^7\d{8}$/.test(d)) d = '256' + d; if (/^\d{7,15}$/.test(d)) return 'https://wa.me/' + d; }
+  return null;
+}
+function cleanEmail(v) { v = String(v == null ? '' : v).trim(); if (!v) return ''; return v.length <= 120 && /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(v) ? v : null; }
+app.get('/api/help', pub, (req, res) => { const s = settings(); res.json({ help: { telegram: s.helpTelegram || '', whatsapp: s.helpWhatsapp || '', email: s.helpEmail || '' } }); });
 // The green promo bar above the bottom bar: text plus an optional category it opens when tapped.
 app.get('/api/promo', pub, (req, res) => { const s = settings(), c = s.promoCat ? C.cat.get(s.promoCat) : null; res.json({ promo: s.promoOn && s.promoText ? { text: s.promoText, cat: c ? c.id : '' } : null }); });
 app.get('/api/home', pub, (req, res) => {
@@ -336,11 +354,15 @@ function saveNews(req, res, old) {
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit } }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, live: { keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit } }); });
 adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.round(Number(b.smsDailyCap)); if (!(cap >= 0 && cap <= 100000)) return res.status(400).json({ error: 'The daily text limit must be 0 or more.' }); const pt = String(b.promoText == null ? '' : b.promoText).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim(); if (pt.length > 120) return res.status(400).json({ error: 'The promo text can be up to 120 characters.' });
   const pc = typeof b.promoCat === 'string' && C.cat.get(b.promoCat) ? b.promoCat : '';
   const every = b.liveEveryMin == null ? (Number(settings().liveEveryMin) || 5) : Math.round(Number(b.liveEveryMin)); if (!(every >= 2 && every <= 15)) return res.status(400).json({ error: 'Check live scores every 2 to 15 minutes.' });
-  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every }); res.json({ ok: true }); });
+  const cur = settings(), tg = b.helpTelegram === undefined ? cur.helpTelegram : cleanTelegram(b.helpTelegram), wa = b.helpWhatsapp === undefined ? cur.helpWhatsapp : cleanWhatsapp(b.helpWhatsapp), em = b.helpEmail === undefined ? cur.helpEmail : cleanEmail(b.helpEmail);
+  if (tg === null) return res.status(400).json({ error: 'The Telegram link is not valid. Use a link like https://t.me/yourname, or @yourname.' });
+  if (wa === null) return res.status(400).json({ error: 'The WhatsApp link is not valid. Use a phone number like 0772000111, or a link that starts with https://wa.me/.' });
+  if (em === null) return res.status(400).json({ error: 'The email address is not valid.' });
+  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
 if (ADMIN_PATH) {
   app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
   app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));
