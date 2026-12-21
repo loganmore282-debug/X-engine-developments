@@ -15,6 +15,9 @@ const ugDay = off => new Date(Date.now() + 3 * 3600000 + off * 86400000).toISOSt
   let n = 0; const g = (day, res, odds) => put('games', 'g' + (++n), { id: 'g' + n, categoryId: 'cat1', day, time: '1' + (n % 9) + ':00', league: 'EPL', home: 'Home' + n, away: 'Away' + n, tip: 'Home win', odds, result: res, score: '', createdAt: n });
   g(ugDay(0), 'pending', 1.5); g(ugDay(-1), 'won', 1.6); g(ugDay(-1), 'lost', 1.7);
   g(ugDay(-2), 'won', 1.8); g(ugDay(-2), 'won', 1.4); g(ugDay(-3), 'lost', 2.0); g(ugDay(-5), 'won', 1.3); g(ugDay(-9), 'pending', 1.2);
+  // News articles at awkward moments: September (the browser's en-GB says "Sept"), and either side of Uganda midnight (21:00 UTC)
+  const NEWS = [['n1', 'Sept article', Date.UTC(2026, 8, 5, 10, 0)], ['n2', 'Last second of the year', Date.UTC(2026, 11, 31, 20, 59, 59)], ['n3', 'First second of the year', Date.UTC(2026, 11, 31, 21, 0, 0)], ['n4', 'Leap day', Date.UTC(2028, 1, 29, 12, 0)], ['n5', 'End of Feb', Date.UTC(2026, 1, 28, 21, 30)]];
+  for (const [id, title, at] of NEWS) put('news', id, { id, title, body: 'Text', ext: '', mime: '', createdAt: at, updatedAt: at });
   fs.writeFileSync(dir + '/data/journal.jsonl', J.join('\n') + '\n');
   const env = Object.assign({}, process.env, { PORT: String(port), ADMIN_KEY: 'adminkey123', ADMIN_PATH: 'sec9', MARZPAY_KEY: 'k', MARZSMS_KEY: 'k', MARZPAY_BASE: 'http://127.0.0.1:' + fp, MARZSMS_BASE: 'http://127.0.0.1:' + fp, TIPS_DATA_DIR: dir + '/data', TIPS_BACKUP_DIR: dir + '/b' });
   const srv = spawn('node', ['server.js'], { cwd: path.join(__dirname, '..'), env, stdio: 'ignore' });
@@ -62,6 +65,13 @@ const ugDay = off => new Date(Date.now() + 3 * 3600000 + off * 86400000).toISOSt
     // a category with no history keeps the plain two-way switch
     await p.goto(U + '/#/c/cat2'); await p.waitForSelector('.seg'); await sleep(400);
     ok((await p.locator('.seg [data-seg]').count()) === 2 && (await p.locator('.seg.many').count()) === 0, 'with no earlier days the switch stays Yesterday | Today');
+    // ---- dates in News (Uganda time, three-letter months)
+    await p.goto(U + '/#/news'); await p.waitForSelector('.nw:not(.nwk)'); await sleep(500);
+    const nd = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.nw')].map(e => [e.querySelector('b,h3,.nt') ? e.querySelector('b,h3,.nt').textContent.trim() : '', e.querySelector('small').textContent.trim()])));
+    ok(nd['Sept article'] === '5 Sep 2026', 'a September article says "Sep", not "Sept" (' + nd['Sept article'] + ')');
+    ok(nd['Last second of the year'] === '31 Dec 2026' && nd['First second of the year'] === '1 Jan 2027', 'Uganda midnight splits the year correctly (' + nd['Last second of the year'] + ' / ' + nd['First second of the year'] + ')');
+    ok(nd['Leap day'] === '29 Feb 2028' && nd['End of Feb'] === '1 Mar 2026', 'the leap day and the end of February are right (' + nd['Leap day'] + ' / ' + nd['End of Feb'] + ')');
+    ok(Object.values(nd).every(x => /^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}$/.test(x)), 'every News date reads "5 Sep 2026" style');
     ok(errs.length === 0, 'no page errors (' + errs.join(' | ').slice(0, 200) + ')');
   } catch (e) { fail++; console.log('FAIL exception', e && e.stack || e); }
   await b.close(); srv.kill(); f.stop && f.stop();

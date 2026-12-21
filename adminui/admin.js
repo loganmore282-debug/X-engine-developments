@@ -242,7 +242,7 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
       fr.readAsDataURL(file);
     });
   }
-  const fd = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Kampala' });
+  const fd = ms => { const t = new Date(Number(ms) + 3 * 3600000); return isNaN(t) ? '' : t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };   // Uganda date, 'Sep' like everywhere else (the browser's en-GB gives 'Sept')
   async function dNews() {
     const d = await api('/news'), list = d.news, ed = S.news === null ? null : (S.news ? list.find(x => x.id === S.news) : { id: '', title: '', body: '', img: 0 });
     if (S.news && !ed) S.news = null;
