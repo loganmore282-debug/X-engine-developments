@@ -68,23 +68,23 @@
   const head = (title, right, back) => `<div class="top">${back ? `<div class="t2"><span class="bk" data-back="${typeof back === 'string' ? back : '1'}">${ic('back', '#fff', 20)}</span>${title}</div>` : `<div class="logo">${title}</div>`}<div class="tr">${right || ''}</div></div>`;
   const LIVE_ON = ['1H', '2H', 'ET', 'P', 'LIVE'], LIVE_TXT = { HT: 'HT', BT: 'Break', FT: 'FT', AET: 'FT', PEN: 'FT', AWD: 'FT', WO: 'FT', PST: 'Postponed', CANC: 'Cancelled', SUSP: 'Paused', INT: 'Paused', ABD: 'Abandoned' };
   const liveBadge = g => { const l = g.live; if (!l || !l.s) return ''; const on = LIVE_ON.includes(l.s), txt = on ? (l.m != null ? l.m + "'" : 'LIVE') : LIVE_TXT[l.s]; if (!txt) return ''; const sc = Number.isInteger(l.h) && Number.isInteger(l.a) && (on || LIVE_TXT[l.s] === 'HT' || LIVE_TXT[l.s] === 'FT' || LIVE_TXT[l.s] === 'Paused') ? ' &middot; ' + l.h + ' - ' + l.a : ''; return `<div class="lvb${on ? ' on' : ''}">${on ? '<i></i>' : ''}${esc(txt)}${sc}</div>`; };
-  // betPawa-style slip: "Multibet n" + status pill, won/lost counts, total odds, then one block per tip (time, ball, match, odds, league, market).
+  // betPawa-style slip: "<category name> n" + status pill, won/lost counts, total odds, then one block per tip (time, ball, match, odds, league, market).
   const legTime = (day, time) => { const m = /^(\d{1,2}):(\d\d)$/.exec(String(time || '')); if (!m || !/^\d{4}-\d\d-\d\d$/.test(String(day))) return esc(String(time || '')); const h = +m[1]; return `${h % 12 || 12}:${m[2]} ${h >= 12 ? 'pm' : 'am'}, ${DOW[dp(day).getUTCDay()]} ${day.slice(8, 10)}/${day.slice(5, 7)}`; };
   const legName = n => esc(String(n || '').replace(/\s+(?:vs\.?|v)\s+/i, ' - '));
   const legScore = g => { const m = /^\s*(\d+)\s*[-:]\s*(\d+)\s*$/.exec(String(g.score || '')); return m ? m[1] + '-' + m[2] : esc(g.score || ''); };
-  const SLIP = (gs, day, total) => {
+  const SLIP = (gs, day, total, name) => {
     let w = 0, l = 0, p = 0; gs.forEach(g => { if (g.result === 'won') w++; else if (g.result === 'lost') l++; else if (g.result !== 'void') p++; });
     const st = l ? 'lost' : (p || !w) ? 'pending' : 'won', n = gs.length;
     const hero = st === 'won' ? `<div class="bhero"><img class="btr" src="/trophy.webp" alt="" width="70" height="70"><div class="bct"><div class="b1">Congratulations on</div><div class="b2">${w > 1 ? 'WINNING ALL ' + w + ' TIPS' : 'WINNING THIS TIP'}</div></div></div>` : '';
     const leg = g => { const r = g.result === 'won' ? 'w' : g.result === 'lost' ? 'x' : '', right = g.score ? legScore(g) : g.result === 'won' ? 'WIN' : g.result === 'lost' ? 'LOST' : g.result === 'void' ? 'VOID' : '';
       return `<div class="bl"><div class="bl1"><span class="bd">${legTime(day, g.time)}</span><span class="bo2 ${r}">${r ? '<i></i>' : ''}${od(g.odds)}</span></div><div class="bl2"><span class="bm">${ic('ball2', 'currentColor', 18)}<span>${legName(g.match)}</span></span><b class="bs2">${right}</b></div><div class="bld">${esc(g.league)}</div>${g.result === 'pending' || !g.result ? liveBadge(g) : ''}<div class="blm">${esc(g.tip)}${g.result === 'void' ? ' (void)' : ''}</div></div>`; };
-    return `<div class="bs s-${st}">${hero}<div class="bsb"><div class="bh"><div class="bt">Multibet<i class="bnum">${n}</i></div><div class="bpl">${st === 'won' ? '<img class="bti" src="/trophy.webp" alt="" width="26" height="26">' : ''}<span class="pl pl-${st}">${st === 'won' ? 'Won' : st === 'lost' ? 'Lost' : 'Pending'}</span></div></div>`
+    return `<div class="bs s-${st}">${hero}<div class="bsb"><div class="bh"><div class="bt"><span class="bnm">${esc(name || 'Tips')}</span><i class="bnum">${n}</i></div><div class="bpl">${st === 'won' ? '<img class="bti" src="/trophy.webp" alt="" width="26" height="26">' : ''}<span class="pl pl-${st}">${st === 'won' ? 'Won' : st === 'lost' ? 'Lost' : 'Pending'}</span></div></div>`
       + ((w || l) ? `<div class="bcn">${w ? `<span class="cw"><i></i>${w}</span>` : ''}${l ? `<span class="cl"><i></i>${l}</span>` : ''}</div>` : '')
       + `<div class="bo"><span>ODDS</span><b>${od(total)}</b></div>${gs.map(leg).join('')}</div></div>`; };
   // Today's locked view: the same slip as the results, with a padlock where each tip and odds would be (the server sends neither).
-  const SLIPL = (gs, day, total) => {
+  const SLIPL = (gs, day, total, name) => {
     const leg = g => `<div class="bl"><div class="bl1"><span class="bd">${legTime(day, g.time)}</span><span class="bo2 lk">${ic('lock', 'currentColor', 15)}</span></div><div class="bl2"><span class="bm">${ic('ball2', 'currentColor', 18)}<span>${legName(g.match)}</span></span></div><div class="bld">${esc(g.league)}</div>${liveBadge(g)}<div class="blm lk">${ic('lock', 'currentColor', 12)}<span>Unlock to see the tip</span></div></div>`;
-    return `<div class="bs s-lock"><div class="bsb"><div class="bh"><div class="bt">Multibet<i class="bnum">${gs.length}</i></div><div class="bpl"><span class="pl pl-pending pl-lk">${ic('lock', 'currentColor', 11)}Locked</span></div></div><div class="bo"><span>ODDS</span><b>${od(total)}</b></div>${gs.map(leg).join('')}</div></div>`; };
+    return `<div class="bs s-lock"><div class="bsb"><div class="bh"><div class="bt"><span class="bnm">${esc(name || 'Tips')}</span><i class="bnum">${gs.length}</i></div><div class="bpl"><span class="pl pl-pending pl-lk">${ic('lock', 'currentColor', 11)}Locked</span></div></div><div class="bo"><span>ODDS</span><b>${od(total)}</b></div>${gs.map(leg).join('')}</div></div>`; };
   // Day switch: Yesterday and Today, plus a pill for every earlier day with games (scrolls sideways, oldest at the left, Today at the right).
   const DLAB = dLong;   // 'Sat 19 Dec', the same helper as the game rows
   const SEG = (on, days, yday) => { const older = (days || []).filter(x => x.day !== yday).map(x => x.day).reverse(), many = older.length > 0; return `<div class="seg${many ? ' many' : ''}">` + older.map(d => `<div data-seg="${d}" class="${on === d ? 'on' : ''}">${DLAB(d)}</div>`).join('') + `<div data-seg="y" class="${on === 'y' ? 'on' : ''}">Yesterday</div><div data-seg="t" class="${on === 't' ? 'on' : ''}">Today</div></div>`; };
@@ -233,7 +233,7 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
     let body = '', cta = '', right = TG();
     const segHtml = SEG(which || 't', d.days, d.yday);
     if (yest) {
-      body = n ? SLIP(d.games, d.day, d.totalOdds) : EMPTY('There are no tips in this category yet.', 1);
+      body = n ? SLIP(d.games, d.day, d.totalOdds, c.name) : EMPTY('There are no tips in this category yet.', 1);
     } else if (!n) {
       body = EMPTY('There are no tips in this category yet.', 1);
     } else if (d.unlocked) {
@@ -241,10 +241,10 @@ ${d.free ? `<h2>Free tip <small data-go="#/free" style="cursor:pointer">See all<
       const ph = d.phone ? '0' + d.phone.slice(0, 3) + ' ' + d.phone.slice(3, 6) + ' ' + d.phone.slice(6) : '';
       right = `<div class="pill">${ic('check', '#a0e31a', 14)}${c.free ? 'Free' : 'Unlocked'}</div>`;
       body = (d.code ? `<div class="code" style="margin-top:10px;border-style:solid"><div class="row"><div class="lg">betPawa booking code</div>${ph ? `<div class="lg">Texted to ${esc(ph)}</div>` : ''}</div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${open}</div>` : '')
-        + SLIP(d.games, d.day, d.totalOdds)
+        + SLIP(d.games, d.day, d.totalOdds, c.name)
         + (d.orderId ? `<div class="ln2" style="text-align:center"><span id="again" style="text-decoration:underline;cursor:pointer">Text me these tips again</span></div>` : '');
     } else {
-      body = SLIPL(d.games, d.day, d.totalOdds)
+      body = SLIPL(d.games, d.day, d.totalOdds, c.name)
         + (d.hasCode ? `<div class="code"><div class="lg">betPawa booking code</div><div class="c" style="color:var(--m)">&bull;&bull;&bull;&bull;&bull;&bull;</div></div>` : '');
       cta = CTA(`Unlock all ${n} tip${n === 1 ? '' : 's'} &middot; ${ugx(c.price)}`);
     }
@@ -370,9 +370,9 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
     if (recEl) recEl.remove(); recEl = document.createElement('div'); recEl.className = 'recw'; document.body.appendChild(recEl); const mine = recEl, closeRec = () => { mine.remove(); if (recEl === mine) recEl = null; };
     const render = inner => { mine.innerHTML = `<div class="dim" id="dim"></div><div class="sheet"><div class="grab"></div>${inner}</div>`; mine.querySelector('.dim').onclick = closeRec; };
     let phone = (lsGet('kt_phone') || '').replace(/\D/g, '').slice(-9);
-    const one = err => { render(`<div style="font-size:18px;font-weight:800">Recover my tips</div><div class="lbl">The number you paid with</div><div class="inp"><span class="pf">+256</span><input id="ph" type="tel" inputmode="numeric" maxlength="16" placeholder="772 000 111" value="${esc(phone)}"></div>${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">If this number has bought tips, we text it a 4-digit code.</div><div class="btn" id="go">Send me the code</div>`);
+    const one = err => { render(`<div style="font-size:16px;font-weight:800">Recover my tips</div><div class="lbl">The number you paid with</div><div class="inp"><span class="pf">+256</span><input id="ph" type="tel" inputmode="numeric" maxlength="16" placeholder="772 000 111" value="${esc(phone)}"></div>${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="note">If this number has bought tips, we text it a 4-digit code.</div><div class="btn" id="go">Send me the code</div>`);
       $('go').onclick = async () => { const gb = $('go'); if (gb.__b) return; const p = nat($('ph').value); if (!/^0?7\d{8}$/.test(p)) return one('Enter a valid MTN or Airtel number.'); phone = p; gb.__b = 1; try { await api('/recover/request', { method: 'POST', body: { phone: p } }); } catch (e) { return one(e.message); } two(''); }; };
-    const two = err => { render(`<div style="font-size:18px;font-weight:800">Enter the code</div><div class="note" style="text-align:left">If that number has bought tips, a 4-digit code is on its way. It works for 10 minutes.</div><div class="inp"><input id="cd" type="tel" inputmode="numeric" maxlength="4" placeholder="0000" style="letter-spacing:8px;font-size:22px;text-align:center"></div>${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="btn" id="ok" style="margin-top:12px">Bring my tips back</div>`);
+    const two = err => { render(`<div style="font-size:16px;font-weight:800">Enter the code</div><div class="note" style="text-align:left">If that number has bought tips, a 4-digit code is on its way. It works for 10 minutes.</div><div class="inp"><input id="cd" type="tel" inputmode="numeric" maxlength="4" placeholder="0000" style="letter-spacing:8px;font-size:22px;text-align:center"></div>${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="btn" id="ok" style="margin-top:12px">Bring my tips back</div>`);
       $('ok').onclick = async () => { const code = $('cd').value.trim(); if (!/^\d{4}$/.test(code)) return two('Enter the 4-digit code.'); try { const r = await api('/recover/confirm', { method: 'POST', body: { phone, code, device: DEV } }); lsSet('kt_phone', phone); closeRec(); toast(r.restored ? 'Your tips are back on this phone.' : 'Done. Nothing new to restore.'); route(); } catch (e) { two(e.message); } }; };
     one('');
   }
@@ -383,7 +383,7 @@ ${['mtn', 'airtel'].map(k => `<div class="pmc" data-net="${k}"><div class="nl" d
     const c = d.category, t = d.summary, n = d.games.length;
     page(head(esc(c.name) + (c.hot ? FL : ''), `<div class="pill">${esc(dLong(d.day))}</div>`, true) + `<div class="sc">`
       + (d.code ? `<div class="code" style="border-style:solid"><div class="row"><div class="lg">betPawa booking code</div></div><div class="row"><div class="c">${esc(d.code)}</div><div class="small" id="cp">${ic('copy', '#112500', 14)}Copy</div></div>${d.link ? `<a class="btn alt" style="margin-top:8px" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${ic('ext', 'currentColor', 16)}Open on betPawa</a>` : ''}</div>` : '')
-      + SLIP(d.games, d.day, d.totalOdds)
+      + SLIP(d.games, d.day, d.totalOdds, c.name)
       + `<div class="ln2" style="text-align:center"><span id="again" style="text-decoration:underline;cursor:pointer">Text me these tips again</span></div></div>` + nav('hist'), () => {
       wire(); const cp = $('cp'); if (cp) cp.onclick = () => copyText(d.code);
       $('again').onclick = async () => { try { await api('/order/' + d.orderId + '/resend', { method: 'POST', body: {} }); toast('Sent. The text is on its way.'); } catch (e) { toast(e.message); } };
