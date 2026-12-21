@@ -31,6 +31,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), out = process.argv[2] |
     await p.waitForSelector('.lkc.ok', { timeout: 8000 }); await sleep(600); await p.click('.nav div:nth-child(2)'); await sleep(600);
     const chips = await p.locator('.lkc').count(); ok(chips === 3, theme + ': every game of a live category shows a live line (' + chips + ')');
     ok((await p.locator('.lkc.ok').count()) >= 2, theme + ': two games linked');
+    const clip = await p.evaluate(() => [...document.querySelectorAll('.acts .mini')].filter(m => m.scrollWidth > m.clientWidth + 1 || m.getBoundingClientRect().right > innerWidth).length); ok(clip === 0, theme + ': the Won / Lost / Void buttons are never cut off (' + clip + ' clipped)');
     const txt = await p.locator('.lkc.ok', { hasText: 'Liverpool' }).first().innerText(); ok(/Liverpool vs Tottenham Hotspur/.test(txt) && /Live 33/.test(txt) && /1-0/.test(txt), theme + ': the chip shows the real fixture, the minute and the score (' + txt + ')');
     const fin = await p.locator('.lkc.ok', { hasText: 'Arsenal vs Chelsea' }).innerText(); ok(/Full time 3-1/.test(fin) && /Change/.test(fin), theme + ': a finished game shows Full time 3-1');
     await p.locator('#gl').scrollIntoViewIfNeeded(); await shot('games');

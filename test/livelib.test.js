@@ -45,4 +45,12 @@ ok(TR('Over 3.5 Yellow', 2, 2) === null && TR('Over 0.5 1T', 1, 0) === null, 'ov
 ok(TR('Over 2.75', 2, 1) === null, 'a quarter line is left for the admin');
 ok(TR('Over 2.5 goals', 2, 1) === 'won' && TR('Under 2.5', 2, 1) === 'lost' && TR('Over 2', 1, 1) === 'void', 'plain over / under still decided');
 ok(TR('Arsenal', 2, 0) === 'won' && TR('Arsenal or draw', 0, 1) === 'lost' && TR('Both teams to score', 1, 1) === 'won', 'plain 1X2 / double chance / BTTS still decided');
+// different spellings of the same match (from the owner's real list)
+const FX = (home, away, time, league) => ({ id: 7, home, away, time, league }), FIT = (g, f) => require('../apifootball').fit(g, f).ok;
+ok(FIT({ home: 'Imishli FK', away: 'Sabah FK', time: '13:30', league: 'Azerbaijan Premier League' }, FX('Imisli FK', 'Sabah FA', '13:30', 'Premyer Liqa')), 'Imishli / Imisli and Sabah FK / Sabah FA are the same match');
+ok(FIT({ home: 'Shafa Baku', away: 'Qarabag', time: '17:00', league: 'x' }, FX('Shafa Baku', 'Garabag', '17:00', 'y')), 'Qarabag / Garabag (one letter different) still matches');
+ok(FIT({ home: 'SHB Da Nang', away: 'Cong An Ha Noi', time: '14:00', league: 'V.League 1' }, FX('Da Nang', 'Công An Nhân Dân', '14:00', 'V.League 1')), 'one club exact + same league + same kick-off matches although the other club has a different official name');
+ok(!FIT({ home: 'SHB Da Nang', away: 'Cong An Ha Noi', time: '14:00', league: 'V.League 1' }, FX('Da Nang', 'Công An Nhân Dân', '17:30', 'V.League 1')), 'the same names at a different kick-off are NOT matched on the weak rule');
+ok(!FIT({ home: 'Real Madrid', away: 'Barcelona', time: '20:00', league: 'La Liga' }, FX('Real Madrid', 'Atletico Madrid', '20:00', 'La Liga')), 'a different opponent is never matched');
+ok(!FIT({ home: 'Arsenal', away: 'Chelsea', time: '17:00', league: 'EPL' }, FX('Aston Villa', 'Chelsea', '17:00', 'EPL')), 'Arsenal is not Aston Villa');
 console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);

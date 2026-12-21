@@ -86,7 +86,7 @@ body.dark .toast{background:#31373a}
 
 .tbl .row b,.tbl .row span{min-width:0}
 .mini.on{background:#9ce800;color:#112500}.mini.red.on{background:#e60000;color:#fff}
-.acts{display:flex;gap:2px;align-items:center}
+.acts{display:flex;gap:2px;align-items:center;flex:none;white-space:nowrap}
 .sc .gd{margin:0 16px 10px;background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:10px 12px}
 .sc .gd .row{padding:3px 0}
 .lnk{color:var(--g);font-size:11px;word-break:break-all}

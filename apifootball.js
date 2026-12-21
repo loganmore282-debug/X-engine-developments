@@ -42,7 +42,9 @@ const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\
 const ALIAS = { spurs: 'tottenham hotspur', 'man utd': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', wolves: 'wolverhampton wanderers', psg: 'paris saint germain', 'atletico': 'atletico madrid', bayern: 'bayern munich', 'newcastle': 'newcastle united', 'leicester': 'leicester city', 'brighton': 'brighton and hove albion', 'west ham': 'west ham united' };
 const STOP = new Set(['fc', 'cf', 'afc', 'sc', 'ac', 'as', 'cd', 'ud', 'fk', 'sk', 'sv', 'the', 'and', 'club', 'de', 'calcio']);
 const tokens = s => { let n = norm(s); if (ALIAS[n]) n = ALIAS[n]; return n.split(' ').filter(t => t && !STOP.has(t)); };
-const related = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
+// One edit apart ("Imishli" / "Imisli", "Qarabag" / "Garabag"): different spellings of the same name; two edits for long words
+const near = (a, b) => { if (Math.abs(a.length - b.length) > 2 || Math.min(a.length, b.length) < 5) return false; const max = Math.max(a.length, b.length) >= 8 ? 2 : 1; const d = []; for (let i = 0; i <= a.length; i++) { d[i] = [i]; } for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length] <= max; };
+const related = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) || near(a, b);
 // 0..1: how many words of the shorter name are in the longer one ("Spurs" = "Tottenham Hotspur", "Man City" = "Manchester City")
 function teamScore(a, b) {
   const ta = tokens(a), tb = tokens(b); if (!ta.length || !tb.length) return 0;
@@ -52,7 +54,9 @@ const minutes = t => { const m = /^(\d\d):(\d\d)$/.exec(t || ''); return m ? +m[
 // How well a typed game fits a fixture: both teams must fit, and the kick-off must be within four hours.
 function fit(game, fx) {
   const hs = teamScore(game.home, fx.home), as = teamScore(game.away, fx.away), a = minutes(game.time), b = minutes(fx.time), d = a == null || b == null ? 999 : Math.abs(a - b);
-  return { hs, as, d, s: (hs + as) / 2, ok: hs >= 0.74 && as >= 0.74 && d <= 240 };
+  // when one team is exactly right, the league and kick-off agree, and the other name is only partly alike (a club's long official name), that is still the same match
+  const ls = game.league && fx.league ? teamScore(game.league, fx.league) : 0, weak = Math.max(hs, as) >= 0.99 && Math.min(hs, as) >= 0.4 && d <= 30 && ls >= 0.8;
+  return { hs, as, d, s: (hs + as) / 2, ok: (hs >= 0.74 && as >= 0.74 && d <= 240) || weak };
 }
 // auto: the one fixture that clearly fits (null when none, or when two fit about equally); list: the likeliest ones for the admin to pick from.
 function candidates(game, fixtures, q) {
