@@ -129,7 +129,9 @@ const SPN = '<svg class="spn" viewBox="0 0 36 36" aria-label="Loading">' + [0,1,
     const quiet = quietSeq && quietSeq === cur.seq;
     // A background refresh never swaps what is on screen for a placeholder, and does nothing at all when nothing changed (so nothing flashes or replays its fade-in).
     if (quiet && SK_RE.test(html)) return;
-    const sig = html.replace(/ rv"/g, '"'); if (quiet && sig === lastHtml) return; lastHtml = sig;
+    const sig = html.replace(/ rv"/g, '"'); if (quiet && sig === lastHtml) return;
+    if (!quiet && sig === lastHtml && SK_RE.test(html) && app.querySelector('.lw, .nwk')) return;   // the same loader is already showing: leave it running (redrawing it restarts its fade-in, which looks like blinking)
+    lastHtml = sig;
     const old = quiet && app.querySelector('.sc'), keep = old ? old.scrollTop : 0;
     app.innerHTML = html; const sc = app.querySelector('.sc'); if (sc) sc.scrollTop = keep; if (onMount) onMount();
   }
@@ -168,9 +170,9 @@ ${bannerHtml(d.banners)}
   }
   async function vFree(seq, which) {
     page(head('Free tips', TG()) + `<div class="sc">${skel()}</div>` + nav('gift')); wire();
-    let d; try { d = await api('/free'); } catch (e) { return seq === cur.seq && failView(e.message, route); }
+    let d; try { d = await api('/free' + (which ? '?day=' + (which === 'y' ? 'yesterday' : which) : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
     if (seq !== cur.seq) return;
-    if ((d.categories || []).length === 1) return vCategory(seq, d.categories[0].id, which, true);   // the free category: Today / Yesterday / earlier days, booking code and link, like VIP
+    if (d.single) return vCategory(seq, d.single.category.id, which, true, d.single);   // the free category: Today / Yesterday / earlier days, booking code and link, like VIP
     page(head('Free tips', TG()) + `<div class="sc"><div style="height:2px"></div>${(d.groups || []).length ? d.groups.map(x => SLIP(x.games, d.today, x.totalOdds, x.category.name)).join('') : EMPTY('There are no free tips today yet.', 1)}</div>` + nav('gift')); wire();
   }
   const fdate = ms => { const t = new Date(Number(ms) + 3 * 3600000); return isNaN(t) ? '' : t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()] + ' ' + t.getUTCFullYear(); };   // Uganda date, 'Sep' like everywhere else (the browser's en-GB gives 'Sept')
@@ -267,10 +269,11 @@ ${bannerHtml(d.banners)}
     const tog = e => { const it = e.currentTarget.parentNode, on = !it.classList.contains('open'); it.classList.toggle('open', on); e.currentTarget.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     app.querySelectorAll('[data-q]').forEach(e => { e.addEventListener('click', tog); e.addEventListener('keydown', k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); tog(k); } }); });
   }
-  async function vCategory(seq, id, which, fr) {   // which: '' = today, 'y' = yesterday, 'YYYY-MM-DD' = an earlier day; fr: the Free tips tab (the free category drawn as a category: no back arrow, Free tips bar, days switch inside #/free)
+  async function vCategory(seq, id, which, fr, pre) {   // which: '' = today, 'y' = yesterday, 'YYYY-MM-DD' = an earlier day; fr: the Free tips tab (the free category drawn as a category: no back arrow, Free tips bar, days switch inside #/free)
     const base = fr ? '#/free' : '#/c/' + id, NV = fr ? 'gift' : 'home';
-    page((fr ? head('Free tips', TG()) : head('&nbsp;', TG(), true)) + `<div class="sc">${skel(1)}</div>` + nav(NV)); wire();
-    let d; try { d = await api('/category/' + encodeURIComponent(id) + (which ? '?day=' + (which === 'y' ? 'yesterday' : which) : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); }
+    let d = pre;   // the Free tips tab already has the answer (one request, one loader)
+    if (!d) { page((fr ? head('Free tips', TG()) : head('&nbsp;', TG(), true)) + `<div class="sc">${skel(1)}</div>` + nav(NV)); wire();
+      try { d = await api('/category/' + encodeURIComponent(id) + (which ? '?day=' + (which === 'y' ? 'yesterday' : which) : '')); } catch (e) { return seq === cur.seq && failView(e.message, route); } }
     if (seq !== cur.seq) return;
     if (which && which !== 'y' && d.day !== which) which = '';   // the server did not accept that date (made up or in the future): show today
     const yest = !!which;

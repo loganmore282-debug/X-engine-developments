@@ -184,18 +184,23 @@ app.get('/api/home', pub, (req, res) => {
 app.get('/api/free', pub, (req, res) => {
   const today = ugDay(), out = [], groups = [];
   for (const c of C.cat.all().filter(c => c.free)) { const gs = gamesOf(c.id, today); if (!gs.length) continue; for (const g of gs) out.push(Object.assign({ category: c.name }, fullGame(g))); groups.push({ category: catPub(c), games: gs.map(fullGame), totalOdds: totalOdds(gs) }); }
-  res.json({ today, games: out, groups, categories: C.cat.all().filter(c => c.free).map(catPub) });
+  const fcs = C.cat.all().filter(c => c.free);
+  res.json({ today, games: out, groups, categories: fcs.map(catPub), single: fcs.length === 1 ? catView(fcs[0], req.query.day, null) : null });   // one free category: its whole page, so the tab needs one request, not two
 });
 const realDay = q => { const t = Date.parse(q + 'T00:00:00Z'); return !isNaN(t) && new Date(t).toISOString().slice(0, 10) === q; };   // '2024-13-45' and '2020-02-30' are not days
 // Every earlier day this category has games on (newest first, at most 30), so a member can read the whole record and not only yesterday's.
 function pastDays(catId, today) { const by = new Map(); for (const g of C.game.all()) if (g.categoryId === catId && typeof g.day === 'string' && g.day < today) { if (!by.has(g.day)) by.set(g.day, []); by.get(g.day).push(g); } return [...by.keys()].sort().reverse().slice(0, 30).map(d => { const t = tally(by.get(d)); return { day: d, won: t.won, total: t.total }; }); }
+// What a category page needs (one place, so the Free tips tab can get the same answer in a single request). dev: the member's device, or null (free categories only).
+function catView(c, dayQ, dev) {
+  const today = ugDay(), q = String(dayQ || ''), asked = /^\d{4}-\d\d-\d\d$/.test(q) && q < today && realDay(q) ? q : '';   // only a real earlier date is accepted
+  const yest = q === 'yesterday' || !!asked, day = asked || (yest ? ugDay(-1) : today), gs = gamesOf(c.id, day), days = pastDays(c.id, today), yday = ugDay(-1);
+  if (yest) { const t = tally(gs); return { category: catPub(c), day, games: gs.map(fullGame), summary: t, totalOdds: totalOdds(gs), days, yday }; }
+  const po = dev ? paidOrder(dev, c.id, day) : null, unlocked = !!c.free || !!po;
+  return { category: catPub(c), day, unlocked, totalOdds: totalOdds(gs), games: gs.map(g => unlocked ? fullGame(g) : publicGame(g)), code: unlocked ? (c.code || '') : null, link: unlocked ? (c.link || '') : null, phone: po ? po.phone : null, orderId: po ? po.id : null, hasCode: !!c.code, firstKickoff: gs.length ? gs[0].time : null, days, yday };
+}
 app.get('/api/category/:id', pub, device, (req, res) => {
   const c = C.cat.get(req.params.id); if (!c) return res.status(404).json({ error: 'Category not found.' });
-  const today = ugDay(), q = String(req.query.day || ''), asked = /^\d{4}-\d\d-\d\d$/.test(q) && q < today && realDay(q) ? q : '';   // only a real earlier date is accepted
-  const yest = q === 'yesterday' || !!asked, day = asked || (yest ? ugDay(-1) : today), gs = gamesOf(c.id, day), days = pastDays(c.id, today), yday = ugDay(-1);
-  if (yest) { const t = tally(gs); return res.json({ category: catPub(c), day, games: gs.map(fullGame), summary: t, totalOdds: totalOdds(gs), days, yday }); }
-  const po = paidOrder(req.device, c.id, day), unlocked = !!c.free || !!po;
-  res.json({ category: catPub(c), day, unlocked, totalOdds: totalOdds(gs), games: gs.map(g => unlocked ? fullGame(g) : publicGame(g)), code: unlocked ? (c.code || '') : null, link: unlocked ? (c.link || '') : null, phone: po ? po.phone : null, orderId: po ? po.id : null, hasCode: !!c.code, firstKickoff: gs.length ? gs[0].time : null, days, yday });
+  res.json(catView(c, req.query.day, req.device));
 });
 
 // ---- paying ----
