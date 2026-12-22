@@ -113,16 +113,22 @@ module.exports = function mountMatatu(ctx) {
     await flag.set({ at: Date.now(), users: n });
     if (n) console.log(`Matatu: counted the earlier duels of ${n} player(s) in their ranks and Total earned`);
   }
-  async function recordStats(uid, duelId, taps, won) {
+  async function recordStats(uid, duelId, taps, won, fair) {
     await statsReady;
     return withLock('bal:' + uid, async () => {
       const uRef = db.collection('users').doc(uid), snap = await uRef.get();
       if (!snap.exists) return 'nouser';
       const keys = Array.isArray(snap.data().statKeys) ? snap.data().statKeys : [], key = 'st:' + duelId;
       if (keys.includes(key)) return 'dup';
-      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), duelLastAt: Date.now(), totalEarned: FieldValue.increment(Math.max(0, Number(won) || 0)), statKeys: keys.slice(-59).concat(key) });
+      const ok = await uRef.updateIf({ statKeys: { $ne: key } }, { duelTaps: FieldValue.increment(Math.max(0, Number(taps) || 0)), duelWon: FieldValue.increment(Math.max(0, Number(won) || 0)), duelPlayed: FieldValue.increment(1), duelFairPlayed: FieldValue.increment(fair ? 1 : 0), duelLastAt: Date.now(), totalEarned: FieldValue.increment(Math.max(0, Number(won) || 0)), statKeys: keys.slice(-59).concat(key) });
       return ok ? 'ok' : 'refused';
     });
+  }
+  // the three members above this one in the inviting line (who invited them, who invited that member, and the next)
+  async function uplineOf(uid) {
+    const out = new Set(); let cur = uid;
+    for (let i = 0; i < 3; i++) { const s = await db.collection('users').doc(cur).get(); const up = s.exists ? s.data().referredBy : null; if (!up || out.has(up)) break; out.add(up); cur = up; }
+    return out;
   }
   async function balanceOf(uid) {
     try { const s = await db.collection('users').doc(uid).get(); return s.exists ? Math.round((Number(s.data().walletBalance) || 0) * 100) / 100 : 0; } catch (_) { return 0; }
@@ -321,7 +327,9 @@ module.exports = function mountMatatu(ctx) {
       s.payout = result === 'win' ? o.payout : result === 'draw' ? s.stake : 0; s.finishedAt = finishedAt; s._oppTag = other.tag;
     }
     // a cancelled game (the owner's Void, or both phones lost) is not a game played: no rank counters. (Every other result, a quit or a lost connection included, counts as played.)
-    if (!o.voided) for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, g.turns, s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Matatu stats:', e.message); } }
+    // a game counts towards the team-reward guard only when the two players are not in each other's inviting line (nobody unlocks a reward by playing their own other account)
+    let fair = true; if (!o.voided) { try { const [ua, ub] = await Promise.all([uplineOf(sa.uid), uplineOf(sb.uid)]); fair = !ua.has(sb.uid) && !ub.has(sa.uid); } catch (_) { fair = false; } }
+    if (!o.voided) for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, g.turns, s.result === 'win' ? o.payout - s.stake : 0, fair); if (ctx.releaseFirstDeposit) await ctx.releaseFirstDeposit(s.uid); } catch (e) { console.error('Matatu stats:', e.message); } }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
     try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: 0, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], totals: o.totals || [0, 0], reason: o.reason || '', turns: o.turns || 0, winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {}

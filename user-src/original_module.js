@@ -391,13 +391,13 @@ PAGES.team = {
     var a = S.acct || {}, t = S.team || {}, code = String(a.referralCode || '').toLowerCase(), url = shareUrl(code), rt = t.commRates || { l1: setting('refDepL1', 10), l2: setting('refDepL2', 5), l3: setting('refDepL3', 1) }, tm = t.team || { l1: 0, l2: 0, l3: 0 }, lc = t.levelCommission || { l1: 0, l2: 0, l3: 0 };
     var lv = function (n) { var k = 'l' + n; return '<div class="lv"><div class="n">LV' + n + '</div><div class="c"><div><b>' + rt[k] + '%</b><span>Reward</span></div><div><b>' + (tm[k] || 0) + '</b><span>Players</span></div><div><b' + fitStyle(money(lc[k] || 0), 34, 170) + '>' + money(lc[k] || 0) + '</b><span>Earned</span></div></div></div>'; };
     var tot = money(t.teamCommission || 0);
-    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn when they make their first deposit</span></div>' +
+    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from their first deposit</span></div>' +
       '<div class="inv"><div class="l1">Your invitation code</div><div class="cdrow"><div class="cd">' + esc(code || '------') + '</div><button class="mini" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">' + ic('copy') + '<span>Copy</span></button></div>' +
       '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="lkCopy">' + ic('copy') + '<span>Copy</span></button></div>' +
       '<button class="shr" data-a="share">' + ic('share') + '<span>Share with friends</span></button></div>' +
       '<div class="st-p"><div data-a="go" data-v="teamRec"><span>Total players</span><b>' + (t.totalTeam || 0) + '</b></div><div data-a="go" data-v="teamRec"><span>Total rewards</span><b' + fitStyle(tot, 44, 280) + '>' + tot + '</b></div></div>' +
       '<div class="tl-h"><b>TEAM LEVELS</b><span>Rewards from their first deposit</span></div>' + lv(1) + lv(2) + lv(3) +
-      '<div class="tm-n">When a player you invited makes their first deposit, you receive ' + rt.l1 + '% of it. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. It is paid once for each player, added to your balance straight away, and can be withdrawn.</div><div class="pad"></div></div>' + nav();
+      '<div class="tm-n">When a player you invited makes their first deposit' + (t.minGames > 0 ? ' and has played ' + t.minGames + (t.minGames === 1 ? ' game' : ' games') : '') + ', you receive ' + rt.l1 + '% of that deposit. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. It is paid once for each player, added to your balance, and can be withdrawn.</div><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { if (!top) return; S.shLabel = shareLabel(); loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };

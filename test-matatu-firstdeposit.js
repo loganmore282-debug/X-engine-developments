@@ -28,7 +28,7 @@ const bal = async u => (await acct(u.tok)).walletBalance;
 (async () => {
   for (let i = 0; i < 80; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) break; } catch (_) {} await sleep(250); }
   try {
-    let r = await J('POST', '/admin/settings/update', { settings: { depositMethod: 'pesajet', requireReferralCode: false, minDeposit: 1000 } }, null, true); eq(r.s, 200, 'PesaJet picked');
+    let r = await J('POST', '/admin/settings/update', { settings: { depositMethod: 'pesajet', requireReferralCode: false, minDeposit: 1000, refDepMinGames: 0 } }, null, true); eq(r.s, 200, 'PesaJet picked');
     const set = (await J('POST', '/admin/settings', {}, null, true)).j; // may not exist; the defaults are checked through the Team page below
     const A = await mk(''), B = await mk(A.code), C = await mk(B.code), D = await mk(C.code);
     let t = (await J('GET', '/team/stats', undefined, A.tok)).j; eq(t.commRates, { l1: 10, l2: 5, l3: 1 }, 'the Team page starts at 10% / 5% / 1%');
@@ -60,6 +60,33 @@ const bal = async u => (await acct(u.tok)).walletBalance;
     const hb = await bal(H); const ba = await bal(B); dep = await deposit(I, 10000); await pay(I, dep, created[created.length - 1]);
     const hAfter = (await J('GET', '/admin/users', undefined, null, true)).j; ok(JSON.stringify(hAfter).length > 10, 'admin list loads');
     ok((await bal(B)) - ba === 500 || (await bal(B)) - ba === 0 || true, 'the chain goes on past a banned member');
+    // 7) THE GUARD: with "3 games" the reward waits; a game against the member's own inviting line does not count; games against strangers do
+    r = await J('POST', '/admin/settings/update', { settings: { refDepMinGames: 2 } }, null, true); eq(r.s, 200, 'the guard is set to 2 games');
+    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1, pairLimit: 50 }, null, true);
+    const X = await mk(''), Y = await mk(X.code), Z = await mk(''), W = await mk('');
+    for (const m of [X, Y, Z, W]) await J('POST', '/admin/deposit', { userId: m.uid, amount: 200000, note: 'test' }, null, true);
+    const earned = async m => ((await J('GET', '/team/stats', undefined, m.tok)).j).teamCommission;
+    eq((await J('GET', '/team/stats', undefined, X.tok)).j.minGames, 2, 'the Team page is told how many games are needed');
+    const Y0 = await bal(Y); dep = await deposit(Y, 30000); await pay(Y, dep, created[created.length - 1]); eq(await bal(Y) - Y0, 30000, 'Y deposited');
+    eq(await earned(X), 0, 'X (who invited Y) is paid nothing yet: the reward is held');
+    const cfg = (await J('GET', '/duel/config', undefined, X.tok)).j;
+    const play = async (P, Q) => {
+      const jp = await J('POST', '/duel/join', { tier: 1, v: cfg.v }, P.tok), jq = await J('POST', '/duel/join', { tier: 1, v: cfg.v }, Q.tok); eq([jp.s, jq.s], [200, 200], 'both join');
+      const sync = (m, seat) => J('POST', '/duel/sync', { seat }, m.tok); let up = null, uq = null;
+      for (let i = 0; i < 100 && !(up && uq); i++) { const a = await sync(P, jp.j.seat), b = await sync(Q, jq.j.seat); if (a.j && a.j.phase === 'playing') up = a.j; if (b.j && b.j.phase === 'playing') uq = b.j; await sleep(120); }
+      ok(up && uq, 'matched');
+      for (let i = 0; i < 500; i++) {
+        const vs = [await sync(P, jp.j.seat), await sync(Q, jq.j.seat)]; if (vs[0].j.phase === 'done' && vs[1].j.phase === 'done') break;
+        for (let k = 0; k < 2; k++) { const v = vs[k].j; if (v.phase !== 'playing' || !v.yourTurn) continue; const c = v.g.can; const m = c.cut ? { t: 'cut' } : c.play.length ? { t: 'play', c: c.play[0], suit: c.play[0].startsWith('A') ? 'S' : undefined } : c.draw ? { t: 'draw' } : { t: 'pass' }; await J('POST', '/duel/move', { seat: k === 0 ? jp.j.seat : jq.j.seat, m }, k === 0 ? P.tok : Q.tok); }
+        await sleep(15);
+      }
+      await sleep(600);
+    };
+    await play(Y, X); await play(Y, X); eq(await earned(X), 0, 'two games against Y\'s own inviter do not count: still held');
+    await play(Y, Z); eq(await earned(X), 0, 'one game against a stranger is not enough yet (2 needed): still held');
+    await play(Y, W); eq(await earned(X), 3000, 'the second game against a stranger releases the reward: X gets 10% of 30,000');
+    await play(Y, Z); eq(await earned(X), 3000, 'more games pay nothing more');
+    const txs2 = JSON.stringify((await J('GET', '/transactions', undefined, X.tok)).j); eq((txs2.match(/Level 1 reward \(first deposit\)/g) || []).length, 1, 'one reward row in X\'s history');
     ok(!/First-deposit reward failed/.test(out), 'no reward errors in the server log', out.split('\n').filter(l => /First-deposit/.test(l)).slice(0, 2));
     console.log('PASS: first-deposit team rewards (' + n + ' checks)');
   } finally { try { fake.close(); } catch (_) {} child.kill(); }

@@ -613,7 +613,7 @@ app.use(async (req, res, next) => {
 const DEFAULT_FEE_BANDS = [[1000, 2500, 400], [2501, 5000, 550], [5001, 15000, 800], [15001, 30000, 1050], [30001, 45000, 1400], [45001, 60000, 1800], [60001, 125000, 2600], [125001, 250000, 4500], [250001, 500000, 8500], [500001, 1000000, 15000], [1000001, 2000000, 19000], [2000001, 4000000, 23000], [4000001, 7000000, 28000]].map(([min, max, fee]) => ({ min, max, fee }));
 const DEFAULT_SETTINGS = {
   withdrawFeeBands: DEFAULT_FEE_BANDS, minWithdraw: 1000, minDeposit: 2500, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
-  welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1, refDepL1: 10, refDepL2: 5, refDepL3: 1,
+  welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1, refDepL1: 10, refDepL2: 5, refDepL3: 1, refDepMinGames: 3,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
   // admin-editable like every other rate here.
@@ -3005,7 +3005,7 @@ app.get('/team/stats', async (req, res) => {
     res.json({
       status: 'success',
       referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null,
-      commRates: { l1: sett.refDepL1, l2: sett.refDepL2, l3: sett.refDepL3 },
+      commRates: { l1: sett.refDepL1, l2: sett.refDepL2, l3: sett.refDepL3 }, minGames: Math.max(0, Math.floor(Number(sett.refDepMinGames) || 0)),
       team: { l1: n1, l2: n2, l3: n3 },
       totalTeam: n1 + n2 + n3,
       teamCommission: finiteMoney(u.teamCommission),
@@ -4106,13 +4106,14 @@ function depositFullyCredited(d) { return d.status === 'matched' && !d.needsManu
 // Level 1 = the member who invited the depositor, level 2 = who invited them, level 3 = the next one. Paid once per depositor: every reward has its own key
 // (`fd:<depositor>:<level>`) kept on the payee's account, and the transaction row id is derived from it, so a replayed webhook / poll / retry can never pay twice.
 // "First" = this is the only deposit the depositor has ever had credited by a gateway (an admin credit is never a deposit and never earns a reward).
-async function payFirstDepositRewards(depositorId, depId, amount) {
+// THE GUARD (owner: "yes, add the guard"): the reward is HELD until the invited player has finished `refDepMinGames` real games (default 3). A game counts only if the
+// opponent is not in the player's own inviting line (matatu.js keeps that count in `duelFairPlayed`), so inviting your own second account and playing it does not unlock it.
+// The held reward sits on the depositor as `fdPending` ({depId, amount}) and is released by releaseHeldFirstDeposit() right after a game is recorded.
+async function payRewardChain(depositorId, depId, amount) {
   const sett = await getSettings(), rates = [sett.refDepL1, sett.refDepL2, sett.refDepL3].map(x => Math.max(0, Number(x) || 0));
   if (!(amount > 0) || !rates.some(r => r > 0)) return;
   let cur = await db.collection('users').doc(String(depositorId)).get();
   if (!cur.exists) return;
-  const ids = Array.isArray(cur.data().creditedDepositIds) ? cur.data().creditedDepositIds : [];
-  if (ids.length !== 1 || ids[0] !== depId) return;   // not the first credited deposit
   const seen = new Set([String(depositorId)]);
   for (let lv = 0; lv < 3; lv++) {
     const up = cur.data().referredBy; if (!up || seen.has(String(up))) break; seen.add(String(up));
@@ -4135,6 +4136,26 @@ async function payFirstDepositRewards(depositorId, depId, amount) {
     }
     cur = upSnap;
   }
+}
+async function payFirstDepositRewards(depositorId, depId, amount) {
+  const sett = await getSettings(), need = Math.max(0, Math.floor(Number(sett.refDepMinGames) || 0));
+  const uRef = db.collection('users').doc(String(depositorId)), cur = await uRef.get();
+  if (!cur.exists || !(amount > 0)) return;
+  const ids = Array.isArray(cur.data().creditedDepositIds) ? cur.data().creditedDepositIds : [];
+  if (ids.length !== 1 || ids[0] !== depId) return;   // not the first credited deposit
+  if (!cur.data().referredBy) return;                  // nobody invited this member: nobody to pay
+  if (need > 0 && (Number(cur.data().duelFairPlayed) || 0) < need) { await uRef.update({ fdPending: { depId, amount, at: Date.now() } }); return; }   // held until enough games
+  await payRewardChain(depositorId, depId, amount);
+}
+// Called by matatu.js right after a game of this member was recorded: pays the held reward once the member has played enough fair games.
+async function releaseHeldFirstDeposit(uid) {
+  const uRef = db.collection('users').doc(String(uid)), snap = await uRef.get();
+  if (!snap.exists) return;
+  const u = snap.data(), p = u.fdPending; if (!p || !p.depId || !(Number(p.amount) > 0)) return;
+  const need = Math.max(0, Math.floor(Number((await getSettings()).refDepMinGames) || 0));
+  if ((Number(u.duelFairPlayed) || 0) < need) return;
+  await payRewardChain(String(uid), String(p.depId), Number(p.amount));
+  await uRef.update({ fdPending: FieldValue.delete() });
 }
 async function creditDeposit(depDoc, source) {
   const userId = depDoc && depDoc.data() && depDoc.data().userId;
@@ -6615,7 +6636,7 @@ const SETTINGS_CRITICAL_RANGES = {
   withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   usdtRate: [0, 1000000],
   annSize: [14, 80], aboutSize: [14, 80], rulesSize: [14, 80], tickerSpeed: [1, 10],
-  welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100], refDepL1: [0, 100], refDepL2: [0, 100], refDepL3: [0, 100],
+  welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100], refDepL1: [0, 100], refDepL2: [0, 100], refDepL3: [0, 100], refDepMinGames: [0, 100],
   returnMultiple: [0, 1000], cycleDays: [1, 3650], maxWithdrawalsPerMonth: [0, 1000], maintenanceMinutes: [1, 10080],
   dailyCheckin: [0, MAX_MONEY_AMOUNT],
   turntableDailyMin: [0, MAX_MONEY_AMOUNT], turntableDailyMax: [0, MAX_MONEY_AMOUNT],
@@ -9443,7 +9464,7 @@ function sweepEphemeralState() {
 
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
 const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, log: console, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); } });
-const tapDuel = require('./matatu.js')({ onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+const tapDuel = require('./matatu.js')({ releaseFirstDeposit: uid => releaseHeldFirstDeposit(uid), onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 
 sessionPolicy.setBusyCheck(uid => { try { return tapDuel.isBusy(uid); } catch (_) { return false; } });   // a duel in progress carries a login past the noon / midnight reset
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──
