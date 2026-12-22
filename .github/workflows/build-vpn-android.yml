@@ -33,7 +33,7 @@ jobs:
         run: |
           BASE="${{ github.event.inputs.apiBase }}"; [ -n "$BASE" ] || BASE="http://161.97.98.107:8114"
           TASK=assembleDebug; DIR=debug; [ "${SIGNED:-}" = "1" ] && { TASK=assembleRelease; DIR=release; }
-          gradle "$TASK" -PapiBase="$BASE" -PbuildNumber="${{ github.run_number }}" --no-daemon --stacktrace
+          for try in 1 2 3; do gradle "$TASK" -PapiBase="$BASE" -PbuildNumber="${{ github.run_number }}" --no-daemon --stacktrace && break; [ $try = 3 ] && exit 1; echo "Build failed, trying again in 45 seconds"; sleep 45; done
           cp app/build/outputs/apk/$DIR/*.apk ../LOCAL-VPN.apk
       - uses: actions/upload-artifact@v4
         with: { name: local-vpn-apk, path: LOCAL-VPN.apk, if-no-files-found: error }
