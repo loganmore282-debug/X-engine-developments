@@ -167,6 +167,7 @@ module.exports = function mountMatatu(ctx) {
     });
   }
   async function payTeamRewards(duel, uids) {
+    return;   // owner, Dec 2026: team rewards are now a share of the invited player's FIRST DEPOSIT (server.js payFirstDepositRewards), not of the house fee
     const o = duel.outcome; if (!o || !o.winnerSeat || !(o.fee > 0)) return;
     const sett = await getSettings(), rates = [sett.commL1, sett.commL2, sett.commL3].map(x => Math.max(0, Number(x) || 0));
     const half = o.fee / 2;

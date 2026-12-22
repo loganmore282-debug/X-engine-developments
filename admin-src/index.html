@@ -1269,7 +1269,7 @@ async function renderDuels(silent){
     <h2 class="sec">Settings</h2>
     <div class="panel-card" id="duelCard">
       <div class="switch-row"><span><b>Matatu is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
-      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and are dealt 5 cards each. The first to play all their cards takes the whole pot (less the house fee below, if there is one). A cut, the time limit and the turn limit are won by the lower card total. A draw, nobody found, a game you void, or a game where both players lose their connection: both entry fees go back. A player who quits, or who stays disconnected too long, loses and the other player takes the whole pot.</p>
+      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and are dealt 5 cards each. The first to play all their cards takes the whole pot (less the house fee below, if there is one). Team rewards are NOT taken from the fee: they are a share of each invited player's first deposit (Settings: Level 1 / 2 / 3 reward). A cut, the time limit and the turn limit are won by the lower card total. A draw, nobody found, a game you void, or a game where both players lose their connection: both entry fees go back. A player who quits, or who stays disconnected too long, loses and the other player takes the whole pot.</p>
       <label>Entry fees in UGX (whole numbers, comma between, up to 9; the first six also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2000, 5000, 10000, 20000, 50000, 100000" value="${esc((r.stakes||[]).join(', '))}">
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
         ${num('duelTurn','Seconds for each turn (8 to 90)',R.turnSecs,8,90)}${num('duelMiss','Missed turns in a row that lose the game (1 to 10)',R.maxTimeouts,1,10)}
@@ -1335,7 +1335,7 @@ async function renderNotifications(){
         <div style="flex:1"><label>No calls from (hour, Kampala)</label><input id="npQf" type="number" min="0" max="23" step="1" inputmode="numeric" value="${esc(s.quietFrom)}"></div>
         <div style="flex:1"><label>until (hour)</label><input id="npQt" type="number" min="0" max="23" step="1" inputmode="numeric" value="${esc(s.quietTo)}"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="npRew" type="checkbox" style="width:auto" ${s.reward?'checked':''}> Tell members about team rewards earned from the games their team played (bundled, a few minutes apart)</label>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="npRew" type="checkbox" style="width:auto" ${s.reward?'checked':''}> Tell members about team rewards earned from their team's first deposits (bundled, a few minutes apart)</label>
       <label style="display:flex;align-items:center;gap:8px;margin-top:6px"><input id="npDep" type="checkbox" style="width:auto" ${s.depositDone?'checked':''}> Tell members when a deposit or credit reaches their wallet</label>
     </div>
     ${kinds}
@@ -2798,7 +2798,7 @@ async function renderSettings(){
     <div class="panel-card">
       <div class="row"><div><label>Registration reward (UGX)</label><input id="sWelcome" type="number" value="${esc(v('welcomeBonus',0))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Minimum recharge (UGX)</label><input id="sMinDep" type="number" value="${esc(v('minDeposit',2500))}"></div><div><label>Minimum withdraw (UGX)</label><input id="sMinWit" type="number" value="${esc(v('minWithdraw',1000))}"></div></div>
-      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the house fee)</label><input id="sC1" type="number" step="1" value="${esc(v('commL1',20))}"></div><div><label>Level 2 reward (% of the house fee)</label><input id="sC2" type="number" step="1" value="${esc(v('commL2',5))}"></div><div><label>Level 3 reward (% of the house fee)</label><input id="sC3" type="number" step="1" value="${esc(v('commL3',1))}"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Level 1 reward (% of the first deposit)</label><input id="sC1" type="number" step="1" value="${esc(v('refDepL1',10))}"></div><div><label>Level 2 reward (% of the first deposit)</label><input id="sC2" type="number" step="1" value="${esc(v('refDepL2',5))}"></div><div><label>Level 3 reward (% of the first deposit)</label><input id="sC3" type="number" step="1" value="${esc(v('refDepL3',1))}"></div></div>
       <div class="row" style="margin-top:6px"><div><label>Most withdrawals per member per month (0 = no limit)</label><input id="sMaxWit" type="number" min="0" value="${esc(v('maxWithdrawalsPerMonth',0))}"></div></div>
       ${sw('sReqRef','Members must enter an invitation code to register',s.requireReferralCode!==false,'(turn off to let anyone sign up without one; the very first member never needs one)')}
       ${sw('sWitWindow','Only allow withdraw between set hours',s.withdrawWindowEnabled===true,'(Uganda time, 24-hour)')}
@@ -2839,7 +2839,7 @@ async function renderSettings(){
   [['sAbout','aboutSize',26],['sRules','rulesSize',26]].forEach(a=>bindFmt(a[0],a[1],a[2],s[a[1]]));
   const save = async (upd, ok) => { const d = await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?ok:(d.message||'Failed'), d.status==='success'?'ok':'err'); return d; };
   const num = id => Number($(id).value);
-  $('saveMoney').onclick = () => { if (num('sAutoMax') < num('sAutoMin')) { toast('The longest wait cannot be shorter than the shortest wait.','err'); return; } return save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), commL1:num('sC1'), commL2:num('sC2'), commL3:num('sC3'),
+  $('saveMoney').onclick = () => { if (num('sAutoMax') < num('sAutoMin')) { toast('The longest wait cannot be shorter than the shortest wait.','err'); return; } return save({ welcomeBonus:num('sWelcome'), minDeposit:num('sMinDep'), minWithdraw:num('sMinWit'), refDepL1:num('sC1'), refDepL2:num('sC2'), refDepL3:num('sC3'),
     maxWithdrawalsPerMonth:num('sMaxWit'), requireReferralCode:$('sReqRef').checked, autoApproveWithdrawalsEnabled:$('sAutoWit').checked, autoApproveMinSec:num('sAutoMin'), autoApproveMaxSec:num('sAutoMax'), autoApproveMaxAmount:num('sAutoCap'), withdrawWindowEnabled:$('sWitWindow').checked, withdrawOpenFrom:$('sWitFrom').value, withdrawOpenTo:$('sWitTo').value }, 'Saved'); };
   // the withdrawal fee table
   const STD_FEES = [[1000,2500,400],[2501,5000,550],[5001,15000,800],[15001,30000,1050],[30001,45000,1400],[45001,60000,1800],[60001,125000,2600],[125001,250000,4500],[250001,500000,8500],[500001,1000000,15000],[1000001,2000000,19000],[2000001,4000000,23000],[4000001,7000000,28000]];

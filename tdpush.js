@@ -162,7 +162,7 @@ module.exports = function mountTapDuelPush(ctx) {
     if (!s.enabled || !s.reward) return 0;
     let n = 0;
     for (const [uid, w] of due) {
-      const r = await sendTo([uid], { type: 'reward', tag: 'td-reward', url: '/?go=team', title: 'Team reward', body: 'You earned ' + fmtMoney(w.amount) + ' in team rewards from ' + w.n + (w.n === 1 ? ' duel' : ' duels') + ' played by your team.' });
+      const r = await sendTo([uid], { type: 'reward', tag: 'td-reward', url: '/?go=team', title: 'Team reward', body: 'You earned ' + fmtMoney(w.amount) + ' in team rewards from ' + w.n + (w.n === 1 ? ' first deposit' : ' first deposits') + ' made by your team.' });
       if (r.sent || r.failed) { await log('reward', 'Team reward', r, { amount: w.amount }); n++; }
     }
     return n;

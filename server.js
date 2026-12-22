@@ -613,7 +613,7 @@ app.use(async (req, res, next) => {
 const DEFAULT_FEE_BANDS = [[1000, 2500, 400], [2501, 5000, 550], [5001, 15000, 800], [15001, 30000, 1050], [30001, 45000, 1400], [45001, 60000, 1800], [60001, 125000, 2600], [125001, 250000, 4500], [250001, 500000, 8500], [500001, 1000000, 15000], [1000001, 2000000, 19000], [2000001, 4000000, 23000], [4000001, 7000000, 28000]].map(([min, max, fee]) => ({ min, max, fee }));
 const DEFAULT_SETTINGS = {
   withdrawFeeBands: DEFAULT_FEE_BANDS, minWithdraw: 1000, minDeposit: 2500, usdtRate: 0, usdtAutoCredit: true, payNameC: '', payNameManual: '',
-  welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1,
+  welcomeBonus: 0, commL1: 20, commL2: 5, commL3: 1, refDepL1: 10, refDepL2: 5, refDepL3: 1,
   returnMultiple: 30, cycleDays: 150,
   // Not yet confirmed by the owner — a reasonable Snow-scaled default,
   // admin-editable like every other rate here.
@@ -3005,7 +3005,7 @@ app.get('/team/stats', async (req, res) => {
     res.json({
       status: 'success',
       referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null,
-      commRates: { l1: sett.commL1, l2: sett.commL2, l3: sett.commL3 },
+      commRates: { l1: sett.refDepL1, l2: sett.refDepL2, l3: sett.refDepL3 },
       team: { l1: n1, l2: n2, l3: n3 },
       totalTeam: n1 + n2 + n3,
       teamCommission: finiteMoney(u.teamCommission),
@@ -4102,6 +4102,40 @@ function depositFullyCredited(d) { return d.status === 'matched' && !d.needsManu
 // admin's hand -- most of which arrive with no region of their own. The
 // description stamped on the member's ledger row carries the amount, so it
 // is written in the DEPOSITOR's currency.
+// ---- TEAM REWARDS = a share of the invited player's FIRST DEPOSIT (owner, Dec 2026: no house fee, so "10% / 5% / 1% of the first deposit") ----
+// Level 1 = the member who invited the depositor, level 2 = who invited them, level 3 = the next one. Paid once per depositor: every reward has its own key
+// (`fd:<depositor>:<level>`) kept on the payee's account, and the transaction row id is derived from it, so a replayed webhook / poll / retry can never pay twice.
+// "First" = this is the only deposit the depositor has ever had credited by a gateway (an admin credit is never a deposit and never earns a reward).
+async function payFirstDepositRewards(depositorId, depId, amount) {
+  const sett = await getSettings(), rates = [sett.refDepL1, sett.refDepL2, sett.refDepL3].map(x => Math.max(0, Number(x) || 0));
+  if (!(amount > 0) || !rates.some(r => r > 0)) return;
+  let cur = await db.collection('users').doc(String(depositorId)).get();
+  if (!cur.exists) return;
+  const ids = Array.isArray(cur.data().creditedDepositIds) ? cur.data().creditedDepositIds : [];
+  if (ids.length !== 1 || ids[0] !== depId) return;   // not the first credited deposit
+  const seen = new Set([String(depositorId)]);
+  for (let lv = 0; lv < 3; lv++) {
+    const up = cur.data().referredBy; if (!up || seen.has(String(up))) break; seen.add(String(up));
+    const upSnap = await db.collection('users').doc(String(up)).get(); if (!upSnap.exists) break;
+    const reward = Math.floor(amount * rates[lv] / 100), key = 'fd:' + depositorId + ':' + lv;
+    if (reward > 0) {
+      const res = await withLock('bal:' + up, async () => {
+        const uRef = db.collection('users').doc(String(up)), snap = await uRef.get();
+        if (!snap.exists || snap.data().status === 'banned') return 'skip';
+        const keys = Array.isArray(snap.data().rewardKeys) ? snap.data().rewardKeys : [];
+        if (keys.includes(key)) return 'dup';
+        const ok = await uRef.updateIf({ rewardKeys: { $ne: key }, status: { $ne: 'banned' } }, { walletBalance: FieldValue.increment(reward), teamCommission: FieldValue.increment(reward), totalEarned: FieldValue.increment(reward), rewardKeys: keys.slice(-99).concat([key]) });
+        if (!ok) return 'refused';
+        const { date, time } = nowStr();
+        await db.collection('transactions').doc('commission:' + key).createIfAbsent({ userId: String(up), statementId: newStatementId(), type: 'commission', description: 'Level ' + (lv + 1) + ' reward (first deposit)', amount: reward, status: 'success', date, time, commissionLevel: lv, referralDepositId: depId, createdAt: FieldValue.serverTimestamp() });
+        try { if (memberPush) memberPush.onReward(String(up), reward); } catch (_) {}
+        return 'ok';
+      });
+      if (res === 'refused') throw new Error('first-deposit reward refused for ' + up);
+    }
+    cur = upSnap;
+  }
+}
 async function creditDeposit(depDoc, source) {
   const userId = depDoc && depDoc.data() && depDoc.data().userId;
   const credited = await _creditDepositNow(depDoc, source);
@@ -4265,6 +4299,7 @@ async function _creditDepositNow(depDoc, source) {
     // retried webhook/poll must never fire a duplicate push for the same money.
     if (justCredited) {
       markDepositAttemptSucceeded(dep.userId);
+      payFirstDepositRewards(String(dep.userId), depDoc.id, creditedAmount).catch(e => console.error('First-deposit reward failed (dep ' + depDoc.id + '):', e.message));
       try { if (memberPush) memberPush.onDeposit(String(dep.userId), creditedAmount); } catch (_) {}
       // One timing line per real credit, so the pm2 log shows where any delay is: how long after the member submitted it, how long after the
       // gateway accepted it, and which path (webhook / server watcher / the member's poll / the reconciler) got there first.
@@ -6324,7 +6359,7 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
     const password = tidyPassword(passwordOf(req.body.password));
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
-    { const sp = splitAccountPhone(phone); if (sp.iso && !isOfferedIso(sp.iso)) return res.status(400).json({ status: 'error', code: 'COUNTRY_NOT_OPEN', message: 'Sign-up is not open in that country yet.' }); }
+    if (!isEmailLogin(phone)) { const sp = splitAccountPhone(phone); if (sp.iso && !isOfferedIso(sp.iso)) return res.status(400).json({ status: 'error', code: 'COUNTRY_NOT_OPEN', message: 'Sign-up is not open in that country yet.' }); }
     // registerNow: the app signs up AND registers in this one call (one trip to the server instead of three). The invitation code is checked first, so a
     // wrong or missing code never leaves a half-made account behind.
     const registerNow = req.body.registerNow === true, refCode = textOf(req.body.referralCode).trim();
@@ -6580,7 +6615,7 @@ const SETTINGS_CRITICAL_RANGES = {
   withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   usdtRate: [0, 1000000],
   annSize: [14, 80], aboutSize: [14, 80], rulesSize: [14, 80], tickerSpeed: [1, 10],
-  welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
+  welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100], refDepL1: [0, 100], refDepL2: [0, 100], refDepL3: [0, 100],
   returnMultiple: [0, 1000], cycleDays: [1, 3650], maxWithdrawalsPerMonth: [0, 1000], maintenanceMinutes: [1, 10080],
   dailyCheckin: [0, MAX_MONEY_AMOUNT],
   turntableDailyMin: [0, MAX_MONEY_AMOUNT], turntableDailyMax: [0, MAX_MONEY_AMOUNT],
@@ -6657,9 +6692,9 @@ app.post('/admin/settings/update', async (req, res) => {
         return res.status(400).json({ status: 'error', message: `${key} must be a number between ${min} and ${max}` });
       updates[key] = Math.round(n);
     }
-    if (['commL1', 'commL2', 'commL3'].some(k => k in updates)) {
+    if (['refDepL1', 'refDepL2', 'refDepL3'].some(k => k in updates)) {
       const prevC = await getSettings();
-      const sum = ['commL1', 'commL2', 'commL3'].reduce((a, k) => a + (k in updates ? updates[k] : Number(prevC[k]) || 0), 0);
+      const sum = ['refDepL1', 'refDepL2', 'refDepL3'].reduce((a, k) => a + (k in updates ? updates[k] : Number(prevC[k]) || 0), 0);
       if (sum > 100) return res.status(400).json({ status: 'error', message: 'Level 1, 2 and 3 rewards together cannot be more than 100 percent.' });
     }
     for (const key of SETTINGS_BOOLEAN_FIELDS) {
@@ -7267,7 +7302,7 @@ app.post('/admin/user/attach-referrer', async (req, res) => {
     // level ineligible, etc) -- a resumed call after the levels were
     // already credited would still tell the owner "commission credited."
     // Uses the function's own real return value now.
-    const commissionTriggered = false;   // team rewards come from the house fee of the duels the invited member plays, not from a purchase
+    const commissionTriggered = false;   // team rewards are a share of the invited member's first deposit (payFirstDepositRewards), not of a purchase
     logAdminAction(req, 'referrer_attached', { userId, referralCode: code, referrerId, commissionTriggered });
     res.json({ status: 'success', commissionTriggered });
   } catch (e) { res.status(e.code || 500).json({ status: 'error', message: e.message }); }
@@ -7624,6 +7659,7 @@ app.get('/public/referral-country', referralCountryLimiter, async (req, res) => 
     res.set('Cache-Control', 'no-store');
     const u = await findUserByReferralCode(String(req.query.code || '').slice(0, 20));
     const phone = u ? String((u.data() || {}).phone || '') : '';
+    if (isEmailLogin(phone)) return res.json({ status: 'success', country: '' });   // an email has no country (its digits are not a dialling code)
     const sp = phone ? splitAccountPhone(phone) : null;
     // A number kept in Uganda's own shape has no dialling code to split: it is Uganda's.
     const iso = !phone ? '' : (sp && sp.iso ? sp.iso : (/^\+/.test(phone) ? '' : 'UG'));

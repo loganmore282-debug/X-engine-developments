@@ -33,6 +33,7 @@ const MASK = /^[a-z0-9]{1,2}\*{4}@[a-z0-9]\*{3}$/;
     const A = { tok: r.j.token, uid: r.j.uid };
     r = await J('POST', '/register', { referralCode: '' }, A.tok); eq(r.s, 200, 'the member registers');
     r = await J('GET', '/account', undefined, A.tok); eq(r.j.account.phone, 'secret.person@example.com', 'the account holds the email in lower case');
+    for (const dg of ['1.mike@example.com', '255ugandan@example.com', '44abc@example.com', '7@example.com']) { r = await J('POST', '/auth/signup', { email: dg, password: 'secret12' }); eq(r.s, 200, 'an email that starts with digits is not mistaken for a phone number from another country: ' + dg); }
     for (const dup of ['SECRET.PERSON@EXAMPLE.COM', ' secret.person@example.com']) { r = await J('POST', '/auth/signup', { email: dup, password: 'secret12' }); eq([r.s, r.j.code], [409, 'PHONE_IN_USE'], 'the same email again (' + dup.trim() + ') is refused'); ok(/email is already registered/i.test(r.j.message), 'in words', r.j.message); }
     for (const bad of ['abc', 'a@b', '@x.com', 'a b@x.com', 'a..b@x.com', '.a@x.com', 'a.@x.com', 'a@x..com', 'a@-x.com', 'a@x.com.', 'x'.repeat(65) + '@x.com', 'a@' + 'x'.repeat(120) + '.com', '', '   ', 'a@x.com;drop', 'a@@x.com', 'a@x', '0771234567', '+256771234567']) {
       r = await J('POST', '/auth/signup', { email: bad, password: 'secret12' }); eq([r.s, r.j.code], [400, 'INVALID_EMAIL'], 'a bad address is refused: ' + JSON.stringify(bad)); }
