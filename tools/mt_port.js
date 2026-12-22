@@ -549,7 +549,7 @@ function mtWhyText(v, w, d){
   var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
   return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }
-/* the small line under a finished game in the lists (Home > My Games, Account > Game history): why it ended, when the cards do not tell the story */
+/* the small line under a finished game in the lists (Home > My Games, Account > Matatu history): why it ended, when the cards do not tell the story */
 function mtHistNote(h){
   var y = h.why, win = h.result === 'win';
   if (y === 'disconnected') return win ? 'Other player disconnected' : 'You were disconnected';

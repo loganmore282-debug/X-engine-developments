@@ -89,7 +89,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     eq(wa + wb, 100000, 'the two wallets still add up to 100,000: nothing appears or vanishes'); ok(wa !== wb || /draw/i.test(ra), 'the winner was paid');
     // back to the lobby, then the pages that stayed: Account (no Boost), Game history
     await A.click('.td-res .td-btn.alt'); await sleep(600); await A.waitForSelector('.home .td-stake'); await A.evaluate(() => { S.stack = []; tab('account'); }); await sleep(500);
-    const acc = await A.locator('.mn').innerText(); ok(!/boost/i.test(acc) && /Game history/.test(acc), 'Account has Game history and no Boost', acc.slice(0, 200)); await shot(A, '09-account');
+    const acc = await A.locator('.mn').innerText(); ok(!/boost/i.test(acc) && /Matatu history/.test(acc), 'Account has Matatu history and no Boost', acc.slice(0, 200)); await shot(A, '09-account');
     await A.evaluate(() => { go('duels'); }); await sleep(700); ok(/WIN|LOSS|DRAW/.test(await A.locator('.pg').innerText()), 'Game history lists the game'); await shot(A, '10-history');
     eq(errs.filter(e => !/WebSocket|net::|Failed to fetch/i.test(e)), [], 'no script errors on either phone');
     console.log(`all ${n} checks pass`);
