@@ -37,7 +37,8 @@ function tdEnsure(){
     + '<header class="td-top"><button type="button" class="td-ib" id="tdBack" aria-label="Back" data-a="tdBack">' + TD_ICON.back + '</button>'
     + '<h2 class="td-title"><span class="td-title-ic">' + TD_ICON.cards + '</span>Matatu</h2>'
     + '<div class="td-wal" id="tdWal">' + TD_ICON.wallet + '<b id="tdBal">0</b></div></header>'
-    + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div>';
+    + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div>'
+    + '<button type="button" class="mt-quit" id="mtQuit" onclick="mtQuitAsk()" aria-label="Quit the game">' + '<span class="mt-qc">' + TD_ICON.flag + 'Quit</span></button>';
   document.body.appendChild(el);
   var r = document.createElement('div'); r.id = 'tdRules'; r.className = 'td-rules'; document.body.appendChild(r);
   return el;
@@ -52,6 +53,7 @@ function tdWsOpen(){
   ws.onopen = async function(){ var tok = ''; try { if (window.fbAuth && window.fbAuth.currentUser) tok = await window.fbAuth.currentUser.getIdToken(); } catch (_) {} try { ws.send(JSON.stringify({ t: 'auth', token: tok })); } catch (_) {} };
   ws.onmessage = function(e){
     var m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    connOk();   // anything the server sends is proof the line works
     if (m.t === 'hi') { w.ready = w.ever = true; _td.wsFails = 0; tdCloseStream(); return; }
     if ((m.t === 'view' || m.t === 'gone') && m.n && w.pend[m.n]) { var f = w.pend[m.n]; delete w.pend[m.n]; f(m); return; }
     if (m.t === 'view' || m.t === 'done' || m.t === 'react') tdPush(m);
@@ -62,15 +64,17 @@ function tdWsOpen(){
     if (w.closing) return;
     if (!w.ever) { _td.wsFails = (_td.wsFails || 0) + 1; _td.wsRetryAt = Date.now() + 15000 * Math.min(4, _td.wsFails); }   // never got in (a network that refuses it): try again later, not every sync
     else _td.wsRetryAt = Date.now() + 300;
-    if (_td.polling) tdOpenStream();   // the live counts keep coming the old way meanwhile
+    if (_td.polling) { tdOpenStream(); tdKick(); }   // the live counts keep coming the old way meanwhile; and one plain HTTP sync goes out now, to find out whether the line itself is down
   };
   ws.onerror = function(){};
 }
+/* a socket that stopped answering (a phone that lost its signal keeps the socket open for minutes): close it, use HTTP, try the socket again a little later */
+function tdWsDead(w){ if (_td.ws !== w) return; _td.ws = null; w.closing = true; w.ready = false; _td.wsRetryAt = Date.now() + 1500; try { w.s.close(); } catch (_) {} Object.keys(w.pend).forEach(function(k){ var f = w.pend[k]; delete w.pend[k]; f(null); }); }
 function tdWsClose(){ var w = _td.ws; if (!w) return; w.closing = true; _td.ws = null; try { w.s.close(); } catch (_) {} }
 function tdWsCall(body){
   var w = _td.ws; if (!w || !w.ready || w.s.readyState !== 1) return null;
   return new Promise(function(res){
-    var id = ++w.k, to = setTimeout(function(){ if (w.pend[id]) { delete w.pend[id]; res(null); } }, 3500);
+    var id = ++w.k, to = setTimeout(function(){ if (w.pend[id]) { delete w.pend[id]; res(null); tdWsDead(w); } }, 1800);   // no answer in 1.8 s = a dead socket: drop it and use plain HTTP at once
     w.pend[id] = function(m){ clearTimeout(to); res(m); };
     try { w.s.send(JSON.stringify(Object.assign({ t: 'sync', n: id }, body))); } catch (_) { clearTimeout(to); delete w.pend[id]; res(null); }
   });
@@ -79,7 +83,7 @@ async function tdSyncVia(body){
   tdWsOpen();
   var p = tdWsCall(body);
   if (p) { var m = await p; if (m) { if (m.t === 'gone') return { status: 'error', code: 'GONE' }; delete m.t; delete m.n; return m; } }
-  return post('/duel/sync', body);
+  return post('/duel/sync', body, { timeout: 5000 });   // a sync is tiny: if it has no answer in 5 s the line is bad, and the next one starts at once
 }
 function tdMoney(n){ return numGroup(Number(n) || 0, false); }
 function tdToast(msg){
@@ -110,7 +114,7 @@ function tdShow(){
   try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
 }
 function tdHide(fromPop){
-  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0;
+  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0; connStop(); mtQuitClose(true);
   var el = tdEl('tdRoot'); if (el) el.classList.remove('show');
   document.body.classList.remove('td-open');
   if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
@@ -133,13 +137,15 @@ window.tdBack = function(){ if (!tdGuard()) return; _td.phase = 'lobby'; _td.sea
 function tdGuard(){
   var p = _td.phase;
   if (p === 'searching') { tdCancel(true); return false; }
-  if (p === 'playing' || p === 'settling') { tdToast('Finish the game first'); return false; }
+  if (p === 'playing') { mtQuitAsk(); return false; }   // Back during a live game opens the same Leave the game? sheet as the Quit button
+  if (p === 'settling') { tdToast('Finish the game first'); return false; }
   return true;
 }
 function tdPop(){
   if (_td.ignorePop) { _td.ignorePop = false; return true; }
   if (_td.rulesOpen) { tdRules(false); try { history.pushState(history.state, ''); } catch (e) {} return true; }
   if (!_td.open) return false;
+  if (_td.qsheet) { mtQuitClose(); try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }   // Back with the Leave sheet open = Stay
   if (!tdGuard()) { try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }
   _td.phase = 'lobby'; _td.seat = null; tdHide(true); loadDuelConfig(true).then(function(){ var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); }); loadAccount(); return true;
 }
@@ -180,6 +186,7 @@ function tdRender(){
   if (ph === 'lobby') { clearInterval(_td.tmr); if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
   tdShow(); var main = tdEl('tdMain'); if (!main) return;
   tdEl('tdRoot').dataset.phase = ph;
+  if (ph === 'playing' || ph === 'settling') connStart(); else connStop();
   var wal = tdEl('tdWal'); if (wal) wal.style.visibility = (ph === 'playing') ? 'hidden' : '';
   if (ph === 'searching') tdRenderSearching(main);
   else if (ph === 'playing' || ph === 'settling') { tdLoadOppPhoto(); tdRenderTable(main); tdPaintTable(_td.view, true); }
@@ -194,7 +201,7 @@ function tdLiveHtml(){
     return '<div class="td-h live"><span class="td-hc">LIVE</span><div><b>' + esc(x.a.tag) + ' ' + x.left[0] + ' : ' + x.left[1] + ' ' + esc(x.b.tag) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - cards left - turn ' + x.turns + '</small></div><em>Earn ' + tdMoney(x.earn) + '</em></div>';
   }).join('');
   var done = (d.recent || []).map(function(x){
-    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + (x.draw ? ' and ' : ' beat ') + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + (x.draw ? ' - draw' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
+    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + (x.draw ? ' and ' : ' beat ') + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + (x.why === 'abandoned' ? ' - connection lost' : x.draw ? ' - draw' : x.why === 'quit' ? ' - quit' : x.why === 'disconnected' ? ' - disconnected' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
   }).join('');
   if (!rows && !done) return '<div class="td-empty">No games yet. Be the first to play.</div>';
   return rows + (rows && done ? '<div class="td-sep">Finished</div>' : '') + done;
@@ -222,7 +229,7 @@ function tdRenderLobby(main){
   var hist = (c.history || []).slice(0, 6).map(function(h){
     var cls = h.result === 'win' ? 'w' : h.result === 'lose' ? 'l' : 'd', word = h.result === 'win' ? 'WIN' : h.result === 'lose' ? 'LOSS' : 'DRAW';
     var amt = h.result === 'draw' ? '0' : (h.net > 0 ? '+' : '-') + tdMoney(Math.abs(h.net));
-    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>Card total ' + h.myTotal + ' to ' + h.oppTotal + (h.why === 'voided' ? ' - cancelled' : '') + '</small></div><em>' + amt + '</em></div>';
+    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>' + mtHistNote(h) + '</small></div><em>' + amt + '</em></div>';
   }).join('');
   var can = bal + 0.5 >= t.stake;
   main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="mt-duo"><span class="mt-rig"><span class="mt-dc l"><span class="mt-fl">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span><span class="mt-dc r"><span class="mt-fl">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span></span></div>'
@@ -317,7 +324,8 @@ async function tdSyncOnce(){
   _td.inflight = false;
   if (!_td.polling) return;
   if (r && r.stale) return;
-  if (!r || (r.status !== 'success' && r.code !== 'GONE')) { _td.poll = setTimeout(tdSyncOnce, 900); return; }
+  if (!r || (r.status !== 'success' && r.code !== 'GONE')) { if (r && r._s > 0 && r._s < 500) connOk(); _td.poll = setTimeout(tdSyncOnce, 900); return; }   // an answer with an error (not 5xx) still means the line works
+  connOk();
   if (r.code === 'GONE') { tdGone(); return; }
   tdApply(r, Date.now());
   if (_td.polling) { clearTimeout(_td.poll); _td.poll = setTimeout(tdSyncOnce, tdEvery()); }
@@ -327,6 +335,7 @@ async function tdGone(){
   tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; await refreshAccountQuiet(); await loadDuelConfig(true); tdRender(); tdToast('That game ended. Your balance is up to date.');
 }
 function tdApply(v, got){
+  connOk();   // any picture of the game from the server counts as contact, even a late one
   // an older answer (a slow request that arrived after a push) never replaces a newer picture
   if (typeof v.serverNow === 'number') { if (v.serverNow < (_td.lastNow || 0)) return; _td.lastNow = v.serverNow; }
   var prev = _td.phase;
@@ -350,7 +359,7 @@ function tdApply(v, got){
   }
   if (ph === 'done') {
     var again = prev === 'done' && _td.result && _td.result.duelId === v.duelId;
-    _td.phase = 'done'; tdStopPoll(); clearInterval(_td.tmr); _td.result = v; tdSetBal(v.walletBalance);
+    _td.phase = 'done'; tdStopPoll(); clearInterval(_td.tmr); mtQuitClose(true); connStop(); _td.result = v; tdSetBal(v.walletBalance);
     if (!again) tdRender();
     refreshAccountQuiet().then(function(){ var el = document.querySelector('.td-newbal b'); if (el) el.textContent = CUR + ' ' + tdMoney((S.acct || {}).walletBalance); });
   }
@@ -407,7 +416,7 @@ function mtSfxQueue(list){
 /* ---- the table (one screen, painted in zones; events from the server animate the change) ---- */
 function tdRenderTable(main){
   main.innerHTML = '<div class="mt-table" id="mtTable"><div class="mt-bar" id="mtBar"></div><div class="mt-opp" id="mtOpp"></div>'
-    + '<div class="mt-mid" id="tdPadWrap"><div class="mt-note" id="mtNote"></div><div class="mt-row" id="mtMid"></div></div>'
+    + '<div class="mt-mid" id="tdPadWrap"><div class="mt-note" id="mtNote"></div><div class="mt-row" id="mtMid"></div><div class="mt-weak" id="mtWeak" role="status" aria-live="polite"><i></i><span id="mtWeakT"></span></div></div>'
     + '<div class="mt-me" id="mtMe"></div><div class="mt-acts" id="mtActs"></div>' + tdEmoRow() + '</div>';
   _td.evSeen = -1;
   clearInterval(_td.tmr); _td.tmr = setInterval(mtTick, 100);
@@ -488,6 +497,7 @@ function tdPaintTable(v, first){
   if (sfx.length) mtSfxQueue(sfx);
   if (my && ev.length && !first) { try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {} }
   mtTick();
+  connView(v);
 }
 /* ---- what the member does ---- */
 async function mtSend(m){
@@ -527,28 +537,44 @@ function mtSuitSheet(card){
 function mtSheetClose(){ var el = tdEl('mtSheet'); _td.sheet = null; if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220); }
 window.mtAsk = function(el){ var c = _td.sheet, s = el.dataset.s; mtSheetClose(); if (c) { mtSfx('mt_play', .95); mtSend({ t: 'play', c: c, suit: s }); } };
 window.mtAskX = mtSheetClose;
+function mtGraceSecs(v){ return Math.max(1, Math.round((Number((v || {}).graceMs) || _cn.grace || 10000) / 1000)); }
 function mtWhyText(v, w, d){
   var y = v.why;
+  if (y === 'disconnected') return w ? 'Player disconnected.' : 'You were disconnected for more than ' + mtGraceSecs(v) + ' seconds.';
+  if (y === 'quit') return w ? 'The other player left the game.' : 'You left the game.';
+  if (y === 'abandoned') return 'Both phones lost connection. Both entry fees are back in your wallets.';
   if (y === 'voided') return 'The game was cancelled. Both entry fees went back.';
   if (y === 'emptied') return w ? 'You played your last card.' : 'The other player played their last card.';
   if (y === 'forfeit') return w ? 'The other player missed too many turns.' : 'You missed too many turns.';
   var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
   return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }
+/* the small line under a finished game in the lists (Home > My Games, Account > Game history): why it ended, when the cards do not tell the story */
+function mtHistNote(h){
+  var y = h.why, win = h.result === 'win';
+  if (y === 'disconnected') return win ? 'Other player disconnected' : 'You were disconnected';
+  if (y === 'quit') return win ? 'Other player left the game' : 'You left the game';
+  if (y === 'abandoned') return 'Cancelled - both phones lost connection';
+  return 'Card total ' + (h.myTotal || 0) + ' to ' + (h.oppTotal || 0) + (y === 'voided' ? ' - cancelled' : '');
+}
 function mtMini(c){ return mtCard(c, 'mt-sm', 'disabled tabindex="-1"'); }
 function tdRenderResult(main){
-  var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw', g = v.g || {};
-  var title = w ? 'You won!' : d ? (v.why === 'voided' ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
+  var v = _td.result || {}, res = v.result, ab = v.why === 'abandoned', w = res === 'win' && !ab, d = res === 'draw' || ab, g = v.g || {}, cut = ab || v.why === 'voided';
+  var title = w ? 'You won!' : d ? (cut ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
   var why = mtWhyText(v, w, d);
   var sub = w ? 'The whole pot is in your wallet.' : d ? (v.why === 'voided' ? 'Your entry fee is back in your wallet.' : 'Your entry fee went back to your wallet.') : 'So close. Take your revenge.';
+  // a game that ended because of the phone line (or a Quit): the reason is the line under the title; the pot line moves down
+  if (v.why === 'disconnected' || v.why === 'quit') { sub = why; why = w ? 'The whole pot is in your wallet.' : 'The pot went to the other player.'; }
+  else if (ab) { sub = why; why = ''; }
+  var offIc = ab || (!w && v.why === 'disconnected');
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
   var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p></details>' : '';
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
-    + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
+    + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (offIc ? TD_ICON.nowifi : d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
     + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTotal || 0) + '</b><em>' + (v.myCards || 0) + ' left</em></div><div class="td-sbar"><i style="width:50%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTotal || 0) + '</b><em>' + (v.oppCards || 0) + ' left</em></div></div>'
-    + '<p class="mt-why">' + esc(why) + '</p>' + theirs + tdEmoRow()
+    + (why ? '<p class="mt-why">' + esc(why) + '</p>' : '') + theirs + tdEmoRow()
     + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>' + proof
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.cards + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';

@@ -16,6 +16,10 @@
 //     the cutter suit. The deck order and the other hand never leave the server until the game is over, when the secret seed is shown (its fingerprint was sent at the start).
 //   * A player who does not move in time is played for (the lowest-risk move); after the owner's number of missed turns in a row the player forfeits and the other takes the pot.
 //   * A game ends at the owner's turn or time limit (the lower card total wins); equal totals are a draw.
+//   * CONNECTION RULES (owner's words): both phones silent longer than the limit = the game is ABANDONED (void: both entry fees back, no winner, no ranks/rewards); ONE phone silent
+//     longer than the limit = that player LOSES ('disconnected') and the other takes the whole pot; a player may QUIT (POST /duel/quit or {t:'quit'}) and then loses ('quit').
+//     "Silent" = nothing from that phone (WebSocket message or pong, /duel/sync, /duel/move, /duel/react, /duel/quit) for longer than `disconnectSecs` (admin setting, default 10).
+//     All three end the game through the SAME settle path as every other result (keys "dw:<game>" / "dr:<seat>"), under the game's own lock, so nothing can be paid twice.
 const crypto = require('node:crypto');
 const E = require('./matatu-engine.js');
 
@@ -24,6 +28,9 @@ const DEAL_MS = FAST ? 300 : 3000;           // from the match to the first move
 const KEEP_MS = 10 * 60 * 1000;              // finished games stay in memory this long (the app asks for its result)
 const ALIVE_MS = FAST ? 1500 : 6000;         // a waiting member whose phone has not asked for 6 seconds is not matched (the phone is closed or asleep)
 const DROP_TURN_MS = FAST ? 600 : 4000;     // a player who is not connected gets only this long for a turn (the game must not wait for a closed phone)
+const WEAK_MS = 4000;                        // the other phone silent this long (and not yet lost): the phones show "connection weak" (view field oppWeak)
+const STALL_MS = FAST ? 2000 : 3000;         // the 0.5 s clock was late by this much (the server itself paused or was overloaded): nobody is cut off for it, silence counts from then
+const TIE_MS = 1500;                         // when only one phone is over the limit and the other is within this much of it, wait: it may be one outage hitting both (then: abandoned)
 const MAX_STAKES = 8, MIN_STAKE = 500;
 const REACT_SET = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\u{1F44E}', '\u{1F44D}', '\u{1F91D}', '\u{1F979}', '\u{1F62B}'];
 const REACT_GAP_MS = 500, REACT_KEEP = 12;
@@ -40,7 +47,8 @@ function rules(sett, maxMoney) {
   let fee = Number(s.tapDuelFeePct); if (!Number.isFinite(fee) || fee < 0 || fee > 50) fee = 0;
   return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, needsDeposit: s.tapDuelNeedsDeposit !== false,
     turnSecs: intIn(s.tapDuelTurnSecs, FAST ? 1 : 8, 90, 20), maxTimeouts: intIn(s.tapDuelMaxTimeouts, 1, 10, 3), maxMinutes: intIn(s.tapDuelMaxMinutes, 2, 60, 10), maxTurns: intIn(s.tapDuelMaxTurns, 10, 300, 60),
-    cutLimit: intIn(s.tapDuelCutLimit, 10, 40, 25), searchSecs: intIn(s.tapDuelSearchSecs, FAST ? 1 : 10, 120, 30), pairLimit: intIn(s.tapDuelPairLimit, 1, 50, 4) };
+    cutLimit: intIn(s.tapDuelCutLimit, 10, 40, 25), searchSecs: intIn(s.tapDuelSearchSecs, FAST ? 1 : 10, 120, 30), pairLimit: intIn(s.tapDuelPairLimit, 1, 50, 4),
+    disconnectSecs: intIn(s.tapDuelDisconnectSecs, FAST ? 1 : 5, 60, 10) };
 }
 function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.feePct, r.turnSecs, r.maxTimeouts, r.maxMinutes, r.maxTurns, r.cutLimit, r.searchSecs])).digest('hex').slice(0, 8); }
 // What the winner is paid: the whole pot (both entry fees), less the owner's fee (0 by default).
@@ -181,6 +189,12 @@ module.exports = function mountMatatu(ctx) {
   function pairCount(a, b, now) { const k = pairKey(a, b), l = (pairLog.get(k) || []).filter(t => now - t < 3600000); if (l.length) pairLog.set(k, l); else pairLog.delete(k); return l.length; }
   const DROP_SEEN_MS = FAST ? 2500 : 12000;   // a phone not heard from for this long is "not connected"
   const dropped = (seat, now) => !seat || now - (seat.seenAt || 0) > DROP_SEEN_MS;
+  // ---- PRESENCE: when was this phone last heard from? `seat.seenAt` is set by EVERYTHING that proves it is alive (see touch()). ----
+  const touch = (seat, now) => { if (seat) seat.seenAt = now === undefined ? setNow() : now; };
+  // silence of one seat in a running duel: counted from the LAST sign of life, but never from before the game started (the dealing countdown is not held against anybody),
+  // and never from before the server last paused (duel.graceAt, see tick())
+  const silentMs = (duel, seat, now) => now - Math.max(seat ? seat.seenAt || 0 : 0, duel.startAt, duel.graceAt || 0);
+  const weakMsOf = duel => Math.min(WEAK_MS, Math.floor((duel.discMs || 10000) * 0.5));
   // how long the player whose turn it is gets (a connected player: the owner's seconds; a closed phone: a few seconds, so the game never waits for it)
   function limitFor(duel, now) { const s = seats.get(duel.seats[duel.g.turn]); return dropped(s, now) ? Math.min(duel.turnMs, DROP_TURN_MS) : duel.turnMs; }
   async function tryMatch(seat) {
@@ -200,7 +214,7 @@ module.exports = function mountMatatu(ctx) {
         const now = setNow(), id = crypto.randomBytes(9).toString('hex'), seed = crypto.randomBytes(32).toString('hex');
         const g = E.newGame(seed, { maxTurns: R.maxTurns, maxMs: R.maxMinutes * 60000, turnMs: R.turnSecs * 1000, maxTimeouts: R.maxTimeouts, cutLimit: R.cutLimit });
         g.startedAt = now + DEAL_MS; g.createdAt = now;
-        const duel = { id, stake: seat.stake, status: 'live', seats: [other.id, seat.id], g, createdAt: now, startAt: now + DEAL_MS, turnAt: now + DEAL_MS, turnMs: R.turnSecs * 1000, feePct: R.feePct, moves: [], evN: 0, evs: [], react: [[], []], reactN: [0, 0] };
+        const duel = { id, stake: seat.stake, status: 'live', seats: [other.id, seat.id], g, createdAt: now, startAt: now + DEAL_MS, turnAt: now + DEAL_MS, turnMs: R.turnSecs * 1000, discMs: R.disconnectSecs * 1000, feePct: R.feePct, moves: [], evN: 0, evs: [], react: [[], []], reactN: [0, 0] };
         await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seats: duel.seats, uids: [other.uid, seat.uid], tags: [other.tag, seat.tag], feePct: duel.feePct, commit: g.commit, seed, startAt: duel.startAt, createdAt: now });
         duels.set(id, duel);
         const lg = pairLog.get(pairKey(other.uid, seat.uid)) || []; lg.push(now); pairLog.set(pairKey(other.uid, seat.uid), lg);
@@ -234,7 +248,9 @@ module.exports = function mountMatatu(ctx) {
       reacts: ((duel.react && duel.react[1 - me]) || []).map(r => ({ n: r.n, e: r.e, at: r.at })), oppAway: dropped(opp, now) });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myCards: seat.myTaps, oppCards: seat.oppTaps, myTotal: seat.myTotal, oppTotal: seat.oppTotal, net: seat.net, payout: seat.payout, why: seat.why || g.reason, turns: g.turns });
     if (g.over) return Object.assign(common, { phase: 'settling', why: g.reason });
-    return Object.assign(common, { phase: 'playing', turnMs: duel.turnMs, turnLeft: Math.max(0, duel.turnAt + limitFor(duel, now) - now), yourTurn: g.turn === me && now >= duel.startAt });
+    // oppWeak: the other phone has been silent for more than 4 seconds (less when the owner's limit is short) and is not yet lost. graceMs: the limit after which a silent phone loses.
+    return Object.assign(common, { phase: 'playing', turnMs: duel.turnMs, turnLeft: Math.max(0, duel.turnAt + limitFor(duel, now) - now), yourTurn: g.turn === me && now >= duel.startAt,
+      oppWeak: now >= duel.startAt && silentMs(duel, opp, now) > weakMsOf(duel), graceMs: duel.discMs || 10000 });
   }
   function waitingFor(seat) {
     const q = queue.get(String(seat.stake)) || [], now = setNow(); let n = 0;
@@ -278,7 +294,7 @@ module.exports = function mountMatatu(ctx) {
       if (duel.status === 'live') {
         const g = duel.g; if (!g.over) return;
         const winnerSeat = g.winner === null || g.winner === undefined || duel.voided ? null : duel.seats[g.winner], pay = payoutFor(duel.stake, duel.feePct);
-        duel.outcome = { winnerSeat, payout: winnerSeat ? pay.payout : 0, fee: winnerSeat ? pay.fee : 0, taps: [g.hands[0].length, g.hands[1].length], reason: duel.voided ? 'voided' : g.reason, totals: [E.sumOf(g.hands[0]), E.sumOf(g.hands[1])], turns: g.turns, voided: !!duel.voided };
+        duel.outcome = { winnerSeat, payout: winnerSeat ? pay.payout : 0, fee: winnerSeat ? pay.fee : 0, taps: [g.hands[0].length, g.hands[1].length], reason: duel.voided ? (duel.voidReason || 'voided') : g.reason, totals: [E.sumOf(g.hands[0]), E.sumOf(g.hands[1])], turns: g.turns, voided: !!duel.voided };
         await db.collection('tapDuels').doc(duel.id).update({ status: 'settling', outcome: duel.outcome, moves: duel.moves, seed: g.seed });
         duel.status = 'settling';
       }
@@ -303,7 +319,8 @@ module.exports = function mountMatatu(ctx) {
       s.net = result === 'win' ? o.payout - s.stake : result === 'lose' ? -s.stake : 0;
       s.payout = result === 'win' ? o.payout : result === 'draw' ? s.stake : 0; s.finishedAt = finishedAt; s._oppTag = other.tag;
     }
-    for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, g.turns, s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Matatu stats:', e.message); } }
+    // a cancelled game (the owner's Void, or both phones lost) is not a game played: no rank counters. (Every other result, a quit or a lost connection included, counts as played.)
+    if (!o.voided) for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, g.turns, s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Matatu stats:', e.message); } }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
     try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: 0, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], totals: o.totals || [0, 0], reason: o.reason || '', turns: o.turns || 0, winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {}
@@ -337,8 +354,9 @@ module.exports = function mountMatatu(ctx) {
     const duel = seat.duelId ? duels.get(seat.duelId) : null;
     if (!duel) return { code: 409, message: 'The game has not started.', extra: { code: 'NODUEL' } };
     const m = cleanMove(b.m); if (!m) return { code: 400, message: 'Bad move.' };
+    touch(seat);   // before waiting for the lock: a move that is queued behind the clock must not look like silence
     return withLock('mt:' + duel.id, async () => {
-      const now = setNow(); seat.seenAt = now;
+      const now = setNow(); touch(seat, now);
       if (duel.status !== 'live' || duel.g.over) return { code: 409, message: 'The game is over.', extra: { code: 'OVER' } };
       if (now < duel.startAt) return { code: 409, message: 'The cards are being dealt.', extra: { code: 'DEALING' } };
       const me = duel.seats[0] === seat.id ? 0 : 1;
@@ -357,6 +375,53 @@ module.exports = function mountMatatu(ctx) {
     } catch (e) { console.error('Matatu move:', e.message); err(res, 500, 'Could not play. Please try again.'); }
   });
 
+  // ---- ending a live game by the connection rules (all of these run INSIDE the game's lock 'mt:<id>' and do nothing unless the game is still live) ----
+  // `loser` (0/1) gave up ('quit') or was silent too long ('disconnected'): the other player wins, paid by the ordinary settle path ("dw:<game>", once).
+  function concedeGame(duel, loser, reason, now) {
+    if (duel.status !== 'live' || duel.g.over) return false;
+    const r = E.concede(duel.g, loser, reason, now); if (!r.ok) return false;
+    afterMove(duel, loser, { t: reason === 'quit' ? 'quit' : 'gone' }, r, now);   // the record shows who left; also tells both phones and starts the settlement
+    return true;
+  }
+  // The game is cancelled with no winner: both entry fees go back through the SAME path as the owner's Void (duel.voided -> settleDuel refunds "dr:<seat>" for each seat, once).
+  function voidGame(duel, reason, now) {
+    if (duel.status !== 'live' || duel.g.over) return false;
+    duel.voided = true; duel.voidReason = reason;
+    const r = E.cancel(duel.g, reason, now); if (!r.ok) { duel.voided = false; duel.voidReason = ''; return false; }
+    return true;
+  }
+  // POST /duel/quit {seat}: the player gives up the live game and loses it (the other takes the whole pot). Once; asking again changes nothing and answers with the same picture.
+  // During the dealing countdown (the first seconds after the match, before any move can be made) a quit is REFUSED ('DEALING'): the entry fee is already in the pot, so quitting then
+  // would either hand the other player a win for no game, or be a free way to dodge an opponent. As soon as the cards are on the table it is an ordinary loss.
+  async function quitCore(uid, b) {
+    b = b || {};
+    const seat = seats.get(String(b.seat || ''));
+    if (!seat || seat.uid !== uid) return { code: 404, message: 'This game is not open any more.', extra: { code: 'GONE' } };
+    const duel = seat.duelId ? duels.get(seat.duelId) : null;
+    if (!duel) return { code: 409, message: 'You are not in a game yet. To stop looking for an opponent, use Leave.', extra: { code: 'NODUEL' } };
+    touch(seat);
+    return withLock('mt:' + duel.id, async () => {
+      const now = setNow(); touch(seat, now);
+      if (duel.status !== 'live' || duel.g.over) {
+        if (duel.quitBy === seat.id) return { code: 200, view: viewOf(seat, now), again: true };   // the same player asking twice: same answer, nothing changes
+        return { code: 409, message: 'The game is over.', extra: { code: 'OVER' } };
+      }
+      if (now < duel.startAt) return { code: 409, message: 'The cards are being dealt. You can quit in a moment.', extra: { code: 'DEALING' } };
+      const me = duel.seats[0] === seat.id ? 0 : 1;
+      duel.quitBy = seat.id;
+      concedeGame(duel, me, 'quit', now);
+      return { code: 200, view: viewOf(seat, now) };
+    });
+  }
+  app.post('/duel/quit', async (req, res) => {
+    const uid = await memberOr401(req, res); if (!uid) return;
+    try {
+      const r = await quitCore(uid, req.body);
+      if (r.code !== 200) return err(res, r.code, r.message, r.extra);
+      res.set('Cache-Control', 'no-store'); res.json(r.view);
+    } catch (e) { console.error('Matatu quit:', e.message); err(res, 500, 'Could not quit. Please try again.'); }
+  });
+
   // ---- LIVE GAMES: the tables being played right now and the latest finished ones (player tags only, never phone numbers) ----
   let liveCache = { at: 0, data: null };
   app.get('/duel/live', async (req, res) => {
@@ -369,7 +434,7 @@ module.exports = function mountMatatu(ctx) {
         .map(d => ({ id: d.id, stake: d.stake, earn: payoutFor(d.stake, d.feePct).payout, turns: d.g.turns, left: [d.g.hands[0].length, d.g.hands[1].length], a: { tag: tagOf(d.seats[0]) }, b: { tag: tagOf(d.seats[1]) } }));
       const snap = await db.collection('tapSeats').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(120).get().catch(() => ({ docs: [] }));
       const seen = new Set(), recent = [];
-      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || seen.has(x.duelId) || !['win', 'draw'].includes(x.result)) continue; seen.add(x.duelId);
+      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || seen.has(x.duelId) || !['win', 'draw'].includes(x.result) || x.why === 'voided' || x.why === 'abandoned') continue; seen.add(x.duelId);
         recent.push({ id: x.duelId, stake: x.stake, draw: x.result === 'draw', winner: x.tag || 'Player', loser: x.oppTag || 'Player', earned: x.result === 'win' ? Math.max(0, Number(x.net) || 0) : 0, why: x.why || '', at: x.finishedAt || 0 });
         if (recent.length >= 15) break; }
       liveCache = { at: now, data: { status: 'success', live, recent, online: playersNow() } };
@@ -385,7 +450,7 @@ module.exports = function mountMatatu(ctx) {
       const mine = activeByUser.get(uid), seat = mine ? seats.get(mine) : null;
       const hist = await db.collection('tapSeats').where('userId', '==', uid).where('status', '==', 'done').orderBy('createdAt', 'desc').limit(12).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', enabled: true, v: versionOf(R), feePct: R.feePct, tiers: R.stakes.map((s, i) => ({ tier: i, stake: s, win: payoutFor(s, R.feePct).payout })), online: playersNow(),
-        rules: { turnSecs: R.turnSecs, maxTurns: R.maxTurns, maxMinutes: R.maxMinutes, cutLimit: R.cutLimit, searchSecs: R.searchSecs, maxTimeouts: R.maxTimeouts },
+        rules: { turnSecs: R.turnSecs, maxTurns: R.maxTurns, maxMinutes: R.maxMinutes, cutLimit: R.cutLimit, searchSecs: R.searchSecs, maxTimeouts: R.maxTimeouts, disconnectSecs: R.disconnectSecs },
         needsDeposit: R.needsDeposit, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake } : null,
         history: hist.docs.map(d => { const x = d.data(); return { id: d.id, result: x.result, stake: x.stake, net: x.net || 0, myCards: x.myTaps || 0, oppCards: x.oppTaps || 0, myTotal: x.myTotal || 0, oppTotal: x.oppTotal || 0, why: x.why || '', tag: x.oppTag || '', at: x.finishedAt || 0 }; }) });
     } catch (e) { console.error('Matatu config:', e.message); err(res, 500, 'Could not load Matatu'); }
@@ -464,7 +529,7 @@ module.exports = function mountMatatu(ctx) {
   async function syncCore(uid, b) {
     const seat = seats.get(String((b || {}).seat || ''));
     if (!seat || seat.uid !== uid) return { gone: true };
-    const now = setNow(); seat.seenAt = now;
+    const now = setNow(); touch(seat, now);
     const view = viewOf(seat, now);
     if (view.phase === 'done') view.walletBalance = await balanceOf(uid);
     return { seat, view };
@@ -478,7 +543,7 @@ module.exports = function mountMatatu(ctx) {
   });
 
   // ---- the same sync over a WebSocket: one connection per phone, one login (the first message), then small messages both ways. The server also pushes the other player's count down it. ----
-  // Messages from the phone: {t:'auth', token}, then {t:'sync', n, ...the same body as POST /duel/sync}, {t:'ping', n}. From the server: {t:'hi'}, {t:'view', n, ...the same answer}, {t:'gone', n},
+  // Messages from the phone: {t:'auth', token}, then {t:'sync', n, ...the same body as POST /duel/sync}, {t:'ping', n}, {t:'quit', seat, n} (the same as POST /duel/quit; answered with a {t:'view'} or {t:'err', code, message}). From the server: {t:'hi'}, {t:'view', n, ...the same answer}, {t:'gone', n},
   // {t:'opp', ...}, {t:'done'}, {t:'pong', n}, {t:'err', code}. Nothing here is the only way in: a phone whose network refuses WebSockets keeps using POST /duel/sync.
   const sockets = new Set();
   function attachWs(httpServer) {
@@ -509,7 +574,8 @@ module.exports = function mountMatatu(ctx) {
         if (st.subs.has(seatId)) return;
         const client = { ws }, set = streams.get(seatId) || (streams.set(seatId, new Set()), streams.get(seatId)); set.add(client); st.subs.set(seatId, client);
       };
-      ws.on('pong', () => { st.alive = true; });
+      const touchSubs = () => { const t = setNow(); for (const id of st.subs.keys()) touch(seats.get(id), t); };   // a frame from the phone proves it is alive (only seats it proved it owns by a sync)
+      ws.on('pong', () => { st.alive = true; touchSubs(); });
       ws.on('message', async raw => {
         st.alive = true;
         const now = Date.now(); st.tokens = Math.min(200, st.tokens + (now - st.at) * 0.1); st.at = now;   // 100 messages a second, bursts up to 200: a phone sends about 10
@@ -517,6 +583,7 @@ module.exports = function mountMatatu(ctx) {
         st.tokens--;
         let m; try { m = JSON.parse(raw); } catch (_) { return; }
         if (!m || typeof m !== 'object') return;
+        if (st.uid) touchSubs();
         try {
           if (!st.uid) {
             if (m.t !== 'auth') return;
@@ -531,7 +598,12 @@ module.exports = function mountMatatu(ctx) {
             const out = await syncCore(st.uid, m);
             if (out.gone) { send({ t: 'gone', n: m.n }); return; }
             sub(out.seat.id); out.view.t = 'view'; out.view.n = m.n; send(out.view);
-          } else if (m.t === 'ping') { const t = setNow(); for (const id of st.subs.keys()) { const s = seats.get(id); if (s) s.seenAt = t; } send({ t: 'pong', n: m.n, serverNow: t }); }
+          } else if (m.t === 'ping') { touchSubs(); send({ t: 'pong', n: m.n, serverNow: setNow() }); }
+          else if (m.t === 'quit') {
+            const r = await quitCore(st.uid, m);
+            if (r.code !== 200) send({ t: 'err', n: m.n, code: (r.extra && r.extra.code) || 'ERR', message: r.message });
+            else { r.view.t = 'view'; r.view.n = m.n; send(r.view); }
+          }
         } catch (e) { console.error('Matatu ws:', e.message); }
       });
       ws.on('error', () => {});
@@ -553,6 +625,7 @@ module.exports = function mountMatatu(ctx) {
     if (!seat || seat.uid !== uid) return { code: 404, message: 'This duel is not open any more.', extra: { code: 'GONE' } };
     const duel = seat.duelId ? duels.get(seat.duelId) : null;
     if (!duel) return { code: 409, message: 'Emojis can be sent once the match has started.', extra: { code: 'NODUEL' } };
+    touch(seat);   // an emoji is a sign of life too (even a refused one)
     const emoji = String(b.emoji || '');
     if (!REACT_SET.includes(emoji)) return { code: 400, message: 'Pick one of the emojis.' };
     const me = duel.seats[0] === seat.id ? 0 : 1, now = setNow(), list = (duel.react || (duel.react = [[], []]))[me], cnt = duel.reactN || (duel.reactN = [0, 0]);
@@ -595,7 +668,7 @@ module.exports = function mountMatatu(ctx) {
       }
       let waiting = 0, held = 0; for (const q of queue.values()) for (const id of q) { const s = seats.get(id); if (s && s.status === 'waiting') { waiting++; held += s.stake; } }
       for (const d of duels.values()) if (d.status !== 'done') held += d.stake * 2;
-      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, needsDeposit: R.needsDeposit, rules: { turnSecs: R.turnSecs, maxTimeouts: R.maxTimeouts, maxMinutes: R.maxMinutes, maxTurns: R.maxTurns, cutLimit: R.cutLimit, searchSecs: R.searchSecs, pairLimit: R.pairLimit },
+      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, needsDeposit: R.needsDeposit, rules: { turnSecs: R.turnSecs, maxTimeouts: R.maxTimeouts, maxMinutes: R.maxMinutes, maxTurns: R.maxTurns, cutLimit: R.cutLimit, searchSecs: R.searchSecs, pairLimit: R.pairLimit, disconnectSecs: R.disconnectSecs },
         online: playersNow(), waiting, held, live: liveOut, duels: duelsOut, earned: duelsOut.reduce((n, d) => n + (d.fee || 0), 0) });
     } catch (e) { console.error('Matatu admin:', e.message); err(res, 500, 'Could not load Matatu'); }
   });
@@ -612,7 +685,8 @@ module.exports = function mountMatatu(ctx) {
         rl = { tapDuelTurnSecs: chk(b.turnSecs === undefined ? 20 : b.turnSecs, FAST ? 1 : 8, 90, 'Seconds for each turn'), tapDuelMaxTimeouts: chk(b.maxTimeouts === undefined ? 3 : b.maxTimeouts, 1, 10, 'Missed turns in a row'),
           tapDuelMaxMinutes: chk(b.maxMinutes === undefined ? 10 : b.maxMinutes, 2, 60, 'Longest game in minutes'), tapDuelMaxTurns: chk(b.maxTurns === undefined ? 60 : b.maxTurns, 10, 300, 'Longest game in turns'),
           tapDuelCutLimit: chk(b.cutLimit === undefined ? 25 : b.cutLimit, 10, 40, 'The cut total'), tapDuelSearchSecs: chk(b.searchSecs === undefined ? 30 : b.searchSecs, FAST ? 1 : 10, 120, 'Seconds to find an opponent'),
-          tapDuelPairLimit: chk(b.pairLimit === undefined ? 4 : b.pairLimit, 1, 50, 'Games per hour between the same two players') };
+          tapDuelPairLimit: chk(b.pairLimit === undefined ? 4 : b.pairLimit, 1, 50, 'Games per hour between the same two players'),
+          tapDuelDisconnectSecs: chk(b.disconnectSecs === undefined ? 10 : b.disconnectSecs, FAST ? 1 : 5, 60, 'Seconds without a connection before a player loses') };
       } catch (e) { return err(res, 400, e.message); }
       const doc = Object.assign({ tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false }, rl);
       await db.collection('settings').doc('main').set(doc, { merge: true });
@@ -637,7 +711,7 @@ module.exports = function mountMatatu(ctx) {
     try {
       const duel = duels.get(String((req.body || {}).id || ''));
       if (!duel || duel.status !== 'live') return err(res, 404, 'That game is not running.');
-      await withLock('mt:' + duel.id, async () => { if (duel.status === 'live' && !duel.g.over) { duel.voided = true; duel.g.over = true; duel.g.winner = null; duel.g.reason = 'voided'; duel.g.totals = [E.sumOf(duel.g.hands[0]), E.sumOf(duel.g.hands[1])]; } });
+      await withLock('mt:' + duel.id, async () => { voidGame(duel, 'voided', setNow()); });
       startSettle(duel); pushView(duel);
       logAdminAction(req, 'matatu_void', { id: duel.id });
       res.json({ status: 'success' });
@@ -645,11 +719,28 @@ module.exports = function mountMatatu(ctx) {
   });
 
   // ---- the clock: turn timers, the time limit, gives up on waiting, retries a payment that failed ----
-  let _ticking = false;
+  let _ticking = false, _lastTickAt = 0;
+  // THE CONNECTION RULE for one running game (called inside its lock, once per tick). Returns true when it ended the game.
+  //   silent(seat) = time since the phone last gave a sign of life (never counted from before the game started or before the server last paused).
+  //   both seats silent > limit            -> ABANDONED: void, both entry fees back (a tie, including "both at the same tick", is always this)
+  //   exactly one seat silent > limit      -> that seat LOSES ('disconnected'), the other wins the whole pot
+  //   ...unless the other seat is within TIE_MS of the limit: then wait (at most TIE_MS) to see whether it is one outage hitting both phones; if the other phone comes back it is
+  //   a loss for the silent one, if it too passes the limit it is an abandoned game. A phone that gets a sign of life through BEFORE the tick looks cancels everything.
+  function presenceRule(duel, now) {
+    const g = duel.g, lim = duel.discMs || 10000, tie = Math.min(TIE_MS, Math.floor(lim * 0.15));
+    const sil = [0, 1].map(i => silentMs(duel, seats.get(duel.seats[i]), now)), over = sil.map(x => x > lim);
+    if (over[0] && over[1]) { if (voidGame(duel, 'abandoned', now)) { duel.moves.push([-1, 'abandoned', '', '', now - duel.startAt]); pushView(duel); startSettle(duel); return true; } return false; }
+    if (!over[0] && !over[1]) return false;
+    const gone = over[0] ? 0 : 1;
+    if (sil[1 - gone] > lim - tie) return false;   // the other one is almost over the limit too: decide at the next tick
+    return concedeGame(duel, gone, 'disconnected', now);
+  }
   async function tick() {
     if (_ticking) return; _ticking = true;
     try {
       const now = setNow();
+      const stalled = _lastTickAt && now - _lastTickAt > STALL_MS; _lastTickAt = now;   // the server itself was away (paused, overloaded): phones could not reach it, so nobody is blamed
+      if (stalled) { for (const d of duels.values()) if (d.status === 'live' && !d.g.over) d.graceAt = now; }
       for (const seat of Array.from(seats.values())) {
         if (seat.status !== 'waiting') continue;
         if (now < seat.createdAt + (seat.searchMs || 30000)) { try { await tryMatch(seat); } catch (e) { console.error('Matatu match retry:', e.message); } }   // every 0.5 s: a pair that was missed is found here
@@ -661,6 +752,7 @@ module.exports = function mountMatatu(ctx) {
             const g = duel.g; if (duel.status !== 'live' || g.over) return;
             E.tick(g, now);
             if (g.over) { duel.moves.push([-1, 'time', '', '', now - duel.startAt]); pushView(duel); startSettle(duel); return; }
+            if (presenceRule(duel, now)) return;
             if (now >= duel.turnAt + limitFor(duel, now)) {
               const who = g.turn, r = E.timeout(g, who, now);
               if (!r.ok) { console.error('Matatu: a turn could not be played for a player (' + r.error + '); the game is cancelled and both entry fees go back.'); duel.voided = true; g.over = true; g.winner = null; g.reason = 'voided'; }

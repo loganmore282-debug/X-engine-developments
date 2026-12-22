@@ -187,6 +187,19 @@ function apply(g, seat, move, now) {
   return { ok: false, error: 'Unknown move.' };
 }
 
+// ---------- a player leaves, or the game is cancelled (the server decides WHEN; these only record WHAT) ----------
+// `seat` gave up ('quit') or lost the connection ('disconnected'): the other player wins the whole game (no card count, same payout as any win).
+function concede(g, seat, reason, now) {
+  if (g.over) return { ok: false, error: 'The game is over.' };
+  if (seat !== 0 && seat !== 1) return { ok: false, error: 'Bad seat.' };
+  finish(g, 1 - seat, reason, now); g.conceded = seat; return { ok: true, g, ev: [] };
+}
+// the game is cancelled with no winner ('abandoned': both phones lost; 'voided': the owner stopped it). The server refunds both entry fees.
+function cancel(g, reason, now) {
+  if (g.over) return { ok: false, error: 'The game is over.' };
+  finish(g, null, reason || 'voided', now); return { ok: true, g, ev: [] };
+}
+
 // ---------- the clocks ----------
 // The server calls this now and then: ends a game that ran too long, and plays for a player whose turn timer ran out.
 function tick(g, now) {
@@ -221,5 +234,5 @@ function view(g, seat) {
     over: g.over, winner: g.winner, reason: g.reason, totals: g.over ? g.totals : null, oppHand: g.over ? g.hands[opp].slice() : null, commit: g.commit, seed: g.over ? g.seed : null };
 }
 
-module.exports = { newGame, apply, tick, timeout, autoMove, options, playable, view, deckFor, shuffled, makeRng, commitOf, fullDeck, sumOf, valueOf, rankOf, suitOf, isSpecial, isCutter, fits, top, countWinner,
+module.exports = { newGame, apply, tick, timeout, concede, cancel, autoMove, options, playable, view, deckFor, shuffled, makeRng, commitOf, fullDeck, sumOf, valueOf, rankOf, suitOf, isSpecial, isCutter, fits, top, countWinner,
   SUITS, RANKS, HAND, CUT_LIMIT, DEFAULTS };

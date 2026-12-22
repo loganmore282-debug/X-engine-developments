@@ -1095,6 +1095,60 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 @keyframes mtShK{0%{transform:translateZ(-1px) scaleX(1)}8%{transform:translateZ(-1px) scaleX(1)}10.5%{transform:translateZ(-1px) scaleX(1)}13%{transform:translateZ(-1px) scaleX(0.98)}15.5%{transform:translateZ(-1px) scaleX(0.85)}18%{transform:translateZ(-1px) scaleX(0.46)}20.5%{transform:translateZ(-1px) scaleX(0.69)}23%{transform:translateZ(-1px) scaleX(1)}25.5%{transform:translateZ(-1px) scaleX(0.69)}28%{transform:translateZ(-1px) scaleX(0.46)}30.5%{transform:translateZ(-1px) scaleX(0.85)}33%{transform:translateZ(-1px) scaleX(0.98)}35.5%{transform:translateZ(-1px) scaleX(1)}38%{transform:translateZ(-1px) scaleX(1)}58%{transform:translateZ(-1px) scaleX(1)}60.5%{transform:translateZ(-1px) scaleX(1)}63%{transform:translateZ(-1px) scaleX(0.98)}65.5%{transform:translateZ(-1px) scaleX(0.85)}68%{transform:translateZ(-1px) scaleX(0.46)}70.5%{transform:translateZ(-1px) scaleX(0.69)}73%{transform:translateZ(-1px) scaleX(1)}75.5%{transform:translateZ(-1px) scaleX(0.69)}78%{transform:translateZ(-1px) scaleX(0.46)}80.5%{transform:translateZ(-1px) scaleX(0.85)}83%{transform:translateZ(-1px) scaleX(0.98)}85.5%{transform:translateZ(-1px) scaleX(1)}88%{transform:translateZ(-1px) scaleX(1)}100%{transform:translateZ(-1px) scaleX(1)}}
 
 
+/* ====================== CONNECTION LOST, THE OTHER PLAYER'S LINE, QUIT (own block: keep it at the end of this file) ====================== */
+/* ---- Quit button: lives in the page root (a repaint of the table never swallows a tap) and sits above the connection screen. 44 px tap area, smaller chip ---- */
+.mt-quit{display:none;position:absolute;z-index:9;left:4px;top:env(safe-area-inset-top);align-items:flex-start;height:44px;padding:3px 8px 0;border:0;background:none;color:var(--mt-tx2);cursor:pointer;-webkit-tap-highlight-color:transparent;}   /* sits in the free strip above the totals: no layout space; the button is 44 px high, the chip drawn in it is 22 */
+.mt-qc{display:flex;align-items:center;gap:5px;height:22px;padding:0 10px 0 8px;border-radius:var(--mt-r-pill);border:1px solid var(--mt-line);background:rgba(6,13,44,.55);font:800 var(--mt-fs-xs)/1 var(--mt-font);letter-spacing:.04em;}
+.mt-quit svg{width:12px;height:12px;display:block;}
+.mt-quit:active .mt-qc{transform:scale(.95);background:rgba(255,255,255,.14);}
+.td-ov[data-phase="playing"] .mt-quit{display:inline-flex;}
+/* ---- the leave sheet (same look as the suit sheet; above the connection screen) ---- */
+.mt-qs{z-index:10;}
+.mt-qs .mt-sheet-c{text-align:center;}
+.mt-qrow{display:flex;gap:10px;margin-top:6px;}
+.mt-qrow .td-btn{flex:1;margin-top:0;height:var(--mt-tap);min-height:48px;border-radius:var(--mt-r-md);display:flex;align-items:center;justify-content:center;}
+.mt-qs .mt-q-stay{border:0;background:var(--mt-gold-grad);color:var(--mt-ink);box-shadow:var(--mt-glow),inset 0 1px 0 rgba(255,255,255,.5);}
+.mt-qs .mt-q-leave{background:rgba(255,143,143,.1);border:1.5px solid rgba(255,143,143,.6);color:var(--mt-loss);}
+.mt-qs .td-btn:disabled{opacity:.6;}
+.mt-qerr{min-height:0;margin:0 0 10px;font:700 var(--mt-fs-sm)/1.35 var(--mt-font);color:var(--mt-loss);}
+.mt-qerr:empty{display:none;}
+/* ---- the other player's line: a small pill hanging under the felt, never blocks a tap ---- */
+.mt-mid{position:relative;}
+.mt-weak{position:absolute;left:16px;right:16px;top:100%;margin:14px auto 0;width:fit-content;max-width:calc(100% - 32px);z-index:3;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:16px;background:rgba(6,13,44,.94);border:1px solid var(--mt-line-gold);color:var(--mt-gold-300);font:700 var(--mt-fs-sm)/1.3 var(--mt-font);text-align:center;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .22s ease,transform .22s ease,visibility 0s linear .22s;}
+.mt-weak.on{opacity:1;visibility:visible;transform:none;transition-delay:0s;}
+.mt-weak i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mt-gold-500);animation:mtCnDot 1.2s ease-in-out infinite;}
+.td-ov[data-conn="lost"] .mt-weak{display:none;}
+@keyframes mtCnDot{0%,100%{opacity:1}50%{opacity:.25}}
+/* ---- the connection-lost screen: over the whole table (and the hand), under the Quit button and the leave sheet ---- */
+.mt-conn{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;padding:calc(56px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));background:rgba(4,10,36,.975);opacity:0;transition:opacity .25s ease;overflow-y:auto;}
+.mt-conn.on{opacity:1;}
+.mt-cn-in{width:100%;max-width:340px;margin:auto;display:flex;flex-direction:column;align-items:center;text-align:center;}
+.mt-cn-sign{width:min(44vw,158px);height:auto;max-height:26vh;display:block;overflow:visible;animation:mtCnPulse 1.8s ease-in-out infinite;transform-origin:50% 50%;will-change:transform;}
+.mt-cn-sign .halo{fill:none;stroke:#e3202b;stroke-width:3;transform-origin:50% 50%;opacity:0;animation:mtCnHalo 1.8s ease-out infinite;}
+.mt-cn-sign .a1,.mt-cn-sign .a2,.mt-cn-sign .a3{animation:mtCnArc 1.6s ease-in-out infinite;}
+.mt-cn-sign .a2{animation-delay:.22s;}
+.mt-cn-sign .a3{animation-delay:.44s;}
+.mt-cn-in h3{margin:18px 0 6px;font:800 var(--mt-fs-xl)/1.15 var(--mt-font);color:var(--mt-tx1);}
+.mt-cn-in p{margin:0;max-width:300px;font:500 var(--mt-fs-md)/1.45 var(--mt-font);color:var(--mt-tx2);}
+.mt-cn-ring{position:relative;width:92px;height:92px;margin:18px 0 4px;}
+.mt-cn-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);}
+.mt-cn-ring circle{fill:none;stroke-width:8;}
+.mt-cn-ring .trk{stroke:rgba(255,255,255,.14);}
+.mt-cn-ring .fg{stroke:var(--mt-gold-500);stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:0;transition:stroke-dashoffset .26s linear,stroke .3s ease;}
+.mt-cn-ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 28px/1 var(--mt-font);font-variant-numeric:tabular-nums;color:var(--mt-tx1);}
+.mt-conn.low .mt-cn-ring .fg{stroke:#ff6b6b;}
+.mt-cn-in small{display:block;min-height:18px;margin-top:6px;font:700 var(--mt-fs-sm)/1.3 var(--mt-font);color:var(--mt-tx3);}
+@keyframes mtCnPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes mtCnHalo{0%{transform:scale(1);opacity:.55}100%{transform:scale(1.32);opacity:0}}
+@keyframes mtCnArc{0%,100%{opacity:.16}35%,65%{opacity:1}}
+@media (max-width:340px){.mt-cn-in h3{font-size:var(--mt-fs-lg);}.mt-cn-in p{font-size:var(--mt-fs-sm);}.mt-cn-ring{width:80px;height:80px;margin-top:12px;}.mt-cn-ring b{font-size:24px;}}
+@media (max-height:620px){.mt-cn-sign{max-height:20vh;}.mt-cn-in h3{margin-top:10px;}.mt-cn-ring{width:72px;height:72px;margin-top:8px;}}
+@media (prefers-reduced-motion:reduce){
+  .mt-cn-sign,.mt-cn-sign .halo,.mt-cn-sign .a1,.mt-cn-sign .a2,.mt-cn-sign .a3,.mt-weak i{animation:none;}
+  .mt-cn-sign .halo{opacity:0;}
+  .mt-conn,.mt-weak,.mt-cn-ring .fg{transition:none;}
+}
+
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>
 <script data-tapduel-idle>

@@ -126,7 +126,7 @@ async function api(path, body, opt) {
 }
 function msgOf(r, d) { return (r && r.j && r.j.message) || d || 'Something went wrong. Please try again.'; }
 /* the duel code reads answers as plain objects ({status:'success', ...}) */
-async function post(path, body) { var r = await api(path, body === undefined ? {} : body); var j = r.j || {}; if (!j.status) j.status = r.ok ? 'success' : 'error'; if (!r.ok && j.status === 'success') j.status = 'error'; return j; }
+async function post(path, body, opt) { var r = await api(path, body === undefined ? {} : body, opt); var j = r.j || {}; if (!j.status) j.status = r.ok ? 'success' : 'error'; if (!r.ok && j.status === 'success') j.status = 'error'; try { Object.defineProperty(j, '_s', { value: r.s, configurable: true }); } catch (_) {} return j; }   // j._s = the HTTP status (0 = the request never got an answer: offline, timeout); the game's connection check reads it
 async function getj(path) { var r = await api(path); var j = r.j || {}; if (!j.status) j.status = r.ok ? 'success' : 'error'; return j; }
 
 /* ---------- data ---------- */
@@ -492,7 +492,7 @@ PAGES.depositRec = {
 PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
-    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(x.tag || 'Player') + '</b><small>Card total ' + (x.myTotal || 0) + ' to ' + (x.oppTotal || 0) + '</small></div><em>' + amt + '</em></div>'; }).join('') : null;
+    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(x.tag || 'Player') + '</b><small>' + mtHistNote(x) + '</small></div><em>' + amt + '</em></div>'; }).join('') : null;
     return '<div class="pg">' + hdr('Game History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No game history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
@@ -919,7 +919,8 @@ function tdEnsure(){
     + '<header class="td-top"><button type="button" class="td-ib" id="tdBack" aria-label="Back" data-a="tdBack">' + TD_ICON.back + '</button>'
     + '<h2 class="td-title"><span class="td-title-ic">' + TD_ICON.cards + '</span>Matatu</h2>'
     + '<div class="td-wal" id="tdWal">' + TD_ICON.wallet + '<b id="tdBal">0</b></div></header>'
-    + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div>';
+    + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div>'
+    + '<button type="button" class="mt-quit" id="mtQuit" onclick="mtQuitAsk()" aria-label="Quit the game">' + '<span class="mt-qc">' + TD_ICON.flag + 'Quit</span></button>';
   document.body.appendChild(el);
   var r = document.createElement('div'); r.id = 'tdRules'; r.className = 'td-rules'; document.body.appendChild(r);
   return el;
@@ -934,6 +935,7 @@ function tdWsOpen(){
   ws.onopen = async function(){ var tok = ''; try { if (window.fbAuth && window.fbAuth.currentUser) tok = await window.fbAuth.currentUser.getIdToken(); } catch (_) {} try { ws.send(JSON.stringify({ t: 'auth', token: tok })); } catch (_) {} };
   ws.onmessage = function(e){
     var m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    connOk();   // anything the server sends is proof the line works
     if (m.t === 'hi') { w.ready = w.ever = true; _td.wsFails = 0; tdCloseStream(); return; }
     if ((m.t === 'view' || m.t === 'gone') && m.n && w.pend[m.n]) { var f = w.pend[m.n]; delete w.pend[m.n]; f(m); return; }
     if (m.t === 'view' || m.t === 'done' || m.t === 'react') tdPush(m);
@@ -944,15 +946,17 @@ function tdWsOpen(){
     if (w.closing) return;
     if (!w.ever) { _td.wsFails = (_td.wsFails || 0) + 1; _td.wsRetryAt = Date.now() + 15000 * Math.min(4, _td.wsFails); }   // never got in (a network that refuses it): try again later, not every sync
     else _td.wsRetryAt = Date.now() + 300;
-    if (_td.polling) tdOpenStream();   // the live counts keep coming the old way meanwhile
+    if (_td.polling) { tdOpenStream(); tdKick(); }   // the live counts keep coming the old way meanwhile; and one plain HTTP sync goes out now, to find out whether the line itself is down
   };
   ws.onerror = function(){};
 }
+/* a socket that stopped answering (a phone that lost its signal keeps the socket open for minutes): close it, use HTTP, try the socket again a little later */
+function tdWsDead(w){ if (_td.ws !== w) return; _td.ws = null; w.closing = true; w.ready = false; _td.wsRetryAt = Date.now() + 1500; try { w.s.close(); } catch (_) {} Object.keys(w.pend).forEach(function(k){ var f = w.pend[k]; delete w.pend[k]; f(null); }); }
 function tdWsClose(){ var w = _td.ws; if (!w) return; w.closing = true; _td.ws = null; try { w.s.close(); } catch (_) {} }
 function tdWsCall(body){
   var w = _td.ws; if (!w || !w.ready || w.s.readyState !== 1) return null;
   return new Promise(function(res){
-    var id = ++w.k, to = setTimeout(function(){ if (w.pend[id]) { delete w.pend[id]; res(null); } }, 3500);
+    var id = ++w.k, to = setTimeout(function(){ if (w.pend[id]) { delete w.pend[id]; res(null); tdWsDead(w); } }, 1800);   // no answer in 1.8 s = a dead socket: drop it and use plain HTTP at once
     w.pend[id] = function(m){ clearTimeout(to); res(m); };
     try { w.s.send(JSON.stringify(Object.assign({ t: 'sync', n: id }, body))); } catch (_) { clearTimeout(to); delete w.pend[id]; res(null); }
   });
@@ -961,7 +965,7 @@ async function tdSyncVia(body){
   tdWsOpen();
   var p = tdWsCall(body);
   if (p) { var m = await p; if (m) { if (m.t === 'gone') return { status: 'error', code: 'GONE' }; delete m.t; delete m.n; return m; } }
-  return post('/duel/sync', body);
+  return post('/duel/sync', body, { timeout: 5000 });   // a sync is tiny: if it has no answer in 5 s the line is bad, and the next one starts at once
 }
 function tdMoney(n){ return numGroup(Number(n) || 0, false); }
 function tdToast(msg){
@@ -992,7 +996,7 @@ function tdShow(){
   try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
 }
 function tdHide(fromPop){
-  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0;
+  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0; connStop(); mtQuitClose(true);
   var el = tdEl('tdRoot'); if (el) el.classList.remove('show');
   document.body.classList.remove('td-open');
   if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
@@ -1015,13 +1019,15 @@ window.tdBack = function(){ if (!tdGuard()) return; _td.phase = 'lobby'; _td.sea
 function tdGuard(){
   var p = _td.phase;
   if (p === 'searching') { tdCancel(true); return false; }
-  if (p === 'playing' || p === 'settling') { tdToast('Finish the game first'); return false; }
+  if (p === 'playing') { mtQuitAsk(); return false; }   // Back during a live game opens the same Leave the game? sheet as the Quit button
+  if (p === 'settling') { tdToast('Finish the game first'); return false; }
   return true;
 }
 function tdPop(){
   if (_td.ignorePop) { _td.ignorePop = false; return true; }
   if (_td.rulesOpen) { tdRules(false); try { history.pushState(history.state, ''); } catch (e) {} return true; }
   if (!_td.open) return false;
+  if (_td.qsheet) { mtQuitClose(); try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }   // Back with the Leave sheet open = Stay
   if (!tdGuard()) { try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }
   _td.phase = 'lobby'; _td.seat = null; tdHide(true); loadDuelConfig(true).then(function(){ var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); }); loadAccount(); return true;
 }
@@ -1062,6 +1068,7 @@ function tdRender(){
   if (ph === 'lobby') { clearInterval(_td.tmr); if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
   tdShow(); var main = tdEl('tdMain'); if (!main) return;
   tdEl('tdRoot').dataset.phase = ph;
+  if (ph === 'playing' || ph === 'settling') connStart(); else connStop();
   var wal = tdEl('tdWal'); if (wal) wal.style.visibility = (ph === 'playing') ? 'hidden' : '';
   if (ph === 'searching') tdRenderSearching(main);
   else if (ph === 'playing' || ph === 'settling') { tdLoadOppPhoto(); tdRenderTable(main); tdPaintTable(_td.view, true); }
@@ -1076,7 +1083,7 @@ function tdLiveHtml(){
     return '<div class="td-h live"><span class="td-hc">LIVE</span><div><b>' + esc(x.a.tag) + ' ' + x.left[0] + ' : ' + x.left[1] + ' ' + esc(x.b.tag) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - cards left - turn ' + x.turns + '</small></div><em>Earn ' + tdMoney(x.earn) + '</em></div>';
   }).join('');
   var done = (d.recent || []).map(function(x){
-    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + (x.draw ? ' and ' : ' beat ') + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + (x.draw ? ' - draw' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
+    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + (x.draw ? ' and ' : ' beat ') + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + (x.why === 'abandoned' ? ' - connection lost' : x.draw ? ' - draw' : x.why === 'quit' ? ' - quit' : x.why === 'disconnected' ? ' - disconnected' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
   }).join('');
   if (!rows && !done) return '<div class="td-empty">No games yet. Be the first to play.</div>';
   return rows + (rows && done ? '<div class="td-sep">Finished</div>' : '') + done;
@@ -1104,7 +1111,7 @@ function tdRenderLobby(main){
   var hist = (c.history || []).slice(0, 6).map(function(h){
     var cls = h.result === 'win' ? 'w' : h.result === 'lose' ? 'l' : 'd', word = h.result === 'win' ? 'WIN' : h.result === 'lose' ? 'LOSS' : 'DRAW';
     var amt = h.result === 'draw' ? '0' : (h.net > 0 ? '+' : '-') + tdMoney(Math.abs(h.net));
-    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>Card total ' + h.myTotal + ' to ' + h.oppTotal + (h.why === 'voided' ? ' - cancelled' : '') + '</small></div><em>' + amt + '</em></div>';
+    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>' + mtHistNote(h) + '</small></div><em>' + amt + '</em></div>';
   }).join('');
   var can = bal + 0.5 >= t.stake;
   main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="mt-duo"><span class="mt-rig"><span class="mt-dc l"><span class="mt-fl">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span><span class="mt-dc r"><span class="mt-fl">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span></span></div>'
@@ -1199,7 +1206,8 @@ async function tdSyncOnce(){
   _td.inflight = false;
   if (!_td.polling) return;
   if (r && r.stale) return;
-  if (!r || (r.status !== 'success' && r.code !== 'GONE')) { _td.poll = setTimeout(tdSyncOnce, 900); return; }
+  if (!r || (r.status !== 'success' && r.code !== 'GONE')) { if (r && r._s > 0 && r._s < 500) connOk(); _td.poll = setTimeout(tdSyncOnce, 900); return; }   // an answer with an error (not 5xx) still means the line works
+  connOk();
   if (r.code === 'GONE') { tdGone(); return; }
   tdApply(r, Date.now());
   if (_td.polling) { clearTimeout(_td.poll); _td.poll = setTimeout(tdSyncOnce, tdEvery()); }
@@ -1209,6 +1217,7 @@ async function tdGone(){
   tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; await refreshAccountQuiet(); await loadDuelConfig(true); tdRender(); tdToast('That game ended. Your balance is up to date.');
 }
 function tdApply(v, got){
+  connOk();   // any picture of the game from the server counts as contact, even a late one
   // an older answer (a slow request that arrived after a push) never replaces a newer picture
   if (typeof v.serverNow === 'number') { if (v.serverNow < (_td.lastNow || 0)) return; _td.lastNow = v.serverNow; }
   var prev = _td.phase;
@@ -1232,7 +1241,7 @@ function tdApply(v, got){
   }
   if (ph === 'done') {
     var again = prev === 'done' && _td.result && _td.result.duelId === v.duelId;
-    _td.phase = 'done'; tdStopPoll(); clearInterval(_td.tmr); _td.result = v; tdSetBal(v.walletBalance);
+    _td.phase = 'done'; tdStopPoll(); clearInterval(_td.tmr); mtQuitClose(true); connStop(); _td.result = v; tdSetBal(v.walletBalance);
     if (!again) tdRender();
     refreshAccountQuiet().then(function(){ var el = document.querySelector('.td-newbal b'); if (el) el.textContent = CUR + ' ' + tdMoney((S.acct || {}).walletBalance); });
   }
@@ -1289,7 +1298,7 @@ function mtSfxQueue(list){
 /* ---- the table (one screen, painted in zones; events from the server animate the change) ---- */
 function tdRenderTable(main){
   main.innerHTML = '<div class="mt-table" id="mtTable"><div class="mt-bar" id="mtBar"></div><div class="mt-opp" id="mtOpp"></div>'
-    + '<div class="mt-mid" id="tdPadWrap"><div class="mt-note" id="mtNote"></div><div class="mt-row" id="mtMid"></div></div>'
+    + '<div class="mt-mid" id="tdPadWrap"><div class="mt-note" id="mtNote"></div><div class="mt-row" id="mtMid"></div><div class="mt-weak" id="mtWeak" role="status" aria-live="polite"><i></i><span id="mtWeakT"></span></div></div>'
     + '<div class="mt-me" id="mtMe"></div><div class="mt-acts" id="mtActs"></div>' + tdEmoRow() + '</div>';
   _td.evSeen = -1;
   clearInterval(_td.tmr); _td.tmr = setInterval(mtTick, 100);
@@ -1370,6 +1379,7 @@ function tdPaintTable(v, first){
   if (sfx.length) mtSfxQueue(sfx);
   if (my && ev.length && !first) { try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {} }
   mtTick();
+  connView(v);
 }
 /* ---- what the member does ---- */
 async function mtSend(m){
@@ -1409,28 +1419,44 @@ function mtSuitSheet(card){
 function mtSheetClose(){ var el = tdEl('mtSheet'); _td.sheet = null; if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220); }
 window.mtAsk = function(el){ var c = _td.sheet, s = el.dataset.s; mtSheetClose(); if (c) { mtSfx('mt_play', .95); mtSend({ t: 'play', c: c, suit: s }); } };
 window.mtAskX = mtSheetClose;
+function mtGraceSecs(v){ return Math.max(1, Math.round((Number((v || {}).graceMs) || _cn.grace || 10000) / 1000)); }
 function mtWhyText(v, w, d){
   var y = v.why;
+  if (y === 'disconnected') return w ? 'Player disconnected.' : 'You were disconnected for more than ' + mtGraceSecs(v) + ' seconds.';
+  if (y === 'quit') return w ? 'The other player left the game.' : 'You left the game.';
+  if (y === 'abandoned') return 'Both phones lost connection. Both entry fees are back in your wallets.';
   if (y === 'voided') return 'The game was cancelled. Both entry fees went back.';
   if (y === 'emptied') return w ? 'You played your last card.' : 'The other player played their last card.';
   if (y === 'forfeit') return w ? 'The other player missed too many turns.' : 'You missed too many turns.';
   var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
   return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }
+/* the small line under a finished game in the lists (Home > My Games, Account > Game history): why it ended, when the cards do not tell the story */
+function mtHistNote(h){
+  var y = h.why, win = h.result === 'win';
+  if (y === 'disconnected') return win ? 'Other player disconnected' : 'You were disconnected';
+  if (y === 'quit') return win ? 'Other player left the game' : 'You left the game';
+  if (y === 'abandoned') return 'Cancelled - both phones lost connection';
+  return 'Card total ' + (h.myTotal || 0) + ' to ' + (h.oppTotal || 0) + (y === 'voided' ? ' - cancelled' : '');
+}
 function mtMini(c){ return mtCard(c, 'mt-sm', 'disabled tabindex="-1"'); }
 function tdRenderResult(main){
-  var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw', g = v.g || {};
-  var title = w ? 'You won!' : d ? (v.why === 'voided' ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
+  var v = _td.result || {}, res = v.result, ab = v.why === 'abandoned', w = res === 'win' && !ab, d = res === 'draw' || ab, g = v.g || {}, cut = ab || v.why === 'voided';
+  var title = w ? 'You won!' : d ? (cut ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
   var why = mtWhyText(v, w, d);
   var sub = w ? 'The whole pot is in your wallet.' : d ? (v.why === 'voided' ? 'Your entry fee is back in your wallet.' : 'Your entry fee went back to your wallet.') : 'So close. Take your revenge.';
+  // a game that ended because of the phone line (or a Quit): the reason is the line under the title; the pot line moves down
+  if (v.why === 'disconnected' || v.why === 'quit') { sub = why; why = w ? 'The whole pot is in your wallet.' : 'The pot went to the other player.'; }
+  else if (ab) { sub = why; why = ''; }
+  var offIc = ab || (!w && v.why === 'disconnected');
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
   var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p></details>' : '';
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
-    + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
+    + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (offIc ? TD_ICON.nowifi : d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
     + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTotal || 0) + '</b><em>' + (v.myCards || 0) + ' left</em></div><div class="td-sbar"><i style="width:50%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTotal || 0) + '</b><em>' + (v.oppCards || 0) + ' left</em></div></div>'
-    + '<p class="mt-why">' + esc(why) + '</p>' + theirs + tdEmoRow()
+    + (why ? '<p class="mt-why">' + esc(why) + '</p>' : '') + theirs + tdEmoRow()
     + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>' + proof
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.cards + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
@@ -1494,6 +1520,127 @@ window.tdAgain = async function(){ try { if (window._mtShow) window._mtShow.stop
   var t = ((_td.cfg || {}).tiers || [])[_td.tier], bal = Number((S.acct || {}).walletBalance) || 0;
   await tdLobby(); if (t && bal + 0.5 >= t.stake) tdJoin();
 };
+
+/* ====================== MATATU: the phone line and the Quit button ======================
+   1. CONNECTION LOST. While a game is on the table the phone talks to the server about 3 times a second (WebSocket, or plain HTTP as the back-up). Every good answer is "contact".
+      When there has been NO contact for 2.5 seconds, a full-screen "Connection lost" screen covers the table (a no-Wi-Fi sign, a draining ring). It goes away by itself as soon as
+      the line is back. The server decides who loses (the view carries graceMs, the limit, normally 10000 ms); the ring only shows how much of it is left by THIS phone's clock,
+      counted from the last good contact. When the ring reaches zero the phone does not claim a result: it says it is still trying, and waits for the server's word.
+   2. THE OTHER PLAYER'S LINE: the server sets oppWeak when the other phone has been silent for more than 4 s; a small banner says so.
+   3. QUIT: a Quit button on the table and the phone's Back button ask "Leave the game?"; Leave sends POST /duel/quit, which ends the game as a loss for this player. */
+var _cn = { ok: Date.now(), okRun: 0, resumeAt: 0, shownAt: 0, grace: 0, hasGrace: false, el: null, t: 0, lastTick: 0, hideT: 0, offline: false, quitting: false };
+var CN_SHOW_MS = 2500;   // no contact for this long = the screen comes up (shorter glitches are never shown)
+TD_ICON.nowifi = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.2 11.3a10 10 0 0 1 13.6 0M8.4 14.6a5.4 5.4 0 0 1 7.2 0"/><circle cx="12" cy="18" r=".8" fill="currentColor"/><path d="M3.5 3.5l17 17"/></svg>';
+
+/* one good answer from the server (a sync, a move, a WebSocket message) */
+function connOk() {
+  var now = Date.now();
+  if (now - _cn.ok > 1500) _cn.okRun = 0;                // a gap: the run of good answers starts again
+  if (now - _cn.ok > 150 || !_cn.okRun) _cn.okRun++;     // one answer that arrives twice (push + reply) counts once
+  _cn.ok = now;
+}
+function connOn() { return !!_td.open && !!_td.polling && (_td.phase === 'playing' || _td.phase === 'settling'); }
+function connStart() {
+  if (!_cn.t) { _cn.lastTick = Date.now(); _cn.t = setInterval(connTick, 250); }
+}
+function connStop() {
+  if (_cn.t) { clearInterval(_cn.t); _cn.t = 0; }
+  connHide(true);
+}
+function connTick() {
+  var now = Date.now();
+  if (_cn.lastTick && now - _cn.lastTick > 1500) _cn.resumeAt = now;   // the page was frozen (screen locked, other app): a gap in OUR timers is not a gap in the line
+  _cn.lastTick = now;
+  if (!connOn()) { connStop(); return; }
+  if (document.hidden) return;
+  if (!_cn.el) {
+    if (now - Math.max(_cn.ok, _cn.resumeAt) >= CN_SHOW_MS) connShow();
+  } else if (_cn.okRun >= 2 && now - _cn.ok < 1200 && now - _cn.shownAt > 800) connHide(false);   // two good answers in a row (and the screen was up for a moment): the line is back
+  else connUpdate(now);
+}
+/* the sign from the owner's picture: a white disc, a red prohibition ring with a diagonal bar over a black Wi-Fi symbol (three arcs and a dot) */
+function connSign() {
+  return '<svg class="mt-cn-sign" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="halo" cx="60" cy="60" r="54"/><circle cx="60" cy="60" r="54" fill="#fff"/>'
+    + '<g fill="none" stroke="#0d0d0d" stroke-width="7" stroke-linecap="round"><path class="a3" d="M28.9 52.9A44 44 0 0 1 91.1 52.9"/><path class="a2" d="M38.8 62.8A30 30 0 0 1 81.2 62.8"/><path class="a1" d="M48.7 72.7A16 16 0 0 1 71.3 72.7"/></g><circle cx="60" cy="84" r="5" fill="#0d0d0d"/>'
+    + '<path d="M24.6 24.6L95.4 95.4" stroke="#fff" stroke-width="17" stroke-linecap="butt"/>'
+    + '<circle cx="60" cy="60" r="50" fill="none" stroke="#e3202b" stroke-width="9"/><path d="M24.6 24.6L95.4 95.4" stroke="#e3202b" stroke-width="9" stroke-linecap="butt"/></svg>';
+}
+function connShow() {
+  var root = tdEl('tdRoot'); if (!root || _cn.el) return;
+  clearTimeout(_cn.hideT);
+  var secs = Math.max(1, Math.round(_cn.grace / 1000)), el = document.createElement('div');
+  el.id = 'mtConn'; el.className = 'mt-conn'; el.setAttribute('role', 'alert'); el.setAttribute('aria-live', 'assertive'); el.setAttribute('aria-atomic', 'true');
+  el.innerHTML = '<div class="mt-cn-in">' + connSign() + '<h3>Connection lost</h3>'
+    + (_cn.hasGrace ? '<p>Reconnecting... you lose the game if it takes longer than ' + secs + ' seconds</p>' : '<p>Reconnecting...</p>')
+    + (_cn.hasGrace ? '<div class="mt-cn-ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><b id="mtCnSecs">' + secs + '</b></div>' : '')
+    + '<small id="mtCnHint"></small></div>';
+  root.appendChild(el); root.dataset.conn = 'lost'; _cn.el = el; _cn.shownAt = Date.now(); _cn.okRun = 0;
+  connUpdate(Date.now());
+  requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
+}
+function connUpdate(now) {
+  var el = _cn.el; if (!el) return;
+  var left = _cn.grace - (now - _cn.ok), p = _cn.hasGrace ? Math.max(0, Math.min(1, left / _cn.grace)) : 1;
+  el.style.setProperty('--p', p.toFixed(3));
+  var fg = el.querySelector('.fg'); if (fg) fg.style.strokeDashoffset = String(100 * (1 - p));
+  el.classList.toggle('low', _cn.hasGrace && left < 3000);
+  var b = el.querySelector('#mtCnSecs'); if (b) b.textContent = left > 0 ? String(Math.ceil(left / 1000)) : '...';
+  var h = el.querySelector('#mtCnHint'), t = _cn.hasGrace && left <= 0 ? 'Still trying to reach the server...' : (navigator.onLine === false ? 'This phone has no internet.' : '');
+  if (h && h.textContent !== t) h.textContent = t;
+}
+function connHide(now) {
+  var el = _cn.el; _cn.el = null;
+  var root = tdEl('tdRoot'); if (root) delete root.dataset.conn;
+  if (!el) return;
+  if (now === true) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+  el.classList.remove('on');
+  _cn.hideT = setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 300);
+}
+/* every picture of the game: the limit the server uses, and the other player's line */
+function connView(v) {
+  if (!v) return;
+  if (typeof v.graceMs === 'number' && v.graceMs > 0) { _cn.grace = v.graceMs; _cn.hasGrace = true; }
+  var el = tdEl('mtWeak'), t = tdEl('mtWeakT'); if (!el || !t) return;
+  var on = v.phase === 'playing' && v.oppWeak === true, txt = on ? 'Waiting for ' + String((v.opp || {}).tag || 'the other player') + '\'s connection...' : '';
+  if (t.textContent !== txt) t.textContent = txt;
+  el.classList.toggle('on', on);
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) { _cn.resumeAt = Date.now(); try { if (connOn()) tdKick(); } catch (_) {} } });
+window.addEventListener('pageshow', function () { _cn.resumeAt = Date.now(); });
+window.addEventListener('offline', function () { _cn.offline = true; try { if (_cn.el) connUpdate(Date.now()); } catch (_) {} });
+window.addEventListener('online', function () { _cn.offline = false; _td.wsRetryAt = 0; try { if (connOn()) tdKick(); if (_cn.el) connUpdate(Date.now()); } catch (_) {} });   // the line is back: ask the server right now, do not wait for the next beat
+
+/* ---------- QUIT ---------- */
+function mtQuitAsk() {
+  var root = tdEl('tdRoot'), v = _td.view; if (!root || !v || v.phase !== 'playing' || _td.phase !== 'playing' || tdEl('mtQuitSheet')) return;
+  if (_td.sheet) mtSheetClose();
+  var el = document.createElement('div'); el.id = 'mtQuitSheet'; el.className = 'mt-sheet mt-qs'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mtQh');
+  el.innerHTML = '<div class="mt-sheet-c"><h3 id="mtQh">Leave the game?</h3><p>You lose your entry fee and the other player takes the pot.</p><p class="mt-qerr" id="mtQerr" role="alert"></p>'
+    + '<div class="mt-qrow"><button type="button" class="td-btn mt-q-stay" id="mtQstay" onclick="mtQuitClose()">Stay</button><button type="button" class="td-btn mt-q-leave" id="mtQleave" onclick="mtQuitGo()">Leave</button></div></div>';
+  root.appendChild(el); _td.qsheet = true; _cn.quitting = false;
+  requestAnimationFrame(function () { el.classList.add('on'); var b = tdEl('mtQstay'); if (b) try { b.focus({ preventScroll: true }); } catch (_) {} });
+}
+function mtQuitClose(instant) {
+  var el = tdEl('mtQuitSheet'); _td.qsheet = false;
+  if (!el) return;
+  if (instant === true) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+  el.classList.remove('on'); setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
+}
+async function mtQuitGo() {
+  if (_cn.quitting || !_td.seat) return;               // a second tap while the first is on its way does nothing
+  _cn.quitting = true;
+  var lb = tdEl('mtQleave'), sb = tdEl('mtQstay'), er = tdEl('mtQerr'); if (lb) { lb.disabled = true; lb.textContent = 'Leaving...'; } if (sb) sb.disabled = true; if (er) er.textContent = '';
+  var r = await post('/duel/quit', { seat: _td.seat }, { timeout: 8000 });
+  if (r.stale) { _cn.quitting = false; return; }
+  if (r.status === 'success' && r.phase === 'done') { _cn.quitting = false; mtQuitClose(true); tdApply(r, Date.now()); return; }
+  if (r.code === 'GONE') { _cn.quitting = false; mtQuitClose(true); tdGone(); return; }
+  if (r.code === 'OVER' || (r.status === 'success' && r.phase !== 'done')) { _cn.quitting = false; mtQuitClose(true); tdKick(); return; }   // it ended some other way a moment ago: the next sync brings the result
+  _cn.quitting = false;
+  var m = !r._s ? 'No connection. Try again when you are back online.' : (r.message || 'Could not leave the game. Try again.');
+  var er2 = tdEl('mtQerr'), lb2 = tdEl('mtQleave'), sb2 = tdEl('mtQstay'); if (er2) er2.textContent = m; if (lb2) { lb2.disabled = false; lb2.textContent = 'Leave'; } if (sb2) sb2.disabled = false;
+}
+window.mtQuitAsk = mtQuitAsk; window.mtQuitClose = mtQuitClose; window.mtQuitGo = mtQuitGo;
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && _td.qsheet && !_cn.quitting) mtQuitClose(); });
 
 /* ---------- profile photo + number fields ---------- */
 var _photoBusy = false;

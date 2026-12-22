@@ -12,7 +12,7 @@ a2=h.index('<style>',h.index('</style>',a)); b2=h.index('</style>',a2)+len('</st
 h=h[:a2]+'<style>\n'+tdcss+'\n</style>'+h[b2:]
 open(p,'w').write(h)
 mod=''.join(open(f).read() for f in ['main1.js','main2.js','main3.js'])
-mod+="\n/* ====================== MATATU (the real-time game screens) ====================== */\n"+open('mt_confetti.js').read()+"\n"+open('mt_trophy.js').read()+"\n"+open('mt_port.js').read()
+mod+="\n/* ====================== MATATU (the real-time game screens) ====================== */\n"+open('mt_confetti.js').read()+"\n"+open('mt_trophy.js').read()+"\n"+open('mt_port.js').read()+"\n"+open('mt_conn.js').read()
 m4=open('main4.js').read()
 m4=m4.replace("document.addEventListener('click', function (e) {\n  var el = e.target.closest('[data-a]');","A.tdBack = function(){ window.tdBack(); };\nA.tdRulesClose = function(){ tdRules(false); };\nA.mtPlay = function(el){ window.mtPlay(el); };\nA.mtDraw = function(){ window.mtDraw(); };\nA.mtPass = function(){ window.mtPass(); };\nA.mtCut = function(){ window.mtCut(); };\nA.mtAsk = function(el){ window.mtAsk(el); };\nA.mtAskX = function(){ window.mtAskX(); };\ndocument.addEventListener('click', function (e) {\n  var el = e.target.closest('[data-a]');",1)
 open('/tmp/claude-0/mt-wt/matatu/user-src/original_module.js','w').write(mod+m4)

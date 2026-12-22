@@ -126,7 +126,7 @@ async function api(path, body, opt) {
 }
 function msgOf(r, d) { return (r && r.j && r.j.message) || d || 'Something went wrong. Please try again.'; }
 /* the duel code reads answers as plain objects ({status:'success', ...}) */
-async function post(path, body) { var r = await api(path, body === undefined ? {} : body); var j = r.j || {}; if (!j.status) j.status = r.ok ? 'success' : 'error'; if (!r.ok && j.status === 'success') j.status = 'error'; return j; }
+async function post(path, body, opt) { var r = await api(path, body === undefined ? {} : body, opt); var j = r.j || {}; if (!j.status) j.status = r.ok ? 'success' : 'error'; if (!r.ok && j.status === 'success') j.status = 'error'; try { Object.defineProperty(j, '_s', { value: r.s, configurable: true }); } catch (_) {} return j; }   // j._s = the HTTP status (0 = the request never got an answer: offline, timeout); the game's connection check reads it
 async function getj(path) { var r = await api(path); var j = r.j || {}; if (!j.status) j.status = r.ok ? 'success' : 'error'; return j; }
 
 /* ---------- data ---------- */
