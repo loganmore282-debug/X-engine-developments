@@ -29,8 +29,13 @@
   }
   warn();
 
+  // The admin panel sets <html data-allow-select="1">: the owner needs to select
+  // and copy numbers, names and messages there, so selection, copy and the
+  // context menu stay on. The member app does not set it and stays locked.
+  var allowSel = document.documentElement.getAttribute("data-allow-select") === "1";
+
   // 3. BLOCK CONTEXT MENU (right-click / long-press save)
-  document.addEventListener("contextmenu", function(e){ e.preventDefault(); }, { capture:true });
+  if (!allowSel) document.addEventListener("contextmenu", function(e){ e.preventDefault(); }, { capture:true });
 
   // 4. BLOCK DEV / SOURCE SHORTCUTS
   document.addEventListener("keydown", function(e){
@@ -47,7 +52,7 @@
     return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" ||
       (t.isContentEditable === true));
   }
-  ["selectstart","copy","cut","dragstart"].forEach(function(ev){
+  if (!allowSel) ["selectstart","copy","cut","dragstart"].forEach(function(ev){
     document.addEventListener(ev, function(e){
       if (!inForm(e.target)) { e.preventDefault(); }
     }, { capture:true });
