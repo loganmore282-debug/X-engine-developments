@@ -255,7 +255,7 @@ PAGES.depositRec = {
 PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
-    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
+    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(x.tag || 'Player') + '</b><small>Card total ' + (x.myTotal || 0) + ' to ' + (x.oppTotal || 0) + '</small></div><em>' + amt + '</em></div>'; }).join('') : null;
     return '<div class="pg">' + hdr('Game History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No game history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }

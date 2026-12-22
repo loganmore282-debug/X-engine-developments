@@ -6,7 +6,7 @@
 
   var M = Math, PI = M.PI, TAU = PI * 2;
   var GOLDS = ['#ffb000', '#ffb000', '#ffd24a', '#ffd24a', '#ffe9a8', '#c98a10'];
-  var ACCENTS = ['#2de2ff', '#ff4d8d', '#52f0a5', '#7b61ff'];
+  var ACCENTS = ['#ffe9a8', '#ffd24a', '#fff4d0', '#c98a10'];
   var SIZES = [[9, 15], [2.2, 3.4], [2.8, 4.8], [5.5, 8.5]]; // size ranges per kind
   var current = null; // the show now running
 

@@ -60,7 +60,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const step = async (p) => {
       const st = await p.evaluate(() => { const v = _td.view; if (!v || v.phase !== 'playing' || !v.yourTurn) return null; const c = v.g.can || {}; return { cut: !!c.cut, play: c.play || [], draw: !!c.draw, pass: !!c.pass }; });
       if (!st) return false;
-      if (st.cut && Math.random() < .9) { await p.evaluate(() => mtSend({ t: 'cut' })); return true; }
+      if (st.cut && moves >= 4 && Math.random() < .9) { await p.evaluate(() => mtSend({ t: 'cut' })); return true; }
       if (st.play.length) { const c = st.play[0]; await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A')) { await p.waitForSelector('#mtSheet.on'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('.mt-suits button >> nth=0'); } return true; }
       if (st.draw) { await p.click('.mt-stock'); return true; }
       if (st.pass) { await p.click('.mt-pile'); return true; }

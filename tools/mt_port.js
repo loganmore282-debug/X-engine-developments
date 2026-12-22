@@ -441,7 +441,7 @@ function tdPaintTable(v, first){
   var stockCls = (can.draw && my ? ' go' : '') + (g.pending && my ? ' pen' : '');
   var top = g.top, prev = g.prev;
   tdEl('mtMid').innerHTML = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card">' + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + g.stockCount + '</b></button>'
-    + '<button type="button" class="mt-pile" data-a="mtPass" aria-label="The table">' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</button>'
+    + '<div class="mt-pile" role="button" tabindex="0" data-a="mtPass" aria-label="The table">' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</div>'
     + '<div class="mt-cut"><span class="' + (mtRed(g.cutSuit) ? 'red' : '') + '">' + mtSuit(g.cutSuit) + '</span><small>Cutter suit</small></div>';
   // the note under the middle: what is going on
   var note = '';
@@ -456,7 +456,7 @@ function tdPaintTable(v, first){
   // my hand
   var W = (tdEl('tdMain') || {}).clientWidth || 360, n = mine.length, cw = 58, step = n <= 1 ? 0 : Math.min(cw + 6, Math.max(22, (W - 28 - cw) / (n - 1)));
   var playable = {}; (can.play || []).forEach(function(c){ playable[c] = 1; });
-  tdEl('mtMe').innerHTML = '<div class="mt-hand' + (n > 8 ? ' wide' : '') + '" style="--st:' + (step - cw) + 'px">' + mine.map(function(c, i){
+  tdEl('mtMe').innerHTML = '<div class="mt-hand' + (n > 8 ? ' wide' : '') + '" style="--st:' + (step - cw) + 'px;--n:' + n + '">' + mine.map(function(c, i){
     var cls = (playable[c] && my ? 'ok ' : my && !over ? 'dim ' : '') + (newMine[c] ? 'new ' : '') + (first ? 'deal ' : '');
     return mtCard(c, cls, 'style="--i:' + i + '" data-a="mtPlay"');
   }).join('') + '</div>';

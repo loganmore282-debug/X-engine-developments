@@ -492,7 +492,7 @@ PAGES.depositRec = {
 PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
-    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
+    var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(x.tag || 'Player') + '</b><small>Card total ' + (x.myTotal || 0) + ' to ' + (x.oppTotal || 0) + '</small></div><em>' + amt + '</em></div>'; }).join('') : null;
     return '<div class="pg">' + hdr('Game History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No game history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
@@ -725,7 +725,7 @@ async function wdPoll(tok) {
 
   var M = Math, PI = M.PI, TAU = PI * 2;
   var GOLDS = ['#ffb000', '#ffb000', '#ffd24a', '#ffd24a', '#ffe9a8', '#c98a10'];
-  var ACCENTS = ['#2de2ff', '#ff4d8d', '#52f0a5', '#7b61ff'];
+  var ACCENTS = ['#ffe9a8', '#ffd24a', '#fff4d0', '#c98a10'];
   var SIZES = [[9, 15], [2.2, 3.4], [2.8, 4.8], [5.5, 8.5]]; // size ranges per kind
   var current = null; // the show now running
 
@@ -1323,7 +1323,7 @@ function tdPaintTable(v, first){
   var stockCls = (can.draw && my ? ' go' : '') + (g.pending && my ? ' pen' : '');
   var top = g.top, prev = g.prev;
   tdEl('mtMid').innerHTML = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card">' + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + g.stockCount + '</b></button>'
-    + '<button type="button" class="mt-pile" data-a="mtPass" aria-label="The table">' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</button>'
+    + '<div class="mt-pile" role="button" tabindex="0" data-a="mtPass" aria-label="The table">' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</div>'
     + '<div class="mt-cut"><span class="' + (mtRed(g.cutSuit) ? 'red' : '') + '">' + mtSuit(g.cutSuit) + '</span><small>Cutter suit</small></div>';
   // the note under the middle: what is going on
   var note = '';
@@ -1338,7 +1338,7 @@ function tdPaintTable(v, first){
   // my hand
   var W = (tdEl('tdMain') || {}).clientWidth || 360, n = mine.length, cw = 58, step = n <= 1 ? 0 : Math.min(cw + 6, Math.max(22, (W - 28 - cw) / (n - 1)));
   var playable = {}; (can.play || []).forEach(function(c){ playable[c] = 1; });
-  tdEl('mtMe').innerHTML = '<div class="mt-hand' + (n > 8 ? ' wide' : '') + '" style="--st:' + (step - cw) + 'px">' + mine.map(function(c, i){
+  tdEl('mtMe').innerHTML = '<div class="mt-hand' + (n > 8 ? ' wide' : '') + '" style="--st:' + (step - cw) + 'px;--n:' + n + '">' + mine.map(function(c, i){
     var cls = (playable[c] && my ? 'ok ' : my && !over ? 'dim ' : '') + (newMine[c] ? 'new ' : '') + (first ? 'deal ' : '');
     return mtCard(c, cls, 'style="--i:' + i + '" data-a="mtPlay"');
   }).join('') + '</div>';
