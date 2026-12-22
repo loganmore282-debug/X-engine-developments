@@ -135,3 +135,6 @@ texted (MarzSMS) to the paying number. The owner's design was approved as mockup
 
 ## Domain (pawatips.site)
 `bash /srv/kicktips-src/deploy/set-domain.sh pawatips.site` checks DNS (adds the @ and www A records itself when the domain is at Hostinger and the Hostinger API token is on the VPS, else prints them), writes the nginx file `/etc/nginx/conf.d/kicktips-domain.conf`, gets a free HTTPS certificate with certbot, saves PUSH_SUBJECT=https://<domain>, and reloads pm2. The old http://IP:8113 keeps working. www forwards to the bare domain. Tested with stand-ins only (no real DNS/certbot here).
+
+## Link preview
+Admin > Settings > "Link preview": title (70 chars), text (200) and a banner (1200 x 630, shrunk to under 380 KB because WhatsApp drops big pictures). The server injects og:/twitter: tags into the page it sends for `/` and the app fallback (`indexPage()` in server.js; the host is validated so a fake Host header adds nothing), and serves the banner at `/link-image`. Stored in settings `linkTitle/linkText/linkImg*`; the big settings PUT and the maintenance PUT keep them. Test: test/link.test.js. Telegram caches previews: refresh with @WebpageBot.

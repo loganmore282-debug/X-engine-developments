@@ -16,11 +16,16 @@ const ADMIN_PATH = String(process.env.ADMIN_PATH || '').replace(/[^A-Za-z0-9_-]/
 const UG_OFFSET_MS = 3 * 3600 * 1000;
 const store = open(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', process.env.TIPS_BACKUP_DIR || '/srv/kicktips-backups');
 const BAN_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'banners'); fs.mkdirSync(BAN_DIR, { recursive: true, mode: 0o700 });
+const LINK_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'link'); fs.mkdirSync(LINK_DIR, { recursive: true, mode: 0o700 });
 const NEWS_DIR = path.join(process.env.TIPS_DATA_DIR || '/srv/kicktips-data', 'news'); fs.mkdirSync(NEWS_DIR, { recursive: true, mode: 0o700 });
 const C = { news: store.col('news'), ban: store.col('banners'), cat: store.col('categories'), game: store.col('games'), order: store.col('orders'), rec: store.col('recoveries'), push: store.col('push'), set: store.col('settings'), sms: store.col('smsLog'), block: store.col('blocks') };
 const ORDER_TTL = Number(process.env.KT_ORDER_TTL_MS) || 15 * 60000, LATE_GAP = Number(process.env.KT_LATE_GAP_MS) || 30000, LATE_WINDOW = 6 * 3600000;   // a payment that never confirmed is still re-checked for 6 hours, in case the money moved late
 const DEFAULTS = { smsDailyCap: 600, footerNotice: true, promoOn: false, promoText: '', promoCat: '', pushWon: true, liveEveryMin: 5, liveMode: 'failover', helpTelegram: '', helpWhatsapp: '', helpEmail: '', maintOn: false, maintTitle: '', maintText: '', maintAt: 0 };
 const settings = () => Object.assign({}, DEFAULTS, C.set.get('main') || {});
+// ---------- link preview: the title, text and banner WhatsApp / Telegram / Facebook show when the link is shared ----------
+const LINK_TITLE = 'pawaTips', LINK_TEXT = 'Football tips every day. Free tips for everyone, VIP tips unlocked with mobile money.';
+const htmlEsc = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const linkInfo = () => { const s = settings(); return { title: s.linkTitle || LINK_TITLE, text: s.linkText || LINK_TEXT, hasImage: !!s.linkImgExt, imgAt: Number(s.linkImgAt) || 0 }; };
 const uuid = () => crypto.randomUUID();
 
 // ---- days (Uganda time) ----
@@ -43,7 +48,7 @@ app.use((req, res, next) => {
   next();
 });
 const jsonSmall = express.json({ limit: '32kb' }), jsonBanner = express.json({ limit: '1.3mb' });
-app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && req.get('x-admin-key') && /\/api\/(banners|news)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
+app.use((req, res, next) => ((req.method === 'POST' || req.method === 'PUT') && req.get('x-admin-key') && /\/api\/(banners|news|link)(\/[a-f0-9-]{36})?$/.test(req.path) ? jsonBanner : jsonSmall)(req, res, next));
 const ip = req => req.ip || (req.socket && req.socket.remoteAddress) || '?';
 const pub = (req, res, next) => hit('pub:' + ip(req), 900, 60000) ? next() : res.status(429).json({ error: 'Too many requests. Please slow down.' });
 // Maintenance mode (admin switch): members get the maintenance screen and every member request answers 503, except the status check, the live stream and a payment status check.
@@ -478,7 +483,7 @@ function saveNews(req, res, old) {
 adm.post('/api/news', (req, res) => saveNews(req, res, null));
 adm.put('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (!n) return res.status(404).json({ error: 'That article was not found.' }); saveNews(req, res, n); });
 adm.delete('/api/news/:id', (req, res) => { const n = C.news.get(req.params.id); if (n) { dropPic(n); C.news.del(n.id); } res.json({ news: newsSorted().map(x => Object.assign(newsRow(x), { body: x.body })) }); });
-adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ maint: { on: !!s.maintOn, title: s.maintTitle || '', text: s.maintText || '', since: Number(s.maintAt) || 0, defaultTitle: MAINT_TITLE, defaultText: MAINT_TEXT }, smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, liveMode: s.liveMode === 'share' ? 'share' : 'failover', live: { providers: PROV.map(p => ({ id: p.id, name: p.name, keySet: !!p.api, unlimited: !!p.unlimited, remaining: p.quota().remaining, limit: p.quota().limit, used: p.quota().used, lastOk: p.state.lastOk, lastErr: p.state.lastErr, lastErrAt: p.state.lastErrAt })), keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
+adm.get('/api/settings', (req, res) => { const s = settings(); res.json({ link: linkInfo(), maint: { on: !!s.maintOn, title: s.maintTitle || '', text: s.maintText || '', since: Number(s.maintAt) || 0, defaultTitle: MAINT_TITLE, defaultText: MAINT_TEXT }, smsDailyCap: s.smsDailyCap, footerNotice: s.footerNotice !== false, promoOn: !!s.promoOn, promoText: s.promoText || '', promoCat: s.promoCat || '', helpTelegram: s.helpTelegram || '', helpWhatsapp: s.helpWhatsapp || '', helpEmail: s.helpEmail || '', pushWon: s.pushWon !== false, pushSubs: C.push.all().length, marzpay: marz.configured(), marzsms: sms.ready(), liveEveryMin: Number(s.liveEveryMin) || 5, liveMode: s.liveMode === 'share' ? 'share' : 'failover', live: { providers: PROV.map(p => ({ id: p.id, name: p.name, keySet: !!p.api, unlimited: !!p.unlimited, remaining: p.quota().remaining, limit: p.quota().limit, used: p.quota().used, lastOk: p.state.lastOk, lastErr: p.state.lastErr, lastErrAt: p.state.lastErrAt })), keySet: !!liveApi, used: quotaNow().used, remaining: quotaNow().remaining, limit: quotaNow().limit, lastOk: liveState.lastOk, lastErr: liveState.lastErr, lastErrAt: liveState.lastErrAt, everyMin: liveState.gapMs ? Math.round(liveState.gapMs / 60000) : null } }); });
 adm.put('/api/maintenance', (req, res) => {
   const b = req.body || {}, clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n), cur = settings(), on = !!b.on;
   C.set.set('main', Object.assign({}, C.set.get('main') || {}, { maintOn: on, maintTitle: clean(b.title, 60), maintText: clean(b.text, 220), maintAt: on ? (cur.maintOn && Number(cur.maintAt) ? Number(cur.maintAt) : Date.now()) : 0 }));
@@ -492,7 +497,18 @@ adm.put('/api/settings', (req, res) => { const b = req.body || {}, cap = Math.ro
   if (tg === null) return res.status(400).json({ error: 'The Telegram link is not valid. Use a link like https://t.me/yourname, or @yourname.' });
   if (wa === null) return res.status(400).json({ error: 'The WhatsApp link is not valid. Use a phone number like 0772000111, or a link that starts with https://wa.me/.' });
   if (em === null) return res.status(400).json({ error: 'The email address is not valid.' });
-  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, liveMode: mode, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em, maintOn: !!cur.maintOn, maintTitle: cur.maintTitle || '', maintText: cur.maintText || '', maintAt: Number(cur.maintAt) || 0 }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
+  C.set.set('main', { smsDailyCap: cap, footerNotice: !!b.footerNotice, promoOn: !!b.promoOn && !!pt, promoText: pt, promoCat: pc, liveEveryMin: every, liveMode: mode, pushWon: b.pushWon === undefined ? cur.pushWon !== false : !!b.pushWon, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em, maintOn: !!cur.maintOn, maintTitle: cur.maintTitle || '', maintText: cur.maintText || '', maintAt: Number(cur.maintAt) || 0, linkTitle: cur.linkTitle || '', linkText: cur.linkText || '', linkImgExt: cur.linkImgExt || '', linkImgMime: cur.linkImgMime || '', linkImgAt: Number(cur.linkImgAt) || 0 }); res.json({ ok: true, helpTelegram: tg, helpWhatsapp: wa, helpEmail: em }); });
+adm.put('/api/link', (req, res) => {
+  const b = req.body || {}, cur = settings(), clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+  const title = clean(b.title, 70), text = clean(b.text, 200); let ext = cur.linkImgExt || '', mime = cur.linkImgMime || '', at = Number(cur.linkImgAt) || 0;
+  if (b.image) {
+    const pic = readImage(b.image, 400); if (pic.error) return res.status(400).json({ error: pic.error });
+    for (const e of ['jpg', 'png', 'webp']) { try { fs.unlinkSync(path.join(LINK_DIR, 'preview.' + e)); } catch (_) {} }
+    fs.writeFileSync(path.join(LINK_DIR, 'preview.' + pic.ext), pic.buf, { mode: 0o600 }); ext = pic.ext; mime = pic.mime; at = Date.now();
+  } else if (b.removeImage) { for (const e of ['jpg', 'png', 'webp']) { try { fs.unlinkSync(path.join(LINK_DIR, 'preview.' + e)); } catch (_) {} } ext = ''; mime = ''; at = 0; }
+  C.set.set('main', Object.assign({}, C.set.get('main') || {}, { linkTitle: title, linkText: text, linkImgExt: ext, linkImgMime: mime, linkImgAt: at }));
+  res.json({ ok: true, link: linkInfo() });
+});
 if (ADMIN_PATH) {
   app.use('/' + ADMIN_PATH + '/api', (req, res, next) => { req.url = '/api' + req.url; adm(req, res, next); });
   app.get('/' + ADMIN_PATH + '/', (req, res) => res.sendFile(path.join(__dirname, 'adminui', 'admin.html')));
@@ -501,7 +517,26 @@ if (ADMIN_PATH) {
 }
 const PUB = path.join(__dirname, 'public');
 app.use(express.static(PUB, { index: false, maxAge: 0, setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-app.get('/', (req, res) => res.sendFile(path.join(PUB, 'index.html')));
+app.get('/link-image', (req, res) => {
+  const s = settings(); if (!s.linkImgExt || !/^(jpg|png|webp)$/.test(s.linkImgExt)) return res.status(404).end();
+  const f = path.join(LINK_DIR, 'preview.' + s.linkImgExt); if (!fs.existsSync(f)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=300'); res.type(s.linkImgMime || 'image/jpeg'); res.sendFile(f);
+});
+let _indexRaw = null, _indexAt = 0;
+function indexPage(req) {
+  const f = path.join(PUB, 'index.html'), st = fs.statSync(f);
+  if (!_indexRaw || st.mtimeMs !== _indexAt) { _indexRaw = fs.readFileSync(f, 'utf8'); _indexAt = st.mtimeMs; }
+  const host = String(req.get('host') || '').toLowerCase(), okHost = /^[a-z0-9.-]+(:\d{1,5})?$/.test(host) ? host : '';
+  const L = linkInfo(), base = okHost ? req.protocol + '://' + okHost : '', img = L.hasImage && base ? base + '/link-image?v=' + L.imgAt : '';
+  const tags = ['<title>' + htmlEsc(L.title) + '</title>', '<meta name="description" content="' + htmlEsc(L.text) + '">', '<meta property="og:type" content="website">', '<meta property="og:site_name" content="' + htmlEsc(LINK_TITLE) + '">',
+    '<meta property="og:title" content="' + htmlEsc(L.title) + '">', '<meta property="og:description" content="' + htmlEsc(L.text) + '">'];
+  if (base) tags.push('<meta property="og:url" content="' + htmlEsc(base + '/') + '">');
+  if (img) tags.push('<meta property="og:image" content="' + htmlEsc(img) + '">', '<meta name="twitter:image" content="' + htmlEsc(img) + '">');
+  tags.push('<meta name="twitter:card" content="' + (img ? 'summary_large_image' : 'summary') + '">', '<meta name="twitter:title" content="' + htmlEsc(L.title) + '">', '<meta name="twitter:description" content="' + htmlEsc(L.text) + '">');
+  return _indexRaw.replace('<title>pawaTips</title>', tags.join(''));
+}
+const sendIndex = (req, res, code) => { try { res.status(code || 200).set('Cache-Control', 'no-cache').type('html').send(indexPage(req)); } catch (_) { res.status(code || 200).sendFile(path.join(PUB, 'index.html')); } };
+app.get('/', (req, res) => sendIndex(req, res));
 app.get('/health', (req, res) => res.json({ ok: true }));
 // Live updates (Server-Sent Events). Only the NAME of what changed is sent (never any data), so every phone and the admin then re-read what each is allowed to see.
 const streams = new Set(), streamIp = new Map(); let streamPending = new Set(), streamTimer = null;
@@ -521,7 +556,7 @@ app.get('/api/stream', (req, res) => {
   const beat = setInterval(() => { try { res.write(': ' + Date.now() + '\n\n'); } catch (_) {} }, 15000);
   req.on('close', () => { clearInterval(beat); streams.delete(res); const m = (streamIp.get(k) || 1) - 1; if (m <= 0) streamIp.delete(k); else streamIp.set(k, m); });
 });
-app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); res.status(404).sendFile(path.join(PUB, 'index.html')); });
+app.use((req, res) => { if (/^\/(api|.*\/api)\//.test(req.path)) return res.status(404).json({ error: 'Not found.' }); sendIndex(req, res, 404); });
 app.use((err, req, res, next) => { if (err && (err.status === 400 || err.statusCode === 400) && err.type !== 'entity.parse.failed' && err.type !== 'entity.too.large') return res.status(400).json({ error: 'Bad request.' }); if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'That is too big. Use a smaller picture.' }); if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Bad request.' }); console.error(err && err.message); res.status(500).json({ error: 'Something went wrong.' }); });
 
 // ---------- live scores (API-Football) ----------

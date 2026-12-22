@@ -276,12 +276,12 @@ ${bulkCard()}<div class="card" style="margin-top:6px"><div class="two"><div>${AF
 <h2>Latest payments</h2><div class="tbl">${d.latest.length ? d.latest.map(x => `<div class="row"><span>${esc(x.phone)}</span><span>${ugx(x.amount)} &middot; ${esc(x.status)}</span></div>`).join('') : '<div class="row"><span class="lg">No payments yet.</span></div>'}</div>
 <h2>Settings</h2><div class="tbl"><div class="row"><span>Daily text cap</span><b>${d.textsCap}</b></div><div class="row"><span>Footer notice</span><b>${d.footerNotice ? '18+ on' : 'off'}</b></div></div>`, 'sales');
   }
-  function shrink(file) {
+  function shrink(file, lim) {
     return new Promise((ok, bad) => {
       const fr = new FileReader(); fr.onerror = () => bad(new Error('Could not read that file.'));
       fr.onload = () => { const im = new Image(); im.onerror = () => bad(new Error('That file is not a picture.')); im.onload = () => {
         const k = Math.min(1, 1200 / im.width, 1600 / im.height), W = Math.max(1, Math.round(im.width * k)), H = Math.max(1, Math.round(im.height * k)), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, 0, 0, W, H);
-        let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > 880000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); }; im.src = fr.result; };
+        let q = 0.85, d = c.toDataURL('image/jpeg', q); while (d.length > (lim || 880000) && q > 0.3) { q -= 0.1; d = c.toDataURL('image/jpeg', q); } ok(d); }; im.src = fr.result; };
       fr.readAsDataURL(file);
     });
   }
@@ -323,6 +323,12 @@ ${AF('Title members see (up to 60 characters)', 'mtt', mt.title, 'maxlength="60"
 <div class="card" style="margin-top:10px"><div class="tm" style="margin:0 0 4px">Home banners</div><div class="lg">They show at the top of the home page and slide one after another. Best size: wide, about 1200 x 525 pixels. Up to 8.</div>
 <div class="thumbs">${bn.map(x => `<div class="th"><img src="/b/${esc(x.id)}" alt=""><span class="x" data-del="${esc(x.id)}">${ic('trash', '#fff', 14)}</span></div>`).join('')}</div>
 <input type="file" id="bf" accept="image/jpeg,image/png,image/webp" style="display:none"><div class="btn" id="addb" style="margin-top:12px">${bn.length ? 'Add another banner' : 'Upload a banner'}</div></div>
+<div class="card"><div class="tm" style="margin:0 0 4px">Link preview</div><div class="lg">What WhatsApp, Telegram and Facebook show when someone shares your link: a banner, a title and a short text. Best banner: wide, 1200 x 630 pixels. It is shrunk to stay light, because WhatsApp drops big pictures.</div>
+<div style="margin-top:12px;border:1px solid var(--ln);border-radius:14px;overflow:hidden"><div style="aspect-ratio:1200/630;background:rgba(127,127,127,.15);display:flex;align-items:center;justify-content:center">${(s.link && s.link.hasImage) ? `<img src="/link-image?v=${esc(s.link.imgAt)}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<span class="lg" style="margin:0">No banner yet</span>`}</div>
+<div style="padding:10px 12px"><div class="lg" style="margin:0 0 2px;text-align:left">${esc(location.hostname)}</div><div id="lkpt" style="font-weight:700;text-align:left;word-break:break-word">${esc((s.link && s.link.title) || '')}</div><div id="lkpx" class="lg" style="margin:2px 0 0;text-align:left;word-break:break-word">${esc((s.link && s.link.text) || '')}</div></div></div>
+<input type="file" id="lkf" accept="image/jpeg,image/png,image/webp" style="display:none"><div class="btn" id="lkup" style="margin-top:12px">${(s.link && s.link.hasImage) ? 'Change banner' : 'Upload a banner'}</div>${(s.link && s.link.hasImage) ? '<div class="btn red" id="lkrm" style="margin-top:8px">Remove banner</div>' : ''}
+${AF('Title (up to 70 characters)', 'lkt', (s.link && s.link.title) || '', 'maxlength="70"')}${AF('Text (up to 200 characters)', 'lkx', (s.link && s.link.text) || '', 'maxlength="200"')}
+<div class="btn" id="lksv" style="margin-top:12px">Save link preview</div><div class="lg" style="margin-top:8px;text-align:left">Apps keep an old preview for a while. To refresh one on Telegram, paste the link to the bot @WebpageBot. On WhatsApp it updates after some hours.</div></div>
 <div class="card"><div class="tm" style="margin:0 0 4px">Green bar above the bottom bar</div><div class="lg">Shows on every page that has the bottom bar. Write a short line, for example "Buy VIP single and get a free tip". Pick a category and the bar opens it when tapped.</div>
 <div class="row" style="margin-top:12px"><span>Show the bar</span>${SW('po', s.promoOn)}</div>${AF('Text (up to 120 characters)', 'pt', s.promoText, 'maxlength="120"')}
 <div class="lbl" style="padding:8px 0 5px">Opens this category</div><div class="inpf"><select id="pc"><option value="">Nothing (the bar is not tappable)</option>${cats.map(c => `<option value="${esc(c.id)}" ${c.id === s.promoCat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></div>
@@ -337,6 +343,11 @@ ${AF('Check scores every (minutes, 2 to 15)', 'lve', s.liveEveryMin, 'inputmode=
 <div class="card">${AF('Daily text limit (0 stops all texts)', 'cap', s.smsDailyCap, 'inputmode="numeric"')}<div class="row" style="margin-top:12px"><span>Show the 18+ notice</span>${SW('ft', s.footerNotice)}</div><div class="btn" id="sv" style="margin-top:12px">Save settings</div></div>
 <div class="tbl"><div class="row"><span>MarzPay key</span><b>${s.marzpay ? 'set' : 'NOT set'}</b></div><div class="row"><span>MarzSMS key</span><b>${s.marzsms ? 'set' : 'NOT set'}</b></div></div>`, 'set');
     $('mtb').onclick = async () => { const on = !mt.on; if (on && !await ask('Turn on maintenance?', 'Members will see the maintenance screen right away and cannot browse or buy until you turn it off.', 'Turn on', 'gear')) return; const b = $('mtb'); b.style.pointerEvents = 'none'; try { await api('/maintenance', 'PUT', { on, title: $('mtt').value, text: $('mtm').value }); toast(on ? 'Maintenance is ON' : 'Maintenance is OFF'); } catch (e) { toast(e.message); } draw(); };
+    $('lkup').onclick = () => $('lkf').click();
+    $('lkf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const b = $('lkup'); b.textContent = 'Uploading...'; try { await api('/link', 'PUT', { title: $('lkt').value, text: $('lkx').value, image: await shrink(f, 380000) }); toast('Banner saved'); } catch (e) { toast(e.message); } draw(); };
+    if ($('lkrm')) $('lkrm').onclick = async () => { if (!await ask('Remove the banner?', 'Shared links will show only the title and text.')) return; try { await api('/link', 'PUT', { title: $('lkt').value, text: $('lkx').value, removeImage: true }); toast('Banner removed'); } catch (e) { toast(e.message); } draw(); };
+    $('lkt').oninput = () => { $('lkpt').textContent = $('lkt').value; }; $('lkx').oninput = () => { $('lkpx').textContent = $('lkx').value; };
+    $('lksv').onclick = async () => { try { await api('/link', 'PUT', { title: $('lkt').value, text: $('lkx').value }); toast('Link preview saved'); } catch (e) { toast(e.message); } draw(); };
     $('addb').onclick = () => $('bf').click();
     $('bf').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const b = $('addb'); b.textContent = 'Uploading...'; try { await api('/banners', 'POST', { image: await shrink(f) }); toast('Banner added'); } catch (e) { toast(e.message); } draw(); };
     app.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => { if (!await ask('Delete this banner?', 'It disappears from the Home page.')) return; try { await api('/banners/' + x.getAttribute('data-del'), 'DELETE'); } catch (e) { toast(e.message); } draw(); });
