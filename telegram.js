@@ -65,7 +65,7 @@ module.exports = function createBot(ctx) {
   const saveConfig = async patch => { await db.collection('botConfig').doc('main').set(patch, { merge: true }); cfgCache = null; return config(true); };
   // where tickets and reset requests are delivered: the agents' own private chats with the bot (their Telegram user ID is their chat ID) and, if linked, the staff group
   const targetsOf = cfg => { const t = (Array.isArray(cfg.agentIds) ? cfg.agentIds : []).map(String); if (cfg.staffChatId) t.push(String(cfg.staffChatId)); return Array.from(new Set(t)); };
-  const brand = async () => { try { return String((await getSettings()).brandName || 'Tap Duel'); } catch (_) { return 'Tap Duel'; } };
+  const brand = async () => { try { return String((await getSettings()).brandName || 'Matatu'); } catch (_) { return 'Matatu'; } };
 
   // ---------- small stores ----------
   const chatDoc = id => db.collection('botChats').doc(String(id));

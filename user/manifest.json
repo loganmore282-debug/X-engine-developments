@@ -1,7 +1,7 @@
 {
-  "name": "Tap Duel",
-  "short_name": "Tap Duel",
-  "description": "Tap Duel — invest, earn daily income, and grow your team.",
+  "name": "Matatu",
+  "short_name": "Matatu",
+  "description": "Matatu — the card game for two. Play a real person for real money.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

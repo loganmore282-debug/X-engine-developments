@@ -563,7 +563,7 @@ app.use((req, res, next) => {
   if (!hostIsParked(requestHost(req))) return next();
   return res.status(403).json({
     status: 'error', code: 'HOST_PARKED',
-    message: 'This address does not serve the app. Please open the correct Tap Duel link.',
+    message: 'This address does not serve the app. Please open the correct Matatu link.',
   });
 });
 
@@ -738,7 +738,7 @@ const DEFAULT_SETTINGS = {
   // paint an app with no name on it during the first boot after a bad save.
   // Length is capped in the update route -- the name goes into the Home
   // wordmark and the Account profile mark, where a long one wraps the layout.
-  brandName: 'Tap Duel',
+  brandName: 'Matatu',
   // Home announcement dialog, owner: "put it back... opens from middle...
   // background as that of activity checker [ticker]... OK button... triggers
   // link and joins telegram group... X button top right." A real feature

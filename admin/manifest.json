@@ -1,7 +1,7 @@
 {
-  "name": "Tap Duel Admin",
-  "short_name": "Tap Duel Admin",
-  "description": "Tap Duel admin panel.",
+  "name": "Matatu Admin",
+  "short_name": "Matatu Admin",
+  "description": "Matatu admin panel.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

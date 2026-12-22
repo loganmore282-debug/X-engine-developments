@@ -1,5 +1,5 @@
 'use strict';
-/* TAP DUEL member app. One file, no framework: each screen is a function that returns HTML, a single click handler runs the data-a actions.
+/* MATATU member app. One file, no framework: each screen is a function that returns HTML, a single click handler runs the data-a actions.
    Sizes are written in the stylesheet as "u" (one pixel of the 720 px wide design), so the whole app scales as one piece on every phone.
    The duel screens (lobby, finding, countdown, battle, result) are the real-time ones from PersonalCare, kept as they are (see the TAP DUEL block at the end). */
 var IC = {
@@ -132,7 +132,7 @@ async function getj(path) { var r = await api(path); var j = r.j || {}; if (!j.s
 /* ---------- data ---------- */
 async function loadPublic() {
   var a = await api('/public/settings');
-  if (a.ok) { S.s = a.j.settings || {}; S.pubAt = Date.now(); try { if (S.s.brandName) localStorage.setItem('td_brand', String(S.s.brandName)); } catch (_) {} }
+  if (a.ok) { S.s = a.j.settings || {}; S.pubAt = Date.now(); try { if (S.s.brandName) localStorage.setItem('mt_brand', String(S.s.brandName)); } catch (_) {} }
   setTitle(S.uid ? cur().name : 'home');
 }
 async function loadAccount() { var r = await api('/account'); if (r.ok) { S.acct = r.j.account; S.acctAt = Date.now(); } return r.ok; }
@@ -152,9 +152,9 @@ function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
 var ROUTES = { messages: 'messages', ranks: 'ranks', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', fees: 'fee-rates', boosts: 'boosts', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
-function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
+function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('mt_brand') || 'Matatu'; } catch (_) { return 'Matatu'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }
-try { var _b0 = localStorage.getItem('td_brand'); if (_b0) document.title = _b0; } catch (_) {}
+try { var _b0 = localStorage.getItem('mt_brand'); if (_b0) document.title = _b0; } catch (_) {}
 function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, '', urlFor(name)); } catch (_) {} setTitle(name); draw(true); }
 function back() { if (S.stack.length) { try { history.back(); } catch (_) { S.stack.pop(); draw(true); } } }
 function tab(t) { S.stack = []; S.tab = t; try { history.replaceState({ n: 0 }, '', urlFor(t)); } catch (_) {} setTitle(t); draw(true); }
@@ -240,7 +240,7 @@ function shareNew() { S.shLabel = shareLabel(); var u = shareUrl(String((S.acct 
 /* the show / hide eye inside every password field */
 function eyeBtn() { return '<button type="button" class="eye" data-a="eye" aria-label="Show password" aria-pressed="false"><span class="e1">' + ic('eye') + '</span><span class="e2">' + ic('eyeoff') + '</span></button>'; }
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
-var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-13 24 34)"><rect x="9" y="13" width="26" height="36" rx="5" fill="#fff6dc" stroke="#7a3d00" stroke-width="1.8"/></g><g transform="rotate(11 40 32)"><rect x="25" y="11" width="27" height="38" rx="5" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.8"/><path d="M38.5 19c-3.4 5.2-9 7.6-9 12.2a4.4 4.4 0 0 0 7.6 3c-.1 2.4-.8 4-2 5.8h6.8c-1.2-1.8-1.9-3.4-2-5.8a4.4 4.4 0 0 0 7.6-3c0-4.6-5.6-7-9-12.2Z" fill="#7a3d00"/></g></svg>';
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
   var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" ' + (type === 'password' ? 'name="' + (id === 'pw2' ? 'password2' : 'password') + '" ' : '') + 'autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
@@ -347,7 +347,7 @@ async function doReg() {
 PAGES.login = { html: function () { return authForm('log'); } };
 PAGES.register = { html: function () { return authForm('reg'); } };
 
-/* ---------- HOME: balance, Deposit and Withdraw, Service and Channel, then the duel lobby ---------- */
+/* ---------- HOME: balance, Deposit and Withdraw, Service and Channel, then the game lobby ---------- */
 PAGES.home = {
   html: function () {
     var b = money(bal()), svc = serviceLink(), chn = channelLink();
@@ -386,13 +386,13 @@ PAGES.team = {
     var a = S.acct || {}, t = S.team || {}, code = String(a.referralCode || '').toLowerCase(), url = shareUrl(code), rt = t.commRates || { l1: setting('commL1', 20), l2: setting('commL2', 5), l3: setting('commL3', 1) }, tm = t.team || { l1: 0, l2: 0, l3: 0 }, lc = t.levelCommission || { l1: 0, l2: 0, l3: 0 };
     var lv = function (n) { var k = 'l' + n; return '<div class="lv"><div class="n">LV' + n + '</div><div class="c"><div><b>' + rt[k] + '%</b><span>Reward</span></div><div><b>' + (tm[k] || 0) + '</b><span>Players</span></div><div><b' + fitStyle(money(lc[k] || 0), 34, 170) + '>' + money(lc[k] || 0) + '</b><span>Earned</span></div></div></div>'; };
     var tot = money(t.teamCommission || 0);
-    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every duel they play</span></div>' +
+    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every game they play</span></div>' +
       '<div class="inv"><div class="l1">Your invitation code</div><div class="cdrow"><div class="cd">' + esc(code || '------') + '</div><button class="mini" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">' + ic('copy') + '<span>Copy</span></button></div>' +
       '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="lkCopy">' + ic('copy') + '<span>Copy</span></button></div>' +
       '<button class="shr" data-a="share">' + ic('share') + '<span>Share with friends</span></button></div>' +
       '<div class="st-p"><div data-a="go" data-v="teamRec"><span>Total players</span><b>' + (t.totalTeam || 0) + '</b></div><div data-a="go" data-v="teamRec"><span>Total rewards</span><b' + fitStyle(tot, 44, 280) + '>' + tot + '</b></div></div>' +
       '<div class="tl-h"><b>TEAM LEVELS</b><span>Rewards from the house fee</span></div>' + lv(1) + lv(2) + lv(3) +
-      '<div class="tm-n">When a player you invited finishes a duel, you receive ' + rt.l1 + '% of the house fee of that duel. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
+      '<div class="tm-n">When a player you invited finishes a game, you receive ' + rt.l1 + '% of the house fee of that game. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { if (!top) return; S.shLabel = shareLabel(); loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };
@@ -431,17 +431,17 @@ async function loadRanks(batch) {
 PAGES.ranks = {
   html: function () {
     var k = S.rk = S.rk || { size: 100, batch: 0, d: null }, d = k.d, me = d && d.me;
-    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
-      : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a duel to enter the ranks</span></div></div>';
+    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' turns</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
+      : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a game to enter the ranks</span></div></div>';
     var rows = d ? d.rows.map(function (r) {
-      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
+      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' turns</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
     }).join('') : '';
     var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
     var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
     var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
-    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore"><i class="spk"></i></div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a duel to take rank 1.</div>';
+    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore"><i class="spk"></i></div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a game to take rank 1.</div>';
     var ctl = d && !d.total ? '' : '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager;
-    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
+    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in games</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
       '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
   },
   after: function (a, top) { rkStuck(); if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
@@ -455,8 +455,7 @@ PAGES.account = {
     return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('i_user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('i_depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('i_wd') + '<span>Withdraw</span></button></div>' +
-      '<div class="menu"><h5>Boost</h5>' + row('go', 'boosts', 'i_boost', 'Boosts' + (a.boost && a.boost.until && a.boost.until - (a.boost.now + (Date.now() - (S.acctAt || Date.now()))) > 0 ? ' <i class="dot"></i>' : '')) + '</div>' +
-      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'i_duel', 'Duel history') + row('go', 'balance', 'i_bal', 'Balance records') + row('go', 'depositRec', 'i_depo', 'Deposit records') + row('go', 'withdrawRec', 'i_wd', 'Withdrawal records') + '</div>' +
+      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'i_duel', 'Game history') + row('go', 'balance', 'i_bal', 'Balance records') + row('go', 'depositRec', 'i_depo', 'Deposit records') + row('go', 'withdrawRec', 'i_wd', 'Withdrawal records') + '</div>' +
       '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'i_msg', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'i_cs', 'Customer service') + row('go', 'about', 'i_about', 'About us') + row('go', 'rules', 'i_rules', 'Rules') + row('go', 'chpw', 'i_chpw', 'Change password') + '</div>' +
       '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
   },
@@ -464,7 +463,7 @@ PAGES.account = {
 };
 
 /* ---------- RECORDS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_boost: 'Boost purchase', tapduel_win: 'Duel earnings', withdrawal_reward: 'Withdrawal reward', tapduel_stake: 'Duel entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Game earnings', withdrawal_reward: 'Withdrawal reward', tapduel_stake: 'Game entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
 function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
 PAGES.balance = {
   html: function () {
@@ -494,7 +493,7 @@ PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
     var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No duel history')) + '</div>';
+    return '<div class="pg">' + hdr('Game History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No game history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
 };
@@ -502,8 +501,8 @@ PAGES.duels = {
 /* ---------- TEXT PAGES, SERVICE, PASSWORD ---------- */
 function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
 function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
-PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick an entry fee, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
-PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same entry fee and round length. The most taps earns both entry fees, less the house fee.\n\n3. Withdrawals are processed in 1 to 5 minutes.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
+PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is the Matatu card game for two. Pick an entry fee, meet a real opponent, and the first to play all their cards takes the pot.', 'aboutSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A game is between two real players with the same entry fee. The first to play all their cards takes the whole pot. If the game is cut, or runs past its time or turn limit, the lower card total wins.\n\n3. A player who is too slow has a card played for them. Missing several turns in a row loses the game.\n\n4. Withdrawals are processed in 1 to 5 minutes.\n\n5. Cheating, using more than one account, or playing against yourself or a friend to move money leads to the account being closed.', 'rulesSize'); } };
 PAGES.cs = {
   html: function () {
     var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');
@@ -634,29 +633,6 @@ var STD_FEES = [[1000, 2500, 400], [2501, 5000, 550], [5001, 15000, 800], [15001
 function feeBands() { var b = setting('withdrawFeeBands', null); return Array.isArray(b) && b.length ? b.map(function (x) { return { min: +x.min, max: +x.max, fee: +x.fee }; }) : STD_FEES.map(function (x) { return { min: x[0], max: x[1], fee: x[2] }; }); }
 function feeFor(v) { var b = feeBands(); for (var i = 0; i < b.length; i++) if (v >= b[i].min && v <= b[i].max) return b[i].fee; return null; }
 function wdMin() { var b = feeBands(); return Math.max(Number(setting('minWithdraw', 1000)) || 0, b[0].min); }
-var _bsT = 0;
-PAGES.boosts = {
-  html: function () {
-    var c = (window._td && _td.cfg) || null, list = c ? (c.boosts || []) : null, a = S.acct || {}, b = a.boost, now = Date.now();
-    var left = b && b.until ? b.until - (b.now + (now - (S.acctAt || now))) : 0, run = left > 0 ? b.level : 0, hrs = c ? c.boostHours : 24;
-    if (list && !list.length && !run) return '<div class="pg">' + hdr('Boosts') + emptyArt('soon', 'Coming soon', 'Boosts are on their way.') + '</div>';   // boosts switched off: the big Coming soon sign
-    var card = run ? '<div class="bs-run"><span>' + ic('bolt') + '</span><div><b>+' + run + ' boost is running</b><small id="bsLeft">' + tdLeft(left) + ' left</small></div></div>' : '<div class="bs-run off"><span>' + ic('bolt') + '</span><div><b>No boost running</b><small>Buy one below, then play.</small></div></div>';
-    var rows = list === null ? '<div class="nomore">Loading...</div>' : list.length ? list.map(function (x) {
-      var can = x.level > run;
-      return '<div class="bs-row' + (x.level === run ? ' on' : '') + '"><div class="bs-n">+' + x.level + '</div><div class="bs-t"><b>+' + x.level + ' on every tap</b><small>' + hrs + ' hours</small></div><div class="bs-p"><b>' + money(x.price) + '</b><button data-a="boostBuy" data-v="' + x.level + '"' + (can ? '' : ' disabled') + '>' + (x.level === run ? 'Running' : can ? 'Buy' : 'Lower') + '</button></div></div>';
-    }).join('') : '<div class="nomore">No boosts are on sale right now.</div>';
-    return '<div class="pg">' + hdr('Boosts') + card + '<div class="note">A boost makes every tap in a duel count for more. Buy one, then play: for ' + hrs + ' hours from the moment you buy, each tap you make counts as the number on the boost (+2 means every tap counts 2). A higher boost can replace a running one.</div><div class="bs-list">' + rows + '</div><div class="pad"></div></div>';
-  },
-  after: function (a, top) {
-    if (top || !(window._td && _td.cfg)) loadDuelConfig(true).then(function () { if (cur().name === 'boosts' && !busyInput()) draw(); });
-    clearInterval(_bsT);
-    _bsT = setInterval(function () {
-      if (cur().name !== 'boosts') { clearInterval(_bsT); return; }
-      var e = $('#bsLeft'), b = (S.acct || {}).boost; if (!e || !b) return;
-      var l = b.until - (b.now + (Date.now() - (S.acctAt || Date.now()))); if (l <= 0) { draw(); return; } e.textContent = tdLeft(l) + ' left';
-    }, 1000);
-  }
-};
 PAGES.fees = {
   html: function () {
     var rows = feeBands().map(function (b) { return '<tr><td>' + fmt(b.min) + '</td><td>' + fmt(b.max) + '</td><td>' + fmt(b.fee) + '</td></tr>'; }).join('');
@@ -740,13 +716,13 @@ async function wdPoll(tok) {
   }
 }
 
-/* ====================== TAP DUEL (the real-time duel screens from PersonalCare) ====================== */
-/* ====================== TAP DUEL ======================
-   Two members, the same stake, the same round length. The server pairs them, counts 3-2-1, and for the length of the round each one taps the big circle.
-   The most taps takes both stakes (less the owner's fee on the loser's). The server counts the taps it is told about (never more than a person can tap), so
-   everything on screen about the OTHER player comes from /duel/sync, about 4 times a second. The phone's own count is shown at once so a tap always feels instant. */
-var _td = { pos: [], multi: 0, synth: 0, ptype: '', open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, hist: [], off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
-  maxTps: 12, busy: false, toastT: null, lastCount: -1, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0 };
+/* ====================== MATATU (the real-time game screens) ====================== */
+/* ====================== MATATU ======================
+   Two members, the same entry fee. The server pairs them, deals 5 cards each and runs the game: it checks every move, keeps both hands and the stock (the other player's
+   cards are never sent to this phone), plays a turn for a player who is too slow, and pays the whole pot to the winner. This screen only shows what the server says and sends
+   the member's own moves (/duel/move). What happens on the table arrives as a live push; the phone also asks about 3 times a second as a back-up. */
+var _td = { open: false, cfg: null, tier: 0, seat: null, phase: 'lobby', poll: null, polling: false, view: null, rcv: 0, lastNow: 0, evSeen: -1, inflight: false, lastSend: 0, stream: null, noStream: false,
+  busy: false, toastT: null, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0, mvBusy: false, sheet: null, tmr: 0 };
 var TD_ICON = {
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 5 13.2h5.4L9.3 22 19 9.6h-5.6L13.4 2Z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -757,15 +733,16 @@ var TD_ICON = {
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.6"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
   trophy: '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="tdTg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset=".55" stop-color="#ffb000"/><stop offset="1" stop-color="#e07b00"/></linearGradient></defs><path d="M18 8h28v14c0 9-6 15-14 15S18 31 18 22V8Z" fill="url(#tdTg)"/><path d="M18 12H8c0 9 4 15 11 16M46 12h10c0 9-4 15-11 16" fill="none" stroke="url(#tdTg)" stroke-width="4" stroke-linecap="round"/><path d="M28 37h8v8h-8z" fill="#e07b00"/><path d="M20 52h24l-2-7H22l-2 7Z" fill="url(#tdTg)"/><rect x="17" y="52" width="30" height="5" rx="2.5" fill="#c46800"/><path d="M24 11v11c0 4 2 7 5 8" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.6" stroke-linecap="round"/></svg>',
   flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 5h11l-2 4 2 4H5"/></svg>',
-  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.2" r="4.1"/><path d="M4 21c.5-4.5 4-7 8-7s7.5 2.5 8 7Z"/></svg>'
+  person: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="8.2" r="4.1"/><path d="M4 21c.5-4.5 4-7 8-7s7.5 2.5 8 7Z"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="5.2" width="11.4" height="15.4" rx="2.4" transform="rotate(-9 8.9 12.9)"/><rect x="9.4" y="3.4" width="11.4" height="15.4" rx="2.4" transform="rotate(9 15.1 11.1)" fill="currentColor" fill-opacity=".16"/><path d="M15.6 8.2c-.9 1.6-2.4 2.4-2.4 3.7a1.3 1.3 0 0 0 2.4.7c0 .7-.2 1.2-.6 1.7h1.9c-.4-.5-.6-1-.6-1.7a1.3 1.3 0 0 0 2.4-.7c0-1.3-1.5-2.1-2.4-3.7Z" fill="currentColor" stroke="none"/></svg>'
 };
-// On Home only, while the owner has Tap Duel on. Sits just above the Lucky Wheel icon (and drops into its place when the wheel is off).
+// On Home only, while the owner has Matatu on. Sits just above the Lucky Wheel icon (and drops into its place when the wheel is off).
 async function loadDuelConfig(force){
   if (!S.uid) return null;
   if (!force && _td.cfg && Date.now() - _td.cfgAt < 20000) { return _td.cfg; }
   var r = await getj('/duel/config');
   if (r.stale) return null;
-  if (r.status === 'success') { _td.cfg = r; _td.cfgAt = Date.now(); tdCfgSave(); var ls = r.lengths || []; if (!_td.secs || ls.indexOf(_td.secs) < 0) _td.secs = ls[Math.min(1, ls.length - 1)] || 20; if (_td.tier >= (r.tiers || []).length) _td.tier = 0; }
+  if (r.status === 'success') { _td.cfg = r; _td.cfgAt = Date.now(); tdCfgSave(); if (_td.tier >= (r.tiers || []).length) _td.tier = 0; }
   else if (!_td.cfg) _td.cfg = { enabled: false };
   return _td.cfg;
 }
@@ -774,10 +751,10 @@ window.loadDuelConfig = loadDuelConfig;
 /* ---------- the page ---------- */
 function tdEnsure(){
   var el = tdEl('tdRoot'); if (el) return el;
-  el = document.createElement('div'); el.id = 'tdRoot'; el.className = 'td-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tap Duel');
+  el = document.createElement('div'); el.id = 'tdRoot'; el.className = 'td-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Matatu');
   el.innerHTML = '<div class="td-bg"><i class="td-glow a"></i><i class="td-glow b"></i></div>'
     + '<header class="td-top"><button type="button" class="td-ib" id="tdBack" aria-label="Back" data-a="tdBack">' + TD_ICON.back + '</button>'
-    + '<h2 class="td-title"><span class="td-title-ic">' + TD_ICON.bolt + '</span>Tap Duel</h2>'
+    + '<h2 class="td-title"><span class="td-title-ic">' + TD_ICON.cards + '</span>Matatu</h2>'
     + '<div class="td-wal" id="tdWal">' + TD_ICON.wallet + '<b id="tdBal">0</b></div></header>'
     + '<main class="td-main" id="tdMain"></main><div class="td-toast" id="tdToast" role="status"></div>';
   document.body.appendChild(el);
@@ -795,8 +772,8 @@ function tdWsOpen(){
   ws.onmessage = function(e){
     var m; try { m = JSON.parse(e.data); } catch (_) { return; }
     if (m.t === 'hi') { w.ready = w.ever = true; _td.wsFails = 0; tdCloseStream(); return; }
-    if ((m.t === 'view' || m.t === 'gone') && w.pend[m.n]) { var f = w.pend[m.n]; delete w.pend[m.n]; f(m); return; }
-    if (m.t === 'opp' || m.t === 'done' || m.t === 'react') tdPush(m);
+    if ((m.t === 'view' || m.t === 'gone') && m.n && w.pend[m.n]) { var f = w.pend[m.n]; delete w.pend[m.n]; f(m); return; }
+    if (m.t === 'view' || m.t === 'done' || m.t === 'react') tdPush(m);
   };
   ws.onclose = function(){
     if (_td.ws === w) _td.ws = null; w.ready = false;
@@ -821,7 +798,7 @@ async function tdSyncVia(body){
   tdWsOpen();
   var p = tdWsCall(body);
   if (p) { var m = await p; if (m) { if (m.t === 'gone') return { status: 'error', code: 'GONE' }; delete m.t; delete m.n; return m; } }
-  return post('/duel/sync', body);   // (a repeated sync is harmless: the server counts every stamped tap once)
+  return post('/duel/sync', body);
 }
 function tdMoney(n){ return numGroup(Number(n) || 0, false); }
 function tdToast(msg){
@@ -852,7 +829,7 @@ function tdShow(){
   try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
 }
 function tdHide(fromPop){
-  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); cancelAnimationFrame(_td.raf); _td.raf = 0;
+  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0;
   var el = tdEl('tdRoot'); if (el) el.classList.remove('show');
   document.body.classList.remove('td-open');
   if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
@@ -861,7 +838,7 @@ function tdHide(fromPop){
 function tdBoot(){
   loadDuelConfig(true).then(function(c){
     if (c && c.enabled && c.active && c.active.seat && _td.phase === 'lobby') {
-      _td.seat = c.active.seat; _td.tier = Math.max(0, (c.tiers || []).findIndex(function(t){ return t.stake === c.active.stake; })); _td.secs = c.active.seconds || _td.secs;
+      _td.seat = c.active.seat; _td.tier = Math.max(0, (c.tiers || []).findIndex(function(t){ return t.stake === c.active.stake; }));
       tdStartPoll();
     } else if (cur().name === 'home') { var b = tdEl('tdLobbyBox'); if (b && _td.phase === 'lobby') tdRenderLobby(b); }
   });
@@ -875,7 +852,7 @@ window.tdBack = function(){ if (!tdGuard()) return; _td.phase = 'lobby'; _td.sea
 function tdGuard(){
   var p = _td.phase;
   if (p === 'searching') { tdCancel(true); return false; }
-  if (p === 'countdown' || p === 'live' || p === 'settling') { tdToast('Finish the duel first'); return false; }
+  if (p === 'playing' || p === 'settling') { tdToast('Finish the game first'); return false; }
   return true;
 }
 function tdPop(){
@@ -888,15 +865,21 @@ function tdPop(){
 function tdRules(open){
   tdEnsure(); var box = tdEl('tdRules'); if (!box) return;
   if (!open) { box.classList.remove('show'); _td.rulesOpen = false; return; }
-  var c = _td.cfg || {}, fee = Number(c.feePct) || 0;
-  box.innerHTML = '<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Tap Duel works</h3><ol>'
-    + '<li>Pick an entry fee and how long the round lasts. The entry fee leaves your wallet as soon as you press Find opponent.</li>'
-    + '<li>We pair you with a real player who picked the same entry fee and the same length.</li>'
-    + '<li>After the 3-2-1 countdown, tap the big circle as fast as you can until the clock stops.</li>'
-    + '<li>The most taps earns both entry fees' + (fee > 0 ? ', less ' + fee + '% of the loser\'s entry fee.' : '.') + '</li>'
-    + '<li>Same number of taps is a draw: both entry fees go back, with no fee.</li>'
-    + '<li>No opponent within 30 seconds: your entry fee goes back to your wallet.</li>'
-    + '<li>Taps faster than a person can tap are not counted, so auto-tappers do not help.</li></ol>'
+  var c = _td.cfg || {}, R = c.rules || {}, fee = Number(c.feePct) || 0;
+  box.innerHTML = '<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Matatu works</h3><ol>'
+    + '<li>Pick an entry fee and press Find player. The entry fee leaves your wallet as soon as you press it.</li>'
+    + '<li>You play a real person who picked the same entry fee. Each of you is dealt 5 cards.</li>'
+    + '<li>The goal is to be the first to play all the cards in your hand.</li>'
+    + '<li>A card is valid when it has the same suit or the same number as the card on the table. With no valid card, pick one card from the stock: play it if it fits, or keep it and pass.</li>'
+    + '<li>A <b>2</b> makes the next player pick 2 cards. They can stop it by playing a 2 of their own.</li>'
+    + '<li>An <b>8</b> or a <b>Jack</b> lets you play again.</li>'
+    + '<li>An <b>Ace</b> lets you ask for a suit. Your opponent must play that suit, or pick a card.</li>'
+    + '<li>The card at the bottom of the stock shows the cutter suit. The <b>7 of that suit</b> cuts the game, if your cards add up to less than ' + (R.cutLimit || 25) + '. Then the lower total wins. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
+    + '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>'
+    + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. If you are too slow, a card is played for you. Miss ' + (R.maxTimeouts || 3) + ' turns in a row and you lose.</li>'
+    + '<li>A game that goes past ' + (R.maxMinutes || 10) + ' minutes or ' + (R.maxTurns || 60) + ' turns ends, and the lower card total wins.</li>'
+    + '<li>The winner takes the whole pot' + (fee > 0 ? ', less ' + fee + '%' : '') + '. If nobody is found, the game is cancelled or the totals are equal, both entry fees go back.</li>'
+    + '<li>The deck is shuffled by the server before anyone sees it. Its fingerprint is shown during the game and its secret is shown after, so you can see it was not changed.</li></ol>'
     + '<button type="button" class="td-btn alt" data-a="tdRulesClose">Got it</button></div>';
   box.classList.add('show'); _td.rulesOpen = true; box.onclick = function(e){ if (e.target === box) tdRules(false); };
   var cd = box.querySelector('.td-rules-card'); if (cd) cd.scrollTop = 0;
@@ -908,40 +891,31 @@ function tdCfgLoad(){
     var b = JSON.parse(localStorage.getItem('td_cfg') || 'null'), c = b && b.c;
     if (!c || b.uid !== S.uid || !c.enabled || !(c.tiers || []).length || _td.cfg) return;
     delete c.active; _td.cfg = c; _td.cfgAt = 0;
-    var ls = c.lengths || []; if (!_td.secs || ls.indexOf(_td.secs) < 0) _td.secs = ls[Math.min(1, ls.length - 1)] || 20; if (_td.tier >= c.tiers.length) _td.tier = 0;
+    if (_td.tier >= c.tiers.length) _td.tier = 0;
   } catch (_) {}
 }
 function tdRender(){
   var ph = _td.phase;
-  if (ph !== 'countdown' && ph !== 'live' && ph !== 'settling') { try { musStop(true); } catch (e) {} }   // the music belongs to a duel in progress only
-  if (ph === 'lobby') { if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
+  if (ph === 'lobby') { clearInterval(_td.tmr); if (_td.open) { _td.open = true; tdHide(false); } var box = tdEl('tdLobbyBox'); if (box && cur().name === 'home') tdRenderLobby(box); return; }
   tdShow(); var main = tdEl('tdMain'); if (!main) return;
   tdEl('tdRoot').dataset.phase = ph;
-  var wal = tdEl('tdWal'); if (wal) wal.style.visibility = (ph === 'live' || ph === 'countdown') ? 'hidden' : '';
+  var wal = tdEl('tdWal'); if (wal) wal.style.visibility = (ph === 'playing') ? 'hidden' : '';
   if (ph === 'searching') tdRenderSearching(main);
-  else if (ph === 'countdown') tdRenderCountdown(main);
-  else if (ph === 'live' || ph === 'settling') tdRenderBattle(main);
-  else if (ph === 'done') tdRenderResult(main);
+  else if (ph === 'playing' || ph === 'settling') { tdLoadOppPhoto(); tdRenderTable(main); tdPaintTable(_td.view, true); }
+  else if (ph === 'done') { clearInterval(_td.tmr); tdRenderResult(main); }
 }
 
 /* ---- lobby ---- */
-function tdBoostChip(){
-  var b = (S.acct || {}).boost, now = Date.now(); if (!b || !b.until) return '';
-  var left = b.until - (b.now + (now - (S.acctAt || now))); if (!(left > 0)) return '';
-  return '<button type="button" class="td-bchip" onclick="go(\'boosts\')"><span>' + TD_ICON.bolt + '</span><b>+' + b.level + ' boost</b><em>' + tdLeft(left) + ' left</em></button>';
-}
-/* Live Duels: rounds being played now and the latest finished ones, refreshed every 2 seconds while it is on screen */
+/* Live games: games being played now and the latest finished ones, refreshed every 2 seconds while it is on screen */
 function tdLiveHtml(){
-  var d = _td.live; if (!d) return '<div class="td-empty">Loading the live duels...</div>';
+  var d = _td.live; if (!d) return '<div class="td-empty">Loading the live games...</div>';
   var rows = (d.live || []).map(function(x){
-    var st = x.startsIn > 0 ? 'Starts in ' + Math.ceil(x.startsIn / 1000) + 's' : Math.ceil(x.left / 1000) + 's left';
-    var bd = function(q){ return q.boost ? ' <u>+' + q.boost + '</u>' : ''; };
-    return '<div class="td-h live"><span class="td-hc">LIVE</span><div><b>' + esc(x.a.tag) + bd(x.a) + ' ' + x.a.taps + ' : ' + x.b.taps + ' ' + esc(x.b.tag) + bd(x.b) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - ' + x.seconds + ' sec - ' + st + '</small></div><em>Earn ' + tdMoney(x.earn) + '</em></div>';
+    return '<div class="td-h live"><span class="td-hc">LIVE</span><div><b>' + esc(x.a.tag) + ' ' + x.left[0] + ' : ' + x.left[1] + ' ' + esc(x.b.tag) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - cards left - turn ' + x.turns + '</small></div><em>Earn ' + tdMoney(x.earn) + '</em></div>';
   }).join('');
   var done = (d.recent || []).map(function(x){
-    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + ' ' + x.taps[0] + ' : ' + x.taps[1] + ' ' + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + ' - ' + x.seconds + ' sec' + (x.draw ? ' - draw' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
+    return '<div class="td-h ' + (x.draw ? 'd' : 'w') + '"><span class="td-hc">' + (x.draw ? 'DRAW' : 'WON') + '</span><div><b>' + esc(x.winner) + (x.draw ? ' and ' : ' beat ') + esc(x.loser) + '</b><small>Entry fee ' + tdMoney(x.stake) + (x.draw ? ' - draw' : '') + '</small></div><em>' + (x.draw ? '0' : '+' + tdMoney(x.earned)) + '</em></div>';
   }).join('');
-  if (!rows && !done) return '<div class="td-empty">No duels yet. Be the first to play.</div>';
+  if (!rows && !done) return '<div class="td-empty">No games yet. Be the first to play.</div>';
   return rows + (rows && done ? '<div class="td-sep">Finished</div>' : '') + done;
 }
 function tdLiveLoad(){ getj('/duel/live').then(function(r){ if (r.status !== 'success') return; _td.live = r; var l = tdEl('tdHomeList'); if (l && _td.homeTab !== 'my') l.innerHTML = tdLiveHtml(); }); }
@@ -951,46 +925,41 @@ function tdLiveStart(){
   _td.liveT = setInterval(function(){
     if (document.hidden) return;
     if (!tdEl('tdHomeList')) { clearInterval(_td.liveT); _td.liveT = 0; return; }
-    var bc = tdEl('tdBchipBox'); if (bc) bc.innerHTML = tdBoostChip();
     if (_td.homeTab === 'my' || _td.phase !== 'lobby') return;
     tdLiveLoad();
   }, 2000);
 }
 window.tdHomeTab = function(t){ _td.homeTab = t; var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); };
 function tdRenderLobby(main){
-  var c = _td.cfg || {}, tiers = c.tiers || [], bal = Number((S.acct || {}).walletBalance) || 0, t = tiers[_td.tier] || tiers[0] || { stake: 0, win: 0 };
+  var c = _td.cfg || {}, tiers = c.tiers || [], bal = Number((S.acct || {}).walletBalance) || 0, t = tiers[_td.tier] || tiers[0] || { stake: 0, win: 0 }, R = c.rules || {};
   var online = Number(c.online) || 0, fee = Number(c.feePct) || 0;
   var stakes = tiers.map(function(x, i){
     var can = bal + 0.5 >= x.stake;
     return '<button type="button" class="td-stake' + (i === _td.tier ? ' on' : '') + (can ? '' : ' no') + '" onclick="tdPickTier(' + i + ')"><b>' + tdMoney(x.stake) + '</b><small>Earn ' + tdMoney(x.win) + '</small>' + (can ? '' : '<i class="td-lk">' + TD_ICON.lock + '</i>') + '</button>';
   }).join('');
-  var lens = (c.lengths || []).map(function(s){ return '<button type="button" class="td-len' + (s === _td.secs ? ' on' : '') + '" onclick="tdPickLen(' + s + ')">' + TD_ICON.clock + '<b>' + s + '</b><small>sec</small></button>'; }).join('');
   var hist = (c.history || []).slice(0, 6).map(function(h){
     var cls = h.result === 'win' ? 'w' : h.result === 'lose' ? 'l' : 'd', word = h.result === 'win' ? 'WIN' : h.result === 'lose' ? 'LOSS' : 'DRAW';
     var amt = h.result === 'draw' ? '0' : (h.net > 0 ? '+' : '-') + tdMoney(Math.abs(h.net));
-    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + h.myTaps + ' : ' + h.oppTaps + ' ' + esc(h.tag || 'Player') + '</b><small>' + h.seconds + ' sec</small></div><em>' + amt + '</em></div>';
+    return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>Card total ' + h.myTotal + ' to ' + h.oppTotal + (h.why === 'voided' ? ' - cancelled' : '') + '</small></div><em>' + amt + '</em></div>';
   }).join('');
   var can = bal + 0.5 >= t.stake;
-  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="td-orbs"><i class="o1"></i><i class="o2"></i><span class="td-clash">' + TD_ICON.bolt + '</span></div>'
-    + '<h3>Tap faster. Take the pot.</h3><p>Face a real player. Most taps wins the money.</p>'
+  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="td-orbs"><i class="o1"></i><i class="o2"></i><span class="td-clash">' + TD_ICON.cards + '</span></div>'
+    + '<h3>Empty your hand first.</h3><p>Face a real player. The first to play all the cards takes the whole pot.</p>'
     + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
     + '<h4 class="td-h4">Choose your entry fee</h4><div class="td-stakes">' + stakes + '</div>'
-    + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
-    + '<div class="td-sum"><div><small>Your entry fee</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>You earn</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
-    + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
-    + '<div id="tdBchipBox">' + tdBoostChip() + '</div>'
-    + '<div class="td-tabs2"><button type="button" class="' + (_td.homeTab !== 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'live\')">Live Duels</button><button type="button" class="' + (_td.homeTab === 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'my\')">My Duels</button></div>'
-    + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
+    + '<div class="td-sum"><div><small>Your entry fee</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>Winner takes</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>' + (fee > 0 ? 'Fee' : 'Each turn') + '</small><b>' + (fee > 0 ? fee + '%' : (R.turnSecs || 20) + ' sec') + '</b></div></div>'
+    + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.cards + '<span>Find player</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
+    + '<div class="td-tabs2"><button type="button" class="' + (_td.homeTab !== 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'live\')">Live Games</button><button type="button" class="' + (_td.homeTab === 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'my\')">My Games</button></div>'
+    + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No games yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
   tdLiveStart();
 }
 window.tdPickTier = function(i){ var ch = _td.tier !== i; _td.tier = i; tdRenderLobby(tdEl('tdLobbyBox')); if (ch) { try { sndPlay('sel'); } catch (e) {} tdPopEl('.td-stake', i); } };
-window.tdPickLen = function(s){ var ch = _td.secs !== s; _td.secs = s; tdRenderLobby(tdEl('tdLobbyBox')); if (ch) { try { sndPlay('dur'); } catch (e) {} tdPopEl('.td-len', ((_td.cfg || {}).lengths || []).indexOf(s)); } };
 /* the card you just picked pops and sends out a ring once (the lobby is repainted on every pick, so it is added after the paint) */
 function tdPopEl(sel, i){ var el = document.querySelectorAll(sel)[i]; if (!el) return; el.classList.add('pop'); setTimeout(function(){ try { el.classList.remove('pop'); } catch (e) {} }, 700); }
 
 /* ---- join / cancel ---- */
 window.tdJoin = async function(){
-  try { sndPlay('trade'); musWarm(_td.secs); } catch (e) {}   // the 'order placed' blip, right on the tap; the song for this round length starts downloading now so it is ready at the match
+  try { sndPlay('trade'); } catch (e) {}
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((S.acct || {}).walletBalance) || 0;
@@ -998,10 +967,10 @@ window.tdJoin = async function(){
   _td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;
   // the searching screen opens at once; the server's answer fills it in (and puts the lobby back if it said no)
   _td.pend = true; _td.cancelAsk = false;
-  _td.view = { phase: 'searching', stake: t.stake, seconds: _td.secs, searchLeft: 30000, searchTotal: 30000, online: 1 };
+  _td.view = { phase: 'searching', stake: t.stake, searchLeft: ((c.rules || {}).searchSecs || 30) * 1000, searchTotal: ((c.rules || {}).searchSecs || 30) * 1000, online: 1 };
   _td.phase = 'searching'; tdRender(); tdPaintSearch(_td.view);
   var cb = tdEl('tdCancelBtn'); if (cb) cb.classList.add('wait');
-  var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
+  var r = await post('/duel/join', { tier: _td.tier, v: c.v });
   _td.busy = false; _td.pend = false; if (gob) gob.disabled = false;
   if (r.stale || r.status !== 'success') {
     if (!(r.status !== 'success' && r.code === 'ACTIVE' && r.seat)) { _td.phase = 'lobby'; _td.view = null; _td.cancelAsk = false; tdRender(); }
@@ -1012,7 +981,7 @@ window.tdJoin = async function(){
     if (r.code === 'ACTIVE' && r.seat) { _td.seat = r.seat; tdStartPoll(); return; }
     if (r.code === 'NEEDS_DEPOSIT') { tdToast(r.message || 'Make your first deposit to play'); setTimeout(function(){ go('deposit'); }, 700); return; }
     if (r.code === 'FUNDS') { tdToast(r.message || 'Not enough balance'); try { await refreshAccountQuiet(); } catch (_) {} tdRender(); return; }
-    tdToast(r.message || 'Could not start the duel'); return;
+    tdToast(r.message || 'Could not start the game'); return;
   }
   _td.seat = r.seat; tdSetBal(r.walletBalance); tdApply(r, Date.now());
   if (_td.cancelAsk && r.phase === 'searching') { _td.cancelAsk = false; _td.phase = 'searching'; tdCancel(); return; }
@@ -1030,27 +999,13 @@ window.tdCancel = async function(fromBack){
   else { if (b) b.disabled = false; tdToast(r.message || 'Could not cancel'); }
 };
 
-/* ---- the polling loop ---- */
+/* ---- the live loop: pushes from the server (WebSocket, or the line stream) paint the table at once; asking about 3 times a second is the back-up ---- */
 function tdStopPoll(){ clearTimeout(_td.poll); _td.poll = null; _td.polling = false; tdCloseStream(); }
-function tdStartPoll(){ tdStopPoll(); _td.polling = true; tdSyncOnce(); }
-function tdEvery(){ var p = _td.phase; return p === 'live' ? (_td.useStamps && _td.stamps.length > _td.ack ? 1 : 200) : p === 'settling' ? 150 : p === 'countdown' ? 300 : p === 'searching' ? 700 : 450; }
-/* ONE CLOCK: the server's time is read from every answer (Cristian's method: the server's clock was read about half a trip before the answer arrived) and the reading from the
-   shortest trip of the last 15 seconds is kept. The round's start and end are absolute server times, so this phone and the opponent's show the same 3-2-1, GO and Time!
-   to within a few tens of milliseconds, whatever either phone's own clock says. */
-function tdClock(){ return _td.useStamps ? Date.now() + _td.off : Date.now(); }
-function tdLearnClock(r, sent, got){
-  if (!r || typeof r.serverNow !== 'number') return;
-  var rtt = got - sent, s = _td.samples; s.push({ rtt: rtt, off: r.serverNow + rtt / 2 - got, at: got });
-  while (s.length && got - s[0].at > 15000) s.shift();
-  if (s.length > 20) s.shift();
-  var best = s[0]; for (var i = 1; i < s.length; i++) if (s[i].rtt < best.rtt) best = s[i];
-  _td.off = best.off; _td.offOk = true;
-}
-// Taps go to the server as soon as they are made (not on a timer): one request at a time, the next straight after the answer.
-function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; if (Date.now() - _td.lastSend < 1) return; clearTimeout(_td.poll); tdSyncOnce(); }
-// The other player's count and the end of the round arrive the moment they happen (one JSON line per change). A phone or a server without it just polls.
+function tdStartPoll(){ tdStopPoll(); _td.lastNow = 0; _td.polling = true; tdSyncOnce(); }
+function tdEvery(){ var p = _td.phase; return p === 'playing' ? 350 : p === 'settling' ? 250 : p === 'searching' ? 700 : 450; }
+function tdKick(){ if (!_td.polling || !_td.seat || _td.inflight) return; clearTimeout(_td.poll); tdSyncOnce(); }
 function tdOpenStream(){
-  if (_td.ws && _td.ws.ready) return;   // the WebSocket carries the live counts
+  if (_td.ws && _td.ws.ready) return;   // the WebSocket carries the pushes
   if (_td.stream || !_td.seat || _td.noStream || typeof AbortController === 'undefined') return;
   var ac = new AbortController(), seat = _td.seat; _td.stream = ac;
   (async function(){
@@ -1070,102 +1025,62 @@ function tdOpenStream(){
 function tdCloseStream(){ if (_td.stream) { try { _td.stream.abort(); } catch (_) {} _td.stream = null; } }
 function tdPush(m){
   if (m.t === 'react') { tdEmoIn([{ n: m.n, e: m.e, at: m.at }], m.serverNow); return; }
-  if (m.t === 'opp' && _td.view) { var n = Number(m.oppTaps) || 0; if (n >= (Number(_td.view.oppTaps) || 0)) _td.view.oppTaps = n; }
-  else if (m.t === 'done') tdKick();
-  if (m.t === 'opp' && typeof m.asOf === 'number' && typeof m.aMe === 'number') tdSnap(m.asOf, m.aMe, Number(m.aOpp) || 0);   // counted by the time of each tap: a slow network cannot make the lead look different from the final count
-  else if (m.t === 'opp' && typeof m.serverNow === 'number' && typeof m.myTaps === 'number') tdSnap(m.serverNow, m.myTaps, Number(m.oppTaps) || 0);
-}
-/* SAME NUMBERS ON BOTH PHONES AT THE SAME TIME: every count that arrives (a push line or a sync answer) carries the server's time. The numbers on screen are the server's counts of BOTH
-   players as of a moment TD_SHOW_MS before the phone's reading of the server's clock now, so two phones show the same two numbers at the same instant (a count that arrives later than
-   that is shown as soon as it arrives, as close as the network allows). The tap itself is felt at once (ripple, buzz, bump); the number follows with the server. */
-var TD_SHOW_MS = 120;
-function tdSnap(at, me, opp){
-  var h = _td.hist, last = h.length ? h[h.length - 1] : null;
-  if (last && at <= last.at) { if (at === last.at) { last.me = Math.max(last.me, me); last.opp = Math.max(last.opp, opp); } return; }
-  h.push({ at: at, me: Math.max(me, last ? last.me : 0), opp: Math.max(opp, last ? last.opp : 0) }); if (h.length > 400) h.splice(0, h.length - 300);
-}
-function tdPickSnap(showAt){
-  var h = _td.hist, r = { me: 0, opp: 0 };
-  for (var i = h.length - 1; i >= 0; i--) if (h[i].at <= showAt) { r = h[i]; break; }
-  return { me: r.me, opp: r.opp };
+  if (m.t === 'view') { if (m.seat && m.seat === _td.seat) { delete m.t; tdApply(m, Date.now()); } return; }
+  if (m.t === 'done') tdKick();
 }
 async function tdSyncOnce(){
   if (!_td.polling || !_td.seat || _td.inflight) return;
-  _td.inflight = true;
-  var sent = Date.now(), r, n = _td.stamps.length, body = { seat: _td.seat, taps: _td.taps };
-  _td.lastSend = sent;
-  if (_td.useStamps) { body.stamps = _td.stamps.slice(_td.ack, _td.ack + 240); body.from = _td.ack; body.total = n; body.fin = !!_td.over; body.pos = _td.pos.slice(_td.ack * 2, (_td.ack + 240) * 2); body.meta = { tr: _td.synth ? 0 : 1, pt: _td.ptype || '', wd: navigator.webdriver ? 1 : 0, mt: _td.multi || 0 }; }
-  try { r = await tdSyncVia(body); } catch (_) { r = null; }
+  _td.inflight = true; _td.lastSend = Date.now();
+  var r; try { r = await tdSyncVia({ seat: _td.seat }); } catch (_) { r = null; }
   _td.inflight = false;
   if (!_td.polling) return;
-  var got = Date.now();
   if (r && r.stale) return;
   if (!r || (r.status !== 'success' && r.code !== 'GONE')) { _td.poll = setTimeout(tdSyncOnce, 900); return; }
   if (r.code === 'GONE') { tdGone(); return; }
-  if (typeof r.ack === 'number' && r.ack > _td.ack) _td.ack = Math.min(r.ack, n);
-  var rtt = got - sent;
-  if (rtt <= _td.bestRtt * 1.6 + 30) _td.bestRtt = Math.min(_td.bestRtt, rtt);
-  tdLearnClock(r, sent, got);
-  if (r.phase === 'countdown' || r.phase === 'live' || r.phase === 'settling') { if (typeof r.asOf === 'number' && typeof r.aMe === 'number') tdSnap(r.asOf, r.aMe, Number(r.aOpp) || 0); else if (typeof r.serverNow === 'number' && typeof r.myTaps === 'number') tdSnap(r.serverNow, r.myTaps, Number(r.oppTaps) || 0); }
-  // (a server without the shared clock: the time the answer was made is worked out from this answer's own trip, as before)
-  _td.ref = got - Math.min(rtt, _td.bestRtt * 1.6 + 30) / 2;
-  tdApply(r, got);
+  tdApply(r, Date.now());
   if (_td.polling) { clearTimeout(_td.poll); _td.poll = setTimeout(tdSyncOnce, tdEvery()); }
 }
-// The server restarted, or the round is long gone: whatever was staked came back (or the result is in the history).
+// The server restarted, or the game is long gone: whatever was staked came back (or the result is in the history).
 async function tdGone(){
-  tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; await refreshAccountQuiet(); await loadDuelConfig(true); tdRender(); tdToast('That duel ended. Your balance is up to date.');
+  tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; await refreshAccountQuiet(); await loadDuelConfig(true); tdRender(); tdToast('That game ended. Your balance is up to date.');
 }
 function tdApply(v, got){
+  // an older answer (a slow request that arrived after a push) never replaces a newer picture
+  if (typeof v.serverNow === 'number') { if (v.serverNow < (_td.lastNow || 0)) return; _td.lastNow = v.serverNow; }
   var prev = _td.phase;
-  // a count that arrived on the live stream is never replaced by an older one from a slower answer
-  var po = _td.view && _td.view.duelId && _td.view.duelId === v.duelId ? Number(_td.view.oppTaps) || 0 : 0; if (po > (Number(v.oppTaps) || 0)) v.oppTaps = po;
-  _td.view = v;
+  _td.view = v; _td.rcv = got;
   tdEmoSync(v);
-  if (v.maxTps) _td.maxTps = v.maxTps;
-  if (v.duelId) _td.boost = v.boost && v.boost.until ? v.boost : null;
   var ph = v.phase;
   if (ph === 'searching') { _td.phase = 'searching'; if (prev !== 'searching') tdRender(); tdPaintSearch(v); return; }
   if (ph === 'cancelled') {
     tdStopPoll(); _td.seat = null; _td.phase = 'lobby'; tdSetBal(v.walletBalance); tdRender();
     refreshAccountQuiet().then(function(){ return loadDuelConfig(true); }).then(function(){ if (_td.phase === 'lobby') tdRender(); });
-    tdToast(v.reason === 'nobody' ? 'No opponent found. Your entry fee is back in your wallet.' : 'Search cancelled. Your entry fee is back.'); return;
+    tdToast(v.reason === 'nobody' ? 'No player found. Your entry fee is back in your wallet.' : 'Search cancelled. Your entry fee is back.'); return;
   }
   if (ph === 'gone') { tdGone(); return; }
-  if (ph === 'countdown' || ph === 'live' || ph === 'settling') {
-    var ref = _td.ref || got, cur0 = _td.phase;
-    if (typeof v.startAt === 'number' && typeof v.endAt === 'number' && _td.offOk) { _td.useStamps = true; _td.goAt = v.startAt; _td.endAt = v.endAt; }   // ONE clock: absolute server times
-    else {
-      _td.useStamps = false;
-      if (ph === 'countdown') { _td.goAt = ref + v.startIn; _td.endAt = ref + v.left; }
-      else if (ph === 'live') { _td.endAt = ref + v.left; _td.goAt = _td.endAt - v.seconds * 1000; }
-    }
+  if (ph === 'playing' || ph === 'settling') {
     tdOpenStream();
-    if (ph === 'countdown') {
-      if (cur0 !== 'countdown' && cur0 !== 'live' && cur0 !== 'settling') { try { musStart(v.seconds || _td.secs, _td.goAt, _td.endAt, tdClock); } catch (e) {} _td.taps = 0; _td.stamps = []; _td.pos = []; _td.multi = 0; _td.synth = 0; _td.ack = 0; _td.over = false; _td.hist = []; _td.shown = [0, 0]; _td.phase = 'countdown'; tdRender(); }
-    } else if (ph === 'live') {
-      if (cur0 !== 'live' && cur0 !== 'settling') {
-        if (cur0 !== 'countdown') { try { musStart(v.seconds || _td.secs, _td.goAt, _td.endAt, tdClock); } catch (e) {} _td.taps = Math.max(_td.taps, v.myTaps || 0); _td.shown = [_td.taps, 0]; _td.over = false; _td.hist = []; _td.stamps = []; _td.pos = []; _td.ack = Number(v.ack) || 0; for (var q = 0; q < _td.ack; q++) { _td.stamps.push(0); _td.pos.push(0, 0); } }   // opened mid-round (the app was closed): carry on from the server's count
-        _td.phase = 'live'; tdRender();
-      }
-    } else if (cur0 !== 'live' && cur0 !== 'settling') { _td.phase = 'settling'; tdRender(); }
-    else _td.phase = 'settling';
-    if (_td.phase === 'countdown') tdPaintCount(); else tdPaintBattle(v);
-    if (!_td.raf) _td.raf = requestAnimationFrame(tdFrame);
+    var was = prev === 'playing' || prev === 'settling';
+    _td.phase = ph;
+    if (!was || !tdEl('mtTable')) tdRender();
+    else { var rt = tdEl('tdRoot'); if (rt) rt.dataset.phase = ph; tdPaintTable(v, false); }
     return;
   }
   if (ph === 'done') {
-    _td.phase = 'done'; tdStopPoll(); cancelAnimationFrame(_td.raf); _td.raf = 0; _td.result = v; tdSetBal(v.walletBalance); tdRender(); return;
+    var again = prev === 'done' && _td.result && _td.result.duelId === v.duelId;
+    _td.phase = 'done'; tdStopPoll(); clearInterval(_td.tmr); _td.result = v; tdSetBal(v.walletBalance);
+    if (!again) tdRender();
+    refreshAccountQuiet().then(function(){ var el = document.querySelector('.td-newbal b'); if (el) el.textContent = CUR + ' ' + tdMoney((S.acct || {}).walletBalance); });
   }
 }
 
 /* ---- searching ---- */
 function tdRenderSearching(main){
   var v = _td.view || {};
-  main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.person + '</span></div>'
-    + '<h3>Finding an opponent</h3><p id="tdFindSub">Waiting for a player with the same entry fee.</p>'
-    + '<div class="td-chips"><span><small>Entry fee</small><b>' + CUR + ' ' + tdMoney(v.stake) + '</b></span><span><small>Round</small><b>' + (v.seconds || _td.secs) + ' sec</b></span></div>'
-    + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a match</div>'
+  main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.cards + '</span></div>'
+    + '<h3>Finding a player</h3><p id="tdFindSub">Waiting for a player with the same entry fee.</p>'
+    + '<div class="td-chips"><span><small>Entry fee</small><b>' + CUR + ' ' + tdMoney(v.stake) + '</b></span><span><small>Winner takes</small><b>' + CUR + ' ' + tdMoney((v.stake || 0) * 2) + '</b></span></div>'
+    + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a player</div>'
     + '<div class="td-online"><i></i><b id="tdFindOn">0</b> <span id="tdFindOnW">players in the arena</span></div>'
     + '<button type="button" class="td-btn alt" id="tdCancelBtn" onclick="tdCancel()">Cancel and take my entry fee back</button></div>';
 }
@@ -1173,148 +1088,171 @@ function tdPaintSearch(v){
   var t = tdEl('tdFindT'); if (!t) return;
   t.textContent = Math.ceil((v.searchLeft || 0) / 1000);
   var b = tdEl('tdFindBar'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (v.searchLeft || 0) / (v.searchTotal || 30000))) + '%';
-  var sub = tdEl('tdFindSub'); if (sub) sub.textContent = (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different entry fee or round length. Pick the same entry fee and the same seconds as them to be matched.' : 'Waiting for a player with the same entry fee.';
+  var sub = tdEl('tdFindSub'); if (sub) sub.textContent = (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different entry fee. Pick the same entry fee as them to be matched.' : 'Waiting for a player with the same entry fee.';
   var o = tdEl('tdFindOn'); if (o) o.textContent = String(v.online || 1); var ow = tdEl('tdFindOnW'); if (ow) ow.textContent = (v.online || 1) === 1 ? 'player in the arena' : 'players in the arena';
 }
 
-/* ---- match found + 3-2-1 ---- */
-function tdRenderCountdown(main){
-  var v = _td.view || {}; tdLoadOppPhoto();
-  main.innerHTML = '<div class="td-cd"><div class="td-vsrow"><div class="td-who me">' + tdAvatar('you', 'me') + '<b>You</b></div><div class="td-vs">VS</div><div class="td-who opp">' + tdAvatar((v.opp || {}).tag, 'opp') + '<b>' + esc((v.opp || {}).tag || 'Player') + '</b></div></div>'
-    + '<div class="td-pot2"><small>Winner earns</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
-    + '<div class="td-bigcount" id="tdBigCount"><span id="tdBigN">Match found</span></div><p class="td-cdhint">Get ready to tap the circle as fast as you can.</p>' + tdEmoRow() + '</div>';
-  _td.lastCount = -1;
+/* ---- cards: SVG suits (no emoji), a face drawn in HTML ---- */
+var MT_SUIT = { S: 'M12 2C9 6.5 4 9.5 4 14a4.2 4.2 0 0 0 7 3.1c-.1 1.8-.7 3.2-1.8 4.9h5.6c-1.1-1.7-1.7-3.1-1.8-4.9A4.2 4.2 0 0 0 20 14c0-4.5-5-7.5-8-12Z',
+  H: 'M12 21C5 15.5 3 12 3 8.7A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 9 2.1C21 12 19 15.5 12 21Z', D: 'M12 2 20 12 12 22 4 12Z',
+  C: 'M12 2a4.2 4.2 0 0 0-3.6 6.3A4.2 4.2 0 1 0 10.2 15c-.1 2-.7 4-1.7 6h7c-1-2-1.6-4-1.7-6A4.2 4.2 0 1 0 15.6 8.3 4.2 4.2 0 0 0 12 2Z' };
+var MT_NAME = { S: 'Spades', H: 'Hearts', D: 'Diamonds', C: 'Clubs' }, MT_ORDER = { S: 0, H: 1, C: 2, D: 3 }, MT_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+function mtSuit(s, cls){ return '<svg class="mt-s ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + MT_SUIT[s] + '"/></svg>'; }
+function mtRank(c){ return c.slice(0, -1); }
+function mtSuitOf(c){ return c.slice(-1); }
+function mtRed(s){ return s === 'H' || s === 'D'; }
+function mtCard(c, cls, extra){
+  var r = mtRank(c), s = mtSuitOf(c);
+  return '<button type="button" class="mt-c ' + (mtRed(s) ? 'red ' : '') + (cls || '') + '" data-c="' + c + '" ' + (extra || '') + ' aria-label="' + r + ' of ' + MT_NAME[s] + '"><b class="mt-cr">' + r + '</b>' + mtSuit(s, 'mt-cs') + mtSuit(s, 'mt-cb') + '</button>';
 }
-function tdPaintCount(){
-  var n = tdEl('tdBigN'); if (!n) return;
-  var left = _td.goAt - tdClock(), k = left > 3000 ? 4 : Math.max(0, Math.ceil(left / 1000));
-  if (k === _td.lastCount) return; _td.lastCount = k;
-  n.textContent = k >= 4 ? 'Match found' : k > 0 ? String(k) : 'GO!';
-  n.className = k >= 4 ? 'small' : k > 0 ? 'n' : 'go'; var bc = tdEl('tdBigCount'); if (bc) { bc.classList.remove('pop'); void bc.offsetWidth; bc.classList.add('pop'); }
-  try { if (navigator.vibrate) navigator.vibrate(k === 0 ? 40 : 12); } catch (e) {}
-}
+function mtBack(cls){ return '<i class="mt-c back ' + (cls || '') + '"><u></u></i>'; }
+function mtSort(list){ return list.slice().sort(function(a, b){ return (MT_ORDER[mtSuitOf(a)] - MT_ORDER[mtSuitOf(b)]) || (MT_RANKS.indexOf(mtRank(a)) - MT_RANKS.indexOf(mtRank(b))); }); }
+function mtLeftMs(v){ return Math.max(0, (Number(v.turnLeft) || 0) - (Date.now() - (_td.rcv || Date.now()))); }
 
-/* ---- the battle ---- */
-function tdRenderBattle(main){
-  var v = _td.view || {}; tdLoadOppPhoto();
-  main.innerHTML = '<div class="td-arena"><div class="td-vsbar"><div class="td-side me">' + tdAvatar('you', 'me') + '<div><small>You</small><b id="tdMyN">0</b></div></div>'
-    + '<div class="td-clock"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" id="tdClockArc" cx="32" cy="32" r="28" pathLength="100"/></svg><b id="tdSecs">' + (v.seconds || _td.secs) + '</b></div>'
-    + '<div class="td-side opp"><div><small>' + esc((v.opp || {}).tag || 'Player') + '</small><b id="tdOpN">0</b></div>' + tdAvatar((v.opp || {}).tag, 'opp') + '</div></div>'
-    + '<div class="td-tug"><i class="me" id="tdTugMe"></i><i class="opp" id="tdTugOpp"></i><u id="tdKnob">' + TD_ICON.bolt + '</u></div>'
-    + '<div class="td-pot3"><small>Winner earns</small><b>' + CUR + ' ' + tdMoney(v.win) + '</b></div>'
-    + '<div class="td-padwrap" id="tdPadWrap"><svg class="td-padring" viewBox="0 0 200 200" aria-hidden="true"><circle class="bg" cx="100" cy="100" r="94"/><circle class="fg" id="tdPadArc" cx="100" cy="100" r="94" pathLength="100"/></svg>'
-    + '<button type="button" class="td-pad" id="tdPad" aria-label="Tap"><span class="td-gloss"></span><span class="td-padbolt">' + TD_ICON.bolt + '</span><b>TAP!</b></button></div>'
-    + tdBoostBar()
-    + '<p class="td-hint" id="tdHint">Tap the circle as fast as you can</p>'
-    + tdEmoRow()
-    + '<div class="td-time" id="tdTimeUp"><span>Time!</span><small>Counting the taps...</small></div></div>';
-  var pad = tdEl('tdPad');
-  if (_td.phase === 'settling') { var tu0 = tdEl('tdTimeUp'); if (tu0) tu0.classList.add('show'); if (pad) pad.disabled = true; }
-  if (pad) { pad.addEventListener('pointerdown', tdTap, { passive: false }); pad.addEventListener('contextmenu', function(e){ e.preventDefault(); }); pad.addEventListener('dragstart', function(e){ e.preventDefault(); }); }
+/* ---- the table (one screen, painted in zones; events from the server animate the change) ---- */
+function tdRenderTable(main){
+  main.innerHTML = '<div class="mt-table" id="mtTable"><div class="mt-bar" id="mtBar"></div><div class="mt-opp" id="mtOpp"></div>'
+    + '<div class="mt-mid" id="tdPadWrap"><div class="mt-note" id="mtNote"></div><div class="mt-row" id="mtMid"></div></div>'
+    + '<div class="mt-me" id="mtMe"></div><div class="mt-acts" id="mtActs"></div>' + tdEmoRow() + '</div>';
+  _td.evSeen = -1;
+  clearInterval(_td.tmr); _td.tmr = setInterval(mtTick, 100);
 }
-function tdLeft(ms){ var s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h > 0 ? h + 'h ' + (m < 10 ? '0' : '') + m + 'm' : m > 0 ? m + 'm ' + (s % 60 < 10 ? '0' : '') + (s % 60) + 's' : s + 's'; }
-function tdBoostBar(){
-  var b = _td.boost; if (!b || !(b.until > tdClock())) return '';
-  return '<div class="td-boost" id="tdBoost"><span class="td-bb-ic">' + TD_ICON.bolt + '</span><b>+' + b.level + '</b><i><u id="tdBoostFill"></u></i><em id="tdBoostLeft"></em></div>';
+function mtTick(){
+  var v = _td.view; if (!v || !tdEl('mtBar')) { clearInterval(_td.tmr); return; }
+  var ring = tdEl('mtRing'), t = tdEl('mtSecs'); if (!ring || !t) return;
+  if (v.dealIn > 0 && Date.now() - (_td.rcv || 0) < v.dealIn) { t.textContent = '...'; ring.style.setProperty('--p', 0); return; }
+  var left = Math.max(0, mtLeftMs(v) - Math.max(0, v.dealIn - (Date.now() - (_td.rcv || 0)))), total = v.turnMs || 20000;
+  t.textContent = String(Math.ceil(left / 1000)); ring.style.setProperty('--p', Math.max(0, Math.min(1, left / total)));
+  ring.classList.toggle('low', left < 5000 && v.yourTurn);
 }
-function tdBoostTick(now){
-  var el = tdEl('tdBoost'), b = _td.boost; if (!el) return;
-  var left = b ? b.until - now : 0; if (!(left > 0)) { el.parentNode.removeChild(el); _td.boost = null; return; }
-  var total = (Number((_td.cfg || {}).boostHours) || 24) * 3600000, f = tdEl('tdBoostFill'), t = tdEl('tdBoostLeft');
-  if (f) f.style.width = Math.max(2, Math.min(100, left / total * 100)) + '%'; var txt = tdLeft(left); if (t && t.textContent !== txt) t.textContent = txt;
+function tdPaintTable(v, first){
+  if (!tdEl('mtTable')) return;
+  var g = v.g, over = v.phase === 'settling', mine = mtSort(g.mine), can = g.can || {}, my = !!v.yourTurn && !over;
+  // events not seen yet (what the other player just did, what I just did)
+  var ev = [], hi = _td.evSeen;
+  (v.evs || []).forEach(function(x){ if (x.n > _td.evSeen) { ev = ev.concat(x.ev.map(function(e){ return Object.assign({ n: x.n }, e); })); hi = Math.max(hi, x.n); } });
+  var quiet = first || _td.evSeen < 0; _td.evSeen = hi; if (quiet) ev = [];
+  var newMine = {}; ev.forEach(function(e){ if (e.t === 'draw' && e.seat === v.me && e.cards) e.cards.forEach(function(c){ newMine[c] = 1; }); });
+  var oppPlay = ev.some(function(e){ return e.t === 'play' && e.seat !== v.me; }), myPlay = ev.some(function(e){ return e.t === 'play' && e.seat === v.me; });
+  var oppDrew = ev.reduce(function(n, e){ return n + (e.t === 'draw' && e.seat !== v.me ? (e.n || 0) : 0); }, 0);
+  // top bar: my total, whose turn, the timer, the pot
+  var turnTxt = over ? 'Counting' : v.dealIn > 0 ? 'Dealing' : my ? 'Your turn' : 'Their turn';
+  tdEl('mtBar').innerHTML = '<div class="mt-tot"><small>Your cards</small><b>' + g.mySum + '</b></div>'
+    + '<div class="mt-turn' + (my ? ' me' : '') + '"><div class="mt-ring" id="mtRing"><span id="mtSecs"></span></div><em>' + turnTxt + '</em></div>'
+    + '<div class="mt-pot"><small>Pot</small><b>' + tdMoney(v.pot) + '</b></div>';
+  tdEl('mtOpp').innerHTML = tdAvatar((v.opp || {}).tag, 'opp') + '<div class="mt-ot"><b>' + esc((v.opp || {}).tag || 'Player') + '</b><small>' + (v.oppAway ? 'Connection lost' : g.oppCount + (g.oppCount === 1 ? ' card' : ' cards')) + '</small></div>'
+    + '<div class="mt-fan' + (oppDrew ? ' got' : '') + '">' + Array.apply(null, Array(Math.min(g.oppCount, 12))).map(function(_, i){ return mtBack('f' + (i === Math.min(g.oppCount, 12) - 1 && oppDrew ? ' in' : '')); }).join('') + '</div>';
+  // the middle: the stock, the table, the cutter suit
+  var stockCls = (can.draw && my ? ' go' : '') + (g.pending && my ? ' pen' : '');
+  var top = g.top, prev = g.prev;
+  tdEl('mtMid').innerHTML = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card">' + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + g.stockCount + '</b></button>'
+    + '<button type="button" class="mt-pile" data-a="mtPass" aria-label="The table">' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</button>'
+    + '<div class="mt-cut"><span class="' + (mtRed(g.cutSuit) ? 'red' : '') + '">' + mtSuit(g.cutSuit) + '</span><small>Cutter suit</small></div>';
+  // the note under the middle: what is going on
+  var note = '';
+  if (over) note = g.reason === 'cut' ? 'The game was cut. Counting the cards...' : 'Counting the cards...';
+  else if (g.pending) note = my ? 'Pick ' + g.pending + ' cards, or play a 2 to stop it' : 'They must pick ' + g.pending + ' cards, or answer with a 2';
+  else if (g.ask) note = (my ? 'Play ' : 'They must play ') + MT_NAME[g.ask] + ' ' + mtSuit(g.ask, 'mt-ni') + (my ? '' : ', or pick');
+  else if (g.drawn && my) note = 'You picked a card. Play it, or tap the table to keep it and pass';
+  else if (g.string && my) note = 'Play again';
+  else if (!my && !over && v.dealIn <= 0) note = 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + '...';
+  tdEl('mtNote').innerHTML = note;
+  tdEl('mtNote').className = 'mt-note' + (g.pending ? ' warn' : '');
+  // my hand
+  var W = (tdEl('tdMain') || {}).clientWidth || 360, n = mine.length, cw = 58, step = n <= 1 ? 0 : Math.min(cw + 6, Math.max(22, (W - 28 - cw) / (n - 1)));
+  var playable = {}; (can.play || []).forEach(function(c){ playable[c] = 1; });
+  tdEl('mtMe').innerHTML = '<div class="mt-hand' + (n > 8 ? ' wide' : '') + '" style="--st:' + (step - cw) + 'px">' + mine.map(function(c, i){
+    var cls = (playable[c] && my ? 'ok ' : my && !over ? 'dim ' : '') + (newMine[c] ? 'new ' : '') + (first ? 'deal ' : '');
+    return mtCard(c, cls, 'style="--i:' + i + '" data-a="mtPlay"');
+  }).join('') + '</div>';
+  // buttons
+  var acts = '';
+  if (my && !over) {
+    if (can.cut) acts += '<button type="button" class="mt-btn cut" data-a="mtCut">Cut (' + g.mySum + ' in hand)</button>';
+    if (can.draw) acts += '<button type="button" class="mt-btn go" data-a="mtDraw">' + (g.pending ? 'Pick ' + g.pending : 'Pick a card') + '</button>';
+    if (can.pass) acts += '<button type="button" class="mt-btn" data-a="mtPass">Keep it and pass</button>';
+    if (!acts) acts = '<span class="mt-hint">Tap a card to play it</span>';
+  } else acts = '<span class="mt-hint">' + (over ? '' : v.dealIn > 0 ? 'Dealing the cards...' : 'Their turn') + '</span>';
+  tdEl('mtActs').innerHTML = acts;
+  // what just happened, in words
+  ev.forEach(function(e){
+    if (e.t === 'silenced') tdToast(e.seat === v.me ? 'You stopped the 2' : 'They stopped the 2');
+    else if (e.t === 'ask') tdToast((e.seat === v.me ? 'You asked' : 'They asked') + ' for ' + MT_NAME[e.suit]);
+    else if (e.t === 'timeout') tdToast(e.seat === v.me ? 'Too slow: a card was played for you' : 'They were too slow');
+    else if (e.t === 'draw' && e.seat === v.me && g.pending === 0 && e.n >= 2) tdToast('You picked ' + e.n + ' cards');
+    else if (e.t === 'cut') tdToast((e.seat === v.me ? 'You' : 'They') + ' cut the game');
+  });
+  if (oppPlay) { try { sndPlay('sel'); } catch (_) {} }
+  if (my && ev.length && !first) { try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {} }
+  mtTick();
 }
-function tdPaintBattle(v){
-  if (!_td.view) return;
-  var pad = tdEl('tdPad'); if (!pad) return;
-  if (_td.phase === 'settling') { var tu = tdEl('tdTimeUp'); if (tu) tu.classList.add('show'); pad.disabled = true; }
+/* ---- what the member does ---- */
+async function mtSend(m){
+  if (_td.mvBusy || !_td.seat) return; var v = _td.view; if (!v || v.phase !== 'playing') return;
+  _td.mvBusy = true; setTimeout(function(){ _td.mvBusy = false; }, 120);
+  var r = await post('/duel/move', { seat: _td.seat, m: m });
+  _td.mvBusy = false;
+  if (r.status === 'success') { tdApply(r, Date.now()); return; }
+  if (r.code === 'GONE') { tdGone(); return; }
+  if (r.code === 'DEALING') { tdToast('The cards are being dealt'); return; }
+  if (r.code === 'OVER') { tdKick(); return; }
+  tdToast(r.message || 'That did not work'); tdKick();
 }
-// Each animation frame: the clock, the ring, the numbers and the tug-of-war follow the latest numbers smoothly.
-function tdFrame(){
-  _td.raf = 0;
-  if (!_td.open) return;
-  var now = tdClock(), ph = _td.phase;
-  if (ph === 'countdown') {
-    tdPaintCount();
-    if (now >= _td.goAt) { _td.phase = 'live'; tdRender(); }
-    _td.raf = requestAnimationFrame(tdFrame); return;
+function mtBlock(){ var v = _td.view; return !v || v.phase !== 'playing' || !v.yourTurn || (_td.sheet ? true : false); }
+window.mtPlay = function(el){
+  var v = _td.view, c = el.dataset.c; if (!v || v.phase !== 'playing') return;
+  if (!v.yourTurn) { tdToast(v.dealIn > 0 ? 'The cards are being dealt' : 'Wait for your turn'); return; }
+  var can = v.g.can || {};
+  if ((can.play || []).indexOf(c) < 0) {
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] + ', or pick a card' : v.g.drawn ? 'Play the card you picked, or pass' : can.draw ? 'That card does not match. Pick a card' : 'That card does not match');
+    return;
   }
-  if (ph !== 'live' && ph !== 'settling') return;
-  var v = _td.view || {}, total = (v.seconds || _td.secs) * 1000, left = Math.max(0, _td.endAt - now);
-  if (ph === 'live' && now >= _td.endAt) { _td.phase = 'settling'; ph = 'settling'; _td.over = true; tdKick(); var pad = tdEl('tdPad'); if (pad) pad.disabled = true; var tu = tdEl('tdTimeUp'); if (tu) tu.classList.add('show'); var hint = tdEl('tdHint'); if (hint) hint.style.visibility = 'hidden'; }
-  tdBoostTick(now);
-  var secs = tdEl('tdSecs'); if (secs) { var s = Math.ceil(left / 1000); if (secs.textContent !== String(s)) { secs.textContent = String(s); } secs.parentNode.classList.toggle('hot', left <= 3000 && left > 0); }
-  var frac = total ? left / total : 0, a = tdEl('tdClockArc'), pa = tdEl('tdPadArc');
-  if (a) a.style.strokeDashoffset = String(100 - frac * 100); if (pa) pa.style.strokeDashoffset = String(100 - frac * 100);
-  var pw = tdEl('tdPadWrap'); if (pw) pw.classList.toggle('hot', left <= 3000 && left > 0);
-  // the numbers: the server's counts of both players as of the same server instant (see tdSnap); without the shared clock (an older server) the old behaviour
-  var mine, opp;
-  if (_td.useStamps && _td.hist.length) { var sn = tdPickSnap(now - TD_SHOW_MS); mine = _td.taps; opp = sn.opp; _td.shown[0] = mine; _td.shown[1] = opp; }
-  else { mine = _td.taps; opp = Number(v.oppTaps) || 0; _td.shown[0] += (mine - _td.shown[0]) * 0.6; _td.shown[1] += (opp - _td.shown[1]) * 0.5; if (Math.abs(_td.shown[0] - mine) < 0.5) _td.shown[0] = mine; if (Math.abs(_td.shown[1] - opp) < 0.5) _td.shown[1] = opp; }
-  var m = tdEl('tdMyN'), o = tdEl('tdOpN'); if (m && m.textContent !== String(Math.round(_td.shown[0]))) m.textContent = String(Math.round(_td.shown[0])); if (o) o.textContent = String(Math.round(_td.shown[1]));
-  var sum = _td.shown[0] + _td.shown[1], share = sum > 0 ? _td.shown[0] / sum : 0.5;
-  var tm = tdEl('tdTugMe'), to = tdEl('tdTugOpp'), kn = tdEl('tdKnob'); if (tm) tm.style.width = (share * 100) + '%'; if (to) to.style.width = ((1 - share) * 100) + '%'; if (kn) kn.style.left = (share * 100) + '%';
-  _td.raf = requestAnimationFrame(tdFrame);
+  if (mtRank(c) === 'A') { mtSuitSheet(c); return; }
+  mtSend({ t: 'play', c: c });
+};
+window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing') return; if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast('You have a card to play'); return; } mtSend({ t: 'draw' }); };
+window.mtPass = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || !v.yourTurn) return; if ((v.g.can || {}).pass) mtSend({ t: 'pass' }); };
+window.mtCut = function(){ var v = _td.view; if (!v || !v.yourTurn || !(v.g.can || {}).cut) return; dialog({ title: 'Cut the game?', text: 'Your cards add up to ' + v.g.mySum + '. The lower total wins the pot. If your opponent has less, you lose.', ok: 'Cut', onOk: function(){ mtSend({ t: 'cut' }); } }); };
+function mtSuitSheet(card){
+  var root = tdEl('tdRoot'); if (!root || tdEl('mtSheet')) return; _td.sheet = card;
+  var el = document.createElement('div'); el.id = 'mtSheet'; el.className = 'mt-sheet';
+  el.innerHTML = '<div class="mt-sheet-c"><h3>Ask for a suit</h3><p>Your opponent must play this suit or pick a card</p><div class="mt-suits">' + ['S', 'H', 'D', 'C'].map(function(s){ return '<button type="button" class="' + (mtRed(s) ? 'red' : '') + '" data-a="mtAsk" data-s="' + s + '">' + mtSuit(s) + '<span>' + MT_NAME[s] + '</span></button>'; }).join('') + '</div><button type="button" class="td-btn alt" data-a="mtAskX">Cancel</button></div>';
+  root.appendChild(el); requestAnimationFrame(function(){ el.classList.add('on'); });
 }
-var _tdPtr = {};
-function tdPtrUp(e){ delete _tdPtr[e.pointerId]; }
-window.addEventListener('pointerup', tdPtrUp, true); window.addEventListener('pointercancel', tdPtrUp, true); window.addEventListener('blur', function(){ _tdPtr = {}; });
-function tdPlusFly(x, y, n){
-  var host = tdEl('tdRoot'), tgt = tdEl('tdMyN'); if (!host || !tgt) return;
-  var live = host.querySelectorAll('.td-plus'); if (live.length > 14) host.removeChild(live[0]);
-  var r = tgt.getBoundingClientRect(), i = document.createElement('i'); i.className = 'td-plus' + (n > 1 ? ' big' : ''); i.textContent = '+' + (n || 1);
-  i.style.left = x + 'px'; i.style.top = y + 'px'; i.style.setProperty('--dx', Math.round(r.left + r.width / 2 - x) + 'px'); i.style.setProperty('--dy', Math.round(r.top + r.height / 2 - y) + 'px');
-  host.appendChild(i); setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 640);
+function mtSheetClose(){ var el = tdEl('mtSheet'); _td.sheet = null; if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220); }
+window.mtAsk = function(el){ var c = _td.sheet, s = el.dataset.s; mtSheetClose(); if (c) mtSend({ t: 'play', c: c, suit: s }); };
+window.mtAskX = mtSheetClose;
+function mtWhyText(v, w, d){
+  var y = v.why;
+  if (y === 'voided') return 'The game was cancelled. Both entry fees went back.';
+  if (y === 'emptied') return w ? 'You played your last card.' : 'The other player played their last card.';
+  if (y === 'forfeit') return w ? 'The other player missed too many turns.' : 'You missed too many turns.';
+  var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
+  return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }
-function tdTap(ev){
-  ev.preventDefault();
-  // ONE finger only: while one finger is down, a second one on the circle is not a tap
-  var id = ev.pointerId, t0 = Date.now(), k, other = false;
-  for (k in _tdPtr) { if (t0 - _tdPtr[k] > 1500) delete _tdPtr[k]; else if (String(k) !== String(id)) other = true; }
-  _tdPtr[id] = t0;
-  if (other || ev.isPrimary === false) { _td.multi = (_td.multi || 0) + 1; return; }
-  // a tap made by a script (not a real touch or click) is never counted
-  if (ev.isTrusted === false) { _td.synth = (_td.synth || 0) + 1; return; }
-  if (_td.phase !== 'live') return;
-  var now = tdClock(); if (now < _td.goAt || now > _td.endAt) return;
-  var cap = Math.floor((now - _td.goAt - 120) / 1000 * (_td.maxTps || 12)) + 3;
-  var pad = tdEl('tdPad'), wrap = tdEl('tdPadWrap');
-  var phys = _td.useStamps ? _td.stamps.length : _td.taps;
-  if (phys >= cap) { if (pad) { pad.classList.add('slow'); setTimeout(function(){ pad.classList.remove('slow'); }, 120); } return; }
-  var mult = (_td.boost && now < _td.boost.until) ? _td.boost.level : 1; _td.taps += mult;
-  var r = pad.getBoundingClientRect();
-  if (_td.useStamps) { _td.stamps.push(Math.round(now)); _td.pos.push(Math.round(ev.clientX - r.left), Math.round(ev.clientY - r.top)); _td.ptype = ev.pointerType || ''; tdKick(); }
-  try { if (navigator.vibrate) navigator.vibrate(5); } catch (e) {}
-  if (pad) { pad.classList.add('hit'); clearTimeout(pad._t); pad._t = setTimeout(function(){ pad.classList.remove('hit'); }, 60); }
-  if (wrap) {
-    var i = document.createElement('i'); i.className = 'td-rip';
-    i.style.left = (ev.clientX - r.left) + 'px'; i.style.top = (ev.clientY - r.top) + 'px'; pad.appendChild(i);
-    if (pad.querySelectorAll('.td-rip').length > 10) pad.removeChild(pad.querySelector('.td-rip'));
-    setTimeout(function(){ if (i.parentNode) i.parentNode.removeChild(i); }, 520);
-  }
-  tdPlusFly(ev.clientX, ev.clientY, mult);
-  var m = tdEl('tdMyN'); if (m) { m.textContent = String(_td.taps); m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump'); }
-}
-
-/* ---- the result ---- */
+function mtMini(c){ var s = mtSuitOf(c); return '<span class="mt-mc' + (mtRed(s) ? ' red' : '') + '"><b>' + mtRank(c) + '</b>' + mtSuit(s) + '</span>'; }
 function tdRenderResult(main){
-  var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw';
-  var title = w ? 'You won!' : d ? 'It\'s a draw' : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
-  var sub = v.flag ? (d ? 'Auto-tapping was detected on both sides, so the entry fees went back.' : 'Auto-tapping was detected on your side, so this duel was lost.') : w ? 'Your earnings are in your wallet.' : d ? 'Same number of taps. Your entry fee went back to your wallet.' : 'So close. Take your revenge.';
+  var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw', g = v.g || {};
+  var title = w ? 'You won!' : d ? (v.why === 'voided' ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
+  var why = mtWhyText(v, w, d);
+  var sub = w ? 'The whole pot is in your wallet.' : d ? (v.why === 'voided' ? 'Your entry fee is back in your wallet.' : 'Your entry fee went back to your wallet.') : 'So close. Take your revenge.';
   var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#2de2ff', '#ff4d8d', '#52f0a5', '#fff'][i % 5] + '"></i>';
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
-  var tot = (v.myTaps || 0) + (v.oppTaps || 0), pm = tot ? Math.round(100 * v.myTaps / tot) : 50;
+  var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
+  var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p></details>' : '';
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '"><div class="td-conf">' + conf + '</div>'
-    + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.bolt) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
+    + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.cards) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
-    + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTaps || 0) + '</b></div><div class="td-sbar"><i style="width:' + pm + '%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTaps || 0) + '</b></div></div>'
-    + tdEmoRow()
-    + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>'
-    + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.bolt + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
+    + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTotal || 0) + '</b><em>' + (v.myCards || 0) + ' left</em></div><div class="td-sbar"><i style="width:50%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTotal || 0) + '</b><em>' + (v.oppCards || 0) + ' left</em></div></div>'
+    + '<p class="mt-why">' + esc(why) + '</p>' + theirs + tdEmoRow()
+    + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>' + proof
+    + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.cards + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
   if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
-  tdNudgeMaybe(v);   // the coins pour while the winnings count up; the rain fades out as the final number lands
 }
+
 
 /* ---- emojis: ten to pick from, as many as you like (one every half second), they float up above the other player's tap circle for two seconds ---- */
 var TD_EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\u{1F44E}', '\u{1F44D}', '\u{1F91D}', '\u{1F979}', '\u{1F62B}'];
@@ -1362,41 +1300,15 @@ function tdEmoPlay(e, mine){
   if (!mine) { try { if (navigator.vibrate) navigator.vibrate(14); } catch (x) {} }
 }
 
-/* ---- the lose screen: the winner had a boost and I had none ---- */
-function tdNudgeMaybe(v){
-  v = v || {}; var c = _td.cfg || {}, list = c.boosts || [];
-  if (v.result !== 'lose' || v.flag || !(Number(v.oppBoost) > 0) || (v.boost && Number(v.boost.level) > 0) || !list.length || _td.nudged === v.duelId) return;
-  _td.nudged = v.duelId;
-  setTimeout(function(){ if (_td.open && _td.phase === 'done' && _td.result && _td.result.duelId === v.duelId) tdNudgeShow(v, list, c); }, 1100);
-}
-function tdNudgeShow(v, list, c){
-  var root = tdEl('tdRoot'); if (!root || tdEl('tdNudge')) return;
-  var low = list.reduce(function(a, b){ return !a || Number(b.price) < Number(a.price) ? b : a; }, null), hrs = Number(c.boostHours) || 24, lv = Number(v.oppBoost);
-  var el = document.createElement('div'); el.id = 'tdNudge'; el.className = 'td-nudge';
-  el.innerHTML = '<div class="td-nudge-c" role="dialog" aria-label="Boost"><div class="td-nudge-ic">' + TD_ICON.bolt + '</div>'
-    + '<h3>Your opponent had a +' + lv + ' boost</h3>'
-    + '<p>Every tap of theirs counted ' + lv + ' times. Buy your boost now and increase your chances of winning.</p>'
-    + (low ? '<div class="td-nudge-p">Boosts from <b>' + CUR + ' ' + tdMoney(low.price) + '</b> &middot; lasts ' + hrs + ' hours</div>' : '')
-    + '<button type="button" class="td-cta" onclick="tdNudgeGo()">' + TD_ICON.bolt + '<span>Buy a boost</span></button>'
-    + '<button type="button" class="td-btn alt" onclick="tdNudgeClose()">Not now</button></div>';
-  root.appendChild(el); requestAnimationFrame(function(){ el.classList.add('on'); });
-  try { if (navigator.vibrate) navigator.vibrate(20); } catch (x) {}
-}
-window.tdNudgeClose = function(){ var el = tdEl('tdNudge'); if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 260); };
-window.tdNudgeGo = function(){
-  tdNudgeClose(); _td.seat = null; _td.phase = 'lobby'; tdRender();
-  setTimeout(function(){ try { go('boosts'); } catch (x) {} }, 450);   // after the duel screen has closed and its history step has gone
-};
 function tdCountUp(el, to, sign, ms){
   if (!el || !to) return; var t0 = Date.now(), dur = ms || 900;
   (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = ms ? 1 - Math.pow(1 - k, 1.6) : 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
 }
-window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; _td.taps = 0; await loadDuelConfig(true); tdRender(); };
+window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); };
 window.tdAgain = async function(){
   var t = ((_td.cfg || {}).tiers || [])[_td.tier], bal = Number((S.acct || {}).walletBalance) || 0;
   await tdLobby(); if (t && bal + 0.5 >= t.stake) tdJoin();
 };
-
 
 /* ---------- profile photo + number fields ---------- */
 var _photoBusy = false;
@@ -1462,15 +1374,6 @@ var A = {
   rkPrev: function () { var k = S.rk; if (k && k.d && k.d.batch > 0) { window.scrollTo(0, 0); loadRanks(k.d.batch - 1); } },
   rkNext: function () { var k = S.rk; if (k && k.d && k.d.batch < k.d.pages - 1) { window.scrollTo(0, 0); loadRanks(k.d.batch + 1); } },
   rkMe: function () { var k = S.rk; if (k && k.d && k.d.me) { window.scrollTo(0, 0); loadRanks(k.d.me.batch); } },
-  boostBuy: function (el) {
-    var lv = +el.dataset.v, c = (window._td && _td.cfg) || {}, row = (c.boosts || []).find(function (x) { return x.level === lv; }); if (!row) return;
-    dialog({ title: 'Buy +' + lv + ' boost', text: 'Pay ' + money(row.price) + ' for a +' + lv + ' boost? Every tap counts ' + lv + ' for ' + (c.boostHours || 24) + ' hours.', ok: 'Buy', onOk: async function () {
-      if (window._bsBusy) return; window._bsBusy = true;
-      var r; try { r = await api('/boost/buy', { level: lv }); } finally { window._bsBusy = false; }
-      if (!r.ok) { toast(msgOf(r, 'Could not buy the boost.')); if (r.j && r.j.code === 'FUNDS') setTimeout(function () { go('deposit'); }, 900); return; }
-      toast('+' + lv + ' boost is on for ' + r.j.hours + ' hours'); await Promise.all([loadAccount(), loadDuelConfig(true)]); if (cur().name === 'boosts') draw();
-    } });
-  },
   photo: pickPhoto, photoDel: function () { savePhoto(''); },
   doLogin: doLogin, doReg: doReg, toLogin: function () { showAuth('log'); }, toReg: function () { showAuth('reg'); },
   dlgNo: function () { var o = S.dlg; closeDialog(); if (o && o.onNo) o.onNo(); }, dlgOk: function () { var o = S.dlg; closeDialog(); if (o && o.onOk) o.onOk(); },
@@ -1496,6 +1399,12 @@ var A = {
 };
 A.tdBack = function(){ window.tdBack(); };
 A.tdRulesClose = function(){ tdRules(false); };
+A.mtPlay = function(el){ window.mtPlay(el); };
+A.mtDraw = function(){ window.mtDraw(); };
+A.mtPass = function(){ window.mtPass(); };
+A.mtCut = function(){ window.mtCut(); };
+A.mtAsk = function(el){ window.mtAsk(el); };
+A.mtAskX = function(){ window.mtAskX(); };
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-a]'); if (!el) return; var f = A[el.dataset.a]; if (f) { e.preventDefault(); e.stopPropagation(); f(el); }
 });

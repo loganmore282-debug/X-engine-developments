@@ -1,5 +1,5 @@
 'use strict';
-/* TAP DUEL member app. One file, no framework: each screen is a function that returns HTML, a single click handler runs the data-a actions.
+/* MATATU member app. One file, no framework: each screen is a function that returns HTML, a single click handler runs the data-a actions.
    Sizes are written in the stylesheet as "u" (one pixel of the 720 px wide design), so the whole app scales as one piece on every phone.
    The duel screens (lobby, finding, countdown, battle, result) are the real-time ones from PersonalCare, kept as they are (see the TAP DUEL block at the end). */
 var IC = {
@@ -132,7 +132,7 @@ async function getj(path) { var r = await api(path); var j = r.j || {}; if (!j.s
 /* ---------- data ---------- */
 async function loadPublic() {
   var a = await api('/public/settings');
-  if (a.ok) { S.s = a.j.settings || {}; S.pubAt = Date.now(); try { if (S.s.brandName) localStorage.setItem('td_brand', String(S.s.brandName)); } catch (_) {} }
+  if (a.ok) { S.s = a.j.settings || {}; S.pubAt = Date.now(); try { if (S.s.brandName) localStorage.setItem('mt_brand', String(S.s.brandName)); } catch (_) {} }
   setTitle(S.uid ? cur().name : 'home');
 }
 async function loadAccount() { var r = await api('/account'); if (r.ok) { S.acct = r.j.account; S.acctAt = Date.now(); } return r.ok; }
@@ -152,9 +152,9 @@ function cur() { return S.stack.length ? S.stack[S.stack.length - 1] : { name: S
 /* every page has its own address (shown in the browser bar): /team, /deposit ... The same list is in app-routes.js for the web server. */
 var ROUTES = { messages: 'messages', ranks: 'ranks', team: 'team', account: 'account', deposit: 'deposit', withdraw: 'withdraw', depositRec: 'deposit-records', withdrawRec: 'withdrawal-records', balance: 'balance-records', duels: 'duel-history', teamRec: 'team-records', chpw: 'change-password', fees: 'fee-rates', boosts: 'boosts', cs: 'customer-service', about: 'about', rules: 'rules' };
 function urlFor(name) { return name === 'home' || !ROUTES[name] ? '/' : '/' + ROUTES[name]; }
-function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('td_brand') || 'Tap Duel'; } catch (_) { return 'Tap Duel'; } }
+function brandNow() { var s = S.s && S.s.brandName; if (s) return String(s); try { return localStorage.getItem('mt_brand') || 'Matatu'; } catch (_) { return 'Matatu'; } }
 function setTitle(name) { try { document.title = name === 'home' || !ROUTES[name] ? brandNow() : brandNow() + ' - ' + ROUTES[name].replace(/-/g, ' '); } catch (_) {} }
-try { var _b0 = localStorage.getItem('td_brand'); if (_b0) document.title = _b0; } catch (_) {}
+try { var _b0 = localStorage.getItem('mt_brand'); if (_b0) document.title = _b0; } catch (_) {}
 function go(name, arg) { S.stack.push({ name: name, arg: arg }); try { history.pushState({ n: S.stack.length }, '', urlFor(name)); } catch (_) {} setTitle(name); draw(true); }
 function back() { if (S.stack.length) { try { history.back(); } catch (_) { S.stack.pop(); draw(true); } } }
 function tab(t) { S.stack = []; S.tab = t; try { history.replaceState({ n: 0 }, '', urlFor(t)); } catch (_) {} setTitle(t); draw(true); }

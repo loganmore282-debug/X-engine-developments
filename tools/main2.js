@@ -3,7 +3,7 @@
 /* the show / hide eye inside every password field */
 function eyeBtn() { return '<button type="button" class="eye" data-a="eye" aria-label="Show password" aria-pressed="false"><span class="e1">' + ic('eye') + '</span><span class="e2">' + ic('eyeoff') + '</span></button>'; }
 var ph9 = function (s) { return String(s || '').replace(/\D/g, ''); };
-var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M36 6 14 36h14l-4 22 26-34H36L36 6Z" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-13 24 34)"><rect x="9" y="13" width="26" height="36" rx="5" fill="#fff6dc" stroke="#7a3d00" stroke-width="1.8"/></g><g transform="rotate(11 40 32)"><rect x="25" y="11" width="27" height="38" rx="5" fill="#ffc21f" stroke="#7a3d00" stroke-width="1.8"/><path d="M38.5 19c-3.4 5.2-9 7.6-9 12.2a4.4 4.4 0 0 0 7.6 3c-.1 2.4-.8 4-2 5.8h6.8c-1.2-1.8-1.9-3.4-2-5.8a4.4 4.4 0 0 0 7.6-3c0-4.6-5.6-7-9-12.2Z" fill="#7a3d00"/></g></svg>';
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
   var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" ' + (type === 'password' ? 'name="' + (id === 'pw2' ? 'password2' : 'password') + '" ' : '') + 'autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
@@ -110,7 +110,7 @@ async function doReg() {
 PAGES.login = { html: function () { return authForm('log'); } };
 PAGES.register = { html: function () { return authForm('reg'); } };
 
-/* ---------- HOME: balance, Deposit and Withdraw, Service and Channel, then the duel lobby ---------- */
+/* ---------- HOME: balance, Deposit and Withdraw, Service and Channel, then the game lobby ---------- */
 PAGES.home = {
   html: function () {
     var b = money(bal()), svc = serviceLink(), chn = channelLink();
@@ -149,13 +149,13 @@ PAGES.team = {
     var a = S.acct || {}, t = S.team || {}, code = String(a.referralCode || '').toLowerCase(), url = shareUrl(code), rt = t.commRates || { l1: setting('commL1', 20), l2: setting('commL2', 5), l3: setting('commL3', 1) }, tm = t.team || { l1: 0, l2: 0, l3: 0 }, lc = t.levelCommission || { l1: 0, l2: 0, l3: 0 };
     var lv = function (n) { var k = 'l' + n; return '<div class="lv"><div class="n">LV' + n + '</div><div class="c"><div><b>' + rt[k] + '%</b><span>Reward</span></div><div><b>' + (tm[k] || 0) + '</b><span>Players</span></div><div><b' + fitStyle(money(lc[k] || 0), 34, 170) + '>' + money(lc[k] || 0) + '</b><span>Earned</span></div></div></div>'; };
     var tot = money(t.teamCommission || 0);
-    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every duel they play</span></div>' +
+    return '<div class="pg tm">' + '<div class="tm-h"><b>My Team</b><span>Invite players and earn from every game they play</span></div>' +
       '<div class="inv"><div class="l1">Your invitation code</div><div class="cdrow"><div class="cd">' + esc(code || '------') + '</div><button class="mini" data-a="copy" data-v="' + esc(code) + '" data-m="Invitation code copied">' + ic('copy') + '<span>Copy</span></button></div>' +
       '<div class="l1">Your invitation link</div><div class="lkrow"><div class="lk">' + esc(url) + '</div><button class="mini" data-a="lkCopy">' + ic('copy') + '<span>Copy</span></button></div>' +
       '<button class="shr" data-a="share">' + ic('share') + '<span>Share with friends</span></button></div>' +
       '<div class="st-p"><div data-a="go" data-v="teamRec"><span>Total players</span><b>' + (t.totalTeam || 0) + '</b></div><div data-a="go" data-v="teamRec"><span>Total rewards</span><b' + fitStyle(tot, 44, 280) + '>' + tot + '</b></div></div>' +
       '<div class="tl-h"><b>TEAM LEVELS</b><span>Rewards from the house fee</span></div>' + lv(1) + lv(2) + lv(3) +
-      '<div class="tm-n">When a player you invited finishes a duel, you receive ' + rt.l1 + '% of the house fee of that duel. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
+      '<div class="tm-n">When a player you invited finishes a game, you receive ' + rt.l1 + '% of the house fee of that game. Players invited by your players pay you ' + rt.l2 + '%, and the next level ' + rt.l3 + '%. Rewards are added to your balance straight away and can be withdrawn.</div><div class="pad"></div></div>' + nav();
   },
   after: function (a, top) { if (!top) return; S.shLabel = shareLabel(); loadTeam().then(function () { if (cur().name === 'team' && !busyInput()) draw(); }); }
 };
@@ -194,17 +194,17 @@ async function loadRanks(batch) {
 PAGES.ranks = {
   html: function () {
     var k = S.rk = S.rk || { size: 100, batch: 0, d: null }, d = k.d, me = d && d.me;
-    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
-      : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a duel to enter the ranks</span></div></div>';
+    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' turns</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
+      : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a game to enter the ranks</span></div></div>';
     var rows = d ? d.rows.map(function (r) {
-      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' taps</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
+      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' turns</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
     }).join('') : '';
     var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
     var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
     var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
-    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore"><i class="spk"></i></div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a duel to take rank 1.</div>';
+    var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore"><i class="spk"></i></div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a game to take rank 1.</div>';
     var ctl = d && !d.total ? '' : '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager;
-    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in duels</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
+    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in games</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
       '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
   },
   after: function (a, top) { rkStuck(); if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
@@ -218,8 +218,7 @@ PAGES.account = {
     return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('i_user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
       '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('i_depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('i_wd') + '<span>Withdraw</span></button></div>' +
-      '<div class="menu"><h5>Boost</h5>' + row('go', 'boosts', 'i_boost', 'Boosts' + (a.boost && a.boost.until && a.boost.until - (a.boost.now + (Date.now() - (S.acctAt || Date.now()))) > 0 ? ' <i class="dot"></i>' : '')) + '</div>' +
-      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'i_duel', 'Duel history') + row('go', 'balance', 'i_bal', 'Balance records') + row('go', 'depositRec', 'i_depo', 'Deposit records') + row('go', 'withdrawRec', 'i_wd', 'Withdrawal records') + '</div>' +
+      '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'i_duel', 'Game history') + row('go', 'balance', 'i_bal', 'Balance records') + row('go', 'depositRec', 'i_depo', 'Deposit records') + row('go', 'withdrawRec', 'i_wd', 'Withdrawal records') + '</div>' +
       '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'i_msg', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'i_cs', 'Customer service') + row('go', 'about', 'i_about', 'About us') + row('go', 'rules', 'i_rules', 'Rules') + row('go', 'chpw', 'i_chpw', 'Change password') + '</div>' +
       '<button class="lo" data-a="logout">' + ic('logout') + '<span>Log out</span></button><div class="pad"></div></div>' + nav();
   },
@@ -227,7 +226,7 @@ PAGES.account = {
 };
 
 /* ---------- RECORDS ---------- */
-var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_boost: 'Boost purchase', tapduel_win: 'Duel earnings', withdrawal_reward: 'Withdrawal reward', tapduel_stake: 'Duel entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
+var INCOME_NAME = { welcome_bonus: 'Welcome Reward', commission: 'Team Reward', tapduel_win: 'Game earnings', withdrawal_reward: 'Withdrawal reward', tapduel_stake: 'Game entry fee', tapduel_refund: 'Entry fee returned', admin_credit: 'Balance Adjustment', admin_debit: 'Balance Adjustment', deposit: 'Deposit', withdraw: 'Withdrawal' };
 function txName(t) { return INCOME_NAME[t.type] || String(t.description || t.type || 'Record'); }
 PAGES.balance = {
   html: function () {
@@ -257,7 +256,7 @@ PAGES.duels = {
   html: function () {
     var h = (_td.cfg && _td.cfg.history) || null;
     var rows = h ? h.map(function (x) { var cls = x.result === 'win' ? 'w' : x.result === 'lose' ? 'l' : 'd', word = x.result === 'win' ? 'WIN' : x.result === 'lose' ? 'LOSS' : 'DRAW', amt = x.result === 'draw' ? '0' : (x.net > 0 ? '+' : '-') + fmt(Math.abs(x.net)); return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You ' + x.myTaps + ' : ' + x.oppTaps + ' ' + esc(x.tag || 'Player') + '</b><small>' + x.seconds + ' sec</small></div><em>' + amt + '</em></div>'; }).join('') : null;
-    return '<div class="pg">' + hdr('Duel History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No duel history')) + '</div>';
+    return '<div class="pg">' + hdr('Game History') + (rows === null ? '<div class="nomore"><i class="spk"></i></div>' : rows ? '<div class="td-hist pad2">' + rows + '</div>' : emptyArt('rec', 'No game history')) + '</div>';
   },
   after: function (a, top) { if (top) loadDuelConfig(true).then(function () { if (cur().name === 'duels') draw(); }); }
 };
@@ -265,8 +264,8 @@ PAGES.duels = {
 /* ---------- TEXT PAGES, SERVICE, PASSWORD ---------- */
 function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
 function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
-PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is a live tapping contest. Pick an entry fee, meet a real opponent, and the faster tapper takes the pot.', 'aboutSize'); } };
-PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A duel is between two real players with the same entry fee and round length. The most taps earns both entry fees, less the house fee.\n\n3. Withdrawals are processed in 1 to 5 minutes.\n\n4. Any cheating, auto-tapping or abuse of the platform leads to the account being closed.', 'rulesSize'); } };
+PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is the Matatu card game for two. Pick an entry fee, meet a real opponent, and the first to play all their cards takes the pot.', 'aboutSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A game is between two real players with the same entry fee. The first to play all their cards takes the whole pot. If the game is cut, or runs past its time or turn limit, the lower card total wins.\n\n3. A player who is too slow has a card played for them. Missing several turns in a row loses the game.\n\n4. Withdrawals are processed in 1 to 5 minutes.\n\n5. Cheating, using more than one account, or playing against yourself or a friend to move money leads to the account being closed.', 'rulesSize'); } };
 PAGES.cs = {
   html: function () {
     var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');

@@ -2,7 +2,7 @@
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely (the exact "stale build" failure mode space8/Voltra
 // both hit repeatedly before this pattern was adopted).
-const CACHE = 'tapduel-shell-v52';
+const CACHE = 'matatu-shell-v1';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -13,7 +13,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     // Only this worker's own generations: the admin panel shares the host and keeps its own caches.
-    caches.keys().then(keys => Promise.all(keys.filter(k => (k.indexOf('tapduel-shell-') === 0 && k !== CACHE) || k === 'tapduel-vendor-firebase-v1').map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => (k.indexOf('matatu-shell-') === 0 && k !== CACHE) || k === 'tapduel-vendor-firebase-v1').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
