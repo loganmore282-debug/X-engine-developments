@@ -166,6 +166,7 @@ function tdRules(open){
     + '<li>The card at the bottom of the stock is turned face up and lies sideways under the stock. Its suit is the cutter suit. The <b>7 of that suit</b> cuts the game, if your cards add up to less than ' + (R.cutLimit || 25) + '. Then the lower total wins. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
     + '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>'
     + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. ' + ((R.maxTimeouts || 1) <= 1 ? 'If the time runs out on your turn, you lose the game.' : 'If you are too slow, a card is played for you. Miss ' + R.maxTimeouts + ' turns in a row and you lose.') + '</li>'
+    + ((R.ptsWin || R.ptsDraw || R.ptsPlay) ? '<li>Points (pts) decide the Ranks: every game you play earns ' + (R.ptsPlay || 0) + ' pts, a win adds ' + (R.ptsWin || 0) + ' more, a draw adds ' + (R.ptsDraw || 0) + '.</li>' : '')
     + '<li>A game that goes past ' + (R.maxMinutes || 10) + ' minutes or ' + (R.maxTurns || 60) + ' turns ends, and the lower card total wins.</li>'
     + '<li>The winner takes the whole pot' + (fee > 0 ? ', less ' + fee + '%' : '') + '. If nobody is found, the game is cancelled or the totals are equal, both entry fees go back.</li>'
     + '<li>The deck is shuffled by the server before anyone sees it. Its fingerprint is shown during the game and its secret is shown after, so you can see it was not changed.</li></ol>'
@@ -928,7 +929,7 @@ function mtHistNote(h){
   if (y === 'disconnected') return win ? 'Other player disconnected' : 'You were disconnected';
   if (y === 'quit') return win ? 'Other player left the game' : 'You left the game';
   if (y === 'abandoned') return 'Cancelled - both phones lost connection';
-  return 'Card total ' + (h.myTotal || 0) + ' to ' + (h.oppTotal || 0) + (y === 'voided' ? ' - cancelled' : '');
+  return 'Card total ' + (h.myTotal || 0) + ' to ' + (h.oppTotal || 0) + (y === 'voided' ? ' - cancelled' : (h.pts > 0 ? ' - +' + h.pts + ' pts' : ''));
 }
 function mtMini(c){ return mtCard(c, 'mt-sm', 'disabled tabindex="-1"'); }
 function tdRenderResult(main){
@@ -946,6 +947,7 @@ function tdRenderResult(main){
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
     + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (offIc ? TD_ICON.nowifi : d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
+    + (v.pts > 0 ? '<div class="mt-ptsline">+' + v.pts + ' pts</div>' : '')
     + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTotal || 0) + '</b><em>' + (v.myCards || 0) + ' left</em></div><div class="td-sbar"><i style="width:50%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTotal || 0) + '</b><em>' + (v.oppCards || 0) + ' left</em></div></div>'
     + (why ? '<p class="mt-why">' + esc(why) + '</p>' : '') + theirs + tdEmoRow()
     + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>' + proof

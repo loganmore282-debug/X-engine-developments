@@ -60,7 +60,7 @@ module.exports = function mountTapDuelRecords(ctx) {
     } catch (e) { err(res, 500, 'Could not save the picture'); }
   });
 
-  // ---- the ranks: players by what they won in duels (then taps), the top 50,000, in batches of 100 / 200 / 500 / 1,000 ----
+  // ---- the ranks: players by their points (then what they won), the top 50,000, in batches of 100 / 200 / 500 / 1,000 ----
   const crypto = require('crypto');
   const RANK_MAX = 50000, RANK_SIZES = [100, 200, 500, 1000], RANK_FRESH_MS = Number(process.env.TAPDUEL_RANKS_FRESH_MS) >= 0 && process.env.TAPDUEL_RANKS_FRESH_MS ? Number(process.env.TAPDUEL_RANKS_FRESH_MS) : 2000;
   const AV_SECRET = String(process.env.ADMIN_KEY || '') + crypto.randomBytes(16).toString('hex');
@@ -71,8 +71,8 @@ module.exports = function mountTapDuelRecords(ctx) {
     const all = [];
     snap.docs.forEach(d => { const u = d.data(); if (u.status === 'banned') return;
       const p = String(u.phone || ''), photo = typeof u.photo === 'string' ? u.photo : '';
-      all.push({ uid: d.id, mask: p.indexOf('@') >= 0 ? ctx.maskLogin(p) : p.length > 7 ? p.slice(0, 4) + '******' + p.slice(-3) : '******', taps: Number(u.duelTaps) || 0, won: Math.round((Number(u.duelWon) || 0) * 100) / 100, av: photo ? avId(d.id) : '', pv: photo ? crypto.createHash('sha1').update(photo).digest('hex').slice(0, 8) : '' }); });
-    all.sort((a, b) => b.won - a.won || b.taps - a.taps || (a.uid < b.uid ? -1 : 1));
+      all.push({ uid: d.id, mask: p.indexOf('@') >= 0 ? ctx.maskLogin(p) : p.length > 7 ? p.slice(0, 4) + '******' + p.slice(-3) : '******', taps: Number(u.duelTaps) || 0, pts: Number(u.duelPts) || 0, wins: Number(u.duelWins) || 0, played: Number(u.duelPlayed) || 0, won: Math.round((Number(u.duelWon) || 0) * 100) / 100, av: photo ? avId(d.id) : '', pv: photo ? crypto.createHash('sha1').update(photo).digest('hex').slice(0, 8) : '' }); });
+    all.sort((a, b) => b.pts - a.pts || b.won - a.won || b.taps - a.taps || (a.uid < b.uid ? -1 : 1));
     const byUid = new Map(), byAv = new Map();
     all.forEach((r, i) => { r.rank = i + 1; byUid.set(r.uid, r); if (r.av) byAv.set(r.av, r.uid); });
     ranks = { at: Date.now(), rows: all.slice(0, RANK_MAX), byUid, byAv };
@@ -90,9 +90,9 @@ module.exports = function mountTapDuelRecords(ctx) {
       const mine = ranks.byUid.get(uid) || null;
       let batch = q.batch === 'me' && mine ? Math.floor((mine.rank - 1) / size) : Math.floor(Number(q.batch) || 0);
       batch = Math.min(Math.max(0, batch), pages - 1);
-      const rows = ranks.rows.slice(batch * size, (batch + 1) * size).map(r => ({ rank: r.rank, phone: r.mask, taps: r.taps, won: r.won, av: r.av, pv: r.pv, me: r.uid === uid }));
+      const rows = ranks.rows.slice(batch * size, (batch + 1) * size).map(r => ({ rank: r.rank, phone: r.mask, taps: r.taps, pts: r.pts, wins: r.wins, played: r.played, won: r.won, av: r.av, pv: r.pv, me: r.uid === uid }));
       res.set('Cache-Control', 'no-store');
-      res.json({ status: 'success', max: RANK_MAX, total, size, pages, batch, sizes: RANK_SIZES, me: mine ? { rank: mine.rank, taps: mine.taps, won: mine.won, over: mine.rank > RANK_MAX, batch: Math.min(pages - 1, Math.floor((Math.min(mine.rank, RANK_MAX) - 1) / size)) } : null, rows });
+      res.json({ status: 'success', max: RANK_MAX, total, size, pages, batch, sizes: RANK_SIZES, me: mine ? { rank: mine.rank, taps: mine.taps, pts: mine.pts, wins: mine.wins, played: mine.played, won: mine.won, over: mine.rank > RANK_MAX, batch: Math.min(pages - 1, Math.floor((Math.min(mine.rank, RANK_MAX) - 1) / size)) } : null, rows });
     } catch (e) { console.error('ranks:', e.message); err(res, 500, 'Could not load the ranks'); }
   });
   // A player's picture in the ranks. The address holds a code that cannot be guessed (it is only handed out inside the ranks list) and the picture's version, so phones keep it.

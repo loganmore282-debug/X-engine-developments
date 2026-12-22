@@ -1285,6 +1285,10 @@ async function renderDuels(silent){
         ${num('duelDisc','Seconds without a connection before a player loses (5 to 60). Both players cut off: the game is cancelled and both entry fees go back',R.disconnectSecs,5,60)}
         <div style="flex:1;min-width:140px"><label>House fee % (taken from the pot, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
       </div>
+      <p class="muted" style="margin:12px 0 4px"><b>Rank points (pts).</b> The Ranks are ordered by points. A player earns the first number for every game played, plus the win or draw number on top (a cancelled game earns nothing). Changing these numbers affects the games played from then on.</p>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${num('duelPtsPlay','Points for every game played (0 to 1000)',R.ptsPlay,0,1000)}${num('duelPtsWin','Extra points for a win (0 to 1000)',R.ptsWin,0,1000)}${num('duelPtsDraw','Extra points for a draw (0 to 1000)',R.ptsDraw,0,1000)}
+      </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelDep" type="checkbox" style="width:auto" ${r.needsDeposit?'checked':''}> Only members who have made a deposit can play</label>
       <button class="btn block" id="saveDuel" style="margin-top:10px">Save Matatu</button>
     </div>
@@ -1295,7 +1299,7 @@ async function renderDuels(silent){
     const list = (x)=>String(x).split(/[,\s]+/).filter(Boolean);
     const stakes = list($('duelStakes').value);
     if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2000, 5000.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, pairLimit: +$('duelPair').value, disconnectSecs: +$('duelDisc').value });
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, pairLimit: +$('duelPair').value, disconnectSecs: +$('duelDisc').value, ptsPlay: +$('duelPtsPlay').value, ptsWin: +$('duelPtsWin').value, ptsDraw: +$('duelPtsDraw').value });
     toast(d.status==='success'?'Matatu saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }
@@ -1990,7 +1994,7 @@ async function openUser(uid){
     <div class="muted" style="margin-bottom:10px">Referral code: ${esc(u.referralCode||'Not set')}</div>
     <div class="kv"><span class="k">Wallet balance</span><b>${ugx(u.walletBalance)}</b></div>
     <div class="kv"><span class="k">Topped up</span><span>${ugx(u.totalDeposited)}</span></div>
-    <div class="kv"><span class="k">Games played</span><span>${esc(u.duelPlayed||0)} &middot; ${esc(u.duelTaps||0)} turns &middot; won ${ugx(u.duelWon||0)}</span></div>
+    <div class="kv"><span class="k">Games played</span><span>${esc(u.duelPlayed||0)} &middot; ${esc(u.duelWins||0)} wins &middot; ${esc(u.duelPts||0)} pts &middot; won ${ugx(u.duelWon||0)}</span></div>
     <div class="kv"><span class="k">Cashed out</span><span>${ugx(u.totalWithdrawn)}</span></div>
     <div class="kv"><span class="k">Total earned (all sources)</span><span>${ugx(u.totalEarned)}</span></div>
     <div class="muted" style="font-size:11px;margin:-4px 0 8px;line-height:1.6">Game earnings ${ugx(eb.tapduel_win)} &middot; Team rewards ${ugx(eb.commission)}</div>

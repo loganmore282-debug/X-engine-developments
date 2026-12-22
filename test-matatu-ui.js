@@ -206,6 +206,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     ok(sfA.concat(sfB).filter(x => x === 'mt_win').length === 1 || /draw/i.test(ra), 'exactly one phone (the winner) hears the win cheer', [sfA.filter(x => x === 'mt_win').length, sfB.filter(x => x === 'mt_win').length]);
     ok(sfA.concat(sfB).every(x => ['mt_play', 'mt_draw', 'mt_ask', 'mt_no', 'mt_win', 'trade', 'sel', 'dur', 'win'].includes(x)), 'only known sounds are played', sfA.concat(sfB).filter((x, i, a) => a.indexOf(x) === i));
     await shot(A, '08-result-A'); await shot(Bp, '08-result-B');
+    { const rA = await A.locator('.td-res').innerText(), rB = await Bp.locator('.td-res').innerText(); ok(/\+\d+ pts/.test(rA) && /\+\d+ pts/.test(rB), 'both result screens say how many points the game earned', [rA.slice(0, 120)]); }
     const wa = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256771000001', password: 'secret12' })).j.token)).j.account.walletBalance, wb = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256772000002', password: 'secret12' })).j.token)).j.account.walletBalance;
     eq(wa + wb, 100000, 'the two wallets still add up to 100,000: nothing appears or vanishes'); ok(wa !== wb || /draw/i.test(ra), 'the winner was paid');
     // the 2 with no answer is checked in the games above when it comes up; if the cards never allowed it, more games are played (each 5,000 per phone, nothing is kept: the winner takes the pot)
@@ -223,7 +224,8 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     ok(autoDone === 2, 'a 2 nobody could answer was checked twice: with motion and with reduced motion', autoDone);
     // back to the lobby, then the pages that stayed: Account (no Boost), Game history
     await A.click('.td-res .td-btn.alt'); await sleep(600); await A.waitForSelector('.home .td-stake'); await A.evaluate(() => { S.stack = []; tab('account'); }); await sleep(500);
-    const acc = await A.locator('.mn').innerText(); ok(!/boost/i.test(acc) && /Matatu history/.test(acc), 'Account has Matatu history and no Boost', acc.slice(0, 200)); await shot(A, '09-account');
+    const acc = await A.locator('.mn').innerText(); ok(!/boost/i.test(acc) && /Matatu history/.test(acc), 'Account has Matatu history and no Boost', acc.slice(0, 200)); ok(/My points\s*\n?\s*\d[\d,]* pts/.test(acc), 'Account shows My points', acc.slice(0, 160)); await shot(A, '09-account');
+    await A.evaluate(() => { go('ranks'); }); await sleep(900); { const rk = await A.locator('.pg, .rk, body').first().innerText(); ok(/ pts/.test(await A.evaluate(() => document.body.innerText)) && !/ turns/.test(await A.evaluate(() => document.querySelector('.rk-me') ? document.querySelector('.rk-me').innerText : '')), 'the Ranks show points (pts), not turns'); } await shot(A, '09b-ranks');
     await A.evaluate(() => { go('duels'); }); await sleep(700); ok(/WIN|LOSS|DRAW/.test(await A.locator('.pg').innerText()), 'Game history lists the game'); await shot(A, '10-history');
     eq(errs.filter(e => !/WebSocket|net::|Failed to fetch/i.test(e)), [], 'no script errors on either phone');
     console.log(`all ${n} checks pass`);

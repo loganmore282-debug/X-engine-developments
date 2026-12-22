@@ -436,17 +436,17 @@ async function loadRanks(batch) {
 PAGES.ranks = {
   html: function () {
     var k = S.rk = S.rk || { size: 100, batch: 0, d: null }, d = k.d, me = d && d.me;
-    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.taps) + ' turns</span></div><div class="rw"><small>Won</small><b>' + money(me.won) + '</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
+    var meBar = !d ? '' : me ? '<div class="rk-me">' + rkBadge(me.rank, me.over) + rkAvatar({}, true) + '<div class="rt"><b>Your rank</b><span>' + fmt(me.wins) + (me.wins === 1 ? ' win' : ' wins') + ' &middot; ' + fmt(me.played) + (me.played === 1 ? ' game' : ' games') + '</span></div><div class="rw"><small>Points</small><b>' + fmt(me.pts) + ' pts</b></div><button data-a="rkMe" aria-label="Show my place">' + ic('ranks') + '</button></div>'
       : '<div class="rk-me none"><div class="rt"><b>Not ranked yet</b><span>Play a game to enter the ranks</span></div></div>';
     var rows = d ? d.rows.map(function (r) {
-      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.taps) + ' turns</span></div><div class="rw"><small>Won</small><b>' + money(r.won) + '</b></div></div>';
+      return '<div class="rk-row' + (r.me ? ' me' : '') + (r.rank <= 3 ? ' top t' + r.rank : '') + '">' + rkBadge(r.rank, false) + rkAvatar(r, r.me) + '<div class="rt"><b>' + esc(r.phone) + (r.me ? ' <i>You</i>' : '') + '</b><span>' + fmt(r.wins) + (r.wins === 1 ? ' win' : ' wins') + ' &middot; ' + fmt(r.played) + (r.played === 1 ? ' game' : ' games') + '</span></div><div class="rw"><small>Points</small><b>' + fmt(r.pts) + ' pts</b></div></div>';
     }).join('') : '';
     var first = d ? d.batch * d.size + 1 : 0, last = d ? Math.min(d.total, (d.batch + 1) * d.size) : 0;
     var sizes = (d ? d.sizes : [100, 200, 500, 1000]).map(function (n) { return '<button class="' + (n === k.size ? 'on' : '') + '" data-a="rkSize" data-v="' + n + '">' + fmt(n) + '</button>'; }).join('');
     var pager = d && d.total ? '<div class="rk-pg"><button data-a="rkPrev"' + (d.batch <= 0 ? ' disabled' : '') + ' aria-label="Previous">' + ic('back') + '</button><div><b>' + fmt(first) + ' - ' + fmt(last) + '</b><span>of ' + fmt(d.total) + ' players' + (d.total >= d.max ? ' (top ' + fmt(d.max) + ')' : '') + '</span></div><button data-a="rkNext"' + (d.batch >= d.pages - 1 ? ' disabled' : '') + ' aria-label="Next">' + ic('chev') + '</button></div>' : '';
     var body = !d ? (k.err ? '<div class="nomore">' + esc(k.err) + '</div>' : '<div class="nomore"><i class="spk"></i></div>') : d.total ? rows : '<div class="nomore">No one is ranked yet. Win a game to take rank 1.</div>';
     var ctl = d && !d.total ? '' : '<div class="rk-sz"><span>Show</span>' + sizes + '</div>' + pager;
-    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by what they won in games</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
+    return '<div class="pg rk"><div class="rk-h"><b>Ranks</b><span>The best players, by their points (pts)</span></div>' + (meBar ? '<div class="rk-stk">' + meBar + '</div>' : '') + ctl +
       '<div class="rk-list">' + body + '</div>' + (d && d.total > 5 ? pager : '') + '<div class="pad"></div>' + nav() + '</div>';
   },
   after: function (a, top) { rkStuck(); if (!top) return; loadRanks(S.rk && S.rk.d && S.rk.d.me ? 'me' : 0); }
@@ -458,7 +458,7 @@ PAGES.account = {
     var a = S.acct || {}, p = String(a.phone || ''), disp = p.replace(/^\+(\d{3})(\d+)$/, '+$1 $2'), row = function (act, v, icon, label) { return '<button data-a="' + act + '" data-v="' + v + '"><span class="i">' + ic(icon) + '</span><span class="t">' + label + '</span><span class="c">' + ic('chev') + '</span></button>'; };
     var w = (S.hist && S.hist.won) || 0;
     return '<div class="mn"><div class="u"><button class="av" data-a="photo" aria-label="Change profile photo">' + (a.photo ? '<img alt="" src="' + esc(a.photo) + '">' : ic('i_user')) + '<i class="cam">' + ic('camera') + '</i></button><div class="pi"><div class="ph">' + esc(disp) + '</div><div class="id">ID ' + esc(a.publicId || '') + '</div>' + (a.photo ? '<button class="rmp" data-a="photoDel">Remove photo</button>' : '<button class="rmp" data-a="photo">Add a photo</button>') + '</div></div>' +
-      '<div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
+      '<div class="mt-mypts" data-a="go" data-v="ranks" role="button" tabindex="0"><span>My points</span><b>' + fmt(a.duelPts || 0) + ' pts</b></div><div class="wl"><div><span>Balance</span><b' + fitStyle(money(bal()), 34, 280) + '>' + money(bal()) + '</b></div><div><span>Total earned</span><b' + fitStyle(money(income()), 34, 280) + '>' + money(income()) + '</b></div></div>' +
       '<div class="ab"><button class="dp" data-a="go" data-v="deposit">' + ic('i_depo') + '<span>Deposit</span></button><button class="wd" data-a="go" data-v="withdraw">' + ic('i_wd') + '<span>Withdraw</span></button></div>' +
       '<div class="menu"><h5>Records</h5>' + row('go', 'duels', 'i_duel', 'Matatu history') + row('go', 'balance', 'i_bal', 'Balance records') + row('go', 'depositRec', 'i_depo', 'Deposit records') + row('go', 'withdrawRec', 'i_wd', 'Withdrawal records') + '</div>' +
       '<div class="menu"><h5>Help</h5>' + row('go', 'messages', 'i_msg', 'Messages' + (S.msgs && S.msgs.some(function (x) { return !x.read; }) ? ' <i class="dot"></i>' : '')) + row('go', 'cs', 'i_cs', 'Customer service') + row('go', 'about', 'i_about', 'About us') + row('go', 'rules', 'i_rules', 'Rules') + row('go', 'chpw', 'i_chpw', 'Change password') + '</div>' +
@@ -1053,6 +1053,7 @@ function tdRules(open){
     + '<li>The card at the bottom of the stock is turned face up and lies sideways under the stock. Its suit is the cutter suit. The <b>7 of that suit</b> cuts the game, if your cards add up to less than ' + (R.cutLimit || 25) + '. Then the lower total wins. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
     + '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>'
     + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. ' + ((R.maxTimeouts || 1) <= 1 ? 'If the time runs out on your turn, you lose the game.' : 'If you are too slow, a card is played for you. Miss ' + R.maxTimeouts + ' turns in a row and you lose.') + '</li>'
+    + ((R.ptsWin || R.ptsDraw || R.ptsPlay) ? '<li>Points (pts) decide the Ranks: every game you play earns ' + (R.ptsPlay || 0) + ' pts, a win adds ' + (R.ptsWin || 0) + ' more, a draw adds ' + (R.ptsDraw || 0) + '.</li>' : '')
     + '<li>A game that goes past ' + (R.maxMinutes || 10) + ' minutes or ' + (R.maxTurns || 60) + ' turns ends, and the lower card total wins.</li>'
     + '<li>The winner takes the whole pot' + (fee > 0 ? ', less ' + fee + '%' : '') + '. If nobody is found, the game is cancelled or the totals are equal, both entry fees go back.</li>'
     + '<li>The deck is shuffled by the server before anyone sees it. Its fingerprint is shown during the game and its secret is shown after, so you can see it was not changed.</li></ol>'
@@ -1815,7 +1816,7 @@ function mtHistNote(h){
   if (y === 'disconnected') return win ? 'Other player disconnected' : 'You were disconnected';
   if (y === 'quit') return win ? 'Other player left the game' : 'You left the game';
   if (y === 'abandoned') return 'Cancelled - both phones lost connection';
-  return 'Card total ' + (h.myTotal || 0) + ' to ' + (h.oppTotal || 0) + (y === 'voided' ? ' - cancelled' : '');
+  return 'Card total ' + (h.myTotal || 0) + ' to ' + (h.oppTotal || 0) + (y === 'voided' ? ' - cancelled' : (h.pts > 0 ? ' - +' + h.pts + ' pts' : ''));
 }
 function mtMini(c){ return mtCard(c, 'mt-sm', 'disabled tabindex="-1"'); }
 function tdRenderResult(main){
@@ -1833,6 +1834,7 @@ function tdRenderResult(main){
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
     + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (offIc ? TD_ICON.nowifi : d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
+    + (v.pts > 0 ? '<div class="mt-ptsline">+' + v.pts + ' pts</div>' : '')
     + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTotal || 0) + '</b><em>' + (v.myCards || 0) + ' left</em></div><div class="td-sbar"><i style="width:50%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTotal || 0) + '</b><em>' + (v.oppCards || 0) + ' left</em></div></div>'
     + (why ? '<p class="mt-why">' + esc(why) + '</p>' : '') + theirs + tdEmoRow()
     + '<div class="td-newbal"><small>Wallet balance</small><b>' + CUR + ' ' + tdMoney(bal) + '</b></div>' + proof

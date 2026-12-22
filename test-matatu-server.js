@@ -116,6 +116,15 @@ async function autoplay(players, seats, maxMoves) {
   ok(lastA.why === 'forfeit' && lastB.j.why === 'forfeit', 'two idle players: the game ends by forfeit', [lastA.why]);
   eq(await wallet(A) + await wallet(B), a0 + b0, 'the pot went to one of them, nothing lost');
   ok(await wallet(A) !== a0 || await wallet(B) !== b0, 'one of the two was paid the pot');
+  // ===== rank POINTS: every game played earns the owner's "played" points, a win adds the "win" points, the Ranks are ordered by points =====
+  { await sleep(2300); eq([c.rules.ptsPlay, c.rules.ptsWin, c.rules.ptsDraw], [1, 10, 3], 'the default points: 1 for a game, +10 for a win, +3 for a draw');
+    const rkA = (await J('GET', '/ranks', undefined, A.tok)).j, rkB = (await J('GET', '/ranks', undefined, B.tok)).j;
+    eq(rkA.rows.length, 2, 'both players are in the Ranks');
+    ok(rkA.rows.every(r => r.played >= 1 && r.pts === r.played * 1 + r.wins * 10), 'a player\'s points are 1 for every game played plus 10 for every win', rkA.rows);
+    ok(rkA.rows[0].pts >= rkA.rows[1].pts && rkA.rows[0].rank === 1, 'the Ranks are ordered by points', rkA.rows);
+    eq([rkA.me.pts, rkB.me.pts].sort((x, y) => y - x), [rkA.rows[0].pts, rkA.rows[1].pts], 'each player sees their own points');
+    ok(rkA.rows.every(r => typeof r.played === 'number' && typeof r.wins === 'number'), 'the Ranks say how many games and wins each player has');
+    const acA = (await J('GET', '/account', undefined, A.tok)).j.account; ok(acA.duelPts === rkA.me.pts, 'the Account tab carries the same points', [acA.duelPts, rkA.me.pts]); }
 
   // ===== owner: "if one delays to play when the timer goes out he loses": the default is ONE missed turn =====
   { const NO = Object.assign({}, SAVE, { turnSecs: 1, searchSecs: 10 }); delete NO.maxTimeouts;
