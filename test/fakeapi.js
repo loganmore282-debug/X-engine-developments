@@ -12,7 +12,7 @@ function fakeApi() {
     if (u.pathname !== '/fixtures') return send({ errors: [], response: [] });
     if (st.planError) return send({ errors: { plan: 'Free plans do not have access to this season, try from 2022 to 2024.' }, response: [] });
     st.remaining = Math.max(0, st.remaining - 1);
-    if (u.searchParams.get('date')) { st.calls.date++; return send({ errors: [], response: st.fixtures }); }
+    if (u.searchParams.get('date')) { st.calls.date++; (st.dates = st.dates || []).push(u.searchParams.get('date')); return send({ errors: [], response: st.byDate ? (st.byDate[u.searchParams.get('date')] || []) : st.fixtures }); }
     if (u.searchParams.get('ids') && !st.allowIds) { st.calls.ids++; return send({ errors: { ids: 'Free plans do not have access to the Ids parameter.' }, response: [] }); }
     if (u.searchParams.get('ids')) { st.calls.ids++; const ids = u.searchParams.get('ids').split('-').map(Number); return send({ errors: [], response: st.fixtures.filter(f => ids.includes(f.fixture.id)) }); }
     send({ errors: [], response: [] });

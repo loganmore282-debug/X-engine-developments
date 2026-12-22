@@ -30,6 +30,7 @@ const uuid = () => crypto.randomUUID();
 
 // ---- days (Uganda time) ----
 const ugDay = (off = 0) => new Date(Date.now() + UG_OFFSET_MS + off * 86400000).toISOString().slice(0, 10);
+const dayAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const dayLabel = d => { const t = new Date(d + 'T00:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][t.getUTCDay()] + ' ' + t.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][t.getUTCMonth()]; };
 const dayShort = d => { const t = new Date(d + 'T00:00:00Z'); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][t.getUTCDay()]; };
 
@@ -604,7 +605,8 @@ function fdQuotaNow() { if (fdQuota.day !== ugDay()) { fdQuota.day = ugDay(); fd
 const fdApi = process.env.FOOTBALLDATA_KEY ? FD.client({ key: process.env.FOOTBALLDATA_KEY, base: process.env.FOOTBALLDATA_BASE, onCall: () => { fdQuotaNow(); fdQuota.used++; } }) : null;
 const fdState = { lastOk: 0, lastErr: '', lastErrAt: 0 };
 const liveCall = async fn => { quotaNow(); quota.used++; if (quota.remaining != null) quota.remaining = Math.max(0, quota.remaining - 1); return fn(); };
-const startMs = g => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(g.day || ''), t = /^(\d\d):(\d\d)$/.exec(g.time || ''); return m && t ? Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]) - UG_OFFSET_MS : NaN; };
+const liveDay = g => g.fxDate || g.day;   // the date the live-score service knows the match on (normally the game's own day; the day before or after when it was found there)
+const startMs = g => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(liveDay(g) || ''), t = /^(\d\d):(\d\d)$/.exec((g.fxDate && g.fxTime) || g.time || ''); return m && t ? Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]) - UG_OFFSET_MS : NaN; };
 const dayFixtures = new Map();   // date -> { at, list }: every match on that day (one request, kept for 3 hours)
 async function fixturesOn(date, maxAgeMs) {
   const c = dayFixtures.get(date); if (c && Date.now() - c.at < (maxAgeMs == null ? 3 * 3600000 : maxAgeMs)) return c.list;
@@ -631,7 +633,18 @@ async function liveTick() {
       lastLinkTry = now;
       for (const date of [...new Set(unlinked.map(g => g.day))]) {
         let list; try { list = await fixturesOn(date); } catch (e) { console.error('live list: ' + e.message); for (const g of unlinked) if (g.day === date) C.game.update(g.id, { fxTried: now, fxNote: 'The scores service said: ' + String(e.message || 'no answer').slice(0, 200) }); continue; }
-        for (const g of unlinked) if (g.day === date) { const r = LIVE.candidates(g, list); C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxTried: now, fxNote: '', live: liveSnap(r.auto) } : { fxTried: now, fxNote: 'No match found among the ' + list.length + ' games listed for ' + dayLabel(date) + ' (tried every 10 minutes).' }); if (r.auto) liveApply(g.id, r.auto); }
+        for (const g of unlinked) if (g.day === date) {
+          let r = LIVE.candidates(g, list), found = '', tried = [date];
+          // not on that date: the match may really be on the day before or after (a game put on the wrong day, or a late kick-off across midnight), so ask those dates too (cached 3 hours, so 2 requests at most, shared by every game)
+          if (!r.auto && quotaNow().remaining > LIVE_RESERVE + 6) {
+            for (const d2 of [dayAdd(date, -1), dayAdd(date, 1)]) {
+              let l2; try { l2 = await fixturesOn(d2); } catch (_) { continue; } tried.push(d2);
+              const r2 = LIVE.candidates(g, l2); if (r2.auto) { r = r2; found = d2; break; }
+            }
+          }
+          C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxDate: found, fxTime: found ? r.auto.time : '', fxTried: now, fxNote: '', live: liveSnap(r.auto) } : { fxTried: now, fxNote: 'No match found among the ' + list.length + ' games listed for ' + dayLabel(date) + (tried.length > 1 ? ' (also asked ' + tried.slice(1).map(dayLabel).join(' and ') + ')' : '') + ' (tried every 10 minutes).' });
+          if (r.auto) liveApply(g.id, r.auto);
+        }
       }
     }
     // 2. read the score of linked games that are on now (or about to start)
@@ -653,14 +666,14 @@ async function liveTick() {
     const unused = p => p.unlimited ? -1 : p.quota().remaining / p.quota().limit;   // football-data.org has no daily cap but covers only top leagues and answers late, so when sharing it stays the last in line; the capped services share evenly
     if (share && order.length > 1) order.sort((x, y) => unused(y) - unused(x));
     lastPoll = now;
-    for (const day of [...new Set(due.map(g => g.day))]) {
+    for (const day of [...new Set(due.map(liveDay))]) {
       for (const p of order) {   // the first service that answers is used; a failure moves on to the next
         let rows; try { rows = await p.get(day); } catch (e) { console.error('live scores (' + p.id + '): ' + e.message); p.state.lastErr = String(e.message || 'no answer').slice(0, 200); p.state.lastErrAt = Date.now(); continue; }
         p.state.lastOk = Date.now(); p.state.lastErr = '';
-        if (p.id === 'apifootball') { dayFixtures.set(day, { at: Date.now(), list: rows }); const by = new Map(rows.map(f => [f.id, f])); for (const g of due) if (g.day === day && g.fx) { const f = by.get(g.fx); if (f) liveApply(g.id, f); } }
+        if (p.id === 'apifootball') { dayFixtures.set(day, { at: Date.now(), list: rows }); const by = new Map(rows.map(f => [f.id, f])); for (const g of due) if (liveDay(g) === day && g.fx) { const f = by.get(g.fx); if (f) liveApply(g.id, f); } }
         else {   // a backup has its own ids: match each game by team names and kick-off once, then follow it by that id (fx2 = Highlightly, fx3 = football-data.org)
           const by = new Map(rows.map(f => [f.id, f])), k = p.idKey;
-          for (const g of due) if (g.day === day) {
+          for (const g of due) if (liveDay(g) === day) {
             let f = g[k] && by.get(g[k]);
             if (!f) { const r = LIVE.candidates(g, rows); if (r.auto) { f = r.auto; C.game.update(g.id, { [k]: f.id, [k + 'Name']: f.home + ' vs ' + f.away }); } }
             if (f) liveApply(g.id, f);
@@ -690,11 +703,11 @@ adm.get('/api/live/candidates', async (req, res) => {
 });
 adm.post('/api/games/:id/link', async (req, res) => {
   const g = C.game.get(req.params.id); if (!g) return res.status(404).json({ error: 'Not found.' }); const b = req.body || {};
-  if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: true, live: null }) });
-  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: false, fxTried: 0, fxNote: '', live: null }) });   // forget the link and look for it again
+  if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxDate: '', fxTime: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: true, live: null }) });
+  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxDate: '', fxTime: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: false, fxTried: 0, fxNote: '', live: null }) });   // forget the link and look for it again
   const id = Math.round(Number(b.fixtureId)); if (!(id > 0 && id < 1e10)) return res.status(400).json({ error: 'Bad match.' });
-  const f = ((dayFixtures.get(g.day) || {}).list || []).find(x => x.id === id);
-  const out = C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxNo: false, live: f ? liveSnap(f) : null });
+  let f = null, fd = ''; for (const d of [g.day, dayAdd(g.day, -1), dayAdd(g.day, 1)]) { f = ((dayFixtures.get(d) || {}).list || []).find(x => x.id === id); if (f) { fd = d === g.day ? '' : d; break; } }
+  const out = C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxDate: fd, fxTime: fd && f ? f.time : '', fxNo: false, live: f ? liveSnap(f) : null });
   if (f) liveApply(g.id, f);   // a match that is already over is graded now
   res.json({ game: C.game.get(g.id) || out });
   setImmediate(() => { lastPoll = 0; liveTick(); });
