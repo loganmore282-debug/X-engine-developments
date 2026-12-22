@@ -251,7 +251,7 @@ async function checkOrder(id, fast) {
     if (!o || (o.status !== 'pending' && !late)) return o;
     if (Date.now() - (o.checkedAt || 0) < 1500) return o;
     C.order.update(id, { checkedAt: Date.now() });
-    const tx = await marz.getCollect(o.ref, { fast: !!fast });
+    const tx = await marz.getCollect(o.marzUuid || o.ref, { fast: !!fast });   // MarzPay's own transaction id (saved when the prompt was sent); our reference is only the fallback
     o = C.order.get(id); if (!o || (o.status !== 'pending' && !(o.status === 'failed' && o.timedOut))) return o;
     const st = String(tx.status || '').toLowerCase();
     if (SUCCESS.has(st)) {
@@ -291,11 +291,29 @@ app.post('/api/pay', pub, (req, res, next) => { const d = String((req.body || {}
     if (made.err) return res.status(429).json({ error: made.err });
     let o = made.o;
     if (made.fresh) {
-      const r = await marz.collect({ amount: o.amount, phone, reference: o.ref, description: 'pawaTips ' + c.name });
+      const r = await marz.collect({ amount: o.amount, phone, reference: o.ref, description: 'pawaTips ' + c.name, callbackUrl: noticeUrl(req) });
+      if (r.status === 'success' || r.status === 'sandbox') { const t = (r.data && (r.data.transaction || r.data.collection || r.data)) || {}; if (t.uuid) { o = C.order.update(o.id, { marzUuid: String(t.uuid) }) || o; } }
       if (r.status === 'error' && !r.providerDown) { const fm = NO_FUNDS_RE.test(String(r.message || '')) ? failMsg(r.message, o.phone) : userMsg(r); C.order.update(o.id, { status: 'failed', message: fm }); return res.status(502).json({ error: fm }); }
     }
     res.json({ orderId: o.id, status: orderOut(o).status });
   } catch (e) { console.error('pay: ' + e.message); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }
+});
+// MarzPay tells us a payment finished. The notice itself is never trusted: it only makes us ask MarzPay's API about that order right away (checkOrder still needs a "success" naming
+// this order's own reference and amount). A transaction id from a notice is adopted only if the API says it belongs to this order's reference.
+const noticeUrl = req => { const host = String(req.get('host') || '').toLowerCase(); return /^[a-z0-9.-]+(:\d{1,5})?$/.test(host) ? req.protocol + '://' + host + '/api/marzpay/notify' : undefined; };
+function noticeFields(body) {
+  const b = body && typeof body === 'object' ? body : {}, tx = (b.data && b.data.transaction) || b.transaction || b.data || {};
+  return { reference: String(b.reference || tx.reference || (b.data && b.data.reference) || '').slice(0, 80), uuid: String(tx.uuid || (b.data && b.data.uuid) || '').slice(0, 80) };
+}
+app.post('/api/marzpay/notify', async (req, res) => {
+  res.status(200).json({ status: 'ok' });
+  try {
+    if (!hit('mzn:' + ip(req), 240, 60000)) return;
+    const f = noticeFields(req.body); if (!/^[a-f0-9-]{36}$/.test(f.reference)) return;
+    const o = C.order.all().find(x => x.ref === f.reference); if (!o) return;
+    if (!o.marzUuid && /^[A-Za-z0-9-]{8,80}$/.test(f.uuid)) { const cand = await marz.getCollect(f.uuid); if (cand.reference && cand.reference === o.ref) C.order.update(o.id, { marzUuid: f.uuid }); }
+    await checkOrder(o.id, false);
+  } catch (e) { console.error('marzpay notice: ' + e.message); }
 });
 app.get('/api/order/:id', pub, device, async (req, res) => {
   let o = C.order.get(req.params.id); if (!o || !o.devices.includes(req.device)) return res.status(404).json({ error: 'Not found.' });
@@ -435,6 +453,13 @@ function userDetail(n) {
   return Object.assign(userOut(u, blocks), { orderList: orders });
 }
 adm.get('/api/users/:phone', (req, res) => { const n = NATL(req.params.phone); if (!n) return res.status(400).json({ error: 'That is not a valid Ugandan mobile number.' }); res.json({ user: userDetail(n) }); });
+adm.post('/api/orders/:id/paid', async (req, res) => {
+  const o = /^[a-f0-9-]{36}$/.test(req.params.id) ? C.order.get(req.params.id) : null; if (!o) return res.status(404).json({ error: 'That purchase was not found.' });
+  if (o.status === 'paid') return res.json({ ok: true, already: true });
+  const today = ugDay(), patch = { status: 'paid', paidAt: Date.now(), paidBy: 'admin', message: null };
+  if (o.day !== today && gamesOf(o.categoryId, today).length) patch.day = today;
+  C.order.update(o.id, patch); deliverSms(o.id).catch(() => {}); res.json({ ok: true });
+});
 adm.post('/api/users/:phone/block', (req, res) => {
   const n = NATL(req.params.phone); if (!n) return res.status(400).json({ error: 'That is not a valid Ugandan mobile number.' });
   const note = str((req.body || {}).note, 120), now = Date.now();
