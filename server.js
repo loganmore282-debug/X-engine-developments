@@ -392,7 +392,12 @@ function catFields(b, base) {
 adm.post('/api/categories', (req, res) => { const r = catFields(req.body || {}, { createdAt: Date.now(), order: C.cat.all().length }); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(); res.json({ category: C.cat.set(id, Object.assign(r.v, { id })) }); });
 adm.put('/api/categories/:id', (req, res) => { const cur = C.cat.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = catFields(req.body || {}, cur); if (r.error) return res.status(400).json({ error: r.error }); res.json({ category: C.cat.set(cur.id, r.v) }); });
 adm.delete('/api/categories/:id', (req, res) => { for (const g of C.game.all()) if (g.categoryId === req.params.id) C.game.del(g.id); res.json({ ok: C.cat.del(req.params.id) }); });
-adm.get('/api/games', (req, res) => { const day = req.query.day === 'yesterday' ? ugDay(-1) : ugDay(), gs = gamesOf(String(req.query.categoryId || ''), day); res.json({ day, games: gs.map(g => g.live ? Object.assign({}, g, { liveAge: liveSeen.has(g.id) ? Math.round((Date.now() - liveSeen.get(g.id)) / 1000) : null, liveStale: liveStale(g) }) : g), totalOdds: totalOdds(gs) }); });
+adm.get('/api/games', (req, res) => { const day = dayOf(String(req.query.day || '')), gs = gamesOf(String(req.query.categoryId || ''), day); res.json({ day, today: ugDay(), games: gs.map(g => g.live ? Object.assign({}, g, { liveAge: liveSeen.has(g.id) ? Math.round((Date.now() - liveSeen.get(g.id)) / 1000) : null, liveStale: liveStale(g) }) : g), totalOdds: totalOdds(gs) }); });
+// A game's day: 'yesterday', 'today', 'tomorrow' or a real date YYYY-MM-DD (from 60 days ago to 30 days ahead). Anything else is today.
+const realDate = d => { if (!/^\d{4}-\d\d-\d\d$/.test(d)) return false; const t = Date.parse(d + 'T00:00:00Z'); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d && d >= ugDay(-60) && d <= ugDay(30); };
+const dayOf = v => v === 'yesterday' ? ugDay(-1) : v === 'tomorrow' ? ugDay(1) : realDate(String(v || '')) ? String(v) : ugDay();
+// the date written on a game (b.date) wins, then the page's day; a date that is not real is an error, not today
+function dayFrom(b, fb) { const d = String(b.date || '').trim(); if (!d) return { day: dayOf(fb) }; return realDate(d) ? { day: d } : { error: 'The date ' + d.slice(0, 12) + ' is not valid. Use a day from the last 60 days to the next 30.' }; }
 function gameFields(b) {
   const home = str(b.home, 30), away = str(b.away, 30), tip = str(b.tip, 60), league = str(b.league, 40), time = str(b.time, 5), odds = Math.round(Number(b.odds) * 100) / 100;
   if (!home || !away || !tip) return { error: 'Home, away and the tip are needed.' };
@@ -402,16 +407,16 @@ function gameFields(b) {
 }
 adm.post('/api/games', (req, res) => {
   const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
-  const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(), day = b.day === 'yesterday' ? ugDay(-1) : ugDay();
+  const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const dd = dayFrom(b, b.day); if (dd.error) return res.status(400).json({ error: dd.error }); const id = uuid(), day = dd.day;
   res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
 });
-adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, fxTeamAt: 0, fxNote: '', live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
+adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const dd = req.body && req.body.date ? dayFrom(req.body, '') : { day: cur.day }; if (dd.error) return res.status(400).json({ error: dd.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time || dd.day !== cur.day; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, { day: dd.day }, moved ? { fxDate: '', fxTime: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', } : {}, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, fxTeamAt: 0, fxNote: '', live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
 adm.post('/api/games/bulk', (req, res) => {
   const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
   const list = Array.isArray(b.games) ? b.games : []; if (!list.length) return res.status(400).json({ error: 'There are no games to add.' }); if (list.length > 60) return res.status(400).json({ error: 'Add up to 60 games at a time.' });
-  const rows = []; for (let i = 0; i < list.length; i++) { const r = gameFields(list[i] || {}); if (r.error) return res.status(400).json({ error: 'Game ' + (i + 1) + ': ' + r.error }); rows.push(r.v); }
-  const day = b.day === 'yesterday' ? ugDay(-1) : ugDay(), now = Date.now();
-  rows.forEach((v, i) => { const id = uuid(); C.game.set(id, Object.assign(v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: now + i })); });
+  const rows = []; for (let i = 0; i < list.length; i++) { const r = gameFields(list[i] || {}); if (r.error) return res.status(400).json({ error: 'Game ' + (i + 1) + ': ' + r.error }); const dd = dayFrom(list[i] || {}, b.day); if (dd.error) return res.status(400).json({ error: 'Game ' + (i + 1) + ': ' + dd.error }); rows.push(Object.assign(r.v, { _day: dd.day })); }
+  const now = Date.now();
+  rows.forEach((v, i) => { const id = uuid(), day = v._day; delete v._day; C.game.set(id, Object.assign(v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: now + i })); });
   res.json({ added: rows.length });
 });
 adm.post('/api/games/:id/result', (req, res) => { const b = req.body || {}; if (!['won', 'lost', 'void', 'pending'].includes(b.result)) return res.status(400).json({ error: 'Pick won, lost or void.' }); const g = C.game.update(req.params.id, { result: b.result, score: str(b.score, 10), resultBy: b.result === 'pending' ? '' : 'admin' }); if (!g) return res.status(404).json({ error: 'Not found.' }); res.json({ game: g }); });
@@ -425,7 +430,7 @@ adm.post('/api/reorder/categories', (req, res) => {
 });
 adm.post('/api/reorder/games', (req, res) => {
   const b = req.body || {}, ids = idList(b.ids); if (!ids) return res.status(400).json({ error: 'Bad list.' });
-  const day = b.day === 'yesterday' ? ugDay(-1) : ugDay(), mine = gamesOf(String(b.categoryId || ''), day), have = new Set(mine.map(g => g.id)); let n = 0;
+  const day = dayOf(String(b.day || '')), mine = gamesOf(String(b.categoryId || ''), day), have = new Set(mine.map(g => g.id)); let n = 0;
   for (const id of ids) if (have.delete(id)) C.game.update(id, { pos: n++ });
   for (const g of mine) if (have.has(g.id)) C.game.update(g.id, { pos: n++ });
   res.json({ ok: true });
