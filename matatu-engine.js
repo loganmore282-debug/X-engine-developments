@@ -16,7 +16,7 @@
 //     LESS than 25. Then both hands are counted and the LOWER total wins (equal totals = a draw). A cutter whose total is not the lowest loses.
 //     Values: Ace 1, 2 to 10 as written, Jack 11, Queen 12, King 13.
 //   * Time limit: a game that reaches `maxTurns` turns or `maxMs` milliseconds ends and the lower total wins (equal = a draw).
-//   * A player who lets the turn timer run out `maxTimeouts` times in a row forfeits the game.
+//   * A player who lets the turn timer run out loses the game at once (owner, Dec 2026: "if one delays to play when the timer goes out he loses"); the owner may allow more than one miss (`maxTimeouts`, default 1).
 //
 // FAIR SHUFFLE: the deck comes from a 32-byte secret seed through SHA-256 (counter mode, rejection sampling: no bias). The server publishes sha256(seed) when
 // the game starts and reveals the seed afterwards, so anyone can rebuild the deck (and every later reshuffle) and see nothing was changed. A phone is only ever
@@ -26,7 +26,7 @@ const crypto = require('node:crypto');
 const SUITS = ['S', 'H', 'D', 'C'];                 // spades, hearts, diamonds, clubs
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const HAND = 5, CUT_LIMIT = 25;
-const DEFAULTS = { maxTurns: 60, maxMs: 10 * 60 * 1000, turnMs: 20000, maxTimeouts: 3 };
+const DEFAULTS = { maxTurns: 60, maxMs: 10 * 60 * 1000, turnMs: 20000, maxTimeouts: 1 };
 const VALUE = { A: 1, J: 11, Q: 12, K: 13 };
 
 const rankOf = c => c.slice(0, -1), suitOf = c => c.slice(-1);

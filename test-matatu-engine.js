@@ -128,7 +128,8 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S', o: { maxTimeouts: 3 } });
   let r = E.timeout(g, 0, 5000); ok(r.ok && !g.over && g.timeouts[0] === 1, 'a timeout plays for the player');
   g.turn = 0; r = E.timeout(g, 0, 6000); g.turn = 0; r = E.timeout(g, 0, 7000); ok(g.over && g.reason === 'forfeit' && g.winner === 1, 'three timeouts in a row forfeit the game');
-  g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S' }); E.timeout(g, 0, 5000); g.turn = 0; mv(g, 0, { t: 'draw' }) ; ok(g.timeouts[0] === 0, 'a real move starts the timeout count again');
+  g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S' }); r = E.timeout(g, 0, 5000); ok(g.over && g.reason === 'forfeit' && g.winner === 1, 'by default the first time the turn timer runs out the player loses (owner: too slow = lose)');
+  g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S', o: { maxTimeouts: 3 } }); E.timeout(g, 0, 5000); g.turn = 0; mv(g, 0, { t: 'draw' }) ; ok(g.timeouts[0] === 0, 'a real move starts the timeout count again');
   g = game({ a: ['2S', '5C'], b: ['2H', '4D'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); const m = E.autoMove(g, 1); ok(m.t === 'play' && m.c === '2H', 'the automatic move answers a 2 with a 2');
 }
 // ---------- what a phone sees ----------

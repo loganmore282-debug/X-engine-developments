@@ -46,7 +46,7 @@ function rules(sett, maxMoney) {
   const stakes = intList(s.tapDuelStakes, MIN_STAKE, maxMoney || 1e9, MAX_STAKES) || DEFAULT_STAKES;
   let fee = Number(s.tapDuelFeePct); if (!Number.isFinite(fee) || fee < 0 || fee > 50) fee = 0;
   return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, needsDeposit: s.tapDuelNeedsDeposit !== false,
-    turnSecs: intIn(s.tapDuelTurnSecs, FAST ? 1 : 8, 90, 20), maxTimeouts: intIn(s.tapDuelMaxTimeouts, 1, 10, 3), maxMinutes: intIn(s.tapDuelMaxMinutes, 2, 60, 10), maxTurns: intIn(s.tapDuelMaxTurns, 10, 300, 60),
+    turnSecs: intIn(s.tapDuelTurnSecs, FAST ? 1 : 8, 90, 20), maxTimeouts: s.tapDuelTimeoutRule === 2 ? intIn(s.tapDuelMaxTimeouts, 1, 10, 1) : 1,   /* the stored number counts only once the owner has saved after the rule changed to "too slow = lose" */ maxMinutes: intIn(s.tapDuelMaxMinutes, 2, 60, 10), maxTurns: intIn(s.tapDuelMaxTurns, 10, 300, 60),
     cutLimit: intIn(s.tapDuelCutLimit, 10, 40, 25), searchSecs: intIn(s.tapDuelSearchSecs, FAST ? 1 : 10, 120, 30), pairLimit: intIn(s.tapDuelPairLimit, 1, 50, 4),
     disconnectSecs: intIn(s.tapDuelDisconnectSecs, FAST ? 1 : 5, 60, 10) };
 }
@@ -691,7 +691,7 @@ module.exports = function mountMatatu(ctx) {
       if (!Number.isFinite(fee) || fee < 0 || fee > 50) return err(res, 400, 'The fee must be from 0 to 50 percent.');
       const chk = (v, lo, hi, what) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`${what}: a whole number from ${lo} to ${hi}.`); return n; };
       let rl; try {
-        rl = { tapDuelTurnSecs: chk(b.turnSecs === undefined ? 20 : b.turnSecs, FAST ? 1 : 8, 90, 'Seconds for each turn'), tapDuelMaxTimeouts: chk(b.maxTimeouts === undefined ? 3 : b.maxTimeouts, 1, 10, 'Missed turns in a row'),
+        rl = { tapDuelTurnSecs: chk(b.turnSecs === undefined ? 20 : b.turnSecs, FAST ? 1 : 8, 90, 'Seconds for each turn'), tapDuelTimeoutRule: 2, tapDuelMaxTimeouts: chk(b.maxTimeouts === undefined ? 1 : b.maxTimeouts, 1, 10, 'Missed turns in a row'),
           tapDuelMaxMinutes: chk(b.maxMinutes === undefined ? 10 : b.maxMinutes, 2, 60, 'Longest game in minutes'), tapDuelMaxTurns: chk(b.maxTurns === undefined ? 60 : b.maxTurns, 10, 300, 'Longest game in turns'),
           tapDuelCutLimit: chk(b.cutLimit === undefined ? 25 : b.cutLimit, 10, 40, 'The cut total'), tapDuelSearchSecs: chk(b.searchSecs === undefined ? 30 : b.searchSecs, FAST ? 1 : 10, 120, 'Seconds to find an opponent'),
           tapDuelPairLimit: chk(b.pairLimit === undefined ? 4 : b.pairLimit, 1, 50, 'Games per hour between the same two players'),

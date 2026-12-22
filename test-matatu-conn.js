@@ -75,20 +75,19 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const t0 = Date.now(); await A._ctx.setOffline(true);
     await A.waitForSelector('#mtConn.on', { timeout: 6000 }); const tShow = Date.now() - t0;
     ok(tShow >= 1800 && tShow <= 4600, 'the connection screen appears about 2.5 s after the line goes (' + tShow + ' ms)');
-    const c0 = await A.evaluate(() => ({ p: +document.getElementById('mtConn').style.getPropertyValue('--p'), s: document.getElementById('mtCnSecs').textContent, off: +document.querySelector('#mtConn .fg').style.strokeDashoffset }));
-    await sleep(1600);
-    const c1 = await A.evaluate(() => ({ p: +document.getElementById('mtConn').style.getPropertyValue('--p'), s: document.getElementById('mtCnSecs').textContent, off: +document.querySelector('#mtConn .fg').style.strokeDashoffset }));
-    ok(c1.p < c0.p - 0.08 && c1.off > c0.off + 8, 'the ring drains while the line is down', [c0, c1]);
-    ok(+c1.s < +c0.s || c1.s !== c0.s, 'the seconds count down', [c0.s, c1.s]);
-    ok(c0.p > 0.4 && c0.p < 0.9, 'the ring starts about 2.5 s into the 10 s, counted from the last good contact', c0);
+    // owner (Dec 2026): NO background, NO countdown ring or seconds; the words "Internet connection down" blink 10 times across the limit
+    const c0 = await A.evaluate(() => { const e = document.getElementById('mtConn'), h = e.querySelector('h3'), cs = getComputedStyle(e), hs = getComputedStyle(h); return { ring: !!e.querySelector('.mt-cn-ring') || !!document.getElementById('mtCnSecs'), bg: cs.backgroundColor, pe: cs.pointerEvents, title: h.textContent, iter: hs.animationIterationCount, dur: hs.animationDuration, anim: hs.animationName, digits: /\d/.test(e.innerText) }; });
+    ok(!c0.ring && !c0.digits, 'no countdown ring and no seconds are shown', c0);
+    ok(c0.bg === 'rgba(0, 0, 0, 0)' && c0.pe === 'none', 'the screen has no background and lets touches through (the table stays visible)', c0);
+    eq([c0.title, c0.iter, c0.anim], ['Internet connection down', '10', 'mtCnBlink'], 'the words blink 10 times'); ok(c0.dur === '1s', 'one blink a second across the 10 s limit', c0.dur);
     const cn = await A.evaluate(() => { const e = document.getElementById('mtConn'); return { role: e.getAttribute('role'), live: e.getAttribute('aria-live'), text: e.innerText, sign: getComputedStyle(e.querySelector('.mt-cn-sign')).animationName, arc: getComputedStyle(e.querySelector('.a1')).animationName, sw: document.documentElement.scrollWidth, iw: innerWidth }; });
     eq([cn.role, cn.live], ['alert', 'assertive'], 'the screen is a role=alert live region');
-    ok(/Connection lost/.test(cn.text) && /Reconnecting\.\.\. you lose the game if it takes longer than 10 seconds/.test(cn.text), 'title and line', cn.text);
+    ok(/Internet connection down/.test(cn.text) && !/seconds|longer than/.test(cn.text), 'title only, no promise of seconds', cn.text);
     eq([cn.sign, cn.arc], ['mtCnPulse', 'mtCnArc'], 'the sign pulses and the arcs search');
     ok(cn.sw <= cn.iw, 'no sideways scroll under the screen');
     const z = await A.evaluate(() => { const c = document.getElementById('mtConn'), q = document.getElementById('mtQuit'), r = q.getBoundingClientRect(), mid = document.elementFromPoint(195, 600), hand = document.elementFromPoint(150, 560);
-      return { covers: c.getBoundingClientRect().height >= innerHeight - 1, quitOnTop: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#mtQuit') !== null, midIsScreen: !!(mid && mid.closest('#mtConn')), handIsScreen: !!(hand && hand.closest('#mtConn')) }; });
-    eq(z, { covers: true, quitOnTop: true, midIsScreen: true, handIsScreen: true }, 'the screen covers the table and the hand, and Quit is above it');
+      return { quitOnTop: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('#mtQuit') !== null, midIsScreen: !!(mid && mid.closest('#mtConn')), handIsScreen: !!(hand && hand.closest('#mtConn')) }; });
+    eq(z, { quitOnTop: true, midIsScreen: false, handIsScreen: false }, 'Quit stays usable and the table and the hand are visible and reachable under the screen');
     await sleep(500); await shot(A, '02-connection-lost');
     console.log('info: WebSocket state while offline: ' + await A.evaluate(() => _td.ws ? ('present ready=' + _td.ws.ready) : 'dropped') + '; connection screen showed after ' + tShow + ' ms');
     // Quit works while the line is down: the sheet opens above the screen; Leave fails politely (no line) and the sheet stays; Stay closes it
@@ -122,7 +121,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
 
     // ---------- the small phone: 320 x 640 ----------
     await sleep(1200); await Bp._ctx.setOffline(true); await Bp.waitForSelector('#mtConn.on', { timeout: 6000 }); await sleep(800);
-    const sm = await Bp.evaluate(() => { const rs = ['#mtConn h3', '#mtConn p', '#mtConn .mt-cn-ring', '#mtConn .mt-cn-sign', '#mtQuit'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; }); return { rs, sw: document.documentElement.scrollWidth, iw: innerWidth, ih: innerHeight, conn: (() => { const c = document.getElementById('mtConn'); return [c.scrollHeight, c.clientHeight]; })() }; });
+    const sm = await Bp.evaluate(() => { const rs = ['#mtConn h3', '#mtConn .mt-cn-sign', '#mtQuit'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; }); return { rs, sw: document.documentElement.scrollWidth, iw: innerWidth, ih: innerHeight, conn: (() => { const c = document.getElementById('mtConn'); return [c.scrollHeight, c.clientHeight]; })() }; });
     ok(sm.rs.every(r => r[1] >= 0 && r[3] <= 320 && r[2] >= 0 && r[4] <= 640), 'every part of the connection screen fits a 320x640 phone', sm.rs);
     ok(sm.sw <= sm.iw && sm.conn[0] <= sm.conn[1] + 1, 'no scrolling needed at 320 x 640', sm);
     const qrC = await Bp.evaluate(() => { const q = document.getElementById('mtQuit').getBoundingClientRect(), s = document.querySelector('#mtConn .mt-cn-sign').getBoundingClientRect(); return q.bottom <= s.top || q.right <= s.left || q.left >= s.right; });
@@ -138,7 +137,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       connShow(); const el = document.getElementById('mtConn'), out = { t: el.innerText, ring: !!el.querySelector('.mt-cn-ring') };
       el.classList.add('on'); out.keep = keep; return out;
     });
-    ok(/Connection lost/.test(ng.t) && /Reconnecting\.\.\./.test(ng.t) && !/lose the game/.test(ng.t) && !ng.ring, 'without graceMs from the server the screen makes no promise about a limit', ng);
+    ok(/Internet connection down/.test(ng.t) && !/lose the game/.test(ng.t) && !ng.ring, 'without graceMs from the server the screen makes no promise about a limit', ng);
     await shot(Bp, '03-connection-lost-no-limit');
     await Bp.evaluate(k => { const el = document.getElementById('mtConn'); if (el) el.remove(); _cn.el = null; delete tdEl('tdRoot').dataset.conn; _cn.hasGrace = k[0]; _cn.grace = k[1]; }, ng.keep);
     await Bp.evaluate(() => { window.__grace = 10000; }); await sleep(900);

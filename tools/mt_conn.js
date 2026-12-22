@@ -45,23 +45,18 @@ function connSign() {
 function connShow() {
   var root = tdEl('tdRoot'); if (!root || _cn.el) return;
   clearTimeout(_cn.hideT);
-  var secs = Math.max(1, Math.round(_cn.grace / 1000)), el = document.createElement('div');
+  var el = document.createElement('div');
   el.id = 'mtConn'; el.className = 'mt-conn'; el.setAttribute('role', 'alert'); el.setAttribute('aria-live', 'assertive'); el.setAttribute('aria-atomic', 'true');
-  el.innerHTML = '<div class="mt-cn-in">' + connSign() + '<h3>Connection lost</h3>'
-    + (_cn.hasGrace ? '<p>Reconnecting... you lose the game if it takes longer than ' + secs + ' seconds</p>' : '<p>Reconnecting...</p>')
-    + (_cn.hasGrace ? '<div class="mt-cn-ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><b id="mtCnSecs">' + secs + '</b></div>' : '')
-    + '<small id="mtCnHint"></small></div>';
+  // no background and no countdown (owner): the table stays visible; only the sign and the words show, and the words blink 10 times across the limit
+  el.style.setProperty('--blink', (_cn.hasGrace && _cn.grace > 0 ? Math.max(400, Math.round(_cn.grace / 10)) : 1000) + 'ms');
+  el.innerHTML = '<div class="mt-cn-in">' + connSign() + '<h3>Internet connection down</h3><small id="mtCnHint"></small></div>';
   root.appendChild(el); root.dataset.conn = 'lost'; _cn.el = el; _cn.shownAt = Date.now(); _cn.okRun = 0;
   connUpdate(Date.now());
   requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
 }
 function connUpdate(now) {
   var el = _cn.el; if (!el) return;
-  var left = _cn.grace - (now - _cn.ok), p = _cn.hasGrace ? Math.max(0, Math.min(1, left / _cn.grace)) : 1;
-  el.style.setProperty('--p', p.toFixed(3));
-  var fg = el.querySelector('.fg'); if (fg) fg.style.strokeDashoffset = String(100 * (1 - p));
-  el.classList.toggle('low', _cn.hasGrace && left < 3000);
-  var b = el.querySelector('#mtCnSecs'); if (b) b.textContent = left > 0 ? String(Math.ceil(left / 1000)) : '...';
+  var left = _cn.grace - (now - _cn.ok);
   var h = el.querySelector('#mtCnHint'), t = _cn.hasGrace && left <= 0 ? 'Still trying to reach the server...' : (navigator.onLine === false ? 'This phone has no internet.' : '');
   if (h && h.textContent !== t) h.textContent = t;
 }

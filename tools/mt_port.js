@@ -163,7 +163,7 @@ function tdRules(open){
     + '<li>An <b>Ace</b> lets you ask for a suit. Your opponent must play that suit, or pick a card.</li>'
     + '<li>The card at the bottom of the stock shows the cutter suit. The <b>7 of that suit</b> cuts the game, if your cards add up to less than ' + (R.cutLimit || 25) + '. Then the lower total wins. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
     + '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>'
-    + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. If you are too slow, a card is played for you. Miss ' + (R.maxTimeouts || 3) + ' turns in a row and you lose.</li>'
+    + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. ' + ((R.maxTimeouts || 1) <= 1 ? 'If the time runs out on your turn, you lose the game.' : 'If you are too slow, a card is played for you. Miss ' + R.maxTimeouts + ' turns in a row and you lose.') + '</li>'
     + '<li>A game that goes past ' + (R.maxMinutes || 10) + ' minutes or ' + (R.maxTurns || 60) + ' turns ends, and the lower card total wins.</li>'
     + '<li>The winner takes the whole pot' + (fee > 0 ? ', less ' + fee + '%' : '') + '. If nobody is found, the game is cancelled or the totals are equal, both entry fees go back.</li>'
     + '<li>The deck is shuffled by the server before anyone sees it. Its fingerprint is shown during the game and its secret is shown after, so you can see it was not changed.</li></ol>'
@@ -545,7 +545,7 @@ function mtWhyText(v, w, d){
   if (y === 'abandoned') return 'Both phones lost connection. Both entry fees are back in your wallets.';
   if (y === 'voided') return 'The game was cancelled. Both entry fees went back.';
   if (y === 'emptied') return w ? 'You played your last card.' : 'The other player played their last card.';
-  if (y === 'forfeit') return w ? 'The other player missed too many turns.' : 'You missed too many turns.';
+  if (y === 'forfeit') return w ? 'The other player ran out of time.' : 'You ran out of time.';
   var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
   return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }

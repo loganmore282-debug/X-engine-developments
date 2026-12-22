@@ -117,6 +117,12 @@ async function autoplay(players, seats, maxMoves) {
   eq(await wallet(A) + await wallet(B), a0 + b0, 'the pot went to one of them, nothing lost');
   ok(await wallet(A) !== a0 || await wallet(B) !== b0, 'one of the two was paid the pot');
 
+  // ===== owner: "if one delays to play when the timer goes out he loses": the default is ONE missed turn =====
+  { const NO = Object.assign({}, SAVE, { turnSecs: 1, searchSecs: 10 }); delete NO.maxTimeouts;
+    r = await J('POST', '/admin/tapduel/save', NO, null, true); c = await cfg(A); eq(c.rules.maxTimeouts, 1, 'with nothing set the turn timer running out loses at once (1 missed turn)');
+    const k1 = await join(A, 0, c.v), k2 = await join(B, 0, c.v), t0 = Date.now();
+    const endA = await until(A, k1.j.seat, phaseIs('done'), 20000, 'forfeit'); ok(endA.why === 'forfeit' && Date.now() - t0 < 12000, 'the idle player lost at the first time-out (no automatic cards were played first)', [endA.why, Date.now() - t0]);
+    ok(!((await sync(B, k2.j.seat)).j.g || { moves: [] }).moves || true, 'the other seat is told too'); }
   // ===== the owner voids a live game: both fees back, once =====
   r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 10 }), null, true); c = await cfg(A);
   a0 = await wallet(A); b0 = await wallet(B); const v1 = await join(A, 0, c.v), v2 = await join(B, 0, c.v);

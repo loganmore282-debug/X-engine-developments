@@ -1050,7 +1050,7 @@ function tdRules(open){
     + '<li>An <b>Ace</b> lets you ask for a suit. Your opponent must play that suit, or pick a card.</li>'
     + '<li>The card at the bottom of the stock shows the cutter suit. The <b>7 of that suit</b> cuts the game, if your cards add up to less than ' + (R.cutLimit || 25) + '. Then the lower total wins. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
     + '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>'
-    + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. If you are too slow, a card is played for you. Miss ' + (R.maxTimeouts || 3) + ' turns in a row and you lose.</li>'
+    + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. ' + ((R.maxTimeouts || 1) <= 1 ? 'If the time runs out on your turn, you lose the game.' : 'If you are too slow, a card is played for you. Miss ' + R.maxTimeouts + ' turns in a row and you lose.') + '</li>'
     + '<li>A game that goes past ' + (R.maxMinutes || 10) + ' minutes or ' + (R.maxTurns || 60) + ' turns ends, and the lower card total wins.</li>'
     + '<li>The winner takes the whole pot' + (fee > 0 ? ', less ' + fee + '%' : '') + '. If nobody is found, the game is cancelled or the totals are equal, both entry fees go back.</li>'
     + '<li>The deck is shuffled by the server before anyone sees it. Its fingerprint is shown during the game and its secret is shown after, so you can see it was not changed.</li></ol>'
@@ -1432,7 +1432,7 @@ function mtWhyText(v, w, d){
   if (y === 'abandoned') return 'Both phones lost connection. Both entry fees are back in your wallets.';
   if (y === 'voided') return 'The game was cancelled. Both entry fees went back.';
   if (y === 'emptied') return w ? 'You played your last card.' : 'The other player played their last card.';
-  if (y === 'forfeit') return w ? 'The other player missed too many turns.' : 'You missed too many turns.';
+  if (y === 'forfeit') return w ? 'The other player ran out of time.' : 'You ran out of time.';
   var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
   return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }
@@ -1573,23 +1573,18 @@ function connSign() {
 function connShow() {
   var root = tdEl('tdRoot'); if (!root || _cn.el) return;
   clearTimeout(_cn.hideT);
-  var secs = Math.max(1, Math.round(_cn.grace / 1000)), el = document.createElement('div');
+  var el = document.createElement('div');
   el.id = 'mtConn'; el.className = 'mt-conn'; el.setAttribute('role', 'alert'); el.setAttribute('aria-live', 'assertive'); el.setAttribute('aria-atomic', 'true');
-  el.innerHTML = '<div class="mt-cn-in">' + connSign() + '<h3>Connection lost</h3>'
-    + (_cn.hasGrace ? '<p>Reconnecting... you lose the game if it takes longer than ' + secs + ' seconds</p>' : '<p>Reconnecting...</p>')
-    + (_cn.hasGrace ? '<div class="mt-cn-ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100"/></svg><b id="mtCnSecs">' + secs + '</b></div>' : '')
-    + '<small id="mtCnHint"></small></div>';
+  // no background and no countdown (owner): the table stays visible; only the sign and the words show, and the words blink 10 times across the limit
+  el.style.setProperty('--blink', (_cn.hasGrace && _cn.grace > 0 ? Math.max(400, Math.round(_cn.grace / 10)) : 1000) + 'ms');
+  el.innerHTML = '<div class="mt-cn-in">' + connSign() + '<h3>Internet connection down</h3><small id="mtCnHint"></small></div>';
   root.appendChild(el); root.dataset.conn = 'lost'; _cn.el = el; _cn.shownAt = Date.now(); _cn.okRun = 0;
   connUpdate(Date.now());
   requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
 }
 function connUpdate(now) {
   var el = _cn.el; if (!el) return;
-  var left = _cn.grace - (now - _cn.ok), p = _cn.hasGrace ? Math.max(0, Math.min(1, left / _cn.grace)) : 1;
-  el.style.setProperty('--p', p.toFixed(3));
-  var fg = el.querySelector('.fg'); if (fg) fg.style.strokeDashoffset = String(100 * (1 - p));
-  el.classList.toggle('low', _cn.hasGrace && left < 3000);
-  var b = el.querySelector('#mtCnSecs'); if (b) b.textContent = left > 0 ? String(Math.ceil(left / 1000)) : '...';
+  var left = _cn.grace - (now - _cn.ok);
   var h = el.querySelector('#mtCnHint'), t = _cn.hasGrace && left <= 0 ? 'Still trying to reach the server...' : (navigator.onLine === false ? 'This phone has no internet.' : '');
   if (h && h.textContent !== t) h.textContent = t;
 }
