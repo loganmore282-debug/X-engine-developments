@@ -140,6 +140,8 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   h2.sec{font-size:17px;margin:4px 0 14px}
   .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
   .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+  .mcopy{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Courier New',monospace;font-size:12px;font-weight:600;cursor:pointer;word-break:break-all;border-bottom:1px dotted currentColor}
+  .mcopy:active{opacity:.55}
   .stat .n{font-size:20px;font-weight:800}
   .stat .l{font-size:12px;color:var(--sub);margin-top:3px}
 
@@ -339,7 +341,7 @@ window.createPotatoIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
-        <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab">Payment Numbers</button>
+        <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab">Payment</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
       </div>
@@ -393,7 +395,7 @@ const $ = id => document.getElementById(id);
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // Owner: "l am trying to saved them in admin panel but they change to
 // +2567..." -- cleanPhone() server-side always normalizes a saved payment
-// number to canonical +251XXXXXXXXX before storing. This is DISPLAY-ONLY,
+// number to canonical +256XXXXXXXXX before storing. This is DISPLAY-ONLY,
 // applied wherever the admin panel shows a saved number back, so a number
 // typed as "07XXXXXXXX" doesn't visibly "change" after saving.
 async function copyText(str, btn, msg){
@@ -414,14 +416,14 @@ function btnBusyHtml(text){ return '<span class="verify-spin" style="margin-righ
 // The second argument is a REGION KEY, for rows that carry one (deposits,
 // withdrawals, members). Left off, it labels in the currency of whichever
 // region the panel is currently editing -- which for a single-region
-// platform is Ethiopia.
+// platform is Uganda.
 function ugx(n, regionKey){
   const v = Number(n)||0;
   const hasCents = Math.round(v*100)%100 !== 0;
   return curOf(regionKey) + ' ' + v.toLocaleString('en-US', hasCents ? {minimumFractionDigits:2,maximumFractionDigits:2} : {});
 }
 function tsMs(v){ if(!v) return 0; if(v.seconds!=null) return v.seconds*1000; const t=new Date(v).getTime(); return isNaN(t)?0:t; }
-function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''; }
+function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{timeZone:ADMIN_TZ,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''; }   // always Kampala time (UTC+3), whatever time zone this browser is in
 const TX_LABELS = {
   deposit: 'Recharge', withdraw: 'Withdraw', commission: 'Commission', team_reward: 'Team reward',
   cashback: 'Product cashback', investment: 'Product purchase',
@@ -705,16 +707,29 @@ function fileToSquarePng(file, size){
   });
 }
 
+// An ID that copies when tapped: monospace, and the tap never opens the row underneath.
+function cp(v){ v=String(v==null?'':v); return v?`<span class="mcopy" role="button" tabindex="0" title="Tap to copy" data-cp="${esc(v)}">${esc(v)}</span>`:''; }
+document.addEventListener('click',async e=>{ const t=e.target.closest&&e.target.closest('.mcopy'); if(!t) return; e.stopPropagation(); e.preventDefault(); const v=t.dataset.cp||t.textContent;
+  let ok=false; try{ await navigator.clipboard.writeText(v); ok=true; }catch(_){ try{ const a=document.createElement('textarea'); a.value=v; a.style.position='fixed'; a.style.opacity='0'; document.body.appendChild(a); a.select(); ok=document.execCommand('copy'); a.remove(); }catch(__){} }
+  toast(ok?'Copied: '+v:'Could not copy','ok'); },true);
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
 
-// All amounts in this panel are Ethiopian birr (ETB, printed as Br).
-const ADMIN_REGIONS = [{ key: 'et', name: 'Ethiopia', currency: 'ETB' }];
-const ADMIN_REGION = 'et';
+// All amounts in this panel are Ugandan shillings (UGX), and every time is Kampala time (UTC+3).
+const ADMIN_REGIONS = [{ key: 'ug', name: 'Uganda', currency: 'UGX' }];
+const ADMIN_REGION = 'ug';
+const ADMIN_CURSYM = 'UGX', ADMIN_TZ = 'Africa/Kampala';
 function regionByKeyAdmin(){ return ADMIN_REGIONS[0]; }
-function adminOneRegion(){ return 'et'; }
-function curOf(){ return 'Br'; }
-function adminCur(){ return 'Br'; }
+function adminOneRegion(){ return 'ug'; }
+function curOf(){ return 'UGX'; }
+function adminCur(){ return 'UGX'; }
+// The owner chooses MarzPay or PesaJet separately for recharges ('dep') and withdrawals ('pay'). A row always names the gateway that made IT.
+var ADMIN_GWSEL = { dep: 'marzpay', pay: 'marzpay' };
+try { const _gs = JSON.parse(localStorage.getItem('potato_admin_gwsel') || 'null'); if (_gs) ADMIN_GWSEL = { dep: _gs.dep === 'pesajet' ? 'pesajet' : 'marzpay', pay: _gs.pay === 'pesajet' ? 'pesajet' : 'marzpay' }; } catch (_) {}
+function setAdminGwSel(st){ if (!st) return; ADMIN_GWSEL = { dep: st.ugDepositGateway === 'pesajet' ? 'pesajet' : 'marzpay', pay: st.ugPayoutGateway === 'pesajet' ? 'pesajet' : 'marzpay' }; try { localStorage.setItem('potato_admin_gwsel', JSON.stringify(ADMIN_GWSEL)); } catch (_) {} }
+function gwOf(g){ return g === 'pesajet' ? 'PesaJet' : 'MarzPay'; }
+function gwName(kind){ return gwOf(kind === 'dep' ? ADMIN_GWSEL.dep : ADMIN_GWSEL.pay); }
+function balLabel(){ return ADMIN_GWSEL.pay === 'pesajet' ? 'Net through PesaJet (our own record)' : gwName() + ' balance'; }
 var _adminPending = new Map();
 function api(path, body, method){
   if (body || (method && method !== 'GET')) return adminRequest(path, body, method);
@@ -792,7 +807,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
-  // leaves Ethiopia standing, which is what a single-region platform is.
+  // leaves Uganda standing, which is what a single-region platform is.
   switchTab(lastTab);
   refreshBadges(); startLive();
   if (window._adminInstallPrompt) $('installBtn').classList.remove('hidden');
@@ -1172,11 +1187,24 @@ function contentHasFocus(){
   const c=$('content'), el=document.activeElement;
   return !!(c && el && el!==document.body && c.contains(el));
 }
+// ── Gateway balance: one painter for every place it is shown (Dashboard card, Withdrawals bar, Payment tab). It refreshes by itself every 30 seconds (liveTick) while the panel is open, and the Refresh buttons ask right now.
+let _bpBalBusy = false;
+async function paintBpBal(force){
+  const ids=['dashBpBal','witBpBal','bpBal'].filter(i=>$(i));
+  if(!ids.length || _bpBalBusy) return;
+  _bpBalBusy = true;
+  try{
+    const d = await api('/admin/marzpay/balance', force===true ? { force: true } : {});
+    const txt = d.status==='success' ? ((d.currency||ADMIN_CURSYM)+' '+Number(d.balance).toLocaleString('en-US',{maximumFractionDigits:0})) : (d.message||'Not available');
+    ids.forEach(i=>{ const e=$(i); if(!e) return; e.textContent=txt; e.style.color = d.status==='success' ? '' : 'var(--danger)'; e.title = d.status==='success' ? (d.own ? (d.note||'') : (gwName()+' answered: '+(d.raw||''))) : ''; });
+    const card=$('dashBpCard'); if(card && d.status!=='success' && /not connected/i.test(d.message||'')) card.style.display='none';
+  } finally { _bpBalBusy = false; }
+}
 // Returns true when the open tab was really refreshed (false: skipped because the admin is typing, a dialog is open, an upload is
 // running, or a refresh is already on its way).
 function liveTick(opts){
   if(document.hidden || !SESSION_TOKEN || !_adminSession.check()) return false;
-  if(!(opts && opts.noBadges)) refreshBadges().catch(()=>{});
+  if(!(opts && opts.noBadges)) { refreshBadges().catch(()=>{}); paintBpBal().catch(()=>{}); }
   if(!_live || modalOpen() || contentHasFocus() || window._tabBusyCount > 0 || !LIVE_TABS.has(_tab) || _liveRendering) return false;
   const tab = _tab;
   const scrollY = window.scrollY;
@@ -1257,6 +1285,7 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.activeInvestments||0}</div><div class="l">Active plans</div></div>
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
+      <div class="stat" id="dashBpCard"><div class="n" id="dashBpBal">&hellip;</div><div class="l">${balLabel()}</div></div>
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
@@ -1266,6 +1295,7 @@ async function renderDashboard(){
   if(staleTab('dashboard')) return;
   // A recharge that was started but not paid (pending / failed) is not money received: it stays out of the money list.
   const list = (r.transactions || []).filter(t => !(t.type === 'deposit' && t.status && t.status !== 'success')).slice(0, 12);
+  paintBpBal().catch(()=>{});
   $('dashTx').innerHTML = list.length ? list.map(t=>`
     <tr><td>${fdate(t.createdAt)}</td><td>${esc(txLabel(t.type))}</td>
     <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700">${(t.amount||0)>=0?'+':'−'}${ugx(Math.abs(t.amount||0), t.regionKey)}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">No transactions</td></tr>';
@@ -1407,7 +1437,7 @@ async function renderAnalytics(silent){
     <div class="seg">${[7,30,90].map(d=>`<button class="${_anPeriod===d?'on':''}" data-per="${d}">${d} days</button>`).join('')}</div>
     <div class="panel-card">
       <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><h2 class="sec" style="margin:0;flex:1">Transactions for a day</h2><label class="muted">Select day <input id="analytics-day" type="date" value="${esc(selected.day||a.today)}" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></label><button id="analytics-today" class="btn">Today</button></div>
-      <p class="muted" style="margin:8px 0 12px">Ethiopia time (EAT). Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
+      <p class="muted" style="margin:8px 0 12px">Uganda time (UTC+3). Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
       <div class="cards">
         <div class="stat"><div class="n" style="color:var(--ok)">${ugx(selected.depositsCompletedAmount)}</div><div class="l">Deposits credited (${selected.depositsCompletedCount||0})</div></div>
         <div class="stat"><div class="n" style="color:var(--danger)">${ugx(selected.withdrawalsCompletedAmount)}</div><div class="l">Withdrawals paid (${selected.withdrawalsCompletedCount||0})</div></div>
@@ -1507,7 +1537,7 @@ async function renderAnalytics(silent){
 
 // ── USERS ──
 let _users=[];
-function phoneCore(p){ let n=String(p||'').replace(/\D/g,''); if(n.startsWith('251')) n=n.slice(3); n=n.replace(/^0+/,''); return n; }
+function phoneCore(p){ let n=String(p||'').replace(/\D/g,''); if(n.startsWith('256')) n=n.slice(3); n=n.replace(/^0+/,''); return n; }
 async function renderUsers(){
   const r = await api('/admin/users');
   if(staleTab('users')) return;
@@ -1751,7 +1781,7 @@ function makePdf(){
 }
 function pdfMoney(n){ return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 function pdfDay(ms){ if (!ms) return '-'; const d = new Date(Number(ms) + 3 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
-function pdfStamp(){ const d = new Date(Date.now() + 3 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} (Ethiopia time)`; }
+function pdfStamp(){ const d = new Date(Date.now() + 3 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} (Uganda time)`; }
 function chainPdfBlob(r){
   const pdf = makePdf(), M = 36, W = pdf.W, H = pdf.H, BOT = H - 40;
   const INK = [0.1, 0.12, 0.2], MUTED = [0.45, 0.5, 0.6], BLUE = [0.09, 0.22, 0.72], LINE = [0.82, 0.85, 0.93], HEAD = [0.92, 0.94, 0.99], GOOD = [0.1, 0.55, 0.3], BAD = [0.8, 0.15, 0.2];
@@ -1798,9 +1828,9 @@ function chainPdfBlob(r){
   const colW = (W - 2 * M) / 4;
   [['Phone', u.phone || '-'], ['Referral code', u.referralCode || 'not set'], ['Status', String(u.status || 'active')], ['Joined', pdfDay(u.createdAt)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'Br ' + pdfMoney(u.walletBalance)], ['Total deposited', 'Br ' + pdfMoney(u.totalDeposited)], ['Total invested', 'Br ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'UGX ' + pdfMoney(u.walletBalance)], ['Total deposited', 'UGX ' + pdfMoney(u.totalDeposited)], ['Total invested', 'UGX ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Total withdrawn', 'Br ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'Br ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'Br ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Total withdrawn', 'UGX ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'UGX ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'UGX ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 34;
   if (r.cycleDetected || r.downlineCycleDetected) { pdf.text(M, y, 'Warning: a cycle was found in the referral data; the walk stopped early.', 9, true, 'l', BAD); y += 16; }
   // 2. Team by level
@@ -1809,7 +1839,7 @@ function chainPdfBlob(r){
   const lvRows = levels.map(agg);
   if (lvRows.length) {
     const tot = { _bold: true, _lv: 'Total', n: downline.length, banned: lvRows.reduce((s, x) => s + x.banned, 0), dep: lvRows.reduce((s, x) => s + x.dep, 0), inv: lvRows.reduce((s, x) => s + x.inv, 0), wd: lvRows.reduce((s, x) => s + x.wd, 0), earn: lvRows.reduce((s, x) => s + x.earn, 0), payers: lvRows.reduce((s, x) => s + x.payers, 0) };
-    heading('2. Team by level', 'figures are the members\' own lifetime totals, in Br');
+    heading('2. Team by level', 'figures are the members\' own lifetime totals, in UGX');
     table([
       { h: 'Level', w: 70, k: x => x._lv === 'Total' ? 'Total' : 'Level ' + x._lv }, { h: 'Members', w: 70, r: 1, k: x => pdfMoney(x.n) }, { h: 'Have deposited', w: 90, r: 1, k: x => pdfMoney(x.payers) },
       { h: 'Banned', w: 60, r: 1, k: x => pdfMoney(x.banned) }, { h: 'Deposited', w: 105, r: 1, k: x => pdfMoney(x.dep) }, { h: 'Invested', w: 105, r: 1, k: x => pdfMoney(x.inv) },
@@ -1844,7 +1874,7 @@ function chainPdfBlob(r){
     need(60);
     pdf.rect(M, y - 2, W - 2 * M, 17, [0.85, 0.9, 1]);
     pdf.text(M + 6, y + 1.5, `Level ${lv}  -  ${pdfMoney(rows.length)} member${rows.length === 1 ? '' : 's'}`, 9.5, true, 'l', BLUE);
-    pdf.text(W - M - 6, y + 2, `deposited ${pdfMoney(a.dep)}   invested ${pdfMoney(a.inv)}   (Br)`, 8.5, false, 'r', INK);
+    pdf.text(W - M - 6, y + 2, `deposited ${pdfMoney(a.dep)}   invested ${pdfMoney(a.inv)}   (UGX)`, 8.5, false, 'r', INK);
     y += 21;
     table(dcols, rows);
   });
@@ -1960,7 +1990,7 @@ async function openUser(uid){
       <button class="btn ghost sm" id="pwCopyBtn" style="display:none">Copy</button>
     </div>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Only the owner can see this, and every look is written to the activity log. It hides again after 20 seconds.</div>
-    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+251[97]\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
+    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+2567\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Only fixes their profile phone (search/display/referral matching) -- they still log in exactly how they always have.</div>
     <div class="row">
       <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX"></div>
@@ -2010,8 +2040,8 @@ async function openUser(uid){
     <h4 style="margin:18px 0 8px;font-size:14px">Recharges (${(r.deposits||[]).length})</h4>
     ${(r.deposits||[]).length?`<div class="table-scroll" style="max-height:230px"><table><thead><tr><th>When</th><th>Amount</th><th>Paid to</th><th>Paid from</th><th>Status</th></tr></thead><tbody>
       ${r.deposits.map(d=>{
-        // "Paid to" is one of the admin's own bank / Telebirr numbers (assignedNumber) for a manual order.
-        const paidTo = esc(d.assignedNumber||'Not set');
+        // "Paid to": the gateway that took the recharge (older orders made before mobile money came back name the account that was paid).
+        const paidTo = esc(d.method==='marzpay' ? gwOf(d.gateway) : (d.assignedNumber||'Not set'));
         const paidFrom = esc(d.senderPhone||d.phone||'Not set');
         return `<tr><td style="white-space:nowrap">${fdate(d.createdAt)}</td><td><b>${ugx(d.amount, d.regionKey)}</b></td><td>${paidTo}</td><td>${paidFrom}</td><td>${statusPill(d.status)}</td></tr>`;
       }).join('')}
@@ -2208,7 +2238,7 @@ async function renderDeposits(){
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 4px">Deposits</h2>
-    <p class="muted" style="margin:0 0 12px">Every recharge order, all time. Approve a pending one only after you have seen the money land in your bank or Telebirr; Force-credit is for a recharge you have checked yourself.</p>
+    <p class="muted" style="margin:0 0 12px">Every recharge order, all time. A ${gwName('dep')} recharge is credited by itself the moment ${gwName('dep')} confirms it. <b>Check status</b> asks the gateway again; Force-credit is only for a recharge you have checked yourself.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
@@ -2225,10 +2255,10 @@ function drawDeps(){
   if(q) list = list.filter(d =>
     (d.referralCode||'').toLowerCase().includes(q) ||
     (qCore.length>=3 && phoneCore(d.accountPhone||d.phone).includes(qCore)) ||
-    (qCore.length>=3 && phoneCore(d.senderPhone||'').includes(qCore))
+    (qCore.length>=3 && phoneCore(d.senderPhone||d.marzPhone||'').includes(qCore))
   );
   $('depRows').innerHTML = list.length?list.map(d=>{
-    const isManual = d.method==='manual';
+    const isManual = d.method==='manual';   // older orders made before mobile money came back: shown, never credited by any automatic path
     const stuck = depNotCredited(d) || d.status==='initiating' || d.status==='pending' || d.status==='failed' || d.status==='review' || d.status==='awaiting_verification';
     const code = d.referralCode;
     // /admin/deposit/force-credit is verifyOwner-gated (crediting a deposit
@@ -2237,45 +2267,25 @@ function drawDeps(){
     // as every other owner-only control, rather than showing one that just
     // errors.
     let actions = '';
+    if (d.method==='marzpay' && d.status!=='matched') actions += `<button class="btn sm" data-bpdchk="${esc(d.id)}">Check status</button> `;
     if (SESSION_ROLE === 'owner' && stuck) {
       actions += `<button class="btn ok sm" data-force="${esc(d.id)}">Force-credit</button>`;
     }
+    const bpWhen = d.marzCheckedAt ? new Date(Number(d.marzCheckedAt)).toLocaleTimeString('en-GB',{timeZone:ADMIN_TZ,hour:'2-digit',minute:'2-digit'}) : '';
     const methodLabel = isManual
-      ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
-      : 'Recharge';
+      ? `Older recharge<br><span class="muted" style="font-size:11px">${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
+      : d.method==='marzpay'
+        ? `${gwOf(d.gateway)}<br><span class="muted" style="font-size:11px;word-break:break-all">${d.marzTxUuid?gwOf(d.gateway)+' ID: '+cp(d.marzTxUuid):'prompt not confirmed yet'}${d.marzPhone?'<br>Prompt sent to '+esc(d.marzPhone):''}${d.marzStateText?'<br>'+gwOf(d.gateway)+' says: '+esc(d.marzStateText)+(bpWhen?' · checked '+bpWhen:''):''}${d.marzNote?'<br>'+esc(d.marzNote):''}</span>`
+        : 'Recharge';
     const reviewNote = (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '')
       + (d.status==='failed' && d.failedVia ? `<br><span class="muted" style="font-size:11px">Closed as failed by: ${esc(d.failedVia)}</span>` : '')
       ;
-    // Owner: "only the sent message from after refresh on manual payment page
-    // should appear to admin panel in its full details so as admin verifies
-    // manually or rejects." Manual deposits are no longer credited by any
-    // automatic path, so this row IS the evidence -- approving on the
-    // one-line reviewReason alone would be approving blind.
-    //
-    // The message is rendered in a <pre> at its FULL length, deliberately not
-    // truncated: an operator SMS carries the transaction id and the exact
-    // amount near the end, which is precisely what a "…" would cut off. It is
-    // wrapped and scrollable instead so a long one cannot stretch the table.
-    // esc() then white-space:pre-wrap -- the text is a member-supplied string
-    // going into innerHTML, and it must render as the characters they sent,
-    // never as markup.
-    const smsChecks = [];
-    if (d.pastedSmsAmount != null) smsChecks.push(`Message amount: <b>${ugx(d.pastedSmsAmount)}</b> ${d.pastedSmsAmountMatches===true?'<span style="color:var(--ok)">matches the order</span>':d.pastedSmsAmountMatches===false?'<span style="color:var(--danger)">does NOT match the order</span>':''}`);
-    if (d.pastedSmsTxId) smsChecks.push(`Transaction id: <b>${esc(d.pastedSmsTxId)}</b>`);
-    if (d.pastedSmsCounterparty) smsChecks.push(`${d.pastedSmsDirection==='sent'?'Paid to':'Received from'}: <b>${esc(d.pastedSmsCounterparty)}</b> ${d.pastedSmsNumberMatches===true?'<span style="color:var(--ok)">the assigned number</span>':d.pastedSmsNumberMatches===false?'<span style="color:var(--danger)">NOT the assigned number</span>':''}`);
-    if (d.pastedSmsParsed === false) smsChecks.push('<span style="color:var(--warn,#dd6b00)">This server could not read the message automatically — read it yourself before approving.</span>');
-    if (d.pastedSmsSource === 'forwarder') smsChecks.push('<span class="muted">Arrived from the forwarder app, held for approval</span>');
-    const smsBlock = d.pastedSms ? `<tr class="sms-detail"><td colspan="8" style="background:rgba(0,0,0,.03);padding:10px 14px">
-        <div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.7;margin-bottom:6px">Payment message from the member${d.pastedAt?` · ${fdate(d.pastedAt)}`:''}</div>
-        <pre translate="no" data-no-i18n style="margin:0 0 8px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.5;max-height:190px;overflow:auto;background:var(--card,#fff);border:1px solid rgba(0,0,0,.12);border-radius:8px;padding:10px">${esc(d.pastedSms)}</pre>
-        ${smsChecks.length?`<div style="font-size:12px;line-height:1.7">${smsChecks.join('<br>')}</div>`:''}
-      </td></tr>` : '';
     // Owner: "let me see even user number he used to send besides account
     // and method" -- the "User" column is the member's own REGISTERED
     // account phone (accountPhone, from the users collection); the number
     // they actually paid FROM on this one order is a separate field
     // (senderPhone for a manual order, phone for an automatic one -- both
-    // captured server-side at /deposit/manual/submit,
+    // captured server-side when the order is made,
     // never shown here before this column existed) and can genuinely
     // differ, e.g. paying from a friend's or a shared phone.
     const paidFrom = d.senderPhone || d.phone || 'Not set';
@@ -2286,7 +2296,7 @@ function drawDeps(){
       <td><b>${ugx(d.amount, d.regionKey)}</b></td>
       <td>${esc(d.ref||'Not set')}</td>
       <td>${depNotCredited(d)?'<span class="pill-tag t-bad">Not credited</span>':statusPill(d.status)}${reviewNote}</td>
-      <td>${actions}</td></tr>${smsBlock}`;
+      <td>${actions}</td></tr>`;
   }).join(''):'<tr><td colspan="8" class="empty">No recharges</td></tr>';
   // Owner: "l want them to have... l can tap on a deposit to see user
   // details just like those when a user is tapped in user list" -- same
@@ -2299,6 +2309,7 @@ function drawDeps(){
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
   }));
+  document.querySelectorAll('[data-bpdchk]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); b.disabled=true; b.textContent='…'; const d=await api('/admin/deposit/marzpay-check',{depositId:b.dataset.bpdchk}); toast(d.message||d.status,d.status==='success'?(d.outcome==='credited'?'ok':''):'err'); renderDeposits(); }));
   document.querySelectorAll('[data-force]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
     if(!confirm('Credit this deposit? Only do this if you have verified the money actually landed.'))return;
@@ -2327,17 +2338,18 @@ async function quietRefreshDeposits(){
 }
 
 // ── WITHDRAWALS ──
-let _wits=[], _witFilter='pending';
+let _wits=[], _witFilter='pending', _witBankpay=false;
 async function renderWithdrawals(){
   const r = await api('/admin/withdrawals/list', {});
   if(staleTab('withdrawals')) return;
   if(loadFailed(r,'withdrawals')) return;
-  _wits = r.withdrawals||[];
+  _wits = r.withdrawals||[]; _witBankpay = !!r.marzpayPayout;
   const counts = r.counts || {};
   // subagent-audit-caught: 'sending' had no filter tab of its own, so an
   // admin could only ever find one via "All" -- added alongside the fix
   // that finally gave it an action button (Reject) too.
-  const subs = [['pending','Pending'],['processing','Processing'],['sending','Sending'],['processed','Processed'],['declined','Declined'],['all','All']];
+  const subs = [['pending','Pending'],['processing','Processing'],['processed','Processed'],['declined','Declined'],['all','All']];
+  const witCount = k => k==='processing' ? (counts.processing||0)+(counts.sending||0) : (counts[k]||0);   // a payout the gateway is still working on counts as Processing
   const pbd = r.processedByDay||[];
   const maxP = Math.max(1, ...pbd.map(d=>d.count));
   const rows = pbd.slice().reverse();
@@ -2349,28 +2361,36 @@ async function renderWithdrawals(){
     <tbody>${rows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
     <h2 class="sec" style="margin:0 0 12px">Withdrawals</h2>
-    <p class="muted" style="margin:0 0 12px">Every withdraw request waits here as <b>Pending</b>. Send the money yourself from your bank or Telebirr app to the account on the row, then tap <b>Mark as paid</b>. Marking a row paid only records a payment you have already made, it never sends anything.</p>
+    <p class="muted" style="margin:0 0 12px">Every withdraw request waits here as <b>Pending</b>. Press <b>Approve</b> and the money is sent from your ${gwName()} balance: the row moves to <b>Processing</b> and turns <b>Processed</b> when ${gwName()} confirms it. If you paid someone yourself, use <b>Paid by hand</b> (it only records a payment you have already made).</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
     <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
-    <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:(counts[k]?` (${counts[k]})`:' (0)')}</button>`).join('')}</div>
+    ${_witBankpay?'<div class="panel-card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div style="flex:1">'+balLabel()+': <b id="witBpBal">…</b></div><button class="btn sm" id="witBpBalBtn" type="button">Refresh</button></div>':''}
+    <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:` (${witCount(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
   $('witSearch').addEventListener('input', drawWits);
+  if($('witBpBalBtn')) $('witBpBalBtn').onclick=()=>paintBpBal(true);
+  paintBpBal();
   drawWits();
 }
 function witStatusPill(w){
-  if(w.status==='pending') return `<span class="pill-tag t-warn">Awaiting approval</span>`;
+  if(w.status==='pending' && !w.marzNote && !w.marzNote) return `<span class="pill-tag t-warn">Awaiting approval</span>`;
   // subagent-audit-caught: 'sending' (left by an older build,
   // see server.js's own comment on this status) fell through to the plain
   // gray default label with no explanation and, until the fix below, no
   // action button either -- an admin had no way to tell this apart from a
   // normal in-progress state.
+  if(w.status==='sending' && w.payoutMethod==='marzpay'){
+    const when = w.marzCheckedAt ? new Date(Number(w.marzCheckedAt)).toLocaleTimeString('en-GB',{timeZone:ADMIN_TZ,hour:'2-digit',minute:'2-digit'}) : '';
+    return `<span class="pill-tag t-warn">Processing</span>${w.marzNote?`<br><span class="muted" style="font-size:11px">${esc(w.marzNote)}</span>`:''}<br><span class="muted" style="font-size:11px;word-break:break-all">${w.marzStateText?gwOf(w.payGateway)+': '+esc(w.marzStateText)+(when?' &middot; checked '+when:''):'Sent to '+gwOf(w.payGateway)+', waiting for its answer'}</span>`;
+  }
   if(w.status==='sending') return `<span class="pill-tag t-bad">Stuck sending</span>`;
+  if(w.status==='pending' && (w.marzNote||w.marzNote)) return `<span class="pill-tag t-warn">Awaiting approval</span><br><span class="muted" style="font-size:11px">${esc(w.marzNote||w.marzNote)}</span>`;
   return statusPill(w.status);
 }
 function drawWits(){
-  let list = _witFilter==='all' ? _wits : _wits.filter(w=>w.status===_witFilter);
+  let list = _witFilter==='all' ? _wits : _wits.filter(w=>w.status===_witFilter || (_witFilter==='processing' && w.status==='sending'));
   const raw = ($('witSearch')?.value||'').trim();
   const q = raw.toLowerCase(), qCore = phoneCore(raw);
   if(q) list = list.filter(w =>
@@ -2380,11 +2400,13 @@ function drawWits(){
   $('witRows').innerHTML = list.length?list.map(w=>{
     const code = w.referralCode;
     const who = esc(w.accountPhone||'') + (w.holder ? `<br><span class="muted" style="font-size:11px">${esc(w.holder)}</span>` : '');   // the MEMBER's number first, then the payee's name
-    const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px">${esc(w.phone||'')}</span>`;
-    return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
+    const dest = `${esc(w.network||'Not set')}<br><span class="muted" style="font-size:11px">${esc(w.phone||'')}</span>`
+      + (w.marzTxUuid?`<br><span class="muted" style="font-size:11px;word-break:break-all">${gwOf(w.payGateway)} ID: ${cp(w.marzTxUuid)}</span>`:'');
+    return `<tr class="clickable" data-uid="${esc(w.userId)}"><td>${fdate(w.createdAt)}${w.ref?`<br>${cp(w.ref)}`:''}</td><td>${who}${code?`<br><span class="muted">${esc(code)}</span>`:''}</td>
     <td>${ugx(w.amount, w.regionKey)}</td><td><b>${ugx(w.net, w.regionKey)}</b></td><td>${dest}</td>
     <td>${witStatusPill(w)}${w.processedBy?`<br><span class="muted" style="font-size:11px">by ${esc(w.processedBy)} · ${fdate(w.processedAt)}</span>`:w.declinedBy?`<br><span class="muted" style="font-size:11px">declined by ${esc(w.declinedBy)} · ${fdate(w.declinedAt)}</span>`:''}</td>
-    <td>${w.status==='pending'?`<button class="btn ok sm" data-proc="${esc(w.id)}">Mark as paid</button> ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
+    <td>${w.status==='pending'?`${_witBankpay?`<button class="btn sm" data-bp="${esc(w.id)}">Approve</button> <button class="btn ghost sm" data-proc="${esc(w.id)}">Paid by hand</button>`:`<button class="btn ok sm" data-proc="${esc(w.id)}">Mark as paid</button>`} ${SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:''}`
+      :w.status==='sending'&&w.payoutMethod==='marzpay'?`<button class="btn sm" data-bpchk="${esc(w.id)}">Check status</button>${SESSION_ROLE==='owner'&&true?` <button class="btn danger sm" data-bprel="${esc(w.id)}">Release</button>`:''}`
       :w.status==='processing'?(SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}">Reject</button>`:'')
       :w.status==='sending'?(SESSION_ROLE==='owner'?`<button class="btn danger sm" data-rej="${esc(w.id)}" data-rej-sending="1">Reject</button>`:'<span class="muted" style="font-size:11px">Owner only</span>')
       :''}</td></tr>`;
@@ -2398,7 +2420,13 @@ function drawWits(){
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
   }));
-  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); if(!confirm('Only do this AFTER you have actually sent the money from your bank or Telebirr app to the account on this row.\n\nThis records the payout as paid and closes it. It does not send anything.'))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-proc]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); if(!confirm('Only do this AFTER you have actually sent the money (the amount shown) to the wallet number on this row.\n\nThis records the payout as paid and closes it. It does not send anything.'))return; b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/process',{withdrawalId:b.dataset.proc}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-bp]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
+    const w=_wits.find(x=>x.id===b.dataset.bp)||{};
+    if(!confirm('Approve this withdrawal?\n\n'+ADMIN_CURSYM+' '+Number(w.net).toLocaleString('en-US')+' goes to '+(w.network||'')+' '+(w.phone||'')+' ('+(w.holder||'')+') from your '+gwName()+' balance.\n\nThe row moves to Processing and turns Processed when '+gwName()+' confirms it.'))return;
+    b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/marzpay',{withdrawalId:b.dataset.bp}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-bpchk]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); b.disabled=true;b.textContent='…'; const d=await api('/admin/withdraw/marzpay-check',{withdrawalId:b.dataset.bpchk}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
+  document.querySelectorAll('[data-bprel]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation(); if(!confirm('Only release this if '+gwName()+' never received it (check '+gwName()+'\'s own page first). It goes back to Pending so it can be sent again.'))return; b.disabled=true; const d=await api('/admin/withdraw/marzpay-release',{withdrawalId:b.dataset.bprel}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderWithdrawals(); refreshBadges(); }));
   document.querySelectorAll('[data-rej]').forEach(b=>b.addEventListener('click',async(e)=>{ e.stopPropagation();
     const reason=prompt(b.dataset.rejSending
       ? 'Only reject this if you have CONFIRMED that this payout was NOT actually sent. If you already paid it, do nothing here -- rejecting now would refund the member on top of a real payout.\n\nReason for rejection?'
@@ -2411,15 +2439,15 @@ async function quietRefreshWithdrawals(){
   const r = await api('/admin/withdrawals/list', {});
   if(staleTab('withdrawals') || !$('witRows')) return;
   if(r.status!=='success') return;
-  _wits = r.withdrawals||[];
+  _wits = r.withdrawals||[]; _witBankpay = !!r.marzpayPayout;
   const counts = r.counts || {};
   // subagent-audit-caught: 'sending' had no filter tab of its own, so an
   // admin could only ever find one via "All" -- added alongside the fix
   // that finally gave it an action button (Reject) too.
-  const subs = [['pending','Pending'],['processing','Processing'],['sending','Sending'],['processed','Processed'],['declined','Declined'],['all','All']];
+  const subs = [['pending','Pending'],['processing','Processing'],['processed','Processed'],['declined','Declined'],['all','All']];
   document.querySelectorAll('[data-wf]').forEach(b=>{
     const k=b.dataset.wf, l=(subs.find(s=>s[0]===k)||[])[1]||k;
-    b.textContent = `${l}${k==='all'?` (${_wits.length})`:(counts[k]?` (${counts[k]})`:' (0)')}`;
+    b.textContent = `${l}${k==='all'?` (${_wits.length})`:` (${k==='processing'?(counts.processing||0)+(counts.sending||0):(counts[k]||0)})`}`;
   });
   drawWits();
 }
@@ -2523,7 +2551,7 @@ function editProduct(p, order){
     <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
     <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
-      Upcoming above overrides both. Times are Ethiopia time.</div>
+      Upcoming above overrides both. Times are Uganda time (UTC+3).</div>
     <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
     <input id="pOpenAt" type="datetime-local" value="${p.openAt?openAtToField(p.openAt):''}">
     <div class="row2">
@@ -2600,7 +2628,7 @@ function editProduct(p, order){
       expectedReturn:$('pRet').value, multiplier:_retIsTruth?'':$('pMult').value, cycle:$('pCycle').value, buyLimit:$('pLimit').value, vip:$('pVip').value, orderGift:$('pGift').value, order:$('pOrder').value,
       image, active:$('pActive').checked, comingSoon:$('pSoon').checked,
       // datetime-local has no zone, so the browser reads it as local time --
-      // which for the owner IS Ethiopia time. Sent as epoch ms so the server
+      // which for the owner IS Uganda time. Sent as epoch ms so the server
       // never has to guess a zone.
       openAt: $('pOpenAt').value ? fieldToOpenAt($('pOpenAt').value) : '',
       openFrom: $('pOpenFrom').value, openTo: $('pOpenTo').value };
@@ -2657,7 +2685,7 @@ async function renderMessages(){
       <div class="panel-card" style="margin-bottom:10px">
         <div style="font-weight:700">${esc(m.title||'')}</div>
         <div class="muted" style="font-size:11.5px;margin:2px 0 6px">${esc(m.id)} &middot; ${esc(m.date||'')} ${esc(m.time||'')}${ADMIN_REGIONS.length>1
-          ? ' &middot; ' + (!m.regionKey || m.regionKey==='all' ? 'every country' : esc('Ethiopia'))
+          ? ' &middot; ' + (!m.regionKey || m.regionKey==='all' ? 'every country' : esc('Uganda'))
           : ''}</div>
         <div style="font-size:13px;white-space:pre-line">${esc(m.body||'')}</div>
         ${m.image?`<img class="img-thumb" src="${esc(m.image)}" style="margin-top:8px;max-width:160px" alt="">`:''}
@@ -2746,7 +2774,7 @@ async function renderPromoCodes(){
       const cCur = c.regionKey && c.regionKey !== 'all' ? c.regionKey : undefined;
       const rewardCol = c.minReward===c.maxReward ? ugx(c.minReward, cCur) : `${ugx(c.minReward, cCur)} – ${ugx(c.maxReward, cCur)}`;
       const claimedCol = c.uses ? `<b>${ugx(c.totalClaimed, cCur)}</b>` : '<span class="muted">Not claimed yet</span>';
-      return `<tr><td><b class="mono">${esc(String(c.code||'').toUpperCase())}</b> <button class="btn sm ghost" data-copy="${esc(String(c.code||'').toUpperCase())}" title="Copy code">Copy</button>${c.buyersOnly?' <span class="pill-tag t-ok" title="Only members who have bought a product can claim this code">Buyers only</span>':''}</td><td>${rewardCol}</td>${ADMIN_REGIONS.length>1?`<td>${c.regionKey==='all'?'<span class="muted">All countries</span>':esc('Ethiopia')}</td>`:''}<td>${c.uses||0} / ${c.maxUses||'∞'}</td>
+      return `<tr><td><b class="mono">${esc(String(c.code||'').toUpperCase())}</b> <button class="btn sm ghost" data-copy="${esc(String(c.code||'').toUpperCase())}" title="Copy code">Copy</button>${c.buyersOnly?' <span class="pill-tag t-ok" title="Only members who have bought a product can claim this code">Buyers only</span>':''}</td><td>${rewardCol}</td>${ADMIN_REGIONS.length>1?`<td>${c.regionKey==='all'?'<span class="muted">All countries</span>':esc('Uganda')}</td>`:''}<td>${c.uses||0} / ${c.maxUses||'∞'}</td>
       <td>${claimedCol}</td>
       <td><span class="pill-tag ${statusClass}">${statusLabel}</span></td>
       <td>${c.expiresAt?fdate(c.expiresAt):'<span class="muted">Never</span>'}</td>
@@ -2858,7 +2886,6 @@ const AUDIT_LABELS = {
   user_pin_reset:'Trade Password reset',
   user_deleted:'User account deleted', settings_updated:'Settings updated',
   banner_set:'Banner changed', announcement_image_set:'Announcement image changed',
-  manual_pay_image_set:'Manual-pay screen image changed',
   products_saved:'Products saved',
   product_deleted:'Product deleted', products_cleared:'All products cleared', products_synced:'Product pricing synced to defaults',
   deposit_force_credited:'Recharge force-credited', deposit_synced_credited:'Recharge credited by Sync', giftcode_generated:'Gift codes generated', giftcode_deactivated:'Gift code deactivated',
@@ -3025,110 +3052,89 @@ function applyAdminBrandName(name){
 // sharing renderSettings()'s, same self-contained pattern every other tab
 // already uses -- one extra round of these 4 small fetches on switching
 // tabs, in exchange for not threading one function's closure across two.
-// ── PAYMENT NUMBERS (bank / wallet accounts members pay into) ──
-// Owner: "make when l can put payment numbers from admin panel ... make when l can upload the logos,
-// so system will remove background so that they fit perfectly". Each entry is one row on the member's
-// "Please choose payment" page. The logo goes through fileToCutoutPng(): the background connected to the
-// picture edge is cleared and the picture is cropped tight, so it sits perfectly inside the round frame.
-let _payRows = [], _payEdit = null, _payLogo = undefined;
+// ── PAYMENT: MarzPay and PesaJet (UGX). The API keys live only in the server's secrets (MARZPAY_KEY, PESAJET_API_KEY); nothing secret is typed here.
+let _bp = null, _paySet = {};
 async function renderPayNumbers(){
-  const r = await api('/admin/pay-channels/list', {});
+  const st = await api('/admin/settings');
   if (staleTab('paynumbers')) return;
-  _payRows = (r && r.channels) || [];
-  _payEdit = null; _payLogo = undefined;
-  drawPayNumbers();
+  _paySet = (st && st.settings) || {}; setAdminGwSel(_paySet);
+  try { const b = await api('/admin/marzpay'); _bp = b && b.status === 'success' ? b : null; } catch (_) { _bp = null; }
+  drawPayMarz();
 }
-function payLogoBox(src, size){
-  size = size || 44;
-  return src
-    ? `<div style="width:${size}px;height:${size}px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:#fff"><img src="${esc(src)}" alt="" style="max-width:76%;max-height:76%;object-fit:contain"></div>`
-    : `<div style="width:${size}px;height:${size}px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;border:1px dashed var(--line);color:var(--muted,#888);font-size:11px">No logo</div>`;
-}
-function drawPayNumbers(){
-  const e = _payEdit;
-  const logoNow = e ? (_payLogo === undefined ? (e.logo || '') : _payLogo) : '';
-  const form = e ? `
-    <div class="panel-card">
-      <h3 style="margin:0 0 10px;font-size:15px">${e.id ? 'Edit payment number' : 'Add payment number'}</h3>
-      <div class="row">
-        <div><label>Name members see</label><input id="pcName" maxlength="60" value="${esc(e.name || '')}" placeholder="Commercial Bank of Ethiopia"></div>
-        <div><label>Type</label><select id="pcKind"><option value="bank"${e.kind !== 'wallet' ? ' selected' : ''}>Bank</option><option value="wallet"${e.kind === 'wallet' ? ' selected' : ''}>Wallet (Telebirr)</option></select></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>Account name</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Ashenafi"></div>
-        <div><label>Account number</label><input id="pcAccNo" maxlength="40" value="${esc(e.accountNumber || '')}" placeholder="1000809418239"></div>
-      </div>
-      <div class="banner-row" style="margin-top:10px">
-        ${payLogoBox(logoNow, 52)}
-        <div style="flex:1;min-width:0;font-size:12px">${logoNow ? 'Logo ready (background removed)' : '<span class="muted">No logo yet</span>'}</div>
-        ${logoNow ? '<button class="btn danger sm" id="pcLogoClear" type="button">Remove logo</button>' : ''}
-      </div>
-      <label class="btn block file-btn" style="margin-top:10px">Upload logo<input type="file" id="pcLogoFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:6px 0 0;font-size:12px">Upload the logo as it is. The system clears the background around it and crops it so it fits the round frame.</p>
-      <div class="row" style="margin-top:10px;align-items:end">
-        <div><label>Order (smaller first)</label><input id="pcOrder" type="number" min="0" max="999" value="${esc(e.order != null ? e.order : _payRows.length)}"></div>
-        <div><label style="display:flex;align-items:center;gap:8px;margin-top:22px"><input id="pcActive" type="checkbox" style="width:auto"${e.active === false ? '' : ' checked'}> Show to members</label></div>
-      </div>
-      <div class="row" style="margin-top:14px"><button class="btn block" id="pcSave" type="button">Save</button><button class="btn ghost block" id="pcCancel" type="button">Cancel</button></div>
-    </div>` : '';
-  $('content').innerHTML = `
-    <h2 class="sec">Payment numbers</h2>
-    <p class="muted" style="margin:0 0 12px">These are the accounts members pay into on the recharge page (a bank account, a Telebirr wallet and so on). Each one appears as a row under &ldquo;Please choose payment&rdquo; with its logo. A member who taps <b>switch</b> goes back to this list.</p>
-    ${form}
-    ${e ? '' : '<button class="btn block" id="pcAdd" type="button" style="margin-bottom:14px">Add payment number</button>'}
-    <div class="panel-card">
-      ${_payRows.length ? _payRows.map(c => `
-        <div class="banner-row" data-pcid="${esc(c.id)}">
-          ${payLogoBox(c.logo, 44)}
-          <div style="flex:1;min-width:0;font-size:13px">
-            <b data-no-i18n>${esc(c.name)}</b> <span class="pill-tag ${c.active === false ? 't-bad' : 't-ok'}" style="font-size:10px">${c.active === false ? 'Hidden' : 'Showing'}</span>
-            <div class="muted" style="font-size:12px" data-no-i18n>${esc(c.accountName)} &middot; ${esc(c.accountNumber)} &middot; ${c.kind === 'wallet' ? 'Wallet' : 'Bank'}</div>
-          </div>
-          <button class="btn ghost sm" data-pc-edit="${esc(c.id)}" type="button">Edit</button>
-          <button class="btn danger sm" data-pc-del="${esc(c.id)}" type="button">Delete</button>
-        </div>`).join('') : '<p class="muted" style="margin:0">No payment numbers yet. Until you add one, members cannot recharge by bank or wallet.</p>'}
+function drawPayMarz(){
+  const mz = _bp, conn = !!(mz && mz.configured), pjConn = !!(mz && mz.pesajetConfigured), gD = (mz && mz.depositGateway === 'pesajet') ? 'pesajet' : 'marzpay', gP = (mz && mz.payoutGateway === 'pesajet') ? 'pesajet' : 'marzpay', nD = gwOf(gD), nP = gwOf(gP);
+  const sw = (id, on, label, hint) => `<label style="display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer"><input id="${id}" type="checkbox" style="width:auto;margin-top:3px"${on ? ' checked' : ''}><span><b>${label}</b><br><span class="muted" style="font-size:12.5px">${hint}</span></span></label>`;
+  const strip = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
+      <div class="stat"><div class="n" style="color:${conn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (conn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${conn ? 'The MarzPay key is set' : 'MarzPay: add MARZPAY_KEY to the server secrets'}</div></div>
+      <div class="stat"><div class="n" style="color:${pjConn ? 'var(--ok)' : 'var(--danger)'}">${mz ? (pjConn ? 'Connected' : 'Not connected') : 'Unknown'}</div><div class="l">${pjConn ? 'The PesaJet key is set. No webhook is used: payments are checked with PesaJet every few seconds' : 'PesaJet: add PESAJET_API_KEY to the server secrets'}</div></div>
+      <div class="stat"><div class="n" id="bpBal">&hellip;</div><div class="l">${gP === 'pesajet' ? 'Net through PesaJet (our own record)' : nP + ' balance (payouts come from it)'}</div><button class="btn sm" id="bpBalBtn" type="button" style="margin-top:8px">Refresh</button></div>
+      <div class="stat"><div class="n">${mz && mz.enabled === false ? 'Off' : 'On'} / ${mz && mz.payoutEnabled ? 'On' : 'Off'}</div><div class="l">Recharges / Withdrawals through ${nD === nP ? nD : nD + ' / ' + nP}</div></div>
     </div>`;
-  const add = $('pcAdd'); if (add) add.onclick = () => { _payEdit = { active: true, kind: 'bank' }; _payLogo = undefined; drawPayNumbers(); };
-  $('content').querySelectorAll('[data-pc-edit]').forEach(b => b.onclick = () => { _payEdit = _payRows.find(r => r.id === b.dataset.pcEdit) || null; _payLogo = undefined; drawPayNumbers(); });
-  $('content').querySelectorAll('[data-pc-del]').forEach(b => b.onclick = async () => {
-    const row = _payRows.find(r => r.id === b.dataset.pcDel); if (!row) return;
-    if (!window.confirm('Delete "' + row.name + '"? Members will no longer see it.')) return;
-    b.disabled = true;
-    const d = await api('/admin/pay-channels/delete', { id: row.id });
-    toast(d.status === 'success' ? 'Deleted' : (d.message || 'Could not delete'), d.status === 'success' ? 'ok' : 'err');
-    renderPayNumbers();
-  });
-  const cancel = $('pcCancel'); if (cancel) cancel.onclick = () => { _payEdit = null; _payLogo = undefined; drawPayNumbers(); };
-  const file = $('pcLogoFile');
-  if (file) file.addEventListener('change', async ev => {
-    const f = ev.target.files[0]; if (!f) return; ev.target.value = '';
-    keepPayForm();
-    try {
-      toast('Processing logo…', 'ok');
-      _payLogo = await fileToCutoutPng(f, 256);
-      toast('Logo ready (background removed)', 'ok');
-      drawPayNumbers();
-    } catch (err) { toast(err.message || 'Could not process the logo', 'err'); }
-  });
-  const clr = $('pcLogoClear'); if (clr) clr.onclick = () => { keepPayForm(); _payLogo = ''; drawPayNumbers(); };
-  const save = $('pcSave');
-  if (save) save.onclick = async () => {
-    keepPayForm();
-    const body = { id: _payEdit.id, name: _payEdit.name, kind: _payEdit.kind, accountName: _payEdit.accountName, accountNumber: _payEdit.accountNumber, order: _payEdit.order, active: _payEdit.active };
-    if (_payLogo !== undefined) body.logo = _payLogo;
-    save.disabled = true;
-    const d = await api('/admin/pay-channels/save', body);
-    toast(d.status === 'success' ? 'Saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
-    if (d.status === 'success') renderPayNumbers(); else save.disabled = false;
+  const gwSel = (id, cur) => `<select id="${id}" style="max-width:260px"><option value="marzpay"${cur === 'marzpay' ? ' selected' : ''}>MarzPay</option><option value="pesajet"${cur === 'pesajet' ? ' selected' : ''}>PesaJet</option></select>`;
+  const gw = `
+    <div class="panel-card">
+      <h3 style="margin:0 0 4px;font-size:15px">Which gateway?</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Choose where members' recharges and your withdrawals go. You can change it any time: a payment already sent always stays with the gateway that made it, so nothing is lost or paid twice. The gateway you choose must show <b>Connected</b> above.</p>
+      <div class="row"><div><label>Recharges go through</label>${gwSel('mzGwDep', gD)}</div><div><label>Withdrawals go through</label>${gwSel('mzGwPay', gP)}</div></div>
+      ${gD === 'pesajet' || gP === 'pesajet' ? `<p class="muted" style="margin:10px 0 0;font-size:12px">${'No webhook is needed: leave it empty in the PesaJet dashboard. Potato asks PesaJet about every payment itself, so a payment is settled a few seconds after PesaJet confirms it.'} PesaJet publishes no balance, so the cards show our own record of the money that went through it.</p>` : ''}
+    </div>`;
+  const moved = (pjConn || gD === 'pesajet' || gP === 'pesajet') ? `
+    <div class="panel-card" style="margin-top:12px" id="pjMoved">
+      <h3 style="margin:0 0 4px;font-size:15px">PesaJet money moved</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Potato's own record of what went through PesaJet. PesaJet publishes no balance endpoint, so this is not the float in your PesaJet account, and it cannot see PesaJet's fees or anything settled out to a bank.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px" id="pjMovedBody"><div class="muted">&hellip;</div></div>
+    </div>` : '';
+  const rc = `
+    <div class="panel-card" style="margin-top:12px">
+      <h3 style="margin:0 0 4px;font-size:15px">Recharges</h3>
+      <p class="muted" style="margin:0 0 6px;font-size:13px">Members tap Pay on the Recharge page and a request goes to their phone (MTN or Airtel). They enter their PIN to approve it. Their wallet is credited by itself when MarzPay confirms, and a request nobody approves closes after 15 minutes.</p>
+      ${sw('mzOn', !(mz && mz.enabled === false), 'Members can recharge with ' + nD, 'Untick to close recharges.')}
+      <div style="margin-top:10px"><label>MarzPay notification address (sent to MarzPay with every request, nothing to enter)</label><input readonly value="${esc((mz && mz.notifyUrl) || '')}" onclick="this.select()"></div>
+    </div>`;
+  const wd = `
+    <div class="panel-card" style="margin-top:12px">
+      <h3 style="margin:0 0 4px;font-size:15px">Withdrawals</h3>
+      <p class="muted" style="margin:0 0 6px;font-size:13px">With this on, <b>Approve</b> on a pending withdrawal sends the money from your MarzPay balance and moves the row to <b>Processing</b>; it turns <b>Processed</b> when MarzPay confirms. Nothing is ever sent by itself. MarzPay pays <b>MTN Money</b> and <b>Airtel Money</b> numbers only, in whole shillings. Anything else: use <b>Paid by hand</b>.</p>
+      ${sw('mzPoOn', !!(mz && mz.payoutEnabled), 'Approve sends withdrawals through ' + nP, 'Untick to approve by hand only.')}
+      <div style="margin-top:10px"><label>MarzPay payout notification address (sent to MarzPay with every payout)</label><input readonly value="${esc((mz && mz.payoutNotifyUrl) || '')}" onclick="this.select()"></div>
+    </div>`;
+  const cb = `
+    <div class="panel-card" style="margin-top:12px">
+      <h3 style="margin:0 0 4px;font-size:15px">Callbacks: is the gateway calling us?</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Every call MarzPay makes to this server is listed with what the server did with it. The server never trusts the call itself: it asks MarzPay's API what really happened. <b>Empty</b> means MarzPay has not reached us yet; recharges are still found by the 30-second check.</p>
+      <div class="row"><button class="btn sm" id="bpLogRefresh" type="button">Refresh</button></div>
+      <div class="table-scroll" style="max-height:340px"><table><thead><tr><th>When</th><th>What</th><th>Request</th><th>Result</th></tr></thead><tbody id="bpLogRows"><tr><td colspan="4" class="muted">&hellip;</td></tr></tbody></table></div>
+    </div>`;
+  $('content').innerHTML = `<h2 class="sec">Payment</h2>${strip}${gw}${moved}${rc}${wd}${cb}<div style="margin-top:12px"><button class="btn block" id="bpSave" type="button">Save</button></div>`;
+  if ($('bpBalBtn')) { $('bpBalBtn').onclick = () => paintBpBal(true); if (mz && mz.configured) paintBpBal(); else $('bpBal').textContent = 'Not connected'; }
+  if ($('pjMovedBody')) api('/admin/pesajet/summary', {}).then(d => {
+    const box = $('pjMovedBody'); if (!box) return;
+    if (d.status !== 'success') { box.innerHTML = '<div class="muted">' + esc(d.message || 'Could not read the PesaJet summary') + '</div>'; return; }
+    const f = n => (d.currency || ADMIN_CURSYM) + ' ' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 }), q = d.summary || {};
+    const cell = (n, l, c) => '<div class="stat"><div class="n">' + f(n) + '</div><div class="l">' + l + (c != null ? ' (' + c + ')' : '') + '</div></div>';
+    box.innerHTML = cell(q.collected, 'Collected', q.collectedCount) + cell(q.paidOut, 'Paid out', q.paidOutCount) + cell(q.pendingIn, 'Waiting in', q.pendingInCount) + cell(q.pendingOut, 'Waiting out', q.pendingOutCount) + cell(q.net, 'Net through PesaJet');
+  }).catch(() => {});
+  const loadLog = async () => {
+    if (!$('bpLogRows')) return;
+    const d = await api('/admin/payment/log', {});
+    if (!$('bpLogRows')) return;
+    if (d.status !== 'success') { $('bpLogRows').innerHTML = '<tr><td colspan="4" class="empty">'+esc(d.message||'Could not load')+'</td></tr>'; return; }
+    const rows = (d.rows || []).filter(r => /^marz-/.test(r.kind || ''));
+    const t = x => new Date(Number(x)).toLocaleString('en-GB',{timeZone:ADMIN_TZ,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const kind = k => /pesajet/.test(k) ? 'PesaJet notice' : /deposit/.test(k) ? 'Recharge notice' : /payout/.test(k) ? 'Withdrawal notice' : 'Notice';
+    $('bpLogRows').innerHTML = rows.length ? rows.map(r=>`<tr><td>${t(r.at)}</td><td>${kind(r.kind)}<br><span class="muted" style="font-size:11px">${esc(r.method)} from ${esc(r.ip)}</span></td><td>${esc(r.order||'')}</td><td style="color:${/^refused|failed|error/i.test(r.result)?'var(--danger)':/credited|processed/.test(r.result)?'var(--ok)':''}">${esc(r.result)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">No call from MarzPay has reached this server yet.</td></tr>';
   };
-}
-// Copies what is typed in the form back into the entry being edited, so a redraw (after choosing a logo) keeps it.
-function keepPayForm(){
-  if (!_payEdit || !$('pcName')) return;
-  _payEdit = Object.assign({}, _payEdit, {
-    name: $('pcName').value, kind: $('pcKind').value, accountName: $('pcAccName').value, accountNumber: $('pcAccNo').value,
-    order: $('pcOrder').value === '' ? undefined : Number($('pcOrder').value), active: $('pcActive').checked,
-  });
+  if ($('bpLogRefresh')) { $('bpLogRefresh').onclick = loadLog; loadLog(); }
+  const sv = $('bpSave');
+  if (sv) sv.onclick = async () => {
+    sv.disabled = true;
+    const d = await api('/admin/settings/update', { settings: { marzpayEnabled: $('mzOn').checked, marzpayPayoutEnabled: $('mzPoOn').checked, ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value } });
+    sv.disabled = false;
+    toast(d.status === 'success' ? 'Payment saved' : (d.message || 'Could not save'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success' && _bp) { _bp = Object.assign({}, _bp, { enabled: $('mzOn').checked, payoutEnabled: $('mzPoOn').checked, depositGateway: $('mzGwDep').value, payoutGateway: $('mzGwPay').value }); setAdminGwSel({ ugDepositGateway: $('mzGwDep').value, ugPayoutGateway: $('mzGwPay').value }); drawPayMarz(); }
+  };
 }
 async function renderBanners(){
   const [r, br, cir, bar, annr] = await Promise.all([
@@ -3511,7 +3517,7 @@ function wireBannerHandlers(){
   wirePotatoImageSlot('profilelogo', 'profileLogoFile', 'profileLogoClear', 'Profile logo saved, live for every member', 'Profile logo removed');
   wirePotatoImageSlot('logo', 'brandLogoFile', 'brandLogoClear', 'Brand logo saved', 'Brand logo removed');
 }
-// "Opens at" is typed in the REGION's time (Ethiopia), whatever time zone the admin's own browser is in; the server judges it the same way.
+// "Opens at" is typed in the REGION's time (Uganda, UTC+3), whatever time zone the admin's own browser is in; the server judges it the same way.
 var REGION_OFF_MIN = 180;
 function openAtToField(ms){ return new Date(Number(ms) + REGION_OFF_MIN * 60000).toISOString().slice(0, 16); }
 function fieldToOpenAt(v){ const t = Date.parse(v + ':00Z'); return Number.isFinite(t) ? t - REGION_OFF_MIN * 60000 : ''; }

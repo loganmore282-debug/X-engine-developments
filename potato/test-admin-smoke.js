@@ -29,8 +29,8 @@ setTimeout(async () => {
     dom.window.document.getElementById('keyInput').value = 'test-key';
     dom.window.document.getElementById('loginBtn').click();
     await new Promise(resolve => setTimeout(resolve, 100));
-    assert.match(dom.window.document.getElementById('content').textContent, /Br 12,345/);
-    console.log('Admin initializes with six translations and no country switch: pass');
+    assert.match(dom.window.document.getElementById('content').textContent, /UGX 12,345/);
+    console.log('Admin initializes in English with no language or country switch: pass');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { dom.window.close(); }
 }, 300);

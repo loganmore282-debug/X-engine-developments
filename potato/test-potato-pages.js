@@ -71,13 +71,13 @@ async function member() {
 
   // ---- bank cards
   const C = await member();
-  const save = (phone, net = 'Telebirr') => J('POST', '/bank/save', { holder: 'Test Holder', network: net, phone }, C.tok);
+  const save = (phone, net = 'MTN Mobile Money') => J('POST', '/bank/save', { holder: 'Test Holder', network: net, phone }, C.tok);
   const p1 = ph(), p2 = ph(), p3 = ph(), p4 = ph(), p5 = ph(), p6 = ph();
   r = await save(p1, 'Stanbic Bank'); ok(r.s === 400, 'a bank name is refused: Bank Name is MTN or Airtel only', r.j);
   r = await J('POST', '/bank/supported-banks', {}, C.tok); ok(r.s === 404, 'there is no bank list route any more', r.s);
   r = await save(p1); ok(r.j.status === 'success', 'first card saved', r.j);
   r = await save(p1); ok(r.s === 409 && r.j.code === 'CARD_EXISTS', 'the same card again is refused', r.j);
-  r = await save(p2, 'Telebirr'); ok(r.j.status === 'success', 'second card saved', r.j);
+  r = await save(p2, 'MTN Mobile Money'); ok(r.j.status === 'success', 'second card saved', r.j);
   let list = (await J('GET', '/bank/list', null, C.tok)).j.accounts;
   ok(list.length === 2 && list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).phone.endsWith(p1.slice(1)), 'two cards, the first one is the active card', list);
   const second = list.find(x => !x.isDefault);
@@ -86,11 +86,11 @@ async function member() {
   ok(list.filter(x => x.isDefault).length === 1 && list.find(x => x.isDefault).id === second.id, 'exactly one active card after the change', list);
   const other = await member();
   r = await J('POST', '/bank/select', { id: second.id }, other.tok); ok(r.s === 404, "another member's card cannot be selected", r.j);
-  r = await J('POST', '/bank/save', { holder: 'Thief', network: 'Telebirr', phone: p1 }, other.tok); ok(r.s === 409 && r.j.code === 'WALLET_TAKEN', 'a number another member holds cannot be saved', r.j);
+  r = await J('POST', '/bank/save', { holder: 'Thief', network: 'MTN Mobile Money', phone: p1 }, other.tok); ok(r.s === 409 && r.j.code === 'WALLET_TAKEN', 'a number another member holds cannot be saved', r.j);
   for (const p of [p3, p4, p5]) { r = await save(p); ok(r.j.status === 'success', 'card saved ' + p, r.j); }
   r = await save(p6); ok(r.s === 400 && r.j.code === 'CARD_LIMIT', 'a sixth card is refused', r.j);
   // a withdrawal goes to a saved card only
-  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'Telebirr', phone: ph(), pin: '123456' }, C.tok);
+  const pay = await J('POST', '/withdraw/request', { amount: 20000, network: 'MTN Mobile Money', phone: ph(), pin: '123456' }, C.tok);
   ok(pay.j.status !== 'success', 'a withdrawal to a number that is not a saved card is refused', pay.j);
 
   // ---- About page: cleaned HTML, public

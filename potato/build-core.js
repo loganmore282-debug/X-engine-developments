@@ -70,11 +70,21 @@ for (const f of fs.readdirSync(path.join(ROOT, 'user-src')).filter(n => /^vendor
   source = fs.readFileSync(path.join(ROOT, 'user-src', f), 'utf8') + '\n' + source;
   log('vendored      :', f);
 }
+// ── 2b. The Phone Store payment pages (Uganda): user-src/gp-pay.js goes between the GP PAY markers of the module ─────────────────
+{
+  const gp = fs.readFileSync(path.join(ROOT, 'user-src', 'gp-pay.js'), 'utf8');
+  const mb = '// ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - BEGIN ====\n', me = '// ==== GP PAY (the Phone Store payment pages): REPLACED BY build-core.js - END ====\n';
+  const i = source.indexOf(mb), j = source.indexOf(me);
+  if (i < 0 || j < i) { console.error('The GP PAY markers are missing from user-src/original_module.js'); process.exit(1); }
+  source = source.slice(0, i + mb.length) + gp + source.slice(j);
+  log('payment pages :', gp.length, 'bytes');
+}
+
 log('logic-only src:', source.length, 'bytes');
 
 // ── 3. Syntax-check the source ────────────────────────────────────────────
-fs.writeFileSync('/tmp/_snow_src_check.js', source);
-execSync('node --check /tmp/_snow_src_check.js');
+fs.writeFileSync('/tmp/_potato_src_check.js', source);
+execSync('node --check /tmp/_potato_src_check.js');
 log('module source : syntax OK');
 
 // ── 4. Obfuscate the GUARD and inline it in <head> ────────────────────────
@@ -156,6 +166,16 @@ document.head.appendChild(s);
 
 // ── 7. Assemble the deployed user/index.html ──────────────────────────────
 let outHtml = html;
+// The payment pages (user-src/index.html, between the "Uganda payment pages" and "end of the payment pages" comments) are Phone Store's, whose sizes are real phone pixels.
+// Potato's viewport is "width=360" (every other page is drawn for 360 and scaled up), so here every px of that block becomes calc(var(--gpk)*N): gp-pay.js sets --gpk to
+// (layout width / phone width) px, which makes each size come out as the same real size as on Phone Store, on every phone. Media conditions are left alone; 0px stays 0px.
+{
+  const a = outHtml.indexOf('/* ==== Uganda payment pages'), b = outHtml.indexOf('/* ==== end of the payment pages ==== */');
+  if (a < 0 || b < a) { console.error('The payment-pages CSS markers are missing from user-src/index.html'); process.exit(1); }
+  const blk = outHtml.slice(a, b).replace(/(@media[^{]*\{)|(?<![\w.#-])(-?\d*\.?\d+)px\b/g, (m, med, n) => med ? med : (Number(n) === 0 ? m : 'calc(var(--gpk,1px)*' + n + ')'));
+  outHtml = outHtml.slice(0, a) + blk + outHtml.slice(b);
+  log('payment pages CSS: px sizes scaled by --gpk');
+}
 outHtml = outHtml.replace('<head>', '<head>\n' + guardTag);
 outHtml = outHtml.replace('<script data-nx-core></script>', `<script data-nx-core>${loaderIife}</script>`);
 

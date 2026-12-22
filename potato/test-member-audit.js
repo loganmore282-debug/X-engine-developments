@@ -21,7 +21,7 @@ for(const s of d.scripts){
 }
 const tick=()=>new Promise(r=>setTimeout(r,5));
 function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
-function setState(){w.eval('STATE.page="home"; STATE.account={walletBalance:50000,totalEarned:100,totalDeposited:20000,totalWithdrawn:5000}; STATE.settings={minDeposit:15000,minWithdraw:5000,withdrawFeePct:0,weekendWithdrawBlock:false,requireTwofaToWithdraw:false}; STATE.investments=[]; STATE.bankAccounts=[{id:"wallet",network:"Telebirr",phone:"256771234567",holder:"Test Member"}];')}
+function setState(){w.eval('STATE.page="home"; STATE.account={walletBalance:50000,totalEarned:100,totalDeposited:20000,totalWithdrawn:5000}; STATE.settings={minDeposit:15000,minWithdraw:5000,withdrawFeePct:0,weekendWithdrawBlock:false,requireTwofaToWithdraw:false}; STATE.investments=[]; STATE.bankAccounts=[{id:"wallet",network:"MTN Mobile Money",phone:"256771234567",holder:"Test Member"}];')}
 async function main(){
   await tick();setState();
   const request=w.api, originalFetch=w.fetch;
@@ -46,8 +46,8 @@ async function main(){
   assert.match(d.querySelector('#homeProducts').textContent,/Test Asset|No products available|Failed to load products/,'Home lists the catalogue (or says it could not load it)');
   w.eval('STATE.products=[{key:"a1",name:"Test Asset",price:15000,cycle:30,expectedReturn:45000,dailyPayout:1500,isOpen:true}]');w.paintHome();
   assert.match(d.querySelector('.pt-card h3').textContent,/Test Asset/,'the product name sits above its figures');
-  assert.match(d.querySelector('.pt-grid').textContent,/Price\s*Br 15,000/,'prices read Br 15,000');
-  assert.match(d.querySelector('.pt-grid').textContent,/Total\s*Br 45,000/,'the total is the full cashback');
+  assert.match(d.querySelector('.pt-grid').textContent,/Price\s*UGX 15,000/,'prices read UGX 15,000');
+  assert.match(d.querySelector('.pt-grid').textContent,/Total\s*UGX 45,000/,'the total is the full cashback');
   assert.deepEqual([...d.querySelectorAll('.pt-quick button')].map(e=>e.textContent),['Recharge','Withdraw','Service','Channel'],'Home has Recharge, Withdraw, Service and Channel');
   assert(d.querySelector('#ptFloats'),'the floating chest and APP images live on every page');
   assert.equal(d.querySelectorAll('.bottom-nav .navitem').length,5,'five tabs');
@@ -55,7 +55,7 @@ async function main(){
   const originalBanner=d.querySelector('.home-banner');await w.liveRefreshVisible();
   assert.equal(d.querySelector('.home-banner'),originalBanner,'balance refresh must not rebuild Home');
   w.eval('STATE.page="assets"');w.eval('STATE.investments=[{status:"active",tierKey:"a1",tierLabel:"Test Asset",amount:15000,payoutsTotal:30,payoutsMade:3,dailyPayout:1500,expectedReturn:45000,paidOut:4500,createdAt:new Date().toISOString()},{status:"active",tierKey:"a1",tierLabel:"Gifted",amount:0,payoutsTotal:30,payoutsMade:1,dailyPayout:1500,expectedReturn:45000,paidOut:0,createdAt:new Date().toISOString(),granted:true}]');w.paintAssets();
-  assert.match(d.querySelector('.pt-cd h2').textContent,/Earnings Countdown/);assert.equal(d.querySelector('#incomeTotal').textContent,w.eval('ptMoneyPlain(ptProductIncome())'),'Total Income is what the products paid');assert.match(d.querySelector('#incomeTotal').textContent,/^Br \d+\.\d\d$/,'without thousands commas');
+  assert.match(d.querySelector('.pt-cd h2').textContent,/Earnings Countdown/);assert.equal(d.querySelector('#incomeTotal').textContent,w.eval('ptMoneyPlain(ptProductIncome())'),'Total Income is what the products paid');assert.match(d.querySelector('#incomeTotal').textContent,/^UGX \d+\.\d\d$/,'without thousands commas');
   assert.equal(d.querySelectorAll('#ownedAssets .pt-run').length,2,'Income lists every owned product');
   assert.equal(d.querySelectorAll('#ownedAssets .pt-run-mat').length,2,'each owned card shows its maturity bar');
   w.eval('STATE.page="account"');await w.renderAccount();
@@ -87,13 +87,13 @@ async function main(){
   const opened=w.openWithdrawSheet();
   const input=d.querySelector('#witAmount');input.value='15,000';input.focus();w.syncWithdrawReceiveAmt();
   assert.match(d.querySelector('#witGoAmt').textContent,/15,000/,'the Withdraw button shows the typed amount');
-  bank.resolve({status:'success',accounts:[{id:'wallet',network:'Telebirr',phone:'251771234567',holder:'Test Member'}]});await opened;
+  bank.resolve({status:'success',accounts:[{id:'wallet',network:'MTN Mobile Money',phone:'256771234567',holder:'Test Member'}]});await opened;
   assert.equal(d.querySelector('#witAmount'),input);assert.equal(input.value,'15,000');
   assert.match(d.querySelector('.pt-wfee').textContent,/Fee: 0%/);assert(!d.querySelector('#witPin'),'the Trade Password is asked in a small dialog, not on the page');
   const stale=deferred();w.api=()=>stale.promise;const previous=w.openWithdrawSheet();
-  w.api=async()=>({status:'success',accounts:[{id:'new',network:'Telebirr',phone:'251751234567',holder:'Current Wallet'}]});
+  w.api=async()=>({status:'success',accounts:[{id:'new',network:'MTN Mobile Money',phone:'256751234567',holder:'Current Wallet'}]});
   await w.openWithdrawSheet();
-  stale.resolve({status:'success',accounts:[{id:'old',phone:'251701111111'}]});await previous;
+  stale.resolve({status:'success',accounts:[{id:'old',phone:'256701111111'}]});await previous;
   assert.match(d.querySelector('#witWalletBlock').textContent,/Current Wallet/i,'late request must not replace a new screen');
   { // COMPULSORY Google Authenticator: rule on and nothing set up -> Withdraw sends nothing, asks for no Trade Password, says why, then opens the set-up page
     let sent=0;const realPost=w.post,realNotify=w.notify,realApi=w.api,realAsk=w.askAuthCode,realRefresh=w.refreshAfterWithdraw,notes=[];
@@ -110,7 +110,7 @@ async function main(){
     assert.match(d.querySelector('#sheetBody').textContent,/Google Authenticator is required/);assert.match(d.querySelector('#sheetBody').textContent,/before you can withdraw/);
     // the owner's switch OFF: a member who set it up is NOT asked for a code, and nothing about it is sent
     w.eval('STATE.account.twofaEnabled=true;STATE.settings.requireTwofaToWithdraw=false');
-    w.api=async()=>({status:'success',accounts:[{id:'wallet',network:'Telebirr',phone:'251771234567',holder:'Test Member'}]});
+    w.api=async()=>({status:'success',accounts:[{id:'wallet',network:'MTN Mobile Money',phone:'256771234567',holder:'Test Member'}]});
     await w.openWithdrawSheet();d.querySelector('#witAmount').value='5000';notes.length=0;
     let asked=0,bodies=[];w.askAuthCode=async()=>{asked++;return '123456'};
     w.post=(path,body)=>{sent++;bodies.push(body);return Promise.resolve({status:'success',net:4250})};
@@ -144,14 +144,14 @@ async function main(){
   payment.resolve({status:'success',net:5000});await first;
   assert(d.querySelector('#lpOld'),'late withdrawal response must not close another form');
   w.openDepositSheet();assert.equal(d.querySelectorAll('.pt-note').length,4,'four deposit notes');
-  assert.match(d.querySelector('.pt-notes').textContent,/Minimum deposit amount: Br 15,000/);assert.equal(d.querySelectorAll('#depPays').length,0,'no gateway pay buttons exist any more');
+  assert.match(d.querySelector('.pt-notes').textContent,/Minimum deposit amount: UGX 15,000/);assert.equal(d.querySelectorAll('#depPays').length,0,'no gateway pay buttons exist any more');
   d.querySelector('#depAmount').value='15000';assert(!d.querySelector('#depPhone'),'Deposit has no phone box: the request goes to the member\'s own number');
-  { // Deposit goes to the bank / Telebirr pages: the amount is checked first, nothing is posted by the sheet itself
-    w.STATE.settings=Object.assign({},w.STATE.settings,{manualPay:true,depositAvailable:true});
-    let opened=null;w.openManualPayFlow=async amt=>{opened=amt;};
+  { // Deposit goes to the payment pages (select network, approve on the phone): the amount is checked first, nothing is posted by the sheet itself
+    w.STATE.settings=Object.assign({},w.STATE.settings,{marzpayOn:true,depositAvailable:true});
+    let opened=null;w.ptGpStart=async amt=>{opened=amt;};
     w.closeSheet&&w.closeSheet();w.openDepositSheet();d.querySelector('#depAmount').value='15000';
-    await w.submitDeposit();
-    assert.equal(opened,15000,'Pay opens the bank / Telebirr payment pages with the typed amount');
+    await w.submitDeposit();await new Promise(r=>setTimeout(r,700));
+    assert.equal(opened,15000,'Pay opens the payment pages with the typed amount');
     assert(!d.querySelector('#depStatusBg'),'the old waiting page is gone');
   }
   { // Home does not redraw itself when nothing changed (a redraw restarts the icon pop, the banner and the Buy glow)
