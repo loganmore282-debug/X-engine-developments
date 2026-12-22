@@ -10,6 +10,6 @@ else if (a[0] === 'show' && a[2] === 'dump') {
 } else if (a[0] === 'set') {
   const pub = a[a.indexOf('peer') + 1];
   if (a.includes('remove')) delete s.peers[pub];
-  else { const psk = fs.readFileSync(0, 'utf8').trim(); s.peers[pub] = Object.assign(s.peers[pub] || {}, { psk, allowed: a[a.indexOf('allowed-ips') + 1] }); }
+  else { const pf = a[a.indexOf('preshared-key') + 1]; if (pf === '/dev/stdin' || !fs.statSync(pf).isFile()) { console.error('fopen: No such device or address'); process.exit(1); } const psk = fs.readFileSync(pf, 'utf8').trim(); s.peers[pub] = Object.assign(s.peers[pub] || {}, { psk, allowed: a[a.indexOf('allowed-ips') + 1] }); }
 }
 fs.writeFileSync(F, JSON.stringify(s));
