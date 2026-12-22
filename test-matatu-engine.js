@@ -61,19 +61,68 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   ok(E.options(g, 1).draw, 'with no card of the asked suit the player picks');
   g = game({ a: ['AS'], b: ['3C'], top: '9S' }); ok(!mv(g, 0, { t: 'play', c: 'AS', suit: 'H' }).ok, 'an Ace cannot be the last card');
 }
-// ---------- the 2: pick two, or silence it with a 2 ----------
+// ---------- the 2: the opponent picks two AUTOMATICALLY, unless they hold a 2 to answer with ----------
 {
-  let g = game({ a: ['2S', '5C', 'KD'], b: ['3C', '4D', 'QH'], top: '9S' });
-  ok(mv(g, 0, { t: 'play', c: '2S' }).ok && g.pending === 2 && g.turn === 1, 'a 2 makes the opponent owe two cards');
-  ok(!mv(g, 1, { t: 'play', c: '3C' }).ok, 'under a penalty only a 2 may be played');
-  ok(E.options(g, 1).draw && !E.options(g, 1).play.length, 'the phone offers to pick the cards');
-  const before = g.hands[1].length; let r = mv(g, 1, { t: 'draw' }); ok(r.ok && g.hands[1].length === before + 2 && g.pending === 0 && g.turn === 0, 'picking pays the penalty and ends the turn');
-  g = game({ a: ['2S', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' });
-  ok(E.options(g, 1).play.join() === '2H', 'a 2 may answer a 2, whatever its suit');
-  r = mv(g, 1, { t: 'play', c: '2H' }); ok(r.ok && g.pending === 0 && g.turn === 0 && r.ev.some(e => e.t === 'silenced'), 'the answering 2 silences the penalty');
-  ok(E.top(g) === '2H', 'and the play goes on from that 2');
-  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); ok(!mv(g, 1, { t: 'play', c: '2H' }).ok, 'a lone 2 cannot be the last card, even to silence');
-  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); ok(mv(g, 1, { t: 'draw' }).ok && g.hands[1].length === 3, 'the player with only a 2 pays the penalty');
+  // no 2 in the other hand: the two cards are picked at once, inside the same move, and the turn comes back to the player of the 2
+  let g = game({ a: ['2S', '5S', 'KD'], b: ['3C', '4D', 'QH'], top: '9S', stock: ['KC', '5D', '6H', '9D'] });
+  const before = g.hands[1].length, tw = g.turns; let r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[1].length === before + 2 && E.top(g) === '2S', 'a 2 with no answer: the opponent picks 2 cards at once and the turn comes back');
+  ok(r.ev.length === 2 && r.ev[0].t === 'play' && r.ev[1].t === 'draw' && r.ev[1].seat === 1 && r.ev[1].n === 2 && r.ev[1].auto === true && r.ev[1].cards.join() === '9D,6H' && g.hands[1].slice(-2).join() === '9D,6H', 'the events are the play, then an automatic draw of the opponent with the cards (top of the stock first)');
+  ok(g.turns === tw + 2 && g.string === false && g.drawn === null && g.lastAt === 2000 && !g.over, 'two turns were spent (the 2 and the pick), no string or picked card is left over');
+  ok(E.options(g, 1).draw === false && !E.options(g, 1).play.length && E.options(g, 0).play.length > 0, 'nothing is owed any more: the other phone has no Pick button, the player of the 2 plays on');
+  ok(E.view(g, 1).pending === 0 && E.view(g, 1).can.draw === false, 'the view of the picker never shows a penalty it cannot answer');
+  ok(r.ev[1].cards.every(c => !E.view(g, 0).mine.includes(c)), 'the picked cards are in the picker hand only');
+  // the same with the turn counter at the limit: the pick may end the game by the turn limit but still happens
+  g = game({ a: ['2S', '5C', 'KD'], b: ['3C', '4D', 'QH'], top: '9S', stock: ['KC', '5D', '6H', '9D'], o: { maxTurns: 2 } }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.over && g.reason === 'turn limit' && g.hands[1].length === 5 && r.ev.some(e => e.t === 'draw' && e.auto), 'the automatic pick counts as a turn: it can be the turn that reaches the limit');
+  g = game({ a: ['2S', '5C', 'KD'], b: ['3C', '4D', 'QH'], top: '9S', stock: ['KC', '5D', '6H', '9D'], o: { maxTurns: 1 } }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.over && g.reason === 'turn limit' && g.hands[1].length === 3 && g.pending === 2 && !r.ev.some(e => e.t === 'draw'), 'if the 2 itself reached the turn limit the game is over and nothing is picked');
+  // a playable 2 in the other hand: they choose (answer, or pick by hand)
+  g = game({ a: ['2S', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S' }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 2 && g.turn === 1 && r.ev.length === 1 && g.hands[1].length === 3, 'a 2 against a hand with a 2: nothing is picked for them, they choose');
+  ok(E.options(g, 1).play.join() === '2H' && E.options(g, 1).draw, 'a 2 may answer a 2, whatever its suit, or they may pick');
+  ok(!mv(g, 1, { t: 'play', c: '4D' }).ok, 'under a penalty only a 2 may be played');
+  const g2 = JSON.parse(JSON.stringify(g)); r = mv(g, 1, { t: 'play', c: '2H' }); ok(r.ok && g.pending === 0 && g.turn === 0 && r.ev.some(e => e.t === 'silenced') && !r.ev.some(e => e.t === 'draw'), 'the answering 2 silences the penalty (no pick, no auto pick)');
+  ok(E.top(g) === '2H' && g.hands[1].length === 2, 'and the play goes on from that 2');
+  r = mv(g2, 1, { t: 'draw' }); ok(r.ok && g2.hands[1].length === 5 && g2.pending === 0 && g2.turn === 0 && r.ev.length === 1 && r.ev[0].t === 'draw' && !r.ev[0].auto, 'or they pick by hand: 2 cards, the turn is over, and that event is not marked automatic');
+  // a stack: the answer is itself a 2 and the first player has no answer: THEY pick? no, the answering 2 silences, nobody picks
+  g = game({ a: ['2S', '2D', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); r = mv(g, 1, { t: 'play', c: '2H' });
+  ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[0].length === 3, 'a stack of 2s: the answer ends the penalty and nobody is made to pick');
+  // a LONE last 2 can never be played, so it cannot answer: the picker picks automatically
+  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'] }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[1].length === 3 && r.ev[1].auto && r.ev[1].cards.join() === '6H,5D', 'a lone 2 cannot answer, so the player holding only a 2 picks automatically');
+  // the picker holds two cards, one of them a 2: the 2 may be played, so they choose
+  g = game({ a: ['2S', '5C'], b: ['2H', '4D'], top: '9S' }); r = mv(g, 0, { t: 'play', c: '2S' }); ok(g.pending === 2 && g.turn === 1 && g.hands[1].length === 2, 'two cards with a 2 among them: they choose');
+  // a hand of one 2 plus a string: an 8 played by the same player first, then the 2: still automatic
+  g = game({ a: ['8S', '2S', '5C'], b: ['3C', '4D'], top: '9S', stock: ['KC', '5D', '6H'] }); mv(g, 0, { t: 'play', c: '8S' }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.turn === 0 && g.hands[1].length === 4 && g.string === false, 'a 2 played after an 8 string also makes the opponent pick automatically');
+  // the Ace asks a suit; a later 2 clears it as usual and the auto pick leaves no ask behind
+  g = game({ a: ['2S', '5C', 'KD'], b: ['3C', '4D'], top: '9S', ask: 'S', stock: ['KC', '5D', '6H'] }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.ask === null && g.pending === 0 && g.hands[1].length === 4, 'a 2 played on an asked suit clears the ask and the pick is automatic');
+  // the timeout paths: a 2 played for a player whose clock ran out also picks for the other player
+  g = game({ a: ['2S', 'KC'], b: ['3C', '4D'], top: '9S', o: { maxTimeouts: 3 }, stock: ['KC', '5D', '6H'] }); r = E.timeout(g, 0, 5000);
+  ok(r.ok && g.timeouts[0] === 1 && r.ev[0].t === 'timeout' && r.ev.some(e => e.t === 'draw' && e.auto) && g.turn === 0 && g.hands[1].length === 4, 'a timeout that plays a 2 also makes the opponent pick, and the miss is counted for the player who was slow');
+  g = game({ a: ['2S', 'KC'], b: ['3C', '4D'], top: '9S', o: { maxTimeouts: 3 }, stock: ['KC', '5D', '6H'] }); g.timeouts = [0, 2]; mv(g, 0, { t: 'play', c: '2S' });
+  ok(g.timeouts[1] === 2 && g.timeouts[0] === 0, 'the automatic pick is not a move of the picker: their missed-turn count is left alone');
+  // not enough cards anywhere to pick all of them: no automatic pick, the penalty waits and they pick what exists by hand (as before)
+  g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S', stock: [] }); g.table = ['9S']; r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 2 && g.turn === 1 && r.ev.length === 1 && g.hands[1].length === 2 && E.options(g, 1).draw, 'one card short (empty stock, only one card under the 2): no automatic pick, the penalty waits for the other player (the old behaviour)');
+  r = mv(g, 1, { t: 'draw' }); ok(r.ok && g.hands[1].length === 3 && g.pending === 0 && g.turn === 0 && r.ev[0].n === 1 && !r.ev[0].auto, 'who then picks the cards that exist by hand');
+  g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S', stock: ['KC'] }); g.table = ['9S']; r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 0 && g.hands[1].length === 4 && r.ev[1].auto && r.ev[1].cards.join() === 'KC,9S', 'with exactly enough (the last stock card and the card under the 2) the automatic pick happens');
+  // the stock holds one card and the table below the top holds more: the stock is used up, then the table is reshuffled into a new stock, all in the same automatic pick
+  g = game({ a: ['2S', '5C'], b: ['3C', 'QD'], top: '9S', stock: ['KC'] }); g.table = ['4D', '6D', '8D', '9S']; const tb = g.table.slice(); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[1].length === 4 && r.ev[1].auto && r.ev[1].cards.length === 2 && r.ev[1].cards[0] === 'KC' && E.top(g) === '2S' && g.table.length === 1, 'a penalty larger than the stock takes the last card, then the reshuffled table (automatic)');
+  ok(tb.slice(0, 4).includes(r.ev[1].cards[1]) && g.stock.length === 3, 'the second card came from the reshuffled table, three cards are left in the new stock');
+  const all = [].concat(g.hands[0], g.hands[1], g.stock, g.table); ok(all.length === 9 && new Set(all).size === all.length, 'no card is lost or doubled around the automatic pick');
+  // the game ends only by emptying: a 2 can never be the last card, so a 2 never ends the game
+  g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); ok(!g.over && g.hands[0].length === 1, 'playing the second-to-last card as a 2 does not end the game: the player is left with one card');
+  g = game({ a: ['2S'], b: ['3C', '4D'], top: '9S' }); ok(!mv(g, 0, { t: 'play', c: '2S' }).ok, 'and the last card can never be a 2');
+  ok(!E.options(g, 0).play.includes('2S'), 'and the phone does not offer it');
+  // a lone 2 cannot answer, and with a penalty owed and a manual draw state nothing else changes
+  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'] }); mv(g, 0, { t: 'play', c: '2S' }); ok(!mv(g, 1, { t: 'play', c: '2H' }).ok, 'a lone 2 is not playable (and there is nothing left to answer anyway)');
+  g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S', pending: 2, turn: 1 }); ok(E.options(g, 1).draw && !E.options(g, 1).play.length, 'a penalty state from outside still offers the pick (manual path kept)');
+  r = mv(g, 1, { t: 'draw' }); ok(r.ok && g.hands[1].length === 4 && r.ev[0].auto === undefined, 'the manual pick still works and is not marked automatic');
 }
 // ---------- 8 and Jack: string ----------
 {
@@ -115,7 +164,6 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   const r = mv(g, 0, { t: 'draw' }); ok(r.ok && g.hands[0].length === 3 && E.top(g) === '9S' && g.table.length === 1 && g.stock.length === 2, 'the table (except its top card) is shuffled into a new stock');
   const all = [].concat(g.hands[0], g.hands[1], g.stock, g.table); ok(new Set(all).size === all.length, 'and no card is lost or doubled');
   g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: [] }); g.table = ['9S']; const r2 = mv(g, 0, { t: 'draw' }); ok(r2.ok && g.hands[0].length === 2 && g.turn === 1, 'with nothing left to pick, the turn is simply forfeited');
-  g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S', stock: ['KC'] }); mv(g, 0, { t: 'play', c: '2S' }); mv(g, 1, { t: 'draw' }); ok(g.hands[1].length === 4 && g.pending === 0 && g.table.length === 1, 'a penalty larger than the stock takes the last card, then the reshuffled table');
 }
 // ---------- the limits and the clocks ----------
 {
@@ -160,6 +208,8 @@ function play(sd, style) {
     const r = E.apply(g, seat, m, now); if (!r.ok) { seenBad = 'a move from options() was refused: ' + JSON.stringify(m) + ' ' + r.error; break; }
     const all = [].concat(g.hands[0], g.hands[1], g.stock, g.table); if (all.length !== 52 || new Set(all).size !== 52) { seenBad = 'cards lost or doubled'; break; }
     if (g.pending && g.ask) { seenBad = 'a penalty and an ask at once'; break; }
+    if (g.pending && !g.over && !E.options(g, g.turn).play.length && g.stock.length + g.table.length - 1 >= g.pending) { seenBad = 'a penalty is waiting for a player who cannot answer it (it should have been picked automatically)'; break; }
+    if (g.pending && g.over === false && E.view(g, g.turn).can.draw && !E.view(g, g.turn).can.play.length && g.stock.length + g.table.length - 1 >= g.pending) { seenBad = 'the view offers a Pick button that cannot happen'; break; }
   }
   return { g, steps, seenBad };
 }
@@ -184,6 +234,18 @@ function play(sd, style) {
   while (!g.over && moves.length < 400) { const seat = g.turn, o = E.options(g, seat); now += 1000; let m = o.cut ? { t: 'cut' } : o.play.length ? { t: 'play', c: o.play[0], suit: E.rankOf(o.play[0]) === 'A' ? 'S' : undefined } : o.draw ? { t: 'draw' } : { t: 'pass' }; moves.push([seat, m, now]); E.apply(g, seat, m, now); }
   const h = E.newGame(sd); for (const [s, m, t] of moves) E.apply(h, s, m, t);
   ok(JSON.stringify([h.hands, h.table, h.stock, h.winner, h.reason]) === JSON.stringify([g.hands, g.table, g.stock, g.winner, g.reason]), 'a game replays exactly from its seed and its moves');
+}
+{ // many random games (with lots of 2s) replay exactly from the seed and the list of moves, automatic picks included
+  let bad = 0, autos = 0;
+  for (let i = 0; i < 400; i++) {
+    const sd = seed(), g = E.newGame(sd), moves = []; let now = 1000;
+    while (!g.over && moves.length < 400) { const seat = g.turn, o = E.options(g, seat); now += 1000; const twos = o.play.filter(c => E.rankOf(c) === '2'); const pool = twos.length && Math.random() < .8 ? twos : o.play;
+      const m = o.cut && Math.random() < .5 ? { t: 'cut' } : pool.length ? { t: 'play', c: pool[Math.floor(Math.random() * pool.length)], suit: 'H' } : o.draw ? { t: 'draw' } : { t: 'pass' };
+      if (m.t === 'play' && E.rankOf(m.c) !== 'A') delete m.suit; moves.push([seat, m, now]); const r = E.apply(g, seat, m, now); autos += r.ev.filter(e => e.auto).length; }
+    const h = E.newGame(sd); for (const [s2, m, t] of moves) E.apply(h, s2, m, t);
+    if (JSON.stringify([h.hands, h.table, h.stock, h.winner, h.reason, h.turns, h.turn, h.pending, h.timeouts]) !== JSON.stringify([g.hands, g.table, g.stock, g.winner, g.reason, g.turns, g.turn, g.pending, g.timeouts])) bad++;
+  }
+  ok(bad === 0 && autos > 100, '400 games full of 2s replay exactly from seed + moves (' + autos + ' automatic picks, ' + bad + ' differences)');
 }
 { // the pile's history is public: every table card knows who put it there (the view says "me" 1, "them" 0, the start card -1)
   let g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S' }); let v = E.view(g, 0);

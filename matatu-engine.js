@@ -10,6 +10,9 @@
 //     You may only pick when you have no valid card (or when you owe a penalty).
 //   * ACE: the player names a suit; the opponent must play that suit (any number) or pick. An Ace can be played on its own suit or on an Ace.
 //   * 2: the opponent must pick two extra cards, unless they answer with a 2 of their own, which SILENCES it (no penalty, play goes on as normal).
+//     AUTOMATIC PICK (owner, Dec 2026): when the opponent has NO 2 that may be played (no 2 at all, or only a lone last 2), nothing is left to decide, so the two cards are
+//     picked at once inside the same move (event {t:'draw', seat, n, cards, auto:true} right after the 'play') and the turn comes back to the player who played the 2.
+//     A player holding a playable 2 still chooses: answer with it, or pick (a manual 'draw').
 //   * 8 and JACK are "strings": after one the same player plays again (another valid card on top of it, or picks one).
 //   * The last card may not be a special card (2, 8, Jack, Ace): holding only a special card, you must pick a card instead.
 //   * CUTTER: the 7 of the cutter suit. On your turn (when no penalty is waiting) you may play it to cut the game IF the cards left in your hand add up to
@@ -126,6 +129,17 @@ function endTurn(g, now) {
   g.turns++; g.drawn = null; g.string = false; g.turn = 1 - g.turn; g.lastAt = now;
   if (g.turns >= g.o.maxTurns) finish(g, countWinner(g), 'turn limit', now);
 }
+// a 2 was just played and the turn passed: if the player now to move owes cards and has no 2 to answer with, they are picked at once (the same bookkeeping as a manual pick:
+// the penalty is cleared, the turn is over and goes back). The picker did not act, so their timeout streak is NOT reset. If the stock and the table together cannot
+// supply every card owed, nothing is done here (the player picks by hand and gets what exists, as before).
+function autoPenalty(g, ev, now) {
+  const seat = g.turn;
+  if (g.over || !g.pending || playable(g, seat).length) return;
+  if (g.stock.length + Math.max(0, g.table.length - 1) < g.pending) return;
+  const got = drawFromStock(g, seat, g.pending);
+  g.pending = 0; ev.push({ t: 'draw', seat, n: got.length, cards: got, auto: true });
+  endTurn(g, now);
+}
 
 // ---------- one move ----------
 // seat: 0 or 1. move: { t:'play', c:'7H', suit:'S' (only for an Ace) } | { t:'draw' } | { t:'pass' } | { t:'cut' }.
@@ -183,7 +197,7 @@ function apply(g, seat, move, now) {
     if (!h.length) { finish(g, seat, 'emptied', now); return { ok: true, g, ev }; }
     if (g.pending && r === '2') { g.pending = 0; g.ask = null; ev.push({ t: 'silenced', seat }); endTurn(g, now); return { ok: true, g, ev }; }   // a 2 answers a 2: the penalty is gone
     g.ask = null;
-    if (r === '2') { g.pending = 2; endTurn(g, now); return { ok: true, g, ev }; }
+    if (r === '2') { g.pending = 2; endTurn(g, now); autoPenalty(g, ev, now); return { ok: true, g, ev }; }
     if (r === 'A') { g.ask = move.suit; ev.push({ t: 'ask', seat, suit: move.suit }); endTurn(g, now); return { ok: true, g, ev }; }
     if (r === '8' || r === 'J') { g.string = true; g.turns++; if (g.turns >= g.o.maxTurns) finish(g, countWinner(g), 'turn limit', now); return { ok: true, g, ev }; }   // plays again
     endTurn(g, now); return { ok: true, g, ev };

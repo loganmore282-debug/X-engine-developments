@@ -242,7 +242,8 @@ module.exports = function mountMatatu(ctx) {
   }
 
   // ---- what a member sees ----
-  const evFor = (ev, me) => ev.map(e => (e.t === 'draw' && e.seat !== me ? { t: 'draw', seat: e.seat, n: e.n } : e));
+  // the other player's picked cards are never named: only how many (and whether the pick was automatic, which a 2 with no answer causes; that is public, the cards are not)
+  const evFor = (ev, me) => ev.map(e => (e.t === 'draw' && e.seat !== me ? (e.auto ? { t: 'draw', seat: e.seat, n: e.n, auto: true } : { t: 'draw', seat: e.seat, n: e.n }) : e));
   function viewOf(seat, now) {
     const base = { status: 'success', seat: seat.id, stake: seat.stake, serverNow: now };
     if (seat.status === 'waiting' || seat.status === 'closing') {
@@ -355,6 +356,7 @@ module.exports = function mountMatatu(ctx) {
   // after any change to the game: remember it (for replay), restart the turn clock, tell both phones, and settle if it is over
   function afterMove(duel, who, m, r, now) {
     duel.moves.push([who, m.t, m.c || '', m.suit || '', now - duel.startAt]);
+    for (const e of r.ev || []) if (e.t === 'draw' && e.auto && e.cards) duel.moves.push([e.seat, 'autopick', e.cards.join(' '), '', now - duel.startAt]);   // the record shows the cards a 2 made the other player pick (they follow from the replay; this row is only for the reader, replays skip it)
     duel.turnAt = now;
     const ev = r.ev || []; if (ev.length) { duel.evs.push({ n: ++duel.evN, ev }); if (duel.evs.length > 12) duel.evs.shift(); }
     pushView(duel);

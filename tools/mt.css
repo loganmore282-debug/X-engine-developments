@@ -533,3 +533,15 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mt-spread .mt-sp-i.new .mt-c{filter:drop-shadow(0 0 1px #ffc21f) drop-shadow(0 0 6px rgba(255,176,0,.75)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
 .mt-sp-i.new small{color:var(--mt-gold-300);font-weight:800;}
 @media (prefers-reduced-motion:reduce){.mt-spread::before,.mt-sp-h{transition:none;}}
+
+/* a penalty pick (a 2 nobody can answer): the gold "+2" badge pops over the stock, a red ring pulses on it, the badge fades when the cards have arrived */
+.mt-pen{position:absolute;z-index:8;pointer-events:none;width:0;height:0;}
+.mt-pen b{position:absolute;left:0;bottom:0;display:flex;align-items:center;gap:3px;padding:7px 13px 7px 10px;border-radius:var(--mt-r-pill,999px);background:var(--mt-gold-grad,linear-gradient(180deg,#ffdc7a,#ffb000 52%,#f08c00));color:var(--mt-ink,#2a1700);font:900 20px/1 var(--mt-font,Inter,Roboto,Arial,sans-serif);font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 0 0 2px rgba(255,255,255,.7),0 6px 16px rgba(0,0,0,.5),0 0 22px rgba(255,176,0,.6);transform:translateX(-50%) scale(1);transform-origin:50% 100%;animation:mtPenIn .46s cubic-bezier(.2,1.6,.4,1) both;}
+.mt-pen b svg{width:13px;height:13px;display:block;}
+.mt-pen.out b{animation:mtPenOut .32s ease-in both;}
+@keyframes mtPenIn{0%{transform:translateX(-50%) scale(.15);opacity:0;}55%{transform:translateX(-50%) scale(1.28);opacity:1;}100%{transform:translateX(-50%) scale(1);opacity:1;}}
+@keyframes mtPenOut{0%{transform:translateX(-50%) scale(1);opacity:1;}100%{transform:translateX(-50%) translateY(-10px) scale(.7);opacity:0;}}
+.mt-pen-ring{position:absolute;z-index:7;pointer-events:none;border-radius:10px;border:3px solid #ff3b57;box-shadow:0 0 18px rgba(255,59,87,.75);opacity:0;animation:mtPenRing .62s ease-out 2 both;}
+@keyframes mtPenRing{0%{transform:scale(.96);opacity:.95;}100%{transform:scale(1.42);opacity:0;}}
+.mt-note.got{background:rgba(0,0,0,.4);border:1px solid var(--mt-line-gold,rgba(255,214,120,.5));color:var(--mt-gold-300,#ffd978);}
+@media (prefers-reduced-motion:reduce){.mt-pen,.mt-pen-ring{display:none;}}

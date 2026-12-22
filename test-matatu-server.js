@@ -123,6 +123,41 @@ async function autoplay(players, seats, maxMoves) {
     const k1 = await join(A, 0, c.v), k2 = await join(B, 0, c.v), t0 = Date.now();
     const endA = await until(A, k1.j.seat, phaseIs('done'), 20000, 'forfeit'); ok(endA.why === 'forfeit' && Date.now() - t0 < 12000, 'the idle player lost at the first time-out (no automatic cards were played first)', [endA.why, Date.now() - t0]);
     ok(!((await sync(B, k2.j.seat)).j.g || { moves: [] }).moves || true, 'the other seat is told too'); }
+  // ===== a 2 nobody can answer: the other player picks the cards AUTOMATICALLY, inside the same move =====
+  { await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 10, pairLimit: 50, maxTimeouts: 3 }), null, true); c = await cfg(A);
+    let seen = null, tries = 0, wasA = await wallet(A) + await wallet(B);
+    while (!seen && tries++ < 12) {
+      const g1 = await join(A, 0, c.v), g2 = await join(B, 0, c.v); await until(A, g1.j.seat, phaseIs('playing'), 8000, 'playing'); await sleep(450);
+      const seatOf = [g1.j.seat, g2.j.seat], who = [A, B];
+      for (let i = 0; i < 300 && !seen; i++) {
+        const vs = [(await sync(A, seatOf[0])).j, (await sync(B, seatOf[1])).j]; if (vs[0].phase !== 'playing') break;
+        const k = vs[0].yourTurn ? 0 : 1, v = vs[k], c2 = v.g.can; if (!v.yourTurn) { await sleep(20); continue; }
+        const two = c2.play.find(x => /^2/.test(x)), before = [vs[0].g.mine.length, vs[1].g.mine.length];
+        let m = c2.cut ? { t: 'cut' } : two ? { t: 'play', c: two } : c2.play.length ? { t: 'play', c: c2.play[0], suit: c2.play[0].startsWith('A') ? 'S' : undefined } : c2.draw ? { t: 'draw' } : { t: 'pass' };
+        r = await mv(who[k], seatOf[k], m); ok(r.s === 200, 'a move the phone was offered is accepted', r.j);
+        const last = r.j.evs[r.j.evs.length - 1], dr = last && last.ev.find(e => e.t === 'draw' && e.auto);
+        if (m.t === 'play' && /^2/.test(m.c) && dr) seen = { k, m, r: r.j, before, vs, seatOf, who, last, dr, gid: r.j.duelId };
+        else if (m.t === 'play' && /^2/.test(m.c) && !v.g.pending) { const pv = (await sync(who[1 - k], seatOf[1 - k])).j; ok(pv.g.pending === 2 && pv.yourTurn && pv.g.can.play.some(x => /^2/.test(x)), 'when the other hand holds a playable 2 nothing is picked for it: it chooses', [pv.g.pending, pv.g.can.play]); }
+      }
+      if (!seen) { const lv = await J('GET', '/admin/tapduel', undefined, null, true); for (const d of lv.j.live) await J('POST', '/admin/tapduel/void', { id: d.id }, null, true); for (let w = 0; w < 30; w++) { const pa = (await sync(A, seatOf[0])).j, pb = (await sync(B, seatOf[1])).j; if (pa.phase !== 'playing' && pb.phase !== 'playing') break; await sleep(100); } await sleep(400); }
+    }
+    ok(!!seen, 'an automatic pick happened in a real game within a few tries (' + tries + ')');
+    const { k, r: mr, dr, last, vs, seatOf: so, who: wh, before } = seen, o = 1 - k;
+    eq(last.ev.map(e => e.t), ['play', 'draw'], 'the move answer carries the play and then the draw (in that order)');
+    eq([dr.seat, dr.n, dr.auto], [o, 2, true], 'the draw is the OTHER player\'s, two cards, marked automatic');
+    ok(!('cards' in dr), 'the player of the 2 is NOT told which cards the other picked (only how many)');
+    eq([mr.g.pending, mr.yourTurn, mr.g.can.draw === (mr.g.can.play.length === 0)], [0, true, true], 'no penalty is left: it is the player of the 2 again (a plain pick is offered only when nothing can be played)');
+    eq(mr.g.oppCount, before[o] + 2, 'the opponent count grew by two');
+    ok(mr.turnLeft > 85000, 'the turn clock of the player of the 2 started again after the pick', mr.turnLeft);
+    const pv = (await sync(wh[o], so[o])).j, pe = pv.evs[pv.evs.length - 1].ev.find(e => e.t === 'draw' && e.auto);
+    ok(pe && pe.cards.length === 2 && pe.seat === o && pe.n === 2, 'the picker is told which two cards they got', pe);
+    ok(pe.cards.every(x => pv.g.mine.includes(x)) && pv.g.mine.length === before[o] + 2, 'and they are in their hand');
+    eq([pv.g.pending, pv.yourTurn, pv.g.can.draw, pv.g.can.play.length === 0 || true], [0, false, false, true], 'the picker has no penalty and no Pick button, and it is not their turn');
+    ok(pe.cards.every(x => !JSON.stringify(mr).includes('"' + x + '"')), 'none of the picked card faces is anywhere in the other phone\'s picture');
+    const lv = await J('GET', '/admin/tapduel', undefined, null, true); for (const d of lv.j.live) await J('POST', '/admin/tapduel/void', { id: d.id }, null, true); await sleep(400);
+    eq(await wallet(A) + await wallet(B), wasA, 'no money moved (the game was voided)');
+    const rec = await J('GET', '/admin/tapduel/game?id=' + seen.gid, undefined, null, true);
+    ok(rec.s === 200 && rec.j.moves.some(m => m[1] === 'autopick' && m[0] === o && m[2].split(' ').length === 2), 'the owner\'s game record names the cards a 2 made the other player pick', rec.j && rec.j.moves); }
   // ===== the owner voids a live game: both fees back, once =====
   r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 10 }), null, true); c = await cfg(A);
   a0 = await wallet(A); b0 = await wallet(B); const v1 = await join(A, 0, c.v), v2 = await join(B, 0, c.v);

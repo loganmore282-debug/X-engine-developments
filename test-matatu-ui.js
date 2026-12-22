@@ -139,18 +139,56 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     };
     // play the whole game through the screens: the phone whose turn it is plays the first card it was offered, picks, passes or cuts
     let askSeen = false, moves = 0, shots = 0, spreadDone = false;
-    const step = async (p) => {
-      const st = await p.evaluate(() => { const v = _td.view; if (!v || v.phase !== 'playing' || !v.yourTurn) return null; const c = v.g.can || {}; return { cut: !!c.cut, play: c.play || [], draw: !!c.draw, pass: !!c.pass }; });
+    let autoDone = 0;   // how many "a 2 nobody can answer" situations were checked (the first with motion, the second with reduced motion)
+    // THE 2 WITH NO ANSWER: P plays a 2 that Q cannot answer. Q picks 2 cards by itself: no tap on Q, no Pick button, the stock number goes down by 2, a "+2" badge and the note (or only the toast with reduced motion)
+    const autoCheck = async (P, Q, two) => {
+      const reduce = autoDone === 1, nm = reduce ? ' (reduced motion)' : '';
+      if (reduce) { await P.emulateMedia({ reducedMotion: 'reduce' }); await Q.emulateMedia({ reducedMotion: 'reduce' }); }
+      const b = await Q.evaluate(() => ({ hand: document.querySelectorAll('.mt-hand .mt-c').length, stock: +document.querySelector('.mt-stock b').textContent, sum: _td.view.g.mySum, count: _td.view.g.mine.length }));
+      const bp = await P.evaluate(() => ({ opp: _td.view.g.oppCount, hand: _td.view.g.mine.length }));
+      let movesQ = 0; await Q.route('**/duel/move', r => { movesQ++; r.continue(); });
+      await P.click('.mt-hand .mt-c[data-c="' + two + '"]'); const t0 = Date.now();
+      let badgeQ = false, pickBtn = false, minHand = b.hand, ringQ = false, poll = 0;
+      for (let i = 0; i < 70; i++) { const o = await Q.evaluate(() => ({ badge: !!document.querySelector('.mt-pen'), ring: !!document.querySelector('.mt-pen-ring'), pick: document.querySelectorAll('.mt-acts [data-a="mtDraw"]').length, hand: document.querySelectorAll('.mt-hand .mt-c').length, pend: _td.view.g.pending }));
+        badgeQ = badgeQ || o.badge; ringQ = ringQ || o.ring; pickBtn = pickBtn || o.pick > 0 || o.pend > 0; if (o.badge && !poll) { poll = 1; await shot(Q, '11-autopick-badge'); } if (o.hand >= b.hand + 2 && Date.now() - t0 > (reduce ? 400 : 1800)) break; await sleep(60); }
+      ok(Date.now() - t0 < 6000, 'the picker hand grew by 2 without any tap' + nm, [Date.now() - t0]);
+      if (process.env.DBG) console.log('DBG', JSON.stringify(await Q.evaluate(() => ({ ph: _td.phase, vp: _td.view.phase, hand: _td.view.g.mine, ev: _td.view.evs.slice(-2), over: _td.view.g.over, why: _td.view.why, html: document.querySelector('#mtMe') && document.querySelector('#mtMe').innerHTML.slice(0, 200) }))));
+      eq(await Q.locator('.mt-hand .mt-c').count(), b.hand + 2, 'the picker holds 2 more cards' + nm); eq(await Q.evaluate(() => _td.view.g.mine.length), b.count + 2, 'and the server agrees' + nm);
+      ok(!pickBtn, 'no Pick button (and no penalty) was ever shown to the picker' + nm); eq(movesQ, 0, 'the picker sent no move: nothing was tapped' + nm);
+      if (reduce) { ok(!badgeQ && !ringQ, 'with reduced motion there is no badge or pulse ring'); }
+      else { ok(badgeQ && ringQ, 'a "+2" badge and a red pulse ring appeared over the stock'); }
+      if (reduce) await sleep(200); else { await Q.waitForFunction(() => /You picked 2 cards/.test(document.querySelector('#mtNote').textContent), null, { timeout: 5000 }); await P.waitForFunction(() => /They picked 2 cards/.test(document.querySelector('#mtNote').textContent), null, { timeout: 5000 }); await shot(Q, '12-autopick-note'); }
+      eq(await Q.evaluate(() => +document.querySelector('.mt-stock b').textContent), b.stock - 2, 'the stock number went down by 2' + nm);
+      eq(await Q.evaluate(() => _td.view.g.stockCount), b.stock - 2, 'matching the server' + nm);
+      if (reduce) { ok(/picked 2 cards/.test(await Q.locator('#tdToast').innerText()) && await Q.locator('#tdToast.show').count() === 1, 'the toast says the cards were picked' + nm); ok(/picked 2 cards/.test(await P.locator('#tdToast').innerText()), 'on the other phone too' + nm); }
+      else { const nq = await Q.locator('#mtNote').innerText(), np = await P.locator('#mtNote').innerText(); ok(/You picked 2 cards/.test(nq) && /They picked 2 cards/.test(np), 'the note line says who picked (after the cards arrived)', [nq, np]); ok(await Q.evaluate(() => /pick/i.test(document.querySelector('.mt-turn em').textContent)), 'and the turn label still says Picking until the note has been read'); }
+      eq(await P.evaluate(() => _td.view.g.oppCount), bp.opp + 2, 'the other phone sees their fan 2 cards bigger' + nm); eq((await P.locator('.mt-ot small').innerText()).replace(/\D/g, ''), String(bp.opp + 2), 'and the count text agrees' + nm);
+      if (reduce) await sleep(100); else await P.waitForFunction(() => _td.view.yourTurn && !mtAutoBusy() && /your turn/i.test(document.querySelector('.mt-turn em').textContent), null, { timeout: 5000 });
+      ok(await P.evaluate(() => _td.view.yourTurn && !mtAutoBusy()) && /your turn/i.test(await P.locator('.mt-turn em').innerText()), 'then the turn indicator is back with the player of the 2' + nm, await P.locator('.mt-turn em').innerText());
+      eq(await Q.evaluate(() => document.querySelectorAll('.mt-fly,.mt-pen,.mt-pen-ring').length), 0, 'nothing is left in the air' + nm);
+      eq(await Q.evaluate(() => [].filter.call(document.querySelectorAll('.mt-hand .mt-c'), e => getComputedStyle(e).opacity !== '1' || getComputedStyle(e).visibility === 'hidden').length), 0, 'every card of the picker is visible' + nm);
+      eq(await Q.evaluate(() => [].filter.call(document.querySelectorAll('.mt-fan .mt-c'), e => getComputedStyle(e).opacity !== '1').length), 0, 'and so is the fan' + nm);
+      await Q.unroute('**/duel/move'); if (reduce) { await P.emulateMedia({ reducedMotion: 'no-preference' }); await Q.emulateMedia({ reducedMotion: 'no-preference' }); }
+      autoDone++; return true;
+    };
+    const step = async (p, o) => {
+      const st = await p.evaluate(() => { const v = _td.view; if (!v || v.phase !== 'playing' || !v.yourTurn || mtAutoBusy()) return null; const c = v.g.can || {}; return { cut: !!c.cut, play: c.play || [], draw: !!c.draw, pass: !!c.pass }; });
       if (!st) return false;
       if (st.cut && moves >= 4 && Math.random() < .9) { await p.evaluate(() => mtSend({ t: 'cut' })); return true; }
-      if (st.play.length) { const c = st.play[0]; await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A')) { await p.waitForSelector('#mtSheet.on'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('.mt-suits button >> nth=0'); } return true; }
+      let c = st.play[0];
+      if (st.play.length && o) {   // keep the 2s for the moment they cannot be answered
+        const oh = await o.evaluate(() => _td.view.g.mine), two = st.play.find(x => /^2/.test(x)), deep = await p.evaluate(() => +document.querySelector('.mt-stock b').textContent) >= 5;
+        if (two && autoDone < 2 && deep && (!oh.some(x => /^2/.test(x)) || oh.length === 1) && !(await p.evaluate(() => _td.view.g.pending || _td.view.g.turns > 50))) { moves++; return autoCheck(p, o, two); }   // (not near the 60-turn limit: a game that ends right there shows its result instead of the table)
+        c = st.play.find(x => !/^2/.test(x) && !x.startsWith('A')) || c;
+      }
+      if (st.play.length) { await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A')) { await p.waitForSelector('#mtSheet.on'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('.mt-suits button >> nth=0'); } return true; }
       if (st.draw) { await p.click('.mt-stock'); return true; }
       if (st.pass) { await p.click('.mt-acts [data-a="mtPass"]'); return true; }
       return false;
     };
     for (let i = 0; i < 400; i++) {
       const done = await A.evaluate(() => _td.phase === 'done') && await Bp.evaluate(() => _td.phase === 'done'); if (done) break;
-      const a = await step(A), b = await step(Bp); if (a || b) { moves++; if (moves === 6 && shots === 0) { shots = 1; await shot(A, '07-midgame-A'); await shot(Bp, '07-midgame-B'); } }
+      const a = await step(A, Bp), b = await step(Bp, A); if (a || b) { moves++; if (moves === 6 && shots === 0) { shots = 1; await shot(A, '07-midgame-A'); await shot(Bp, '07-midgame-B'); } }
       if (!spreadDone && moves >= 2 && (await A.evaluate(() => _td.phase === 'playing' && _td.view.g.pile.length >= 3 && !_td.view.g.pending))) { spreadDone = true; await spreadChecks(); }
       await sleep(60);
     }
@@ -170,6 +208,19 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await shot(A, '08-result-A'); await shot(Bp, '08-result-B');
     const wa = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256771000001', password: 'secret12' })).j.token)).j.account.walletBalance, wb = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256772000002', password: 'secret12' })).j.token)).j.account.walletBalance;
     eq(wa + wb, 100000, 'the two wallets still add up to 100,000: nothing appears or vanishes'); ok(wa !== wb || /draw/i.test(ra), 'the winner was paid');
+    // the 2 with no answer is checked in the games above when it comes up; if the cards never allowed it, more games are played (each 5,000 per phone, nothing is kept: the winner takes the pot)
+    for (let gi = 0; gi < 6 && autoDone < 2; gi++) {
+      await A.click('.td-res .td-btn.alt'); await Bp.click('.td-res .td-btn.alt'); await A.waitForSelector('.home .td-stake'); await Bp.waitForSelector('.home .td-stake'); await sleep(300);
+      await A.click('.td-stake >> nth=1'); await A.click('#tdGo'); await A.waitForSelector('.td-find', { timeout: 8000 }); await Bp.click('.td-stake >> nth=1'); await Bp.click('#tdGo');
+      await A.waitForSelector('#mtTable', { timeout: 10000 }); await Bp.waitForSelector('#mtTable', { timeout: 10000 }); await sleep(3800);
+      for (let i = 0; i < 400 && autoDone < 2; i++) {
+        if (await A.evaluate(() => _td.phase === 'done') && await Bp.evaluate(() => _td.phase === 'done')) break;
+        await step(A, Bp); await step(Bp, A); await sleep(60);
+      }
+      for (let i = 0; i < 400; i++) { if (await A.evaluate(() => _td.phase === 'done') && await Bp.evaluate(() => _td.phase === 'done')) break; await step(A); await step(Bp); await sleep(60); }
+      await A.waitForSelector('.td-res', { timeout: 15000 }); await Bp.waitForSelector('.td-res', { timeout: 15000 }); await sleep(500);
+    }
+    ok(autoDone === 2, 'a 2 nobody could answer was checked twice: with motion and with reduced motion', autoDone);
     // back to the lobby, then the pages that stayed: Account (no Boost), Game history
     await A.click('.td-res .td-btn.alt'); await sleep(600); await A.waitForSelector('.home .td-stake'); await A.evaluate(() => { S.stack = []; tab('account'); }); await sleep(500);
     const acc = await A.locator('.mn').innerText(); ok(!/boost/i.test(acc) && /Matatu history/.test(acc), 'Account has Matatu history and no Boost', acc.slice(0, 200)); await shot(A, '09-account');
