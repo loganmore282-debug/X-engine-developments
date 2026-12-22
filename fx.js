@@ -57,6 +57,7 @@ const BY_DIAL = COUNTRIES.slice().sort((a, b) => b.dial.length - a.dial.length);
 function countryByKey(k) { return BY_KEY.get(String(k || '').toLowerCase()) || null; }
 // The country a stored account number belongs to: its dialling code, or Uganda (numbers kept in Uganda's own shapes, and numbers of a country no longer offered).
 function countryOfPhone(phone) {
+  if (String(phone == null ? '' : phone).indexOf('@') >= 0) return BY_KEY.get('ug');   // an email login: Uganda (the base country), whatever digits the email holds
   const d = String(phone == null ? '' : phone).replace(/\D/g, '');
   if (!d || /^0/.test(String(phone || '').trim()) || !/^\+|^\d{8,}/.test(String(phone || '').trim())) return BY_KEY.get('ug');
   const hit = BY_DIAL.find(c => d.startsWith(c.dial));

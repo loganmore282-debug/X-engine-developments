@@ -1304,7 +1304,7 @@ function passwordRetries(p) {
 // Failed sign-ins are logged with WHY (never the password, and only the last three digits of the number), so the owner can tell a
 // mistyped password from an unknown number from a blocked request: pm2 logs matatu-server | grep "Login failed".
 function logLoginFailure(reason, phone, extra) {
-  console.warn(`Login failed (${reason}) number ***${String(phone || '').slice(-3)}${extra ? ' ' + extra : ''}`);
+  console.warn(`Login failed (${reason}) login ${isEmailLogin(phone) ? maskLogin(phone) : '***' + String(phone || '').slice(-3)}${extra ? ' ' + extra : ''}`);
 }
 function cleanPhone(raw, region) {
   const r = region || currentRegion();
@@ -1352,8 +1352,25 @@ const ACCOUNT_COUNTRIES = [
 // in another country earlier keeps signing in; they simply see UGX.
 function isOfferedIso(iso) { return FX.COUNTRIES.some(c => c.iso === iso); }
 // The canonical form of a member's account number: "+" + dialling code + national digits, or null. Uganda's own shapes first.
+// A member's login is now an EMAIL ADDRESS (kept lower-case, one canonical form). The stored field is still called `phone` everywhere, so every list, rank and
+// admin screen keeps working; accounts made before the change keep their phone number and still sign in with it. Anything shown to other players goes through maskLogin().
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+function accountEmail(raw) {
+  const t = String(raw == null ? '' : raw).trim().toLowerCase();
+  return t.length <= 120 && !/\.\./.test(t) && !/^\.|\.@/.test(t) && EMAIL_RE.test(t) ? t : null;
+}
+const isEmailLogin = v => String(v == null ? '' : v).indexOf('@') >= 0;
+// The login as another player may see it: an email as "fa****@g***", a phone number as before ("+256****455"). Never the whole thing.
+function maskLogin(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  const at = s.lastIndexOf('@');
+  if (at > 0) { const l = s.slice(0, at), d = s.slice(at + 1); return l.slice(0, Math.min(2, Math.max(1, l.length - 1))) + '****@' + (d.charAt(0) || '*') + '***'; }
+  const d = s.replace(/\D/g, ''); return d.length >= 7 ? d.slice(0, 3) + '****' + d.slice(-3) : '****';
+}
 function accountPhone(raw) {
   const t = String(raw == null ? '' : raw);
+  if (isEmailLogin(t)) return accountEmail(t);
   if (/[^0-9+\-\s().]/.test(t)) return null;
   const ug = cleanPhone(raw);
   if (ug) return ug;
@@ -6178,7 +6195,7 @@ const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const MEMBER_PASSWORD_MIN = 6, MEMBER_PASSWORD_MAX = 128;
 function passwordLengthMessage(p) { return String(p).length > MEMBER_PASSWORD_MAX ? `Password must be at most ${MEMBER_PASSWORD_MAX} characters.` : `Password must be at least ${MEMBER_PASSWORD_MIN} characters.`; }
 const DUMMY_MEMBER_HASH = scryptHash(crypto.randomBytes(24).toString('hex'));
-const memberAccountId = phone => 'p' + String(phone).replace(/\D/g, '');
+const memberAccountId = phone => isEmailLogin(phone) ? 'e' + crypto.createHash('sha256').update(String(phone).trim().toLowerCase()).digest('hex').slice(0, 40) : 'p' + String(phone).replace(/\D/g, '');
 const newMemberUid = () => crypto.randomBytes(12).toString('hex');
 async function findAccountByUid(uid) {
   const snap = await db.collection('authAccounts').where('uid', '==', String(uid)).limit(1).get();
@@ -6300,8 +6317,10 @@ const sessionReply = (res, uid, sess, extra) => res.json(Object.assign({ status:
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
     if (humanCheckOn() && !humanGuard(req, res, 'signup', '', () => signupBits(ipKey(req.ip)))) return;
-    const phone = accountPhone(textOf(req.body.phone));
-    if (!phone) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: 'That phone number is not valid for the country you chose.' });
+    // New accounts are made with an EMAIL ADDRESS. (A phone number is only still accepted here outside production, for the old test files; a live server refuses it unless TAPDUEL_PHONE_SIGNUP=1.)
+    const viaEmail = req.body.email != null && req.body.email !== '', given = textOf(viaEmail ? req.body.email : req.body.phone), phone = accountPhone(given);
+    if (!phone || (viaEmail && !isEmailLogin(phone))) return res.status(400).json({ status: 'error', code: 'INVALID_EMAIL', message: 'Enter a valid email address, like name@example.com.' });
+    if (!isEmailLogin(phone) && process.env.NODE_ENV === 'production' && process.env.TAPDUEL_PHONE_SIGNUP !== '1') return res.status(400).json({ status: 'error', code: 'INVALID_EMAIL', message: 'Enter a valid email address, like name@example.com.' });
     const password = tidyPassword(passwordOf(req.body.password));
     if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
       return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
@@ -6318,7 +6337,7 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
     const created = await accountDoc.createIfAbsent({
       uid, phone, passwordHash: await scryptHashAsync(password), failCount: 0, createdAt: FieldValue.serverTimestamp()
     });
-    if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+    if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: isEmailLogin(phone) ? 'This email is already registered. Log in instead.' : 'An account with this phone number already exists.' });
     if (registerNow) {
       const result = await completeRegistrationCore(uid, refCode, phone);
       if (result.code !== 200) {   // refused after all (e.g. a code from another currency): take the new login back so the member can try again with the same number
@@ -6336,10 +6355,10 @@ app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
 });
 app.post('/auth/login', memberAuthLimiter, async (req, res) => {
   try {
-    const phone = accountPhone(textOf(req.body.phone));
+    const given = textOf(req.body.email != null && req.body.email !== '' ? req.body.email : req.body.phone), phone = accountPhone(given);   // an email, or (accounts made before the change) the old phone number
     const password = passwordOf(req.body.password);
-    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
-    if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid number' : !password ? 'empty password' : 'password too long', phone || textOf(req.body.phone).slice(-3)); return bad(); }
+    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect email or password.' });
+    if (!phone || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!phone ? 'not a valid email or number' : !password ? 'empty password' : 'password too long', phone || (isEmailLogin(given) ? maskLogin(given) : given.slice(-3))); return bad(); }
     const ipLeft = memberLoginIpGuard.locked(ipKey(req.ip));
     // every login: the phone first solves the little puzzle (a person never notices; a password-guessing bot pays for every guess), a bit harder after a few wrong passwords from this address
     if (!ipLeft && humanCheckOn() && !humanGuard(req, res, 'login', phone, () => 16 + Math.min(2, Math.max(0, memberLoginIpGuard.recent(ipKey(req.ip)) - 2)) + Math.min(2, Math.max(0, phoneFailCount(phone) - 2)))) return;
@@ -6368,7 +6387,7 @@ app.post('/auth/login', memberAuthLimiter, async (req, res) => {
         phoneFailed(phone);
         const justLocked = acct ? await recordLoginFailure(id) : false;
         let usedOld = false; if (acct && acct.prevPasswordHash) { usedOld = await scryptVerifyAsync(password, acct.prevPasswordHash); if (!usedOld) for (const alt of passwordRetries(password)) { if (await scryptVerifyAsync(alt, acct.prevPasswordHash)) { usedOld = true; break; } } }
-        logLoginFailure(acct ? (usedOld ? 'the OLD password (from before the last reset)' : 'wrong password') : 'no account for this number', phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
+        logLoginFailure(acct ? (usedOld ? 'the OLD password (from before the last reset)' : 'wrong password') : (isEmailLogin(phone) ? 'no account for this email' : 'no account for this number'), phone, acct ? `(attempt ${(Number(acct.failCount) || 0) + 1}, length ${password.length}${/^\s|\s$/.test(password) ? ', space at an end' : ''})` : '');
         if (justLocked) return { locked: Math.ceil(LOGIN_LOCK_MS / 1000) };   // that was the last try: say so now, not on the next one
         return { bad: true, old: usedOld };
       }
@@ -7016,7 +7035,7 @@ app.post('/admin/user/set-phone', async (req, res) => {
     if (acct.id !== memberAccountId(phone)) {
       const { ref: _ref, id: _id, ...fields } = acct;
       const created = await db.collection('authAccounts').doc(memberAccountId(phone)).createIfAbsent({ ...fields, phone });
-      if (!created) return res.status(409).json({ status: 'error', message: 'Another account already uses that phone number.' });
+      if (!created) return res.status(409).json({ status: 'error', message: 'Another account already uses that email or phone number.' });
       await acct.ref.delete();
     }
     // A member who signed up but never finished registering has a login and no profile yet; the number still moves, and the profile
@@ -7116,7 +7135,7 @@ app.post('/admin/user/complete-registration', async (req, res) => {
     // through so the lock-protected check-then-create inside
     // completeRegistrationCore does the actual creation safely.
     let phone = '';
-    try { const acct = await findAccountByUid(userId); phone = acct ? (cleanPhone(acct.phone) || '') : ''; } catch (_) {}
+    try { const acct = await findAccountByUid(userId); phone = acct ? (accountPhone(acct.phone) || '') : ''; } catch (_) {}
     const result = await completeRegistrationCore(userId, req.body.referralCode, phone);
     if (result.code === 200) logAdminAction(req, 'user_registration_completed', { userId });
     res.status(result.code).json(result.body);
@@ -7484,11 +7503,13 @@ app.post('/admin/debit', async (req, res) => {
 // A downline member's number as the member app prints it ("706****1455"): the server does the hiding, so the full
 // number of a level 2 or level 3 stranger is never sent to a phone at all.
 function maskDownlinePhone(phone) {
+  if (isEmailLogin(phone)) return maskLogin(phone);
   const d = splitAccountPhone(phone).local.replace(/^0+/, '');
   return d.length < 7 ? '' : d.slice(0, 3) + '****' + d.slice(-4);
 }
 // The Team list prints a member as "256****884259": the dialling code, four stars, and the last six digits.
 function maskTeamPhone(phone) {
+  if (isEmailLogin(phone)) return maskLogin(phone);
   const p = splitAccountPhone(phone), d = p.local.replace(/^0+/, '');
   return d.length < 7 ? '' : (p.dial || '256') + '****' + d.slice(-6);
 }
@@ -9390,7 +9411,7 @@ const tapDuel = require('./matatu.js')({ onDuelDone: info => { try { telegramBot
 
 sessionPolicy.setBusyCheck(uid => { try { return tapDuel.isBusy(uid); } catch (_) { return false; } });   // a duel in progress carries a login past the noon / midnight reset
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──
-require('./tdapp.js')({ app, db, verifyAuth });
+require('./tdapp.js')({ app, db, verifyAuth, maskLogin });
 
 // ── member notifications (tdpush.js): the phone's token, the calls to play / deposit / withdraw, deposit and team-reward alerts ──
 memberPush = require('./tdpush.js')({ app, db, verifyAuth, verifyOwner, getSettings, fmtMoney, logAdminAction,

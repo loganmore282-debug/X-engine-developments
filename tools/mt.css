@@ -500,3 +500,8 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
   .mt-cn-sign .halo{opacity:0;}
   .mt-conn,.mt-weak,.mt-cn-ring .fg{transition:none;}
 }
+
+/* ====================== EMAIL LOGIN: the field and a long email on My page (own block, keep at the end) ====================== */
+.au .f.em input{width:100%;text-transform:none}
+.mn .u>div{min-width:0}
+.mn .ph{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:34u}

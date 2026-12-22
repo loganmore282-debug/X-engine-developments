@@ -8,7 +8,7 @@ function amountOf(id) { return Number(String(($('#' + id) || {}).value || '').re
 function depChips() { var t = (window._td && _td.cfg && _td.cfg.tiers) || [], v = t.map(function (x) { return Number(x.stake) || 0; }).filter(Boolean); return (v.length ? v : [2500, 5000, 15000, 50000, 200000, 500000]).slice(0, 6); }
 PAGES.deposit = {
   html: function () {
-    var min = Number(setting('minDeposit', 2500)), me = localPhone((S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+    var min = Number(setting('minDeposit', 2500)), me = localPhone(((S.acct || {}).phone || '').indexOf('@') >= 0 ? '' : (S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
     var chips = depChips().map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('');
     return '<div class="pg">' + hdr('Deposit', '<button class="rec" data-a="go" data-v="depositRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +

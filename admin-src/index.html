@@ -1473,9 +1473,9 @@ async function renderAnalytics(silent){
     <div class="row" style="align-items:center;margin:18px 0 6px"><h2 class="sec" style="flex:1;margin:0">Suspicious activity (${ab.period}-day, ${ab.minCount}+ to appear)</h2></div>
     <p class="muted" style="margin:0 0 10px">Owner-only. Patterns worth a look, not automatic accusations -- a slow connection or a genuine mistake can also produce a repeat or two.</p>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Repeated failed recharges</h2>
-      <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Failures</th><th>Recent amounts</th><th>Last seen</th></tr></thead><tbody>${failedDepRows}</tbody></table></div></div>
+      <div class="table-scroll"><table><thead><tr><th>Email</th><th>Failures</th><th>Recent amounts</th><th>Last seen</th></tr></thead><tbody>${failedDepRows}</tbody></table></div></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Repeated insufficient-funds withdraw attempts</h2>
-      <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Attempts</th><th>Recent tries</th><th>Last seen</th></tr></thead><tbody>${insufficientRows}</tbody></table></div></div>`;
+      <div class="table-scroll"><table><thead><tr><th>Email</th><th>Attempts</th><th>Recent tries</th><th>Last seen</th></tr></thead><tbody>${insufficientRows}</tbody></table></div></div>`;
   })() : '';
   const staffTable = sa.byStaff.length ? `<div class="panel-card"><h2 class="sec" style="margin-top:0">Staff withdrawal approvals (${a.period}-day)</h2>
     <p class="muted" style="margin-top:0">Who's actually approving/declining payouts, and how much of the workload each person carries.</p>
@@ -1573,13 +1573,13 @@ async function renderAnalytics(silent){
       ${dayChart}
     </div>></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Top referrers</h2>
-      <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Direct team</th><th>Commission earned</th></tr></thead>
+      <div class="table-scroll"><table><thead><tr><th>Email</th><th>Direct team</th><th>Commission earned</th></tr></thead>
       <tbody>${(a.topReferrers||[]).length?a.topReferrers.map(r=>`<tr><td>${esc(r.phone)}</td><td>${r.team}</td><td><b>${ugx(r.earned)}</b></td></tr>`).join(''):'<tr><td colspan="3" class="empty">No referrers yet</td></tr>'}</tbody></table></div></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Top rechargers</h2>
-      <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Total topped up</th></tr></thead>
+      <div class="table-scroll"><table><thead><tr><th>Email</th><th>Total topped up</th></tr></thead>
       <tbody>${(a.topDepositors||[]).length?a.topDepositors.map(r=>`<tr><td>${esc(r.phone)}</td><td><b>${ugx(r.amount)}</b></td></tr>`).join(''):'<tr><td colspan="2" class="empty">No recharges yet</td></tr>'}</tbody></table></div></div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Biggest withdrawals</h2>
-      <div class="table-scroll"><table><thead><tr><th>Phone</th><th>Amount</th></tr></thead>
+      <div class="table-scroll"><table><thead><tr><th>Email</th><th>Amount</th></tr></thead>
       <tbody>${(a.biggestWithdrawals||[]).length?a.biggestWithdrawals.map(r=>`<tr><td>${esc(r.phone)}</td><td><b>${ugx(r.amount)}</b></td></tr>`).join(''):'<tr><td colspan="2" class="empty">No withdrawals yet</td></tr>'}</tbody></table></div></div>
     ${staffTable}
     ${abuseSection}`;
@@ -1605,8 +1605,8 @@ async function renderUsers(){
       <button class="btn sm ghost" id="recountBtn" title="Rebuild every user's deposit/earning/invested totals AND check-in streaks from the real ledger">Recalculate totals</button>
 `:''}</div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first 10,000 members only. The platform has more; the rest cannot be searched here.</div>':''}
-    <div class="panel-card"><input id="userSearch" placeholder="Search phone or referral code"></div>
-    <div class="panel-card table-scroll"><table><thead><tr><th>Phone</th><th>Referral code</th><th>Balance</th><th>Status</th></tr></thead><tbody id="userRows"></tbody></table></div>`;
+    <div class="panel-card"><input id="userSearch" placeholder="Search email, phone or referral code"></div>
+    <div class="panel-card table-scroll"><table><thead><tr><th>Email</th><th>Referral code</th><th>Balance</th><th>Status</th></tr></thead><tbody id="userRows"></tbody></table></div>`;
   $('userSearch').addEventListener('input', drawUsers);
   if (isOwner) {
     $('recountBtn').addEventListener('click', async()=>{
@@ -1729,7 +1729,7 @@ function drawUsers(){
     list = _users.slice(0,500);
   }
   const note = (!q && _users.length>500)
-    ? `<tr><td colspan="5" class="empty">Showing first 500 of ${_users.length}. Search by phone or code to find anyone.</td></tr>` : '';
+    ? `<tr><td colspan="5" class="empty">Showing first 500 of ${_users.length}. Search by email, phone or code to find anyone.</td></tr>` : '';
   $('userRows').innerHTML = (list.length ? list.map(u=>`
     <tr class="clickable" data-uid="${esc(u.id)}">
       <td><b>${esc(u.phone||'Not set')}</b></td><td>${esc(u.referralCode||'Not set')}</td>
@@ -2097,8 +2097,8 @@ async function openUser(uid){
     const d=await api('/admin/user/check-login',{userId:uid,password:pw});
     if(d.status!=='success') return toast(d.message||'Check failed','err');
     const when=v=>{ if(!v) return 'never'; const t=new Date(v&&v._seconds?v._seconds*1000:v); return isNaN(t)?'never':t.toLocaleString(); };
-    const L=d.logins.map((l,i)=>`Login ${d.logins.length>1?(i+1):''}\n  Log in with the number: ${l.loginPhone}\n  Password last changed: ${when(l.passwordChangedAt)}\n  Wrong tries counted: ${l.failedTries}${l.lockedMinutesLeft?`\n  LOCKED for ${l.lockedMinutesLeft} more minute(s) (use Unlock login)`:''}${pw?`\n  The password you typed ${l.passwordMatches?'OPENS this login':'does NOT open this login'}`:''}`).join('\n\n');
-    await askInfo(`Profile number: ${d.profilePhone||'none'}\nLogins found: ${d.loginCount}${d.loginCount!==1?'  (a member should have exactly one)':''}\n\n${L||'This member has NO login: they cannot log in until you set a number.'}`);
+    const L=d.logins.map((l,i)=>`Login ${d.logins.length>1?(i+1):''}\n  Log in with: ${l.loginPhone}\n  Password last changed: ${when(l.passwordChangedAt)}\n  Wrong tries counted: ${l.failedTries}${l.lockedMinutesLeft?`\n  LOCKED for ${l.lockedMinutesLeft} more minute(s) (use Unlock login)`:''}${pw?`\n  The password you typed ${l.passwordMatches?'OPENS this login':'does NOT open this login'}`:''}`).join('\n\n');
+    await askInfo(`Profile login: ${d.profilePhone||'none'}\nLogins found: ${d.loginCount}${d.loginCount!==1?'  (a member should have exactly one)':''}\n\n${L||'This member has NO login: they cannot log in until you set an email.'}`);
   });
   $('unlockBtn')?.addEventListener('click', async()=>{ const d=await api('/admin/unlock-login',{userId:uid}); toast(d.status==='success'?'Login unlocked':(d.message||'Failed'), d.status==='success'?'ok':'err'); });
   $('banBtn')?.addEventListener('click', async()=>{ const action=u.status==='banned'?'unban':'ban'; if(action==='ban' && !await askOk(`Suspend ${u.phone}? This immediately blocks their deposits, withdrawals, purchases, and cashback.`)) return; const d=await api('/admin/ban',{userId:uid,action}); toast(d.status==='success'?('User '+action+'ned'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
@@ -2109,13 +2109,13 @@ async function openUser(uid){
     const b=$('pwBtn'); b.disabled=true; b.textContent='Resetting…';
     const d=await api('/admin/user/reset-password',{userId:uid,newPassword:np});
     b.disabled=false; b.textContent='Reset password';
-    if(d.status==='success'){ await askInfo(`Password reset and checked.\n\nThe member logs in with:\n  Number: ${d.loginPhone}\n  Password: ${np}  (${d.passwordLength} characters, capitals count)\n\nThey were signed out everywhere.`); } else toast(d.message||'Failed','err');
+    if(d.status==='success'){ await askInfo(`Password reset and checked.\n\nThe member logs in with:\n  Email: ${d.loginPhone}\n  Password: ${np}  (${d.passwordLength} characters, capitals count)\n\nThey were signed out everywhere.`); } else toast(d.message||'Failed','err');
     if(d.status==='success') $('pwNew').value='';
   });
   $('phoneFixBtn')?.addEventListener('click', async()=>{
     const np=$('phoneFix').value.trim();
-    if(!np) return toast('Enter the real phone number','err');
-    if(!await askOk('Change this member\'s login phone number to '+np+'?\nThe old number will stop working and they will be signed out everywhere.')) return;
+    if(!np) return toast('Enter the email address','err');
+    if(!await askOk('Change this member\'s login to '+np+'?\nThe old login will stop working and they will be signed out everywhere.')) return;
     const b=$('phoneFixBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Saving…';
     const d=await api('/admin/user/set-phone',{userId:uid,phone:np});
     b.disabled=false; b.textContent=lbl;
@@ -2207,7 +2207,7 @@ async function renderDeposits(){
     <p class="muted" style="margin:0 0 12px">Every deposit attempt, all time — through the automatic gateway (MarzPay, PesaJet or TavuPay). A stuck deposit can be force-credited once you've verified the money landed.</p>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_deps.length+' recharges only. The platform has more history than this list can currently display.</div>':''}
     ${depProcChart}
-    <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search phone or referral code"></div>
+    <div class="panel-card" style="margin-bottom:12px"><input id="depSearch" placeholder="Search email, phone or referral code"></div>
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_depFilter===k?' active':''}" data-df="${k}">${l}${k==='all'?` (${_deps.length})`:` (${grp(k)})`}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Paid from</th><th>Method</th><th>Amount</th><th>Ref</th><th>Status</th><th></th></tr></thead><tbody id="depRows"></tbody></table></div>`;
   $('depSearch').addEventListener('input', drawDeps);
@@ -2386,7 +2386,7 @@ async function renderWithdrawals(){
     ${_witManualPayouts?`<p class="muted" style="margin:0 0 12px"><b>Payments are set to Manual</b>, so payouts do not go through any automatic gateway. Send the money yourself from an admin mobile money phone to the destination number on the row, then tap <b>Mark as paid</b>. Marking a row paid only records a payment you have already made, it never sends anything. Auto-approve is ignored while this mode is on.</p>`:`<p class="muted" style="margin:0 0 12px">${r.autoWithdrawals?`<b>Automatic withdrawals are ON</b>: every request still appears here as <b>Pending</b>, then the server sends it to ${PROVIDER_LABEL[normalizeProv(_witProvider)]} after its own random wait (see Settings). You can still press Send or Reject at any time.`:`Every withdraw request waits here as <b>Pending</b> until an admin sends it, nothing reaches ${PROVIDER_LABEL[normalizeProv(_witProvider)]} on its own.`} Members withdraw to a bound mobile money number (see each row's destination).</p>`}
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_wits.length+' withdrawals only. The platform has more history than this list can currently display.</div>':''}
     ${procChart}
-    <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search phone or referral code"></div>
+    <div class="panel-card" style="margin-bottom:12px"><input id="witSearch" placeholder="Search email, phone or referral code"></div>
     <div class="subtabs">${subs.map(([k,l])=>`<button class="subtab${_witFilter===k?' active':''}" data-wf="${k}">${l}${k==='all'?` (${_wits.length})`:(counts[k]?` (${counts[k]})`:' (0)')}</button>`).join('')}</div>
     <div class="panel-card table-scroll"><table><thead><tr><th>When</th><th>User</th><th>Amount</th><th>Net</th><th>Destination</th><th>Status</th><th></th></tr></thead><tbody id="witRows"></tbody></table></div>`;
   document.querySelectorAll('[data-wf]').forEach(b=>b.addEventListener('click',()=>{ _witFilter=b.dataset.wf; drawWits(); document.querySelectorAll('[data-wf]').forEach(x=>x.classList.toggle('active',x.dataset.wf===_witFilter)); }));
@@ -2722,7 +2722,7 @@ async function renderReferrals(){
   $('content').innerHTML = `
     <div class="row" style="align-items:center;margin-bottom:12px"><h2 class="sec" style="flex:1;margin:0" id="refsCount">Referrals (${_refs.length}${r.truncated?'+':''})</h2></div>
     ${r.truncated?'<div class="panel-card" style="margin-bottom:12px;color:var(--danger)">Showing the first '+_refs.length+' referrals only. The platform has more than this list can currently display.</div>':''}
-    <div class="panel-card" style="margin-bottom:6px"><input id="refSearch" placeholder="Search any phone number or referral code"></div>
+    <div class="panel-card" style="margin-bottom:6px"><input id="refSearch" placeholder="Search any email, phone number or referral code"></div>
     <p class="muted" id="refSearchHint" style="margin:0 0 12px">Find any member here -- tap the result to see their team size and their team's total deposits.</p>
     <div id="refTableWrap"></div>`;
   $('refSearch').addEventListener('input', drawRefs);
@@ -2746,7 +2746,7 @@ function drawRefs(){
     // through a plain profile modal first.
     const matches = _refAllUsers.filter(u => (/^[+\d][\d\s()+-]{2,}$/.test(raw) && phoneCore(raw).length>=3 && phoneCore(u.phone).includes(phoneCore(raw))) || (u.phone||'').toLowerCase().includes(raw) || (u.referralCode||'').toLowerCase().includes(raw));
     if (hint) hint.textContent = `${matches.length} match${matches.length===1?'':'es'} -- tap one to see its team's phone numbers and total deposits.`;
-    wrap.innerHTML = `<div class="panel-card table-scroll"><table><thead><tr><th>Phone</th><th>Referral code</th><th>Team L1/L2/L3</th><th>Status</th></tr></thead>
+    wrap.innerHTML = `<div class="panel-card table-scroll"><table><thead><tr><th>Email</th><th>Referral code</th><th>Team L1/L2/L3</th><th>Status</th></tr></thead>
       <tbody>${matches.length?matches.map(u=>`<tr class="clickable" data-chain-uid="${esc(u.id)}"><td><b>${esc(u.phone||'')}</b></td><td>${esc(u.referralCode||'Not set')}</td><td>${u.teamL1Count||0} / ${u.teamL2Count||0} / ${u.teamL3Count||0}</td><td><span class="pill-tag ${u.status==='banned'?'t-bad':'t-ok'}">${u.status==='banned'?'Banned':'Active'}</span></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No matching member</td></tr>'}</tbody></table></div>`;
   }
   document.querySelectorAll('#refTableWrap tr[data-uid]').forEach(tr=>tr.addEventListener('click',()=>openUser(tr.dataset.uid)));

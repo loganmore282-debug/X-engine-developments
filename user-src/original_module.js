@@ -244,7 +244,7 @@ var BOLT = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-13
 function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
   var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" ' + (type === 'password' ? 'name="' + (id === 'pw2' ? 'password2' : 'password') + '" ' : '') + 'autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
-  var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" name="username" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="username"></div>';
+  var phone = '<div class="f em"><input id="' + p + '_ph" name="username" type="email" inputmode="email" maxlength="120" placeholder="Email address" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></div>';
   return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Play every card first. Take the pot.') + '</div></div>' +
     '<form class="form" id="aform_' + p + '" method="post" action="#" autocomplete="on" novalidate><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
     phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
@@ -289,25 +289,30 @@ function authLockTick() {
   clearInterval(_lockT);
   var b = $('#au_l .go'), inp = $('#l_ph'); if (!b) return;
   var run = function () {
-    var o = lockInfo(), typed = localPhone(inp ? inp.value : '');
-    var mine = o && (o.scope === 'network' || !o.phone || localPhone(o.phone) === typed || !typed);
+    var o = lockInfo(), typed = idKey(inp ? inp.value : '');
+    var mine = o && (o.scope === 'network' || !o.phone || idKey(o.phone) === typed || !typed);
     if (!b.dataset.t) b.dataset.t = (b.classList.contains('ld') ? 'Log in' : b.textContent);
     if (!o) { clearInterval(_lockT); try { localStorage.removeItem('td_lock'); } catch (_) {} b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }
-    if (!mine) { b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }   // a different number is not locked
+    if (!mine) { b.disabled = false; b.classList.remove('locked'); b.textContent = b.dataset.t; return; }   // a different email is not locked
     var left = Math.ceil((o.until - Date.now()) / 1000);
     b.disabled = true; b.classList.add('locked'); b.textContent = 'Try again in ' + Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2);
   };
   run(); _lockT = setInterval(run, 1000);
 }
 function refreshAuth() { var ic = $('#r_ic'); if (ic && !ic.value) ic.placeholder = 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : ''); var n = document.querySelectorAll('.au .hero .nm'); n.forEach(function (x) { x.textContent = brandNow(); }); }
-function phoneCheck(raw, form, id) {
-  var d = ph9(raw);
-  if (!d) { authToast('Please enter your phone number', form); return null; }
-  if (d.indexOf('256') === 0) d = d.slice(3);
-  if (d.charAt(0) === '0') d = d.slice(1);
-  if (d.length !== 9 || d.charAt(0) !== '7') { authToast('Enter 9 digits like 7XXXXXXXX, or 10 digits with the 0 in front', form); return null; }
-  var inp = $('#' + id); if (inp) inp.value = d;
-  return d;
+/* a login is an email address (lower-case, no spaces). Accounts made before the change were made with a phone number: those can still be typed on the Log in screen. */
+var EMAIL_OK = /^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+function idKey(v) { v = String(v || '').trim().toLowerCase(); return v.indexOf('@') >= 0 ? v : localPhone(v); }
+function emailCheck(raw, form, id, loginOnly) {
+  var v = String(raw || '').replace(/\s+/g, '').toLowerCase();
+  if (!v) { authToast('Please enter your email address', form); return null; }
+  if (v.indexOf('@') < 0 && loginOnly) {   // an old account: the phone number it was made with
+    var d = ph9(v); if (d.indexOf('256') === 0) d = d.slice(3); if (d.charAt(0) === '0') d = d.slice(1);
+    if (d.length === 9 && d.charAt(0) === '7') { var i0 = $('#' + id); if (i0) i0.value = d; return '+256' + d + '@tapduel.app'; }
+  }
+  if (v.length > 120 || /\.\./.test(v) || !EMAIL_OK.test(v)) { authToast('Enter a valid email address, like name@example.com', form); return null; }
+  var inp = $('#' + id); if (inp) inp.value = v;
+  return v;
 }
 var _authBusy = false, _regBusy = false;
 function busyBtn(sel, on, word) {
@@ -316,15 +321,15 @@ function busyBtn(sel, on, word) {
   else { b.classList.remove('ld'); if (b._was != null) { if (b.textContent === b._word) b.innerHTML = b._was; b._was = null; } }   // the old label comes back, unless something (the lock countdown) has already written a new one
 }
 async function doLogin() {
-  if (_authBusy) return; var form = $('#aform_l'), d = phoneCheck($('#l_ph').value, form, 'l_ph'); if (!d) return;
+  if (_authBusy) return; var form = $('#aform_l'), d = emailCheck($('#l_ph').value, form, 'l_ph', true); if (!d) return;
   var pw = $('#l_pw').value; if (!pw) { authToast('Please enter your password', form); return; }
   _authBusy = true; busyBtn('#au_l .go', true, 'Logging in');
-  try { await window.fbSignIn('+256' + d + '@tapduel.app', pw); }
-  catch (e) { if (e && e.code === 'auth/too-many-requests' && e.retryAfterSec > 0) authLock(e.retryAfterSec, e.scope, d); authToast(e && e.code === 'auth/too-many-requests' ? (e.message && e.retryAfterSec ? e.message : 'Too many attempts. Try again later') : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : e && e.code === 'auth/old-password' ? 'That is your previous password. Use the new password you were given.' : 'Incorrect phone number or password', form); if (e && (e.code === 'auth/invalid-credential' || e.code === 'auth/old-password')) { var pwi = $('#l_pw'); if (pwi) { pwi.value = ''; try { pwi.focus(); } catch (_) {} } } }
+  try { await window.fbSignIn(d, pw); }
+  catch (e) { if (e && e.code === 'auth/too-many-requests' && e.retryAfterSec > 0) authLock(e.retryAfterSec, e.scope, d.replace(/@tapduel\.app$/, '')); authToast(e && e.code === 'auth/too-many-requests' ? (e.message && e.retryAfterSec ? e.message : 'Too many attempts. Try again later') : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : e && e.code === 'auth/old-password' ? 'That is your previous password. Use the new password you were given.' : 'Incorrect email or password', form); if (e && (e.code === 'auth/invalid-credential' || e.code === 'auth/old-password')) { var pwi = $('#l_pw'); if (pwi) { pwi.value = ''; try { pwi.focus(); } catch (_) {} } } }
   finally { _authBusy = false; busyBtn('#au_l .go', false); }
 }
 async function doReg() {
-  if (_authBusy) return; var form = $('#aform_r'), d = phoneCheck($('#r_ph').value, form, 'r_ph'); if (!d) return;
+  if (_authBusy) return; var form = $('#aform_r'), d = emailCheck($('#r_ph').value, form, 'r_ph', false); if (!d) return;
   var pw = $('#r_pw').value, pw2 = $('#r_pw2').value, ic2 = $('#r_ic').value.trim();
   if (!pw) { authToast('Please enter your password', form); return; }
   if (pw.length < 6) { authToast('Password must be at least 6 characters', form); return; }
@@ -333,8 +338,8 @@ async function doReg() {
   _authBusy = true; _regBusy = true; busyBtn('#au_r .go', true, 'Registering');
   try {
     var made;
-    try { made = await window.fbCreateUser('+256' + d + '@tapduel.app', pw, { referralCode: ic2, registerNow: true }); }   // signs up AND registers in one trip
-    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'Phone is already registered by other user, please confirm' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'ps/bad-referral' ? 'That invitation code is not valid' : e && e.code === 'ps/referral-required' ? 'Invitation code is required' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : (e && e.message) || 'Registration failed. Please try again.', form); _regBusy = false; return; }
+    try { made = await window.fbCreateUser(d, pw, { referralCode: ic2, registerNow: true }); }   // signs up AND registers in one trip
+    catch (e) { authToast(e && e.code === 'auth/email-already-in-use' ? 'This email is already registered. Please log in instead.' : e && e.code === 'auth/invalid-email' ? 'Enter a valid email address, like name@example.com' : e && e.code === 'auth/weak-password' ? 'Password must be at least 6 characters' : e && e.code === 'auth/too-many-requests' ? 'Too many attempts. Try again later' : e && e.code === 'ps/bad-referral' ? 'That invitation code is not valid' : e && e.code === 'ps/referral-required' ? 'Invitation code is required' : e && e.code === 'auth/network-request-failed' ? 'Network error. Please try again.' : (e && e.message) || 'Registration failed. Please try again.', form); _regBusy = false; return; }
     if (!(made && made.registered)) {   // an older server only signs up: register the old way
       var r = await api('/register', { referralCode: ic2 });
       if (!r.ok) { authToast(msgOf(r, 'Registration failed. Please try again.'), form); await window.fbSignOut(); return; }
@@ -549,7 +554,7 @@ function amountOf(id) { return Number(String(($('#' + id) || {}).value || '').re
 function depChips() { var t = (window._td && _td.cfg && _td.cfg.tiers) || [], v = t.map(function (x) { return Number(x.stake) || 0; }).filter(Boolean); return (v.length ? v : [2500, 5000, 15000, 50000, 200000, 500000]).slice(0, 6); }
 PAGES.deposit = {
   html: function () {
-    var min = Number(setting('minDeposit', 2500)), me = localPhone((S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
+    var min = Number(setting('minDeposit', 2500)), me = localPhone(((S.acct || {}).phone || '').indexOf('@') >= 0 ? '' : (S.acct || {}).phone), net = S.sel.net || netOf(me) || 'MTN Mobile Money';
     var chips = depChips().map(function (v) { return '<button class="chip" data-a="chip" data-v="' + v + '">' + fmt(v) + '</button>'; }).join('');
     return '<div class="pg">' + hdr('Deposit', '<button class="rec" data-a="go" data-v="depositRec" aria-label="Records">' + ic('list') + '</button>') +
       '<div class="bal2"><span>Current balance</span><b>' + money(bal()) + '</b></div>' +
@@ -1668,9 +1673,10 @@ async function savePhoto(data) {
   if (!r.ok) { toast(msgOf(r, 'Could not save the picture.')); return; }
   if (S.acct) S.acct.photo = data; toast(data ? 'Photo saved' : 'Photo removed'); if (cur().name === 'account') draw();
 }
-/* a phone number field takes digits only: 9 digits (7XXXXXXXX) or 10 with the 0 in front; an amount field takes up to 9 digits */
+/* a mobile money number field (deposit, withdraw) takes digits only: 9 digits (7XXXXXXXX) or 10 with the 0 in front; an amount field takes up to 9 digits */
 document.addEventListener('input', function (e) {
   var i = e.target; if (!i || i.tagName !== 'INPUT' || !i.id) return;
+  if (i.closest && i.closest('.f.em')) return;   // the email box on Log in / Register takes any text
   if (/_ph$/.test(i.id)) {
     var d = i.value.replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3);
     d = d.slice(0, d.charAt(0) === '0' ? 10 : 9); if (i.value !== d) i.value = d;

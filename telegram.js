@@ -26,7 +26,7 @@ const MOD_DEFAULTS = { modEnabled: false, modLinks: true, modSpam: true, modFloo
 const DEFAULTS = Object.assign({ agentIds: [], enabled: false, resetMode: 'manual', rewardEnabled: false, rewardAmount: 50, rewardMaxAgeDays: 30, rewardPerDay: 3, feedEnabled: true, staffChatId: '', feedChatId: '' }, MOD_DEFAULTS);
 
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const maskPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '****' + d.slice(-3) : '****'; };
+const maskPhone = p => { const s = String(p || ''), at = s.lastIndexOf('@'); if (at > 0) return s.slice(0, Math.min(2, Math.max(1, at - 1))) + '****@' + (s.charAt(at + 1) || '*') + '***'; const d = s.replace(/\D/g, ''); return d.length >= 6 ? d.slice(0, 3) + '****' + d.slice(-3) : '****'; };   // an email login shows as fa****@g***
 const digitsOf = s => String(s || '').replace(/\D/g, '');
 const nfc = s => String(s == null ? '' : s).normalize('NFC').trim();
 const newPassword = () => { let s = ''; for (let i = 0; i < 8; i++) s += PW_ALPHABET[crypto.randomInt(PW_ALPHABET.length)]; return s; };
@@ -164,11 +164,11 @@ module.exports = function createBot(ctx) {
     const c = await getChat(chatId); await putChat(chatId, { resetFails: recent(c.resetFails).concat(Date.now()) });
     if (uid) { const r = db.collection('botGuard').doc('u:' + uid), s = await r.get(); await r.set({ fails: recent(s.exists ? s.data().fails : []).concat(Date.now()) }, { merge: true }); }
   }
-  async function resetStart(chatId) { await putChat(chatId, { flow: 'reset', step: 'acct', data: {} }); await say(chatId, 'To reset your password I need to check it is really you.\n\n<b>Step 1 of 3</b> - send your <b>account number</b> (the number you log in with), for example <code>0795676789</code>.\n\nSend /cancel to stop.'); }
+  async function resetStart(chatId) { await putChat(chatId, { flow: 'reset', step: 'acct', data: {} }); await say(chatId, 'To reset your password I need to check it is really you.\n\n<b>Step 1 of 3</b> - send the <b>email address</b> you log in with, for example <code>name@example.com</code>.\n\nSend /cancel to stop.'); }
   async function resetStep(chatId, from, text) {
     const c = await getChat(chatId), d = c.data || {};
     if (c.step === 'acct') {
-      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid phone number. Send it like <code>0795676789</code>.');
+      const p = accountPhone(text); if (!p) return say(chatId, 'That does not look like a valid email address. Send it like <code>name@example.com</code> (accounts made with a phone number: <code>0795676789</code>).');
       await putChat(chatId, { step: 'wnum', data: { phone: p } }); return say(chatId, '<b>Step 2 of 3</b> - send the <b>withdrawal account number</b> that is saved on your account (the mobile money number you withdraw to).');
     }
     if (c.step === 'wnum') {
@@ -209,7 +209,7 @@ module.exports = function createBot(ctx) {
     await setMemberPassword(mem.uid, pw);
     await db.collection('botGuard').doc('u:' + mem.uid).set({ lastResetAt: Date.now(), fails: [] }, { merge: true });
     await audit('bot_password_reset', { userId: mem.uid, phone: maskPhone(mem.phone), how: by.how, by: by.by || '', tgUser: by.tgUser || 0 });
-    const m = await say(chatId, `Your password has been reset.\n\nLog in with:\nNumber: <code>${esc(mem.phone)}</code>\nNew password: <code>${esc(pw)}</code>\n\nCapital and small letters count. Please change it in Account, Login Password, after you log in. For your safety this message deletes itself in 15 minutes.`);
+    const m = await say(chatId, `Your password has been reset.\n\nLog in with:\n${String(mem.phone).indexOf('@') >= 0 ? 'Email' : 'Number'}: <code>${esc(mem.phone)}</code>\nNew password: <code>${esc(pw)}</code>\n\nCapital and small letters count. Please change it in Account, Login Password, after you log in. For your safety this message deletes itself in 15 minutes.`);
     if (m) { const t = setTimeout(() => tg('deleteMessage', { chat_id: chatId, message_id: m.message_id }).catch(() => {}), 15 * 60 * 1000); t.unref && t.unref(); }
     return pw;
   }

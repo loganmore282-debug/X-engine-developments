@@ -25,9 +25,10 @@ async function savePhoto(data) {
   if (!r.ok) { toast(msgOf(r, 'Could not save the picture.')); return; }
   if (S.acct) S.acct.photo = data; toast(data ? 'Photo saved' : 'Photo removed'); if (cur().name === 'account') draw();
 }
-/* a phone number field takes digits only: 9 digits (7XXXXXXXX) or 10 with the 0 in front; an amount field takes up to 9 digits */
+/* a mobile money number field (deposit, withdraw) takes digits only: 9 digits (7XXXXXXXX) or 10 with the 0 in front; an amount field takes up to 9 digits */
 document.addEventListener('input', function (e) {
   var i = e.target; if (!i || i.tagName !== 'INPUT' || !i.id) return;
+  if (i.closest && i.closest('.f.em')) return;   // the email box on Log in / Register takes any text
   if (/_ph$/.test(i.id)) {
     var d = i.value.replace(/\D/g, ''); if (d.indexOf('256') === 0) d = d.slice(3);
     d = d.slice(0, d.charAt(0) === '0' ? 10 : 9); if (i.value !== d) i.value = d;

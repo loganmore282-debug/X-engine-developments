@@ -12,6 +12,7 @@ const lockSrc = cut('function withLock(key, fn) {', 'const _userBeingDeleted');
 const authSrc = cut('async function _decodeAuth(req) {', 'function paymentAmount(value) {');
 const loginSrc = cut('const LOGIN_MAX_FAILS = 6;', "app.post('/auth/session/activity'");
 const helpSrc = cut('const _pwEdge', 'function cleanPhone(raw, region)');
+const emailSrc = cut('const EMAIL_RE', 'function accountPhone(raw) {');   // the email login helpers, the real source
 
 const DEL = { __del: 1 };
 const warnings = [];
@@ -35,7 +36,7 @@ function makeEnv() {
   let failStore = false;
   const dbProxy = new Proxy(db, { get: (t, k) => k === 'collection' ? col => { if (failStore && col === 'memberSessions') throw new Error('mongo down'); return t.collection(col); } : t[k] });
   const fn = new Function('textOf', 'passwordOf', 'memberLoginIpGuard', 'app', 'db', 'crypto', 'sessionPolicy', 'FieldValue', 'cleanPhone', 'badPhoneMessage', 'tsMillis', 'rateLimit', 'console', 'ipKey',
-    'const _lockTails = new Map();\nconst accountPhone = cleanPhone;\nconst splitAccountPhone = () => ({ iso: \'\' }); const isOfferedIso = () => true; const accountForAuth = async () => null;\n' + helpSrc + '\n' + hashSrc.replace("const _loginFails", "") + '\n' + lockSrc + '\n' + authSrc + '\n' + loginSrc + '\nreturn { _decodeAuth, verifyAuth, verifyAuthWithEmail, setMemberPassword, deleteMemberLogin, findAccountByUid };')
+    'const _lockTails = new Map();\n' + emailSrc + '\nconst accountPhone = raw => isEmailLogin(raw) ? accountEmail(raw) : cleanPhone(raw);\nconst splitAccountPhone = () => ({ iso: \'\' }); const isOfferedIso = () => true; const accountForAuth = async () => null;\n' + helpSrc + '\n' + hashSrc.replace("const _loginFails", "") + '\n' + lockSrc + '\n' + authSrc + '\n' + loginSrc + '\nreturn { _decodeAuth, verifyAuth, verifyAuthWithEmail, setMemberPassword, deleteMemberLogin, findAccountByUid };')
     (v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), v => typeof v === 'string' ? v : '', { locked: () => false, fail() {}, clear() {} }, app, dbProxy, crypto, sessionPolicy, { serverTimestamp: () => new Date(), delete: () => DEL }, p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? d : ''; }, () => 'bad phone',
       v => v instanceof Date ? v.getTime() : Number(v) || 0, lim, { error() {}, warn: (...m) => warnings.push(m.join(' ')) }, x => x);
   const call = async (path, body, headers = {}) => { const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
@@ -60,7 +61,7 @@ const bearer = t => ({ authorization: 'Bearer ' + t });
   r = await E.call('/auth/signup', { phone: '0770000009', password: 'x'.repeat(129) }); eq(r.code, 400, 'over-long password');
   for (const odd of [{ $gt: '' }, ['abcdefghijk1'], 1234567890123, true]) { r = await E.call('/auth/signup', { phone: '0770000009', password: odd }); eq(r.code, 400, 'a password that is not text is refused: ' + JSON.stringify(odd)); }
   r = await E.call('/auth/signup', { phone: ['0770000009'], password: 'ten1234567' }); eq(r.code, 400, 'a phone sent as a list is refused');
-  r = await E.call('/auth/signup', { phone: 'abc', password: 'abcdef7391xy' }); eq([r.code, r.body.code], [400, 'INVALID_PHONE']);
+  r = await E.call('/auth/signup', { phone: 'abc', password: 'abcdef7391xy' }); eq([r.code, r.body.code], [400, 'INVALID_EMAIL']);
   const race = await Promise.all([1, 2, 3, 4, 5].map(i => E.call('/auth/signup', { phone: '0770000002', password: 'pwpwpw' + i + 'xxx' })));
   eq(race.filter(x => x.code === 200).length, 1, 'five simultaneous signups for one phone create exactly one account'); eq(race.filter(x => x.code === 409).length, 4);
   // ── login ──

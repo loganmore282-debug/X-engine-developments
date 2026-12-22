@@ -71,7 +71,7 @@ module.exports = function mountTapDuelRecords(ctx) {
     const all = [];
     snap.docs.forEach(d => { const u = d.data(); if (u.status === 'banned') return;
       const p = String(u.phone || ''), photo = typeof u.photo === 'string' ? u.photo : '';
-      all.push({ uid: d.id, mask: p.length > 7 ? p.slice(0, 4) + '******' + p.slice(-3) : '******', taps: Number(u.duelTaps) || 0, won: Math.round((Number(u.duelWon) || 0) * 100) / 100, av: photo ? avId(d.id) : '', pv: photo ? crypto.createHash('sha1').update(photo).digest('hex').slice(0, 8) : '' }); });
+      all.push({ uid: d.id, mask: p.indexOf('@') >= 0 ? ctx.maskLogin(p) : p.length > 7 ? p.slice(0, 4) + '******' + p.slice(-3) : '******', taps: Number(u.duelTaps) || 0, won: Math.round((Number(u.duelWon) || 0) * 100) / 100, av: photo ? avId(d.id) : '', pv: photo ? crypto.createHash('sha1').update(photo).digest('hex').slice(0, 8) : '' }); });
     all.sort((a, b) => b.won - a.won || b.taps - a.taps || (a.uid < b.uid ? -1 : 1));
     const byUid = new Map(), byAv = new Map();
     all.forEach((r, i) => { r.rank = i + 1; byUid.set(r.uid, r); if (r.av) byAv.set(r.av, r.uid); });

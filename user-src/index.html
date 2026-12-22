@@ -1149,6 +1149,11 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
   .mt-conn,.mt-weak,.mt-cn-ring .fg{transition:none;}
 }
 
+/* ====================== EMAIL LOGIN: the field and a long email on My page (own block, keep at the end) ====================== */
+.au .f.em input{width:100%;text-transform:none}
+.mn .u>div{min-width:0}
+.mn .ph{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:34u}
+
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>
 <script data-tapduel-idle>
@@ -1241,7 +1246,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   const wipe = () => { try { keep().removeItem(KEY); } catch (_) {} try { sessionStorage.removeItem(KEY); } catch (_) {} };
   const CODES = {
     INVALID_CREDENTIAL: 'auth/invalid-credential', OLD_PASSWORD: 'auth/old-password', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
-    PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email',
+    PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email', INVALID_EMAIL: 'auth/invalid-email',
     REFERRAL_REQUIRED: 'ps/referral-required', BAD_REFERRAL: 'ps/bad-referral',
   };
   async function call(path, body, token) {
@@ -1316,7 +1321,8 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
     tell({ on: false }); throw { code: 'auth/too-many-requests', message: 'Please try again.', retryAfterSec: 0 };
   }
   window.tdPow = { hash: hashOf, solve: solvePuzzle };
-  const phoneOf = email => String(email || '').split('@')[0];
+  // the login the server is told about: a real email goes as `email`; an old phone login (written number@tapduel.app by the app) goes as `phone`
+  const idOf = login => /@tapduel\.app$/i.test(String(login || '')) ? { phone: String(login).split('@')[0] } : { email: String(login || '').trim().toLowerCase() };
   // The shape the app reads off a signed-in user (it was Firebase's User).
   const makeUser = s => ({
     uid: s.uid, email: s.email || '',
@@ -1337,8 +1343,8 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
   const finish = r => { tell({ on: false }); return r; };
   // what the page itself can say about who is typing: the hidden field (empty for a person), how long the form has been on screen, and whether the browser is driven by automation
   const signals = () => { let hp = ''; try { document.querySelectorAll('.tdx').forEach(e => { hp += String(e.value || ''); }); } catch (_) {} return { hp, ft: window._tdFormAt ? Math.max(0, Math.round(Date.now() - window._tdFormAt)) : undefined, wd: navigator.webdriver ? 1 : 0 }; };
-  window.fbCreateUser = async (email, pass, extra) => finish(open(await callHuman('/auth/signup', Object.assign({ phone: phoneOf(email), password: pass }, extra || {}, signals())), email));
-  window.fbSignIn     = async (email, pass) => finish(open(await callHuman('/auth/login', Object.assign({ phone: phoneOf(email), password: pass, account: true }, signals())), email));
+  window.fbCreateUser = async (email, pass, extra) => finish(open(await callHuman('/auth/signup', Object.assign(idOf(email), { password: pass }, extra || {}, signals())), email));
+  window.fbSignIn     = async (email, pass) => finish(open(await callHuman('/auth/login', Object.assign(idOf(email), { password: pass, account: true }, signals())), email));
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
   // Change Login Password (Account -> Login Password): the server checks the
