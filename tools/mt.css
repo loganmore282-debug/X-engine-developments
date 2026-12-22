@@ -545,3 +545,7 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 @keyframes mtPenRing{0%{transform:scale(.96);opacity:.95;}100%{transform:scale(1.42);opacity:0;}}
 .mt-note.got{background:rgba(0,0,0,.4);border:1px solid var(--mt-line-gold,rgba(255,214,120,.5));color:var(--mt-gold-300,#ffd978);}
 @media (prefers-reduced-motion:reduce){.mt-pen,.mt-pen-ring{display:none;}}
+
+/* SEARCHING SCREEN: the same two flipping cards as the home hero, in place of the old ring (same markup, same animation; only larger) */
+.mt-findduo{display:flex;align-items:center;justify-content:center;width:100%;height:190px;margin:0 0 14px;}
+.mt-findduo .mt-duo{width:104px;height:92px;margin:0;zoom:1.9;}

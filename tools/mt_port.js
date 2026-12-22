@@ -235,7 +235,7 @@ function tdRenderLobby(main){
     return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>' + mtHistNote(h) + '</small></div><em>' + amt + '</em></div>';
   }).join('');
   var can = bal + 0.5 >= t.stake;
-  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="mt-duo"><span class="mt-rig"><span class="mt-dc l"><span class="mt-fl">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span><span class="mt-dc r"><span class="mt-fl">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span></span></div>'
+  main.innerHTML = '<div class="td-lobby"><section class="td-hero">' + mtDuoHtml() + ''
     + '<h3>Empty your hand first.</h3><p>Face a real player. The first to play all the cards takes the whole pot.</p>'
     + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
     + '<h4 class="td-h4">Choose your entry fee</h4><div class="td-stakes">' + stakes + '</div>'
@@ -368,10 +368,14 @@ function tdApply(v, got){
   }
 }
 
+function mtDuoHtml(){
+  return '<div class="mt-duo"><span class="mt-rig"><span class="mt-dc l"><span class="mt-fl">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span><span class="mt-dc r"><span class="mt-fl">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span></span></div>';
+}
+
 /* ---- searching ---- */
 function tdRenderSearching(main){
   var v = _td.view || {};
-  main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.cards + '</span></div>'
+  main.innerHTML = '<div class="td-find"><div class="mt-findduo">' + mtDuoHtml() + '</div>'
     + '<h3>Finding a player</h3><p id="tdFindSub">Waiting for a player with the same entry fee.</p>'
     + '<div class="td-chips"><span><small>Entry fee</small><b>' + CUR + ' ' + tdMoney(v.stake) + '</b></span><span><small>Winner takes</small><b>' + CUR + ' ' + tdMoney((v.stake || 0) * 2) + '</b></span></div>'
     + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a player</div>'
