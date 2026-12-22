@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// Stand-in for the real `wg` tool in tests. Keeps its "interface" in a JSON file.
+const fs = require('fs'); const F = process.env.VPN_FAKE_STATE; const a = process.argv.slice(2);
+const load = () => { try { return JSON.parse(fs.readFileSync(F, 'utf8')); } catch (_) { return { peers: {}, log: [] }; } };
+const s = load(); s.log.push(a.join(' '));
+if (a[0] === 'show' && a[2] === 'public-key') console.log('FakeServerPublicKey000000000000000000000000=');
+else if (a[0] === 'show' && a[2] === 'dump') {
+  console.log(['SERVERPRIV', 'FakeServerPublicKey000000000000000000000000=', '51820', 'off'].join('\t'));
+  for (const [k, p] of Object.entries(s.peers)) console.log([k, p.psk ? '(hidden)' : '(none)', '(none)', p.allowed, p.hs || 0, p.rx || 0, p.tx || 0, 'off'].join('\t'));
+} else if (a[0] === 'set') {
+  const pub = a[a.indexOf('peer') + 1];
+  if (a.includes('remove')) delete s.peers[pub];
+  else { const psk = fs.readFileSync(0, 'utf8').trim(); s.peers[pub] = Object.assign(s.peers[pub] || {}, { psk, allowed: a[a.indexOf('allowed-ips') + 1] }); }
+}
+fs.writeFileSync(F, JSON.stringify(s));

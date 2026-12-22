@@ -1,0 +1,7 @@
+node_modules
+*.local.js
+*.keystore
+*.jks
+local.properties
+build/
+.gradle/

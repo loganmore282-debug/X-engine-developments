@@ -1,0 +1,28 @@
+'use strict';
+const T = require('./lib'); const dir = T.env(); const { chromium } = require('playwright'); const fs = require('fs');
+const srv = require('../server'); const { ok, done, wgState } = T; const shots = process.argv[2];
+(async () => {
+  const L = await new Promise(r => { const s = srv.app.listen(0, '127.0.0.1', () => r(s)); }); const U = 'http://127.0.0.1:' + L.address().port + '/adm/';
+  await srv.refreshGeo(async () => ({ ok: true, status: 200, text: async () => Array.from({ length: 25 }, (_, i) => `afrinic|UG|ipv4|102.${i}.0.0|65536|2020|allocated`).join('\n') }));
+  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2 })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/401|429|400/.test(m.text())) errs.push(m.text()); });
+  const snap = async n => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await p.screenshot({ path: shots + '/' + n + '.png' }); } };
+  await p.goto(U); await p.waitForSelector('.login'); await snap('login');
+  await p.fill('input', 'wrong'); await p.click('.btn'); await p.waitForSelector('.err'); ok(/Wrong admin key/.test(await p.textContent('.err')), 'wrong key shows a message');
+  await p.fill('input', 'test-admin-key-123'); await p.click('.btn'); await p.waitForSelector('.nav'); ok(true, 'signed in');
+  ok(/No one yet/.test(await p.textContent('#main')), 'empty list message');
+  await p.click('.fab'); await p.fill('.sheet input[placeholder^="Name"]', 'Asha <b>Nam</b>'); await p.click('.sheet .btn'); await p.waitForSelector('.big');
+  const bigs = await p.$$eval('.big', e => e.map(x => x.textContent)); ok(bigs.length === 2 && bigs[1].length === 10, 'name and one-time password shown'); await snap('password');
+  ok(!(await p.content()).includes('<b>Nam</b>'), 'tags in a name are not run'); await p.click('.sheet .btn.s'); await p.waitForSelector('.card');
+  await p.fill('input[placeholder^="Search"]', 'zzz'); await p.waitForSelector('.empty'); await p.fill('input[placeholder^="Search"]', 'asha'); await p.waitForSelector('.card'); ok(true, 'search works');
+  await p.click('.card button:text-is("Pause")'); await p.waitForSelector('.pill.paused'); ok(true, 'pause shows paused'); await p.click('.card button:text-is("Resume")'); await p.waitForSelector('.pill.active'); await snap('users');
+  await p.click('.card button:text-is("+30 days")'); await p.waitForFunction(() => /6\d days left/.test(document.body.textContent)); ok(true, 'days added');
+  ok(!/WireGuard file|QR/.test(await p.textContent('#main')), 'no file / QR option for people');
+  await p.click('.nav button:nth-child(2)'); await p.waitForSelector('.chk'); await snap('settings');
+  await p.fill('input[placeholder^="e.g. 161"]', '161.97.98.107'); await p.click('text=Save settings'); await p.waitForFunction(() => /Saved/.test(document.body.textContent)); ok(true, 'settings saved');
+  await p.click('.nav button:nth-child(1)'); await p.waitForSelector('.card'); await snap('users2');
+  await p.click('.card button:text-is("Delete")'); await p.click('.sheet .btn.d'); await p.waitForSelector('.empty'); ok(Object.keys(wgState().peers).length === 0, 'delete removes the person and their peers');
+  await p.click('.top button'); await p.waitForSelector('.login'); ok(true, 'sign out');
+  ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
+  await b.close(); L.close(); done();
+})().catch(e => { console.log('CRASH', e); process.exit(1); });
