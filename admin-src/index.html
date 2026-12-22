@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tap Duel Admin</title>
+<title>Matatu Admin</title>
 <!-- The SAME policy nginx sends as a header, carried in the file itself too.
      A host header cannot follow a file to another host, so this meta tag is
      what keeps the page covered even if it were ever served from somewhere
@@ -354,7 +354,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
            the home screen of anyone who installed either app. An uploaded
            Brand logo still replaces it -- see applyAdminBrandLogo(). -->
       <div class="mk" id="brandMarkLogin"><img src="icon-192.png" alt="" width="40" height="40"></div>
-      <b data-brandadmin>Tap Duel Admin</b>
+      <b data-brandadmin>Matatu Admin</b>
       <!-- The topbar picker lives inside #shell, which nobody has reached yet
            on this screen. An operator who does not read English has to be able
            to change the language BEFORE signing in, or the one screen standing
@@ -376,7 +376,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
     <div class="wrap">
       <div class="topbar-inner">
         <div class="mk" id="brandMarkTop"><img src="icon-192.png" alt="" width="34" height="34"></div>
-        <b data-brandadmin>Tap Duel Admin</b>
+        <b data-brandadmin>Matatu Admin</b>
         <div class="spacer"></div>
         <!-- ── THE PANEL'S OWN LANGUAGE ──
              Owner: "also make when in admin, you can change its language too,
@@ -406,7 +406,7 @@ window.createPhoneStoreIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="messages">Messages</button>
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
-        <button class="tab" data-tab="duels">Duels</button>
+        <button class="tab" data-tab="duels">Games</button>
         <button class="tab" data-tab="bot">Telegram <span class="badge-n hidden" id="botBadge"></span></button>
         <button class="tab" data-tab="notifications">Notifications</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
@@ -525,7 +525,7 @@ const TX_LABELS = {
   mission_deposit_reward: 'Mission Center recharge reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   investment_refund: 'Product refund', investment_return: 'Purchase price returned',
-  tapduel_boost: 'Tap Duel boost', tapduel_stake: 'Tap Duel entry fee', tapduel_win: 'Tap Duel earnings', tapduel_refund: 'Tap Duel entry fee returned',
+  tapduel_stake: 'Matatu entry fee', tapduel_win: 'Matatu earnings', tapduel_refund: 'Matatu entry fee returned',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 function dayLabel(iso){
@@ -1100,7 +1100,7 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${stats.bannedUsers||0}</div><div class="l">Banned users</div></div>
       ${moneyCards}
       <div class="stat"><div class="n" id="dashOnline">-</div><div class="l">Players in the arena now</div></div>
-      <div class="stat"><div class="n" id="dashFees">-</div><div class="l">House fees (last 40 duels)</div></div>
+      <div class="stat"><div class="n" id="dashFees">-</div><div class="l">House fees (last 40 games)</div></div>
       <div class="stat"><div class="n">${stats.pendingDepCount||0}</div><div class="l">Pending recharges</div></div>
       <div class="stat"><div class="n">${stats.pendingWitCount||0}</div><div class="l">Pending withdrawals</div></div>
     </div>
@@ -1158,9 +1158,9 @@ async function renderBot(silent){
         <div style="flex:1"><label>Only withdrawals from the last (days)</label><input id="botAge" type="number" min="1" max="365" step="1" inputmode="numeric" value="${esc(c.rewardMaxAgeDays)}"></div>
         <div style="flex:1"><label>Most rewards per member per day</label><input id="botDay" type="number" min="1" max="100" step="1" inputmode="numeric" value="${esc(c.rewardPerDay)}"></div>
       </div>
-      <h3 style="margin:14px 0 4px;font-size:15px">Live duel feed</h3>
+      <h3 style="margin:14px 0 4px;font-size:15px">Live game feed</h3>
       <label style="display:flex;align-items:center;gap:8px"><input id="botFeed" type="checkbox" style="width:auto" ${c.feedEnabled?'checked':''}> Post every finished duel to the feed group (masked numbers, duel ID, taps, winnings)</label>
-      <h3 style="margin:18px 0 4px;font-size:15px">Looking after the duel feed group</h3>
+      <h3 style="margin:18px 0 4px;font-size:15px">Looking after the game feed group</h3>
       <p class="muted" style="margin:0 0 6px">Make the bot an <b>admin</b> of the feed group with <b>Delete messages</b> (and <b>Restrict members</b> so it can mute). Admins of the group are never touched.</p>
       <label style="display:flex;align-items:center;gap:8px"><input id="modOn" type="checkbox" style="width:auto" ${m.modEnabled?'checked':''}> <b>Moderation is on</b></label>
       <label style="display:flex;align-items:center;gap:8px;margin-top:6px"><input id="modLinks" type="checkbox" style="width:auto" ${m.modLinks?'checked':''}> Delete messages with links</label>
@@ -1226,55 +1226,78 @@ async function renderBot(silent){
 async function renderDuels(silent){
   const r = await api('/admin/tapduel');
   if (staleTab('duels')) return;
-  if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load Tap Duel.</div>'; return; }
-  const rows = (r.duels||[]).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
+  if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load Matatu.</div>'; return; }
+  const who = (tags,phones,i)=>`${esc(tags[i]||'Player')}${phones&&phones[i]?` <span class="muted">${esc(phones[i])}</span>`:''}`;
+  const liveRows = (r.live||[]).map(g=>`<tr><td>${esc(Math.floor((g.seconds||0)/60))}m ${esc((g.seconds||0)%60)}s</td><td>${ugx(g.stake)}</td><td>${who(g.tags||[],g.phones||[],0)}<br>${who(g.tags||[],g.phones||[],1)}</td><td>${esc((g.left||[0,0]).join(' : '))}</td><td>${esc(g.turns)}</td><td><button class="btn danger sm" data-void="${esc(g.id)}" title="Stops this game now and gives both entry fees back">Void</button></td></tr>`).join('');
+  const liveHtml = liveRows ? `<div class="table-scroll"><table><thead><tr><th>Running</th><th>Entry fee</th><th>Players</th><th>Cards left</th><th>Turn</th><th></th></tr></thead><tbody>${liveRows}</tbody></table></div>` : '<p class="muted">No game is being played right now.</p>';
+  const why = d=> d.voided?'Cancelled': d.draw?'Draw': ({emptied:'Last card played',cut:'Cut','turn limit':'Turn limit','time limit':'Time limit',forfeit:'Forfeit'}[d.reason]||esc(d.reason||''));
+  const doneRows = (r.duels||[]).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc((d.tags||['','']).join(' vs '))}</td><td>${d.voided||d.draw?'-':esc((d.tags||[])[d.winner]||'')}</td><td>${why(d)}</td><td>${esc((d.totals||[0,0]).join(' : '))}</td><td>${d.draw?'-':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td><td><button class="btn ghost sm" data-rec="${esc(d.id)}">Record</button></td></tr>`).join('');
+  const doneHtml = doneRows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Entry fee</th><th>Players</th><th>Winner</th><th>Ended by</th><th>Card totals</th><th>Winner paid</th><th>House fee</th><th></th></tr></thead><tbody>${doneRows}</tbody></table></div>` : '<p class="muted">No games played yet.</p>';
+  const bindLive = ()=>{
+    document.querySelectorAll('[data-void]').forEach(b=>b.onclick=async()=>{
+      if(!await askOk('Void this game? It stops now and both players get their entry fee back.')) return;
+      const d = await api('/admin/tapduel/void', { id: b.dataset.void }); toast(d.status==='success'?'Game voided, both entry fees returned':(d.message||'Failed'), d.status==='success'?'ok':'err'); renderDuels(true);
+    });
+    document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=async()=>{
+      const d = await api('/admin/tapduel/game?id='+encodeURIComponent(b.dataset.rec));
+      if(!d || d.status!=='success'){ toast((d&&d.message)||'Could not load the game','err'); return; }
+      let ok = '';
+      try { const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from((d.seed.match(/../g)||[]).map(x=>parseInt(x,16)))))].map(x=>x.toString(16).padStart(2,'0')).join(''); ok = h===d.commit ? 'The secret seed matches the fingerprint shown to the players before the game: the deck was not changed.' : 'WARNING: the seed does NOT match the fingerprint.'; } catch(_) {}
+      const o = d.outcome||{}, mv = (d.moves||[]).map((m,i)=>`${i+1}. ${(d.tags||[])[m[0]]||('Seat '+m[0])}: ${m[1]}${m[2]?' '+m[2]:''}${m[3]?' (asked '+m[3]+')':''}  +${(m[4]/1000).toFixed(1)}s`).join('\n');
+      await askInfo(`${(d.tags||[]).join(' vs ')}\nEntry fee ${ugx(d.stake)}, ${o.voided?'cancelled':o.winnerSeat?'won by '+((d.tags||[])[(d.seats||[]).indexOf(o.winnerSeat)]||'a player'):'draw'}, ended by ${o.reason||''}\nCard totals ${(o.totals||[]).join(' : ')} in ${o.turns||0} turns\n\nFingerprint: ${d.commit}\nSeed: ${d.seed}\n${ok}\n\nMoves:\n${mv||'none'}`);
+    });
+  };
   if (silent && $('duelList') && !contentHasFocus()){
-    $('duelOnline').textContent = r.online||0; $('duelEarned').textContent = ugx(r.earned||0);
-    $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Entry fee</th><th>Round</th><th>Taps</th><th>Winner earned</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
+    $('duelOnline').textContent = r.online||0; $('duelWaiting').textContent = r.waiting||0; $('duelHeld').textContent = ugx(r.held||0); $('duelEarned').textContent = ugx(r.earned||0);
+    $('duelLive').innerHTML = liveHtml; $('duelList').innerHTML = doneHtml; bindLive();
     return;
   }
   if (silent) return;
-  const flaggedRows = (r.flagged||[]).map(f=>`<tr><td>${esc(f.phone)}</td><td>${esc(f.strikes)}</td><td>${esc(f.why)}</td><td>${esc(f.at?fdate(f.at):'')}</td><td><button class="btn ghost sm" data-clear="${esc(f.id)}">Clear</button></td></tr>`).join('');
+  const R = r.rules||{};
+  const num = (id,label,val,min,max)=>`<div style="flex:1;min-width:140px"><label>${label}</label><input id="${id}" type="number" min="${min}" max="${max}" step="1" inputmode="numeric" value="${esc(val)}"></div>`;
   $('content').innerHTML = `
-    <h2 class="sec">Tap Duel</h2>
+    <h2 class="sec">Matatu</h2>
     <div class="cards">
       <div class="stat"><div class="n" id="duelOnline">${r.online||0}</div><div class="l">Players in the arena now</div></div>
-      <div class="stat"><div class="n" id="duelEarned">${ugx(r.earned||0)}</div><div class="l">House fees (last 40 duels)</div></div>
+      <div class="stat"><div class="n" id="duelWaiting">${r.waiting||0}</div><div class="l">Waiting for an opponent</div></div>
+      <div class="stat"><div class="n" id="duelHeld">${ugx(r.held||0)}</div><div class="l">Entry fees held in games now</div></div>
+      <div class="stat"><div class="n" id="duelEarned">${ugx(r.earned||0)}</div><div class="l">House fees (last 40 games)</div></div>
     </div>
+    <h2 class="sec">Live now</h2>
+    <div class="panel-card" id="duelLive">${liveHtml}</div>
+    <h2 class="sec">Settings</h2>
     <div class="panel-card" id="duelCard">
-      <div class="switch-row"><span><b>Tap Duel is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
-      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and tap a big circle for the same number of seconds. The one with more taps earns both entry fees, less the fee on the loser's entry fee. Equal taps: both entry fees go back, no fee. Nobody to play against within 30 seconds: the entry fee goes back.</p>
-      <label>Entry fees in UGX (whole numbers up to 999,999,999, comma between, up to 9; the first six also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2500, 5000, 15000, 50000, 200000, 500000" value="${esc((r.stakes||[]).join(', '))}">
-      <label>Round lengths in seconds (comma between, up to 5)</label><input id="duelSeconds" placeholder="10, 20, 30" value="${esc((r.seconds||[]).join(', '))}">
-      <div class="row" style="gap:8px;margin-top:6px">
-        <div style="flex:1"><label>House fee % (taken from the loser's entry fee, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
-        <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric" value="${esc(r.maxTps)}"></div>
+      <div class="switch-row"><span><b>Matatu is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
+      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and are dealt 5 cards each. The first to play all their cards takes the whole pot (less the house fee below, if there is one). A cut, the time limit and the turn limit are won by the lower card total. A draw, nobody found, or a game you void: both entry fees go back.</p>
+      <label>Entry fees in UGX (whole numbers, comma between, up to 9; the first six also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2000, 5000, 10000, 20000, 50000, 100000" value="${esc((r.stakes||[]).join(', '))}">
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${num('duelTurn','Seconds for each turn (8 to 90)',R.turnSecs,8,90)}${num('duelMiss','Missed turns in a row that lose the game (1 to 10)',R.maxTimeouts,1,10)}
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${num('duelMin','Longest game in minutes (2 to 60)',R.maxMinutes,2,60)}${num('duelTurns','Longest game in turns (10 to 300)',R.maxTurns,10,300)}
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${num('duelCut','Cut total: a 7 of the cutter suit cuts when the hand is under this (10 to 40)',R.cutLimit,10,40)}${num('duelSearch','Seconds to find an opponent (10 to 120)',R.searchSecs,10,120)}
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${num('duelPair','Most games per hour between the same two players (1 to 50)',R.pairLimit,1,50)}
+        <div style="flex:1;min-width:140px"><label>House fee % (taken from the pot, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelDep" type="checkbox" style="width:auto" ${r.needsDeposit?'checked':''}> Only members who have made a deposit can play</label>
-      <h3 style="margin:16px 0 4px;font-size:15px">Boosts <span class="muted" style="font-weight:400">(a member buys +N: every tap counts N for the hours below; ${r.boostsRunning||0} running now)</span></h3>
-      <label>How many hours a boost lasts (1 to 720)</label><input id="boostHours" type="number" min="1" max="720" step="1" inputmode="numeric" value="${esc(r.boostHours||24)}">
-      <div class="table-scroll"><table><thead><tr><th>Boost</th><th>Price (UGX)</th><th>On sale</th></tr></thead><tbody id="boostRows">${(r.boosts||[]).map(b=>`<tr data-level="${esc(b.level)}"><td><b>+${esc(b.level)}</b></td><td><input type="number" min="1" step="1" data-p value="${esc(b.price)}"></td><td><input type="checkbox" data-on style="width:auto" ${b.on?'checked':''}></td></tr>`).join('')}</tbody></table></div>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelBot" type="checkbox" style="width:auto" ${r.botCheck!==false?'checked':''}> Catch auto-tappers (a player whose taps look like a machine loses that duel and gets a strike)</label>
-      <label>Strikes before a player is blocked from duels (0 = never block)</label><input id="duelBotLimit" type="number" min="0" max="20" step="1" inputmode="numeric" value="${esc(r.botLimit==null?3:r.botLimit)}">
-      <button class="btn block" id="saveDuel" style="margin-top:10px">Save Tap Duel</button>
+      <button class="btn block" id="saveDuel" style="margin-top:10px">Save Matatu</button>
     </div>
-    <h2 class="sec">Flagged players (auto-tapping)</h2>
-    <div class="panel-card" id="duelFlagged">${flaggedRows ? `<div class="table-scroll"><table><thead><tr><th>Player</th><th>Strikes</th><th>Last reason</th><th>When</th><th></th></tr></thead><tbody>${flaggedRows}</tbody></table></div>` : '<p class="muted">Nobody has been caught.</p>'}</div>
-    <h2 class="sec">Latest duels</h2>
-    <div class="panel-card" id="duelList">${rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Entry fee</th><th>Round</th><th>Taps</th><th>Winner earned</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>'}</div>`;
-  document.querySelectorAll('[data-clear]').forEach(b=>b.addEventListener('click', async()=>{ const d = await api('/admin/tapduel/clear-strikes', { userId: b.dataset.clear }); toast(d.status==='success'?'Strikes cleared':(d.message||'Failed'), d.status==='success'?'ok':'err'); if (d.status==='success') renderDuels(); }));
+    <h2 class="sec">Latest games</h2>
+    <div class="panel-card" id="duelList">${doneHtml}</div>`;
+  bindLive();
   $('saveDuel').addEventListener('click', async()=>{
     const list = (x)=>String(x).split(/[,\s]+/).filter(Boolean);
-    const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
-    if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2500, 5000.','err'); return; }
-    if (!seconds.length || seconds.some(x=>!/^\d+$/.test(x))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value, boostHours: +$('boostHours').value, boosts: [...$('boostRows').querySelectorAll('tr')].map(tr=>({ level:+tr.dataset.level, price:+tr.querySelector('[data-p]').value, on:tr.querySelector('[data-on]').checked })) });
-    toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    const stakes = list($('duelStakes').value);
+    if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2000, 5000.','err'); return; }
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, pairLimit: +$('duelPair').value });
+    toast(d.status==='success'?'Matatu saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }
 
-
-// ── NOTIFICATIONS (to members' phones) ──
 const NK = { arena:['Players in the arena','Sent when at least the number below are waiting or playing right now.'], deposit:['Call to deposit','Members whose wallet is below the smallest entry fee.'], play:['Call to play','Members with enough for a duel who have been away for a while.'], withdraw:['Call to withdraw','Members whose wallet has reached the amount below.'] };
 async function renderNotifications(){
   const r = await api('/admin/push');
@@ -1349,7 +1372,7 @@ async function renderMessages(){
     <div class="panel-card">
       <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's Messages inbox (Account > Messages). Leave the ID blank to post a new message; fill it to edit an existing one.</div>
       <div class="row">
-        <div style="flex:2"><label>Title</label><input id="mTitle" type="text" maxlength="200" placeholder="Welcome to Tap Duel"></div>
+        <div style="flex:2"><label>Title</label><input id="mTitle" type="text" maxlength="200" placeholder="Welcome to Matatu"></div>
         <div><label>ID (blank = new)</label><input id="mId" type="text" placeholder="new"></div>
       </div>
       <div style="margin-top:6px"><label>Message</label><textarea id="mBody" rows="5" maxlength="4000" placeholder="Write the message members will read..."></textarea></div>
@@ -1773,7 +1796,7 @@ function makePdf(){
         objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`);
         objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
       });
-      objs.push(`<< /Title (${esc(title)}) /Producer (Tap Duel admin) >>`);
+      objs.push(`<< /Title (${esc(title)}) /Producer (Matatu admin) >>`);
       put('%PDF-1.4\n');
       objs.forEach((body, i) => { offsets.push(len); put(`${i + 1} 0 obj\n${body}\nendobj\n`); });
       const xref = len;
@@ -1965,13 +1988,12 @@ async function openUser(uid){
     <div class="muted" style="margin-bottom:10px">Referral code: ${esc(u.referralCode||'Not set')}</div>
     <div class="kv"><span class="k">Wallet balance</span><b>${ugx(u.walletBalance)}</b></div>
     <div class="kv"><span class="k">Topped up</span><span>${ugx(u.totalDeposited)}</span></div>
-    <div class="kv"><span class="k">Duels played</span><span>${esc(u.duelPlayed||0)} &middot; ${esc(u.duelTaps||0)} taps &middot; won ${ugx(u.duelWon||0)}</span></div>
+    <div class="kv"><span class="k">Games played</span><span>${esc(u.duelPlayed||0)} &middot; ${esc(u.duelTaps||0)} turns &middot; won ${ugx(u.duelWon||0)}</span></div>
     <div class="kv"><span class="k">Cashed out</span><span>${ugx(u.totalWithdrawn)}</span></div>
     <div class="kv"><span class="k">Total earned (all sources)</span><span>${ugx(u.totalEarned)}</span></div>
-    <div class="muted" style="font-size:11px;margin:-4px 0 8px;line-height:1.6">Duel earnings ${ugx(eb.tapduel_win)} &middot; Team rewards ${ugx(eb.commission)}</div>
+    <div class="muted" style="font-size:11px;margin:-4px 0 8px;line-height:1.6">Game earnings ${ugx(eb.tapduel_win)} &middot; Team rewards ${ugx(eb.commission)}</div>
     <div class="kv"><span class="k">Team commission <span class="muted" style="font-size:10.5px">(already included above)</span></span><span>${ugx(u.teamCommission)}</span></div>
     <div class="kv"><span class="k">Referred by</span><span>${esc(u.referredBy||'Not set')}</span></div>
-    ${Number(u.boostUntil)>Date.now()?`<div class="kv"><span class="k">Duel boost</span><span>+${Number(u.boostLevel)||0} until ${esc(new Date(Number(u.boostUntil)).toLocaleString())}</span></div>`:''}
     <div class="kv"><span class="k">Team L1 / L2 / L3</span><span>${u.teamL1Count||0} / ${u.teamL2Count||0} / ${u.teamL3Count||0}</span></div>
     <div class="kv"><span class="k">Team's total recharges</span><b>${ugx(r.teamDeposits)}</b></div>
     <button class="btn ghost sm" id="viewChainBtn" title="Full upline-to-root and downline tree, not just L1/L2/L3" style="margin:4px 0 6px">View referral chain</button>
@@ -1984,7 +2006,6 @@ async function openUser(uid){
       <button class="btn ${u.status==='banned'?'ghost':'danger'} sm" id="banBtn">${u.status==='banned'?'Unban':'Ban'}</button>
       <button class="btn ghost sm" id="chkBtn" title="Shows exactly how this member's login looks to the server, and whether a password you type opens it. Changes nothing.">Check login</button>
       <button class="btn ghost sm" id="unlockBtn" title="Lets this member log in again at once after too many wrong passwords (the lock ends by itself after 15 minutes)">Unlock login</button>
-      ${Number(u.boostUntil)>Date.now()&&Number(u.boostLevel)>0?`<button class="btn ghost sm" id="rmBoostBtn" title="Takes the running boost away from this member (no refund)">Remove boost (+${Number(u.boostLevel)})</button>`:''}
       <button class="btn danger sm" id="delBtn" title="Permanently deletes the login and personal data. Duels/transactions/withdrawals are kept as financial records.">Delete account</button>`:'<p class="muted" style="margin:0">Credit, debit, ban and delete are owner-only.</p>'}
     </div>
     ${SESSION_ROLE==='owner'?`<label style="margin-top:14px">Reset password</label>
@@ -2069,7 +2090,6 @@ async function openUser(uid){
     toast(d.message||d.status, d.status==='success'?'ok':'err');
     if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } else { b.disabled=false; b.textContent=lbl; }
   });
-  $('rmBoostBtn')?.addEventListener('click', async()=>{ if(!await askOk(`Take the +${Number(u.boostLevel)} boost away from ${u.phone}? The money they paid for it is not refunded.`)) return; const d=await api('/admin/tapduel/remove-boost',{userId:uid}); toast(d.status==='success'?(d.message||'Boost removed'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); (RENDERERS[_tab]||renderUsers)(); } });
   $('chkBtn')?.addEventListener('click', async()=>{
     const pw=await askText('Check this member\'s login.\n\nType the password you want to test (leave empty to only look at the login):', '', {ok:'Check'}); if(pw===null) return;
     const d=await api('/admin/user/check-login',{userId:uid,password:pw});
@@ -2752,7 +2772,7 @@ async function quietRefreshReferrals(){
 // unauthenticated visitor has no business being told anything, the name
 // included.
 function applyAdminBrandName(name){
-  const n = (typeof name === 'string' ? name.trim() : '') || 'Tap Duel';
+  const n = (typeof name === 'string' ? name.trim() : '') || 'Matatu';
   document.querySelectorAll('[data-brandadmin]').forEach(el => { el.textContent = n + ' Admin'; });
   try { document.title = n + ' Admin'; } catch (_) {}
 }
@@ -2809,7 +2829,7 @@ async function renderSettings(){
     </div>
     <h2 class="sec">App</h2>
     <div class="panel-card">
-      <label>App name (up to 24 characters)</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','Tap Duel'))}">
+      <label>App name (up to 24 characters)</label><input id="brandNameInput" maxlength="24" value="${esc(v('brandName','Matatu'))}">
       ${sw('sMaint','Maintenance mode',!!s.maintenanceMode,'(members cannot use the app)')}
       <label style="margin-top:8px">Maintenance duration shown to members (minutes)</label><input id="sMaintMin" type="number" min="1" max="10080" value="${esc(v('maintenanceMinutes',30))}">
       <button class="btn block" id="saveApp" style="margin-top:10px">Save</button>
