@@ -26,6 +26,16 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); const p = await ctx.newPage();
       p.on('pageerror', e => errs.push(String(e.message))); p.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errs.push(m.text()); });
       await p.addInitScript(() => { try { localStorage.setItem('td_np_at', String(Date.now())); localStorage.setItem('td_inst', String(Date.now())); } catch (e) {} });
+      // a stand-in speaker: it records WHICH sound file is started (the game files are fetched by name, so the name is tagged on the bytes)
+      await p.addInitScript(() => {
+        window.__sfx = []; const of = window.fetch; window.fetch = function (u, o) { const r = of.apply(this, arguments); const m = /\/sound\/([a-z_0-9]+)\.mp3/.exec(String(u)); return m ? r.then(x => { const oa = x.arrayBuffer.bind(x); x.arrayBuffer = () => oa().then(ab => { ab.__n = m[1]; return ab; }); return x; }) : r; };
+        class AC { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+          resume() { return Promise.resolve(); }
+          decodeAudioData(ab, ok) { const b = { __n: ab.__n, duration: 1, length: 44100, sampleRate: 44100, numberOfChannels: 1 }; if (ok) ok(b); return Promise.resolve(b); }
+          createGain() { return { gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} }, connect() {} }; }
+          createBufferSource() { const o = { buffer: null, connect() {}, stop() {}, start() { window.__sfx.push(o.buffer && o.buffer.__n); } }; return o; } }
+        window.AudioContext = AC; window.webkitAudioContext = AC;
+      });
       await p.goto('http://127.0.0.1:' + WEB + '/', { waitUntil: 'load' });
       await p.waitForSelector('#au_l:not(.hide) #l_ph, #l_ph', { timeout: 20000 });
       await p.fill('#l_ph', ph); await p.fill('#l_pw', 'secret12'); await p.click('#au_l .go'); await p.waitForSelector('.home .td-stake', { timeout: 25000 }); return p;
@@ -66,6 +76,10 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     ok(/You won!|You lost|draw/i.test(ra) && /You won!|You lost|draw/i.test(rb), 'both phones show a result', [ra.slice(0, 60), rb.slice(0, 60)]);
     ok(/Fair shuffle proof/.test(ra), 'the fair-shuffle proof is on the result');
     ok(moves > 3, 'a real game was played through the screens', moves);
+    const sfA = await A.evaluate(() => window.__sfx), sfB = await Bp.evaluate(() => window.__sfx);
+    ok(sfA.filter(x => x === 'mt_play').length >= 2 && sfB.filter(x => x === 'mt_play').length >= 2, 'the card-play sound plays on both phones (mine at the tap, theirs from the events)', [sfA.length, sfB.length]);
+    ok(sfA.concat(sfB).filter(x => x === 'mt_win').length === 1 || /draw/i.test(ra), 'exactly one phone (the winner) hears the win cheer', [sfA.filter(x => x === 'mt_win').length, sfB.filter(x => x === 'mt_win').length]);
+    ok(sfA.concat(sfB).every(x => ['mt_play', 'mt_draw', 'mt_ask', 'mt_no', 'mt_win', 'trade', 'sel', 'dur', 'win'].includes(x)), 'only known sounds are played', sfA.concat(sfB).filter((x, i, a) => a.indexOf(x) === i));
     await shot(A, '08-result-A'); await shot(Bp, '08-result-B');
     const wa = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256771000001', password: 'secret12' })).j.token)).j.account.walletBalance, wb = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256772000002', password: 'secret12' })).j.token)).j.account.walletBalance;
     eq(wa + wb, 100000, 'the two wallets still add up to 100,000: nothing appears or vanishes'); ok(wa !== wb || /draw/i.test(ra), 'the winner was paid');

@@ -1117,6 +1117,12 @@ function mtBack(cls){ return '<i class="mt-c back ' + (cls || '') + '"><u></u></
 function mtSort(list){ return list.slice().sort(function(a, b){ return (MT_ORDER[mtSuitOf(a)] - MT_ORDER[mtSuitOf(b)]) || (MT_RANKS.indexOf(mtRank(a)) - MT_RANKS.indexOf(mtRank(b))); }); }
 function mtLeftMs(v){ return Math.max(0, (Number(v.turnLeft) || 0) - (Date.now() - (_td.rcv || Date.now()))); }
 
+/* ---- sounds: five short sounds in the order of the game. My own move plays right at the tap; the other player's moves play from the server events, one after the other so they never pile up. ---- */
+var MT_SFX_MS = { mt_play: 300, mt_draw: 330, mt_ask: 200 };
+function mtSfx(name, vol){ try { sndPlay(name, vol); } catch (_) {} }
+function mtSfxQueue(list){
+  var at = 0; list.forEach(function(n){ setTimeout(function(){ mtSfx(n, n === 'mt_ask' ? .55 : n === 'mt_draw' ? .8 : .95); }, at); at += MT_SFX_MS[n] || 250; });
+}
 /* ---- the table (one screen, painted in zones; events from the server animate the change) ---- */
 function tdRenderTable(main){
   main.innerHTML = '<div class="mt-table" id="mtTable"><div class="mt-bar" id="mtBar"></div><div class="mt-opp" id="mtOpp"></div>'
@@ -1190,7 +1196,15 @@ function tdPaintTable(v, first){
     else if (e.t === 'draw' && e.seat === v.me && g.pending === 0 && e.n >= 2) tdToast('You picked ' + e.n + ' cards');
     else if (e.t === 'cut') tdToast((e.seat === v.me ? 'You' : 'They') + ' cut the game');
   });
-  if (oppPlay) { try { sndPlay('sel'); } catch (_) {} }
+  var sfx = [], prevTimeout = false;
+  ev.forEach(function(e){
+    if (e.t === 'timeout') { prevTimeout = e.seat === v.me; return; }
+    if (e.t === 'play') { if (e.seat !== v.me || prevTimeout) sfx.push('mt_play'); }
+    else if (e.t === 'draw') { if (e.seat !== v.me) for (var k = 0; k < Math.min(3, Math.max(1, e.n || 1)); k++) sfx.push('mt_draw'); }
+    else if (e.t === 'ask') { if (e.seat !== v.me) sfx.push('mt_ask'); }
+    prevTimeout = false;
+  });
+  if (sfx.length) mtSfxQueue(sfx);
   if (my && ev.length && !first) { try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {} }
   mtTick();
 }
@@ -1212,14 +1226,15 @@ window.mtPlay = function(el){
   if (!v.yourTurn) { tdToast(v.dealIn > 0 ? 'The cards are being dealt' : 'Wait for your turn'); return; }
   var can = v.g.can || {};
   if ((can.play || []).indexOf(c) < 0) {
-    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); mtSfx('mt_no', .7);
     tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] + ', or pick a card' : v.g.drawn ? 'Play the card you picked, or pass' : can.draw ? 'That card does not match. Pick a card' : 'That card does not match');
     return;
   }
   if (mtRank(c) === 'A') { mtSuitSheet(c); return; }
+  mtSfx('mt_play', .95);
   mtSend({ t: 'play', c: c });
 };
-window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing') return; if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast('You have a card to play'); return; } mtSend({ t: 'draw' }); };
+window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing') return; if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast('You have a card to play'); mtSfx('mt_no', .7); return; } mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
 window.mtPass = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || !v.yourTurn) return; if ((v.g.can || {}).pass) mtSend({ t: 'pass' }); };
 window.mtCut = function(){ var v = _td.view; if (!v || !v.yourTurn || !(v.g.can || {}).cut) return; dialog({ title: 'Cut the game?', text: 'Your cards add up to ' + v.g.mySum + '. The lower total wins the pot. If your opponent has less, you lose.', ok: 'Cut', onOk: function(){ mtSend({ t: 'cut' }); } }); };
 function mtSuitSheet(card){
@@ -1229,7 +1244,7 @@ function mtSuitSheet(card){
   root.appendChild(el); requestAnimationFrame(function(){ el.classList.add('on'); });
 }
 function mtSheetClose(){ var el = tdEl('mtSheet'); _td.sheet = null; if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220); }
-window.mtAsk = function(el){ var c = _td.sheet, s = el.dataset.s; mtSheetClose(); if (c) mtSend({ t: 'play', c: c, suit: s }); };
+window.mtAsk = function(el){ var c = _td.sheet, s = el.dataset.s; mtSheetClose(); if (c) { mtSfx('mt_play', .95); mtSend({ t: 'play', c: c, suit: s }); } };
 window.mtAskX = mtSheetClose;
 function mtWhyText(v, w, d){
   var y = v.why;
@@ -1258,7 +1273,7 @@ function tdRenderResult(main){
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.cards + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) { try { sndPlay('win'); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
+  if (w) { mtSfx('mt_win', .9); tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
 }
 
 
@@ -1625,7 +1640,7 @@ setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && 
 
 
 /* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
-var SND_V = 5;   // bump when a sound file is replaced (the phone keeps the files for good)
+var SND_V = 6;   // bump when a sound file is replaced (the phone keeps the files for good)
 var SND = { ctx: null, buf: {}, loading: {} };
 function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
 function sndCtx() {
@@ -1644,7 +1659,7 @@ function sndLoad(name) {
 function sndUnlock() {
   var c = sndCtx(); if (!c) return;
   try { if (c.state === 'suspended') c.resume(); } catch (_) {}
-  sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur');
+  sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur'); sndLoad('mt_play'); sndLoad('mt_draw'); sndLoad('mt_ask'); sndLoad('mt_no'); sndLoad('mt_win');
 }
 ['touchstart', 'pointerdown', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, sndUnlock, { passive: true }); });
 function sndPlay(name, vol) {
@@ -1656,7 +1671,7 @@ function sndPlay(name, vol) {
     src.connect(g); g.connect(c.destination); src.start(0);
   } catch (_) {}
 }
-setTimeout(function () { sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
+setTimeout(function () { sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur'); sndLoad('mt_play'); sndLoad('mt_draw'); sndLoad('mt_ask'); sndLoad('mt_no'); sndLoad('mt_win'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
 
 
 /* ---------- THE DUEL MUSIC: starts the moment the two players are matched (the 4-second countdown is the song's build-up, the drop lands on GO) and ends with the round ---------- */
