@@ -90,7 +90,7 @@ function playable(g, seat) {
 function options(g, seat) {
   if (g.over || g.turn !== seat) return { play: [], draw: false, pass: false, cut: false };
   const play = playable(g, seat), h = g.hands[seat];
-  const cc = h.find(c => isCutter(g, c)), cut = !g.pending && !g.drawn && !!cc && sumOf(h) - valueOf(cc) < CUT_LIMIT;
+  const cc = h.find(c => isCutter(g, c)), cut = !g.pending && !g.drawn && !!cc && sumOf(h) - valueOf(cc) < (g.o.cutLimit || CUT_LIMIT);
   return { play, cut,
     draw: g.pending ? true : !g.drawn && !playable(g, seat).length,        // pick: a penalty is waiting, or nothing can be played
     pass: !!g.drawn && !g.pending };                                        // forfeit the turn (only after a pick, keeping the picked card)
@@ -158,7 +158,8 @@ function apply(g, seat, move, now) {
     if (g.drawn) return { ok: false, error: 'You cannot cut after picking.' };
     if (idx < 0) return { ok: false, error: 'You do not hold the cutter.' };
     const c = h.splice(idx, 1)[0];
-    if (sumOf(h) >= CUT_LIMIT) { h.splice(idx, 0, c); return { ok: false, error: 'Your cards add up to ' + sumOf(h) + '. You need less than 25 to cut.' }; }
+    const lim = g.o.cutLimit || CUT_LIMIT;
+    if (sumOf(h) >= lim) { h.splice(idx, 0, c); return { ok: false, error: 'Your cards add up to ' + sumOf(h) + '. You need less than ' + lim + ' to cut.' }; }
     g.table.push(c); g.ask = null; g.lastAt = now; ev.push({ t: 'cut', seat, card: c });
     const w = countWinner(g); finish(g, w, 'cut', now); g.cutBy = seat; return { ok: true, g, ev };
   }

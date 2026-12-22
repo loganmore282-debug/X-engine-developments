@@ -1,0 +1,149 @@
+'use strict';
+// MATATU on the real server (own database, child process, short waits): pairing by entry fee, the entry fee leaving the wallet, the whole pot paid once, draws / nobody found / voided
+// games giving the fees back, the turn timer, illegal moves, what each phone is allowed to see, the pair limit and a restart in the middle of a game.   node test-matatu-server.js
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-srv-')), PORT = 5300 + Math.floor(Math.random() * 90), KEY = 'matatu-admin-key-1234567890';
+const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x !== undefined ? ' ' + JSON.stringify(x).slice(0, 300) : '')); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
+let out = '', child = null;
+function boot() {
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), TAPDUEL_DATA_DIR: dir, ADMIN_KEY: KEY, NODE_ENV: 'development', TAPDUEL_FAST: '1' }) });
+  child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
+}
+const J = async (m, p, b, tok, adm) => {
+  const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + KEY } : {}), body: b === undefined ? undefined : JSON.stringify(b) });
+  let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j };
+};
+async function up() { for (let i = 0; i < 100; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) return; } catch (_) {} await sleep(250); } throw new Error('server did not start'); }
+const ph = () => '077' + String(Math.floor(Math.random() * 1e7)).padStart(7, '0');
+async function member(money) {
+  const su = await J('POST', '/auth/signup', { phone: ph(), password: 'secret12' }); const reg = await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token); ok(reg.s === 200, 'registered', reg.j);
+  if (money) { const r = await J('POST', '/admin/deposit', { userId: su.j.uid, amount: money, note: 'test' }, null, true); ok(r.s === 200, 'funded', r.j); }
+  return { tok: su.j.token, uid: su.j.uid };
+}
+const wallet = async m => (await J('GET', '/account', undefined, m.tok)).j.account.walletBalance;
+const cfg = async m => (await J('GET', '/duel/config', undefined, m.tok)).j;
+const join = (m, tier, v) => J('POST', '/duel/join', { tier, v }, m.tok);
+const sync = (m, seat) => J('POST', '/duel/sync', { seat }, m.tok);
+const mv = (m, seat, mvv) => J('POST', '/duel/move', { seat, m: mvv }, m.tok);
+async function until(m, seat, pred, ms, what) { const t0 = Date.now(); let r; while (Date.now() - t0 < (ms || 15000)) { r = await sync(m, seat); if (r.j && pred(r.j)) return r.j; await sleep(100); } throw new Error('never reached ' + what + ': ' + JSON.stringify(r && r.j).slice(0, 400)); }
+const phaseIs = p => v => v.phase === p;
+const txs = async m => (await J('GET', '/transactions', undefined, m.tok)).j;
+const SAVE = Object.assign({ enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1, pairLimit: 50 });
+// a player that always makes the first move its own options offer (it plays until the game ends)
+async function autoplay(players, seats, maxMoves) {
+  for (let i = 0; i < (maxMoves || 400); i++) {
+    const vs = [await sync(players[0], seats[0]), await sync(players[1], seats[1])];
+    if (vs[0].j.phase === 'done' && vs[1].j.phase === 'done') return vs.map(v => v.j);
+    for (let k = 0; k < 2; k++) {
+      const v = vs[k].j; if (v.phase !== 'playing' || !v.yourTurn) continue;
+      const c = v.g.can; let m = c.cut ? { t: 'cut' } : c.play.length ? { t: 'play', c: c.play[0], suit: c.play[0].startsWith('A') ? 'S' : undefined } : c.draw ? { t: 'draw' } : { t: 'pass' };
+      const r = await mv(players[k], seats[k], m); ok(r.s === 200, 'a move the phone was offered is accepted: ' + JSON.stringify(m), r);
+    }
+    await sleep(15);
+  }
+  throw new Error('the game did not end');
+}
+
+(async () => {
+  boot(); await up(); await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
+  const A = await member(100000), B = await member(100000), C = await member(100000), Fresh = await member(0);
+  let r = await J('GET', '/duel/config'); eq(r.s, 401, 'the config needs a login');
+  r = await cfg(A); eq([r.enabled, r.feePct, r.tiers.map(t => t.stake)], [true, 0, [2000, 5000, 10000, 20000, 50000, 100000]], 'on by default, no house fee, the owner\'s entry fees');
+  eq(r.tiers[0].win, 4000, '2,000 each: the winner takes the whole pot of 4,000');
+  ok(r.rules.turnSecs === 20 && r.rules.cutLimit === 25 && r.rules.maxTurns === 60, 'the rules are in the config', r.rules);
+  ok(!/duelKeys|tapDuel/.test(JSON.stringify((await J('GET', '/public/settings')).j)), 'public settings do not carry the game settings');
+  // the owner's page, checked whole
+  for (const bad of [{ stakes: [] }, { stakes: [50] }, { stakes: [2000, 2000] }, { stakes: [2000], feePct: 60 }, { stakes: [2000], turnSecs: 0 }, { stakes: [2000], turnSecs: 500 }, { stakes: [2000], maxTimeouts: 0 }, { stakes: [2000], cutLimit: 99 }, { stakes: [2000], pairLimit: 0 }, { stakes: [2000], maxTurns: 3 }]) {
+    r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, bad), null, true); ok(r.s === 400, 'refused: ' + JSON.stringify(bad), r.s);
+  }
+  eq((await J('POST', '/admin/tapduel/save', SAVE, A.tok)).s, 401, 'a member cannot save');
+  await J('POST', '/admin/settings/update', { settings: { tapDuelEnabled: false, tapDuelFeePct: 30 } }, null, true);
+  eq((await cfg(A)).feePct, 0, 'the general settings route cannot change the game');
+  r = await J('GET', '/admin/tapduel', undefined, null, true); eq(r.s, 200, 'the owner page loads'); ok(Array.isArray(r.j.live) && r.j.rules.turnSecs === 20, 'with live games and the rules');
+  eq((await J('GET', '/admin/tapduel', undefined, A.tok)).s, 401, 'not for members');
+  // a first deposit is needed (the default)
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { needsDeposit: true }), null, true); eq(r.s, 200, 'the owner saves');
+  let c = await cfg(Fresh); r = await join(Fresh, 0, c.v); eq([r.s, r.j.code], [403, 'NEEDS_DEPOSIT'], 'a member who has not made a deposit cannot play (the default rule)');
+  await J('POST', '/admin/tapduel/save', SAVE, null, true); c = await cfg(A); eq(c.tiers.map(t => t.stake), [2000, 5000, 20000], 'the app gets the new entry fees');
+  r = await join(A, 0, 'stale'); eq([r.s, r.j.code], [409, 'STALE'], 'an old copy of the fees is refused');
+  r = await join(A, 9, c.v); eq(r.s, 400, 'a fee that is not on the list is refused');
+  const poor = await member(0); r = await join(poor, 0, c.v); ok(r.s === 400 && r.j.code === 'FUNDS', 'no money, no game', r.j);
+
+  // ===== A plays B to the end: the winner is paid the WHOLE pot, once =====
+  let a0 = await wallet(A), b0 = await wallet(B);
+  const ja = await join(A, 1, c.v); eq(ja.s, 200, 'A joins'); eq(ja.j.phase, 'searching', 'A is looking for an opponent');
+  eq(await wallet(A), a0 - 5000, 'the entry fee left the wallet at once');
+  r = await join(A, 1, c.v); eq([r.s, r.j.code], [409, 'ACTIVE'], 'one game at a time');
+  const jb = await join(B, 1, c.v); eq(jb.s, 200, 'B joins'); ok(jb.j.phase === 'playing' || jb.j.phase === 'searching', 'B is matched', jb.j.phase);
+  const vA = await until(A, ja.j.seat, phaseIs('playing'), 8000, 'playing'), vB = await until(B, jb.j.seat, phaseIs('playing'), 8000, 'playing');
+  ok(vA.pot === 10000 && vA.earn === 10000 && vA.g.mine.length === 5 && vB.g.mine.length === 5 && vA.g.oppCount === 5, 'each sees 5 own cards, 5 for the other, and the pot', [vA.pot, vA.g.mine.length]);
+  ok(vA.g.mine.every(x => !vB.g.mine.includes(x)), 'the two hands are different cards');
+  const leak = JSON.stringify(vA), others = vB.g.mine; ok(!others.some(x => leak.includes('"' + x + '"')), 'A\'s picture holds none of B\'s cards');
+  ok(vA.g.seed === null && vA.g.oppHand === null && /^[0-9a-f]{64}$/.test(vA.g.commit) && vA.g.commit === vB.g.commit, 'only the seed fingerprint is shown during the game');
+  ok(typeof vA.opp.tag === 'string' && !/077/.test(JSON.stringify(vA)), 'the other player is a tag, never a phone number');
+  // moves: wrong player, nonsense, a card not in hand
+  await sleep(450); const wA = (await sync(A, ja.j.seat)).j, wB = (await sync(B, jb.j.seat)).j;   // the cards are dealt: the first move may be made
+  const first = wA.yourTurn ? [A, ja.j.seat, wA, B, jb.j.seat, wB] : [B, jb.j.seat, wB, A, ja.j.seat, wA];
+  r = await mv(first[3], first[4], { t: 'draw' }); eq([r.s, r.j.code], [409, 'ILLEGAL'], 'the player whose turn it is not cannot move');
+  r = await mv(first[0], first[1], { t: 'play', c: 'ZZ' }); eq(r.s, 400, 'a made-up card is refused');
+  r = await mv(first[0], first[1], { t: 'play', c: first[5].g.mine[0] === 'AS' ? 'KC' : 'AS' }); ok(r.s === 409 || r.s === 200, 'a card not held is refused (or by luck held)');
+  r = await J('POST', '/duel/move', { seat: first[1], m: { t: 'draw' } }); eq(r.s, 401, 'a move needs a login');
+  r = await mv(first[3], first[1], { t: 'draw' }); eq(r.s, 404, 'nobody can move for someone else\'s seat');
+  const fin = await autoplay([A, B], [ja.j.seat, jb.j.seat]);
+  const [fa, fb] = fin; ok(['win', 'lose', 'draw'].includes(fa.result) && fa.result !== fb.result || fa.result === 'draw', 'one wins, one loses', [fa.result, fb.result]);
+  ok(fa.g.seed && fa.g.seed === fb.g.seed && fa.g.oppHand, 'after the game the seed and the other hand are shown');
+  const a1 = await wallet(A), b1 = await wallet(B);
+  if (fa.result === 'win') { eq([a1, b1], [a0 + 5000, b0 - 5000], 'A won: plus the other 5,000, minus nothing (the whole pot is 10,000 and A put in 5,000)'); eq(fa.payout, 10000, 'paid the whole pot'); }
+  else if (fa.result === 'lose') { eq([a1, b1], [a0 - 5000, b0 + 5000], 'B won the whole pot'); eq(fb.payout, 10000, 'paid the whole pot'); }
+  else eq([a1, b1], [a0, b0], 'a draw gives both fees back');
+  eq(a1 + b1, a0 + b0, 'no money appears or vanishes (no house fee)');
+  const ta = (await txs(A)), tb = (await txs(B)); const wins = [].concat(ta.transactions || ta.items || ta || [], tb.transactions || tb.items || tb || []).filter(t => t && t.type === 'tapduel_win'); ok(wins.length <= 1, 'at most one winning payment was written', wins.length);
+  eq(await wallet(A), a1, 'asking again changes nothing'); await sync(A, ja.j.seat); await sync(B, jb.j.seat); eq(await wallet(A) + await wallet(B), a0 + b0, 'still the same after more syncs');
+  r = await mv(A, ja.j.seat, { t: 'draw' }); ok(r.s === 409 && r.j.code === 'OVER', 'no moves after the game', r.j);
+
+  // ===== nobody found, and backing out: the fee comes back =====
+  a0 = await wallet(A); r = await join(A, 0, c.v); const seatN = r.j.seat; eq(await wallet(A), a0 - 2000, 'held');
+  const gone = await until(A, seatN, phaseIs('cancelled'), 8000, 'cancelled'); eq([gone.reason, gone.refund], ['nobody', 2000], 'nobody found'); eq(await wallet(A), a0, 'the entry fee came back');
+  r = await join(A, 0, c.v); const seatL = r.j.seat; r = await J('POST', '/duel/cancel', { seat: seatL }, A.tok); eq(r.j.phase, 'cancelled', 'backing out'); eq(await wallet(A), a0, 'the entry fee came back once');
+  r = await J('POST', '/duel/cancel', { seat: seatL }, A.tok); eq(await wallet(A), a0, 'cancelling twice refunds once');
+
+  // ===== a player who does not move: played for, then forfeits after 3 missed turns =====
+  a0 = await wallet(A); b0 = await wallet(B);
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 1, maxTimeouts: 2, searchSecs: 10 }), null, true); c = await cfg(A);
+  const j1 = await join(A, 0, c.v), j2 = await join(B, 0, c.v);
+  const lastA = await until(A, j1.j.seat, phaseIs('done'), 30000, 'forfeit'), lastB = await sync(B, j2.j.seat);
+  ok(lastA.why === 'forfeit' && lastB.j.why === 'forfeit', 'two idle players: the game ends by forfeit', [lastA.why]);
+  eq(await wallet(A) + await wallet(B), a0 + b0, 'the pot went to one of them, nothing lost');
+  ok(await wallet(A) !== a0 || await wallet(B) !== b0, 'one of the two was paid the pot');
+
+  // ===== the owner voids a live game: both fees back, once =====
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 10 }), null, true); c = await cfg(A);
+  a0 = await wallet(A); b0 = await wallet(B); const v1 = await join(A, 0, c.v), v2 = await join(B, 0, c.v);
+  await until(A, v1.j.seat, phaseIs('playing'), 8000, 'playing'); eq(await wallet(A), a0 - 2000, 'A is in');
+  r = await J('GET', '/admin/tapduel', undefined, null, true); ok(r.j.live.length === 1 && r.j.live[0].phones[0] && r.j.held === 4000, 'the owner sees the live game and the money held', [r.j.live.length, r.j.held]);
+  const gid = r.j.live[0].id; eq((await J('POST', '/admin/tapduel/void', { id: gid }, A.tok)).s, 401, 'members cannot void');
+  eq((await J('POST', '/admin/tapduel/void', { id: gid }, null, true)).s, 200, 'the owner voids');
+  const dA = await until(A, v1.j.seat, phaseIs('done'), 8000, 'done'); eq([dA.result, dA.why], ['draw', 'voided'], 'a voided game is a draw');
+  eq([await wallet(A), await wallet(B)], [a0, b0], 'both entry fees are back');
+  eq((await J('POST', '/admin/tapduel/void', { id: gid }, null, true)).s, 404, 'a second void finds nothing to void'); eq([await wallet(A), await wallet(B)], [a0, b0], 'and nothing moved');
+  r = await J('GET', '/admin/tapduel/game?id=' + gid, undefined, null, true); ok(r.s === 200 || r.s === 409, 'the game record is there', r.s);
+
+  // ===== the same two players cannot meet more than the owner's limit in an hour =====
+  const D = await member(100000), F = await member(100000);
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { pairLimit: 1, turnSecs: 90, searchSecs: 3 }), null, true); c = await cfg(A);
+  const p1 = await join(D, 0, c.v), p2 = await join(F, 0, c.v); await until(D, p1.j.seat, phaseIs('playing'), 8000, 'playing');
+  await J('POST', '/admin/tapduel/void', { id: (await J('GET', '/admin/tapduel', undefined, null, true)).j.live[0].id }, null, true); await until(D, p1.j.seat, phaseIs('done'), 8000, 'done');
+  const q1 = await join(D, 0, c.v), q2 = await join(F, 0, c.v); const w1 = await until(D, q1.j.seat, v => v.phase === 'cancelled' || v.phase === 'playing', 8000, 'no second game');
+  eq(w1.phase, 'cancelled', 'the same two players are not paired again over the limit (nobody found, fees back)'); await until(F, q2.j.seat, phaseIs('cancelled'), 8000, 'F cancelled');
+  const q3 = await join(C, 0, c.v), q4 = await join(D, 0, c.v); await until(D, q4.j.seat, phaseIs('playing'), 8000, 'D plays C'); ok(true, 'but D can still play someone else');
+  await J('POST', '/admin/tapduel/void', { id: (await J('GET', '/admin/tapduel', undefined, null, true)).j.live[0].id }, null, true); await until(D, q4.j.seat, phaseIs('done'), 8000, 'done');
+
+  // ===== a restart in the middle of a game returns both entry fees =====
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 30, pairLimit: 50 }), null, true); c = await cfg(A);
+  a0 = await wallet(A); b0 = await wallet(B); const s1 = await join(A, 0, c.v), s2 = await join(B, 0, c.v); await until(A, s1.j.seat, phaseIs('playing'), 8000, 'playing');
+  eq(await wallet(A), a0 - 2000, 'A is in the game'); child.kill('SIGKILL'); await sleep(500); boot(); await up(); await sleep(1500);
+  eq([await wallet(A), await wallet(B)], [a0, b0], 'after the restart both entry fees are back');
+  r = await cfg(A); eq(r.active, null, 'and no one is stuck in the game');
+  console.log(`all ${n} checks pass`); child.kill(); process.exit(0);
+})().catch(e => { console.error('FAIL', e.message); console.error(out.split('\n').slice(-25).join('\n')); try { child.kill(); } catch (_) {} process.exit(1); });

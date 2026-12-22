@@ -723,7 +723,7 @@ const DEFAULT_SETTINGS = {
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
   wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {}, countryContacts: {},
   // Tap Duel (Admin > Settings > Tap Duel; saved only by /admin/tapduel/save)
-  tapDuelEnabled: true, tapDuelFeePct: 10, tapDuelStakes: [2500, 5000, 15000, 50000, 200000, 500000], tapDuelSeconds: [10, 20, 30], tapDuelNeedsDeposit: true, tapDuelMaxTps: 12,
+  tapDuelEnabled: true, tapDuelFeePct: 0, tapDuelStakes: [2000, 5000, 10000, 20000, 50000, 100000], tapDuelNeedsDeposit: true, tapDuelTurnSecs: 20, tapDuelMaxTimeouts: 3, tapDuelMaxMinutes: 10, tapDuelMaxTurns: 60, tapDuelCutLimit: 25, tapDuelSearchSecs: 30, tapDuelPairLimit: 4,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '9:00 AM-7:00 PM', supportEmail: '',
   rulesText: '', aboutText: '',
   // the size of ALL the words of the welcome message / About us / Regulation (design units: 28 and 26 are the original sizes), set in the admin panel with the size buttons
@@ -3151,7 +3151,7 @@ app.get('/public/settings', async (req, res) => {
     // automatic cap), the payment-rail choice, the reference prefix and the host policy.
     const rest = {};
     for (const k of Object.keys(rest0)) {
-      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'tapDuelEnabled', 'tapDuelFeePct', 'tapDuelStakes', 'tapDuelSeconds', 'tapDuelNeedsDeposit', 'tapDuelMaxTps', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (/^autoApprove/.test(k) || ['teamBonuses', 'bonusIdByTarget', 'wheelEnabled', 'wheelSlices', 'wheelSpinsPerLocked', 'wheelSpinsPerInvite', 'wheelSpinsPerDay', 'wheelDailyNeedsPurchase', 'tapDuelEnabled', 'tapDuelFeePct', 'tapDuelStakes', 'tapDuelNeedsDeposit', 'tapDuelTurnSecs', 'tapDuelMaxTimeouts', 'tapDuelMaxMinutes', 'tapDuelMaxTurns', 'tapDuelCutLimit', 'tapDuelSearchSecs', 'tapDuelPairLimit', 'countryRates', 'countryContacts', 'depositMethod', 'withdrawMethod', 'referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
       rest[k] = rest0[k];
     }
     // Each country has its own Group and Customer Service (Admin > Countries). The links in Settings > Support are Uganda's. A signed-in member of ANOTHER country gets only their own country's
@@ -3640,7 +3640,6 @@ async function accountView(uid) {
       checkinStreak: u.checkinStreak || 0, lastCheckinAt: u.lastCheckinAt || null, checkinDays: u.checkinDays || 0, checkinTotal: round2(u.checkinTotal), checkedToday: u.lastCheckinDay === nowStr().date.replace(/\//g, '-'),
       referralCode: u.referralCode ? String(u.referralCode).toLowerCase() : null, publicId: u.publicId || null, registrationDone: !!u.registrationDone, photo: typeof u.photo === 'string' ? u.photo : '',
       vipLevel, withdrawAnytime: u.withdrawAnytime === true,
-      boost: Number(u.boostUntil) > Date.now() ? { level: Number(u.boostLevel) || 0, until: Number(u.boostUntil), now: Date.now() } : null,
       team: { l1: u.teamL1Count || 0, l2: u.teamL2Count || 0, l3: u.teamL3Count || 0, commission: u.teamCommission || 0 }
     // The member's OWN region, which the middleware has already put in
     // force for this request. The app re-reads its currency, dialling code
@@ -6621,7 +6620,7 @@ app.post('/admin/settings/update', async (req, res) => {
   try {
     const updates = req.body.settings || {};
     delete updates.teamBonuses; delete updates.bonusIdByTarget;   // only /admin/bonuses/save may change them (it checks every row)
-    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.tapDuelEnabled; delete updates.tapDuelFeePct; delete updates.tapDuelStakes; delete updates.tapDuelSeconds; delete updates.tapDuelNeedsDeposit; delete updates.tapDuelMaxTps; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
+    delete updates.wheelEnabled; delete updates.wheelSlices; delete updates.wheelSpinsPerLocked; delete updates.wheelSpinsPerInvite; delete updates.wheelSpinsPerDay; delete updates.wheelDailyNeedsPurchase; delete updates.tapDuelEnabled; delete updates.tapDuelFeePct; delete updates.tapDuelStakes; delete updates.tapDuelNeedsDeposit; delete updates.tapDuelTurnSecs; delete updates.tapDuelMaxTimeouts; delete updates.tapDuelMaxMinutes; delete updates.tapDuelMaxTurns; delete updates.tapDuelCutLimit; delete updates.tapDuelSearchSecs; delete updates.tapDuelPairLimit; delete updates.countryRates; delete updates.countryContacts;   // only /admin/wheel/save (it checks every section)
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
@@ -9387,7 +9386,7 @@ function sweepEphemeralState() {
 
 // ── TAP DUEL (tapduel.js): live 1v1 tapping contest for money ──
 const telegramBot = require('./telegram.js')({ app, db, FieldValue, withLock, getSettings, verifyOwner, accountPhone, memberAccountId, setMemberPassword, newStatementId, nowStr, fmtMoney, log: console, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); } });
-const tapDuel = require('./tapduel.js')({ onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
+const tapDuel = require('./matatu.js')({ onDuelDone: info => { try { telegramBot.feedDuel(info); } catch (_) {} }, onReward: (u, a) => { if (memberPush) memberPush.onReward(u, a); }, app, db, FieldValue, verifyAuth, verifyOwner, withLock, getSettings, bustSettings: () => { _settingsCacheTs = 0; }, nowStr, newStatementId, fmtMoney, logAdminAction, maxMoney: MAX_MONEY_AMOUNT });
 
 sessionPolicy.setBusyCheck(uid => { try { return tapDuel.isBusy(uid); } catch (_) { return false; } });   // a duel in progress carries a login past the noon / midnight reset
 // ── records: deposit records, withdrawal records, remove a saved number (tdapp.js) ──
@@ -9397,7 +9396,7 @@ require('./tdapp.js')({ app, db, verifyAuth });
 memberPush = require('./tdpush.js')({ app, db, verifyAuth, verifyOwner, getSettings, fmtMoney, logAdminAction,
   getMessaging: () => (pushAdminReady ? admin.messaging() : null),
   playersNow: () => tapDuel.playersNow(),
-  lowestStake: sett => Math.min.apply(null, require('./tapduel.js').rules(sett, MAX_MONEY_AMOUNT).stakes),
+  lowestStake: sett => Math.min.apply(null, require('./matatu.js').rules(sett, MAX_MONEY_AMOUNT).stakes),
   minWithdraw: sett => Math.max(Number(sett.minWithdraw) || 0, (feeBandsOf(sett)[0] || {}).min || 0) });
 memberPush.start();
 
