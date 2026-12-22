@@ -16,23 +16,27 @@ const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).t
     const c = (await call('/categories', { method: 'POST', body: { name: 'Dates', price: 2000 } })).j.category, today = ugDay(), tomorrow = addDay(today, 1), t = ugTime();
     const g1 = (await call('/games', { method: 'POST', body: { categoryId: c.id, day: 'today', home: 'Liverpool', away: 'Spurs', league: 'Premier League', time: t, tip: 'Home win', odds: 1.8 } })).j.game;
     const g2 = (await call('/games', { method: 'POST', body: { categoryId: c.id, day: 'today', home: 'Arsenal', away: 'Chelsea', league: 'Premier League', time: t, tip: 'Home win', odds: 1.8 } })).j.game;
-    // Liverpool is on today's list; Arsenal - Chelsea is listed by the service on TOMORROW (the game was put on the wrong day)
     const fx = (id, h, a, d) => { const r = raw(id, h, a, 'Premier League', 'NS', null, null, null); r.fixture.date = d + 'T' + t + ':00+03:00'; return r; };
-    api.st.byDate = { [today]: [fx(101, 'Liverpool', 'Tottenham Hotspur', today)], [tomorrow]: [fx(103, 'Arsenal', 'Chelsea', tomorrow)], [addDay(today, -1)]: [] };
+    const far = addDay(today, 4);   // Arsenal - Chelsea is really 4 days away: the day lists (today, yesterday, tomorrow) do not hold it
+    api.st.byDate = { [today]: [fx(101, 'Liverpool', 'Tottenham Hotspur', today)] };
+    api.st.teamList = [{ id: 42, name: 'Arsenal' }, { id: 49, name: 'Chelsea' }, { id: 7, name: 'Arsenal Tula' }];
+    api.st.teamFixtures = { 42: [fx(555, 'Arsenal', 'Fulham', addDay(today, 2)), fx(103, 'Arsenal', 'Chelsea', far)], 49: [fx(103, 'Arsenal', 'Chelsea', far)] };
     ok((await call('/categories/' + c.id, { method: 'PUT', body: { name: 'Dates', price: 2000, live: true } })).j.category.live === true, 'live switch on');
     const gs = await wait(async () => { const l = (await call('/games?categoryId=' + c.id + '&day=today')).j.games; return l.every(g => g.fx) ? l : null; });
     ok(!!gs, 'both games were linked');
     const L = gs || [], a = L.find(g => g.id === g1.id) || {}, b = L.find(g => g.id === g2.id) || {};
-    ok(a.fx === 101 && !a.fxDate, 'a match on the game\'s own date is linked with no date change');
-    ok(b.fx === 103 && b.fxDate === tomorrow, 'a match found on the next day is linked and remembers that date (' + b.fxDate + ')');
-    const asked = api.st.dates || [];
-    ok(asked.includes(today) && asked.includes(tomorrow), 'the API was asked for today and for the day after (' + asked.join(',') + ')');
-    ok(asked.every(d => /^\d{4}-\d\d-\d\d$/.test(d)), 'every request carries a real date');
-    // later score reads use the match's own date, not the game's day
-    api.st.dates = []; await sleep(1500);
-    ok(!(api.st.dates || []).some(d => d === addDay(today, 2)), 'no request for a date that is not needed');
-    // forgetting the link clears the remembered date
+    ok(a.fx === 101 && !a.fxDate, 'a match on the day\'s list is linked with no date change and no extra request');
+    ok(b.fx === 103 && b.fxDate === far, 'a match not on the day\'s list is found by its teams and keeps the date the service gave (' + b.fxDate + ')');
+    ok((api.st.calls.team || 0) <= 2 && (api.st.calls.next || 0) <= 2, 'only a few team requests were used (team ' + api.st.calls.team + ', next ' + api.st.calls.next + ')');
+    ok(!(api.st.dates || []).some(d => d === addDay(today, 1) || d === addDay(today, -1)), 'no guessing at neighbouring days when the team search works');
+    const before = (api.st.calls.team || 0) + (api.st.calls.next || 0); await sleep(1500);
+    ok((api.st.calls.team || 0) + (api.st.calls.next || 0) === before, 'a linked game is not searched again');
     const fg = await call('/games/' + g2.id + '/link', { method: 'POST', body: { fixtureId: null } }); ok(fg.j.game && !fg.j.game.fxDate, 'forgetting the link clears the remembered date');
+    // ---------- the plan refuses team search: fall back to the neighbouring days' lists ----------
+    api.st.noTeamSearch = true; api.st.byDate[addDay(today, 1)] = [fx(104, 'Brighton', 'Wolves', addDay(today, 1))];
+    await call('/games/' + g2.id, { method: 'PUT', body: { home: 'Brighton', away: 'Wolves', league: 'Premier League', time: t, tip: 'Home win', odds: 1.8 } }); await call('/games/' + g2.id + '/link', { method: 'POST', body: { fixtureId: null } });
+    const g2b = await wait(async () => { const l = (await call('/games?categoryId=' + c.id + '&day=today')).j.games.find(g => g.id === g2.id); return l && l.fx ? l : null; }, 26000);
+    ok(g2b && g2b.fx === 104 && g2b.fxDate === addDay(today, 1), 'when searching by team is not allowed, the next day\'s list is used (' + (g2b && g2b.fx) + ')');
   } catch (e) { fail++; console.log('CRASH', e && e.stack || e); }
   srv.kill(); api.stop();
   console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);

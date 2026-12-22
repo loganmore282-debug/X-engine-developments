@@ -405,7 +405,7 @@ adm.post('/api/games', (req, res) => {
   const r = gameFields(b); if (r.error) return res.status(400).json({ error: r.error }); const id = uuid(), day = b.day === 'yesterday' ? ugDay(-1) : ugDay();
   res.json({ game: C.game.set(id, Object.assign(r.v, { id, categoryId: c.id, day, result: 'pending', score: '', createdAt: Date.now() })) });
 });
-adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, fxNote: '', live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
+adm.put('/api/games/:id', (req, res) => { const cur = C.game.get(req.params.id); if (!cur) return res.status(404).json({ error: 'Not found.' }); const r = gameFields(req.body || {}); if (r.error) return res.status(400).json({ error: r.error }); const moved = r.v.home !== cur.home || r.v.away !== cur.away || r.v.time !== cur.time; res.json({ game: C.game.set(cur.id, Object.assign({}, cur, r.v, moved ? { fx: null, fxName: '', fxNo: false, fxTried: 0, fxTeamAt: 0, fxNote: '', live: null } : {}, r.v.tip !== cur.tip && cur.resultBy === 'auto' ? { result: 'pending', resultBy: '', score: '' } : {})) }); });
 adm.post('/api/games/bulk', (req, res) => {
   const b = req.body || {}, c = C.cat.get(String(b.categoryId || '')); if (!c) return res.status(404).json({ error: 'Category not found.' });
   const list = Array.isArray(b.games) ? b.games : []; if (!list.length) return res.status(400).json({ error: 'There are no games to add.' }); if (list.length > 60) return res.status(400).json({ error: 'Add up to 60 games at a time.' });
@@ -612,6 +612,22 @@ async function fixturesOn(date, maxAgeMs) {
   const c = dayFixtures.get(date); if (c && Date.now() - c.at < (maxAgeMs == null ? 3 * 3600000 : maxAgeMs)) return c.list;
   const list = await liveCall(() => liveApi.fixturesByDate(date)); dayFixtures.set(date, { at: Date.now(), list }); return list;
 }
+// Not on the day's list: ask the service for the match by its teams. The service replies with the real date, so nothing is guessed from the day the game was put on.
+// 2 requests per team name (kept for hours), at most 4 games per round, each game once every 3 hours, and only while the daily allowance has plenty left.
+const teamIds = new Map(), teamNext = new Map();
+async function nextOfTeam(name) {
+  const k = LIVE.norm(name), now = Date.now(); if (!k) return [];
+  let id = teamIds.get(k); if (id === undefined || (id === 0 && now - (teamIds.get(k + '#at') || 0) > 6 * 3600000)) { const ts = await liveCall(() => liveApi.teamsByName(name)); let best = null, bs = 0; for (const t of ts) { const s = LIVE.teamScore(name, t.name); if (s > bs) { best = t; bs = s; } } id = best && bs >= 0.74 ? best.id : 0; teamIds.set(k, id); teamIds.set(k + '#at', now); }
+  if (!id) return [];
+  const c = teamNext.get(id); if (c && now - c.at < 3 * 3600000) return c.list;
+  const list = await liveCall(() => liveApi.nextByTeam(id, 6)); teamNext.set(id, { at: now, list }); return list;
+}
+async function findByTeams(g) {
+  for (const name of [g.home, g.away]) {
+    const hit = LIVE.pairMatch(g, await nextOfTeam(name)); if (hit) return hit;
+  }
+  return null;
+}
 const liveSnap = f => ({ s: f.s, m: f.m, h: f.h, a: f.a });
 let lastLinkTry = 0, lastPoll = 0, liveBusy = false;
 const PROV = [{ id: 'apifootball', name: 'API-Football', api: liveApi, quota: quotaNow, state: liveState, get: day => liveCall(() => liveApi.fixturesByDate(day)) }, { id: 'highlightly', name: 'Highlightly', api: hlApi, quota: hlQuotaNow, state: hlState, idKey: 'fx2', get: day => hlApi.fixturesByDate(day) }, { id: 'footballdata', name: 'football-data.org', api: fdApi, quota: fdQuotaNow, state: fdState, idKey: 'fx3', unlimited: true, get: day => fdApi.fixturesByDate(day) }];
@@ -630,19 +646,24 @@ async function liveTick() {
     const note = (g, t) => { if (g.fxNote !== t) C.game.update(g.id, { fxNote: t }); };
     if (liveApi && unlinked.length && !enough) for (const g of unlinked) note(g, 'Waiting: only ' + q0.remaining + ' of ' + q0.limit + ' live-score requests are left today.');
     if (unlinked.length && enough && now - lastLinkTry > 20000) {
-      lastLinkTry = now;
+      lastLinkTry = now; let teamBudget = 4;
       for (const date of [...new Set(unlinked.map(g => g.day))]) {
         let list; try { list = await fixturesOn(date); } catch (e) { console.error('live list: ' + e.message); for (const g of unlinked) if (g.day === date) C.game.update(g.id, { fxTried: now, fxNote: 'The scores service said: ' + String(e.message || 'no answer').slice(0, 200) }); continue; }
         for (const g of unlinked) if (g.day === date) {
-          let r = LIVE.candidates(g, list), found = '', tried = [date];
-          // not on that date: the match may really be on the day before or after (a game put on the wrong day, or a late kick-off across midnight), so ask those dates too (cached 3 hours, so 2 requests at most, shared by every game)
-          if (!r.auto && quotaNow().remaining > LIVE_RESERVE + 6) {
-            for (const d2 of [dayAdd(date, -1), dayAdd(date, 1)]) {
-              let l2; try { l2 = await fixturesOn(d2); } catch (_) { continue; } tried.push(d2);
-              const r2 = LIVE.candidates(g, l2); if (r2.auto) { r = r2; found = d2; break; }
+          let r = LIVE.candidates(g, list), found = '', ft = '', tried = [date], viaTeams = false;
+          // not on that date's list: ask for the match by its teams; the service gives the real date (at most 4 games a round, each game once every 3 hours)
+          if (!r.auto && teamBudget > 0 && now - (g.fxTeamAt || 0) > 3 * 3600000 && quotaNow().remaining > LIVE_RESERVE + 20) {
+            teamBudget--; let hit = null, refused = '';
+            try { hit = await findByTeams(g); } catch (e) { refused = String(e.message || 'no answer').slice(0, 160); }
+            C.game.update(g.id, { fxTeamAt: now });
+            if (hit) { r = { auto: hit }; viaTeams = true; found = hit.date !== g.day ? hit.date : ''; ft = found ? hit.time : ''; }
+            else if (refused) {   // the plan may not allow searching by team: fall back to the neighbouring dates' lists
+              for (const d2 of [dayAdd(date, -1), dayAdd(date, 1)]) { let l2; try { l2 = await fixturesOn(d2); } catch (_) { continue; } tried.push(d2); const r2 = LIVE.candidates(g, l2); if (r2.auto) { r = r2; found = d2; ft = r2.auto.time; break; } }
+              if (!r.auto) note(g, 'No match found for ' + g.home + ' - ' + g.away + '. Searching by team said: ' + refused);
             }
           }
-          C.game.update(g.id, r.auto ? { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxDate: found, fxTime: found ? r.auto.time : '', fxTried: now, fxNote: '', live: liveSnap(r.auto) } : { fxTried: now, fxNote: 'No match found among the ' + list.length + ' games listed for ' + dayLabel(date) + (tried.length > 1 ? ' (also asked ' + tried.slice(1).map(dayLabel).join(' and ') + ')' : '') + ' (tried every 10 minutes).' });
+          if (r.auto) C.game.update(g.id, { fx: r.auto.id, fxName: r.auto.home + ' vs ' + r.auto.away, fxDate: found, fxTime: ft, fxTried: now, fxNote: '', live: liveSnap(r.auto) });
+          else C.game.update(g.id, { fxTried: now, fxNote: g.fxNote && /Searching by team said/.test(g.fxNote) ? g.fxNote : 'No match found among the ' + list.length + ' games listed for ' + dayLabel(date) + (tried.length > 1 ? ' (also asked ' + tried.slice(1).map(dayLabel).join(' and ') + ')' : '') + ', nor by its teams (tried again every 3 hours).' });
           if (r.auto) liveApply(g.id, r.auto);
         }
       }
@@ -704,7 +725,7 @@ adm.get('/api/live/candidates', async (req, res) => {
 adm.post('/api/games/:id/link', async (req, res) => {
   const g = C.game.get(req.params.id); if (!g) return res.status(404).json({ error: 'Not found.' }); const b = req.body || {};
   if (b.none) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxDate: '', fxTime: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: true, live: null }) });
-  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxDate: '', fxTime: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: false, fxTried: 0, fxNote: '', live: null }) });   // forget the link and look for it again
+  if (b.fixtureId == null) return res.json({ game: C.game.update(g.id, { fx: null, fxName: '', fxDate: '', fxTime: '', fx2: null, fx2Name: '', fx3: null, fx3Name: '', fxNo: false, fxTried: 0, fxTeamAt: 0, fxNote: '', live: null }) });   // forget the link and look for it again
   const id = Math.round(Number(b.fixtureId)); if (!(id > 0 && id < 1e10)) return res.status(400).json({ error: 'Bad match.' });
   let f = null, fd = ''; for (const d of [g.day, dayAdd(g.day, -1), dayAdd(g.day, 1)]) { f = ((dayFixtures.get(d) || {}).list || []).find(x => x.id === id); if (f) { fd = d === g.day ? '' : d; break; } }
   const out = C.game.update(g.id, { fx: id, fxName: f ? f.home + ' vs ' + f.away : '', fxDate: fd, fxTime: fd && f ? f.time : '', fxNo: false, live: f ? liveSnap(f) : null });

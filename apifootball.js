@@ -26,7 +26,10 @@ function client(opts) {
     // every match on one day, in Uganda time, all leagues: one request
     fixturesByDate: async date => ((await get('/fixtures', { date, timezone: 'Africa/Kampala' })).response || []).map(fixture),
     // up to 20 matches by id: one request
-    fixturesByIds: async ids => ((await get('/fixtures', { ids: ids.slice(0, 20).join('-'), timezone: 'Africa/Kampala' })).response || []).map(fixture)
+    fixturesByIds: async ids => ((await get('/fixtures', { ids: ids.slice(0, 20).join('-'), timezone: 'Africa/Kampala' })).response || []).map(fixture),
+    // find a team by its name (1 request), then its next matches with their real dates (1 request): used when a match is not on the day's list
+    teamsByName: async name => ((await get('/teams', { search: String(name).slice(0, 40) })).response || []).map(r => ({ id: Number(r.team && r.team.id), name: (r.team && r.team.name) || '' })).filter(t => t.id > 0),
+    nextByTeam: async (id, n) => ((await get('/fixtures', { team: id, next: n || 6, timezone: 'Africa/Kampala' })).response || []).map(fixture)
   };
 }
 function fixture(r) {
@@ -70,6 +73,17 @@ function candidates(game, fixtures, q) {
   return { auto, list: rows.slice(0, 12).map(r => r.fx) };
 }
 
+// The fixture (from one team's coming matches) whose two teams are both this game's teams: the nearest date to the game's day, within 7 days. The service supplies the real date.
+function pairMatch(game, fixtures) {
+  const base = Date.parse((game.day || '') + 'T00:00:00Z'); let best = null, bd = Infinity;
+  for (const fx of fixtures) {
+    if (teamScore(game.home, fx.home) < 0.74 || teamScore(game.away, fx.away) < 0.74) continue;
+    const d = Number.isFinite(base) && /^\d{4}-\d\d-\d\d$/.test(fx.date) ? Math.abs(Date.parse(fx.date + 'T00:00:00Z') - base) / 86400000 : 0;
+    if (d <= 7 && d < bd) { best = fx; bd = d; }
+  }
+  return best;
+}
+
 // ---------- does the tip win? ----------
 // Only plain, unambiguous tips are decided here; anything else returns null and stays for the admin to mark.
 function tipResult(tip, home, away, h, a) {
@@ -105,4 +119,4 @@ function sideOf(t, home, away) {
   if (/\d/.test(t)) return null;   // "Arsenal -1", "Man U 2-0" are handicaps / scores, never a plain win
   const hs = teamScore(t, home), as = teamScore(t, away); if (hs >= 0.74 && as < 0.74) return 'H'; if (as >= 0.74 && hs < 0.74) return 'A'; return null;
 }
-module.exports = { client, fixture, teamScore, candidates, fit, tipResult, FINAL, DEAD, norm };
+module.exports = { client, fixture, teamScore, candidates, pairMatch, fit, tipResult, FINAL, DEAD, norm };
