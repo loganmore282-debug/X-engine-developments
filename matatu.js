@@ -647,7 +647,7 @@ module.exports = function mountMatatu(ctx) {
       const seat = seats.get(String((req.body || {}).seat || ''));
       if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
       if (seat.status === 'waiting') await cancelSeat(seat, 'left');
-      else if (seat.status !== 'cancelled') return err(res, 409, 'The duel has already started.', { code: 'STARTED' });
+      else if (seat.status !== 'cancelled') return err(res, 409, 'The game has already started.', { code: 'STARTED' });
       res.json(Object.assign(viewOf(seat, setNow()), { walletBalance: await balanceOf(uid) }));
     } catch (e) { console.error('Matatu cancel:', e.message); err(res, 500, 'Could not cancel. Please try again.'); }
   });

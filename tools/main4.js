@@ -55,7 +55,7 @@ var A = {
   go: function (el) { go(el.dataset.v); },
   copy: function (el) { if (el.dataset.v) copyText(el.dataset.v, el.dataset.m); },
   lkCopy: function () { copyText(shareNew(), 'Invitation link copied'); },
-  share: function () { var u = shareNew(); if (navigator.share) { navigator.share({ title: brandNow(), text: 'Join me on ' + brandNow() + ' - tap faster, take the pot.', url: u }).catch(function () {}); } else copyText(u, 'Invitation link copied'); },
+  share: function () { var u = shareNew(); if (navigator.share) { navigator.share({ title: brandNow(), text: 'Join me on ' + brandNow() + ' - play your cards first and take the pot.', url: u }).catch(function () {}); } else copyText(u, 'Invitation link copied'); },
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
@@ -274,7 +274,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }
 
 
-/* ---------- INSTALL THE APP: a bar at the bottom ("Add the Tap Duel app to your Home Screen for quick access"), with X and ADD ---------- */
+/* ---------- INSTALL THE APP: a bar at the bottom ("Add the Matatu app to your Home Screen for quick access"), with X and ADD ---------- */
 var _instEv = null;
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); _instEv = e; setTimeout(instAsk, 800); });
 window.addEventListener('appinstalled', function () { try { localStorage.setItem('td_inst', String(Date.now() + 365 * 86400000)); } catch (_) {} instHide(); _instEv = null; });

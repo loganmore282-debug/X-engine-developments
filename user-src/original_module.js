@@ -245,7 +245,7 @@ function authForm(kind) {
   var reg = kind === 'reg', p = reg ? 'r' : 'l', code = new URLSearchParams(location.search).get('code') || '';
   var f = function (id, ph, type) { return '<div class="f"><input id="' + p + '_' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" ' + (type === 'password' ? 'name="' + (id === 'pw2' ? 'password2' : 'password') + '" ' : '') + 'autocomplete="' + (type === 'password' ? (reg ? 'new-password' : 'current-password') : 'off') + '"' + (id === 'ic' && code ? ' value="' + esc(code) + '"' : '') + '>' + (type === 'password' ? eyeBtn() : '') + '</div>'; };
   var phone = '<div class="f ph"><div class="pre">+256</div><input id="' + p + '_ph" name="username" type="tel" inputmode="numeric" maxlength="10" placeholder="Phone number" autocomplete="username"></div>';
-  return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Tap faster. Take the pot.') + '</div></div>' +
+  return '<div class="au ' + (reg ? 'reg' : 'log') + '" id="au_' + p + '"><div class="hero"><i class="g1"></i><i class="g2"></i><div class="mark">' + BOLT + '</div><div class="nm">' + esc(brandNow()) + '</div><div class="sb">' + (reg ? 'Create your account and start winning' : 'Play every card first. Take the pot.') + '</div></div>' +
     '<form class="form" id="aform_' + p + '" method="post" action="#" autocomplete="on" novalidate><div class="title">' + (reg ? 'Register' : 'Log in') + '</div>' +
     phone + f('pw', 'Enter password', 'password') + (reg ? f('pw2', 'Re-enter password', 'password') + f('ic', 'Enter invitation code' + (S.s.referralRequired === false ? ' (optional)' : '')) : '') +
     '<input class="tdx" name="tdx_' + p + '" tabindex="-1" autocomplete="off" aria-hidden="true">' +
@@ -1698,7 +1698,7 @@ var A = {
   go: function (el) { go(el.dataset.v); },
   copy: function (el) { if (el.dataset.v) copyText(el.dataset.v, el.dataset.m); },
   lkCopy: function () { copyText(shareNew(), 'Invitation link copied'); },
-  share: function () { var u = shareNew(); if (navigator.share) { navigator.share({ title: brandNow(), text: 'Join me on ' + brandNow() + ' - tap faster, take the pot.', url: u }).catch(function () {}); } else copyText(u, 'Invitation link copied'); },
+  share: function () { var u = shareNew(); if (navigator.share) { navigator.share({ title: brandNow(), text: 'Join me on ' + brandNow() + ' - play your cards first and take the pot.', url: u }).catch(function () {}); } else copyText(u, 'Invitation link copied'); },
   svc: function () { var l = serviceLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   chn: function () { var l = channelLink(); if (!l) { toast('This link has not been set yet'); return; } window.open(l, '_blank', 'noopener'); },
   tdRules: function () { tdRules(true); },
@@ -1925,7 +1925,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); }); }
 
 
-/* ---------- INSTALL THE APP: a bar at the bottom ("Add the Tap Duel app to your Home Screen for quick access"), with X and ADD ---------- */
+/* ---------- INSTALL THE APP: a bar at the bottom ("Add the Matatu app to your Home Screen for quick access"), with X and ADD ---------- */
 var _instEv = null;
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); _instEv = e; setTimeout(instAsk, 800); });
 window.addEventListener('appinstalled', function () { try { localStorage.setItem('td_inst', String(Date.now() + 365 * 86400000)); } catch (_) {} instHide(); _instEv = null; });
