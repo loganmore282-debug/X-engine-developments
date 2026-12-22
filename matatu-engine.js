@@ -64,9 +64,13 @@ function newGame(seedHex, opts) {
   let top = null; const skipped = [];
   while (deck.length) { const c = deck.pop(); if (['2', '7', '8', 'J', 'A'].includes(rankOf(c))) skipped.push(c); else { top = c; break; } }
   deck.splice(1, 0, ...skipped);   // skipped cards go back just above the bottom card, so the cutter indicator stays the bottom one
+  // the bottom card is the CUTTER CARD (turned face up under the stock; its suit is the cutter suit). Any card can be it EXCEPT a 7 (the 7 is the cutter itself):
+  // if the bottom card is a 7 it swaps places with the first card above it that is not a 7 (a fixed rule, so a member can recompute it from the seed)
+  if (rankOf(deck[0]) === '7') { for (let i = 1; i < deck.length; i++) if (rankOf(deck[i]) !== '7') { const t = deck[0]; deck[0] = deck[i]; deck[i] = t; break; } }
   const first = rng.below(2);
   return { v: 1, seed: seedHex, commit: commitOf(seedHex), rngCtr: 0, o,
-    hands, stock: deck, table: [top], cutSuit: suitOf(deck[0]),
+    hands, stock: deck, table: [top], by: [-1], cutSuit: suitOf(deck[0]), cutCard: deck[0],   // `by` = who put each table card there (-1 the start card, else the seat): the pile's history is public
+   
     turn: first, first, pending: 0, ask: null, string: false, drawn: null, turns: 0, startedAt: null, lastAt: null,
     timeouts: [0, 0], over: false, winner: null, reason: '', totals: null, log: [] };
 }
@@ -102,7 +106,7 @@ function drawFromStock(g, seat, n) {
   for (let i = 0; i < n; i++) {
     if (!g.stock.length) {
       if (g.table.length <= 1) break;                                         // nothing left to draw
-      const keep = g.table.pop(), rest = g.table; g.table = [keep];            // the table except its top card is shuffled into a new stock
+      const keep = g.table.pop(), keepBy = g.by.pop(), rest = g.table; g.table = [keep]; g.by = [keepBy];            // the table except its top card is shuffled into a new stock
       g.rngCtr += 1;                                                          // each reshuffle has its own replayable numbers: sha256(seed, "reshuffle", n) is the seed of that shuffle
       const sub = crypto.createHash('sha256').update(Buffer.from(g.seed, 'hex')).update('reshuffle' + g.rngCtr).digest('hex');
       g.stock = shuffled(rest, makeRng(sub, 0));
@@ -160,7 +164,7 @@ function apply(g, seat, move, now) {
     const c = h.splice(idx, 1)[0];
     const lim = g.o.cutLimit || CUT_LIMIT;
     if (sumOf(h) >= lim) { h.splice(idx, 0, c); return { ok: false, error: 'Your cards add up to ' + sumOf(h) + '. You need less than ' + lim + ' to cut.' }; }
-    g.table.push(c); g.ask = null; g.lastAt = now; ev.push({ t: 'cut', seat, card: c });
+    g.table.push(c); g.by.push(seat); g.ask = null; g.lastAt = now; ev.push({ t: 'cut', seat, card: c });
     const w = countWinner(g); finish(g, w, 'cut', now); g.cutBy = seat; return { ok: true, g, ev };
   }
 
@@ -174,7 +178,7 @@ function apply(g, seat, move, now) {
     if (h.length === 1 && isSpecial(c)) return { ok: false, error: 'You cannot finish with a special card. Pick a card.' };
     const r = rankOf(c);
     if (r === 'A' && !SUITS.includes(move.suit)) return { ok: false, error: 'Name the suit you ask for.' };
-    h.splice(idx, 1); g.table.push(c); g.lastAt = now; ev.push({ t: 'play', seat, card: c });
+    h.splice(idx, 1); g.table.push(c); g.by.push(seat); g.lastAt = now; ev.push({ t: 'play', seat, card: c });
     g.drawn = null;
     if (!h.length) { finish(g, seat, 'emptied', now); return { ok: true, g, ev }; }
     if (g.pending && r === '2') { g.pending = 0; g.ask = null; ev.push({ t: 'silenced', seat }); endTurn(g, now); return { ok: true, g, ev }; }   // a 2 answers a 2: the penalty is gone
@@ -229,8 +233,8 @@ function timeout(g, seat, now) {
 // ---------- what a phone is allowed to see ----------
 function view(g, seat) {
   const opp = 1 - seat, o = options(g, seat);
-  return { turn: g.turn, mine: g.hands[seat].slice(), mySum: sumOf(g.hands[seat]), oppCount: g.hands[opp].length, stockCount: g.stock.length, top: top(g), prev: g.table.length > 1 ? g.table[g.table.length - 2] : null,
-    cutSuit: g.cutSuit, pending: g.pending, ask: g.ask, string: g.string, drawn: g.turn === seat ? g.drawn : null, turns: g.turns, maxTurns: g.o.maxTurns, can: o,
+  return { turn: g.turn, mine: g.hands[seat].slice(), mySum: sumOf(g.hands[seat]), oppCount: g.hands[opp].length, stockCount: g.stock.length, top: top(g), prev: g.table.length > 1 ? g.table[g.table.length - 2] : null, pile: g.table.slice(-24), pileBy: g.by.slice(-24).map(b => b < 0 ? -1 : b === seat ? 1 : 0), pileN: g.table.length,
+    cutSuit: g.cutSuit, cutCard: g.cutCard, pending: g.pending, ask: g.ask, string: g.string, drawn: g.turn === seat ? g.drawn : null, turns: g.turns, maxTurns: g.o.maxTurns, can: o,
     over: g.over, winner: g.winner, reason: g.reason, totals: g.over ? g.totals : null, oppHand: g.over ? g.hands[opp].slice() : null, commit: g.commit, seed: g.over ? g.seed : null };
 }
 

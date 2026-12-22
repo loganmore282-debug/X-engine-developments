@@ -86,6 +86,7 @@ window.addEventListener('online', function () { _cn.offline = false; _td.wsRetry
 function mtQuitAsk() {
   var root = tdEl('tdRoot'), v = _td.view; if (!root || !v || v.phase !== 'playing' || _td.phase !== 'playing' || tdEl('mtQuitSheet')) return;
   if (_td.sheet) mtSheetClose();
+  if (_td.spread) mtSpreadClose('fast');
   var el = document.createElement('div'); el.id = 'mtQuitSheet'; el.className = 'mt-sheet mt-qs'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mtQh');
   el.innerHTML = '<div class="mt-sheet-c"><h3 id="mtQh">Leave the game?</h3><p>You lose your entry fee and the other player takes the pot.</p><p class="mt-qerr" id="mtQerr" role="alert"></p>'
     + '<div class="mt-qrow"><button type="button" class="td-btn mt-q-stay" id="mtQstay" onclick="mtQuitClose()">Stay</button><button type="button" class="td-btn mt-q-leave" id="mtQleave" onclick="mtQuitGo()">Leave</button></div></div>';

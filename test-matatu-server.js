@@ -140,7 +140,7 @@ async function autoplay(players, seats, maxMoves) {
   r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { pairLimit: 1, turnSecs: 90, searchSecs: 3 }), null, true); c = await cfg(A);
   const p1 = await join(D, 0, c.v), p2 = await join(F, 0, c.v); await until(D, p1.j.seat, phaseIs('playing'), 8000, 'playing');
   await J('POST', '/admin/tapduel/void', { id: (await J('GET', '/admin/tapduel', undefined, null, true)).j.live[0].id }, null, true); await until(D, p1.j.seat, phaseIs('done'), 8000, 'done');
-  const q1 = await join(D, 0, c.v), q2 = await join(F, 0, c.v); const w1 = await until(D, q1.j.seat, v => v.phase === 'cancelled' || v.phase === 'playing', 8000, 'no second game');
+  const q1 = await join(D, 0, c.v), q2 = await join(F, 0, c.v); await sleep(900); { const sv = await sync(D, q1.j.seat); ok(sv.j.phase === 'searching' && sv.j.limited === 1, 'while searching, the phone is told a waiting player is blocked by the pair limit (limited: 1)', [sv.j.phase, sv.j.limited]); } const w1 = await until(D, q1.j.seat, v => v.phase === 'cancelled' || v.phase === 'playing', 8000, 'no second game');
   eq(w1.phase, 'cancelled', 'the same two players are not paired again over the limit (nobody found, fees back)'); await until(F, q2.j.seat, phaseIs('cancelled'), 8000, 'F cancelled');
   const q3 = await join(C, 0, c.v), q4 = await join(D, 0, c.v); await until(D, q4.j.seat, phaseIs('playing'), 8000, 'D plays C'); ok(true, 'but D can still play someone else');
   await J('POST', '/admin/tapduel/void', { id: (await J('GET', '/admin/tapduel', undefined, null, true)).j.live[0].id }, null, true); await until(D, q4.j.seat, phaseIs('done'), 8000, 'done');

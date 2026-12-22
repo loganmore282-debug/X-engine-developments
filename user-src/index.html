@@ -676,8 +676,6 @@ body.td-open{overflow:hidden}
 .mt-ot b{display:block;font:800 14px/1.1 Inter,Roboto,Arial,sans-serif;}.mt-ot small{display:block;margin-top:3px;font:700 11.5px/1 Inter,Roboto,Arial,sans-serif;color:rgba(255,255,255,.62);}
 .mt-fan{--cw:30px;flex:1;display:flex;justify-content:flex-end;padding-right:6px;}
 .mt-fan .mt-c{--cw:30px;margin-left:-17px;}
-.mt-fan .mt-c.in{animation:mtFanIn .45s cubic-bezier(.2,.9,.3,1.1) both;}
-@keyframes mtFanIn{from{transform:translateY(90px) scale(1.5);opacity:0}}
 .mt-mid{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;margin:8px 14px;border-radius:34px;background:radial-gradient(120% 90% at 50% 40%,rgba(30,140,90,.55) 0,rgba(14,80,60,.5) 55%,rgba(8,40,50,.4) 100%);border:1.5px solid rgba(255,255,255,.14);box-shadow:inset 0 0 40px rgba(0,0,0,.35);}
 .mt-row{display:flex;align-items:center;justify-content:center;gap:22px;}
 .mt-note{min-height:34px;max-width:88%;padding:8px 14px;border-radius:14px;font:800 13.5px/1.25 Inter,Roboto,Arial,sans-serif;text-align:center;color:#fff;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;gap:6px;}
@@ -693,16 +691,7 @@ body.td-open{overflow:hidden}
 @keyframes mtGlow{50%{transform:translateY(-3px);}}
 .mt-pile{position:relative;width:58px;height:84px;padding:0;border:0;background:none;cursor:default;}
 .mt-pile .mt-c{position:absolute;left:0;top:0;cursor:default;}
-.mt-pile .under{transform:rotate(-12deg) translate(-9px,2px);opacity:.92;}
 .mt-pile .top{transform:rotate(3deg);}
-.mt-pile .top.from-opp{animation:mtFromOpp .38s cubic-bezier(.2,.9,.3,1.1) both;}
-.mt-pile .top.from-me{animation:mtFromMe .34s cubic-bezier(.2,.9,.3,1.1) both;}
-@keyframes mtFromOpp{from{transform:translate(0,-170px) rotate(-30deg) scale(1.15);opacity:.2}}
-@keyframes mtFromMe{from{transform:translate(0,190px) rotate(24deg) scale(1.1);opacity:.4}}
-.mt-cut{display:flex;flex-direction:column;align-items:center;gap:5px;}
-.mt-cut span{width:48px;height:48px;border-radius:50%;background:#fff;color:#10142a;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 6px 14px rgba(0,0,20,.4),0 0 0 3px rgba(255,255,255,.25);}
-.mt-cut span.red{color:#d4213b;}
-.mt-cut small{font:800 10.5px/1 Inter,Roboto,Arial,sans-serif;color:rgba(255,255,255,.72);letter-spacing:.04em;text-transform:uppercase;}
 /* ---- my hand ---- */
 .mt-me{padding:6px 0 0;min-height:128px;display:flex;align-items:flex-end;}
 .mt-hand{width:100%;display:flex;justify-content:center;padding:18px 14px 0;}
@@ -713,8 +702,6 @@ body.td-open{overflow:hidden}
 .mt-hand .mt-c.dim{filter:brightness(.78) saturate(.7);}
 .mt-hand .mt-c.shake{animation:mtShake .35s;}
 @keyframes mtShake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
-.mt-hand .mt-c.new{animation:mtNew .5s cubic-bezier(.2,.9,.3,1.1) both;}
-@keyframes mtNew{from{transform:translateY(-230px) scale(.7);opacity:0}}
 .mt-hand .mt-c.deal{animation:mtDeal .5s cubic-bezier(.2,.9,.3,1.1) both;animation-delay:calc(var(--i)*80ms);}
 @keyframes mtDeal{from{transform:translateY(-260px) scale(.6) rotate(-20deg);opacity:0}}
 .mt-acts{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 16px 0;min-height:56px;}
@@ -841,17 +828,9 @@ body.td-open{overflow:hidden}
 .mt-stock b{top:auto;bottom:-14px;transform:translateX(-50%);min-width:34px;padding:5px 10px;border-radius:var(--mt-r-pill);background:var(--mt-navy-800);border:1px solid var(--mt-line-gold);color:var(--mt-gold-300);font:800 var(--mt-fs-xs)/1 var(--mt-font);box-shadow:var(--mt-sh-1);}
 .mt-stock.go .mt-c.s0{box-shadow:0 0 0 2px var(--mt-gold-500),0 0 24px rgba(255,176,0,.65);}
 .mt-stock.pen .mt-c.s0{box-shadow:0 0 0 2px #ff8f8f,0 0 22px rgba(255,100,100,.55);}
-.mt-pile{isolation:isolate;border-radius:5px;outline:1.5px dashed rgba(255,214,120,.22);outline-offset:3px;}   /* the empty "slot" the pile lands in */
-.mt-pile::before,.mt-pile::after{content:"";position:absolute;inset:0;border-radius:4px;background:linear-gradient(135deg,#f4f1e8,#c9cddb);box-shadow:0 2px 5px rgba(0,0,0,.45);z-index:-1;}
-.mt-pile::before{transform:rotate(-8deg) translate(-5px,3px);}
-.mt-pile::after{transform:rotate(7deg) translate(5px,1px);}
+.mt-pile{isolation:isolate;border-radius:5px;}
 .mt-pile .mt-c{pointer-events:none;}
-.mt-pile .under{opacity:1;transform:rotate(-11deg) translate(-7px,2px);}
 .mt-pile .top{transform:rotate(3deg);}
-.mt-cut span{background:radial-gradient(circle at 35% 28%,#fffdf6 0,#efe8d6 62%,#d6cdb2 100%);color:var(--mt-navy-800);box-shadow:0 0 0 3px #b8861f,0 0 0 4.5px rgba(255,220,130,.55),0 8px 14px rgba(0,0,0,.5);}
-.mt-cut span.red{color:#c8182f;}
-.mt-cut small{white-space:nowrap;font:800 var(--mt-fs-xs)/1 var(--mt-font);letter-spacing:.1em;color:var(--mt-tx2);}
-.mt-cut{gap:9px;}
 
 /* ---------- 4. CARD BACKS: navy and gold lattice, ivory frame ---------- */
 .mt-c.back{
@@ -1033,7 +1012,6 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 /* ---------- 13. OPTIONAL fallback while the pile is still a <button> (nested buttons split it) ---------- */
 .mt-row>.mt-pile:empty{display:none;}
 .mt-row>.mt-c{--cw:var(--pc);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
-.mt-row>.mt-c.under{margin-right:calc(var(--pc)*-.9);transform:rotate(-11deg) translate(-4px,2px);opacity:1;}
 .mt-row>.mt-c.top{transform:rotate(3deg);}
 
 @media (max-height:740px){
@@ -1157,11 +1135,52 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 
 /* ---- the deal (owner: the cards are SERVED one by one, then the start card is turned up) ---- */
 .mt-pile{perspective:700px;}
-.mt-pile.dealing::before,.mt-pile.dealing::after{animation:mtPileIn .3s ease both;animation-delay:var(--tu,0ms);}
-@keyframes mtPileIn{from{opacity:0}}
+.mt-pile.dealing{animation:mtSlotOff .2s ease both;animation-delay:var(--tu,0ms);}   /* the empty slot is drawn while the cards are served, and fades when the start card is turned up */
 .mt-pile .top.turnup{animation:mtTurnUp .46s cubic-bezier(.2,.8,.3,1) both;animation-delay:var(--tu,0ms);}
+@keyframes mtSlotOff{to{outline-color:transparent}}
 @keyframes mtTurnUp{from{opacity:0;transform:rotate(3deg) rotateY(88deg) scale(.82) translateY(-10px)}35%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.mt-pile.dealing::before,.mt-pile.dealing::after,.mt-pile .top.turnup{animation:none;}}
+
+/* ---------- cards in the air: the flying clone of a played card, and its overlay (table coordinates; below the suit sheet and the dialogs) ---------- */
+.mt-fly-ov{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:visible;}
+.mt-fly{position:absolute;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity;}
+.mt-fly .mt-c{position:absolute;left:0;top:0;margin:0;pointer-events:none;cursor:default;transition:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
+.mt-fly .mt-c.back{filter:none;}
+.mt-fly .sh{position:absolute;inset:0;border-radius:4px;box-shadow:0 20px 24px rgba(0,0,20,.6);opacity:0;pointer-events:none;}
+@media (prefers-reduced-motion:reduce){.mt-fly-ov{display:none;}}
+
+/* ---------- the cutter card: the real bottom card of the stock, face up, lying sideways (turned 90 degrees) under the stock, about half of it sticking out on the left ---------- */
+.mt-stock{margin-left:calc(var(--pc)*.66);}   /* room for it, so the cutter card + stock + pile are centred as one group and never touch the table edge */
+.mt-stock .mt-cutc{left:calc(var(--pc)*-.43);top:0;transform:rotate(-90deg);pointer-events:none;cursor:default;transition:none;}   /* first child = painted under the three card backs */
+.mt-stock .mt-cutc .mt-img{border-radius:calc(var(--pc)*.045);}
+
+/* ---------- the pile: the real last cards thrown (the top one flat, up to three under it, each turned a little by its own code) ---------- */
+.mt-pile{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;}
+.mt-pile:focus-visible{outline:2px solid var(--mt-gold-300);outline-offset:4px;}
+.mt-pile.dealing,.mt-pile.away{outline:1.5px dashed rgba(255,214,120,.3);outline-offset:3px;}
+.mt-pile.away .mt-c{visibility:hidden;}
+.mt-pile .hist{transform:translate(var(--hx,0),var(--hy,0)) rotate(var(--hr,0deg));}
+
+/* ---------- the played cards (tap or rub the pile): a spread over the felt, below the note, above the board ---------- */
+.mt-spread{position:absolute;left:0;right:0;bottom:0;top:0;z-index:5;display:flex;flex-direction:column;border-radius:var(--mt-r-lg);overflow:hidden;}
+.mt-spread::before{content:"";position:absolute;inset:0;border-radius:inherit;background:rgba(3,22,22,.96);opacity:0;transition:opacity .2s ease;}
+.mt-spread.on::before{opacity:1;}
+.mt-spread.closing{pointer-events:none;}
+.mt-sp-h{position:relative;flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 6px 0 16px;opacity:0;transition:opacity .2s ease;}
+.mt-spread.on .mt-sp-h{opacity:1;}
+.mt-sp-h b{font:800 var(--mt-fs-md)/1.2 var(--mt-font);color:var(--mt-gold-300);letter-spacing:.02em;}
+.mt-sp-h em{font:700 var(--mt-fs-xs)/1 var(--mt-font);font-style:normal;padding:4px 9px;border-radius:var(--mt-r-pill);background:rgba(255,255,255,.1);border:1px solid var(--mt-line);color:var(--mt-tx2);}
+.mt-sp-x{margin-left:auto;flex:none;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.mt-sp-x svg{width:18px;height:18px;display:block;}
+.mt-sp-x:active{transform:scale(.92);}
+.mt-sp-g{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px 6px;}
+.mt-sp-g.fit{overflow:visible;}
+.mt-sp-in{margin:auto 0;display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:8px;}
+.mt-sp-i{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.mt-sp-i .mt-c{--cw:var(--sw,52px);cursor:default;pointer-events:none;will-change:transform;}
+.mt-sp-i small{font:700 var(--mt-fs-xs)/1 var(--mt-font);color:var(--mt-tx2);letter-spacing:.02em;min-height:12px;}
+.mt-spread .mt-sp-i.new .mt-c{filter:drop-shadow(0 0 1px #ffc21f) drop-shadow(0 0 6px rgba(255,176,0,.75)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
+.mt-sp-i.new small{color:var(--mt-gold-300);font-weight:800;}
+@media (prefers-reduced-motion:reduce){.mt-spread::before,.mt-sp-h{transition:none;}}
 
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>

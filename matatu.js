@@ -210,11 +210,15 @@ module.exports = function mountMatatu(ctx) {
       if (setNow() - (seat.seenAt || 0) > ALIVE_MS) return null;   // this member's phone has gone quiet: not matched until it asks again
       const R = rules(await getSettings(), maxMoney);
       const k = String(seat.stake), q = queue.get(k) || [], t0 = setNow();
-      let other = null;
+      let other = null, blocked = 0;
       for (let i = 0; i < q.length; i++) {
         const c = seats.get(q[i]);
-        if (c && c !== seat && c.status === 'waiting' && c.uid !== seat.uid && t0 - (c.seenAt || 0) <= ALIVE_MS && pairCount(c.uid, seat.uid, t0) < R.pairLimit) { other = c; q.splice(i, 1); break; }
+        if (!(c && c !== seat && c.status === 'waiting' && c.uid !== seat.uid && t0 - (c.seenAt || 0) <= ALIVE_MS)) continue;
+        if (pairCount(c.uid, seat.uid, t0) >= R.pairLimit) { blocked++; continue; }   // somebody IS waiting at this fee, but these two have already met the allowed number of times this hour
+        other = c; q.splice(i, 1); break;
       }
+      seat.blockedPair = other ? 0 : blocked;
+      if (blocked && !other && t0 - (seat.blockLogAt || 0) > 60000) { seat.blockLogAt = t0; console.log('Matatu: not matched at ' + k + ': ' + blocked + ' waiting player(s) here were met ' + R.pairLimit + ' times in the last hour (Admin > Games > "Games per hour between the same two players")'); }
       if (!other) { if (!q.includes(seat.id)) { q.push(seat.id); queue.set(k, q); } return null; }
       dropFromQueue(seat);
       try {
@@ -244,7 +248,7 @@ module.exports = function mountMatatu(ctx) {
     if (seat.status === 'waiting' || seat.status === 'closing') {
       const total = seat.searchMs || 30000, left = Math.max(0, seat.createdAt + total - now);
       const same = waitingFor(seat), online = playersNow();
-      return Object.assign(base, { phase: 'searching', searchLeft: left, searchTotal: total, online, same, others: Math.max(0, online - 1 - same) });
+      return Object.assign(base, { phase: 'searching', searchLeft: left, searchTotal: total, online, same, others: Math.max(0, online - 1 - same), limited: seat.blockedPair || 0 });
     }
     if (seat.status === 'cancelled') return Object.assign(base, { phase: 'cancelled', reason: seat.cancelReason || 'left', refund: seat.stake });
     const duel = duels.get(seat.duelId);

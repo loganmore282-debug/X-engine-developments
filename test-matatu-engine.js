@@ -185,4 +185,20 @@ function play(sd, style) {
   const h = E.newGame(sd); for (const [s, m, t] of moves) E.apply(h, s, m, t);
   ok(JSON.stringify([h.hands, h.table, h.stock, h.winner, h.reason]) === JSON.stringify([g.hands, g.table, g.stock, g.winner, g.reason]), 'a game replays exactly from its seed and its moves');
 }
+{ // the pile's history is public: every table card knows who put it there (the view says "me" 1, "them" 0, the start card -1)
+  let g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S' }); let v = E.view(g, 0);
+  ok(v.pile.join() === '9S' && v.pileBy.join() === '-1' && v.pileN === 1, 'at the start the pile is only the start card');
+  const seat = g.turn, other = 1 - seat, c = E.options(g, seat).play[0];
+  if (c) { E.apply(g, seat, { t: 'play', c, suit: E.rankOf(c) === 'A' ? 'S' : undefined }, 1000); v = E.view(g, seat); const w = E.view(g, other);
+    ok(v.pile.join() === '9S,' + c && v.pileBy.join() === '-1,1' && v.pileN === 2, 'my play shows as mine on my phone', [v.pile, v.pileBy]);
+    ok(w.pileBy.join() === '-1,0', 'and as theirs on the other phone', w.pileBy); }
+}
+{ // the cutter CARD (bottom of the stock, shown face up under it): any card but a 7, over thousands of seeds every other rank shows up, and the suit stays uniform
+  const seen = {}, suits = {}; let sevens = 0, bad = 0;
+  for (let i = 0; i < 6000; i++) { const g = E.newGame(seed()); const c = g.cutCard; if (E.rankOf(c) === '7') sevens++; if (c !== g.stock[0] || E.suitOf(c) !== g.cutSuit) bad++; seen[E.rankOf(c)] = 1; suits[E.suitOf(c)] = (suits[E.suitOf(c)] || 0) + 1; }
+  ok(sevens === 0, 'the cutter card is never a 7 (6000 games)'); ok(bad === 0, 'the cutter card is the bottom of the stock and gives the cutter suit');
+  ok(Object.keys(seen).length === 12, 'every other rank is possible as the cutter card', Object.keys(seen).join());
+  ok(Object.values(suits).every(n => n > 1300 && n < 1700) && Object.keys(suits).length === 4, 'all four suits come up about equally', suits);
+  const gg = E.newGame(seed()); ok(E.view(gg, 0).cutCard === gg.cutCard, 'the view carries the cutter card');
+}
 console.log(fail ? `FAILED ${fail} (${pass} ok)` : `all ${pass} checks pass`); process.exit(fail ? 1 : 0);
