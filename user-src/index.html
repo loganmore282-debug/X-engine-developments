@@ -650,26 +650,11 @@ body.td-open{overflow:hidden}
 .td-ov[data-phase="playing"] .td-top,.td-ov[data-phase="settling"] .td-top{display:none;}
 .mt-s{width:1em;height:1em;fill:currentColor;display:block;}
 /* ---- a card ---- */
-.mt-c{--cw:58px;position:relative;flex:none;width:var(--cw);height:calc(var(--cw)*1.44);padding:0;border:0;border-radius:calc(var(--cw)*.12);background:#fff;color:#151a2e;font-family:Inter,Roboto,Arial,sans-serif;box-shadow:0 5px 12px rgba(0,0,20,.38),0 0 0 1px rgba(16,20,42,.14);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.2,.9,.3,1.2),box-shadow .16s,opacity .16s,filter .16s;}
-.mt-c.red{color:#d62839;}
-.mt-ix{position:absolute;left:calc(var(--cw)*.085);top:calc(var(--cw)*.06);display:flex;flex-direction:column;align-items:center;line-height:1;pointer-events:none;}
-.mt-ix b{font:800 calc(var(--cw)*.27)/1 Inter,Roboto,Arial,sans-serif;letter-spacing:-.03em;}
-.mt-ix.t b{letter-spacing:-.1em;margin-right:calc(var(--cw)*.04);font-size:calc(var(--cw)*.23);}
-.mt-ix .mt-s{width:calc(var(--cw)*.19);height:calc(var(--cw)*.19);margin-top:calc(var(--cw)*.025);}
-.mt-ix.br{left:auto;top:auto;right:calc(var(--cw)*.085);bottom:calc(var(--cw)*.06);transform:rotate(180deg);}
-.mt-pp{position:absolute;inset:0;pointer-events:none;}
-.mt-pp>i{position:absolute;width:calc(var(--cw)*.21);height:calc(var(--cw)*.21);transform:translate(-50%,-50%);}
-.mt-pp.n9>i{width:calc(var(--cw)*.165);height:calc(var(--cw)*.165);}.mt-pp.n7>i{width:calc(var(--cw)*.185);height:calc(var(--cw)*.185);}
-.mt-pp>i.mt-ace{width:calc(var(--cw)*.56);height:calc(var(--cw)*.56);}
-.mt-pp>i.dn{transform:translate(-50%,-50%) rotate(180deg);}
-.mt-pp>i .mt-s{width:100%;height:100%;}
-.mt-fc{position:absolute;left:30%;right:30%;top:15%;bottom:15%;border-radius:calc(var(--cw)*.05);border:calc(var(--cw)*.022) solid currentColor;background:rgba(21,26,46,.05);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--cw)*.05) 0;}
-.mt-c.red .mt-fc{background:rgba(214,40,57,.06);}
-.mt-fc strong{font:700 calc(var(--cw)*.4)/1 Georgia,'Times New Roman',serif;}
-.mt-fc .mt-s{width:calc(var(--cw)*.15);height:calc(var(--cw)*.15);}.mt-fc .mt-s.dn{transform:rotate(180deg);}
-.mt-c.back{border:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),#1d3fae;box-shadow:0 5px 12px rgba(0,0,20,.4),inset 0 0 0 calc(var(--cw)*.05) #fff,inset 0 0 0 calc(var(--cw)*.075) #1d3fae;cursor:default;}
+.mt-c{--cw:58px;position:relative;flex:none;display:block;width:var(--cw);height:calc(var(--cw)*1.453);padding:0;border:0;border-radius:calc(var(--cw)*.045);background:transparent;color:#151a2e;filter:drop-shadow(0 4px 7px rgba(0,0,20,.4));cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.2,.9,.3,1.1),box-shadow .16s,filter .16s;}
+.mt-img{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none;}
+.mt-c.mt-sm{--cw:40px;cursor:default;}
+.mt-c.back{border:0;filter:none;background:repeating-linear-gradient(45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),repeating-linear-gradient(-45deg,rgba(255,255,255,.1) 0 2px,transparent 2px 7px),#1d3fae;box-shadow:0 5px 12px rgba(0,0,20,.4),inset 0 0 0 calc(var(--cw)*.05) #fff,inset 0 0 0 calc(var(--cw)*.075) #1d3fae;cursor:default;}
 .mt-c.back u{position:absolute;inset:26% 24%;background:linear-gradient(160deg,#ffd45a,#ff9500);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);}
-.mt-mc{width:34px;height:46px;border-radius:6px;background:#fff;color:#10142a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:900 14px/1 Inter,Roboto,Arial,sans-serif;box-shadow:0 3px 8px rgba(0,0,20,.4);}.mt-mc.red{color:#d4213b;}.mt-mc .mt-s{font-size:15px;}
 .mt-c:disabled{opacity:1;}
 /* ---- the table ---- */
 .mt-table{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 0 calc(8px + env(safe-area-inset-bottom));}

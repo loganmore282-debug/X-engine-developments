@@ -299,6 +299,10 @@ ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     location = /manifest.json {
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
+    location ^~ /cards/ {
+        try_files $uri =404;
+${hdr(MEMBER_CSP, ['add_header Cache-Control "public, max-age=2592000, immutable" always;'])}
+    }
     location / {
         try_files $uri $uri/ =404;
 ${hdr(MEMBER_CSP)}

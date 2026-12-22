@@ -2,7 +2,7 @@
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely (the exact "stale build" failure mode space8/Voltra
 // both hit repeatedly before this pattern was adopted).
-const CACHE = 'matatu-shell-v2';
+const CACHE = 'matatu-shell-v3';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -146,6 +146,11 @@ self.addEventListener('fetch', e => {
   // The short sounds and the duel songs: kept for good (their own cache, not wiped with each new app version). The address carries ?v=N, so a replaced file is fetched again.
   if (reqUrl.pathname.indexOf('/sound/') === 0) {
     e.respondWith(caches.open('matatu-sound-v1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r && r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; }))));
+    return;
+  }
+  // The card faces never change: kept for good in their own cache (not wiped with each new app version).
+  if (reqUrl.pathname.indexOf('/cards/') === 0) {
+    e.respondWith(caches.open('matatu-cards-v1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r && r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; }))));
     return;
   }
   e.respondWith(

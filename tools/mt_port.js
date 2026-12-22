@@ -212,6 +212,7 @@ function tdLiveStart(){
 }
 window.tdHomeTab = function(t){ _td.homeTab = t; var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); };
 function tdRenderLobby(main){
+  mtPreload();
   var c = _td.cfg || {}, tiers = c.tiers || [], bal = Number((S.acct || {}).walletBalance) || 0, t = tiers[_td.tier] || tiers[0] || { stake: 0, win: 0 }, R = c.rules || {};
   var online = Number(c.online) || 0, fee = Number(c.feePct) || 0;
   var stakes = tiers.map(function(x, i){
@@ -382,15 +383,16 @@ function mtSuit(s, cls){ return '<svg class="mt-s ' + (cls || '') + '" viewBox="
 function mtRank(c){ return c.slice(0, -1); }
 function mtSuitOf(c){ return c.slice(-1); }
 function mtRed(s){ return s === 'H' || s === 'D'; }
-var MT_P6 = [[40,17],[60,17],[40,50],[60,50],[40,83],[60,83]], MT_P8 = [[40,17],[60,17],[40,39],[60,39],[40,61],[60,61],[40,83],[60,83]];
-var MT_PIPS = { '2': [[50,17],[50,83]], '3': [[50,17],[50,50],[50,83]], '4': [[40,17],[60,17],[40,83],[60,83]], '5': [[40,17],[60,17],[50,50],[40,83],[60,83]], '6': MT_P6,
-  '7': MT_P6.concat([[50,33]]), '8': MT_P6.concat([[50,33],[50,67]]), '9': MT_P8.concat([[50,50]]), '10': MT_P8.concat([[50,28],[50,72]]) };
+/* The faces are the standard English-pattern deck (Byron Knoll's public-domain set), drawn once into /cards/<rank><suit>.webp. */
 function mtCard(c, cls, extra){
-  var r = mtRank(c), s = mtSuitOf(c), face = '', ix = '<b>' + r + '</b>' + mtSuit(s);
-  if (r === 'A') face = '<i class="mt-ace" style="left:50%;top:50%">' + mtSuit(s) + '</i>';
-  else if (MT_PIPS[r]) face = MT_PIPS[r].map(function(q){ return '<i class="' + (q[1] > 50 ? 'dn' : '') + '" style="left:' + q[0] + '%;top:' + q[1] + '%">' + mtSuit(s) + '</i>'; }).join('');
-  else face = '<span class="mt-fc">' + mtSuit(s) + '<strong>' + r + '</strong>' + mtSuit(s, 'dn') + '</span>';
-  return '<button type="button" class="mt-c ' + (mtRed(s) ? 'red ' : '') + (cls || '') + '" data-c="' + c + '" ' + (extra || '') + ' aria-label="' + r + ' of ' + MT_NAME[s] + '"><span class="mt-ix' + (r === '10' ? ' t' : '') + '">' + ix + '</span><span class="mt-ix br' + (r === '10' ? ' t' : '') + '">' + ix + '</span><span class="mt-pp' + (r === '9' || r === '10' ? ' n9' : r === '7' || r === '8' ? ' n7' : '') + '">' + face + '</span></button>';
+  var r = mtRank(c), s = mtSuitOf(c);
+  return '<button type="button" class="mt-c ' + (mtRed(s) ? 'red ' : '') + (cls || '') + '" data-c="' + c + '" ' + (extra || '') + ' aria-label="' + r + ' of ' + MT_NAME[s] + '"><img class="mt-img" src="/cards/' + c + '.webp" alt="" draggable="false" decoding="async"></button>';
+}
+var MT_ALL = (function(){ var o = []; ['S','H','D','C'].forEach(function(s){ MT_RANKS.forEach(function(r){ o.push(r + s); }); }); return o; })();
+function mtPreload(){
+  if (window._mtPre) return; window._mtPre = true;
+  var i = 0, go = function(){ for (var k = 0; k < 4 && i < MT_ALL.length; k++, i++) { var im = new Image(); im.decoding = 'async'; im.src = '/cards/' + MT_ALL[i] + '.webp'; } if (i < MT_ALL.length) setTimeout(go, 160); };
+  (window.requestIdleCallback || function(f){ setTimeout(f, 900); })(go);
 }
 function mtBack(cls){ return '<i class="mt-c back ' + (cls || '') + '"><u></u></i>'; }
 function mtSort(list){ return list.slice().sort(function(a, b){ return (MT_ORDER[mtSuitOf(a)] - MT_ORDER[mtSuitOf(b)]) || (MT_RANKS.indexOf(mtRank(a)) - MT_RANKS.indexOf(mtRank(b))); }); }
@@ -518,7 +520,7 @@ function mtWhyText(v, w, d){
   var lead = y === 'cut' ? 'The game was cut.' : y === 'time limit' ? 'The game ran out of time.' : y === 'turn limit' ? 'The game reached its turn limit.' : 'The game ended.';
   return lead + (d ? ' The card totals are equal.' : ' The lower card total wins.');
 }
-function mtMini(c){ var s = mtSuitOf(c); return '<span class="mt-mc' + (mtRed(s) ? ' red' : '') + '"><b>' + mtRank(c) + '</b>' + mtSuit(s) + '</span>'; }
+function mtMini(c){ return mtCard(c, 'mt-sm', 'disabled tabindex="-1"'); }
 function tdRenderResult(main){
   var v = _td.result || {}, res = v.result, w = res === 'win', d = res === 'draw', g = v.g || {};
   var title = w ? 'You won!' : d ? (v.why === 'voided' ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
