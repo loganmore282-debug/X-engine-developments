@@ -1,4 +1,4 @@
-# UG VPN (code name ugvpn) - project memory
+# LOCAL VPN (code name ugvpn) - project memory
 
 WireGuard (UDP) VPN for the owner's members in Uganda. Sign-in is a NAME + PASSWORD made by the owner in the admin panel; there are no files or QR codes for people (owner's rule). The Android app signs in, makes its OWN WireGuard keys on the phone, sends only the public key and gets the tunnel details back. The server never sees a private key.
 

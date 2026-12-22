@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brings the UG VPN panel up to date from git and restarts ONLY it. Run as root:   bash /srv/ugvpn-src/deploy/update.sh
+# Brings the LOCAL VPN panel up to date from git and restarts ONLY it. Run as root:   bash /srv/ugvpn-src/deploy/update.sh
 set -u
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; APP="$(dirname "$HERE")"

@@ -45,7 +45,7 @@
     const i = h('input', { type: 'password', placeholder: 'Admin key', autocomplete: 'current-password' }); const msg = h('div', { class: 'err', style: 'display:none' });
     const go = async () => { KEY = i.value.trim(); try { await api('GET', '/users'); try { sessionStorage.setItem('vk', KEY); } catch (_) {} render(); } catch (e) { msg.style.display = ''; msg.textContent = e.message; KEY = ''; } };
     i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    put($app, h('div', { class: 'login' }, h('h1', null, 'VPN admin'), msg, i, h('button', { class: 'btn', style: 'width:100%', onclick: go }, 'Sign in')));
+    put($app, h('div', { class: 'login' }, h('h1', null, 'LOCAL VPN admin'), msg, i, h('button', { class: 'btn', style: 'width:100%', onclick: go }, 'Sign in')));
   }
   async function loadUsers() {
     try { data = await api('GET', '/users'); } catch (e) { if (KEY) toast(e.message); return; }

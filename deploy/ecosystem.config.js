@@ -1,4 +1,4 @@
-// pm2 process for the UG VPN panel. Secrets live OUTSIDE the git checkout in /srv/ugvpn-secrets/secrets.local.js (never committed); server.js also reads that file itself.
+// pm2 process for the LOCAL VPN panel. Secrets live OUTSIDE the git checkout in /srv/ugvpn-secrets/secrets.local.js (never committed); server.js also reads that file itself.
 // It runs as root because it must run `wg` and `nft`.
 let secrets = {}; try { secrets = require('/srv/ugvpn-secrets/secrets.local.js'); } catch (e) { secrets = {}; }
 module.exports = { apps: [{

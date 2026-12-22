@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First-time set-up of the UG VPN on the VPS (run once, as root):   bash /srv/ugvpn-src/deploy/setup.sh
+# First-time set-up of the LOCAL VPN on the VPS (run once, as root):   bash /srv/ugvpn-src/deploy/setup.sh
 # It installs WireGuard, makes the server key and a SEPARATE interface (ugwg0), turns on routing, starts the panel (pm2, port 3014)
 # and opens ONE public panel address by IP (port 8114, plain HTTP, for testing) plus the VPN's UDP port 51820.
 # It never touches Snack, pawaTips, Soda or any other app.

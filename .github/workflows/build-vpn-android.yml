@@ -1,6 +1,7 @@
-# Builds the UG VPN Android app on GitHub's machines (they have the Android SDK). The APK appears under the run's "Artifacts".
-# Optional release signing (so updates install over the old app): add repository secrets KS_B64 (the keystore file, base64), KS_PASS and KS_ALIAS.
-name: Build UG VPN Android app
+# Builds the LOCAL VPN Android app on GitHub's machines and publishes it to a Release (a fixed download link), like the SMS apps.
+# Download link:  https://github.com/loganmore282-debug/X-engine-developments/releases/download/local-vpn-app/LOCAL-VPN.apk
+# Optional release signing (so updates install over the old app): add repository secrets KS_B64 (keystore file, base64), KS_PASS, KS_ALIAS.
+name: Build LOCAL VPN Android app
 on:
   workflow_dispatch:
     inputs:
@@ -10,16 +11,19 @@ on:
   push:
     branches: [claude/vpn-build]
     paths: ["android/**", ".github/workflows/build-vpn-android.yml"]
+permissions:
+  contents: write
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
+      - name: Android licences (the SDK is already on the machine)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
       - name: Release key (only if the secrets exist)
         env: { KS_B64: "${{ secrets.KS_B64 }}" }
         run: if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > android/release.keystore; echo "SIGNED=1" >> "$GITHUB_ENV"; fi
@@ -28,7 +32,16 @@ jobs:
         env: { KS_PASS: "${{ secrets.KS_PASS }}", KS_ALIAS: "${{ secrets.KS_ALIAS }}" }
         run: |
           BASE="${{ github.event.inputs.apiBase }}"; [ -n "$BASE" ] || BASE="http://161.97.98.107:8114"
-          TASK=assembleDebug; [ "${SIGNED:-}" = "1" ] && TASK=assembleRelease
-          gradle "$TASK" -PapiBase="$BASE" -PbuildNumber="${{ github.run_number }}" --no-daemon
+          TASK=assembleDebug; DIR=debug; [ "${SIGNED:-}" = "1" ] && { TASK=assembleRelease; DIR=release; }
+          gradle "$TASK" -PapiBase="$BASE" -PbuildNumber="${{ github.run_number }}" --no-daemon --stacktrace
+          cp app/build/outputs/apk/$DIR/*.apk ../LOCAL-VPN.apk
       - uses: actions/upload-artifact@v4
-        with: { name: ugvpn-apk, path: "android/app/build/outputs/apk/**/*.apk", if-no-files-found: error }
+        with: { name: local-vpn-apk, path: LOCAL-VPN.apk, if-no-files-found: error }
+      - name: Publish to a Release (fixed download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: local-vpn-app
+          name: LOCAL VPN (Android app)
+          body: "Latest LOCAL VPN app. Download LOCAL-VPN.apk below and install it. Allow installs from this source when the phone asks."
+          files: LOCAL-VPN.apk
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }

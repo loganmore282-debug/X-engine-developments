@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the UG VPN links for this server:   bash /srv/ugvpn-src/deploy/show-links.sh
+# Prints the LOCAL VPN links for this server:   bash /srv/ugvpn-src/deploy/show-links.sh
 FILE=/srv/ugvpn-secrets/secrets.local.js
 [ -f "$FILE" ] || { echo "Not set up yet. Run deploy/setup.sh first."; exit 1; }
 IP=$(curl -4 -s --max-time 8 https://ifconfig.me || hostname -I | awk '{print $1}')

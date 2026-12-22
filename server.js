@@ -1,5 +1,5 @@
 'use strict';
-// UG VPN: WireGuard (UDP) VPN with an admin panel and an app login. Members never get an account on the website; the Android app signs in, sends its OWN public key and gets a tunnel config back.
+// LOCAL VPN: WireGuard (UDP) VPN with an admin panel and an app login. Members never get an account on the website; the Android app signs in, sends its OWN public key and gets a tunnel config back.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 let secrets = {}; try { secrets = require(process.env.VPN_SECRETS || '/srv/ugvpn-secrets/secrets.local.js'); } catch (_) {}
 const ENV = k => process.env[k] || secrets[k] || '';
@@ -12,7 +12,7 @@ const ADMIN_KEY = ENV('ADMIN_KEY'), ADMIN_PATH = ENV('ADMIN_PATH') || 'admin';
 const DAY = 86400000, MIN = 60000;
 const st = store.open(process.env.VPN_DATA_DIR || '/srv/ugvpn-data', process.env.VPN_BACKUP_DIR || '/srv/ugvpn-backups');
 const D = st.data;
-D.settings = Object.assign({ appName: 'UG VPN', endpoint: ENV('VPN_ENDPOINT'), port: 51820, dns: ['1.1.1.1', '8.8.8.8'], mtu: 1280, ugOnly: true, allow: [], notice: '' }, D.settings);
+D.settings = Object.assign({ appName: 'LOCAL VPN', endpoint: ENV('VPN_ENDPOINT'), port: 51820, dns: ['1.1.1.1', '8.8.8.8'], mtu: 1280, ugOnly: true, allow: [], notice: '' }, D.settings);
 const S = D.settings;
 const now = () => Date.now();
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -147,7 +147,7 @@ A.get('/settings', async (req, res) => {
 });
 A.put('/settings', async (req, res) => {
   const b = req.body || {};
-  if (b.appName !== undefined) S.appName = clip(b.appName, 30) || 'UG VPN';
+  if (b.appName !== undefined) S.appName = clip(b.appName, 30) || 'LOCAL VPN';
   if (b.notice !== undefined) S.notice = clip(b.notice, 200);
   if (b.endpoint !== undefined) { const e = clip(b.endpoint, 100); if (e && !/^[A-Za-z0-9.-]+$/.test(e)) return res.status(400).json({ error: 'Server address: letters, numbers, dots and dashes only.' }); S.endpoint = e; }
   if (b.port !== undefined) { const p = Math.floor(+b.port); if (!(p >= 1024 && p <= 65535)) return res.status(400).json({ error: 'Port must be between 1024 and 65535.' }); S.port = p; }
