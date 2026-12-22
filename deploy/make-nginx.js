@@ -1,24 +1,24 @@
 #!/usr/bin/env node
 'use strict';
 const { PAGE_PATHS } = require('../app-routes');
-// Generates Tap Duel's nginx site: ONE host serving the member app, the API under
+// Generates Matatu's nginx site: ONE host serving the member app, the API under
 // /k7x2 and the admin panel under a secret path.
 //
-//   node deploy/make-nginx.js dev  <admin-path>             plain HTTP on :8108, any host/IP (testing, no domain yet)
+//   node deploy/make-nginx.js dev  <admin-path>             plain HTTP on :8115, any host/IP (testing, no domain yet)
 //   node deploy/make-nginx.js prod <host> <admin-path>      HTTP on :80 for <host>; then `certbot --nginx -d <host>` adds HTTPS
 //   node deploy/make-nginx.js prod <host> <admin-path> <admin-host>
 //        TWO hosts: the member app + API on <host>; the admin panel (and the API it needs) ONLY on
-//        <admin-host>, e.g. admin.tapduel.example.com/Bake7qz3 . <host> then answers 404 for the admin
+//        <admin-host>, e.g. admin.matatu.example.com/Bake7qz3 . <host> then answers 404 for the admin
 //        path and for /k7x2/admin/*, and <admin-host> shows nothing except the admin path.
 //        Certbot: `certbot --nginx -d <host> -d <admin-host>`.
-//   ... --also=mytapduel,go     (prod only, any of the forms above)
-//        EXTRA addresses of the member app: each word becomes <word>.<host> (mytapduel.tapduel.example.com),
+//   ... --also=mymatatu,go     (prod only, any of the forms above)
+//        EXTRA addresses of the member app: each word becomes <word>.<host> (mymatatu.matatu.example.com),
 //        or give a full host name. They serve exactly the same app as <host>.
 //        Re-run certbot with every name and --expand so ONE certificate covers them all.
 //
 //   ... --wild=yourdomain.com  (prod only)
 //        EVERY address of the form <anything>.yourdomain.com serves the member app too (random invite-link addresses, see deploy/set-wildcard.sh). They have
-//        their own HTTPS block using the wildcard certificate in /etc/letsencrypt/live/tapduel-wild/ (TAPDUEL_WILD_CERT_DIR to change). The admin address
+//        their own HTTPS block using the wildcard certificate in /etc/letsencrypt/live/matatu-wild/ (TAPDUEL_WILD_CERT_DIR to change). The admin address
 //        and the other named addresses keep answering as before: a named address always wins over the wildcard. The bare domain is not served.
 //
 // <admin-path> is the secret URL segment of the admin panel (letters/digits,
@@ -38,11 +38,11 @@ if (mode !== 'dev' && mode !== 'prod') usage();
 const host = mode === 'prod' ? a : '_';
 const adminPath = mode === 'prod' ? b : a;
 const adminHost = mode === 'prod' && c ? c : '';
-if (mode === 'prod' && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(host || '')) { console.error('Host must look like mytapduel.example.com'); usage(); }
+if (mode === 'prod' && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(host || '')) { console.error('Host must look like mymatatu.example.com'); usage(); }
 if (adminHost && (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(adminHost) || adminHost.toLowerCase() === String(host).toLowerCase())) { console.error('Admin host must be a different full host name, e.g. admin.example.com'); usage(); }
 const WILD = wildArg ? wildArg.slice(7).trim().toLowerCase() : '';
 if (WILD && (mode !== 'prod' || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(WILD))) { console.error('--wild needs prod mode and a domain like yourdomain.com'); usage(); }
-const WILD_CERT_DIR = process.env.TAPDUEL_WILD_CERT_DIR || '/etc/letsencrypt/live/tapduel-wild';
+const WILD_CERT_DIR = process.env.TAPDUEL_WILD_CERT_DIR || '/etc/letsencrypt/live/matatu-wild';
 const extraHosts = [];
 if (alsoArg) {
   if (mode !== 'prod') { console.error('--also only applies to prod'); usage(); }
@@ -55,7 +55,7 @@ if (alsoArg) {
   if (extraHosts.length > 10) { console.error('At most 10 extra addresses'); usage(); }
 }
 if (!/^[A-Za-z0-9]{6,32}$/.test(adminPath || '')) { console.error('Admin path must be 6-32 letters/digits'); usage(); }
-const PORT = process.env.TAPDUEL_API_PORT || '3010';
+const PORT = process.env.TAPDUEL_API_PORT || '3015';
 // The API's URL prefix. It must equal API_BASE / TAPDUEL_AUTH_API / SERVER / the service workers' API_ORIGIN / the icon links
 // in the sources (test-single-host.js checks they all agree). Not /api: that is the first thing a scanner tries.
 const API = 'k7x2';
@@ -64,11 +64,11 @@ const API = 'k7x2';
 // Node stays the real protection; the secret address only hides the door. The token lives on the VPS (never in git).
 const HOOK_TOKEN = String(process.env.TAPDUEL_HOOK_TOKEN || '').trim();
 if (HOOK_TOKEN && !/^[a-z0-9]{16,64}$/.test(HOOK_TOKEN)) { console.error('TAPDUEL_HOOK_TOKEN must be 16-64 lowercase letters or digits'); process.exit(1); }
-// Optional hook-only HOST (TAPDUEL_HOOK_HOST, e.g. hook.tapduel.example.com): with it, PesaJet is told https://<hook host>/h-<token>/pesajet; that host
+// Optional hook-only HOST (TAPDUEL_HOOK_HOST, e.g. hook.matatu.example.com): with it, PesaJet is told https://<hook host>/h-<token>/pesajet; that host
 // serves nothing but the webhook (every other address 404), and the member host no longer carries the secret address at all.
 const HOOK_HOST = String(process.env.TAPDUEL_HOOK_HOST || '').trim().toLowerCase();
 if (HOOK_HOST && (!HOOK_TOKEN || mode !== 'prod' || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(HOOK_HOST))) { console.error('TAPDUEL_HOOK_HOST needs prod mode, TAPDUEL_HOOK_TOKEN and a full host name'); process.exit(1); }
-const ROOT = process.env.TAPDUEL_ROOT || '/srv/tapduel-src/tapduel';
+const ROOT = process.env.TAPDUEL_ROOT || '/srv/matatu-src';
 const prod = mode === 'prod';
 
 const MEMBER_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com wss://$host; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
@@ -86,7 +86,7 @@ const hdr = (csp, extra = []) => [
   ...extra,
 ].map(l => '        ' + l).join('\n');
 const proxy = (extra = '') => `        rewrite ^/${API}/(.*)$ /$1 break;
-        proxy_pass http://tapduel_node;
+        proxy_pass http://matatu_node;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
@@ -96,7 +96,7 @@ const proxy = (extra = '') => `        rewrite ^/${API}/(.*)$ /$1 break;
 
 // The webhook proxy lines: Node only ever sees /pesajet/webhook, body untouched (the signature is checked over the raw body).
 const hookProxy = target => `        rewrite ^ ${target} break;
-        proxy_pass http://tapduel_node;
+        proxy_pass http://matatu_node;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Host $host;
@@ -106,7 +106,7 @@ const hookProxy = target => `        rewrite ^ ${target} break;
 // A gateway delivers from ONE address and retries in bursts (PesaJet: 1 min, 5, 15 ...): the shared 20 requests/s zone with burst 40 answered 429 to the
 // 42nd request of a burst and the retry came a minute later. Callbacks have their own, much wider, zone (the signature / live re-check protects them).
 const hookLocation = (path, target = '/pesajet/webhook') => `    location = ${path} {
-        limit_req zone=tapduel_hook burst=300 nodelay;
+        limit_req zone=matatu_hook burst=300 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${hookProxy(target)}
     }
@@ -125,7 +125,7 @@ const hookHostBlock = () => `server {
     server_tokens off;
     # no user-agent wall here: this host serves one secret POST address only, a gateway's own User-Agent must never be shut out of it
     if ($request_method !~ ^(GET|HEAD|POST|OPTIONS)$) { return 405; }
-    limit_conn tapduel_conn 150;
+    limit_conn matatu_conn 150;
     limit_conn_status 429;
     limit_req_status 429;
     client_max_body_size 1m;
@@ -141,8 +141,8 @@ ${tls ? `    listen 443 ssl http2;
     listen [::]:443 ssl http2;
     ssl_certificate ${tls}/fullchain.pem;
     ssl_certificate_key ${tls}/privkey.pem;
-    ssl_session_cache shared:tapduel_wild_tls:10m;
-    ssl_session_timeout 1d;` : prod ? '    listen 80;\n    listen [::]:80;' : '    listen 8108;\n    listen [::]:8108;'}
+    ssl_session_cache shared:matatu_wild_tls:10m;
+    ssl_session_timeout 1d;` : prod ? '    listen 80;\n    listen [::]:80;' : '    listen 8115;\n    listen [::]:8115;'}
     server_name ${name};
 
     server_tokens off;   # inside this server only: a top-level copy clashes with other sites' files
@@ -157,9 +157,9 @@ ${tls ? `    listen 443 ssl http2;
     client_max_body_size ${role === 'member' ? '8m' : '14m'};
 
     # ── walls against scanners and slow-connection attacks ──
-    if ($tapduel_bad_ua) { return 444; }   # a hacking tool in the User-Agent: close the connection without any answer
+    if ($matatu_bad_ua) { return 444; }   # a hacking tool in the User-Agent: close the connection without any answer
     if ($request_method !~ ^(GET|HEAD|POST|OPTIONS)$) { return 405; }   # PUT, DELETE, TRACE, CONNECT... are never used here
-    limit_conn tapduel_conn ${role === 'member' ? 600 : 150};           # at most this many simultaneous connections from one address (many phones share one carrier address; every duel holds one WebSocket)
+    limit_conn matatu_conn ${role === 'member' ? 600 : 150};           # at most this many simultaneous connections from one address (many phones share one carrier address; every duel holds one WebSocket)
     limit_conn_status 429;
     limit_req_status 429;
     client_header_timeout 15s;          # slow-connection attacks (slowloris) are cut off
@@ -171,12 +171,12 @@ ${prod ? `
 ` : ''}
     # ── API: /${API}/x -> Node /x ────────────────────────────────────────
 ${role === 'member' ? `    # two-host setup: the admin API is reachable only on the admin host\n    location ^~ /${API}/admin/ { return 404; }\n` : ''}    location ~ ^/${API}/admin/(login|check-key)/?$ {
-        limit_req zone=tapduel_admin_login burst=5 nodelay;
+        limit_req zone=matatu_admin_login burst=5 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
     location ~ ^/${API}/auth/(login|signup|password/change)/?$ {
-        limit_req zone=tapduel_member_login burst=10 nodelay;
+        limit_req zone=matatu_member_login burst=10 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
@@ -187,20 +187,20 @@ ${role === 'admin' ? `    # the admin host serves the admin panel only: the gate
     location ^~ /${API}/withdraw/callback { return 404; }
 ` : ''}${HOOK_TOKEN && role !== 'admin' ? memberHookLocations : ''}${role !== 'admin' ? `    # MarzPay payment callbacks: their own wide rate zone (see hookLocation)
     location = /${API}/deposit/callback {
-        limit_req zone=tapduel_hook burst=300 nodelay;
+        limit_req zone=matatu_hook burst=300 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
     location = /${API}/withdraw/callback {
-        limit_req zone=tapduel_hook burst=300 nodelay;
+        limit_req zone=matatu_hook burst=300 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
-` : ''}    # Tap Duel over WebSocket (wss on https): one connection stays open for the whole round, so it is not counted as a stream of requests and may be quiet for a while.
+` : ''}    # Matatu over WebSocket (wss on https): one connection stays open for the whole round, so it is not counted as a stream of requests and may be quiet for a while.
     location = /${API}/duel/ws {
-        limit_req zone=tapduel_api burst=20 nodelay;       # the upgrade request only: one per round
+        limit_req zone=matatu_api burst=20 nodelay;       # the upgrade request only: one per round
         rewrite ^/${API}/(.*)$ /$1 break;
-        proxy_pass http://tapduel_node;
+        proxy_pass http://matatu_node;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -213,12 +213,12 @@ ${proxy()}
         proxy_buffering off;
     }
     location /${API}/ {
-        limit_req zone=tapduel_api burst=200 nodelay;
+        limit_req zone=matatu_api burst=200 nodelay;
 ${hdr(MEMBER_CSP, ['add_header X-Robots-Tag "noindex, nofollow" always;'])}
 ${proxy()}
     }
     location = /health {
-        limit_req zone=tapduel_api burst=20 nodelay;
+        limit_req zone=matatu_api burst=20 nodelay;
         proxy_pass http://127.0.0.1:${PORT}/health;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -267,30 +267,30 @@ ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = /h5/ {
-        if ($tapduel_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
-        try_files $tapduel_bot_html /index.html =404;
+        if ($matatu_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        try_files $matatu_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = / {
-        if ($tapduel_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
-        try_files $tapduel_bot_html /index.html =404;
+        if ($matatu_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        try_files $matatu_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = /index.html {
-        if ($tapduel_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
-        try_files $tapduel_bot_html /index.html =404;
+        if ($matatu_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        try_files $matatu_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     # The invitation link members share: <origin>/reg?code=<code> (the app opens Register with the code filled in). Link previews work as on /.
     location = /reg {
-        if ($tapduel_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
-        try_files $tapduel_bot_html /index.html =404;
+        if ($matatu_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        try_files $matatu_bot_html /index.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     # Older links (/share.html?code=...) keep working.
     location = /share.html {
-        if ($tapduel_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
-        try_files $tapduel_bot_html /share.html =404;
+        if ($matatu_tg_bot) { rewrite ^ /${API}/public/link-preview-page last; }
+        try_files $matatu_bot_html /share.html =404;
 ${hdr(MEMBER_CSP, ['add_header Cache-Control "no-cache" always;'])}
     }
     location = /sw.js {
@@ -306,7 +306,7 @@ ${hdr(MEMBER_CSP)}
 }
 `}`;
 
-// The random-address blocks. With --wild-only they are printed ALONE, to be saved as their own file (tapduel.wild.conf) AFTER certbot has run: certbot's
+// The random-address blocks. With --wild-only they are printed ALONE, to be saved as their own file (matatu.wild.conf) AFTER certbot has run: certbot's
 // nginx installer treats a wildcard server block that already has HTTPS as the home of any name it matches (app.<domain> matches *.<domain>) and
 // overwrites its wildcard certificate with the app's, so every random address then fails the certificate check. A file certbot has not seen cannot be touched.
 const wildBlocks = () => `# Every random address of ${WILD}: http goes to https, https serves the same app with the wildcard certificate.
@@ -322,7 +322,7 @@ server {
 ` + serverBlock('*.' + WILD, 'member', WILD_CERT_DIR);
 if (argv.includes('--wild-only')) {
   if (!WILD) { console.error('--wild-only needs --wild=<domain>'); process.exit(1); }
-  process.stdout.write('# Generated by deploy/make-nginx.js (random addresses of ' + WILD + ') -- do not edit by hand; regenerate. Loaded after tapduel.conf, which defines the zones and maps used here.\n' + wildBlocks());
+  process.stdout.write('# Generated by deploy/make-nginx.js (random addresses of ' + WILD + ') -- do not edit by hand; regenerate. Loaded after matatu.conf, which defines the zones and maps used here.\n' + wildBlocks());
   process.exit(0);
 }
 
@@ -331,40 +331,40 @@ process.stdout.write(`# Generated by deploy/make-nginx.js (${mode}) -- do not ed
 # Node on 127.0.0.1:${PORT}), admin panel at /${adminPath}/ .
 
 # Node stays reachable over a few kept-open connections (no new TCP handshake per API call).
-upstream tapduel_node {
+upstream matatu_node {
     server 127.0.0.1:${PORT};
     keepalive 32;
 }
 
 # IPv6 customers own a whole /64: count them per /64 (the first 4 groups), IPv4 per address, so one host cannot spread over billions of addresses.
-map $remote_addr $tapduel_ip_key {
+map $remote_addr $matatu_ip_key {
     "~^(?<p>(?:[0-9a-f]{1,4}:){4})" $p;
     "~^(?<p>(?:[0-9a-f]{1,4}:){1,3}):" $p;
     default $remote_addr;
 }
-limit_req_zone $tapduel_ip_key zone=tapduel_api:10m rate=100r/s;
-limit_req_zone $tapduel_ip_key zone=tapduel_hook:10m rate=50r/s;
-limit_req_zone $tapduel_ip_key zone=tapduel_admin_login:10m rate=1r/s;
-limit_req_zone $tapduel_ip_key zone=tapduel_member_login:10m rate=3r/s;
-limit_conn_zone $tapduel_ip_key zone=tapduel_conn:10m;
+limit_req_zone $matatu_ip_key zone=matatu_api:10m rate=100r/s;
+limit_req_zone $matatu_ip_key zone=matatu_hook:10m rate=50r/s;
+limit_req_zone $matatu_ip_key zone=matatu_admin_login:10m rate=1r/s;
+limit_req_zone $matatu_ip_key zone=matatu_member_login:10m rate=3r/s;
+limit_conn_zone $matatu_ip_key zone=matatu_conn:10m;
 
 # Hacking and scanning tools announce themselves in the User-Agent (the names below are those of the common Kali Linux tools). They get no answer at all:
 # nginx closes the connection (444). Ordinary tools that real services use (curl, node, axios, Go, Postman...) are NOT listed, so payment
 # and GitHub webhooks are never affected.
-map $http_user_agent $tapduel_bad_ua {
+map $http_user_agent $matatu_bad_ua {
     default 0;
     ~*(sqlmap|nikto|nmap|masscan|zgrab|zmap|hydra|medusa|ncrack|patator|gobuster|dirbuster|dirb/|wfuzz|ffuf|feroxbuster|nuclei|acunetix|nessus|openvas|netsparker|havij|w3af|wpscan|joomscan|whatweb|metasploit|msfconsole|appscan|skipfish|arachni|paros|grabber|httprint|webshag|nessus|burpcollaborator|zaproxy|owasp) 1;
 }
 
 # Link-preview crawlers (WhatsApp, Telegram, ...) get an empty page, every real
-# browser gets the real one (see no-preview.html and tapduel/CLAUDE.md).
+# browser gets the real one (see no-preview.html and CLAUDE.md).
 # Telegram's crawler alone is shown a link preview (title, text and a small square picture, all set in Admin > Pictures). It is sent to the app's
 # own server, which builds the page from those settings. WhatsApp and every other crawler stay on the empty page above.
-map $http_user_agent $tapduel_tg_bot {
+map $http_user_agent $matatu_tg_bot {
     default 0;
     ~*TelegramBot 1;
 }
-map $http_user_agent $tapduel_bot_html {
+map $http_user_agent $matatu_bot_html {
     default '';
     ~*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|redditbot|Pinterest|vkShare|Viber|line-poker) '/no-preview.html';
 }

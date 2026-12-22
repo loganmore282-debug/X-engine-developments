@@ -263,17 +263,17 @@ module.exports = function createBot(ctx) {
   }
   async function findPhoneOf(uid) { try { const u = await db.collection('users').doc(uid).get(); return u.exists ? u.data().phone : ''; } catch (_) { return ''; } }
 
-  // ---------- the live duel feed ----------
+  // ---------- the live games feed ----------
   let feedBuf = [], feedTimer = null;
   const FEED_MS = Number(process.env.TAPDUEL_TELEGRAM_FEED_MS) || 4000;
   async function feedDuel(info) {
     try {
       const cfg = await config(); if (!TOKEN() || !cfg.enabled || !cfg.feedEnabled || !cfg.feedChatId || !info) return;
       const ph = await Promise.all((info.uids || []).map(findPhoneOf)), t = info.taps || [0, 0], id = String(info.id || '').slice(0, 8).toUpperCase();
-      const head = `<b>Duel #${esc(id)}</b> - ${esc(info.seconds)}s - stake ${esc(fmtMoney(info.stake))}`;
+      const head = `<b>Game #${esc(id)}</b> - stake ${esc(fmtMoney(info.stake))}`, tt = info.totals || [0, 0];
       let body;
-      if (!info.winnerIndex && info.winnerIndex !== 0) body = `Draw: ${esc(maskPhone(ph[0]))} ${t[0]} : ${t[1]} ${esc(maskPhone(ph[1]))}`;
-      else { const w = info.winnerIndex, l = 1 - w; body = `Winner ${esc(maskPhone(ph[w]))} - ${t[w]} taps\nBeat ${esc(maskPhone(ph[l]))} - ${t[l]} taps\nWon ${esc(fmtMoney(info.payout))}`; }
+      if (!info.winnerIndex && info.winnerIndex !== 0) body = `Draw: ${esc(maskPhone(ph[0]))} ${tt[0]} : ${tt[1]} ${esc(maskPhone(ph[1]))} (card totals)`;
+      else { const w = info.winnerIndex, l = 1 - w; body = `Winner ${esc(maskPhone(ph[w]))} - ${t[w]} cards left\nBeat ${esc(maskPhone(ph[l]))} - ${t[l]} cards left\nWon ${esc(fmtMoney(info.payout))}`; }
       feedBuf.push(head + '\n' + body);
       if (!feedTimer) feedTimer = setTimeout(flushFeed, FEED_MS);
     } catch (e) { log.warn && log.warn('feed: ' + e.message); }

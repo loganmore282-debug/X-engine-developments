@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Puts a bought domain on Tap Duel: nginx, the HTTPS certificate and the payment callback address, in one command.
-#   bash /srv/tapduel-src/tapduel/deploy/set-domain.sh yourdomain.com
+# Puts a bought domain on Matatu: nginx, the HTTPS certificate and the payment callback address, in one command.
+#   bash /srv/matatu-src/deploy/set-domain.sh yourdomain.com
 # The member app goes on the domain ITSELF (yourdomain.com, no sub-name) and the hidden admin panel on a random-looking sub-address (shown at the end).
 # A sub-name for the app is still possible:  bash set-domain.sh yourdomain.com app   (-> app.yourdomain.com).
 # FIRST add the DNS "A" records at the place the domain is managed, pointing to this server (the command prints them, and changes
@@ -9,8 +9,8 @@ set -u
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TAPDUEL=${TAPDUEL_DIR:-$(dirname "$HERE")}
-APP_HOST_FILE=${TAPDUEL_APP_HOST_FILE:-/srv/tapduel-secrets/app-host}
-ADMIN_HOST_FILE=${TAPDUEL_ADMIN_HOST_FILE:-/srv/tapduel-secrets/admin-host}
+APP_HOST_FILE=${TAPDUEL_APP_HOST_FILE:-/srv/matatu-secrets/app-host}
+ADMIN_HOST_FILE=${TAPDUEL_ADMIN_HOST_FILE:-/srv/matatu-secrets/admin-host}
 RAW=${1:-}
 [ -n "$RAW" ] || { echo "Say the domain you bought, e.g.:  bash $0 yourdomain.com"; exit 1; }
 DOM=$(printf '%s' "$RAW" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##; s#^www\.##')
@@ -50,7 +50,7 @@ fi
 [ "${TAPDUEL_SET_DOMAIN_DRY:-}" = 1 ] && { echo; echo "(dry run: DNS is fine, stopping here)"; exit 0; }
 
 # On the bare domain, www.<domain> also opens the app when its DNS record exists (it is served as an extra address of the same app).
-ALSO_FILE=${TAPDUEL_ALSO_HOSTS_FILE:-/srv/tapduel-secrets/also-hosts}; WROTE_ALSO=""
+ALSO_FILE=${TAPDUEL_ALSO_HOSTS_FILE:-/srv/matatu-secrets/also-hosts}; WROTE_ALSO=""
 if [ "$APP" = "$DOM" ] && [ ! -s "$ALSO_FILE" ]; then
   WIP=$(getent ahostsv4 "www.$DOM" 2>/dev/null | awk '{print $1; exit}')
   if [ -n "$MYIP" ] && [ "$WIP" = "$MYIP" ]; then mkdir -p "$(dirname "$ALSO_FILE")"; (umask 077; printf '%s' "www.$DOM" > "$ALSO_FILE"); WROTE_ALSO=1; echo "www.$DOM points here too: it will open the app as well."; fi
@@ -59,9 +59,9 @@ PREV_APP=""; [ -s "$APP_HOST_FILE" ] && PREV_APP=$(tr -d '[:space:]' < "$APP_HOS
 mkdir -p "$(dirname "$APP_HOST_FILE")"
 (umask 077; printf '%s' "$APP" > "$APP_HOST_FILE")
 echo; echo "Setting up nginx and HTTPS for $APP and $ADMIN ..."
-if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/tapduel.domain-update.log 2>&1 && grep -q "^DONE\." /tmp/tapduel.domain-update.log; then
+if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/matatu.domain-update.log 2>&1 && grep -q "^DONE\." /tmp/matatu.domain-update.log; then
   TAPDUEL_SECRET_VALUE="https://$APP/k7x2" node "$TAPDUEL/deploy/set-secret.js" PUBLIC_URL >/dev/null
-  (cd "$TAPDUEL/deploy" && pm2 reload ecosystem.config.js --only tapduel-server --update-env 2>&1 | tail -1)
+  (cd "$TAPDUEL/deploy" && pm2 reload ecosystem.config.js --only matatu-server --update-env 2>&1 | tail -1)
   sleep 4
   echo; echo "DONE."
   echo "  Member app : https://$APP/"
@@ -70,12 +70,12 @@ if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/tapduel.domain-update.log 2>&1 &&
   echo "  Health     : $(curl -s -m 10 "https://$APP/k7x2/health")"
   echo; echo "Still to do once: GitHub -> repo Settings -> Webhooks -> Add webhook"
   echo "  Payload URL: https://$APP/k7x2/deploy/webhook    Content type: application/json"
-  echo "  Secret: the value of DEPLOY_WEBHOOK_SECRET, shown by:  grep DEPLOY_WEBHOOK_SECRET /srv/tapduel-secrets/secrets.local.js"
-  echo "  (this makes every push to branch claude/tapduel-build update Tap Duel by itself)"
+  echo "  Secret: the value of DEPLOY_WEBHOOK_SECRET, shown by:  grep DEPLOY_WEBHOOK_SECRET /srv/matatu-secrets/secrets.local.js"
+  echo "  (this makes every push to branch claude/matatu-build update Matatu by itself)"
 else
   echo "The update did not finish. Putting the old setting back."
   if [ -n "$PREV_APP" ]; then (umask 077; printf '%s' "$PREV_APP" > "$APP_HOST_FILE"); else rm -f "$APP_HOST_FILE"; fi
   [ -n "$WROTE_ALSO" ] && rm -f "$ALSO_FILE"
-  tail -15 /tmp/tapduel.domain-update.log
+  tail -15 /tmp/matatu.domain-update.log
   exit 1
 fi

@@ -927,7 +927,7 @@ const BRAND_ASSET_SLOTS = {
   'app-icon-192': { mime: 'image/png',  w: 192,  h: 192, max: 300 * 1024, file: 'icon-192.png' },
 };
 const _brandAssetCache = {}, _bundledAssetCache = {};
-// The icon that ships inside the static build, read off disk. tapduel-server's
+// The icon that ships inside the static build, read off disk. matatu-server's
 // rootDir is `tapduel/`, so `user/icon-512.png` is right there beside this
 // file. It exists so the manifest's icon URL ALWAYS resolves to a real PNG:
 // before the owner has ever uploaded one, and if the database is unreachable.
@@ -1302,7 +1302,7 @@ function passwordRetries(p) {
   return out;
 }
 // Failed sign-ins are logged with WHY (never the password, and only the last three digits of the number), so the owner can tell a
-// mistyped password from an unknown number from a blocked request: pm2 logs tapduel-server | grep "Login failed".
+// mistyped password from an unknown number from a blocked request: pm2 logs matatu-server | grep "Login failed".
 function logLoginFailure(reason, phone, extra) {
   console.warn(`Login failed (${reason}) number ***${String(phone || '').slice(-3)}${extra ? ' ' + extra : ''}`);
 }
@@ -3045,13 +3045,13 @@ app.get('/health', async (_req, res) => {
 // a pull+reload on demand, but only of whatever is actually sitting on
 // DEPLOY_BRANCH in this repo -- it cannot run an arbitrary command.
 const DEPLOY_WEBHOOK_SECRET = process.env.DEPLOY_WEBHOOK_SECRET || '';
-const DEPLOY_BRANCH = process.env.DEPLOY_BRANCH || 'claude/tapduel-build';
+const DEPLOY_BRANCH = process.env.DEPLOY_BRANCH || 'claude/matatu-build';
 // The sparse checkout root (git lives here) vs. the actual tapduel/ app
 // directory inside it (npm/pm2 commands run from here) -- see
 // tapduel/CLAUDE.md's "Hosting" section for why these are two different
 // directories on this VPS.
-const DEPLOY_GIT_DIR = process.env.DEPLOY_GIT_DIR || '/srv/tapduel-src';
-const DEPLOY_APP_DIR = process.env.DEPLOY_APP_DIR || (DEPLOY_GIT_DIR + '/tapduel');
+const DEPLOY_GIT_DIR = process.env.DEPLOY_GIT_DIR || '/srv/matatu-src';
+const DEPLOY_APP_DIR = process.env.DEPLOY_APP_DIR || DEPLOY_GIT_DIR;
 function verifyGithubWebhookSignature(rawBody, headerSig) {
   if (!DEPLOY_WEBHOOK_SECRET || !rawBody) return false;
   const sig = String(headerSig || '');
@@ -3090,7 +3090,7 @@ async function runAutoDeploy() {
     // failure is logged and never stops the deploy; the file is checked with nginx -t and the old one put back if refused).
     try { console.log('Auto-deploy: nginx:', String(await runDeployCmd('bash', [DEPLOY_APP_DIR + '/deploy/refresh-nginx.sh'], DEPLOY_APP_DIR)).trim().split('\n')[0]); }
     catch (e) { console.warn('Auto-deploy: nginx refresh skipped:', e.message); }
-    await runDeployCmd('pm2', ['reload', 'tapduel-server'], DEPLOY_APP_DIR);
+    await runDeployCmd('pm2', ['reload', 'matatu-server'], DEPLOY_APP_DIR);
     console.log('Auto-deploy: pulled + reloaded successfully');
   } catch (e) {
     console.error('Auto-deploy failed:', e.message, e.stderr || e.stdout || '');
@@ -9401,7 +9401,7 @@ memberPush = require('./tdpush.js')({ app, db, verifyAuth, verifyOwner, getSetti
 memberPush.start();
 
 const PORT = process.env.PORT || 3000;
-// No MongoDB: the database is a folder on this VPS (TAPDUEL_DATA_DIR, default /srv/tapduel-data), opened by db.js / localstore.js.
+// No MongoDB: the database is a folder on this VPS (TAPDUEL_DATA_DIR, default /srv/matatu-data), opened by db.js / localstore.js.
 Promise.resolve().then(() => connectMongo())
   .then(() => {
     try { realtime.start(storeHandle(), (c) => {
@@ -9431,7 +9431,7 @@ Promise.resolve().then(() => connectMongo())
       if (httpServer.closeIdleConnections) httpServer.closeIdleConnections();
       setTimeout(() => process.exit(0), 10000).unref();
     };
-    // `pm2 sendSignal SIGUSR2 tapduel-server` (deploy/backup-now.sh) takes a dated backup of the whole database right now.
+    // `pm2 sendSignal SIGUSR2 matatu-server` (deploy/backup-now.sh) takes a dated backup of the whole database right now.
     process.on('SIGUSR2', () => { backupNow().then(r => console.log(`Backup written: ${r.file} (${r.docs} documents)`)).catch(e => console.error('Backup failed:', e.message)); });
     process.on('SIGTERM', () => gracefulStop('SIGTERM'));
     process.on('SIGINT', () => gracefulStop('SIGINT'));

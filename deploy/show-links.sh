@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Shows Tap Duel's addresses and webhook values, read from this server (nothing is changed except: a GitHub webhook secret is made if there is none yet).
-#   bash /srv/tapduel-src/tapduel/deploy/show-links.sh            all four
-#   bash /srv/tapduel-src/tapduel/deploy/show-links.sh app        the member app address
-#   bash /srv/tapduel-src/tapduel/deploy/show-links.sh admin      the hidden admin address
-#   bash /srv/tapduel-src/tapduel/deploy/show-links.sh github     GitHub webhook: Payload URL, content type and Secret
-#   bash /srv/tapduel-src/tapduel/deploy/show-links.sh pesajet    PesaJet webhook URL
-#   bash /srv/tapduel-src/tapduel/deploy/show-links.sh tavupay    TavuPay webhook URL
+# Shows Matatu's addresses and webhook values, read from this server (nothing is changed except: a GitHub webhook secret is made if there is none yet).
+#   bash /srv/matatu-src/deploy/show-links.sh            all four
+#   bash /srv/matatu-src/deploy/show-links.sh app        the member app address
+#   bash /srv/matatu-src/deploy/show-links.sh admin      the hidden admin address
+#   bash /srv/matatu-src/deploy/show-links.sh github     GitHub webhook: Payload URL, content type and Secret
+#   bash /srv/matatu-src/deploy/show-links.sh pesajet    PesaJet webhook URL
+#   bash /srv/matatu-src/deploy/show-links.sh tavupay    TavuPay webhook URL
 # The secret and the PesaJet address are private: do not post or screenshot them.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TAPDUEL=${TAPDUEL_DIR:-$(dirname "$HERE")}
-SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/tapduel-secrets}
+SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/matatu-secrets}
 rd() { [ -s "$1" ] && tr -d '[:space:]' < "$1"; }
 APP=$(rd "${TAPDUEL_APP_HOST_FILE:-$SECRETS/app-host}")
 ADMIN=$(rd "${TAPDUEL_ADMIN_HOST_FILE:-$SECRETS/admin-host}")
 ADMIN_PATH=$(sed -n 's/^ADMIN_PATH=\${TAPDUEL_ADMIN_PATH:-\([A-Za-z0-9]*\)}.*/\1/p' "$TAPDUEL/deploy/update-vps.sh" | head -1)
 want=${1:-all}
 secret() { node -e 'try{process.stdout.write(String(require(process.argv[1])[process.argv[2]]||""))}catch(e){}' "${TAPDUEL_SECRETS_FILE:-$SECRETS/secrets.local.js}" "$1"; }
-# No domain yet: the GitHub webhook can still use the temporary address (http://<server ip>:8108, see preview.sh). Everything else needs the domain.
+# No domain yet: the GitHub webhook can still use the temporary address (http://<server ip>:8115, see preview.sh). Everything else needs the domain.
 PREVIEW_IP=""
 if [ -z "$APP" ]; then
-  if [ "$want" = github ] && [ -f "${TAPDUEL_PREVIEW_CONF:-/etc/nginx/conf.d/tapduel-preview.conf}" ]; then
+  if [ "$want" = github ] && [ -f "${TAPDUEL_PREVIEW_CONF:-/etc/nginx/conf.d/matatu-preview.conf}" ]; then
     PREVIEW_IP=$(curl -4 -s --max-time 8 https://ifconfig.me || true); [ -n "$PREVIEW_IP" ] || PREVIEW_IP=$(hostname -I | awk '{print $1}')
   else
     echo "No domain is set up yet (run set-domain.sh first). For the GitHub webhook only, turn the temporary address on with preview.sh on, then run:  bash $0 github"; exit 1
@@ -34,10 +34,10 @@ github() {
   if [ -z "$S" ]; then
     S=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
     TAPDUEL_SECRET_VALUE="$S" node "$TAPDUEL/deploy/set-secret.js" DEPLOY_WEBHOOK_SECRET >/dev/null && echo "(no GitHub webhook secret existed, so one was made and saved)"
-    (cd "$TAPDUEL/deploy" && pm2 reload ecosystem.config.js --only tapduel-server --update-env >/dev/null 2>&1)
+    (cd "$TAPDUEL/deploy" && pm2 reload ecosystem.config.js --only matatu-server --update-env >/dev/null 2>&1)
   fi
   echo "GitHub webhook  (repo -> Settings -> Webhooks -> Add webhook)"
-  if [ -n "$PREVIEW_IP" ]; then echo "  Payload URL : http://$PREVIEW_IP:8108/k7x2/deploy/webhook    (temporary address; the signature secret below is what protects it)"
+  if [ -n "$PREVIEW_IP" ]; then echo "  Payload URL : http://$PREVIEW_IP:8115/k7x2/deploy/webhook    (temporary address; the signature secret below is what protects it)"
   else echo "  Payload URL : https://$APP/k7x2/deploy/webhook"; fi
   echo "  Content type: application/json"
   echo "  Secret      : $S"

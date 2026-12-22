@@ -3,7 +3,7 @@
 // so a mistake can never lock the owner out.   node deploy/setup-admin-code.js        (on)    node deploy/setup-admin-code.js off
 const fs = require('fs'), readline = require('readline'), { spawnSync } = require('child_process');
 const totp = require('../totp');
-const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/tapduel-secrets/secrets.local.js';
+const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/matatu-secrets/secrets.local.js';
 const LINE = /^module\.exports\.ADMIN_TOTP_SECRET\s*=.*$\n?/gm;
 const read = () => { try { return fs.readFileSync(FILE, 'utf8'); } catch (e) { return null; } };
 const cur = read();
@@ -11,25 +11,25 @@ if (cur === null) { console.error('Cannot find the secrets file ' + FILE); proce
 if (process.argv[2] === 'off') {
   // Written as an EMPTY value, not deleted: pm2's `reload --update-env` adds and changes variables but does not remove ones that disappeared, so a deleted line could leave the code switched on.
   fs.writeFileSync(FILE, cur.replace(LINE, '').replace(/\n*$/, '\n') + "module.exports.ADMIN_TOTP_SECRET = '';\n", { mode: 0o600 });
-  console.log('The admin 6-digit code is switched OFF (the admin key alone works again). Restart Tap Duel to apply.');
+  console.log('The admin 6-digit code is switched OFF (the admin key alone works again). Restart Matatu to apply.');
   process.exit(0);
 }
 const secret = totp.generateSecret();
-const label = encodeURIComponent('Tap Duel Admin');
-const url = `otpauth://totp/${label}?secret=${secret}&issuer=Tap Duel&digits=6&period=30`;
+const label = encodeURIComponent('Matatu Admin');
+const url = `otpauth://totp/${label}?secret=${secret}&issuer=Matatu&digits=6&period=30`;
 console.log('\n1) Install "Google Authenticator" (or Microsoft Authenticator) on your phone.');
 console.log('2) In it tap  +  ->  "Enter a setup key"  (or scan the picture below).');
-console.log('   Account name: Tap Duel Admin     Type: time based\n');
+console.log('   Account name: Matatu Admin     Type: time based\n');
 console.log('   SETUP KEY:   ' + secret.match(/.{1,4}/g).join(' ') + '\n');
 const qr = spawnSync('qrencode', ['-t', 'ANSIUTF8', url], { encoding: 'utf8' });
 if (qr.status === 0) console.log(qr.stdout); else console.log('(no QR picture on this server; typing the setup key above works the same)\n');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-rl.question('3) Type the 6-digit number the app now shows for "Tap Duel Admin" and press Enter: ', answer => {
+rl.question('3) Type the 6-digit number the app now shows for "Matatu Admin" and press Enter: ', answer => {
   rl.close();
   const v = totp.verify(secret, String(answer).replace(/\s/g, ''), Date.now(), -1, 1);
   if (!v.ok) { console.log('\nThat number is not right. NOTHING was changed. Run the command again and use the new setup key.'); process.exit(2); }
   fs.writeFileSync(FILE, cur.replace(LINE, '').replace(/\n*$/, '\n') + `module.exports.ADMIN_TOTP_SECRET = '${secret}';\n`, { mode: 0o600 });
-  console.log('\nCorrect. The admin 6-digit code is saved. After Tap Duel restarts, the admin login asks for the admin key AND the number from the app.');
-  console.log('If you ever lose the phone, run:  node /srv/tapduel-src/tapduel/deploy/setup-admin-code.js off   (then restart Tap Duel).');
+  console.log('\nCorrect. The admin 6-digit code is saved. After Matatu restarts, the admin login asks for the admin key AND the number from the app.');
+  console.log('If you ever lose the phone, run:  node /srv/matatu-src/deploy/setup-admin-code.js off   (then restart Matatu).');
   process.exit(0);
 });

@@ -81,7 +81,7 @@ async function autoplay(players, seats, maxMoves) {
   ok(vA.g.mine.every(x => !vB.g.mine.includes(x)), 'the two hands are different cards');
   const leak = JSON.stringify(vA), others = vB.g.mine; ok(!others.some(x => leak.includes('"' + x + '"')), 'A\'s picture holds none of B\'s cards');
   ok(vA.g.seed === null && vA.g.oppHand === null && /^[0-9a-f]{64}$/.test(vA.g.commit) && vA.g.commit === vB.g.commit, 'only the seed fingerprint is shown during the game');
-  ok(typeof vA.opp.tag === 'string' && !/077/.test(JSON.stringify(vA)), 'the other player is a tag, never a phone number');
+  ok(typeof vA.opp.tag === 'string' && !/\+256|256[0-9]{9}|\b0[0-9]{9}\b/.test(JSON.stringify(vA)), 'the other player is a tag, never a phone number');
   // moves: wrong player, nonsense, a card not in hand
   await sleep(450); const wA = (await sync(A, ja.j.seat)).j, wB = (await sync(B, jb.j.seat)).j;   // the cards are dealt: the first move may be made
   const first = wA.yourTurn ? [A, ja.j.seat, wA, B, jb.j.seat, wB] : [B, jb.j.seat, wB, A, ja.j.seat, wA];

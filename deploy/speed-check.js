@@ -3,20 +3,20 @@
 // then the public site (HTTP version, compression, first-byte time). Run: node deploy/speed-check.js [https://your-address]
 const fs = require('fs'), https = require('https'), http2 = require('http2'), zlib = require('zlib');
 // Default: the member address this server is configured with (deploy/change-app-host.sh keeps it in a file), else the one passed on the command line.
-const hostFile = (() => { try { return fs.readFileSync(process.env.TAPDUEL_APP_HOST_FILE || '/srv/tapduel-secrets/app-host', 'utf8').trim(); } catch (e) { return ''; } })();
-const SITE = process.argv[2] || (hostFile ? 'https://' + hostFile : 'https://app.tapduel.example.com');
+const hostFile = (() => { try { return fs.readFileSync(process.env.TAPDUEL_APP_HOST_FILE || '/srv/matatu-secrets/app-host', 'utf8').trim(); } catch (e) { return ''; } })();
+const SITE = process.argv[2] || (hostFile ? 'https://' + hostFile : 'https://app.matatu.example.com');
 if (!/^https:\/\//.test(SITE)) { console.log('Use an https:// address.'); process.exit(1); }
-const SECRETS = process.env.TAPDUEL_SECRETS_FILE || '/srv/tapduel-secrets/secrets.local.js';
+const SECRETS = process.env.TAPDUEL_SECRETS_FILE || '/srv/matatu-secrets/secrets.local.js';
 const ms = n => (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ms';
 const median = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 (async () => {
   console.log('== Database (on this VPS, in memory + journal), as the server sees it');
   try {
     const t0 = process.hrtime.bigint();
-    const h = await fetch('http://127.0.0.1:' + (process.env.TAPDUEL_PORT || 3010) + '/health').then(r => r.json());
+    const h = await fetch('http://127.0.0.1:' + (process.env.TAPDUEL_PORT || 3015) + '/health').then(r => r.json());
     const ms1 = Number(process.hrtime.bigint() - t0) / 1e6;
     console.log('   /health -> ' + JSON.stringify(h) + '  (' + ms(ms1) + ')');
-    console.log('   ' + (h.db === true ? 'GOOD: the database is inside the server process, there is no network trip to it.' : 'The database is NOT answering: pm2 logs tapduel-server --lines 40 --nostream'));
+    console.log('   ' + (h.db === true ? 'GOOD: the database is inside the server process, there is no network trip to it.' : 'The database is NOT answering: pm2 logs matatu-server --lines 40 --nostream'));
   } catch (e) { console.log('   could not measure: ' + String(e.message).split('\n')[0]); }
   console.log('\n== Public site: ' + SITE);
   const one = (path, headers) => new Promise(resolve => {

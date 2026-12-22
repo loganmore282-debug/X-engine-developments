@@ -1,9 +1,9 @@
 'use strict';
 // READ-ONLY. Lists the latest PesaJet payments (money in and money OUT) so a payout nobody here asked for stands out.
-//   node /srv/tapduel-src/tapduel/deploy/pesajet-audit.js [days]      (default 7)
-// Reads the PesaJet key from Tap Duel's secrets file and never prints it. Nothing is changed anywhere.
+//   node /srv/matatu-src/deploy/pesajet-audit.js [days]      (default 7)
+// Reads the PesaJet key from Matatu's secrets file and never prints it. Nothing is changed anywhere.
 const fs = require('fs');
-const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/tapduel-secrets/secrets.local.js';
+const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/matatu-secrets/secrets.local.js';
 let key = '', base = 'https://payments.pesajet.com/api/v1';
 try { const s = require(require('path').resolve(FILE)); key = String(s.PESAJET_API_KEY || '').trim(); if (s.PESAJET_BASE_URL) base = String(s.PESAJET_BASE_URL).replace(/\/+$/, ''); } catch (e) { console.error('Cannot read ' + FILE + ' (' + e.code + ')'); process.exit(1); }
 if (!key) { console.error('PESAJET_API_KEY is not set in ' + FILE); process.exit(1); }

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# ONE-TIME setup of Tap Duel's backend on the VPS, next to Soda. It never touches Soda: Tap Duel has its own folder (/srv/tapduel-src), its own
-# secrets (/srv/tapduel-secrets), its own process (pm2 "tapduel-server") and its own port (3010, loopback only, so nothing outside can reach it).
-# Tap Duel has NO MongoDB: its database is a folder on this VPS (/srv/tapduel-data) with nightly backups (/srv/tapduel-backups).
+# ONE-TIME setup of Matatu's backend on the VPS, next to Soda. It never touches Soda: Matatu has its own folder (/srv/matatu-src), its own
+# secrets (/srv/matatu-secrets), its own process (pm2 "matatu-server") and its own port (3015, loopback only, so nothing outside can reach it).
+# Matatu has NO MongoDB: its database is a folder on this VPS (/srv/matatu-data) with nightly backups (/srv/matatu-backups).
 # It creates those folders, asks for the admin password with hidden typing, saves the secrets, starts the server and tests /health.
-# Run as root, from the fresh clone (see the one command in tapduel/CLAUDE.md "Hosting"):   bash /srv/tapduel-src/tapduel/deploy/first-setup.sh
+# Run as root, from the fresh clone (see the one command in CLAUDE.md "Hosting"):   bash /srv/matatu-src/deploy/first-setup.sh
 set -u
 say() { printf '\n==> %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TAPDUEL=${TAPDUEL_DIR:-$(dirname "$HERE")}
-SECRETS_DIR=${TAPDUEL_SECRETS_DIR:-/srv/tapduel-secrets}
+SECRETS_DIR=${TAPDUEL_SECRETS_DIR:-/srv/matatu-secrets}
 FILE=${TAPDUEL_SECRETS_FILE:-$SECRETS_DIR/secrets.local.js}
-PORT_WANTED=${TAPDUEL_PORT:-3010}
+PORT_WANTED=${TAPDUEL_PORT:-3015}
 export TAPDUEL_SECRETS_FILE="$FILE"
 command -v node >/dev/null || { echo "Node is not installed."; exit 1; }
 command -v pm2  >/dev/null || { echo "pm2 is not installed (it is, if Soda runs here)."; exit 1; }
@@ -28,8 +28,8 @@ has() { grep -q "^module\.exports\.$1 *=" "$FILE"; }
 put() { TAPDUEL_SECRET_VALUE="$2" node "$TAPDUEL/deploy/set-secret.js" "$1" >/dev/null || { echo "Could not save $1"; exit 1; }; }
 
 say "3/6  The database (it lives on this VPS, no MongoDB)"
-DATA_DIR=${TAPDUEL_DATA_DIR:-/srv/tapduel-data}
-BACKUP_DIR=${TAPDUEL_BACKUP_DIR:-/srv/tapduel-backups}
+DATA_DIR=${TAPDUEL_DATA_DIR:-/srv/matatu-data}
+BACKUP_DIR=${TAPDUEL_BACKUP_DIR:-/srv/matatu-backups}
 mkdir -p "$DATA_DIR" "$BACKUP_DIR"; chmod 700 "$DATA_DIR" "$BACKUP_DIR"
 has TAPDUEL_DATA_DIR || put TAPDUEL_DATA_DIR "$DATA_DIR"
 has TAPDUEL_BACKUP_DIR || put TAPDUEL_BACKUP_DIR "$BACKUP_DIR"
@@ -40,7 +40,7 @@ echo "    Take a backup right now any time:  bash $TAPDUEL/deploy/backup-now.sh"
 say "4/6  Admin password and the other settings"
 if has ADMIN_KEY; then echo "    admin password already saved"; else
   while :; do
-    read -r -s -p "    Choose the Tap Duel admin password (at least 16 characters, nothing is shown): " AK; echo
+    read -r -s -p "    Choose the Matatu admin password (at least 16 characters, nothing is shown): " AK; echo
     [ "${#AK}" -ge 16 ] && break || echo "    Too short."
   done
   put ADMIN_KEY "$AK"; unset AK
@@ -48,10 +48,10 @@ fi
 has PORT || put PORT "$PORT_WANTED"
 if has DEPLOY_WEBHOOK_SECRET; then :; else put DEPLOY_WEBHOOK_SECRET "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"; fi
 
-say "5/6  Start Tap Duel (pm2 name: tapduel-server) -- Soda is not touched"
+say "5/6  Start Matatu (pm2 name: matatu-server) -- Soda is not touched"
 cd "$TAPDUEL/deploy" || exit 1
-if pm2 describe tapduel-server >/dev/null 2>&1; then pm2 reload ecosystem.config.js --only tapduel-server --update-env 2>&1 | tail -2
-else pm2 start ecosystem.config.js --only tapduel-server 2>&1 | tail -3; fi
+if pm2 describe matatu-server >/dev/null 2>&1; then pm2 reload ecosystem.config.js --only matatu-server --update-env 2>&1 | tail -2
+else pm2 start ecosystem.config.js --only matatu-server 2>&1 | tail -3; fi
 pm2 save >/dev/null 2>&1
 
 say "6/6  Health check"
@@ -63,8 +63,8 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 echo "    /health -> ${H:-(no answer)}"
 if [ -n "$OK" ]; then
-  echo; echo "DONE. Tap Duel's backend is running (port $PORT_WANTED, local only) and using its own database in $DATA_DIR."
-  echo "Check the log any time:  pm2 logs tapduel-server --lines 40 --nostream     (look for: Tap Duel database opened)"
+  echo; echo "DONE. Matatu's backend is running (port $PORT_WANTED, local only) and using its own database in $DATA_DIR."
+  echo "Check the log any time:  pm2 logs matatu-server --lines 40 --nostream     (look for: Matatu database opened)"
 else
-  echo; echo "NOT healthy yet. Send me the output of:  pm2 logs tapduel-server --lines 40 --nostream"
+  echo; echo "NOT healthy yet. Send me the output of:  pm2 logs matatu-server --lines 40 --nostream"
 fi

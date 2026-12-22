@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # ONE command that brings the VPS fully up to date after a push: pulls the code, installs packages, regenerates and tests the nginx file
-# (puts the old file back by itself if the new one is refused), restores HTTPS, restarts Tap Duel, applies the VPS hardening and checks the site.
-# Safe to run again and again. Run as root:   bash /srv/tapduel-src/tapduel/deploy/update-vps.sh
+# (puts the old file back by itself if the new one is refused), restores HTTPS, restarts Matatu, applies the VPS hardening and checks the site.
+# Safe to run again and again. Run as root:   bash /srv/matatu-src/deploy/update-vps.sh
 set -u
 # Files written by the git pull below must stay readable by nginx (www-data); a caller's umask 077 (set-secret / change-app-host) would make them 0600 and the site 403.
 umask 022
 say() { printf '\n==> %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
-SRC=${TAPDUEL_SRC:-/srv/tapduel-src}
-TAPDUEL=$SRC/tapduel
-APP_HOST=${TAPDUEL_APP_HOST:-app.tapduel.example.com}
-ADMIN_HOST=${TAPDUEL_ADMIN_HOST:-admin.tapduel.example.com}
+SRC=${TAPDUEL_SRC:-/srv/matatu-src}
+TAPDUEL=$SRC
+APP_HOST=${TAPDUEL_APP_HOST:-app.matatu.example.com}
+ADMIN_HOST=${TAPDUEL_ADMIN_HOST:-admin.matatu.example.com}
 ADMIN_PATH=${TAPDUEL_ADMIN_PATH:-Bake7qz3}
-CONF=${TAPDUEL_NGINX_CONF:-/etc/nginx/conf.d/tapduel.conf}
-BAK=/root/tapduel.conf.bak
+CONF=${TAPDUEL_NGINX_CONF:-/etc/nginx/conf.d/matatu.conf}
+BAK=/root/matatu.conf.bak
 
 say "1/7  Latest code"
 cd "$SRC" || { echo "Cannot find $SRC"; exit 1; }
@@ -26,10 +26,10 @@ npm install --omit=dev --no-audit --no-fund 2>&1 | tail -1
 
 # The member app's host can be changed with deploy/change-app-host.sh: the new host is kept in a file (never in git) and the OLD host stays
 # as an extra address of the same app, so installed apps, old links and webhooks keep working.
-APP_HOST_FILE=${TAPDUEL_APP_HOST_FILE:-/srv/tapduel-secrets/app-host}
-ALSO_FILE=${TAPDUEL_ALSO_HOSTS_FILE:-/srv/tapduel-secrets/also-hosts}
+APP_HOST_FILE=${TAPDUEL_APP_HOST_FILE:-/srv/matatu-secrets/app-host}
+ALSO_FILE=${TAPDUEL_ALSO_HOSTS_FILE:-/srv/matatu-secrets/also-hosts}
 [ -s "$APP_HOST_FILE" ] && APP_HOST=$(tr -d '[:space:]' < "$APP_HOST_FILE")
-ADMIN_HOST_FILE=${TAPDUEL_ADMIN_HOST_FILE:-/srv/tapduel-secrets/admin-host}
+ADMIN_HOST_FILE=${TAPDUEL_ADMIN_HOST_FILE:-/srv/matatu-secrets/admin-host}
 [ -s "$ADMIN_HOST_FILE" ] && ADMIN_HOST=$(tr -d '[:space:]' < "$ADMIN_HOST_FILE")
 # No real domain yet (the built-in names are placeholders): stop here, changing nothing.
 case "$APP_HOST" in *.example.com|"") echo; echo "    No domain is set yet. After you buy one and add its DNS records, run:"; echo "      bash $TAPDUEL/deploy/set-domain.sh yourdomain.com"; exit 1 ;; esac
@@ -37,24 +37,24 @@ ALSO_HOSTS=""; [ -s "$ALSO_FILE" ] && ALSO_HOSTS=$(tr -d '[:space:]' < "$ALSO_FI
 echo "    member app host: $APP_HOST${ALSO_HOSTS:+   also answers on: $ALSO_HOSTS}"
 # Random invite-link addresses (deploy/set-wildcard.sh): every <anything>.<domain> serves the app, with its own wildcard certificate. Used only when both
 # the domain file and the certificate exist, so a half-finished set-up can never make nginx refuse the file.
-WILD_FILE=${TAPDUEL_WILD_FILE:-/srv/tapduel-secrets/wildcard-domain}
-WILD_CERT_DIR=${TAPDUEL_WILD_CERT_DIR:-/etc/letsencrypt/live/tapduel-wild}
+WILD_FILE=${TAPDUEL_WILD_FILE:-/srv/matatu-secrets/wildcard-domain}
+WILD_CERT_DIR=${TAPDUEL_WILD_CERT_DIR:-/etc/letsencrypt/live/matatu-wild}
 WILD_DOMAIN=""
 if [ -s "$WILD_FILE" ] && [ -f "$WILD_CERT_DIR/fullchain.pem" ] && [ -f "$WILD_CERT_DIR/privkey.pem" ]; then
   WILD_DOMAIN=$(tr -d '[:space:]' < "$WILD_FILE"); export TAPDUEL_WILD_CERT_DIR="$WILD_CERT_DIR"; echo "    random addresses: *.$WILD_DOMAIN"
 fi
 
 # Secret PesaJet webhook address: the token lives only on this server (made by deploy/make-hook-url.sh), never in git.
-HOOK_FILE=${TAPDUEL_HOOK_FILE:-/srv/tapduel-secrets/hook-token}
-HOOK_HOST_FILE=${TAPDUEL_HOOK_HOST_FILE:-/srv/tapduel-secrets/hook-host}
+HOOK_FILE=${TAPDUEL_HOOK_FILE:-/srv/matatu-secrets/hook-token}
+HOOK_HOST_FILE=${TAPDUEL_HOOK_HOST_FILE:-/srv/matatu-secrets/hook-host}
 if [ -s "$HOOK_FILE" ]; then TAPDUEL_HOOK_TOKEN=$(tr -d '[:space:]' < "$HOOK_FILE"); export TAPDUEL_HOOK_TOKEN; echo "    (secret PesaJet webhook address is ON)"; fi
 if [ -s "$HOOK_FILE" ] && [ -s "$HOOK_HOST_FILE" ]; then TAPDUEL_HOOK_HOST=$(tr -d '[:space:]' < "$HOOK_HOST_FILE"); export TAPDUEL_HOOK_HOST; echo "    (webhook-only host: $TAPDUEL_HOOK_HOST)"; fi
 
 # The temporary IP preview (deploy/preview.sh) defines the same rate-limit names, so it must go before the real file is written.
 # Both are kept aside first and put back if this run fails, so "nothing was changed on the live site" is true.
-PRE_CONF=/etc/nginx/conf.d/tapduel-preview.conf; PRE_BAK=/tmp/tapduel.preview.keep
+PRE_CONF=/etc/nginx/conf.d/matatu-preview.conf; PRE_BAK=/tmp/matatu.preview.keep
 # The random-address file is taken away while certbot runs and put back after it (see make-nginx.js --wild-only for why).
-WILD_CONF=${TAPDUEL_WILD_CONF:-/etc/nginx/conf.d/tapduel.wild.conf}; WILD_BAK=/tmp/tapduel.wild.keep
+WILD_CONF=${TAPDUEL_WILD_CONF:-/etc/nginx/conf.d/matatu.wild.conf}; WILD_BAK=/tmp/matatu.wild.keep
 rm -f "$PRE_BAK" "$WILD_BAK"
 [ -f "$PRE_CONF" ] && (umask 077; cp -p "$PRE_CONF" "$PRE_BAK")
 [ -f "$WILD_CONF" ] && (umask 077; cp -p "$WILD_CONF" "$WILD_BAK")
@@ -67,12 +67,12 @@ HAD_CONF=0; if [ -f "$CONF" ]; then cp "$CONF" "$BAK"; HAD_CONF=1; else rm -f "$
 _revert() { if [ "$HAD_CONF" = 1 ]; then cp "$BAK" "$CONF"; else rm -f "$CONF"; fi; _restore_extras; }
 # A dropped phone connection (HUP) or Ctrl+C in the middle of the HTTPS step must not leave a half-built HTTP-only file behind (the site sends HSTS).
 trap '_revert; nginx -t >/dev/null 2>&1 && systemctl reload nginx; echo "    interrupted: the previous nginx files were put back"; exit 1' HUP INT TERM
-if (umask 077; node deploy/make-nginx.js prod "$APP_HOST" "$ADMIN_PATH" "$ADMIN_HOST" ${ALSO_HOSTS:+--also="$ALSO_HOSTS"} > /tmp/tapduel.conf.new) && cp /tmp/tapduel.conf.new "$CONF" && nginx -t >/tmp/tapduel.nginxtest 2>&1; then
+if (umask 077; node deploy/make-nginx.js prod "$APP_HOST" "$ADMIN_PATH" "$ADMIN_HOST" ${ALSO_HOSTS:+--also="$ALSO_HOSTS"} > /tmp/matatu.conf.new) && cp /tmp/matatu.conf.new "$CONF" && nginx -t >/tmp/matatu.nginxtest 2>&1; then
   echo "    new nginx file accepted"
 else
   echo "    !! nginx refused the new file: putting the old one back"
   _revert
-  tail -3 /tmp/tapduel.nginxtest 2>/dev/null
+  tail -3 /tmp/matatu.nginxtest 2>/dev/null
   echo "    Nothing was changed on the live site. Send me the lines above."
   exit 1
 fi
@@ -117,21 +117,21 @@ if [ -f "$BAK" ] && grep -q ssl_certificate "$BAK" && ! grep -q ssl_certificate 
   echo "    Check the DNS records (see above) and run this again."; exit 1
 fi
 # HTTP/2 lets a phone fetch many files over ONE connection (a big gain on long-distance links). Added only if missing, and undone if nginx refuses it.
-(umask 077; cp "$CONF" /tmp/tapduel.conf.pre-h2)   # the file holds the secret webhook address: keep the copy private
+(umask 077; cp "$CONF" /tmp/matatu.conf.pre-h2)   # the file holds the secret webhook address: keep the copy private
 sed -i -E '/^[[:space:]]*listen .*443 ssl/{/http2/!s/443 ssl/443 ssl http2/}' "$CONF"
-if nginx -t >/dev/null 2>&1; then echo "    HTTP/2 on: $(grep -c 'ssl http2' "$CONF") listen line(s)"; else echo "    (HTTP/2 not accepted by this nginx, left as it was)"; cp /tmp/tapduel.conf.pre-h2 "$CONF"; fi
+if nginx -t >/dev/null 2>&1; then echo "    HTTP/2 on: $(grep -c 'ssl http2' "$CONF") listen line(s)"; else echo "    (HTTP/2 not accepted by this nginx, left as it was)"; cp /tmp/matatu.conf.pre-h2 "$CONF"; fi
 if nginx -t >/dev/null 2>&1; then systemctl reload nginx && echo "    nginx reloaded"; else echo "    !! nginx test failed after certbot, putting the old file back"; _revert; nginx -t 2>&1 | tail -1; systemctl reload nginx; exit 1; fi
 if [ -n "$WILD_DOMAIN" ]; then
-  if (umask 077; node deploy/make-nginx.js prod "$APP_HOST" "$ADMIN_PATH" "$ADMIN_HOST" --wild="$WILD_DOMAIN" --wild-only > "$WILD_CONF") && nginx -t >/tmp/tapduel.nginxtest 2>&1; then
+  if (umask 077; node deploy/make-nginx.js prod "$APP_HOST" "$ADMIN_PATH" "$ADMIN_HOST" --wild="$WILD_DOMAIN" --wild-only > "$WILD_CONF") && nginx -t >/tmp/matatu.nginxtest 2>&1; then
     chmod 644 "$WILD_CONF"; systemctl reload nginx && echo "    random addresses (*.$WILD_DOMAIN) on: $WILD_CONF"
   else
-    echo "    !! nginx refused the random-address file: it is left out, the rest of the site is unchanged"; tail -3 /tmp/tapduel.nginxtest; rm -f "$WILD_CONF"; nginx -t >/dev/null 2>&1 && systemctl reload nginx
+    echo "    !! nginx refused the random-address file: it is left out, the rest of the site is unchanged"; tail -3 /tmp/matatu.nginxtest; rm -f "$WILD_CONF"; nginx -t >/dev/null 2>&1 && systemctl reload nginx
   fi
 fi
 
-say "5/7  Restart Tap Duel (secrets re-read)"
+say "5/7  Restart Matatu (secrets re-read)"
 cd "$TAPDUEL/deploy" || exit 1
-if pm2 describe tapduel-server >/dev/null 2>&1; then pm2 reload ecosystem.config.js --update-env 2>&1 | tail -3; else pm2 start ecosystem.config.js 2>&1 | tail -3; fi
+if pm2 describe matatu-server >/dev/null 2>&1; then pm2 reload ecosystem.config.js --update-env 2>&1 | tail -3; else pm2 start ecosystem.config.js 2>&1 | tail -3; fi
 pm2 save >/dev/null 2>&1 || true
 sleep 4
 
@@ -139,8 +139,8 @@ say "6/7  Firewall, fail2ban, automatic updates"
 bash "$TAPDUEL/deploy/harden-vps.sh"
 
 say "7/7  Is the site healthy?"
-code=$(curl -s -o /tmp/tapduel.health -w '%{http_code}' "https://$APP_HOST/k7x2/health" || true)
-echo "    https://$APP_HOST/k7x2/health -> HTTP $code  $(head -c 120 /tmp/tapduel.health 2>/dev/null)"
+code=$(curl -s -o /tmp/matatu.health -w '%{http_code}' "https://$APP_HOST/k7x2/health" || true)
+echo "    https://$APP_HOST/k7x2/health -> HTTP $code  $(head -c 120 /tmp/matatu.health 2>/dev/null)"
 code2=$(curl -s -o /dev/null -w '%{http_code}' -A 'sqlmap/1.7' "https://$APP_HOST/" || true)
 echo "    a 'sqlmap' visitor gets HTTP $code2   (expected 403 or 444: the wall works)"
 code3=$(curl -s -o /dev/null -w '%{http_code}' "https://$APP_HOST/.env" || true)

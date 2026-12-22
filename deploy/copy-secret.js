@@ -1,9 +1,9 @@
 'use strict';
-// Copies ONE secret from another app's secrets file into Tap Duel's, without it ever appearing on screen or in the shell history.
+// Copies ONE secret from another app's secrets file into Matatu's, without it ever appearing on screen or in the shell history.
 //   node deploy/copy-secret.js FIREBASE_SERVICE_ACCOUNT [/srv/personalcare-secrets/secrets.local.js]
-// Used to give Tap Duel the same push-notification (Firebase) key Soda and Petro use. Only the name and the length are printed.
+// Used to give Matatu the same push-notification (Firebase) key Soda and Petro use. Only the name and the length are printed.
 const fs = require('fs');
-const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/tapduel-secrets/secrets.local.js';
+const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/matatu-secrets/secrets.local.js';
 const name = process.argv[2] || '';
 // No file named: the same push key is looked for in PersonalCare's secrets first, then Soda's, then Petro's (the first one that has it is used).
 const CANDIDATES = ['/srv/personalcare-secrets/secrets.local.js', '/srv/soda-secrets/secrets.local.js', '/srv/petro-secrets/secrets.local.js'];

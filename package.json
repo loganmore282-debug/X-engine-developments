@@ -1,5 +1,5 @@
 {
-  "name": "tapduel-server",
+  "name": "matatu-server",
   "version": "1.0.0",
   "description": "Tap Duel live tapping contest backend",
   "main": "server.js",

@@ -3,7 +3,7 @@
 // It is switched on by three secrets (deploy/set-secret.sh):
 //   TAPDUEL_OFFSITE_TARGET     where to send it:  user@host:/folder  (sent with scp over ssh)   or   a folder on this machine (a second disk or a mounted drive)
 //   TAPDUEL_BACKUP_PASSPHRASE  the password the copy is locked with (without it nothing is sent: a copy is NEVER sent unlocked)
-//   TAPDUEL_OFFSITE_KEY        (ssh targets) the private key file to log in with, e.g. /srv/tapduel-secrets/offsite_key
+//   TAPDUEL_OFFSITE_KEY        (ssh targets) the private key file to log in with, e.g. /srv/matatu-secrets/offsite_key
 // The file is AES-256-GCM encrypted (key from the password with scrypt), named like the backup with .enc added. Open it again with  node deploy/decrypt-backup.js <file.enc> <out.jsonl.gz>.
 // Every try (done or failed) is written to offsite-status.json next to the backups, so deploy/db-status.sh can say when the last copy left this server.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFile } = require('child_process'), { pipeline } = require('stream/promises');
@@ -71,7 +71,7 @@ module.exports = { encryptFile, decryptFile, shipIfConfigured, settings, isRemot
 
 // node offsite.js [backup-file]   sends the newest backup (or the one named) right now and says what happened
 if (require.main === module) (async () => {
-  const dir = process.env.TAPDUEL_BACKUP_DIR || '/srv/tapduel-backups'; let f = process.argv[2];
+  const dir = process.env.TAPDUEL_BACKUP_DIR || '/srv/matatu-backups'; let f = process.argv[2];
   if (!f) { const all = fs.existsSync(dir) ? fs.readdirSync(dir).filter(x => /^backup-.*\.jsonl\.gz$/.test(x)).sort() : []; if (!all.length) { console.error('No backup in ' + dir + ' yet. Take one first:  bash deploy/backup-now.sh'); process.exit(1); } f = path.join(dir, all[all.length - 1]); }
   if (!settings().target) { console.error('Off-site backup is not switched on (TAPDUEL_OFFSITE_TARGET is not set).'); process.exit(1); }
   const r = await shipIfConfigured(f, console, process.env, true); process.exit(r ? 0 : 1);

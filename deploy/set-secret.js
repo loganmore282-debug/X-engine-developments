@@ -3,7 +3,7 @@
 //   node deploy/set-secret.js PESAJET_API_KEY      (then paste the value, nothing is shown as you type, press Enter)
 // Non-interactive form for values that are not secret (used by deploy/change-app-host.sh):  TAPDUEL_SECRET_VALUE=... node deploy/set-secret.js PUBLIC_URL
 const fs = require('fs'), readline = require('readline');
-const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/tapduel-secrets/secrets.local.js';
+const FILE = process.env.TAPDUEL_SECRETS_FILE || '/srv/matatu-secrets/secrets.local.js';
 const name = process.argv[2] || '';
 const ALLOWED = /^[A-Z][A-Z0-9_]{2,60}$/;
 if (!ALLOWED.test(name)) { console.error('Give the secret\'s name in capitals, e.g. PESAJET_API_KEY'); process.exit(1); }

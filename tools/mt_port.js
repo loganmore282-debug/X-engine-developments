@@ -224,7 +224,7 @@ function tdRenderLobby(main){
     return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>Card total ' + h.myTotal + ' to ' + h.oppTotal + (h.why === 'voided' ? ' - cancelled' : '') + '</small></div><em>' + amt + '</em></div>';
   }).join('');
   var can = bal + 0.5 >= t.stake;
-  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="td-orbs"><i class="o1"></i><i class="o2"></i><span class="td-clash">' + TD_ICON.cards + '</span></div>'
+  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="mt-duo"><span class="mt-dc l">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '</span><span class="mt-dc r">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '</span></div>'
     + '<h3>Empty your hand first.</h3><p>Face a real player. The first to play all the cards takes the whole pot.</p>'
     + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
     + '<h4 class="td-h4">Choose your entry fee</h4><div class="td-stakes">' + stakes + '</div>'
@@ -382,9 +382,15 @@ function mtSuit(s, cls){ return '<svg class="mt-s ' + (cls || '') + '" viewBox="
 function mtRank(c){ return c.slice(0, -1); }
 function mtSuitOf(c){ return c.slice(-1); }
 function mtRed(s){ return s === 'H' || s === 'D'; }
+var MT_P6 = [[40,17],[60,17],[40,50],[60,50],[40,83],[60,83]], MT_P8 = [[40,17],[60,17],[40,39],[60,39],[40,61],[60,61],[40,83],[60,83]];
+var MT_PIPS = { '2': [[50,17],[50,83]], '3': [[50,17],[50,50],[50,83]], '4': [[40,17],[60,17],[40,83],[60,83]], '5': [[40,17],[60,17],[50,50],[40,83],[60,83]], '6': MT_P6,
+  '7': MT_P6.concat([[50,33]]), '8': MT_P6.concat([[50,33],[50,67]]), '9': MT_P8.concat([[50,50]]), '10': MT_P8.concat([[50,28],[50,72]]) };
 function mtCard(c, cls, extra){
-  var r = mtRank(c), s = mtSuitOf(c);
-  return '<button type="button" class="mt-c ' + (mtRed(s) ? 'red ' : '') + (cls || '') + '" data-c="' + c + '" ' + (extra || '') + ' aria-label="' + r + ' of ' + MT_NAME[s] + '"><b class="mt-cr">' + r + '</b>' + mtSuit(s, 'mt-cs') + mtSuit(s, 'mt-cb') + '</button>';
+  var r = mtRank(c), s = mtSuitOf(c), face = '', ix = '<b>' + r + '</b>' + mtSuit(s);
+  if (r === 'A') face = '<i class="mt-ace" style="left:50%;top:50%">' + mtSuit(s) + '</i>';
+  else if (MT_PIPS[r]) face = MT_PIPS[r].map(function(q){ return '<i class="' + (q[1] > 50 ? 'dn' : '') + '" style="left:' + q[0] + '%;top:' + q[1] + '%">' + mtSuit(s) + '</i>'; }).join('');
+  else face = '<span class="mt-fc">' + mtSuit(s) + '<strong>' + r + '</strong>' + mtSuit(s, 'dn') + '</span>';
+  return '<button type="button" class="mt-c ' + (mtRed(s) ? 'red ' : '') + (cls || '') + '" data-c="' + c + '" ' + (extra || '') + ' aria-label="' + r + ' of ' + MT_NAME[s] + '"><span class="mt-ix' + (r === '10' ? ' t' : '') + '">' + ix + '</span><span class="mt-ix br' + (r === '10' ? ' t' : '') + '">' + ix + '</span><span class="mt-pp' + (r === '9' || r === '10' ? ' n9' : r === '7' || r === '8' ? ' n7' : '') + '">' + face + '</span></button>';
 }
 function mtBack(cls){ return '<i class="mt-c back ' + (cls || '') + '"><u></u></i>'; }
 function mtSort(list){ return list.slice().sort(function(a, b){ return (MT_ORDER[mtSuitOf(a)] - MT_ORDER[mtSuitOf(b)]) || (MT_RANKS.indexOf(mtRank(a)) - MT_RANKS.indexOf(mtRank(b))); }); }
@@ -518,7 +524,7 @@ function tdRenderResult(main){
   var title = w ? 'You won!' : d ? (v.why === 'voided' ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
   var why = mtWhyText(v, w, d);
   var sub = w ? 'The whole pot is in your wallet.' : d ? (v.why === 'voided' ? 'Your entry fee is back in your wallet.' : 'Your entry fee went back to your wallet.') : 'So close. Take your revenge.';
-  var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#2de2ff', '#ff4d8d', '#52f0a5', '#fff'][i % 5] + '"></i>';
+  var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#ffd45a', '#fff', '#ffb000', '#ffe9a8'][i % 5] + '"></i>';
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
   var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p></details>' : '';

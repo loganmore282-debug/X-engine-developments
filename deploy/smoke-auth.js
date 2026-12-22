@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
-// Live check of Tap Duel's member login against a RUNNING server and its real
+// Live check of Matatu's member login against a RUNNING server and its real
 // database. Creates one throwaway test member (random 077 number), then:
 // signup, duplicate signup, wrong password, right password, session check,
 // logout, session check again. Prints PASS/FAIL per step and never prints a
 // token or a password.
-//   node deploy/smoke-auth.js [http://127.0.0.1:3010]
-const base = (process.argv[2] || 'http://127.0.0.1:3010').replace(/\/+$/, '');
+//   node deploy/smoke-auth.js [http://127.0.0.1:3015]
+const base = (process.argv[2] || 'http://127.0.0.1:3015').replace(/\/+$/, '');
 const phone = '077' + String(Math.floor(Math.random() * 1e7)).padStart(7, '0');
 const password = 'Smoke' + Math.random().toString(36).slice(2, 10);
 let bad = 0;
@@ -39,6 +39,6 @@ const call = async (path, body, token) => {
   say(r.code === 401, 'after logout the token stops working at once', 'HTTP ' + r.code);
   r = await call('/auth/session/activity', {}, token);
   say(r.code === 200, 'the other session is unaffected', 'HTTP ' + r.code);
-  console.log(bad ? '\n' + bad + ' step(s) FAILED' : '\nAll steps passed. (Test member ' + phone + ' stays in the tapduel database; harmless.)');
+  console.log(bad ? '\n' + bad + ' step(s) FAILED' : '\nAll steps passed. (Test member ' + phone + ' stays in the matatu database; harmless.)');
   process.exit(bad ? 1 : 0);
 })();

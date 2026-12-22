@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # READ-ONLY check of the payment-callback (webhook) path on this server. Changes nothing, prints no secret values.
-# Run as root:  bash /srv/tapduel-src/tapduel/deploy/webhook-check.sh
+# Run as root:  bash /srv/matatu-src/deploy/webhook-check.sh
 set -u
-SECRETS=${TAPDUEL_SECRETS_FILE:-/srv/tapduel-secrets/secrets.local.js}
-HOOK_FILE=/srv/tapduel-secrets/hook-token; HOOK_HOST_FILE=/srv/tapduel-secrets/hook-host; APP_FILE=/srv/tapduel-secrets/app-host
-APP=$(cat "$APP_FILE" 2>/dev/null | tr -d '[:space:]'); APP=${APP:-app.tapduel.example.com}
+SECRETS=${TAPDUEL_SECRETS_FILE:-/srv/matatu-secrets/secrets.local.js}
+HOOK_FILE=/srv/matatu-secrets/hook-token; HOOK_HOST_FILE=/srv/matatu-secrets/hook-host; APP_FILE=/srv/matatu-secrets/app-host
+APP=$(cat "$APP_FILE" 2>/dev/null | tr -d '[:space:]'); APP=${APP:-app.matatu.example.com}
 HH=$(cat "$HOOK_HOST_FILE" 2>/dev/null | tr -d '[:space:]'); TOKEN=$(cat "$HOOK_FILE" 2>/dev/null | tr -d '[:space:]')
 say() { printf '\n==> %s\n' "$*"; }
 has() { grep -Eq "^[[:space:]]*module\.exports\.$1[[:space:]]*=[[:space:]]*['\"][^'\"]+['\"]" "$SECRETS" 2>/dev/null && echo "set" || echo "NOT SET"; }
@@ -18,7 +18,7 @@ echo "    TAVUPAY_API_KEY        : $(has TAVUPAY_API_KEY)"
 echo "    TAVUPAY_API_SECRET     : $(has TAVUPAY_API_SECRET)   (also signs TavuPay callbacks; the server's IPv4 must be on the TavuPay whitelist)"
 
 say "2/6  The webhook address PesaJet must have in its dashboard"
-if [ -n "$TOKEN" ] && [ -n "$HH" ]; then echo "    https://$HH/h-<secret>/pesajet   (the secret part is printed by: bash /srv/tapduel-src/tapduel/deploy/make-hook-url.sh)"; elif [ -n "$TOKEN" ]; then echo "    https://$APP/k7x2/h-<secret>/pesajet"; else echo "    !! no secret webhook address is set up (run make-hook-url.sh)"; fi
+if [ -n "$TOKEN" ] && [ -n "$HH" ]; then echo "    https://$HH/h-<secret>/pesajet   (the secret part is printed by: bash /srv/matatu-src/deploy/make-hook-url.sh)"; elif [ -n "$TOKEN" ]; then echo "    https://$APP/k7x2/h-<secret>/pesajet"; else echo "    !! no secret webhook address is set up (run make-hook-url.sh)"; fi
 
 say "3/6  Does each callback address answer, and how fast? (tested from this server, with a deliberately WRONG signature, so nothing is credited)"
 t() { curl -s -o /dev/null --max-time 15 -w "    %-52s HTTP %{http_code}  %{time_total}s\n" "$@"; }
@@ -38,8 +38,8 @@ if [ -r "$LOG" ]; then
   grep -a -E '"POST [^"]*(/pesajet|/deposit/callback|/withdraw/callback)' "$LOG" | awk '{print $9}' | sort | uniq -c | awk '{print "      HTTP " $2 ": " $1}'
 else echo "    (cannot read $LOG)"; fi
 
-say "5/6  What Tap Duel logged about payments (last 300 lines)"
-pm2 logs tapduel-server --nostream --lines 300 2>/dev/null | grep -a -E "signature mismatch|Deposit .* credited|PesaJet webhook|MarzPay webhook|callback" | tail -15 | cut -c1-220 | awk '{print "    " $0}'
+say "5/6  What Matatu logged about payments (last 300 lines)"
+pm2 logs matatu-server --nostream --lines 300 2>/dev/null | grep -a -E "signature mismatch|Deposit .* credited|PesaJet webhook|MarzPay webhook|callback" | tail -15 | cut -c1-220 | awk '{print "    " $0}'
 echo "    (a line 'credited X s after it was submitted, Y s after PesaJet accepted it -- confirmed by: ...' tells who found the payment first and how long it really took)"
 
 say "6/6  Does the certificate cover the webhook host?"

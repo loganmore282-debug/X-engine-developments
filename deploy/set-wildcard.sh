@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Random, endless invite-link addresses:  mt3c.yourdomain.com , mcqk.yourdomain.com , once.yourdomain.com ...  A new one every time a member opens Share or taps Copy.
-#   bash /srv/tapduel-src/tapduel/deploy/set-wildcard.sh yourdomain.com
+#   bash /srv/matatu-src/deploy/set-wildcard.sh yourdomain.com
 # For a domain whose DNS is at HOSTINGER (the default for a domain bought there). What it does, in order (each step says what it did; running it again is safe):
-#   1  asks once for a Hostinger API token (hidden; hPanel -> API) and keeps it in /srv/tapduel-secrets/hostinger.token (root only)
-#   2  makes the wildcard DNS record  *.yourdomain.com -> this server  (so ANY first word reaches Tap Duel)
+#   1  asks once for a Hostinger API token (hidden; hPanel -> API) and keeps it in /srv/matatu-secrets/hostinger.token (root only)
+#   2  makes the wildcard DNS record  *.yourdomain.com -> this server  (so ANY first word reaches Matatu)
 #   3  gets ONE wildcard HTTPS certificate (*.yourdomain.com); certbot proves the domain through the Hostinger API, now and at every renewal, by itself
-#   4  tells Tap Duel the domain (SHARE_DOMAIN) and runs set-domain.sh, which rebuilds nginx so every random address serves the app
+#   4  tells Matatu the domain (SHARE_DOMAIN) and runs set-domain.sh, which rebuilds nginx so every random address serves the app
 # Only the single record named in each step is changed; the rest of the DNS zone (website, email) is never touched. Nothing here touches Soda or Mint.
 set -u
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TAPDUEL=${TAPDUEL_DIR:-$(dirname "$HERE")}
-SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/tapduel-secrets}
+SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/matatu-secrets}
 TOKEN_FILE=${TAPDUEL_HOSTINGER_TOKEN_FILE:-$SECRETS/hostinger.token}
 WILD_FILE=${TAPDUEL_WILD_FILE:-$SECRETS/wildcard-domain}
 RAW=${1:-}
@@ -54,12 +54,12 @@ echo "3/4  Wildcard HTTPS certificate (about 1-3 minutes)"
 command -v certbot >/dev/null 2>&1 || { echo "     !! certbot is not installed (it is, if Soda runs here with HTTPS)."; exit 1; }
 certbot certonly --manual --preferred-challenges dns \
   --manual-auth-hook "$HDNS auth" --manual-cleanup-hook "$HDNS cleanup" \
-  -d "*.$DOM" --cert-name tapduel-wild --keep-until-expiring --non-interactive --agree-tos --register-unsafely-without-email \
+  -d "*.$DOM" --cert-name matatu-wild --keep-until-expiring --non-interactive --agree-tos --register-unsafely-without-email \
   --deploy-hook "systemctl reload nginx" 2>&1 | tail -5
-[ -f /etc/letsencrypt/live/tapduel-wild/fullchain.pem ] || { echo "     !! the certificate was not made (lines above). NOTHING else was changed."; exit 1; }
+[ -f /etc/letsencrypt/live/matatu-wild/fullchain.pem ] || { echo "     !! the certificate was not made (lines above). NOTHING else was changed."; exit 1; }
 echo "     certificate ready; certbot renews it by itself (it uses the same token file)"
 
-echo "4/4  Telling Tap Duel and rebuilding nginx"
+echo "4/4  Telling Matatu and rebuilding nginx"
 (umask 077; printf '%s' "$DOM" > "$WILD_FILE")
 TAPDUEL_SECRET_VALUE="$DOM" node "$TAPDUEL/deploy/set-secret.js" SHARE_DOMAIN >/dev/null && echo "     SHARE_DOMAIN saved"
 bash "$TAPDUEL/deploy/set-domain.sh" "$DOM" || { echo "     !! set-domain.sh stopped (lines above). The wildcard DNS and certificate are in place; run this again after fixing that."; exit 1; }

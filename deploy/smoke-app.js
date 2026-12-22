@@ -4,11 +4,11 @@
 // real database. Creates one throwaway test member (random 077 number), then
 // reads what Home, Income, Team, My, Deposit, Withdraw and Balance Record read, and tries the
 // withdrawal and purchase-limit rules. Prints PASS/FAIL per step, never a token or password.
-//   node deploy/smoke-app.js [http://127.0.0.1:3010] [REFERRAL_CODE]
+//   node deploy/smoke-app.js [http://127.0.0.1:3015] [REFERRAL_CODE]
 // REFERRAL_CODE is any existing member's code (needed once the platform already has members and the
 // admin requires a referral code). The test member is left in the database: delete it in the admin
 // panel (Users) when done. It gets the normal welcome bonus and has no payout wallet, so it cannot withdraw.
-const base = (process.argv[2] || 'http://127.0.0.1:3010').replace(/\/+$/, '');
+const base = (process.argv[2] || 'http://127.0.0.1:3015').replace(/\/+$/, '');
 const ref = process.argv[3] || '';
 const phone = '077' + String(Math.floor(Math.random() * 1e7)).padStart(7, '0');
 const password = 'Smoke' + Math.random().toString(36).slice(2, 10);

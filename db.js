@@ -28,7 +28,7 @@
 // ── Tap Duel has NO MongoDB ──
 // The database lives on the VPS itself (localstore.js: in memory, made durable by a fsync'ed journal on the VPS disk, with snapshots and
 // nightly backups). It speaks the small part of the MongoDB collection API this file uses, so everything below is unchanged.
-// The data folder comes from TAPDUEL_DATA_DIR (default /srv/tapduel-data). connectMongo() keeps its old name so server.js
+// The data folder comes from TAPDUEL_DATA_DIR (default /srv/matatu-data). connectMongo() keeps its old name so server.js
 // does not need to change; its argument (the old connection string) is ignored.
 const path = require('path');
 const { openStore } = require('./localstore');
@@ -37,7 +37,7 @@ let _store  = null;
 let _mdb    = null;
 
 async function connectMongo(_ignored) {
-  const dir = process.env.TAPDUEL_DATA_DIR || '/srv/tapduel-data';
+  const dir = process.env.TAPDUEL_DATA_DIR || '/srv/matatu-data';
   _store = openStore({ dir, backupDir: process.env.TAPDUEL_BACKUP_DIR || undefined, keepBackups: Number(process.env.TAPDUEL_KEEP_BACKUPS) || 14, sync: process.env.TAPDUEL_SYNC, log: console, afterBackup: f => require('./offsite').shipIfConfigured(f, console) });
   _mdb = _store;
   const st = _store.stats();

@@ -42,7 +42,7 @@ class FakeResponse {
 
 function makeEnv({ settingsName, settingsFails, manifestBody, manifestFails, seeded }) {
   const store = new Map();          // cacheName -> Map(key -> Response)
-  if (seeded) store.set('tapduel-brand-v1', new Map([['/__brand-name', new FakeResponse(seeded)]]));
+  if (seeded) store.set('matatu-brand-v1', new Map([['/__brand-name', new FakeResponse(seeded)]]));
   const calls = { settings: 0, manifest: 0 };
   const caches = {
     async open(name) {
@@ -176,7 +176,7 @@ const REQ = { url: 'https://tapduel.example.com/manifest.json' };
   // The brand cache holds a live setting, not a build artefact, so the
   // activate sweep must spare it -- otherwise every deploy forgets the name
   // and the first manifest read after it blocks on the backend again.
-  ck(/indexOf\('tapduel-shell-'\) === 0/.test(SW_SRC) && !/BRAND_CACHE\)\.map|k === BRAND_CACHE/.test(SW_SRC.slice(SW_SRC.indexOf('caches.keys()'), SW_SRC.indexOf('caches.keys()') + 400)),
+  ck(/indexOf\('matatu-shell-'\) === 0/.test(SW_SRC) && !/BRAND_CACHE\)\.map|k === BRAND_CACHE/.test(SW_SRC.slice(SW_SRC.indexOf('caches.keys()'), SW_SRC.indexOf('caches.keys()') + 400)),
      'and activate() does not sweep the remembered name away on every deploy');
 
   console.log(bad ? `\n${bad} FAILED` : '\nbranded manifest: all cases pass');

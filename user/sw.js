@@ -2,7 +2,7 @@
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely (the exact "stale build" failure mode space8/Voltra
 // both hit repeatedly before this pattern was adopted).
-const CACHE = 'matatu-shell-v1';
+const CACHE = 'matatu-shell-v2';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -13,7 +13,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     // Only this worker's own generations: the admin panel shares the host and keeps its own caches.
-    caches.keys().then(keys => Promise.all(keys.filter(k => (k.indexOf('matatu-shell-') === 0 && k !== CACHE) || k === 'tapduel-vendor-firebase-v1').map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => (k.indexOf('matatu-shell-') === 0 && k !== CACHE) || k === 'matatu-vendor-firebase-v1').map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -47,7 +47,7 @@ self.addEventListener('activate', e => {
 // that installs it under last week's name.
 // Same host: the API answers under /api.
 const API_ORIGIN = '/k7x2';
-const BRAND_CACHE = 'tapduel-brand-v1';
+const BRAND_CACHE = 'matatu-brand-v1';
 const BRAND_KEY = '/__brand-name';
 
 async function rememberedBrandName() {
@@ -145,7 +145,7 @@ self.addEventListener('fetch', e => {
   }
   // The short sounds and the duel songs: kept for good (their own cache, not wiped with each new app version). The address carries ?v=N, so a replaced file is fetched again.
   if (reqUrl.pathname.indexOf('/sound/') === 0) {
-    e.respondWith(caches.open('tapduel-sound-v1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r && r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; }))));
+    e.respondWith(caches.open('matatu-sound-v1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r && r.ok) c.put(e.request, r.clone()).catch(() => {}); return r; }))));
     return;
   }
   e.respondWith(

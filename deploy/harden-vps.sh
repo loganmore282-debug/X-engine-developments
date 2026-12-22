@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Hardens the VPS that runs Tap Duel: a firewall that lets only SSH/HTTP/HTTPS in, automatic bans for password guessing and scanning (fail2ban),
+# Hardens the VPS that runs Matatu: a firewall that lets only SSH/HTTP/HTTPS in, automatic bans for password guessing and scanning (fail2ban),
 # automatic security updates, a locked-down secrets file, and a report of everything that is listening to the internet.
 # Safe to run more than once. It never closes port 22 (you cannot lock yourself out) and it only removes the firewall holes that belong to
-# Tap Duel (3010 and 8108); it NEVER touches the other apps' ports (Soda 3001/8090, Mint 3002/8092). Run as root:   bash /srv/tapduel-src/tapduel/deploy/harden-vps.sh
+# Matatu (3015 and 8115); it NEVER touches the other apps' ports (Soda 3001/8090, Mint 3002/8092). Run as root:   bash /srv/matatu-src/deploy/harden-vps.sh
 set -u
 say() { printf '\n==> %s\n' "$*"; }
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
-TAPDUEL=${TAPDUEL_DIR:-/srv/tapduel-src/tapduel}
-SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/tapduel-secrets}
+TAPDUEL=${TAPDUEL_DIR:-/srv/matatu-src}
+SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/matatu-secrets}
 export DEBIAN_FRONTEND=noninteractive
 
 say "1/6  Firewall (ufw): only SSH, HTTP and HTTPS may come in from outside"
@@ -15,7 +15,7 @@ apt-get install -y ufw >/dev/null 2>&1 || true
 ufw allow 22/tcp >/dev/null          # SSH first, always, so enabling the firewall can never lock you out
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
-for p in 3010 8108; do ufw delete allow "$p/tcp" >/dev/null 2>&1; ufw delete allow "$p" >/dev/null 2>&1; done   # Tap Duel's own old holes
+for p in 3015 8115; do ufw delete allow "$p/tcp" >/dev/null 2>&1; ufw delete allow "$p" >/dev/null 2>&1; done   # Matatu's own old holes
 ufw default deny incoming >/dev/null
 ufw default allow outgoing >/dev/null
 ufw --force enable | tail -1
@@ -24,15 +24,15 @@ ufw status | sed 's/^/    /'
 say "2/6  fail2ban: bans an address that guesses SSH passwords, scans the site or guesses the admin key"
 apt-get install -y fail2ban >/dev/null 2>&1 || echo "    (could not install fail2ban: check your internet connection and run this again)"
 if [ -d /etc/fail2ban ]; then
-  for f in tapduel-probe tapduel-badua tapduel-adminlogin; do install -m 644 "$TAPDUEL/deploy/fail2ban/$f.conf" "/etc/fail2ban/filter.d/$f.conf"; done
+  for f in matatu-probe matatu-badua matatu-adminlogin; do install -m 644 "$TAPDUEL/deploy/fail2ban/$f.conf" "/etc/fail2ban/filter.d/$f.conf"; done
   mkdir -p /etc/fail2ban/jail.d
   # keep a hand-edited ignoreip (your own address) when the file already exists
-  if [ -f /etc/fail2ban/jail.d/tapduel.local ]; then
-    OLDIGN=$(grep -E '^ignoreip' /etc/fail2ban/jail.d/tapduel.local | head -1)
-    install -m 644 "$TAPDUEL/deploy/fail2ban/tapduel.local" /etc/fail2ban/jail.d/tapduel.local
-    [ -n "$OLDIGN" ] && sed -i "0,/^ignoreip.*/s||$OLDIGN|" /etc/fail2ban/jail.d/tapduel.local
+  if [ -f /etc/fail2ban/jail.d/matatu.local ]; then
+    OLDIGN=$(grep -E '^ignoreip' /etc/fail2ban/jail.d/matatu.local | head -1)
+    install -m 644 "$TAPDUEL/deploy/fail2ban/matatu.local" /etc/fail2ban/jail.d/matatu.local
+    [ -n "$OLDIGN" ] && sed -i "0,/^ignoreip.*/s||$OLDIGN|" /etc/fail2ban/jail.d/matatu.local
   else
-    install -m 644 "$TAPDUEL/deploy/fail2ban/tapduel.local" /etc/fail2ban/jail.d/tapduel.local
+    install -m 644 "$TAPDUEL/deploy/fail2ban/matatu.local" /etc/fail2ban/jail.d/matatu.local
   fi
   systemctl enable fail2ban >/dev/null 2>&1; systemctl restart fail2ban; sleep 2
   fail2ban-client status 2>/dev/null | sed 's/^/    /'
@@ -49,8 +49,8 @@ if [ -d "$SECRETS" ]; then chmod 700 "$SECRETS"; chmod 600 "$SECRETS"/* 2>/dev/n
 say "5/6  What is listening on the internet (anything unexpected here deserves a question)"
 ss -ltnH | awk '{print $4}' | sed 's/^/    /' | sort -u
 echo "    Expected: :22 (SSH), :80, :443, and loopback-only (127.0.0.1) addresses for the apps."
-echo "    Tap Duel's own server must show 127.0.0.1:3010 (NOT 0.0.0.0:3010 or *:3010)."
-ss -ltnH | awk '{print $4}' | grep -E '(^|:)3010$' | grep -vE '^(127\.0\.0\.1|\[::1\])' | sed 's/^/    WARNING: Tap Duel is listening on /' | sed 's/$/ -- update the code (git pull) and reload pm2/'
+echo "    Matatu's own server must show 127.0.0.1:3015 (NOT 0.0.0.0:3015 or *:3015)."
+ss -ltnH | awk '{print $4}' | grep -E '(^|:)3015$' | grep -vE '^(127\.0\.0\.1|\[::1\])' | sed 's/^/    WARNING: Matatu is listening on /' | sed 's/$/ -- update the code (git pull) and reload pm2/'
 
 say "6/6  Restart needed?"
 if [ -f /var/run/reboot-required ]; then

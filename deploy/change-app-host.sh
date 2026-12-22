@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
 # Moves the member app to a new address. The OLD address keeps answering as an extra address of the same app, so installed apps, old links and
 # the GitHub / payment webhooks keep working while you switch over. Nothing is changed unless the new name already points at this server.
-# Run as root:  bash /srv/tapduel-src/tapduel/deploy/change-app-host.sh app        (app -> app.tapduel.example.com; a full host name also works)
-#               bash /srv/tapduel-src/tapduel/deploy/change-app-host.sh drop-old    (later: stop answering on the old address)
+# Run as root:  bash /srv/matatu-src/deploy/change-app-host.sh app        (app -> app.matatu.example.com; a full host name also works)
+#               bash /srv/matatu-src/deploy/change-app-host.sh drop-old    (later: stop answering on the old address)
 set -u
-TAPDUEL=${TAPDUEL_DIR:-/srv/tapduel-src/tapduel}
-BASE=${TAPDUEL_BASE_DOMAIN:-tapduel.example.com}
-[ -s "${TAPDUEL_APP_HOST_FILE:-/srv/tapduel-secrets/app-host}" ] && [ -z "${TAPDUEL_BASE_DOMAIN:-}" ] && { CURH=$(tr -d '[:space:]' < "${TAPDUEL_APP_HOST_FILE:-/srv/tapduel-secrets/app-host}"); case "$CURH" in *.example.com|"") ;; *) BASE=${CURH#*.} ;; esac; }
-APP_HOST_FILE=${TAPDUEL_APP_HOST_FILE:-/srv/tapduel-secrets/app-host}
-ALSO_FILE=${TAPDUEL_ALSO_HOSTS_FILE:-/srv/tapduel-secrets/also-hosts}
+TAPDUEL=${TAPDUEL_DIR:-/srv/matatu-src}
+BASE=${TAPDUEL_BASE_DOMAIN:-matatu.example.com}
+[ -s "${TAPDUEL_APP_HOST_FILE:-/srv/matatu-secrets/app-host}" ] && [ -z "${TAPDUEL_BASE_DOMAIN:-}" ] && { CURH=$(tr -d '[:space:]' < "${TAPDUEL_APP_HOST_FILE:-/srv/matatu-secrets/app-host}"); case "$CURH" in *.example.com|"") ;; *) BASE=${CURH#*.} ;; esac; }
+APP_HOST_FILE=${TAPDUEL_APP_HOST_FILE:-/srv/matatu-secrets/app-host}
+ALSO_FILE=${TAPDUEL_ALSO_HOSTS_FILE:-/srv/matatu-secrets/also-hosts}
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 ARG=${1:-}
 [ -n "$ARG" ] || { echo "Say the new name, e.g.:  bash $0 app"; exit 1; }
-CUR=${TAPDUEL_APP_HOST:-app.tapduel.example.com}; [ -s "$APP_HOST_FILE" ] && CUR=$(tr -d '[:space:]' < "$APP_HOST_FILE")
+CUR=${TAPDUEL_APP_HOST:-app.matatu.example.com}; [ -s "$APP_HOST_FILE" ] && CUR=$(tr -d '[:space:]' < "$APP_HOST_FILE")
 
 if [ "$ARG" = drop-old ]; then
   OLD=""; [ -s "$ALSO_FILE" ] && OLD=$(tr -d '[:space:]' < "$ALSO_FILE")
-  cp "$ALSO_FILE" /tmp/tapduel.also.bak 2>/dev/null
+  cp "$ALSO_FILE" /tmp/matatu.also.bak 2>/dev/null
   rm -f "$ALSO_FILE"; echo "The old address ($OLD) is dropped from nginx and from the certificate. Updating..."
-  if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/tapduel.host-update.log 2>&1 && grep -q "^DONE\." /tmp/tapduel.host-update.log; then
-    grep -E "removing no-longer-served|certificate now covers" /tmp/tapduel.host-update.log
+  if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/matatu.host-update.log 2>&1 && grep -q "^DONE\." /tmp/matatu.host-update.log; then
+    grep -E "removing no-longer-served|certificate now covers" /tmp/matatu.host-update.log
     echo "Done: only $CUR answers now."
     echo; echo "Before you delete the old address's DNS record in Hostinger, check BOTH:"
     echo "  1. the line 'certificate now covers' above no longer lists the old address (otherwise the certificate could not renew later);"
     echo "  2. the GitHub webhook points at https://$CUR/k7x2/deploy/webhook (the old address used to receive it; auto-deploy stops silently if it still points there)."
   else
-    echo "Update did not finish. Putting the old address back:"; [ -f /tmp/tapduel.also.bak ] && cp /tmp/tapduel.also.bak "$ALSO_FILE"; tail -12 /tmp/tapduel.host-update.log
+    echo "Update did not finish. Putting the old address back:"; [ -f /tmp/matatu.also.bak ] && cp /tmp/matatu.also.bak "$ALSO_FILE"; tail -12 /tmp/matatu.host-update.log
   fi
   exit 0
 fi
@@ -47,8 +47,8 @@ OLDLIST=""; [ -s "$ALSO_FILE" ] && OLDLIST=$(tr -d '[:space:]' < "$ALSO_FILE")
 LIST=$(printf '%s\n' ${OLDLIST//,/ } "$CUR" | grep -v "^$NEW\$" | sort -u | paste -sd, -)
 printf '%s' "$LIST" > "$ALSO_FILE"; chmod 600 "$ALSO_FILE"
 
-if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/tapduel.host-update.log 2>&1 && grep -q "^DONE\." /tmp/tapduel.host-update.log; then
-  grep -E "not pointing|Check the A record" /tmp/tapduel.host-update.log
+if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/matatu.host-update.log 2>&1 && grep -q "^DONE\." /tmp/matatu.host-update.log; then
+  grep -E "not pointing|Check the A record" /tmp/matatu.host-update.log
   # callbacks the server sends to payment gateways follow the new address
   TAPDUEL_SECRET_VALUE="https://$NEW/k7x2" node "$TAPDUEL/deploy/set-secret.js" PUBLIC_URL
   (cd "$TAPDUEL/deploy" && pm2 reload ecosystem.config.js --update-env 2>&1 | tail -1); sleep 4
@@ -61,5 +61,5 @@ if bash "$TAPDUEL/deploy/update-vps.sh" > /tmp/tapduel.host-update.log 2>&1 && g
 else
   echo "The update did not finish. Putting the old setting back."
   printf '%s' "$CUR" > "$APP_HOST_FILE"; printf '%s' "$OLDLIST" > "$ALSO_FILE"; [ -s "$ALSO_FILE" ] || rm -f "$ALSO_FILE"
-  tail -12 /tmp/tapduel.host-update.log
+  tail -12 /tmp/matatu.host-update.log
 fi

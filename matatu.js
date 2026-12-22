@@ -306,7 +306,7 @@ module.exports = function mountMatatu(ctx) {
     for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, g.turns, s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Matatu stats:', e.message); } }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
-    try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: 0, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {}
+    try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: 0, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], totals: o.totals || [0, 0], reason: o.reason || '', turns: o.turns || 0, winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {}
     payTeamRewards(duel, [sa.uid, sb.uid]).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Matatu team rewards:', e.message));
     for (const s of [sa, sb]) {
       await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, myTotal: s.myTotal, oppTotal: s.oppTotal, why: s.why || '', net: s.net, payout: s.payout, oppTag: s._oppTag, finishedAt });

@@ -1,4 +1,4 @@
-// pm2 process definition for the Tap Duel backend on the Hostinger VPS (shared with Tap Duel).
+// pm2 process definition for the Matatu backend on the Hostinger VPS (shared with Matatu).
 //
 // Chosen over a raw systemd unit because this VPS deploys by SSH + rsync,
 // not a package manager: pm2 gives `pm2 reload` (zero-downtime, the process
@@ -8,7 +8,7 @@
 // alternative if the owner prefers it; nothing else in this pipeline
 // depends on pm2 specifically.
 //
-// Run from tapduel/deploy/ on the VPS: `pm2 start ecosystem.config.js`.
+// Run from deploy/ on the VPS: `pm2 start ecosystem.config.js`.
 // The working directory is set explicitly so pm2 can be started from any
 // cwd (a cron entry, a fresh SSH session) and still find server.js.
 // Secrets live in secrets.local.js, next to this file, on the VPS ONLY --
@@ -18,22 +18,22 @@
 // than assumed to exist -- pm2 still starts (server.js's own env validation,
 // e.g. service-account.js's loadServiceAccount, is what reports a missing
 // secret loudly, not a crash here).
-// Tap Duel's secrets live OUTSIDE the git checkout, in /srv/tapduel-secrets/, so a
-// pull can never overwrite them and Tap Duel's own secrets file is never read.
+// Matatu's secrets live OUTSIDE the git checkout, in /srv/matatu-secrets/, so a
+// pull can never overwrite them and Matatu's own secrets file is never read.
 let secrets = {};
-try { secrets = require('/srv/tapduel-secrets/secrets.local.js'); }
+try { secrets = require('/srv/matatu-secrets/secrets.local.js'); }
 catch (e) { try { secrets = require('./secrets.local.js'); } catch (e2) { secrets = {}; } }
 
 module.exports = {
   apps: [
     {
-      name: 'tapduel-server',
+      name: 'matatu-server',
       script: '../server.js',
       cwd: __dirname,
       instances: 1,
       exec_mode: 'fork',
       // The whole point of runTransaction being a fake, non-locking shim
-      // (see tapduel/CLAUDE.md, "Money-safety invariants") is that money
+      // (see CLAUDE.md, "Money-safety invariants") is that money
       // credits are guarded by IN-PROCESS locks (withLock()). Cluster mode
       // or more than one instance would put two Node processes each holding
       // their own lock table, and the very race those locks exist to close
@@ -52,8 +52,8 @@ module.exports = {
       exp_backoff_restart_delay: 1000,
       // Room for the graceful stop in server.js (requests in flight finish, up to 10 s) before pm2 forces the process down.
       kill_timeout: 12000,
-      out_file: '/root/.pm2/logs/tapduel-server-out.log',
-      error_file: '/root/.pm2/logs/tapduel-server-error.log',
+      out_file: '/root/.pm2/logs/matatu-server-out.log',
+      error_file: '/root/.pm2/logs/matatu-server-error.log',
       time: true,
     },
   ],

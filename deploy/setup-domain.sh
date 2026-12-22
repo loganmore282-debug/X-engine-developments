@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# ONE command for putting a bought domain on Tap Duel. It asks for the domain, then does everything (the same work as set-domain.sh).
+# ONE command for putting a bought domain on Matatu. It asks for the domain, then does everything (the same work as set-domain.sh).
 # The member app is on the domain itself (no sub-name); only the hidden admin panel uses a sub-address.
-#   bash /srv/tapduel-src/tapduel/deploy/setup-domain.sh
+#   bash /srv/matatu-src/deploy/setup-domain.sh
 # If the DNS records are not there yet it prints them and stops without changing anything: add them, wait 5-15 minutes, run this same command again
 # (it remembers the domain you typed, so you can just press Enter).
 set -u
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/tapduel-secrets}
+SECRETS=${TAPDUEL_SECRETS_DIR:-/srv/matatu-secrets}
 MEMORY="$SECRETS/last-domain"
 LAST=""; [ -s "$MEMORY" ] && LAST=$(tr -d '[:space:]' < "$MEMORY")
 echo
 echo "=============================================="
-echo "   Tap Duel: put your domain on the app"
+echo "   Matatu: put your domain on the app"
 echo "=============================================="
 echo
 if [ -n "$LAST" ]; then read -r -p "Type your domain [$LAST]: " DOM; DOM=${DOM:-$LAST}; else read -r -p "Type your domain (for example mybusiness.com): " DOM; fi
@@ -25,7 +25,7 @@ echo
 read -r -p "Is that right? Press Enter to continue, or Ctrl+C to stop: " _
 mkdir -p "$SECRETS" 2>/dev/null; (umask 077; printf '%s' "$DOM" > "$MEMORY") 2>/dev/null
 echo
-echo "--- Step 1 of 2: bringing Tap Duel up to date ---"
+echo "--- Step 1 of 2: bringing Matatu up to date ---"
 bash "$HERE/quick-update.sh" 2>&1 | tail -6
 echo
 echo "--- Step 2 of 2: the domain ---"
