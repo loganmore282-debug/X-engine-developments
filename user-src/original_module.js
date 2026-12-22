@@ -717,6 +717,169 @@ async function wdPoll(tok) {
 }
 
 /* ====================== MATATU (the real-time game screens) ====================== */
+/* mtConfetti({ intensity: 0.5-1.5, origin: 'cannons'|'top'|'both', duration: ms, zIndex: n })
+ * Canvas confetti with simple physics (ES5, no libraries). Returns { stop() }.
+ * A new call replaces the running one; nothing is drawn under reduced motion. */
+(function (win, doc) {
+  'use strict';
+
+  var M = Math, PI = M.PI, TAU = PI * 2;
+  var GOLDS = ['#ffb000', '#ffb000', '#ffd24a', '#ffd24a', '#ffe9a8', '#c98a10'];
+  var ACCENTS = ['#2de2ff', '#ff4d8d', '#52f0a5', '#7b61ff'];
+  var SIZES = [[9, 15], [2.2, 3.4], [2.8, 4.8], [5.5, 8.5]]; // size ranges per kind
+  var current = null; // the show now running
+
+  function rnd(a, b) { return a + M.random() * (b - a); }
+  function pick(list) { return list[(M.random() * list.length) | 0]; }
+
+  // Lighten (amt > 0) or darken (amt < 0) a #rrggbb colour.
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255];
+    return 'rgb(' + c.map(function (v) { return M.round(amt > 0 ? v + (255 - v) * amt : v * (1 + amt)); }) + ')';
+  }
+
+  win.mtConfetti = function (opts) {
+    opts = opts || {};
+    if (current) current.stop();
+    if (win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches) return { stop: function () {} };
+
+    var W = win.innerWidth, H = win.innerHeight;
+    var dpr = M.min(win.devicePixelRatio || 1, 2), dur = (opts.duration || 3500) / 1000;
+    // 120 pieces on phones (cap 140), 200 on wide screens.
+    var base = W <= 600 ? 120 : 200;
+    var total = M.round(base * M.max(0.5, M.min(1.17, opts.intensity || 1)));
+    var sc = M.max(0.8, M.min(1.8, H / 780)), G = 900 * sc; // speed scale, gravity (px/s^2)
+    var handle = { stop: stop }, parts = [], raf = 0, last = null, t = 0, done = false;
+
+    var cv = doc.createElement('canvas');
+    cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;width:' + W + 'px;height:' + H +
+      'px;z-index:' + (opts.zIndex || 99999);
+    cv.width = W * dpr | 0;
+    cv.height = H * dpr | 0;
+    doc.body.appendChild(cv);
+    var ctx = cv.getContext('2d');
+
+    // One piece: kind 0 paper, 1 ribbon, 2 circle, 3 star; vt = terminal speed.
+    function make(x, y, vx, vy, delay, life, vt) {
+      var r = M.random(), kind = r < 0.54 ? 0 : r < 0.69 ? 1 : r < 0.87 ? 2 : 3;
+      var q = M.random(), col = q < 0.6 ? pick(GOLDS) : q < 0.72 ? '#ffffff' : pick(ACCENTS);
+      var metal = M.random() < 0.35, z = rnd(0.55, 1.4); // z: fake depth
+      var w = rnd(SIZES[kind][0], SIZES[kind][1]) * z;
+      parts.push({
+        kind: kind, x: x, y: y, vx: vx, vy: vy, vt: vt * z, w: w,
+        h: kind === 0 ? w * rnd(0.45, 0.85) : kind === 1 ? rnd(24, 40) * z : w,
+        age: -delay, life: M.max(0.4, M.min(life, dur - delay)),
+        drag: rnd(1.4, 2.4), sw: rnd(0, TAU), swSpd: rnd(2, 5), swAmp: rnd(25, 80) * sc, // sway
+        tilt: rnd(0, TAU), tiltSpd: rnd(6, 16) * (M.random() < 0.5 ? -1 : 1), // flip
+        ang: rnd(0, TAU), spin: rnd(-4, 4) * (kind === 1 ? 0.4 : 1),
+        c1: metal ? shade(col, 0.4) : col, // front face
+        c2: shade(col, metal ? -0.35 : -0.18) // back face (metal: light/dark)
+      });
+    }
+
+    // Cannons: bottom corners, aimed inward, two volleys. Rain: from above the top.
+    function launch(n, cannons) {
+      for (var i = 0; i < n; i++) {
+        var left = i % 2 === 0, second = i > n * 0.65, a = rnd(56, 84) * PI / 180;
+        var v = rnd(1000, 2300) * sc;
+        if (cannons) make(left ? rnd(0, 12) : W - rnd(0, 12), H + 4, (left ? 1 : -1) * M.cos(a) * v, -M.sin(a) * v,
+          second ? rnd(0.3, 0.5) : rnd(0, 0.18), rnd(2.3, 3.3), rnd(230, 360) * sc);
+        else make(rnd(-10, W + 10), rnd(-50, -12), rnd(-30, 30), rnd(30, 120) * sc,
+          rnd(0, 0.9), rnd(2.4, 3), rnd(190, 300) * sc);
+      }
+    }
+    var nb = opts.origin === 'cannons' ? total : opts.origin === 'top' ? 0 : M.round(total * 0.58);
+    launch(nb, true);
+    launch(total - nb, false);
+
+    // Draw one piece; f = cos(spin angle) squashes it, which makes the flip.
+    function draw(p, f) {
+      var c = M.cos(p.ang) * dpr, s = M.sin(p.ang) * dpr, i;
+      var g = p.kind === 1 ? 1 : f < 0 ? M.min(f, -0.07) : M.max(f, 0.07); // never fully edge-on
+      ctx.setTransform(c, s, -s * g, c * g, p.x * dpr, p.y * dpr); // rotate, then flip-squash
+      ctx.fillStyle = ctx.strokeStyle = f > 0 ? p.c1 : p.c2;
+      ctx.beginPath();
+      if (p.kind === 0) { ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); return; }
+      if (p.kind === 1) { // ribbon: a wavy line, thinner when edge-on
+        ctx.lineWidth = p.w * (0.35 + 0.65 * M.abs(f));
+        for (i = 0; i <= 8; i++) ctx[i ? 'lineTo' : 'moveTo'](p.h * (i / 8 - 0.5), M.sin(p.tilt + i * 0.8) * p.h * 0.12);
+        ctx.stroke();
+        return;
+      }
+      if (p.kind === 2) ctx.arc(0, 0, p.w, 0, TAU);
+      else for (i = 0; i < 10; i++) { // 5-point star
+        var r = (i % 2 ? 0.45 : 1) * p.w;
+        ctx[i ? 'lineTo' : 'moveTo'](M.sin(i * PI / 5) * r, -M.cos(i * PI / 5) * r);
+      }
+      ctx.fill();
+    }
+
+    function step(dt) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var p = parts[i];
+        p.age += dt;
+        if (p.age < 0) continue; // not launched yet
+        var u = p.age / p.life;
+        if (u >= 1 || p.y > H + 60) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+        p.tilt += p.tiltSpd * dt;
+        var f = M.cos(p.tilt);
+        var e = M.exp(-p.drag * (0.6 + 0.4 * M.abs(f)) * dt); // wide face, more drag
+        p.vy = (p.vy + G * dt) * e;
+        p.vx *= e;
+        if (p.vy > p.vt) p.vy += (p.vt - p.vy) * M.min(1, 8 * dt); // ease to terminal speed
+        p.sw += p.swSpd * dt;
+        p.x += (p.vx + M.sin(p.sw) * p.swAmp) * dt;
+        p.y += p.vy * dt;
+        p.ang += p.spin * dt;
+        ctx.globalAlpha = u > 0.8 ? (1 - u) / 0.2 : 1; // fade during the last 20 % of life
+        draw(p, f);
+      }
+    }
+
+    function frame(now) {
+      raf = 0;
+      if (done) return;
+      var dt = last === null ? 0 : M.min((now - last) / 1000, 0.05); // no jumps after a stall
+      last = now;
+      t += dt;
+      step(dt);
+      if (t >= dur || !parts.length) stop(); else raf = win.requestAnimationFrame(frame);
+    }
+
+    function onVisibility() { // pause while the tab is hidden
+      if (doc.hidden) { win.cancelAnimationFrame(raf); raf = 0; }
+      else { last = null; raf = win.requestAnimationFrame(frame); }
+    }
+
+    function onResize() {
+      var w2 = win.innerWidth, h2 = win.innerHeight; if (!w2 || !h2) return;
+      cv.style.width = w2 + 'px'; cv.style.height = h2 + 'px'; cv.width = w2 * dpr | 0; cv.height = h2 * dpr | 0;
+      W = w2; H = h2;
+    }
+    function stop() {
+      if (done) return;
+      done = true;
+      win.cancelAnimationFrame(raf);
+      doc.removeEventListener('visibilitychange', onVisibility);
+      win.removeEventListener('resize', onResize);
+      if (cv.parentNode) doc.body.removeChild(cv);
+      parts.length = 0;
+      if (current === handle) current = null;
+    }
+
+    doc.addEventListener('visibilitychange', onVisibility);
+    win.addEventListener('resize', onResize); // the address bar sliding or the phone turning only re-fits the canvas: the show goes on
+    if (!doc.hidden) raf = win.requestAnimationFrame(frame);
+    current = handle;
+    return handle;
+  };
+})(window, document);
+
+/* the winner trophy: layered gold vector art (inline SVG, ids prefixed mtT), animated by .mt-trophy in mt.css */
+var MT_TROPHY = "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 300 340\" role=\"img\" aria-label=\"Gold trophy\"><defs><radialGradient id=\"mtTbg\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#ffd24a\" stop-opacity=\".26\"/><stop offset=\".55\" stop-color=\"#e0a020\" stop-opacity=\".09\"/><stop offset=\"1\" stop-color=\"#ffd24a\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"mtTsd\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#000\" stop-opacity=\".7\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"mtTrf\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#ffd24a\" stop-opacity=\".5\"/><stop offset=\"1\" stop-color=\"#ffd24a\" stop-opacity=\"0\"/></radialGradient><linearGradient id=\"mtTg\"><stop offset=\"0\" stop-color=\"#3d2000\"/><stop offset=\".1\" stop-color=\"#a86c08\"/><stop offset=\".22\" stop-color=\"#e9a91c\"/><stop offset=\".29\" stop-color=\"#ffd24a\"/><stop offset=\".35\" stop-color=\"#ffe685\"/><stop offset=\".53\" stop-color=\"#cf921a\"/><stop offset=\".64\" stop-color=\"#9a6208\"/><stop offset=\".74\" stop-color=\"#5e3400\"/><stop offset=\".82\" stop-color=\"#6e4200\"/><stop offset=\".89\" stop-color=\"#e6a82c\"/><stop offset=\".975\" stop-color=\"#5a3200\"/><stop offset=\"1\" stop-color=\"#3d2000\"/></linearGradient><linearGradient id=\"mtTgt\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff3b0\"/><stop offset=\".35\" stop-color=\"#ffd24a\"/><stop offset=\".7\" stop-color=\"#c98a10\"/><stop offset=\"1\" stop-color=\"#8a5500\"/></linearGradient><linearGradient id=\"mtTvd\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#2a1500\" stop-opacity=\"0\"/><stop offset=\".5\" stop-color=\"#2a1500\" stop-opacity=\".1\"/><stop offset=\"1\" stop-color=\"#2a1500\" stop-opacity=\".5\"/></linearGradient><radialGradient id=\"mtTin\" cx=\".5\" cy=\".28\" r=\".75\"><stop offset=\"0\" stop-color=\"#f6c23a\"/><stop offset=\".45\" stop-color=\"#b87a10\"/><stop offset=\".8\" stop-color=\"#5e3600\"/><stop offset=\"1\" stop-color=\"#2e1700\"/></radialGradient><linearGradient id=\"mtTiv\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff3b0\" stop-opacity=\".75\"/><stop offset=\".45\" stop-color=\"#ffd24a\" stop-opacity=\".15\"/><stop offset=\"1\" stop-color=\"#1c0d00\" stop-opacity=\".55\"/></linearGradient><linearGradient id=\"mtTbv\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#2a1500\" stop-opacity=\".7\"/><stop offset=\".3\" stop-color=\"#2a1500\" stop-opacity=\"0\"/><stop offset=\".6\" stop-color=\"#2a1500\" stop-opacity=\".42\"/><stop offset=\".72\" stop-color=\"#ffe27a\" stop-opacity=\".26\"/><stop offset=\".88\" stop-color=\"#2a1500\" stop-opacity=\".32\"/><stop offset=\"1\" stop-color=\"#1c0d00\" stop-opacity=\".62\"/></linearGradient><linearGradient id=\"mtTsp\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff8d0\" stop-opacity=\"0\"/><stop offset=\".14\" stop-color=\"#fffbe0\" stop-opacity=\".95\"/><stop offset=\".58\" stop-color=\"#fff3b0\" stop-opacity=\".62\"/><stop offset=\"1\" stop-color=\"#fff3b0\" stop-opacity=\"0\"/></linearGradient><linearGradient id=\"mtTlip\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".2\" stop-color=\"#fff\" stop-opacity=\".85\"/><stop offset=\".8\" stop-color=\"#ffd24a\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#ffd24a\" stop-opacity=\"0\"/></linearGradient><radialGradient id=\"mtTar\" gradientUnits=\"userSpaceOnUse\" cx=\"150\" cy=\"64\" r=\"150\" gradientTransform=\"translate(0 64) scale(1 .194) translate(0 -64)\"><stop offset=\".47\" stop-color=\"#1c0d00\" stop-opacity=\".62\"/><stop offset=\".53\" stop-color=\"#1c0d00\" stop-opacity=\".42\"/><stop offset=\".62\" stop-color=\"#1c0d00\" stop-opacity=\".2\"/><stop offset=\".78\" stop-color=\"#1c0d00\" stop-opacity=\".06\"/><stop offset=\"1\" stop-color=\"#1c0d00\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"mtTao\" cx=\".5\" cy=\".5\" r=\".5\"><stop offset=\"0\" stop-color=\"#1c0d00\" stop-opacity=\".1\"/><stop offset=\".72\" stop-color=\"#1c0d00\" stop-opacity=\".5\"/><stop offset=\"1\" stop-color=\"#1c0d00\" stop-opacity=\"0\"/></radialGradient><radialGradient id=\"mtTkn\" cx=\".36\" cy=\".3\" r=\".78\"><stop offset=\"0\" stop-color=\"#fffbe0\"/><stop offset=\".5\" stop-color=\"#d9981a\"/><stop offset=\".8\" stop-color=\"#7a4a00\"/><stop offset=\"1\" stop-color=\"#3d2000\"/></radialGradient><linearGradient id=\"mtTsa\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#1c0d00\" stop-opacity=\".7\"/><stop offset=\"1\" stop-color=\"#1c0d00\" stop-opacity=\"0\"/></linearGradient><linearGradient id=\"mtTpl\"><stop offset=\"0\" stop-color=\"#05060a\"/><stop offset=\".18\" stop-color=\"#1c202c\"/><stop offset=\".42\" stop-color=\"#0d0f16\"/><stop offset=\".7\" stop-color=\"#1a1d28\"/><stop offset=\"1\" stop-color=\"#04050a\"/></linearGradient><linearGradient id=\"mtTpv\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".16\"/><stop offset=\".12\" stop-color=\"#fff\" stop-opacity=\".02\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".55\"/></linearGradient><linearGradient id=\"mtTpt\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#10131b\"/><stop offset=\"1\" stop-color=\"#2a2e3c\"/></linearGradient><linearGradient id=\"mtTh1\" gradientUnits=\"userSpaceOnUse\" x1=\"14\" y1=\"64\" x2=\"100\" y2=\"164\"><stop offset=\"0\" stop-color=\"#ffe27a\"/><stop offset=\".4\" stop-color=\"#e9a91c\"/><stop offset=\"1\" stop-color=\"#8a5500\"/></linearGradient><linearGradient id=\"mtTsh\" x1=\"0\" x2=\"1\" y1=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\".5\" stop-color=\"#fffbe6\" stop-opacity=\".85\"/><stop offset=\"1\" stop-color=\"#fff\" stop-opacity=\"0\"/></linearGradient><radialGradient id=\"mtTgl\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".9\"/><stop offset=\".4\" stop-color=\"#fff3b0\" stop-opacity=\".35\"/><stop offset=\"1\" stop-color=\"#ffd24a\" stop-opacity=\"0\"/></radialGradient><path id=\"mtTHp\" d=\"M88,84C38,64 10,112 34,142C48,160 80,167 106,159\"/><path id=\"mtTB\" d=\"M78,64C76,108 90,156 116,184C124,192 128,195 132,199L168,199C172,195 176,192 184,184C210,156 224,108 222,64Z\"/><clipPath id=\"mtTcb\"><use href=\"#mtTB\"/></clipPath><mask id=\"mtTm\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"300\" height=\"340\"><g fill=\"#fff\"><use href=\"#mtTB\"/><ellipse cx=\"150\" cy=\"64\" rx=\"72\" ry=\"14\"/><path d=\"M132,199H168V209H159V258H184V266H200V277H216V291H84V277H100V266H116V258H141V209H132Z\"/><ellipse cx=\"150\" cy=\"233\" rx=\"20\" ry=\"12\"/></g><g stroke=\"#fff\" stroke-width=\"10\"><use href=\"#mtTHp\"/><use href=\"#mtTHp\" transform=\"translate(300 0) scale(-1 1)\"/></g></mask><g id=\"mtTgg\"><circle r=\"10\" fill=\"url(#mtTgl)\"/><path d=\"M0,-13C1.3,-3.6 3.6,-1.3 13,0C3.6,1.3 1.3,3.6 0,13C-1.3,3.6 -3.6,1.3 -13,0C-3.6,-1.3 -1.3,-3.6 0,-13Z\" fill=\"#fff\"/><path d=\"M-22,0L0,-1L22,0L0,1Z\" fill=\"#fff\" opacity=\".8\"/></g><ellipse id=\"mtTl\" rx=\"5.2\" ry=\"1.9\"/><g id=\"mtTwl\"><path fill=\"none\" d=\"M145.7,163.7L138.3,161.5L131.6,157.3L126,151.5L121.9,144.4L119.5,136.3L119.1,127.9L120.5,119.6L123.7,112\" stroke-width=\"1.1\"/><use href=\"#mtTl\" transform=\"translate(138.3 164.7) rotate(-203)\"/><use href=\"#mtTl\" transform=\"translate(139.8 159.4) rotate(-127)\"/><use href=\"#mtTl\" transform=\"translate(125.4 155.2) rotate(-174)\"/><use href=\"#mtTl\" transform=\"translate(129 151.4) rotate(-98)\"/><use href=\"#mtTl\" transform=\"translate(117.7 140.6) rotate(-148)\"/><use href=\"#mtTl\" transform=\"translate(122.5 138.8) rotate(-72)\"/><use href=\"#mtTl\" transform=\"translate(116.9 123.7) rotate(-123) scale(.85)\"/><use href=\"#mtTl\" transform=\"translate(121.8 124.1) rotate(-47) scale(.85)\"/><use href=\"#mtTl\" transform=\"translate(123.2 108.2) rotate(-98) scale(.85)\"/><use href=\"#mtTl\" transform=\"translate(127.2 110.5) rotate(-22) scale(.85)\"/></g><g id=\"mtTw\"><use href=\"#mtTwl\"/><use href=\"#mtTwl\" transform=\"translate(300 0) scale(-1 1)\"/></g><path id=\"mtTst\" d=\"M150,113L154.3,124L166.2,124.7L157,132.3L160,143.8L150,137.4L140,143.8L143,132.3L133.8,124.7L145.7,124Z\"/></defs><ellipse cx=\"150\" cy=\"168\" rx=\"150\" ry=\"168\" fill=\"url(#mtTbg)\"/><ellipse cx=\"150\" cy=\"331\" rx=\"146\" ry=\"9\" fill=\"url(#mtTsd)\"/><path d=\"M52,302H248V322Q248,326 244,326H56Q52,326 52,322Z\" fill=\"url(#mtTpl)\"/><path d=\"M52,302H248V326H52Z\" fill=\"url(#mtTpv)\"/><g stroke=\"#fff\" stroke-linecap=\"round\"><path d=\"M58,311C90,304 112,321 150,313S222,306 242,318\" stroke-width=\".7\" opacity=\".09\"/><path d=\"M70,323C104,314 128,322 172,316S216,320 240,322\" stroke-width=\".6\" opacity=\".07\"/></g><path d=\"M66,288H234L248,302H52Z\" fill=\"url(#mtTpt)\"/><path d=\"M66,288H234\" stroke=\"#fff\" stroke-width=\".8\" opacity=\".3\"/><path d=\"M92,288H150L128,302H52Z\" fill=\"#fff\" opacity=\".07\"/><rect x=\"52\" y=\"302\" width=\"196\" height=\"2.8\" fill=\"url(#mtTg)\"/><path d=\"M52,305H248\" stroke=\"#000\" stroke-opacity=\".5\" stroke-width=\".8\"/><rect x=\"117\" y=\"309\" width=\"66\" height=\"13\" rx=\"1.6\" fill=\"#3d2000\"/><rect x=\"118\" y=\"310\" width=\"64\" height=\"11\" rx=\"1.2\" fill=\"url(#mtTgt)\"/><path d=\"M118,310.4H182\" stroke=\"#fff\" stroke-width=\".7\" opacity=\".8\"/><rect x=\"126\" y=\"313.4\" width=\"48\" height=\"1.3\" rx=\".6\" fill=\"#6d4100\" opacity=\".85\"/><rect x=\"134\" y=\"316.2\" width=\"32\" height=\"1.3\" rx=\".6\" fill=\"#6d4100\" opacity=\".7\"/><ellipse cx=\"150\" cy=\"294\" rx=\"86\" ry=\"8\" fill=\"url(#mtTrf)\"/><path d=\"M84,277V291A66,8 0 0 0 216,291V277Z\" fill=\"url(#mtTg)\"/><path d=\"M84,277V291A66,8 0 0 0 216,291V277Z\" fill=\"url(#mtTvd)\"/><ellipse cx=\"150\" cy=\"277\" rx=\"66\" ry=\"8\" fill=\"url(#mtTgt)\"/><path d=\"M84,277A66,8 0 0 0 216,277\" stroke=\"#fff3b0\" stroke-width=\".9\" opacity=\".7\"/><ellipse cx=\"150\" cy=\"277.6\" rx=\"54\" ry=\"7.2\" fill=\"url(#mtTao)\"/><path d=\"M100,266V277A50,6.5 0 0 0 200,277V266Z\" fill=\"url(#mtTg)\"/><path d=\"M100,266V277A50,6.5 0 0 0 200,277V266Z\" fill=\"url(#mtTvd)\"/><ellipse cx=\"150\" cy=\"266\" rx=\"50\" ry=\"6.5\" fill=\"url(#mtTgt)\"/><path d=\"M100,266A50,6.5 0 0 0 200,266\" stroke=\"#fff3b0\" stroke-width=\".9\" opacity=\".7\"/><ellipse cx=\"150\" cy=\"266.6\" rx=\"39\" ry=\"5.4\" fill=\"url(#mtTao)\"/><path d=\"M116,258V266A34,5 0 0 0 184,266V258Z\" fill=\"url(#mtTg)\"/><ellipse cx=\"150\" cy=\"258\" rx=\"34\" ry=\"5\" fill=\"url(#mtTgt)\"/><ellipse cx=\"150\" cy=\"258.6\" rx=\"27\" ry=\"4\" fill=\"url(#mtTao)\"/><path d=\"M139,244C139,252 124,254 116,258A34,5 0 0 0 184,258C176,254 161,252 161,244Z\" fill=\"url(#mtTg)\"/><path d=\"M116,258A34,5 0 0 0 184,258\" stroke=\"#fff3b0\" stroke-width=\".8\" opacity=\".6\"/><rect x=\"139\" y=\"244\" width=\"22\" height=\"12\" fill=\"url(#mtTsa)\" opacity=\".8\"/><path d=\"M137,242V246A13,3 0 0 0 163,246V242Z\" fill=\"url(#mtTg)\"/><ellipse cx=\"150\" cy=\"242\" rx=\"13\" ry=\"3\" fill=\"url(#mtTgt)\"/><ellipse cx=\"150\" cy=\"233\" rx=\"22\" ry=\"13.5\" fill=\"url(#mtTkn)\"/><path d=\"M135,226C140,222 146,221 152,221\" stroke=\"#fff\" stroke-width=\"1.6\" stroke-linecap=\"round\" opacity=\".9\"/><path d=\"M137,219V223A13,3 0 0 0 163,223V219Z\" fill=\"url(#mtTg)\"/><ellipse cx=\"150\" cy=\"219\" rx=\"13\" ry=\"3\" fill=\"url(#mtTgt)\"/><path d=\"M141,206V220A9,2.4 0 0 0 159,220V206Z\" fill=\"url(#mtTg)\"/><rect x=\"141\" y=\"205\" width=\"18\" height=\"16\" fill=\"url(#mtTsa)\"/><path d=\"M131,199V207A19,3.6 0 0 0 169,207V199Z\" fill=\"url(#mtTg)\"/><ellipse cx=\"150\" cy=\"199\" rx=\"19\" ry=\"3.6\" fill=\"url(#mtTgt)\"/><g id=\"mtTHl\"><g><use href=\"#mtTHp\" stroke=\"#3b1f00\" stroke-width=\"14\" opacity=\".6\"/><use href=\"#mtTHp\" stroke=\"url(#mtTh1)\" stroke-width=\"12\"/><use href=\"#mtTHp\" stroke=\"#4a2800\" stroke-width=\"2\" opacity=\".55\" transform=\"translate(2.2 2.4)\"/><use href=\"#mtTHp\" stroke=\"#fff3b0\" stroke-width=\"3\" stroke-dasharray=\"58 400\" transform=\"translate(-1.6 -1.6)\"/></g></g><use href=\"#mtTHl\" transform=\"translate(300 0) scale(-1 1)\"/><use href=\"#mtTHp\" transform=\"translate(300 0) scale(-1 1)\" stroke=\"#1c0d00\" stroke-width=\"12\" stroke-linecap=\"round\" opacity=\".3\"/><use href=\"#mtTB\" fill=\"url(#mtTg)\"/><g clip-path=\"url(#mtTcb)\"><rect x=\"70\" y=\"64\" width=\"160\" height=\"135\" fill=\"url(#mtTbv)\"/><rect x=\"70\" y=\"60\" width=\"160\" height=\"80\" fill=\"url(#mtTar)\"/><path d=\"M70,97.4A80,13.7 0 0 0 230,97.4\" stroke=\"#2a1500\" stroke-width=\"2.2\" opacity=\".6\"/><path d=\"M70,100.4A80,13.7 0 0 0 230,100.4\" stroke=\"#fff3b0\" stroke-width=\"1.4\" opacity=\".7\"/><path d=\"M90,159.6A60,10 0 0 0 210,159.6\" stroke=\"#2a1500\" stroke-width=\"2\" opacity=\".6\"/><path d=\"M90,162.4A60,10 0 0 0 210,162.4\" stroke=\"#fff3b0\" stroke-width=\"1.3\" opacity=\".6\"/><g opacity=\".8\"><use href=\"#mtTwl\" fill=\"#fff3b0\" stroke=\"#fff3b0\" transform=\"translate(.9 .9)\"/><use href=\"#mtTwl\" fill=\"#fff3b0\" stroke=\"#fff3b0\" transform=\"translate(300.9 .9) scale(-1 1)\"/><g transform=\"translate(.9 .9)\"><use href=\"#mtTst\" fill=\"#fff3b0\" stroke=\"#fff3b0\" stroke-width=\"1\"/></g></g><use href=\"#mtTw\" fill=\"#5a3200\" stroke=\"#5a3200\" opacity=\".85\"/><use href=\"#mtTst\" fill=\"#6a3c00\" stroke=\"#4a2800\" stroke-width=\".8\" opacity=\".9\"/><path d=\"M96,78C91,112 98,150 120,181L127,177C108,147 103,112 106,78Z\" fill=\"url(#mtTsp)\"/><path d=\"M212,82C214,118 204,150 186,178L181,174C196,148 205,118 205,82Z\" fill=\"url(#mtTsp)\" opacity=\".5\"/></g><ellipse cx=\"80\" cy=\"90\" rx=\"6.5\" ry=\"9\" transform=\"rotate(-12 80 90)\" fill=\"url(#mtTkn)\"/><ellipse cx=\"220\" cy=\"90\" rx=\"6.5\" ry=\"9\" transform=\"rotate(12 220 90)\" fill=\"url(#mtTkn)\"/><circle cx=\"102\" cy=\"159\" r=\"5.5\" fill=\"url(#mtTkn)\"/><circle cx=\"198\" cy=\"159\" r=\"5.5\" fill=\"url(#mtTkn)\"/><ellipse cx=\"150\" cy=\"64\" rx=\"72\" ry=\"14\" fill=\"url(#mtTg)\"/><ellipse cx=\"150\" cy=\"65\" rx=\"66.5\" ry=\"11\" fill=\"#2e1700\"/><ellipse cx=\"150\" cy=\"65\" rx=\"66\" ry=\"10.6\" fill=\"url(#mtTin)\"/><ellipse cx=\"150\" cy=\"64\" rx=\"63\" ry=\"9\" fill=\"url(#mtTiv)\"/><path d=\"M84,66A66,10.6 0 0 1 216,66\" stroke=\"#fff3b0\" stroke-width=\".9\" opacity=\".5\"/><path d=\"M79.5,61A71,13 0 0 1 220.5,61\" stroke=\"#fff\" stroke-width=\"1\" opacity=\".8\"/><path d=\"M78,64A72,14 0 0 0 222,64\" stroke=\"url(#mtTlip)\" stroke-width=\"1.3\"/><g mask=\"url(#mtTm)\"><g transform=\"rotate(24 150 170)\"><rect class=\"mt-shine\" x=\"-80\" y=\"-40\" width=\"58\" height=\"420\" fill=\"url(#mtTsh)\" opacity=\"0\"/></g></g><g transform=\"translate(105 104) scale(1.05)\"><use href=\"#mtTgg\" class=\"mt-gl mt-gl1\"/></g><g transform=\"translate(93 58) scale(0.8)\"><use href=\"#mtTgg\" class=\"mt-gl mt-gl2\"/></g><g transform=\"translate(141 226) scale(0.7)\"><use href=\"#mtTgg\" class=\"mt-gl mt-gl3\"/></g><g transform=\"translate(26 116) scale(0.75)\"><use href=\"#mtTgg\" class=\"mt-gl mt-gl4\"/></g><g transform=\"translate(197 55) scale(0.6)\"><use href=\"#mtTgg\" class=\"mt-gl mt-gl5\"/></g></svg>";
+
 /* ====================== MATATU ======================
    Two members, the same entry fee. The server pairs them, deals 5 cards each and runs the game: it checks every move, keeps both hands and the stock (the other player's
    cards are never sent to this phone), plays a turn for a player who is too slow, and pays the whole pot to the winner. This screen only shows what the server says and sends
@@ -1260,12 +1423,11 @@ function tdRenderResult(main){
   var title = w ? 'You won!' : d ? (v.why === 'voided' ? 'Game cancelled' : 'It\'s a draw') : 'You lost', amt = w ? '+' + tdMoney(v.net) : d ? '0' : '-' + tdMoney(Math.abs(v.net));
   var why = mtWhyText(v, w, d);
   var sub = w ? 'The whole pot is in your wallet.' : d ? (v.why === 'voided' ? 'Your entry fee is back in your wallet.' : 'Your entry fee went back to your wallet.') : 'So close. Take your revenge.';
-  var conf = ''; if (w) for (var i = 0; i < 34; i++) conf += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--r:' + Math.round(Math.random() * 720 - 360) + 'deg;--d:' + (Math.random() * .7).toFixed(2) + 's;--t:' + (2.2 + Math.random() * 1.6).toFixed(2) + 's;--c:' + ['#ffb000', '#ffd45a', '#fff', '#ffb000', '#ffe9a8'][i % 5] + '"></i>';
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
   var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p></details>' : '';
-  main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '"><div class="td-conf">' + conf + '</div>'
-    + '<div class="td-medal">' + (w ? TD_ICON.trophy : d ? TD_ICON.flag : TD_ICON.cards) + '</div><h2>' + title + '</h2><p>' + sub + '</p>'
+  main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
+    + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
     + '<div class="td-score"><div>' + tdAvatar('you', 'me') + '<small>You</small><b>' + (v.myTotal || 0) + '</b><em>' + (v.myCards || 0) + ' left</em></div><div class="td-sbar"><i style="width:50%"></i></div><div>' + tdAvatar((v.opp || {}).tag, 'opp') + '<small>' + esc((v.opp || {}).tag || 'Player') + '</small><b>' + (v.oppTotal || 0) + '</b><em>' + (v.oppCards || 0) + ' left</em></div></div>'
     + '<p class="mt-why">' + esc(why) + '</p>' + theirs + tdEmoRow()
@@ -1273,7 +1435,7 @@ function tdRenderResult(main){
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.cards + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) { mtSfx('mt_win', .9); tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
+  if (w) { mtSfx('mt_win', .9); try { if (window.mtConfetti) window._mtShow = window.mtConfetti({ origin: 'both', intensity: 1, duration: 3800, zIndex: 9000 }); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
 }
 
 
@@ -1327,8 +1489,8 @@ function tdCountUp(el, to, sign, ms){
   if (!el || !to) return; var t0 = Date.now(), dur = ms || 900;
   (function step(){ var k = Math.min(1, (Date.now() - t0) / dur), e = ms ? 1 - Math.pow(1 - k, 1.6) : 1 - Math.pow(1 - k, 3); el.textContent = sign + tdMoney(Math.round(to * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step); })();
 }
-window.tdLobby = async function(){ _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); };
-window.tdAgain = async function(){
+window.tdLobby = async function(){ try { if (window._mtShow) window._mtShow.stop(); } catch (e) {} _td.seat = null; _td.phase = 'lobby'; await loadDuelConfig(true); tdRender(); };
+window.tdAgain = async function(){ try { if (window._mtShow) window._mtShow.stop(); } catch (e) {}
   var t = ((_td.cfg || {}).tiers || [])[_td.tier], bal = Number((S.acct || {}).walletBalance) || 0;
   await tdLobby(); if (t && bal + 0.5 >= t.stake) tdJoin();
 };

@@ -72,6 +72,10 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       await sleep(60);
     }
     await A.waitForSelector('.td-res', { timeout: 15000 }); await Bp.waitForSelector('.td-res', { timeout: 15000 }); await sleep(700);
+    const cvA = await A.evaluate(() => document.querySelectorAll('body > canvas').length), cvB = await Bp.evaluate(() => document.querySelectorAll('body > canvas').length);
+    const winText = await A.locator('.td-res').innerText(), drawGame = /draw/i.test(winText) && /draw/i.test(await Bp.locator('.td-res').innerText());
+    ok(drawGame || cvA + cvB === 1, 'the confetti canvas runs on the winner phone only', [cvA, cvB]);
+    if (cvA) await shot(A, '08-confetti-winner'); else if (cvB) await shot(Bp, '08-confetti-winner');
     const ra = await A.locator('.td-res').innerText(), rb = await Bp.locator('.td-res').innerText();
     ok(/You won!|You lost|draw/i.test(ra) && /You won!|You lost|draw/i.test(rb), 'both phones show a result', [ra.slice(0, 60), rb.slice(0, 60)]);
     ok(/Fair shuffle proof/.test(ra), 'the fair-shuffle proof is on the result');

@@ -758,6 +758,28 @@ body.td-open{overflow:hidden}
 @keyframes mtDuoR{50%{transform:rotate(9deg) translateY(-3px);}}
 @media (prefers-reduced-motion:reduce){.mt-dc.l,.mt-dc.r{animation:none;}}
 
+/* ---- the winner trophy (gold, with a slow shine and twinkling glints) ---- */
+/* Matatu win trophy: usage <div class="mt-trophy"> + inline trophy.svg */
+.mt-trophy{width:132px;height:150px;display:block;margin:0 auto -2px}
+.mt-trophy svg{width:100%;height:100%;display:block;overflow:visible;transform-origin:50% 75%;
+  animation:mtT-pop .7s cubic-bezier(.22,.9,.3,1) both}
+.mt-trophy .mt-gl{transform-box:fill-box;transform-origin:center;opacity:.95;
+  animation:mtT-tw 2.6s ease-in-out infinite both}
+.mt-trophy .mt-gl1{animation-delay:.9s}
+.mt-trophy .mt-gl2{animation-delay:1.7s;animation-duration:3s}
+.mt-trophy .mt-gl3{animation-delay:2.3s;animation-duration:2.4s}
+.mt-trophy .mt-gl4{animation-delay:1.2s;animation-duration:3.2s}
+.mt-trophy .mt-gl5{animation-delay:2.9s;animation-duration:2.8s}
+.mt-trophy .mt-shine{animation:mtT-shine 5.5s ease-in-out 1.1s infinite}
+@keyframes mtT-pop{0%{transform:scale(.6);opacity:0}55%{transform:scale(1.07);opacity:1}78%{transform:scale(.98)}100%{transform:scale(1);opacity:1}}
+@keyframes mtT-tw{0%,100%{opacity:0;transform:scale(.2)}45%,55%{opacity:1;transform:scale(1)}}
+@keyframes mtT-shine{0%{transform:translateX(0);opacity:0}4%{opacity:1}26%{opacity:1}30%,100%{transform:translateX(480px);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .mt-trophy svg,.mt-trophy .mt-gl,.mt-trophy .mt-shine{animation:none!important}
+  .mt-trophy .mt-gl{opacity:.9;transform:none}
+}
+
+
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>
 <script data-tapduel-idle>
