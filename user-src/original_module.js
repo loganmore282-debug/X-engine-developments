@@ -1107,7 +1107,7 @@ function tdRenderLobby(main){
     return '<div class="td-h ' + cls + '"><span class="td-hc">' + word + '</span><div><b>You vs ' + esc(h.tag || 'Player') + '</b><small>Card total ' + h.myTotal + ' to ' + h.oppTotal + (h.why === 'voided' ? ' - cancelled' : '') + '</small></div><em>' + amt + '</em></div>';
   }).join('');
   var can = bal + 0.5 >= t.stake;
-  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="mt-duo"><span class="mt-dc l">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '</span><span class="mt-dc r">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '</span></div>'
+  main.innerHTML = '<div class="td-lobby"><section class="td-hero"><div class="mt-duo"><span class="mt-rig"><span class="mt-dc l"><span class="mt-fl">' + mtCard('AS', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span><span class="mt-dc r"><span class="mt-fl">' + mtCard('KH', 'demo', 'tabindex="-1" disabled') + '<i class="mt-c back mt-bk" aria-hidden="true"><u></u></i></span></span></span></div>'
     + '<h3>Empty your hand first.</h3><p>Face a real player. The first to play all the cards takes the whole pot.</p>'
     + '<div class="td-online"><i></i>' + (online > 0 ? '<b>' + online + '</b> ' + (online === 1 ? 'player in the arena' : 'players in the arena') : 'Be the first in the arena') + '</div></section>'
     + '<h4 class="td-h4">Choose your entry fee</h4><div class="td-stakes">' + stakes + '</div>'
