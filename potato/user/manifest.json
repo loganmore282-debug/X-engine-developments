@@ -1,8 +1,7 @@
 {
   "name": "Potato",
   "short_name": "Potato",
-  "description": "Potato — investissez, gagnez un revenu chaque jour et développez votre équipe.",
-  "lang": "fr",
+  "description": "Potato — invest, earn daily income, and grow your team.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
