@@ -48,13 +48,9 @@ ok(/ADMIN_TOTP_SECRET = '';/.test(rd('deploy/setup-admin-code.js')), 'switching 
 const dbs = rd('db.js'); ok(/\['memberSessions', \{ expiresAt: 1 \}, \{ expireAfterSeconds: 86400 \}\]/.test(dbs) && /\['adminSessions',  \{ expiresAt: 1 \}, \{ expireAfterSeconds: 86400 \}\]/.test(dbs), 'expired login sessions are deleted by the database');
 ok(/\['pendingDeposits', \{ createdAt: -1 \}\]/.test(dbs) && /\['withdrawals',     \{ createdAt: -1 \}\]/.test(dbs) && /\['transactions',    \{ createdAt: -1 \}\]/.test(dbs), 'the admin lists have a createdAt index');
 for (const f of ['user/sw.js', 'admin/sw.js']) ok(/if \(resp && resp\.ok\)/.test(rd(f)), f + ' never stores a failed answer in the cache');
-// runtime-tester findings: stuck PesaJet payouts, automatic mode starvation, lost deposits
-// callbacks (webhooks)
-// nginx: callbacks get their own wide rate zone, no user-agent wall on the hook host, 308 instead of 301
+// no payment gateway left in the web server config: no callback location, no hook rate zone, no webhook-only host
 { const g = require('child_process').execFileSync('node', ['deploy/make-nginx.js', 'prod', 'a.example.com', 'Tq5m8zr', 'b.example.com'], { encoding: 'utf8', env: { ...process.env, POTATO_HOOK_TOKEN: '0123456789abcdef0123456789abcdef', POTATO_HOOK_HOST: 'h.example.com' } });
-  ok(/zone=potato_hook:10m rate=50r\/s/.test(g) && (g.match(/limit_req zone=potato_hook burst=300 nodelay/g) || []).length >= 3, 'payment callbacks (hook host, MarzPay deposit and payout) use their own wide rate zone, not the shared 20/s one');
-  const hostBlock = g.slice(g.indexOf('server_name h.example.com'));
-  ok(!/potato_bad_ua/.test(hostBlock.slice(0, hostBlock.indexOf('location / { return 404; }'))), 'the webhook-only host has no user-agent wall'); }
+  ok(!/potato_hook|deposit\/callback|withdraw\/callback|server_name h\.example\.com/.test(g), 'nginx has no payment callback location, no hook rate zone and no webhook-only host'); }
 ok(/return 308 https:/.test(rd('deploy/update-vps.sh')), 'update-vps.sh turns certbot\'s 301 into 308 so a POST callback keeps its body when it is redirected');
 ok(/maxretry = 3/.test(rd('deploy/fail2ban/potato.local').slice(rd('deploy/fail2ban/potato.local').indexOf('[potato-badua]'), rd('deploy/fail2ban/potato.local').indexOf('[potato-adminlogin]'))), 'one odd sender name no longer bans an address for a day');
 ok(/async function finishSignupToLogin\(typedPhone\)/.test(mod) && /if \(signupFlow\) \{ await finishSignupToLogin\(regTypedPhone\); return; \}/.test(mod) && /if \(ph\) ph\.value = typedPhone;/.test(mod), 'after signing up the member lands on Login with the number already filled in (only the password is typed)');

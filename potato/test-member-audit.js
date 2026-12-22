@@ -146,12 +146,12 @@ async function main(){
   w.openDepositSheet();assert.equal(d.querySelectorAll('.pt-note').length,4,'four deposit notes');
   assert.match(d.querySelector('.pt-notes').textContent,/Minimum deposit amount: UGX 15,000/);assert.equal(d.querySelectorAll('#depPays').length,0,'no gateway pay buttons exist any more');
   d.querySelector('#depAmount').value='15000';assert(!d.querySelector('#depPhone'),'Deposit has no phone box: the request goes to the member\'s own number');
-  { // Deposit goes to the payment pages (select network, approve on the phone): the amount is checked first, nothing is posted by the sheet itself
-    w.STATE.settings=Object.assign({},w.STATE.settings,{marzpayOn:true,depositAvailable:true});
-    let opened=null;w.ptGpStart=async amt=>{opened=amt;};
+  { // Deposit goes to the MTN / Airtel payment pages: the amount is checked first, nothing is posted by the sheet itself
+    w.STATE.settings=Object.assign({},w.STATE.settings,{manualPay:true,depositAvailable:true});
+    let opened=null;w.openManualPayFlow=async amt=>{opened=amt;};
     w.closeSheet&&w.closeSheet();w.openDepositSheet();d.querySelector('#depAmount').value='15000';
-    await w.submitDeposit();await new Promise(r=>setTimeout(r,700));
-    assert.equal(opened,15000,'Pay opens the payment pages with the typed amount');
+    await w.submitDeposit();
+    assert.equal(opened,15000,'Pay opens the MTN / Airtel payment pages with the typed amount');
     assert(!d.querySelector('#depStatusBg'),'the old waiting page is gone');
   }
   { // Home does not redraw itself when nothing changed (a redraw restarts the icon pop, the banner and the Buy glow)

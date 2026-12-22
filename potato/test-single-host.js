@@ -111,26 +111,14 @@ function boot(file, scope) {
   const del2 = await a.activate(['potato-admin-shell-v1', curA, curU, 'potato-brand-v1']);
   eq(del2, ['potato-admin-shell-v1'], "the admin worker clears only its own old caches, never the member app's");
   const r = a.fetchEvent('https://h.example/k7x2/admin/stats'); eq(r.responded, 1, 'the panel passes /k7x2 straight to the network');
-  { // secret PesaJet webhook address
+  { // no payment gateway: nginx carries no gateway webhook, callback or rate zone, whatever the old settings say
     const g = (env, ...a) => require('child_process').execFileSync('node', ['deploy/make-nginx.js', ...a], { encoding: 'utf8', env: { ...process.env, ...env } });
-    const base = g({ POTATO_HOOK_TOKEN: '' }, 'prod', 'example.com', 'Tq5m8zr', 'adm.example.com');
-    ok(!/h-[a-z0-9]{16}/.test(base) && ['pesajet', 'tavupay', 'lworxpay', 'obpay'].every(g => base.includes('location = /k7x2/' + g + '/webhook { return 404; }')), 'no token: there is no secret webhook address, and every gateway webhook address is shut (404) from outside, so none can be reached');
-    ok(!/location = \/k7x2\/pesajet\/webhook \{ return 404; \}/.test(g({ POTATO_HOOK_TOKEN: '' }, 'prod', 'example.com', 'Tq5m8zr', 'adm.example.com').split('server {').filter(b => /server_name adm\.example\.com/.test(b)).join('')), 'and the admin host carries none of it');
-    const T = 'abcdef0123456789abcd';
-    const tok = g({ POTATO_HOOK_TOKEN: T }, 'prod', 'example.com', 'Tq5m8zr', 'adm.example.com');
-    ok(tok.includes('location = /k7x2/h-' + T + '/pesajet {') && tok.includes('rewrite ^ /pesajet/webhook break;'), 'token: the secret address maps to Node /pesajet/webhook');
-    ok(tok.includes('location = /k7x2/pesajet/webhook { return 404; }'), 'token: the plain webhook address answers 404');
-    eq(tok.split('/h-' + T + '/pesajet').length - 1, 1, 'token: the secret address is in the member block only, not on the admin host');
-    const closedBlock = base.match(/    # no secret webhook address exists yet[\s\S]*?location = \/k7x2\/obpay\/webhook \{ return 404; \}\n/)[0];
-    eq(tok.replace(/    # secret PesaJet webhook address[\s\S]*?location = \/k7x2\/obpay\/webhook \{ return 404; \}\n/, () => closedBlock), base, 'token: nothing else in the file changes (the secret addresses take the place of the "all shut" block)');
-    const hh = g({ POTATO_HOOK_TOKEN: T, POTATO_HOOK_HOST: 'hook.example.com' }, 'prod', 'example.com', 'Tq5m8zr', 'adm.example.com');
-    ok(/server_name hook\.example\.com;/.test(hh) && hh.includes('location = /h-' + T + '/pesajet {') && hh.includes('location / { return 404; }'), 'hook host: its own block serves only the secret address, everything else 404');
-    ok(!hh.includes('/k7x2/h-' + T), 'hook host: the member host no longer carries the secret address');
-    ok(hh.includes('location = /k7x2/pesajet/webhook { return 404; }'), 'hook host: the plain address is still closed on the member host');
-    eq(hh.split('server_name ').length - 1, 3, 'hook host: member, admin and hook blocks');
-    let r2 = false; try { g({ POTATO_HOOK_HOST: 'hook.example.com' }, 'prod', 'example.com', 'Tq5m8zr'); } catch (e) { r2 = true; } ok(r2, 'a hook host without a token is refused');
-    let r3 = false; try { g({ POTATO_HOOK_TOKEN: T, POTATO_HOOK_HOST: 'bad host' }, 'prod', 'example.com', 'Tq5m8zr'); } catch (e) { r3 = true; } ok(r3, 'a malformed hook host is refused');
-    let refused = false; try { g({ POTATO_HOOK_TOKEN: 'Bad Token!' }, 'prod', 'example.com', 'Tq5m8zr'); } catch (e) { refused = true; } ok(refused, 'a malformed token is refused');
+    for (const env of [{ POTATO_HOOK_TOKEN: '' }, { POTATO_HOOK_TOKEN: 'abcdef0123456789abcd', POTATO_HOOK_HOST: 'hook.example.com' }]) {
+      const conf = g(env, 'prod', 'example.com', 'Tq5m8zr', 'adm.example.com');
+      ok(!/pesajet|tavupay|lworxpay|obpay|marzpay|potato_hook|\/deposit\/callback|\/withdraw\/callback|h-[a-z0-9]{16}/i.test(conf), 'nginx has no gateway webhook, callback or hook rate zone (' + (env.POTATO_HOOK_HOST ? 'old hook settings are ignored' : 'plain') + ')');
+      ok(!/server_name hook\.example\.com/.test(conf), 'and no webhook-only host block');
+    }
+    eq(g({}, 'prod', 'example.com', 'Tq5m8zr', 'adm.example.com').split('server_name ').length - 1, 2, 'the member and the admin host are the only blocks');
   }
   console.log(`PASS: one host for app, API and admin (${n} checks)`); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

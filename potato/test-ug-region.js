@@ -1,6 +1,6 @@
 'use strict';
 // POTATO IS UGANDA: the region (UGX, +256, nine digits, UTC+3), the phone formats a member may type, the login address, the money label, the Kampala midnight / "today", the client's own
-// offline defaults, and the clean-out of the older Cote d'Ivoire / Ethiopia periods (no leftover currency, dialling code, gateway or language in the code). The functions are LIFTED out of
+// offline defaults, and the clean-out of the older Cote d'Ivoire / Ethiopia / gateway periods (no leftover currency, dialling code, gateway or language in the code). The functions are LIFTED out of
 // server.js and user-src/original_module.js and run: nothing is restated here.
 const fs = require('fs'), assert = require('node:assert/strict');
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
@@ -84,10 +84,13 @@ eq(C.walletLocalPhone('+256772123456'), '0772123456', 'a saved wallet shows with
 threw = false; try { C.formatPhoneDisplay('+2250707070707'); C.walletLocalPhone('+2250707070707'); C.formatPhoneDisplay(''); C.formatPhoneDisplay(null); } catch (e) { threw = true; } ok(!threw, 'the app never throws on a stored +225 number');
 // ---- the older periods are gone from the code
 const files = { 'server.js': src, 'user-src/original_module.js': client, 'user-src/index.html': fs.readFileSync(__dirname + '/user-src/index.html', 'utf8'), 'admin-src/index.html': fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8'),
-  'user-src/gp-pay.js': fs.readFileSync(__dirname + '/user-src/gp-pay.js', 'utf8'), 'marzpay.js': fs.readFileSync(__dirname + '/marzpay.js', 'utf8'), 'pesajet.js': fs.readFileSync(__dirname + '/pesajet.js', 'utf8') };
+  'pay-logos.js': fs.readFileSync(__dirname + '/pay-logos.js', 'utf8') };
+// the payment gateways are gone: no file of theirs, and no word of them in the sources (the member's recharge is manual, MTN / Airtel numbers set in admin)
+for (const gone of ['marzpay.js', 'pesajet.js', 'user-src/gp-pay.js']) ok(!fs.existsSync(__dirname + '/' + gone), gone + ' is deleted');
 for (const [f, text] of Object.entries(files)) {
   const bare = text.replace(/data:[a-z/+.-]+;base64,[A-Za-z0-9+/=]+/g, '');   // pictures and fonts are not words
-  for (const [re, what] of [[/FCFA|\bXOF\b/, 'FCFA / XOF'], [/\bWave\b/, 'Wave'], [/\+225|\b225\d{8,}/, '+225'], [/C[oô]te d.Ivoire|Ivory|Ivorian/i, "Cote d'Ivoire"], [/Telebirr|Ethiopia|\bETB\b|\+251/, 'Ethiopia'], [/Orange Money/, 'Orange Money']])
-    ok(!re.test(bare), f + ' has no ' + what);
+  const clean = bare.split('\n').filter(l => !/gateway leftovers of an older version/.test(l)).join('\n');   // the one line that hides old gateway setting names from phones
+  for (const [re, what] of [[/FCFA|\bXOF\b/, 'FCFA / XOF'], [/\bWave\b/, 'Wave'], [/\+225|\b225\d{8,}/, '+225'], [/C[oô]te d.Ivoire|Ivory|Ivorian/i, "Cote d'Ivoire"], [/Telebirr|Ethiopia|\bETB\b|\+251/, 'Ethiopia'], [/Orange Money/, 'Orange Money'], [/marzpay|pesajet|tavupay|lworxpay|obpay|\/deposit\/callback|ptGpStart|gpPay/i, 'a payment gateway']])
+    ok(!re.test(clean), f + ' has no ' + what);
 }
 console.log('ug region: ' + n + ' checks passed');

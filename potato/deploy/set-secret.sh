@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as root:  bash /srv/potato-src/potato/deploy/set-secret.sh MARZPAY_KEY     (the payment keys: MARZPAY_KEY and PESAJET_API_KEY)
+# Run as root:  bash /srv/potato-src/potato/deploy/set-secret.sh SOME_SECRET_NAME     (Potato needs no payment key: recharges and payouts are manual)
 set -u
 POTATO=${POTATO_DIR:-/srv/potato-src/potato}
 node "$POTATO/deploy/set-secret.js" "$@" || exit $?
