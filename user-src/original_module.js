@@ -1316,8 +1316,39 @@ function mtTick(){
   t.textContent = String(Math.ceil(left / 1000)); ring.style.setProperty('--p', Math.max(0, Math.min(1, left / total)));
   ring.classList.toggle('low', left < 5000 && v.yourTurn);
 }
+/* ---- the deal: when each card leaves the stock, how long it flies, when the start card is turned up (all scaled down if the phone joins late) ---- */
+function mtDealPlan(total){
+  var K = Math.max(.12, Math.min(1, (total || 3000) / 3000)), step = 165 * K, fly = 400 * K;
+  return { K: K, step: step, fly: fly, turnUp: Math.round(9 * step + fly + 130 * K) };
+}
+function mtDealRun(D){
+  var mid = tdEl('mtMid'), stock = mid && mid.querySelector('.mt-stock'), mine = [].slice.call(tdEl('mtMe').querySelectorAll('.mt-hand .mt-c')), opp = [].slice.call(tdEl('mtOpp').querySelectorAll('.mt-fan .mt-c'));
+  if (!stock || !stock.animate) return;
+  var P = mtDealPlan(D.total), sr = stock.getBoundingClientRect(), sx = sr.left + sr.width / 2, sy = sr.top + sr.height / 2;
+  var count = stock.querySelector('b'), left = count ? +count.textContent : 0, n = 0;
+  var seq = []; for (var i = 0; i < 5; i++) { if (mine[i]) seq.push([mine[i], 1]); if (opp[i]) seq.push([opp[i], 0]); }
+  seq.forEach(function(it, k){
+    var el = it[0], r = el.getBoundingClientRect(), dx = sx - (r.left + r.width / 2), dy = sy - (r.top + r.height / 2), to = getComputedStyle(el).transform, delay = Math.round(k * P.step);
+    var rot = it[1] ? -14 : 14;
+    try { el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(' + rot + 'deg) scale(.86)', opacity: 0 }, { opacity: 1, offset: .12 }, { transform: to === 'none' ? 'none' : to, opacity: 1 }], { duration: Math.round(P.fly), delay: delay, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' }); } catch (_) {}
+    setTimeout(function(){
+      if (!tdEl('mtTable')) return;
+      var b = tdEl('mtMid') && tdEl('mtMid').querySelector('.mt-stock b'); if (b) b.textContent = String(Math.max(0, left - (++n)));
+      mtSfx('mt_draw', .5);
+    }, delay);
+  });
+  setTimeout(function(){ var b = tdEl('mtMid') && tdEl('mtMid').querySelector('.mt-stock b'); if (b && tdEl('mtTable')) b.textContent = String(Math.max(0, left - 11)); mtSfx('mt_play', .7); }, P.turnUp);
+}
 function tdPaintTable(v, first){
   if (!tdEl('mtTable')) return;
+  // THE DEAL: for the first seconds of a game the cards are served one by one from the stock (me, them, me, them...), then the start card is turned up.
+  // The animation runs once, so the next syncs must not repaint the zones while it is playing (a repaint would snap every card into place).
+  var D = null;
+  if (v.phase === 'playing' && v.dealIn > 0 && !!tdEl('mtMe')) {
+    var dr = _td.dealRun;
+    if (!dr || dr.id !== v.duelId) D = _td.dealRun = { id: v.duelId, end: Date.now() + v.dealIn, total: v.dealIn };
+    else if (Date.now() < dr.end - 40 && tdEl('mtMe').firstChild) { connView(v); return; }
+  }
   var g = v.g, over = v.phase === 'settling', mine = mtSort(g.mine), can = g.can || {}, my = !!v.yourTurn && !over;
   // events not seen yet (what the other player just did, what I just did)
   var ev = [], hi = _td.evSeen;
@@ -1336,15 +1367,15 @@ function tdPaintTable(v, first){
   // the middle: the stock, the table, the cutter suit
   var stockCls = (can.draw && my ? ' go' : '') + (g.pending && my ? ' pen' : '');
   var top = g.top, prev = g.prev;
-  tdEl('mtMid').innerHTML = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card">' + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + g.stockCount + '</b></button>'
-    + '<div class="mt-pile" role="button" tabindex="0" data-a="mtPass" aria-label="The table">' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</div>'
+  var tuMs = D ? mtDealPlan(D.total).turnUp : 0;
+  tdEl('mtMid').innerHTML = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card">' + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + (D ? g.stockCount + 11 : g.stockCount) + '</b></button>'
+    + '<div class="mt-pile' + (D ? ' dealing' : '') + '" role="button" tabindex="0" data-a="mtPass" aria-label="The table"' + (D ? ' style="--tu:' + tuMs + 'ms"' : '') + '>' + (prev ? mtCard(prev, 'under', 'tabindex="-1" disabled') : '') + mtCard(top, 'top' + (D ? ' turnup' : '') + (oppPlay ? ' from-opp' : '') + (myPlay ? ' from-me' : ''), 'tabindex="-1" disabled') + '</div>'
     + '<div class="mt-cut"><span class="' + (mtRed(g.cutSuit) ? 'red' : '') + '">' + mtSuit(g.cutSuit) + '</span><small>Cutter suit</small></div>';
   // the note under the middle: what is going on
   var note = '';
   if (over) note = g.reason === 'cut' ? 'The game was cut. Counting the cards...' : 'Counting the cards...';
   else if (g.pending) note = my ? 'Pick ' + g.pending + ' cards, or play a 2 to stop it' : 'They must pick ' + g.pending + ' cards, or answer with a 2';
-  else if (g.ask) note = (my ? 'Play ' : 'They must play ') + MT_NAME[g.ask] + ' ' + mtSuit(g.ask, 'mt-ni') + (my ? '' : ', or pick');
-  else if (g.drawn && my) note = 'You picked a card. Play it, or tap the table to keep it and pass';
+  else if (g.ask) note = (my ? 'Play ' : 'They must play ') + MT_NAME[g.ask] + ' ' + mtSuit(g.ask, 'mt-ni');
   else if (g.string && my) note = 'Play again';
   else if (!my && !over && v.dealIn <= 0) note = 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + '...';
   tdEl('mtNote').innerHTML = note;
@@ -1353,18 +1384,18 @@ function tdPaintTable(v, first){
   var W = (tdEl('tdMain') || {}).clientWidth || 360, n = mine.length, cw = 58, step = n <= 1 ? 0 : Math.min(cw + 6, Math.max(22, (W - 28 - cw) / (n - 1)));
   var playable = {}; (can.play || []).forEach(function(c){ playable[c] = 1; });
   tdEl('mtMe').innerHTML = '<div class="mt-hand' + (n > 8 ? ' wide' : '') + '" style="--st:' + (step - cw) + 'px;--n:' + n + '">' + mine.map(function(c, i){
-    var cls = (playable[c] && my ? 'ok ' : my && !over ? 'dim ' : '') + (newMine[c] ? 'new ' : '') + (first ? 'deal ' : '');
+    var cls = (playable[c] && my ? 'ok ' : my && !over ? 'dim ' : '') + (newMine[c] ? 'new ' : '');
     return mtCard(c, cls, 'style="--i:' + i + '" data-a="mtPlay"');
   }).join('') + '</div>';
   // buttons
   var acts = '';
   if (my && !over) {
     if (can.cut) acts += '<button type="button" class="mt-btn cut" data-a="mtCut">Cut (' + g.mySum + ' in hand)</button>';
-    if (can.draw) acts += '<button type="button" class="mt-btn go" data-a="mtDraw">' + (g.pending ? 'Pick ' + g.pending : 'Pick a card') + '</button>';
+    if (can.draw && g.pending) acts += '<button type="button" class="mt-btn go" data-a="mtDraw">Pick ' + g.pending + '</button>';   // the stock is the plain "pick a card" button; only a penalty gets a labelled one
     if (can.pass) acts += '<button type="button" class="mt-btn" data-a="mtPass">Keep it and pass</button>';
-    if (!acts) acts = '<span class="mt-hint">Tap a card to play it</span>';
   } else acts = '<span class="mt-hint">' + (over ? '' : v.dealIn > 0 ? 'Dealing the cards...' : 'Their turn') + '</span>';
   tdEl('mtActs').innerHTML = acts;
+  if (D) mtDealRun(D);
   // what just happened, in words
   ev.forEach(function(e){
     if (e.t === 'silenced') tdToast(e.seat === v.me ? 'You stopped the 2' : 'They stopped the 2');
@@ -1405,7 +1436,7 @@ window.mtPlay = function(el){
   var can = v.g.can || {};
   if ((can.play || []).indexOf(c) < 0) {
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); mtSfx('mt_no', .7);
-    tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] + ', or pick a card' : v.g.drawn ? 'Play the card you picked, or pass' : can.draw ? 'That card does not match. Pick a card' : 'That card does not match');
+    tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] : v.g.drawn ? 'Play the card you picked, or pass' : 'That card does not match');
     return;
   }
   if (mtRank(c) === 'A') { mtSuitSheet(c); return; }

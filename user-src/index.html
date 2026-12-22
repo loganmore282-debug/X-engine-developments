@@ -1155,6 +1155,14 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mn .u>div{min-width:0}
 .mn .ph{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-size:34u}
 
+/* ---- the deal (owner: the cards are SERVED one by one, then the start card is turned up) ---- */
+.mt-pile{perspective:700px;}
+.mt-pile.dealing::before,.mt-pile.dealing::after{animation:mtPileIn .3s ease both;animation-delay:var(--tu,0ms);}
+@keyframes mtPileIn{from{opacity:0}}
+.mt-pile .top.turnup{animation:mtTurnUp .46s cubic-bezier(.2,.8,.3,1) both;animation-delay:var(--tu,0ms);}
+@keyframes mtTurnUp{from{opacity:0;transform:rotate(3deg) rotateY(88deg) scale(.82) translateY(-10px)}35%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mt-pile.dealing::before,.mt-pile.dealing::after,.mt-pile .top.turnup{animation:none;}}
+
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>
 <script data-tapduel-idle>
