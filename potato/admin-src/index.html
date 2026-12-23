@@ -636,8 +636,138 @@ function potatoCutout(src, w, h){
 }
 // The icon slots (same names as POTATO_ICON_SLOTS in server.js). Add a name here AND in server.js to get a new upload box.
 const POTATO_ICON_LABELS = { navhome:'Home tab icon', navincome:'Income tab icon', navteam:'Myteam tab icon', navshare:'Share tab icon', navmy:'My tab icon', recharge:'Recharge button icon (Home)', withdraw:'Withdraw button icon (Home)', service:'Service button icon (Home)', channel:'Channel button icon (Home)', ordergift:'Order gifts picture (floating chest)', downloadapp:'Download app picture (floating)', payicon:'Deposit pay button icon (one small round picture shown on all four pay buttons)' };
+// ICON-RECOLOR-BEGIN (test-icon-recolor.js and icon-recolor.js run exactly this text; keep the two markers)
+// Red -> light green, for the icons the owner uploads (the brand changed from red to light green). `d` is RGBA bytes (a canvas ImageData.data or any
+// Uint8Array); it is changed IN PLACE. Returns how many pixels were clearly red; the picture is only touched when that is at least 4 (a picture with no red is
+// left exactly as it is). `dry` = count only. Alpha is never read for the colour and never written. Everything is float; there are no hard edges:
+//   hue    weight 1 from -12 to +10 degrees around pure red (348..10), falling smoothly (smoothstep) to 0 at -20 and +25 (340 and 25): pink (330..340), skin (20..40), orange and gold (30..50) stay
+//   sat    HSV saturation weight 0 below s0 to 1 above s0+0.07, where s0 = 0.02 in the red core and rises to 0.64 at the hue border (pale pink anti-aliasing and light
+//          tints turn green too, so no pink halo is left; a skin or tan pixel at the border needs a vivid red to move at all)
+//   value  weight 0 below 0.14 to 1 above 0.26 (near-black stays black)
+// Colour of a recoloured pixel (HSL): hue 146 (+ a little toward 152 in the dark end and 0.3 of the pixel's own hue offset, so a gradient keeps some life),
+// lightness kept and lifted by up to 0.06 in the middle (brand red 0.50 -> #3ddc84 0.55, darker brand red 0.42 -> 0.48, dark red 0.27 -> 0.32), saturation x 0.82.
+// The hue weight rotates a border pixel part of the way to green: on the orange side (hue above red) through yellow-green, on the pink side (below red) through blue-cyan, so a red / gold or red / blue edge becomes a smooth green / gold or green / blue edge and a border pixel never lands back in the red band. The sat and value weights fade the new colour in (a plain blend
+// of two near-grey colours, never a muddy red-green mix). A pixel whose weight is 0 is not written at all.
+function potatoRedToGreen(d, dry){
+  var n=d.length;
+  function ss(t){ t=t<0?0:t>1?1:t; return t*t*(3-2*t); }
+  function run(apply){
+    var strong=0;
+    for(var i=0;i<n;i+=4){
+      if(d[i+3]===0) continue;
+      var R=d[i]/255, G=d[i+1]/255, B=d[i+2]/255;
+      var MX=R>G?(R>B?R:B):(G>B?G:B), MN=R<G?(R<B?R:B):(G<B?G:B), c=MX-MN;
+      if(c<=0 || MX<=0.14) continue;
+      var s=c/MX; if(s<0.02) continue;
+      var H=MX===R?((G-B)/c+6)%6:MX===G?(B-R)/c+2:(R-G)/c+4; H*=60;
+      var D=H>180?H-360:H, ad=D<0?-D:D, lim=D<0?20:25, core=D<0?12:10;
+      if(ad>=lim) continue;
+      var WH=ad<=core?1:ss((lim-ad)/(lim-core));
+      var K=ss((s-(0.02+0.62*(1-WH)))/0.07)*ss((MX-0.14)/0.12);
+      if(K<=0) continue;
+      if(WH*K>0.5 && d[i+3]>=16) strong++;
+      if(!apply) continue;
+      var L=(MX+MN)/2, den=1-Math.abs(2*L-1), S=den>1e-9?(MX-MN)/den:0; if(S>1) S=1;
+      var L2=L+0.06*4*L*(1-L), S2=S*0.82, H2=146+10*Math.max(0,Math.min(0.5,0.5-L))+0.3*D;
+      var rot=D<0?-(((H-H2)%360+360)%360):(((H2-H)%360+360)%360), hh=((H+WH*rot)%360+360)%360, Lm=L+WH*(L2-L), Sm=S+WH*(S2-S);
+      var C=(1-Math.abs(2*Lm-1))*Sm, X=C*(1-Math.abs((hh/60)%2-1)), m=Lm-C/2, rr, gg, bb, sx=Math.floor(hh/60)%6;
+      if(sx===0){rr=C;gg=X;bb=0;} else if(sx===1){rr=X;gg=C;bb=0;} else if(sx===2){rr=0;gg=C;bb=X;} else if(sx===3){rr=0;gg=X;bb=C;} else if(sx===4){rr=X;gg=0;bb=C;} else {rr=C;gg=0;bb=X;}
+      d[i]=Math.round(((rr+m)*K+R*(1-K))*255); d[i+1]=Math.round(((gg+m)*K+G*(1-K))*255); d[i+2]=Math.round(((bb+m)*K+B*(1-K))*255);
+    }
+    return strong;
+  }
+  var strong=run(false);
+  if(!dry && strong>=4) run(true);
+  return strong;
+}
+// ICON-RECOLOR-END
+// The switch (Admin > Banners > Icons, setting iconsRedToGreen, default on): the upload handlers pass it on. Kept in step with the saved setting by renderBanners().
+let _iconsGreenOn = true;
+
+// ── Icons already stored: one-time red -> light green conversion (setting iconsGreenV1), with a backup of every original ──
+// Runs in this browser (the server has no image library): for each stored icon picture and the app icon renditions, the picture is decoded, and ONLY if it has red
+// (potatoRedToGreen counts at least 4 red pixels) is the original sent to /admin/icon-backup/save and the green version saved through the normal save route.
+// A picture with no red is not touched, not re-encoded, not backed up. iconsGreenV1 is set only when every picture went through, so a failure is retried next time.
+let _iconMigBusy = false, _iconMigWarned = false, _iconMigDone = false;
+function iconUrlToImageData(url){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.onerror=()=>reject(new Error('That icon could not be decoded'));
+    img.onload=()=>{
+      const w=img.naturalWidth||img.width, h=img.naturalHeight||img.height;
+      if(!w||!h) return reject(new Error('That icon could not be decoded'));
+      const c=document.createElement('canvas'); c.width=w; c.height=h;
+      const x=c.getContext('2d'); x.drawImage(img,0,0);
+      try{ resolve(x.getImageData(0,0,w,h)); }catch(e){ reject(e); }
+    };
+    img.src=url;
+  });
+}
+function iconImageDataToPng(id){ const c=document.createElement('canvas'); c.width=id.width; c.height=id.height; c.getContext('2d').putImageData(id,0,0); return c.toDataURL('image/png'); }
+// -> { image, changed }: the same string back and 0 when there is no red.
+async function recolorStoredIcon(url){
+  const id=await iconUrlToImageData(url);
+  const n=potatoRedToGreen(id.data);
+  return n>=4 ? { image: iconImageDataToPng(id), changed: n } : { image: url, changed: 0 };
+}
+async function migrateIconsGreen(manual){
+  if(SESSION_ROLE!=='owner' || _iconMigBusy) return null;
+  _iconMigBusy=true;
+  try{
+    const [sr, ir, br] = await Promise.all([ api('/admin/settings'), api('/admin/potato-images'), api('/admin/brand-assets') ]);
+    if(sr.status!=='success' || ir.status!=='success' || br.status!=='success') return { failed: 1, changed: 0, error: 'Could not read the stored icons' };
+    const st=sr.settings||{};
+    if(!manual && (st.iconsGreenV1===true)){ _iconMigDone=true; return { skipped: true, changed: 0, failed: 0 }; }
+    if(!manual && st.iconsRedToGreen===false) return { skipped: true, changed: 0, failed: 0 };   // the owner switched it off: red icons are wanted
+    let changed=0, failed=0, error='';
+    const put=async(slot, url)=>{
+      const b=await api('/admin/icon-backup/save',{ slot, image:url });
+      if(b.status!=='success') throw new Error(b.message||'Could not back up the original');
+      return b;
+    };
+    for(const slot of Object.keys(POTATO_ICON_LABELS)){
+      const url=ir.icons && ir.icons[slot];
+      if(!url || !/^data:image\/png;base64,/.test(url)) continue;
+      try{
+        const r=await recolorStoredIcon(url);
+        if(!r.changed) continue;
+        await put(slot, url);
+        const sv=await api('/admin/potato-image/set',{ slot, image:r.image });
+        if(sv.status!=='success') throw new Error(sv.message||'Could not save');
+        changed++;
+      }catch(e){ failed++; error=error||(POTATO_ICON_LABELS[slot]+': '+(e.message||'failed')); }
+    }
+    if(br.appIconCustom && br.appIcon && br.appIcon192){
+      try{
+        const [a,b]=await Promise.all([ recolorStoredIcon(br.appIcon), recolorStoredIcon(br.appIcon192) ]);
+        if(a.changed || b.changed){
+          await put('appicon512', br.appIcon); await put('appicon192', br.appIcon192);
+          const sv=await api('/admin/app-icon/set',{ png512:a.image, png192:b.image });
+          if(sv.status!=='success') throw new Error(sv.message||'Could not save');
+          changed++;
+        }
+      }catch(e){ failed++; error=error||('App icon: '+(e.message||'failed')); }
+    }
+    if(!failed){
+      const f=await api('/admin/settings/update',{ settings:{ iconsGreenV1:true } });
+      if(f.status!=='success') return { changed, failed: 1, error: f.message||'Could not save the setting' };
+      _iconMigDone=true;
+    }
+    return { changed, failed, error };
+  }catch(e){ return { changed: 0, failed: 1, error: e.message||'failed' }; }
+  finally{ _iconMigBusy=false; }
+}
+// Called when the owner signs in and whenever the Banners tab opens: does nothing once iconsGreenV1 is set (or while the switch is off).
+async function autoIconMigration(){
+  if(_iconMigDone || !_iconsGreenOn || SESSION_ROLE!=='owner') return;
+  const r=await migrateIconsGreen(false);
+  if(!r || r.skipped) return;
+  if(r.changed) toast('Icons turned light green ('+r.changed+' changed)','ok');
+  if(r.failed && !_iconMigWarned){ _iconMigWarned=true; toast('Some icons could not be turned green yet; it will try again next time. '+(r.error||''),'err'); }
+  if(r.changed && document.querySelector('#bannersTab.active, #bannersTab.on, [data-tab="banners"].active')) { try{ renderBanners(); }catch(_){} }
+}
 // An uploaded file -> a transparent, tightly cropped PNG data URL (longest side at most `maxDim`).
-function fileToCutoutPng(file, maxDim){
+function fileToCutoutPng(file, maxDim, recolor){
   return new Promise((resolve,reject)=>{
     if(!file) return reject(new Error('No file'));
     if(!/^image\//.test(file.type||guessMimeFromName(file.name))) return reject(new Error('Please choose an image file'));
@@ -656,6 +786,7 @@ function fileToCutoutPng(file, maxDim){
         let id; try{ id=ctx.getImageData(0,0,w,h); }catch(e){ return reject(new Error('Could not process the image')); }
         const r=potatoCutout(id.data,w,h);
         if(r.empty) return reject(new Error('Nothing was left after removing the background. Try a picture whose background differs from the icon.'));
+        if(recolor) potatoRedToGreen(r.data);   // icons only (the caller passes true): red -> light green, after the background is gone and before saving
         const o=document.createElement('canvas'); o.width=r.w; o.height=r.h;
         o.getContext('2d').putImageData(new ImageData(r.data,r.w,r.h),0,0);
         try{ resolve(o.toDataURL('image/png')); }catch(e){ reject(new Error('Could not process the image')); }
@@ -676,7 +807,7 @@ function fileToCutoutPng(file, maxDim){
 // be EXACT -- server.js reads the PNG header and refuses anything that is
 // not precisely 512x512 / 192x192, because a wrong-sized icon is not an
 // error the owner would ever see, just a permanently blurry home screen.
-function fileToSquarePng(file, size){
+function fileToSquarePng(file, size, recolor){
   return new Promise((resolve,reject)=>{
     if(!file) return reject(new Error('No file'));
     if(!/^image\//.test(file.type||guessMimeFromName(file.name))) return reject(new Error('Please choose an image file'));
@@ -697,6 +828,7 @@ function fileToSquarePng(file, size){
         // logo with a transparent background keeps it.
         ctx.drawImage(img,(size-dw)/2,(size-dh)/2,dw,dh);
         roundIconCorners(ctx,size);
+        if(recolor){ try{ const id=ctx.getImageData(0,0,size,size); potatoRedToGreen(id.data); ctx.putImageData(id,0,0); }catch(e){ return reject(new Error('Could not process the image')); } }
         try{ resolve(c.toDataURL('image/png')); }
         catch(e){ reject(new Error('Could not process the image')); }
       };
@@ -796,6 +928,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   // picker on Settings and Products is built from it. Failure is silent and
   // leaves Uganda standing, which is what a single-region platform is.
   switchTab(lastTab);
+  if (isOwner) setTimeout(()=>{ try{ autoIconMigration(); }catch(_){} }, 1500);   // one-time: turn the icons already stored from red to light green
   refreshBadges(); startLive();
   if (window._adminInstallPrompt) $('installBtn').classList.remove('hidden');
   resyncPushToken();
@@ -3144,13 +3277,15 @@ function keepPayForm(){
   });
 }
 async function renderBanners(){
-  const [r, br, cir, bar, annr] = await Promise.all([
-    api('/admin/settings'), api('/admin/banner'), api('/admin/potato-images'), api('/admin/brand-assets'), api('/admin/announcement-image')
+  const [r, br, cir, bar, annr, ibk] = await Promise.all([
+    api('/admin/settings'), api('/admin/banner'), api('/admin/potato-images'), api('/admin/brand-assets'), api('/admin/announcement-image'), api('/admin/icon-backups')
   ]);
   if (staleTab('banners')) return;
   if (r.status!=='success'){ loadFailed(r,'the banners'); return; }   // never show default boxes: saving them would overwrite the real settings
   const s = r.settings||{};
   const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
+  _iconsGreenOn = s.iconsRedToGreen !== false;
+  const iconBackups = (ibk && ibk.status==='success' && Array.isArray(ibk.slots)) ? ibk.slots.filter(k=>k!=='appicon192') : [];   // the app icon's two renditions count as one picture
   const bannerImage = br.image||'';
   const authHeroImage = cir.authhero||'';
   const authLogoImage = cir.authlogo||'';
@@ -3211,6 +3346,13 @@ async function renderBanners(){
 
     <h2 class="sec">Icons &middot; background removed automatically</h2>
     <div class="panel-card">
+      <div class="switch-row" style="margin-top:0"><span><b>Turn red in uploaded icons to light green</b> <span class="muted">(On: the red in every icon and app icon you upload becomes light green, to match the app. Off: pictures are saved exactly as they are, for an icon that must stay red.)</span></span>
+        <label style="width:auto;margin:0"><input type="checkbox" id="iconRedGreen" ${_iconsGreenOn?'checked':''} style="width:auto"></label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px">
+        <button class="btn sm" id="iconsGreenNow">Turn red icons green now</button>
+        <button class="btn sm" id="iconsRestore" ${iconBackups.length?'':'disabled'}>Restore original red icons</button>
+      </div>
+      <p class="muted" id="iconsBackupNote" style="margin:0 0 6px;font-size:12px">${iconBackups.length?('Originals kept before they were turned green: '+iconBackups.length+'. Restore puts them back and switches the option above off.'):'No original red icons are kept (nothing has been turned green yet, or they were restored).'}</p>
       <p class="muted" style="margin-top:0">Upload a picture on any background. The panel takes the background away, trims the picture to its edges and saves it as a transparent PNG; the app then places it with no box around it. The pictures below move in the app exactly as in your screen recordings. Best results: the icon on a plain or softly shaded background, at least 256&times;256.</p>
       ${Object.keys(POTATO_ICON_LABELS).map(k=>`
       <div style="font-weight:700;margin:14px 0 6px">${esc(POTATO_ICON_LABELS[k])}</div>
@@ -3363,11 +3505,12 @@ async function renderBanners(){
         ${appIconCustom?`<button class="btn danger sm" id="appIconClear">Remove</button>`:''}
       </div>
       <label class="btn block file-btn" style="margin-top:10px">Upload icon<input type="file" id="appIconFile" accept="image/*" hidden></label>
-      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until reinstalled.</p>
+      <p class="muted" style="margin:10px 0 0;font-size:12px">Phones that already installed the app keep the old icon until reinstalled. Red in the icon becomes light green while &ldquo;Turn red in uploaded icons to light green&rdquo; (Icons box above) is on.</p>
     </div>
 
   `;
   wireBannerHandlers();
+  autoIconMigration();
 }
 function wireBannerHandlers(){
   $('homeBannerFile').addEventListener('change', async e=>{
@@ -3431,11 +3574,39 @@ function wireBannerHandlers(){
     await withTabBusy((async()=>{
       try {
         toast('Uploading…','ok');
-        const [png512, png192] = await Promise.all([fileToSquarePng(f,512), fileToSquarePng(f,192)]);
+        const [png512, png192] = await Promise.all([fileToSquarePng(f,512,_iconsGreenOn), fileToSquarePng(f,192,_iconsGreenOn)]);
         const d = await api('/admin/app-icon/set', { png512, png192 });
         toast(d.status==='success'?'App icon saved — new installs will use it':(d.message||'Failed'), d.status==='success'?'ok':'err');
         if (d.status==='success') renderBanners();
       } catch(err){ toast(err.message||'Could not read that image','err'); }
+    })());
+  });
+  // The switch for new uploads, and the two buttons for the pictures already stored.
+  const iconRedGreen = $('iconRedGreen');
+  if (iconRedGreen) iconRedGreen.addEventListener('change', async ()=>{
+    const on = iconRedGreen.checked;
+    const d = await api('/admin/settings/update', { settings: { iconsRedToGreen: on } });
+    if (d.status==='success'){ _iconsGreenOn = on; toast(on?'Red in new icons will turn light green':'New icons are saved exactly as uploaded','ok'); }
+    else { iconRedGreen.checked = !on; toast(d.message||'Failed','err'); }
+  });
+  const iconsGreenNow = $('iconsGreenNow');
+  if (iconsGreenNow) iconsGreenNow.addEventListener('click', async ()=>{
+    await withTabBusy((async()=>{
+      toast('Turning red icons green…','ok');
+      const r = await migrateIconsGreen(true);
+      if (!r) return toast('Already running, wait a moment','err');
+      if (r.failed) toast('Some icons could not be changed. '+(r.error||''),'err');
+      else toast(r.changed?('Icons turned light green ('+r.changed+' changed)'):'No red was found in the stored icons', 'ok');
+      renderBanners();
+    })());
+  });
+  const iconsRestore = $('iconsRestore');
+  if (iconsRestore) iconsRestore.addEventListener('click', async ()=>{
+    if (!confirm('Put the original red icons back? The switch "Turn red in uploaded icons to light green" is switched off too.')) return;
+    await withTabBusy((async()=>{
+      const d = await api('/admin/icon-backup/restore', {});
+      toast(d.status==='success'?('Original red icons restored ('+(d.restored||0)+')'):(d.message||'Failed'), d.status==='success'?'ok':'err');
+      if (d.status==='success'){ _iconsGreenOn = false; renderBanners(); }
     })());
   });
   const appIconClear = $('appIconClear');
@@ -3457,7 +3628,7 @@ function wireBannerHandlers(){
       await withTabBusy((async()=>{
         try{
           toast('Removing the background…','ok');
-          const image=await fileToCutoutPng(f, 640);
+          const image=await fileToCutoutPng(f, 640, _iconsGreenOn);
           const d=await api('/admin/potato-image/set',{ slot:k, image });
           toast(d.status==='success'?(POTATO_ICON_LABELS[k]+' saved'):(d.message||'Failed'), d.status==='success'?'ok':'err');
           if(d.status==='success') renderBanners();

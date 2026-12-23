@@ -22,7 +22,7 @@
   // 2. CONSOLE SELF-XSS WARNING
   function warn(){
     try {
-      console.log("%cSTOP", "color:#e21b2a;font-size:48px;font-weight:900;");
+      console.log("%cSTOP", "color:#17804a;font-size:48px;font-weight:900;");
       console.log("%cThis is a browser feature for developers. Do not paste or type anything here — it could give an attacker access to your account and funds.",
         "color:#D93025;font-size:14px;");
     } catch(e){}

@@ -192,7 +192,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // route once, before that route was added here too.
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
-const IMAGE_BODY_ROUTES = new Set(['/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/potato-image/set', '/admin/app-icon/set', '/admin/messages/save', '/admin/pay-channels/save']);
+const IMAGE_BODY_ROUTES = new Set(['/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/potato-image/set', '/admin/app-icon/set', '/admin/icon-backup/save', '/admin/messages/save', '/admin/pay-channels/save']);
 const HUGE_JSON_ROUTES = new Set(['/admin/about-html/set']);
 // The GitHub deploy webhook is signed over the RAW request payload, so the raw buffer is kept for that one path only.
 const RAW_BODY_ROUTES = new Set(['/deploy/webhook']);
@@ -571,6 +571,9 @@ const DEFAULT_SETTINGS = {
   signupCaptcha: false,
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
+  // Uploaded icons: the brand is light green, so red in a picture the owner uploads (the 12 icon slots and the app icon) is turned light green by the admin panel
+  // before it is saved. `iconsRedToGreen` is the switch (Admin > Banners > Icons, default on); `iconsGreenV1` is set once the pictures ALREADY stored were converted.
+  iconsRedToGreen: true, iconsGreenV1: false,
   // One opacity for EVERY product picture (Admin > Banners > Product pictures): 100 = as uploaded.
   // Background treatment for signed-in Home/Assets/Network/Profile and
   // secondary pages. Authentication screens keep their own controls above.
@@ -2488,6 +2491,7 @@ app.get('/public/settings', async (req, res) => {
     const rest = {};
     for (const k of Object.keys(rest0)) {
       if (['referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (['iconsRedToGreen', 'iconsGreenV1'].includes(k)) continue;   // admin-panel icon conversion flags: phones never need them
       if (['marzpayEnabled', 'marzpayPayoutEnabled', 'ugDepositGateway', 'ugPayoutGateway', 'depositMethod', 'withdrawMethod'].includes(k)) continue;   // gateway leftovers of an older version: never sent to a phone
       rest[k] = rest0[k];
     }
@@ -5020,7 +5024,7 @@ const SETTINGS_CRITICAL_RANGES = {
   myBannerOpacity: [0, 100], myBannerBlur: [0, 40], appClaimAmount: [0, MAX_MONEY_AMOUNT],
   // Signed-in member pages only. These do NOT affect Login/Sign Up/Forgot.
 };
-const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain'];
+const SETTINGS_BOOLEAN_FIELDS = ['maintenanceMode', 'requireInvestToWithdraw', 'requireTwofaToWithdraw', 'withdrawWindowEnabled', 'blockRootDomain', 'iconsRedToGreen', 'iconsGreenV1'];
 // subagent-audit-caught XSS: these free-text fields are rendered straight
 // into `href="${esc(...)}"` (Help Centre buttons, the announcement dialog's
 // OK button) in user-src/original_module.js. esc() only HTML-escapes
@@ -5213,6 +5217,69 @@ app.post('/admin/potato-image/clear', async (req, res) => {
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear this image' }); }
 });
+// ── ICON RED -> GREEN: backups of the originals, and Restore ──
+// The admin panel turns the red in the owner's uploaded icons light green (admin-src `potatoRedToGreen`) and, BEFORE it overwrites a stored picture, sends the original here.
+// The originals live next to the pictures, in the same 'banners' collection, as `potato-redbackup-<slot>` (`appicon512` / `appicon192` for the two app icon renditions).
+// A backup is overwritten by the next one for the same slot (it is always the picture that was just replaced). Restore puts every backup back, deletes it, and switches
+// `iconsRedToGreen` off so the next upload stays as it is. The server never decodes a picture: it only copies the bytes it was given.
+const ICON_BACKUP_SLOTS = [...POTATO_ICON_SLOTS, 'appicon512', 'appicon192'];
+const iconBackupId = slot => 'potato-redbackup-' + slot;
+app.get('/admin/icon-backups', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const slots = [];
+    for (const slot of ICON_BACKUP_SLOTS) {
+      const snap = await db.collection('banners').doc(iconBackupId(slot)).get();
+      if (snap.exists && snap.data() && snap.data().image) slots.push(slot);
+    }
+    res.json({ status: 'success', slots });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the icon backups' }); }
+});
+app.post('/admin/icon-backup/save', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const slot = String(req.body.slot || '');
+  if (!ICON_BACKUP_SLOTS.includes(slot)) return res.status(400).json({ status: 'error', message: 'Unknown icon' });
+  const image = String(req.body.image || '');
+  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
+    return res.status(400).json({ status: 'error', message: 'Invalid image' });
+  try {
+    await db.collection('banners').doc(iconBackupId(slot)).set({ image, savedAt: Date.now() });
+    res.json({ status: 'success' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the backup' }); }
+});
+app.post('/admin/icon-backup/restore', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const back = {};
+    for (const slot of ICON_BACKUP_SLOTS) {
+      const snap = await db.collection('banners').doc(iconBackupId(slot)).get();
+      if (snap.exists && snap.data() && snap.data().image) back[slot] = snap.data().image;
+    }
+    // The app icon needs BOTH renditions (one without the other would show two logos), so it is restored as a pair or not at all.
+    let big = null, small = null;
+    if (back.appicon512 || back.appicon192) {
+      if (!(back.appicon512 && back.appicon192)) return res.status(400).json({ status: 'error', message: 'The app icon backup is incomplete, nothing was restored.' });
+      big = readBrandUpload(back.appicon512, 'app-icon-512'); small = readBrandUpload(back.appicon192, 'app-icon-192');
+      if (big.error || small.error) return res.status(400).json({ status: 'error', message: 'The app icon backup is not valid, nothing was restored.' });
+    }
+    let restored = 0;
+    for (const slot of POTATO_ICON_SLOTS) {
+      if (!back[slot]) continue;
+      await db.collection('banners').doc('potato-' + slot).set({ image: back[slot] });
+      delete _potatoImageCache[slot]; restored++;
+    }
+    if (big && small) {
+      await writeBrandAsset('app-icon-512', big.buf, big.mime);
+      await writeBrandAsset('app-icon-192', small.buf, small.mime);
+      restored++;
+    }
+    for (const slot of Object.keys(back)) await db.collection('banners').doc(iconBackupId(slot)).delete();
+    await db.collection('settings').doc('main').set({ iconsRedToGreen: false, iconsGreenV1: true }, { merge: true });
+    _settingsCacheTs = 0;
+    logAdminAction(req, 'icons_red_restored', { restored });
+    res.json({ status: 'success', restored });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not restore the icons' }); }
+});
 // ── BRAND ASSETS (admin) ──
 // The panel shows what is live, which for an un-uploaded icon is the stock
 // one that ships in the build -- so `custom` is reported separately from the
@@ -5220,11 +5287,12 @@ app.post('/admin/potato-image/clear', async (req, res) => {
 app.get('/admin/brand-assets', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const icon = await getBrandAsset('app-icon-512');
+    const icon = await getBrandAsset('app-icon-512'), icon192 = await getBrandAsset('app-icon-192');
     const url = a => (a && a.buf) ? `data:${a.mime};base64,${a.buf.toString('base64')}` : null;
     res.json({
       status: 'success',
       appIcon: url(icon), appIconCustom: !!(icon && icon.custom),
+      appIcon192: (icon192 && icon192.custom) ? url(icon192) : null,
       sizes: { appIcon: '512 × 512' }
     });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
