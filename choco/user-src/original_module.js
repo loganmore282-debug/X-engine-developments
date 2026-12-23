@@ -30,7 +30,24 @@ function copyBubble(){ return `<div style="width:30px;height:30px;border-radius:
 // The values below are Uganda's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225', localLength: 10, prefixes: ['01','05','07'], utcOffsetMin: 0, isDefault: true, languages: ['fr'], defaultLang: 'fr' };
+// The two countries Choco runs in. The SERVER owns the real rules (it sends the same fields back on /public/settings and /account);
+// this table is what the very first paint uses before the network answers, and what the country picker lists.
+var REGION_TABLE = {
+  ug: { key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256', localLength: 9, prefixes: ['7'], utcOffsetMin: 180, isDefault: false, languages: ['en'], defaultLang: 'en', usesBareLocal: false, payoutProviders: ['MTN Mobile Money', 'Airtel Money'] },
+  ci: { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225', localLength: 10, prefixes: ['01','05','07'], utcOffsetMin: 0, isDefault: true, languages: ['fr'], defaultLang: 'fr', usesBareLocal: true, payoutProviders: ['Wave'] },
+};
+var REGION_KEYS = ['ug', 'ci'];
+// Which country a device opens in: the one it used last, else the one its clock and language point to, else Côte d'Ivoire (the founding country).
+function guessRegionKey(){
+  try { const k = String(localStorage.getItem('choco_region') || ''); if (REGION_TABLE[k]) return k; } catch (_) {}
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) {}
+  if (tz === 'Africa/Kampala') return 'ug';
+  if (tz === 'Africa/Abidjan') return 'ci';
+  const lang = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
+  if (lang.indexOf('en') === 0) return 'ug';
+  return 'ci';
+}
+var REGION = Object.assign({}, REGION_TABLE[guessRegionKey()]);
 // What a member READS in front of an amount: FCFA (the region's currency code stays XOF underneath).
 function cur(){ const c = String((REGION && REGION.currency) || 'XOF').toUpperCase(); return (c === 'XOF' || c === 'XAF') ? 'FCFA' : c; }
 // Côte d'Ivoire numbers START WITH the 0 (01 / 05 / 07 + 8 digits), so the 0 is part of the
@@ -53,9 +70,78 @@ function regionPrefixes(){ return (REGION && Array.isArray(REGION.prefixes) ? RE
 // (no region in its replies at all) leaves Uganda's defaults standing
 // instead of blanking the currency.
 function applyRegion(r){
+  // A region block from the server (same fields as the table) refines the built-in one; it only ever names one of OUR two countries.
+  if (r && r.key && REGION_TABLE[r.key]) {
+    const next = Object.assign({}, REGION_TABLE[r.key], r);
+    const changed = REGION.key !== r.key;
+    REGION = next;
+    if (changed) { try { localStorage.setItem('choco_region', REGION.key); } catch (_) {} }
+  }
   paintRegionChrome();
   applyRegionLanguages();
 }
+// The person picks a country (sign-up / login pages), or typing a number reveals it. The account's own country is read from the
+// server once signed in and wins for good (applyRegion(r.region) in enterApp).
+function setRegion(key, opts){
+  opts = opts || {};
+  if (!REGION_TABLE[key] || (REGION && REGION.key === key)) { if (REGION_TABLE[key]) paintRegionChrome(); return false; }
+  if (STATE && STATE.user && !opts.force) return false; // a signed-in member never changes country
+  REGION = Object.assign({}, REGION_TABLE[key]);
+  try { localStorage.setItem('choco_region', key); } catch (_) {}
+  // Everything typed in the other country's shape no longer fits.
+  for (const id of ['loginPhone', 'regPhone']) { const el = document.getElementById(id); if (el && el.value) sanitizePhoneInput(el); }
+  applyRegion();
+  if (!opts.silent) reloadRegionPublicData();
+  return true;
+}
+// The public pages (settings, products, banner) are per country; re-fetch them when the country changes while signed out.
+var _regionReloadSeq = 0;
+async function reloadRegionPublicData(){
+  const seq = ++_regionReloadSeq;
+  try {
+    const [s, p, b] = await Promise.all([api('/public/settings'), api('/public/products'), api('/public/banner')]);
+    if (seq !== _regionReloadSeq) return;
+    if (s && s.status === 'success') { STATE.settings = s.settings || {}; if (s.region) applyRegion(s.region); applyBrandName(); }
+    STATE.products = p && p.status === 'success' ? p.products : [];
+    STATE.homeBanner = (b && b.status === 'success' && b.image) ? b.image : null;
+    try { updateReferralFieldHint(); applyOtpVerificationUi(); } catch (_) {}
+  } catch (_) {}
+}
+// Which country does what was typed belong to? Only when it is unambiguous: a full international number, a 7xxxxxxxx number
+// (Uganda numbers have no leading 0; Côte d'Ivoire numbers always do), or a 01 / 05 start (Uganda has no such mobile blocks).
+function detectRegionFromTyped(raw){
+  const typed = String(raw || ''), d = typed.replace(/\D/g, '');
+  if (!d) return null;
+  if (typed.trim().charAt(0) === '+' || d.length > 10) {
+    if (d.indexOf('256') === 0) return 'ug';
+    if (d.indexOf('225') === 0) return 'ci';
+  }
+  if (d.charAt(0) === '7') return 'ug';
+  if (d.charAt(0) === '0' && (d.charAt(1) === '1' || d.charAt(1) === '5')) return 'ci';
+  return null;
+}
+// Small inline flags (no emoji): Uganda's six stripes, Côte d'Ivoire's orange / white / green.
+function flagSvg(key){
+  if (key === 'ug') return '<svg class="flag" width="22" height="15" viewBox="0 0 22 15" aria-hidden="true"><rect width="22" height="2.5" fill="#000"/><rect y="2.5" width="22" height="2.5" fill="#fcdc04"/><rect y="5" width="22" height="2.5" fill="#d90000"/><rect y="7.5" width="22" height="2.5" fill="#000"/><rect y="10" width="22" height="2.5" fill="#fcdc04"/><rect y="12.5" width="22" height="2.5" fill="#d90000"/></svg>';
+  return '<svg class="flag" width="22" height="15" viewBox="0 0 22 15" aria-hidden="true"><rect width="7.34" height="15" fill="#f77f00"/><rect x="7.33" width="7.34" height="15" fill="#fff"/><rect x="14.66" width="7.34" height="15" fill="#009e60"/></svg>';
+}
+function closeCountryPicker(){ const el = document.getElementById('countryPicker'); if (el) el.remove(); }
+window.openCountryPicker = function(anchor){
+  closeCountryPicker();
+  const box = document.createElement('div');
+  box.id = 'countryPicker'; box.setAttribute('role', 'listbox'); box.setAttribute('data-no-i18n', '');
+  box.style.cssText = 'position:fixed;z-index:99999;left:0;right:0;bottom:0;background:#fff;color:#111;border-radius:16px 16px 0 0;padding:14px 16px 22px;box-shadow:0 -8px 30px rgba(0,0,0,.35);';
+  box.innerHTML = '<div style="font-weight:700;margin:0 0 8px;">' + esc(REGION.defaultLang === 'fr' ? 'Choisissez votre pays' : 'Choose your country') + '</div>' +
+    REGION_KEYS.map(k => { const r = REGION_TABLE[k]; return '<button type="button" role="option" data-country="' + k + '" aria-selected="' + (k === REGION.key) + '" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 6px;border:0;border-bottom:1px solid #eee;background:none;font-size:16px;text-align:left;color:#111;' + (k === REGION.key ? 'font-weight:700;' : '') + '">' + flagSvg(k) + '<span style="flex:1">' + esc(r.name) + '</span><span>+' + esc(r.dialCode) + '</span></button>'; }).join('');
+  document.body.appendChild(box);
+  box.addEventListener('click', ev => {
+    const b = ev.target.closest && ev.target.closest('[data-country]');
+    if (!b) return;
+    setRegion(b.getAttribute('data-country'));
+    closeCountryPicker();
+  });
+  setTimeout(() => document.addEventListener('click', function off(ev){ if (!ev.target.closest || !ev.target.closest('#countryPicker, .af-country')) { closeCountryPicker(); document.removeEventListener('click', off); } }), 0);
+};
 // The bits of the SIGN-IN screen that name a country. Repainted from here,
 // because the region arrives from the network AFTER that screen is already
 // on display -- and the two dialling-code chips were static "+256" in the
@@ -70,7 +156,8 @@ function applyRegion(r){
 function paintRegionChrome(){
   try {
     const d = dialPlus();
-    for (const id of ['loginDial', 'regDial', 'forgotDial']) { const el = $(id); if (el) el.textContent = d; }
+    for (const id of ['loginDial', 'regDial', 'forgotDial']) { const el = $(id); if (el) { el.innerHTML = flagSvg(REGION.key) + '<span>' + esc(d) + '</span>'; el.setAttribute('data-no-i18n', ''); el.setAttribute('aria-label', regionName() + ' ' + d); } }
+    document.documentElement.setAttribute('lang', REGION.defaultLang || 'en');
     // The country and currency are NOT printed on the sign-in screen. They
     // were, briefly, as a way to make a wrongly-mapped address visible --
     // owner: "why showing the country and currency, that should not be
@@ -131,11 +218,11 @@ var LANGS = [
   { code: 'am',  name: 'Amharic',     native: '\u12a0\u121b\u122d\u129b' },
 ];
 var LANG_CODES = LANGS.map(l => l.code);
-var LANG = 'fr';
+var LANG = REGION.defaultLang || 'en';
 // What this country allows, from the region. Until the region lands it is
 // English alone -- one option is not a choice, so the button stays hidden
 // rather than flashing a list that is about to change.
-var LANG_ALLOWED = ['fr'];
+var LANG_ALLOWED = [REGION.defaultLang || 'en'];
 var LANG_STORE_KEY = 'choco_lang';
 // ── THE TABLE ──
 // One row per English string: [english, lg, sw, fr, rw, nyn, am].
@@ -643,8 +730,8 @@ var LANG_ROWS = [
   ['Finished', '', '', 'Terminé', '', '', 'ተጠናቋል'],
   ['Team recharge', '', '', 'Recharge de l\'équipe', '', '', 'የቡድን ሂሳብ መሙላት'],
   ['Level 1 active referrals', '', '', 'Filleuls actifs de niveau 1', '', '', 'ደረጃ 1 ንቁ ግብዣዎች'],
-  ['Bind bank card', '', '', 'Bind bank card', '', '', 'የባንክ ካርድ አስር'],
-  ['Redeem Gift', '', '', 'Redeem Gift', '', '', 'ስጦታ ተጠቀም'],
+  ['Bind bank card', '', '', 'Lier une carte bancaire', '', '', 'የባንክ ካርድ አስር'],
+  ['Redeem Gift', '', '', 'Utiliser un cadeau', '', '', 'ስጦታ ተጠቀም'],
   ['About Us', '', '', 'About Us', '', '', 'ስለ እኛ'],
   ['Mobile Money', '', '', '', '', '', 'የሞባይል ገንዘብ'],
   ['USDT (TRC20)', '', '', '', '', '', '='],
@@ -854,6 +941,27 @@ var LANG_ROWS = [
   ['Forgot your password?', '', '', 'Mot de passe oublié ?', '', '', 'የይለፍ ቃልዎን ረሱ?'],
   ['We will help you get back in.', '', '', 'Nous vous aiderons à retrouver l\'accès.', '', '', 'ተመልሰው እንዲገቡ እንረዳዎታለን።'],
   ['Please contact Support to reset your password.', '', '', 'Veuillez contacter l\'assistance pour réinitialiser votre mot de passe.', '', '', 'የይለፍ ቃልዎን ለመቀየር እባክዎ ድጋፍን ያነጋግሩ።'],
+  ['Enter a valid mobile-money phone number.', '', '', 'Saisissez un numéro Mobile Money valide.', '', '', ''],
+  ['Invalid response from payment gateway', '', '', 'Réponse invalide de la passerelle de paiement', '', '', ''],
+  ['No spins left. Every successful recharge gives you 1 spin.', '', '', 'Plus aucun tour. Chaque recharge réussie vous donne 1 tour.', '', '', ''],
+  ['The spin could not be completed. Your balance is unchanged.', '', '', 'Le tour n\'a pas pu être terminé. Votre solde est inchangé.', '', '', ''],
+  ['Could not load your plans', '', '', 'Impossible de charger vos plans', '', '', ''],
+  ['This order is no longer open.', '', '', 'Cette commande n\'est plus ouverte.', '', '', ''],
+  ['Could not start recharge', '', '', 'Impossible de lancer la recharge', '', '', ''],
+  ['Could not send your recharge. Please try again.', '', '', 'Impossible d\'envoyer votre recharge. Veuillez réessayer.', '', '', ''],
+  ['Please enter the correct transaction ID', '', '', 'Veuillez saisir le bon ID de transaction', '', '', ''],
+  ['This transaction was already submitted.', '', '', 'Ce hash de transaction a déjà été envoyé.', '', '', ''],
+  ['This transaction was already submitted and is being verified.', '', '', 'Cette transaction a déjà été envoyée et est en cours de vérification.', '', '', ''],
+  ['A transaction was already submitted for this payment request.', '', '', 'Une transaction a déjà été envoyée pour cette demande de paiement.', '', '', ''],
+  ['Submitted. Our team is checking your payment.', '', '', 'Envoyé. Notre équipe vérifie votre paiement.', '', '', ''],
+  ['Every successful recharge gives you 1 spin of the wheel: try to win a reward!', '', '', 'Chaque recharge réussie vous donne 1 tour de la roue : tentez de gagner une récompense !', '', '', ''],
+  ['Not confirmed on-chain yet', '', '', 'Pas encore confirmé sur la blockchain', '', '', ''],
+  ['The confirmed transaction is not a matching USDT transfer to our wallet', '', '', 'La transaction confirmée n\'est pas un transfert USDT correspondant vers notre portefeuille', '', '', ''],
+  ['This transfer was sent before the payment request was made, so it cannot be used for it.', '', '', 'Ce transfert a été envoyé avant la demande de paiement, il ne peut donc pas être utilisé pour elle.', '', '', ''],
+  ['Invalid verification purpose', '', '', 'Objet de vérification invalide', '', '', ''],
+  ['Could not parse on-chain amount', '', '', 'Impossible de lire le montant sur la blockchain', '', '', ''],
+  ['No receiving wallet address configured', '', '', 'Aucune adresse de portefeuille de réception n\'est configurée', '', '', ''],
+  ['Withdrawal status changed. Refresh the list.', '', '', 'Le statut du retrait a changé. Actualisez la liste.', '', '', ''],
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
 // The table above matches a WHOLE string, which by construction can never
@@ -950,6 +1058,12 @@ var LANG_PATTERNS = [
   ['If the prompt does not come up, dial {0} on that phone to find and approve the pending payment yourself.', '', '', 'Si la demande n\'apparaît pas, composez {0} sur ce téléphone pour retrouver et valider vous-même le paiement en attente.', '', '', 'ጥያቄው ካልመጣ፣ በዚያ ስልክ ላይ {0} ይደውሉና በመጠባበቅ ላይ ያለውን ክፍያ እራስዎ ይፈልጉና ያጽድቁ።'],
   ['This recharge did not go through. This can happen if you did not approve the prompt in time, cancelled it, or had insufficient funds. Your {0} balance has not changed.', '', '', 'Cette recharge n\'a pas abouti. Cela peut arriver si vous n\'avez pas validé la demande à temps, si vous l\'avez annulée ou si votre solde était insuffisant. Votre solde {0} n\'a pas changé.', '', '', 'ይህ ሂሳብ መሙላት አልተሳካም። ጥያቄውን በጊዜ ካላጸደቁ፣ ከሰረዙት፣ ወይም በቂ ገንዘብ ከሌለዎት ይህ ሊከሰት ይችላል። የ{0} ቀሪ ሂሳብዎ አልተቀየረም።'],
   ['Enter at least {0}.', '', '', 'Saisissez au moins {0}.', '', '', 'ቢያንስ {0} ያስገቡ።'],
+  ['This referral code belongs to another country. Ask for a {0} referral code.', '', '', 'Ce code de parrainage n\'est pas disponible. Demandez un code de parrainage de {0}.', '', '', ''],
+  ['Automatic recharge is not available in {0} yet.', '', '', 'La recharge automatique n\'est pas encore disponible en {0}.', '', '', ''],
+  ['Please enter your payment wallet number correctly, {0} digits', '', '', 'Veuillez saisir correctement votre numéro de portefeuille de paiement à {0} chiffres', '', '', ''],
+  ['Choose {0}.', '', '', 'Choisissez {0}.', '', '', ''],
+  ['The confirmed amount does not match the exact amount of this request ({0} USDT). Start a new request and send exactly the amount shown.', '', '', 'Le montant confirmé ne correspond pas au montant exact de cette demande ({0} USDT). Lancez une nouvelle demande et envoyez exactement le montant affiché.', '', '', ''],
+  ['The confirmed on-chain amount ({0} USDT) is less than the {1} USDT claimed', '', '', 'Le montant confirmé sur la blockchain ({0} USDT) est inférieur aux {1} USDT déclarés', '', '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
@@ -1314,7 +1428,6 @@ function setLang(code, opts){
   if (!LANG_CODES.includes(c)) return;
   if (c !== LANG) {
     LANG = c;
-    try { localStorage.setItem(LANG_STORE_KEY, c); } catch(_){}
   }
   applyLanguage();
   if (!opts || !opts.silent) closeLangPicker();
@@ -1328,10 +1441,8 @@ function setLang(code, opts){
 // to get back to one it does offer, because the button would not list the
 // language he is currently in.
 function resolveLang(){
-  let stored = '';
-  try { stored = String(localStorage.getItem(LANG_STORE_KEY) || '').toLowerCase(); } catch(_){}
+  // Choco has no language switcher: the country decides (Uganda English, Côte d'Ivoire French), so no stored choice is read.
   const allowed = LANG_ALLOWED.length ? LANG_ALLOWED : ['en'];
-  if (stored && allowed.includes(stored) && LANG_CODES.includes(stored)) return stored;
   const def = String(REGION && REGION.defaultLang || '').toLowerCase();
   if (def && allowed.includes(def) && LANG_CODES.includes(def)) return def;
   return allowed[0] || 'en';
@@ -1752,6 +1863,7 @@ function chocoMarkHtml(size){
 // 251986433477, is shown as 986433477). cleanPhone()/localDigits() still accept every form, so nothing that
 // was saved with a 0 stops working.
 function sanitizePhoneInput(el){
+  if (el && (el.id === 'loginPhone' || el.id === 'regPhone')) { const k = detectRegionFromTyped(el.value); if (k && k !== REGION.key) setRegion(k); }
   let digits = el.value.replace(/\D/g, '');
   const len = localLen(), d = dial();
   if (digits.startsWith(d) && digits.length > len) digits = digits.slice(d.length);
@@ -1823,7 +1935,7 @@ function api(path, opts){
   // Share only concurrent reads. Payments and all other writes always run once
   // per explicit call, and reads are never cached across account changes.
   if (opts.body || opts.signal || (opts.method && opts.method !== 'GET')) return apiRequest(path, opts);
-  const key = STATE.authEpoch + ':' + path;
+  const key = STATE.authEpoch + ':' + REGION.key + ':' + path;
   if (_apiPending.has(key)) return _apiPending.get(key);
   const pending = apiRequest(path, opts).finally(() => { if (_apiPending.get(key) === pending) _apiPending.delete(key); });
   _apiPending.set(key, pending); return pending;
@@ -1888,7 +2000,11 @@ async function apiRequest(path, opts){
       finally { if (tokenAbort) controller.signal.removeEventListener('abort', tokenAbort); }
     }
     if (!isPublicCall && STATE.authEpoch !== startEpoch) return { status: 'error', stale: true, message: 'Session changed' };
-    const resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers, signal: controller.signal }));
+    // Public pages and the sign-in calls are asked for in the country on screen (a signed-in member's own country is read from the
+    // database by the server, whatever is sent here). A query parameter keeps GET requests free of a CORS preflight.
+    let url = API_BASE + path;
+    if ((isPublicCall || path.indexOf('/auth/') === 0) && !/[?&]region=/.test(path)) url += (path.indexOf('?') >= 0 ? '&' : '?') + 'region=' + encodeURIComponent(REGION.key);
+    const resp = await fetch(url, Object.assign({}, opts, { headers, signal: controller.signal }));
     data = await resp.json();
     if (resp.status === 401 && !isPublicCall && STATE.authEpoch === startEpoch && STATE.user) {
       window._sessionFailureMessage = 'Your login session was rejected. Please log in again. If this continues, contact support.';
@@ -1984,7 +2100,7 @@ function localDigits(raw){
 // server that is a deploy behind and does not send the flag -- that is the
 // shape every account created before regions existed already has.
 function phoneToEmail(phone){
-  return loginAddressFor(phone, true);
+  return loginAddressFor(phone, REGION.usesBareLocal !== false);
 }
 function loginAddressFor(phone, bare){
   const pf = regionPrefixes(), keepsZero = pf.length > 0 && pf.every(x => String(x).startsWith('0'));
@@ -2003,7 +2119,8 @@ function loginAddressFor(phone, bare){
 // THIS region -- never another country's -- so it cannot become a way to
 // sign in to a Kenyan account on the Ugandan site.
 function loginAddressCandidates(phone){
-  const list = [loginAddressFor(phone, true), loginAddressFor(phone, false)];
+  // Only THIS country's address: Uganda signs in as 256xxxxxxxxx, Côte d'Ivoire as its bare 10 digits. Never the other country's.
+  const list = [phoneToEmail(phone)];
   return list.filter((e, i) => list.indexOf(e) === i);
 }
 function cleanPhone(raw){
@@ -2713,7 +2830,7 @@ async function boot(){
   // screen's country line, and that line only appears when more than one
   // country exists -- set the other way round it paints with the count still
   // undefined and the line stays hidden on the very load that needed it.
-  if (s.status === 'success') { applyRegion(); }
+  if (s.status === 'success') { applyRegion(s.region); }
   // The name has just arrived; paint it into the static markup and the tab
   // title. Three call sites in all -- here, the auth-screen prefetch, and the
   // cached instant-boot path -- because each is a way STATE.settings gets
@@ -2924,7 +3041,7 @@ function captureReferralFromUrl(){
 async function loadAuthSettings(){
   try {
     const s = await api('/public/settings');
-    if (s && s.status === 'success') { STATE.settings = s.settings || {}; applyRegion(); applyBrandName(); }
+    if (s && s.status === 'success') { STATE.settings = s.settings || {}; applyRegion(s.region); applyBrandName(); }
   } catch (_) {}
   updateReferralFieldHint();
   applyOtpVerificationUi();
@@ -4933,7 +5050,8 @@ function currentWallet(){ return (STATE.bankAccounts || [])[0] || null; }
 // definitional, not a lookup.
 // Owner: "put Wave only in all". A withdrawal account is a Wave wallet (a phone number). MTN / Airtel are still read as wallets
 // so an account saved long ago still displays.
-var PAYOUT_PROVIDERS = ['Wave'];
+function payoutProviders(){ return (REGION && REGION.payoutProviders && REGION.payoutProviders.length) ? REGION.payoutProviders : ['Wave']; }
+
 function isMobileMoneyNetwork(network){ return network === 'Wave' || network === 'MTN Mobile Money' || network === 'Airtel Money'; }
 function maskedTail(phone){
   const d = String(phone || '').replace(/\D/g, '');
@@ -5008,7 +5126,9 @@ function renderWalletSheet(){
   const editingBank = prefill && !isMobileMoneyNetwork(prefill.network);
   $('sheetBody').innerHTML = `<div class="wallet-minimal reveal-in">
     <div class="wallet-add-form" id="walFormGroup">
-      <div class="wallet-line-field"><input id="walProvider" type="text" readonly value="Wave" data-no-i18n></div>
+      <div class="wallet-line-field">${payoutProviders().length > 1
+        ? '<select id="walProvider" data-no-i18n>' + payoutProviders().map(n => '<option value="' + esc(n) + '"' + (prefill && prefill.network === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>'
+        : '<input id="walProvider" type="text" readonly value="' + esc(payoutProviders()[0]) + '" data-no-i18n>'}</div>
       <div class="wallet-line-field">
         <input id="walPhone" type="${editingBank ? 'text' : 'tel'}" inputmode="${editingBank ? 'text' : 'numeric'}" autocomplete="${editingBank ? 'off' : 'tel'}" enterkeyhint="next" placeholder="${editingBank ? 'Account number' : 'Phone number'}" value="${prefill ? esc(walletDestDisplay(prefill)) : ''}" oninput="handleWalDestInput(this)">
       </div>

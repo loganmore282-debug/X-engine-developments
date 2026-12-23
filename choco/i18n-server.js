@@ -4,8 +4,8 @@
 // server's own sentences -- API messages, the statement PDF, push texts -- say exactly what the app says. Uganda is English: the
 // server's source text is English, so nothing is looked up for it.
 //
-// build-core.js writes i18n-fr.json next to this file on every build (so a deploy that only has the built files still works);
-// without it the table is read straight from user-src/original_module.js (development).
+// The table is read straight from user-src/original_module.js; build-core.js also writes i18n-fr.json next to this file as a fallback
+// for a copy that has no user-src folder.
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const FR_INDEX = 3; // [english, lg, sw, fr, rw, nyn, am]
 function fromSource(file) {
@@ -26,8 +26,9 @@ let TABLE = null, PATS = null;
 function load() {
   if (TABLE) return;
   try {
-    const j = path.join(__dirname, 'i18n-fr.json');
-    TABLE = fs.existsSync(j) ? JSON.parse(fs.readFileSync(j, 'utf8')) : fromSource(path.join(__dirname, 'user-src', 'original_module.js'));
+    const srcFile = path.join(__dirname, 'user-src', 'original_module.js'), j = path.join(__dirname, 'i18n-fr.json');
+    // The readable source is the truth (it is what the app is built from); the JSON written by build-core.js is the fallback for a copy that has no user-src.
+    TABLE = fs.existsSync(srcFile) ? fromSource(srcFile) : JSON.parse(fs.readFileSync(j, 'utf8'));
   } catch (e) { console.error('i18n-server: no French table (' + e.message + '); French messages fall back to English'); TABLE = { exact: {}, patterns: [] }; }
   PATS = TABLE.patterns.map(([en, fr]) => {
     const parts = String(en).split(/\{(\d+)\}/);

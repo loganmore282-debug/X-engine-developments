@@ -60,7 +60,11 @@ if (!vapidMatch) {
   console.error('const VAPID_KEY was not found in admin-src/index.html -- admin push would silently never work.');
   process.exit(1);
 }
-if (!/^B[A-Za-z0-9_-]{85,86}$/.test(vapidMatch[1])) {
+if (vapidMatch[1] === '') {
+  // Choco starts without its own Firebase project: an EMPTY key is allowed (the panel then says "Push notifications are not configured yet"
+  // and nothing else changes). A key that is present but malformed still fails the build.
+  console.warn('NOTE: VAPID_KEY is empty -- admin push notifications stay off until the Choco Firebase Web Push key is pasted into admin-src/index.html.');
+} else if (!/^B[A-Za-z0-9_-]{85,86}$/.test(vapidMatch[1])) {
   console.error(`VAPID_KEY in admin-src/index.html does not look like a Web Push public key ` +
                 `(got ${vapidMatch[1].length} chars). Paste the key from Firebase ` +
                 `Console -> Cloud Messaging -> Web Push certificates.`);

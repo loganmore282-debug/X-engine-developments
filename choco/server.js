@@ -461,6 +461,12 @@ const REGION_KEYS = Object.freeze(['ug', 'ci']);
 const DEFAULT_REGION = REGIONS[DEFAULT_REGION_KEY];
 function normRegionKey(k) { const v = String(k == null ? '' : k).trim().toLowerCase(); return REGIONS[v] ? v : ''; }
 // A stored regionKey, or the founding region for a document that has none (written before regions existed).
+// '+256 7xx xxx xxx' -> 'ug', '+225 07 xx xx xx xx' -> 'ci'; '' when the number does not start with a known dialling code.
+function regionFromInternationalPhone(raw) {
+  const s = String(raw || '').replace(/\D/g, '');
+  for (const k of REGION_KEYS) { const r = REGIONS[k]; if (s.startsWith(r.dialCode) && s.length === r.dialCode.length + r.localLength) return k; }
+  return '';
+}
 function rowRegion(row) { return normRegionKey(row && row.regionKey) || DEFAULT_REGION_KEY; }
 // The label printed in front of an amount: the plain currency code.
 // What a person READS in front of an amount: the CFA franc is written FCFA (the stored/sent currency code stays XOF).
@@ -592,6 +598,8 @@ app.use(async (req, res, next) => {
       if (decoded) key = await regionOfUser(decoded.uid, decoded.email);
     }
     if (!key) key = wanted;
+    // A signed-out call that carries a full international number (sign-up code, password reset) names its own country by its dialling code.
+    if (!key && !req.path.startsWith('/admin/')) key = regionFromInternationalPhone(req.body && typeof req.body === 'object' ? req.body.phone : '');
     req.regionKey = key || DEFAULT_REGION_KEY;
     // Every sentence this server sends a member is in THAT member's language: a Côte d'Ivoire request gets French, Uganda keeps
     // the English the code is written in. Only the human-readable fields are touched; the admin panel is English for everyone.
@@ -6373,7 +6381,7 @@ app.post('/deposit/manual/order', async (req, res) => {
     // Older unsent orders of this member are closed so they do not pile up.
     const mine = req.body.depositId ? open.find(d => d.id === String(req.body.depositId)) : null;
     // Coming back to the payment pages after leaving: only the SAME still-open order may be picked up again, never a new one.
-    if (req.body.resume && !mine) return res.status(409).json({ status: 'error', code: 'ORDER_GONE', message: 'Cette commande n\'est plus ouverte.' });
+    if (req.body.resume && !mine) return res.status(409).json({ status: 'error', code: 'ORDER_GONE', message: 'This order is no longer open.' });
     for (const o of open) if (!mine || o.id !== mine.id) await o.ref.updateIf({ status: 'pending' }, { status: 'failed', failureReason: 'Replaced by a newer payment order' }).catch(() => {});
     const channelFields = { network: ch.name || 'Wave', channelId: ch.id, channelKind: 'wave', ...(wallet ? { walletNumber: wallet } : {}) };
     if (mine) {
@@ -6429,7 +6437,7 @@ async function submitWaveClaim(req, res, userId, snap) {
     if (dupSnap.docs.some(d => d.id !== snap.id && d.data().status !== 'failed'))
       return res.status(409).json({ status: 'error', message: 'This transaction was already submitted.' });
   }
-  const note = 'Wave - portefeuille ' + wallet + (txId ? ' - ID de transaction ' + txId : ' - sans ID de transaction (page Ouvrir l\'application)');
+  const note = 'Wave - wallet ' + wallet + (txId ? ' - transaction ID ' + txId : ' - no transaction ID (Open the app page)'); // read by the admin: English
   const updated = await snap.ref.updateIf({ status: 'pending' }, {
     status: 'review', reviewReason: 'Waiting for the admin to check the Wave payment',
     walletNumber: wallet, pastedSms: note, pastedAt: FieldValue.serverTimestamp(), pastedSmsParsed: true,
@@ -11682,12 +11690,45 @@ function sweepEphemeralState() {
   } catch (e) { console.error('State sweep error:', e.message); }
 }
 
+// ── ONE-TIME MIGRATION: records from before there were two countries belong to Côte d'Ivoire ──
+// Petro had one country (Côte d'Ivoire). Every document without a `regionKey` already READS as Côte d'Ivoire (rowRegion), so nothing
+// breaks without this; running it just writes the tag, so the admin lists and indexes see it. Safe to run any number of times: a
+// document that already has a tag is never touched, and a marker document records the last run.
+const MIGRATE_COLLECTIONS = ['users', 'transactions', 'pendingDeposits', 'withdrawals', 'investments', 'turntableSpins', 'usdtIntents', 'statementDownloads',
+  'promoCodes', 'promoRedemptions', 'bankAccounts', 'messages', 'securityEvents', 'payChannels', 'products'];
+async function migrateLegacyRegions() {
+  const done = {};
+  for (const col of MIGRATE_COLLECTIONS) {
+    let n = 0;
+    try {
+      const snap = await db.collection(col).limit(200000).get();
+      for (const d of snap.docs) {
+        const row = d.data();
+        if (!row || normRegionKey(row.regionKey)) continue;
+        if (col === 'products' && row.deleted === true && !row.key) continue;
+        await db.collection(col).doc(d.id).set({ regionKey: DEFAULT_REGION_KEY }, { merge: true });
+        n++;
+      }
+    } catch (e) { done[col] = 'error: ' + e.message; continue; }
+    done[col] = n;
+  }
+  await db.collection('meta').doc('regionMigration').set({ regionKey: DEFAULT_REGION_KEY, ranAt: Date.now(), tagged: done }, { merge: false });
+  return done;
+}
+app.post('/admin/migrate-regions', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { res.json({ status: 'success', tagged: await migrateLegacyRegions() }); }
+  catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+
 const PORT = process.env.PORT || 3006;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 if (!MONGODB_URI && !usesLocalDb()) { console.error('MONGODB_URI env var is required (this server is still on MongoDB: run deploy/migrate-to-vps-db.sh to move it to the VPS)'); process.exit(1); }
 connectMongo(MONGODB_URI)
   .then(() => {
     const httpServer = app.listen(PORT, () => console.log(`Choco backend listening on :${PORT}`));
+    // Tag any record from before there were two countries (once per boot, in the background; a fresh database has nothing to tag).
+    db.collection('meta').doc('regionMigration').get().then(m => { if (!m.exists) return migrateLegacyRegions().then(r => console.log('Region migration: ' + JSON.stringify(r))); }).catch(e => console.error('Region migration skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;
     const gracefulStop = sig => {
