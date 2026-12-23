@@ -11,7 +11,7 @@ const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 function fn(n) { const i = src.indexOf('function ' + n + '('); let d = 0; for (let j = src.indexOf('{', i); j < src.length; j++) { if (src[j] === '{') d++; if (src[j] === '}' && --d === 0) return src.slice(i, j + 1); } }
 const R = { key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225', localLength: 10, prefixes: ['01', '05', '07'] };
 const S = new Function('DEFAULT_REGION', 'const currentRegion=()=>DEFAULT_REGION;' + ['localDigits', 'regionUsesBareLocal', 'phoneToEmail', 'cleanPhone'].map(fn).join('\n') + ';return {cleanPhone,phoneToEmail}')(R);
-for (const raw of ['0707070707', '+2250707070707', '2250707070707', '+225 07 07 07 07 07', '07 07 07 07 07']) { ok(S.cleanPhone(raw) === '+2250707070707', 'server: ' + raw + ' -> +2250707070707'); ok(S.phoneToEmail(raw) === '0707070707@petro-platform.com', 'server email: ' + raw); }
+for (const raw of ['0707070707', '+2250707070707', '2250707070707', '+225 07 07 07 07 07', '07 07 07 07 07']) { ok(S.cleanPhone(raw) === '+2250707070707', 'server: ' + raw + ' -> +2250707070707'); ok(S.phoneToEmail(raw) === '0707070707@choco-platform.com', 'server email: ' + raw); }
 ok(S.cleanPhone('070707070') === null && S.cleanPhone('07070707070') === null && S.cleanPhone('0912345678') === null && S.cleanPhone('707070707') === null, 'wrong lengths and wrong prefixes are refused');
 // ── the boxes in the built app ──
 const FB_APP = "export const initializeApp=()=>({});export const getApps=()=>[];";

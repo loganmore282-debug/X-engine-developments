@@ -27,7 +27,7 @@ controller matches its server limit. Changing the member limit does not reset
 the original login time or revive a revoked session.
 
 The member page preconnects to its existing Firebase sign-in endpoint and
-Petro API while the login screen loads. These browser connection hints can
+Choco API while the login screen loads. These browser connection hints can
 reduce connection setup delay; Firebase sign-in, persistence, token/revocation
 checks and all session validation remain unchanged. The actual speed benefit
 depends on browser connection reuse and network conditions.

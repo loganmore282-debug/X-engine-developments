@@ -1,13 +1,13 @@
 'use strict';
-// ONE-TIME COPY of petro's whole database from MongoDB to this VPS, with proof that nothing was lost.
+// ONE-TIME COPY of choco's whole database from MongoDB to this VPS, with proof that nothing was lost.
 // Run by deploy/migrate-to-vps-db.sh with the server STOPPED (so nothing changes while it copies). It never changes MongoDB.
-//   1. reads every collection from MongoDB and writes it to a NEW folder (/srv/petro-data) in one pass,
+//   1. reads every collection from MongoDB and writes it to a NEW folder (/srv/choco-data) in one pass,
 //   2. closes that database, opens it again from the disk, and compares every collection (record count and a fingerprint of every record) with
 //      what MongoDB held,
 //   3. only if all of that matches, takes a first backup and writes ENGINE.json -- the file that makes the server use the VPS database.
 // If anything is off it stops, changes nothing, and the server simply goes on using MongoDB.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), cp = require('child_process');
-const APP = 'petro', PM2_NAME = 'petro-server', ROOT = path.join(__dirname, '..');
+const APP = 'choco', PM2_NAME = 'choco-server', ROOT = path.join(__dirname, '..');
 const dbEngine = require(path.join(ROOT, 'dbengine.js'));
 const { openStore } = require(path.join(ROOT, 'localstore.js'));
 const args = new Set(process.argv.slice(2));

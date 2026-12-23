@@ -613,7 +613,7 @@ console.log('\n— one country at a time, on every admin screen —');
   // MEMBERS' site lives, so its own hostname must not trigger the MISMATCH
   // warning. (The placeholder warning below is a different thing and does
   // fire there, deliberately.)
-  for (const h of ['179.198.197.114', 'localhost', '127.0.0.1'])
+  for (const h of ['203.0.113.10', 'localhost', '127.0.0.1'])
     ck(warnFor(h, 'ownersite.example', withLabel) === '', `  nor when the panel itself is on ${h}`);
   ck(/No base domain is set/.test(warnFor('panel.example.com', '', withLabel)),
     'and an unset base domain is called out on its own terms');
@@ -631,7 +631,7 @@ console.log('\n— one country at a time, on every admin screen —');
   // domain. Rewritten rather than dropped, with the history here, because an
   // assertion that pins the current shape defends a bug as loyally as a
   // feature.
-  const placeholder = warnFor('179.198.197.114', 'chipz-platform.com', withLabel);
+  const placeholder = warnFor('203.0.113.10', 'chipz-platform.com', withLabel);
   ck(placeholder !== '',
     'the placeholder base domain is called out even on a bare-IP-hosted panel, where the panel\'s own hostname says nothing about the members\' domain');
   ck(/www/.test(placeholder),
@@ -643,7 +643,7 @@ console.log('\n— one country at a time, on every admin screen —');
   const placeholderOnOwn = warnFor('panel.ownersite.example', 'chipz-platform.com', withLabel);
   ck(/useThisDomainBtn/.test(placeholderOnOwn),
     'but the one-tap fix IS offered when the panel is on a domain worth suggesting');
-  ck(warnFor('179.198.197.114', 'ownersite.example', []) === '',
+  ck(warnFor('203.0.113.10', 'ownersite.example', []) === '',
     'and a platform that HAS set its base domain is left alone');
 }
 
@@ -1031,7 +1031,7 @@ console.log('\n— the root domain does not serve the app —');
   ck(api.hostIsParked('g26e.chipz-platform.com') === false, 'a country’s own short address still works');
   // The owner administers and tests from these. strictRegionHosts would
   // otherwise lock him out of the panel the setting is turned off in.
-  for (const h of ['179.198.197.114', 'localhost', '127.0.0.1'])
+  for (const h of ['203.0.113.10', 'localhost', '127.0.0.1'])
     ck(api.hostIsParked(h) === false, `the platform’s own host ${h} is never refused`);
   // A gateway webhook arrives with no Origin at all. Money that has already
   // left a payer's account must never be lost to a domain rule.
@@ -1055,7 +1055,7 @@ console.log('\n— the root domain does not serve the app —');
   api.setHostPolicy({ strictRegionHosts: true });
   ck(api.hostIsParked('zzz.chipz-platform.com') === true, 'and is refused once it is on');
   ck(api.hostIsParked('g26e.chipz-platform.com') === false, 'while a claimed one still works in strict mode');
-  ck(api.hostIsParked('179.198.197.114') === false, 'and the bare server IP still works in strict mode');
+  ck(api.hostIsParked('203.0.113.10') === false, 'and the bare server IP still works in strict mode');
   api.setHostPolicy({ strictRegionHosts: false });
 }
 
@@ -1258,7 +1258,7 @@ async function askEntry(opts, req) {
     'a token the server cannot verify does not count as signed in');
 
   // The owner's own testing addresses.
-  for (const h of ['179.198.197.114', 'localhost', '127.0.0.1']) {
+  for (const h of ['203.0.113.10', 'localhost', '127.0.0.1']) {
     ck((await askEntry(base(ugPool, 'always'), { headers: { origin: h } })).rotate === false,
       `nobody is moved off ${h} -- that is the owner testing`);
   }

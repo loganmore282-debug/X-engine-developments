@@ -4,7 +4,7 @@
 // (a unique index) -- 60 codes made at the same moment must all be different -- then the process is KILLED (kill -9) and started again and
 // every change must still be there, then a clean stop (SIGTERM) and one more start.
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'petro-e2e-')), PORT = 3900 + Math.floor(Math.random() * 90), KEY = 'e2e-admin-key-123456';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'choco-e2e-')), PORT = 3900 + Math.floor(Math.random() * 90), KEY = 'e2e-admin-key-123456';
 const base = 'http://127.0.0.1:' + PORT;
 let checks = 0; const ok = (c, m, x) => { checks++; assert.ok(c, m + (x ? ' ' + JSON.stringify(x).slice(0, 300) : '')); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -12,7 +12,7 @@ const SA = (() => { const { privateKey } = require('crypto').generateKeyPairSync
 let child = null, out = '';
 function start() {
   out = '';
-  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), PETRO_DATA_DIR: dir, DB_ENGINE: 'local', PETRO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, NODE_ENV: 'development' }) });
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, NODE_ENV: 'development' }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   return (async () => { for (let i = 0; i < 120; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) return; } catch (_) {} await sleep(250); } throw new Error('server did not start: ' + out.slice(-600)); })();
 }
@@ -36,7 +36,7 @@ const J = async (m, p, b) => { const r = await fetch(base + p, { method: m, head
     const done = stopped(); child.kill('SIGTERM'); const res = await done; ok(res.code === 0, 'SIGTERM is a clean stop (exit 0)', res);
     await start(); r = await J('GET', '/public/settings'); ok(Number(r.j.settings.minDeposit) === 12345, 'and after the clean stop and start it is still there');
     ok(!/UNIQUENESS NOT ENFORCED/.test(out), 'every unique index is built');
-    console.log(`PASS: Petro on the VPS database, end to end (${checks} checks)`);
+    console.log(`PASS: Choco on the VPS database, end to end (${checks} checks)`);
   } finally { try { child && child.kill('SIGKILL'); } catch (_) {} await sleep(200); fs.rmSync(dir, { recursive: true, force: true }); }
   process.exit(0);
 })().catch(e => { console.error('FAIL:', e.message); console.error(out.slice(-1500)); try { child.kill('SIGKILL'); } catch (_) {} process.exit(1); });

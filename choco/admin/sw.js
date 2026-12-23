@@ -1,12 +1,12 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons.
-const CACHE = 'petro-admin-shell-v92';
+const CACHE = 'choco-admin-shell-v1';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png', '/vendor/firebase-app-compat.js', '/vendor/firebase-messaging-compat.js'];
-// The uploaded icon, served by Petro backend. manifest.json and index.html's
+// The uploaded icon, served by Choco backend. manifest.json and index.html's
 // <link rel="icon"> point here too; the local /icon-*.png above stay only as
 // the offline shell copy. Before this, the admin panel read the PNG that
 // shipped in the repo, so replacing the icon in Admin -> Brand changed the
 // members' app and left the admin's own icon untouched forever.
-const BRAND_ICON = 'https://api.petro-cchnug.com/public/app-icon-192.png';
+const BRAND_ICON = 'https://api.choco.example.com/public/app-icon-192.png';
 
 // Firebase Messaging background handler -- shows a notification for pushes
 // that arrive while the admin panel tab isn't open/focused. Foreground
@@ -20,12 +20,12 @@ importScripts('/vendor/firebase-messaging-compat.js');
 // worker cannot import page variables, so the public web config is duplicated
 // here deliberately for background messaging.
 firebase.initializeApp({
-  apiKey: "AIzaSyCOij0DRicI7MKDEibIlFfm0n3dl_faOnM",
-  authDomain: "chnpetrol.firebaseapp.com",
-  projectId: "chnpetrol",
-  storageBucket: "chnpetrol.firebasestorage.app",
-  messagingSenderId: "969724557876",
-  appId: "1:969724557876:web:553284e329bdfd146a2861",
+  apiKey: "REPLACE_WITH_CHOCO_API_KEY",
+  authDomain: "REPLACE_WITH_CHOCO_PROJECT.firebaseapp.com",
+  projectId: "REPLACE_WITH_CHOCO_PROJECT",
+  storageBucket: "REPLACE_WITH_CHOCO_PROJECT.firebasestorage.app",
+  messagingSenderId: "REPLACE_WITH_CHOCO_SENDER_ID",
+  appId: "REPLACE_WITH_CHOCO_APP_ID",
 });
 const messaging = firebase.messaging();
 // The backend address, derived from BRAND_ICON so there is still exactly one
@@ -59,7 +59,7 @@ messaging.onBackgroundMessage((payload) => {
     options.actions = [{ action: 'approve', title: 'Approve' }];
     options.requireInteraction = true;
   }
-  return self.registration.showNotification(d.title || 'Petro Admin', options);
+  return self.registration.showNotification(d.title || 'Choco Admin', options);
 });
 
 // Tells any open admin page to refresh or jump to a tab.
@@ -70,7 +70,7 @@ async function tellPanels(message) {
 }
 async function openPanel(d) {
   const tab = d.type === 'withdrawal' ? 'withdrawals' : d.type === 'deposit' ? 'deposits' : '';
-  const list = await tellPanels(tab ? { type: 'petro-admin-open', tab } : { type: 'petro-admin-refresh' });
+  const list = await tellPanels(tab ? { type: 'choco-admin-open', tab } : { type: 'choco-admin-refresh' });
   for (const c of list) {
     if ('focus' in c) return c.focus();
   }
@@ -93,7 +93,7 @@ async function approveFromNotification(d) {
   } catch (_) {
     await result('Could not approve', 'No connection. Open the admin panel to check.');
   }
-  await tellPanels({ type: 'petro-admin-refresh' });
+  await tellPanels({ type: 'choco-admin-refresh' });
 }
 self.addEventListener('notificationclick', (e) => {
   const d = e.notification.data || {};

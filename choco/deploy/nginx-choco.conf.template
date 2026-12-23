@@ -1,23 +1,23 @@
-# nginx site config for Petro on the Hostinger KVM1 VPS.
+# nginx site config for Choco on the Hostinger KVM1 VPS.
 #
 # Three subdomains, mirroring the three separate Railway/Render services
-# Petro used to deploy (server / app / admin) -- kept as three origins on
+# Choco used to deploy (server / app / admin) -- kept as three origins on
 # purpose rather than collapsed onto one, because server.js's own
 # CORS_ALLOWED_ORIGINS + the meta-tag CSP in user-src/index.html and
 # admin-src/index.html already assume the API is a different origin from
 # the pages that call it. Collapsing them onto one origin would work too,
 # but it changes a security-relevant assumption baked into inherited code
-# (see petro/CLAUDE.md, "money-safety invariants" / CORS) -- not something
+# (see choco/CLAUDE.md, "money-safety invariants" / CORS) -- not something
 # to do silently while wiring up a host.
 #
-# Replace every PETRO_DOMAIN with the real domain before use, e.g.:
-#   sed 's/PETRO_DOMAIN/petro-platform.com/g' nginx-petro.conf.template \
-#     > /etc/nginx/sites-available/petro
+# Replace every CHOCO_DOMAIN with the real domain before use, e.g.:
+#   sed 's/CHOCO_DOMAIN/choco-platform.com/g' nginx-choco.conf.template \
+#     > /etc/nginx/sites-available/choco
 #
-# api.PETRO_DOMAIN   -> proxied to the Node backend (server.js via pm2, :3000)
-# app.PETRO_DOMAIN   -> static files, petro/user/  (member app) -- RETIRED: deploy/set-wildcard.sh moves the member app to random 4-character
-#                      addresses (h6re.PETRO_DOMAIN ...) and removes this block; run it once after the first install.
-# qumx.PETRO_DOMAIN  -> static files, petro/admin/ (admin panel)
+# api.CHOCO_DOMAIN   -> proxied to the Node backend (server.js via pm2, :3006)
+# app.CHOCO_DOMAIN   -> static files, choco/user/  (member app) -- RETIRED: deploy/set-wildcard.sh moves the member app to random 4-character
+#                      addresses (h6re.CHOCO_DOMAIN ...) and removes this block; run it once after the first install.
+# cay43cfo.CHOCO_DOMAIN  -> static files, choco/admin/ (admin panel)
 #
 # The admin subdomain is deliberately a random 4-letter string, not the
 # word "admin" -- owner: "let the admin not be a subdomain admin, let's
@@ -32,16 +32,16 @@
 # must agree, same as every other place this project keeps one fact in
 # more than one file.
 #
-# The two `root` paths below are /srv/petro-src/petro/user and
-# /srv/petro-src/petro/admin -- a real fix, not a guess: this template was
-# originally written assuming deploy.sh's rsync layout (PETRO_VPS_PATH,
-# default /srv/petro), but deploy.sh was never actually usable (a Claude
-# session cannot SSH out, see petro/CLAUDE.md's "Hosting" section) -- the
+# The two `root` paths below are /srv/choco-src/choco/user and
+# /srv/choco-src/choco/admin -- a real fix, not a guess: this template was
+# originally written assuming deploy.sh's rsync layout (CHOCO_VPS_PATH,
+# default /srv/choco), but deploy.sh was never actually usable (a Claude
+# session cannot SSH out, see choco/CLAUDE.md's "Hosting" section) -- the
 # pipeline actually in use is the VPS pulling this repo itself via git, as a
-# sparse checkout of petro/* at /srv/petro-src/petro. If that checkout path
+# sparse checkout of choco/* at /srv/choco-src/choco. If that checkout path
 # ever changes on the VPS, these two `root` lines must be updated to match.
 #
-# TLS: run `certbot --nginx -d api.PETRO_DOMAIN -d app.PETRO_DOMAIN -d qumx.PETRO_DOMAIN`
+# TLS: run `certbot --nginx -d api.CHOCO_DOMAIN -d app.CHOCO_DOMAIN -d cay43cfo.CHOCO_DOMAIN`
 # after this file is in place and nginx has reloaded on port 80 -- certbot
 # rewrites the `listen 443`/`ssl_certificate` lines in place. The bare :80
 # server block below exists so certbot's HTTP-01 challenge (and any plain
@@ -58,13 +58,13 @@
 # subdomain ever changes, update it here AND run set-backend-url.js, they
 # are independent copies of the same fact.
 map $host $csp_header {
-    default "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.PETRO_DOMAIN https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    default "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.CHOCO_DOMAIN https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 }
 
 # ── link-preview bots, served an empty page ─────────────────────────────
 # Owner: "it is bringing app preview icon plus some words please l need the
 # link to be only as it is no add ons" -- a real screenshot of a WhatsApp
-# compose box showed a full card (icon, "Petro" title, a description
+# compose box showed a full card (icon, "Choco" title, a description
 # sentence) on a pasted /share.html referral link, after two earlier rounds
 # (see CLAUDE.md's Follow-up 24/35) had already removed every og:/twitter:
 # tag from user-src/index.html. Root cause: WhatsApp's own link-unfurl
@@ -86,7 +86,7 @@ map $host $csp_header {
 # uses (WhatsApp's own, Meta/Facebook's, Telegram's, X's, Slack's,
 # LinkedIn's, Discord's, Skype's, Reddit's, Pinterest's, VK's) --
 # case-insensitive, since a UA string's casing isn't guaranteed.
-map $http_user_agent $petro_bot_html {
+map $http_user_agent $choco_bot_html {
     default '';
     ~*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|redditbot|Pinterest|vkShare|Viber|line-poker) '/no-preview.html';
 }
@@ -107,14 +107,14 @@ server_tokens off;
 # nginx-level zones exist so a flood is rejected before it even reaches the
 # Node process (cheaper, and protects the box itself, not just the app),
 # not because the app-level protection was found lacking.
-limit_req_zone $binary_remote_addr zone=petro_api:10m rate=20r/s;
-limit_req_zone $binary_remote_addr zone=petro_admin_login:10m rate=1r/s;
+limit_req_zone $binary_remote_addr zone=choco_api:10m rate=20r/s;
+limit_req_zone $binary_remote_addr zone=choco_admin_login:10m rate=1r/s;
 
 # ── TLS hardening ────────────────────────────────────────────────────────
 # certbot's own `--nginx` installer normally injects `include
 # /etc/letsencrypt/options-ssl-nginx.conf;` + `ssl_dhparam` into every
 # server block it edits -- this project does NOT use that installer path
-# (see petro/CLAUDE.md, Follow-up 32/34: the cert lines are inserted by
+# (see choco/CLAUDE.md, Follow-up 32/34: the cert lines are inserted by
 # hand into each `listen 443` block, since certbot's installer failed to
 # find a matching server block the first time this domain was cut over,
 # and the fix was to wire the certificate in manually rather than re-run
@@ -128,7 +128,7 @@ limit_req_zone $binary_remote_addr zone=petro_admin_login:10m rate=1r/s;
 ssl_protocols TLSv1.2 TLSv1.3;
 ssl_prefer_server_ciphers off;
 ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
-ssl_session_cache shared:PetroSSL:10m;
+ssl_session_cache shared:ChocoSSL:10m;
 ssl_session_timeout 1d;
 # Off, not just unset -- session TICKETS (distinct from the session CACHE
 # above) trade forward secrecy for a faster resume, and nginx's own ticket
@@ -139,7 +139,7 @@ ssl_session_tickets off;
 server {
     listen 80;
     listen [::]:80;
-    server_name api.PETRO_DOMAIN app.PETRO_DOMAIN qumx.PETRO_DOMAIN;
+    server_name api.CHOCO_DOMAIN app.CHOCO_DOMAIN cay43cfo.CHOCO_DOMAIN;
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -149,11 +149,11 @@ server {
     }
 }
 
-# ── api.PETRO_DOMAIN -> server.js (pm2, port 3000) ─────────────────────
+# ── api.CHOCO_DOMAIN -> server.js (pm2, port 3006) ─────────────────────
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
-    server_name api.PETRO_DOMAIN;
+    server_name api.CHOCO_DOMAIN;
 
     # ssl_certificate / ssl_certificate_key are filled in by certbot.
 
@@ -173,8 +173,8 @@ server {
     # `location /` prefix below regardless of file order, so this is
     # genuinely hit first for these two paths only.
     location ~ ^/admin/(login|check-key)$ {
-        limit_req zone=petro_admin_login burst=5 nodelay;
-        proxy_pass http://127.0.0.1:3000;
+        limit_req zone=choco_admin_login burst=5 nodelay;
+        proxy_pass http://127.0.0.1:3006;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -183,8 +183,8 @@ server {
     }
 
     location / {
-        limit_req zone=petro_api burst=40 nodelay;
-        proxy_pass http://127.0.0.1:3000;
+        limit_req zone=choco_api burst=40 nodelay;
+        proxy_pass http://127.0.0.1:3006;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -197,18 +197,18 @@ server {
     }
 
     location = /health {
-        proxy_pass http://127.0.0.1:3000/health;
+        proxy_pass http://127.0.0.1:3006/health;
         access_log off;
     }
 }
 
-# ── app.PETRO_DOMAIN -> petro/user/ (member app, one inline bundle) ────
+# ── app.CHOCO_DOMAIN -> choco/user/ (member app, one inline bundle) ────
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
-    server_name app.PETRO_DOMAIN;
+    server_name app.CHOCO_DOMAIN;
 
-    root /srv/petro-src/petro/user;
+    root /srv/choco-src/choco/user;
     index index.html;
 
     add_header X-Frame-Options "DENY" always;
@@ -228,10 +228,10 @@ server {
         rewrite ^ /index.html break;
     }
 
-    # The short invite link: <origin>/code=<code> (owner: "let it just have https://app.PETRO_DOMAIN/code=qbnt7kcf"). Same page as the app; the app reads the code
+    # The short invite link: <origin>/code=<code> (owner: "let it just have https://app.CHOCO_DOMAIN/code=qbnt7kcf"). Same page as the app; the app reads the code
     # off the path. A preview crawler gets the empty page, exactly like /share.html.
     location ^~ /code= {
-        try_files $petro_bot_html /index.html;
+        try_files $choco_bot_html /index.html;
         add_header Cache-Control "no-cache";
     }
 
@@ -242,21 +242,21 @@ server {
     # nothing here is versioned in its filename, so this stays conservative
     # rather than copying an aggressive immutable-cache policy from a
     # typical static-site config.
-    # $petro_bot_html (see the map above) is '' for every real browser, so
+    # $choco_bot_html (see the map above) is '' for every real browser, so
     # try_files' first argument is empty and it falls straight through to
     # the real file exactly as before -- a known preview-crawler UA is the
     # only case that ever actually serves no-preview.html here.
     location = / {
-        try_files $petro_bot_html /index.html =404;
+        try_files $choco_bot_html /index.html =404;
         add_header Cache-Control "no-cache";
     }
-    location = /index.html { try_files $petro_bot_html /index.html =404; add_header Cache-Control "no-cache"; }
+    location = /index.html { try_files $choco_bot_html /index.html =404; add_header Cache-Control "no-cache"; }
     # share.html is a literal duplicate of index.html's own bytes (referral
     # links now point here -- see build-core.js/captureReferralFromUrl()'s
     # own comments) -- same no-cache treatment, same reason, and the same
     # bot short-circuit since a shared referral link is exactly the URL
     # shape that gets pasted into WhatsApp.
-    location = /share.html { try_files $petro_bot_html /share.html =404; add_header Cache-Control "no-cache"; }
+    location = /share.html { try_files $choco_bot_html /share.html =404; add_header Cache-Control "no-cache"; }
     location = /sw.js       { add_header Cache-Control "no-cache"; }
     location = /manifest.json { add_header Cache-Control "no-cache"; }
 
@@ -275,13 +275,13 @@ server {
     }
 }
 
-# ── qumx.PETRO_DOMAIN -> petro/admin/ (admin panel, moves money) ──────
+# ── cay43cfo.CHOCO_DOMAIN -> choco/admin/ (admin panel, moves money) ──────
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
-    server_name qumx.PETRO_DOMAIN;
+    server_name cay43cfo.CHOCO_DOMAIN;
 
-    root /srv/petro-src/petro/admin;
+    root /srv/choco-src/choco/admin;
     index index.html;
 
     add_header X-Frame-Options "DENY" always;
@@ -291,7 +291,7 @@ server {
     add_header Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()" always;
     add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
     add_header Cross-Origin-Resource-Policy "same-site" always;
-    # A search engine indexing "petro admin login" is a worse outcome than
+    # A search engine indexing "choco admin login" is a worse outcome than
     # a slightly less discoverable panel -- this doesn't stop a targeted
     # attacker (the subdomain is still a normal, reachable HTTPS site,
     # same as it always was; this only keeps it out of casual search

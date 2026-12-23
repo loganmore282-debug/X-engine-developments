@@ -20,7 +20,7 @@ const users = [
 const errors = [];
 const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
 const dom = new JSDOM(html, {
-  url: 'https://petro-platform.com/admin/', runScripts: 'dangerously', virtualConsole: vc,
+  url: 'https://choco-platform.com/admin/', runScripts: 'dangerously', virtualConsole: vc,
   beforeParse(w) {
     w.fetch = async () => ({ status: 200, ok: true, json: async () => ({ status: 'success', token: 't', username: 'owner', role: 'owner', settings: {}, users, products: [],
       stats: { totalUsers: 4, activeUsers: 2, bannedUsers: 2, walletTotal: 0, depositAmount: 0, withdrawAmount: 0, investedAmount: 0 } }) });

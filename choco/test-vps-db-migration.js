@@ -5,7 +5,7 @@
 // survive a kill -9, a bad copy (a lie about a count) switches NOTHING, the code never uses the VPS database before the switch file exists,
 // and the backup restores into a working database.
 const { spawn, spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
-const APP = 'petro', UP = 'PETRO', ROOT = __dirname;
+const APP = 'choco', UP = 'CHOCO', ROOT = __dirname;
 let checks = 0; const ok = (c, m, x) => { checks++; assert.ok(c, m + (x ? ' ' + JSON.stringify(x).slice(0, 300) : '')); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p));

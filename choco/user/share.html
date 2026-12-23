@@ -44,7 +44,7 @@
      frame-ancestors is NOT here: a meta policy cannot express it (the browser
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.petro-cchnug.com https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- Owner: "why app still have red upper title color? it takes space even."
      That red band above the app is Android painting the status bar with
      theme-color, and at #e21b2a it reads as a separate red title bar sitting
@@ -66,8 +66,8 @@
      It falls back to the bundled icon-192/512.png, so these never 404.
      THESE URLS ARE PERMANENT. Changing a path here breaks the installed
      icon and every previously-shared link at the same time. -->
-<link rel="icon" href="https://api.petro-cchnug.com/public/app-icon-192.png">
-<link rel="apple-touch-icon" href="https://api.petro-cchnug.com/public/app-icon-192.png">
+<link rel="icon" href="https://api.choco.example.com/public/app-icon-192.png">
+<link rel="apple-touch-icon" href="https://api.choco.example.com/public/app-icon-192.png">
 <meta name="description" content="Petro — invest, earn daily income, and grow your team.">
 <!-- Link preview REMOVED entirely, again, all the way this time (owner,
      after the previous round left a text-only card in place: "why still
@@ -87,7 +87,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Warm the existing login/API connections while the sign-in screen loads. -->
 <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
-<link rel="preconnect" href="https://api.petro-cchnug.com" crossorigin>
+<link rel="preconnect" href="https://api.choco.example.com" crossorigin>
 <!-- All admin-selectable number/digit fonts (see NUMBER_FONT_STACKS in
      original_module.js) loaded in one request -- Georgia and "System
      default" need no webfont, so they aren't listed here. Loading every
@@ -3270,12 +3270,12 @@ window.createPetroIdleSession = function(key, onExpire, onActivity){
     // Deliberately broken rather than left pointing at Petro's real project:
     // a copy-pasted deploy must fail loudly here, not authenticate Petro's
     // members into Petro's live user pool. See petro/CLAUDE.md.
-    apiKey: "AIzaSyCOij0DRicI7MKDEibIlFfm0n3dl_faOnM",
-    authDomain: "chnpetrol.firebaseapp.com",
-    projectId: "chnpetrol",
-    storageBucket: "chnpetrol.firebasestorage.app",
-    messagingSenderId: "969724557876",
-    appId: "1:969724557876:web:553284e329bdfd146a2861",
+    apiKey: "REPLACE_WITH_CHOCO_API_KEY",
+    authDomain: "REPLACE_WITH_CHOCO_PROJECT.firebaseapp.com",
+    projectId: "REPLACE_WITH_CHOCO_PROJECT",
+    storageBucket: "REPLACE_WITH_CHOCO_PROJECT.firebasestorage.app",
+    messagingSenderId: "REPLACE_WITH_CHOCO_SENDER_ID",
+    appId: "REPLACE_WITH_CHOCO_APP_ID",
     measurementId: "G-HXG8ZVCMWS"
   };
   const app  = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);

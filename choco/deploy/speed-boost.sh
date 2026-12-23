@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time speed tuning for this VPS (all apps share it). Safe to run again; every change can be undone (printed at the end).
-#   bash /srv/potato-src/potato/deploy/speed-boost.sh          apply
-#   bash /srv/potato-src/potato/deploy/speed-boost.sh --dry    only show what it would do
+#   bash /srv/choco-src/choco/deploy/speed-boost.sh          apply
+#   bash /srv/choco-src/choco/deploy/speed-boost.sh --dry    only show what it would do
 # 1. Network (kernel): BBR congestion control + fq queue (much better throughput on the long, lossy mobile paths to Africa), TCP Fast Open,
 #    no slow-start restart after idle, bigger queues. Only applied if this kernel supports them.
 # 2. nginx (http level): sendfile/tcp_nopush/tcp_nodelay, long keep-alive, open-file cache, reset of dead connections. Only the directives that

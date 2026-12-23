@@ -8,7 +8,7 @@ let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); };
 const ROOT = path.join(__dirname, 'admin');
 const SERVER = (fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8').match(/const SERVER = '([^']+)'/) || [])[1];
 ok(SERVER, 'panel API origin found');
-const SETTINGS = { turntableEnabled: false, brandName: 'Petro' };
+const SETTINGS = { turntableEnabled: false, brandName: 'Choco' };
 const store = [];          // what the stubbed server holds
 let cap413Hits = 0; const saved = [];          // every save body the panel sent
 const srv = http.createServer((q, r) => {

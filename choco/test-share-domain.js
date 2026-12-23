@@ -8,12 +8,12 @@ const API = (fs.readFileSync(path.join(__dirname, 'user-src/original_module.js')
 const srvSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 const sd = srvSrc.slice(srvSrc.indexOf('const SHARE_DOMAIN = (() => {'), srvSrc.indexOf('let _mainAllowedHosts'));
 const SD = env => new Function('process', sd + ';return SHARE_DOMAIN')({ env });
-ok(SD({ SHARE_DOMAIN: 'petro-cchnug.com' }) === 'petro-cchnug.com', 'server: SHARE_DOMAIN is read');
-ok(SD({ SHARE_DOMAIN: 'https://*.Petro-Cchnug.com/' }) === 'petro-cchnug.com', 'server: https://, *. and capitals are tidied');
+ok(SD({ SHARE_DOMAIN: 'choco.example.com' }) === 'choco.example.com', 'server: SHARE_DOMAIN is read');
+ok(SD({ SHARE_DOMAIN: 'https://*.Choco-Cchnug.com/' }) === 'choco.example.com', 'server: https://, *. and capitals are tidied');
 ok(SD({}) === '' && SD({ SHARE_DOMAIN: 'nodots' }) === '', 'server: empty or not a domain means none');
 ok(/shareDomain: SHARE_DOMAIN/.test(srvSrc) && /SHARE_DOMAIN \? \[SHARE_DOMAIN\] : \[\]/.test(srvSrc), 'server: tells the app the domain and lets its subdomains reach the API');
 const sh = fs.readFileSync(path.join(__dirname, 'deploy/set-wildcard.sh'), 'utf8');
-ok(/\{4\}/.test(sh) && /--cert-name petro-wild/.test(sh) && /SHARE_DOMAIN/.test(sh) && !/chocolate/i.test(sh), 'deploy script: 4-character names, own certificate, saves SHARE_DOMAIN, no Chocolate leftovers');
+ok(/\{4\}/.test(sh) && /--cert-name choco-wild/.test(sh) && /SHARE_DOMAIN/.test(sh) && !/chocolate/i.test(sh), 'deploy script: 4-character names, own certificate, saves SHARE_DOMAIN, no Chocolate leftovers');
 const FB_APP = "export const initializeApp=()=>({});export const getApps=()=>[];";
 const FB_AUTH = "export const getAuth=()=>({currentUser:null});export const createUserWithEmailAndPassword=async()=>({});export const signInWithEmailAndPassword=async()=>({});export const signOut=async()=>{};export const updatePassword=async()=>{};export const reauthenticateWithCredential=async()=>{};export const EmailAuthProvider={credential:()=>({})};export const setPersistence=async()=>{};export const browserSessionPersistence={};export const onAuthStateChanged=(a,cb)=>{setTimeout(()=>cb(null),0);};";
 const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(d); }); }).listen(8875, async () => {
@@ -25,18 +25,18 @@ const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     await page.route(/firebase-app\.js/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: FB_APP }));
     await page.route(/firebase-auth\.js/, r => r.fulfill({ status: 200, contentType: 'text/javascript', body: FB_AUTH }));
-    await page.route('https://h6re.petro-cchnug.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html')) }));
-    await page.goto('https://h6re.petro-cchnug.com/index.html', { waitUntil: 'commit' }); await page.waitForTimeout(3200);
+    await page.route('https://h6re.choco.example.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html')) }));
+    await page.goto('https://h6re.choco.example.com/index.html', { waitUntil: 'commit' }); await page.waitForTimeout(3200);
     const r = await page.evaluate(() => {
-      STATE.settings = Object.assign({}, STATE.settings, { shareDomain: 'petro-cchnug.com' });
-      const bad = [], seen = new Set(); for (let i = 0; i < 50; i++) { const o = shareOrigin(); seen.add(o); if (o !== 'https://app.petro-cchnug.com') bad.push(o); }
+      STATE.settings = Object.assign({}, STATE.settings, { shareDomain: 'choco.example.com' });
+      const bad = [], seen = new Set(); for (let i = 0; i < 50; i++) { const o = shareOrigin(); seen.add(o); if (o !== 'https://app.choco.example.com') bad.push(o); }
       STATE.settings.shareDomain = '';
       const none = shareOrigin();
       STATE.settings.shareDomain = 'other-domain.com';
       const other = shareOrigin();
       return { bad: bad.slice(0, 3), distinct: seen.size, none, other, here: location.origin };
     });
-    ok(r.bad.length === 0 && r.distinct === 1, 'the invite address is always https://app.petro-cchnug.com (' + r.bad.join(',') + ')');
+    ok(r.bad.length === 0 && r.distinct === 1, 'the invite address is always https://app.choco.example.com (' + r.bad.join(',') + ')');
     ok(r.none === r.here, 'no domain set: the link keeps the address the app is open on');
     ok(r.other === r.here, 'app open on another domain: link keeps that address');
     ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
@@ -47,8 +47,8 @@ const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?
     ok(cap('/code=qbnt7kcf') === 'qbnt7kcf', 'the app reads the code off /code=qbnt7kcf');
     ok(cap('/refCode=AbC123') === 'AbC123', 'older /refCode= links still work');
     ok(cap('/share.html', '?v=1&code=Zz9') === 'Zz9', 'older share.html?code= links still work');
-    const ng = fs.readFileSync(path.join(__dirname, 'deploy/nginx-petro.conf.template'), 'utf8');
-    ok(/location \^~ \/code= \{[^}]*try_files \$petro_bot_html \/index\.html/.test(ng), 'nginx answers /code=... with the member app (preview crawlers get the empty page)');
+    const ng = fs.readFileSync(path.join(__dirname, 'deploy/nginx-choco.conf.template'), 'utf8');
+    ok(/location \^~ \/code= \{[^}]*try_files \$choco_bot_html \/index\.html/.test(ng), 'nginx answers /code=... with the member app (preview crawlers get the empty page)');
     const sl = fs.readFileSync(path.join(__dirname, 'deploy/short-links.sh'), 'utf8');
     ok(/location \\\^~ \/code=/.test(sl) && /nginx -t/.test(sl) && /before-shortlinks/.test(sl), 'deploy/short-links.sh patches the live nginx files with a rollback');
     ok(/\(app\|\[a-z0-9\]\{4\}\)/.test(sh), 'the random-address file also accepts app.<domain>');

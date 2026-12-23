@@ -6,11 +6,11 @@
 //   node deploy/hostinger-dns.js wild-a  <domain> <ip>        *.<domain>  A  <ip>
 //   node deploy/hostinger-dns.js auth                         (certbot) puts _acme-challenge TXT = $CERTBOT_VALIDATION, waits until it is visible
 //   node deploy/hostinger-dns.js cleanup                      (certbot) removes that TXT record again
-// The API token (Hostinger hPanel -> API) is read from HOSTINGER_API_TOKEN or /srv/petro-secrets/hostinger.token (root only); it is never printed.
+// The API token (Hostinger hPanel -> API) is read from HOSTINGER_API_TOKEN or /srv/choco-secrets/hostinger.token (root only); it is never printed.
 // A change only ever touches ONE name and type (replace-by-name-and-type), never the rest of the zone.
 const fs = require('fs'), dns = require('dns');
 const API = process.env.HOSTINGER_API || 'https://developers.hostinger.com';
-const TOKEN_FILE = process.env.PETRO_HOSTINGER_TOKEN_FILE || '/srv/petro-secrets/hostinger.token';
+const TOKEN_FILE = process.env.CHOCO_HOSTINGER_TOKEN_FILE || '/srv/choco-secrets/hostinger.token';
 const token = () => (process.env.HOSTINGER_API_TOKEN || (fs.existsSync(TOKEN_FILE) ? fs.readFileSync(TOKEN_FILE, 'utf8') : '')).replace(/\s+/g, '');
 const die = (m, code = 1) => { console.error(m); process.exit(code); };
 async function call(method, domain, body) {

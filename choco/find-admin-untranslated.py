@@ -407,7 +407,7 @@ async def main():
             await r.fulfill(status=200, content_type="application/json", body=json.dumps(body))
         await page.route(f"{API}/**", api)
         await page.add_init_script(
-            "try{localStorage.setItem('petro_admin_lang',%r);}catch(e){}" % LANG)
+            "try{localStorage.setItem('choco_admin_lang',%r);}catch(e){}" % LANG)
 
         await page.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="load")
         await page.wait_for_timeout(600)

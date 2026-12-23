@@ -1,6 +1,6 @@
 #!/bin/bash
 # Short invite links (https://app.<domain>/code=<code>): one-time patch of the LIVE nginx files. Run as root on the VPS:
-#   bash /srv/petro-src/petro/deploy/short-links.sh
+#   bash /srv/choco-src/choco/deploy/short-links.sh
 # 1. adds   location ^~ /code= { ... }   next to the existing /refCode= rule (so the path is answered with the member app instead of 404)
 # 2. if the random-address (wildcard) file exists, makes it accept app.<domain> as well as the 4-character addresses
 # Safe to run twice. nginx is tested first; if the test fails everything is put back exactly as it was.
@@ -15,7 +15,7 @@ for f in $FILES; do
     awk '
       /location \^~ \/refCode= \{/ && !done {
         print "    location ^~ /code= {"
-        print "        try_files $petro_bot_html /index.html;"
+        print "        try_files $choco_bot_html /index.html;"
         print "        add_header Cache-Control \"no-cache\";"
         print "    }"
         print ""

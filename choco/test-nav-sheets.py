@@ -95,14 +95,14 @@ async def main():
 
         # Home must stay free of the inherited Chipz reward floats. Gift Codes
         # remains available from Account, but neither treasure nor turntable
-        # decoration belongs on the rebuilt Petro Home screen.
+        # decoration belongs on the rebuilt Choco Home screen.
         boxes = await page.evaluate("""()=>({
           count:document.querySelectorAll('.chest-float').length,
           spin:!!document.querySelector('.turntable-float')
         })""")
         print("  legacy home floats:",boxes)
-        ck(not boxes["spin"], "the spin float is absent from Petro Home")
-        ck(boxes["count"]==0, "no inherited treasure/reward float remains on Petro Home")
+        ck(not boxes["spin"], "the spin float is absent from Choco Home")
+        ck(boxes["count"]==0, "no inherited treasure/reward float remains on Choco Home")
 
         # nav visible on every sub-screen
         for fn,name in [("openDepositSheet()","Deposit"),("openWithdrawSheet()","Withdraw"),

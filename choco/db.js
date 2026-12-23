@@ -29,7 +29,7 @@
 // local database (localstore.js, in memory + a journal on the VPS disk). The choice is a small file (ENGINE.json) that only
 // deploy/migrate-to-vps-db.sh writes, after the copy has been checked, so shipping this code changes nothing until you run that script.
 const dbEngine = require('./dbengine');
-const APP_KEY = 'petro';
+const APP_KEY = 'choco';
 let MongoClient = null;   // loaded only while this server is still on MongoDB
 let _store = null;        // the local database, when that is the one in use
 
@@ -40,7 +40,7 @@ async function connectMongo(uri) {
   const eng = dbEngine.resolve(APP_KEY);
   if (eng.engine !== 'local') { console.log('Database: MongoDB (' + eng.reason + ')'); return connectMongoLegacy(uri); }
   const { openStore } = require('./localstore');
-  _store = openStore({ dir: eng.dir, backupDir: eng.backupDir, keepBackups: Number(process.env.PETRO_KEEP_BACKUPS) || 14, sync: process.env.PETRO_SYNC, log: console });
+  _store = openStore({ dir: eng.dir, backupDir: eng.backupDir, keepBackups: Number(process.env.CHOCO_KEEP_BACKUPS) || 14, sync: process.env.CHOCO_SYNC, log: console });
   _mdb = _store;
   const st = _store.stats();
   console.log(`Database: the VPS (${eng.dir}): ${st.docs} document(s) in ${Object.keys(st.collections).length} collection(s) -- ${eng.reason}`);
@@ -74,12 +74,12 @@ async function connectMongoLegacy(uri) {
     waitQueueTimeoutMS:       10000
   });
   await _client.connect();
-  // The database NAME comes from the URI path (mongodb+srv://.../petro?...).
+  // The database NAME comes from the URI path (mongodb+srv://.../choco?...).
   // Refuse to start without one rather than falling back to a default: this
   // file was forked from Snow, where the fallback was 'snow', and an Atlas
   // ACCOUNT commonly hosts several of this owner's apps on one cluster. A
   // silent default is therefore not a harmless convenience -- it is how
-  // Petro would end up writing members, deposits and withdrawals straight
+  // Choco would end up writing members, deposits and withdrawals straight
   // into a sibling project's live database, with no error and no signal
   // until the damage is done. Failing loudly at boot costs one clear message
   // in the deploy log; getting it wrong costs someone else's real money.
@@ -87,8 +87,8 @@ async function connectMongoLegacy(uri) {
   if (!dbName) {
     throw new Error(
       'MONGODB_URI is missing the database name. It must look like ' +
-      'mongodb+srv://user:pass@cluster.xxxxx.mongodb.net/petro?retryWrites=true&w=majority ' +
-      '-- note the "/petro" before the "?". Without it this app would silently ' +
+      'mongodb+srv://user:pass@cluster.xxxxx.mongodb.net/choco?retryWrites=true&w=majority ' +
+      '-- note the "/choco" before the "?". Without it this app would silently ' +
       'share a database with whatever else is on this cluster.'
     );
   }
@@ -131,7 +131,7 @@ async function ensureIndexes() {
     ['pendingDeposits', { commissionPending: 1, walletCredited: 1, commissionBanBlocked: 1, createdAt: 1 }],
     ['investments',     { userId: 1, createdAt: -1 }],
     ['investments',     { userId: 1, isFirstInvestment: 1 }],
-    // Follow-up 43 (petro/CLAUDE.md) -- settleAllForUser()'s own query
+    // Follow-up 43 (choco/CLAUDE.md) -- settleAllForUser()'s own query
     // (userId + status:'active') runs at the top of BOTH /account and
     // GET /statement/pdf, so it's one of the hottest reads in the app; the
     // plain {userId:1} index above still worked (Mongo just filters status

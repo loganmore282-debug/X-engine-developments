@@ -27,8 +27,8 @@ const S = new Function('DEFAULT_REGION', 'const currentRegion=()=>DEFAULT_REGION
 for (const [raw, want] of [['0707070707', '+2250707070707'], ['+2250707070707', '+2250707070707'], ['2250707070707', '+2250707070707'], ['0505050505', '+2250505050505'], ['0102030405', '+2250102030405'],
   ['0912345678', null], ['070707070', null], ['07070707070', null], ['912345678', null], ['', null]])
   assert.equal(S.cleanPhone(raw), want, 'phone ' + raw);
-assert.equal(S.phoneToEmail('0707070707'), '0707070707@petro-platform.com');
-assert.equal(S.phoneToEmail('+2250707070707'), '0707070707@petro-platform.com');
+assert.equal(S.phoneToEmail('0707070707'), '0707070707@choco-platform.com');
+assert.equal(S.phoneToEmail('+2250707070707'), '0707070707@choco-platform.com');
 assert.equal(S.phoneFormatHint().local, '01XXXXXXXX'); assert.equal(S.phoneFormatHint().intl, '+22501XXXXXXXX');
 assert.equal(S.fmtMoney(12500), 'FCFA 12,500'); assert.equal(S.fmtMoney(5, 'XOF'), 'FCFA 5'); assert.equal(S.currencyLabel('xof'), 'FCFA');
 assert.doesNotMatch(server, /'ETB'\)/, 'no ETB fallback left in a currency label');
@@ -43,7 +43,7 @@ assert.match(shell, /id="langBtn"/, 'the language button exists (hidden because 
 // the table: a French cell for every row, placeholders intact, no cell that just repeats English
 const a = member.indexOf('var LANG_ROWS = ['), b = member.indexOf('// ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END');
 const { LANG_ROWS, LANG_PATTERNS } = new Function(member.slice(a, b) + ';return {LANG_ROWS, LANG_PATTERNS}')();
-const SAME_IN_FRENCH = new Set(['Petro', 'Min', 'Sec', 'Messages', 'Total', 'Recharge', 'Recharges', 'Mobile Money', 'USDT (TRC20)']);
+const SAME_IN_FRENCH = new Set(['Choco', 'Min', 'Sec', 'Messages', 'Total', 'Recharge', 'Recharges', 'Mobile Money', 'USDT (TRC20)']);
 let withFr = 0, missing = [];
 for (const row of [...LANG_ROWS, ...LANG_PATTERNS]) {
   const fr = row[3];

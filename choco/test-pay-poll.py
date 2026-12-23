@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Petro authentication headers and the full-screen recharge poll.
+"""Choco authentication headers and the full-screen recharge poll.
 
-Current owner request: keep recharge polling in a Petro-branded full-screen
+Current owner request: keep recharge polling in a Choco-branded full-screen
 page, hide the bottom navigation there, and replace the payment provider's
 old animation with the app's own motion style.
 
@@ -13,7 +13,7 @@ from class names:
     darken it while every declared value still looked right.
   - auth login/signup show the uploaded brand logo and useful welcome copy.
   - the NAV stays hidden until the full-screen poll is closed.
-  - the new Petro progress mark is enlarged and actually moving.
+  - the new Choco progress mark is enlarged and actually moving.
   - success and failure retain their correct inline status marks.
 """
 import asyncio, json, os, sys, functools, threading, http.server, socketserver
@@ -42,7 +42,7 @@ ROUTES = {
       {"key": "p2", "name": "Product-2", "price": 90000, "cycle": 150, "expectedReturn": 270000},
       {"key": "p3", "name": "Product-3", "price": 270000, "cycle": 150, "expectedReturn": 810000}]},
   "/public/banner": {"status": "success", "image": None, "video": None},
-  "/public/petro-images": {"status": "success", "logo": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="},
+  "/public/choco-images": {"status": "success", "logo": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="},
 }
 FB_APP = "export const initializeApp=()=>({});export const getApps=()=>[];"
 FB_AUTH = """
@@ -105,7 +105,7 @@ async def main():
             title:document.querySelector('#registerPane .auth-intro h1')?.textContent.trim(),
             subtitle:document.querySelector('#registerPane .auth-intro p')?.textContent.trim(),
             logo:img?.getAttribute('src'), fallback:getComputedStyle(document.getElementById('registerBrandFallback')).display};}""")
-        ck(reg['shown'] and reg['title'] == 'Create your Petro account', "the create-account button opens registration (%s)" % reg)
+        ck(reg['shown'] and reg['title'] == 'Create your Choco account', "the create-account button opens registration (%s)" % reg)
         ck('get started' in reg['subtitle'].lower(), "registration has concise welcome copy")
         ck(reg['logo'] and reg['fallback'] == 'none', "the uploaded logo appears centered on registration")
         await page.locator('#registerPane .af-switch a').click()
@@ -278,7 +278,7 @@ async def main():
         ck(nav and abs(nav['pageBottom'] - nav['screenBottom']) <= 1.5,
            "the poll page fills the screen behind its own controls (%s)" % nav)
 
-        # The Petro progress rings are separate from both the old provider
+        # The Choco progress rings are separate from both the old provider
         # artwork and the small product-row loader.
         spin = await page.evaluate("""()=>{const s=document.querySelector('#depStatusIcon .dep-poll-loader');
           if(!s) return null; const b=s.getBoundingClientRect();
