@@ -1,0 +1,26 @@
+'use strict';
+// Home is ONE list of every active product: no "Products | New Products" tabs, no category choice in the admin, no category in the saved product.
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const acorn = require('acorn');
+const source = fs.readFileSync(__dirname + '/server.js', 'utf8');
+const tree = acorn.parse(source, { ecmaVersion: 'latest' });
+const fn = name => { const n = tree.body.find(x => x.type === 'FunctionDeclaration' && x.id.name === name); assert(n, name); return source.slice(n.start, n.end); };
+const ctx = vm.createContext({ MAX_MONEY_AMOUNT: 1e9, MAX_SPINS_PER_PURCHASE: 100 });
+vm.runInContext(fn('hhmmToMin') + fn('sanitizeProductInput'), ctx);
+const saved = vm.runInContext('sanitizeProductInput(' + JSON.stringify({ key: 'product11', name: 'Product-11', price: 50000, cycle: 8, multiplier: 3, category: 'new' }) + ', 0)', ctx);
+assert.ok(!('category' in saved), 'a saved product no longer carries a category');
+const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
+const html = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8');
+const admin = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
+const a = mod.indexOf('function homeTabProducts('); assert(a >= 0);
+const app = { STATE: { products: [{ key: 'a', name: 'Product-1' }, { key: 'b', name: 'Product-2', category: 'main' }, { key: 'c', name: 'Product-11', category: 'new' }, { key: 'd', name: 'Product-12', category: 'new', active: false }] } };
+vm.createContext(app); vm.runInContext(mod.slice(a, mod.indexOf('\n', a)), app);
+assert.equal(vm.runInContext('homeTabProducts().map(p=>p.name).join()', app), 'Product-1,Product-2,Product-11', 'every active product is on Home, old "new" ones included; switched-off ones are not');
+const ph = mod.slice(mod.indexOf('function paintHome('), mod.indexOf('function patchHomeBalances('));
+assert.ok(!/mg-tabs|setHomeTab|New Products|role="tab"/.test(ph), 'the Home page has no tab buttons');
+assert.ok(!/setHomeTab|homeTabNow|mgIsNew/.test(mod), 'the tab helpers are gone');
+assert.ok(!/\.mg-tabs/.test(html), 'the tab CSS is gone');
+assert.ok(!/id="pCat"|New Products/.test(admin), 'the admin product form has no Category choice');
+console.log('PASS: Home is one product list (no New Products tab)');

@@ -3480,24 +3480,12 @@ window.openContactLink = function(kind){
   if (!/^https?:\/\//i.test(String(url))) return notify('No ' + (kind === 'channel' ? 'channel' : 'service') + ' link is set yet.');
   window.open(url, '_blank', 'noopener');
 };
-// Home has two lists that never mix: Products and New Products. Each product carries the category the admin saved it with.
-function homeTabNow(){ return STATE.homeTab === 'new' ? 'new' : 'main'; }
-function mgIsNew(p){ return !!p && p.category === 'new'; }
-function homeTabProducts(){
-  const tab = homeTabNow();
-  return (STATE.products || []).filter(p => p.active !== false && (mgIsNew(p) ? 'new' : 'main') === tab);
-}
-function homeEmptyHtml(){ return '<div class="v-empty">' + (homeTabNow() === 'new' ? 'No new products yet.' : 'No products yet.') + '</div>'; }
-window.setHomeTab = function(t){
-  const next = t === 'new' ? 'new' : 'main';
-  if (next === homeTabNow()) return;
-  STATE.homeTab = next;
-  if (STATE.page === 'home') paintHome();
-};
+// Home is ONE list: every active product, no tabs and no categories (owner: remove "New Products" and the word "Products" from Home).
+function homeTabProducts(){ return (STATE.products || []).filter(p => p.active !== false); }
+function homeEmptyHtml(){ return '<div class="v-empty">No products yet.</div>'; }
 function paintHome(){
   applyProductImageOpacity();
   // A product the admin switched off (Active unticked) is not offered on Home; owners still see it on Orders.
-  const tab = homeTabNow();
   const products = homeTabProducts();
   const html = `
 <div class="v-page mg-home">
@@ -3508,10 +3496,6 @@ function paintHome(){
     <button type="button" onclick="openWithdrawSheet()">Withdraw</button>
     <button type="button" onclick="openContactLink('channel')">Channel</button>
     <button type="button" onclick="openContactLink('service')">Service</button>
-  </div>
-  <div class="mg-tabs" role="tablist">
-    <button type="button" role="tab" class="${tab === 'main' ? 'on' : ''}" onclick="setHomeTab('main')">Products</button>
-    <button type="button" role="tab" class="new${tab === 'new' ? ' on' : ''}" onclick="setHomeTab('new')">New Products</button>
   </div>
   <div class="mg-list" id="homeProducts">${products.length ? products.map(vProductCardHtml).join('') : (STATE.products ? homeEmptyHtml() : _productsLoadFailed ? loadFailHtml('home') : '')}</div>
   <button class="mg-chest" type="button" onclick="openChestSheet()" aria-label="Treasure chest"><img src="${CHEST_ART}" alt=""></button>
