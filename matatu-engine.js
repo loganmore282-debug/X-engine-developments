@@ -4,8 +4,12 @@
 //
 // THE RULES (owner's rule book, 2 players, one 52-card deck, no jokers). Every number or choice in [brackets] is an admin setting; its default is shown. A game keeps the
 // rules it STARTED with (they are copied into `g.o` when the game is made, and the server stores that copy with the game), so changing a setting never changes a game in progress.
-//   * Each player is dealt [handSize 5] cards (4 to 8). One card goes face up on the table (never a 2, 7, 8, Jack or Ace). The bottom card of the stock is the CUTTER INDICATOR:
-//     its suit is the cutter suit for the whole game, shown to both players.
+//   * Each player is dealt [handSize 5] cards (4 to 8). The bottom card of the stock is the CUTTER INDICATOR: its suit is the cutter suit for the whole game, shown to both players.
+//   * THE OPENING [freeOpening true] (owner, Dec 2026, like the real Ugandan app): the table starts EMPTY. The seat picked at random by the server (from the seed, as always) plays
+//     ANY card of its hand: no suit or number has to match, and every special card has its normal effect (2: the opponent picks 2 or answers with a 2; 8 and Jack: play again; Ace: names a
+//     suit; the cutter 7 cuts when the rest of the hand is under the limit). That player may NOT pick from the stock (nothing to match) and there is no pass: a card must be played.
+//     The opponent then answers that card by suit or number as usual. [freeOpening false] is the OLD opening: one plain card (never a 2, 7, 8, Jack or Ace) is turned up from the
+//     stock before play; a game stored without the key counts as false, so old games and their seed proofs replay exactly (use `replayRules` to rebuild one).
 //   * The aim is to be the first to play every card in your hand. A card is valid when it matches the tabled card in SUIT or in NUMBER. An ACE is valid on ANY card.
 //   * PICKING: one card per pick, taken from the stock. You may pick on your turn even when you hold a valid card ([maxVoluntaryPicks 1] per turn; 0 = only when you have nothing
 //     to play). After a pick ANY valid card in your hand may be played (not only the one you picked). When nothing in your hand is valid, the turn passes at once: there is no pass button.
@@ -36,7 +40,7 @@ const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
 const HAND = 5, CUT_LIMIT = 25;
 // the rules of one game. The server passes the admin's choices; anything missing or out of range falls back to these (cleanRules). The result is kept in `g.o` for the whole game.
 const DEFAULTS = { maxTurns: 60, maxMs: 10 * 60 * 1000, turnMs: 20000, maxTimeouts: 1,
-  handSize: HAND, cutLimit: CUT_LIMIT, cutNeedsMatch: false, lastCardRule: 'none', aceUnderAsk: 'asked-suit-only', maxVoluntaryPicks: 1, twoAnswer: 'silence' };
+  handSize: HAND, cutLimit: CUT_LIMIT, cutNeedsMatch: false, lastCardRule: 'none', aceUnderAsk: 'asked-suit-only', maxVoluntaryPicks: 1, twoAnswer: 'silence', freeOpening: true };
 const RULE_CHOICES = { lastCardRule: ['none', 'strict'], aceUnderAsk: ['asked-suit-only', 'any'], twoAnswer: ['silence', 'bounce'] };
 const RULE_RANGES = { handSize: [4, 8], cutLimit: [10, 40], maxVoluntaryPicks: [0, 3] };
 function cleanRules(opts) {
@@ -44,8 +48,11 @@ function cleanRules(opts) {
   for (const k of Object.keys(RULE_RANGES)) { const n = Number(o[k]); o[k] = Number.isInteger(n) && n >= RULE_RANGES[k][0] && n <= RULE_RANGES[k][1] ? n : DEFAULTS[k]; }
   for (const k of Object.keys(RULE_CHOICES)) if (!RULE_CHOICES[k].includes(o[k])) o[k] = DEFAULTS[k];
   o.cutNeedsMatch = o.cutNeedsMatch === true;
+  o.freeOpening = o.freeOpening !== false;                                   // the default is an empty table; only an explicit false keeps the old turned-up start card
   return o;
 }
+// the rules to rebuild a STORED game with: a snapshot written before `freeOpening` existed has no such key and was played with the old opening (a card turned up), so it counts as false
+function replayRules(stored) { const s = Object.assign({}, stored || {}); if (!Object.prototype.hasOwnProperty.call(s, 'freeOpening')) s.freeOpening = false; return cleanRules(s); }
 const VALUE = { A: 1, J: 11, Q: 12, K: 13 };
 
 const rankOf = c => c.slice(0, -1), suitOf = c => c.slice(-1);
@@ -79,27 +86,28 @@ function newGame(seedHex, opts) {
   const rng = makeRng(seedHex, 0), deck = shuffled(fullDeck(), rng);   // deck[0] is the BOTTOM of the stock, the last item the top
   const hands = [[], []];
   for (let i = 0; i < o.handSize; i++) { hands[0].push(deck.pop()); hands[1].push(deck.pop()); }
-  // the first tabled card: the first plain card from the top (a 2, 7, 8, Jack or Ace would start the game with an effect, so it is skipped and goes to the bottom's side)
+  // the first tabled card (only without freeOpening): the first plain card from the top (a 2, 7, 8, Jack or Ace would start the game with an effect, so it is skipped and goes to the bottom's side).
+  // With freeOpening nothing is taken: the table stays empty and the first player plays any card.
   let top = null; const skipped = [];
-  while (deck.length) { const c = deck.pop(); if (['2', '7', '8', 'J', 'A'].includes(rankOf(c))) skipped.push(c); else { top = c; break; } }
+  while (!o.freeOpening && deck.length) { const c = deck.pop(); if (['2', '7', '8', 'J', 'A'].includes(rankOf(c))) skipped.push(c); else { top = c; break; } }
   deck.splice(1, 0, ...skipped);   // skipped cards go back just above the bottom card, so the cutter indicator stays the bottom one
   // the bottom card is the CUTTER CARD (turned face up under the stock; its suit is the cutter suit). Any card can be it EXCEPT a 7 (the 7 is the cutter itself):
   // if the bottom card is a 7 it swaps places with the first card above it that is not a 7 (a fixed rule, so a member can recompute it from the seed)
   if (rankOf(deck[0]) === '7') { for (let i = 1; i < deck.length; i++) if (rankOf(deck[i]) !== '7') { const t = deck[0]; deck[0] = deck[i]; deck[i] = t; break; } }
   const first = rng.below(2);
   return { v: 1, seed: seedHex, commit: commitOf(seedHex), rngCtr: 0, o,
-    hands, stock: deck, table: [top], by: [-1], cutSuit: suitOf(deck[0]), cutCard: deck[0],   // `by` = who put each table card there (-1 the start card, else the seat): the pile's history is public
+    hands, stock: deck, table: top == null ? [] : [top], by: top == null ? [] : [-1], cutSuit: suitOf(deck[0]), cutCard: deck[0],   // `by` = who put each table card there (-1 the start card, else the seat): the pile's history is public
    
     turn: first, first, pending: 0, ask: null, string: false, drawn: null, picks: 0, turns: 0, startedAt: null, lastAt: null,
     timeouts: [0, 0], over: false, winner: null, reason: '', totals: null, log: [] };
 }
 
 // ---------- reading a state ----------
-const top = g => g.table[g.table.length - 1];
+const top = g => g.table.length ? g.table[g.table.length - 1] : null;   // null while the table is empty (freeOpening, before the first card)
 // does this card go on the table right now? (not counting penalties; those are checked by `playable`). An Ace goes on any card; an ask limits everything to the asked suit.
 function fits(g, c) {
   if (g.ask) return suitOf(c) === g.ask || (rankOf(c) === 'A' && g.o.aceUnderAsk === 'any');
-  if (rankOf(c) === 'A') return true;
+  if (rankOf(c) === 'A' || !g.table.length) return true;                      // an Ace goes anywhere; on an empty table (the opening) ANY card goes
   const t = top(g); return rankOf(c) === rankOf(t) || suitOf(c) === suitOf(t);
 }
 const isCutter = (g, c) => rankOf(c) === '7' && suitOf(c) === g.cutSuit;
@@ -116,6 +124,7 @@ function playable(g, seat) {
 }
 // may the player pick a card now (no penalty)? Always once when nothing can be played; with a valid card in hand only up to `maxVoluntaryPicks` per turn, and only if a card is left to pick.
 function canPick(g, seat, play) {
+  if (!g.table.length) return false;                                          // the opening: nothing to match, so nothing to pick for; a card must be played
   const cap = play.length ? g.o.maxVoluntaryPicks : 1;
   return (g.picks || 0) < cap && (!play.length || g.stock.length + Math.max(0, g.table.length - 1) > 0);
 }
@@ -189,6 +198,7 @@ function apply(g, seat, move, now) {
       const got = drawFromStock(g, seat, g.pending), n = got.length; g.pending = 0; ev.push({ t: 'draw', seat, n, cards: got });
       endTurn(g, now); return { ok: true, g, ev };
     }
+    if (!g.table.length) return { ok: false, error: 'The table is empty. Play any card.' };
     const play = playable(g, seat);
     if (!canPick(g, seat, play)) return { ok: false, error: g.picks ? 'You have already picked a card.' : play.length && !g.o.maxVoluntaryPicks ? 'You have a card you can play.' : 'There is no card left to pick.' };
     const got = drawFromStock(g, seat, 1); g.picks = (g.picks || 0) + 1; ev.push({ t: 'draw', seat, n: got.length, cards: got });
@@ -263,6 +273,11 @@ function tick(g, now) {
 // the move the server plays for a player who did not act in time: the cheapest sensible one. It never cuts by itself when another card can be played.
 function autoMove(g, seat) {
   const o = options(g, seat);
+  if (!g.table.length) {                                                      // the opening: the cheapest sensible card: the lowest plain card, never the cutter (it would end the game), else the lowest of whatever is left
+    const h = g.hands[seat], pick = list => list.slice().sort((a, b) => valueOf(a) - valueOf(b))[0];
+    const c = pick(o.play.filter(x => !isSpecial(x) && !isCutter(g, x))) || pick(o.play.filter(x => !isCutter(g, x))) || pick(o.play) || h[0];
+    return { t: 'play', c, suit: rankOf(c) === 'A' ? mostCommonSuit(g, seat) : undefined };
+  }
   if (g.pending) return o.play.length ? { t: 'play', c: o.play[0] } : { t: 'draw' };   // answer with a 2 if there is one: it saves the player the penalty
   const h = g.hands[seat], plain = o.play.filter(c => !cutOk(g, h, c)), pool = plain.length || o.draw ? plain : o.play;
   if (pool.length) { const c = pool.slice().sort((a, b) => valueOf(b) - valueOf(a))[0]; return { t: 'play', c, suit: rankOf(c) === 'A' ? mostCommonSuit(g, seat) : undefined }; }
@@ -279,7 +294,7 @@ function timeout(g, seat, now) {
 }
 
 // the rules a game was started with (the part a member may be told about); the same numbers are kept with the game on the server for the record
-const rulesOf = g => ({ handSize: g.o.handSize, cutLimit: cutLimitOf(g), cutNeedsMatch: g.o.cutNeedsMatch, lastCardRule: g.o.lastCardRule, aceUnderAsk: g.o.aceUnderAsk, maxVoluntaryPicks: g.o.maxVoluntaryPicks, twoAnswer: g.o.twoAnswer });
+const rulesOf = g => ({ handSize: g.o.handSize, cutLimit: cutLimitOf(g), cutNeedsMatch: g.o.cutNeedsMatch, lastCardRule: g.o.lastCardRule, aceUnderAsk: g.o.aceUnderAsk, maxVoluntaryPicks: g.o.maxVoluntaryPicks, twoAnswer: g.o.twoAnswer, freeOpening: g.o.freeOpening === true });
 
 // ---------- what a phone is allowed to see ----------
 function view(g, seat) {
@@ -289,5 +304,5 @@ function view(g, seat) {
     over: g.over, winner: g.winner, reason: g.reason, totals: g.over ? g.totals : null, oppHand: g.over ? g.hands[opp].slice() : null, commit: g.commit, seed: g.over ? g.seed : null };
 }
 
-module.exports = { newGame, apply, tick, timeout, concede, cancel, autoMove, options, playable, view, deckFor, shuffled, makeRng, commitOf, fullDeck, sumOf, valueOf, rankOf, suitOf, isSpecial, isCutter, fits, top, countWinner, cleanRules, rulesOf, cutOk,
+module.exports = { newGame, apply, tick, timeout, concede, cancel, autoMove, options, playable, view, deckFor, shuffled, makeRng, commitOf, fullDeck, sumOf, valueOf, rankOf, suitOf, isSpecial, isCutter, fits, top, countWinner, cleanRules, replayRules, rulesOf, cutOk,
   SUITS, RANKS, HAND, CUT_LIMIT, DEFAULTS, RULE_RANGES, RULE_CHOICES };

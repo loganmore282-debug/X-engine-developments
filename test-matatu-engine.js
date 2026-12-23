@@ -6,20 +6,23 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
 const seed = () => crypto.randomBytes(32).toString('hex');
 // a game with the hands, table and stock written by the test (the cutter suit is hearts unless said otherwise)
 function game(p) {
-  const g = E.newGame(seed(), p.o); g.hands = [p.a.slice(), p.b.slice()]; g.table = [p.top]; g.stock = (p.stock || ['3S', '4S', '5S', '6S', '9S', 'KS', '4H', '6C', '5D', '9C', '10C', 'QC']).slice();
+  // (most tests below write a start card on the table: they run with the OLD opening, freeOpening false, unless p.o says otherwise; `top: null` writes an empty table for the new opening)
+  const g = E.newGame(seed(), Object.assign({ freeOpening: p.top !== null }, p.o)); g.hands = [p.a.slice(), p.b.slice()]; g.table = p.top === null ? [] : [p.top]; g.by = p.top === null ? [] : [-1]; g.stock = (p.stock || ['3S', '4S', '5S', '6S', '9S', 'KS', '4H', '6C', '5D', '9C', '10C', 'QC']).slice();
   g.cutSuit = p.cut || 'H'; g.turn = p.turn == null ? 0 : p.turn; g.pending = p.pending || 0; g.ask = p.ask || null; g.startedAt = 1000; return g;
 }
 const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
 
 // ---------- setup ----------
 {
-  const s = seed(), g = E.newGame(s);
+  const s = seed(), g = E.newGame(s, { freeOpening: false });
   ok(g.hands[0].length === 5 && g.hands[1].length === 5, 'each player gets 5 cards');
-  ok(g.table.length === 1 && !['2', '7', '8', 'J', 'A'].includes(E.rankOf(g.table[0])), 'the first tabled card is a plain one');
+  ok(g.table.length === 1 && !['2', '7', '8', 'J', 'A'].includes(E.rankOf(g.table[0])), 'freeOpening false: the first tabled card is a plain one');
   const all = [].concat(g.hands[0], g.hands[1], g.stock, g.table); ok(all.length === 52 && new Set(all).size === 52, 'all 52 cards, none twice');
+  const f = E.newGame(s); ok(f.o.freeOpening === true && f.table.length === 0 && f.by.length === 0 && f.stock.length === 42 && E.top(f) === null, 'the default is an EMPTY table: nothing is turned up, the whole rest of the deck (42 cards) is the stock');
+  ok([].concat(f.hands[0], f.hands[1], f.stock).length === 52 && new Set([].concat(f.hands[0], f.hands[1], f.stock)).size === 52, 'freeOpening: 52 cards, none twice');
   ok(E.suitOf(g.stock[0]) === g.cutSuit, 'the cutter suit is the suit of the bottom card of the stock');
   ok(g.commit === E.commitOf(s) && g.commit !== s, 'the commitment is the hash of the seed');
-  const g2 = E.newGame(s); ok(JSON.stringify(g2.hands) === JSON.stringify(g.hands) && g2.first === g.first && g2.table[0] === g.table[0], 'the same seed gives the same deal');
+  const g2 = E.newGame(s, { freeOpening: false }); ok(JSON.stringify(g2.hands) === JSON.stringify(g.hands) && g2.first === g.first && g2.table[0] === g.table[0] && JSON.stringify(E.newGame(s)) === JSON.stringify(E.newGame(s)), 'the same seed gives the same deal');
   ok(E.newGame(seed()).hands[0].join() !== g.hands[0].join() || E.newGame(seed()).hands[1].join() !== g.hands[1].join(), 'another seed gives another deal');
   let threw = false; try { E.newGame('nope'); } catch (_) { threw = true; } ok(threw, 'a bad seed is refused');
   // the deck is unbiased: over many shuffles every card lands on top about equally often
@@ -211,7 +214,7 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   const d = E.newGame(seed()).o; ok(d.handSize === 5 && d.cutLimit === 25 && d.cutNeedsMatch === false && d.lastCardRule === 'none' && d.aceUnderAsk === 'asked-suit-only' && d.maxVoluntaryPicks === 1 && d.twoAnswer === 'silence', 'the defaults: 5 cards, cut under 25, no match needed, any last card, Ace asked-suit-only under an ask, 1 voluntary pick, silence');
   const opts = { handSize: 7, cutLimit: 30, cutNeedsMatch: true, lastCardRule: 'strict', aceUnderAsk: 'any', maxVoluntaryPicks: 2, twoAnswer: 'bounce' }, gg = E.newGame(seed(), opts);
   opts.handSize = 4; opts.twoAnswer = 'silence';
-  ok(JSON.stringify(E.rulesOf(gg)) === JSON.stringify({ handSize: 7, cutLimit: 30, cutNeedsMatch: true, lastCardRule: 'strict', aceUnderAsk: 'any', maxVoluntaryPicks: 2, twoAnswer: 'bounce' }), 'the game keeps its own copy of the rules (a later change of the settings does not reach it)');
+  ok(JSON.stringify(E.rulesOf(gg)) === JSON.stringify({ handSize: 7, cutLimit: 30, cutNeedsMatch: true, lastCardRule: 'strict', aceUnderAsk: 'any', maxVoluntaryPicks: 2, twoAnswer: 'bounce', freeOpening: true }), 'the game keeps its own copy of the rules (a later change of the settings does not reach it)');
   ok(JSON.stringify(E.view(gg, 0).rules) === JSON.stringify(E.rulesOf(gg)) && JSON.stringify(JSON.parse(JSON.stringify(gg)).o) === JSON.stringify(gg.o), 'the phone view and a stored copy of the game carry the same rules');
   ok(E.newGame(seed(), { cutLimit: 5 }).o.cutLimit === 25 && E.newGame(seed(), { cutLimit: 41 }).o.cutLimit === 25 && E.newGame(seed(), { cutLimit: 10 }).o.cutLimit === 10 && E.newGame(seed(), { maxVoluntaryPicks: 4 }).o.maxVoluntaryPicks === 1 && E.newGame(seed(), { maxVoluntaryPicks: 0 }).o.maxVoluntaryPicks === 0, 'out-of-range numbers fall back to the default, edges are accepted');
   ok(E.newGame(seed(), { cutNeedsMatch: 'yes' }).o.cutNeedsMatch === false, 'cutNeedsMatch is only ever true or false');
@@ -320,11 +323,107 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
 }
 // ---------- what a phone sees ----------
 {
-  const g = E.newGame(seed()), v = E.view(g, 0), s = JSON.stringify(v);
+  const g = E.newGame(seed(), { freeOpening: false }), v = E.view(g, 0), s = JSON.stringify(v);
   ok(v.mine.join() === g.hands[0].join() && v.oppCount === 5 && v.stockCount === g.stock.length && v.top === g.table[0], 'a player sees their own hand, the count of the other, the stock size and the top card');
   ok(!g.hands[1].some(c => v.mine.indexOf(c) >= 0), 'the hands never overlap');
   ok(v.seed === null && v.oppHand === null && !g.hands[1].some(c => s.includes('"' + c + '"')), 'the other hand and the seed are not sent during the game');
   g.over = true; g.totals = [1, 2]; g.winner = 0; const v2 = E.view(g, 0); ok(v2.seed === g.seed && v2.oppHand.join() === g.hands[1].join(), 'after the game the seed and the other hand are revealed');
+}
+
+// ---------- the OPENING: an empty table, the first player plays ANY card (freeOpening, the default) ----------
+{
+  const R = (a, b, o) => game(Object.assign({ a, b, top: null, cut: 'H' }, o || {}));
+  // both phones see an empty table
+  const g0 = E.newGame(seed()), first = g0.first, v1 = E.view(g0, first), v2 = E.view(g0, 1 - first);
+  ok(g0.turn === first && (first === 0 || first === 1), 'the server-picked first seat moves first');
+  ok(v1.top === null && v1.prev === null && v1.pile.length === 0 && v1.pileBy.length === 0 && v1.pileN === 0 && v1.rules.freeOpening === true && v1.stockCount === 42, 'the first player sees an EMPTY table (top null, pile empty, 42 in the stock)');
+  ok(v2.top === null && v2.pile.length === 0 && v2.pileN === 0 && v2.can.play.length === 0 && !v2.can.draw && v2.turn === first, 'the other phone sees the same empty table and cannot do anything yet');
+  ok(v1.can.play.slice().sort().join() === v1.mine.slice().sort().join() && v1.can.draw === false && v1.can.pass === false && v1.cutSuit === g0.cutSuit && v1.cutCard === g0.cutCard, 'the first player may play the WHOLE hand, may not pick; the cutter card is still shown');
+  // the first seat is random and fair: it comes from the seed and is about 50/50
+  const cnt = [0, 0]; for (let i = 0; i < 2000; i++) cnt[E.newGame(seed()).first]++; ok(cnt[0] > 850 && cnt[1] > 850, 'who starts is random (' + cnt.join(' / ') + ' in 2000 games)');
+  ok(E.newGame('ab'.repeat(32)).first === E.newGame('ab'.repeat(32), { freeOpening: false }).first, 'the same seed picks the same first seat with either opening');
+  // any card, special effects as if played on a card
+  let g = R(['9S', '5C', 'KD', '4H'], ['3C', '4D', '5H', '6H']); let r = mv(g, 0, { t: 'play', c: 'KD' });
+  ok(r.ok && E.top(g) === 'KD' && g.turn === 1 && g.table.length === 1 && g.by.join() === '0' && g.turns === 1, 'the first player plays a card that matches nothing (there is nothing to match): it is tabled and the turn passes');
+  ok(!mv(g, 1, { t: 'play', c: '3C' }).ok && mv(g, 1, { t: 'play', c: '5H' }).ok === false, 'the opponent must match the first card (suit D or number K): 3C and 5H are refused');
+  g = R(['9S', '5C', 'KD', '4H'], ['3C', '4D', '5H', '6H']); mv(g, 0, { t: 'play', c: 'KD' }); ok(mv(g, 1, { t: 'play', c: '4D' }).ok && E.top(g) === '4D', '...and a card of the same suit is accepted');
+  g = R(['9S', '5C', 'KD', '4H'], ['3C', 'KC', '5H', '6H']); mv(g, 0, { t: 'play', c: 'KD' }); ok(mv(g, 1, { t: 'play', c: 'KC' }).ok, '...and a card of the same number is accepted');
+  // a 2: the opponent picks 2 automatically (no 2 in hand) and the turn comes back; with a 2 they may answer
+  g = R(['2S', '5C', 'KD', '4H'], ['3C', '4D', '5H', '6H'], { stock: ['9S', 'QC', '9C'] }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && r.ev.length === 2 && r.ev[1].t === 'draw' && r.ev[1].auto && g.hands[1].length === 6 && g.pending === 0 && g.turn === 0, 'a first 2 works: the opponent picks 2 at once and the turn goes back');
+  g = R(['2S', '5C', 'KD', '4H'], ['2C', '4D', '5H', '6H']); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 2 && g.turn === 1 && E.options(g, 1).play.join() === '2C' && E.options(g, 1).draw, 'a first 2 against a 2 in hand: the opponent chooses (answer with the 2 or pick)');
+  ok(mv(g, 1, { t: 'play', c: '2C' }).ok && g.pending === 0 && g.hands[1].length === 3, 'the answering 2 cancels it, as on a card');
+  // 8 and Jack: play again, and the next card must match the 8/J
+  for (const c of ['8D', 'JD']) {
+    g = R([c, '5C', '5D', '4H'], ['3C', '4D', '5H', '6H']); r = mv(g, 0, { t: 'play', c });
+    ok(r.ok && g.turn === 0 && g.string === true && !mv(g, 0, { t: 'play', c: '5C' }).ok && mv(g, 0, { t: 'play', c: '5D' }).ok && g.turn === 1, 'a first ' + c + ' lets the same player go again, the next card must match it');
+  }
+  // an Ace: needs a suit, the opponent must follow it
+  g = R(['AS', '5C', '5D', '4H'], ['3C', '4D', '5H', '6H']); ok(!mv(g, 0, { t: 'play', c: 'AS' }).ok, 'a first Ace without a suit is refused');
+  r = mv(g, 0, { t: 'play', c: 'AS', suit: 'H' }); ok(r.ok && g.ask === 'H' && g.turn === 1 && E.options(g, 1).play.join() === '5H,6H' && r.ev.some(e => e.t === 'ask'), 'a first Ace asks for a suit: the opponent must play it');
+  // the cutter 7: cuts when the rest is under the limit, else it is a plain 7 (any card may open)
+  g = R(['7H', '2C', '3D', '4S'], ['KC', 'KD', 'QS', 'QC']); r = mv(g, 0, { t: 'play', c: '7H' });
+  ok(r.ok && g.over && g.reason === 'cut' && g.winner === 0 && g.totals.join() === '9,50' && r.ev.some(e => e.t === 'cut'), 'a first cutter 7 with a low rest (9) cuts at once and wins on the count');
+  g = R(['7H', 'KC', 'KD', 'QS'], ['3C', '4D', '5H', '6H']); ok(E.options(g, 0).play.includes('7H') && !E.options(g, 0).cut, 'with a high rest the cutter 7 is still playable as the opening card but does not cut');
+  r = mv(g, 0, { t: 'play', c: '7H' }); ok(r.ok && !g.over && g.turn === 1 && E.options(g, 1).play.join() === '5H,6H', 'it is then a plain 7 on the table (the opponent must match its suit or number)');
+  g = R(['7H', '2C', '3D', '4S'], ['KC', 'KD', 'QS', 'QC'], { o: { cutLimit: 10 } }); r = mv(g, 0, { t: 'cut' }); ok(r.ok && g.over && g.reason === 'cut', 'the old {cut} move also works on an empty table');
+  // the first player cannot pick, cannot pass
+  g = R(['9S', '5C', 'KD', '4H'], ['3C', '4D', '5H', '6H'], { o: { maxVoluntaryPicks: 3 } }); const st = g.stock.length;
+  r = mv(g, 0, { t: 'draw' }); ok(!r.ok && g.stock.length === st && g.hands[0].length === 4 && g.turn === 0 && g.picks === 0, 'the first player may NOT pick (not even with 3 voluntary picks allowed)');
+  ok(!mv(g, 0, { t: 'pass' }).ok && E.view(g, 0).can.draw === false && E.options(g, 0).pass === false, 'and there is no pass');
+  ok(!mv(g, 1, { t: 'draw' }).ok && !mv(g, 1, { t: 'play', c: '3C' }).ok, 'the other player cannot move on an empty table (not their turn)');
+  // a timed-out first player: a legal card is played (the lowest plain card; never the cutter or a special while a plain one exists)
+  g = R(['KS', '2C', '9D', '3H'], ['3C', '4D', '5H', '6H'], { o: { maxTimeouts: 3 } }); r = E.timeout(g, 0, 5000);
+  ok(r.ok && E.top(g) === '3H' && g.turn === 1 && g.timeouts[0] === 1 && r.ev[0].t === 'timeout' && g.hands[0].length === 3, 'a timed-out first player gets the lowest plain card played (3H)');
+  g = R(['7H', '2C', 'AD', '8S'], ['3C', '4D', '5H', '6H'], { o: { maxTimeouts: 3, cutLimit: 10 } }); const am = E.autoMove(g, 0); ok(am.t === 'play' && am.c === 'AD' && ['S', 'H', 'D', 'C'].includes(am.suit), 'only special cards and the cutter: the lowest special (the Ace, with a suit named) is played, never the cutter (' + am.c + ')');
+  g = R(['AD', 'AS', 'AC', 'AH'], ['3C', '4D', '5H', '6H'], { o: { maxTimeouts: 3 } }); r = E.timeout(g, 0, 5000); ok(r.ok && g.ask && E.rankOf(g.table[0]) === 'A', 'a timed-out first player with only Aces plays one and names a suit');
+  g = R(['KS', '2C', '9D', '3H'], ['3C', '4D', '5H', '6H']); r = E.timeout(g, 0, 5000); ok(g.over && g.reason === 'forfeit' && g.winner === 1, 'by default the first timeout still loses the game');
+  // the rest of the machinery works with 0 / 1 cards on the table
+  g = R(['KS', '2C', '9D', '3H'], ['3C', '4D', '5H', '6H'], { stock: [] }); mv(g, 0, { t: 'play', c: '3H' });
+  ok(g.table.length === 1 && g.stock.length === 0 && E.options(g, 1).draw === false && E.options(g, 1).play.join() === '3C,5H,6H', 'stock empty and one card on the table: nothing to reshuffle, no pick offered');
+  g = R(['KS', '2C', '9D', '3H'], ['3C', '4D', '8S', '6S'], { stock: ['4C'] }); mv(g, 0, { t: 'play', c: '3H' }); r = mv(g, 1, { t: 'draw' });
+  ok(r.ok && g.hands[1].includes('4C') && g.stock.length === 0, 'after the first card the stock can be picked from as usual');
+  g = R(['3H', '3D', '9D', 'KS'], ['3C', '4C', '6S', '8S'], { stock: [] }); mv(g, 0, { t: 'play', c: '3H' }); mv(g, 1, { t: 'play', c: '3C' }); mv(g, 0, { t: 'play', c: '3D' });   // a pile of 3, the stock is empty
+  r = mv(g, 1, { t: 'draw' }); ok(r.ok && g.table.join() === '3D' && g.hands[1].length === 4 && g.stock.length === 1 && [].concat(g.hands[0], g.hands[1], g.stock, g.table).length === 8, 'an empty stock is refilled from the table under the top card (the opening card included)');
+  // the move counters and the turn limit count the opening card as a turn
+  g = R(['KS', '2C', '9D', '3H'], ['3C', '4D', '5H', '6H'], { o: { maxTurns: 10 } }); mv(g, 0, { t: 'play', c: 'KS' }); ok(g.turns === 1 && E.view(g, 1).turns === 1 && E.view(g, 1).pileN === 1 && E.view(g, 1).pileBy.join() === '0' && E.view(g, 0).pileBy.join() === '1', 'turn counter, pileN and pileBy count the opening card (mine = 1, theirs = 0)');
+  // the last-card rule: a first card cannot be the last card (4+ cards dealt), but the rule code copes with the empty table
+  g = R(['2C'], ['3C'], { o: { lastCardRule: 'strict' } }); ok(E.options(g, 0).play.length === 0, '(strict + a lone special card as the opening card is not allowed either)');
+  g = R(['KS'], ['3C']); r = mv(g, 0, { t: 'play', c: 'KS' }); ok(r.ok && g.over && g.winner === 0, '(a one-card hand finishing on the opening card wins at once)');
+}
+// ---------- freeOpening false = the OLD opening, exactly (golden deals from the previous engine + a move-by-move comparison with a frozen copy of it) ----------
+{
+  const V1 = require('./test-helpers/matatu-engine-v1.js');
+  const golden = [["00", "QD 4H JS QC 4C", "8D 3S 4D 7H 10D", "10C", "3C", 1], ["11", "9D 6H 4D 4S JH", "3C 5D 8D 2H 8H", "3H", "JC", 0], ["7f", "JS 5H 8H 3D 7D", "10D QH 3H 6D KH", "9C", "2C", 1],
+    ["ab", "2S JC KH 5D 9H", "9C 6D 6H AH 10C", "3C", "5C", 1], ["c3", "6S 2D 5D 10D AC", "6H JC 4H JD 9H", "5C", "KH", 0], ["ff", "KD 6S 7H 10H 6H", "JS 8H QS 2H 7S", "3S", "9D", 1]];
+  for (const [h, a, b, top, cut, first] of golden) {
+    const g = E.newGame(h.repeat(32), { freeOpening: false });
+    ok(g.hands[0].join(' ') === a && g.hands[1].join(' ') === b && g.table.join() === top && g.cutCard === cut && g.first === first && g.turn === first && g.by.join() === '-1', 'golden deal ' + h + ': hands, start card, cutter card and first seat are exactly what the previous version dealt');
+    const f = E.newGame(h.repeat(32)); ok(f.hands[0].join(' ') === a && f.hands[1].join(' ') === b && f.first === first && f.table.length === 0 && f.stock.length === 42, 'golden deal ' + h + ' with freeOpening: the same hands and the same first seat, and no card taken from the stock');
+  }
+  // old stored snapshot (no freeOpening key) rebuilds as the old game
+  const old = JSON.parse(JSON.stringify(V1.newGame('ab'.repeat(32)).o)); ok(!('freeOpening' in old) && E.replayRules(old).freeOpening === false && E.newGame('ab'.repeat(32), E.replayRules(old)).table.join() === '3C', 'a stored game without the key counts as freeOpening false and replays the old deal');
+  ok(E.replayRules({ freeOpening: true }).freeOpening === true && E.replayRules(null).freeOpening === false && E.cleanRules({ freeOpening: 'no' }).freeOpening === true && E.cleanRules({ freeOpening: false }).freeOpening === false, 'cleanRules: only an explicit false turns it off; replayRules: a missing key means false');
+  // 300 random games, same seed, same moves: the new engine with freeOpening false and the frozen old one end in the same state after EVERY move
+  let bad = 0, moves = 0; const strip = g => { const c = JSON.parse(JSON.stringify(g)); delete c.o.freeOpening; return JSON.stringify(c); };
+  for (let i = 0; i < 300; i++) {
+    const sd = seed(), o = { handSize: 4 + Math.floor(Math.random() * 5), cutLimit: [10, 25, 40][i % 3], lastCardRule: i % 2 ? 'strict' : 'none', twoAnswer: i % 4 < 2 ? 'bounce' : 'silence', maxTurns: 80 };
+    const a = V1.newGame(sd, o), b = E.newGame(sd, Object.assign({ freeOpening: false }, o)); let now = 1000, n = 0;
+    if (strip(a) !== strip(b)) { bad++; continue; }
+    while (!a.over && n++ < 600) {
+      const seat = a.turn, oa = V1.options(a, seat), ob = E.options(b, seat); now += 700;
+      if (JSON.stringify(oa) !== JSON.stringify(ob)) { bad++; break; }
+      const pool = oa.play, m = oa.cut && Math.random() < .5 ? { t: 'cut' } : pool.length && Math.random() < .8 ? { t: 'play', c: pool[Math.floor(Math.random() * pool.length)], suit: 'S' } : oa.draw ? { t: 'draw' } : { t: 'pass' };
+      if (m.t === 'play' && V1.rankOf(m.c) !== 'A') delete m.suit;
+      const ra = V1.apply(a, seat, m, now), rb = E.apply(b, seat, m, now); moves++;
+      if (JSON.stringify(ra.ev) !== JSON.stringify(rb.ev) || ra.ok !== rb.ok || strip(a) !== strip(b) || JSON.stringify(V1.view(a, seat)) !== JSON.stringify(Object.assign({}, E.view(b, seat), { rules: V1.view(a, seat).rules }))) { bad++; break; }
+      if (!ra.ok) break;
+    }
+  }
+  ok(bad === 0 && moves > 3000, '300 games with freeOpening false: the same options, events, states and views as the previous engine after every move (' + moves + ' moves, ' + bad + ' differences)');
+  // the moves of the old engine's timer
+  const a = V1.newGame('11'.repeat(32), { maxTimeouts: 3 }), b = E.newGame('11'.repeat(32), { maxTimeouts: 3, freeOpening: false }); const ma = V1.autoMove(a, a.turn), mb = E.autoMove(b, b.turn); ok(JSON.stringify(ma) === JSON.stringify(mb), 'the automatic move of an old-style game is unchanged');
 }
 
 // ---------- the replay proof: the deck is rebuilt from the revealed seed ----------
@@ -369,15 +468,22 @@ function play(sd, style) {
 // ---------- 2,000 random games under random settings ----------
 {
   const pick = a => a[Math.floor(Math.random() * a.length)], N = 2000;
-  const bad = {}, stat = { cut: 0, emptied: 0, 'turn limit': 0, specialLast: 0, volPicks: 0, bounce: 0, silenced: 0 };
+  const bad = {}, stat = { cut: 0, emptied: 0, 'turn limit': 0, specialLast: 0, volPicks: 0, bounce: 0, silenced: 0, opens: 0, oldOpens: 0, openSpecial: 0 };
   const note = (m) => { bad[m] = (bad[m] || 0) + 1; };
   for (let i = 0; i < N; i++) {
     const opts = { handSize: 4 + Math.floor(Math.random() * 5), cutLimit: pick([10, 18, 25, 25, 30, 40]), cutNeedsMatch: Math.random() < .3, lastCardRule: pick(['none', 'none', 'strict']), aceUnderAsk: pick(['asked-suit-only', 'asked-suit-only', 'any']),
-      maxVoluntaryPicks: pick([0, 1, 1, 2, 3]), twoAnswer: pick(['silence', 'bounce']), maxTurns: pick([40, 60, 100]) };
+      maxVoluntaryPicks: pick([0, 1, 1, 2, 3]), twoAnswer: pick(['silence', 'bounce']), maxTurns: pick([40, 60, 100]), freeOpening: Math.random() < .5 };
     const sd = seed(), g = E.newGame(sd, opts), snap = JSON.stringify(g.o), moves = []; let now = 1000, steps = 0, lastPlayed = null, err = '';
     if (g.hands[0].length !== opts.handSize) note('wrong deal');
+    if (g.table.length !== (opts.freeOpening ? 0 : 1) || g.by.length !== g.table.length || g.o.freeOpening !== opts.freeOpening) note('wrong opening table'); else if (!opts.freeOpening) stat.oldOpens++;
     while (!g.over && steps++ < 4000) {
       const seat = g.turn, o = E.options(g, seat); now += 1000; let m;
+      if (!g.table.length) {                                                  // the opening: only the first seat, any card, no pick, no pass, an empty view
+        stat.opens++; const vv = E.view(g, seat);
+        if (!opts.freeOpening) note('an empty table without freeOpening'); if (seat !== g.first || steps !== 1) note('the opening is not the first move of the first seat');
+        if (o.draw || o.pass || o.play.length !== g.hands[seat].length) note('the opening options are wrong'); if (vv.top !== null || vv.pile.length || vv.pileN !== 0 || vv.can.draw) note('the view of an empty table is wrong');
+        if (E.apply(g, seat, { t: 'draw' }, now).ok) { err = 'a pick on an empty table was accepted'; break; }
+      }
       const wantPick = o.draw && !g.pending && Math.random() < .25, wantCut = o.cut && Math.random() < .6;
       if (wantCut) { const c = g.hands[seat].find(x => E.cutOk(g, g.hands[seat], x)); m = Math.random() < .5 ? { t: 'cut' } : { t: 'play', c }; }
       else if (wantPick) m = { t: 'draw' };
@@ -386,6 +492,7 @@ function play(sd, style) {
       else { err = 'no move available'; break; }
       const before = { hand: g.hands[seat].slice(), pend: g.pending, picks: g.picks }, r = E.apply(g, seat, m, now);
       if (!r.ok) { err = 'a move from options() was refused: ' + JSON.stringify(m) + ' ' + r.error; break; }
+      if (m.t === 'play' && g.table.length === 1 && g.turns === 1 && opts.freeOpening && ['2', '8', 'J', 'A'].includes(E.rankOf(m.c))) stat.openSpecial++;
       moves.push([seat, m, now]);
       if (m.t === 'play') lastPlayed = { seat, c: m.c };
       if (m.t === 'draw' && !before.pend) { if (before.hand.length && o.play.length) stat.volPicks++; if (g.picks > Math.max(1, opts.maxVoluntaryPicks)) err = 'too many picks in one turn'; }
@@ -417,13 +524,15 @@ function play(sd, style) {
     }
     if (g.reason === 'turn limit' && g.turns < opts.maxTurns) note('turn limit early');
     // the whole game replays exactly from the seed, the stored rules and the moves
-    const h = E.newGame(sd, g.o); for (const [s2, m2, t2] of moves) E.apply(h, s2, m2, t2);
+    const stored = JSON.parse(JSON.stringify(g.o)); if (!opts.freeOpening) delete stored.freeOpening;   // a game of the OLD kind is stored without the key: it must still replay as the old opening
+    const h = E.newGame(sd, E.replayRules(stored)); for (const [s2, m2, t2] of moves) E.apply(h, s2, m2, t2);
+    if (h.o.freeOpening !== opts.freeOpening) note('replay used the wrong opening');
     if (JSON.stringify([h.hands, h.table, h.stock, h.winner, h.reason, h.turns, h.totals]) !== JSON.stringify([g.hands, g.table, g.stock, g.winner, g.reason, g.turns, g.totals])) note('replay differs');
   }
   const keys = Object.keys(bad);
   ok(keys.length === 0, N + ' random games under random settings: 52 cards kept, every game ends, no illegal state, totals and winners right, every replay identical (' + (keys.map(k => k + ' x' + bad[k]).join('; ') || 'no problems') + ')');
   console.log('  settings fuzz:', JSON.stringify(stat));
-  ok(stat.cut > 50 && stat.emptied > 50 && stat.specialLast > 5 && stat.volPicks > 200 && stat.bounce > 20 && stat.silenced > 20, 'the random games really exercise cuts, special last cards, voluntary picks, bounces and silences');
+  ok(stat.cut > 50 && stat.emptied > 50 && stat.specialLast > 5 && stat.volPicks > 200 && stat.bounce > 20 && stat.silenced > 20 && stat.opens > 800 && stat.oldOpens > 800 && stat.openSpecial > 100, 'the random games really exercise cuts, special last cards, voluntary picks, bounces, silences, and both openings (empty table and turned-up card)');
 }
 // every game can be replayed from its seed and the list of moves
 {

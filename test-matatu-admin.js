@@ -38,9 +38,14 @@ const front = http.createServer((req, res) => {
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'a1-games-settings.png'), fullPage: true });
     // the card rules (new games only): defaults on screen, a change saved from the screen, a bad value refused
     eq([await p.inputValue('#duelHand'), await p.inputValue('#duelVol'), await p.inputValue('#duelLast'), await p.inputValue('#duelTwo'), await p.inputValue('#duelAce'), await p.inputValue('#duelCutMatch')], ['5', '1', 'none', 'silence', 'asked-suit-only', 'no'], 'the card rules show their defaults');
+    ok(await p.isChecked('#duelFree') && /Start with an empty table \(the first player plays any card\)/.test(await p.locator('#duelCard').innerText()), 'the Card rules block has the checkbox "Start with an empty table (the first player plays any card)", ticked by default');
     ok(/new games only|NEW games only/i.test(await p.locator('#duelCard').innerText()), 'the page says card rules apply to new games only');
     await p.fill('#duelHand', '7'); await p.fill('#duelVol', '2'); await p.selectOption('#duelLast', 'strict'); await p.selectOption('#duelTwo', 'bounce'); await p.selectOption('#duelAce', 'any'); await p.selectOption('#duelCutMatch', 'yes'); await p.fill('#duelCut', '30'); await p.click('#saveDuel'); await sleep(600);
     { const r2 = (await J('GET', '/admin/tapduel', undefined, null, true)).j.rules; eq([r2.handSize, r2.maxVoluntaryPicks, r2.lastCardRule, r2.twoAnswer, r2.aceUnderAsk, r2.cutNeedsMatch, r2.cutLimit], [7, 2, 'strict', 'bounce', 'any', true, 30], 'Save Matatu stores the card rules'); }
+    await p.uncheck('#duelFree'); await p.click('#saveDuel'); await sleep(600); eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.rules.freeOpening, false, 'unticking the box and saving stores freeOpening false');
+    await p.click('[data-tab="dashboard"]'); await sleep(300); await p.click('[data-tab="duels"]'); await p.waitForSelector('#saveDuel', { timeout: 10000 });
+    ok(!(await p.isChecked('#duelFree')), 'after leaving the tab and coming back the box shows unticked (the saved value)');
+    await p.check('#duelFree'); await p.click('#saveDuel'); await sleep(600); eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.rules.freeOpening, true, 'ticking it again and saving stores freeOpening true');
     await p.fill('#duelHand', '9'); await p.click('#saveDuel'); await sleep(500); eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.rules.handSize, 7, 'a hand of 9 cards is refused and nothing changes');
     await p.fill('#duelHand', '5'); await p.fill('#duelVol', '1'); await p.selectOption('#duelLast', 'none'); await p.selectOption('#duelTwo', 'silence'); await p.selectOption('#duelAce', 'asked-suit-only'); await p.selectOption('#duelCutMatch', 'no'); await p.fill('#duelCut', '25'); await p.click('#saveDuel'); await sleep(600);
     eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.rules.handSize, 5, 'and the defaults can be put back');
@@ -64,9 +69,16 @@ const front = http.createServer((req, res) => {
     ok(/No game is being played right now/.test(await p.locator('#duelLive').innerText()), 'nothing is live any more');
     await p.click('#duelList [data-rec]'); await p.waitForSelector('#askText', { timeout: 8000 }); const rec = await p.locator('#askText').innerText();
     ok(/Fingerprint: [0-9a-f]{64}/.test(rec) && /Seed: [0-9a-f]{64}/.test(rec) && /matches the fingerprint/.test(rec), 'the record shows the fingerprint, the seed and that they match', rec.slice(0, 300));
-    ok(/Rules this game was played under: 5 cards each; cut under 25; last card any valid card; a 2 on a 2 cancels the penalty/.test(rec), 'the record states the rules the game was played under', rec.slice(-400));
+    ok(/Rules this game was played under: 5 cards each; empty table at the start \(the first player plays any card\); cut under 25; last card any valid card; a 2 on a 2 cancels the penalty/.test(rec), 'the record states the rules the game was played under', rec.slice(-400));
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'a3-game-record.png') });
     await p.click('#askYes'); await sleep(200);
+    // the owner switches the opening off: the next game's record says a start card was turned up
+    await p.uncheck('#duelFree'); await p.click('#saveDuel'); await sleep(600);
+    { const beat2 = setInterval(() => { J('GET', '/duel/sync', undefined, A.token); J('GET', '/duel/sync', undefined, B.token); }, 250), cfg2 = (await J('GET', '/duel/config', undefined, A.token)).j;
+      await J('POST', '/duel/join', { tier: 1, v: cfg2.v }, A.token); await J('POST', '/duel/join', { tier: 1, v: cfg2.v }, B.token); await sleep(1300);
+      await p.click('[data-tab="dashboard"]'); await sleep(300); await p.click('[data-tab="duels"]'); await p.waitForSelector('[data-void]', { timeout: 12000 }); clearInterval(beat2); await p.click('[data-void]'); await p.waitForSelector('#askYes', { timeout: 5000 }); await p.click('#askYes'); await sleep(900);
+      await p.waitForSelector('#duelList [data-rec]', { timeout: 10000 }); await p.click('#duelList [data-rec]'); await p.waitForSelector('#askText', { timeout: 8000 }); const rec2 = await p.locator('#askText').innerText();
+      ok(/Rules this game was played under: 5 cards each; a start card is turned up; cut under 25;/.test(rec2), 'a game made with the opening off shows "a start card is turned up" in its record', rec2.slice(-420)); await p.click('#askYes'); await sleep(200); }
     // the pages that stayed
     await p.click('[data-tab="users"]'); await p.waitForSelector('#userRows tr[data-uid]', { timeout: 10000 }); await p.click('#userRows tr[data-uid="' + A.uid + '"]'); await p.waitForSelector('#delBtn', { timeout: 10000 });
     const um = await p.locator('#modalRoot').innerText(); ok(/Games played/.test(um) && !/boost/i.test(um), 'a member\'s page says Games played and has no boost', um.slice(0, 200));

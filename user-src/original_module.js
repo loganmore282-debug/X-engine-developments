@@ -507,7 +507,7 @@ PAGES.duels = {
 function sizeCss(key, d) { var n = Math.max(14, Math.min(80, Number(setting(key, d)) || d)); return 'font-size:' + U(n) + ';line-height:1.55'; }
 function textPage(title, key, dflt, sizeKey) { return '<div class="pg">' + hdr(title) + '<div class="rg-t" id="rg_t" style="' + sizeCss(sizeKey, 26) + '">' + rich(setting(key, '') || dflt) + '</div></div>'; }
 PAGES.about = { html: function () { return textPage('About us', 'aboutText', brandNow() + ' is the Matatu card game for two. Pick an entry fee, meet a real opponent, and the first to play all their cards takes the pot.', 'aboutSize'); } };
-PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A game is between two real players with the same entry fee. The first to play all their cards takes the whole pot. If the game is cut, or runs past its time or turn limit, the lower card total wins.\n\n3. A player who is too slow has a card played for them. Missing several turns in a row loses the game.\n\n4. Withdrawals are processed in 1 to 5 minutes.\n\n5. Cheating, using more than one account, or playing against yourself or a friend to move money leads to the account being closed.', 'rulesSize'); } };
+PAGES.rules = { html: function () { return textPage('Rules', 'rulesText', '1. One person may register one account.\n\n2. A game is between two real players with the same entry fee. The table starts empty: the player who goes first (picked by chance) plays any card from their hand and the other player answers it by suit or number. The first to play all their cards takes the whole pot. If the game is cut, or runs past its time or turn limit, the lower card total wins.\n\n3. A player who is too slow has a card played for them. Missing several turns in a row loses the game.\n\n4. Withdrawals are processed in 1 to 5 minutes.\n\n5. Cheating, using more than one account, or playing against yourself or a friend to move money leads to the account being closed.', 'rulesSize'); } };
 PAGES.cs = {
   html: function () {
     var hrs = String(setting('supportHours', '9:00 AM-7:00 PM')), svc = serviceLink(), chn = channelLink(), em = String(setting('supportEmail', '') || '');
@@ -1047,6 +1047,7 @@ function tdRules(open){
     + '<li>Pick an entry fee and press Find player. The entry fee leaves your wallet as soon as you press it.</li>'
     + '<li>You play a real person who picked the same entry fee. Each of you is dealt ' + (R.handSize || 5) + ' cards.</li>'
     + '<li>The goal is to be the first to play all the cards in your hand.</li>'
+    + (R.freeOpening === false ? '<li>One plain card is turned up from the stock to start the game.</li>' : '<li>The table starts empty. The player who goes first (picked by chance) plays <b>any card</b> from their hand, and it works as it normally does: a 2, 8, Jack or Ace has its usual effect. The first player cannot pick a card. The other player must answer it with the same suit or the same number.</li>')
     + '<li>A card is valid when it has the same suit or the same number as the card on the table. An <b>Ace</b> is valid on any card.</li>'
     + '<li>To pick a card, tap the stock: you take one card' + (R.maxVoluntaryPicks === 0 ? ', and only when you have no valid card' : (R.maxVoluntaryPicks || 1) > 1 ? ' (up to ' + R.maxVoluntaryPicks + ' times in a turn when you could play, and always once when you cannot)' : ', also when you could play a card') + '. After picking, you may play any valid card in your hand. If none of your cards is valid, the turn passes.</li>'
     + '<li>A <b>2</b> makes the next player pick 2 cards, automatically, unless they answer with a 2 of their own' + (R.twoAnswer === 'bounce' ? ': then the 2 cards go back to the player who played the first 2 (never more than 2).' : ', which cancels it.') + '</li>'
@@ -1355,16 +1356,16 @@ function mtTick(){
   ring.classList.toggle('low', left < 5000 && v.yourTurn);
 }
 /* ---- the deal: when each card leaves the stock, how long it flies, when the start card is turned up (all scaled down if the phone joins late) ---- */
-function mtDealPlan(total){
+function mtDealPlan(total, n){
   var K = Math.max(.12, Math.min(1, (total || 3000) / 3000)), step = 165 * K, fly = 400 * K;
-  return { K: K, step: step, fly: fly, turnUp: Math.round(9 * step + fly + 130 * K) };
+  return { K: K, step: step, fly: fly, turnUp: Math.round(((n || 10) - 1) * step + fly + 130 * K) };
 }
 function mtDealRun(D){
   var mid = tdEl('mtMid'), stock = mid && mid.querySelector('.mt-stock'), mine = [].slice.call(tdEl('mtMe').querySelectorAll('.mt-hand .mt-c')), opp = [].slice.call(tdEl('mtOpp').querySelectorAll('.mt-fan .mt-c'));
   if (!stock || !stock.animate) return;
-  var P = mtDealPlan(D.total), sr = stock.getBoundingClientRect(), sx = sr.left + sr.width / 2, sy = sr.top + sr.height / 2;
+  var P = mtDealPlan(D.total, D.cards), sr = stock.getBoundingClientRect(), sx = sr.left + sr.width / 2, sy = sr.top + sr.height / 2;
   var count = stock.querySelector('b'), left = count ? +count.textContent : 0, n = 0;
-  var seq = []; for (var i = 0; i < 5; i++) { if (mine[i]) seq.push([mine[i], 1]); if (opp[i]) seq.push([opp[i], 0]); }
+  var seq = []; for (var i = 0, hn = Math.max(mine.length, opp.length); i < hn; i++) { if (mine[i]) seq.push([mine[i], 1]); if (opp[i]) seq.push([opp[i], 0]); }
   seq.forEach(function(it, k){
     var el = it[0], r = el.getBoundingClientRect(), dx = sx - (r.left + r.width / 2), dy = sy - (r.top + r.height / 2), to = getComputedStyle(el).transform, delay = Math.round(k * P.step);
     var rot = it[1] ? -14 : 14;
@@ -1375,7 +1376,8 @@ function mtDealRun(D){
       mtSfx('mt_draw', .5);
     }, delay);
   });
-  setTimeout(function(){ var b = tdEl('mtMid') && tdEl('mtMid').querySelector('.mt-stock b'); if (b && tdEl('mtTable')) b.textContent = String(Math.max(0, left - 11)); mtSfx('mt_play', .7); }, P.turnUp);
+  // the last step: the stock shows its real number; with the OLD opening the start card is turned up now (with its snap), with an empty table (freeOpening) nothing is turned up
+  setTimeout(function(){ var b = tdEl('mtMid') && tdEl('mtMid').querySelector('.mt-stock b'); if (b && tdEl('mtTable')) b.textContent = String(Math.max(0, left - D.extra)); if (D.turnUp) mtSfx('mt_play', .7); }, P.turnUp);
 }
 /* ---- cards in the air: my play, the other player's play, picks from the stock, the hand closing up. Only transform and opacity are animated (Web Animations), so it stays smooth on small phones.
    A played card flies as a clone inside #mtTable's overlay (table coordinates, never position:fixed). The real card in the pile stays invisible until the clone has landed. ---- */
@@ -1589,7 +1591,7 @@ function mtMoves(v, g, ev, pre, newMine, midNew, handNew){
     at = Math.min(at, 900);
   });
   // a top card that changed with no 'play' event to explain it (events lost on a bad line): same flight from where the card was
-  if (_td.lastTop && g.top && g.top !== _td.lastTop && !covered[g.top] && !mtFlyFor(g.top)) {
+  if (_td.lastTop != null && g.top && g.top !== _td.lastTop && !covered[g.top] && !mtFlyFor(g.top)) {
     var o2 = pre.hand[g.top], n2 = mtIdxOf(g, g.top);
     if (o2) mtFlyStart({ c: g.top, n: n2, from: o2.g, mine: false, ok: true });
     else if (pre.fans && pre.fans.length) mtFlyStart({ c: g.top, n: n2, from: pre.fans[Math.min(pre.fans.length - 1, Math.floor(mtLand(g.top, n2).q * pre.fans.length))], mine: false, ok: true });
@@ -1605,7 +1607,7 @@ function mtCutHtml(g){
 var MT_HEAP = 6;   // how many of the last cards show in the loose heap on the felt (the real app: the top card and 5-6 fringes under it)
 function mtLandStyle(c, n){ var t = mtLand(c, n); return '--hx:' + t.x.toFixed(3) + ';--hy:' + t.y.toFixed(3) + ';--hr:' + t.th.toFixed(1) + 'deg'; }   // (fractions of a card width, see .mt-pile .mt-c)
 function mtPileHtml(g, top, prev, D){
-  var pl = (g.pile && g.pile.length) ? g.pile : (prev ? [prev, top] : [top]), N = Number(g.pileN) || pl.length, b0 = N - pl.length, from = Math.max(0, pl.length - MT_HEAP);
+  var pl = (g.pile && g.pile.length) ? g.pile : (prev ? [prev, top] : top ? [top] : []), N = Number(g.pileN) || pl.length, b0 = N - pl.length, from = Math.max(0, pl.length - MT_HEAP);   // (no card yet: an empty table, the first player has not played; the pile is just its dashed slot)
   return pl.slice(from).map(function(c, j){
     var i = from + j, isTop = i === pl.length - 1;
     return mtCard(c, isTop ? 'top' + (D ? ' turnup' : '') : 'hist', 'tabindex="-1" disabled style="' + mtLandStyle(c, b0 + i) + '"');
@@ -1616,7 +1618,7 @@ function mtPileHtml(g, top, prev, D){
    (470 ms, slowing down). Every further tap does it again with a new random layout (at least 670 ms apart). No window, no labels, no close button: the cards simply lie there. Ours also closes by itself
    (a few seconds after the last tap, or at once when a card is played or picked, or on Back / Escape) so it can never be in the way of the next move. ---- */
 var MT_SC = { n: 10, gather: 200, fan: 470, gap: 670, idle: 4200 };
-function mtPileSig(g){ return ((g.pile && g.pile.length) ? g.pile.join(',') : String(g.top)) + '|' + (g.pileN || 0); }
+function mtPileSig(g){ return ((g.pile && g.pile.length) ? g.pile.join(',') : String(g.top || '')) + '|' + (g.pileN || 0); }
 function mtSpPile(){ var w = tdEl('tdPadWrap'); return w && w.querySelector('.mt-pile'); }
 function mtRand(a, b){ return a + Math.random() * (b - a); }
 function mtClamp(x, a, b){ return a > b ? (a + b) / 2 : Math.max(a, Math.min(b, x)); }
@@ -1629,7 +1631,8 @@ function mtSpreadOpen(how, tries){
   var dr = _td.dealRun; if (dr && dr.id === v.duelId && Date.now() < dr.end + 120) return;   // not while the cards are being served
   if ((_td.flies || []).some(function(f){ return !f.done; }) && (tries || 0) < 8) { setTimeout(function(){ mtSpreadOpen(how, (tries || 0) + 1); }, 80); return; }   // a card is still in the air: wait for it to land
   var old = tdEl('mtSpread'); if (old && old.parentNode) old.parentNode.removeChild(old);
-  var g = v.g, pl = (g.pile && g.pile.length) ? g.pile : [g.top], N = Number(g.pileN) || pl.length, take = Math.min(MT_SC.n, pl.length), b0 = N - take;
+  if (!(v.g.pile && v.g.pile.length) && !v.g.top) return;   // an empty table: no card has been played yet, there is nothing to spread
+  var g = v.g, pl = (g.pile && g.pile.length) ? g.pile : g.top ? [g.top] : [], N = Number(g.pileN) || pl.length, take = Math.min(MT_SC.n, pl.length), b0 = N - take;
   var wr = wrap.getBoundingClientRect(), pr = pile.getBoundingClientRect(), pc = pile.offsetWidth, ph = pile.offsetHeight, cx = pr.left + pr.width / 2 - wr.left, cy = pr.top + pr.height / 2 - wr.top;
   var el = document.createElement('div'); el.id = 'mtSpread'; el.className = 'mt-scat'; el.setAttribute('aria-hidden', 'true');
   var items = pl.slice(pl.length - take).map(function(c, i){ return { c: c, L: mtLand(c, b0 + i), vis: take - i <= MT_HEAP }; });
@@ -1719,7 +1722,7 @@ function tdPaintTable(v, first){
   var D = null;
   if (v.phase === 'playing' && v.dealIn > 0 && !!tdEl('mtMe')) {
     var dr = _td.dealRun;
-    if (!dr || dr.id !== v.duelId) D = _td.dealRun = { id: v.duelId, end: Date.now() + v.dealIn, total: v.dealIn };
+    if (!dr || dr.id !== v.duelId) { var nDealt = 2 * ((v.g.mine || []).length || 5), hasStart = !!v.g.top; D = _td.dealRun = { id: v.duelId, end: Date.now() + v.dealIn, total: v.dealIn, cards: nDealt, extra: nDealt + (hasStart ? 1 : 0), turnUp: hasStart }; }   // (an empty table, freeOpening: the cards are served and nothing is turned up; the stock count while serving is the dealt cards plus the start card, if there is one)
     else if (Date.now() < dr.end - 40 && tdEl('mtMe').firstChild) { connView(v); return; }
   }
   var g = v.g, over = v.phase === 'settling' || v.phase === 'done', mine = mtSort(g.mine), can = g.can || {};
@@ -1753,22 +1756,23 @@ function tdPaintTable(v, first){
   el = tdEl('mtOpp'); if (el._h !== html) { el.innerHTML = html; el._h = html; }
   // the middle: the stock, the table, the cutter suit
   var stockCls = (can.draw && my && !(can.play || []).length ? ' go' : '') + (g.pending && my ? ' pen' : '');   // (it glows only when picking is the only thing to do; with a valid card in hand a pick is still allowed)
-  var top = g.top, prev = g.prev;
-  var tuMs = D ? mtDealPlan(D.total).turnUp : 0;
-  html = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card' + (g.cutSuit ? '. The cutter suit is ' + MT_NAME[g.cutSuit] : '') + '">' + mtCutHtml(g) + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + (D ? g.stockCount + 11 : g.stockCount) + '</b></button>'
-    + '<div class="mt-pile' + (D ? ' dealing' : '') + '" role="button" tabindex="0" data-a="mtPile" aria-label="Show played cards"' + (D ? ' style="--tu:' + tuMs + 'ms"' : '') + '>' + mtPileHtml(g, top, prev, D) + '</div>';
+  var top = g.top, prev = g.prev, empty = !top && !(g.pile && g.pile.length);   // an empty table (freeOpening, before the first card): the pile is only its soft dashed slot
+  var tuMs = D && D.turnUp ? mtDealPlan(D.total, D.cards).turnUp : 0;
+  html = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card' + (g.cutSuit ? '. The cutter suit is ' + MT_NAME[g.cutSuit] : '') + '">' + mtCutHtml(g) + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + (D ? g.stockCount + D.extra : g.stockCount) + '</b></button>'
+    + '<div class="mt-pile' + (D && D.turnUp ? ' dealing' : '') + (empty ? ' slot' : '') + '" role="button" tabindex="0" data-a="mtPile" aria-label="' + (empty ? 'The table is empty' : 'Show played cards') + '"' + (D && D.turnUp ? ' style="--tu:' + tuMs + 'ms"' : '') + '>' + mtPileHtml(g, top, prev, D && D.turnUp) + '</div>';
   el = tdEl('mtMid'); if (el._h !== html) { el.innerHTML = html; el._h = html; midNew = true; _td.stockTok = (_td.stockTok || 0) + 1; }
   if (midNew && _td.spread) { var pw0 = el.querySelector('.mt-pile'); if (pw0) pw0.classList.add('away'); }   // the pile was rebuilt while the spread is open: its cards stay away
   // the note under the middle: what is going on
-  var note = '', an = over ? '' : mtAutoNote();
+  var note = '', an = over ? '' : mtAutoNote(), openHint = false;
   if (over) note = '';
   else if (an) note = an;
   else if (busy) note = '';
+  else if (empty && v.dealIn <= 0) { openHint = true; note = my ? 'You start. Play any card.' : 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + ' to start...'; }   // the opening: nothing on the table, the first player plays any card
   else if (g.pending) note = my ? 'Pick ' + g.pending + ' cards, or play a 2 to ' + ((g.rules || {}).twoAnswer === 'bounce' ? 'send it back' : 'stop it') : 'They must pick ' + g.pending + ' cards, or answer with a 2';
   else if (g.string && my) note = 'Play again';
   else if (!my && !over && v.dealIn <= 0 && !g.ask) note = 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + '...';
   tdEl('mtNote').innerHTML = note;
-  tdEl('mtNote').className = 'mt-note' + (an ? ' got' : g.pending && !busy ? ' warn' : '');
+  tdEl('mtNote').className = 'mt-note' + (an ? ' got' : g.pending && !busy ? ' warn' : '') + (openHint ? ' open' : '');
   // my hand
   var W = (tdEl('tdMain') || {}).clientWidth || 360, n = mine.length, cw = 58, step = n <= 1 ? 0 : Math.min(cw + 6, Math.max(22, (W - 28 - cw) / (n - 1)));
   var playable = {}; (can.play || []).forEach(function(c){ playable[c] = 1; });
@@ -1789,7 +1793,7 @@ function tdPaintTable(v, first){
   else mtFlyConfirm(g, ev);
   if (_td.sheet && (!v.yourTurn || over)) mtAskX();   // the turn moved on while a suit was being chosen
   mtAskSync(v, g, ev, over); mtTotals(v, g, rev);
-  mtSyncTop(); (_td.flies || []).slice().forEach(mtFlyDone); _td.lastTop = g.top;
+  mtSyncTop(); (_td.flies || []).slice().forEach(mtFlyDone); _td.lastTop = g.top || '';
   // what just happened, in words
   ev.forEach(function(e){
     if (e.t === 'silenced') tdToast(e.seat === v.me ? 'You stopped the 2' : 'They stopped the 2');
@@ -1844,7 +1848,7 @@ window.mtPlay = function(el){
   if (!(can.cut && mtRank(c) === '7')) mtSfx(mtRank(c) === '2' ? 'mt_two' : 'mt_play');   // (the cutter 7 is played the same way, and the sword sounds when the server says it cut; a 2 has its own dive tone)
   mtSend({ t: 'play', c: c });
 };
-window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || mtAutoBusy()) return; if (_td.sheet) { mtAskX(); return; } if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast(v.g.picks ? 'You have already picked this turn' : (v.g.can || {}).play && v.g.can.play.length ? 'Play a card, or pick when your turn allows' : 'No card left to pick'); mtSfx('mt_no', .7); return; } if (!(v.g.pending > 1 && mtMotion())) mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
+window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || mtAutoBusy()) return; if (_td.sheet) { mtAskX(); return; } if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast(!v.g.top && !(v.g.pile && v.g.pile.length) ? 'The table is empty. Play any card.' : v.g.picks ? 'You have already picked this turn' : (v.g.can || {}).play && v.g.can.play.length ? 'Play a card, or pick when your turn allows' : 'No card left to pick'); mtSfx('mt_no', .7); return; } if (!(v.g.pending > 1 && mtMotion())) mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
 function mtCutterVal(g){ var c = (g.mine || []).filter(function(x){ return mtRank(x) === '7' && x.slice(-1) === g.cutSuit; })[0]; return c ? 7 : 0; }
 /* ---- asking for a suit (the Ace), the way the real app does it: the Ace takes off at the tap, 230 ms later a translucent panel with the four bare suit glyphs (2 x 2: hearts, clubs / spades, diamonds) pops in on the felt;
    tap one and the other three shrink into it while it grows to 1.6x. That one big glyph STAYS on the felt (on both phones) as the announcement until a card of that suit is played, then it shrinks away.

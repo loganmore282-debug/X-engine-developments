@@ -360,7 +360,6 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mt-sheet-c .td-btn.alt{border:1.5px solid var(--mt-line-gold);margin-top:14px;height:var(--mt-tap);}
 
 /* ---------- 13. OPTIONAL fallback while the pile is still a <button> (nested buttons split it) ---------- */
-.mt-row>.mt-pile:empty{display:none;}
 .mt-row>.mt-c{--cw:var(--pc);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
 
 @media (max-height:740px){
@@ -505,6 +504,10 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mt-pile{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;}
 .mt-pile:focus-visible{outline:2px solid var(--mt-gold-300);outline-offset:4px;}
 .mt-pile.dealing{outline:1.5px dashed rgba(255,214,120,.3);outline-offset:3px;}
+/* an EMPTY table (the opening, freeOpening): the pile is only a soft dashed slot where the first card will land; it is there for the whole wait and goes when the card is on the table */
+.mt-pile.slot{outline:1.5px dashed rgba(255,214,120,.42);outline-offset:3px;border-radius:7px;background:rgba(255,255,255,.035);}
+.mt-pile.slot:focus-visible{outline-style:solid;}
+.mt-mid:has(.mt-ask) .mt-note.open{visibility:hidden;}   /* the opening hint steps aside while the Ace's suit panel is open (the panel covers the same part of the felt) */
 .mt-pile.away .mt-c{visibility:hidden;}
 /* every card of the heap lies at its own angle and place (fractions of a card width, from mtLand in mt_port.js): the loose pile of the real app */
 .mt-pile .mt-c{transform:translate(calc(var(--hx,0)*var(--pc)),calc(var(--hy,0)*var(--pc))) rotate(var(--hr,0deg));}

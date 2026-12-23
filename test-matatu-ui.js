@@ -19,7 +19,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
   const { chromium } = require('playwright'); const browser = await chromium.launch(); const errs = [];
   try {
     await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
-    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 20, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 30, pairLimit: 50 }, null, true);
+    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 20, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 30, pairLimit: 50, freeOpening: false }, null, true);   // this test describes the table WITH a turned-up start card (the old opening, freeOpening off); the empty-table opening (the default) is tested in test-matatu-open-ui.js
     const mk = async (phone) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token); await J('POST', '/admin/deposit', { userId: su.j.uid, amount: 50000, note: 'test' }, null, true); return su.j; };
     await mk('+256771000001'); await mk('+256772000002');
     const open = async (ph) => {
@@ -82,13 +82,15 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       await sleep(450); eq(moves, 0, 'tapping the pile sends no move (it does not pass)'); ok(await A.locator('#mtSpread').count() === 1, 'tapping the pile spreads the played cards');
       await A.evaluate(() => mtSpreadClose('fast')); await sleep(300); await A.unroute('**/duel/move'); await A.evaluate(() => tdKick()); await sleep(500); }
     const spreadChecks = async () => {
-      const st0 = await A.evaluate(() => ({ pile: _td.view.g.pile, by: _td.view.g.pileBy, n: _td.view.g.pileN, top: _td.view.g.top }));
+      const both = await A.evaluate(() => { const g = _td.view.g, p = document.querySelector('.mt-pile'); return { st0: { pile: g.pile, by: g.pileBy, n: g.pileN, top: g.top }, g1: { cards: p.querySelectorAll('.mt-c').length, hist: [].map.call(p.querySelectorAll('.hist'), e => e.dataset.c), tf: [].map.call(p.querySelectorAll('.mt-c'), e => e.style.cssText), top: p.querySelector('.top').dataset.c } }; });   // (one read: a move arriving between two reads must not make them disagree)
+      const st0 = both.st0, g1 = both.g1;
       ok(st0.pile.length >= 3 && st0.pile.length === st0.by.length && st0.pile[st0.pile.length - 1] === st0.top, 'mid-game: the server sends the pile history', st0);
-      const g1 = await A.evaluate(() => { const p = document.querySelector('.mt-pile'); return { cards: p.querySelectorAll('.mt-c').length, hist: [].map.call(p.querySelectorAll('.hist'), e => e.dataset.c), tf: [].map.call(p.querySelectorAll('.mt-c'), e => e.style.cssText), top: p.querySelector('.top').dataset.c }; });
+
       eq(g1.cards, Math.min(6, st0.pile.length), 'the pile heap shows the top card and up to 5 real earlier cards'); eq(g1.hist, st0.pile.slice(-g1.cards, -1), 'the cards under the top one are the real previous plays, oldest first');
       ok(g1.tf.every(x => /--hr:\s*-?[\d.]+deg/.test(x) && /--hx:\s*-?[\d.]+/.test(x) && /--hy:\s*-?[\d.]+/.test(x)), 'every card in the heap lies at its own angle and offset', g1.tf);
       ok(new Set(g1.tf).size === g1.tf.length, 'no two cards of the heap lie the same way'); await shot(A, '07b-pile-history');
       // a tap on the pile: the last cards gather and fan out over the felt (no dialog, no title, no X)
+      const sy0 = await A.evaluate(() => scrollY + scrollX);   // (a Playwright click may scroll the page itself to reach the element: what is tested is that OPENING the spread does not move the page)
       await A.click('.mt-pile'); await A.waitForSelector('#mtSpread'); await sleep(900); await shot(A, '07c-spread-open');
       const snap = async () => A.evaluate(() => { const sp = document.querySelector('#mtSpread'), felt = document.querySelector('.mt-mid').getBoundingClientRect();
         const items = [].map.call(sp.querySelectorAll('.mt-c'), e => { const r = e.getBoundingClientRect(); return { c: e.dataset.c, l: r.left, t: r.top, r: r.right, b: r.bottom, tf: getComputedStyle(e).transform }; });
@@ -97,7 +99,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       eq(o.items.map(i => i.c), st0.pile.slice(-10), 'the spread shows the last (up to) 10 played cards, oldest first, newest last');
       ok(!o.dlg && o.text === '' && await A.locator('.mt-sp-x, .mt-sp-h').count() === 0, 'it is not a dialog any more: no title, no X, no labels');
       ok(o.items.every(i => i.l >= o.felt.left - 3 && i.r <= o.felt.right + 3 && i.t >= o.felt.top - 3 && i.b <= o.felt.bottom + 3), 'every fanned card stays on the felt', [o.felt, o.items.map(i => [i.l | 0, i.t | 0, i.r | 0, i.b | 0])]);
-      ok(o.away && o.sy === 0, 'the cards left the pile while the spread is open, and the page did not scroll');
+      ok(o.away && o.sy === sy0, 'the cards left the pile while the spread is open, and the page did not scroll', [o.away, o.sy, sy0]);
       ok(new Set(o.items.map(i => i.tf)).size === o.items.length && o.items.some(i => !/^matrix\(1, 0, 0, 1/.test(i.tf)), 'the cards lie at different angles and places');
       // another tap on the bare felt shuffles them again (different places), still one spread
       const fp = await A.evaluate(() => { const f = document.querySelector('.mt-mid').getBoundingClientRect(); const cand = [[f.left + 12, f.top + 12], [f.right - 12, f.top + 12], [f.left + 12, f.bottom - 12], [f.right - 12, f.bottom - 12]]; for (const [x, y] of cand) { const e = document.elementFromPoint(x, y); if (e && !e.closest('.mt-scat .mt-c, .mt-pile, .mt-stock, .mt-ask') && e.closest('#tdPadWrap')) return [x, y]; } return null; });
@@ -165,6 +167,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       eq(await P.evaluate(() => _td.view.g.oppCount), bp.opp + 2, 'the other phone sees their fan 2 cards bigger' + nm); eq((await P.locator('.mt-ot small').innerText()).replace(/\D/g, ''), String(bp.opp + 2), 'and the count text agrees' + nm);
       if (reduce) await sleep(100); else await P.waitForFunction(() => _td.view.yourTurn && !mtAutoBusy() && /your turn/i.test(document.querySelector('.mt-turn em').textContent), null, { timeout: 5000 });
       ok(await P.evaluate(() => _td.view.yourTurn && !mtAutoBusy()) && /your turn/i.test(await P.locator('.mt-turn em').innerText()), 'then the turn indicator is back with the player of the 2' + nm, await P.locator('.mt-turn em').innerText());
+      await Q.waitForFunction(() => !document.querySelector('.mt-fly,.mt-pen,.mt-pen-ring'), null, { timeout: 4000 }).catch(() => {});   // (a landed card clone and the badge clear themselves a moment after the move; the check below is that nothing STAYS)
       eq(await Q.evaluate(() => [].map.call(document.querySelectorAll('.mt-fly,.mt-pen,.mt-pen-ring'), e => e.className + '|' + (e.getAttribute('style') || '').slice(0, 120))), [], 'nothing is left in the air' + nm);
       eq(await Q.evaluate(() => [].filter.call(document.querySelectorAll('.mt-hand .mt-c'), e => getComputedStyle(e).opacity !== '1' || getComputedStyle(e).visibility === 'hidden').length), 0, 'every card of the picker is visible' + nm);
       eq(await Q.evaluate(() => [].filter.call(document.querySelectorAll('.mt-fan .mt-c'), e => getComputedStyle(e).opacity !== '1').length), 0, 'and so is the fan' + nm);
