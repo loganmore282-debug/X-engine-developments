@@ -1002,7 +1002,7 @@ function tdShow(){
   try { if (history.state && history.state.td) history.replaceState({ td: 1 }, ''); else history.pushState({ td: 1 }, ''); } catch (e) {}
 }
 function tdHide(fromPop){
-  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0; connStop(); mtQuitClose(true); _td.spread = null;
+  if (!_td.open) return; _td.open = false; tdStopPoll(); tdWsClose(); clearInterval(_td.tmr); _td.tmr = 0; connStop(); mtQuitClose(true); _td.spread = null; clearTimeout(_td.holdT); _td.holdFor = null; _td.sheet = null;
   var el = tdEl('tdRoot'); if (el) el.classList.remove('show');
   document.body.classList.remove('td-open');
   if (!fromPop) { try { if (history.state && history.state.td) { _td.ignorePop = true; setTimeout(function(){ _td.ignorePop = false; }, 700); history.back(); } } catch (e) {} }
@@ -1016,7 +1016,7 @@ function tdBoot(){
     } else if (cur().name === 'home') { var b = tdEl('tdLobbyBox'); if (b && _td.phase === 'lobby') tdRenderLobby(b); }
   });
 }
-function tdReset(){ tdStopPoll(); tdWsClose(); _td.seat = null; _td.phase = 'lobby'; _td.cfg = null; _td.cfgAt = 0; if (_td.open) tdHide(true); }
+function tdReset(){ clearTimeout(_td.holdT); _td.holdFor = null; tdStopPoll(); tdWsClose(); _td.seat = null; _td.phase = 'lobby'; _td.cfg = null; _td.cfgAt = 0; if (_td.open) tdHide(true); }
 function tdFlash(msg){ toast(msg); }
 // Back closes the page and stays on Home; while waiting it backs out (the stake returns); once a round is on, it stays.
 function tdLeave(fromPop){ tdHide(fromPop); loadDuelConfig(true).catch(function(){}); loadAccount(); }
@@ -1034,7 +1034,8 @@ function tdPop(){
   if (_td.rulesOpen) { tdRules(false); try { history.pushState(history.state, ''); } catch (e) {} return true; }
   if (!_td.open) return false;
   if (_td.qsheet) { mtQuitClose(); try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }   // Back with the Leave sheet open = Stay
-  if (_td.spread && tdEl('mtSpread')) { mtSpreadClose(); try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }   // Back with the played cards open = gather them back (the game stays)
+  if (_td.sheet) { mtAskX(); try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }   // Back while choosing a suit = the Ace goes back to the hand
+  if (_td.spread && tdEl('mtSpread')) { mtSpreadClose(); try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }   // Back with the played cards lying open = gather them back (the game stays)
   if (!tdGuard()) { try { history.pushState({ td: 1 }, ''); } catch (e) {} return true; }
   _td.phase = 'lobby'; _td.seat = null; tdHide(true); loadDuelConfig(true).then(function(){ var b = tdEl('tdLobbyBox'); if (b) tdRenderLobby(b); }); loadAccount(); return true;
 }
@@ -1250,11 +1251,33 @@ function tdApply(v, got){
     return;
   }
   if (ph === 'done') {
-    var again = prev === 'done' && _td.result && _td.result.duelId === v.duelId;
-    _td.phase = 'done'; tdStopPoll(); clearInterval(_td.tmr); mtQuitClose(true); connStop(); _td.result = v; tdSetBal(v.walletBalance);
+    if (_td.holdFor === v.duelId) { _td.result = v; return; }   // the same ending again, while the table is still showing it
+    var again = prev === 'done' && _td.result && _td.result.duelId === v.duelId, hold = again ? 0 : mtResultHold(v, prev);
+    tdStopPoll(); clearInterval(_td.tmr); mtQuitClose(true); connStop(); _td.result = v; tdSetBal(v.walletBalance);
+    if (hold > 0) { _td.holdFor = v.duelId; clearTimeout(_td.holdT); _td.holdT = setTimeout(function(){ mtShowResult(v.duelId); }, hold); return; }
+    _td.phase = 'done';
     if (!again) tdRender();
     refreshAccountQuiet().then(function(){ var el = document.querySelector('.td-newbal b'); if (el) el.textContent = CUR + ' ' + tdMoney((S.acct || {}).walletBalance); });
   }
+}
+/* the game is over: the table stays a moment so the last card can land, and after a cut the other hand lies face up with the two totals for 2.1 s (the real app), then the result zooms in */
+function mtResultHold(v, prev){
+  if (!mtFly() || (prev !== 'playing' && prev !== 'settling') || !tdEl('mtTable')) return 0;
+  var g = v.g || {}, count = /^(cut|turn limit|time limit)$/.test(g.reason || '') && !!g.oppHand && !!g.totals;
+  var newPlay = (v.evs || []).some(function(x){ return x.n > _td.evSeen && x.ev.some(function(e){ return e.t === 'play'; }); });
+  if (!count && !newPlay && !(_td.flies || []).some(function(f){ return !f.done; })) return 0;
+  _td.phase = 'settling'; var rt = tdEl('tdRoot'); if (rt) rt.dataset.phase = 'settling';
+  try { tdPaintTable(v, false); } catch (e) { try { console.error('mt end', e); } catch (_) {} }
+  var now = Date.now(), re = _td.revealOn && _td.revealOn.id === v.duelId ? _td.revealOn : null;
+  if (count && re) return Math.max(0, re.landAt + (mtRM() ? 1200 : 2100) - now);
+  var rem = 0; (_td.flies || []).forEach(function(f){ if (!f.done) rem = Math.max(rem, f.at + f.T - now); });
+  return Math.max(rem, 0) + 450;
+}
+function mtShowResult(id){
+  _td.holdT = 0; _td.holdFor = null;
+  if (_td.phase !== 'settling' || !_td.result || _td.result.duelId !== id) return;
+  _td.phase = 'done'; _td.zin = true; tdRender();
+  refreshAccountQuiet().then(function(){ var el = document.querySelector('.td-newbal b'); if (el) el.textContent = CUR + ' ' + tdMoney((S.acct || {}).walletBalance); });
 }
 
 function mtDuoHtml(){
@@ -1303,17 +1326,23 @@ function mtBack(cls){ return '<i class="mt-c back ' + (cls || '') + '"><u></u></
 function mtSort(list){ return list.slice().sort(function(a, b){ return (MT_ORDER[mtSuitOf(a)] - MT_ORDER[mtSuitOf(b)]) || (MT_RANKS.indexOf(mtRank(a)) - MT_RANKS.indexOf(mtRank(b))); }); }
 function mtLeftMs(v){ return Math.max(0, (Number(v.turnLeft) || 0) - (Date.now() - (_td.rcv || Date.now()))); }
 
-/* ---- sounds: five short sounds in the order of the game. My own move plays right at the tap; the other player's moves play from the server events, one after the other so they never pile up. ---- */
-var MT_SFX_MS = { mt_play: 300, mt_draw: 330, mt_ask: 200 };
-function mtSfx(name, vol){ try { sndPlay(name, vol); } catch (_) {} }
+/* ---- sounds: the short table sounds in the order of the game. My own move plays right at the tap; the other player's moves play from the server events, one after the other so they never pile up.
+   mt_sword = a cut, mt_lose = I lost the game, mt_two = a 2 was played, mt_ask = an Ace asked for a suit (a wobble). Levels: see tools/synth_mt_sfx.py (file peaks are under -3 dBFS, the gains below keep them there). ---- */
+var MT_SFX_MS = { mt_play: 300, mt_draw: 190, mt_ask: 200, mt_two: 280, mt_sword: 900 };
+var MT_SFX_VOL = { mt_play: .95, mt_draw: .8, mt_ask: .55, mt_two: .6, mt_no: .7, mt_sword: .95, mt_lose: .65, mt_win: .9 };
+var _mtSfxAt = {};
+function mtSfx(name, vol){   // never the same sound twice at once: a repeat inside 90 ms is dropped (a card flight and its event must not double the snap)
+  var t = Date.now(); if (t - (_mtSfxAt[name] || 0) < 90) return; _mtSfxAt[name] = t;
+  try { sndPlay(name, vol == null ? MT_SFX_VOL[name] : vol); } catch (_) {}
+}
 function mtSfxQueue(list){
-  var at = 0; list.forEach(function(n){ setTimeout(function(){ mtSfx(n, n === 'mt_ask' ? .55 : n === 'mt_draw' ? .8 : .95); }, at); at += MT_SFX_MS[n] || 250; });
+  var at = 0; list.forEach(function(n){ setTimeout(function(){ mtSfx(n); }, at); at += MT_SFX_MS[n] || 250; });
 }
 /* ---- the table (one screen, painted in zones; events from the server animate the change) ---- */
 function tdRenderTable(main){
   main.innerHTML = '<div class="mt-table" id="mtTable"><div class="mt-bar" id="mtBar"></div><div class="mt-opp" id="mtOpp"></div>'
     + '<div class="mt-mid" id="tdPadWrap"><div class="mt-note" id="mtNote"></div><div class="mt-row" id="mtMid"></div><div class="mt-weak" id="mtWeak" role="status" aria-live="polite"><i></i><span id="mtWeakT"></span></div></div>'
-    + '<div class="mt-me" id="mtMe"></div><div class="mt-acts" id="mtActs"></div>' + tdEmoRow() + '</div>';
+    + '<div class="mt-me" id="mtMe"></div><div class="mt-acts" id="mtActs"></div>' + tdEmoRow() + '<svg class="mt-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="mtRedGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ee2a2a"/><stop offset="1" stop-color="#9a0000"/></linearGradient></defs></svg></div>';
   _td.evSeen = -1; _td.flies = []; _td.lastTop = null; _td.spread = null; _td.auto = null; _td.stockTok = (_td.stockTok || 0) + 1;
   clearInterval(_td.tmr); _td.tmr = setInterval(mtTick, 100);
 }
@@ -1351,7 +1380,24 @@ function mtDealRun(D){
 /* ---- cards in the air: my play, the other player's play, picks from the stock, the hand closing up. Only transform and opacity are animated (Web Animations), so it stays smooth on small phones.
    A played card flies as a clone inside #mtTable's overlay (table coordinates, never position:fixed). The real card in the pile stays invisible until the clone has landed. ---- */
 var MT_EASE = 'cubic-bezier(.22,.8,.3,1)';
-function mtMotion(){ try { return !!(Element.prototype.animate && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)); } catch (_) { return false; } }
+function mtRM(){ try { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) { return false; } }
+function mtMotion(){ try { return !!(Element.prototype.animate && !mtRM()); } catch (_) { return false; } }   // full motion (the deal, the penalty badge, the cut reveal)
+function mtFly(){ try { return !!Element.prototype.animate; } catch (_) { return false; } }   // cards still travel when the phone asks for less motion, only shorter and without the spin
+/* How a thrown card comes to rest. Measured on the owner's recording of the real Matatu app: the card pops to 1.2x for 100 ms, flies 500 ms in a straight line (linear) while turning
+   counter-clockwise to a random final angle (90 % of them between -90 and +90 degrees, 10 % between -170 and -90), then drifts 270 ms to a random spot within 0.25 card width of the pile centre.
+   The numbers come from a hash of the card and its place in the pile, so both phones (and every repaint) show the very same heap; a new card always lands at its own angle and spot.
+   th = the angle it ends at, spin = the (always counter-clockwise) turn the flight makes to get there, x / y = the drift in card widths, q = a spare random number (which slot of the other row a card leaves from). */
+function mtMix(h){ h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; }
+function mtRnd(seed, k){ return mtMix((seed + Math.imul(k + 1, 0x9e3779b1)) >>> 0) / 4294967296; }
+function mtLand(c, n){
+  var h = mtHash(c + '#' + n), a = mtRnd(h, 0), u = mtRnd(h, 1), th = a < .9 ? (u * 180 - 90) : (-90 - u * 80);
+  return { th: th, spin: th <= 0 ? th : th - 360, x: (mtRnd(h, 2) * 2 - 1) * .25, y: (mtRnd(h, 3) * 2 - 1) * .25, q: mtRnd(h, 4) };
+}
+function mtIdxOf(g, c){   // the place of card c in the whole pile (0 = the start card)
+  var pl = (g.pile && g.pile.length) ? g.pile : null, N = Number(g.pileN) || (pl ? pl.length : 0);
+  if (pl) { var i = pl.lastIndexOf(c); if (i >= 0) return N - pl.length + i; }
+  return Math.max(0, N - 1);
+}
 function mtTR(){ var t = tdEl('mtTable'); return t ? t.getBoundingClientRect() : null; }
 function mtGeo(el, tr){   // where a card is (its centre in the table's own coordinates), how wide it is and how far it is tilted
   var r = el.getBoundingClientRect(), a = 0;
@@ -1363,6 +1409,7 @@ function mtOv(){
   if (!o) { o = document.createElement('div'); o.className = 'mt-fly-ov'; o.setAttribute('aria-hidden', 'true'); t.appendChild(o); }
   return o;
 }
+function mtFlyLeft(){ var t = Date.now(), m = 0; (_td.flies || []).forEach(function(f){ if (!f.done) m = Math.max(m, f.at + f.T - t); }); return m; }
 function mtFlyFor(c){ var l = _td.flies || []; for (var i = 0; i < l.length; i++) if (l[i].mine && !l[i].done && l[i].c === c) return l[i]; return null; }
 function mtHidden(){ var o = {}; (_td.flies || []).forEach(function(f){ if (f.mine && !f.done) o[f.c] = 1; }); return o; }
 function mtSyncTop(){   // the pile's real top card waits (invisible) while its clone is still in the air
@@ -1384,64 +1431,64 @@ function mtFlyConfirm(g, ev){   // the server's picture now has my card in the p
     if (f.c === g.top || f.c === g.prev || ev.some(function(e){ return e.t === 'play' && e.card === f.c; })) f.ok = true;
   });
 }
-/* one card, from where it was (s.from, table coordinates) to the pile: a gentle arc, a little lift and growth in the middle, a stronger shadow while it is up. s.flip: it starts face down and turns over. */
+/* one card, from where it was (s.from, table coordinates) to the pile, the way the real app does it (see mtLand): pop (my own card only), a straight linear flight with a counter-clockwise spin, a short settle drift.
+   Only transform is animated. s.n = the card's place in the pile (its landing numbers), s.pop = it was just tapped. */
+var MT_FLY = { pop: 100, fly: 500, settle: 270 };
 function mtFlyStart(s){
   var tr = mtTR(), ov = mtOv(), mid = tdEl('mtMid'), pile = mid && mid.querySelector('.mt-pile'); if (!tr || !ov || !pile || !s.from || !pile.offsetWidth) return null;
-  var P = mtGeo(pile, tr), base = pile.offsetWidth, bh = pile.offsetHeight, s0 = Math.max(.2, s.from.w / base), dur = s.dur || 330;
-  var dx = P.x - s.from.x, dy = P.y - s.from.y, arc = Math.max(16, Math.min(48, Math.sqrt(dx * dx + dy * dy) * .17)), a0 = s.from.a || 0, a1 = 3, kf = [];
-  for (var i = 0; i <= 6; i++) { var t = i / 6, h = 4 * t * (1 - t);
-    kf.push({ offset: t, transform: 'translate(' + (dx * t).toFixed(1) + 'px,' + (dy * t - arc * h).toFixed(1) + 'px) rotate(' + (a0 + (a1 - a0) * t).toFixed(2) + 'deg) scale(' + (s0 + (1 - s0) * t + .12 * h).toFixed(3) + ')' }); }
+  var P = mtGeo(pile, tr), base = pile.offsetWidth, bh = pile.offsetHeight, s0 = Math.max(.2, s.from.w / base), rm = mtRM(), L = mtLand(s.c, s.n == null ? 0 : s.n);
+  var T0 = s.pop && !rm ? MT_FLY.pop : 0, TF = rm ? 200 : MT_FLY.fly, TS = rm ? 0 : MT_FLY.settle, T = T0 + TF + TS, a0 = s.from.a || 0, spin = rm ? L.th : L.spin;
+  var dx = P.x - s.from.x, dy = P.y - s.from.y, ex = dx + L.x * base, ey = dy + L.y * base, sp = s0 * 1.2, kf = [];
+  var tf = function(x, y, r, sc){ return 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + r.toFixed(1) + 'deg) scale(' + sc.toFixed(3) + ')'; };
+  if (T0) { kf.push({ offset: 0, transform: tf(0, 0, a0, s0), easing: 'ease-out' }); kf.push({ offset: T0 / T, transform: tf(0, 0, a0 - 1.5, sp), easing: 'linear' }); }
+  else kf.push({ offset: 0, transform: tf(0, 0, a0, s0), easing: 'linear' });
+  if (TS) { kf.push({ offset: (T0 + TF) / T, transform: tf(dx, dy, spin, 1), easing: 'cubic-bezier(.15,.75,.3,1)' }); kf.push({ offset: 1, transform: tf(ex, ey, spin, 1) }); }
+  else kf.push({ offset: 1, transform: tf(ex, ey, spin, 1) });
   var el = document.createElement('div'); el.className = 'mt-fly';
   el.style.cssText = 'width:' + base + 'px;height:' + bh + 'px;left:' + (s.from.x - base / 2).toFixed(1) + 'px;top:' + (s.from.y - bh / 2).toFixed(1) + 'px;transform:' + kf[0].transform + (s.delay ? ';opacity:0' : '');
-  el.innerHTML = '<s class="sh"></s>' + mtCard(s.c, '', 'tabindex="-1" disabled style="--cw:' + base + 'px"') + (s.flip ? '<i class="mt-c back" style="--cw:' + base + 'px"><u></u></i>' : '');
+  el.innerHTML = mtCard(s.c, '', 'tabindex="-1" disabled style="--cw:' + base + 'px"');
   ov.appendChild(el);
-  var F = { c: s.c, el: el, mine: !!s.mine, ok: !!s.ok, landed: false, done: false };
+  var F = { c: s.c, n: s.n, el: el, mine: !!s.mine, ok: !!s.ok, landed: false, done: false, T: T, th: L.th, at: Date.now() + (s.delay || 0) };
   (_td.flies = _td.flies || []).push(F);
   var go = function(){
-    if (F.done) return; el.style.opacity = '';
+    if (F.done) return; el.style.opacity = ''; F.at = Date.now();
     try {
-      var an = el.animate(kf, { duration: dur, easing: 'cubic-bezier(.3,.65,.35,1)', fill: 'forwards' });
-      el.firstChild.animate([{ opacity: 0 }, { opacity: 1, offset: .4 }, { opacity: 0 }], { duration: dur, easing: 'linear', fill: 'forwards' });
-      if (s.flip) {
-        var bk = el.querySelector('.mt-c.back'), fc = el.querySelector('.mt-c:not(.back)'), fd = Math.round(dur * .3), pv = 'perspective(620px) rotateY(';
-        bk.animate([{ transform: pv + '0deg)', opacity: 1 }, { transform: pv + '90deg)', opacity: 1, offset: .96 }, { transform: pv + '90deg)', opacity: 0 }], { duration: fd, easing: 'ease-in', fill: 'forwards' });
-        fc.animate([{ transform: pv + '-90deg)', opacity: 0 }, { transform: pv + '-86deg)', opacity: 1, offset: .04 }, { transform: pv + '0deg)', opacity: 1 }], { duration: fd, delay: fd, easing: 'ease-out', fill: 'backwards' });
-      }
-      an.onfinish = function(){ F.landed = true; F.t2 = setTimeout(function(){ mtFlyEnd(F); }, 1600); mtFlyDone(F); };
+      var an = el.animate(kf, { duration: T, fill: 'forwards' }); F.an = an;
+      an.onfinish = function(){ F.landed = true; if (!F.hold) F.t2 = setTimeout(function(){ mtFlyEnd(F); }, 1600); mtFlyDone(F); };
     } catch (_) { F.landed = true; F.ok = true; mtFlyEnd(F); }
   };
   if (s.delay) F.t1 = setTimeout(go, s.delay); else go();
-  F.t3 = setTimeout(function(){ mtFlyEnd(F); }, (s.delay || 0) + dur + 3500);   // never leave a clone behind, whatever happens to the connection
+  F.t3 = setTimeout(function(){ if (!F.hold) mtFlyEnd(F); }, (s.delay || 0) + T + 3500);   // never leave a clone behind, whatever happens to the connection
   return F;
 }
-function mtFlyMine(c){   // the tap: the hand card turns into a flying clone at once
-  if (!mtMotion()) return null;
-  var me = tdEl('mtMe'), el = me && me.querySelector('.mt-hand .mt-c[data-c="' + c + '"]'), tr = mtTR(); if (!el || !tr || mtFlyFor(c)) return null;
-  var F = mtFlyStart({ c: c, from: mtGeo(el, tr), mine: true, ok: false, dur: 330 });
-  if (F) el.style.visibility = 'hidden';
+function mtFlyMine(c, hold){   // the tap: the hand card turns into a flying clone at once
+  if (!mtFly()) return null;
+  var me = tdEl('mtMe'), el = me && me.querySelector('.mt-hand .mt-c[data-c="' + c + '"]'), tr = mtTR(), g = (_td.view || {}).g || {}; if (!el || !tr || mtFlyFor(c)) return null;
+  var F = mtFlyStart({ c: c, n: Number(g.pileN) || (g.pile || []).length, from: mtGeo(el, tr), mine: true, ok: false, pop: true });
+  if (F) { el.style.visibility = 'hidden'; if (hold) F.hold = true; }
   return F;
 }
 /* what the table looked like just before this paint: the other player's last fan card, and each card of my hand (where it was, its place in the row, its tilt) */
 function mtSnap(){
-  var tr = mtTR(), o = { fan: null, hand: {} }; if (!tr) return o;
-  var fan = [].slice.call(tdEl('mtOpp').querySelectorAll('.mt-fan .mt-c')); if (fan.length) o.fan = mtGeo(fan[fan.length - 1], tr);
+  var tr = mtTR(), o = { fan: null, fans: [], hand: {} }; if (!tr) return o;
+  var fan = [].slice.call(tdEl('mtOpp').querySelectorAll('.mt-fan .mt-c')); if (fan.length) { o.fans = fan.map(function(f){ return mtGeo(f, tr); }); o.fan = o.fans[o.fans.length - 1]; }
   var hand = tdEl('mtMe').querySelector('.mt-hand');
   if (hand) [].forEach.call(hand.children, function(el){ if (el.dataset.c) o.hand[el.dataset.c] = { g: mtGeo(el, tr), ox: el.offsetLeft - hand.offsetLeft, oy: el.offsetTop - hand.offsetTop, tf: getComputedStyle(el).transform }; });
   return o;
 }
-function mtHandFlip(old, skip){   // the cards that stayed slide to their new places (from where they were drawn a moment ago)
+function mtHandFlip(old, skip, dur){   // the cards that stayed slide to their new places (from where they were drawn a moment ago), in a straight line at an even speed like the real app
   var hand = tdEl('mtMe').querySelector('.mt-hand'); if (!hand) return;
   [].forEach.call(hand.children, function(el){
     var c = el.dataset.c, o = old[c]; if (!o || skip[c]) return;
     var dx = o.ox - (el.offsetLeft - hand.offsetLeft), dy = o.oy - (el.offsetTop - hand.offsetTop); if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     var to = getComputedStyle(el).transform, tf = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)' + (o.tf && o.tf !== 'none' ? ' ' + o.tf : '');
-    try { el.animate([{ transform: tf }, { transform: to === 'none' ? 'translate(0,0)' : to }], { duration: 230, easing: MT_EASE }); } catch (_) {}
+    try { el.animate([{ transform: tf }, { transform: to === 'none' ? 'translate(0,0)' : to }], { duration: mtRM() ? 150 : (dur || 500), easing: 'linear' }); } catch (_) {}
   });
 }
-function mtPickIn(el, sr, delay, dur){   // one of my picked cards flies from the stock into its place in my hand
+function mtPickIn(el, sr, delay, dur){   // one of my picked cards flies from the stock into its place in my hand: face up, straight, even speed, no turn (the real app, 430 ms)
   var r = el.getBoundingClientRect(), to = getComputedStyle(el).transform, sc = Math.max(.7, Math.min(3, sr.w / (el.offsetWidth || sr.w)));
   var dx = sr.x - (r.left + r.width / 2), dy = sr.y - (r.top + r.height / 2);
-  try { el.animate([{ transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) rotate(-8deg) scale(' + sc.toFixed(2) + ')', opacity: 0 }, { opacity: 1, offset: .1 }, { transform: to === 'none' ? 'none' : to, opacity: 1 }], { duration: dur, delay: delay, easing: MT_EASE, fill: 'backwards' }); } catch (_) {}
+  try { el.animate([{ transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(' + sc.toFixed(2) + ')', opacity: 0 }, { opacity: 1, offset: .04 }, { transform: to === 'none' ? 'none' : to, opacity: 1 }], { duration: mtRM() ? 160 : dur, delay: delay, easing: 'linear', fill: 'backwards' }); } catch (_) {}
 }
 function mtFanIn(el, sr, delay, dur){   // one of the other player's picked cards: a card back flies from the stock to the fan (a clone above the felt; the real fan card waits)
   var tr = mtTR(), ov = mtOv(); if (!tr || !ov) return;
@@ -1452,7 +1499,7 @@ function mtFanIn(el, sr, delay, dur){   // one of the other player's picked card
   var end = function(){ if (cl.parentNode) cl.parentNode.removeChild(cl); el.style.opacity = ''; };
   setTimeout(function(){
     if (!cl.parentNode) return; cl.style.opacity = '';
-    try { var an = cl.animate([{ transform: 'translate(0,0) rotate(0deg) scale(1)' }, { transform: 'translate(' + (cx - sx).toFixed(1) + 'px,' + (cy - sy).toFixed(1) + 'px) rotate(0deg) scale(' + s1.toFixed(3) + ')' }], { duration: dur, easing: MT_EASE, fill: 'forwards' }); an.onfinish = end; } catch (_) { end(); }
+    try { var an = cl.animate([{ transform: 'translate(0,0) rotate(0deg) scale(1)' }, { transform: 'translate(' + (cx - sx).toFixed(1) + 'px,' + (cy - sy).toFixed(1) + 'px) rotate(0deg) scale(' + s1.toFixed(3) + ')' }], { duration: mtRM() ? 160 : dur, easing: 'linear', fill: 'forwards' }); an.onfinish = end; } catch (_) { end(); }
   }, delay);
   setTimeout(end, delay + dur + 1500);
 }
@@ -1466,7 +1513,7 @@ function mtStockSteps(final, times){   // the number on the stock goes down as e
    Order: (a) the 2 lands on the pile, (b) a gold "+2" badge pops over the stock with a short red ring, (c) the cards leave the stock one by one into the picker's hand (mine) or fan (theirs),
    the stock number counting down and a draw sound per card, (d) the badge fades and the note says who picked, (e) the turn indicator moves on. `_td.auto` holds the plan (absolute times) so that
    later repaints agree with it: while it runs, the bar says "Picking", the hand is dimmed and taps are ignored (the server is already ahead of the picture). Reduced motion: none of this, only the toast. ---- */
-var MT_PEN = { lead: 280, gap: 140, fly: 380, hold: 1600, fade: 320 };
+var MT_PEN = { lead: 280, gap: 100, fly: 430, hold: 1600, fade: 320, snd: 190 };   // the real app: the cards leave the stock 100 ms apart and fly 430 ms; its pick sound repeats every 190 ms
 function mtIsPen(e){ return !!e && e.t === 'draw' && (!!e.auto || (e.n || 0) >= 2); }
 function mtAutoBusy(){ var a = _td.auto; return !!(a && Date.now() < a.end); }
 function mtAutoNote(){ var a = _td.auto, t = Date.now(); return a && t >= a.noteAt && t < a.noteUntil ? a.text : ''; }
@@ -1510,7 +1557,7 @@ function mtPenBadge(it, geo, tok){   // the gold "+N" badge pops over the stock,
 }
 function mtPenRun(v, e, it, geo, fan, fanUsed, handNew, steps){   // schedules one penalty pick; returns how many of the other player's fan cards it used
   var tok = _td.auto.tok, sr = geo.sr, mineP = e.seat === v.me, used = 0, M = MT_PEN, k;
-  it.dep.forEach(function(t){ steps.push(t); setTimeout(function(){ if (mtAutoAlive(tok)) mtSfx('mt_draw', .8); }, t); });
+  it.dep.forEach(function(t, i){ steps.push(t); setTimeout(function(){ if (mtAutoAlive(tok)) mtSfx('mt_draw'); }, it.dep[0] + i * M.snd); });
   setTimeout(function(){ mtPenBadge(it, geo, tok); }, it.badgeAt);
   if (mineP) (e.cards || []).forEach(function(c, i){ var el = handNew && tdEl('mtMe').querySelector('.mt-hand .mt-c[data-c="' + c + '"]'); if (el) mtPickIn(el, sr, it.dep[i] || it.dep[0], M.fly); });
   else { var n = Math.min(4, e.n || 0); for (k = 0; k < n; k++) { var fe = fan[fan.length - 1 - fanUsed - used]; if (fe) { used++; mtFanIn(fe, sr, it.dep[k] || it.dep[0], M.fly); } } }
@@ -1525,122 +1572,120 @@ function mtMoves(v, g, ev, pre, newMine, midNew, handNew){
   ev.forEach(function(e){
     if (e.t === 'play') {
       covered[e.card] = 1; if (mtFlyFor(e.card)) return;   // my own tap: already flying
-      var from = null, flip = false;
-      if (e.seat === v.me) { var o = pre.hand[e.card]; from = o && o.g; } else if (pre.fan) { from = pre.fan; flip = true; }
-      if (from && mtFlyStart({ c: e.card, from: from, flip: flip, mine: false, ok: true, delay: at, dur: flip ? 380 : 330 })) at += 200;
+      var from = null, n = mtIdxOf(g, e.card);
+      if (e.seat === v.me) { var o = pre.hand[e.card]; from = o && o.g; }
+      else if (pre.fans && pre.fans.length) from = pre.fans[Math.min(pre.fans.length - 1, Math.floor(mtLand(e.card, n).q * pre.fans.length))];   // the other player's card leaves from a random place of their row, face up from the first frame
+      if (from && mtFlyStart({ c: e.card, n: n, from: from, mine: false, ok: true, delay: at })) at += 450;
     } else if (e.t === 'draw' && mtIsPen(e) && _td.auto && _td.auto.items.some(function(x){ return x.e === e; })) {
       var it = _td.auto.items.filter(function(x){ return x.e === e; })[0];
       fanUsed += mtPenRun(v, e, it, { tr: tr, sb: sb, sr: sr }, fan, fanUsed, handNew, steps);
     } else if (e.t === 'draw') {
       var n = e.seat === v.me ? (e.cards || []).length : Math.min(4, e.n || 0), k;
-      for (k = 0; k < (e.n || n); k++) steps.push(at + k * 90);
-      if (e.seat === v.me) (e.cards || []).forEach(function(c, i){ var el = handNew && tdEl('mtMe').querySelector('.mt-hand .mt-c[data-c="' + c + '"]'); if (el) mtPickIn(el, sr, at + i * 90, 380); });
-      else for (k = 0; k < n; k++) { var fe = fan[fan.length - 1 - fanUsed]; if (fe) { fanUsed++; mtFanIn(fe, sr, at + k * 90, 380); } }
-      at += Math.max(0, n - 1) * 90 + 250;
+      for (k = 0; k < (e.n || n); k++) steps.push(at + k * 100);
+      if (e.seat === v.me) (e.cards || []).forEach(function(c, i){ var el = handNew && tdEl('mtMe').querySelector('.mt-hand .mt-c[data-c="' + c + '"]'); if (el) mtPickIn(el, sr, at + i * 100, MT_PEN.fly); });
+      else for (k = 0; k < n; k++) { var fe = fan[fan.length - 1 - fanUsed]; if (fe) { fanUsed++; mtFanIn(fe, sr, at + k * 100, MT_PEN.fly); } }
+      at += Math.max(0, n - 1) * 100 + 250;
     }
     at = Math.min(at, 900);
   });
   // a top card that changed with no 'play' event to explain it (events lost on a bad line): same flight from where the card was
   if (_td.lastTop && g.top && g.top !== _td.lastTop && !covered[g.top] && !mtFlyFor(g.top)) {
-    var o2 = pre.hand[g.top];
-    if (o2) mtFlyStart({ c: g.top, from: o2.g, mine: false, ok: true, dur: 330 });
-    else if (pre.fan) mtFlyStart({ c: g.top, from: pre.fan, flip: true, mine: false, ok: true, dur: 380 });
+    var o2 = pre.hand[g.top], n2 = mtIdxOf(g, g.top);
+    if (o2) mtFlyStart({ c: g.top, n: n2, from: o2.g, mine: false, ok: true });
+    else if (pre.fans && pre.fans.length) mtFlyStart({ c: g.top, n: n2, from: pre.fans[Math.min(pre.fans.length - 1, Math.floor(mtLand(g.top, n2).q * pre.fans.length))], mine: false, ok: true });
   }
   if (midNew && steps.length && steps.length <= 8) mtStockSteps(g.stockCount, steps);
 }
 /* ---- the cutter card (the real bottom card of the stock, face up, lying sideways under the stock) and the pile (the real last cards thrown) ---- */
 function mtHash(s){ var h = 7; s = String(s); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
-function mtPileTf(c){   // how a thrown card lies on the pile: a fixed small turn and shift worked out from its code, so it never jitters between repaints
-  var h = mtHash(c), r = (h % 25) - 12; if (Math.abs(r) < 5) r += r < 0 ? -6 : 6;
-  return { r: r, x: ((h >> 5) % 13) - 6, y: ((h >> 9) % 9) - 4 };
-}
 function mtCutHtml(g){
   if (!g.cutCard || !(g.stockCount > 0)) return '';
   return '<i class="mt-c mt-cutc" data-c="' + g.cutCard + '" aria-hidden="true"><img class="mt-img" src="/cards/' + g.cutCard + '.webp" alt="" draggable="false" decoding="async"></i>';
 }
+var MT_HEAP = 6;   // how many of the last cards show in the loose heap on the felt (the real app: the top card and 5-6 fringes under it)
+function mtLandStyle(c, n){ var t = mtLand(c, n); return '--hx:' + t.x.toFixed(3) + ';--hy:' + t.y.toFixed(3) + ';--hr:' + t.th.toFixed(1) + 'deg'; }   // (fractions of a card width, see .mt-pile .mt-c)
 function mtPileHtml(g, top, prev, D){
-  var pl = (g.pile && g.pile.length) ? g.pile : (prev ? [prev, top] : [top]), hist = pl.slice(Math.max(0, pl.length - 4), pl.length - 1);   // the top card and up to 3 before it
-  return hist.map(function(c){ var t = mtPileTf(c); return mtCard(c, 'hist', 'tabindex="-1" disabled style="--hx:' + t.x + 'px;--hy:' + t.y + 'px;--hr:' + t.r + 'deg"'); }).join('') + mtCard(top, 'top' + (D ? ' turnup' : ''), 'tabindex="-1" disabled');
-}
-function mtPileSettle(g){   // the card that was on top turns to its place under the new one, as the new one lands
-  var lt = _td.lastTop; if (!lt || lt === g.top) return;
-  var mid = tdEl('mtMid'), ot = mid && mid.querySelector('.mt-pile .hist[data-c="' + lt + '"]'); if (!ot) return;
-  try { ot.animate([{ transform: 'rotate(3deg)' }, { transform: getComputedStyle(ot).transform }], { duration: 240, delay: 160, easing: MT_EASE, fill: 'backwards' }); } catch (_) {}
+  var pl = (g.pile && g.pile.length) ? g.pile : (prev ? [prev, top] : [top]), N = Number(g.pileN) || pl.length, b0 = N - pl.length, from = Math.max(0, pl.length - MT_HEAP);
+  return pl.slice(from).map(function(c, j){
+    var i = from + j, isTop = i === pl.length - 1;
+    return mtCard(c, isTop ? 'top' + (D ? ' turnup' : '') : 'hist', 'tabindex="-1" disabled style="' + mtLandStyle(c, b0 + i) + '"');
+  }).join('');
 }
 
-/* ---- the played cards: tap the pile or rub a finger over it and the cards thrown so far fly out of it into a spread over the felt; tap anywhere else, the X or Back and they gather back ---- */
-var MT_SP_STAG = 35;
+/* ---- the played cards, the way the real app does it: tap the felt (the pile, or anywhere on the table) and the last cards thrown GATHER for 200 ms, then FAN OUT over the felt at random places and angles
+   (470 ms, slowing down). Every further tap does it again with a new random layout (at least 670 ms apart). No window, no labels, no close button: the cards simply lie there. Ours also closes by itself
+   (a few seconds after the last tap, or at once when a card is played or picked, or on Back / Escape) so it can never be in the way of the next move. ---- */
+var MT_SC = { n: 10, gather: 200, fan: 470, gap: 670, idle: 4200 };
 function mtPileSig(g){ return ((g.pile && g.pile.length) ? g.pile.join(',') : String(g.top)) + '|' + (g.pileN || 0); }
-function mtSpLabel(b){ return b === 1 ? 'You' : b === 0 ? 'Them' : b === -1 ? 'Start' : ''; }
-function mtSpFit(n, W, H){   // the biggest card width at which every card fits without scrolling; otherwise a small one, and the spread scrolls inside itself
-  var gap = 8, lab = 15;
-  for (var cw = 56; cw >= 36; cw -= 2) { var cols = Math.max(1, Math.floor((W + gap) / (cw + gap))), rows = Math.ceil(n / cols); if (rows * (cw * 1.453 + lab) + (rows - 1) * gap <= H) return cw; }
-  return 40;
-}
 function mtSpPile(){ var w = tdEl('tdPadWrap'); return w && w.querySelector('.mt-pile'); }
+function mtRand(a, b){ return a + Math.random() * (b - a); }
+function mtClamp(x, a, b){ return a > b ? (a + b) / 2 : Math.max(a, Math.min(b, x)); }
+function mtHeapTf(it, pc){ return 'translate(' + (it.L.x * pc).toFixed(1) + 'px,' + (it.L.y * pc).toFixed(1) + 'px) rotate(' + it.L.th.toFixed(1) + 'deg)'; }
 function mtSpreadOpen(how, tries){
   var v = _td.view, wrap = tdEl('tdPadWrap'), pile = mtSpPile();
   if (_td.spread && !tdEl('mtSpread')) _td.spread = null;
-  if (_td.spread || !v || !v.g || !pile || !wrap || (v.phase !== 'playing' && v.phase !== 'settling') || _td.qsheet || _td.sheet) return;
+  if (_td.spread) { mtScatter(); return; }   // already lying there: another tap shuffles them again
+  if (!v || !v.g || !pile || !wrap || (v.phase !== 'playing' && v.phase !== 'settling') || _td.qsheet || _td.sheet) return;
   var dr = _td.dealRun; if (dr && dr.id === v.duelId && Date.now() < dr.end + 120) return;   // not while the cards are being served
   if ((_td.flies || []).some(function(f){ return !f.done; }) && (tries || 0) < 8) { setTimeout(function(){ mtSpreadOpen(how, (tries || 0) + 1); }, 80); return; }   // a card is still in the air: wait for it to land
   var old = tdEl('mtSpread'); if (old && old.parentNode) old.parentNode.removeChild(old);
-  var g = v.g, list = (g.pile && g.pile.length) ? g.pile.slice() : [g.top], by = g.pileBy || [], n = list.length, extra = Math.max(0, (Number(g.pileN) || n) - n);
-  var note = tdEl('mtNote'), top = note && (g.pending || g.ask || (g.string && v.yourTurn)) ? note.offsetTop + note.offsetHeight + 6 : 0;   // an important note ("Pick 2 cards...", the asked suit, "Play again") stays readable above the spread; the plain "Waiting for..." is covered so the cards get all the room
-  var el = document.createElement('div'); el.id = 'mtSpread'; el.className = 'mt-spread'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Played cards'); el.style.top = top + 'px';
-  el.innerHTML = '<div class="mt-sp-h"><b>Played cards</b>' + (extra ? '<em>+' + extra + ' earlier</em>' : '') + '<button type="button" class="mt-sp-x" aria-label="Close">' + TD_ICON.x + '</button></div>'
-    + '<div class="mt-sp-g"><div class="mt-sp-in">' + list.map(function(c, i){
-      return '<div class="mt-sp-i' + (i === n - 1 ? ' new' : '') + '">' + mtCard(c, '', 'tabindex="-1" disabled') + '<small>' + mtSpLabel(by[i]) + '</small></div>';
-    }).join('') + '</div></div>';
+  var g = v.g, pl = (g.pile && g.pile.length) ? g.pile : [g.top], N = Number(g.pileN) || pl.length, take = Math.min(MT_SC.n, pl.length), b0 = N - take;
+  var wr = wrap.getBoundingClientRect(), pr = pile.getBoundingClientRect(), pc = pile.offsetWidth, ph = pile.offsetHeight, cx = pr.left + pr.width / 2 - wr.left, cy = pr.top + pr.height / 2 - wr.top;
+  var el = document.createElement('div'); el.id = 'mtSpread'; el.className = 'mt-scat'; el.setAttribute('aria-hidden', 'true');
+  var items = pl.slice(pl.length - take).map(function(c, i){ return { c: c, L: mtLand(c, b0 + i), vis: take - i <= MT_HEAP }; });
+  el.innerHTML = items.map(function(it){
+    return mtCard(it.c, '', 'tabindex="-1" disabled style="--cw:' + pc + 'px;left:' + (cx - pc / 2).toFixed(1) + 'px;top:' + (cy - ph / 2).toFixed(1) + 'px;transform:' + mtHeapTf(it, pc) + (it.vis ? '' : ';opacity:0') + '"');
+  }).join('');
+  [].forEach.call(el.children, function(ch, i){ items[i].el = ch; items[i].tf = mtHeapTf(items[i], pc); });
   wrap.appendChild(el); pile.classList.add('away');
-  el.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('.mt-sp-i')) return; mtSpreadClose(); });
-  var gr = el.querySelector('.mt-sp-g'), inn = el.querySelector('.mt-sp-in');
-  gr.style.setProperty('--sw', mtSpFit(n, gr.clientWidth - 24, gr.clientHeight - 6) + 'px');
-  if (gr.scrollHeight <= gr.clientHeight + 1) gr.classList.add('fit'); else gr.scrollTop = gr.scrollHeight;   // everything fits: nothing is clipped while the cards fly; many cards: the grid scrolls inside itself and shows the newest rows
-  _td.spread = { sig: mtPileSig(g), n: n, how: how || 'tap' };
-  if (mtMotion()) {
-    var items = [].slice.call(inn.children), pr = pile.getBoundingClientRect(), pw = pile.offsetWidth, st = n > 14 ? 22 : MT_SP_STAG, rects = items.map(function(it){ return it.querySelector('.mt-c').getBoundingClientRect(); });
-    items.forEach(function(it, i){
-      var cd = it.querySelector('.mt-c'), r = rects[i], depth = n - 1 - i, tf = i === n - 1 ? { r: 3, x: 0, y: 0 } : depth <= 3 ? mtPileTf(list[i]) : { r: 0, x: 0, y: 0 }, delay = depth * st;
-      var dx = pr.left + pr.width / 2 + tf.x - (r.left + r.width / 2), dy = pr.top + pr.height / 2 + tf.y - (r.top + r.height / 2), sc = pw / (cd.offsetWidth || pw);
-      var from = { transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) rotate(' + tf.r + 'deg) scale(' + sc.toFixed(3) + ')' };
-      if (depth > 3) from.opacity = 0;   // the cards deep in the pile come out from under the ones above
-      var mid = { transform: 'translate(' + (dx * .35).toFixed(1) + 'px,' + (dy * .35).toFixed(1) + 'px) rotate(' + (tf.r * -.4).toFixed(1) + 'deg) scale(' + (sc + (1 - sc) * .65).toFixed(3) + ')', offset: .45 };
-      if (depth > 3) mid.opacity = 1;
-      try {
-        cd.animate([from, mid, { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 }], { duration: 320, delay: delay, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'backwards' });
-        it.querySelector('small').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: delay + 200, easing: 'ease-out', fill: 'backwards' });
-      } catch (_) {}
-    });
-    requestAnimationFrame(function(){ el.classList.add('on'); });
-  } else el.classList.add('on');
-  try { el.querySelector('.mt-sp-x').focus({ preventScroll: true }); } catch (_) {}
+  _td.spread = { sig: mtPileSig(g), n: take, how: how || 'tap', items: items, pc: pc, ph: ph, cx: cx, cy: cy, W: wrap.clientWidth, H: wrap.clientHeight, last: 0, taps: 0, timer: 0 };
+  mtScatter();
+}
+function mtScatter(){
+  var S = _td.spread, el = tdEl('mtSpread'); if (!S || !el) return;
+  var now = Date.now(); if (now - S.last < MT_SC.gap) return; S.last = now; S.taps++; clearTimeout(S.timer);
+  var rm = mtRM(), A = rm ? 0 : MT_SC.gather, B = rm ? 160 : MT_SC.fan, T = A + B, pc = S.pc, mx = pc * .88 + 5, my = pc * .88 + 5, n = S.items.length, newest = n - 1, topZ = Math.random() < .7;
+  var order = S.items.map(function(_, i){ return i; }).sort(function(){ return Math.random() - .5; });
+  S.items.forEach(function(it, i){
+    var tx, ty, r;
+    if (i === newest) { tx = mtRand(-.2, .2) * pc; ty = mtRand(-.1, .1) * pc; r = it.L.th; }   // the newest stays near the middle, at its own angle
+    else { tx = mtRand(-2.3, 1.7) * pc; ty = mtRand(-1.25, 1.25) * pc; r = Math.random() < .85 ? mtRand(-100, 100) : mtRand(-180, 180); }
+    tx = mtClamp(tx, mx - S.cx, S.W - mx - S.cx); ty = mtClamp(ty, my - S.cy, S.H - my - S.cy);
+    var to = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) rotate(' + r.toFixed(1) + 'deg)', from = it.tf;
+    if (S.taps > 1) { try { var cs = getComputedStyle(it.el).transform; if (cs && cs !== 'none') from = cs; } catch (_) {} }
+    var gath = 'translate(' + (tx * .25).toFixed(1) + 'px,' + (ty * .25).toFixed(1) + 'px) rotate(' + (r * .5).toFixed(1) + 'deg) scale(.92)';
+    it.el.style.zIndex = String(i === newest ? (topZ ? n + 2 : 1 + order.indexOf(i)) : 1 + order.indexOf(i));
+    var kf = A ? [{ transform: from, opacity: it.vis || S.taps > 1 ? 1 : 0, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: gath, opacity: 1, offset: A / T, easing: 'cubic-bezier(.2,.8,.25,1)' }, { transform: to + ' scale(1)', opacity: 1 }]
+      : [{ transform: from, opacity: it.vis || S.taps > 1 ? 1 : 0 }, { transform: to + ' scale(1)', opacity: 1 }];
+    it.tf = to; it.vis = true;
+    try {
+      var an = it.el.animate(kf, { duration: T, fill: 'forwards' });
+      an.onfinish = function(){ it.el.style.transform = to; it.el.style.opacity = '1'; try { an.cancel(); } catch (_) {} };
+    } catch (_) { it.el.style.transform = to; it.el.style.opacity = '1'; }
+  });
+  S.timer = setTimeout(function(){ mtSpreadClose(); }, MT_SC.gap + MT_SC.idle);
 }
 function mtSpreadClose(how){
-  var S = _td.spread; if (!S) return; _td.spread = null;
+  var S = _td.spread; if (!S) return; _td.spread = null; clearTimeout(S.timer);
   var el = tdEl('mtSpread'), done = function(){
     if (el && el.parentNode) el.parentNode.removeChild(el);
     if (!_td.spread) { var p = mtSpPile(); if (p) p.classList.remove('away'); }
   };
   if (!el) { var p0 = mtSpPile(); if (p0) p0.classList.remove('away'); return; }
-  var pile = mtSpPile();
-  if (!mtMotion() || !pile) { done(); return; }
-  var fast = how === 'fast', items = [].slice.call(el.querySelectorAll('.mt-sp-i')), n = items.length, st = fast ? 0 : (n > 14 ? 22 : MT_SP_STAG), dur = fast ? 190 : 300, pr = pile.getBoundingClientRect(), pw = pile.offsetWidth;
-  el.classList.add('closing'); el.classList.remove('on');
-  items.forEach(function(it, i){
-    var cd = it.querySelector('.mt-c'), r = cd.getBoundingClientRect(), depth = n - 1 - i, tf = i === n - 1 ? { r: 3, x: 0, y: 0 } : depth <= 3 ? mtPileTf(cd.dataset.c) : { r: 0, x: 0, y: 0 };
-    var dx = pr.left + pr.width / 2 + tf.x - (r.left + r.width / 2), dy = pr.top + pr.height / 2 + tf.y - (r.top + r.height / 2), sc = pw / (cd.offsetWidth || pw);
-    var to = { transform: 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) rotate(' + tf.r + 'deg) scale(' + sc.toFixed(3) + ')' };
-    if (depth > 3) to.opacity = 0;
-    try {
-      cd.animate([{ transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 }, to], { duration: dur, delay: i * st, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'forwards' });
-      it.querySelector('small').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
-    } catch (_) {}
+  if (!mtFly()) { done(); return; }
+  var fast = how === 'fast', dur = mtRM() ? 120 : fast ? 190 : 320;
+  el.classList.add('closing');
+  S.items.forEach(function(it){
+    var cur = ''; try { cur = getComputedStyle(it.el).transform; } catch (_) {}
+    try { it.el.getAnimations().forEach(function(a){ a.cancel(); }); } catch (_) {}
+    var from = cur && cur !== 'none' ? cur : it.tf, home = mtHeapTf(it, S.pc), deep = take0(it);
+    it.el.style.transform = from;
+    try { it.el.animate([{ transform: from, opacity: 1 }, { transform: home, opacity: deep ? 0 : 1 }], { duration: dur, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'forwards' }); } catch (_) {}
   });
-  var hd = el.querySelector('.mt-sp-h'); if (hd) try { hd.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }); } catch (_) {}
-  setTimeout(done, (n - 1) * st + dur + 40);
+  function take0(it){ return S.items.length - S.items.indexOf(it) > MT_HEAP; }   // the cards deep in the pile go back under the ones above
+  setTimeout(done, dur + 40);
 }
-window.mtPile = function(){ if (_td.noClick) return; if (_td.spread) mtSpreadClose(); else mtSpreadOpen('tap'); };
+window.mtPile = function(){ if (_td.noClick) return; mtSpreadOpen('tap'); };
 (function(){   // rubbing: a finger (or the mouse) goes down on the pile and moves about 10 px
   var rub = null;
   document.addEventListener('pointerdown', function(e){
@@ -1652,11 +1697,19 @@ window.mtPile = function(){ if (_td.noClick) return; if (_td.spread) mtSpreadClo
     if (Math.hypot(e.clientX - rub.x, e.clientY - rub.y) < 10) return;
     rub = null; _td.noClick = true; mtSpreadOpen('rub');
   }, true);
-  var up = function(e){ if (rub && rub.id === e.pointerId) rub = null; if (_td.noClick) setTimeout(function(){ _td.noClick = false; }, 60); };   // the click that follows a rub must not close it again
+  var up = function(e){ if (rub && rub.id === e.pointerId) rub = null; if (_td.noClick) setTimeout(function(){ _td.noClick = false; }, 60); };   // the click that follows a rub must not shuffle it again
   document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
   document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && _td.sheet && !_td.qsheet) { mtAskX(); return; }
     if (e.key === 'Escape' && _td.spread && !_td.qsheet) { mtSpreadClose(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('mt-pile')) { e.preventDefault(); window.mtPile(); }
+  });
+  document.addEventListener('click', function(e){   // a tap on the bare felt does the same as a tap on the pile (not on the stock, and not on anything with its own job)
+    var t = e.target; if (!t || !t.closest || _td.noClick) return;
+    var w = t.closest('#tdPadWrap'); if (!w || t.closest('[data-a]') || t.closest('.mt-ask') || t.closest('.mt-fly-ov')) return;
+    if (_td.phase !== 'playing' && _td.phase !== 'settling') return;
+    if (_td.sheet) { window.mtAskX(); return; }   // a tap beside the suit panel takes the Ace back
+    window.mtPile();
   });
 })();
 function tdPaintTable(v, first){
@@ -1669,20 +1722,22 @@ function tdPaintTable(v, first){
     if (!dr || dr.id !== v.duelId) D = _td.dealRun = { id: v.duelId, end: Date.now() + v.dealIn, total: v.dealIn };
     else if (Date.now() < dr.end - 40 && tdEl('mtMe').firstChild) { connView(v); return; }
   }
-  var g = v.g, over = v.phase === 'settling', mine = mtSort(g.mine), can = g.can || {};
+  var g = v.g, over = v.phase === 'settling' || v.phase === 'done', mine = mtSort(g.mine), can = g.can || {};
   // events not seen yet (what the other player just did, what I just did)
   var ev = [], hi = _td.evSeen;
   (v.evs || []).forEach(function(x){ if (x.n > _td.evSeen) { ev = ev.concat(x.ev.map(function(e){ return Object.assign({ n: x.n }, e); })); hi = Math.max(hi, x.n); } });
   var quiet = first || _td.evSeen < 0; _td.evSeen = Math.max(hi, 0); if (quiet) ev = [];   // (a table with no events yet starts counting at 0, so the very first move of a game is animated too)
   if (_td.spread && !tdEl('mtSpread')) _td.spread = null;
   if (_td.spread && (ev.length || _td.spread.sig !== mtPileSig(g))) mtSpreadClose('fast');   // a card was played (or picked) while the played cards were open: they gather back at once, then the move flies
+  if (over && !(_td.revealOn && _td.revealOn.id === v.duelId) && /^(cut|turn limit|time limit)$/.test(g.reason || '') && g.oppHand && g.totals) _td.revealOn = { id: v.duelId, at: Date.now(), landAt: Date.now() + (mtFlyLeft() || (ev.some(function(e){ return e.t === 'play'; }) ? (mtRM() ? 200 : MT_FLY.pop + MT_FLY.fly + MT_FLY.settle) : 0)) };
+  var rev = over && _td.revealOn && _td.revealOn.id === v.duelId ? _td.revealOn : null;   // the cut (or a count at the limit): the other hand is turned face up in place, two total circles appear
   var newMine = {}; ev.forEach(function(e){ if (e.t === 'draw' && e.seat === v.me && e.cards) e.cards.forEach(function(c){ newMine[c] = 1; }); });
   // the table as it was a moment ago (before the zones below are rebuilt), for the flights; none while the deal is being served
-  var dr0 = _td.dealRun, still = !D && !(dr0 && Date.now() < dr0.end + 120), go = still && mtMotion(), pre = { fan: null, hand: {} };
+  var dr0 = _td.dealRun, still = !D && !(dr0 && Date.now() < dr0.end + 120), go = still && mtFly(), pre = { fan: null, fans: [], hand: {} };
   if (go) { try { pre = mtSnap(); } catch (_) {} }
   // a penalty pick in these events (a 2 nobody could answer, or a manual Pick 2): plan the picture, so the bar / hand / note below agree with it
   var penShown = false;
-  if (go && ev.some(mtIsPen)) { try { mtPenPlan(v, ev); penShown = !!_td.auto; } catch (e2) { _td.auto = null; } }
+  if (go && mtMotion() && ev.some(mtIsPen)) { try { mtPenPlan(v, ev); penShown = !!_td.auto; } catch (e2) { _td.auto = null; } }
   else if (over) _td.auto = null;
   var busy = mtAutoBusy(), my = !!v.yourTurn && !over && !busy, lag = mtAutoLag(v);
   var midNew = false, handNew = false, hid = mtHidden(), html, el;
@@ -1693,7 +1748,8 @@ function tdPaintTable(v, first){
     + '<div class="mt-pot"><small>Pot</small><b>' + tdMoney(v.pot) + '</b></div>';
   // (a zone is only rebuilt when its content really changed, so a card still sliding or flying is never cut short by a repeat of the same picture)
   html = tdAvatar((v.opp || {}).tag, 'opp') + '<div class="mt-ot"><b>' + esc((v.opp || {}).tag || 'Player') + '</b><small>' + (v.oppAway ? 'Connection lost' : (g.oppCount - lag.opp) + (g.oppCount - lag.opp === 1 ? ' card' : ' cards')) + '</small></div>'
-    + '<div class="mt-fan">' + Array.apply(null, Array(Math.min(g.oppCount, 12))).map(function(){ return mtBack('f'); }).join('') + '</div>';
+    + (rev ? '<div class="mt-fan rev" style="--n:' + (g.oppHand || []).length + '">' + mtSort(g.oppHand || []).map(function(c){ return mtCard(c, 'rv', 'tabindex="-1" disabled'); }).join('') + '</div>'
+      : '<div class="mt-fan">' + Array.apply(null, Array(Math.min(g.oppCount, 12))).map(function(){ return mtBack('f'); }).join('') + '</div>');
   el = tdEl('mtOpp'); if (el._h !== html) { el.innerHTML = html; el._h = html; }
   // the middle: the stock, the table, the cutter suit
   var stockCls = (can.draw && my && !(can.play || []).length ? ' go' : '') + (g.pending && my ? ' pen' : '');   // (it glows only when picking is the only thing to do; with a valid card in hand a pick is still allowed)
@@ -1705,13 +1761,12 @@ function tdPaintTable(v, first){
   if (midNew && _td.spread) { var pw0 = el.querySelector('.mt-pile'); if (pw0) pw0.classList.add('away'); }   // the pile was rebuilt while the spread is open: its cards stay away
   // the note under the middle: what is going on
   var note = '', an = over ? '' : mtAutoNote();
-  if (over) note = g.reason === 'cut' ? 'The game was cut. Counting the cards...' : 'Counting the cards...';
+  if (over) note = '';
   else if (an) note = an;
   else if (busy) note = '';
   else if (g.pending) note = my ? 'Pick ' + g.pending + ' cards, or play a 2 to ' + ((g.rules || {}).twoAnswer === 'bounce' ? 'send it back' : 'stop it') : 'They must pick ' + g.pending + ' cards, or answer with a 2';
-  else if (g.ask) note = (my ? 'Play ' : 'They must play ') + MT_NAME[g.ask] + ' ' + mtSuit(g.ask, 'mt-ni');
   else if (g.string && my) note = 'Play again';
-  else if (!my && !over && v.dealIn <= 0) note = 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + '...';
+  else if (!my && !over && v.dealIn <= 0 && !g.ask) note = 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + '...';
   tdEl('mtNote').innerHTML = note;
   tdEl('mtNote').className = 'mt-note' + (an ? ' got' : g.pending && !busy ? ' warn' : '');
   // my hand
@@ -1730,25 +1785,25 @@ function tdPaintTable(v, first){
   } else acts = '<span class="mt-hint">' + (over ? '' : v.dealIn > 0 ? 'Dealing the cards...' : busy ? (_td.auto.who === v.me ? 'Picking cards...' : 'They are picking...') : 'Their turn') + '</span>';
   tdEl('mtActs').innerHTML = acts;
   if (D) mtDealRun(D);
-  else if (go) { try { mtMoves(v, g, ev, pre, newMine, midNew, handNew); if (handNew) mtHandFlip(pre.hand, newMine); } catch (e) { try { console.error('mt motion', e); } catch (_) {} } }
+  else if (go) { try { mtMoves(v, g, ev, pre, newMine, midNew, handNew); if (handNew) mtHandFlip(pre.hand, newMine, Object.keys(newMine).length ? 430 : 500); } catch (e) { try { console.error('mt motion', e); } catch (_) {} } }
   else mtFlyConfirm(g, ev);
-  if (go && midNew) mtPileSettle(g);
+  if (_td.sheet && (!v.yourTurn || over)) mtAskX();   // the turn moved on while a suit was being chosen
+  mtAskSync(v, g, ev, over); mtTotals(v, g, rev);
   mtSyncTop(); (_td.flies || []).slice().forEach(mtFlyDone); _td.lastTop = g.top;
   // what just happened, in words
   ev.forEach(function(e){
     if (e.t === 'silenced') tdToast(e.seat === v.me ? 'You stopped the 2' : 'They stopped the 2');
     else if (e.t === 'bounce') tdToast(e.seat === v.me ? 'You sent the 2 back' : 'They sent the 2 back');
-    else if (e.t === 'ask') tdToast((e.seat === v.me ? 'You asked' : 'They asked') + ' for ' + MT_NAME[e.suit]);
     else if (e.t === 'timeout') tdToast(e.seat === v.me ? 'Too slow: a card was played for you' : 'They were too slow');
     else if (mtIsPen(e) && !penShown) tdToast((e.seat === v.me ? 'You' : 'They') + ' picked ' + e.n + (e.n === 1 ? ' card' : ' cards'));   // with motion the note line says it, after the cards have flown
-    else if (e.t === 'cut') tdToast((e.seat === v.me ? 'You cut the game' : 'They cut the game with the 7') + ': counting the cards');
   });
   var sfx = [], prevTimeout = false;
   ev.forEach(function(e){
     if (e.t === 'timeout') { prevTimeout = e.seat === v.me; return; }
-    if (e.t === 'play') { if (e.seat !== v.me || prevTimeout) sfx.push('mt_play'); }
+    if (e.t === 'play') { if (!e.cut && (e.seat !== v.me || prevTimeout)) sfx.push(mtRank(e.card) === '2' ? 'mt_two' : 'mt_play'); }   // (the cutter 7 is the sword, not a card snap; a 2 has its own dive tone)
     else if (e.t === 'draw') { if (mtIsPen(e) && penShown) return; if (e.seat !== v.me || (mtIsPen(e) && !penShown && e.auto)) for (var k = 0; k < Math.min(3, Math.max(1, e.n || 1)); k++) sfx.push('mt_draw'); }   // (a penalty pick with motion plays its sounds with the cards)
-    else if (e.t === 'ask') { if (e.seat !== v.me) sfx.push('mt_ask'); }
+    else if (e.t === 'ask') { if (e.seat !== v.me) mtSfx('mt_ask'); }   // the Ace's wobble sounds together with the card
+    else if (e.t === 'cut') mtSfx('mt_sword');   // both phones: the slash and the clang
     prevTimeout = false;
   });
   if (sfx.length) mtSfxQueue(sfx);
@@ -1761,11 +1816,12 @@ async function mtSend(m){
   if (_td.spread) mtSpreadClose('fast');   // a move closes the played cards first
   if (_td.mvBusy || !_td.seat) return; var v = _td.view; if (!v || v.phase !== 'playing') return;
   _td.mvBusy = true; setTimeout(function(){ _td.mvBusy = false; }, 120);
-  var F = m.t === 'play' ? mtFlyMine(m.c) : null;   // the card leaves my hand at the tap and flies to the pile while the server answers
+  var F = m.t === 'play' ? (mtFlyFor(m.c) || mtFlyMine(m.c)) : null;   // the card leaves my hand at the tap and flies to the pile while the server answers (an Ace has been flying since the tap, waiting for its suit)
+  if (F && F.hold) mtFlyRelease(F);
   var r = await post('/duel/move', { seat: _td.seat, m: m });
   _td.mvBusy = false;
   if (r.status === 'success') { tdApply(r, Date.now()); return; }
-  mtFlyEnd(F);   // the move did not go through: the clone goes away and the card is back in my hand
+  mtFlyEnd(F); mtAskDrop();   // the move did not go through: the clone goes away and the card is back in my hand
   if (r.code === 'GONE') { tdGone(); return; }
   if (r.code === 'DEALING') { tdToast('The cards are being dealt'); return; }
   if (r.code === 'OVER') { tdKick(); return; }
@@ -1774,6 +1830,7 @@ async function mtSend(m){
 function mtBlock(){ var v = _td.view; return !v || v.phase !== 'playing' || !v.yourTurn || (_td.sheet ? true : false); }
 window.mtPlay = function(el){
   var v = _td.view, c = el.dataset.c; if (!v || v.phase !== 'playing') return;
+  if (_td.sheet) { mtAskX(); return; }   // another card tapped while a suit is being chosen: the Ace goes back first
   if (mtAutoBusy()) return;   // the cards of a penalty pick are still flying: the picture catches up first
   if (!v.yourTurn) { tdToast(v.dealIn > 0 ? 'The cards are being dealt' : 'Wait for your turn'); return; }
   var can = v.g.can || {};
@@ -1782,22 +1839,80 @@ window.mtPlay = function(el){
     tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] + (can.draw ? ' or pick a card' : '') : 'That card does not match');
     return;
   }
-  if (mtRank(c) === 'A' && (v.g.mine || []).length > 1) { mtSuitSheet(c); return; }   // (an Ace that finishes the game asks for nothing)
-  mtSfx('mt_play', .95);   // (the cutter 7 is played the same way: the server cuts the game when the hand is low enough)
+  if (mtRank(c) === 'A' && (v.g.mine || []).length > 1) { if (!_td.sheet) mtSuitSheet(c); return; }   // (an Ace that finishes the game asks for nothing)
+  if (!(can.cut && mtRank(c) === '7')) mtSfx(mtRank(c) === '2' ? 'mt_two' : 'mt_play');   // (the cutter 7 is played the same way, and the sword sounds when the server says it cut; a 2 has its own dive tone)
   mtSend({ t: 'play', c: c });
 };
-window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || mtAutoBusy()) return; if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast(v.g.picks ? 'You have already picked this turn' : (v.g.can || {}).play && v.g.can.play.length ? 'Play a card, or pick when your turn allows' : 'No card left to pick'); mtSfx('mt_no', .7); return; } if (!(v.g.pending > 1 && mtMotion())) mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
+window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || mtAutoBusy()) return; if (_td.sheet) { mtAskX(); return; } if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast(v.g.picks ? 'You have already picked this turn' : (v.g.can || {}).play && v.g.can.play.length ? 'Play a card, or pick when your turn allows' : 'No card left to pick'); mtSfx('mt_no', .7); return; } if (!(v.g.pending > 1 && mtMotion())) mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
 function mtCutterVal(g){ var c = (g.mine || []).filter(function(x){ return mtRank(x) === '7' && x.slice(-1) === g.cutSuit; })[0]; return c ? 7 : 0; }
+/* ---- asking for a suit (the Ace), the way the real app does it: the Ace takes off at the tap, 230 ms later a translucent panel with the four bare suit glyphs (2 x 2: hearts, clubs / spades, diamonds) pops in on the felt;
+   tap one and the other three shrink into it while it grows to 1.6x. That one big glyph STAYS on the felt (on both phones) as the announcement until a card of that suit is played, then it shrinks away.
+   No words, no toast (a hidden line of text is there for screen readers). Back / Escape / a tap on the bare felt takes the Ace back before a suit is chosen. ---- */
+var MT_ASK_ORDER = ['H', 'C', 'S', 'D'];
+function mtAskEl(){ return tdEl('mtAsk'); }
+function mtAskGlyph(s){ return mtSuit(s, mtRed(s) ? 'red' : 'blk'); }
+function mtAskMake(cls, html, label){
+  var wrap = tdEl('tdPadWrap'), old = mtAskEl(); if (!wrap) return null; if (old && old.parentNode) old.parentNode.removeChild(old);
+  var el = document.createElement('div'); el.id = 'mtAsk'; el.className = 'mt-ask ' + cls; el._t = Date.now(); if (label) el.setAttribute('aria-label', label);
+  el.innerHTML = html; wrap.appendChild(el); return el;
+}
 function mtSuitSheet(card){
   if (_td.spread) mtSpreadClose('fast');
-  var root = tdEl('tdRoot'); if (!root || tdEl('mtSheet')) return; _td.sheet = card;
-  var el = document.createElement('div'); el.id = 'mtSheet'; el.className = 'mt-sheet';
-  el.innerHTML = '<div class="mt-sheet-c"><h3>Ask for a suit</h3><p>Your opponent must play this suit or pick a card</p><div class="mt-suits">' + ['S', 'H', 'D', 'C'].map(function(s){ return '<button type="button" class="' + (mtRed(s) ? 'red' : '') + '" data-a="mtAsk" data-s="' + s + '">' + mtSuit(s) + '<span>' + MT_NAME[s] + '</span></button>'; }).join('') + '</div><button type="button" class="td-btn alt" data-a="mtAskX">Cancel</button></div>';
-  root.appendChild(el); requestAnimationFrame(function(){ el.classList.add('on'); });
+  if (!tdEl('tdPadWrap') || mtAskEl() && mtAskEl().classList.contains('pick') && !mtAskEl().classList.contains('chosen')) return; _td.sheet = card;
+  var F = mtFlyMine(card, true), open = function(){
+    if (_td.sheet !== card) return;
+    var el = mtAskMake('pick', MT_ASK_ORDER.map(function(s){ return '<button type="button" class="' + (mtRed(s) ? 'red' : '') + '" data-a="mtAsk" data-s="' + s + '" aria-label="' + MT_NAME[s] + '">' + mtAskGlyph(s) + '</button>'; }).join(''), 'Ask for a suit');
+    if (el) { el.setAttribute('role', 'group'); var b = el.querySelector('button'); try { if (b) b.focus({ preventScroll: true }); } catch (_) {} }
+  };
+  mtSfx(mtRank(card) === '2' ? 'mt_two' : 'mt_play');
+  if (F && !mtRM()) setTimeout(open, 230); else open();
 }
-function mtSheetClose(){ var el = tdEl('mtSheet'); _td.sheet = null; if (!el) return; el.classList.remove('on'); setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 220); }
-window.mtAsk = function(el){ var c = _td.sheet, s = el.dataset.s; mtSheetClose(); if (c) { mtSfx('mt_play', .95); mtSend({ t: 'play', c: c, suit: s }); } };
-window.mtAskX = mtSheetClose;
+function mtFlyRelease(F){
+  if (!F || !F.hold) return; F.hold = false; clearTimeout(F.t3); F.t3 = setTimeout(function(){ mtFlyEnd(F); }, 3500);
+  if (F.landed) { clearTimeout(F.t2); F.t2 = setTimeout(function(){ mtFlyEnd(F); }, 1600); mtFlyDone(F); }
+}
+function mtAskDrop(){   // the panel goes away at once (a move that failed, the game ended)
+  var el = mtAskEl(); if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+window.mtAsk = function(el){
+  var c = _td.sheet, s = el.dataset.s, pn = mtAskEl(); if (!c || !pn || !pn.classList.contains('pick') || pn.classList.contains('chosen')) return;
+  _td.sheet = null; pn.dataset.suit = s; pn.dataset.pend = '1'; pn.classList.add('chosen');
+  var btns = [].slice.call(pn.querySelectorAll('button')), sel = btns.filter(function(b){ return b.dataset.s === s; })[0], pr = pn.getBoundingClientRect(), pcx = pr.left + pr.width / 2, pcy = pr.top + pr.height / 2;
+  btns.forEach(function(b){ var r = b.getBoundingClientRect(); b.style.setProperty('--tx', (pcx - r.left - r.width / 2).toFixed(1) + 'px'); b.style.setProperty('--ty', (pcy - r.top - r.height / 2).toFixed(1) + 'px'); if (b !== sel) b.disabled = true; });   // the other three shrink into the middle, where the chosen one grows to 1.6x
+  sel.classList.add('sel'); pn.removeAttribute('aria-label'); pn.setAttribute('role', 'status');
+  var vh = document.createElement('span'); vh.className = 'mt-vh'; vh.textContent = 'You asked for ' + MT_NAME[s]; pn.appendChild(vh);
+  mtSfx('mt_ask');
+  mtSend({ t: 'play', c: c, suit: s });
+};
+window.mtAskX = function(){   // the Ace goes back to the hand (nothing was sent)
+  var c = _td.sheet; if (!c) return; _td.sheet = null;
+  var el = mtAskEl(); if (el && el.classList.contains('pick') && !el.classList.contains('chosen')) { if (el.parentNode) el.parentNode.removeChild(el); }
+  var F = mtFlyFor(c); if (F) { F.hold = false; mtFlyEnd(F); }
+};
+/* the announcement: shows while the server says an ask is open, from either phone; the other player's Ace gets the same panel with only the one big glyph */
+function mtAskSync(v, g, ev, over){
+  var el = mtAskEl(); if (_td.sheet) return;   // (I am still choosing)
+  var want = !over && g.ask ? g.ask : '';
+  if (want) {
+    if (el && el.dataset.suit === want && !el.classList.contains('out')) { el.dataset.pend = ''; return; }
+    var fresh = ev.some(function(e){ return e.t === 'ask'; });
+    el = mtAskMake('one' + (fresh && !mtRM() ? ' pop' : ''), '<i class="g ' + (mtRed(want) ? 'red' : 'blk') + '">' + mtAskGlyph(want) + '</i><span class="mt-vh">Suit asked: ' + MT_NAME[want] + '</span>', null);
+    if (el) { el.dataset.suit = want; el.setAttribute('role', 'status'); }
+  } else if (el && !el.classList.contains('out') && !(el.classList.contains('pick') && !el.classList.contains('chosen'))) {
+    if (el.dataset.pend === '1' && Date.now() - (el._t || 0) < 6000 && !over) return;   // my own ask is on its way to the server
+    el.classList.add('out'); setTimeout(function(){ if (el.parentNode && el.classList.contains('out')) el.parentNode.removeChild(el); }, 340);
+  }
+}
+/* the two total circles of the cut: the other player's top left of the felt, mine bottom left */
+function mtTotals(v, g, rev){
+  var el = tdEl('mtTots'), wrap = tdEl('tdPadWrap'); if (!wrap) return;
+  if (!rev || !g.totals) { if (el && el.parentNode) el.parentNode.removeChild(el); return; }
+  if (el) return;
+  var mine = g.totals[v.me], theirs = g.totals[1 - v.me];
+  el = document.createElement('div'); el.id = 'mtTots'; el.className = 'mt-tots';
+  el.innerHTML = '<span class="mt-tc opp" role="img" aria-label="Their cards add up to ' + theirs + '">' + theirs + '</span><span class="mt-tc me" role="img" aria-label="Your cards add up to ' + mine + '">' + mine + '</span>';
+  wrap.appendChild(el);
+}
 function mtGraceSecs(v){ return Math.max(1, Math.round((Number((v || {}).graceMs) || _cn.grace || 10000) / 1000)); }
 function mtWhyText(v, w, d){
   var y = v.why;
@@ -1831,7 +1946,8 @@ function tdRenderResult(main){
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
   var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p>' + (g.rules ? '<p>Rules of this game: ' + g.rules.handSize + ' cards each, cut under ' + g.rules.cutLimit + '.</p>' : '') + '</details>' : '';
-  main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
+  var zin = _td.zin; _td.zin = false;
+  main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + (zin ? ' zin' : '') + '">'
     + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (offIc ? TD_ICON.nowifi : d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'
     + (v.pts > 0 ? '<div class="mt-ptsline">+' + v.pts + ' pts</div>' : '')
@@ -1841,7 +1957,8 @@ function tdRenderResult(main){
     + '<button type="button" class="td-cta" onclick="tdAgain()">' + TD_ICON.cards + '<span>' + (can ? 'Play again' : 'Back to lobby') + '</span></button>'
     + '<button type="button" class="td-btn alt" onclick="tdLobby()">Back to lobby</button></div>';
   try { if (navigator.vibrate) navigator.vibrate(w ? [30, 40, 30, 40, 60] : 30); } catch (e) {}
-  if (w) { mtSfx('mt_win', .9); try { if (window.mtConfetti) window._mtShow = window.mtConfetti({ origin: 'both', intensity: 1, duration: 3800, zIndex: 9000 }); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
+  if (!w && !d && _td.loseFor !== v.duelId) { _td.loseFor = v.duelId; mtSfx('mt_lose'); }   // I lost (a cut, the count, running out of time, a disconnect or a quit)
+  if (w) { mtSfx('mt_win'); try { if (window.mtConfetti) window._mtShow = window.mtConfetti({ origin: 'both', intensity: 1, duration: 3800, zIndex: 9000 }); } catch (e) {} tdCountUp(tdEl('tdAmt'), Number(v.net) || 0, '+', 2400); }
 }
 
 
@@ -1988,7 +2105,7 @@ window.addEventListener('online', function () { _cn.offline = false; _td.wsRetry
 /* ---------- QUIT ---------- */
 function mtQuitAsk() {
   var root = tdEl('tdRoot'), v = _td.view; if (!root || !v || v.phase !== 'playing' || _td.phase !== 'playing' || tdEl('mtQuitSheet')) return;
-  if (_td.sheet) mtSheetClose();
+  if (_td.sheet) mtAskX();
   if (_td.spread) mtSpreadClose('fast');
   var el = document.createElement('div'); el.id = 'mtQuitSheet'; el.className = 'mt-sheet mt-qs'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mtQh');
   el.innerHTML = '<div class="mt-sheet-c"><h3 id="mtQh">Leave the game?</h3><p>You lose your entry fee and the other player takes the pot.</p><p class="mt-qerr" id="mtQerr" role="alert"></p>'
@@ -2327,7 +2444,7 @@ setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && 
 
 
 /* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
-var SND_V = 6;   // bump when a sound file is replaced (the phone keeps the files for good)
+var SND_V = 7;   // bump when a sound file is replaced (the phone keeps the files for good)
 var SND = { ctx: null, buf: {}, loading: {} };
 function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
 function sndCtx() {
@@ -2358,7 +2475,7 @@ function sndPlay(name, vol) {
     src.connect(g); g.connect(c.destination); src.start(0);
   } catch (_) {}
 }
-setTimeout(function () { sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur'); sndLoad('mt_play'); sndLoad('mt_draw'); sndLoad('mt_ask'); sndLoad('mt_no'); sndLoad('mt_win'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
+setTimeout(function () { sndLoad('trade'); sndLoad('win'); sndLoad('sel'); sndLoad('dur'); sndLoad('mt_play'); sndLoad('mt_draw'); sndLoad('mt_ask'); sndLoad('mt_no'); sndLoad('mt_win'); sndLoad('mt_two'); sndLoad('mt_sword'); sndLoad('mt_lose'); }, 2500);   // fetched and decoded in advance, so the very first Find opponent already has its sound
 
 
 /* ---------- THE DUEL MUSIC: starts the moment the two players are matched (the 4-second countdown is the song's build-up, the drop lands on GO) and ends with the round ---------- */

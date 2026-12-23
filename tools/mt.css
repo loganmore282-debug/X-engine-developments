@@ -43,7 +43,6 @@
 @keyframes mtGlow{50%{transform:translateY(-3px);}}
 .mt-pile{position:relative;width:58px;height:84px;padding:0;border:0;background:none;cursor:default;}
 .mt-pile .mt-c{position:absolute;left:0;top:0;cursor:default;}
-.mt-pile .top{transform:rotate(3deg);}
 /* ---- my hand ---- */
 .mt-me{padding:6px 0 0;min-height:128px;display:flex;align-items:flex-end;}
 .mt-hand{width:100%;display:flex;justify-content:center;padding:18px 14px 0;}
@@ -182,7 +181,6 @@
 .mt-stock.pen .mt-c.s0{box-shadow:0 0 0 2px #ff8f8f,0 0 22px rgba(255,100,100,.55);}
 .mt-pile{isolation:isolate;border-radius:5px;}
 .mt-pile .mt-c{pointer-events:none;}
-.mt-pile .top{transform:rotate(3deg);}
 
 /* ---------- 4. CARD BACKS: navy and gold lattice, ivory frame ---------- */
 .mt-c.back{
@@ -212,7 +210,7 @@
 }
 .mt-hand .mt-c:first-child{margin-left:0;}
 .mt-hand .mt-c.ok{--lift:20px;box-shadow:none;filter:drop-shadow(0 0 1px #ffc21f) drop-shadow(0 0 3px rgba(255,176,0,.9)) drop-shadow(0 12px 14px rgba(255,150,0,.42));}
-.mt-hand .mt-c.ok:active{transform:translateY(calc(var(--r)*var(--r)*12px - 30px)) rotate(0deg) scale(1.06);}
+.mt-hand .mt-c.ok:active{transform:translateY(calc(var(--r)*var(--r)*12px - 30px)) rotate(0deg) scale(1.2);transition-duration:.1s;}   /* the press pop of the real app: 1.2x in 100 ms */
 .mt-hand .mt-c.dim{filter:saturate(.8) drop-shadow(0 4px 7px rgba(0,0,20,.45));}
 .mt-hand .mt-c.dim::after{content:"";position:absolute;inset:0;border-radius:calc(var(--cw)*.05);background:rgba(7,16,60,.46);pointer-events:none;}   /* a navy veil, not grey mud */
 .mt-table:has(.mt-turn:not(.me)) .mt-hand .mt-c:not(.ok):not(.dim){filter:brightness(.9) drop-shadow(0 4px 7px rgba(0,0,20,.4));}   /* waiting: calm the hand */
@@ -364,7 +362,6 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 /* ---------- 13. OPTIONAL fallback while the pile is still a <button> (nested buttons split it) ---------- */
 .mt-row>.mt-pile:empty{display:none;}
 .mt-row>.mt-c{--cw:var(--pc);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
-.mt-row>.mt-c.top{transform:rotate(3deg);}
 
 @media (max-height:740px){
   .mt-mid{--pc:58px;}
@@ -490,15 +487,13 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mt-pile.dealing{animation:mtSlotOff .2s ease both;animation-delay:var(--tu,0ms);}   /* the empty slot is drawn while the cards are served, and fades when the start card is turned up */
 .mt-pile .top.turnup{animation:mtTurnUp .46s cubic-bezier(.2,.8,.3,1) both;animation-delay:var(--tu,0ms);}
 @keyframes mtSlotOff{to{outline-color:transparent}}
-@keyframes mtTurnUp{from{opacity:0;transform:rotate(3deg) rotateY(88deg) scale(.82) translateY(-10px)}35%{opacity:1}}
+@keyframes mtTurnUp{from{opacity:0;transform:translate(calc(var(--hx,0)*var(--pc)),calc(var(--hy,0)*var(--pc))) rotate(var(--hr,0deg)) rotateY(88deg) scale(.82) translateY(-10px)}35%{opacity:1}}
 
 /* ---------- cards in the air: the flying clone of a played card, and its overlay (table coordinates; below the suit sheet and the dialogs) ---------- */
 .mt-fly-ov{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:visible;}
-.mt-fly{position:absolute;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity;}
+.mt-fly{position:absolute;pointer-events:none;transform-origin:50% 50%;will-change:transform;}
 .mt-fly .mt-c{position:absolute;left:0;top:0;margin:0;pointer-events:none;cursor:default;transition:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
 .mt-fly .mt-c.back{filter:none;}
-.mt-fly .sh{position:absolute;inset:0;border-radius:4px;box-shadow:0 20px 24px rgba(0,0,20,.6);opacity:0;pointer-events:none;}
-@media (prefers-reduced-motion:reduce){.mt-fly-ov{display:none;}}
 
 /* ---------- the cutter card: the real bottom card of the stock, face up, lying sideways (turned 90 degrees) under the stock, about half of it sticking out on the left ---------- */
 .mt-stock{margin-left:calc(var(--pc)*.66);}   /* room for it, so the cutter card + stock + pile are centred as one group and never touch the table edge */
@@ -508,31 +503,56 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 /* ---------- the pile: the real last cards thrown (the top one flat, up to three under it, each turned a little by its own code) ---------- */
 .mt-pile{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;}
 .mt-pile:focus-visible{outline:2px solid var(--mt-gold-300);outline-offset:4px;}
-.mt-pile.dealing,.mt-pile.away{outline:1.5px dashed rgba(255,214,120,.3);outline-offset:3px;}
+.mt-pile.dealing{outline:1.5px dashed rgba(255,214,120,.3);outline-offset:3px;}
 .mt-pile.away .mt-c{visibility:hidden;}
-.mt-pile .hist{transform:translate(var(--hx,0),var(--hy,0)) rotate(var(--hr,0deg));}
+/* every card of the heap lies at its own angle and place (fractions of a card width, from mtLand in mt_port.js): the loose pile of the real app */
+.mt-pile .mt-c{transform:translate(calc(var(--hx,0)*var(--pc)),calc(var(--hy,0)*var(--pc))) rotate(var(--hr,0deg));}
 
-/* ---------- the played cards (tap or rub the pile): a spread over the felt, below the note, above the board ---------- */
-.mt-spread{position:absolute;left:0;right:0;bottom:0;top:0;z-index:5;display:flex;flex-direction:column;border-radius:var(--mt-r-lg);overflow:hidden;}
-.mt-spread::before{content:"";position:absolute;inset:0;border-radius:inherit;background:rgba(3,22,22,.96);opacity:0;transition:opacity .2s ease;}
-.mt-spread.on::before{opacity:1;}
-.mt-spread.closing{pointer-events:none;}
-.mt-sp-h{position:relative;flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 6px 0 16px;opacity:0;transition:opacity .2s ease;}
-.mt-spread.on .mt-sp-h{opacity:1;}
-.mt-sp-h b{font:800 var(--mt-fs-md)/1.2 var(--mt-font);color:var(--mt-gold-300);letter-spacing:.02em;}
-.mt-sp-h em{font:700 var(--mt-fs-xs)/1 var(--mt-font);font-style:normal;padding:4px 9px;border-radius:var(--mt-r-pill);background:rgba(255,255,255,.1);border:1px solid var(--mt-line);color:var(--mt-tx2);}
-.mt-sp-x{margin-left:auto;flex:none;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
-.mt-sp-x svg{width:18px;height:18px;display:block;}
-.mt-sp-x:active{transform:scale(.92);}
-.mt-sp-g{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 12px 6px;}
-.mt-sp-g.fit{overflow:visible;}
-.mt-sp-in{margin:auto 0;display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:8px;}
-.mt-sp-i{display:flex;flex-direction:column;align-items:center;gap:3px;}
-.mt-sp-i .mt-c{--cw:var(--sw,52px);cursor:default;pointer-events:none;will-change:transform;}
-.mt-sp-i small{font:700 var(--mt-fs-xs)/1 var(--mt-font);color:var(--mt-tx2);letter-spacing:.02em;min-height:12px;}
-.mt-spread .mt-sp-i.new .mt-c{filter:drop-shadow(0 0 1px #ffc21f) drop-shadow(0 0 6px rgba(255,176,0,.75)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
-.mt-sp-i.new small{color:var(--mt-gold-300);font-weight:800;}
-@media (prefers-reduced-motion:reduce){.mt-spread::before,.mt-sp-h{transition:none;}}
+/* ---------- the played cards (tap the felt, the pile, or rub the pile): the last cards fan out over the felt, no window, no labels (like the real app) ---------- */
+.mt-mid .mt-note,.mt-mid .mt-row{position:relative;z-index:2;}
+.mt-mid .mt-note{z-index:4;}   /* a note (Pick 2 ...) is always readable, even over the suit panel */   /* the stock and the notes stay above the scattered cards */
+.mt-scat{position:absolute;inset:0;z-index:1;pointer-events:none;}
+.mt-scat .mt-c{position:absolute;margin:0;--cw:var(--pc);transition:none;pointer-events:none;will-change:transform;}
+.mt-mid .mt-scat .mt-c:not(.back){filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));}
+.mt-scat.closing{pointer-events:none;}
+
+/* ---------- asking for a suit (the Ace) and the asked suit that stays on the felt ---------- */
+.mt-vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;}
+.mt-ask{position:absolute;left:12px;top:12px;z-index:3;width:calc(var(--pc)*1.7);height:calc(var(--pc)*1.7);border-radius:16px;background:rgba(255,255,255,.34);display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;place-items:center;animation:mtAskFade .14s ease-out both;}
+.mt-ask button{width:calc(var(--pc)*.66);height:calc(var(--pc)*.66);padding:0;border:0;background:none;display:block;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:mtPop .2s cubic-bezier(.2,.8,.3,1) backwards;}
+.mt-ask button:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:10px;}
+.mt-ask .mt-s,.mt-ask .g .mt-s{width:100%;height:100%;font-size:inherit;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35));}
+.mt-ask .mt-s.red{fill:url(#mtRedGrad);}.mt-ask .mt-s.blk{fill:#0b0b0b;}
+@keyframes mtPop{from{transform:scale(.2);opacity:0}}
+@keyframes mtAskFade{from{opacity:0}}
+.mt-ask.chosen{pointer-events:none;}
+.mt-ask.chosen button{transition:transform .33s ease-in,opacity .33s ease-in;transform:translate(var(--tx),var(--ty)) scale(.2);opacity:0;animation:none;}
+.mt-ask.chosen button.sel{opacity:1;transform:translate(var(--tx),var(--ty)) scale(1.6);animation:mtBeat2 .7s ease-out both;transition:none;}
+@keyframes mtBeat2{0%{transform:translate(var(--tx),var(--ty)) scale(1);}35%{transform:translate(var(--tx),var(--ty)) scale(1.7);}55%{transform:translate(var(--tx),var(--ty)) scale(1.5);}78%{transform:translate(var(--tx),var(--ty)) scale(1.66);}100%{transform:translate(var(--tx),var(--ty)) scale(1.6);}}
+.mt-ask.one{display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.mt-ask.one .g{display:block;width:calc(var(--pc)*.66);height:calc(var(--pc)*.66);transform:scale(1.6);}
+.mt-ask.one.pop{animation:mtAskFade .2s ease-out .55s both;}
+.mt-ask.one.pop .g{animation:mtGlyIn .47s cubic-bezier(.2,.8,.3,1) .55s backwards;}
+@keyframes mtGlyIn{from{transform:scale(.2);opacity:0}}
+.mt-ask.out{pointer-events:none;animation:mtAskOut .3s ease-in both;}
+@keyframes mtAskOut{to{transform:scale(.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mt-ask,.mt-ask button,.mt-ask.one.pop,.mt-ask.one.pop .g{animation:none!important;}.mt-ask.chosen button{transition:none;}.mt-ask.out{animation:none;display:none;}}
+
+/* ---------- the cut: the other hand turned face up in place, the two white total circles ---------- */
+.mt-fan.rev{margin:-9px 0;transform:translateY(-6px);}
+.mt-fan.rev .mt-c{--cw:40px;margin-left:calc(min(28px,160px / max(var(--n) - 1,1)) - 40px);}
+.mt-fan.rev .mt-c:first-child{margin-left:0;}
+.mt-tots{position:absolute;inset:0;z-index:4;pointer-events:none;}
+.mt-tc{position:absolute;left:12px;width:calc(var(--pc)*.58);height:calc(var(--pc)*.58);border-radius:50%;background:#fff;color:#8e0f1b;display:flex;align-items:center;justify-content:center;font:800 calc(var(--pc)*.26)/1 var(--mt-font);letter-spacing:.05em;font-variant-numeric:tabular-nums;box-shadow:0 3px 10px rgba(0,0,0,.4);animation:mtTcIn .22s cubic-bezier(.2,1.4,.4,1) both;}
+.mt-tc.opp{top:12px;}.mt-tc.me{bottom:12px;}
+@keyframes mtTcIn{from{transform:scale(.3);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mt-tc{animation:none;}}
+/* the result zooms in (the real app: 0.4 to 1 in 450 ms) */
+.td-res.zin{animation:mtResZoom .45s cubic-bezier(.2,.8,.25,1) both;transform-origin:50% 38%;}
+@keyframes mtResZoom{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.td-res.zin{animation-duration:.01s;}}
+/* the real app shows no number on the stock; the element stays in the page (the code counts it) but nothing is drawn */
+.mt-stock b{display:none;}
 
 /* a penalty pick (a 2 nobody can answer): the gold "+2" badge pops over the stock, a red ring pulses on it, the badge fades when the cards have arrived */
 .mt-pen{position:absolute;z-index:8;pointer-events:none;width:0;height:0;}

@@ -79,63 +79,63 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     // tapping the pile does NOT pass the turn (even when a pass is on offer): nothing is sent to the server, the played cards open instead
     { let moves = 0; await A.route('**/duel/move', r => { moves++; r.continue(); });
       await A.evaluate(() => { _td.view.yourTurn = true; _td.view.g.can = Object.assign({}, _td.view.g.can, { pass: true }); document.querySelector('.mt-pile').click(); });
-      await sleep(450); eq(moves, 0, 'tapping the pile sends no move (it does not pass)'); ok(await A.locator('#mtSpread').count() === 1, 'tapping the pile opens the played cards');
+      await sleep(450); eq(moves, 0, 'tapping the pile sends no move (it does not pass)'); ok(await A.locator('#mtSpread').count() === 1, 'tapping the pile spreads the played cards');
       await A.evaluate(() => mtSpreadClose('fast')); await sleep(300); await A.unroute('**/duel/move'); await A.evaluate(() => tdKick()); await sleep(500); }
     const spreadChecks = async () => {
       const st0 = await A.evaluate(() => ({ pile: _td.view.g.pile, by: _td.view.g.pileBy, n: _td.view.g.pileN, top: _td.view.g.top }));
       ok(st0.pile.length >= 3 && st0.pile.length === st0.by.length && st0.pile[st0.pile.length - 1] === st0.top, 'mid-game: the server sends the pile history', st0);
-      const g1 = await A.evaluate(() => { const p = document.querySelector('.mt-pile'); return { cards: p.querySelectorAll('.mt-c').length, hist: [].map.call(p.querySelectorAll('.hist'), e => e.dataset.c), tf: [].map.call(p.querySelectorAll('.hist'), e => e.style.cssText), top: p.querySelector('.top').dataset.c }; });
-      eq(g1.cards, Math.min(4, st0.pile.length), 'the pile shows the top card and up to 3 real earlier cards'); eq(g1.hist, st0.pile.slice(-4, -1), 'the cards under the top one are the real previous plays, oldest first');
-      ok(g1.tf.every(x => /--hr:\s*-?\d+deg/.test(x)), 'each earlier card has its own turn and shift'); await shot(A, '07b-pile-history');
-      // tap -> the spread opens (each card with who played it), no page scroll, all inside the felt
-      await A.click('.mt-pile'); await A.waitForSelector('#mtSpread.on'); await sleep(900); await shot(A, '07c-spread-open');
-      const o = await A.evaluate(() => { const sp = document.querySelector('#mtSpread'), felt = document.querySelector('.mt-mid').getBoundingClientRect(), r = sp.getBoundingClientRect(), gr = sp.querySelector('.mt-sp-g').getBoundingClientRect();
-        const items = [].map.call(sp.querySelectorAll('.mt-sp-i'), e => ({ c: e.querySelector('.mt-c').dataset.c, label: e.querySelector('small').textContent, isNew: e.classList.contains('new'), rect: e.querySelector('.mt-c').getBoundingClientRect().toJSON() }));
-        return { title: sp.querySelector('.mt-sp-h b').textContent, x: !!sp.querySelector('.mt-sp-x svg'), xLabel: sp.querySelector('.mt-sp-x').getAttribute('aria-label'), more: (sp.querySelector('.mt-sp-h em') || {}).textContent || '', items, away: document.querySelector('.mt-pile').classList.contains('away'), felt: felt.toJSON(), r: r.toJSON(), gr: gr.toJSON(), sy: scrollY, sx: scrollX, bodyScroll: document.documentElement.scrollHeight > innerHeight + 2 && document.body.scrollTop, text: sp.innerText, dlg: sp.getAttribute('role') }; });
-      eq(o.title, 'Played cards', 'the spread has a title'); ok(o.x && o.xLabel === 'Close', 'the spread has an X (an inline SVG) to close it');
-      eq(o.items.map(i => i.c), st0.pile, 'the spread shows the played cards in play order, oldest first, newest last');
-      eq(o.items.map(i => i.label), st0.by.map(b => b === 1 ? 'You' : b === 0 ? 'Them' : 'Start'), 'each card is labelled You / Them / Start from pileBy');
-      ok(o.items[0].label === 'Start' && o.items[o.items.length - 1].isNew && o.items.slice(0, -1).every(i => !i.isNew), 'the first card is the Start card, only the newest is highlighted');
-      ok(!/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(o.text), 'no emoji in the spread');
-      ok(o.r.left >= o.felt.left - 1 && o.r.right <= o.felt.right + 1 && o.r.top >= o.felt.top - 1 && o.r.bottom <= o.felt.bottom + 1, 'the spread stays inside the table felt (above the board, below the dialogs)', [o.r, o.felt]);
-      ok(o.items.every(i => i.rect.left >= o.gr.left - 1 && i.rect.right <= o.gr.right + 1), 'every card of the spread is inside the phone width'); ok(o.away, 'the cards left the pile while the spread is open'); eq(o.sy + o.sx, 0, 'the page did not scroll');
-      ok(o.dlg === 'dialog', 'the spread is a labelled dialog');
-      // a tap on a card does nothing; the X closes it with the cards gathering back
-      await A.click('.mt-sp-i .mt-c >> nth=0', { force: true }).catch(() => {}); await sleep(120); ok(await A.locator('#mtSpread').count() === 1, 'tapping a card in the spread does not close it');
-      await A.click('.mt-sp-x'); await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 3000 }); await sleep(100);
-      eq(await A.locator('.mt-pile.away').count(), 0, 'after closing the cards are back on the pile'); eq(await A.locator('.mt-pile .mt-c').count(), g1.cards, 'the pile looks the same as before');
-      // rubbing a finger across the pile opens it too (and the click after the rub does not close it again)
+      const g1 = await A.evaluate(() => { const p = document.querySelector('.mt-pile'); return { cards: p.querySelectorAll('.mt-c').length, hist: [].map.call(p.querySelectorAll('.hist'), e => e.dataset.c), tf: [].map.call(p.querySelectorAll('.mt-c'), e => e.style.cssText), top: p.querySelector('.top').dataset.c }; });
+      eq(g1.cards, Math.min(6, st0.pile.length), 'the pile heap shows the top card and up to 5 real earlier cards'); eq(g1.hist, st0.pile.slice(-g1.cards, -1), 'the cards under the top one are the real previous plays, oldest first');
+      ok(g1.tf.every(x => /--hr:\s*-?[\d.]+deg/.test(x) && /--hx:\s*-?[\d.]+/.test(x) && /--hy:\s*-?[\d.]+/.test(x)), 'every card in the heap lies at its own angle and offset', g1.tf);
+      ok(new Set(g1.tf).size === g1.tf.length, 'no two cards of the heap lie the same way'); await shot(A, '07b-pile-history');
+      // a tap on the pile: the last cards gather and fan out over the felt (no dialog, no title, no X)
+      await A.click('.mt-pile'); await A.waitForSelector('#mtSpread'); await sleep(900); await shot(A, '07c-spread-open');
+      const snap = async () => A.evaluate(() => { const sp = document.querySelector('#mtSpread'), felt = document.querySelector('.mt-mid').getBoundingClientRect();
+        const items = [].map.call(sp.querySelectorAll('.mt-c'), e => { const r = e.getBoundingClientRect(); return { c: e.dataset.c, l: r.left, t: r.top, r: r.right, b: r.bottom, tf: getComputedStyle(e).transform }; });
+        return { items, away: document.querySelector('.mt-pile').classList.contains('away'), felt: felt.toJSON(), dlg: sp.getAttribute('role'), sy: scrollY + scrollX, text: sp.innerText, hid: sp.getAttribute('aria-hidden') }; });
+      const o = await snap();
+      eq(o.items.map(i => i.c), st0.pile.slice(-10), 'the spread shows the last (up to) 10 played cards, oldest first, newest last');
+      ok(!o.dlg && o.text === '' && await A.locator('.mt-sp-x, .mt-sp-h').count() === 0, 'it is not a dialog any more: no title, no X, no labels');
+      ok(o.items.every(i => i.l >= o.felt.left - 3 && i.r <= o.felt.right + 3 && i.t >= o.felt.top - 3 && i.b <= o.felt.bottom + 3), 'every fanned card stays on the felt', [o.felt, o.items.map(i => [i.l | 0, i.t | 0, i.r | 0, i.b | 0])]);
+      ok(o.away && o.sy === 0, 'the cards left the pile while the spread is open, and the page did not scroll');
+      ok(new Set(o.items.map(i => i.tf)).size === o.items.length && o.items.some(i => !/^matrix\(1, 0, 0, 1/.test(i.tf)), 'the cards lie at different angles and places');
+      // another tap on the bare felt shuffles them again (different places), still one spread
+      const fp = await A.evaluate(() => { const f = document.querySelector('.mt-mid').getBoundingClientRect(); const cand = [[f.left + 12, f.top + 12], [f.right - 12, f.top + 12], [f.left + 12, f.bottom - 12], [f.right - 12, f.bottom - 12]]; for (const [x, y] of cand) { const e = document.elementFromPoint(x, y); if (e && !e.closest('.mt-scat .mt-c, .mt-pile, .mt-stock, .mt-ask') && e.closest('#tdPadWrap')) return [x, y]; } return null; });
+      ok(!!fp, 'there is bare felt to tap'); await A.mouse.click(fp[0], fp[1]); await sleep(1000);
+      const o2 = await snap(); eq(await A.locator('#mtSpread').count(), 1, 'a tap on the felt keeps one spread');
+      ok(o2.items.some((i, k) => Math.abs(i.l - o.items[k].l) > 3 || Math.abs(i.t - o.items[k].t) > 3), 'and scatters the cards again', [o.items[0], o2.items[0]]); await shot(A, '07d-spread-second');
+      // it never blocks play: it closes by itself after a few seconds
+      await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 8000 }); await sleep(100); eq(await A.locator('.mt-pile.away').count(), 0, 'after a few seconds it closes by itself and the cards are back on the pile'); eq(await A.locator('.mt-pile .mt-c').count(), g1.cards, 'the pile looks the same as before');
+      // rubbing a finger across the pile opens it too (and the click after the rub does not shuffle it again)
       const pb = await A.evaluate(() => { const b = document.querySelector('.mt-pile').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
       await A.mouse.move(pb[0] - 10, pb[1]); await A.mouse.down(); await A.mouse.move(pb[0] - 4, pb[1] + 1, { steps: 2 }); ok(await A.locator('#mtSpread').count() === 0, 'a drag of less than 10 px does not open it'); await A.mouse.move(pb[0] + 14, pb[1] + 4, { steps: 4 }); await A.mouse.up();
-      await A.waitForSelector('#mtSpread.on', { timeout: 2000 }); await sleep(500); ok(await A.locator('#mtSpread').count() === 1, 'rubbing the pile opens the played cards and they stay open');
-      // a tap anywhere outside the cards closes it
-      const sb = await A.evaluate(() => { const r = document.querySelector('#mtSpread').getBoundingClientRect(); return [r.left + 8, r.bottom - 8]; });
-      await A.mouse.click(sb[0], sb[1]); await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 3000 }); ok(true, 'a tap outside the cards closes the spread');
+      await A.waitForSelector('#mtSpread', { timeout: 2000 }); await sleep(900); ok(await A.locator('#mtSpread').count() === 1, 'rubbing the pile opens the played cards and they stay');
+      await A.evaluate(() => mtSpreadClose('fast')); await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 3000 });
       // a touch rub (the real finger on a phone), through the browser's own touch events
       { const cdp = await A.context().newCDPSession(A), tp = (t, x, y) => cdp.send('Input.dispatchTouchEvent', { type: t, touchPoints: t === 'touchEnd' ? [] : [{ x, y }] });
         await tp('touchStart', pb[0], pb[1]); for (let i = 1; i <= 8; i++) { await tp('touchMove', pb[0] + i * 3, pb[1] + i); await sleep(16); } await tp('touchEnd');
-        await A.waitForSelector('#mtSpread.on', { timeout: 2000 }); await sleep(400); ok(await A.locator('#mtSpread').count() === 1, 'rubbing with a finger opens it too'); }
+        await A.waitForSelector('#mtSpread', { timeout: 2000 }); await sleep(900); ok(await A.locator('#mtSpread').count() === 1, 'rubbing with a finger opens it too'); }
       // the phone's Back button gathers the cards back and keeps the game
       await A.evaluate(() => history.back()); await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 3000 });
       ok(await A.evaluate(() => _td.open && !!document.querySelector('#mtTable') && _td.phase === 'playing'), 'Back closes the played cards and stays in the game');
       // Escape closes it as well; the pile is a button for the keyboard (Enter opens)
-      await A.focus('.mt-pile'); await A.keyboard.press('Enter'); await A.waitForSelector('#mtSpread.on'); await A.keyboard.press('Escape'); await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 3000 }); ok(true, 'Enter on the pile opens it, Escape closes it');
+      await A.focus('.mt-pile'); await A.keyboard.press('Enter'); await A.waitForSelector('#mtSpread'); await sleep(300); await A.keyboard.press('Escape'); await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 3000 }); ok(true, 'Enter on the pile opens it, Escape closes it');
       // the Quit button while the spread is open: the spread goes away first, then the Leave sheet (Stay) is on top
-      await A.click('.mt-pile'); await A.waitForSelector('#mtSpread.on'); await A.click('#mtQuit'); await A.waitForSelector('#mtQuitSheet.on'); ok(await A.locator('#mtSpread').count() === 0 || await A.evaluate(() => !_td.spread), 'Quit while the spread is open closes the spread and shows the Leave sheet');
-      await A.click('#mtQstay'); await A.waitForSelector('#mtQuitSheet', { state: 'detached', timeout: 3000 }); await sleep(300); eq(await A.locator('#mtSpread').count(), 0, 'no spread is left after Stay');
-      // reduced motion: instant open and close, no flying cards
+      await A.click('.mt-pile'); await A.waitForSelector('#mtSpread'); await A.click('#mtQuit'); await A.waitForSelector('#mtQuitSheet.on'); ok(await A.locator('#mtSpread').count() === 0 || await A.evaluate(() => !_td.spread), 'Quit while the spread is open closes the spread and shows the Leave sheet');
+      await A.click('#mtQstay'); await A.waitForSelector('#mtQuitSheet', { state: 'detached', timeout: 3000 }); await sleep(900); await A.evaluate(() => mtSpreadClose('fast')); await sleep(400); eq(await A.locator('#mtSpread').count(), 0, 'no spread is left after Stay');
+      // reduced motion: shortened, not removed (a short move, no long gather)
       await A.emulateMedia({ reducedMotion: 'reduce' });
-      const rm = await A.evaluate(() => { document.querySelector('.mt-pile').click(); const a = !!document.querySelector('#mtSpread.on'); const n = document.getAnimations().filter(x => !/^outline/.test(x.transitionProperty || '') && x.effect && x.effect.target && x.effect.target.closest && x.effect.target.closest('#mtSpread')).map(x => x.constructor.name + ':' + (x.transitionProperty || x.animationName || '') + ':' + x.effect.target.className + ':' + (x.effect.pseudoElement || '')); mtSpreadClose(); return { open: a, anims: n, closed: !document.querySelector('#mtSpread') && !document.querySelector('.mt-pile.away') }; });
-      ok(rm.open && rm.anims.length === 0 && rm.closed, 'with reduced motion the spread opens and closes at once, with no animation', rm); await A.emulateMedia({ reducedMotion: 'no-preference' });
+      const rm = await A.evaluate(async () => { document.querySelector('.mt-pile').click(); const a = !!document.querySelector('#mtSpread'); const t0 = performance.now(); const an = document.getAnimations().filter(x => x.effect && x.effect.target && x.effect.target.closest && x.effect.target.closest('#mtSpread')); const d = an.map(x => x.effect.getTiming().duration); mtSpreadClose('fast'); return { open: a, n: an.length, max: Math.max.apply(null, d.concat([0])) }; });
+      ok(rm.open && rm.n > 0 && rm.max <= 200, 'with reduced motion the spread still moves but in under 200 ms', rm); await sleep(400); await A.emulateMedia({ reducedMotion: 'no-preference' });
       // a play arriving while the spread is open: it closes first, nothing stale is left
       for (let i = 0; i < 300; i++) { const t = await A.evaluate(() => !!_td.view.yourTurn); if (!t) break; await step(A); await sleep(150); }
-      await A.click('.mt-pile'); await A.waitForSelector('#mtSpread.on'); await sleep(400);
+      await A.click('.mt-pile'); await A.waitForSelector('#mtSpread'); await sleep(400);
       let acted = false; for (let i = 0; i < 80 && !acted; i++) { acted = await step(Bp); await sleep(100); }
-      if (acted) { await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 4000 }); await sleep(900);
-        const z = await A.evaluate(() => ({ stale: document.querySelectorAll('.mt-sp-i').length, away: document.querySelectorAll('.mt-pile.away').length, fly: document.querySelectorAll('.mt-fly').length, vis: [].every.call(document.querySelectorAll('.mt-pile .mt-c'), e => getComputedStyle(e).visibility !== 'hidden'), top: document.querySelector('.mt-pile .top').dataset.c === _td.view.g.top, op: document.querySelector('.mt-pile .top').style.opacity }));
+      if (acted) { await A.waitForSelector('#mtSpread', { state: 'detached', timeout: 4000 }); await sleep(1100);
+        const z = await A.evaluate(() => ({ stale: document.querySelectorAll('#mtSpread').length, away: document.querySelectorAll('.mt-pile.away').length, fly: document.querySelectorAll('.mt-fly').length, vis: [].every.call(document.querySelectorAll('.mt-pile .mt-c'), e => getComputedStyle(e).visibility !== 'hidden'), top: document.querySelector('.mt-pile .top').dataset.c === _td.view.g.top, op: document.querySelector('.mt-pile .top').style.opacity }));
         ok(z.stale === 0 && z.away === 0 && z.fly === 0 && z.vis && z.top && z.op === '', 'a move arriving while the spread is open closes it, and the table is clean afterwards', z); }
       else ok(true, 'the other phone had no move in time (skipped)');
-      await shot(A, '07d-after-arrival');
+      await shot(A, '07e-after-arrival');
     };
     // play the whole game through the screens: the phone whose turn it is plays the first card it was offered, picks, passes or cuts
     let askSeen = false, moves = 0, shots = 0, spreadDone = false;
@@ -144,7 +144,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const autoCheck = async (P, Q, two) => {
       const reduce = autoDone === 1, nm = reduce ? ' (reduced motion)' : '';
       if (reduce) { await P.emulateMedia({ reducedMotion: 'reduce' }); await Q.emulateMedia({ reducedMotion: 'reduce' }); }
-      const b = await Q.evaluate(() => ({ hand: document.querySelectorAll('.mt-hand .mt-c').length, stock: +document.querySelector('.mt-stock b').textContent, sum: _td.view.g.mySum, count: _td.view.g.mine.length }));
+      const b = await Q.evaluate(() => ({ hand: document.querySelectorAll('.mt-hand .mt-c').length, stock: _td.view.g.stockCount, sum: _td.view.g.mySum, count: _td.view.g.mine.length }));
       const bp = await P.evaluate(() => ({ opp: _td.view.g.oppCount, hand: _td.view.g.mine.length }));
       let movesQ = 0; await Q.route('**/duel/move', r => { movesQ++; r.continue(); });
       await P.click('.mt-hand .mt-c[data-c="' + two + '"]'); const t0 = Date.now();
@@ -165,7 +165,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       eq(await P.evaluate(() => _td.view.g.oppCount), bp.opp + 2, 'the other phone sees their fan 2 cards bigger' + nm); eq((await P.locator('.mt-ot small').innerText()).replace(/\D/g, ''), String(bp.opp + 2), 'and the count text agrees' + nm);
       if (reduce) await sleep(100); else await P.waitForFunction(() => _td.view.yourTurn && !mtAutoBusy() && /your turn/i.test(document.querySelector('.mt-turn em').textContent), null, { timeout: 5000 });
       ok(await P.evaluate(() => _td.view.yourTurn && !mtAutoBusy()) && /your turn/i.test(await P.locator('.mt-turn em').innerText()), 'then the turn indicator is back with the player of the 2' + nm, await P.locator('.mt-turn em').innerText());
-      eq(await Q.evaluate(() => document.querySelectorAll('.mt-fly,.mt-pen,.mt-pen-ring').length), 0, 'nothing is left in the air' + nm);
+      eq(await Q.evaluate(() => [].map.call(document.querySelectorAll('.mt-fly,.mt-pen,.mt-pen-ring'), e => e.className + '|' + (e.getAttribute('style') || '').slice(0, 120))), [], 'nothing is left in the air' + nm);
       eq(await Q.evaluate(() => [].filter.call(document.querySelectorAll('.mt-hand .mt-c'), e => getComputedStyle(e).opacity !== '1' || getComputedStyle(e).visibility === 'hidden').length), 0, 'every card of the picker is visible' + nm);
       eq(await Q.evaluate(() => [].filter.call(document.querySelectorAll('.mt-fan .mt-c'), e => getComputedStyle(e).opacity !== '1').length), 0, 'and so is the fan' + nm);
       await Q.unroute('**/duel/move'); if (reduce) { await P.emulateMedia({ reducedMotion: 'no-preference' }); await Q.emulateMedia({ reducedMotion: 'no-preference' }); }
@@ -181,7 +181,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
         if (two && autoDone < 2 && deep && (!oh.some(x => /^2/.test(x)) || oh.length === 1) && !(await p.evaluate(() => _td.view.g.pending || _td.view.g.turns > 50))) { moves++; return autoCheck(p, o, two); }   // (not near the 60-turn limit: a game that ends right there shows its result instead of the table)
         c = st.play.find(x => !/^2/.test(x) && !x.startsWith('A')) || c;
       }
-      if (st.play.length) { const hl = await p.evaluate(() => _td.view.g.mine.length); await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A') && hl > 1) { await p.waitForSelector('#mtSheet.on'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('.mt-suits button >> nth=0'); } return true; }
+      if (st.play.length) { const hl = await p.evaluate(() => _td.view.g.mine.length); await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A') && hl > 1) { await p.waitForSelector('#mtAsk.pick:not(.chosen)'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('#mtAsk.pick:not(.chosen) button >> nth=0'); } return true; }
       if (st.draw) { await p.click('.mt-stock'); return true; }
       if (st.pass) { await p.click('.mt-acts [data-a="mtPass"]'); return true; }
       return false;
@@ -204,7 +204,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     const sfA = await A.evaluate(() => window.__sfx), sfB = await Bp.evaluate(() => window.__sfx);
     ok(sfA.filter(x => x === 'mt_play').length >= 2 && sfB.filter(x => x === 'mt_play').length >= 2, 'the card-play sound plays on both phones (mine at the tap, theirs from the events)', [sfA.length, sfB.length]);
     ok(sfA.concat(sfB).filter(x => x === 'mt_win').length === 1 || /draw/i.test(ra), 'exactly one phone (the winner) hears the win cheer', [sfA.filter(x => x === 'mt_win').length, sfB.filter(x => x === 'mt_win').length]);
-    ok(sfA.concat(sfB).every(x => ['mt_play', 'mt_draw', 'mt_ask', 'mt_no', 'mt_win', 'trade', 'sel', 'dur', 'win'].includes(x)), 'only known sounds are played', sfA.concat(sfB).filter((x, i, a) => a.indexOf(x) === i));
+    ok(sfA.concat(sfB).every(x => ['mt_play', 'mt_draw', 'mt_ask', 'mt_no', 'mt_win', 'mt_two', 'mt_sword', 'mt_lose', 'trade', 'sel', 'dur', 'win'].includes(x)), 'only known sounds are played', sfA.concat(sfB).filter((x, i, a) => a.indexOf(x) === i));
     await shot(A, '08-result-A'); await shot(Bp, '08-result-B');
     { const rA = await A.locator('.td-res').innerText(), rB = await Bp.locator('.td-res').innerText(); ok(/\+\d+ pts/.test(rA) && /\+\d+ pts/.test(rB), 'both result screens say how many points the game earned', [rA.slice(0, 120)]); }
     const wa = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256771000001', password: 'secret12' })).j.token)).j.account.walletBalance, wb = (await J('GET', '/account', undefined, (await J('POST', '/auth/login', { phone: '+256772000002', password: 'secret12' })).j.token)).j.account.walletBalance;

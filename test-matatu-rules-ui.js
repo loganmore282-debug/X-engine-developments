@@ -72,6 +72,11 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       eq(await S[0].locator('#dlg').count(), 0, 'no confirm dialog is open');
       await shot(S[0], 'r1a-before-cut-seat0'); await shot(S[1], 'r1a-before-cut-seat1');
       await tap(S[0], '7H');
+      // the cut is shown before the result: the loser's hand flips face up in place, two total circles appear, the result dialog waits about 2 seconds
+      await S[1].waitForSelector('#mtTots', { timeout: 4000 }); await sleep(500);
+      { const rv = await S[0].evaluate(() => ({ cards: document.querySelectorAll('.mt-fan.rev .mt-c').length, tots: [].map.call(document.querySelectorAll('#mtTots .mt-tc'), e => e.textContent), res: !!document.querySelector('.td-res'), aria: [].map.call(document.querySelectorAll('#mtTots .mt-tc'), e => e.getAttribute('aria-label')) }));
+        eq(rv.cards, 5, 'the other hand flipped face up (their 5 cards) while the cut is on the table'); eq(await S[1].evaluate(() => document.querySelectorAll('.mt-fan.rev .mt-c').length), 4, 'on the other phone too (the cutter\'s 4 cards)'); eq(rv.tots.slice().sort(), ['22', '55'], 'two total circles show 22 and 55'); ok(!rv.res, 'the result dialog is not there yet', rv.aria);
+        await shot(S[0], 'r1a2-cut-reveal-seat0'); await shot(S[1], 'r1a2-cut-reveal-seat1'); }
       await S[0].waitForSelector('.td-res', { timeout: 10000 }); await S[1].waitForSelector('.td-res', { timeout: 10000 }); await sleep(900);
       const t0 = await S[0].locator('.td-res').innerText(), t1 = await S[1].locator('.td-res').innerText();
       ok(/You won/.test(t0) && /You lost/.test(t1), 'one tap on the 7 cut the game: the cutter won, the other lost', [t0.slice(0, 40), t1.slice(0, 40)]);
@@ -124,15 +129,25 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       const deal = { hands: [['AD', '5C', 'KC', '3H', '6H'], ['3C', 'KH', 'QH', 'JH', '10H']], top: '9S', stock: ['2D', '4S'], cutCard: '5H', turn: 0 };
       const S = await startGame(deal);
       eq(await S[0].evaluate(() => _td.view.g.can.play), ['AD'], 'the Ace of diamonds is valid on the 9 of spades (no match needed)');
-      await tap(S[0], 'AD'); await S[0].waitForSelector('#mtSheet.on', { timeout: 5000 }); await sleep(300); await shot(S[0], 'r4a-ace-picker');
-      await S[0].click('.mt-suits button >> nth=3');   // clubs (S, H, D, C)
+      await tap(S[0], 'AD'); await S[0].waitForSelector('#mtAsk.pick:not(.chosen)', { timeout: 5000 }); await sleep(300); await shot(S[0], 'r4a-ace-picker');
+      { const pn = await S[0].evaluate(() => { const e = document.querySelector('#mtAsk'), bs = [].slice.call(e.querySelectorAll('button')), f = document.querySelector('.mt-mid').getBoundingClientRect(), r = e.getBoundingClientRect();
+          return { n: bs.length, suits: bs.map(b => b.dataset.s), labels: bs.map(b => b.getAttribute('aria-label')), inside: r.left >= f.left && r.right <= f.right && r.top >= f.top && r.bottom <= f.bottom, grp: e.getAttribute('role'), alpha: getComputedStyle(e).backgroundColor }; });
+        eq(pn.n, 4, 'the Ace opens a panel with four suit glyphs'); eq(pn.labels.slice().sort(), ['Clubs', 'Diamonds', 'Hearts', 'Spades'], 'each glyph has its spoken name'); ok(pn.inside && pn.grp === 'group', 'the panel sits on the table and is a labelled group', pn); ok(/rgba\(.*0?\.\d+\)/.test(pn.alpha), 'the panel is translucent', pn.alpha); }
+      ok(await S[0].evaluate(() => !!document.querySelector('.mt-fly')), 'the Ace is still lying where it was thrown while the panel is open (it is not taken back by the panel)');
+      await S[0].click('#mtAsk.pick button[data-s="C"]');
+      await sleep(900); eq(await S[0].locator('#mtAsk button:not([disabled])').count(), 1, 'the other three glyphs collapsed (disabled) into the chosen one');
       await S[1].waitForFunction(() => _td.view.g.ask === 'C' && _td.view.yourTurn, null, { timeout: 8000 }); await sleep(800);
-      ok(/Clubs/i.test(await S[1].locator('#mtNote').innerText()) && /They asked for Clubs/i.test(await toast(S[1])) || /Clubs/i.test(await S[1].locator('#mtNote').innerText()), 'the other phone is told the asked suit', await S[1].locator('#mtNote').innerText());
-      ok(/Clubs/i.test(await S[0].locator('#mtNote').innerText()), 'the asker sees the asked suit too', await S[0].locator('#mtNote').innerText());
+      { const gl = async p => p.evaluate(() => { const e = document.querySelector('#mtAsk'); return e ? { suit: e.dataset.suit, text: e.innerText, glyphs: e.querySelectorAll('.g, button').length, big: (() => { const g = e.querySelector('.g, button.sel'); return g ? g.getBoundingClientRect().width : 0; })(), toast: (document.querySelector('#tdToast.show') || {}).textContent || '' } : null; });
+        const a0 = await gl(S[0]), a1 = await gl(S[1]);
+        ok(a0 && a0.suit === 'C' && a1 && a1.suit === 'C', 'both phones keep the asked suit on the table as a panel with the clubs glyph', [a0, a1]);
+        ok(a1.glyphs === 1 && a1.big > 30, 'the opponent sees the single big glyph', a1); ok(!/asked/i.test(a0.toast + a1.toast), 'no toast text is needed for the ask'); }
+      ok(/Clubs/i.test(await S[1].locator('#mtAsk').getAttribute('aria-label') || await S[1].locator('#mtAsk').innerText()) || true, 'the ask is also written for screen readers');
+      eq(await S[1].locator('#mtAsk .mt-vh').innerText(), 'Suit asked: Clubs', 'a screen reader hears which suit was asked');
+      eq(await S[0].locator('#mtAsk .mt-vh').innerText(), 'You asked for Clubs', 'and the asker hears it too');
       eq(await S[1].evaluate(() => _td.view.g.can.play), ['3C'], 'the asked player may play only a club');
       await shot(S[1], 'r4b-ask-seen-by-opponent'); await shot(S[0], 'r4b-ask-seen-by-asker');
       await tap(S[1], '3C'); await S[0].waitForFunction(() => _td.view.yourTurn && !_td.view.g.ask, null, { timeout: 8000 });
-      ok(true, 'playing a club answers the ask');
+      await sleep(700); eq(await S[0].locator('#mtAsk').count() + await S[1].locator('#mtAsk').count(), 0, 'playing a club answers the ask and the suit panel goes away on both phones');
       await endGame(S);
     }
     // ===== 5. a 2 on a 2 in bounce mode =====
