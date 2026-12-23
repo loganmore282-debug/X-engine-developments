@@ -8,7 +8,7 @@ const server = fs.readFileSync(__dirname + '/server.js', 'utf8');
 const admin = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8');
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
 ok(/id="ldBox"/.test(html) && /class="ld-name" data-brandname/.test(html) && /<i id="ldFill">/.test(html) && /id="ldPct"[^>]*>Loading\.\.\. 0%/.test(html), 'the loader is the box picture, the app name, a bar and "Loading... N%"');
-ok(/#loadingScreen\{[^}]*background:#c4121e/.test(html) && /\.ld-box\{width:150px;height:150px;border-radius:14px/.test(html), 'the start-up page is red and the box picture is 150 px with rounded corners done by the app');
+ok(/#loadingScreen\{[^}]*background:linear-gradient\(160deg,#5fe39a 0%,#3ddc84 55%,#2ec978 100%\)/.test(html) && /\.ld-box\{width:150px;height:150px;border-radius:14px/.test(html), 'the start-up page is light green and the box picture is 150 px with rounded corners done by the app');
 ok(/\.sr-only\{/.test(html), 'the screen-reader word is hidden');
 ok(/body\.sheet-open \.sheet-bg\{bottom:var\(--nav-h\);\}/.test(html), 'secondary pages end above the bottom navigation');
 ok(/'profilelogo', 'loaderbg'/.test(server) && /app\.get\('\/public\/loader-image'/.test(server), 'server stores and serves the loader picture');

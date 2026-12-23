@@ -1,13 +1,13 @@
 'use strict';
-// The sign-up captcha: four digits drawn as a small SVG picture (bold serif digits in dark green, green, red and yellow, thin crossing lines, dots and faint
+// The sign-up captcha: four digits drawn as a small SVG picture (bold serif digits in dark green, green, teal and yellow, thin crossing lines, dots and faint
 // circles on a pale green card). The answer lives only on the server, in memory, and not even there as the plain code: only a keyed hash (HMAC with a secret
 // made fresh each time the server starts) is kept. The digits in the picture are outlined shapes (paths), not text, so the picture holds no readable
 // characters. Each picture has a random id, lives 5 minutes, and is used up by the first answer sent for it (right or wrong), so one picture can never
 // be tried again and again. A new picture is asked for every time Sign Up is opened.
 const crypto = require('node:crypto');
 const TTL_MS = 5 * 60 * 1000, MAX_LIVE = 20000;
-const COLORS = ['#0b6a3b', '#10a95a', '#e1212c', '#f7c41a'];       // dark green, green, red, yellow
-const LINE_COLORS = ['#a97d98', '#8fa394', '#b08aa6'];
+const COLORS = ['#0b6a3b', '#10a95a', '#0e7c86', '#f7c41a'];       // dark green, green, teal, yellow (no red: the app's brand is light green)
+const LINE_COLORS = ['#7fa896', '#8fa394', '#9fb4bd'];
 const SECRET = crypto.randomBytes(32);                               // lives in memory only, new at every start
 const mac = (id, code) => crypto.createHmac('sha256', SECRET).update(id + ':' + code).digest();
 // Noto Serif Bold digit outlines, 1000 units to the em: digit -> [svg path, advance width]

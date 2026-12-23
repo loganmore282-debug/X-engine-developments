@@ -19,7 +19,7 @@ ok(/\.pt-icon\.pt-gift\{animation:ptGiftBounce 1\.2s linear infinite/.test(css),
   ok(ys.length === 33 && Math.min(...ys) === -9 && ys[0] > -1 && ys[ys.length - 1] > -1, 'download app: traced float, 33 stops, up 9% and back'); }
 ok(/\.pt-icon\.pt-appfloat\{animation:ptAppFloat 1\.6s linear infinite/.test(css), 'download app cycle is 1.6 s, straight lines');
 // the flip clock look
-ok(/\.pt-fd\{[^}]*width:27\.7px;height:39px;[^}]*font:700 25px\/39px Roboto/.test(css) && /background:#191919/.test(css) && /background:#e0211f/.test(css), 'tiles 27.7 x 39, bold 25 px digits, dark tile, red dots');
+ok(/\.pt-fd\{[^}]*width:27\.7px;height:39px;[^}]*font:700 25px\/39px Roboto/.test(css) && /background:#191919/.test(css) && /background:#12a15f/.test(css), 'tiles 27.7 x 39, bold 25 px digits, dark tile, green dots');
 ok(/animation:ptFoldTop 267ms 58ms linear both/.test(css) && /animation:ptUnfoldBot 233ms 317ms cubic-bezier\(\.3,\.5,\.7,\.8\) both/.test(css) && /ptHideBot 550ms/.test(css), 'fold 0.06-0.33 s, unfold 0.32-0.55 s');
 
 // behaviour of the clock (jsdom, no layout)
