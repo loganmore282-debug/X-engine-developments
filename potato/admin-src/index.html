@@ -42,7 +42,7 @@
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="theme-color" content="#e5231d">
+<meta name="theme-color" content="#34c77b">
 <link rel="manifest" href="manifest.json">
 <!-- The admin panel always uses its OWN built-in icon (the files next to this
      page). The icon uploaded in Admin -> Brand is for the members' app only. -->
@@ -56,20 +56,18 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   var b = document.getElementById('installBtn'); if (b) b.classList.add('hidden'); });</script>
 <style>
   :root{
-    /* Re-themed again to match the user app's new "Premium Industrial
-       Energy" identity (owner-specified: Corporate Red primary, Clean White
-       background, Golden Orange secondary accent, Charcoal text/secondary
-       UI -- green stays functional-only, not a theme color). Variable NAMES
-       kept (--gold/--gold-deep/--gold-ink etc.) with only the VALUES
-       swapped -- same low-risk convention as every earlier reskin here, so
-       nothing downstream (every rule in this file already reads these
-       tokens) needed touching. --gold now carries RED, not gold/orange --
-       the name is legacy (this file has been "value-only, keep the name"
-       for three re-themes running; renaming it here would mean re-reading
-       every rule that touches it to confirm nothing assumes the old value,
-       for a cosmetic variable name no one but this file's own source reads). */
+    /* Brand: light green (owner: "use light green, not red"). One palette,
+       shared with the member app, defined once here and read everywhere via
+       var(--brand...). Contrast (WCAG): --on-brand on --brand 5.6:1, on
+       --brand-2 7.5:1; white on --brand-strong 5.0:1; --brand-strong on
+       white 5.0:1 and on --brand-tint 4.6:1. --brand-deep (#1f9d5c) is only
+       for pressed states, borders and large shapes (white on it is 3.5:1, so
+       text never sits on it). Semantic colours (--danger red, --warn amber,
+       --ok green) are deliberately separate from the brand. */
+    --brand:#34c77b; --brand-2:#4fe39a; --brand-deep:#1f9d5c; --brand-tint:#e7faf0; --on-brand:#0b3d24;
+    --brand-strong:#17804a; --brand-ring:rgba(52,199,123,.35);
     --bg:#f4f5fb; --card:#ffffff; --ink:#25262b; --sub:#6b6d76; --line:#ececee; --line2:#f5f5f6;
-    --gold:#e5231d; --gold-deep:#c9161d; --gold-ink:#ffffff; --ok:#0f9d58; --ok-bg:rgba(15,157,88,.12);
+    --ok:#17804a; --ok-bg:rgba(23,128,74,.12);
     --danger:#d1293e; --danger-bg:rgba(209,41,62,.1); --warn:#b45309; --warn-bg:rgba(180,83,9,.12); --sky:#f5a000;
   }
   /* Neutral, unobtrusive scrollbar. Two properties because they cover
@@ -109,11 +107,12 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
 
   input,select,textarea{width:100%;padding:12px 13px;border:1.5px solid var(--line);border-radius:11px;
     font-size:14px;background:var(--card);color:var(--ink);outline:none;margin-top:6px}
-  input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+  input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-ring)}
   label{display:block;font-size:12.5px;color:var(--sub);font-weight:600;margin-top:12px;text-align:left}
-  .btn{background:var(--gold);color:var(--gold-ink);border:0;border-radius:10px;padding:12px 18px;font-size:14px;
+  .btn{background:linear-gradient(135deg,var(--brand),var(--brand-2));color:var(--on-brand);border:0;border-radius:10px;padding:12px 18px;font-size:14px;
     font-weight:800;cursor:pointer}
   .btn:active{opacity:.88}
+  .btn:focus-visible,.tab:focus-visible,.subtab:focus-visible,.seg button:focus-visible{outline:3px solid var(--brand-ring);outline-offset:2px}
   .btn[disabled]{opacity:.55;cursor:default}
   .btn.block{width:100%;margin-top:16px}
   .btn.sm{padding:8px 13px;font-size:13px;border-radius:9px}
@@ -132,7 +131,8 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px}
   .tab{background:transparent;border:1px solid transparent;padding:8px 13px;border-radius:9px;font-size:13px;font-weight:700;
     color:var(--sub);cursor:pointer}
-  .tab.active{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+  .tab:hover{background:var(--brand-tint)}
+  .tab.active{background:var(--brand);color:var(--on-brand);border-color:var(--brand-deep)}
   .tab .badge-n{display:inline-block;min-width:17px;padding:0 5px;margin-left:5px;background:var(--danger);color:#fff;
     border-radius:20px;font-size:10px;line-height:16px;}
   .content{padding:18px 0 70px}
@@ -148,13 +148,14 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .row > div{flex:1;min-width:120px}
   .subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
   .subtab{background:var(--line2);border:0;color:var(--sub);border-radius:18px;padding:7px 13px;font-size:12.5px;font-weight:700;cursor:pointer}
-  .subtab.active{background:var(--gold);color:var(--gold-ink)}
+  .subtab:hover{background:var(--brand-tint)}
+  .subtab.active{background:var(--brand);color:var(--on-brand)}
 
   table{width:100%;border-collapse:collapse;font-size:13.5px}
   th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
   th{color:var(--sub);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.3px}
   tr.clickable{cursor:pointer}
-  tr.clickable:hover{background:var(--bg)}
+  tr.clickable:hover{background:var(--brand-tint)}
   .pill-tag{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:800;white-space:nowrap}
   .t-ok{background:var(--ok-bg);color:var(--ok)}
   .t-warn{background:var(--warn-bg);color:var(--warn)}
@@ -172,7 +173,7 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
   .prod{border:1.5px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
   .prod .thumb{height:90px;background:var(--line2) center/cover no-repeat;display:flex;align-items:center;justify-content:center;}
-  .prod .thumb .tint-sw{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--gold),var(--gold-deep))}
+  .prod .thumb .tint-sw{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--brand),var(--brand-deep))}
   .prod .pb{padding:12px}
   .prod .pt{font-weight:800}
   .prod .pp{color:var(--sub);font-size:12.5px;margin-top:2px}
@@ -225,7 +226,7 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   .seg{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
   .seg button{padding:6px 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);
     cursor:pointer;font-size:13px;color:var(--sub);font-weight:600}
-  .seg button.on{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+  .seg button.on{background:var(--brand);color:var(--on-brand);border-color:var(--brand-deep)}
   .legend{display:flex;gap:16px;font-size:12px;color:var(--sub);margin:2px 0 6px}
   .legend span{display:inline-flex;align-items:center;gap:6px}
   .legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
@@ -1320,7 +1321,7 @@ async function renderAnalytics(silent){
        <div class="chart-bars"><i style="height:${Math.round(d.dep/maxDay*100)}%;background:var(--ok)"></i><i style="height:${Math.round(d.wit/maxDay*100)}%;background:var(--danger)"></i></div>
        <div class="chart-x">${d.day.slice(8)}</div></div>`).join('')}</div>`;
   const bandCard=(key,label)=>{const b=a.bands[key]||{dep:0,wit:0};const on=a.busiestBand===key;
-    return `<div class="stat" style="${on?'outline:2px solid var(--gold);outline-offset:-2px':''}"><div class="l" style="text-transform:uppercase;font-size:11px;font-weight:700">${label}${on?' · busiest':''}</div><div class="n" style="font-size:15px;color:var(--ok);margin-top:4px">${ugx(b.dep)}</div><div class="l">recharges</div><div class="n" style="font-size:15px;color:var(--danger);margin-top:4px">${ugx(b.wit)}</div><div class="l">withdrawals</div></div>`;};
+    return `<div class="stat" style="${on?'outline:2px solid var(--brand);outline-offset:-2px':''}"><div class="l" style="text-transform:uppercase;font-size:11px;font-weight:700">${label}${on?' · busiest':''}</div><div class="n" style="font-size:15px;color:var(--ok);margin-top:4px">${ugx(b.dep)}</div><div class="l">recharges</div><div class="n" style="font-size:15px;color:var(--danger);margin-top:4px">${ugx(b.wit)}</div><div class="l">withdrawals</div></div>`;};
   const selected=a.selectedDay||{};
   const schedule=a.schedule||{};
   const open=a.openRequests||{};
@@ -1386,7 +1387,7 @@ async function renderAnalytics(silent){
     const loadOk = loadPerCore < 0.7, loadWarn = loadPerCore < 1;
     const healthy = dbUp && loadOk && lagOk;
     const degraded = !healthy && dbUp && loadWarn && lagWarn;
-    const dotColor = healthy ? 'var(--ok)' : degraded ? 'var(--gold)' : 'var(--danger)';
+    const dotColor = healthy ? 'var(--ok)' : degraded ? 'var(--warn)' : 'var(--danger)';
     const label = healthy ? 'Healthy' : degraded ? 'Under load' : 'Degraded';
     return `<div class="panel-card">
       <div class="row" style="align-items:center;margin-top:0"><h2 class="sec" style="flex:1;margin:0">VPS health</h2>
@@ -1394,9 +1395,9 @@ async function renderAnalytics(silent){
       <p class="muted" style="margin-top:0">Live, updates automatically -- no need to refresh the page.</p>
       <div class="cards">
         <div class="stat"><div class="n" style="color:${dbUp?'var(--ok)':'var(--danger)'}">${dbUp ? sh.db.pingMs + ' ms' : 'Down'}</div><div class="l">Database ping</div></div>
-        <div class="stat"><div class="n" style="color:${lagOk?'var(--ok)':lagWarn?'var(--gold)':'var(--danger)'}">${sh.eventLoopLagMs} ms</div><div class="l">Callback lag (responsiveness)</div></div>
-        <div class="stat"><div class="n" style="color:${loadOk?'var(--ok)':loadWarn?'var(--gold)':'var(--danger)'}">${sh.loadAvg[0].toFixed(2)}</div><div class="l">CPU load, 1 min (${sh.cpuCount} core${sh.cpuCount===1?'':'s'})</div></div>
-        <div class="stat"><div class="n" style="color:${sh.memUsedPct<80?'var(--ok)':sh.memUsedPct<93?'var(--gold)':'var(--danger)'}">${sh.memUsedPct}%</div><div class="l">Memory used (${fmtBytes(sh.memTotalBytes-sh.memFreeBytes)} of ${fmtBytes(sh.memTotalBytes)})</div></div>
+        <div class="stat"><div class="n" style="color:${lagOk?'var(--ok)':lagWarn?'var(--warn)':'var(--danger)'}">${sh.eventLoopLagMs} ms</div><div class="l">Callback lag (responsiveness)</div></div>
+        <div class="stat"><div class="n" style="color:${loadOk?'var(--ok)':loadWarn?'var(--warn)':'var(--danger)'}">${sh.loadAvg[0].toFixed(2)}</div><div class="l">CPU load, 1 min (${sh.cpuCount} core${sh.cpuCount===1?'':'s'})</div></div>
+        <div class="stat"><div class="n" style="color:${sh.memUsedPct<80?'var(--ok)':sh.memUsedPct<93?'var(--warn)':'var(--danger)'}">${sh.memUsedPct}%</div><div class="l">Memory used (${fmtBytes(sh.memTotalBytes-sh.memFreeBytes)} of ${fmtBytes(sh.memTotalBytes)})</div></div>
         <div class="stat"><div class="n">${sh.loadAvg[1].toFixed(2)} / ${sh.loadAvg[2].toFixed(2)}</div><div class="l">CPU load, 5 / 15 min</div></div>
         <div class="stat"><div class="n">${fmtUptime(sh.uptimeSec)}</div><div class="l">Server process uptime</div></div>
       </div>
@@ -1425,7 +1426,7 @@ async function renderAnalytics(silent){
         <div class="stat"><div class="n">${ugx(schedule.pausedUnpaidAmount)}</div><div class="l">This day's unpaid cashback on banned or unavailable accounts</div></div>
       </div>
       <p class="muted">Historical dates show contractual schedules, including contracts that have since matured. Unpaid figures reflect current settlement progress, not a historical balance snapshot. Scheduled returns include the contract's full return; principal is not added again.</p>
-      ${schedule.invalidContracts?`<p class="muted" style="color:var(--gold)">${schedule.invalidContracts} contract(s) have incomplete schedule data and are excluded from these calculations.</p>`:''}
+      ${schedule.invalidContracts?`<p class="muted" style="color:var(--warn)">${schedule.invalidContracts} contract(s) have incomplete schedule data and are excluded from these calculations.</p>`:''}
     </div>
     <div class="panel-card"><h2 class="sec" style="margin-top:0">Outstanding now (all request dates)</h2>
       <div class="cards">
@@ -1446,7 +1447,7 @@ async function renderAnalytics(silent){
       <p class="muted">Not counted because a rule stops them: ${wt.blocked.noProduct||0} with no product bought, ${wt.blocked.hasRequest||0} with a request already waiting, ${wt.blocked.dailyUsed||0} who used today's number of withdrawals, ${wt.blocked.belowMin||0} below the minimum once cut to the allowed multiple, ${wt.blocked.banned||0} banned.${wt.waiting.heldCount?` ${wt.waiting.heldCount} waiting request(s) (${ugx(wt.waiting.heldNet)}) belong to banned members.`:''}</p>
       <p class="muted">The second figure is a ceiling, not a forecast: it assumes every member who is allowed to withdraw asks for the most they can, once, today.</p>
     </div>
-    ${a.truncated?'<p class="muted" style="color:var(--gold)">Some totals may be incomplete because an analytics scan reached its record limit. Use transaction records and database reconciliation for a complete total.</p>':''}
+    ${a.truncated?'<p class="muted" style="color:var(--warn)">Some totals may be incomplete because an analytics scan reached its record limit. Use transaction records and database reconciliation for a complete total.</p>':''}
     <div class="cards">
       <div class="stat"><div class="n" style="color:var(--ok)">${ugx(k.depositsAmount)}</div><div class="l">Deposits credited (${k.depositsCount||0})</div></div>
       <div class="stat"><div class="n" style="color:var(--danger)">${ugx(k.withdrawalsAmount)}</div><div class="l">Withdrawals paid (${k.withdrawalsCount||0})</div></div>
@@ -2204,7 +2205,7 @@ async function renderDeposits(){
   const depProcChart = dpbd.length ? `<div class="panel-card">
     <div class="row" style="align-items:center;margin-bottom:2px"><h2 class="sec" style="flex:1;margin:0">Processed per day</h2>
     <div class="muted"><b>${grp('matched')}</b> processed all-time · ${ugx(r.processedAmount||0)} received</div></div>
-    <div class="chart">${dpbd.map(d=>`<div class="chart-col" title="${esc(dayLabel(d.day))}: ${d.count} processed · ${ugx(d.amount)}"><div class="chart-bars"><i style="height:${Math.round(d.count/dMaxP*100)}%;background:var(--ok)"></i></div><div class="chart-x">${d.day.slice(8)}</div></div>`).join('')}</div>
+    <div class="chart">${dpbd.map(d=>`<div class="chart-col" title="${esc(dayLabel(d.day))}: ${d.count} processed · ${ugx(d.amount)}"><div class="chart-bars"><i style="height:${Math.round(d.count/dMaxP*100)}%;background:var(--brand-deep)"></i></div><div class="chart-x">${d.day.slice(8)}</div></div>`).join('')}</div>
     <div class="table-scroll" style="max-height:340px;margin-top:10px"><table><thead><tr><th>Day</th><th>Recharges processed</th><th>Amount received</th></tr></thead>
     <tbody>${dRows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
@@ -2353,7 +2354,7 @@ async function renderWithdrawals(){
   const procChart = pbd.length ? `<div class="panel-card">
     <div class="row" style="align-items:center;margin-bottom:2px"><h2 class="sec" style="flex:1;margin:0">Processed per day</h2>
     <div class="muted"><b>${counts.processed||0}</b> processed all-time · ${ugx(r.processedAmount||0)} paid out</div></div>
-    <div class="chart">${pbd.map(d=>`<div class="chart-col" title="${esc(dayLabel(d.day))}: ${d.count} processed · ${ugx(d.amount)}"><div class="chart-bars"><i style="height:${Math.round(d.count/maxP*100)}%;background:var(--ok)"></i></div><div class="chart-x">${d.day.slice(8)}</div></div>`).join('')}</div>
+    <div class="chart">${pbd.map(d=>`<div class="chart-col" title="${esc(dayLabel(d.day))}: ${d.count} processed · ${ugx(d.amount)}"><div class="chart-bars"><i style="height:${Math.round(d.count/maxP*100)}%;background:var(--brand-deep)"></i></div><div class="chart-x">${d.day.slice(8)}</div></div>`).join('')}</div>
     <div class="table-scroll" style="max-height:340px;margin-top:10px"><table><thead><tr><th>Day</th><th>Withdrawals processed</th><th>Amount paid</th></tr></thead>
     <tbody>${rows.map(d=>`<tr><td>${dayLabel(d.day)}</td><td><b style="font-size:16px">${d.count}</b></td><td>${d.amount?ugx(d.amount):'Not set'}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   $('content').innerHTML = `
@@ -3306,7 +3307,7 @@ async function renderBanners(){
 
     <h2 class="sec">Loading screen box picture</h2>
     <div class="panel-card">
-      <p class="muted" style="margin-top:0">The square picture in the middle of the red start-up screen, above the app name and the loading bar. The app rounds its corners by itself. Square, about 600&times;600. Without one, the box is left empty.</p>
+      <p class="muted" style="margin-top:0">The square picture in the middle of the green start-up screen, above the app name and the loading bar. The app rounds its corners by itself. Square, about 600&times;600. Without one, the box is left empty.</p>
       <div class="banner-row">
         ${loaderBgImage?`<img class="img-thumb" src="${esc(loaderBgImage)}" onerror="this.style.opacity=.3">`:'<div class="img-thumb" style="opacity:.25"></div>'}
         <div style="flex:1;min-width:0;font-size:12px;word-break:break-all">${loaderBgImage?'Custom image':'<span class="muted">Not set</span>'}</div>
