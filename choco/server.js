@@ -2702,8 +2702,9 @@ function otpOriginHost(req) {
 function otpSmsText(code, sett, req) {
   const brand = String((sett && sett.brandName) || 'Choco').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 20) || 'Choco';
   const host = otpOriginHost(req);
-  return `${code} is your ${brand} verification code. It expires in 10 minutes. Never share it with anyone.` +
-    (host ? `\n\n@${host} #${code}` : '');
+  // The sentence is translated with the same table as the app (French for a Cote d'Ivoire request, unchanged English for Uganda); the Web OTP tail stays as it is.
+  const sentence = i18nServer.tr(`${code} is your ${brand} verification code. It expires in 10 minutes. Never share it with anyone.`, currentRegion());
+  return sentence + (host ? `\n\n@${host} #${code}` : '');
 }
 // Looks the code up by its ticket (not by the otpCodes doc id, which the
 // caller of /auth/otp/verify never learns), and only ever consumes it once:

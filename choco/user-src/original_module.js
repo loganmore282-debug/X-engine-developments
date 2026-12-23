@@ -1150,6 +1150,7 @@ var LANG_PATTERNS = [
   ['Payment received — {0} has been added to your wallet.', '', '', 'Paiement reçu — {0} ont été ajoutés à votre portefeuille.', '', '', ''],
   ['Payment received — your recharge has been added to your {0} wallet.', '', '', 'Paiement reçu — votre recharge a été ajoutée à votre portefeuille {0}.', '', '', ''],
   ['Returning to Home in {0}…', '', '', 'Retour à l\'accueil dans {0}…', '', '', ''],
+  ['{0} is your {1} verification code. It expires in 10 minutes. Never share it with anyone.', '', '', '{0} est votre code de vérification {1}. Il expire dans 10 minutes. Ne le communiquez à personne.', '', '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
