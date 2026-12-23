@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 mt_win  --  AUDIENCE APPLAUSE, built GRANULARLY.
+  (SUPERSEDED Dec 2026: user/sound/mt_win.mp3 is now made by tools/synth_mt_sfx.py from measurements of the real app's win sound; this file is the older design, kept for reference.)
   1. a library of 40 synthetic single hand-clap grains (flat slap / cupped / fingertip tick),
   2. a crowd of individual clappers (Kuramoto-style loose sync + Poisson stragglers) split into
      three sections (left / centre = nearest / right = far), every clap = one randomised grain,

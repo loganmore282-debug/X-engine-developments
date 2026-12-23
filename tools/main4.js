@@ -299,7 +299,7 @@ setTimeout(function tick() { instAsk(); if (!document.getElementById('inst') && 
 
 
 /* ---------- SOUNDS: the coins on a win (the winnings count up while they pour), the 'order placed' blip on Find opponent ---------- */
-var SND_V = 7;   // bump when a sound file is replaced (the phone keeps the files for good)
+var SND_V = 8;   // bump when a sound file is replaced (the phone keeps the files for good)
 var SND = { ctx: null, buf: {}, loading: {} };
 function sndOn() { try { return localStorage.getItem('td_snd') !== '0'; } catch (_) { return true; } }
 function sndCtx() {
