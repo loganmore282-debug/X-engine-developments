@@ -1242,10 +1242,11 @@ async function renderDuels(silent){
     document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=async()=>{
       const d = await api('/admin/tapduel/game?id='+encodeURIComponent(b.dataset.rec));
       if(!d || d.status!=='success'){ toast((d&&d.message)||'Could not load the game','err'); return; }
+      const ruleLine = r=>`${r.handSize||5} cards each; cut under ${r.cutLimit||25}${r.cutNeedsMatch?' (cutter must match the table)':''}; last card ${r.lastCardRule==='strict'?'not a 2, 8, Jack or Ace':'any valid card'}; a 2 on a 2 ${r.twoAnswer==='bounce'?'is sent back':'cancels the penalty'}; Ace under an ask ${r.aceUnderAsk==='any'?'any Ace':'asked suit only'}; ${r.maxVoluntaryPicks==null?1:r.maxVoluntaryPicks} pick(s) per turn while holding a playable card; ${r.maxTurns||60} turns`;
       let ok = '';
       try { const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', Uint8Array.from((d.seed.match(/../g)||[]).map(x=>parseInt(x,16)))))].map(x=>x.toString(16).padStart(2,'0')).join(''); ok = h===d.commit ? 'The secret seed matches the fingerprint shown to the players before the game: the deck was not changed.' : 'WARNING: the seed does NOT match the fingerprint.'; } catch(_) {}
       const o = d.outcome||{}, mv = (d.moves||[]).map((m,i)=>`${i+1}. ${(d.tags||[])[m[0]]||('Seat '+m[0])}: ${m[1]}${m[2]?' '+m[2]:''}${m[3]?' (asked '+m[3]+')':''}  +${(m[4]/1000).toFixed(1)}s`).join('\n');
-      await askInfo(`${(d.tags||[]).join(' vs ')}\nEntry fee ${ugx(d.stake)}, ${o.voided?'cancelled':o.winnerSeat?'won by '+((d.tags||[])[(d.seats||[]).indexOf(o.winnerSeat)]||'a player'):'draw'}, ended by ${REASONS[o.reason]||o.reason||''}\nCard totals ${(o.totals||[]).join(' : ')} in ${o.turns||0} turns\n\nFingerprint: ${d.commit}\nSeed: ${d.seed}\n${ok}\n\nMoves:\n${mv||'none'}`);
+      await askInfo(`${(d.tags||[]).join(' vs ')}\nEntry fee ${ugx(d.stake)}, ${o.voided?'cancelled':o.winnerSeat?'won by '+((d.tags||[])[(d.seats||[]).indexOf(o.winnerSeat)]||'a player'):'draw'}, ended by ${REASONS[o.reason]||o.reason||''}\nCard totals ${(o.totals||[]).join(' : ')} in ${o.turns||0} turns\n\nFingerprint: ${d.commit}\nSeed: ${d.seed}\n${ok}\nRules this game was played under: ${d.rules?ruleLine(d.rules):'not recorded (a game from before the rules were saved)'}\n\nMoves:\n${mv||'none'}`);
     });
   };
   if (silent && $('duelList') && !contentHasFocus()){
@@ -1255,6 +1256,7 @@ async function renderDuels(silent){
   }
   if (silent) return;
   const R = r.rules||{};
+  const sel = (id,label,hint,val,opts)=>`<div style="flex:1;min-width:200px"><label>${label}</label><select id="${id}">${opts.map(o=>`<option value="${o[0]}" ${o[0]===val?'selected':''}>${o[1]}</option>`).join('')}</select><div class="muted" style="font-size:12px;margin-top:4px">${hint}</div></div>`;
   const num = (id,label,val,min,max)=>`<div style="flex:1;min-width:140px"><label>${label}</label><input id="${id}" type="number" min="${min}" max="${max}" step="1" inputmode="numeric" value="${esc(val)}"></div>`;
   $('content').innerHTML = `
     <h2 class="sec">Matatu</h2>
@@ -1269,7 +1271,7 @@ async function renderDuels(silent){
     <h2 class="sec">Settings</h2>
     <div class="panel-card" id="duelCard">
       <div class="switch-row"><span><b>Matatu is on</b> <span class="muted">(members can play only while this is on)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="duelOn" style="width:auto" ${r.enabled?'checked':''}></label></div>
-      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and are dealt 5 cards each. The first to play all their cards takes the whole pot (less the house fee below, if there is one). Team rewards are NOT taken from the fee: they are a share of each invited player's first deposit (Settings: Level 1 / 2 / 3 reward). A cut, the time limit and the turn limit are won by the lower card total. A draw, nobody found, a game you void, or a game where both players lose their connection: both entry fees go back. A player who quits, or who stays disconnected too long, loses and the other player takes the whole pot.</p>
+      <p class="muted" style="margin:10px 0 6px">Two members put in the same entry fee and are dealt the number of cards set under Card rules below. The first to play all their cards takes the whole pot (less the house fee below, if there is one). Team rewards are NOT taken from the fee: they are a share of each invited player's first deposit (Settings: Level 1 / 2 / 3 reward). A cut, the time limit and the turn limit are won by the lower card total. A draw, nobody found, a game you void, or a game where both players lose their connection: both entry fees go back. A player who quits, or who stays disconnected too long, loses and the other player takes the whole pot.</p>
       <label>Entry fees in UGX (whole numbers, comma between, up to 9; the first six also become the quick amounts on the Deposit page)</label><input id="duelStakes" placeholder="2000, 5000, 10000, 20000, 50000, 100000" value="${esc((r.stakes||[]).join(', '))}">
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
         ${num('duelTurn','Seconds for each turn (8 to 90)',R.turnSecs,8,90)}${num('duelMiss','Missed turns in a row that lose the game (1 = too slow loses at once, 1 to 10)',R.maxTimeouts,1,10)}
@@ -1278,12 +1280,24 @@ async function renderDuels(silent){
         ${num('duelMin','Longest game in minutes (2 to 60)',R.maxMinutes,2,60)}${num('duelTurns','Longest game in turns (10 to 300)',R.maxTurns,10,300)}
       </div>
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
-        ${num('duelCut','Cut total: a 7 of the cutter suit cuts when the hand is under this (10 to 40)',R.cutLimit,10,40)}${num('duelSearch','Seconds to find an opponent (10 to 120)',R.searchSecs,10,120)}
+        ${num('duelCut','Cut total: playing the 7 of the cutter suit cuts when the other cards in hand add up to less than this (10 to 40)',R.cutLimit,10,40)}${num('duelSearch','Seconds to find an opponent (10 to 120)',R.searchSecs,10,120)}
       </div>
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
         ${num('duelPair','Most games per hour between the same two players (1 to 50)',R.pairLimit,1,50)}
         ${num('duelDisc','Seconds without a connection before a player loses (5 to 60). Both players cut off: the game is cancelled and both entry fees go back',R.disconnectSecs,5,60)}
         <div style="flex:1;min-width:140px"><label>House fee % (taken from the pot, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
+      </div>
+      <p class="muted" style="margin:12px 0 4px"><b>Card rules.</b> They apply to NEW games only: a game already running keeps the rules it started with (they are saved with the game in its record).</p>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${num('duelHand','Cards dealt to each player (4 to 8). 5 is the default.',R.handSize||5,4,8)}${num('duelVol','Picks per turn while you hold a playable card (0 to 3). 1 = you may pick one card even when you can play; 0 = pick only when you cannot play.',R.maxVoluntaryPicks==null?1:R.maxVoluntaryPicks,0,3)}
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${sel('duelLast','Last card','Which card may finish the game. "Any valid card" = a 2, 8, Jack, Ace or King may be the last card and wins at once. "Not a 2, 8, Jack or Ace" = the old rule: the player must pick instead.',R.lastCardRule||'none',[['none','Any valid card'],['strict','Not a 2, 8, Jack or Ace']])}
+        ${sel('duelTwo','A 2 answered by a 2','"Cancels the penalty" = the answering 2 stops it, nobody picks. "Sent back" = the answering 2 sends the same 2-card penalty back to the player of the first 2 (never added up).',R.twoAnswer||'silence',[['silence','Cancels the penalty'],['bounce','Sent back (always 2 cards)']])}
+      </div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+        ${sel('duelAce','Ace while a suit is asked','An Ace can always be played on any card. While a suit has been asked for: "Asked suit only" = the Ace must be of that suit; "Any Ace" = an Ace may answer any ask.',R.aceUnderAsk||'asked-suit-only',[['asked-suit-only','Asked suit only'],['any','Any Ace']])}
+        ${sel('duelCutMatch','Must the cutter 7 match the table?','"No" = the 7 of the cutter suit cuts whatever card is on the table. "Yes" = it must also match the table card (same suit or number) to cut.',R.cutNeedsMatch?'yes':'no',[['no','No, it always cuts'],['yes','Yes, it must match']])}
       </div>
       <p class="muted" style="margin:12px 0 4px"><b>Rank points (pts).</b> The Ranks are ordered by points. A player earns the first number for every game played, plus the win or draw number on top (a cancelled game earns nothing). Changing these numbers affects the games played from then on.</p>
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
@@ -1299,7 +1313,7 @@ async function renderDuels(silent){
     const list = (x)=>String(x).split(/[,\s]+/).filter(Boolean);
     const stakes = list($('duelStakes').value);
     if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2000, 5000.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, pairLimit: +$('duelPair').value, disconnectSecs: +$('duelDisc').value, ptsPlay: +$('duelPtsPlay').value, ptsWin: +$('duelPtsWin').value, ptsDraw: +$('duelPtsDraw').value });
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, pairLimit: +$('duelPair').value, disconnectSecs: +$('duelDisc').value, ptsPlay: +$('duelPtsPlay').value, ptsWin: +$('duelPtsWin').value, ptsDraw: +$('duelPtsDraw').value, handSize: +$('duelHand').value, maxVoluntaryPicks: +$('duelVol').value, lastCardRule: $('duelLast').value, twoAnswer: $('duelTwo').value, aceUnderAsk: $('duelAce').value, cutNeedsMatch: $('duelCutMatch').value==='yes' });
     toast(d.status==='success'?'Matatu saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }

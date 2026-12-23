@@ -1,7 +1,7 @@
 'use strict';
 // MATATU: a live two-player card game for money, on Matatu's wallet, pairing, ranks, team rewards and WebSockets. The rules are in matatu-engine.js (no money, no network).
 //
-// Two members put in the same entry fee (all fees are the owner's list); the server pairs them, deals five cards each and runs the game. The WINNER TAKES THE WHOLE POT (both
+// Two members put in the same entry fee (all fees are the owner's list); the server pairs them, deals the cards (5 each by default, 4 to 8 by the owner's setting) and runs the game. The WINNER TAKES THE WHOLE POT (both
 // entry fees). The owner's house fee is 0 by default (a setting; above 0 it is taken from the pot and shared with the players' teams exactly as before). A draw, nobody found,
 // a voided game or a server restart gives every entry fee back.
 //
@@ -40,6 +40,7 @@ function intList(v, lo, hi, max) {
   const out = []; for (const x of v) { const n = Number(x); if (!Number.isInteger(n) || n < lo || n > hi || out.includes(n)) return null; out.push(n); }
   return out.sort((a, b) => a - b);
 }
+const choiceIn = (v, key) => E.RULE_CHOICES[key].includes(v) ? v : E.DEFAULTS[key];
 const intIn = (v, lo, hi, dflt) => { const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? n : dflt; };
 function rules(sett, maxMoney) {
   const s = sett || {};
@@ -49,9 +50,12 @@ function rules(sett, maxMoney) {
     turnSecs: intIn(s.tapDuelTurnSecs, FAST ? 1 : 8, 90, 20), maxTimeouts: s.tapDuelTimeoutRule === 2 ? intIn(s.tapDuelMaxTimeouts, 1, 10, 1) : 1,   /* the stored number counts only once the owner has saved after the rule changed to "too slow = lose" */ maxMinutes: intIn(s.tapDuelMaxMinutes, 2, 60, 10), maxTurns: intIn(s.tapDuelMaxTurns, 10, 300, 60),
     cutLimit: intIn(s.tapDuelCutLimit, 10, 40, 25), searchSecs: intIn(s.tapDuelSearchSecs, FAST ? 1 : 10, 120, 30), pairLimit: intIn(s.tapDuelPairLimit, 1, 50, 4),
     disconnectSecs: intIn(s.tapDuelDisconnectSecs, FAST ? 1 : 5, 60, 10),
-    ptsWin: intIn(s.tapDuelPtsWin, 0, 1000, 10), ptsDraw: intIn(s.tapDuelPtsDraw, 0, 1000, 3), ptsPlay: intIn(s.tapDuelPtsPlay, 0, 1000, 1) };   /* RANK POINTS: every game played, plus extra for a win or a draw */
+    ptsWin: intIn(s.tapDuelPtsWin, 0, 1000, 10), ptsDraw: intIn(s.tapDuelPtsDraw, 0, 1000, 3), ptsPlay: intIn(s.tapDuelPtsPlay, 0, 1000, 1),
+    /* the card rules (engine `cleanRules` holds the same defaults and ranges; a stored value that is out of range is ignored) */
+    handSize: intIn(s.tapDuelHandSize, 4, 8, 5), cutNeedsMatch: s.tapDuelCutNeedsMatch === true, lastCardRule: choiceIn(s.tapDuelLastCard, 'lastCardRule'), aceUnderAsk: choiceIn(s.tapDuelAceAsk, 'aceUnderAsk'),
+    maxVoluntaryPicks: intIn(s.tapDuelVolPicks, 0, 3, 1), twoAnswer: choiceIn(s.tapDuelTwoAnswer, 'twoAnswer') };   /* RANK POINTS: every game played, plus extra for a win or a draw */
 }
-function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.feePct, r.turnSecs, r.maxTimeouts, r.maxMinutes, r.maxTurns, r.cutLimit, r.searchSecs])).digest('hex').slice(0, 8); }
+function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.feePct, r.turnSecs, r.maxTimeouts, r.maxMinutes, r.maxTurns, r.cutLimit, r.searchSecs, r.handSize, r.cutNeedsMatch, r.lastCardRule, r.aceUnderAsk, r.maxVoluntaryPicks, r.twoAnswer])).digest('hex').slice(0, 8); }
 // What the winner is paid: the whole pot (both entry fees), less the owner's fee (0 by default).
 function payoutFor(stake, feePct) {
   const pot = stake * 2, fee = Math.floor(pot * (feePct || 0) / 100);
@@ -237,10 +241,11 @@ module.exports = function mountMatatu(ctx) {
       dropFromQueue(seat);
       try {
         const now = setNow(), id = crypto.randomBytes(9).toString('hex'), seed = crypto.randomBytes(32).toString('hex');
-        const g = E.newGame(seed, { maxTurns: R.maxTurns, maxMs: R.maxMinutes * 60000, turnMs: R.turnSecs * 1000, maxTimeouts: R.maxTimeouts, cutLimit: R.cutLimit });
+        const g = E.newGame(seed, { maxTurns: R.maxTurns, maxMs: R.maxMinutes * 60000, turnMs: R.turnSecs * 1000, maxTimeouts: R.maxTimeouts, cutLimit: R.cutLimit,
+          handSize: R.handSize, cutNeedsMatch: R.cutNeedsMatch, lastCardRule: R.lastCardRule, aceUnderAsk: R.aceUnderAsk, maxVoluntaryPicks: R.maxVoluntaryPicks, twoAnswer: R.twoAnswer });
         g.startedAt = now + DEAL_MS; g.createdAt = now;
         const duel = { id, stake: seat.stake, status: 'live', seats: [other.id, seat.id], g, createdAt: now, startAt: now + DEAL_MS, turnAt: now + DEAL_MS, turnMs: R.turnSecs * 1000, discMs: R.disconnectSecs * 1000, feePct: R.feePct, moves: [], evN: 0, evs: [], react: [[], []], reactN: [0, 0] };
-        await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seats: duel.seats, uids: [other.uid, seat.uid], tags: [other.tag, seat.tag], feePct: duel.feePct, commit: g.commit, seed, startAt: duel.startAt, createdAt: now });
+        await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seats: duel.seats, uids: [other.uid, seat.uid], tags: [other.tag, seat.tag], feePct: duel.feePct, commit: g.commit, seed, rules: g.o, startAt: duel.startAt, createdAt: now });
         duels.set(id, duel);
         const lg = pairLog.get(pairKey(other.uid, seat.uid)) || []; lg.push(now); pairLog.set(pairKey(other.uid, seat.uid), lg);
         for (const s of [other, seat]) { s.status = 'matched'; s.duelId = id; }
@@ -479,7 +484,8 @@ module.exports = function mountMatatu(ctx) {
       const mine = activeByUser.get(uid), seat = mine ? seats.get(mine) : null;
       const hist = await db.collection('tapSeats').where('userId', '==', uid).where('status', '==', 'done').orderBy('createdAt', 'desc').limit(12).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', enabled: true, v: versionOf(R), feePct: R.feePct, tiers: R.stakes.map((s, i) => ({ tier: i, stake: s, win: payoutFor(s, R.feePct).payout })), online: playersNow(),
-        rules: { turnSecs: R.turnSecs, maxTurns: R.maxTurns, maxMinutes: R.maxMinutes, cutLimit: R.cutLimit, searchSecs: R.searchSecs, maxTimeouts: R.maxTimeouts, disconnectSecs: R.disconnectSecs, ptsWin: R.ptsWin, ptsDraw: R.ptsDraw, ptsPlay: R.ptsPlay },
+        rules: { turnSecs: R.turnSecs, maxTurns: R.maxTurns, maxMinutes: R.maxMinutes, cutLimit: R.cutLimit, searchSecs: R.searchSecs, maxTimeouts: R.maxTimeouts, disconnectSecs: R.disconnectSecs, ptsWin: R.ptsWin, ptsDraw: R.ptsDraw, ptsPlay: R.ptsPlay,
+          handSize: R.handSize, cutNeedsMatch: R.cutNeedsMatch, lastCardRule: R.lastCardRule, aceUnderAsk: R.aceUnderAsk, maxVoluntaryPicks: R.maxVoluntaryPicks, twoAnswer: R.twoAnswer },
         needsDeposit: R.needsDeposit, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake } : null,
         history: hist.docs.map(d => { const x = d.data(); return { id: d.id, result: x.result, stake: x.stake, net: x.net || 0, myCards: x.myTaps || 0, oppCards: x.oppTaps || 0, myTotal: x.myTotal || 0, oppTotal: x.oppTotal || 0, why: x.why || '', pts: x.pts || 0, tag: x.oppTag || '', at: x.finishedAt || 0 }; }) });
     } catch (e) { console.error('Matatu config:', e.message); err(res, 500, 'Could not load Matatu'); }
@@ -697,7 +703,8 @@ module.exports = function mountMatatu(ctx) {
       }
       let waiting = 0, held = 0; for (const q of queue.values()) for (const id of q) { const s = seats.get(id); if (s && s.status === 'waiting') { waiting++; held += s.stake; } }
       for (const d of duels.values()) if (d.status !== 'done') held += d.stake * 2;
-      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, needsDeposit: R.needsDeposit, rules: { turnSecs: R.turnSecs, maxTimeouts: R.maxTimeouts, maxMinutes: R.maxMinutes, maxTurns: R.maxTurns, cutLimit: R.cutLimit, searchSecs: R.searchSecs, pairLimit: R.pairLimit, disconnectSecs: R.disconnectSecs, ptsWin: R.ptsWin, ptsDraw: R.ptsDraw, ptsPlay: R.ptsPlay },
+      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, needsDeposit: R.needsDeposit, rules: { turnSecs: R.turnSecs, maxTimeouts: R.maxTimeouts, maxMinutes: R.maxMinutes, maxTurns: R.maxTurns, cutLimit: R.cutLimit, searchSecs: R.searchSecs, pairLimit: R.pairLimit, disconnectSecs: R.disconnectSecs, ptsWin: R.ptsWin, ptsDraw: R.ptsDraw, ptsPlay: R.ptsPlay,
+          handSize: R.handSize, cutNeedsMatch: R.cutNeedsMatch, lastCardRule: R.lastCardRule, aceUnderAsk: R.aceUnderAsk, maxVoluntaryPicks: R.maxVoluntaryPicks, twoAnswer: R.twoAnswer },
         online: playersNow(), waiting, held, live: liveOut, duels: duelsOut, earned: duelsOut.reduce((n, d) => n + (d.fee || 0), 0) });
     } catch (e) { console.error('Matatu admin:', e.message); err(res, 500, 'Could not load Matatu'); }
   });
@@ -710,13 +717,18 @@ module.exports = function mountMatatu(ctx) {
       const fee = Number(b.feePct === undefined ? 0 : b.feePct);
       if (!Number.isFinite(fee) || fee < 0 || fee > 50) return err(res, 400, 'The fee must be from 0 to 50 percent.');
       const chk = (v, lo, hi, what) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`${what}: a whole number from ${lo} to ${hi}.`); return n; };
+      const bool = (v, d, what) => { if (v === undefined) return d; if (v !== true && v !== false) throw new Error(`${what}: yes or no.`); return v; };
+      const pickOne = (v, key, what) => { if (v === undefined) return E.DEFAULTS[key]; if (!E.RULE_CHOICES[key].includes(v)) throw new Error(`${what}: one of ${E.RULE_CHOICES[key].join(', ')}.`); return v; };
       let rl; try {
         rl = { tapDuelTurnSecs: chk(b.turnSecs === undefined ? 20 : b.turnSecs, FAST ? 1 : 8, 90, 'Seconds for each turn'), tapDuelTimeoutRule: 2, tapDuelMaxTimeouts: chk(b.maxTimeouts === undefined ? 1 : b.maxTimeouts, 1, 10, 'Missed turns in a row'),
           tapDuelMaxMinutes: chk(b.maxMinutes === undefined ? 10 : b.maxMinutes, 2, 60, 'Longest game in minutes'), tapDuelMaxTurns: chk(b.maxTurns === undefined ? 60 : b.maxTurns, 10, 300, 'Longest game in turns'),
           tapDuelCutLimit: chk(b.cutLimit === undefined ? 25 : b.cutLimit, 10, 40, 'The cut total'), tapDuelSearchSecs: chk(b.searchSecs === undefined ? 30 : b.searchSecs, FAST ? 1 : 10, 120, 'Seconds to find an opponent'),
           tapDuelPairLimit: chk(b.pairLimit === undefined ? 4 : b.pairLimit, 1, 50, 'Games per hour between the same two players'),
           tapDuelDisconnectSecs: chk(b.disconnectSecs === undefined ? 10 : b.disconnectSecs, FAST ? 1 : 5, 60, 'Seconds without a connection before a player loses'),
-          tapDuelPtsWin: chk(b.ptsWin === undefined ? 10 : b.ptsWin, 0, 1000, 'Points for a win'), tapDuelPtsDraw: chk(b.ptsDraw === undefined ? 3 : b.ptsDraw, 0, 1000, 'Points for a draw'), tapDuelPtsPlay: chk(b.ptsPlay === undefined ? 1 : b.ptsPlay, 0, 1000, 'Points for every game played') };
+          tapDuelPtsWin: chk(b.ptsWin === undefined ? 10 : b.ptsWin, 0, 1000, 'Points for a win'), tapDuelPtsDraw: chk(b.ptsDraw === undefined ? 3 : b.ptsDraw, 0, 1000, 'Points for a draw'), tapDuelPtsPlay: chk(b.ptsPlay === undefined ? 1 : b.ptsPlay, 0, 1000, 'Points for every game played'),
+          tapDuelHandSize: chk(b.handSize === undefined ? 5 : b.handSize, 4, 8, 'Cards dealt to each player'), tapDuelVolPicks: chk(b.maxVoluntaryPicks === undefined ? 1 : b.maxVoluntaryPicks, 0, 3, 'Picks allowed while holding a playable card'),
+          tapDuelCutNeedsMatch: bool(b.cutNeedsMatch, false, 'The cutter must match the table'), tapDuelLastCard: pickOne(b.lastCardRule, 'lastCardRule', 'Last card rule'),
+          tapDuelAceAsk: pickOne(b.aceUnderAsk, 'aceUnderAsk', 'Ace under an ask'), tapDuelTwoAnswer: pickOne(b.twoAnswer, 'twoAnswer', 'A 2 answered by a 2') };
       } catch (e) { return err(res, 400, e.message); }
       const doc = Object.assign({ tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false }, rl);
       await db.collection('settings').doc('main').set(doc, { merge: true });
@@ -732,7 +744,7 @@ module.exports = function mountMatatu(ctx) {
       const d = await db.collection('tapDuels').doc(String(req.query.id || '')).get();
       if (!d.exists) return err(res, 404, 'No such game');
       const x = d.data(); if (x.status !== 'done') return err(res, 409, 'The game is not finished yet.');
-      res.json({ status: 'success', id: d.id, stake: x.stake, tags: x.tags || [], commit: x.commit || '', seed: x.seed || '', moves: x.moves || [], outcome: x.outcome || null, createdAt: x.createdAt || 0, finishedAt: x.finishedAt || 0 });
+      res.json({ status: 'success', id: d.id, stake: x.stake, tags: x.tags || [], commit: x.commit || '', seed: x.seed || '', rules: x.rules || null, moves: x.moves || [], outcome: x.outcome || null, createdAt: x.createdAt || 0, finishedAt: x.finishedAt || 0 });
     } catch (e) { err(res, 500, 'Could not load the game'); }
   });
   // the owner voids a live game: both entry fees go back, once

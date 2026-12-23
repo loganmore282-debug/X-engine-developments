@@ -36,18 +36,39 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   ok(!mv(g, 1, { t: 'play', c: '5S' }).ok, 'a card you do not hold is refused');
   ok(!mv(g, 1, { t: 'play', c: 'ZZ' }).ok && !mv(g, 1, { t: 'nope' }).ok, 'nonsense moves are refused');
 }
-// ---------- no valid card: pick one ----------
+// ---------- picking: one card per pick, also with a valid card in hand; any valid card may be played afterwards ----------
 {
   let g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '9H'] });   // the top of the stock is 9H: it matches the 9S
   ok(E.options(g, 0).draw && !E.options(g, 0).play.length, 'with no valid card the player may pick');
-  let r = mv(g, 0, { t: 'draw' }); ok(r.ok && g.hands[0].includes('9H') && g.drawn === '9H' && g.turn === 0, 'a picked card that fits may be played');
-  ok(E.options(g, 0).pass && E.options(g, 0).play.join() === '9H' && !E.options(g, 0).draw, 'after a pick: play that card or forfeit, no second pick');
+  let r = mv(g, 0, { t: 'draw' }); ok(r.ok && g.hands[0].includes('9H') && g.drawn === '9H' && g.turn === 0 && r.ev.length === 1 && r.ev[0].n === 1, 'a picked card that fits keeps the turn');
+  ok(E.options(g, 0).play.join() === '9H' && !E.options(g, 0).draw && !E.options(g, 0).pass, 'after a pick: play it; no second pick; no pass button');
   ok(!mv(g, 0, { t: 'draw' }).ok, 'no second pick');
-  ok(!mv(g, 0, { t: 'play', c: '5H' }).ok, 'after a pick only the picked card may be played');
-  g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '9H'] }); mv(g, 0, { t: 'draw' }); r = mv(g, 0, { t: 'pass' }); ok(r.ok && g.turn === 1 && g.hands[0].includes('9H'), 'forfeiting after a pick keeps the card and passes the turn');
-  g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: ['9H', '4C'] }); r = mv(g, 0, { t: 'draw' }); ok(r.ok && g.turn === 1 && g.hands[0].length === 3, 'a picked card that does not fit forfeits the turn at once');
-  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S' }); ok(!mv(g, 0, { t: 'draw' }).ok, 'you cannot pick while you hold a valid card');
-  ok(!mv(g, 0, { t: 'pass' }).ok, 'you cannot forfeit without picking');
+  ok(mv(g, 0, { t: 'play', c: '9H' }).ok && g.turn === 1, 'and playing it passes the turn');
+  g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '9H'] }); mv(g, 0, { t: 'draw' }); r = mv(g, 0, { t: 'pass' }); ok(r.ok && g.turn === 1 && g.hands[0].includes('9H'), 'the old {pass} move still ends the turn after a pick (old callers only)');
+  g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: ['9H', '4C'] }); r = mv(g, 0, { t: 'draw' }); ok(r.ok && g.turn === 1 && g.hands[0].length === 3 && g.drawn === null, 'a pick that leaves nothing valid passes the turn at once');
+  // a valid card in hand: the player may still pick (one card), and then any valid card may be played
+  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '5S'] });
+  ok(E.options(g, 0).draw && E.options(g, 0).play.join() === '9H', 'with a valid card in hand the player may still pick');
+  r = mv(g, 0, { t: 'draw' }); ok(r.ok && g.turn === 0 && g.hands[0].join() === '9H,KD,5S' && g.picks === 1, 'a voluntary pick takes ONE card and the turn goes on');
+  ok(E.options(g, 0).play.join() === '9H,5S' && !E.options(g, 0).draw, 'now both the old and the new valid card may be played, and no second pick');
+  ok(!mv(g, 0, { t: 'draw' }).ok, 'a second voluntary pick is refused (default one per turn)');
+  ok(mv(g, 0, { t: 'play', c: '9H' }).ok && g.turn === 1 && g.hands[0].join() === 'KD,5S', 'any valid card of the hand may be played after the pick (not only the picked one)');
+  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '6D'] }); mv(g, 0, { t: 'draw' });
+  ok(g.turn === 0 && E.options(g, 0).play.join() === '9H', 'a voluntary pick of a useless card keeps the turn while a valid card is held');
+  ok(mv(g, 0, { t: 'pass' }).ok && g.turn === 1, '(the old pass move may still end it)');
+  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S' }); ok(!mv(g, 0, { t: 'pass' }).ok, 'you cannot forfeit without picking');
+  // the number of voluntary picks is a setting
+  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S', o: { maxVoluntaryPicks: 0 } }); ok(!E.options(g, 0).draw && !mv(g, 0, { t: 'draw' }).ok, 'maxVoluntaryPicks 0 = the old rule: no pick while a card can be played');
+  g = game({ a: ['5H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '9H'], o: { maxVoluntaryPicks: 0 } }); mv(g, 0, { t: 'draw' });
+  ok(g.turn === 0 && !E.options(g, 0).draw, 'with 0, a forced pick that fits still gets exactly one pick');
+  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S', stock: ['4C', '6D', '3H', '2H'], o: { maxVoluntaryPicks: 2 } });
+  ok(mv(g, 0, { t: 'draw' }).ok && mv(g, 0, { t: 'draw' }).ok && !mv(g, 0, { t: 'draw' }).ok && g.hands[0].length === 4, 'with 2 the player may pick twice, not three times');
+  // a pick still works when the stock is empty only if the table can refill it; a voluntary pick with nothing to pick is refused
+  g = game({ a: ['9H', 'KD'], b: ['3C'], top: '9S', stock: [] }); g.table = ['9S']; ok(!E.options(g, 0).draw && !mv(g, 0, { t: 'draw' }).ok, 'no voluntary pick when no card is left anywhere');
+  // picks start again with every turn
+  g = game({ a: ['9H', 'KD'], b: ['9D', 'QS'], top: '9S', stock: ['4C', '6D', '3H', '2H'] }); mv(g, 0, { t: 'draw' }); mv(g, 0, { t: 'play', c: '9H' }); mv(g, 1, { t: 'draw' });
+  ok(g.picks === 1 && g.turn === 1, 'the other player has a pick of their own');
+  mv(g, 1, { t: 'play', c: '9D' }); ok(g.turn === 0 && g.picks === 0 && E.options(g, 0).draw, 'and the count starts again on the next turn');
 }
 // ---------- the Ace asks for a suit ----------
 {
@@ -59,8 +80,30 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   ok(mv(g, 1, { t: 'play', c: 'QH' }).ok && g.ask === null, 'playing the asked suit clears the ask');
   g = game({ a: ['AS', '5C', 'KD'], b: ['3C', '4D'], top: '9S' }); mv(g, 0, { t: 'play', c: 'AS', suit: 'H' });
   ok(E.options(g, 1).draw, 'with no card of the asked suit the player picks');
-  g = game({ a: ['AS'], b: ['3C'], top: '9S' }); ok(!mv(g, 0, { t: 'play', c: 'AS', suit: 'H' }).ok, 'an Ace cannot be the last card');
+  g = game({ a: ['AS'], b: ['3C'], top: '9S', o: { lastCardRule: 'strict' } }); ok(!mv(g, 0, { t: 'play', c: 'AS', suit: 'H' }).ok, 'under the strict last-card rule an Ace cannot be the last card');
 }
+// ---------- the Ace plays on ANY card, and how it is asked for ----------
+{
+  let g = game({ a: ['AD', '5C'], b: ['3C', '4D', 'QH'], top: '9S' });
+  ok(E.options(g, 0).play.join() === 'AD', 'an Ace of another suit and another number is valid on the table card');
+  ok(E.fits(g, 'AD') && E.fits(g, 'AH') && !E.fits(g, '5C'), 'an Ace fits any card; a 5 of clubs on a 9 of spades does not');
+  let r = mv(g, 0, { t: 'play', c: 'AD', suit: 'C' }); ok(r.ok && g.ask === 'C' && g.turn === 1 && E.top(g) === 'AD' && r.ev.some(e => e.t === 'ask' && e.suit === 'C'), 'playing it names the suit and the ask is set');
+  ok(E.options(g, 1).play.join() === '3C' && !E.options(g, 1).play.includes('4D'), 'the opponent is shown only the asked suit');
+  // the ask stays across a failed pick and a pick by the asker's turn, and goes only when the asked suit is played
+  g = game({ a: ['AD', '5C'], b: ['3H', '4D'], top: '9S', stock: ['KC', '6S', '9H'] }); mv(g, 0, { t: 'play', c: 'AD', suit: 'C' });
+  mv(g, 1, { t: 'draw' }); ok(g.ask === 'C' && g.turn === 0 && g.hands[1].length === 3, 'the opponent picks a card that is not a club: the turn goes back and the ask stays up');
+  g = game({ a: ['AD', '5C', '6C'], b: ['3H', '4D'], top: '9S', stock: ['KC', '4S'] }); mv(g, 0, { t: 'play', c: 'AD', suit: 'C' }); mv(g, 1, { t: 'draw' }); mv(g, 0, { t: 'play', c: '5C' });
+  ok(g.ask === null && g.turn === 1, 'a card of the asked suit played by anyone ends the ask');
+  // under an ask an Ace must be of the asked suit (default)
+  g = game({ a: ['AD'], b: ['AH', 'AC', '3C'], top: '9S', turn: 1, ask: 'C' });
+  ok(E.options(g, 1).play.join() === 'AC,3C' && !E.fits(g, 'AH'), 'under an ask for clubs the Ace of hearts is not valid, the Ace of clubs is');
+  ok(!mv(g, 1, { t: 'play', c: 'AH', suit: 'S' }).ok, 'and an Ace of the wrong suit is refused');
+  r = mv(g, 1, { t: 'play', c: 'AC', suit: 'D' }); ok(r.ok && g.ask === 'D' && g.turn === 0, 'the Ace of clubs answers the ask and asks for diamonds');
+  g = game({ a: ['AD'], b: ['AH', '3C'], top: '9S', turn: 1, ask: 'C', o: { aceUnderAsk: 'any' } }); ok(E.options(g, 1).play.join() === 'AH,3C' && mv(g, 1, { t: 'play', c: 'AH', suit: 'S' }).ok && g.ask === 'S', 'aceUnderAsk "any": an Ace may answer any ask and replaces it');
+  // an Ace cannot answer a 2 penalty (only a 2 can)
+  g = game({ a: ['AD', '2S'], b: ['2H', 'AC', '4D'], top: '9S', pending: 2, turn: 1 }); ok(E.options(g, 1).play.join() === '2H', 'under a penalty only a 2 is valid, not an Ace');
+}
+
 // ---------- the 2: the opponent picks two AUTOMATICALLY, unless they hold a 2 to answer with ----------
 {
   // no 2 in the other hand: the two cards are picked at once, inside the same move, and the turn comes back to the player of the 2
@@ -89,8 +132,8 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   g = game({ a: ['2S', '2D', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); r = mv(g, 1, { t: 'play', c: '2H' });
   ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[0].length === 3, 'a stack of 2s: the answer ends the penalty and nobody is made to pick');
   // a LONE last 2 can never be played, so it cannot answer: the picker picks automatically
-  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'] }); r = mv(g, 0, { t: 'play', c: '2S' });
-  ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[1].length === 3 && r.ev[1].auto && r.ev[1].cards.join() === '6H,5D', 'a lone 2 cannot answer, so the player holding only a 2 picks automatically');
+  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'], o: { lastCardRule: 'strict' } }); r = mv(g, 0, { t: 'play', c: '2S' });
+  ok(r.ok && g.pending === 0 && g.turn === 0 && g.hands[1].length === 3 && r.ev[1].auto && r.ev[1].cards.join() === '6H,5D', 'strict last card: a lone 2 cannot answer, so the player holding only a 2 picks automatically');
   // the picker holds two cards, one of them a 2: the 2 may be played, so they choose
   g = game({ a: ['2S', '5C'], b: ['2H', '4D'], top: '9S' }); r = mv(g, 0, { t: 'play', c: '2S' }); ok(g.pending === 2 && g.turn === 1 && g.hands[1].length === 2, 'two cards with a 2 among them: they choose');
   // a hand of one 2 plus a string: an 8 played by the same player first, then the 2: still automatic
@@ -117,13 +160,65 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
   const all = [].concat(g.hands[0], g.hands[1], g.stock, g.table); ok(all.length === 9 && new Set(all).size === all.length, 'no card is lost or doubled around the automatic pick');
   // the game ends only by emptying: a 2 can never be the last card, so a 2 never ends the game
   g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S' }); mv(g, 0, { t: 'play', c: '2S' }); ok(!g.over && g.hands[0].length === 1, 'playing the second-to-last card as a 2 does not end the game: the player is left with one card');
-  g = game({ a: ['2S'], b: ['3C', '4D'], top: '9S' }); ok(!mv(g, 0, { t: 'play', c: '2S' }).ok, 'and the last card can never be a 2');
+  g = game({ a: ['2S'], b: ['3C', '4D'], top: '9S', o: { lastCardRule: 'strict' } }); ok(!mv(g, 0, { t: 'play', c: '2S' }).ok, 'strict: the last card can never be a 2');
   ok(!E.options(g, 0).play.includes('2S'), 'and the phone does not offer it');
   // a lone 2 cannot answer, and with a penalty owed and a manual draw state nothing else changes
-  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'] }); mv(g, 0, { t: 'play', c: '2S' }); ok(!mv(g, 1, { t: 'play', c: '2H' }).ok, 'a lone 2 is not playable (and there is nothing left to answer anyway)');
+  g = game({ a: ['2S', '5C'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'], o: { lastCardRule: 'strict' } }); mv(g, 0, { t: 'play', c: '2S' }); ok(!mv(g, 1, { t: 'play', c: '2H' }).ok, 'strict: a lone 2 is not playable (and there is nothing left to answer anyway)');
   g = game({ a: ['2S', '5C'], b: ['3C', '4D'], top: '9S', pending: 2, turn: 1 }); ok(E.options(g, 1).draw && !E.options(g, 1).play.length, 'a penalty state from outside still offers the pick (manual path kept)');
   r = mv(g, 1, { t: 'draw' }); ok(r.ok && g.hands[1].length === 4 && r.ev[0].auto === undefined, 'the manual pick still works and is not marked automatic');
 }
+// ---------- a 2 on a 2: 'silence' (default) or 'bounce' ----------
+{
+  const mk = o => game({ a: ['2S', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S', stock: ['KC', '5D', '6H', '9D'], o });
+  // default = silence: the answering 2 cancels the penalty, nobody picks
+  let g = mk(); mv(g, 0, { t: 'play', c: '2S' }); let r = mv(g, 1, { t: 'play', c: '2H' });
+  ok(g.o.twoAnswer === 'silence' && r.ok && g.pending === 0 && g.turn === 0 && g.hands[0].length === 2 && g.hands[1].length === 2 && r.ev.some(e => e.t === 'silenced') && !r.ev.some(e => e.t === 'bounce' || e.t === 'draw'), 'silence (default): the answering 2 cancels the penalty, nobody picks, the first player moves');
+  g = mk({ twoAnswer: 'silence' }); mv(g, 0, { t: 'play', c: '2S' }); mv(g, 1, { t: 'play', c: '2H' }); ok(g.pending === 0 && g.hands[0].length === 2, 'silence set by name behaves the same');
+  // bounce: the exactly-2 penalty goes back to the player of the first 2, who has no 2 and picks (automatically)
+  g = mk({ twoAnswer: 'bounce' }); mv(g, 0, { t: 'play', c: '2S' }); ok(g.pending === 2 && g.turn === 1, 'bounce: the first 2 waits for an answer as usual');
+  r = mv(g, 1, { t: 'play', c: '2H' });
+  ok(r.ok && g.pending === 0 && g.hands[0].length === 4 && g.hands[1].length === 2 && E.top(g) === '2H', 'bounce: the answering 2 sends the penalty back, the first player (no 2) picks exactly 2 cards');
+  ok(r.ev.map(e => e.t).join() === 'play,bounce,draw' && r.ev[2].seat === 0 && r.ev[2].n === 2 && r.ev[2].auto === true && r.ev[2].cards.join() === '9D,6H', 'the events: play, bounce, then the automatic pick of the FIRST player');
+  ok(g.turn === 1 && g.hands[0].slice(-2).join() === '9D,6H', 'then the turn goes to the player of the last 2 (the one who bounced)');
+  ok(E.view(g, 1).pending === 0 && E.view(g, 0).can.draw === false, 'nothing is owed afterwards');
+  // bounce again: the first player holds another 2 and chooses: bounce back (a pick is never 4)
+  g = game({ a: ['2S', '2D', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S', stock: ['KC', '5D', '6H', '9D'], o: { twoAnswer: 'bounce' } }); mv(g, 0, { t: 'play', c: '2S' }); r = mv(g, 1, { t: 'play', c: '2H' });
+  ok(r.ok && g.pending === 2 && g.turn === 0 && E.options(g, 0).play.join() === '2D' && E.options(g, 0).draw && !r.ev.some(e => e.t === 'draw'), 'bounce: a first player who holds a 2 may bounce it again (the penalty is still 2, nobody picked yet)');
+  r = mv(g, 0, { t: 'play', c: '2D' }); ok(r.ok && g.pending === 0 && g.hands[1].length === 4 && g.turn === 0 && r.ev[2].seat === 1 && r.ev[2].n === 2, 'the second bounce: the other player (no 2 left) picks exactly 2, never 4, and the turn goes to the player of the last 2');
+  // ... or the first player picks the 2 cards by hand
+  g = game({ a: ['2S', '2D', '5C', 'KD'], b: ['2H', '4D', 'QH'], top: '9S', stock: ['KC', '5D', '6H', '9D'], o: { twoAnswer: 'bounce' } }); mv(g, 0, { t: 'play', c: '2S' }); mv(g, 1, { t: 'play', c: '2H' }); r = mv(g, 0, { t: 'draw' });
+  ok(r.ok && g.pending === 0 && g.hands[0].length === 5 && g.turn === 1 && !r.ev[0].auto, 'bounce: or the first player picks the 2 cards by hand, then the turn goes to the player of the last 2');
+  // bounce when the 2 that answers is the answerer's last card: they empty their hand and win
+  g = game({ a: ['2S', '5C', 'KD'], b: ['2H'], top: '9S', stock: ['KC', '5D', '6H'], o: { twoAnswer: 'bounce' } }); mv(g, 0, { t: 'play', c: '2S' });
+  ok(g.pending === 2 && g.turn === 1 && E.options(g, 1).play.join() === '2H', 'a lone 2 may answer (default last-card rule)');
+  r = mv(g, 1, { t: 'play', c: '2H' }); ok(g.over && g.winner === 1 && g.reason === 'emptied' && !r.ev.some(e => e.t === 'draw'), 'and finishing on it wins at once, whatever the two-answer mode');
+  // the turn limit and the stock: the bounced pick still works with a short stock
+  g = game({ a: ['2S', '5C'], b: ['2H', '4D'], top: '9S', stock: ['KC'], o: { twoAnswer: 'bounce' } }); g.table = ['3D', '9S']; mv(g, 0, { t: 'play', c: '2S' }); mv(g, 1, { t: 'play', c: '2H' });
+  ok(g.hands[0].length === 3 && g.pending === 0 && [].concat(g.hands[0], g.hands[1], g.stock, g.table).length === 7, 'a bounced pick with a short stock reshuffles the table as usual and loses no card');
+  // 2 answered under a penalty still needs a 2 (an Ace does not answer), in both modes
+  for (const m of ['silence', 'bounce']) { g = game({ a: ['2S', '5C'], b: ['AH', '2D', '4D'], top: '9S', o: { twoAnswer: m } }); mv(g, 0, { t: 'play', c: '2S' }); ok(!mv(g, 1, { t: 'play', c: 'AH', suit: 'S' }).ok && E.options(g, 1).play.join() === '2D', m + ': only a 2 answers a 2'); }
+  ok(E.newGame(seed(), { twoAnswer: 'x' }).o.twoAnswer === 'silence' && E.newGame(seed(), { twoAnswer: 'bounce' }).o.twoAnswer === 'bounce', 'a bad twoAnswer falls back to silence');
+}
+// ---------- the hand size and the rule settings travel with the game ----------
+{
+  for (const n of [4, 5, 6, 7, 8]) {
+    const sd = seed(), g = E.newGame(sd, { handSize: n }), all = [].concat(g.hands[0], g.hands[1], g.stock, g.table);
+    ok(g.hands[0].length === n && g.hands[1].length === n && all.length === 52 && new Set(all).size === 52 && g.o.handSize === n, 'handSize ' + n + ': each player is dealt ' + n + ' cards, all 52 cards are still there');
+    const want = E.deckFor(sd), h0 = [], h1 = []; for (let i = 0; i < n; i++) { h0.push(want.pop()); h1.push(want.pop()); }
+    ok(h0.join() === g.hands[0].join() && h1.join() === g.hands[1].join() && E.view(g, 0).rules.handSize === n, 'handSize ' + n + ': anyone can rebuild both hands from the seed and the stored rules');
+  }
+  for (const bad of [3, 9, 5.5, 'x', null, -1, NaN]) ok(E.newGame(seed(), { handSize: bad }).hands[0].length === 5, 'a handSize of ' + String(bad) + ' is ignored (5)');
+  const d = E.newGame(seed()).o; ok(d.handSize === 5 && d.cutLimit === 25 && d.cutNeedsMatch === false && d.lastCardRule === 'none' && d.aceUnderAsk === 'asked-suit-only' && d.maxVoluntaryPicks === 1 && d.twoAnswer === 'silence', 'the defaults: 5 cards, cut under 25, no match needed, any last card, Ace asked-suit-only under an ask, 1 voluntary pick, silence');
+  const opts = { handSize: 7, cutLimit: 30, cutNeedsMatch: true, lastCardRule: 'strict', aceUnderAsk: 'any', maxVoluntaryPicks: 2, twoAnswer: 'bounce' }, gg = E.newGame(seed(), opts);
+  opts.handSize = 4; opts.twoAnswer = 'silence';
+  ok(JSON.stringify(E.rulesOf(gg)) === JSON.stringify({ handSize: 7, cutLimit: 30, cutNeedsMatch: true, lastCardRule: 'strict', aceUnderAsk: 'any', maxVoluntaryPicks: 2, twoAnswer: 'bounce' }), 'the game keeps its own copy of the rules (a later change of the settings does not reach it)');
+  ok(JSON.stringify(E.view(gg, 0).rules) === JSON.stringify(E.rulesOf(gg)) && JSON.stringify(JSON.parse(JSON.stringify(gg)).o) === JSON.stringify(gg.o), 'the phone view and a stored copy of the game carry the same rules');
+  ok(E.newGame(seed(), { cutLimit: 5 }).o.cutLimit === 25 && E.newGame(seed(), { cutLimit: 41 }).o.cutLimit === 25 && E.newGame(seed(), { cutLimit: 10 }).o.cutLimit === 10 && E.newGame(seed(), { maxVoluntaryPicks: 4 }).o.maxVoluntaryPicks === 1 && E.newGame(seed(), { maxVoluntaryPicks: 0 }).o.maxVoluntaryPicks === 0, 'out-of-range numbers fall back to the default, edges are accepted');
+  ok(E.newGame(seed(), { cutNeedsMatch: 'yes' }).o.cutNeedsMatch === false, 'cutNeedsMatch is only ever true or false');
+  // a running game is not touched by the settings: the rules of the stored game decide
+  const g1 = game({ a: ['8S'], b: ['3C'], top: '9S', o: { lastCardRule: 'strict' } }); ok(!mv(g1, 0, { t: 'play', c: '8S' }).ok, 'a game started under strict stays strict');
+}
+
 // ---------- 8 and Jack: string ----------
 {
   let g = game({ a: ['8S', '5S', 'KD'], b: ['3C'], top: '9S' });
@@ -137,26 +232,69 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
 // ---------- the last card ----------
 {
   let g = game({ a: ['5S'], b: ['3C'], top: '9S' }); let r = mv(g, 0, { t: 'play', c: '5S' }); ok(r.ok && g.over && g.winner === 0 && g.reason === 'emptied', 'playing the last card wins');
-  g = game({ a: ['8S'], b: ['3C'], top: '9S', stock: ['4C'] }); ok(!mv(g, 0, { t: 'play', c: '8S' }).ok, 'a special card cannot be the last card');
-  ok(E.options(g, 0).draw && !E.options(g, 0).play.length, 'the player is told to pick instead');
+  // default 'none': ANY valid card may finish the game, special or not
+  for (const [c, top] of [['8S', '9S'], ['JS', '9S'], ['2S', '9S'], ['AH', '9S'], ['KS', '9S'], ['QS', '9S'], ['5S', '9S']]) {
+    g = game({ a: [c], b: ['3C', '4D'], top, stock: ['4C'] }); r = mv(g, 0, { t: 'play', c, suit: E.rankOf(c) === 'A' ? 'H' : undefined });
+    ok(r.ok && g.over && g.winner === 0 && g.reason === 'emptied' && g.hands[0].length === 0 && g.pending === 0 && g.ask === null && !g.string, 'last card ' + c + ': the game simply ends and the player wins (no ask, no penalty, no extra turn)');
+    ok(!r.ev.some(e => ['ask', 'draw', 'silenced', 'bounce'].includes(e.t)), 'last card ' + c + ': no ask, pick or answer event follows');
+  }
+  g = game({ a: ['AH'], b: ['3C', '4D'], top: '9S' }); ok(E.options(g, 0).play.join() === 'AH' && mv(g, 0, { t: 'play', c: 'AH' }).ok && g.over, 'an Ace that finishes needs no suit named');
+  g = game({ a: ['2S'], b: ['3C', '4D'], top: '9S', stock: ['KC', '5D', '6H'] }); mv(g, 0, { t: 'play', c: '2S' }); ok(g.over && g.hands[1].length === 2, 'a finishing 2 makes nobody pick');
+  g = game({ a: ['2S'], b: ['2H', '4D'], top: '9S', pending: 2, turn: 0 }); ok(E.options(g, 0).play.join() === '2S' && mv(g, 0, { t: 'play', c: '2S' }).ok && g.over && g.winner === 0, 'a lone 2 may answer a 2 and win by emptying the hand');
+  g = game({ a: ['KS'], b: ['3C'], top: '9S' }); ok(mv(g, 0, { t: 'play', c: 'KS' }).ok && g.over, 'a King finishes too (it was never restricted: only the table match counts)');
+  g = game({ a: ['KC'], b: ['3C'], top: '9S' }); ok(!mv(g, 0, { t: 'play', c: 'KC' }).ok && !g.over, 'a card that does not match is still refused, even as the last card');
   g = game({ a: ['8S', '5S'], b: ['3C'], top: '9S' }); mv(g, 0, { t: 'play', c: '8S' }); r = mv(g, 0, { t: 'play', c: '5S' }); ok(g.over && g.winner === 0, 'an 8 then a plain last card wins in one turn');
   g = game({ a: ['5S'], b: ['3C'], top: '9S', turn: 0 }); g.drawn = null; ok(E.options(g, 0).play.join() === '5S', 'a plain last card is offered');
+  // 'strict' = the old rule
+  for (const c of ['8S', 'JS', '2S', 'AS']) {
+    g = game({ a: [c], b: ['3C'], top: '9S', stock: ['4C'], o: { lastCardRule: 'strict' } });
+    ok(!mv(g, 0, { t: 'play', c, suit: 'H' }).ok && !g.over && !E.options(g, 0).play.includes(c) && E.options(g, 0).draw, 'strict: ' + c + ' cannot be the last card, the player is told to pick');
+  }
+  for (const c of ['KS', 'QS', '5S']) { g = game({ a: [c], b: ['3C'], top: '9S', o: { lastCardRule: 'strict' } }); ok(mv(g, 0, { t: 'play', c }).ok && g.over && g.winner === 0, 'strict: ' + c + ' may still finish'); }
+  g = game({ a: ['8S'], b: ['3C'], top: '9S', stock: ['4C'], o: { lastCardRule: 'strict' } }); mv(g, 0, { t: 'draw' }); ok(g.turn === 0 && g.hands[0].length === 2 && E.options(g, 0).play.join() === '8S', 'strict: after the pick the 8 is no longer the last card, so it may be played');
+  g = game({ a: ['5S'], b: ['3C'], top: '9S', stock: ['8S'], o: { lastCardRule: 'strict' } }); ok(E.options(g, 0).play.join() === '5S', 'strict: a plain last card is offered');
+  // the setting is checked and kept in the game
+  ok(E.newGame(seed(), { lastCardRule: 'nonsense' }).o.lastCardRule === 'none' && E.newGame(seed(), { lastCardRule: 'strict' }).o.lastCardRule === 'strict', 'a bad lastCardRule falls back to none; strict is kept');
 }
-// ---------- the cutter ----------
+// ---------- the cutter: PLAYING the 7 of the cutter suit is the cut ----------
 {
   let g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD', '5S'], top: '9S', cut: 'H' });
-  ok(E.options(g, 0).cut, 'the 7 of the cutter suit may cut (the rest adds up to 7)');
-  let r = mv(g, 0, { t: 'cut' }); ok(r.ok && g.over && g.winner === 0 && g.reason === 'cut' && g.totals[0] === 7 && g.totals[1] === 30, 'a cut with the lower total wins');
-  g = game({ a: ['7H', '4C', '3D'], b: ['2C', '1' === 'x' ? '' : 'AD'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'cut' }); ok(g.over && g.winner === 1, 'a cutter whose total is higher loses (7 against 3)');
-  g = game({ a: ['7H', '4C', '3D'], b: ['4D', '3S'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'cut' }); ok(g.over && g.winner === null && g.totals.join() === '7,7', 'equal totals are a draw');
-  g = game({ a: ['7H', 'KC', 'KD'], b: ['4D'], top: '9S', cut: 'H' }); ok(!E.options(g, 0).cut && !mv(g, 0, { t: 'cut' }).ok && g.hands[0].length === 3 && !g.over, '26 or more cannot cut, and the 7 stays in hand');
+  ok(E.options(g, 0).cut && E.options(g, 0).play.includes('7H'), 'the 7 of the cutter suit may cut (the rest adds up to 7) and is offered as a playable card');
+  let r = mv(g, 0, { t: 'play', c: '7H' }); ok(r.ok && g.over && g.winner === 0 && g.reason === 'cut' && g.cutBy === 0 && g.totals[0] === 7 && g.totals[1] === 30 && E.top(g) === '7H', 'PLAYING the cutter 7 cuts the game: the lower total wins (the 7 does not match the 9 of spades and need not)');
+  ok(r.ev.some(e => e.t === 'cut' && e.seat === 0 && e.card === '7H') && r.ev[0].t === 'play' && r.ev[0].cut === true, 'the events are the play (marked as the cut) and the cut');
+  g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD', '5S'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'cut' }); ok(r.ok && g.over && g.winner === 0 && g.reason === 'cut' && g.totals[0] === 7 && g.totals[1] === 30, 'the old {cut} move is the same thing (an alias)');
+  g = game({ a: ['7H', '4C', '3D'], b: ['2C', 'AD'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'play', c: '7H' }); ok(g.over && g.winner === 1, 'a cutter whose total is higher loses (7 against 3)');
+  g = game({ a: ['7H', '4C', '3D'], b: ['4D', '3S'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'play', c: '7H' }); ok(g.over && g.winner === null && g.totals.join() === '7,7', 'equal totals are a draw');
+  // a cutter that matches the table also cuts (never a plain card while it can cut)
+  g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD'], top: '9H', cut: 'H' }); r = mv(g, 0, { t: 'play', c: '7H' }); ok(g.over && g.reason === 'cut', 'a cutter 7 that also matches the table still cuts when the hand is low');
+  // too high: a plain 7
+  g = game({ a: ['7H', 'KC', 'KD'], b: ['4D'], top: '9S', cut: 'H' }); ok(!E.options(g, 0).cut && !E.options(g, 0).play.includes('7H') && !mv(g, 0, { t: 'cut' }).ok && !mv(g, 0, { t: 'play', c: '7H' }).ok && g.hands[0].length === 3 && !g.over, '26 or more: no cut, and on a table card it does not match the 7 is refused as a plain 7');
+  g = game({ a: ['7H', 'KC', 'KD'], b: ['4D'], top: '9H', cut: 'H' }); ok(!E.options(g, 0).cut && E.options(g, 0).play.join() === '7H', 'a high hand: the 7 of hearts is playable only because it matches the 9 of hearts');
+  r = mv(g, 0, { t: 'play', c: '7H' }); ok(r.ok && !g.over && g.turn === 1 && E.top(g) === '7H' && !r.ev.some(e => e.t === 'cut'), 'and it is then an ordinary 7: the game goes on');
   g = game({ a: ['7H', 'KC', 'QD'], b: ['4D'], top: '9S', cut: 'H' }); ok(!E.options(g, 0).cut, 'exactly 25 cannot cut (it must be less than 25)');
   g = game({ a: ['7H', 'KC', 'JD'], b: ['4D'], top: '9S', cut: 'H' }); ok(E.options(g, 0).cut, 'and 24 can');
-  g = game({ a: ['7D', '4C'], b: ['4D'], top: '9S', cut: 'H' }); ok(!E.options(g, 0).cut && !mv(g, 0, { t: 'cut' }).ok, 'a 7 of another suit is not the cutter');
-  g = game({ a: ['7H', '4C'], b: ['2S', '5C'], top: '9S', cut: 'H', turn: 1 }); ok(!mv(g, 0, { t: 'cut' }).ok, 'you cannot cut out of turn');
-  g = game({ a: ['7H', '4C'], b: ['2S', '5C'], top: '9S', cut: 'H', pending: 2 }); ok(!mv(g, 0, { t: 'cut' }).ok, 'you cannot cut to escape a penalty');
-  g = game({ a: ['7H', '4C', '9C'], b: ['2S', '5C'], top: '9S', cut: 'H', stock: ['KC'] }); g.drawn = '9C'; ok(!mv(g, 0, { t: 'cut' }).ok, 'no cutting after a pick');
-  g = game({ a: ['7H'], b: ['9C', '5C'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'cut' }); ok(r.ok && g.winner === 0 && g.totals[0] === 0, 'the cutter as the last card cuts with a total of 0');
+  g = game({ a: ['7H', 'KC', 'QD'], b: ['4D'], top: '9S', cut: 'H', o: { cutLimit: 26 } }); ok(E.options(g, 0).cut, 'the limit is a setting (25 < 26)');
+  g = game({ a: ['7D', '4C'], b: ['4D'], top: '9S', cut: 'H' }); ok(!E.options(g, 0).cut && !mv(g, 0, { t: 'cut' }).ok && !mv(g, 0, { t: 'play', c: '7D' }).ok, 'a 7 of another suit is not the cutter (no match with 9S either)');
+  g = game({ a: ['7D', '4C'], b: ['4D', '2S'], top: '9D', cut: 'H' }); r = mv(g, 0, { t: 'play', c: '7D' }); ok(r.ok && !g.over && !r.ev.some(e => e.t === 'cut'), 'a 7 of another suit is a plain 7 even with a tiny hand');
+  g = game({ a: ['7H', '4C'], b: ['2S', '5C'], top: '9S', cut: 'H', turn: 1 }); ok(!mv(g, 0, { t: 'cut' }).ok && !mv(g, 0, { t: 'play', c: '7H' }).ok, 'you cannot cut out of turn');
+  g = game({ a: ['7H', '4C'], b: ['2S', '5C'], top: '9S', cut: 'H', pending: 2 });
+  ok(!mv(g, 0, { t: 'cut' }).ok && !mv(g, 0, { t: 'play', c: '7H' }).ok && !E.options(g, 0).cut && !E.options(g, 0).play.includes('7H') && !g.over, 'you cannot cut (by either way) to escape a 2 penalty');
+  g = game({ a: ['7H', '4C'], b: ['2S', '5C'], top: '9S', cut: 'H', pending: 2, turn: 0 }); g.hands[0].push('2D'); ok(mv(g, 0, { t: 'play', c: '2D' }).ok && !g.over, 'under a penalty the way out is a 2');
+  // after a pick: the card just picked may cut, and so may one already held
+  g = game({ a: ['9C', '4C'], b: ['KC', 'QD'], top: '9S', cut: 'H', stock: ['KC', '7H'] }); mv(g, 0, { t: 'draw' });
+  ok(g.turn === 0 && g.hands[0].includes('7H') && E.options(g, 0).cut, 'after a pick the picked cutter 7 may cut');
+  r = mv(g, 0, { t: 'play', c: '7H' }); ok(r.ok && g.over && g.reason === 'cut' && g.winner === 0 && g.totals[0] === 13, 'and playing it cuts (the rest is 9 + 4 = 13 against 25)');
+  g = game({ a: ['7H', '4C', '9C'], b: ['2S', '5C'], top: '9S', cut: 'H', stock: ['2C'] }); mv(g, 0, { t: 'draw' }); ok(g.turn === 0 && E.options(g, 0).cut && mv(g, 0, { t: 'cut' }).ok && g.reason === 'cut', 'a cutter held before a voluntary pick may still cut after it (the sum includes the picked card: 4 + 9 + 2)');
+  g = game({ a: ['7H', '4C', '9C'], b: ['2S', '5C'], top: '9S', cut: 'H', stock: ['KC'] }); mv(g, 0, { t: 'draw' });
+  ok(g.hands[0].length === 4 && !E.options(g, 0).cut && !E.options(g, 0).play.includes('7H'), 'but a picked King lifts the rest to 26: no cut any more, the 7 is a plain 7 that does not match');
+  // the cutter needs a match only when the owner says so
+  g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD'], top: '9S', cut: 'H', o: { cutNeedsMatch: true } }); ok(!E.options(g, 0).cut && !E.options(g, 0).play.includes('7H') && !mv(g, 0, { t: 'play', c: '7H' }).ok && !mv(g, 0, { t: 'cut' }).ok, 'cutNeedsMatch: a cutter that does not match the table cannot cut');
+  g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD'], top: '9H', cut: 'H', o: { cutNeedsMatch: true } }); ok(E.options(g, 0).cut && mv(g, 0, { t: 'play', c: '7H' }).ok && g.reason === 'cut', 'cutNeedsMatch: one that matches cuts');
+  g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD'], top: '9S', cut: 'H', ask: 'C' }); ok(E.options(g, 0).cut && mv(g, 0, { t: 'play', c: '7H' }).ok && g.reason === 'cut' && g.ask === null, 'an ask does not stop the cut (the match is not needed)');
+  g = game({ a: ['7H'], b: ['9C', '5C'], top: '9S', cut: 'H' }); r = mv(g, 0, { t: 'play', c: '7H' }); ok(r.ok && g.winner === 0 && g.totals[0] === 0 && g.reason === 'cut', 'the cutter as the last card cuts with a total of 0');
+  // the automatic move for a slow player never cuts when something else can be played
+  g = game({ a: ['7H', '5S', '3D'], b: ['KC', 'QD'], top: '9S', cut: 'H' }); const am = E.autoMove(g, 0); ok(am.t === 'play' && am.c === '5S', 'the automatic move prefers an ordinary card to the cut');
+  g = game({ a: ['7H', '4C', '3D'], b: ['KC', 'QD'], top: '9S', cut: 'H', stock: ['KC'] }); ok(E.autoMove(g, 0).t === 'draw', 'and picks a card when the cutter is the only thing it could play');
 }
 // ---------- the stock runs out ----------
 {
@@ -167,10 +305,10 @@ const mv = (g, s, m, t) => E.apply(g, s, m, t || 2000);
 }
 // ---------- the limits and the clocks ----------
 {
-  let g = game({ a: ['5H', 'KD', '3C'], b: ['3D', 'AD'], top: '9S', stock: ['4D', 'QH'], o: { maxTurns: 2 } });
+  let g = game({ a: ['5H', 'KD', '3C'], b: ['3D', '2D'], top: '9S', stock: ['4D', 'QH'], o: { maxTurns: 2 } });
   mv(g, 0, { t: 'draw' }); ok(g.turns === 1 && !g.over && g.turn === 1, 'one turn done (a pick that does not fit forfeits the turn)');
   mv(g, 1, { t: 'draw' }); ok(g.over && g.reason === 'turn limit', 'the game ends at the turn limit');
-  ok(g.totals.join() === '33,8' && g.winner === 1, 'and the lower total wins (33 against 8)');
+  ok(g.totals.join() === '33,9' && g.winner === 1, 'and the lower total wins (33 against 9)');
   g = game({ a: ['5H', 'KD'], b: ['3C', '2D'], top: '9S', o: { maxMs: 60000 } }); g.startedAt = 1000; E.tick(g, 30000); ok(!g.over, 'before the time limit nothing happens');
   E.tick(g, 62000); ok(g.over && g.reason === 'time limit' && g.winner === 1, 'at the time limit the lower total wins (5 against 18 here: the player with 2 and 3)');
   g = game({ a: ['9H', 'KD'], b: ['3C', '2D'], top: '9S', o: { maxTimeouts: 3 } });
@@ -227,6 +365,65 @@ function play(sd, style) {
   ok(bad.length === 0, N + ' random games all play to the end with every rule kept (' + (bad[0] || 'no problems') + ')');
   console.log('  games by ending:', JSON.stringify(why), '| draws:', ties, '| longest:', maxSteps, 'moves');
   ok(why.emptied > 0 && why.cut > 0, 'both ways of winning happen (emptying the hand and cutting)');
+}
+// ---------- 2,000 random games under random settings ----------
+{
+  const pick = a => a[Math.floor(Math.random() * a.length)], N = 2000;
+  const bad = {}, stat = { cut: 0, emptied: 0, 'turn limit': 0, specialLast: 0, volPicks: 0, bounce: 0, silenced: 0 };
+  const note = (m) => { bad[m] = (bad[m] || 0) + 1; };
+  for (let i = 0; i < N; i++) {
+    const opts = { handSize: 4 + Math.floor(Math.random() * 5), cutLimit: pick([10, 18, 25, 25, 30, 40]), cutNeedsMatch: Math.random() < .3, lastCardRule: pick(['none', 'none', 'strict']), aceUnderAsk: pick(['asked-suit-only', 'asked-suit-only', 'any']),
+      maxVoluntaryPicks: pick([0, 1, 1, 2, 3]), twoAnswer: pick(['silence', 'bounce']), maxTurns: pick([40, 60, 100]) };
+    const sd = seed(), g = E.newGame(sd, opts), snap = JSON.stringify(g.o), moves = []; let now = 1000, steps = 0, lastPlayed = null, err = '';
+    if (g.hands[0].length !== opts.handSize) note('wrong deal');
+    while (!g.over && steps++ < 4000) {
+      const seat = g.turn, o = E.options(g, seat); now += 1000; let m;
+      const wantPick = o.draw && !g.pending && Math.random() < .25, wantCut = o.cut && Math.random() < .6;
+      if (wantCut) { const c = g.hands[seat].find(x => E.cutOk(g, g.hands[seat], x)); m = Math.random() < .5 ? { t: 'cut' } : { t: 'play', c }; }
+      else if (wantPick) m = { t: 'draw' };
+      else if (o.play.length) { const pool = g.pending ? o.play : o.play.filter(x => !E.cutOk(g, g.hands[seat], x)); const c = pick(pool.length ? pool : o.play); m = { t: 'play', c, suit: E.rankOf(c) === 'A' && g.hands[seat].length > 1 ? pick(E.SUITS) : undefined }; }
+      else if (o.draw) m = { t: 'draw' };
+      else { err = 'no move available'; break; }
+      const before = { hand: g.hands[seat].slice(), pend: g.pending, picks: g.picks }, r = E.apply(g, seat, m, now);
+      if (!r.ok) { err = 'a move from options() was refused: ' + JSON.stringify(m) + ' ' + r.error; break; }
+      moves.push([seat, m, now]);
+      if (m.t === 'play') lastPlayed = { seat, c: m.c };
+      if (m.t === 'draw' && !before.pend) { if (before.hand.length && o.play.length) stat.volPicks++; if (g.picks > Math.max(1, opts.maxVoluntaryPicks)) err = 'too many picks in one turn'; }
+      for (const e of r.ev) { if (e.t === 'bounce') stat.bounce++; if (e.t === 'silenced') stat.silenced++; }
+      const all = [].concat(g.hands[0], g.hands[1], g.stock, g.table); if (all.length !== 52 || new Set(all).size !== 52) { err = 'cards lost or doubled'; break; }
+      if (g.pending && g.ask) { err = 'a penalty and an ask at once'; break; }
+      if (g.pending !== 0 && g.pending !== 2) { err = 'a penalty that is not 2: ' + g.pending; break; }
+      if (g.pending && !g.over && !E.options(g, g.turn).play.length && g.stock.length + g.table.length - 1 >= g.pending) { err = 'a penalty waits for a player who cannot answer it'; break; }
+      if (JSON.stringify(g.o) !== snap) { err = 'the rules of a running game changed'; break; }
+      if (!g.over && g.string && g.turn !== seat) { err = 'a string passed the turn'; break; }
+      if (g.hands[0].length > 60 || g.hands[1].length > 60) { err = 'a hand grew too large'; break; }
+      if (!g.over) { const nx = E.options(g, g.turn); if (!nx.play.length && !nx.draw) { err = 'the player to move has nothing to do'; break; } if (nx.pass) { err = 'a pass button is offered'; break; } }
+    }
+    if (err) { note(err); continue; }
+    if (!g.over) { note('a game did not end'); continue; }
+    stat[g.reason] = (stat[g.reason] || 0) + 1;
+    if (g.totals.join() !== [E.sumOf(g.hands[0]), E.sumOf(g.hands[1])].join()) note('totals are wrong');
+    if (g.reason === 'emptied') {
+      if (g.hands[g.winner].length !== 0) note('winner has cards left');
+      if (opts.lastCardRule === 'strict' && ['2', '8', 'J', 'A'].includes(E.rankOf(lastPlayed.c))) note('strict: a special card finished the game');
+      if (opts.lastCardRule === 'none' && ['2', '8', 'J', 'A'].includes(E.rankOf(lastPlayed.c))) stat.specialLast++;
+      if (lastPlayed.seat !== g.winner) note('the winner did not play the last card');
+    }
+    if (g.reason === 'cut') {
+      const cb = g.cutBy, rest = g.totals[cb], other = g.totals[1 - cb], lim = opts.cutLimit;
+      if (cb == null || E.rankOf(g.table[g.table.length - 1]) !== '7' || E.suitOf(g.table[g.table.length - 1]) !== g.cutSuit) note('a cut without the cutter on top');
+      if (rest >= lim) note('cut with a total of ' + rest + ' (limit ' + lim + ')');
+      if (g.winner !== (rest < other ? cb : rest > other ? 1 - cb : null)) note('cut winner is not the lower total');
+    }
+    if (g.reason === 'turn limit' && g.turns < opts.maxTurns) note('turn limit early');
+    // the whole game replays exactly from the seed, the stored rules and the moves
+    const h = E.newGame(sd, g.o); for (const [s2, m2, t2] of moves) E.apply(h, s2, m2, t2);
+    if (JSON.stringify([h.hands, h.table, h.stock, h.winner, h.reason, h.turns, h.totals]) !== JSON.stringify([g.hands, g.table, g.stock, g.winner, g.reason, g.turns, g.totals])) note('replay differs');
+  }
+  const keys = Object.keys(bad);
+  ok(keys.length === 0, N + ' random games under random settings: 52 cards kept, every game ends, no illegal state, totals and winners right, every replay identical (' + (keys.map(k => k + ' x' + bad[k]).join('; ') || 'no problems') + ')');
+  console.log('  settings fuzz:', JSON.stringify(stat));
+  ok(stat.cut > 50 && stat.emptied > 50 && stat.specialLast > 5 && stat.volPicks > 200 && stat.bounce > 20 && stat.silenced > 20, 'the random games really exercise cuts, special last cards, voluntary picks, bounces and silences');
 }
 // every game can be replayed from its seed and the list of moves
 {

@@ -181,7 +181,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
         if (two && autoDone < 2 && deep && (!oh.some(x => /^2/.test(x)) || oh.length === 1) && !(await p.evaluate(() => _td.view.g.pending || _td.view.g.turns > 50))) { moves++; return autoCheck(p, o, two); }   // (not near the 60-turn limit: a game that ends right there shows its result instead of the table)
         c = st.play.find(x => !/^2/.test(x) && !x.startsWith('A')) || c;
       }
-      if (st.play.length) { await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A')) { await p.waitForSelector('#mtSheet.on'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('.mt-suits button >> nth=0'); } return true; }
+      if (st.play.length) { const hl = await p.evaluate(() => _td.view.g.mine.length); await p.click('.mt-hand .mt-c[data-c="' + c + '"]'); if (c.startsWith('A') && hl > 1) { await p.waitForSelector('#mtSheet.on'); if (!askSeen) { askSeen = true; await sleep(300); await shot(p, '06-ace-picker'); } await p.click('.mt-suits button >> nth=0'); } return true; }
       if (st.draw) { await p.click('.mt-stock'); return true; }
       if (st.pass) { await p.click('.mt-acts [data-a="mtPass"]'); return true; }
       return false;

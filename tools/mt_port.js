@@ -1,5 +1,5 @@
 /* ====================== MATATU ======================
-   Two members, the same entry fee. The server pairs them, deals 5 cards each and runs the game: it checks every move, keeps both hands and the stock (the other player's
+   Two members, the same entry fee. The server pairs them, deals the cards (5 each by default; the owner sets 4 to 8) and runs the game: it checks every move, keeps both hands and the stock (the other player's
    cards are never sent to this phone), plays a turn for a player who is too slow, and pays the whole pot to the winner. This screen only shows what the server says and sends
    the member's own moves (/duel/move). What happens on the table arrives as a live push; the phone also asks about 3 times a second as a back-up. */
 var _td = { open: false, cfg: null, tier: 0, seat: null, phase: 'lobby', poll: null, polling: false, view: null, rcv: 0, lastNow: 0, evSeen: -1, inflight: false, lastSend: 0, stream: null, noStream: false,
@@ -157,14 +157,15 @@ function tdRules(open){
   var c = _td.cfg || {}, R = c.rules || {}, fee = Number(c.feePct) || 0;
   box.innerHTML = '<div class="td-rules-card"><button type="button" class="td-x" data-a="tdRulesClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h3>How Matatu works</h3><ol>'
     + '<li>Pick an entry fee and press Find player. The entry fee leaves your wallet as soon as you press it.</li>'
-    + '<li>You play a real person who picked the same entry fee. Each of you is dealt 5 cards.</li>'
+    + '<li>You play a real person who picked the same entry fee. Each of you is dealt ' + (R.handSize || 5) + ' cards.</li>'
     + '<li>The goal is to be the first to play all the cards in your hand.</li>'
-    + '<li>A card is valid when it has the same suit or the same number as the card on the table. With no valid card, pick one card from the stock: play it if it fits, or keep it and pass.</li>'
-    + '<li>A <b>2</b> makes the next player pick 2 cards, automatically, unless they answer with a 2 of their own.</li>'
+    + '<li>A card is valid when it has the same suit or the same number as the card on the table. An <b>Ace</b> is valid on any card.</li>'
+    + '<li>To pick a card, tap the stock: you take one card' + (R.maxVoluntaryPicks === 0 ? ', and only when you have no valid card' : (R.maxVoluntaryPicks || 1) > 1 ? ' (up to ' + R.maxVoluntaryPicks + ' times in a turn when you could play, and always once when you cannot)' : ', also when you could play a card') + '. After picking, you may play any valid card in your hand. If none of your cards is valid, the turn passes.</li>'
+    + '<li>A <b>2</b> makes the next player pick 2 cards, automatically, unless they answer with a 2 of their own' + (R.twoAnswer === 'bounce' ? ': then the 2 cards go back to the player who played the first 2 (never more than 2).' : ', which cancels it.') + '</li>'
     + '<li>An <b>8</b> or a <b>Jack</b> lets you play again.</li>'
-    + '<li>An <b>Ace</b> lets you ask for a suit. Your opponent must play that suit, or pick a card.</li>'
-    + '<li>The card at the bottom of the stock is turned face up and lies sideways under the stock. Its suit is the cutter suit. The <b>7 of that suit</b> cuts the game, if your cards add up to less than ' + (R.cutLimit || 25) + '. Then the lower total wins. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
-    + '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>'
+    + '<li>An <b>Ace</b> lets you ask for a suit. Your opponent must play that suit, or pick a card. The ask stays until a card of that suit is played' + (R.aceUnderAsk === 'any' ? '.' : ', and an Ace played in the meantime must be of that suit.') + '</li>'
+    + '<li>The card at the bottom of the stock is turned face up and lies sideways under the stock. Its suit is the cutter suit. <b>Play the 7 of that suit</b> to cut the game on your turn, when the other cards in your hand add up to less than ' + (R.cutLimit || 25) + (R.cutNeedsMatch ? ' and the 7 matches the card on the table' : '') + '. The game stops at once and the lower total wins. If your cards add up to more, it is an ordinary 7. Ace is 1, Jack 11, Queen 12, King 13, the rest are their number.</li>'
+    + (R.lastCardRule === 'strict' ? '<li>Your last card cannot be a 2, 8, Jack or Ace.</li>' : '<li>Any valid card can be your last card, a 2, 8, Jack, Ace or King too. The game simply ends and you win.</li>')
     + '<li>You have ' + (R.turnSecs || 20) + ' seconds for each turn. ' + ((R.maxTimeouts || 1) <= 1 ? 'If the time runs out on your turn, you lose the game.' : 'If you are too slow, a card is played for you. Miss ' + R.maxTimeouts + ' turns in a row and you lose.') + '</li>'
     + ((R.ptsWin || R.ptsDraw || R.ptsPlay) ? '<li>Points (pts) decide the Ranks: every game you play earns ' + (R.ptsPlay || 0) + ' pts, a win adds ' + (R.ptsWin || 0) + ' more, a draw adds ' + (R.ptsDraw || 0) + '.</li>' : '')
     + '<li>A game that goes past ' + (R.maxMinutes || 10) + ' minutes or ' + (R.maxTurns || 60) + ' turns ends, and the lower card total wins.</li>'
@@ -808,7 +809,7 @@ function tdPaintTable(v, first){
     + '<div class="mt-fan">' + Array.apply(null, Array(Math.min(g.oppCount, 12))).map(function(){ return mtBack('f'); }).join('') + '</div>';
   el = tdEl('mtOpp'); if (el._h !== html) { el.innerHTML = html; el._h = html; }
   // the middle: the stock, the table, the cutter suit
-  var stockCls = (can.draw && my ? ' go' : '') + (g.pending && my ? ' pen' : '');
+  var stockCls = (can.draw && my && !(can.play || []).length ? ' go' : '') + (g.pending && my ? ' pen' : '');   // (it glows only when picking is the only thing to do; with a valid card in hand a pick is still allowed)
   var top = g.top, prev = g.prev;
   var tuMs = D ? mtDealPlan(D.total).turnUp : 0;
   html = '<button type="button" class="mt-stock' + stockCls + '" data-a="mtDraw" aria-label="Pick a card' + (g.cutSuit ? '. The cutter suit is ' + MT_NAME[g.cutSuit] : '') + '">' + mtCutHtml(g) + mtBack('s2') + mtBack('s1') + mtBack('s0') + '<b>' + (D ? g.stockCount + 11 : g.stockCount) + '</b></button>'
@@ -820,7 +821,7 @@ function tdPaintTable(v, first){
   if (over) note = g.reason === 'cut' ? 'The game was cut. Counting the cards...' : 'Counting the cards...';
   else if (an) note = an;
   else if (busy) note = '';
-  else if (g.pending) note = my ? 'Pick ' + g.pending + ' cards, or play a 2 to stop it' : 'They must pick ' + g.pending + ' cards, or answer with a 2';
+  else if (g.pending) note = my ? 'Pick ' + g.pending + ' cards, or play a 2 to ' + ((g.rules || {}).twoAnswer === 'bounce' ? 'send it back' : 'stop it') : 'They must pick ' + g.pending + ' cards, or answer with a 2';
   else if (g.ask) note = (my ? 'Play ' : 'They must play ') + MT_NAME[g.ask] + ' ' + mtSuit(g.ask, 'mt-ni');
   else if (g.string && my) note = 'Play again';
   else if (!my && !over && v.dealIn <= 0) note = 'Waiting for ' + esc((v.opp || {}).tag || 'the other player') + '...';
@@ -837,9 +838,8 @@ function tdPaintTable(v, first){
   // buttons
   var acts = '';
   if (my && !over) {
-    if (can.cut) acts += '<button type="button" class="mt-btn cut" data-a="mtCut">Cut (' + g.mySum + ' in hand)</button>';
+    if (can.cut) acts += '<span class="mt-hint mt-cuthint">Tap your 7 to cut the game (' + (g.mySum - mtCutterVal(g)) + ' without it)</span>';   // no Cut button: playing the cutter 7 IS the cut
     if (can.draw && g.pending) acts += '<button type="button" class="mt-btn go" data-a="mtDraw">Pick ' + g.pending + '</button>';   // the stock is the plain "pick a card" button; only a penalty gets a labelled one
-    if (can.pass) acts += '<button type="button" class="mt-btn" data-a="mtPass">Keep it and pass</button>';
   } else acts = '<span class="mt-hint">' + (over ? '' : v.dealIn > 0 ? 'Dealing the cards...' : busy ? (_td.auto.who === v.me ? 'Picking cards...' : 'They are picking...') : 'Their turn') + '</span>';
   tdEl('mtActs').innerHTML = acts;
   if (D) mtDealRun(D);
@@ -850,10 +850,11 @@ function tdPaintTable(v, first){
   // what just happened, in words
   ev.forEach(function(e){
     if (e.t === 'silenced') tdToast(e.seat === v.me ? 'You stopped the 2' : 'They stopped the 2');
+    else if (e.t === 'bounce') tdToast(e.seat === v.me ? 'You sent the 2 back' : 'They sent the 2 back');
     else if (e.t === 'ask') tdToast((e.seat === v.me ? 'You asked' : 'They asked') + ' for ' + MT_NAME[e.suit]);
     else if (e.t === 'timeout') tdToast(e.seat === v.me ? 'Too slow: a card was played for you' : 'They were too slow');
     else if (mtIsPen(e) && !penShown) tdToast((e.seat === v.me ? 'You' : 'They') + ' picked ' + e.n + (e.n === 1 ? ' card' : ' cards'));   // with motion the note line says it, after the cards have flown
-    else if (e.t === 'cut') tdToast((e.seat === v.me ? 'You' : 'They') + ' cut the game');
+    else if (e.t === 'cut') tdToast((e.seat === v.me ? 'You cut the game' : 'They cut the game with the 7') + ': counting the cards');
   });
   var sfx = [], prevTimeout = false;
   ev.forEach(function(e){
@@ -891,16 +892,15 @@ window.mtPlay = function(el){
   var can = v.g.can || {};
   if ((can.play || []).indexOf(c) < 0) {
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); mtSfx('mt_no', .7);
-    tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] : v.g.drawn ? 'Play the card you picked, or pass' : 'That card does not match');
+    tdToast(v.g.pending ? 'Play a 2, or pick the cards' : v.g.ask ? 'Play ' + MT_NAME[v.g.ask] + (can.draw ? ' or pick a card' : '') : 'That card does not match');
     return;
   }
-  if (mtRank(c) === 'A') { mtSuitSheet(c); return; }
-  mtSfx('mt_play', .95);
+  if (mtRank(c) === 'A' && (v.g.mine || []).length > 1) { mtSuitSheet(c); return; }   // (an Ace that finishes the game asks for nothing)
+  mtSfx('mt_play', .95);   // (the cutter 7 is played the same way: the server cuts the game when the hand is low enough)
   mtSend({ t: 'play', c: c });
 };
-window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || mtAutoBusy()) return; if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast('You have a card to play'); mtSfx('mt_no', .7); return; } if (!(v.g.pending > 1 && mtMotion())) mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
-window.mtPass = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || !v.yourTurn || mtAutoBusy()) return; if ((v.g.can || {}).pass) mtSend({ t: 'pass' }); };
-window.mtCut = function(){ var v = _td.view; if (!v || !v.yourTurn || mtAutoBusy() || !(v.g.can || {}).cut) return; dialog({ title: 'Cut the game?', text: 'Your cards add up to ' + v.g.mySum + '. The lower total wins the pot. If your opponent has less, you lose.', ok: 'Cut', onOk: function(){ mtSend({ t: 'cut' }); } }); };
+window.mtDraw = function(){ var v = _td.view; if (!v || v.phase !== 'playing' || mtAutoBusy()) return; if (!v.yourTurn) { tdToast('Wait for your turn'); return; } if (!(v.g.can || {}).draw) { tdToast(v.g.picks ? 'You have already picked this turn' : (v.g.can || {}).play && v.g.can.play.length ? 'Play a card, or pick when your turn allows' : 'No card left to pick'); mtSfx('mt_no', .7); return; } if (!(v.g.pending > 1 && mtMotion())) mtSfxQueue(v.g.pending > 1 ? ['mt_draw', 'mt_draw'] : ['mt_draw']); mtSend({ t: 'draw' }); };
+function mtCutterVal(g){ var c = (g.mine || []).filter(function(x){ return mtRank(x) === '7' && x.slice(-1) === g.cutSuit; })[0]; return c ? 7 : 0; }
 function mtSuitSheet(card){
   if (_td.spread) mtSpreadClose('fast');
   var root = tdEl('tdRoot'); if (!root || tdEl('mtSheet')) return; _td.sheet = card;
@@ -943,7 +943,7 @@ function tdRenderResult(main){
   var offIc = ab || (!w && v.why === 'disconnected');
   var bal = Number((S.acct || {}).walletBalance) || 0, t = ((_td.cfg || {}).tiers || [])[_td.tier], can = t ? bal + 0.5 >= t.stake : false;
   var theirs = (g.oppHand || []).length ? '<div class="mt-reveal"><small>Their cards</small><div>' + mtSort(g.oppHand).map(mtMini).join('') + '</div></div>' : '';
-  var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p></details>' : '';
+  var proof = g.seed ? '<details class="mt-proof"><summary>Fair shuffle proof</summary><p>Shown before the game: <code>' + esc(String(g.commit || '').slice(0, 16)) + '...</code></p><p>Secret seed, shown now: <code>' + esc(String(g.seed).slice(0, 16)) + '...</code></p><p>The deck is built from the seed, and the seed matches the fingerprint you were shown. Nothing was changed during the game.</p>' + (g.rules ? '<p>Rules of this game: ' + g.rules.handSize + ' cards each, cut under ' + g.rules.cutLimit + '.</p>' : '') + '</details>' : '';
   main.innerHTML = '<div class="td-res ' + (w ? 'w' : d ? 'd' : 'l') + '">'
     + (w ? '<div class="mt-trophy">' + MT_TROPHY + '</div>' : '<div class="td-medal">' + (offIc ? TD_ICON.nowifi : d ? TD_ICON.flag : TD_ICON.cards) + '</div>') + '<h2>' + title + '</h2><p>' + sub + '</p>'
     + '<div class="td-amt ' + (w ? 'g' : d ? '' : 'r') + '"><small>' + CUR + '</small><b id="tdAmt">' + amt + '</b></div>'

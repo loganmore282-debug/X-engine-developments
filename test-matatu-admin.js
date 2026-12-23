@@ -36,6 +36,14 @@ const front = http.createServer((req, res) => {
     ok(!/boost|tap|auto-tapper|flagged|per second/i.test(page), 'no boost / tapping / auto-tapper settings left', page.match(/boost|tap\w*|auto-tapper|flagged|per second/i));
     eq(await p.inputValue('#duelStakes'), '2000, 5000, 20000', 'the entry fees are shown'); eq(await p.inputValue('#duelTurn'), '20', 'seconds per turn shown'); eq(await p.inputValue('#duelCut'), '25', 'cut total shown');
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'a1-games-settings.png'), fullPage: true });
+    // the card rules (new games only): defaults on screen, a change saved from the screen, a bad value refused
+    eq([await p.inputValue('#duelHand'), await p.inputValue('#duelVol'), await p.inputValue('#duelLast'), await p.inputValue('#duelTwo'), await p.inputValue('#duelAce'), await p.inputValue('#duelCutMatch')], ['5', '1', 'none', 'silence', 'asked-suit-only', 'no'], 'the card rules show their defaults');
+    ok(/new games only|NEW games only/i.test(await p.locator('#duelCard').innerText()), 'the page says card rules apply to new games only');
+    await p.fill('#duelHand', '7'); await p.fill('#duelVol', '2'); await p.selectOption('#duelLast', 'strict'); await p.selectOption('#duelTwo', 'bounce'); await p.selectOption('#duelAce', 'any'); await p.selectOption('#duelCutMatch', 'yes'); await p.fill('#duelCut', '30'); await p.click('#saveDuel'); await sleep(600);
+    { const r2 = (await J('GET', '/admin/tapduel', undefined, null, true)).j.rules; eq([r2.handSize, r2.maxVoluntaryPicks, r2.lastCardRule, r2.twoAnswer, r2.aceUnderAsk, r2.cutNeedsMatch, r2.cutLimit], [7, 2, 'strict', 'bounce', 'any', true, 30], 'Save Matatu stores the card rules'); }
+    await p.fill('#duelHand', '9'); await p.click('#saveDuel'); await sleep(500); eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.rules.handSize, 7, 'a hand of 9 cards is refused and nothing changes');
+    await p.fill('#duelHand', '5'); await p.fill('#duelVol', '1'); await p.selectOption('#duelLast', 'none'); await p.selectOption('#duelTwo', 'silence'); await p.selectOption('#duelAce', 'asked-suit-only'); await p.selectOption('#duelCutMatch', 'no'); await p.fill('#duelCut', '25'); await p.click('#saveDuel'); await sleep(600);
+    eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.rules.handSize, 5, 'and the defaults can be put back');
     // save from the screen: change the turn seconds and the fee, then read them back from the server
     await p.fill('#duelTurn', '30'); await p.fill('#duelFee', '5'); await p.click('#saveDuel'); await sleep(600);
     const back = await J('GET', '/admin/tapduel', undefined, null, true); eq([back.j.rules.turnSecs, back.j.feePct], [30, 5], 'Save Matatu stores the new values');
@@ -56,6 +64,7 @@ const front = http.createServer((req, res) => {
     ok(/No game is being played right now/.test(await p.locator('#duelLive').innerText()), 'nothing is live any more');
     await p.click('#duelList [data-rec]'); await p.waitForSelector('#askText', { timeout: 8000 }); const rec = await p.locator('#askText').innerText();
     ok(/Fingerprint: [0-9a-f]{64}/.test(rec) && /Seed: [0-9a-f]{64}/.test(rec) && /matches the fingerprint/.test(rec), 'the record shows the fingerprint, the seed and that they match', rec.slice(0, 300));
+    ok(/Rules this game was played under: 5 cards each; cut under 25; last card any valid card; a 2 on a 2 cancels the penalty/.test(rec), 'the record states the rules the game was played under', rec.slice(-400));
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'a3-game-record.png') });
     await p.click('#askYes'); await sleep(200);
     // the pages that stayed

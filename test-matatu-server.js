@@ -62,6 +62,31 @@ async function autoplay(players, seats, maxMoves) {
   eq((await cfg(A)).feePct, 0, 'the general settings route cannot change the game');
   r = await J('GET', '/admin/tapduel', undefined, null, true); eq(r.s, 200, 'the owner page loads'); ok(Array.isArray(r.j.live) && r.j.rules.turnSecs === 20, 'with live games and the rules');
   eq((await J('GET', '/admin/tapduel', undefined, A.tok)).s, 401, 'not for members');
+  // the card rules: defaults, validation, saving, and a new game uses them while a running game keeps its own
+  eq([r.j.rules.handSize, r.j.rules.cutNeedsMatch, r.j.rules.lastCardRule, r.j.rules.aceUnderAsk, r.j.rules.maxVoluntaryPicks, r.j.rules.twoAnswer], [5, false, 'none', 'asked-suit-only', 1, 'silence'], 'the card rules default to 5 cards, any last card, Ace on asked suit, 1 pick, 2 silences');
+  for (const bad of [{ handSize: 3 }, { handSize: 9 }, { handSize: 5.5 }, { handSize: 'x' }, { maxVoluntaryPicks: 4 }, { maxVoluntaryPicks: -1 }, { lastCardRule: 'x' }, { twoAnswer: 'stack' }, { aceUnderAsk: 'maybe' }, { cutNeedsMatch: 'yes' }, { cutNeedsMatch: 1 }]) {
+    r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, bad), null, true); ok(r.s === 400, 'card rule refused: ' + JSON.stringify(bad), r.s);
+  }
+  const NEWR = { handSize: 7, maxVoluntaryPicks: 2, lastCardRule: 'strict', twoAnswer: 'bounce', aceUnderAsk: 'any', cutNeedsMatch: true, cutLimit: 30 };
+  const v0 = (await cfg(A)).v; r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, NEWR), null, true); eq(r.s, 200, 'the owner saves new card rules');
+  const adm = (await J('GET', '/admin/tapduel', undefined, null, true)).j, cf = await cfg(A);
+  eq([adm.rules.handSize, adm.rules.maxVoluntaryPicks, adm.rules.lastCardRule, adm.rules.twoAnswer, adm.rules.aceUnderAsk, adm.rules.cutNeedsMatch, adm.rules.cutLimit], [7, 2, 'strict', 'bounce', 'any', true, 30], 'the owner page reads the saved card rules back');
+  eq([cf.rules.handSize, cf.rules.maxVoluntaryPicks, cf.rules.lastCardRule, cf.rules.twoAnswer, cf.rules.aceUnderAsk, cf.rules.cutNeedsMatch, cf.rules.cutLimit], [7, 2, 'strict', 'bounce', 'any', true, 30], 'and so does the app config (the rules text is built from it)');
+  ok(cf.v !== v0, 'the config version changes with the card rules (open apps reload the rules)');
+  {
+    const jx = await join(A, 0, cf.v), jy = await join(C, 0, cf.v); eq([jx.s, jy.s], [200, 200], 'two players start a game under the new rules');
+    const vx = await until(A, jx.j.seat, phaseIs('playing'), 8000, 'playing'), vy = await until(C, jy.j.seat, phaseIs('playing'), 8000, 'playing');
+    ok(vx.g.mine.length === 7 && vy.g.mine.length === 7 && vx.g.oppCount === 7, 'the new game deals 7 cards each', vx.g.mine.length);
+    eq(vx.g.rules, { handSize: 7, cutLimit: 30, cutNeedsMatch: true, lastCardRule: 'strict', aceUnderAsk: 'any', maxVoluntaryPicks: 2, twoAnswer: 'bounce' }, 'the phone is told the rules of this game');
+    r = await J('POST', '/admin/tapduel/save', SAVE, null, true); eq(r.s, 200, 'the owner puts the old rules back while the game runs');
+    const vx2 = await sync(A, jx.j.seat); eq([vx2.j.g.rules.handSize, vx2.j.g.rules.twoAnswer, vx2.j.g.rules.lastCardRule, vx2.j.g.mine.length], [7, 'bounce', 'strict', 7], 'the running game keeps the rules it started with');
+    const live = (await J('GET', '/admin/tapduel', undefined, null, true)).j.live; ok(live.length === 1, 'one live game', live.length);
+    const gid = vx2.j.duelId; r = await J('POST', '/admin/tapduel/void', { id: gid }, null, true); eq(r.s, 200, 'the owner voids it');
+    await sleep(400); r = await J('GET', '/admin/tapduel/game?id=' + gid, undefined, null, true);
+    eq(r.s, 200, 'the record of the game opens'); eq(r.j.rules && [r.j.rules.handSize, r.j.rules.cutLimit, r.j.rules.lastCardRule, r.j.rules.twoAnswer, r.j.rules.aceUnderAsk, r.j.rules.maxVoluntaryPicks, r.j.rules.cutNeedsMatch], [7, 30, 'strict', 'bounce', 'any', 2, true], 'the record carries the rules the game was played under (replays and audits stay exact)');
+    { const EE = require('./matatu-engine.js'), g2 = EE.newGame(r.j.seed, r.j.rules), mine = vx.g.mine.slice().sort().join(); ok(/^[0-9a-f]{64}$/.test(r.j.seed) && EE.commitOf(r.j.seed) === r.j.commit && [0, 1].some(i => g2.hands[i].slice().sort().join() === mine), 'with the seed and the stored rules the deal is rebuilt exactly (the player\'s 7 cards are one of the two hands)'); }
+  }
+  r = await cfg(A); eq([r.rules.handSize, r.rules.lastCardRule], [5, 'none'], 'new games after the change use the restored rules again');
   // a first deposit is needed (the default)
   r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { needsDeposit: true }), null, true); eq(r.s, 200, 'the owner saves');
   let c = await cfg(Fresh); r = await join(Fresh, 0, c.v); eq([r.s, r.j.code], [403, 'NEEDS_DEPOSIT'], 'a member who has not made a deposit cannot play (the default rule)');
@@ -77,7 +102,7 @@ async function autoplay(players, seats, maxMoves) {
   r = await join(A, 1, c.v); eq([r.s, r.j.code], [409, 'ACTIVE'], 'one game at a time');
   const jb = await join(B, 1, c.v); eq(jb.s, 200, 'B joins'); ok(jb.j.phase === 'playing' || jb.j.phase === 'searching', 'B is matched', jb.j.phase);
   const vA = await until(A, ja.j.seat, phaseIs('playing'), 8000, 'playing'), vB = await until(B, jb.j.seat, phaseIs('playing'), 8000, 'playing');
-  ok(vA.pot === 10000 && vA.earn === 10000 && vA.g.mine.length === 5 && vB.g.mine.length === 5 && vA.g.oppCount === 5, 'each sees 5 own cards, 5 for the other, and the pot', [vA.pot, vA.g.mine.length]);
+  ok(vA.pot === 10000 && vA.earn === 10000 && vA.g.mine.length === 5 && vB.g.mine.length === 5 && vA.g.oppCount === 5 && vA.g.rules.handSize === 5, 'each sees 5 own cards, 5 for the other, and the pot', [vA.pot, vA.g.mine.length]);
   ok(vA.g.mine.every(x => !vB.g.mine.includes(x)), 'the two hands are different cards');
   const leak = JSON.stringify(vA), others = vB.g.mine; ok(!others.some(x => leak.includes('"' + x + '"')), 'A\'s picture holds none of B\'s cards');
   ok(vA.g.seed === null && vA.g.oppHand === null && /^[0-9a-f]{64}$/.test(vA.g.commit) && vA.g.commit === vB.g.commit, 'only the seed fingerprint is shown during the game');
@@ -155,7 +180,7 @@ async function autoplay(players, seats, maxMoves) {
     eq(last.ev.map(e => e.t), ['play', 'draw'], 'the move answer carries the play and then the draw (in that order)');
     eq([dr.seat, dr.n, dr.auto], [o, 2, true], 'the draw is the OTHER player\'s, two cards, marked automatic');
     ok(!('cards' in dr), 'the player of the 2 is NOT told which cards the other picked (only how many)');
-    eq([mr.g.pending, mr.yourTurn, mr.g.can.draw === (mr.g.can.play.length === 0)], [0, true, true], 'no penalty is left: it is the player of the 2 again (a plain pick is offered only when nothing can be played)');
+    eq([mr.g.pending, mr.yourTurn, mr.g.can.draw], [0, true, true], 'no penalty is left: it is the player of the 2 again (a plain pick is on offer: one voluntary pick per turn)');
     eq(mr.g.oppCount, before[o] + 2, 'the opponent count grew by two');
     ok(mr.turnLeft > 85000, 'the turn clock of the player of the 2 started again after the pick', mr.turnLeft);
     const pv = (await sync(wh[o], so[o])).j, pe = pv.evs[pv.evs.length - 1].ev.find(e => e.t === 'draw' && e.auto);
