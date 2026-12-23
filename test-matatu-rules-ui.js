@@ -164,6 +164,21 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
       await shot(S2[0], 'r5b-after-bounce-first-player'); await shot(S2[1], 'r5b-after-bounce-bouncer');
       await endGame(S2);
     }
+    // ===== 6. tapping many cards quickly drops only ONE (owner: "one can tap all cards quickly many times and they get dropped into the casting position") =====
+    {
+      const deal = { hands: [['9H', '9D', '9C', '4S', '3S'], ['KD', 'QD', 'JD', '10D', '4C']], top: '9S', stock: ['6D', '3D', '2C'], cutCard: '5H', turn: 0 };
+      const S = await startGame(deal);
+      let moves = 0; await S[0].route('**/duel/move', async r => { moves++; await sleep(700); await r.continue(); });   // a slow server: the answer takes 700 ms
+      const cards = ['9H', '9D', '9C', '4S', '3S'];
+      for (const c of cards) { await S[0].evaluate(c2 => { const el = document.querySelector('.mt-hand .mt-c[data-c="' + c2 + '"]'); if (el) mtPlay(el); }, c); await sleep(110); }
+      await sleep(300);
+      eq(moves, 1, 'five quick taps on five different cards sent ONE move to the server');
+      ok((await S[0].evaluate(() => document.querySelectorAll('.mt-fly').length)) <= 1, 'and only one card is flying to the pile');
+      await sleep(2500);
+      eq(await S[0].evaluate(() => _td.view.g.mine.length), 4, 'one card left the hand, the other four are still in it');
+      eq(await S[0].evaluate(() => _td.view.g.top), (await S[1].evaluate(() => _td.view.g.top)), 'both phones show the same card on the pile');
+      await S[0].unroute('**/duel/move'); await endGame(S);
+    }
     ok(errs.length === 0, 'no script errors in the browser', errs.slice(0, 3));
   } catch (e) { console.log('FAIL', e.message); console.log(out.slice(-1500)); console.log('checks so far', n); process.exitCode = 1; }
   finally { await browser.close(); child.kill(); web.close(); }

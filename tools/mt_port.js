@@ -928,11 +928,11 @@ function tdPaintTable(v, first){
 async function mtSend(m){
   if (_td.spread) mtSpreadClose('fast');   // a move closes the played cards first
   if (_td.mvBusy || !_td.seat) return; var v = _td.view; if (!v || v.phase !== 'playing') return;
-  _td.mvBusy = true; setTimeout(function(){ _td.mvBusy = false; }, 120);
+  _td.mvBusy = true; var mvT = setTimeout(function(){ _td.mvBusy = false; }, 6000);   // one move at a time: it stays shut until the server has answered (a safety release after 6 s if the answer never comes). Before, it re-opened after 120 ms and a fast tapper sent a card per tap, each one flying to the pile
   var F = m.t === 'play' ? (mtFlyFor(m.c) || mtFlyMine(m.c)) : null;   // the card leaves my hand at the tap and flies to the pile while the server answers (an Ace has been flying since the tap, waiting for its suit)
   if (F && F.hold) mtFlyRelease(F);
   var r = await post('/duel/move', { seat: _td.seat, m: m });
-  _td.mvBusy = false;
+  clearTimeout(mvT); _td.mvBusy = false;
   if (r.status === 'success') { tdApply(r, Date.now()); return; }
   mtFlyEnd(F); mtAskDrop();   // the move did not go through: the clone goes away and the card is back in my hand
   if (r.code === 'GONE') { tdGone(); return; }
@@ -945,6 +945,7 @@ window.mtPlay = function(el){
   var v = _td.view, c = el.dataset.c; if (!v || v.phase !== 'playing') return;
   if (_td.sheet) { mtAskX(); return; }   // another card tapped while a suit is being chosen: the Ace goes back first
   if (mtAutoBusy()) return;   // the cards of a penalty pick are still flying: the picture catches up first
+  if (_td.mvBusy) return;   // a move is already on its way to the server: a second tap does nothing (no second card flies)
   if (!v.yourTurn) { tdToast(v.dealIn > 0 ? 'The cards are being dealt' : 'Wait for your turn'); return; }
   var can = v.g.can || {};
   if ((can.play || []).indexOf(c) < 0) {

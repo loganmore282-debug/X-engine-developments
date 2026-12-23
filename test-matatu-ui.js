@@ -55,7 +55,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
     await sleep(250); await shot(A, '04-dealing'); await sleep(900); await shot(A, '05-table-A'); await shot(Bp, '05-table-B');
     eq(await A.locator('.mt-hand .mt-c').count(), 5, 'five cards in hand'); eq(await Bp.locator('.mt-hand .mt-c').count(), 5, 'five cards on the other phone too');
     ok(/your turn|their turn|dealing/i.test(await A.locator('.mt-turn em').innerText()), 'the turn label is there');
-    // THE CUTTER CARD: the real bottom card of the stock, face up, lying sideways (turned 90 degrees) under the stock, about half of it sticking out on the left; the old round badge is gone
+    // THE CUTTER CARD: the real bottom card of the stock, face up, lying sideways (turned 90 degrees) under the stock, about two thirds of it sticking out on the side of the pile (owner: it keeps its place under the stock and faces the side where the cards are dropped); the old round badge is gone
     for (const [nm, p] of [['A', A], ['B', Bp]]) {
       const g = await p.evaluate(() => { const q = x => document.querySelector(x), r = e => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, st = q('.mt-stock'), cu = q('.mt-stock .mt-cutc'), pile = q('.mt-pile');
         return { cutCard: _td.view.g.cutCard, stockCount: _td.view.g.stockCount, badge: !!q('.mt-cut'), has: !!cu, first: !!cu && st.firstElementChild === cu, src: cu ? cu.querySelector('img').getAttribute('src') : '', tf: cu ? getComputedStyle(cu).transform : '', pe: cu ? getComputedStyle(cu).pointerEvents : '', hid: cu ? cu.getAttribute('aria-hidden') : '',
@@ -63,10 +63,10 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
           under: !!pile.querySelector('.under'), pileN: _td.view.g.pile.length, by: _td.view.g.pileBy, topC: pile.querySelector('.top').dataset.c, top: _td.view.g.top, stockLabel: st.getAttribute('aria-label') }; });
       ok(!g.badge, nm + ': the round "Cutter suit" badge is gone');
       ok(g.has && g.first && /^[2-9AJQK]|^10/.test(g.cutCard) && !/^7/.test(g.cutCard) && g.src === '/cards/' + g.cutCard + '.webp', nm + ': the cutter card is the first thing inside the stock (so under the deck), a real card image, never a 7', [g.cutCard, g.src]);
-      ok(/^matrix\(\s*-?0(\.0+\d*)?(e-\d+)?,\s*-1,\s*1,\s*-?0(\.0+\d*)?(e-\d+)?,/.test(g.tf) || /^matrix\(0, -1, 1, 0,/.test(g.tf) || /^matrix\(-?[0-9.e-]+, -1, 1, -?[0-9.e-]+,/.test(g.tf), nm + ': the cutter card is turned 90 degrees', g.tf);
+      ok(/^matrix\(\s*-?0(\.0+\d*)?(e-\d+)?,\s*-1,\s*1,\s*-?0(\.0+\d*)?(e-\d+)?,/.test(g.tf) || /^matrix\(0, -1, 1, 0,/.test(g.tf) || /^matrix\(-?[0-9.e-]+, -1, 1, -?[0-9.e-]+,/.test(g.tf) || /^matrix\(-?[0-9.e-]+, 1, -1, -?[0-9.e-]+,/.test(g.tf), nm + ': the cutter card is turned 90 degrees (its face pointing toward the pile)', g.tf);
       ok(g.pe === 'none' && g.hid === 'true', nm + ': the cutter card can never be tapped');
-      const vis = (g.st.l - g.cu.l) / g.cu.w;
-      ok(vis > .3 && vis < .6 && g.cu.r > g.st.l + 8 && g.cu.r <= g.st.r, nm + ': about half of the cutter card sticks out on the left, the rest is tucked under the stock', { vis, cu: g.cu, st: g.st });
+      const vis = (g.cu.r - g.st.r) / g.cu.w;
+      ok(vis > .3 && vis < .6 && g.cu.l < g.st.r - 8 && g.cu.l >= g.st.l, nm + ': about half of the cutter card sticks out on the pile side, the rest is tucked under the stock', { vis, cu: g.cu, st: g.st });
       ok(Math.abs((g.cu.t + g.cu.b) / 2 - (g.st.t + g.st.b) / 2) < 3, nm + ': the cutter card is centred on the stock');
       ok(g.cu.l >= g.felt.l + 20 && g.cu.l >= 8, nm + ': the cutter card never reaches the table edge', [g.cu.l, g.felt.l]);
       ok(/cutter suit/i.test(g.stockLabel), nm + ': the cutter suit is still spoken by the stock', g.stockLabel);

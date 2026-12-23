@@ -148,7 +148,7 @@
 
 /* ---------- 2. FELT TABLE: cloth weave, leather rail, gold piping, vignette ---------- */
 .mt-mid{
-  --pc:72px;
+  --pc:min(72px,calc((100vw - 64px)/4.4));   /* stock, the cutter card tucked under it and pointing at the pile, a wide gap, then the pile and the room its scattered cards need: the card size follows a narrow phone's width */
   margin:16px 16px 14px;border:0;border-radius:var(--mt-r-lg);gap:22px;
   background:
     radial-gradient(62% 46% at 50% 36%,rgba(255,255,255,.085),transparent 72%),
@@ -170,7 +170,7 @@
 .mt-mid .mt-c:not(.back){filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
 
 /* ---------- 3. STOCK, DISCARD PILE, CUTTER SUIT (needs the pile to be a <div>, see NOTES) ---------- */
-.mt-row{gap:28px;}
+.mt-row{gap:calc(var(--pc,72px)*1.5);}   /* owner: the stock sat too close to where the cards land. The cutter card sticks out of the stock toward the pile (about two thirds of a card), and the pile starts a card and a half from the stock */
 .mt-stock,.mt-pile{width:var(--pc);height:calc(var(--pc)*1.453);}
 .mt-stock .mt-c,.mt-pile .mt-c{--cw:var(--pc);}
 .mt-stock .s1{transform:translate(2px,-2px);}.mt-stock .s2{transform:translate(4px,-4px);}
@@ -364,7 +364,7 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mt-row>.mt-c{--cw:var(--pc);pointer-events:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.55)) drop-shadow(0 8px 10px rgba(0,0,0,.42));}
 
 @media (max-height:740px){
-  .mt-mid{--pc:58px;}
+  .mt-mid{--pc:min(58px,calc((100vw - 64px)/4.4));}
   .td-hero .mt-duo{height:72px;}.mt-dc,.mt-dc .mt-c{--cw:46px;}
   .td-hero p,.td-hero .td-online{display:none;}
   body .bc .bb button{height:46px;}
@@ -496,8 +496,9 @@ body .nav button.on::before{content:"";position:absolute;top:0;left:50%;width:34
 .mt-fly .mt-c.back{filter:none;}
 
 /* ---------- the cutter card: the real bottom card of the stock, face up, lying sideways (turned 90 degrees) under the stock, about half of it sticking out on the left ---------- */
-.mt-stock{margin-left:calc(var(--pc)*.66);}   /* room for it, so the cutter card + stock + pile are centred as one group and never touch the table edge */
-.mt-stock .mt-cutc{left:calc(var(--pc)*-.43);top:0;transform:rotate(-90deg);pointer-events:none;cursor:default;transition:none;}   /* first child = painted under the three card backs */
+.mt-stock{margin-left:0;}   /* (it used to have room on the left for the cutter card: the cutter now points toward the pile, so the group is just stock, gap, pile) */
+.mt-row .mt-pile{margin-right:calc(var(--pc)*.45);}   /* the heap spreads about half a card past the pile: that room is counted, so the scattered cards never cross the felt's edge */
+.mt-stock .mt-cutc{left:calc(var(--pc)*.43);top:0;transform:rotate(90deg);pointer-events:none;cursor:default;transition:none;}   /* the cutter card stays tucked under the stock (first child = painted under the three card backs) but its face points to the OTHER side, toward the pile where the cards are dropped (owner) */
 .mt-stock .mt-cutc .mt-img{border-radius:calc(var(--pc)*.045);}
 
 /* ---------- the pile: the real last cards thrown (the top one flat, up to three under it, each turned a little by its own code) ---------- */
