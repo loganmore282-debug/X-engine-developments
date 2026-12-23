@@ -19,7 +19,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
   const { chromium } = require('playwright'); const browser = await chromium.launch(); const errs = [];
   try {
     await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
-    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 20, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 30, pairLimit: 50, freeOpening: false }, null, true);   // this test describes the table WITH a turned-up start card (the old opening, freeOpening off); the empty-table opening (the default) is tested in test-matatu-open-ui.js
+    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 20, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 30, freeOpening: false }, null, true);   // this test describes the table WITH a turned-up start card (the old opening, freeOpening off); the empty-table opening (the default) is tested in test-matatu-open-ui.js
     const mk = async (phone) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token); await J('POST', '/admin/deposit', { userId: su.j.uid, amount: 50000, note: 'test' }, null, true); return su.j; };
     await mk('+256771000001'); await mk('+256772000002');
     const open = async (ph) => {

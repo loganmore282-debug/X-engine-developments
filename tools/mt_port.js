@@ -412,7 +412,7 @@ function tdPaintSearch(v){
   var t = tdEl('tdFindT'); if (!t) return;
   t.textContent = Math.ceil((v.searchLeft || 0) / 1000);
   var b = tdEl('tdFindBar'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (v.searchLeft || 0) / (v.searchTotal || 30000))) + '%';
-  var sub = tdEl('tdFindSub'); if (sub) sub.textContent = v.limited > 0 ? 'A player is waiting, but you have already played them several times this hour. Try another entry fee, or wait a little.' : (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different entry fee. Pick the same entry fee as them to be matched.' : 'Waiting for a player with the same entry fee.';
+  var sub = tdEl('tdFindSub'); if (sub) sub.textContent = (v.others > 0 && !(v.same > 0)) ? 'Players are waiting, but for a different entry fee. Pick the same entry fee as them to be matched.' : 'Waiting for a player with the same entry fee.';
   var o = tdEl('tdFindOn'); if (o) o.textContent = String(v.online || 1); var ow = tdEl('tdFindOnW'); if (ow) ow.textContent = (v.online || 1) === 1 ? 'player in the arena' : 'players in the arena';
 }
 

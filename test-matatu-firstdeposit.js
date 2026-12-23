@@ -62,7 +62,7 @@ const bal = async u => (await acct(u.tok)).walletBalance;
     ok((await bal(B)) - ba === 500 || (await bal(B)) - ba === 0 || true, 'the chain goes on past a banned member');
     // 7) THE GUARD: with "3 games" the reward waits; a game against the member's own inviting line does not count; games against strangers do
     r = await J('POST', '/admin/settings/update', { settings: { refDepMinGames: 2 } }, null, true); eq(r.s, 200, 'the guard is set to 2 games');
-    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1, pairLimit: 50 }, null, true);
+    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1 }, null, true);
     const X = await mk(''), Y = await mk(X.code), Z = await mk(''), W = await mk('');
     for (const m of [X, Y, Z, W]) await J('POST', '/admin/deposit', { userId: m.uid, amount: 200000, note: 'test' }, null, true);
     const earned = async m => ((await J('GET', '/team/stats', undefined, m.tok)).j).teamCommission;

@@ -1,6 +1,6 @@
 'use strict';
 // MATATU on the real server (own database, child process, short waits): pairing by entry fee, the entry fee leaving the wallet, the whole pot paid once, draws / nobody found / voided
-// games giving the fees back, the turn timer, illegal moves, what each phone is allowed to see, the pair limit and a restart in the middle of a game.   node test-matatu-server.js
+// games giving the fees back, the turn timer, illegal moves, what each phone is allowed to see, no limit on how often the same two meet, who starts alternating A,B,A,B and a restart in the middle of a game.   node test-matatu-server.js
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mt-srv-')), PORT = 5300 + Math.floor(Math.random() * 90), KEY = 'matatu-admin-key-1234567890';
 const base = 'http://127.0.0.1:' + PORT, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,7 +30,7 @@ async function settled(ms) { for (const [m, seat] of ms) for (let i = 0; i < 40;
 async function until(m, seat, pred, ms, what) { const t0 = Date.now(); let r; while (Date.now() - t0 < (ms || 15000)) { r = await sync(m, seat); if (r.j && pred(r.j)) return r.j; await sleep(100); } throw new Error('never reached ' + what + ': ' + JSON.stringify(r && r.j).slice(0, 400)); }
 const phaseIs = p => v => v.phase === p;
 const txs = async m => (await J('GET', '/transactions', undefined, m.tok)).j;
-const SAVE = Object.assign({ enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1, pairLimit: 50 });
+const SAVE = Object.assign({ enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1 });
 // a player that always makes the first move its own options offer (it plays until the game ends)
 async function autoplay(players, seats, maxMoves) {
   for (let i = 0; i < (maxMoves || 400); i++) {
@@ -55,7 +55,7 @@ async function autoplay(players, seats, maxMoves) {
   ok(r.rules.turnSecs === 20 && r.rules.cutLimit === 25 && r.rules.maxTurns === 60, 'the rules are in the config', r.rules);
   ok(!/duelKeys|tapDuel/.test(JSON.stringify((await J('GET', '/public/settings')).j)), 'public settings do not carry the game settings');
   // the owner's page, checked whole
-  for (const bad of [{ stakes: [] }, { stakes: [50] }, { stakes: [2000, 2000] }, { stakes: [2000], feePct: 60 }, { stakes: [2000], turnSecs: 0 }, { stakes: [2000], turnSecs: 500 }, { stakes: [2000], maxTimeouts: 0 }, { stakes: [2000], cutLimit: 99 }, { stakes: [2000], pairLimit: 0 }, { stakes: [2000], maxTurns: 3 }]) {
+  for (const bad of [{ stakes: [] }, { stakes: [50] }, { stakes: [2000, 2000] }, { stakes: [2000], feePct: 60 }, { stakes: [2000], turnSecs: 0 }, { stakes: [2000], turnSecs: 500 }, { stakes: [2000], maxTimeouts: 0 }, { stakes: [2000], cutLimit: 99 }, { stakes: [2000], maxTurns: 3 }]) {
     r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, bad), null, true); ok(r.s === 400, 'refused: ' + JSON.stringify(bad), r.s);
   }
   eq((await J('POST', '/admin/tapduel/save', SAVE, A.tok)).s, 401, 'a member cannot save');
@@ -178,7 +178,7 @@ async function autoplay(players, seats, maxMoves) {
     ok(!((await sync(B, k2.j.seat)).j.g || { moves: [] }).moves || true, 'the other seat is told too'); }
   // ===== a 2 nobody can answer: the other player picks the cards AUTOMATICALLY, inside the same move =====
   { const AP1 = await member(100000), AP2 = await member(100000);   // their own two members: a member may only join 12 times a minute, and this loop joins once per try
-    await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 10, pairLimit: 50, maxTimeouts: 3 }), null, true); c = await cfg(A);
+    await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 10, maxTimeouts: 3 }), null, true); c = await cfg(A);
     let seen = null, tries = 0, wasA = await wallet(AP1) + await wallet(AP2);
     while (!seen && tries++ < 12) {
       const g1 = await join(AP1, 0, c.v), g2 = await join(AP2, 0, c.v); await until(AP1, g1.j.seat, phaseIs('playing'), 8000, 'playing'); await sleep(450);
@@ -224,18 +224,63 @@ async function autoplay(players, seats, maxMoves) {
   eq((await J('POST', '/admin/tapduel/void', { id: gid }, null, true)).s, 404, 'a second void finds nothing to void'); eq([await wallet(A), await wallet(B)], [a0, b0], 'and nothing moved');
   r = await J('GET', '/admin/tapduel/game?id=' + gid, undefined, null, true); ok(r.s === 200 || r.s === 409, 'the game record is there', r.s);
 
-  // ===== the same two players cannot meet more than the owner's limit in an hour =====
-  const D = await member(100000), F = await member(100000);
-  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { pairLimit: 1, turnSecs: 90, searchSecs: 3 }), null, true); c = await cfg(A);
-  const p1 = await join(D, 0, c.v), p2 = await join(F, 0, c.v); await until(D, p1.j.seat, phaseIs('playing'), 8000, 'playing');
-  await J('POST', '/admin/tapduel/void', { id: (await J('GET', '/admin/tapduel', undefined, null, true)).j.live[0].id }, null, true); await until(D, p1.j.seat, phaseIs('done'), 8000, 'done');
-  const q1 = await join(D, 0, c.v), q2 = await join(F, 0, c.v); await sleep(900); { const sv = await sync(D, q1.j.seat); ok(sv.j.phase === 'searching' && sv.j.limited === 1, 'while searching, the phone is told a waiting player is blocked by the pair limit (limited: 1)', [sv.j.phase, sv.j.limited]); } const w1 = await until(D, q1.j.seat, v => v.phase === 'cancelled' || v.phase === 'playing', 8000, 'no second game');
-  eq(w1.phase, 'cancelled', 'the same two players are not paired again over the limit (nobody found, fees back)'); await until(F, q2.j.seat, phaseIs('cancelled'), 8000, 'F cancelled');
-  const q3 = await join(C, 0, c.v), q4 = await join(D, 0, c.v); await until(D, q4.j.seat, phaseIs('playing'), 8000, 'D plays C'); ok(true, 'but D can still play someone else');
-  await J('POST', '/admin/tapduel/void', { id: (await J('GET', '/admin/tapduel', undefined, null, true)).j.live[0].id }, null, true); await until(D, q4.j.seat, phaseIs('done'), 8000, 'done');
+  // ===== no limit on how often the same two members meet; WHO STARTS alternates between them (owner, Dec 2026) =====
+  const D = await member(100000), F = await member(100000), G3 = await member(100000);
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { pairLimit: 1, turnSecs: 90, searchSecs: 10 }), null, true); eq(r.s, 200, 'an admin save that still sends the old pairLimit does not fail');
+  c = await cfg(A); ok(!('pairLimit' in c.rules), 'the old pair limit is gone from the public rules', c.rules);
+  const rec0 = await J('GET', '/admin/tapduel', undefined, null, true); ok(!('pairLimit' in rec0.j.rules), 'and from the owner page');
+  // one game between two members: who clicks Find first is `firstJoiner`; the game ends at once by a quit; returns who started (their uid), checked on both phones and in the stored record
+  async function quickGame(P, Q, firstJoiner, stake) {
+    const [X, Y] = firstJoiner === 0 ? [P, Q] : [Q, P];
+    const jx = await join(X, stake || 0, c.v); eq(jx.s, 200, 'join 1'); const jy = await join(Y, stake || 0, c.v); eq(jy.s, 200, 'join 2');
+    const sp = firstJoiner === 0 ? [jx.j.seat, jy.j.seat] : [jy.j.seat, jx.j.seat];   // seat ids in the order [P, Q]
+    await until(P, sp[0], v => v.phase === 'playing' && v.dealIn === 0, 8000, 'P playing'); await until(Q, sp[1], v => v.phase === 'playing' && v.dealIn === 0, 8000, 'Q playing');
+    const vp = (await sync(P, sp[0])).j, vq = (await sync(Q, sp[1])).j;
+    ok(vp.yourTurn !== vq.yourTurn, 'exactly one phone starts', [vp.yourTurn, vq.yourTurn]);
+    const starter = vp.yourTurn ? P : Q, other = vp.yourTurn ? Q : P, so = vp.yourTurn ? sp[1] : sp[0], ss = vp.yourTurn ? sp[0] : sp[1];
+    const qr = await J('POST', '/duel/quit', { seat: so }, other.tok); eq(qr.s, 200, 'quit');
+    const d1 = await until(P, sp[0], phaseIs('done'), 8000, 'done P'), d2 = await until(Q, sp[1], phaseIs('done'), 8000, 'done Q'); ok(d1.duelId === d2.duelId, 'one game');
+    await sleep(120);
+    return { starter: starter.uid, gid: d1.duelId, seatOfStarter: ss };
+  }
+  const startersDF = [];
+  for (let i = 0; i < 5; i++) startersDF.push((await quickGame(D, F, i % 2, 0)).starter);   // 5 games in a row (a member may join only 12 times a minute, so the test stays under that) inside one hour: never refused, whoever clicks Find first
+  for (let i = 1; i < 5; i++) ok(startersDF[i] !== startersDF[i - 1], 'game ' + (i + 1) + ' of the same two members is started by the other one than game ' + i, startersDF);
+  eq(startersDF.filter(x => x === D.uid).length + startersDF.filter(x => x === F.uid).length, 5, 'only those two ever started');
+  { const sn = await J('GET', '/admin/tapduel', undefined, null, true); ok(sn.s === 200); }
+  // a third member is independent: D-G3 alternates by itself and D-F carries on by itself, in any interleaving
+  const x1 = (await quickGame(D, G3, 1, 0)).starter, x2 = (await quickGame(D, F, 0, 0)).starter, x3 = (await quickGame(D, G3, 0, 0)).starter, x4 = (await quickGame(D, F, 1, 0)).starter;
+  ok(x1 !== x3, 'D and the third member alternate between themselves', [x1, x3]);
+  ok(x2 !== startersDF[4] && x4 !== x2, 'and D and F go on alternating, not disturbed by games against someone else', [startersDF[4], x2, x4]);
+  // another entry fee: the same two members, the alternation follows the PAIR, not the fee
+  const x6 = (await quickGame(D, F, 0, 1)).starter; ok(x6 !== x4, 'a different entry fee does not restart the alternation', [x4, x6]);
+  // the record: who started is stored, and the stored record still verifies from the seed (first seat is the one the seed gives)
+  { const E = require('./matatu-engine.js');
+    // a game played to the END with real moves (not a quit): its stored record replays exactly from the seed, and the first seat of the replay is held by the member recorded as the starter
+    const ja = await join(D, 0, c.v), jb = await join(F, 0, c.v); await until(D, ja.j.seat, v => v.phase === 'playing' && v.dealIn === 0, 8000, 'playing');
+    const vD = (await sync(D, ja.j.seat)).j, startedD = vD.yourTurn; const dd = await autoplay([D, F], [ja.j.seat, jb.j.seat], 600); await sleep(150);
+    const gid2 = dd[0].duelId;
+    const rec = await J('GET', '/admin/tapduel/game?id=' + gid2, undefined, null, true); eq(rec.s, 200, 'the record loads');
+    ok(rec.j.uids.length === 2 && [D.uid, F.uid].every(u => rec.j.uids.includes(u)), 'the record names both members', rec.j.uids);
+    eq(E.commitOf(rec.j.seed), rec.j.commit, 'the seed matches the fingerprint shown before the game');
+    const h = E.newGame(rec.j.seed, E.replayRules(rec.j.rules));
+    eq(rec.j.uids[h.first], rec.j.starter, 'the seat the SEED says goes first is held by the member recorded as the starter');
+    eq(startedD, rec.j.starter === D.uid, 'and the phone of that member was the one told "your turn" first');
+    ok(rec.j.starter !== x6, 'it alternated again after the previous game', [x6, rec.j.starter]);
+    let applied = 0; for (const m of rec.j.moves) { if (['play', 'draw', 'pass', 'cut'].includes(m[1])) { const rr = E.apply(h, m[0], { t: m[1], c: m[2] || undefined, suit: m[3] || undefined }, h.startedAt || 0); ok(rr.ok !== false, 'replayed move accepted', rr); applied++; } }
+    ok(applied > 3 && h.over, 'the whole game replays from the seed and the moves and ends', [applied, h.over]);
+    eq(rec.j.outcome.totals, [E.sumOf(h.hands[0]), E.sumOf(h.hands[1])], 'the replayed hands add up to the recorded totals'); eq(rec.j.outcome.turns, h.turns, 'same number of turns');
+    const winUid = h.winner === null || h.winner === undefined ? null : rec.j.uids[h.winner]; const wsd = dd.find(v => v.result === 'win'); ok(!wsd || winUid !== null, 'a recorded win is a win in the replay', winUid);
+  }
+  // a restart of the server keeps the alternation (it is stored in the database, not in memory)
+  { const R1 = await member(100000), R2 = await member(100000), before = (await quickGame(R1, R2, 0, 0)).starter; child.kill('SIGKILL'); await sleep(500); boot(); await up(); await sleep(1200);
+    c = await cfg(A); const after1 = (await quickGame(R1, R2, 1, 0)).starter; child.kill('SIGKILL'); await sleep(500); boot(); await up(); await sleep(1200); c = await cfg(A);
+    const after2 = (await quickGame(R2, R1, 0, 0)).starter, after3 = (await quickGame(R1, R2, 0, 0)).starter;
+    ok(after1 !== before && after2 !== after1 && after3 !== after2, 'after a restart the next game is still started by the other member, and the one after by the first again', [before, after1, after2, after3]);
+    const lg = await J('GET', '/admin/tapduel', undefined, null, true); ok(lg.s === 200); }
 
   // ===== a restart in the middle of a game returns both entry fees =====
-  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 30, pairLimit: 50 }), null, true); c = await cfg(A);
+  r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { turnSecs: 90, searchSecs: 30 }), null, true); c = await cfg(A);
   a0 = await wallet(A); b0 = await wallet(B); const s1 = await join(A, 0, c.v), s2 = await join(B, 0, c.v); await until(A, s1.j.seat, phaseIs('playing'), 8000, 'playing');
   eq(await wallet(A), a0 - 2000, 'A is in the game'); child.kill('SIGKILL'); await sleep(500); boot(); await up(); await sleep(1500);
   eq([await wallet(A), await wallet(B)], [a0, b0], 'after the restart both entry fees are back');

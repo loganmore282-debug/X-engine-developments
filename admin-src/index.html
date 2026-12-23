@@ -1283,7 +1283,6 @@ async function renderDuels(silent){
         ${num('duelCut','Cut total: playing the 7 of the cutter suit cuts when the other cards in hand add up to less than this (10 to 40)',R.cutLimit,10,40)}${num('duelSearch','Seconds to find an opponent (10 to 120)',R.searchSecs,10,120)}
       </div>
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
-        ${num('duelPair','Most games per hour between the same two players (1 to 50)',R.pairLimit,1,50)}
         ${num('duelDisc','Seconds without a connection before a player loses (5 to 60). Both players cut off: the game is cancelled and both entry fees go back',R.disconnectSecs,5,60)}
         <div style="flex:1;min-width:140px"><label>House fee % (taken from the pot, 0 = none)</label><input id="duelFee" type="number" min="0" max="50" step="any" inputmode="decimal" value="${esc(r.feePct)}"></div>
       </div>
@@ -1314,7 +1313,7 @@ async function renderDuels(silent){
     const list = (x)=>String(x).split(/[,\s]+/).filter(Boolean);
     const stakes = list($('duelStakes').value);
     if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2000, 5000.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, pairLimit: +$('duelPair').value, disconnectSecs: +$('duelDisc').value, ptsPlay: +$('duelPtsPlay').value, ptsWin: +$('duelPtsWin').value, ptsDraw: +$('duelPtsDraw').value, handSize: +$('duelHand').value, maxVoluntaryPicks: +$('duelVol').value, lastCardRule: $('duelLast').value, twoAnswer: $('duelTwo').value, aceUnderAsk: $('duelAce').value, freeOpening: $('duelFree').checked, cutNeedsMatch: $('duelCutMatch').value==='yes' });
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), feePct: +$('duelFee').value, needsDeposit: $('duelDep').checked, turnSecs: +$('duelTurn').value, maxTimeouts: +$('duelMiss').value, maxMinutes: +$('duelMin').value, maxTurns: +$('duelTurns').value, cutLimit: +$('duelCut').value, searchSecs: +$('duelSearch').value, disconnectSecs: +$('duelDisc').value, ptsPlay: +$('duelPtsPlay').value, ptsWin: +$('duelPtsWin').value, ptsDraw: +$('duelPtsDraw').value, handSize: +$('duelHand').value, maxVoluntaryPicks: +$('duelVol').value, lastCardRule: $('duelLast').value, twoAnswer: $('duelTwo').value, aceUnderAsk: $('duelAce').value, freeOpening: $('duelFree').checked, cutNeedsMatch: $('duelCutMatch').value==='yes' });
     toast(d.status==='success'?'Matatu saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }

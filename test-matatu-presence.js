@@ -34,7 +34,7 @@ const quit = (m, seat) => J('POST', '/duel/quit', { seat }, m.tok);
 const adminList = async () => (await J('GET', '/admin/tapduel', undefined, null, true)).j;
 const txOf = async (m, type) => ((await J('GET', '/transactions', undefined, m.tok)).j.transactions || []).filter(t => t.type === type);
 const STAKE = 5000, POT = 10000, TIER = 1;                // SAVE.stakes = [2000, 5000, 20000]
-const SAVE = { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 90, maxTimeouts: 10, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 10, pairLimit: 50, disconnectSecs: 2 };
+const SAVE = { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 90, maxTimeouts: 10, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 10, disconnectSecs: 2 };
 const setLimit = async secs => { const r = await J('POST', '/admin/tapduel/save', Object.assign({}, SAVE, { disconnectSecs: secs }), null, true); eq(r.s, 200, 'saved the limit ' + secs); };
 
 // Two fresh phones in one game. keep.A / keep.B switch their "polling" on and off; last.A / last.B hold the latest picture each polling phone saw.

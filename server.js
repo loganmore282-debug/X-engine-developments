@@ -723,7 +723,7 @@ const DEFAULT_SETTINGS = {
   // SPIN WHEEL (Home): set in Admin > Settings > Spin wheel (saved only by /admin/wheel/save, never public).
   wheelEnabled: false, wheelSlices: defaultWheelSlices(), wheelSpinsPerLocked: 1, wheelSpinsPerInvite: 1, wheelSpinsPerDay: 1, wheelDailyNeedsPurchase: false, countryRates: {}, countryContacts: {},
   // Tap Duel (Admin > Settings > Tap Duel; saved only by /admin/tapduel/save)
-  tapDuelEnabled: true, tapDuelFeePct: 0, tapDuelStakes: [2000, 5000, 10000, 20000, 50000, 100000], tapDuelNeedsDeposit: true, tapDuelTurnSecs: 20, tapDuelMaxTimeouts: 3, tapDuelMaxMinutes: 10, tapDuelMaxTurns: 60, tapDuelCutLimit: 25, tapDuelSearchSecs: 30, tapDuelPairLimit: 4, tapDuelDisconnectSecs: 10, tapDuelPtsWin: 10, tapDuelPtsDraw: 3, tapDuelPtsPlay: 1,
+  tapDuelEnabled: true, tapDuelFeePct: 0, tapDuelStakes: [2000, 5000, 10000, 20000, 50000, 100000], tapDuelNeedsDeposit: true, tapDuelTurnSecs: 20, tapDuelMaxTimeouts: 3, tapDuelMaxMinutes: 10, tapDuelMaxTurns: 60, tapDuelCutLimit: 25, tapDuelSearchSecs: 30, tapDuelDisconnectSecs: 10, tapDuelPtsWin: 10, tapDuelPtsDraw: 3, tapDuelPtsPlay: 1,
   supportTelegram: '', telegramGroup: '', telegramChannel: '', supportHours: '9:00 AM-7:00 PM', supportEmail: '',
   rulesText: '', aboutText: '',
   // the size of ALL the words of the welcome message / About us / Regulation (design units: 28 and 26 are the original sizes), set in the admin panel with the size buttons

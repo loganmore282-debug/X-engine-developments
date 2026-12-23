@@ -25,7 +25,7 @@ const MASK = /^[a-z0-9]{1,2}\*{4}@[a-z0-9]\*{3}$/;
   try {
     await up(PORT);
     await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
-    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1, pairLimit: 50 }, null, true);
+    await J('POST', '/admin/tapduel/save', { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 1, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 1 }, null, true);
 
     // ===== A) sign-up and login =====
     const EM = 'secret.person@Example.com';

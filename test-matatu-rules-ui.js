@@ -25,7 +25,7 @@ const B = 'http://127.0.0.1:' + API, J = async (m, p, b, tok, adm) => { const r 
   const { chromium } = require('playwright'); const browser = await chromium.launch(); const errs = [];
   try {
     await J('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, null, true);
-    const SAVE = { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 60, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 30, pairLimit: 50 };
+    const SAVE = { enabled: true, stakes: [2000, 5000, 20000], feePct: 0, needsDeposit: false, turnSecs: 60, maxTimeouts: 3, maxMinutes: 10, maxTurns: 60, cutLimit: 25, searchSecs: 30 };
     await J('POST', '/admin/tapduel/save', SAVE, null, true);
     const toks = {};
     const mk = async (phone) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { referralCode: '' }, su.j.token); await J('POST', '/admin/deposit', { userId: su.j.uid, amount: 500000, note: 'test' }, null, true); toks[phone] = su.j.token; return su.j; };
