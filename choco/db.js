@@ -411,6 +411,19 @@ class QuerySnapshot {
 }
 
 // ── DocumentReference ────────────────────────────────────────────────────────
+// REGION STAMP. server.js installs a function that answers "which country is the code running for right now". Every NEW document
+// written to one of the collections below (add(), or a whole-document set()) that does not already carry a regionKey gets it,
+// so a row always knows its country without every call site having to say so. A merge-set never stamps: it may be touching an
+// existing document, whose country must not change.
+const STAMPED_COLLECTIONS = new Set(['transactions', 'pendingDeposits', 'withdrawals', 'investments', 'turntableSpins', 'usdtIntents',
+  'statementDownloads', 'promoRedemptions', 'bankAccounts', 'messages', 'promoCodes', 'securityEvents']);
+let _regionStamp = null;
+function setRegionStamp(fn) { _regionStamp = typeof fn === 'function' ? fn : null; }
+function stamped(col, data) {
+  if (!_regionStamp || !STAMPED_COLLECTIONS.has(col) || !data || typeof data !== 'object' || data.regionKey !== undefined) return data;
+  const k = _regionStamp();
+  return k ? Object.assign({}, data, { regionKey: k }) : data;
+}
 class DocumentReference {
   constructor(colName, id) {
     this._col = colName;
@@ -421,6 +434,7 @@ class DocumentReference {
     return new DocumentSnapshot(doc, this._col);
   }
   async set(data, opts = {}) {
+    if (!opts.merge) data = stamped(this._col, data);
     const docData = flattenFieldValues(data);
     if (opts.merge) {
       const op = buildMergeUpdate(docData);
@@ -471,7 +485,7 @@ class DocumentReference {
   // set(..., { merge:true }), this never changes an existing document, so a
   // retry from another process cannot reset a spin that was already used.
   async createIfAbsent(data) {
-    const plain = resolveFieldValues(data);
+    const plain = resolveFieldValues(stamped(this._col, data));
     const result = await _mdb.collection(this._col).updateOne(
       { _id: this.id },
       { $setOnInsert: { ...plain, _id: this.id } },
@@ -576,7 +590,7 @@ class CollectionReference extends Query {
   }
   async add(data) {
     const id   = require('crypto').randomUUID();
-    const plain = resolveFieldValues(data);
+    const plain = resolveFieldValues(stamped(this._col, data));
     await _mdb.collection(this._col).insertOne({ ...plain, _id: id });
     return new DocumentReference(this._col, id);
   }
@@ -628,4 +642,4 @@ const db = {
   },
 };
 
-module.exports = { connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow, usesLocalDb };
+module.exports = { setRegionStamp, connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow, usesLocalDb };

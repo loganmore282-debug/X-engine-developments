@@ -160,3 +160,11 @@ fs.writeFileSync(OUT_SHARE_HTML, outHtml);
 log('user/share.html:', fs.statSync(OUT_SHARE_HTML).size, 'bytes — deployed artifact written (identical copy, for referral links)');
 
 log('\nDone. Deploy the generated user/ (git-based, autoDeploy) — commit both user-src/ (readable) and user/ (built).');
+
+// The server's own French (API messages, statement PDF) comes from the same table as the app's: write its French column next to server.js.
+try {
+  const i18n = require('./i18n-server.js');
+  const packed = i18n.fromSource(path.join(__dirname, 'user-src', 'original_module.js'));
+  fs.writeFileSync(path.join(__dirname, 'i18n-fr.json'), JSON.stringify(packed));
+  log('i18n-fr.json  : ' + Object.keys(packed.exact).length + ' sentences, ' + packed.patterns.length + ' templates');
+} catch (e) { console.error('i18n-fr.json NOT written: ' + e.message); process.exit(1); }

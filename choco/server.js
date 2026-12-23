@@ -402,7 +402,7 @@ try {
 }
 
 // ── MONGODB ──
-const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb } = require('./db');
+const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb, setRegionStamp } = require('./db');
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
@@ -433,20 +433,35 @@ const MARZ_TIMEOUT = 20000;
 const MARZSMS_BASE = 'https://sms.wearemarz.com/api/v1';
 const MARZSMS_KEY  = process.env.MARZSMS_KEY || '';
 
-// Côte d'Ivoire is the only supported currency and phone market (owner: "change
-// it when it is in French not English and currency XOF plus Ivory Coast country
-// code"). Mobile numbers are +225 then 10 digits that START WITH the 0 -- since
-// 2021 the 0 is part of the number (01 Moov, 05 MTN, 07 Orange), so it is kept,
-// unlike Ethiopia where it was dropped. The currency is the CFA franc, code XOF,
-// printed as XOF in front of an amount and stored/sent as XOF. The app is French
-// only (the language button stays hidden). Historical accounts saved under
-// another region remain in storage for review, but cannot transact.
+// ── REGIONS: exactly two countries, Uganda (ug) and Côte d'Ivoire (ci) ──
+// Choco serves two separate countries from one server and one database. A member belongs to ONE country for life
+// (`users.regionKey`, written at sign-up, never changed); everything the member sees or is charged -- currency, product
+// prices, minimums, fees, commissions, channels, language, time zone, number shape -- comes from that country.
+//   ug  Uganda        English  UGX  +256  9 digits starting 7        UTC+3 (Africa/Kampala)   MarzPay / PesaJet, USDT
+//   ci  Côte d'Ivoire French   XOF  +225  10 digits starting 0 (01/05/07) UTC+0 (Africa/Abidjan)  Wave (admin-approved), USDT
+// XOF is the stored/sent currency code; what people READ is FCFA (currencyLabel()). `ci` is the FOUNDING region: documents
+// written before regions existed carry no regionKey and belong to it (Petro's data was all Côte d'Ivoire), and its members
+// keep the bare-local-digits login address (see regionUsesBareLocal()).
 const DEFAULT_REGION_KEY = 'ci';
-const DEFAULT_REGION = Object.freeze({
-  key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225',
-  localLength: 10, prefixes: ['01', '05', '07'], utcOffsetMin: 0,
-  active: true, isDefault: true, languages: ['fr'], defaultLang: 'fr',
+const REGIONS = Object.freeze({
+  ug: Object.freeze({
+    key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256',
+    localLength: 9, prefixes: ['7'], utcOffsetMin: 180, timeZone: 'Africa/Kampala',
+    active: true, isDefault: false, languages: ['en'], defaultLang: 'en',
+    gateways: ['marzpay', 'pesajet'], payoutTypes: Object.freeze({ 'MTN Mobile Money': 'wallet', 'Airtel Money': 'wallet' }),
+  }),
+  ci: Object.freeze({
+    key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225',
+    localLength: 10, prefixes: ['01', '05', '07'], utcOffsetMin: 0, timeZone: 'Africa/Abidjan',
+    active: true, isDefault: true, languages: ['fr'], defaultLang: 'fr',
+    gateways: [], payoutTypes: Object.freeze({ 'Wave': 'wallet' }),
+  }),
 });
+const REGION_KEYS = Object.freeze(['ug', 'ci']);
+const DEFAULT_REGION = REGIONS[DEFAULT_REGION_KEY];
+function normRegionKey(k) { const v = String(k == null ? '' : k).trim().toLowerCase(); return REGIONS[v] ? v : ''; }
+// A stored regionKey, or the founding region for a document that has none (written before regions existed).
+function rowRegion(row) { return normRegionKey(row && row.regionKey) || DEFAULT_REGION_KEY; }
 // The label printed in front of an amount: the plain currency code.
 // What a person READS in front of an amount: the CFA franc is written FCFA (the stored/sent currency code stays XOF).
 function currencyLabel(code) {
@@ -492,11 +507,107 @@ function hostIsParked(rawHost) {
 function requestHost(req) {
   return hostOnly((req && req.headers && (req.headers.origin || req.headers.host)) || '');
 }
-function currentRegion() { return DEFAULT_REGION; }
-function currentRegionKey() { return DEFAULT_REGION_KEY; }
+// The region of the request being served, carried through every await by AsyncLocalStorage, so settings, fees, number rules,
+// currency and the clock are always THIS member's country's. Work that runs outside a request (the reconcilers) must say
+// whose region it is with withRegion() / withUserRegion(); with nothing in force the founding region answers.
+const i18nServer = require('./i18n-server');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const _regionCtx = new AsyncLocalStorage();
+function currentRegion() { const st = _regionCtx.getStore(); return (st && st.region) || DEFAULT_REGION; }
+function currentRegionKey() { return currentRegion().key; }
+setRegionStamp(() => { const st = _regionCtx.getStore(); return st && st.region ? st.region.key : DEFAULT_REGION_KEY; });
+function withRegion(key, fn) { return _regionCtx.run({ region: REGIONS[normRegionKey(key) || DEFAULT_REGION_KEY] }, fn); }
+// uid -> region key. A member's country never changes, so this is remembered for the life of the process.
+const _uidRegion = new Map();
+function regionFromEmail(email) {
+  const local = String(email || '').toLowerCase().split('@')[0];
+  if (/^256\d{9}$/.test(local)) return 'ug';
+  if (/^0\d{9}$/.test(local)) return 'ci';
+  return '';
+}
+async function regionOfUser(uid, email) {
+  if (!uid) return '';
+  if (_uidRegion.has(uid)) return _uidRegion.get(uid);
+  try {
+    const snap = await db.collection('users').doc(uid).get();
+    if (snap.exists) { const k = rowRegion(snap.data()); _uidRegion.set(uid, k); return k; }
+  } catch (_) { /* fall through to the address */ }
+  return regionFromEmail(email);
+}
+async function regionOfDocId(col, id) {
+  try {
+    const snap = await db.collection(col).doc(String(id)).get();
+    if (!snap.exists) return '';
+    const row = snap.data();
+    return normRegionKey(row.regionKey) || (await regionOfUser(row.userId)) || DEFAULT_REGION_KEY;
+  } catch (_) { return ''; }
+}
+async function withUserRegion(uid, fn) { const k = (await regionOfUser(uid)) || DEFAULT_REGION_KEY; return withRegion(k, fn); }
+// ── Running money work in the OWNER's country ──
+// A document that already exists carries (or implies) the country of the member it belongs to. The money functions below are
+// wrapped so they ALWAYS run in that country's context -- its settings, number rules, currency label and clock -- whoever
+// called them: a member's request, an admin panel set to the other country, a webhook, or a background reconciler.
+async function inRowRegion(row, fn) {
+  const k = normRegionKey(row && row.regionKey) || (await regionOfUser(row && row.userId)) || DEFAULT_REGION_KEY;
+  return withRegion(k, fn);
+}
+async function inDocRegion(col, id, fn) {
+  let row = null;
+  try { const snap = await db.collection(col).doc(String(id)).get(); row = snap.exists ? snap.data() : null; } catch (_) {}
+  return inRowRegion(row, fn);
+}
+async function markDepositFailed(depRef, userId, reason) { return withUserRegion(userId, () => _markDepositFailed_r(...arguments)); }
+async function _settleDueInvestmentNow(doc) { return inRowRegion(doc.data(), () => __settleDueInvestmentNow_r(...arguments)); }
+async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 'investment') { return withUserRegion(buyerId, () => __payReferralCommissionNow_r(...arguments)); }
+async function grantDepositSpin(depDoc) { return inRowRegion(depDoc && depDoc.data && depDoc.data(), () => _grantDepositSpin_r(...arguments)); }
+async function _creditDepositNow(depDoc) { return inRowRegion(depDoc && depDoc.data(), () => __creditDepositNow_r(...arguments)); }
+async function resolveUsdtDeposit(depositId) { return inDocRegion('pendingDeposits', depositId, () => _resolveUsdtDeposit_r(...arguments)); }
+async function finishWithdrawalCreation(witRef, userId) { return withUserRegion(userId, () => _finishWithdrawalCreation_r(...arguments)); }
+async function completeWithdrawalRefund(witRef, userId) { return withUserRegion(userId, () => _completeWithdrawalRefund_r(...arguments)); }
+async function declineWithdrawalAndRefund(witRef, userId, reason, fromStatuses, declinedBy) { return withUserRegion(userId, () => _declineWithdrawalAndRefund_r(...arguments)); }
+async function markWithdrawalProcessed(witRef, userId) { return withUserRegion(userId, () => _markWithdrawalProcessed_r(...arguments)); }
+async function _processWithdrawalNow(withdrawalId, processedBy) { return inDocRegion('withdrawals', withdrawalId, () => __processWithdrawalNow_r(...arguments)); }
+// REGION OF THE REQUEST. In order: a signed-in member's own country (from the database, never from what the client claims),
+// the admin panel's country switch (admin routes), the `region` the page asks for (signed-out pages: sign-in, sign-up, public
+// settings/products), then the founding region. Admin "all countries" is region 'all': the context stays on the founding
+// region and `req.adminAllRegions` is set; list routes read adminRegionFilter(req).
 app.use(async (req, res, next) => {
-  await getSettings();
-  next();
+  try {
+    const wanted = normRegionKey((req.query && req.query.region) || (req.body && typeof req.body === 'object' && req.body.region) || req.headers['x-choco-region']);
+    let key = '';
+    if (req.path.startsWith('/admin/')) {
+      const raw = String((req.query && req.query.region) || (req.body && typeof req.body === 'object' && req.body.region) || req.headers['x-admin-region'] || '').trim().toLowerCase();
+      if (raw === 'all') req.adminAllRegions = true;
+      key = normRegionKey(raw);
+      // An action on ONE member / withdrawal / recharge always runs in THAT member's country, whatever the panel's switch says,
+      // so the wrong country's fees, currency and rules can never be applied to someone's money.
+      const b = (req.body && typeof req.body === 'object') ? req.body : {};
+      let own = '';
+      if (typeof b.userId === 'string' && b.userId) own = await regionOfUser(b.userId);
+      else if (typeof b.withdrawalId === 'string' && b.withdrawalId) own = await regionOfDocId('withdrawals', b.withdrawalId);
+      else if (typeof b.depositId === 'string' && b.depositId) own = await regionOfDocId('pendingDeposits', b.depositId);
+      if (own) { key = own; req.adminActionRegion = own; }
+    } else if ((req.headers.authorization || '').startsWith('Bearer ')) {
+      const decoded = await _decodeAuth(req);
+      if (decoded) key = await regionOfUser(decoded.uid, decoded.email);
+    }
+    if (!key) key = wanted;
+    req.regionKey = key || DEFAULT_REGION_KEY;
+    // Every sentence this server sends a member is in THAT member's language: a Côte d'Ivoire request gets French, Uganda keeps
+    // the English the code is written in. Only the human-readable fields are touched; the admin panel is English for everyone.
+    if (!req.path.startsWith('/admin/') && i18nServer.langOf(REGIONS[req.regionKey]) === 'fr') {
+      const _json = res.json.bind(res);
+      res.json = function (body) {
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          const out = Object.assign({}, body);
+          for (const f of ['message', 'error', 'hint']) if (typeof out[f] === 'string') out[f] = i18nServer.toFrench(out[f]);
+          return _json(out);
+        }
+        return _json(body);
+      };
+    }
+    return _regionCtx.run({ region: REGIONS[req.regionKey] }, async () => { await getSettings(); next(); });
+  } catch (e) { return next(e); }
 });
 // ── THE ROOT DOMAIN DOES NOT SERVE THE APP ──
 // Owner: "l didn't want root domain to work."
@@ -782,6 +893,16 @@ const DEFAULT_SETTINGS = {
 // user-src/original_module.js (the client-side fallback-stack lookup) and
 // the <select> options in admin-src/index.html -- all three must agree on
 // the same set of names for a saved value to actually render correctly.
+// Uganda starts from Côte d'Ivoire's numbers x6 (1 FCFA is about 6 UGX). They are PLACEHOLDERS: the owner sets the real
+// ones in the admin panel with the Uganda switch on. Côte d'Ivoire needs no overlay: DEFAULT_SETTINGS is already its own.
+const UG_SCALE = 6;
+const REGION_SETTING_DEFAULTS = Object.freeze({
+  ug: Object.freeze({
+    minWithdraw: 50000, minDeposit: 180000, welcomeBonus: 30000, dailyCheckin: 3000,
+    depositMethod: 'marzpay', withdrawMethod: 'follow',
+    turntableDailyMin: 1200, turntableDailyMax: 6000,
+  }),
+});
 const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Display', 'Georgia', 'Roboto Mono', 'JetBrains Mono', 'Orbitron', 'System default'];
 // Daily Cashback × 150 = Total Return = Investment × 30, per tier — every
 // figure below is stamped explicitly rather than derived, matching the
@@ -789,7 +910,7 @@ const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Displa
 // Placeholder catalog — Choco has no confirmed product names/images yet (see
 // CLAUDE.md "Product config"). Formula reused from Snow: expectedReturn = price * 30
 // over a 150-day cycle. Rename/replace images once the owner supplies real ones.
-const DEFAULT_PRODUCTS = [
+const DEFAULT_PRODUCTS_CI = [
   { key: 'product-1',  name: 'Product-1',  price: 30000,    cycle: 150, expectedReturn: 900000,     image: '/products/product-1.jpg' },
   { key: 'product-2',  name: 'Product-2',  price: 90000,    cycle: 150, expectedReturn: 2700000,    image: '/products/product-2.jpg' },
   { key: 'product-3',  name: 'Product-3',  price: 197000,   cycle: 150, expectedReturn: 5910000,    image: '/products/product-3.jpg' },
@@ -803,25 +924,63 @@ const DEFAULT_PRODUCTS = [
   { key: 'product-11', name: 'Product-11', price: 6000000,  cycle: 150, expectedReturn: 180000000,  image: '/products/product-11.jpg' },
   { key: 'product-12', name: 'Product-12', price: 8000000,  cycle: 150, expectedReturn: 240000000,  image: '/products/product-12.jpg' },
 ];
+// The founding country's ladder is the array above. Uganda's PLACEHOLDER ladder is the same twelve steps x6 in UGX (rounded to
+// whole thousands; every product returns x30 of its price over the same 150 days). The owner edits the real ones in the admin
+// panel with the Uganda switch on; saved products always win over these.
+const DEFAULT_PRODUCTS_UG = DEFAULT_PRODUCTS_CI.map(p => {
+  const price = Math.round(p.price * 6 / 1000) * 1000;
+  return Object.assign({}, p, { price, expectedReturn: price * 30 });
+});
+const DEFAULT_PRODUCTS_BY_REGION = Object.freeze({ ci: DEFAULT_PRODUCTS_CI, ug: DEFAULT_PRODUCTS_UG });
+function defaultProducts(rk) { return DEFAULT_PRODUCTS_BY_REGION[rk || currentRegionKey()] || DEFAULT_PRODUCTS_CI; }
+// A product document id: the founding country keeps the plain key; every other country's carries its key, so the same key in
+// two countries (product-1) is two different documents with two different prices.
+function pid(key, rk) { const k = rk || currentRegionKey(); return k === DEFAULT_REGION_KEY ? String(key) : k + '__' + String(key); }
 
-// The active settings document is settings/main.
-let _settingsCache = null, _settingsCacheTs = 0;
+// SETTINGS PER COUNTRY. Each region has its own settings document: settings/main is the founding region's (Côte d'Ivoire,
+// where every document written before regions existed lives) and settings/main-ug is Uganda's. A region's settings are
+// DEFAULT_SETTINGS, then that region's own defaults (REGION_SETTING_DEFAULTS: the Uganda money amounts are the Côte d'Ivoire
+// ones x6 as placeholders the owner edits in the admin panel), then whatever the owner saved for that region.
+// Host / domain / CORS settings are shared by both countries and are read from the founding document only.
+const _settingsCache = new Map(); // regionKey -> { value, ts }
+let _settingsCacheTs = 0; // legacy "drop every cache" switch: setting it to 0 makes every region re-read
+let _settingsEpoch = 0;
+function settingsDocId(key) { return key === DEFAULT_REGION_KEY ? 'main' : 'main-' + key; }
+// Settings that are about the SERVER (which hosts may call it), not about a country. Saved and read on the founding document.
+const SHARED_SETTING_KEYS = Object.freeze(['allowedOrigins', 'baseDomain', 'blockRootDomain', 'parkedHosts']);
 // Owner: "remove PesaJet, MarzPay, cards, OTPs -- we are using USDT and manual." Whatever an old database
 // still holds, these can never be switched on again: no SMS codes (registration, payout accounts, password
-// reset), no card payments. Recharges are Bank / Wallet (manual, approved by the admin) and USDT.
+// reset), no card payments. Côte d'Ivoire recharges are Wave (manual, approved by the admin) and USDT; Uganda
+// recharges go through MarzPay / PesaJet or USDT.
 const FORCED_SETTINGS = Object.freeze({ otpVerificationEnabled: false, bankOtpRequired: false, cardDepositEnabled: false });
-async function getSettings() {
-  if (_settingsCache && Date.now() - _settingsCacheTs < 60 * 1000) return _settingsCache;
+async function getSettings(regionKey) {
+  const rk = normRegionKey(regionKey) || currentRegionKey();
+  const hit = _settingsCache.get(rk);
+  if (hit && _settingsCacheTs !== 0 && hit.epoch === _settingsEpoch && Date.now() - hit.ts < 60 * 1000) return hit.value;
+  if (_settingsCacheTs === 0) { _settingsCacheTs = Date.now(); _settingsEpoch++; _settingsCache.clear(); }
   try {
-    const snap = await db.collection('settings').doc('main').get();
+    const snap = await db.collection('settings').doc(settingsDocId(rk)).get();
     const stored = snap.exists ? snap.data() : {};
-    _settingsCache = Object.assign({}, DEFAULT_SETTINGS, stored, FORCED_SETTINGS);
-    _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
-    refreshHostPolicy(_settingsCache);
-    _settingsCacheTs = Date.now();
-    return _settingsCache;
-  } catch (_) { return _settingsCache || DEFAULT_SETTINGS; }
+    let shared = stored;
+    if (rk !== DEFAULT_REGION_KEY) { const sSnap = await db.collection('settings').doc('main').get(); shared = sSnap.exists ? sSnap.data() : {}; }
+    const value = Object.assign({}, DEFAULT_SETTINGS, REGION_SETTING_DEFAULTS[rk] || {}, stored, FORCED_SETTINGS);
+    if (rk !== DEFAULT_REGION_KEY) {
+      for (const k of SHARED_SETTING_KEYS) value[k] = (k in shared) ? shared[k] : DEFAULT_SETTINGS[k];
+      // Uganda's placeholder wheel and Task Center rewards: the founding ones x6, until the owner saves her own.
+      if (!Array.isArray(stored.turntableSlices)) value.turntableSlices = defaultTurntableSlices().map(x => ({ reward: x.reward * UG_SCALE, weight: x.weight }));
+      if (!Array.isArray(stored.taskCountMilestones)) value.taskCountMilestones = TEAM_MILESTONES.map(m => ({ target: m.target, reward: m.reward * UG_SCALE }));
+      if (!Array.isArray(stored.taskDepositMilestones)) value.taskDepositMilestones = TEAM_DEPOSIT_MILESTONES.map(m => ({ target: m.target * UG_SCALE, reward: m.reward * UG_SCALE }));
+    }
+    _settingsCache.set(rk, { value, ts: Date.now(), epoch: _settingsEpoch });
+    if (rk === DEFAULT_REGION_KEY) {
+      _mainAllowedHosts = sanitizeAllowedOrigins(stored.allowedOrigins).hosts || [];
+      refreshHostPolicy(value);
+    }
+    return value;
+  } catch (_) { return (hit && hit.value) || Object.assign({}, DEFAULT_SETTINGS, REGION_SETTING_DEFAULTS[rk] || {}); }
 }
+// Drop every cached settings document (after any save).
+function dropSettingsCache() { _settingsCache.clear(); _settingsEpoch++; }
 // Normalizes a raw stored depositMethod/withdrawMethod value to one of
 // 'marzpay' | 'pesajet' | 'manual'. 'automatic' is a legacy literal (still
 // possibly sitting in an already-deployed database) and is treated
@@ -900,20 +1059,26 @@ function withdrawProvider(sett, region) {
 }
 function payoutIsManual(sett, region) { return withdrawProvider(sett, region) === 'manual'; }
 
-let _productsCache = null, _productsCacheTs = 0;
+const _productsCache = new Map(); // regionKey -> { v, ts }
+let _productsCacheTs = 1; // set to 0 anywhere a product changes: every country re-reads
+let _productsEpoch = 0;
 async function getProductsRaw() {
-  if (Date.now() - _productsCacheTs < 60 * 1000 && _productsCache) return _productsCache;
+  const rk = currentRegionKey();
+  const hit = _productsCache.get(rk);
+  if (_productsCacheTs === 0) { _productsCacheTs = 1; _productsEpoch++; _productsCache.clear(); }
+  else if (hit && hit.epoch === _productsEpoch && Date.now() - hit.ts < 60 * 1000) return hit.v;
+  const defaults = defaultProducts(rk);
+  let merged;
   try {
     const snap = await db.collection('products').orderBy('order', 'asc').get();
-    const saved = snap.docs.map(d => d.data());
+    const saved = snap.docs.map(d => d.data()).filter(p => rowRegion(p) === rk);
     const touchedKeys = new Set(saved.map(p => p.key));
-    const merged = saved.filter(p => !p.deleted)
-      .concat(DEFAULT_PRODUCTS.filter(p => !touchedKeys.has(p.key)));
+    merged = saved.filter(p => !p.deleted)
+      .concat(defaults.filter(p => !touchedKeys.has(p.key)));
     merged.sort((a, b) => (a.order || 0) - (b.order || 0) || (a.price || 0) - (b.price || 0));
-    _productsCache = merged;
-  } catch (_) { _productsCache = _productsCache || DEFAULT_PRODUCTS.slice(); }
-  _productsCacheTs = Date.now();
-  return _productsCache;
+  } catch (_) { merged = (hit && hit.v) || defaults.slice(); }
+  _productsCache.set(rk, { v: merged, ts: Date.now(), epoch: _productsEpoch });
+  return merged;
 }
 async function getProducts() {
   const raw = await getProductsRaw();
@@ -930,29 +1095,32 @@ async function getProductByKey(key) {
 // owner: "video banner remove it" -- along with the /public/banner-video
 // streaming route, the home-video Mongo doc, and the up-to-4s preload wait
 // it cost the client's loading screen on a first open after every upload.
-let _bannerCache = null, _bannerCacheTs = 0;
+// ── PER-COUNTRY DOCUMENTS (banners, article text, announcement picture) ──
+// The founding region keeps the document names it has always had; every other country's documents carry its key
+// (`home--ug`), so the two never share a picture or an article. Cached per country for 60 seconds.
+function rid(id, rk) { const k = rk || currentRegionKey(); return k === DEFAULT_REGION_KEY ? id : id + '--' + k; }
+const _rcache = new Map(); // `${name}:${regionKey}` -> { v, ts }
+function rcGet(name) { const h = _rcache.get(name + ':' + currentRegionKey()); return (h && Date.now() - h.ts < 60 * 1000) ? h : null; }
+function rcStale(name) { const h = _rcache.get(name + ':' + currentRegionKey()); return h ? h.v : undefined; }
+function rcSet(name, v) { _rcache.set(name + ':' + currentRegionKey(), { v, ts: Date.now() }); return v; }
+function rcDrop(name) { _rcache.delete(name + ':' + currentRegionKey()); }
 async function getHomeBanner() {
-  if (Date.now() - _bannerCacheTs < 60 * 1000 && _bannerCache !== null) return _bannerCache;
+  const h = rcGet('home'); if (h) return h.v;
   try {
-    const snap = await db.collection('banners').doc('home').get();
+    const snap = await db.collection('banners').doc(rid('home')).get();
     const d = snap.exists ? snap.data() : {};
-    _bannerCache = { image: d.image || null };
-  } catch (_) { _bannerCache = _bannerCache || { image: null }; }
-  _bannerCacheTs = Date.now();
-  return _bannerCache;
+    return rcSet('home', { image: d.image || null });
+  } catch (_) { return rcStale('home') || { image: null }; }
 }
 // Separate admin-configurable banner for the Help Centre page -- its own
 // doc ('banners'/'help' vs 'banners'/'home') and its own cache, kept fully
 // independent of the Home banner above so neither can step on the other.
-let _helpBannerCache = null, _helpBannerCacheTs = 0;
 async function getHelpBanner() {
-  if (Date.now() - _helpBannerCacheTs < 60 * 1000 && _helpBannerCache !== null) return _helpBannerCache;
+  const h = rcGet('help'); if (h) return h.v;
   try {
-    const snap = await db.collection('banners').doc('help').get();
-    _helpBannerCache = (snap.exists && snap.data().image) || null;
-  } catch (_) { _helpBannerCache = _helpBannerCache || null; }
-  _helpBannerCacheTs = Date.now();
-  return _helpBannerCache;
+    const snap = await db.collection('banners').doc(rid('help')).get();
+    return rcSet('help', (snap.exists && snap.data().image) || null);
+  } catch (_) { const st = rcStale('help'); return st === undefined ? null : st; }
 }
 // Two Choco-only image slots -- the Referral page banner and the brand logo
 // shown on the Account profile card. Same 'banners' collection and same
@@ -999,33 +1167,13 @@ async function getHelpBanner() {
 // (downloadAppRowHtml()) now triggers the existing promptInstallApp() PWA
 // prompt directly, in user-src/original_module.js -- see its own comment.
 const CHOCO_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner'];
-const _chocoImageCache = {};
-const LEGACY_IMAGE_PREFIX = ['c','h','i','p','z','-'].join('');
 async function getChocoImage(slot) {
   if (!CHOCO_IMAGE_SLOTS.includes(slot)) return null;
-  const cached = _chocoImageCache[slot];
-  if (cached && Date.now() - cached.ts < 60 * 1000) return cached.image;
-  let image = null;
+  const h = rcGet('img:' + slot); if (h) return h.v;
   try {
-    const ref = db.collection('banners').doc('choco-' + slot);
-    const snap = await ref.get();
-    image = (snap.exists && snap.data().image) || null;
-    // One-time data migration only: older uploads lived under the fork's
-    // document prefix. If Choco has no value yet, copy that image into the
-    // Choco document and delete the obsolete source document.
-    if (!snap.exists) {
-      const legacyRef = db.collection('banners').doc(LEGACY_IMAGE_PREFIX + slot);
-      const legacy = await legacyRef.get();
-      if (legacy.exists) {
-        const d = legacy.data() || {};
-        await ref.set({ image: d.image || null });
-        await legacyRef.delete();
-        image = d.image || null;
-      }
-    }
-  } catch (_) { image = cached ? cached.image : null; }
-  _chocoImageCache[slot] = { image, ts: Date.now() };
-  return image;
+    const snap = await db.collection('banners').doc(rid('choco-' + slot)).get();
+    return rcSet('img:' + slot, (snap.exists && snap.data().image) || null);
+  } catch (_) { const st = rcStale('img:' + slot); return st === undefined ? null : st; }
 }
 // ── BRAND ASSETS: the installed-app icon ──
 //
@@ -1138,15 +1286,12 @@ async function writeBrandAsset(slot, buf, mime) {
 // scrollable") -- same independent-slot/independent-cache pattern as the
 // Home and Help Centre banners above, its own 'banners'/'announcement' doc
 // so none of the three can ever step on each other.
-let _announceImageCache = null, _announceImageCacheTs = 0;
 async function getAnnouncementImage() {
-  if (Date.now() - _announceImageCacheTs < 60 * 1000 && _announceImageCache !== null) return _announceImageCache;
+  const h = rcGet('ann'); if (h) return h.v;
   try {
-    const snap = await db.collection('banners').doc('announcement').get();
-    _announceImageCache = (snap.exists && snap.data().image) || null;
-  } catch (_) { _announceImageCache = _announceImageCache || null; }
-  _announceImageCacheTs = Date.now();
-  return _announceImageCache;
+    const snap = await db.collection('banners').doc(rid('announcement')).get();
+    return rcSet('ann', (snap.exists && snap.data().image) || null);
+  } catch (_) { const st = rcStale('ann'); return st === undefined ? null : st; }
 }
 // Admin-authored "About" article: an ordered list of {type:'text',text} /
 // {type:'image',image} blocks -- the admin decides the order and whether/
@@ -1155,28 +1300,22 @@ async function getAnnouncementImage() {
 // own collection/doc, not the settings doc, because it can carry several
 // embedded images -- folding that into /public/settings would bloat EVERY
 // settings fetch on EVERY page load, not just the rare visit to this page.
-let _aboutCache = null, _aboutCacheTs = 0;
 async function getAboutContent() {
-  if (Date.now() - _aboutCacheTs < 60 * 1000 && _aboutCache !== null) return _aboutCache;
+  const h = rcGet('about'); if (h) return h.v;
   try {
-    const snap = await db.collection('content').doc('about').get();
-    _aboutCache = (snap.exists && Array.isArray(snap.data().blocks)) ? snap.data().blocks : null;
-  } catch (_) { _aboutCache = _aboutCache || null; }
-  _aboutCacheTs = Date.now();
-  return _aboutCache;
+    const snap = await db.collection('content').doc(rid('about')).get();
+    return rcSet('about', (snap.exists && Array.isArray(snap.data().blocks)) ? snap.data().blocks : null);
+  } catch (_) { const st = rcStale('about'); return st === undefined ? null : st; }
 }
 // The Rules and Regulations article is an independent, admin-authored list
 // of text/image blocks. Keep its images out of /public/settings so every app
 // boot does not download rules-page artwork that most members never open.
-let _rulesCache = null, _rulesCacheTs = 0;
 async function getRulesContent() {
-  if (Date.now() - _rulesCacheTs < 60 * 1000 && _rulesCache !== null) return _rulesCache;
+  const h = rcGet('rules'); if (h) return h.v;
   try {
-    const snap = await db.collection('content').doc('rules').get();
-    _rulesCache = (snap.exists && Array.isArray(snap.data().blocks)) ? snap.data().blocks : null;
-  } catch (_) { _rulesCache = _rulesCache || null; }
-  _rulesCacheTs = Date.now();
-  return _rulesCache;
+    const snap = await db.collection('content').doc(rid('rules')).get();
+    return rcSet('rules', (snap.exists && Array.isArray(snap.data().blocks)) ? snap.data().blocks : null);
+  } catch (_) { const st = rcStale('rules'); return st === undefined ? null : st; }
 }
 
 // ── HELPERS ──
@@ -1510,7 +1649,8 @@ function depositSenderPhone(body, accountPhone, keys) {
 }
 // Withdrawal accounts: owner: "put Wave only in all". Wave is a wallet (a phone number, +225, 10 digits).
 // MTN / Airtel stay in NETWORK_NAMES only so an account saved long ago keeps being read as mobile money.
-const PAYOUT_ACCOUNT_TYPES = Object.freeze({ 'Wave': 'wallet' });
+// Which payout accounts a member can save: the country's own wallets (Uganda: MTN Mobile Money, Airtel Money; Côte d'Ivoire: Wave).
+function payoutTypes() { return currentRegion().payoutTypes || {}; }
 const NETWORK_NAMES = new Set(['Wave', 'MTN Mobile Money', 'Airtel Money']);
 const MAX_MONEY_AMOUNT = 999_999_999;
 // The most spins one purchase can ever grant. Used in TWO places that must
@@ -2102,7 +2242,7 @@ function logSecurityEvent(userId, type, meta) {
   db.collection('securityEvents').add({ userId, type, meta: meta || null, createdAt: FieldValue.serverTimestamp() })
     .catch(e => console.error('logSecurityEvent error:', e.message));
 }
-async function markDepositFailed(depRef, userId, reason) {
+async function _markDepositFailed_r(depRef, userId, reason) {
   // subagent-audit-caught HIGH bug: this used to overwrite status:'failed'
   // unconditionally, with no check that the deposit hadn't already been
   // credited by a DIFFERENT in-flight check (the client poll, the webhook,
@@ -3033,7 +3173,7 @@ const _creditingPayouts = new Set();
 async function settleInvestmentIfDue(doc) {
   return _settleDueInvestmentNow(doc);
 }
-async function _settleDueInvestmentNow(doc) {
+async function __settleDueInvestmentNow_r(doc) {
   const inv = doc.data();
   if (inv.status !== 'active') return false;
   const total = Number(inv.payoutsTotal) || 0;
@@ -3146,7 +3286,7 @@ async function creditReferralCommission(investmentId, buyerId, amount) {
 async function creditDepositReferralCommission(depositId, buyerId) {
   return _payReferralCommissionNow(depositId, buyerId, 0, 'deposit');
 }
-async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 'investment') {
+async function __payReferralCommissionNow_r(investmentId, buyerId, amount, basis = 'investment') {
   const isDeposit = basis === 'deposit';
   // Keep commission linkage separate from the depositor's own ledger row.
   // Deposit status repair queries depositId and must never rewrite rewards.
@@ -3481,8 +3621,8 @@ app.post('/admin/task-rewards/save', async (req, res) => {
       updates[field] = clean;
     }
     if (!Object.keys(updates).length) return res.status(400).json({ status: 'error', message: 'Nothing to save.' });
-    await db.collection('settings').doc('main').set(updates, { merge: true });
-    _settingsCacheTs = 0;
+    await db.collection('settings').doc(settingsDocId(currentRegionKey())).set(updates, { merge: true });
+    dropSettingsCache();
     logAdminAction(req, 'task_rewards_updated', { fields: Object.keys(updates) });
     res.json({ status: 'success' });
   } catch (e) { console.error('task-rewards save:', e.message); res.status(500).json({ status: 'error', message: 'Could not save the task rewards' }); }
@@ -3652,8 +3792,10 @@ app.get('/public/settings', async (req, res) => {
       // removed outright; renamed since "PAY A" no longer means anything
       // once there is no PAY B to contrast it with.)
       manualPay: manualPayOn,
-      depositAvailable: manualPayOn || s.usdtEnabled === true,
+      autoRecharge: payAAvailable(s),
+      depositAvailable: manualPayOn || payAAvailable(s) || s.usdtEnabled === true,
       referralRequired: await referralRequiredNow(),
+      region: publicRegionView(),
     // How many countries this platform runs in. The app only uses it to add
     // "if you signed up on another country's site, sign in there" to a
     // failed login -- an account belongs to one region and its synthetic
@@ -3771,7 +3913,7 @@ function publicJson(req, res, body, cacheControl) {
   // Vary on Origin: the CORS headers differ per origin and these replies are
   // per REGION, which is resolved from the hostname -- without this a shared
   // cache could hand one country's prices to another.
-  res.vary('Origin');
+  res.vary('Origin'); res.vary('Authorization'); res.vary('X-Choco-Region');
   if (req.headers['if-none-match'] === etag) return res.status(304).end();
   res.set('Content-Type', 'application/json; charset=utf-8');
   return res.send(raw);
@@ -3925,18 +4067,18 @@ app.post('/account/create-profile', async (req, res) => {
 // member exists the answer can never go back to "no", and the query is never
 // run again. Before that it is a single limit(1) read, so an empty platform
 // pays almost nothing for it either.
-let _anyMemberExists = false;
+const _anyMemberExists = new Set(); // regions that already have a registered member (once true it never goes back)
 async function anyMemberExists() {
-  if (_anyMemberExists) return true;
+  const rk = currentRegionKey();
+  if (_anyMemberExists.has(rk)) return true;
   try {
-    const snap = await db.collection('users').where('registrationDone', '==', true).limit(1).get();
-    if (!snap.empty) _anyMemberExists = true;
+    const snap = await db.collection('users').where('registrationDone', '==', true).limit(2000).get();
+    if (snap.docs.some(d => rowRegion(d.data()) === rk)) _anyMemberExists.add(rk);
   } catch (_) {
-    // A read failure must not hand out an unearned exemption -- assume
-    // members exist and keep the code required.
+    // A read failure must not hand out an unearned exemption -- assume members exist and keep the code required.
     return true;
   }
-  return _anyMemberExists;
+  return _anyMemberExists.has(rk);
 }
 // The owner's rule is that a referral code is a MUST. That cannot apply to
 // the very first account: with no members there is no code in existence to
@@ -4017,8 +4159,9 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
       // the whole country was shut. Reported as "make sure referrals are
       // working". Two regions sharing a currency have no arithmetic problem,
       // which is the only thing this rule was ever protecting.
-      if (String(refDoc.data().regionKey || DEFAULT_REGION_KEY) !== DEFAULT_REGION_KEY)
-        return { code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Côte d\'Ivoire referral code.' } };
+      // A referral code is only good inside its own country: teams, commissions and currencies never cross.
+      if (rowRegion(refDoc.data()) !== currentRegionKey())
+        return { code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code belongs to another country. Ask for a ' + currentRegion().name + ' referral code.' } };
       referrerId = refDoc.id;
     }
 
@@ -4457,7 +4600,7 @@ app.post('/checkin', async (req, res) => {
 // ONE spin for every successful recharge (owner's rule). Idempotent: the spin has a fixed id built from the deposit, so a retried webhook, poll, reconciler
 // run or a second Force-credit of the same recharge can never grant a second one. Deposits older than 2 days never grant (so an old recharge that is
 // merely re-read cannot hand out a spin now). Never throws into the money path.
-async function grantDepositSpin(depDoc) {
+async function _grantDepositSpin_r(depDoc) {
   try {
     const dep = depDoc && depDoc.data && depDoc.data();
     if (!dep || !dep.userId) return false;
@@ -5236,7 +5379,7 @@ async function creditDeposit(depDoc) {
   if (credited) await grantDepositSpin(depDoc);
   return credited;
 }
-async function _creditDepositNow(depDoc) {
+async function __creditDepositNow_r(depDoc) {
   const dep = depDoc.data();
   if (depositFullyCredited(dep)) return true;
   if (_creditingDeposits.has(depDoc.id)) return false;
@@ -5563,7 +5706,7 @@ function usdtDepositDocId(txid) { return 'usdt:' + txid; }
 // synchronous check-loop at submit time, the client's own status poll, and
 // the 30s reconciler sweep, so there is exactly one path that can ever move
 // a claim out of 'awaiting_verification', not three slightly different ones.
-async function resolveUsdtDeposit(depositId) {
+async function _resolveUsdtDeposit_r(depositId) {
   try {
     const snap = await db.collection('pendingDeposits').doc(depositId).get();
     if (!snap.exists || snap.data().status !== 'awaiting_verification') return { outcome: 'unchanged' };
@@ -6085,12 +6228,14 @@ const MAX_PAY_QR_CHARS = 600 * 1024;
 let _payChannelsCache = null;
 async function readPayChannels() {
   const now = Date.now();
-  if (_payChannelsCache && now - _payChannelsCache.at < 10000) return _payChannelsCache.rows;
+  if (_payChannelsCache && _payChannelsCache.rk === currentRegionKey() && now - _payChannelsCache.at < 10000) return _payChannelsCache.rows;
   const snap = await db.collection('payChannels').get();
   // Only Wave rows exist as far as the app is concerned; a row saved under the old bank / wallet design is ignored.
-  const rows = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.kind === 'wave')
+  const rk = currentRegionKey();
+  // Wave exists in Côte d'Ivoire only; a country whose payout types have no Wave has no Wave channels at all.
+  const rows = !(payoutTypes()['Wave']) ? [] : snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.kind === 'wave' && rowRegion(r) === rk)
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || (tsMillis(a.createdAt) || 0) - (tsMillis(b.createdAt) || 0));
-  _payChannelsCache = { at: now, rows };
+  _payChannelsCache = { at: now, rows, rk };
   return rows;
 }
 function dropPayChannelsCache() { _payChannelsCache = null; }
@@ -6147,6 +6292,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const b = req.body || {};
+    if (!payoutTypes()['Wave']) return res.status(400).json({ status: 'error', message: 'Wave payments exist only for Côte d\'Ivoire. Switch the panel to Côte d\'Ivoire first.' });
     const name = cleanPayText(b.name, 60) || 'Wave';
     const rows = await readPayChannels();
     const id = b.id ? String(b.id) : '';
@@ -6169,7 +6315,7 @@ app.post('/admin/pay-channels/save', async (req, res) => {
     }
     if (!payLink && !qrImage) return res.status(400).json({ status: 'error', message: 'Add the payment link or the QR picture (or both) for Wave.' });
     const doc = {
-      name, kind: 'wave', payLink, qrImage, active: b.active !== false,
+      regionKey: currentRegionKey(), name, kind: 'wave', payLink, qrImage, active: b.active !== false,
       order: Number.isFinite(Number(b.order)) ? Math.max(0, Math.min(999, Math.round(Number(b.order)))) : (existing ? Number(existing.order) || 0 : rows.length),
       updatedAt: FieldValue.serverTimestamp(),
     };
@@ -6403,7 +6549,7 @@ async function pinCheck(userId, pin) {
 }
 // Caller holds bal:<userId>. A restart can finish a charged request, but
 // must never charge an unconfirmed request on the member's behalf.
-async function finishWithdrawalCreation(witRef, userId) {
+async function _finishWithdrawalCreation_r(witRef, userId) {
   const snap = await witRef.get();
   if (!snap.exists || snap.data().status !== 'creating') return;
   const w = snap.data();
@@ -6609,7 +6755,7 @@ async function _finalizeWithdrawalTxNow(withdrawalId, outcome, refunded) {
 // cleared it, or it was already clear) -- callers use this to know whether
 // it's actually safe to zero this withdrawal's transaction-ledger row (see
 // finalizeWithdrawalTransactionRecord's own comment for why that must wait).
-async function completeWithdrawalRefund(witRef, userId) {
+async function _completeWithdrawalRefund_r(witRef, userId) {
   try {
     const fresh = await witRef.get();
     if (!fresh.exists || !fresh.data().refundPending) return true;
@@ -6685,7 +6831,7 @@ async function completeWithdrawalRefund(witRef, userId) {
 // reject) -- every other call site is a system/reconciler-driven decline
 // (a provider-side failure, not a person's decision), so it's left unset
 // there rather than attributed to a made-up actor.
-async function declineWithdrawalAndRefund(witRef, userId, reason, fromStatuses, declinedBy) {
+async function _declineWithdrawalAndRefund_r(witRef, userId, reason, fromStatuses, declinedBy) {
   let didDecline = false, refunded = false;
   await withLock('bal:' + userId, async () => {
     const fresh = await witRef.get();
@@ -6703,7 +6849,7 @@ async function declineWithdrawalAndRefund(witRef, userId, reason, fromStatuses, 
 // Guarded transition to 'processed' — shares the SAME 'bal:'+userId lock key
 // every failure/refund path already uses, so a success and a failure branch
 // can never race each other into disagreeing about the final outcome.
-async function markWithdrawalProcessed(witRef, userId) {
+async function _markWithdrawalProcessed_r(witRef, userId) {
   let didTransition = false;
   await withLock('bal:' + userId, async () => {
     const fresh = await witRef.get();
@@ -6750,7 +6896,7 @@ async function processWithdrawalCore(withdrawalId, processedBy) {
     return { code: 503, body: { status: 'error', message: 'Could not process the payout. Please retry shortly.' } };
   }
 }
-async function _processWithdrawalNow(withdrawalId, processedBy) {
+async function __processWithdrawalNow_r(withdrawalId, processedBy) {
   if (_withdrawInFlight.has(withdrawalId))
     return { code: 409, body: { status: 'error', message: 'Another admin is already acting on this withdrawal. Check the list in a moment.' } };
   _withdrawInFlight.add(withdrawalId);
@@ -7423,7 +7569,7 @@ app.post('/pesajet/webhook', async (req, res) => {
 app.get('/bank/supported-banks', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  res.json({ status: 'success', banks: Object.keys(PAYOUT_ACCOUNT_TYPES).filter(k => PAYOUT_ACCOUNT_TYPES[k] === 'bank') });
+  res.json({ status: 'success', banks: Object.keys(payoutTypes()).filter(k => payoutTypes()[k] === 'bank') });
 });
 const MAX_SAVED_PAYOUT_ACCOUNTS = 10;
 app.post('/bank/save', async (req, res) => {
@@ -7432,9 +7578,9 @@ app.post('/bank/save', async (req, res) => {
   const holder = stripHtml(req.body.holder);
   const rawNetwork = String(req.body.network || '').trim();
   if (!holder || !rawNetwork) return res.status(400).json({ status: 'error', message: 'Fill in all fields' });
-  if (!Object.prototype.hasOwnProperty.call(PAYOUT_ACCOUNT_TYPES, rawNetwork))
-    return res.status(400).json({ status: 'error', message: 'Choisissez Wave.' });
-  const isMobileMoney = PAYOUT_ACCOUNT_TYPES[rawNetwork] === 'wallet';
+  if (!Object.prototype.hasOwnProperty.call(payoutTypes(), rawNetwork))
+    return res.status(400).json({ status: 'error', message: 'Choose ' + Object.keys(payoutTypes()).join(' or ') + '.' });
+  const isMobileMoney = payoutTypes()[rawNetwork] === 'wallet';
   // Owner: "so some bank account exceed character limit so no capping of
   // characters please" -- cleanPhone() enforces this region's phone SHAPE
   // (exact digit count, dial code), which is correct for MTN/Airtel but
@@ -7594,6 +7740,8 @@ app.post('/redeem', async (req, res) => {
           }
         }
       }
+      // A treasure code belongs to ONE country: another country's code is simply "not a key" here.
+      if (!codeSnap.empty && rowRegion(codeSnap.docs[0].data()) !== currentRegionKey()) codeSnap = { empty: true, docs: [] };
       if (codeSnap.empty) {
         // A code that doesn't exist at all is the actual "guessing" signal --
         // an already-used or usage-capped code below is a REAL code, not a
@@ -7785,6 +7933,8 @@ app.get('/transactions', async (req, res) => {
 // duplicated on purpose, same "must match" precedent as phoneToEmail()
 // elsewhere in this file, so a PDF and the in-app screen never disagree
 // about what a given transaction type is called.
+let PDF_TEXT_SPY = null; // test hook: set to a function that receives every string printed on a statement
+function _setPdfTextSpy(fn) { PDF_TEXT_SPY = fn; }
 function statementRowLabel(t, brand) {
   const type = t.type;
   if (type === 'deposit') return 'Recharge';
@@ -7846,6 +7996,10 @@ app.get('/statement/pdf', async (req, res) => {
     }
 
     const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    // Every printed word is in the member's language (French for Côte d'Ivoire, English for Uganda). `doc.text` is the one
+    // door every line goes through, so the translation sits there; PDF_TEXT_SPY lets a test read what was printed.
+    { const rawText = doc.text.bind(doc); const reg = currentRegion();
+      doc.text = function (str, ...rest) { const out = typeof str === 'string' ? i18nServer.tr(str, reg) : str; if (typeof PDF_TEXT_SPY === 'function') PDF_TEXT_SPY(out); return rawText(out, ...rest); }; }
     const chunks = [];
     doc.on('data', c => chunks.push(c));
     const done = new Promise((resolve, reject) => {
@@ -8033,9 +8187,9 @@ function defaultWelcomeMessage(s) {
   };
 }
 async function listBroadcastMessages() {
-  const snap = await db.collection('messages').orderBy('createdAt', 'desc').limit(100).get();
+  const snap = await db.collection('messages').orderBy('createdAt', 'desc').limit(400).get();
   const all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  const rows = all.filter(m => !m.deleted);
+  const rows = all.filter(m => !m.deleted && rowRegion(m) === currentRegionKey());
   // A brand-new deployment has no admin-authored messages yet; the welcome
   // note the mockups show is served as a virtual row so the inbox is never
   // blank on day one. The moment an admin writes a real 'welcome' doc it
@@ -8347,8 +8501,9 @@ app.post('/admin/settings/update', async (req, res) => {
     const updates = req.body.settings || {};
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
-    if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Côte d\'Ivoire settings are supported.' });
+    if (req.body.region && req.body.region !== 'all' && !normRegionKey(req.body.region))
+      return res.status(400).json({ status: 'error', message: 'Unknown country.' });
+    if (req.adminAllRegions) return res.status(400).json({ status: 'error', message: 'Choose Uganda or Côte d\'Ivoire first: settings belong to one country.' });
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -8464,8 +8619,12 @@ app.post('/admin/settings/update', async (req, res) => {
     // fine enough definition of "updated" here, and checking for a real
     // diff would cost an extra read for a purely cosmetic date.
     if ('annTitle' in updates || 'annBody' in updates) updates.annUpdatedAt = FieldValue.serverTimestamp();
-    await db.collection('settings').doc('main').set(updates, { merge: true });
-    _settingsCacheTs = 0;
+    // Country settings go to THIS country's document; the few server-wide ones (allowed domains) always go to the founding one.
+    const sharedUp = {}, own = {};
+    for (const [k, v] of Object.entries(updates)) (SHARED_SETTING_KEYS.includes(k) ? sharedUp : own)[k] = v;
+    if (Object.keys(own).length) await db.collection('settings').doc(settingsDocId(currentRegionKey())).set(own, { merge: true });
+    if (Object.keys(sharedUp).length) await db.collection('settings').doc('main').set(sharedUp, { merge: true });
+    dropSettingsCache();
     // Apply a domain change NOW rather than up to 60s later: the owner saves
     // this field precisely because a site is currently being refused, and
     // being told "wait a minute" while staring at a broken page is how a
@@ -8501,8 +8660,8 @@ app.post('/admin/choco-image/set', async (req, res) => {
   if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
     return res.status(400).json({ status: 'error', message: 'Invalid image' });
   try {
-    await db.collection('banners').doc('choco-' + slot).set({ image });
-    delete _chocoImageCache[slot];
+    await db.collection('banners').doc(rid('choco-' + slot)).set({ image });
+    rcDrop('img:' + slot);
     logAdminAction(req, 'choco_image_set', { slot });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save this image' }); }
@@ -8512,8 +8671,8 @@ app.post('/admin/choco-image/clear', async (req, res) => {
   const slot = String(req.body.slot || '');
   if (!CHOCO_IMAGE_SLOTS.includes(slot)) return res.status(400).json({ status: 'error', message: 'Unknown image slot' });
   try {
-    await db.collection('banners').doc('choco-' + slot).set({ image: null });
-    delete _chocoImageCache[slot];
+    await db.collection('banners').doc(rid('choco-' + slot)).set({ image: null });
+    rcDrop('img:' + slot);
     logAdminAction(req, 'choco_image_cleared', { slot });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear this image' }); }
@@ -8572,10 +8731,10 @@ app.post('/admin/banner/set', async (req, res) => {
   if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
     return res.status(400).json({ status: 'error', message: 'Invalid image' });
   try {
-    const ref = db.collection('banners').doc('home');
+    const ref = db.collection('banners').doc(rid('home'));
     const snap = await ref.get();
     await ref.set({ ...(snap.exists ? snap.data() : {}), image });
-    _bannerCacheTs = 0;
+    rcDrop('home');
     logAdminAction(req, 'banner_set', { fields: 'image' });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the banner' }); }
@@ -8583,8 +8742,8 @@ app.post('/admin/banner/set', async (req, res) => {
 app.post('/admin/banner/clear', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    await db.collection('banners').doc('home').delete();
-    _bannerCacheTs = 0;
+    await db.collection('banners').doc(rid('home')).delete();
+    rcDrop('home');
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear the banner' }); }
 });
@@ -8599,8 +8758,8 @@ app.post('/admin/help-banner/set', async (req, res) => {
   if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
     return res.status(400).json({ status: 'error', message: 'Invalid image' });
   try {
-    await db.collection('banners').doc('help').set({ image });
-    _helpBannerCacheTs = 0;
+    await db.collection('banners').doc(rid('help')).set({ image });
+    rcDrop('help');
     logAdminAction(req, 'help_banner_set', {});
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the banner' }); }
@@ -8608,8 +8767,8 @@ app.post('/admin/help-banner/set', async (req, res) => {
 app.post('/admin/help-banner/clear', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    await db.collection('banners').doc('help').delete();
-    _helpBannerCacheTs = 0;
+    await db.collection('banners').doc(rid('help')).delete();
+    rcDrop('help');
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear the banner' }); }
 });
@@ -8624,8 +8783,8 @@ app.post('/admin/announcement-image/set', async (req, res) => {
   if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
     return res.status(400).json({ status: 'error', message: 'Invalid image' });
   try {
-    await db.collection('banners').doc('announcement').set({ image });
-    _announceImageCacheTs = 0;
+    await db.collection('banners').doc(rid('announcement')).set({ image });
+    rcDrop('ann');
     logAdminAction(req, 'announcement_image_set', {});
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the image' }); }
@@ -8633,8 +8792,8 @@ app.post('/admin/announcement-image/set', async (req, res) => {
 app.post('/admin/announcement-image/clear', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    await db.collection('banners').doc('announcement').delete();
-    _announceImageCacheTs = 0;
+    await db.collection('banners').doc(rid('announcement')).delete();
+    rcDrop('ann');
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not remove the image' }); }
 });
@@ -8666,8 +8825,8 @@ app.post('/admin/about-content/set', async (req, res) => {
   // Stays comfortably under Mongo's 16MB BSON document limit.
   if (totalSize > 11_000_000) return res.status(400).json({ status: 'error', message: 'Total content is too large -- remove or compress some images' });
   try {
-    await db.collection('content').doc('about').set({ blocks });
-    _aboutCacheTs = 0;
+    await db.collection('content').doc(rid('about')).set({ blocks });
+    rcDrop('about');
     logAdminAction(req, 'about_content_set', { blockCount: blocks.length });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the About page' }); }
@@ -8699,9 +8858,8 @@ app.post('/admin/rules-content/set', async (req, res) => {
   }
   if (totalSize > 11_000_000) return res.status(400).json({ status: 'error', message: 'Total content is too large -- remove or compress some images' });
   try {
-    await db.collection('content').doc('rules').set({ blocks });
-    _rulesCache = blocks;
-    _rulesCacheTs = Date.now();
+    await db.collection('content').doc(rid('rules')).set({ blocks });
+    rcDrop('rules');
     logAdminAction(req, 'rules_content_set', { blockCount: blocks.length });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the Rules and Regulations page' }); }
@@ -8842,8 +9000,7 @@ app.post('/admin/products/save', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const list = Array.isArray(req.body.products) ? req.body.products : [];
-    if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Côte d\'Ivoire assets are supported.' });
+    if (req.adminAllRegions) return res.status(400).json({ status: 'error', message: 'Choose Uganda or Côte d\'Ivoire first: assets belong to one country.' });
     const sanitized = [];
     // Owner: "make sure all 2 asset name fields are editable" -- Key is no
     // longer locked once an asset exists, so a save can now be a RENAME
@@ -8872,19 +9029,19 @@ app.post('/admin/products/save', async (req, res) => {
     // silently overwriting it is exactly the "two products, one name"
     // failure mode this whole mechanism exists to prevent, just backwards.
     for (const { oldKey, newKey } of renames) {
-      const collision = await db.collection('products').doc(newKey).get();
+      const collision = await db.collection('products').doc(pid(newKey)).get();
       if (collision.exists) return res.status(400).json({ status: 'error', message: `"${newKey}" is already another asset's key. Choose a different one.` });
-      const old = await db.collection('products').doc(oldKey).get();
+      const old = await db.collection('products').doc(pid(oldKey)).get();
       if (!old.exists) return res.status(400).json({ status: 'error', message: `"${oldKey}" is not a real existing key.` });
     }
     const batch = db.batch();
     sanitized.forEach(p => {
       const rename = renames.find(r => r.newKey === p.key);
       if (rename) {
-        batch.delete(db.collection('products').doc(rename.oldKey));
-        batch.set(db.collection('products').doc(p.key), p);
+        batch.delete(db.collection('products').doc(pid(rename.oldKey)));
+        batch.set(db.collection('products').doc(pid(p.key)), Object.assign({ regionKey: currentRegionKey() }, p));
       } else {
-        batch.set(db.collection('products').doc(p.key), p, { merge: true });
+        batch.set(db.collection('products').doc(pid(p.key)), Object.assign({ regionKey: currentRegionKey() }, p), { merge: true });
       }
     });
     await batch.commit();
@@ -8898,7 +9055,7 @@ app.post('/admin/products/delete', async (req, res) => {
   const key = String(req.body.key || '');
   if (!key) return res.status(400).json({ status: 'error', message: 'key required' });
   try {
-    await db.collection('products').doc(key).set({ key, deleted: true }, { merge: false });
+    await db.collection('products').doc(pid(key)).set({ key, deleted: true, regionKey: currentRegionKey() }, { merge: false });
     _productsCacheTs = 0;
     logAdminAction(req, 'product_deleted', { key });
     res.json({ status: 'success' });
@@ -8921,7 +9078,7 @@ app.post('/admin/products/clear', async (req, res) => {
     // of reverting to defaults, contradicting the button's own confirm
     // text. Hard-delete instead, so a cleared key falls straight through
     // to its DEFAULT_PRODUCTS entry again.
-    snap.forEach(d => { batch.delete(d.ref); removed++; });
+    snap.forEach(d => { if (rowRegion(d.data()) !== currentRegionKey()) return; batch.delete(d.ref); removed++; });
     await batch.commit();
     _productsCacheTs = 0;
     logAdminAction(req, 'products_cleared', { removed });
@@ -8935,7 +9092,7 @@ app.post('/admin/products/clear', async (req, res) => {
 app.post('/admin/products/sync-pricing', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const defaultsByKey = new Map(DEFAULT_PRODUCTS.map(p => [p.key, p]));
+    const defaultsByKey = new Map(defaultProducts().map(p => [p.key, p]));
     // No genuine pagination available in this Mongo/Firestore-compat layer
     // (no cursor support) -- bumped well past any realistic product-catalog
     // size instead of silently truncating at 1,000, per the button's own
@@ -8945,8 +9102,8 @@ app.post('/admin/products/sync-pricing', async (req, res) => {
     let synced = 0;
     snap.forEach(d => {
       const p = d.data();
-      if (p.deleted) return;
-      const def = defaultsByKey.get(d.id);
+      if (p.deleted || rowRegion(p) !== currentRegionKey()) return;
+      const def = defaultsByKey.get(p.key);
       if (!def) return;
       // Only touch (and count) a doc whose stored pricing genuinely
       // differs -- a saved product that already matches the defaults
@@ -9027,13 +9184,15 @@ app.post('/admin/users/shorten-public-ids', async (req, res) => {
 });
 app.post('/admin/products/fix-legacy-keys', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  // A one-time repair of the founding country's old documents; the other country never had the bug.
+  if (currentRegionKey() !== DEFAULT_REGION_KEY) return res.json({ status: 'success', fixed: [], conflicts: [] });
   try {
     const snap = await db.collection('products').limit(100000).get();
     const byKey = new Map();
     snap.forEach(d => { if (!d.data().deleted) byKey.set(d.id, d.data()); });
     const batch = db.batch();
     const fixed = [], conflicts = [];
-    for (const def of DEFAULT_PRODUCTS) {
+    for (const def of DEFAULT_PRODUCTS_CI) {
       const properKey = def.key;
       const strippedKey = properKey.replace(/[^a-zA-Z0-9]+/g, '');
       if (strippedKey === properKey) continue;   // no hyphen to have been stripped
@@ -9076,7 +9235,7 @@ app.post('/admin/messages/save', async (req, res) => {
   try {
     const stamp = nowStr();
     await db.collection('messages').doc(id).set({
-      title, body, date: stamp.date, time: stamp.time, createdAt: Date.now(), deleted: false,
+      title, body, date: stamp.date, time: stamp.time, createdAt: Date.now(), deleted: false, regionKey: currentRegionKey(),
     }, { merge: true });
     logAdminAction(req, 'message_saved', { id, title });
     res.json({ status: 'success', id });
@@ -9137,8 +9296,9 @@ app.post('/admin/promocodes/generate', async (req, res) => {
 app.get('/admin/promocodes/list', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const snap = await db.collection('promoCodes').orderBy('createdAt', 'desc').limit(300).get();
-    res.json({ status: 'success', codes: snap.docs.map(d => {
+    const snap = await db.collection('promoCodes').orderBy('createdAt', 'desc').limit(1000).get();
+    const wantRegion = adminRegionFilter(req);
+    res.json({ status: 'success', codes: snap.docs.filter(d => !wantRegion || rowRegion(d.data()) === wantRegion).slice(0, 300).map(d => {
       const c = d.data();
       // A code generated before this round only ever has the old, single
       // `reward` field -- read as a degenerate range (min===max) so the
@@ -9172,11 +9332,25 @@ app.post('/admin/promocodes/deactivate', async (req, res) => {
 });
 
 // Legacy rows may carry a currency tag, but all new Choco activity is UGX.
-function adminRegionFilter() { return null; }
-async function adminUserRegions() { return new Map(); }
-function rowRegionKey() { return DEFAULT_REGION_KEY; }
-function scopeRowsToRegion(rows) {
-  return rows.map(row => { row.regionKey = DEFAULT_REGION_KEY; return row; });
+// The country the admin panel is looking at: 'ug' / 'ci', or null for "all countries" (only list and overview routes support it).
+function adminRegionFilter(req) {
+  if (req && req.adminAllRegions) return null;
+  const raw = String((req && ((req.query && req.query.region) || (req.body && req.body.region))) || '').trim().toLowerCase();
+  if (raw === 'all') return null;
+  return normRegionKey(raw) || (req && req.regionKey) || DEFAULT_REGION_KEY;
+}
+// user id -> country, for rows that carry no country of their own. Rows written by this server are stamped when they are
+// created (db.js stamp hook), and a row with no stamp at all is the founding country's, so this is only a safety net.
+async function adminUserRegions() {
+  const m = new Map();
+  try { const snap = await db.collection('users').get(); snap.forEach(u => m.set(u.id, rowRegion(u.data()))); } catch (_) {}
+  return m;
+}
+function rowRegionKey(row, userRegions) { return normRegionKey(row && row.regionKey) || (userRegions && userRegions.get(row && row.userId)) || DEFAULT_REGION_KEY; }
+// Stamps each row's country and keeps only the wanted one (want null = every country).
+function scopeRowsToRegion(rows, want, userRegions) {
+  for (const r of rows) r.regionKey = rowRegionKey(r, userRegions);
+  return want ? rows.filter(r => r.regionKey === want) : rows;
 }
 app.get('/admin/users', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -10105,29 +10279,31 @@ app.get('/admin/stats', async (req, res) => {
       db.collection('withdrawals').where('status', '==', 'processed').limit(STATS_SCAN_LIMIT).get(),
       db.collection('investments').limit(STATS_SCAN_LIMIT).get(),
     ]);
-    let totalUsers = 0, activeUsers = 0, bannedUsers = 0, walletTotal = 0;
+    // One country at a time (or both, side by side): every amount is money in ONE currency, so a mixed total is never produced.
+    const userRegions = new Map();
+    usersSnap.forEach(d => userRegions.set(d.id, rowRegion(d.data())));
+    const zeroAgg = () => ({ totalUsers: 0, activeUsers: 0, bannedUsers: 0, walletTotal: 0, depositAmount: 0, withdrawAmount: 0, investedAmount: 0, activeInvestments: 0, pendingDepCount: 0, pendingWitCount: 0 });
+    const agg = { ug: zeroAgg(), ci: zeroAgg() };
     usersSnap.forEach(d => {
-      const u = d.data();
-      totalUsers++;
-      if (u.status === 'banned') bannedUsers++; else activeUsers++;
-      walletTotal += finiteMoney(u.walletBalance);
+      const u = d.data(), A = agg[rowRegion(u)];
+      A.totalUsers++;
+      if (u.status === 'banned') A.bannedUsers++; else A.activeUsers++;
+      A.walletTotal += finiteMoney(u.walletBalance);
     });
-    let depositAmount = 0;
-    depSnap.forEach(d => { depositAmount += finiteMoney(d.data().amount); });
-    let withdrawAmount = 0;
-    witSnap.forEach(d => { withdrawAmount += finiteMoney(d.data().net); });
-    let investedAmount = 0, activeInvestments = 0;
+    depSnap.forEach(d => { agg[rowRegionKey(d.data(), userRegions)].depositAmount += finiteMoney(d.data().amount); });
+    witSnap.forEach(d => { agg[rowRegionKey(d.data(), userRegions)].withdrawAmount += finiteMoney(d.data().net); });
     invSnap.forEach(d => {
-      investedAmount += finiteMoney(d.data().amount);
-      if (d.data().status === 'active') activeInvestments++;
+      const A = agg[rowRegionKey(d.data(), userRegions)];
+      A.investedAmount += finiteMoney(d.data().amount);
+      if (d.data().status === 'active') A.activeInvestments++;
     });
     const [pendDepSnap, pendWitSnap] = await Promise.all([
       db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating', 'review']).limit(STATS_SCAN_LIMIT).get(),
       db.collection('withdrawals').where('status', '==', 'pending').limit(STATS_SCAN_LIMIT).get(),
     ]);
     // An unpaid Bank / Wallet order (no payment message yet) is not work for the admin, so it is not counted.
-    const pendingDepCount = pendDepSnap.docs.filter(d => { const x = d.data(); return !(x.method === 'manual' && x.status === 'pending' && !x.pastedSms); }).length;
-    const pendingWitCount = pendWitSnap.docs.length;
+    pendDepSnap.docs.forEach(d => { const x = d.data(); if (!(x.method === 'manual' && x.status === 'pending' && !x.pastedSms)) agg[rowRegionKey(x, userRegions)].pendingDepCount++; });
+    pendWitSnap.docs.forEach(d => { agg[rowRegionKey(d.data(), userRegions)].pendingWitCount++; });
     // In a one-country view the scalar fields stay backward-compatible. In
     // All countries they are null on purpose: UGX + KES is not money. The
     // grouped rows are the only meaningful financial totals in that mode.
@@ -10136,13 +10312,16 @@ app.get('/admin/stats', async (req, res) => {
     // "complete" would be the very lie the cap is being flagged for.
     const truncated = [usersSnap, depSnap, witSnap, invSnap, pendDepSnap, pendWitSnap]
       .some(snap => snap.docs.length >= STATS_SCAN_LIMIT);
+    const want = adminRegionFilter(req);
+    const pick = want ? agg[want] : null;
     res.json({
-      status: 'success', truncated,
-      stats: {
-        totalUsers, activeUsers, bannedUsers,
-        walletTotal, depositAmount, withdrawAmount, investedAmount,
-        activeInvestments, pendingDepCount, pendingWitCount
-      }
+      status: 'success', truncated, regionKey: want || 'all', byRegion: agg,
+      stats: pick ? Object.assign({}, pick) : {
+        totalUsers: agg.ug.totalUsers + agg.ci.totalUsers, activeUsers: agg.ug.activeUsers + agg.ci.activeUsers, bannedUsers: agg.ug.bannedUsers + agg.ci.bannedUsers,
+        walletTotal: null, depositAmount: null, withdrawAmount: null, investedAmount: null,
+        activeInvestments: agg.ug.activeInvestments + agg.ci.activeInvestments,
+        pendingDepCount: agg.ug.pendingDepCount + agg.ci.pendingDepCount, pendingWitCount: agg.ug.pendingWitCount + agg.ci.pendingWitCount,
+      },
     });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
@@ -10417,7 +10596,13 @@ app.get('/admin/badges', async (req, res) => {
       db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating', 'review']).limit(5000).get(),
       db.collection('withdrawals').where('status', '==', 'pending').limit(5000).get(),
     ]);
-    res.json({ status: 'success', pendingDeposits: pendingDep.size, pendingWithdrawals: pendingWit.size });
+    const want = adminRegionFilter(req);
+    const ours = d => !want || rowRegion(d.data()) === want;
+    const counts = { ug: { d: 0, w: 0 }, ci: { d: 0, w: 0 } };
+    pendingDep.docs.forEach(d => { counts[rowRegion(d.data())].d++; });
+    pendingWit.docs.forEach(d => { counts[rowRegion(d.data())].w++; });
+    res.json({ status: 'success', pendingDeposits: pendingDep.docs.filter(ours).length, pendingWithdrawals: pendingWit.docs.filter(ours).length,
+      byRegion: { ug: { pendingDeposits: counts.ug.d, pendingWithdrawals: counts.ug.w }, ci: { pendingDeposits: counts.ci.d, pendingWithdrawals: counts.ci.w } } });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Owner: "also all analytics were removed, see space8 analytics are not
@@ -11432,6 +11617,11 @@ function runReconciler() {
 // withdrawals. A withdrawal with no regionKey (raised before regions existed)
 // belongs to the founding region.
 async function autoApproveWithdrawalsTick() {
+  // Auto-approval is one of the settings each country owns, so it runs once per country with that country's own settings
+  // and only looks at that country's members' withdrawals.
+  for (const rk of REGION_KEYS) await withRegion(rk, () => _autoApproveForRegion(rk));
+}
+async function _autoApproveForRegion(rk) {
   try {
     const sett = await getSettings();
     if (!sett.autoApproveWithdrawalsEnabled) return;
@@ -11453,6 +11643,7 @@ async function autoApproveWithdrawalsTick() {
     const snap = await eligible.orderBy('createdAt', 'asc').limit(50).get();
     for (const doc of snap.docs) {
       const wit = doc.data();
+      if (((normRegionKey(wit.regionKey) || (await regionOfUser(wit.userId)) || DEFAULT_REGION_KEY)) !== rk) continue; // another country's member
       if (tsMillis(wit.createdAt) > cutoff.getTime()) continue; // not old enough yet
       const cap = Number(sett.autoApproveMaxAmount) || 0;
       if (cap > 0 && wit.amount > cap) continue; // above the safety cap — leave for manual review
