@@ -20,8 +20,8 @@ mkdir -p "$SECRETS"
 NODE=$(command -v node) || { echo "Node is not installed."; exit 1; }
 HDNS="$NODE $HERE/hostinger-dns.js"
 TEMPLATE="$HERE/nginx-choco.conf.template"
-LIVE=/etc/nginx/sites-available/choco
-WILD=/etc/nginx/sites-available/choco-wild
+LIVE=/etc/nginx/conf.d/choco.conf
+WILD=/etc/nginx/conf.d/choco-wild.conf
 CERT=/etc/letsencrypt/live/choco-wild
 
 echo "1/4  Hostinger token"
@@ -80,7 +80,6 @@ server {
 
 EOT
 cat "$WILD.new" >> "$WILD"; rm -f "$WILD.new"
-ln -sf "$WILD" /etc/nginx/sites-enabled/choco-wild
 # Take the old app. block out of the live file (only when it is still there), keeping a copy to go back to.
 if grep -q 'server_name app\.' "$LIVE" 2>/dev/null; then
   cp "$LIVE" "$LIVE.before-wildcard"
@@ -89,18 +88,13 @@ fi
 if ! nginx -t 2>&1 | tail -3 | grep -q 'successful'; then
   nginx -t 2>&1 | tail -5
   [ -f "$LIVE.before-wildcard" ] && cp "$LIVE.before-wildcard" "$LIVE"
-  rm -f /etc/nginx/sites-enabled/choco-wild
+  rm -f "$WILD"
   echo "     !! nginx refused the new files; everything was put back as it was."; exit 1
 fi
 systemctl reload nginx || { echo "     !! nginx did not reload"; exit 1; }
 echo "     nginx reloaded"
-# Tell the server the domain (SHARE_DOMAIN in deploy/secrets.local.js, which is never committed), then restart it with the new value.
-SECFILE="$HERE/secrets.local.js"
-[ -f "$SECFILE" ] || echo "module.exports = {};" > "$SECFILE"
-SECFILE="$SECFILE" DOM="$DOM" "$NODE" -e '
-const fs=require("fs"),f=process.env.SECFILE;let s=fs.readFileSync(f,"utf8");const line="  SHARE_DOMAIN: "+JSON.stringify(process.env.DOM)+",";
-if(/^\s*SHARE_DOMAIN\s*:.*$/m.test(s)) s=s.replace(/^\s*SHARE_DOMAIN\s*:.*$/m,line); else s=s.replace(/module\.exports\s*=\s*\{/, "module.exports = {\n"+line);
-fs.writeFileSync(f,s);' && echo "     SHARE_DOMAIN saved"
+# Tell the server the domain (SHARE_DOMAIN in /srv/choco-secrets/secrets.local.js, never committed), then restart it with the new value.
+CHOCO_SECRETS_FILE="$SECRETS/secrets.local.js" CHOCO_SECRET_VALUE="$DOM" "$NODE" "$HERE/set-secret.js" SHARE_DOMAIN >/dev/null && echo "     SHARE_DOMAIN saved"
 ( cd "$HERE" && pm2 reload ecosystem.config.js --only choco-server --update-env >/dev/null 2>&1 || pm2 restart choco-server --update-env >/dev/null 2>&1 ) && echo "     server restarted"
 echo
 T="$(head -c 2 /dev/urandom | od -An -tx1 | tr -d ' \n').$DOM"

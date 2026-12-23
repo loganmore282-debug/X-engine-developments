@@ -89,7 +89,8 @@ function setRegion(key, opts){
   REGION = Object.assign({}, REGION_TABLE[key]);
   try { localStorage.setItem('choco_region', key); } catch (_) {}
   // Everything typed in the other country's shape no longer fits.
-  for (const id of ['loginPhone', 'regPhone']) { const el = document.getElementById(id); if (el && el.value) sanitizePhoneInput(el); }
+  // A number that belongs to the OTHER country is cleared (otherwise it would flip the country straight back); one that fits is tidied.
+  for (const id of ['loginPhone', 'regPhone']) { const el = document.getElementById(id); if (!el || !el.value) continue; const dk = detectRegionFromTyped(el.value); if (dk && dk !== key) el.value = ''; else sanitizePhoneInput(el); }
   applyRegion();
   if (!opts.silent) reloadRegionPublicData();
   return true;
@@ -101,7 +102,7 @@ async function reloadRegionPublicData(){
   try {
     const [s, p, b] = await Promise.all([api('/public/settings'), api('/public/products'), api('/public/banner')]);
     if (seq !== _regionReloadSeq) return;
-    if (s && s.status === 'success') { STATE.settings = s.settings || {}; if (s.region) applyRegion(s.region); applyBrandName(); }
+    if (s && s.status === 'success') { STATE.settings = s.settings || {}; if (STATE.settings.region) applyRegion(STATE.settings.region); applyBrandName(); }
     STATE.products = p && p.status === 'success' ? p.products : [];
     STATE.homeBanner = (b && b.status === 'success' && b.image) ? b.image : null;
     try { updateReferralFieldHint(); applyOtpVerificationUi(); } catch (_) {}
@@ -553,7 +554,7 @@ var LANG_ROWS = [
   ['Could not load your account', 'Tetusobodde kuzuula akawunti yo', 'Imeshindwa kupakia akaunti yako', 'Impossible de charger votre compte', 'Ntibyashobotse gupakira konti yawe', 'Tikibaasiikire kureeta akaunti yaawe', 'መለያዎን መጫን አልተቻለም'],
   ['Could not complete registration', 'Tetusobodde kumaliriza kwewandiisa', 'Imeshindwa kukamilisha usajili', 'Impossible de finaliser l\'inscription', 'Ntibyashobotse kurangiza kwiyandikisha', 'Tikibaasiikire kumaliriza okwehandiisa', 'ምዝገባውን ማጠናቀቅ አልተቻለም'],
   ['Could not save your wallet.', 'Tetusobodde kutereka nsawo yo.', 'Imeshindwa kuhifadhi pochi yako.', 'Impossible d\'enregistrer votre portefeuille.', 'Ntibyashobotse kubika umufuka wawe.', 'Tikibaasiikire kubiika ensaho yaawe.', 'ቦርሳዎን ማስቀመጥ አልተቻለም።'],
-  ['Could not start recharge', 'Tetusobodde kutandika kuteeka ssente', 'Imeshindwa kuanza kuweka pesa', 'Could not start recharge', 'Ntibyashobotse gutangira kubitsa', 'Tikibaasiikire kutandika kuta sente', 'ሂሳብ መሙላትን መጀመር አልተቻለም'],
+  ['Could not start recharge', 'Tetusobodde kutandika kuteeka ssente', 'Imeshindwa kuanza kuweka pesa', 'Impossible de lancer la recharge', 'Ntibyashobotse gutangira kubitsa', 'Tikibaasiikire kutandika kuta sente', 'ሂሳብ መሙላትን መጀመር አልተቻለም'],
   ['Could not request withdrawal.', 'Tetusobodde kusaba kuggyamu ssente.', 'Imeshindwa kuomba kutoa pesa.', 'Impossible de demander le retrait.', 'Ntibyashobotse gusaba kubikuza.', 'Tikibaasiikire kushaba okwihamu sente.', 'ገንዘብ ማውጣትን መጠየቅ አልተቻለም።'],
   ['Could not complete purchase', 'Tetusobodde kumaliriza kugula', 'Imeshindwa kukamilisha ununuzi', 'Impossible de finaliser l\'achat', 'Ntibyashobotse kurangiza kugura', 'Tikibaasiikire kumaliriza okugura', 'ግዢውን ማጠናቀቅ አልተቻለም'],
   ['Could not check in', 'Tetusobodde kukyalira', 'Imeshindwa kuhudhuria', 'Impossible de pointer', 'Ntibyashobotse kwiyandikisha', 'Tikibaasiikire kwoleka', 'ተመዝግቦ መግባት አልተቻለም'],
@@ -794,12 +795,12 @@ var LANG_ROWS = [
   ['Please finish signing up and verify your phone.', '', '', 'Veuillez terminer votre inscription et vérifier votre téléphone.', '', '', 'እባክዎ ምዝገባዎን ያጠናቅቁና ስልክዎን ያረጋግጡ።'],
   ['Already checked in today. Come back after midnight.', '', '', 'Vous avez déjà pointé aujourd\'hui. Revenez après minuit.', '', '', 'ዛሬ አስቀድመው ተመዝግበዋል። ከእኩለ ሌሊት በኋላ ተመልሰው ይምጡ።'],
   ['Check-in failed', '', '', 'Échec du pointage', '', '', 'ተመዝግቦ መግባት አልተሳካም'],
-  ['Could not load the turntable', '', '', 'Could not load the wheel', '', '', 'የዕድል መንኮራኩሩን መጫን አልተቻለም'],
-  ['The turntable is not available right now.', '', '', 'The wheel is not available right now.', '', '', 'የዕድል መንኮራኩሩ አሁን አይገኝም።'],
+  ['Could not load the turntable', '', '', 'Impossible de charger la roue', '', '', 'የዕድል መንኮራኩሩን መጫን አልተቻለም'],
+  ['The turntable is not available right now.', '', '', 'La roue n\'est pas disponible pour le moment.', '', '', 'የዕድል መንኮራኩሩ አሁን አይገኝም።'],
   ['That spin was already used. Come back after midnight for your free daily spin.', '', '', 'Ce tour a déjà été utilisé. Revenez après minuit pour votre tour gratuit du jour.', '', '', 'ያ ዙር አስቀድሞ ጥቅም ላይ ውሏል። ለነጻ ዕለታዊ ዙርዎ ከእኩለ ሌሊት በኋላ ተመልሰው ይምጡ።'],
   ['No spins left. Come back after midnight for your free daily spin.', '', '', 'Plus aucun tour. Revenez après minuit pour votre tour gratuit du jour.', '', '', 'ምንም ዙር የለም። ለነጻ ዕለታዊ ዙርዎ ከእኩለ ሌሊት በኋላ ተመልሰው ይምጡ።'],
   ['That spin was already used.', '', '', 'Ce tour a déjà été utilisé.', '', '', 'ያ ዙር አስቀድሞ ጥቅም ላይ ውሏል።'],
-  ['The spin could not be completed. Your balance is unchanged.', '', '', 'The spin could not be completed. Your balance is unchanged.', '', '', 'ዙሩን ማጠናቀቅ አልተቻለም። ቀሪ ሂሳብዎ አልተቀየረም።'],
+  ['The spin could not be completed. Your balance is unchanged.', '', '', 'Le tour n\'a pas pu être terminé. Votre solde est inchangé.', '', '', 'ዙሩን ማጠናቀቅ አልተቻለም። ቀሪ ሂሳብዎ አልተቀየረም።'],
   ['Unknown product', '', '', 'Produit inconnu', '', '', 'ያልታወቀ ምርት'],
   ['This product is not open right now.', '', '', 'Ce produit n\'est pas ouvert pour le moment.', '', '', 'ይህ ምርት አሁን ክፍት አይደለም።'],
   ['Invalid amount', '', '', 'Montant invalide', '', '', 'ልክ ያልሆነ መጠን'],
@@ -933,8 +934,8 @@ var LANG_ROWS = [
   ['Name Copied', '', '', 'Nom copié', '', '', 'ስሙ ተቀድቷል'],
   ['Copied.', '', '', 'Copié.', '', '', 'ተቀድቷል።'],
   ['please enter the correct transfer sms', '', '', 'veuillez saisir le bon SMS de virement', '', '', 'እባክዎ ትክክለኛውን የዝውውር ኤስኤምኤስ ያስገቡ'],
-  ['This order has expired. Please start again.', '', '', 'This order has expired. Please start again.', '', '', 'የዚህ ትዕዛዝ ጊዜ አብቅቷል። እባክዎ እንደገና ይጀምሩ።'],
-  ['Submitted. Our team is checking your payment.', '', '', 'Submitted. Our team is checking your payment.', '', '', 'ተልኳል። ቡድናችን ክፍያዎን በመፈተሽ ላይ ነው።'],
+  ['This order has expired. Please start again.', '', '', 'Cette commande a expiré. Veuillez recommencer.', '', '', 'የዚህ ትዕዛዝ ጊዜ አብቅቷል። እባክዎ እንደገና ይጀምሩ።'],
+  ['Submitted. Our team is checking your payment.', '', '', 'Envoyé. Notre équipe vérifie votre paiement.', '', '', 'ተልኳል። ቡድናችን ክፍያዎን በመፈተሽ ላይ ነው።'],
   ['This recharge is no longer open. Start a new one.', '', '', 'Cette recharge n\'est plus ouverte. Lancez-en une nouvelle.', '', '', 'ይህ ሂሳብ መሙላት ከአሁን በኋላ ክፍት አይደለም። አዲስ ይጀምሩ።'],
   ['Could not load payment options', '', '', 'Impossible de charger les options de paiement', '', '', 'የክፍያ አማራጮችን መጫን አልተቻለም'],
   ['To reset your password, please contact Support. They will set a new one for you.', '', '', 'Pour réinitialiser votre mot de passe, veuillez contacter l\'assistance. Elle en définira un nouveau pour vous.', '', '', 'የይለፍ ቃልዎን ለመቀየር እባክዎ ድጋፍን ያነጋግሩ። አዲስ ይሰጡዎታል።'],
@@ -944,16 +945,13 @@ var LANG_ROWS = [
   ['Enter a valid mobile-money phone number.', '', '', 'Saisissez un numéro Mobile Money valide.', '', '', ''],
   ['Invalid response from payment gateway', '', '', 'Réponse invalide de la passerelle de paiement', '', '', ''],
   ['No spins left. Every successful recharge gives you 1 spin.', '', '', 'Plus aucun tour. Chaque recharge réussie vous donne 1 tour.', '', '', ''],
-  ['The spin could not be completed. Your balance is unchanged.', '', '', 'Le tour n\'a pas pu être terminé. Votre solde est inchangé.', '', '', ''],
   ['Could not load your plans', '', '', 'Impossible de charger vos plans', '', '', ''],
   ['This order is no longer open.', '', '', 'Cette commande n\'est plus ouverte.', '', '', ''],
-  ['Could not start recharge', '', '', 'Impossible de lancer la recharge', '', '', ''],
   ['Could not send your recharge. Please try again.', '', '', 'Impossible d\'envoyer votre recharge. Veuillez réessayer.', '', '', ''],
   ['Please enter the correct transaction ID', '', '', 'Veuillez saisir le bon ID de transaction', '', '', ''],
   ['This transaction was already submitted.', '', '', 'Ce hash de transaction a déjà été envoyé.', '', '', ''],
   ['This transaction was already submitted and is being verified.', '', '', 'Cette transaction a déjà été envoyée et est en cours de vérification.', '', '', ''],
   ['A transaction was already submitted for this payment request.', '', '', 'Une transaction a déjà été envoyée pour cette demande de paiement.', '', '', ''],
-  ['Submitted. Our team is checking your payment.', '', '', 'Envoyé. Notre équipe vérifie votre paiement.', '', '', ''],
   ['Every successful recharge gives you 1 spin of the wheel: try to win a reward!', '', '', 'Chaque recharge réussie vous donne 1 tour de la roue : tentez de gagner une récompense !', '', '', ''],
   ['Not confirmed on-chain yet', '', '', 'Pas encore confirmé sur la blockchain', '', '', ''],
   ['The confirmed transaction is not a matching USDT transfer to our wallet', '', '', 'La transaction confirmée n\'est pas un transfert USDT correspondant vers notre portefeuille', '', '', ''],
@@ -962,6 +960,79 @@ var LANG_ROWS = [
   ['Could not parse on-chain amount', '', '', 'Impossible de lire le montant sur la blockchain', '', '', ''],
   ['No receiving wallet address configured', '', '', 'Aucune adresse de portefeuille de réception n\'est configurée', '', '', ''],
   ['Withdrawal status changed. Refresh the list.', '', '', 'Le statut du retrait a changé. Actualisez la liste.', '', '', ''],
+  ['Withdraw fees are unavailable. Contact support.', '', '', 'Les frais de retrait sont indisponibles. Contactez l\'assistance.', '', '', ''],
+  ['Withdraw amount is too small after fees.', '', '', 'Le montant du retrait est trop petit après frais.', '', '', ''],
+  ['Finish signing up before withdrawing.', '', '', 'Terminez votre inscription avant de retirer.', '', '', ''],
+  ['Purchase at least one plan before you can withdraw.', '', '', 'Achetez au moins un plan avant de pouvoir retirer.', '', '', ''],
+  ['Your balance or account status changed. Please refresh and try again.', '', '', 'Votre solde ou l\'état de votre compte a changé. Actualisez et réessayez.', '', '', ''],
+  ['This account is suspended. Unban it before giving an asset.', '', '', 'Ce compte est suspendu.', '', '', ''],
+  ['Financial Statement', '', '', 'Relevé financier', '', '', ''],
+  ['REFERENCE', '', '', 'RÉFÉRENCE', '', '', ''],
+  ['DATE / TIME', '', '', 'DATE / HEURE', '', '', ''],
+  ['DESCRIPTION', '', '', 'DESCRIPTION', '', '', ''],
+  ['STATUS', '', '', 'STATUT', '', '', ''],
+  ['AMOUNT', '', '', 'MONTANT', '', '', ''],
+  ['No transactions yet.', '', '', 'Aucune transaction pour le moment.', '', '', ''],
+  ['Gift Code', '', '', 'Code cadeau', '', '', ''],
+  ['Check-in Reward', '', '', 'Récompense de pointage', '', '', ''],
+  ['Team Reward', '', '', 'Récompense d\'équipe', '', '', ''],
+  ['Mission Salary', '', '', 'Salaire de mission', '', '', ''],
+  ['Mission Reward', '', '', 'Récompense de mission', '', '', ''],
+  ['Reference:', '', '', 'Référence :', '', '', ''],
+  ['Account holder:', '', '', 'Titulaire du compte :', '', '', ''],
+  ['Wallet balance:', '', '', 'Solde du portefeuille :', '', '', ''],
+  ['Total topped up:', '', '', 'Total rechargé :', '', '', ''],
+  ['Total cashed out:', '', '', 'Total retiré :', '', '', ''],
+  ['Generated:', '', '', 'Généré le :', '', '', ''],
+  ['Total received', '', '', 'Total reçu', '', '', ''],
+  ['Total paid out', '', '', 'Total payé', '', '', ''],
+  ['Current wallet balance', '', '', 'Solde actuel du portefeuille', '', '', ''],
+  // ---- Choco: text of the screens added after Petro became French-source (wheel, sign-up recovery, deposit status ...) ----
+  ['Could not load the wheel', '', '', 'Impossible de charger la roue', '', '', ''],
+  ['The wheel is not available right now.', '', '', 'La roue n\'est pas disponible pour le moment.', '', '', ''],
+  ['Hide password', '', '', 'Masquer le mot de passe', '', '', ''],
+  ['Authentication request timed out', '', '', 'La demande d\'authentification a expiré', '', '', ''],
+  ['Your login session was rejected. Please log in again. If this continues, contact support.', '', '', 'Votre session de connexion a été refusée. Veuillez vous reconnecter. Si cela continue, contactez l\'assistance.', '', '', ''],
+  ['Invalid response', '', '', 'Réponse invalide', '', '', ''],
+  ['Request timed out. Check Transaction Statement before trying a payment again.', '', '', 'La requête a expiré. Consultez l\'Historique du solde avant de tenter un nouveau paiement.', '', '', ''],
+  ['Sign-in is not available right now. Check your connection and try again.', '', '', 'La connexion n\'est pas disponible pour le moment. Vérifiez votre connexion et réessayez.', '', '', ''],
+  ['Telegram Customer Service', '', '', 'Service client Telegram', '', '', ''],
+  ['Your sign-up was not finished. Verify your number below to finish creating your account.', '', '', 'Votre inscription n\'est pas terminée. Vérifiez votre numéro ci-dessous pour finir de créer votre compte.', '', '', ''],
+  ['Your sign-up was not finished.', '', '', 'Votre inscription n\'est pas terminée.', '', '', ''],
+  ['Complete your sign-up below.', '', '', 'Terminez votre inscription ci-dessous.', '', '', ''],
+  ['Opening…', '', '', 'Ouverture…', '', '', ''],
+  ['Level', '', '', 'Niveau', '', '', ''],
+  ['Claiming…', '', '', 'Réclamation…', '', '', ''],
+  ['Saving…', '', '', 'Enregistrement…', '', '', ''],
+  ['Sending code…', '', '', 'Envoi du code…', '', '', ''],
+  ['Verifying…', '', '', 'Vérification…', '', '', ''],
+  ['Delete wallet', '', '', 'Supprimer le portefeuille', '', '', ''],
+  ['SAVING…', '', '', 'ENREGISTREMENT…', '', '', ''],
+  ['REDEEMING…', '', '', 'UTILISATION…', '', '', ''],
+  ['Chat with us', '', '', 'Discutez avec nous', '', '', ''],
+  ['Join our group', '', '', 'Rejoignez notre groupe', '', '', ''],
+  ['Chat with an agent', '', '', 'Discutez avec un conseiller', '', '', ''],
+  ['No spins right now', '', '', 'Plus aucun tour pour le moment', '', '', ''],
+  ['Tap SPIN to try your luck.', '', '', 'Touchez TOURNER pour tenter votre chance.', '', '', ''],
+  ['Every successful recharge gives you 1 spin.', '', '', 'Chaque recharge réussie vous donne 1 tour.', '', '', ''],
+  ['The wheel is turning…', '', '', 'La roue tourne…', '', '', ''],
+  ['No win this time. Try your luck again!', '', '', 'Dommage, pas de gain cette fois. Retentez votre chance !', '', '', ''],
+  ['Lucky Wheel', '', '', 'Roue de la chance', '', '', ''],
+  ['Spin', '', '', 'Tourner', '', '', ''],
+  ['You have checked in today. Your next check-in opens at midnight.', '', '', 'Vous avez déjà pointé aujourd\'hui. Le prochain pointage ouvre à minuit.', '', '', ''],
+  ['Checking in…', '', '', 'Pointage en cours…', '', '', ''],
+  ['Starting…', '', '', 'Démarrage…', '', '', ''],
+  ['Getting your amount…', '', '', 'Obtention de votre montant…', '', '', ''],
+  ['Checking payment…', '', '', 'Vérification du paiement…', '', '', ''],
+  ['Checking…', '', '', 'Vérification…', '', '', ''],
+  ['Congratulations! 🎉', '', '', 'Félicitations ! 🎉', '', '', ''],
+  ['Back to Home', '', '', 'Retour à l\'accueil', '', '', ''],
+  ['If it goes through, your balance updates on its own automatically,', '', '', 'S\'il aboutit, votre solde se met à jour automatiquement,', '', '', ''],
+  ['Sending request…', '', '', 'Envoi de la demande…', '', '', ''],
+  ['Withdraw can be requested at any time of day.', '', '', 'Le retrait peut être demandé à toute heure du jour.', '', '', ''],
+  ['Submitting…', '', '', 'Envoi…', '', '', ''],
+  ['Buying…', '', '', 'Achat en cours…', '', '', ''],
+  ['Working…', '', '', 'En cours…', '', '', ''],
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
 // The table above matches a WHOLE string, which by construction can never
@@ -1064,6 +1135,21 @@ var LANG_PATTERNS = [
   ['Choose {0}.', '', '', 'Choisissez {0}.', '', '', ''],
   ['The confirmed amount does not match the exact amount of this request ({0} USDT). Start a new request and send exactly the amount shown.', '', '', 'Le montant confirmé ne correspond pas au montant exact de cette demande ({0} USDT). Lancez une nouvelle demande et envoyez exactement le montant affiché.', '', '', ''],
   ['The confirmed on-chain amount ({0} USDT) is less than the {1} USDT claimed', '', '', 'Le montant confirmé sur la blockchain ({0} USDT) est inférieur aux {1} USDT déclarés', '', '', ''],
+  ['Need {0}, have {1}', '', '', 'Il vous faut {0}, vous avez {1}', '', '', ''],
+  ['Maximum withdraw is {0}', '', '', 'Le retrait maximum est de {0}', '', '', ''],
+  ['Not enough balance, you have {0}', '', '', 'Solde insuffisant, vous avez {0}', '', '', ''],
+  ['You already have a withdrawal of {0} waiting. Once it is paid you can request another.', '', '', 'Vous avez déjà un retrait de {0} en attente. Une fois payé, vous pourrez en demander un autre.', '', '', ''],
+  ['You\'ve reached today\'s limit of {0} withdrawals. Try again tomorrow.', '', '', 'Vous avez atteint la limite du jour : {0} retraits. Réessayez demain.', '', '', ''],
+  ['You\'ve reached today\'s limit of {0} withdrawal. Try again tomorrow.', '', '', 'Vous avez atteint la limite du jour : {0} retrait. Réessayez demain.', '', '', ''],
+  ['{0} Credit', '', '', 'Crédit {0}', '', '', ''],
+  ['{0} Adjustment', '', '', 'Ajustement {0}', '', '', ''],
+  ['{0} — Clean Energy, Green Development', '', '', '{0} — Énergie propre, développement durable', '', '', ''],
+  ['Coming soon in {0}', '', '', 'Bientôt disponible dans {0}', '', '', ''],
+  ['Congratulations! You won {0}', '', '', 'Bravo ! Vous avez gagné {0}', '', '', ''],
+  ['This amount is reserved for you for about {0} minutes.', '', '', 'Ce montant est réservé pour vous pendant environ {0} minutes.', '', '', ''],
+  ['Payment received — {0} has been added to your wallet.', '', '', 'Paiement reçu — {0} ont été ajoutés à votre portefeuille.', '', '', ''],
+  ['Payment received — your recharge has been added to your {0} wallet.', '', '', 'Paiement reçu — votre recharge a été ajoutée à votre portefeuille {0}.', '', '', ''],
+  ['Returning to Home in {0}…', '', '', 'Retour à l\'accueil dans {0}…', '', '', ''],
 ];
 // ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END ====
 // ==== I18N ENGINE: SHARED WITH THE ADMIN PANEL - BEGIN ====
@@ -2003,7 +2089,7 @@ async function apiRequest(path, opts){
     // Public pages and the sign-in calls are asked for in the country on screen (a signed-in member's own country is read from the
     // database by the server, whatever is sent here). A query parameter keeps GET requests free of a CORS preflight.
     let url = API_BASE + path;
-    if ((isPublicCall || path.indexOf('/auth/') === 0) && !/[?&]region=/.test(path)) url += (path.indexOf('?') >= 0 ? '&' : '?') + 'region=' + encodeURIComponent(REGION.key);
+    if ((isPublicCall || (path.indexOf('/auth/') === 0 && path.indexOf('/auth/session/') !== 0)) && !/[?&]region=/.test(path)) url += (path.indexOf('?') >= 0 ? '&' : '?') + 'region=' + encodeURIComponent(REGION.key);
     const resp = await fetch(url, Object.assign({}, opts, { headers, signal: controller.signal }));
     data = await resp.json();
     if (resp.status === 401 && !isPublicCall && STATE.authEpoch === startEpoch && STATE.user) {
@@ -2830,7 +2916,7 @@ async function boot(){
   // screen's country line, and that line only appears when more than one
   // country exists -- set the other way round it paints with the count still
   // undefined and the line stays hidden on the very load that needed it.
-  if (s.status === 'success') { applyRegion(s.region); }
+  if (s.status === 'success') { applyRegion((s.settings || {}).region); }
   // The name has just arrived; paint it into the static markup and the tab
   // title. Three call sites in all -- here, the auth-screen prefetch, and the
   // cached instant-boot path -- because each is a way STATE.settings gets
@@ -3041,7 +3127,7 @@ function captureReferralFromUrl(){
 async function loadAuthSettings(){
   try {
     const s = await api('/public/settings');
-    if (s && s.status === 'success') { STATE.settings = s.settings || {}; applyRegion(s.region); applyBrandName(); }
+    if (s && s.status === 'success') { STATE.settings = s.settings || {}; applyRegion(STATE.settings.region); applyBrandName(); }
   } catch (_) {}
   updateReferralFieldHint();
   applyOtpVerificationUi();

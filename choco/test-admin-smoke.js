@@ -25,12 +25,17 @@ setTimeout(async () => {
   try {
     assert.deepEqual(errors, []);
     assert.equal(dom.window.document.querySelectorAll('#langLogin option').length, 2);
-    assert.equal(dom.window.document.getElementById('regionSwitch'), null);
     dom.window.document.getElementById('keyInput').value = 'test-key';
     dom.window.document.getElementById('loginBtn').click();
     await new Promise(resolve => setTimeout(resolve, 100));
-    assert.match(dom.window.document.getElementById('content').textContent, /FCFA 12,345/);
-    console.log('Admin initializes with its language list and no country switch: pass');
+    const sw = dom.window.document.getElementById('regionSwitch');
+    assert.deepEqual([...sw.options].map(o => o.value), ['ug', 'ci', 'all'], 'the country switch offers exactly Uganda, Cote d\'Ivoire and All countries');
+    assert.equal(sw.value, 'ug', 'the panel opens on Uganda');
+    assert.match(dom.window.document.getElementById('content').textContent, /UGX 12,345/, 'Uganda amounts are in UGX');
+    sw.value = 'ci'; sw.dispatchEvent(new dom.window.Event('change'));
+    await new Promise(resolve => setTimeout(resolve, 200));
+    assert.match(dom.window.document.getElementById('content').textContent, /FCFA 12,345/, 'Cote d\'Ivoire amounts are in FCFA');
+    console.log('Admin initializes with its language list and the Uganda / Cote d\'Ivoire switch: pass');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { dom.window.close(); }
 }, 300);

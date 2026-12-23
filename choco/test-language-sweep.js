@@ -2,6 +2,12 @@
 const { chromium } = require('playwright'); const http=require('http'),fs=require('fs'),path=require('path');
 const RK = process.env.SWEEP_REGION;
 if (!RK) { // driver: run the sweep for each country in its own process
+  { // the table itself: a French cell that is still English (copied, or left behind by a rename) shows English to Cote d'Ivoire
+    const src0 = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8'), a0 = src0.indexOf('var LANG_ROWS = ['), b0 = src0.indexOf('// ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END');
+    const T = new Function(src0.slice(a0, b0) + ';return {R:LANG_ROWS,P:LANG_PATTERNS}')(), W0 = /(?<![\p{L}])(the|your|you|and|please|with|could|from|this|that|have|will|are|was|can|again|before|after|not|try|tap|failed|loading)(?![\p{L}])/iu, bad0 = [];
+    for (const r of T.R.concat(T.P)) { const f0 = r[3]; if (!f0 || f0 === '=') continue; if (f0 === r[0] && / .* /.test(r[0])) bad0.push('same as English: ' + r[0]); else if (W0.test(f0) && !/[àâçéèêëîïôùûü]/.test(f0)) bad0.push('English words in the French cell: ' + f0); }
+    if (bad0.length) { console.log('FRENCH TABLE HAS ENGLISH CELLS (' + bad0.length + '):'); bad0.forEach(x => console.log('  ' + x)); process.exit(1); }
+  }
   const { spawnSync } = require('child_process'); let code = 0;
   for (const [k, port] of [['ci', 8863], ['ug', 8864]]) { const r = spawnSync(process.execPath, [__filename], { stdio: 'inherit', env: Object.assign({}, process.env, { SWEEP_REGION: k, SWEEP_PORT: String(port) }) }); if (r.status !== 0) code = 1; }
   process.exit(code);
@@ -59,6 +65,8 @@ const STEPS=[
 ['wave-pay-qr',"STATE.settings.manualPay=true;openManualPayFlow(550);await new Promise(r=>setTimeout(r,2600));wvTab('qr');await new Promise(r=>setTimeout(r,700))",'ci'],
 ['act-withdraw-picker',"openWithdrawSheet();await new Promise(r=>setTimeout(r,500));toggleWitWalletPicker()"],
 ['country-picker',"openCountryPicker()"],
+['turntable',"openTurntable()"],['turntable-spin',"openTurntable();await new Promise(r=>setTimeout(r,600));await ttSpin()"],
+['coming-soon',"openInvestConfirm('p1')"],
 ['invest-confirm',"openInvestConfirm('p1')"],['notify',"notify('Network error. Try again.')"],['confirm',"openSimpleConfirm('Confirm','Enter a valid amount.',()=>{})"],
 ['deposit-status',"openDepositStatusModal(500,'0707070707','')"],['info',"openInfoSheet('about')"],
 ];
@@ -72,7 +80,8 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
   await page.route(/firebase-auth\.js/,r=>r.fulfill({status:200,contentType:'text/javascript',body:fbAuth(signed)}));
   await page.addInitScript(`try{localStorage.setItem('choco_region','${RK}')}catch(e){}`);
   await page.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'commit'});await page.waitForTimeout(signed?4500:3500);return page;}
- async function collect(page,label){let rows=[];try{rows=await page.evaluate("("+SWEEP+")()");}catch(e){errs.push(label+': '+e.message.slice(0,120));return;}for(const r of rows){const k=r.k+'|'+r.t;if(!found.has(k))found.set(k,new Set());found.get(k).add(label);}}
+ async function collect(page,label){const SH=process.env.SWEEP_SHOTS;if(SH&&['login','register','home0','assets','network','deposit','withdraw','country-picker','statement','about','wave-form'].includes(label)){try{fs.mkdirSync(SH,{recursive:true});await page.screenshot({path:path.join(SH,RK+'-'+label+'.png')});}catch(e){}}
+ let rows=[];try{rows=await page.evaluate("("+SWEEP+")()");}catch(e){errs.push(label+': '+e.message.slice(0,120));return;}for(const r of rows){const k=r.k+'|'+r.t;if(!found.has(k))found.set(k,new Set());found.get(k).add(label);}}
  let p=await mk(false);await collect(p,'login');await p.evaluate(()=>showAuthTab('register'));await p.waitForTimeout(600);await collect(p,'register');await p.evaluate(()=>showAuthTab('forgot'));await p.waitForTimeout(600);await collect(p,'forgot');await p.evaluate(()=>showAuthTab('login'));await p.waitForTimeout(300);await p.evaluate(()=>doLogin());await p.waitForTimeout(800);await collect(p,'login-empty');await p.evaluate(()=>showAuthTab('register'));await p.waitForTimeout(300);await p.evaluate(()=>doRegSendOtp());await p.waitForTimeout(800);await collect(p,'reg-send-empty');await p.evaluate(()=>doRegister());await p.waitForTimeout(800);await collect(p,'reg-empty');await p.evaluate(()=>showAuthTab('forgot'));await p.waitForTimeout(300);await p.close();
  p=await mk(true);try{await p.evaluate(()=>closeAnnouncement())}catch(e){}
  await collect(p,'home0');
@@ -95,6 +104,19 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
   const left=t.replace(ALLOWED,' ');
   if(RK==='ug'){ if(FR_ACCENT.test(left)||FRW.test(left)||FR_SENT.has(t.trim()))bad.push(t+'   <'+[...sc].slice(0,2).join(',')+'>'); continue; }
   if(EN.has(t.trim())||ENW.test(left))bad.push(t+'   <'+[...sc].slice(0,2).join(',')+'>');}
+ // Cote d'Ivoire, second net: a text that is NOT a French cell of the table (whole or as a template), has no French letter or French word and still has
+ // plain English-looking words is a missed translation that the English-sentence check above cannot see (new screens, text built in code).
+ if(RK==='ci'){
+  const FRV=new Set(LANG_ROWS.map(r=>r[3]).filter(x=>x&&x!=='=')), FRP=LANG_PATTERNS.map(r=>r[3]).filter(x=>x&&x!=='=').map(x=>new RegExp('^'+String(x).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\\\{\d+\\\}/g,'[\\s\\S]*?')+'$'));
+  const ENROW=new Set(LANG_ROWS.map(r=>r[0]));
+  const FRSAME=/^(Total|Min|Sec|Messages|Recharge|Recharges|Mobile Money|Mobile|Account|Copy|OK|Support|Wave|Status|Transaction|ENGLISH|Frais|Ouvrir)$/i;
+  const susp=[];for(const [k,sc] of found){const t=k.split('|').slice(1).join('|').trim();const left=t.replace(ALLOWED,' ').replace(/[0-9.,:%+\-/()#*&;'"!?|·•…_]+/g,' ').trim();
+   if(!/[A-Za-z]{3}/.test(left))continue; if(FRV.has(t)||FRP.some(re=>re.test(t))||FR_ACCENT.test(left)||FRW.test(left)||FRSAME.test(left)||/^(Frais|Ouvrir)\b/.test(left))continue;
+   const words=left.split(/\s+/).filter(w=>/^[A-Za-z']{2,}$/.test(w)); if(!words.length)continue;
+   susp.push(t+'   <'+[...sc].slice(0,2).join(',')+'>');}
+  if(process.env.SWEEP_SUSPECTS){console.log('SUSPECTS ('+susp.length+'):');susp.forEach(x=>console.log('  '+x));}
+  else if(susp.length){bad.push(...susp);}
+ }
  if(errs.length){console.log('PAGE ERRORS',errs);process.exitCode=1;}
  if(bad.length){console.log((RK==='ug'?'FRENCH STILL VISIBLE IN UGANDA (':'ENGLISH STILL VISIBLE IN COTE D\'IVOIRE (')+bad.length+'):');bad.forEach(x=>console.log('  '+x));process.exitCode=1;}
  else console.log('PASS ('+RK+'): '+(RK==='ug'?'Uganda shows no French':'Cote d\'Ivoire shows no English')+' on '+found.size+' visible texts across the sign-in screens, every page and sheet');

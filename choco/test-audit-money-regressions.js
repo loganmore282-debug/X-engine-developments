@@ -83,6 +83,7 @@ function context(db, extra={}) {
     console:{log(){},warn(){},error(){}}, AbortSignal,
     app:{post:(p,fn) => routes.set(p,fn)},
     _withdrawInFlight:new Set(), _lockTails:new Map(),
+    withUserRegion:async(_u,fn)=>fn(), inRowRegion:async(_r,fn)=>fn(), inDocRegion:async(_c,_i,fn)=>fn(),
     getSettings:async() => ({}), payoutIsManual:() => false, isBankNetwork:() => false,
     withdrawProvider:() => 'marzpay', fmtMoney:n => 'UGX ' + n,
     PUBLIC_URL:'https://invalid.example', MARZPAY_BASE:'https://invalid.example',
@@ -194,7 +195,7 @@ async function additionalControls() {
   for(let i=0;i<50;i++) withdrawals['large'+i]={status:'pending',regionKey:'ug',amount:50000,createdAt:new Date(1000+i)};
   withdrawals.legacy={status:'pending',amount:5000,createdAt:new Date(2000)};
   const db=makeDb({withdrawals}),processed=[];
-  const {c}=context(db,{DEFAULT_REGION_KEY:'ug',tsMillis:t=>+t,
+  const {c}=context(db,{DEFAULT_REGION_KEY:'ug',REGION_KEYS:['ug'],withRegion:async(_k,fn)=>fn(),normRegionKey:k=>String(k||''),regionOfUser:async()=>'',tsMillis:t=>+t,
     getSettings:async()=>({autoApproveWithdrawalsEnabled:true,autoApproveMaxAmount:10000}),
     processWithdrawalCore:async id=>{processed.push(id);}});
   vm.runInContext(section('async function autoApproveWithdrawalsTick(', "app.get('/admin/payments/sync'"),c);
@@ -210,7 +211,7 @@ async function additionalControls() {
   const regionDb=makeDb(paymentSeed());
   let ran=false;
   const {c:region}=context(regionDb,{
-    withUserRegion:async(uid,fn)=>{assert.equal(uid,'u');return fn();},
+    withUserRegion:async(uid,fn)=>{assert.equal(uid,'u');return fn();}, inRowRegion:async(_r,fn)=>fn(), inDocRegion:async(_c,_i,fn)=>fn(),
     _processWithdrawalNow:async()=>{ran=true;return {code:200};}
   });
   vm.runInContext(section('async function processWithdrawalCore(', 'async function _processWithdrawalNow('),region);

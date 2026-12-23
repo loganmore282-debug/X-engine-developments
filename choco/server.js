@@ -226,7 +226,7 @@ const CORS_ALLOWED_ORIGINS = new Set([
   // Local preview of the member page (dev port 8100; the admin page is 8101).
   // Different ports are different browser origins, so without this exact
   // entry the member page loads but every API call to :3006 is blocked by CORS.
-  'http://127.0.0.1:8100',
+  'http://127.0.0.1:8100', 'http://127.0.0.1:8101',
 ]);
 // Suffix-matched hosts, for a platform that hands out subdomains under one
 // shared suffix (Vercel's *.vercel.app, Cloudflare Pages' *.pages.dev,
@@ -481,7 +481,7 @@ const SHARE_DOMAIN = (() => {
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d) ? d : '';
 })();
 let _mainAllowedHosts = [];
-let _baseDomain = 'choco-platform.com';
+let _baseDomain = String(process.env.BASE_DOMAIN || 'choco-platform.com').toLowerCase(); // deploy/set-domain.sh saves the real domain as BASE_DOMAIN
 let _blockRootDomain = true;
 let _parkedHosts = [];
 function refreshCorsSnapshot() {
@@ -562,17 +562,6 @@ async function inDocRegion(col, id, fn) {
   try { const snap = await db.collection(col).doc(String(id)).get(); row = snap.exists ? snap.data() : null; } catch (_) {}
   return inRowRegion(row, fn);
 }
-async function markDepositFailed(depRef, userId, reason) { return withUserRegion(userId, () => _markDepositFailed_r(...arguments)); }
-async function _settleDueInvestmentNow(doc) { return inRowRegion(doc.data(), () => __settleDueInvestmentNow_r(...arguments)); }
-async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 'investment') { return withUserRegion(buyerId, () => __payReferralCommissionNow_r(...arguments)); }
-async function grantDepositSpin(depDoc) { return inRowRegion(depDoc && depDoc.data && depDoc.data(), () => _grantDepositSpin_r(...arguments)); }
-async function _creditDepositNow(depDoc) { return inRowRegion(depDoc && depDoc.data(), () => __creditDepositNow_r(...arguments)); }
-async function resolveUsdtDeposit(depositId) { return inDocRegion('pendingDeposits', depositId, () => _resolveUsdtDeposit_r(...arguments)); }
-async function finishWithdrawalCreation(witRef, userId) { return withUserRegion(userId, () => _finishWithdrawalCreation_r(...arguments)); }
-async function completeWithdrawalRefund(witRef, userId) { return withUserRegion(userId, () => _completeWithdrawalRefund_r(...arguments)); }
-async function declineWithdrawalAndRefund(witRef, userId, reason, fromStatuses, declinedBy) { return withUserRegion(userId, () => _declineWithdrawalAndRefund_r(...arguments)); }
-async function markWithdrawalProcessed(witRef, userId) { return withUserRegion(userId, () => _markWithdrawalProcessed_r(...arguments)); }
-async function _processWithdrawalNow(withdrawalId, processedBy) { return inDocRegion('withdrawals', withdrawalId, () => __processWithdrawalNow_r(...arguments)); }
 // REGION OF THE REQUEST. In order: a signed-in member's own country (from the database, never from what the client claims),
 // the admin panel's country switch (admin routes), the `region` the page asks for (signed-out pages: sign-in, sign-up, public
 // settings/products), then the founding region. Admin "all countries" is region 'all': the context stays on the founding
@@ -756,7 +745,7 @@ const DEFAULT_SETTINGS = {
   // LABELS ('g26e', 'shy') and the server builds the hostname from them and
   // this, so adding an address is four characters typed, not a full domain
   // spelled out in two places.
-  baseDomain: 'choco-platform.com',
+  baseDomain: String(process.env.BASE_DOMAIN || 'choco-platform.com').toLowerCase(),
   // The bare domain and its www. form serve nobody: every member arrives on
   // their own country's subdomain. With this on, a request from the root
   // domain is refused with HOST_PARKED and the app shows a short notice
@@ -2250,7 +2239,8 @@ function logSecurityEvent(userId, type, meta) {
   db.collection('securityEvents').add({ userId, type, meta: meta || null, createdAt: FieldValue.serverTimestamp() })
     .catch(e => console.error('logSecurityEvent error:', e.message));
 }
-async function _markDepositFailed_r(depRef, userId, reason) {
+async function markDepositFailed(depRef, userId, reason) {
+  return withUserRegion(userId, async () => {
   // subagent-audit-caught HIGH bug: this used to overwrite status:'failed'
   // unconditionally, with no check that the deposit hadn't already been
   // credited by a DIFFERENT in-flight check (the client poll, the webhook,
@@ -2319,6 +2309,7 @@ async function _markDepositFailed_r(depRef, userId, reason) {
     return false;
   }
   return true;
+  });
 }
 
 // ── MARZPAY (mobile money collect/send) ──
@@ -3181,7 +3172,8 @@ const _creditingPayouts = new Set();
 async function settleInvestmentIfDue(doc) {
   return _settleDueInvestmentNow(doc);
 }
-async function __settleDueInvestmentNow_r(doc) {
+async function _settleDueInvestmentNow(doc) {
+  return inRowRegion(doc.data(), async () => {
   const inv = doc.data();
   if (inv.status !== 'active') return false;
   const total = Number(inv.payoutsTotal) || 0;
@@ -3253,6 +3245,7 @@ async function __settleDueInvestmentNow_r(doc) {
     });
     return true;
   } finally { _creditingPayouts.delete(doc.id); }
+  });
 }
 async function settleAllForUser(userId) {
   const snap = await db.collection('investments').where('userId', '==', userId).where('status', '==', 'active').get();
@@ -3294,7 +3287,8 @@ async function creditReferralCommission(investmentId, buyerId, amount) {
 async function creditDepositReferralCommission(depositId, buyerId) {
   return _payReferralCommissionNow(depositId, buyerId, 0, 'deposit');
 }
-async function __payReferralCommissionNow_r(investmentId, buyerId, amount, basis = 'investment') {
+async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 'investment') {
+  return withUserRegion(buyerId, async () => {
   const isDeposit = basis === 'deposit';
   // Keep commission linkage separate from the depositor's own ledger row.
   // Deposit status repair queries depositId and must never rewrite rewards.
@@ -3454,6 +3448,7 @@ async function __payReferralCommissionNow_r(investmentId, buyerId, amount, basis
       await invRef.update({ commissionPending: false });
     }
     return paidAny;
+  });
   });
 }
 
@@ -3677,7 +3672,7 @@ app.get('/health', async (_req, res) => {
 // a pull+reload on demand, but only of whatever is actually sitting on
 // DEPLOY_BRANCH in this repo -- it cannot run an arbitrary command.
 const DEPLOY_WEBHOOK_SECRET = process.env.DEPLOY_WEBHOOK_SECRET || '';
-const DEPLOY_BRANCH = process.env.DEPLOY_BRANCH || 'claude/choco-platform-build';
+const DEPLOY_BRANCH = process.env.DEPLOY_BRANCH || 'claude/choco-build';
 // The sparse checkout root (git lives here) vs. the actual choco/ app
 // directory inside it (npm/pm2 commands run from here) -- see
 // choco/CLAUDE.md's "Hosting" section for why these are two different
@@ -4224,7 +4219,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
     // A member now exists, so the founder exemption above closes from here
     // on: the next sign-up must carry a code. Latched in memory rather than
     // re-queried, and anyMemberExists() re-derives it after a restart.
-    _anyMemberExists = true;
+    _anyMemberExists.add(currentRegionKey());
     if (WELCOME > 0) {
       const { date, time } = nowStr();
       await db.collection('transactions').add({
@@ -4608,7 +4603,8 @@ app.post('/checkin', async (req, res) => {
 // ONE spin for every successful recharge (owner's rule). Idempotent: the spin has a fixed id built from the deposit, so a retried webhook, poll, reconciler
 // run or a second Force-credit of the same recharge can never grant a second one. Deposits older than 2 days never grant (so an old recharge that is
 // merely re-read cannot hand out a spin now). Never throws into the money path.
-async function _grantDepositSpin_r(depDoc) {
+async function grantDepositSpin(depDoc) {
+  return inRowRegion(depDoc && depDoc.data && depDoc.data(), async () => {
   try {
     const dep = depDoc && depDoc.data && depDoc.data();
     if (!dep || !dep.userId) return false;
@@ -4623,6 +4619,7 @@ async function _grantDepositSpin_r(depDoc) {
       spinMin: lo, spinMax: hi, used: false, date, time, createdAt: FieldValue.serverTimestamp(),
     }));
   } catch (e) { console.error('Deposit spin grant error:', e.message); return false; }
+  });
 }
 async function grantTurntableSpins(userId, product, investmentId) {
   try {
@@ -5387,7 +5384,8 @@ async function creditDeposit(depDoc) {
   if (credited) await grantDepositSpin(depDoc);
   return credited;
 }
-async function __creditDepositNow_r(depDoc) {
+async function _creditDepositNow(depDoc) {
+  return inRowRegion(depDoc && depDoc.data(), async () => {
   const dep = depDoc.data();
   if (depositFullyCredited(dep)) return true;
   if (_creditingDeposits.has(depDoc.id)) return false;
@@ -5546,6 +5544,7 @@ async function __creditDepositNow_r(depDoc) {
     }
     return credited;
   } finally { _creditingDeposits.delete(depDoc.id); }
+  });
 }
 
 // ── USDT (TRC20) DEPOSIT ──
@@ -5714,7 +5713,8 @@ function usdtDepositDocId(txid) { return 'usdt:' + txid; }
 // synchronous check-loop at submit time, the client's own status poll, and
 // the 30s reconciler sweep, so there is exactly one path that can ever move
 // a claim out of 'awaiting_verification', not three slightly different ones.
-async function _resolveUsdtDeposit_r(depositId) {
+async function resolveUsdtDeposit(depositId) {
+  return inDocRegion('pendingDeposits', depositId, async () => {
   try {
     const snap = await db.collection('pendingDeposits').doc(depositId).get();
     if (!snap.exists || snap.data().status !== 'awaiting_verification') return { outcome: 'unchanged' };
@@ -5757,6 +5757,7 @@ async function _resolveUsdtDeposit_r(depositId) {
     console.error(`USDT resolve error for ${depositId}:`, e.message);
     return { outcome: 'pending', reason: e.message };
   }
+  });
 }
 // ── PAYMENT REQUESTS (the fix for TXID hijacking) ──
 // A transaction hash is public the moment it is on-chain, and the old flow
@@ -6557,7 +6558,8 @@ async function pinCheck(userId, pin) {
 }
 // Caller holds bal:<userId>. A restart can finish a charged request, but
 // must never charge an unconfirmed request on the member's behalf.
-async function _finishWithdrawalCreation_r(witRef, userId) {
+async function finishWithdrawalCreation(witRef, userId) {
+  return withUserRegion(userId, async () => {
   const snap = await witRef.get();
   if (!snap.exists || snap.data().status !== 'creating') return;
   const w = snap.data();
@@ -6573,6 +6575,7 @@ async function _finishWithdrawalCreation_r(witRef, userId) {
     withdrawalId: witRef.id, createdAt: FieldValue.serverTimestamp()
   });
   await witRef.updateIf({ status: 'creating' }, { status: 'pending' });
+  });
 }
 async function reconcileWithdrawalCreations() {
   const snap = await db.collection('withdrawals').where('status', '==', 'creating').orderBy('createdAt', 'asc').limit(100).get();
@@ -6763,7 +6766,8 @@ async function _finalizeWithdrawalTxNow(withdrawalId, outcome, refunded) {
 // cleared it, or it was already clear) -- callers use this to know whether
 // it's actually safe to zero this withdrawal's transaction-ledger row (see
 // finalizeWithdrawalTransactionRecord's own comment for why that must wait).
-async function _completeWithdrawalRefund_r(witRef, userId) {
+async function completeWithdrawalRefund(witRef, userId) {
+  return withUserRegion(userId, async () => {
   try {
     const fresh = await witRef.get();
     if (!fresh.exists || !fresh.data().refundPending) return true;
@@ -6811,6 +6815,7 @@ async function _completeWithdrawalRefund_r(witRef, userId) {
     console.error(`MONEY-SAFETY: withdrawal refund failed for ${witRef.id} user ${userId} -- refundPending stays true, the reconciler will retry.`, e.message);
     return false;
   }
+  });
 }
 // Declines a withdrawal (only from one of fromStatuses, else a no-op — lets
 // every caller pass the SAME status guard it already checked outside the
@@ -6839,7 +6844,8 @@ async function _completeWithdrawalRefund_r(witRef, userId) {
 // reject) -- every other call site is a system/reconciler-driven decline
 // (a provider-side failure, not a person's decision), so it's left unset
 // there rather than attributed to a made-up actor.
-async function _declineWithdrawalAndRefund_r(witRef, userId, reason, fromStatuses, declinedBy) {
+async function declineWithdrawalAndRefund(witRef, userId, reason, fromStatuses, declinedBy) {
+  return withUserRegion(userId, async () => {
   let didDecline = false, refunded = false;
   await withLock('bal:' + userId, async () => {
     const fresh = await witRef.get();
@@ -6853,11 +6859,13 @@ async function _declineWithdrawalAndRefund_r(witRef, userId, reason, fromStatuse
     refunded = await completeWithdrawalRefund(witRef, userId);
   });
   return { declined: didDecline, refunded };
+  });
 }
 // Guarded transition to 'processed' — shares the SAME 'bal:'+userId lock key
 // every failure/refund path already uses, so a success and a failure branch
 // can never race each other into disagreeing about the final outcome.
-async function _markWithdrawalProcessed_r(witRef, userId) {
+async function markWithdrawalProcessed(witRef, userId) {
+  return withUserRegion(userId, async () => {
   let didTransition = false;
   await withLock('bal:' + userId, async () => {
     const fresh = await witRef.get();
@@ -6889,6 +6897,7 @@ async function _markWithdrawalProcessed_r(witRef, userId) {
     }
   });
   return didTransition;
+  });
 }
 // Started by an ADMIN, whose own request region is whichever host the panel
 // is on -- but every amount in the replies and in the member's ledger row
@@ -6904,7 +6913,8 @@ async function processWithdrawalCore(withdrawalId, processedBy) {
     return { code: 503, body: { status: 'error', message: 'Could not process the payout. Please retry shortly.' } };
   }
 }
-async function __processWithdrawalNow_r(withdrawalId, processedBy) {
+async function _processWithdrawalNow(withdrawalId, processedBy) {
+  return inDocRegion('withdrawals', withdrawalId, async () => {
   if (_withdrawInFlight.has(withdrawalId))
     return { code: 409, body: { status: 'error', message: 'Another admin is already acting on this withdrawal. Check the list in a moment.' } };
   _withdrawInFlight.add(withdrawalId);
@@ -7166,6 +7176,7 @@ async function __processWithdrawalNow_r(withdrawalId, processedBy) {
     console.error('Process withdrawal error:', e.message);
     return { code: 500, body: { status: 'error', message: e.message } };
   } finally { _withdrawInFlight.delete(withdrawalId); }
+  });
 }
 app.post('/admin/withdraw/process', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -8003,7 +8014,7 @@ app.get('/statement/pdf', async (req, res) => {
       if (m) { try { logoBuf = Buffer.from(m[1], 'base64'); } catch (_) { logoBuf = null; } }
     }
 
-    const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, compress: process.env.CHOCO_PDF_PLAIN !== '1' });
     // Every printed word is in the member's language (French for Côte d'Ivoire, English for Uganda). `doc.text` is the one
     // door every line goes through, so the translation sits there; PDF_TEXT_SPY lets a test read what was printed.
     { const rawText = doc.text.bind(doc); const reg = currentRegion();
@@ -8059,9 +8070,13 @@ app.get('/statement/pdf', async (req, res) => {
     // leading zeros on day/year, seconds dropped. Same eatNow() clock as
     // every row on the statement, just formatted for a human to read
     // rather than sorted by a machine.
-    const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const generatedStr = MONTH_NAMES[genAt.getUTCMonth()] + ' ' + genAt.getUTCDate() + ', ' + genAt.getUTCFullYear()
-      + ' at ' + padGen(genAt.getUTCHours()) + ':' + padGen(genAt.getUTCMinutes()) + ' EAT';
+    // The time is written in the member's own country (Uganda EAT, UTC+3; Côte d'Ivoire GMT, UTC+0) and language.
+    const _reg = currentRegion(), _fr = i18nServer.langOf(_reg) === 'fr';
+    const MONTH_NAMES = _fr ? ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'] : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const _g = new Date(genAt.getTime() + (Number(_reg.utcOffsetMin) || 0) * 60000), _tz = (Number(_reg.utcOffsetMin) || 0) === 180 ? 'EAT' : 'GMT';
+    const generatedStr = _fr
+      ? _g.getUTCDate() + ' ' + MONTH_NAMES[_g.getUTCMonth()] + ' ' + _g.getUTCFullYear() + ' à ' + padGen(_g.getUTCHours()) + ':' + padGen(_g.getUTCMinutes()) + ' ' + _tz
+      : MONTH_NAMES[_g.getUTCMonth()] + ' ' + _g.getUTCDate() + ', ' + _g.getUTCFullYear() + ' at ' + padGen(_g.getUTCHours()) + ':' + padGen(_g.getUTCMinutes()) + ' ' + _tz;
     // Owner: "put also document reference bro" -- a per-download reference
     // distinct from each row's own statementId (the unrelated "B2<16
     // digits>" ledger format below) and deliberately NOT shaped like the

@@ -25,6 +25,7 @@ function load(pre) {
   w.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
   w.Notification = { permission: 'denied' };
   w.fetch = async () => ({ status: 200, json: async () => ({ status: 'success', settings: {}, products: [] }) });
+  try { w.localStorage.setItem('choco_region', 'ci'); } catch (_) {} // these fixtures are Côte d'Ivoire numbers (0771234567); the two-country behaviour is tested in test-choco-regions / test-two-countries-ui
   if (pre) pre(w);
   for (const tag of w.document.scripts) {
     if (tag.src || tag.type === 'module' || tag.type === 'application/ld+json') continue;

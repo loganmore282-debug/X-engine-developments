@@ -11,6 +11,7 @@ function load(panel){
   w.matchMedia=()=>({matches:false,addListener(){},removeListener(){}});
   w.fetch=async()=>({status:200,json:async()=>({status:'success',settings:{},products:[],messages:[],stats:{}})});
   w.Notification={permission:'denied'};
+  try{w.localStorage.setItem('choco_region','ci');}catch(_){} // these fixtures are Côte d'Ivoire numbers
   for(const tag of w.document.scripts){
     if(tag.src||tag.type==='module'||tag.type==='application/ld+json')continue;
     let code=tag.textContent;

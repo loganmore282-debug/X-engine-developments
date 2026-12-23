@@ -193,7 +193,7 @@ function run(state, body) {
     _witRequestInFlight: new Set(),
     _userBeingDeleted: new Set(),
     FieldValue: { increment: n => ({ [inc]: n }), arrayUnion: n => ({ [union]: n }), serverTimestamp: () => 1 },
-    withUserRegion: (_u, fn) => fn(),
+    withUserRegion: (_u, fn) => fn(), inRowRegion: (_r, fn) => fn(), inDocRegion: (_c, _i, fn) => fn(),
     // The REAL window function, bound to this case's instant. Overriding
     // Date inside the sandbox was the first attempt and it did nothing: the
     // handler calls Date.now() directly, so every window case was judged
