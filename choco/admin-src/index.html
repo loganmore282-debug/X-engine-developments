@@ -3355,10 +3355,10 @@ async function renderSettings(){
     const d=new Date(Date.now()+regionByKeyAdmin().utcOffsetMin*60000), now=d.getUTCHours()*60+d.getUTCMinutes(), a=m(f), b=m(t);
     const clock=String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
     const dayName=dayLong(d.getUTCDay());
-    if(!on){ el.textContent='Right now it is '+dayName+' '+clock+' local country time. The hours switch is off: members can withdraw at any hour.'; return; }
+    if(!on){ el.textContent='Right now it is '+dayName+' '+clock+' '+regionByKeyAdmin().name+' time. The hours switch is off: members can withdraw at any hour.'; return; }
     if(a==null||b==null||a===b){ el.textContent='Pick two different times.'; return; }
     const open=a<b?(now>=a&&now<b):(now>=a||now<b);
-    el.textContent='Right now it is '+dayName+' '+clock+' local country time: withdrawing is '+(open?'OPEN.':'CLOSED.');
+    el.textContent='Right now it is '+dayName+' '+clock+' '+regionByKeyAdmin().name+' time: withdrawing is '+(open?'OPEN.':'CLOSED.');
   }
   ['sWitWindow','sWitFrom','sWitTo'].forEach(id=>{ const e=$(id); if(e){ e.addEventListener('change',refreshWitNow); e.addEventListener('input',refreshWitNow); } });
   refreshWitNow();
@@ -4065,7 +4065,6 @@ const ADMIN_LANG_ROWS = [
   ['Mobile-money gateway (Uganda)', '', '', 'Passerelle Mobile Money (Ouganda)', '', ''],
   ['Save gateway settings', '', '', 'Enregistrer la passerelle', '', ''],
   ['Gateway settings saved', '', '', 'Passerelle enregistrée', '', ''],
-  ['All countries', '', '', 'Tous les pays', '', ''],
   ['Exchange rate (FCFA per 1 USDT)', '', '', 'Taux de change (FCFA pour 1 USDT)', '', ''],
   ['Exchange rate (UGX per 1 USDT)', '', '', 'Taux de change (UGX pour 1 USDT)', '', ''],
   ['Free for the member: nothing is taken from their wallet. It runs like a bought asset and pays its full return.', '', '', 'Gratuit pour le membre : rien n’est prélevé sur son portefeuille. Il fonctionne comme un actif acheté et verse son rendement complet.', '', ''],
@@ -4168,7 +4167,6 @@ const ADMIN_LANG_ROWS = [
   ['Server is waking up. Try again in a moment.', '', '', 'Le serveur se réveille. Réessayez dans un instant.', '', ''],
   ['Network error', '', '', 'Erreur de réseau', '', ''],
   ['Enter the admin key.', '', '', 'Saisissez la clé admin.', '', ''],
-  ['Checking…', '', '', 'Vérification…', '', ''],
   ['Invalid credentials.', '', '', 'Identifiants invalides.', '', ''],
   ['Open the browser menu and choose Install app', '', '', 'Ouvrez le menu du navigateur et choisissez Installer l’application', '', ''],
   ['The Google notification script did not load. Check your connection and reload the panel.', '', '', 'Le script de notification de Google n’a pas pu se charger. Vérifiez votre connexion et rechargez le panneau.', '', ''],
@@ -4332,7 +4330,6 @@ const ADMIN_LANG_ROWS = [
   ['Resetting…', '', '', 'Réinitialisation…', '', ''],
   ['Password reset, give it to the user', '', '', 'Mot de passe réinitialisé, donnez-le à l’utilisateur', '', ''],
   ['Enter the real phone number', '', '', 'Saisissez le vrai numéro de téléphone', '', ''],
-  ['Saving…', '', '', 'Enregistrement…', '', ''],
   ['Phone corrected', '', '', 'Téléphone corrigé', '', ''],
   ['Enter a 6-digit Trade Password', '', '', 'Saisissez un mot de passe de transaction à 6 chiffres', '', ''],
   ['and counts them toward', '', '', 'et le compte dans l’équipe de', '', ''],
@@ -4757,9 +4754,9 @@ const ADMIN_LANG_PATTERNS = [
   ['{0} records erased and {1} member sign-in accounts removed.', '', '', '{0} enregistrements effacés et {1} comptes de connexion de membres supprimés.', '', ''],
   ['Sign-in accounts could not all be removed: {0}. Run the reset again to finish.', '', '', 'Tous les comptes de connexion n’ont pas pu être supprimés : {0}. Relancez la réinitialisation pour terminer.', '', ''],
   // ── English + French coverage round (owner: the admin panel must be fully switchable to French) ──
-  ['Right now it is {0} {1} local country time. The hours switch is off: members can withdraw at any hour.', '', '', 'Il est actuellement {0} {1}, heure locale du pays. L’interrupteur des horaires est désactivé : les membres peuvent retirer à toute heure.', '', ''],
-  ['Right now it is {0} {1} local country time: withdrawing is OPEN.', '', '', 'Il est actuellement {0} {1}, heure locale du pays : les retraits sont OUVERTS.', '', ''],
-  ['Right now it is {0} {1} local country time: withdrawing is CLOSED.', '', '', 'Il est actuellement {0} {1}, heure locale du pays : les retraits sont FERMÉS.', '', ''],
+  ['Right now it is {0} {1} {2} time. The hours switch is off: members can withdraw at any hour.', '', '', 'Il est actuellement {0} {1}, heure ({2}). L’interrupteur des horaires est désactivé : les membres peuvent retirer à toute heure.', '', ''],
+  ['Right now it is {0} {1} {2} time: withdrawing is OPEN.', '', '', 'Il est actuellement {0} {1}, heure ({2}) : les retraits sont OUVERTS.', '', ''],
+  ['Right now it is {0} {1} {2} time: withdrawing is CLOSED.', '', '', 'Il est actuellement {0} {1}, heure ({2}) : les retraits sont FERMÉS.', '', ''],
 ];
 
 // ==== SHARED I18N TABLE: REPLACED BY build-admin.js - BEGIN ====

@@ -17,7 +17,9 @@ const calls = [];
 const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(d); }); }).listen(8871, async () => {
   const b = await chromium.launch(); let failed = null;
   try {
-    const page = await (await b.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: 'block' })).newPage();
+    const actx = await b.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: 'block' });
+    await actx.addInitScript("try{localStorage.setItem('choco_admin_region','ci')}catch(e){}"); // Choco: these checks are about Cote d'Ivoire (Wave, FCFA); the panel opens on Uganda otherwise
+    const page = await actx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(String(e)));
     await page.route(SERVER + '/**', async route => {
       const p = new URL(route.request().url()).pathname; const body = route.request().postData() ? JSON.parse(route.request().postData()) : {};

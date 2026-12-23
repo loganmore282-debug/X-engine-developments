@@ -733,7 +733,7 @@ var LANG_ROWS = [
   ['Level 1 active referrals', '', '', 'Filleuls actifs de niveau 1', '', '', 'ደረጃ 1 ንቁ ግብዣዎች'],
   ['Bind bank card', '', '', 'Lier une carte bancaire', '', '', 'የባንክ ካርድ አስር'],
   ['Redeem Gift', '', '', 'Utiliser un cadeau', '', '', 'ስጦታ ተጠቀም'],
-  ['About Us', '', '', 'About Us', '', '', 'ስለ እኛ'],
+  ['About Us', '', '', 'À propos', '', '', 'ስለ እኛ'],
   ['Mobile Money', '', '', '', '', '', 'የሞባይል ገንዘብ'],
   ['USDT (TRC20)', '', '', '', '', '', '='],
   ['Wait for confirmation. This checks itself automatically. If money leaves your phone but the balance has not updated, keep the transaction reference and contact Customer Support.', '', '', 'Attendez la confirmation. Elle se vérifie automatiquement. Si l\'argent a quitté votre téléphone mais que le solde n\'est pas à jour, conservez la référence de la transaction et contactez le service client.', '', '', 'ማረጋገጫውን ይጠብቁ። ይህ በራሱ ይፈተሻል። ገንዘቡ ከስልክዎ ወጥቶ ቀሪ ሂሳብዎ ካልተሻሻለ የግብይቱን ማመሳከሪያ ያስቀምጡና የደንበኞች አገልግሎትን ያነጋግሩ።'],
@@ -6176,7 +6176,7 @@ function ttPaintStatus(){
 window.openTurntable = async function(){
   if (!ttEnabled()) return notify('The wheel is not available right now.');
   _tt.busy = false;
-  openSheet('Turntable', `<div class="reveal-in tt-stage">
+  openSheet('Lucky Wheel', `<div class="reveal-in tt-stage">
     <div class="tt-spins" id="ttSpins">Loading…</div>
     <div class="tt-board">
       <div class="tt-pointer" aria-hidden="true"></div>
@@ -6188,7 +6188,7 @@ window.openTurntable = async function(){
     <p class="tt-sub" id="ttSub"></p>
   </div>`);
   const r = await api('/turntable/status');
-  if (_openSheetTitle !== 'Turntable') return;
+  if (_openSheetTitle !== 'Lucky Wheel') return;
   if (r.status !== 'success') { $('ttSpins').textContent = r.message || 'Could not load the wheel'; return; }
   if (!r.enabled) { $('ttSpins').textContent = 'The wheel is not available right now.'; return; }
   _tt.status = r; _tt.rot = 0;
@@ -7271,8 +7271,11 @@ var WV_SVG = {
   lock: '<svg width="16.4" height="16.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="#e0a23a" stroke-width="2.2"/><rect x="4.5" y="10" width="15" height="11" rx="2.2" fill="#f7c948"/><circle cx="12" cy="15.3" r="1.7" fill="#a86f12"/></svg>',
   warn: '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1.8 20.5h20.4L12 3z" fill="#fff"/><path d="M12 9.4v5.2M12 16.6v1.7" stroke="#f98a00" stroke-width="2.3" stroke-linecap="round"/></svg>',
 };
+// The Wave payment pages carry their OWN French / English texts (WV_T, with the pill from the owner's screenshot). When the member picks English there, the app's
+// French translator must leave the page alone (it would turn the English back into French); in French the page is the app's language anyway.
+function wvKeepOwnLanguage(el){ if (!el) return; if (_wv.lang === 'en') el.setAttribute('data-no-i18n', ''); else el.removeAttribute('data-no-i18n'); }
 function wvRoot(){ return mpRoot(); }
-function wvMode(cls){ const el = wvRoot(); el.className = 'show wv ' + (cls || ''); document.body.classList.add('mp-open'); wvFit(); return el; }
+function wvMode(cls){ const el = wvRoot(); el.className = 'show wv ' + (cls || ''); wvKeepOwnLanguage(el); document.body.classList.add('mp-open'); wvFit(); return el; }
 // Sizes follow the phone: the pages are drawn for a 411 px wide screen and scaled to the real width, so a 360 px phone and a 430 px phone
 // show the same page in the same proportions (owner: "font sizes vary per phone ... check yours and see do they use phone sizes").
 function wvFit(){
@@ -7389,6 +7392,7 @@ function mpTickWv(){
 // English <-> French: the page text dips and comes back in the other language; what was typed stays.
 window.wvLang = function(){
   _wv.lang = _wv.lang === 'fr' ? 'en' : 'fr';
+  wvKeepOwnLanguage(wvRoot());
   try { localStorage.setItem('wv_lang', _wv.lang); } catch (_) {}
   const box = wvRoot().querySelector('.wv-card,.wv-pg');
   if (box) box.classList.add('wv-dip');

@@ -234,7 +234,17 @@ async function swTests() {
 // ───────────────────────── 3. the admin page ─────────────────────────
 async function pageTests() {
   trace('page');
-  let html = fs.readFileSync(__dirname + (built ? '/admin/index.html' : '/admin-src/index.html'), 'utf8');
+  // Choco's real Web Push key is pasted by the owner after the Firebase project exists (VAPID_KEY is empty until then and admin push stays off). The push LOGIC is
+  // tested with a stand-in key: the source is patched, and for --built a throw-away copy is built from the patched source (the committed bundle is not touched).
+  const STAND_IN_KEY = 'B' + require('crypto').randomBytes(64).toString('base64url');
+  let html;
+  if (built) {
+    const tmp = fs.mkdtempSync(require('os').tmpdir() + '/choco-admin-push-');
+    fs.writeFileSync(tmp + '/src.html', fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8').replace(/const VAPID_KEY\s*=\s*''\s*;/, "const VAPID_KEY = '" + STAND_IN_KEY + "';"));
+    const r = require('child_process').spawnSync(process.execPath, [__dirname + '/build-admin.js'], { env: Object.assign({}, process.env, { CHOCO_ADMIN_SRC_HTML: tmp + '/src.html', CHOCO_ADMIN_OUT_DIR: tmp + '/out' }), encoding: 'utf8' });
+    if (r.status !== 0) throw new Error('test build of the admin panel failed: ' + (r.stderr || r.stdout).slice(-400));
+    html = fs.readFileSync(tmp + '/out/index.html', 'utf8');
+  } else html = fs.readFileSync(__dirname + '/admin-src/index.html', 'utf8').replace(/const VAPID_KEY\s*=\s*''\s*;/, "const VAPID_KEY = '" + STAND_IN_KEY + "';");
   if (built) html = html.replace(/<script data-nx-core>([\s\S]*?)<\/script>/, (_, loader) =>
     '<script>' + zlib.inflateSync(Buffer.from(loader.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1], 'base64')).toString() + '</script>');
   async function page({ url = 'https://choco-platform.com/admin/', permission = 'default', stored = {}, token = 'tok1', role = 'owner', swReady, fastTimers } = {}) {
@@ -242,7 +252,7 @@ async function pageTests() {
     const S = { calls: [], messageHandlers: {}, onMessage: null, perm: permission, registerReply: { status: 'success', quickApprove: role === 'owner' } };
     const dom = new JSDOM(html, { url, runScripts: 'dangerously', virtualConsole: vc, beforeParse(w) {
       w.fetch = async (u, o = {}) => {
-        const path = String(u).replace(/^https?:\/\/[^/]+/, ''); const body = o.body ? JSON.parse(o.body) : null; S.calls.push([path, body]);
+        const path = String(u).replace(/^https?:\/\/[^/]+/, '').replace(/[?&]region=[a-z]+$/, ''); /* the panel adds ?region=<country> to every call (Choco) */ const body = o.body ? JSON.parse(o.body) : null; S.calls.push([path, body]);
         const base = { status: 'success', token: 't', username: 'owner', role, settings: {}, users: [], products: [], withdrawals: [], deposits: [], transactions: [], stats: {}, pendingWithdrawals: 0 };
         return { status: 200, ok: true, json: async () => (path === '/admin/push/register' ? S.registerReply : base) };
       };

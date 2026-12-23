@@ -31,6 +31,7 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
  const b=await chromium.launch();let failed=null;
  try{
  const ctx=await b.newContext({viewport:{width:411,height:776},deviceScaleFactor:2.625,serviceWorkers:'block'});
+ await ctx.addInitScript("try{localStorage.setItem('choco_region','ci')}catch(e){}"); // Choco: this file checks the French (Cote d'Ivoire) text of the wheel
  const page=await ctx.newPage();const errs=[];page.on('pageerror',e=>errs.push(String(e)));
  await page.route(API+'/**',async r=>{const u=new URL(r.request().url());
   if(u.pathname.endsWith('/turntable/status')){return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'success',enabled:true,dailyAvailable:SPINS>0,earnedSpins:0,totalSpins:SPINS,nextDailyAt:Date.now()+36e5,slices:SLICES})});}

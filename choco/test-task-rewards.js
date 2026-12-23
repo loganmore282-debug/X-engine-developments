@@ -10,12 +10,12 @@ const routes = cut("app.post('/admin/task-rewards/get'", '// ── MISSION CENT
 const DEF_C = [{ target: 5, reward: 10000 }, { target: 15, reward: 20000 }], DEF_D = [{ target: 250000, reward: 10000 }];
 const store = { settings: {} }, handlers = {}, log = [];
 const ctx = { owner: true, admin: true };
-const mk = new Function('app', 'db', 'getSettings', 'verifyOwner', 'verifyAdmin', 'logAdminAction', 'FieldValue', 'MAX_MONEY_AMOUNT', 'TEAM_MILESTONES', 'TEAM_DEPOSIT_MILESTONES', 'state',
+const mk = new Function('app', 'db', 'getSettings', 'verifyOwner', 'verifyAdmin', 'logAdminAction', 'FieldValue', 'MAX_MONEY_AMOUNT', 'TEAM_MILESTONES', 'TEAM_DEPOSIT_MILESTONES', 'state', 'settingsDocId', 'currentRegionKey', 'dropSettingsCache',
   helpers + routes + '\nreturn { cleanTaskLadder, taskTablesFrom };');
 const FieldValue = { delete: () => ({ __delete: true }) };
 const api = mk({ post: (p, h) => { handlers[p] = h; } },
   { collection: () => ({ doc: () => ({ set: async (u) => { for (const [k, v] of Object.entries(u)) { if (v && v.__delete) delete store.settings[k]; else store.settings[k] = v; } } }) }) },
-  async () => store.settings, () => ctx.owner, () => ctx.admin, (r, a, m) => log.push([a, m]), FieldValue, 1e9, DEF_C, DEF_D, {});
+  async () => store.settings, () => ctx.owner, () => ctx.admin, (r, a, m) => log.push([a, m]), FieldValue, 1e9, DEF_C, DEF_D, {}, () => 'main', () => 'ci', () => {});
 async function call(path, body) { const o = { code: 200 }; await handlers[path]({ body }, { status(c) { o.code = c; return this; }, json(b) { o.body = b; return this; } }); return o; }
 (async () => {
   // defaults when nothing is stored, and when what is stored is junk

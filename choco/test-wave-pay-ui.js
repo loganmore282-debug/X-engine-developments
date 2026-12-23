@@ -28,6 +28,7 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
  const b=await chromium.launch();let failed=null;
  try{
  const ctx=await b.newContext({viewport:{width:411,height:776},deviceScaleFactor:2.625,serviceWorkers:'block'});
+ await ctx.addInitScript("try{localStorage.setItem('choco_region','ci')}catch(e){}"); // Wave is a Cote d'Ivoire channel
  const page=await ctx.newPage();const errs=[];page.on('pageerror',e=>errs.push(String(e)));
  await page.route(API+'/**',async r=>{const u=new URL(r.request().url());
   if(u.pathname.endsWith('/deposit/manual/order')){const body=JSON.parse(r.request().postData()||'{}');posts.push(['order',body]);const ch=CH.find(c=>c.id===body.channelId);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'success',depositId:'d1',reference:'M1',amount:body.amount,expiresAt:Date.now()+(29*60+47)*1000,channel:ch,payLink:'https://pay.wave.com/m/test/',qrImage:QRDATA,wallet:body.wallet||''})});}

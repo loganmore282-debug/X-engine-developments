@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Côte d'Ivoire market: +225 numbers (10 digits, the leading 0 is kept), CFA franc XOF, French only.
+// Côte d'Ivoire market (one of Choco's two countries): +225 numbers (10 digits, the leading 0 is kept), CFA franc XOF, French.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,7 +18,7 @@ function fn(src, name) {
   throw new Error('unbalanced ' + name);
 }
 // ── server region ──
-const R = new Function(server.match(/const DEFAULT_REGION = Object\.freeze\((\{[\s\S]*?\})\);/)[0].replace('const DEFAULT_REGION = Object.freeze(', 'return (').replace(/\);$/, ')') )();
+const R = new Function(server.match(/const REGIONS = Object\.freeze\(\{[\s\S]*?\n\}\);\nconst REGION_KEYS/)[0].replace(/\nconst REGION_KEYS$/, '') + '; return REGIONS.ci;')(); // Choco: the table holds both countries; this file checks the ci entry
 assert.equal(R.key, 'ci'); assert.equal(R.dialCode, '225'); assert.equal(R.currency, 'XOF'); assert.equal(R.name, "Côte d'Ivoire");
 assert.deepEqual(R.languages, ['fr']); assert.equal(R.defaultLang, 'fr'); assert.equal(R.localLength, 10); assert.deepEqual(R.prefixes, ['01', '05', '07']);
 assert.equal(R.utcOffsetMin, 0);
@@ -33,17 +33,15 @@ assert.equal(S.phoneFormatHint().local, '01XXXXXXXX'); assert.equal(S.phoneForma
 assert.equal(S.fmtMoney(12500), 'FCFA 12,500'); assert.equal(S.fmtMoney(5, 'XOF'), 'FCFA 5'); assert.equal(S.currencyLabel('xof'), 'FCFA');
 assert.doesNotMatch(server, /'ETB'\)/, 'no ETB fallback left in a currency label');
 // ── member app ──
-assert.match(member, /var REGION = \{ key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225', localLength: 10, prefixes: \['01','05','07'\]/);
-assert.match(member, /languages: \['fr'\], defaultLang: 'fr'/);
-assert.match(member, /var LANG = 'fr';/); assert.match(member, /var LANG_ALLOWED = \['fr'\];/);
-assert.equal((shell.match(/id="(login|reg|forgot)Dial">\+225</g) || []).length, 2, 'both dial chips (Log In, Sign Up) say +225');
-assert.doesNotMatch(shell, /Dial">\+25[16]</);
-assert.match(shell, /<html lang="fr"[^>]*>/);
-assert.match(shell, /id="langBtn"/, 'the language button exists (hidden because there is only one language)');
+assert.match(member, /ci: \{ key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225', localLength: 10, prefixes: \['01','05','07'\][^\n]*languages: \['fr'\], defaultLang: 'fr'/);
+assert.match(member, /var LANG = REGION\.defaultLang \|\| 'en';/); assert.match(member, /var LANG_ALLOWED = \[REGION\.defaultLang \|\| 'en'\];/, "the language is the country's own, nothing else is allowed");
+for (const id of ['login', 'reg']) assert.match(shell, new RegExp('id="' + id + 'Dial" onclick="openCountryPicker\\(this\\)"'), id + ' country button');
+assert.match(shell, /<html lang="fr"[^>]*>/, 'the shell starts in French (the default country); the app sets the language from the country at start');
+assert.match(shell, /id="langBtn"/, 'the language button exists (hidden because there is only one language per country)');
 // the table: a French cell for every row, placeholders intact, no cell that just repeats English
 const a = member.indexOf('var LANG_ROWS = ['), b = member.indexOf('// ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END');
 const { LANG_ROWS, LANG_PATTERNS } = new Function(member.slice(a, b) + ';return {LANG_ROWS, LANG_PATTERNS}')();
-const SAME_IN_FRENCH = new Set(['Choco', 'Min', 'Sec', 'Messages', 'Total', 'Recharge', 'Recharges', 'Mobile Money', 'USDT (TRC20)']);
+const SAME_IN_FRENCH = new Set(['Choco', 'Min', 'Sec', 'Messages', 'Total', 'Recharge', 'Recharges', 'Mobile Money', 'USDT (TRC20)', 'DESCRIPTION']);
 let withFr = 0, missing = [];
 for (const row of [...LANG_ROWS, ...LANG_PATTERNS]) {
   const fr = row[3];
@@ -58,6 +56,6 @@ const unexpected = missing.filter(x => !SAME_IN_FRENCH.has(x));
 assert.deepEqual(unexpected, [], 'rows with no French: ' + unexpected.join(' | '));
 assert.ok(withFr >= 700, 'French covers the table (' + withFr + ' rows)');
 // ── admin panel: amounts are CFA francs ──
-assert.match(panel, /ADMIN_REGIONS = \[\{ key: 'ci', name: "Côte d'Ivoire", currency: 'XOF' \}\]/);
-assert.match(panel, /function adminCur\(\)\{ return 'FCFA'; \}/);
+assert.match(panel, /\{ key: 'ci', name: "Côte d'Ivoire", currency: 'XOF'/);
+assert.match(panel, /function curOf\(/); assert.match(panel, /function adminCur\(\)\{ return curOf\(adminOneRegion\(\)\); \}/);
 console.log("PASS: Côte d'Ivoire (+225, XOF, French only): " + withFr + ' French rows');

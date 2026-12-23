@@ -63,7 +63,7 @@ ok(/if \('turntableSlices' in updates\) \{[\s\S]{0,400}normalizeTurntableSlices\
   ok(i0 >= 0 && i1 > i0, 'grantDepositSpin found');
   const tsMillis = v => (v && v.getTime ? v.getTime() : Number(v) || 0);
   const mk2 = sett => { const store = new Map(); const db = { collection: () => ({ doc: id => ({ createIfAbsent: async d => { if (store.has(id)) return false; store.set(id, d); return true; } }) }) };
-    const g = new Function('db', 'getSettings', 'tsMillis', 'nowStr', 'FieldValue', 'console', src.slice(i0, i1) + '\nreturn grantDepositSpin;')(db, async () => sett, tsMillis, () => ({ date: 'd', time: 't' }), { serverTimestamp: () => 'ts' }, { error() {} });
+    const g = new Function('db', 'getSettings', 'tsMillis', 'nowStr', 'FieldValue', 'console', 'inRowRegion', src.slice(i0, i1) + '\nreturn grantDepositSpin;')(db, async () => sett, tsMillis, () => ({ date: 'd', time: 't' }), { serverTimestamp: () => 'ts' }, { error() {} }, async (_row, work) => work() /* region context is not under test here */);
     return { g, store }; };
   const dep = (id, extra) => ({ id, data: () => Object.assign({ userId: 'u1', createdAt: new Date() }, extra) });
   let t = mk2({ turntableEnabled: true, turntablePerDeposit: true, turntableDailyMin: 200, turntableDailyMax: 1000 });

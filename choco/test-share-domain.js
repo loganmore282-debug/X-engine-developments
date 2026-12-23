@@ -9,7 +9,7 @@ const srvSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 const sd = srvSrc.slice(srvSrc.indexOf('const SHARE_DOMAIN = (() => {'), srvSrc.indexOf('let _mainAllowedHosts'));
 const SD = env => new Function('process', sd + ';return SHARE_DOMAIN')({ env });
 ok(SD({ SHARE_DOMAIN: 'choco.example.com' }) === 'choco.example.com', 'server: SHARE_DOMAIN is read');
-ok(SD({ SHARE_DOMAIN: 'https://*.Choco-Cchnug.com/' }) === 'choco.example.com', 'server: https://, *. and capitals are tidied');
+ok(SD({ SHARE_DOMAIN: 'https://*.Choco.Example.com/' }) === 'choco.example.com', 'server: https://, *. and capitals are tidied');
 ok(SD({}) === '' && SD({ SHARE_DOMAIN: 'nodots' }) === '', 'server: empty or not a domain means none');
 ok(/shareDomain: SHARE_DOMAIN/.test(srvSrc) && /SHARE_DOMAIN \? \[SHARE_DOMAIN\] : \[\]/.test(srvSrc), 'server: tells the app the domain and lets its subdomains reach the API');
 const sh = fs.readFileSync(path.join(__dirname, 'deploy/set-wildcard.sh'), 'utf8');

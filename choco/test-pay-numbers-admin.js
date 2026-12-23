@@ -17,7 +17,9 @@ const srv = http.createServer((q, r) => {
   let failed = null;
   const b = await chromium.launch();
   try {
-    const page = await (await b.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: 'block' })).newPage();
+    const actx = await b.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: 'block' });
+    await actx.addInitScript("try{localStorage.setItem('choco_admin_region','ci')}catch(e){}"); // Choco: these checks are about Cote d'Ivoire (Wave, FCFA); the panel opens on Uganda otherwise
+    const page = await actx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(String(e)));
     await page.route(SERVER + '/**', async route => {
       const u = new URL(route.request().url()); const p = u.pathname;

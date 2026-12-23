@@ -17,9 +17,9 @@ const { execSync } = require('child_process');
 const JavaScriptObfuscator = require('javascript-obfuscator');
 
 const ROOT     = __dirname;
-const SRC_HTML = path.join(ROOT, 'admin-src', 'index.html');
+const SRC_HTML = process.env.CHOCO_ADMIN_SRC_HTML || path.join(ROOT, 'admin-src', 'index.html'); // the env overrides are for tests that build a variant (test-admin-push.js)
 const GUARD    = path.join(ROOT, 'guard-src.js');
-const OUT_DIR  = path.join(ROOT, 'admin');
+const OUT_DIR  = process.env.CHOCO_ADMIN_OUT_DIR || path.join(ROOT, 'admin');
 const OUT_HTML = path.join(OUT_DIR, 'index.html');
 const log = (...a) => console.log(...a);
 

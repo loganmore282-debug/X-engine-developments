@@ -19,7 +19,9 @@ const FB_AUTH = "export const getAuth=()=>({currentUser:null});export const crea
 const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(d); }); }).listen(8873, async () => {
   const b = await chromium.launch(); let failed = null;
   try {
-    const page = await (await b.newContext({ viewport: { width: 411, height: 776 }, serviceWorkers: 'block' })).newPage();
+    const pctx = await b.newContext({ viewport: { width: 411, height: 776 }, serviceWorkers: 'block' });
+    await pctx.addInitScript("try{localStorage.setItem('choco_region','ci')}catch(e){}"); // these numbers are Cote d'Ivoire numbers
+    const page = await pctx.newPage();
     const errs = []; page.on('pageerror', e => errs.push(String(e)));
     await page.route(API + '/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'success', settings: {} }) }));
     await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));

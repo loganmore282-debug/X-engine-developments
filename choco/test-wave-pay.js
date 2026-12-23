@@ -38,11 +38,12 @@ function build(db, ctx) {
   const handlers = {};
   const app = { get: (p, h) => { handlers['GET ' + p] = h; }, post: (p, h) => { handlers['POST ' + p] = h; } };
   const mk = new Function('app', 'db', 'ctx', 'FieldValue', 'tsMillis', 'currentRegionKey', 'MAX_MONEY_AMOUNT', 'fmtMoney', 'paymentAmount', 'getSettings',
-    'currentRegion', 'verifyAuth', 'verifyAdmin', 'verifyOwner', 'logAdminAction', 'uniqueRef', 'nowStr', 'newStatementId', '_userBeingDeleted', 'crypto',
+    'currentRegion', 'verifyAuth', 'verifyAdmin', 'verifyOwner', 'logAdminAction', 'uniqueRef', 'nowStr', 'newStatementId', '_userBeingDeleted', 'crypto', 'payoutTypes', 'rowRegion',
     block + '\nreturn { safeWaveLink, safeWaveQr, sweepManualOrders, activePayChannels, dropPayChannelsCache, waveWalletDigits };');
-  const api = mk(app, db, ctx, { serverTimestamp: () => SERVER_TS }, v => (v && v.getTime ? v.getTime() : 0), () => 'et', 1e9,
+  const api = mk(app, db, ctx, { serverTimestamp: () => SERVER_TS }, v => (v && v.getTime ? v.getTime() : 0), () => 'ci', 1e9,
     n => 'FCFA ' + n, v => Number(v), async () => ({ minDeposit: 300 }),
-    () => ({ localLength: 10 }), async () => ctx.user, () => ctx.admin, () => ctx.owner, () => {}, async l => l + (++ctx.refN), () => ({ date: '01/01/2026', time: '10:00' }), () => 'S' + (++ctx.refN), new Set(), require('node:crypto'));
+    () => ({ localLength: 10 }), async () => ctx.user, () => ctx.admin, () => ctx.owner, () => {}, async l => l + (++ctx.refN), () => ({ date: '01/01/2026', time: '10:00' }), () => 'S' + (++ctx.refN), new Set(), require('node:crypto'),
+    () => ({ Wave: 'wallet' }), r => (r && r.regionKey) || 'ci' /* Choco: the test runs as a Cote d'Ivoire request, where Wave exists */);
   return { handlers, api };
 }
 async function call(h, body, opts = {}) {
@@ -103,7 +104,7 @@ const QR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   r = await call(H['POST /deposit/manual/submit'], { depositId: dep, wallet: '1' , txId: '' });
   eq(r.code, 200, 'the Open App page can send a claim with the wallet number alone (stored wallet is used)');
   const row = db.col('pendingDeposits').get(dep);
-  eq(row.status, 'review', 'the claim waits for the admin'); ok(/0769968158/.test(row.pastedSms) && /sans ID/.test(row.pastedSms), 'the admin sees the wallet number');
+  eq(row.status, 'review', 'the claim waits for the admin'); ok(/0769968158/.test(row.pastedSms) && /no transaction ID/.test(row.pastedSms), "the admin sees the wallet number");
   eq(db.col('users').get('u1').walletBalance, 100, 'nothing was credited');
   // QR page: a transaction ID, one real transfer backs one claim
   ctx.user = 'u2';
@@ -151,6 +152,8 @@ const QR = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAA
   ok(/IMAGE_BODY_ROUTES = new Set\(\['\/admin\/pay-channels\/save'/.test(full), 'saving a Wave payment may carry a picture (the 64 KB body cap gave "La requête est trop volumineuse")');
   ok(!/wavePay/.test(full), 'there is no separate switch: Wave is the only way to recharge');
   ok(!/Telebirr|Commercial Bank|Ethiopia/i.test(block), 'no Ethiopian payment wording is left in the recharge code');
-  ok(/PAYOUT_ACCOUNT_TYPES = Object\.freeze\(\{ 'Wave': 'wallet' \}\)/.test(full), 'payout accounts: Wave only');
+  // Choco: payout accounts follow the country -- Wave only in Cote d'Ivoire, MTN / Airtel in Uganda (Wave is never offered there)
+  ok(/ci: Object\.freeze\(\{[^]*?payoutTypes: Object\.freeze\(\{ 'Wave': 'wallet' \}\)/.test(full), 'Cote d\'Ivoire payout accounts: Wave only');
+  ok(/ug: Object\.freeze\(\{[^]*?payoutTypes: Object\.freeze\(\{ 'MTN Mobile Money': 'wallet', 'Airtel Money': 'wallet' \}\)/.test(full), 'Uganda payout accounts: MTN and Airtel, no Wave');
   console.log('PASS: Wave payment channel, order and claim (' + checks + ' checks)');
 })().catch(e => { console.error(e); process.exit(1); });

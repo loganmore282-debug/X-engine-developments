@@ -18,8 +18,8 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const wit = { userId: 'u1', status: 'pending', network: 'MTN Mobile Money', phone: '0770', net: 8500, amount: 10000, holder: 'A' };
     const calls = []; const witRef = { get: async () => ({ exists: true, data: () => ({ ...wit }) }), updateIf: async (f, p) => { calls.push(['updateIf', p.status]); return true; }, update: async () => {} };
     const db = { collection: n => n === 'withdrawals' ? { doc: () => witRef } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ status: banned ? 'banned' : 'active' }) }), update: async () => {} }) } };
-    const f = new Function('db', '_withdrawInFlight', 'getSettings', 'payoutIsManual', 'FieldValue', 'withLock', 'finalizeWithdrawalTransactionRecord', 'fmtMoney', 'isBankNetwork', 'crypto', 'marzUserMsg', 'console',
-      fn('_processWithdrawalNow') + '\nreturn _processWithdrawalNow;')(db, new Set(), async () => ({}), () => manual, { serverTimestamp: () => 1, increment: n => n }, (k, g) => g(), async () => {}, n => n, () => false, require('node:crypto'), () => '', console);
+    const f = new Function('db', '_withdrawInFlight', 'getSettings', 'payoutIsManual', 'FieldValue', 'withLock', 'finalizeWithdrawalTransactionRecord', 'fmtMoney', 'isBankNetwork', 'crypto', 'marzUserMsg', 'console', 'inDocRegion',
+      fn('_processWithdrawalNow') + '\nreturn _processWithdrawalNow;')(db, new Set(), async () => ({}), () => manual, { serverTimestamp: () => 1, increment: n => n }, (k, g) => g(), async () => {}, n => n, () => false, require('node:crypto'), () => '', console, async (_c, _i, work) => work() /* region context is not under test here */);
     return f('w1', 'boss').then(r => ({ r, calls }));
   }
   let t = await payout({ banned: true, manual: false });
@@ -37,8 +37,8 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const db = { collection: n => n === 'bankAccounts' ? { ...chain(rows), add: async () => { added++; } } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ phone: '0700000000', status: 'active' }) }) }) } };
     let handler; const app = { post: (p, h) => { if (p === '/bank/save') handler = h; } };
     const i = src.indexOf('const MAX_SAVED_PAYOUT_ACCOUNTS'), j = src.indexOf('app.get(\'/bank/list\'');
-    new Function('app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'NETWORK_NAMES', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue',
-      src.slice(i, j))(app, db, async () => 'u1', s => String(s || '').trim(), { 'Wave': 'wallet' }, new Set(['Wave']), p => String(p).replace(/\D/g, ''), () => 'bad phone',
+    new Function('app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'payoutTypes', 'NETWORK_NAMES', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue',
+      src.slice(i, j))(app, db, async () => 'u1', s => String(s || '').trim(), { 'Wave': 'wallet' }, () => ({ 'Wave': 'wallet' }), new Set(['Wave']), p => String(p).replace(/\D/g, ''), () => 'bad phone',
       async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 });
     const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
     await handler({ body: { holder: 'A B', network, phone } }, res); return { code, body, added };
@@ -53,7 +53,9 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
   // 2b. owner: "put Wave only in all" -- the payout account is a Wave wallet and nothing else
   r = await save([], '0712345678'); eq([r.code, r.added], [200, 1], 'a Wave wallet is accepted');
   for (const other of ['Telebirr', 'Commercial Bank of Ethiopia', 'MTN Mobile Money', 'Airtel Money', 'CBE Birr', 'Stanbic Bank', '']) { r = await save([], '0912345678', other); ok(r.code === 400 && r.added === 0 && (other === '' || /Wave/.test(r.body.message)), 'refused: ' + (other || '(empty)')); }
-  ok(/PAYOUT_PROVIDERS = \['Wave'\]/.test(fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8')), 'the app offers exactly Wave');
+  { const app = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'); // Choco: Cote d'Ivoire offers exactly Wave (as Petro); Uganda offers MTN / Airtel mobile money
+    ok(/ci: \{[^\n]*payoutProviders: \['Wave'\]/.test(app), 'Cote d\'Ivoire offers exactly Wave');
+    ok(/ug: \{[^\n]*payoutProviders: \['MTN Mobile Money', 'Airtel Money'\]/.test(app), 'Uganda offers MTN and Airtel mobile money'); }
   // 3. sweep
   const sweep = fn('sweepEphemeralState');
   ok(/_usdtSubmitDebounce/.test(sweep) && /_cardSubmitDebounce/.test(sweep), 'USDT and card debounce maps are swept');
