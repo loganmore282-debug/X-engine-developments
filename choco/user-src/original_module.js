@@ -977,7 +977,7 @@ var LANG_ROWS = [
   ['Total received', '', '', 'Total reçu', '', '', ''],
   ['Total paid out', '', '', 'Total payé', '', '', ''],
   ['Current wallet balance', '', '', 'Solde actuel du portefeuille', '', '', ''],
-  // ---- Choco: text of the screens added after Petro became French-source (wheel, sign-up recovery, deposit status ...) ----
+  // ---- Choco: text of the screens added added later (wheel, sign-up recovery, deposit status ...) ----
   ['Could not load the wheel', '', '', 'Impossible de charger la roue', '', '', ''],
   ['The wheel is not available right now.', '', '', 'La roue n\'est pas disponible pour le moment.', '', '', ''],
   ['Hide password', '', '', 'Masquer le mot de passe', '', '', ''],
@@ -1066,6 +1066,7 @@ var LANG_ROWS = [
   ["App Download", '', '', "Télécharger l'app", '', '', ''],
   ["Lucky Draw", '', '', "Tirage", '', '', ''],
   ["VIP Level", '', '', "Niveau VIP", '', '', ''],
+  ["Gift Code", '', '', "Code cadeau", '', '', ''],
   ["Settings", '', '', "Réglages", '', '', ''],
   ["Gift code", '', '', "Code cadeau", '', '', ''],
   ["Shop", '', '', "Boutique", '', '', ''],
@@ -1532,6 +1533,8 @@ var LANG_ROWS = [
   ["You will enter this PIN every time you withdraw. Do not share it with anyone.", '', '', "Vous le saisirez à chaque retrait. Ne le partagez avec personne.", '', '', ''],
   ["New PIN", '', '', "Nouveau code", '', '', ''],
   ["Save PIN", '', '', "Enregistrer le code", '', '', ''],
+  ["My Products", '', '', "Mes produits", '', '', ''],
+  ["My Points", '', '', "Mes points", '', '', ''],
   ["Need help?", '', '', "Besoin d'aide ?", '', '', ''],
   ["Win cash and points every day", '', '', "Gagnez de l'argent et des points chaque jour", '', '', ''],
   ["Minutes", '', '', "=", '', '', ''],

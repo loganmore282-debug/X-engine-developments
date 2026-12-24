@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // DEPOSIT, PAY PAGE, WITHDRAW (+ PIN), TRANSACTIONS, PAYOUT ACCOUNT
-// The money logic (post(), the status polling, USDT / card / Wave flows, the withdraw rules) is Petro's, unchanged; only the pages are new.
+// The money logic (post(), the status polling, USDT / card / Wave flows, the withdraw rules) is the app's original logic, unchanged; only the pages are new.
 // ═══════════════════════════════════════════════════════════════════════════
 function uiBalCard(label){
   const a = STATE.account || {};

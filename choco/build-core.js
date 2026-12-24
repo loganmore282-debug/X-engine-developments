@@ -180,6 +180,11 @@ log('user/share.html:', fs.statSync(OUT_SHARE_HTML).size, 'bytes — deployed ar
   copy(path.join(DESIGN, 'art', 'app-icon-192.png'), path.join(OUT_DIR, 'icon-192.png'));
   copy(path.join(DESIGN, 'art', 'app-icon-512.png'), path.join(OUT_DIR, 'icon-512.png'));
   log('assets        : user/art, user/fonts, icon-192.png, icon-512.png');
+  // The service worker pre-caches the shell, the artwork and the fonts, so the app opens offline-first. The list is written from what is on disk.
+  const swPath = path.join(OUT_DIR, 'sw.js'); let sw = fs.readFileSync(swPath, 'utf8');
+  const list = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'].concat(fs.readdirSync(path.join(OUT_DIR, 'fonts')).sort().map(f => '/fonts/' + f), fs.readdirSync(path.join(OUT_DIR, 'art')).sort().map(f => '/art/' + f));
+  sw = sw.replace(/const SHELL = \[[\s\S]*?\];/, 'const SHELL = ' + JSON.stringify(list, null, 1).replace(/\n\s*/g, ' ') + ';');
+  fs.writeFileSync(swPath, sw); log('sw.js         : ' + list.length + ' files pre-cached');
 }
 
 log('\nDone. Deploy the generated user/ (git-based, autoDeploy) — commit both user-src/ (readable) and user/ (built).');

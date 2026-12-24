@@ -3,6 +3,7 @@
 'use strict';
 module.exports = {
   rows: {
+    'Daily Check-In': 'Bonus du jour', 'Invite Friends': 'Inviter des amis', 'My Products': 'Mes produits', 'Help Center': "Centre d'aide", 'Gift Code': 'Code cadeau', 'Lucky Draw': 'Tirage', 'VIP Level': 'Niveau VIP', 'My Points': 'Mes points',
     'Need help?': "Besoin d'aide ?", 'Win cash and points every day': "Gagnez de l'argent et des points chaque jour", 'Minutes': 'Minutes', 'LIVE': 'EN DIRECT',
     'Transactions': 'Transactions', 'Notifications': 'Notifications', 'Promotions': 'Promotions', 'Main': 'Principal', 'Points': 'Points', 'Every day': 'Chaque jour',
     'Within the total return': 'Inclus dans le rendement total', 'Instantly': 'Instantané', 'None': 'Aucun', 'Your full return has been paid out.': 'Votre rendement total a été versé.',

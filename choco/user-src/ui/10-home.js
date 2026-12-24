@@ -49,7 +49,7 @@ function homePromo(){
 }
 function homeQuickActions(){
   let keys = (uiUi().quickActions || []).map(q => q.key).filter(k => HOME_QA[k]); if (!keys.length) keys = HOME_DEFAULT_QA;
-  return keys.slice(0, 5).map(k => { const q = HOME_QA[k]; return '<a href="#" onclick="uiLink(\'' + q[4] + '\');return false;"><span class="circ ' + q[0] + '">' + uiIc(q[1]) + '</span><span>' + q[2] + (q[3] ? '<br>' + q[3] : '') + '</span></a>'; }).join('');
+  return keys.slice(0, 5).map(k => { const q = HOME_QA[k]; return '<a href="#" onclick="uiLink(\'' + q[4] + '\');return false;"><span class="circ ' + q[0] + '">' + uiIc(q[1]) + '</span><span style="display:block;' + (q[3] ? 'max-width:52px;margin:0 auto;white-space:normal;text-wrap:balance' : '') + '">' + q[2] + (q[3] ? ' ' + q[3] : '') + '</span></a>'; }).join('');
 }
 function homeTiles(){
   let list = uiUi().tiles; if (!Array.isArray(list) || !list.length) list = Object.keys(HOME_TILES).map(k => ({ key: k, enabled: true }));

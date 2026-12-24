@@ -71,7 +71,7 @@ function unreadMessageCount(){ return Number(STATE.unread) || 0; }
 function uiAcc(){ return STATE.account || {}; }
 function uiSet(){ return STATE.settings || {}; }
 function uiUi(){ return (STATE.settings && STATE.settings.ui) || {}; }
-// A product as the new design needs it, from either the new contract fields or Petro's old names.
+// A product as the new design needs it, from either the new contract fields or the old names.
 function uiProduct(p){
   p = p || {};
   const status = p.status || (p.comingSoon ? 'coming_soon' : (p.active === false ? 'sold_out' : 'active')); const st = status === 'soldout' ? 'sold_out' : status === 'soon' ? 'coming_soon' : status;
