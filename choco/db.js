@@ -416,7 +416,8 @@ class QuerySnapshot {
 // so a row always knows its country without every call site having to say so. A merge-set never stamps: it may be touching an
 // existing document, whose country must not change.
 const STAMPED_COLLECTIONS = new Set(['transactions', 'pendingDeposits', 'withdrawals', 'investments', 'turntableSpins', 'usdtIntents',
-  'statementDownloads', 'promoRedemptions', 'bankAccounts', 'messages', 'promoCodes', 'securityEvents']);
+  'statementDownloads', 'promoRedemptions', 'bankAccounts', 'messages', 'promoCodes', 'securityEvents',
+  'pointsLedger', 'pointsOps', 'wheelCodes', 'wheelTokenBank', 'wheelSpins', 'salaryClaims', 'redeemItems', 'redeemClaims', 'redeemSlots', 'notifications']);
 let _regionStamp = null;
 function setRegionStamp(fn) { _regionStamp = typeof fn === 'function' ? fn : null; }
 function stamped(col, data) {

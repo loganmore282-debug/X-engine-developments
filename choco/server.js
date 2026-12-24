@@ -517,6 +517,7 @@ function requestHost(req) {
 // currency and the clock are always THIS member's country's. Work that runs outside a request (the reconcilers) must say
 // whose region it is with withRegion() / withUserRegion(); with nothing in force the founding region answers.
 const i18nServer = require('./i18n-server');
+let features = null; // choco/features.js, installed once everything it needs is defined (see the bottom of this file)
 const { AsyncLocalStorage } = require('node:async_hooks');
 const _regionCtx = new AsyncLocalStorage();
 function currentRegion() { const st = _regionCtx.getStore(); return (st && st.region) || DEFAULT_REGION; }
@@ -885,6 +886,8 @@ const DEFAULT_SETTINGS = {
   // before this can work at all (MarzPay refuses with SERVICE_NOT_SUBSCRIBED
   // otherwise), so it must not turn itself on.
   cardDepositEnabled: false,
+  // Withdrawal PIN (4-6 digits the member chooses): when ON, /withdraw/request needs it. Per country, switched in Admin > Features.
+  withdrawalPinRequired: false,
 };
 // Keep this exact list of keys in sync with NUMBER_FONT_STACKS in
 // user-src/original_module.js (the client-side fallback-stack lookup) and
@@ -1163,7 +1166,7 @@ async function getHelpBanner() {
 // no longer its own screen with a backdrop; Account's new Download App row
 // (downloadAppRowHtml()) now triggers the existing promptInstallApp() PWA
 // prompt directly, in user-src/original_module.js -- see its own comment.
-const CHOCO_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner'];
+const CHOCO_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'promo'];
 async function getChocoImage(slot) {
   if (!CHOCO_IMAGE_SLOTS.includes(slot)) return null;
   const h = rcGet('img:' + slot); if (h) return h.v;
@@ -2643,8 +2646,8 @@ const OTP_CODE_LENGTH = 6;
 const OTP_EXPIRES_MS = 10 * 60 * 1000;
 const OTP_TICKET_EXPIRES_MS = 15 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
-const OTP_PURPOSES = new Set(['register', 'reset', 'bank']);
-const OTP_SETTINGS_FIELD = { register: 'otpDailyLimitRegister', reset: 'otpDailyLimitReset', bank: 'otpDailyLimitBank' };
+const OTP_PURPOSES = new Set(['register', 'reset', 'bank', 'pin']);
+const OTP_SETTINGS_FIELD = { register: 'otpDailyLimitRegister', reset: 'otpDailyLimitReset', bank: 'otpDailyLimitBank', pin: 'otpDailyLimitBank' };
 function generateOtpCode() {
   return String(crypto.randomInt(0, 10 ** OTP_CODE_LENGTH)).padStart(OTP_CODE_LENGTH, '0');
 }
@@ -3350,7 +3353,8 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
     }
     let plan = source.commissionPlan;
     if (!Array.isArray(plan)) {
-      plan = chain.map(({id}, i) => ({ id, reward: Math.max(0, Math.round(amount * (Number(rates[i]) || 0) / 100)) }));
+      // A member's VIP level adds percentage points to the rate they earn (only on a level whose rate is above 0).
+      plan = chain.map(({id, snap}, i) => { const base = Number(rates[i]) || 0; const extra = (base > 0 && snap && snap.exists) ? features.vipExtraPct(snap.data(), sett) : 0; return { id, reward: Math.max(0, Math.round(amount * (base + extra) / 100)) }; });
       await invRef.update({ commissionPlan: plan });
     }
     chain = await Promise.all(plan.map(async item => ({ id: item.id, snap: await db.collection('users').doc(item.id).get() })));
@@ -3771,6 +3775,7 @@ app.get('/public/settings', async (req, res) => {
     // no reason to hand every member's phone the list of domains that can
     // reach this backend, so it is dropped here alongside maintenanceMsg.
     const { maintenanceMsg, allowedOrigins, turntableSlices, ...rest } = s;   // the chances stay private: the wheel's amounts come from /turntable/status
+    for (const k of features.privateKeys) delete rest[k];   // the new feature configs are served in their own shapes (settings.ui, launchDate, ...), never raw
     const payChs = await activePayChannels();
     const manualPayOn = payChs.length > 0;
     // referralRequired is the RESOLVED answer (setting AND "a member already
@@ -3783,6 +3788,7 @@ app.get('/public/settings', async (req, res) => {
     // minute later. The ETag still removes the bytes when nothing changed.
     publicJson(req, res, { status: 'success', settings: {
       ...rest,
+      ...features.publicExtras(s),
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
       payoutManual: payoutIsManual(s),
@@ -3881,8 +3887,9 @@ function publicProductView(p, sett) {
   const cycle = Number(p.cycle) || Number(sett && sett.cycleDays) || 150;
   const expectedReturn = productExpectedReturn(p, sett);
   const st = productOpenState(p, Date.now());
-  return { ...p, cycle, expectedReturn, dailyPayout: Math.round(expectedReturn / cycle),
+  const view = { ...p, cycle, expectedReturn, dailyPayout: Math.round(expectedReturn / cycle),
     isOpen: st.open, openMode: st.mode, opensAt: st.opensAt || null, closesAt: st.closesAt || null };
+  return features ? Object.assign(view, features.productExtras(view, p, sett)) : view;
 }
 // ── WHY THESE READS CARRY AN ETag ──
 // Owner: "l also need faster loading."
@@ -3931,7 +3938,12 @@ app.get('/public/products', async (req, res) => {
     const [products, sett] = await Promise.all([getProducts(), getSettings()]);
     // Prices: revalidated every time, so a change is never served stale --
     // but unchanged prices cost a 304 instead of every product photo again.
-    publicJson(req, res, { status: 'success', products: products.map(p => publicProductView(p, sett)) });
+    let list = products.map(p => publicProductView(p, sett));
+    const flt = String(req.query.filter || 'all'), onlyKey = String(req.query.key || '');
+    if (flt === 'active') list = list.filter(p => p.status === 'active');
+    else if (flt === 'featured') list = list.filter(p => p.featured === true);
+    if (onlyKey) list = list.filter(p => p.key === onlyKey);
+    publicJson(req, res, { status: 'success', products: list });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 
@@ -3994,12 +4006,12 @@ app.get('/public/announcement-image', async (req, res) => {
 // Choco artwork needed by the current member surfaces, fetched together.
 app.get('/public/choco-images', async (req, res) => {
   try {
-    const [logo, authhero, banner2, banner3, checkinbanner] = await Promise.all([
+    const [logo, authhero, banner2, banner3, checkinbanner, promo, home] = await Promise.all([
       getChocoImage('logo'),
       getChocoImage('authhero'), getChocoImage('banner2'),
-      getChocoImage('banner3'), getChocoImage('checkinbanner'),
+      getChocoImage('banner3'), getChocoImage('checkinbanner'), getChocoImage('promo'), getHomeBanner(),
     ]);
-    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner }, IMAGE_CACHE);
+    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner, promo, home: home && home.image || null }, IMAGE_CACHE);
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Lazy-loaded only when a member actually opens the About page -- not part
@@ -4254,7 +4266,7 @@ app.post('/auth/otp/send', async (req, res) => {
       return res.status(503).json({ status: 'error', code: 'OTP_DISABLED', message: 'Verification codes are turned off right now.' });
     }
     let phone;
-    if (purpose === 'bank') {
+    if (purpose === 'bank' || purpose === 'pin') {
       const userId = await verifyAuth(req);
       if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
       const uSnap = await db.collection('users').doc(userId).get();
@@ -4444,7 +4456,8 @@ app.get('/account', async (req, res) => {
       checkinStreak: u.checkinStreak || 0, lastCheckinAt: u.lastCheckinAt || null,
       referralCode: u.referralCode || null, publicId: u.publicId || null, registrationDone: !!u.registrationDone,
       withdrawAnytime: u.withdrawAnytime === true,
-      team: { l1: u.teamL1Count || 0, l2: u.teamL2Count || 0, l3: u.teamL3Count || 0, commission: u.teamCommission || 0 }
+      team: { l1: u.teamL1Count || 0, l2: u.teamL2Count || 0, l3: u.teamL3Count || 0, commission: u.teamCommission || 0 },
+      ...(await features.accountExtras(uid, u))
     // The member's OWN region, which the middleware has already put in
     // force for this request. The app re-reads its currency, dialling code
     // and number rules from here on every account load, so a member who
@@ -4540,7 +4553,8 @@ app.post('/checkin', async (req, res) => {
       }
       const yesterdayKey = eatDayKey(new Date(now - 86400000));
       const streak = (lastKey === yesterdayKey) ? real.streak + 1 : 1;
-      const bonus = Number(sett.dailyCheckin) || 0;
+      const bonus = features.checkinReward(sett, streak);
+      const ckPoints = features.checkinPoints(sett);
       // Nested under bal:<uid> -- see settleInvestmentIfDue's own comment.
       //
       // CONDITIONAL, not a blind update: the claim and the money move in one
@@ -4553,6 +4567,7 @@ app.post('/checkin', async (req, res) => {
         {
           walletBalance: FieldValue.increment(bonus), totalEarned: FieldValue.increment(bonus),
           lastCheckinAt: now, checkinStreak: streak, lastCheckinClaimDay: todayKey,
+          ...(ckPoints > 0 ? { points: FieldValue.increment(ckPoints) } : {}),
         }
       ));
       if (!applied) {
@@ -4573,7 +4588,8 @@ app.post('/checkin', async (req, res) => {
       } catch (ledgerErr) {
         console.error(`MONEY-SAFETY: check-in bonus ${bonus} credited to ${uid} for ${todayKey} but its transaction row failed; the claim stands to prevent a double credit.`, ledgerErr.message);
       }
-      result = { code: 200, body: { status: 'success', bonus, streak, nextCheckinAt: eatNextMidnight(now) } };
+      if (ckPoints > 0) await features.ptsRow(uid, 'checkin:' + todayKey, ckPoints, 'checkin').catch(() => {});
+      result = { code: 200, body: { status: 'success', bonus, points: ckPoints, streak, nextCheckinAt: eatNextMidnight(now) } };
     });
     res.status(result.code).json(result.body);
   } catch (e) {
@@ -4751,7 +4767,7 @@ function normalizeTurntableSlices(input) {
     const reward = Number(row.reward), weight = Number(row.weight);
     if (!Number.isFinite(reward) || reward < 0 || reward > MAX_MONEY_AMOUNT) return null;
     if (!Number.isFinite(weight) || weight < 0 || weight > 1000000) return null;
-    out.push({ reward: round2(reward), weight: Math.round(weight * 100) / 100 });
+    out.push({ reward: round2(reward), weight: Math.round(weight * 100) / 100, type: row.type === 'points' ? 'points' : 'cash' });
   }
   if (!out.some(x => x.weight > 0)) return null;
   return out;
@@ -4769,7 +4785,8 @@ function rollConfiguredSlice(slices) {
   return { slices: slices.map(x => x.reward), index, amount: slices[index].reward };
 }
 // The wheel in use: the owner's ten sections, or (only if they are missing or broken) the old band.
-function spinSlicesOf(sett) { return normalizeTurntableSlices(sett && sett.turntableSlices); }
+// The OLD daily-spin wheel pays cash only: a 'points' section (used by the new Lucky Draw) pays nothing there.
+function spinSlicesOf(sett) { const c = normalizeTurntableSlices(sett && sett.turntableSlices); return c && c.map(x => x.type === 'points' ? { reward: 0, weight: x.weight } : x); }
 function rollSpinFor(sett, lo, hi) {
   const cfg = spinSlicesOf(sett);
   return cfg ? rollConfiguredSlice(cfg) : rollSpinSlice(lo, hi);
@@ -5049,6 +5066,8 @@ app.post('/invest/create', async (req, res) => {
   if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
   const tier = await getProductByKey(req.body.tierKey);
   if (!tier) return res.status(400).json({ status: 'error', message: 'Unknown product' });
+  if (tier.status === 'sold_out') return res.status(400).json({ status: 'error', code: 'SOLD_OUT', message: 'This product is sold out.' });
+  if (tier.status === 'coming_soon') return res.status(400).json({ status: 'error', code: 'COMING_SOON', message: 'This product is coming soon.' });
   if (tier.active === false || !productOpenState(tier, Date.now()).open)
     return res.status(400).json({ status: 'error', message: 'This product is not open right now.' });
   try {
@@ -5065,6 +5084,8 @@ app.post('/invest/create', async (req, res) => {
       // Re-checked against the LIVE product inside the lock, and against the
       // clock at this instant -- a member sitting on the screen as a window
       // closes must not slip a purchase through on a stale card.
+      if (liveTier && liveTier.status === 'sold_out') { const e = new Error('This product is sold out.'); e.code = 'SOLD_OUT'; throw e; }
+      if (liveTier && liveTier.status === 'coming_soon') { const e = new Error('This product is coming soon.'); e.code = 'COMING_SOON'; throw e; }
       if (!liveTier || liveTier.active === false || !productOpenState(liveTier, Date.now()).open)
         throw new Error('This product is not open right now.');
       cycle = Number(liveTier.cycle) || sett.cycleDays;
@@ -5096,6 +5117,8 @@ app.post('/invest/create', async (req, res) => {
           userId, tierKey: liveTier.key, tierLabel: liveTier.name, amount: liveTier.price, cycle, expectedReturn,
           status: 'active', dailyPayout, payoutsTotal: cycle, payoutsMade: 0, paidOut: 0,
           isFirstInvestment, commissionBasis: 'deposit', commissionPaidLevels: [], commissionPending: false,
+          // what the buyer was promised, frozen now (cashback, invite bonus, points); features.afterPurchase pays it and clears postPending
+          perks: features.perksOf(liveTier, sett), postPending: true,
           date, time, createdAt: FieldValue.serverTimestamp()
         });
         await db.collection('transactions').add({
@@ -5121,6 +5144,7 @@ app.post('/invest/create', async (req, res) => {
     // a bonus, and failing to grant one must never fail a purchase the member
     // has already paid for.
     grantTurntableSpins(userId, liveTier, invId);
+    features.afterPurchase(invId).catch(e => console.error('post-purchase error:', e.message));
     res.json({ status: 'success', investmentId: invId, message: `Bought ${liveTier.name} for ${fmtMoney(liveTier.price)}` });
   } catch (e) {
     res.status(400).json({ status: 'error', code: e.code, message: e.message });
@@ -6646,6 +6670,12 @@ app.post('/withdraw/request', async (req, res) => {
     // requirement. pinCheck()/transactionPinHash are left in place
     // (dead code, not deleted) -- see choco/CLAUDE.md's "Design system"
     // section for the reasoning already established for similar removals.
+    // WITHDRAWAL PIN (Choco): when the owner switched it on for this country, the member's own 4-6 digit PIN is required, checked BEFORE
+    // anything is debited. 5 wrong tries lock withdrawals for 15 minutes. Same scrypt hash as passwords (users.transactionPinHash).
+    if (sett.withdrawalPinRequired === true) {
+      const pc = await features.checkWithdrawalPin(userId, req.body.pin);
+      if (!pc.ok) return res.status(400).json({ status: 'error', code: pc.code, message: pc.message, ...(pc.lockedUntil ? { lockedUntil: pc.lockedUntil } : {}) });
+    }
     const boundSnap = await db.collection('bankAccounts')
       .where('userId', '==', userId).where('network', '==', rawNetwork).where('phone', '==', destValue).limit(1).get();
     if (boundSnap.empty)
@@ -6654,7 +6684,12 @@ app.post('/withdraw/request', async (req, res) => {
 
     const feePct = Number(sett.withdrawFeePct);
     if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
-    if (Number(sett.maxWithdraw) > 0 && amt > Number(sett.maxWithdraw)) throw new Error(`Maximum withdraw is ${fmtMoney(sett.maxWithdraw)}`);
+    // The per-withdrawal maximum grows with the member's VIP level (extraWithdrawLimit).
+    if (Number(sett.maxWithdraw) > 0) {
+      const vipSnap = await db.collection('users').doc(userId).get();
+      const effMax = Number(sett.maxWithdraw) + (vipSnap.exists ? features.vipExtraWithdraw(vipSnap.data(), sett) : 0);
+      if (amt > effMax) throw new Error(`Maximum withdraw is ${fmtMoney(effMax)}`);
+    }
     const fee = Math.round(amt * feePct / 100);
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
@@ -7968,6 +8003,12 @@ function statementRowLabel(t, brand) {
   if (type === 'mission_salary') return 'Mission Salary';
   if (type === 'mission_deposit_reward') return 'Mission Reward';
   if (type === 'turntable' || type === 'spin' || type === 'spin_bonus') return 'Reward';
+  if (type === 'wheel') return 'Lucky Draw';
+  if (type === 'salary') return 'Salary';
+  if (type === 'points_exchange') return 'Points Exchange';
+  if (type === 'points_redeem') return 'Points Reward';
+  if (type === 'purchase_cashback') return 'Purchase Cashback';
+  if (type === 'invite_bonus') return 'Invite Bonus';
   if (type === 'admin_credit') return brand + ' Credit';
   if (type === 'admin_debit') return brand + ' Adjustment';
   return 'Transaction';
@@ -8528,6 +8569,7 @@ app.post('/admin/settings/update', async (req, res) => {
     if (req.body.region && req.body.region !== 'all' && !normRegionKey(req.body.region))
       return res.status(400).json({ status: 'error', message: 'Unknown country.' });
     if (req.adminAllRegions) return res.status(400).json({ status: 'error', message: 'Choose Uganda or Côte d\'Ivoire first: settings belong to one country.' });
+    for (const k of features.privateKeys.concat(['withdrawalPinRequired'])) if (k in updates) return res.status(400).json({ status: 'error', message: k + ' is saved from Admin > Features, not from Settings.' });
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -8668,12 +8710,12 @@ app.post('/admin/settings/update', async (req, res) => {
 app.get('/admin/choco-images', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [logo, authhero, banner2, banner3, checkinbanner] = await Promise.all([
+    const [logo, authhero, banner2, banner3, checkinbanner, promo] = await Promise.all([
       getChocoImage('logo'),
       getChocoImage('authhero'), getChocoImage('banner2'),
-      getChocoImage('banner3'), getChocoImage('checkinbanner'),
+      getChocoImage('banner3'), getChocoImage('checkinbanner'), getChocoImage('promo'),
     ]);
-    res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner });
+    res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner, promo });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 app.post('/admin/choco-image/set', async (req, res) => {
@@ -9035,7 +9077,12 @@ app.post('/admin/products/save', async (req, res) => {
     const renames = [];
     for (let i = 0; i < list.length; i++) {
       const why = {};
+      list[i] = features.aliasProductInput(list[i] || {});
       const clean = sanitizeProductInput(list[i], i, why);
+      if (clean) {
+        try { Object.assign(clean, features.productFieldsFromInput(list[i])); }
+        catch (fe) { return res.status(400).json({ status: 'error', message: `${list[i].name || list[i].key || 'unnamed'}: ${fe.userMsg || fe.message}. Nothing was saved.` }); }
+      }
       if (!clean) {
         const who = list[i]?.name || list[i]?.key || 'unnamed';
         const what = why.field ? `"${why.field}" ${why.why}` : 'has a field the server cannot read';
@@ -9464,8 +9511,8 @@ app.post('/admin/user/reset-payout-pin', async (req, res) => {
   const userId = String(req.body.userId || '');
   const newPin = String(req.body.newPin || '');
   if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
-  if (!/^\d{6}$/.test(newPin)) return res.status(400).json({ status: 'error', message: 'New trade password must be 6 digits.' });
-  if (isWeakPin(newPin)) return res.status(400).json({ status: 'error', message: 'That PIN is too easy to guess. Choose 6 digits that are not all the same.' });
+  if (!/^\d{4,6}$/.test(newPin)) return res.status(400).json({ status: 'error', message: 'The PIN must be 4 to 6 digits.' });
+  if (/^(\d)\1+$/.test(newPin)) return res.status(400).json({ status: 'error', message: 'That PIN is too easy to guess. Choose digits that are not all the same.' });
   try {
     const ref = db.collection('users').doc(userId);
     const snap = await ref.get();
@@ -11630,7 +11677,7 @@ async function reconcileCashback() {
   finally { _sweepingCashback = false; }
 }
 function runReconciler() {
-  reconcilePendingDeposits().then(reconcilePendingWithdrawals).then(reconcileStuckWithdrawalRefunds).then(reconcileCommissions).then(reconcileUsdtDeposits).catch(() => {});
+  reconcilePendingDeposits().then(reconcilePendingWithdrawals).then(reconcileStuckWithdrawalRefunds).then(reconcileCommissions).then(reconcileUsdtDeposits).then(() => features.reconcile()).catch(() => {});
 }
 // Owner-toggleable: approves every still-pending withdrawal automatically,
 // a few seconds after it was requested — shares processWithdrawalCore with
@@ -11737,6 +11784,13 @@ app.post('/admin/migrate-regions', async (req, res) => {
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 
+// ── CHOCO MEMBER FEATURES (points, lucky draw tokens, VIP, salary, shop fields, orders, PIN, notifications ...): features.js, contract in CONTRACT.md ──
+features = require('./features')({
+  app, db, FieldValue, crypto, verifyAuth, verifyAdmin, verifyOwner, getSettings, dropSettingsCache, currentRegion, currentRegionKey, REGIONS, REGION_KEYS, DEFAULT_REGION_KEY,
+  withLock, withRegion, withUserRegion, inRowRegion, nowStr, tsMillis, newStatementId, logAdminAction, fmtMoney, round2, stripHtml, normRegionKey, rowRegion, adminRegionFilter,
+  i18nServer, MAX_MONEY_AMOUNT, scryptHash, scryptVerify, normalizeTurntableSlices, rollConfiguredSlice, eatDayKey, computeCheckinStreak, getProducts, publicProductView,
+  listBroadcastMessages, UG_SCALE, regionOfUser, settleAllForUser, consumeOtpTicket, cleanPhone, settingsDocId,
+});
 const PORT = process.env.PORT || 3006;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 if (!MONGODB_URI && !usesLocalDb()) { console.error('MONGODB_URI env var is required (this server is still on MongoDB: run deploy/migrate-to-vps-db.sh to move it to the VPS)'); process.exit(1); }
