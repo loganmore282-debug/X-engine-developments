@@ -1,0 +1,334 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// DEPOSIT, PAY PAGE, WITHDRAW (+ PIN), TRANSACTIONS, PAYOUT ACCOUNT
+// The money logic (post(), the status polling, USDT / card / Wave flows, the withdraw rules) is Petro's, unchanged; only the pages are new.
+// ═══════════════════════════════════════════════════════════════════════════
+function uiBalCard(label){
+  const a = STATE.account || {};
+  return '<div class="card-dark on-dark stat-row" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="w-label">' + label + '</div><div class="w-amount" style="margin-top:2px"><span data-money data-bind="balance">' + uiMoney(a.walletBalance) + '</span><button data-eye aria-label="Show or hide balance">' + uiIc('eye') + '</button></div></div><span class="tile-ic soft-dark" style="width:44px;height:44px">' + uiIc('wallet') + '</span></div>';
+}
+function uiFmtInput(el){ const d = String(el.value).replace(/\D/g, ''); const n = d ? Number(d) : 0; el.value = d ? n.toLocaleString('en-US') : ''; }
+window.uiFmtInput = uiFmtInput;
+function uiQuick(arr, inputId, on){
+  return '<div class="quick-amts">' + arr.map(a => '<button type="button" class="' + (a === on ? 'on' : '') + '" onclick="uiPickAmt(' + a + ',\'' + inputId + '\',this)">' + uiMoney(a) + '</button>').join('') + '</div>';
+}
+window.uiPickAmt = function(a, inputId, btn){
+  const i = document.getElementById(inputId); if (i) { i.value = Number(a).toLocaleString('en-US'); i.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (btn && btn.parentElement) btn.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
+};
+function uiAmountField(id, value, onInput, label){
+  return '<label class="amount-input"><span>' + esc(cur()) + '</span><input id="' + id + '" inputmode="numeric" autocomplete="off" value="' + (value ? Number(value).toLocaleString('en-US') : '') + '" placeholder="' + uiNum(Number(uiSet().minDeposit) || 0) + '" aria-label="' + (label || 'Amount') + '" oninput="uiFmtInput(this);' + (onInput || '') + '"></label>';
+}
+function uiPayChan(name, sub, on, logoBg, ic){
+  return '<div class="radio-card ' + (on ? 'on' : '') + '"><span class="logo" style="background:' + logoBg + '">' + uiIc(ic || 'smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + name + '</div><div class="s">' + sub + '</div></div><span class="rd"></span></div>';
+}
+function uiNetColor(n){ return /orange/i.test(n) ? '#f77f00' : /wave/i.test(n) ? '#2d8cff' : /moov/i.test(n) ? '#1f3fa6' : /airtel/i.test(n) ? '#d41920' : '#e3a900'; }
+function uiAmountPresets(min, mult){
+  const prices = Array.from(new Set((STATE.products || []).map(p => Number(p.price) || 0).filter(p => p >= min))).sort((a, b) => a - b);
+  if (prices.length >= 3) return prices.slice(0, 6);
+  const base = Math.max(1, min), step = Math.max(1, mult || 1), out = [1, 2, 4, 10, 20, 50].map(k => Math.ceil(base * k / step) * step);
+  return Array.from(new Set(out)).slice(0, 6);
+}
+
+// ── DEPOSIT ──
+var DEP = { method: 'mm' };
+function depMethods(){
+  const s = uiSet(), out = [];
+  if (s.manualPay === true) out.push(['mm', REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet']); else out.push(['mm', 'Mobile Money']);
+  if (s.usdtEnabled === true) out.push(['usdt', 'USDT']);
+  if (s.cardDepositEnabled === true) out.push(['card', 'Card']);
+  return out;
+}
+uiDefine('deposit', {
+  title: 'Deposit',
+  async load(){ await Promise.all([loadSettings(10000), loadAccount(5000), loadProducts(30000)]); DEP.method = 'mm'; _usdtIntent = null; },
+  render(){
+    const s = uiSet(), min = Number(s.minDeposit) || 0, methods = depMethods(), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
+    if (s.depositAvailable === false) return { head: uiInnerHead('Deposit', right), body: uiEmpty('empty-box', 'Deposits are paused', 'Recharges are not available right now. Please try again later.', '') };
+    const manual = s.manualPay === true, presets = uiAmountPresets(min, 1);
+    const phone = localDigits((STATE.account || {}).phone) || '';
+    const mm = '<div data-panel="mm" class="' + (DEP.method === 'mm' ? '' : 'hide') + '"><div class="sec-title"><h2>Amount</h2></div>' + uiAmountField('depAmount', presets[1] || presets[0] || '', '') + uiQuick(presets, 'depAmount', presets[1]) +
+      '<p class="help-txt">Minimum deposit ' + uiMoney(min) + '.</p><div class="sec-title"><h2>Pay with</h2></div>' +
+      (manual ? '<div class="stack" style="display:grid;gap:9px">' + uiPayChan(REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet', 'Pay from your own app · follow the steps', true, REGION.key === 'ci' ? '#2d8cff' : '#e3a900', REGION.key === 'ci' ? 'smartphone' : 'bank') + '</div>' :
+        '<div class="stack" style="display:grid;gap:9px">' + uiPayChan('Mobile Money', 'Instant · approve on your phone', true, '#e3a900') + '</div>' +
+        '<div class="field"><label>Mobile money number</label><div class="input">' + uiIc('phone') + '<span class="muted" style="font-weight:700;font-size:13px" data-no-i18n>' + esc(dialPlus()) + '</span><input id="depPhone" type="tel" inputmode="numeric" autocomplete="tel" value="' + esc(phone) + '" placeholder="' + esc(phoneHintBody()) + '" oninput="sanitizePhoneInput(this)"></div></div>') +
+      '<div class="banner-note mt16">' + uiIc('info') + '<span>' + (manual ? 'Choose the amount, then follow the payment steps. Your balance updates once the payment is confirmed.' : 'You will get a prompt on your phone. Enter your mobile money PIN to approve. Never share your PIN.') + '</span></div></div>';
+    const usdtOn = methods.some(m => m[0] === 'usdt'), cardOn = methods.some(m => m[0] === 'card');
+    const rate = Number(s.usdtRate) || 0;
+    const usdt = !usdtOn ? '' : '<div data-panel="usdt" class="hide"><div class="sec-title"><h2>Amount (USDT)</h2></div><label class="amount-input"><span>USDT</span><input id="usdtAmt" type="number" step="0.01" inputmode="decimal" placeholder="0" oninput="updateUsdtConversion()"></label>' +
+      '<p class="help-txt">1 USDT = ' + uiMoney(rate) + ' · you will receive <b id="usdtUgxPreview">' + uiMoney(0) + '</b></p>' +
+      '<button class="btn btn-red btn-lg btn-block" id="usdtIntentBtn" style="margin-top:14px" onclick="doUsdtIntent()">Get payment amount</button>' +
+      '<div id="usdtPayBox" style="display:none"><div class="sec-title"><h2>Send exactly this amount</h2></div><div class="copy-row"><span id="usdtExactDisplay" style="font-weight:800;font-size:16px"></span><button class="btn btn-xs btn-red" onclick="copyUsdtExact()">' + uiIc('copy') + 'Copy</button></div><p class="help-txt">Send every digit, exactly. A different amount cannot be credited automatically. <span id="usdtExpiryHint"></span></p>' +
+      '<div class="sec-title"><h2>To this address (TRC20 only)</h2></div><div class="copy-row"><span id="usdtAddrDisplay" style="word-break:break-all;font-size:11.5px">' + esc(s.usdtWalletAddress || '') + '</span><button class="btn btn-xs btn-gold" onclick="copyUsdtAddress()">' + uiIc('copy') + 'Copy</button></div><p class="help-txt">TRC20 (Tron) network only. Any other network permanently loses the funds.</p>' +
+      '<div class="field"><label>Transaction Hash (TXID)</label><div class="input">' + uiIc('link') + '<input id="usdtTxid" type="text" placeholder="Paste your transaction hash"></div></div><button class="btn btn-red btn-lg btn-block" id="usdtGoBtn" onclick="doUsdtDeposit()">Submit USDT Payment</button></div></div>';
+    const card = !cardOn ? '' : '<div data-panel="card" class="hide"><div class="sec-title"><h2>Amount</h2></div>' + uiAmountField('cardAmount', '', '') + uiQuick(presets, 'cardAmount', 0) + '<p class="help-txt">Minimum deposit ' + uiMoney(min) + '.</p>' +
+      '<div class="banner-note mt16">' + uiIc('shield-check') + '<span>You pay on the secure card page and come back here. Your balance updates automatically.</span></div></div>';
+    const tabs = methods.length > 1 ? '<div class="seg" data-tabs data-tabcb="depTab" style="margin:4px 0 4px">' + methods.map(m => '<button type="button" class="' + (m[0] === DEP.method ? 'on' : '') + '" data-tab="' + m[0] + '">' + m[1] + '</button>').join('') + '</div>' : '';
+    const cta = DEP.method === 'usdt' ? '' : '<button class="btn btn-red btn-lg btn-block" id="depSubmitBtn" onclick="depContinue()">' + (DEP.method === 'card' ? 'Pay with Card' : 'Continue') + '</button>';
+    return { head: uiInnerHead('Deposit', right), scope: 1, style: 'padding-bottom:110px', body: uiBalCard('Wallet balance') + '<div data-scope>' + tabs + mm + usdt + card + '</div>', cta: '<div id="depCta">' + cta + '</div>' };
+  },
+});
+window.depTab = function(id){
+  DEP.method = id; const c = document.getElementById('depCta'); if (!c) return;
+  c.innerHTML = id === 'usdt' ? '' : '<button class="btn btn-red btn-lg btn-block" id="depSubmitBtn" onclick="depContinue()">' + (id === 'card' ? 'Pay with Card' : 'Continue') + '</button>';
+  if (applyLanguage) applyLanguage();
+};
+window.depContinue = async function(){
+  if (DEP.method === 'card') return doCardDeposit();
+  const btn = document.getElementById('depSubmitBtn'); if (!btn || btn.disabled) return;
+  const s = uiSet(), amount = parseMoneyInput(document.getElementById('depAmount').value);
+  if (!amount || amount <= 0) return notify('Enter a valid amount', null, 'err');
+  if (amount < (Number(s.minDeposit) || 0)) return notify('Minimum amount is ' + uiMoney(s.minDeposit), null, 'err');
+  if (s.manualPay === true) return openManualPayFlow(amount);
+  const phone = cleanPhone((document.getElementById('depPhone') || {}).value);
+  if (!phone) return notify('Enter the mobile money number to charge.', null, 'err');
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Sending request…';
+  let r; try { r = await post('/deposit/marzpay', { amount, phone }); } finally { btn.disabled = false; btn.textContent = label; }
+  if (r && r.stale) return;
+  if (!r || r.status !== 'success') return notify((r && r.message) || 'Could not start recharge', null, 'err');
+  openDepositStatusModal(amount, phone);
+  pollDepositStatus(r.depositId);
+};
+// the Card button used to live inside the sheet; its field ids are the same
+window.doCardDeposit = (function(orig){ return async function(){
+  const amountEl = document.getElementById('cardAmount'), amount = parseMoneyInput(amountEl && amountEl.value), s = uiSet();
+  const btn = document.getElementById('depSubmitBtn'); if (!btn || btn.disabled) return;
+  if (!amount || amount <= 0) return notify('Enter the amount you want to add', null, 'err');
+  if (amount < (Number(s.minDeposit) || 0)) return notify('Minimum amount is ' + uiMoney(s.minDeposit), null, 'err');
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Starting…';
+  const r = await post('/deposit/card/submit', { amount });
+  if (r.status !== 'success' || !r.redirectUrl) { btn.disabled = false; btn.textContent = label; return notify(r.message || 'Could not start the card payment', null, 'err'); }
+  try { localStorage.setItem(CARD_DEPOSIT_STORAGE_KEY, r.depositId); } catch (e) {}
+  location.href = r.redirectUrl;
+}; })(window.doCardDeposit);
+window.openDepositSheet = function(){ uiGo('deposit'); };
+
+// ── PAY PAGE (approve on your phone) ──
+var PAYST = { state: 'pending', amount: 0, phone: '', network: '', msg: '' };
+window.openDepositStatusModal = function(amount, phone, network){ PAYST = { state: 'pending', amount: Number(amount) || 0, phone: phone || '', network: network || '', msg: '' }; _depPendingAmount = PAYST.amount; uiGo('depositpay', null, { fast: true }); };
+window.closeDepositStatusModal = function(){ if (UI.cur === 'depositpay') uiGo('profile', null, { replace: true }); };
+function setDepositStatusPending(){ PAYST.state = 'pending'; payPaint(); }
+function setDepositStatusSuccess(){ PAYST.state = 'success'; fireConfetti(); payPaint(); loadAccount(0).then(() => uiPatchBalances()); }
+function setDepositStatusFailed(msg){ PAYST.state = 'failed'; PAYST.msg = msg || ''; payPaint(); }
+function setDepositStatusUnknown(){ PAYST.state = 'unknown'; payPaint(); }
+function setDepButtons(){}
+window.verifyDepositNow = async function(){
+  const btn = document.getElementById('depVerifyBtn');
+  if (!_depActiveDepositId || _depPollDone || !btn || btn.disabled) return;
+  btn.disabled = true; const l = btn.textContent; btn.textContent = 'Checking…';
+  const settled = await applyDepositStatusResult(await depositStatusCheck(_depActiveDepositId));
+  if (settled) return;
+  notify('Not confirmed yet. Approve the payment prompt on your phone, then tap Verify again.', null, 'info');
+  setTimeout(() => { const b = document.getElementById('depVerifyBtn'); if (b && !_depPollDone) { b.disabled = false; b.textContent = l; } }, DEP_VERIFY_COOLDOWN_MS);
+};
+function payViewHtml(){
+  const ph = PAYST.phone ? (cleanPhone(PAYST.phone) || (dialPlus() + String(PAYST.phone).replace(/\D/g, ''))) : '';
+  if (PAYST.state === 'success') return '<section class="card lg big-hero" style="margin-top:6px"><span class="tile-ic t-green" style="width:64px;height:64px;border-radius:20px">' + uiIc('check', 'ic-28') + '</span><h2>Deposit received</h2><p>' + uiMoney(PAYST.amount) + ' has been added to your wallet.</p><div class="receipt" style="padding:12px 0 0"><div class="big green">+' + uiMoney(PAYST.amount) + '</div></div></section>';
+  if (PAYST.state === 'failed') return '<section class="card lg big-hero" style="margin-top:6px"><span class="tile-ic t-red" style="width:64px;height:64px;border-radius:20px">' + uiIc('x', 'ic-28') + '</span><h2>Payment not completed</h2><p>' + esc(PAYST.msg || 'This recharge did not go through. It may have been cancelled, timed out or had insufficient funds. Your balance has not changed.') + '</p></section>';
+  if (PAYST.state === 'unknown') return '<section class="card lg big-hero" style="margin-top:6px"><span class="tile-ic t-gold" style="width:64px;height:64px;border-radius:20px">' + uiIc('clock', 'ic-28') + '</span><h2>Still waiting for the provider</h2><p>The payment has not been confirmed yet, and nothing is lost. If it goes through, your balance updates on its own, or check Transactions later.</p></section>';
+  return '<section class="card lg big-hero" style="margin-top:6px"><div style="position:relative;width:104px;height:104px;display:grid;place-items:center"><span style="position:absolute;inset:0;border-radius:50%;border:2px solid rgba(219,165,61,.45);animation:pulse 1.6s infinite"></span><span style="position:absolute;inset:12px;border-radius:50%;border:2px solid rgba(219,165,61,.7);animation:pulse 1.6s .3s infinite"></span><span class="tile-ic t-gold" style="width:52px;height:52px;border-radius:16px">' + uiIc('smartphone', 'ic-24') + '</span></div>' +
+    '<h2>Approve on your phone</h2><p>We sent a payment request to <b data-no-i18n>' + esc(ph) + '</b>.<br>Enter your PIN to complete the deposit.</p><div class="receipt" style="padding:12px 0 0"><div class="big">' + uiMoney(PAYST.amount) + '</div></div></section>' +
+    '<section class="card pad" style="margin-top:13px"><div class="stack" style="display:grid;gap:12px"><div class="step"><span class="n">1</span><div><b>Check your phone</b><small>A mobile money prompt should appear in a few seconds.</small></div></div><div class="step"><span class="n">2</span><div><b>Enter your PIN</b><small>Only enter it on the official prompt.</small></div></div><div class="step"><span class="n">3</span><div><b>Wait for confirmation</b><small>Your balance updates automatically.</small></div></div></div></section>' +
+    '<div class="flex items-c gap8 mt16" style="justify-content:center;color:var(--muted);font-size:11px"><span class="spinner" style="width:16px;height:16px;border-width:2px"></span>Checking payment status...</div>';
+}
+function payCtaHtml(){
+  if (PAYST.state === 'pending') return '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn btn-cream btn-lg" onclick="payLeave()">Cancel</button><button class="btn btn-red btn-lg" id="depVerifyBtn" onclick="verifyDepositNow()">I have paid</button></div>';
+  if (PAYST.state === 'unknown') return '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn btn-cream btn-lg" onclick="payLeave()">Close</button><button class="btn btn-red btn-lg" id="depVerifyBtn" onclick="verifyDepositNow()">Verify</button></div>';
+  if (PAYST.state === 'success') return '<button class="btn btn-red btn-lg btn-block" onclick="uiGo(\'profile\',null,{replace:true})">Back to wallet</button>';
+  return '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn btn-cream btn-lg" onclick="payLeave()">Close</button><button class="btn btn-red btn-lg" onclick="uiGo(\'deposit\',null,{replace:true})">Try again</button></div>';
+}
+function payPaint(){
+  if (UI.cur !== 'depositpay') return;
+  const v = document.getElementById('payView'), c = document.getElementById('payCta'); if (!v) return;
+  v.innerHTML = payViewHtml(); if (c) c.innerHTML = payCtaHtml(); applyLanguage && applyLanguage();
+}
+window.payLeave = function(){ _depPollDone = true; _depActiveDepositId = null; uiBack(); };
+uiDefine('depositpay', {
+  title: 'Confirm payment', static: true,
+  render(){ return { head: uiInnerHead('Confirm payment', ''), style: 'padding-bottom:110px', body: '<div id="payView">' + payViewHtml() + '</div>', cta: '<div id="payCta">' + payCtaHtml() + '</div>' }; },
+});
+
+// ── WITHDRAW ──
+var WD = { sel: null, amount: 0 };
+function wdWallet(){ const l = STATE.bankAccounts || []; if (WD.sel) { const h = l.find(a => a.id === WD.sel); if (h) return h; } return l[0] || null; }
+function wdPresets(){
+  const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(1, Math.floor(Number(s.withdrawMultiple) || 1));
+  const r = k => Math.ceil(min * k / mult) * mult; return Array.from(new Set([1, 1.5, 2.5, 5, 10, 25].map(r))).slice(0, 6);
+}
+function wdReceiveHtml(amount){
+  const s = uiSet(), pct = withdrawalFeePct(s), fee = Math.round(amount * pct / 100), net = Math.max(0, amount - fee);
+  return uiKv('Withdrawal amount', uiMoney(amount)) + uiKv('Service fee (' + pct + '%)', '-' + uiMoney(fee)) + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">' + uiMoney(net) + '</b></div>';
+}
+function wdWalletCard(w){
+  if (!w) return '<div class="card empty" style="padding:18px"><h3 style="font-size:13px">No payout account yet</h3><p style="font-size:11.5px">Add the mobile money account where we send your money.</p><button class="btn btn-red btn-sm" onclick="uiGo(\'bank\')">Add account</button></div>';
+  const net = String(w.network || 'Mobile Money');
+  return '<div class="radio-card on"><span class="logo" style="background:' + uiNetColor(net) + '">' + uiIc('smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(net) + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><span class="rd"></span></div>';
+}
+function maskedWalletLine(w){ const d = walletDestDisplay(w); const tail = d.length > 6 ? d.slice(0, 2) + ' ' + '*'.repeat(Math.max(2, d.length - 6)) + ' ' + d.slice(-4) : d; return tail + (w.holder ? ' · ' + w.holder : ''); }
+uiDefine('withdraw', {
+  title: 'Withdraw',
+  async load(){ await Promise.all([loadSettings(10000), loadAccount(0), loadBanks(0), loadPinInfo(0)]); },
+  render(){
+    const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0)), presets = wdPresets(), w = wdWallet();
+    const win = withdrawWindow(s), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
+    const hint = 'Minimum ' + uiMoney(min) + (mult ? ' · multiples of ' + uiMoney(mult) : '') + (Number(s.maxWithdraw) > 0 ? ' · maximum ' + uiMoney(s.maxWithdraw) : '');
+    return { head: uiInnerHead('Withdraw', right), style: 'padding-bottom:110px',
+      body: uiBalCard('Available to withdraw') + '<div class="sec-title"><h2>Amount</h2></div><label class="amount-input"><span>' + esc(cur()) + '</span><input id="witAmount" inputmode="numeric" autocomplete="off" value="' + (WD.amount ? Number(WD.amount).toLocaleString('en-US') : '') + '" placeholder="' + uiNum(min) + '" aria-label="Amount" oninput="uiFmtInput(this);wdSync()"></label>' + uiQuick(presets, 'witAmount', 0) +
+        '<p class="help-txt">' + hint + '</p>' +
+        '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:4px">' + uiIc('percent', 'ic-16') + 'Fee preview</div><div id="wdFee">' + wdReceiveHtml(WD.amount) + '</div></section>' +
+        '<div class="sec-title"><h2>Payout account</h2><a href="#" onclick="uiGo(\'bank\');return false;">' + (w ? 'Change' : 'Add') + uiIc('chevron-right', 'ic-14') + '</a></div>' + wdWalletCard(w) +
+        '<div class="banner-note mt16">' + uiIc('clock') + '<span>' + (win.enabled ? 'Withdraw time: ' + esc(win.from) + ' to ' + esc(win.to) + '.' : 'Withdrawals can be requested at any time of day.') + (Number(s.maxWithdrawalsPerDay) > 0 ? ' Up to ' + Number(s.maxWithdrawalsPerDay) + ' requests per day.' : '') + '</span></div>',
+      cta: '<button class="btn btn-red btn-lg btn-block" id="witSubmitBtn" onclick="wdStart()">Withdraw <span id="wdCtaAmt">' + (WD.amount ? uiMoney(WD.amount) : '') + '</span></button>' };
+  },
+  mount(){ const i = document.getElementById('witAmount'); if (i) i.addEventListener('input', () => wdSync()); },
+});
+window.wdSync = function(){
+  const i = document.getElementById('witAmount'); WD.amount = parseMoneyInput(i && i.value) || 0;
+  const f = document.getElementById('wdFee'); if (f) f.innerHTML = wdReceiveHtml(WD.amount);
+  const c = document.getElementById('wdCtaAmt'); if (c) c.textContent = WD.amount ? uiMoney(WD.amount) : '';
+};
+function wdValidate(){
+  const s = uiSet(), amount = parseMoneyInput((document.getElementById('witAmount') || {}).value), w = wdWallet();
+  if (!amount || amount <= 0) { notify('Enter a valid amount.', null, 'err'); return null; }
+  const mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0));
+  if (mult > 0 && amount % mult !== 0) { const low = Math.floor(amount / mult) * mult, high = low + mult; notify('Withdraw must be a multiple of ' + uiMoney(mult) + '. Try ' + uiMoney(low || high) + ' or ' + uiMoney(high) + '.', null, 'err'); return null; }
+  if (amount < (Number(s.minWithdraw) || 0)) { notify('Minimum withdrawal is ' + uiMoney(s.minWithdraw), null, 'err'); return null; }
+  if (!w) { notify('Please add a payout account before withdrawing.', null, 'err'); return null; }
+  const win = withdrawWindow(s); if (win.enabled && !win.open) { notify('Withdraw is open from ' + win.from + ' to ' + win.to + '. Please come back then.', null, 'err'); return null; }
+  return { amount, w };
+}
+window.wdStart = function(){
+  if (_withdrawSubmitting) return;
+  const v = wdValidate(); if (!v) return;
+  if (uiSet().withdrawalPinRequired) {
+    if (STATE.pinInfo && !STATE.pinInfo.set) { notify('Set your withdrawal PIN first.', null, 'info'); uiGo('pinset'); return; }
+    return wdPinSheet(v);
+  }
+  wdSubmit(v, '');
+};
+var PINST = { val: '', v: null };
+function pinCellsHtml(n){ const len = Math.max(4, n); let h = ''; for (let i = 0; i < len; i++) h += '<i class="' + (i < n ? 'f' : (i === n ? 'cur' : '')) + '"></i>'; return h; }
+function pinKeypad(){ return '<div class="keypad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => '<button type="button" data-key="' + k + '" onclick="pinKey(\'' + k + '\')">' + k + '</button>').join('') + '<button type="button" class="nb" onclick="pinForgot()" style="font-size:10px;font-weight:700;color:var(--red-500)">Forgot PIN?</button><button type="button" data-key="0" onclick="pinKey(\'0\')">0</button><button type="button" class="nb" aria-label="Delete" onclick="pinKey(\'del\')">' + uiIc('backspace') + '</button></div>'; }
+function wdPinSheet(v){
+  PINST = { val: '', v };
+  uiSheet('<h3>Enter withdrawal PIN</h3><p class="sub">Confirm ' + uiMoney(v.amount) + ' to <span data-no-i18n>' + esc(v.w.network) + ' ' + esc(maskedWalletLine(v.w).split(' · ')[0]) + '</span></p><div class="pin mt16" id="pinCells" data-pin>' + pinCellsHtml(0) + '</div>' + pinKeypad() +
+    '<button class="btn btn-red btn-lg btn-block" id="pinGo" style="margin-top:12px" disabled onclick="pinGo()">Confirm</button>', { id: 'pinSheet' });
+}
+window.pinKey = function(k){
+  if (PINST.busy) return;
+  if (k === 'del') PINST.val = PINST.val.slice(0, -1); else if (PINST.val.length < 6) PINST.val += k;
+  const c = document.getElementById('pinCells'); if (c) c.innerHTML = pinCellsHtml(PINST.val.length);
+  const g = document.getElementById('pinGo'); if (g) g.disabled = PINST.val.length < 4;
+};
+window.pinForgot = function(){ uiCloseSheets(true); uiGo('pinset', { forgot: 1 }); };
+window.pinGo = async function(){
+  if (PINST.busy || PINST.val.length < 4) return; PINST.busy = true;
+  const g = document.getElementById('pinGo'); if (g) { g.disabled = true; g.textContent = 'Checking…'; }
+  const ok = await wdSubmit(PINST.v, PINST.val);
+  PINST.busy = false;
+  if (!ok) { PINST.val = ''; const c = document.getElementById('pinCells'); if (c) { c.innerHTML = pinCellsHtml(0); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); } if (g) { g.disabled = true; g.textContent = 'Confirm'; } }
+};
+async function wdSubmit(v, pin){
+  if (_withdrawSubmitting) return false;
+  const btn = document.getElementById('witSubmitBtn'); _withdrawSubmitting = true; let label = ''; if (btn) { btn.disabled = true; label = btn.innerHTML; btn.textContent = 'Submitting…'; }
+  let r; const body = { amount: v.amount, network: v.w.network, phone: v.w.phone }; if (pin) body.pin = pin;
+  try { r = await post('/withdraw/request', body); } finally { _withdrawSubmitting = false; if (btn) { btn.disabled = false; btn.innerHTML = label; } }
+  if (r.stale) return false;
+  if (r.status !== 'success') {
+    if (r.code === 'PIN_NOT_SET') { uiCloseSheets(true); notify(r.message || 'Set your withdrawal PIN first.', null, 'info'); uiGo('pinset'); return true; }
+    notify(r.message || 'Could not request withdrawal.', null, 'err');
+    return !pin ? false : (r.code === 'WRONG_PIN' || r.code === 'PIN_REQUIRED' || r.code === 'LOCKED' ? false : (uiCloseSheets(), false));
+  }
+  if (STATE.account) STATE.account.walletBalance = Math.max(0, (Number(STATE.account.walletBalance) || 0) - v.amount);
+  const pct = withdrawalFeePct(uiSet()), net = Number.isFinite(Number(r.net)) && r.net !== null ? Number(r.net) : v.amount - Math.round(v.amount * pct / 100);
+  uiCloseSheets(); WD.amount = 0; DATA.at = {};
+  notify('Withdraw of ' + uiMoney(v.amount) + ' is processing. You will receive ' + uiMoney(net) + ' after the ' + pct + '% charge.', null, 'ok');
+  uiGo('transactions', null, { fast: true });
+  return true;
+}
+var _withdrawSubmitting = false;
+
+// ── TRANSACTIONS ──
+var TXF = { filter: 'all' };
+var TX_KIND = {
+  deposit: ['t-green', 'arrow-down', 'dep'], withdraw: ['t-orange', 'arrow-up', 'wd'], investment: ['t-red', 'bag', ''], cashback: ['t-gold', 'trending-up', 'earn'], commission: ['t-blue', 'users', 'rew'], team_reward: ['t-blue', 'users', 'rew'],
+  checkin: ['t-green', 'calendar-check', 'rew'], welcome_bonus: ['t-flame', 'gift', 'rew'], promocode: ['t-flame', 'gift', 'rew'], turntable: ['t-flame', 'gift', 'rew'], wheel: ['t-flame', 'ticket', 'rew'], salary: ['t-gold', 'coin', 'rew'],
+  points_exchange: ['t-purple', 'swap', 'rew'], points_redeem: ['t-purple', 'gift', 'rew'], purchase_cashback: ['t-gold', 'coin', 'earn'], invite_bonus: ['t-blue', 'user-plus', 'rew'], admin_credit: ['t-green', 'plus', ''], admin_debit: ['t-red', 'minus', ''],
+  mission_salary: ['t-gold', 'coin', 'rew'], mission_deposit_reward: ['t-gold', 'coin', 'rew'],
+};
+function txKind(t){ return TX_KIND[t.type] || ['t-gold', 'coin', '']; }
+function txAmount(t){ let a = recordsRowAmount(t); if ((t.type === 'withdraw' || t.type === 'investment' || t.type === 'admin_debit') && a > 0) a = -a; return a; }
+function txTitle(t){ return cleanDesc(t.description) || String(t.type || '').replace(/_/g, ' '); }
+function txStatus(t){ return t.status === 'pending' ? '<span class="status wait" style="font-size:9.5px">Pending</span>' : t.status === 'failed' ? '<span class="status bad" style="font-size:9.5px">Failed</span>' : ''; }
+function txRow(t){
+  const k = txKind(t), a = txAmount(t);
+  return '<a class="row" data-item="all ' + k[2] + '" href="#" onclick="uiGo(\'transaction\',{id:' + uiEscAttr(JSON.stringify(String(t.id))) + '});return false;"><span class="tile-ic ' + k[0] + ' sm">' + uiIc(k[1]) + '</span><div class="grow"><div class="t">' + esc(txTitle(t)) + '</div><div class="s">' + uiWhen(t.createdAt || (t.date + ' ' + t.time)) + '</div></div><div style="text-align:right;flex:none"><div class="amt ' + (a >= 0 ? 'pos' : 'neg') + '">' + (a >= 0 ? '+' : '-') + uiMoney(Math.abs(a)) + '</div>' + txStatus(t) + '</div></a>';
+}
+function txDayKey(t){ const ms = uiToMs(t.createdAt); if (isNaN(ms)) return 9; const off = uiOffMs(), d = Math.floor((Date.now() + off) / 864e5) - Math.floor((ms + off) / 864e5); return d <= 0 ? 0 : d === 1 ? 1 : 2; }
+function txListHtml(){
+  const all = (STATE.transactions || []).filter(t => TXF.filter === 'all' || txKind(t)[2] === TXF.filter);
+  if (!all.length) return uiEmpty('empty-box', 'No transactions yet', 'Your deposits, orders and rewards will show up here.', '');
+  const groups = [[0, 'Today'], [1, 'Yesterday'], [2, 'Earlier']];
+  return groups.map(g => { const rows = all.filter(t => txDayKey(t) === g[0]); if (!rows.length) return ''; const inn = rows.reduce((s, t) => s + Math.max(0, txAmount(t)), 0);
+    return '<div class="sec-title"' + (g[0] === 0 ? ' style="margin-top:6px"' : '') + '><h2>' + g[1] + '</h2>' + (g[0] === 0 && inn ? '<span class="muted" style="font-size:10.5px">In ' + uiMoney(inn) + '</span>' : '') + '</div><div class="list">' + rows.map(txRow).join('') + '</div>'; }).join('') +
+    (STATE.transactionsTruncated ? '' : '<p class="center help-txt" style="margin-top:14px">You have reached the end</p>');
+}
+window.txFilter = function(f){ TXF.filter = f; document.querySelectorAll('#txChips .chip').forEach(c => c.classList.toggle('on', c.getAttribute('data-filter') === f)); const b = document.getElementById('txList'); if (b) { b.innerHTML = txListHtml(); applyLanguage && applyLanguage(); } };
+uiDefine('transactions', {
+  title: 'Transactions',
+  async load(){ await loadTransactions(0); },
+  render(){
+    const chip = (k, t) => '<button class="chip' + (TXF.filter === k ? ' on' : '') + '" data-filter="' + k + '" onclick="txFilter(\'' + k + '\')">' + t + '</button>';
+    if (!STATE.transactions) return { head: uiInnerHead('Transactions', ''), body: uiLoadError() };
+    return { head: uiInnerHead('Transactions', ''), body: '<div class="chips" id="txChips" style="margin-top:2px">' + chip('all', 'All') + chip('dep', 'Deposits') + chip('wd', 'Withdrawals') + chip('earn', 'Earnings') + chip('rew', 'Rewards') + '</div><div id="txList">' + txListHtml() + '</div>' };
+  },
+  async live(){ const b = JSON.stringify(STATE.transactions); await loadTransactions(0); return b !== JSON.stringify(STATE.transactions); },
+});
+uiDefine('transaction', {
+  title: 'Transaction details',
+  async load(){ if (!STATE.transactions) await loadTransactions(0); },
+  render(p){
+    const t = (STATE.transactions || []).find(x => String(x.id) === String(p.id));
+    if (!t) return { head: uiInnerHead('Transaction details', ''), body: uiLoadError('uiBack()') };
+    const k = txKind(t), a = txAmount(t), ref = t.statementId || t.id;
+    const st = t.status === 'pending' ? '<span class="pill pill-gold" style="height:22px;font-size:10.5px">Pending</span>' : t.status === 'failed' ? '<span class="pill pill-red" style="height:22px;font-size:10.5px">Failed</span>' : '<span class="pill pill-green" style="height:22px;font-size:10.5px">Successful</span>';
+    return { head: uiInnerHead('Transaction details', '<button class="icon-btn cream" data-copy="' + uiEscAttr(ref) + '" data-msg="Reference copied" aria-label="Copy reference">' + uiIc('copy') + '</button>'),
+      body: '<section class="card lg receipt" style="margin-top:6px"><span class="ico" style="background:var(--g-tile-' + k[0].replace('t-', '') + ')">' + uiIc(k[1]) + '</span><div class="center muted" style="font-size:11px">' + esc(txTitle(t)) + '</div><div class="big ' + (a >= 0 ? 'green' : '') + '" style="margin-top:4px">' + (a >= 0 ? '+' : '-') + uiMoney(Math.abs(a)) + '</div><div class="center" style="margin-top:8px">' + st + '</div>' +
+        '<div style="margin-top:16px;padding-bottom:6px">' + uiKv('Type', esc(String(t.type || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()))) + uiKv('Date', uiDateTime(t.createdAt || (t.date + ' ' + t.time))) + (t.description ? uiKv('Details', esc(txTitle(t))) : '') + uiKv('Reference', '<span data-no-i18n>' + esc(ref) + '</span>') + (t.balanceAfter != null ? uiKv('Balance after', uiMoney(t.balanceAfter)) : '') + '</div></section>' +
+        '<a class="btn btn-cream btn-block mt16" href="#" onclick="uiGo(\'help\');return false;">' + uiIc('headset') + 'Need help with this transaction?</a>' };
+  },
+});
+
+// ── PAYOUT ACCOUNT ──
+var BANK = { net: null };
+uiDefine('bank', {
+  title: 'Payout account',
+  async load(){ await Promise.all([loadBanks(0), loadAccount(5000)]); BANK.net = null; },
+  render(){
+    const list = STATE.bankAccounts || [], provs = payoutProviders(), net = BANK.net || provs[0], a = STATE.account || {};
+    const saved = list.map((w, i) => '<div class="radio-card on" style="margin-bottom:9px"><span class="logo" style="background:' + uiNetColor(w.network) + '">' + uiIc('smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(w.network) + (i === 0 ? ' <span class="pill pill-green" style="margin-left:4px">Default</span>' : '') + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><button class="icon-btn" aria-label="Delete" style="width:30px;height:30px;color:var(--muted)" onclick="deleteWallet(' + uiEscAttr(JSON.stringify(w.id)) + ')">' + uiIc('trash') + '</button></div>').join('');
+    const nets = provs.length > 1 ? '<div class="label">Network</div><div data-radio style="display:grid;gap:8px">' + provs.map(n => '<div class="radio-card ' + (n === net ? 'on' : '') + '" style="padding:9px 12px" onclick="BANK.net=' + uiEscAttr(JSON.stringify(n)) + '"><span class="logo" style="background:' + uiNetColor(n) + ';width:32px;height:32px;border-radius:9px">' + uiIc('smartphone', 'ic-16') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(n) + '</div></div><span class="rd"></span></div>').join('') + '</div>' : '';
+    return { head: uiInnerHead('Payout account', ''), style: 'padding-bottom:110px',
+      body: (list.length ? '<div class="sec-title" style="margin-top:6px"><h2>Saved account</h2></div>' + saved : '') + '<div class="sec-title"><h2>' + (list.length ? 'Add another account' : 'Add your account') + '</h2></div>' +
+        '<section class="card lg pad">' + nets + '<div class="field"><label>Mobile money number</label><div class="input"><span class="cc-btn" style="border:0;padding:0">' + flagSvg(REGION.key) + '<span data-no-i18n>' + esc(dialPlus()) + '</span></span><input id="walPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="' + esc(phoneHintBody()) + '" oninput="handleWalDestInput(this)"></div></div>' +
+        '<div class="field"><label>Account name</label><div class="input">' + uiIc('user') + '<input id="walHolder" type="text" autocomplete="name" value="' + esc(a.name || '') + '"></div><p class="help-txt">Must match the name registered with your mobile money.</p></div></section>',
+      cta: '<button class="btn btn-red btn-lg btn-block" id="walSaveBtn" onclick="submitWalletPage()">Save account</button>' };
+  },
+});
+window.submitWalletPage = async function(){
+  const btn = document.getElementById('walSaveBtn'); if (!btn || btn.disabled) return;
+  const provs = payoutProviders(), network = BANK.net || provs[0], phone = (document.getElementById('walPhone') || {}).value || '', holder = ((document.getElementById('walHolder') || {}).value || '').trim();
+  if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet account number.', null, 'err');
+  if (!holder) return notify('Enter the account holder name.', null, 'err');
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Saving…';
+  const r = await post('/bank/save', { holder, network, phone });
+  btn.disabled = false; btn.textContent = label;
+  if (r.status !== 'success') return notify(r.message || 'Could not save your account.', null, 'err');
+  DATA.at.banks = 0; await loadBanks(0); notify('Payout account saved', null, 'ok'); uiBack();
+};
+window.deleteWallet = async function(id){
+  if (!id) return;
+  const ok = await uiDialog({ title: 'Delete account', text: 'Remove this payout number?', icon: 'trash', tone: 'red', ok: 'Delete', cancel: 'Cancel' }); if (!ok) return;
+  const r = await post('/bank/delete', { id });
+  if (r.status !== 'success') return notify(r.message || 'Could not remove the account.', null, 'err');
+  STATE.bankAccounts = (STATE.bankAccounts || []).filter(x => x.id !== id); if (WD.sel === id) WD.sel = null; uiRepaint();
+};
