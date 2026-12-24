@@ -30,8 +30,11 @@ function toStore(v) {
   if (v === null || typeof v !== 'object') return v;
   if (v instanceof Date) return new Date(v.getTime());
   if (Array.isArray(v)) return v.map(toStore);
-  const o = {};
-  for (const k of Object.keys(v)) { if (k === '__proto__') continue; o[k] = toStore(v[k]); }   // never let a stored key rewrite an object's prototype
+  // `{...v}` first (same shape as the source: V8 keeps such an object FAST), then only the nested objects / arrays / undefined values are replaced. Building the
+  // copy key by key into an empty object produced slow "dictionary" objects, which made every later read of every copied document 2 to 5 times slower.
+  const o = { ...v };
+  for (const k of Object.keys(o)) { const x = o[k]; if (x !== null && typeof x === 'object') o[k] = toStore(x); else if (x === undefined) o[k] = null; }
+  if (Object.prototype.hasOwnProperty.call(o, '__proto__')) delete o['__proto__'];   // never let a stored key rewrite an object's prototype
   return o;
 }
 const clone = toStore;
@@ -134,6 +137,8 @@ function fieldMatches(vals, cond) {
       }
       case '$in': {
         if (!Array.isArray(operand)) throw new Error('$in needs an array');
+        const set = scalarSetOf(operand);   // a long list of ids is looked up in a Set, not walked for every document
+        if (set) { if (!vals.some(v => (Array.isArray(v) ? v.some(e => set.has(e)) : set.has(v)))) return false; break; }
         if (!operand.some(o => equalityMatches(vals, o))) return false; break;
       }
       case '$nin': {
@@ -165,6 +170,15 @@ function equalityMatches(vals, want) {
   if (want instanceof RegExp) return vals.some(v => (Array.isArray(v) ? v.some(e => typeof e === 'string' && want.test(e)) : typeof v === 'string' && want.test(v)));
   if (want === null || want === undefined) return vals.length === 0 || vals.some(v => v === null);
   return vals.some(v => eq(v, want) || (Array.isArray(v) && v.some(e => eq(e, want))));
+}
+// A Set of the operands of an $in list, when every one is a plain string or number (null, dates, objects, regular expressions need the full
+// comparison). Built once per list (the list object is the cache key) and reused for every document tested against it.
+const _inSets = new WeakMap();
+function scalarSetOf(list) {
+  if (list.length < 8) return null;
+  let s = _inSets.get(list);
+  if (s === undefined) { s = list.every(o => typeof o === 'string' || typeof o === 'number') ? new Set(list) : null; _inSets.set(list, s); }
+  return s;
 }
 function compileFilter(filter) {
   const f = filter || {};
@@ -261,14 +275,23 @@ class Index {
     const k = this.keyOf(doc);
     if (k === undefined) return;
     if (k === null) { this.other.add(id); return; }
-    let s = this.map.get(k); if (!s) this.map.set(k, s = new Set()); s.add(id);
+    // One id is stored as the bare string, several as a Set: most keys (a transaction's own reference, a member's phone ...) hold ONE id, and a
+    // Set object per key was most of the memory the indexes used.
+    const cur = this.map.get(k);
+    if (cur === undefined) this.map.set(k, id);
+    else if (typeof cur === 'string') { if (cur !== id) this.map.set(k, new Set([cur, id])); }
+    else cur.add(id);
   }
+  // The ids stored under one key, as an array.
+  idsAt(k) { const cur = this.map.get(k); return cur === undefined ? [] : typeof cur === 'string' ? [cur] : [...cur]; }
   remove(id, doc) {
     if (this.unique) { const u = this.uniqueKey(doc); if (u !== undefined && this.uniq.get(u) === id) this.uniq.delete(u); }
     const k = this.keyOf(doc);
     if (k === undefined) return;
     if (k === null) { this.other.delete(id); return; }
-    const s = this.map.get(k); if (s) { s.delete(id); if (!s.size) this.map.delete(k); }
+    const cur = this.map.get(k);
+    if (typeof cur === 'string') { if (cur === id) this.map.delete(k); }
+    else if (cur) { cur.delete(id); if (cur.size === 1) this.map.set(k, cur.values().next().value); else if (!cur.size) this.map.delete(k); }
   }
 }
 
@@ -296,14 +319,14 @@ class Collection {
       }
       if (ok && (!best || ix.fields.length > best.ix.fields.length)) best = { ix, key: parts.join('\u0001') };
     }
-    if (best) { const s = best.ix.map.get(best.key); const out = s ? [...s] : []; for (const id of best.ix.other) out.push(id); return out.map(id => docs.get(id)); }
+    if (best) { const out = best.ix.idsAt(best.key); for (const id of best.ix.other) out.push(id); return out.map(id => docs.get(id)); }
     // $in on a single-field index: union of lookups
     for (const ix of idx) {
       if (ix.partial || ix.fields.length !== 1) continue;
       const cond = f[ix.fields[0]];
       if (isPlain(cond) && Array.isArray(cond.$in) && Object.keys(cond).length === 1 && cond.$in.every(v => v !== null && v !== undefined && scalarKey(v) !== null)) {
         const out = new Set();
-        for (const v of cond.$in) { const s = ix.map.get(scalarKey(v)); if (s) for (const id of s) out.add(id); }
+        for (const v of cond.$in) for (const id of ix.idsAt(scalarKey(v))) out.add(id);
         for (const id of ix.other) out.add(id);
         return [...out].map(id => docs.get(id));
       }
@@ -459,7 +482,7 @@ class LocalStore {
   }
   _col(name) {
     let c = this.cols.get(name);
-    if (!c) { c = { docs: new Map(), indexes: [], ttl: null }; this.cols.set(name, c); }
+    if (!c) { c = { docs: new Map(), indexes: [], ttl: null, ver: 0 }; this.cols.set(name, c); }
     return c;
   }
   collection(name) { return new Collection(this, name); }
@@ -548,8 +571,10 @@ class LocalStore {
   }
 
   // ── writing ──
+  // Counts every change to a collection: lets a caller keep a computed answer for as long as the collections it was built from have not changed.
+  colVersion(name) { const c = this.cols.get(name); return c ? c.ver : 0; }
   _put(c, id, doc) {
-    const col = this._col(c); const old = col.docs.get(id);
+    const col = this._col(c); const old = col.docs.get(id); col.ver++;
     this._checkUnique(col, c, id, doc);
     if (old) for (const ix of col.indexes) ix.remove(id, old);
     col.docs.set(id, doc);
@@ -558,7 +583,7 @@ class LocalStore {
   }
   _del(c, id) {
     const col = this._col(c); const old = col.docs.get(id);
-    if (!old) return;
+    if (!old) return; col.ver++;
     for (const ix of col.indexes) ix.remove(id, old);
     col.docs.delete(id);
     this._log({ o: 'd', c, i: id });
@@ -616,7 +641,11 @@ class LocalStore {
 
   // ── indexes ──
   _createIndex(c, keys, opts) {
-    const fields = Object.entries(keys);
+    let fields = Object.entries(keys);
+    // A compound index is looked up only when EVERY field is tested for equality. One that ends in createdAt exists for MongoDB's sorted/range reads
+    // (userId + newest first); here the same query is answered by the single-field index on the first field, so the compound one would only cost
+    // memory and a second index write on every change. It is not built (unless it is a unique or partial index, which has a job of its own).
+    if (fields.length > 1 && fields[fields.length - 1][0] === 'createdAt' && !opts.unique && !opts.partialFilterExpression && opts.expireAfterSeconds == null) fields = [fields[0]];
     const col = this._col(c);
     const name = opts.name || fields.map(([f, d]) => f + '_' + d).join('_');
     if (col.indexes.some(ix => ix.name === name)) return name;
