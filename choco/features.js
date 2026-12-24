@@ -170,7 +170,7 @@ module.exports = function install(ctx) {
     if (!iso) iso = DEFAULT_LAUNCH;
     if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(iso)) bad('Launch date', 'must look like 2026-09-01T00:00:00 (the country\'s own time)');
     if (iso.length === 10) iso += 'T00:00:00'; if (iso.length === 16) iso += ':00';
-    if (!Number.isFinite(Date.parse(iso + 'Z'))) bad('Launch date', 'is not a real date');
+    { const t = Date.parse(iso + 'Z'); if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 19) !== iso) bad('Launch date', 'is not a real date'); }
     return { launchDate: iso, liveSinceText: str(o.liveSinceText, 120) };
   }
 
@@ -790,7 +790,7 @@ module.exports = function install(ctx) {
   app.get('/notifications/unread', wrap(async (req, res) => { const m = await member(req, res); if (!m) return; res.json({ status: 'success', unread: (await inbox(m.uid)).filter(n => !n.read).length }); }));
   async function markNotif(uid, id, patch) {
     const sid = String(id || '');
-    if (sid.startsWith('b:')) { const mid = sid.slice(2).slice(0, 120); await db.collection('messageReads').doc(uid + '_' + mid).set(Object.assign({ userId: uid, messageId: mid, readAt: Date.now() }, patch.hidden ? { hidden: true } : {}), { merge: true }); return true; }
+    if (sid.startsWith('b:')) { const mid = sid.slice(2).slice(0, 120); if (!(await broadcasts()).some(b => b.id === mid)) return false; await db.collection('messageReads').doc(uid + '_' + mid).set(Object.assign({ userId: uid, messageId: mid, readAt: Date.now() }, patch.hidden ? { hidden: true } : {}), { merge: true }); return true; }
     if (sid.startsWith('n:')) { const ref = db.collection('notifications').doc(uid + ':' + sid.slice(2)), s = await ref.get(); if (!s.exists || s.data().userId !== uid) return false; await ref.update(patch.hidden ? { deleted: true, read: true } : { read: true }); return true; }
     return false;
   }

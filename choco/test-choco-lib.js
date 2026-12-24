@@ -34,7 +34,7 @@ Module._load = function (req, ...a) { return req === 'firebase-admin' ? fake : o
   h.sleep = sleep;
   // NOTE: move the clock FORWARD only. The server caches a verified token (with its auth_time) and the member session policy rejects an auth_time that is in the future.
   h.setClock = ms => fs.writeFileSync(CLOCK, String(Math.round(ms)));            // shift the server's clock by ms
-  h.setNow = iso => { h.setClock(Date.parse(iso) - Date.now()); return sleep(60); };   // make the server believe it is `iso` (an absolute instant, e.g. 2026-09-13T20:59:50Z)
+  h.setNow = iso => { const t = typeof iso === 'number' ? iso : Date.parse(iso); h.setClock(t - Date.now()); return sleep(60); };   // make the server believe it is `iso` (an absolute instant, e.g. 2026-09-13T20:59:50Z)
   h.start = async (env, keepDb) => {
     out = '';
     child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, CHOCO_PDF_PLAIN: '1' }, env || {}) });
