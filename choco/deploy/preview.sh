@@ -65,6 +65,20 @@ server {
     server_tokens off;
     client_max_body_size 8m;
     location / {
+        # The pages (port $APORT) call this port, which a browser treats as another site. nginx itself says yes to that one page address, so this
+        # preview works whatever the server knows about it (the server's own answer for that header is replaced by this one).
+        if (\$request_method = OPTIONS) {
+            add_header Access-Control-Allow-Origin "http://$IP:$APORT" always;
+            add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+            add_header Access-Control-Allow-Headers \$http_access_control_request_headers always;
+            add_header Access-Control-Max-Age 600 always;
+            add_header Content-Length 0;
+            return 204;
+        }
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        add_header Access-Control-Allow-Origin "http://$IP:$APORT" always;
+        add_header Access-Control-Expose-Headers "ETag, Content-Length, Content-Type, Retry-After" always;
         proxy_pass http://127.0.0.1:3006;
         proxy_http_version 1.1;
         proxy_set_header Host \$http_host;
@@ -84,12 +98,12 @@ NGX
     printf '%s' "$IP" > "$DATA/preview-host" || { echo "Could not write $DATA/preview-host."; exit 1; }   # the server reads this file; no restart needed
     if command -v ufw >/dev/null 2>&1; then ufw allow "$APORT/tcp" >/dev/null 2>&1; ufw allow "$SPORT/tcp" >/dev/null 2>&1; fi
     systemctl reload nginx
-    # The pages can only talk to the server if it has been restarted WITH the preview address. Prove it, and repair it if not.
-    accepts() { curl -s -m 8 -i -H "Origin: http://$IP:$APORT" "http://127.0.0.1:$SPORT/public/settings?region=ug" 2>/dev/null | tr -d '\r' | grep -qi "^access-control-allow-origin: http://$IP:$APORT\$"; }
+    # Prove the pages will be let through (a browser asks first with an OPTIONS call, then makes the real one).
+    accepts() { { curl -s -m 8 -i -X OPTIONS -H "Origin: http://$IP:$APORT" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: authorization,content-type" "http://127.0.0.1:$SPORT/admin/check-key"; curl -s -m 8 -i -H "Origin: http://$IP:$APORT" "http://127.0.0.1:$SPORT/public/settings?region=ug"; } 2>/dev/null | tr -d '\r' | grep -ci "^access-control-allow-origin: http://$IP:$APORT\$" | grep -qx 2; }
     sleep 3
     if ! accepts; then sleep 4; fi
-    if accepts; then echo "  Check: the server accepts the pages: OK"
-    else echo "  Check FAILED: the server still does not accept the pages. Send me the output of:  pm2 logs choco-server --lines 30 --nostream"; fi
+    if accepts; then echo "  Check: the pages are let through to the server: OK"
+    else echo "  Check FAILED: the pages are not let through. Send me the output of:  nginx -t   and   cat /etc/nginx/conf.d/choco-preview.conf"; fi
     echo "Preview is ON."; links
     echo "  (If a link does not open: your host's own firewall panel must also allow ports $APORT and $SPORT.)"
     ;;
