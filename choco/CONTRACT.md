@@ -92,7 +92,7 @@ isOpen, openMode, opensAt, closesAt,   // time-window rules (unchanged); buy onl
 cycle, expectedReturn, dailyPayout,    // old names kept
 order
 ```
-`filter=active` -> `status==="active"` only; `filter=featured` -> `featured===true` (any status). Admin saves the same fields (section 11).
+`filter=active` -> `status==="active"` only; `filter=featured` -> `featured===true` (any status). Admin saves the same fields from the Assets screen (`durationDays`, `dailyProfit` or `totalReturn`, `cashback`, `cashbackDelayMinutes`, `inviteBonus`, `points`, `featured`, `status`).
 
 ## 5. Orders (my investments)
 
@@ -194,7 +194,7 @@ Benefits: `extraCommissionPct` is added to the member's referral commission rate
 
 ## 11. Check-in calendar and streak
 
-`GET /checkin/status?month=2026-09` (month optional, default this month) ->
+`GET /checkin/status?month=2026-09` (month optional, default this month; a bad month -> 400 `INVALID_MONTH`) ->
 ```
 {status:"success", today:"2026-09-14", claimedToday:false, streak:6 /*current streak; 0 if broken*/,
  month:"2026-09", daysInMonth:30, firstWeekday:1 /*0=Monday .. 6=Sunday for the 1st*/,
@@ -219,3 +219,10 @@ Points rates, redeem catalogue, wheel sections/draw time/token rules, VIP levels
 
 ## Changelog
 - v1: first version of this contract.
+- v2 (implementation pass, shapes verified by the server tests):
+  - Extra error codes: `INVALID_MONTH` (check-in calendar), `INVALID_REQUEST_ID` (a `requestId` that is not 8-64 chars of `[A-Za-z0-9_-]`), `OTP_REQUIRED` (PIN reset without a valid ticket), plus the general `UNAUTHORIZED` (401), `REGISTRATION_REQUIRED` (409), `BANNED` (403) and `SERVER_ERROR` (500) envelopes.
+  - `GET /public/settings` `launchDate` is the ISO text WITH the country offset (`2026-09-01T00:00:00+03:00` in Uganda, `+00:00` in Cote d'Ivoire); `launchAt` is the same instant in epoch ms. Use `launchAt` for the counter.
+  - Notification ids are `b:<messageId>` (broadcast of the country) and `n:<key>` (personal). `POST /notifications/read|delete` with an id that is not in the member's inbox -> 404 `NOT_FOUND`.
+  - A product saved without `points` uses the country default (`/points` -> `earn.purchase`); the shop shows that effective number in `points`.
+  - `/orders` items for a product with a delayed cashback carry `cashback:{amount, paid, dueAt}`.
+  - Product `status` is the single source for buyability: `sold_out` -> `SOLD_OUT` (400) and `coming_soon` -> `COMING_SOON` (400) on `POST /invest/create`; `isOpen` is false for both.

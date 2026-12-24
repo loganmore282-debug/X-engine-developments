@@ -29,8 +29,9 @@ ok(W.normalizeTurntableSlices(mk(() => 10, i => (i === 4 ? -1 : 1))) === null, '
 ok(W.normalizeTurntableSlices(mk(() => 10, i => (i === 4 ? NaN : 1))) === null, 'a chance that is not a number is refused');
 ok(W.normalizeTurntableSlices(mk(() => 2e9, () => 1)) === null, 'an amount above the money limit is refused');
 ok(W.normalizeTurntableSlices(def.map((x, i) => (i === 0 ? null : x))) === null, 'an empty row is refused');
-eq(W.normalizeTurntableSlices(mk(() => 12.345, () => 1.239))[0], { reward: 12.35, weight: 1.24 }, 'amounts and chances are kept to 2 decimals');
-eq(W.normalizeTurntableSlices(mk(() => '300', () => '2'))[0], { reward: 300, weight: 2 }, 'typed numbers (text from the form) are read');
+eq(W.normalizeTurntableSlices(mk(() => 12.345, () => 1.239))[0], { reward: 12.35, weight: 1.24, type: 'cash' }, 'amounts and chances are kept to 2 decimals (a section is cash unless it is marked points)');
+eq(W.normalizeTurntableSlices(mk(() => '300', () => '2'))[0], { reward: 300, weight: 2, type: 'cash' }, 'typed numbers (text from the form) are read');
+eq(W.normalizeTurntableSlices(mk(() => 50, () => 1).map((x, i) => (i === 0 ? { ...x, type: 'points' } : x)))[0], { reward: 50, weight: 1, type: 'points' }, 'a section can pay points (Lucky Draw)');
 
 // ── the draw follows the chances ──
 { const wheel = mk(i => (i + 1) * 100, i => (i === 9 ? 1 : 0));

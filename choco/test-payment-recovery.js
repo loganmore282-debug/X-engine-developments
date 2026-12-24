@@ -79,6 +79,7 @@ function setup(input = seed()) {
   let serial = 0;
   const c = vm.createContext({ db, console:{log(){},warn(){},error(){}},
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new Date() },
+    features:{ vipExtraPct:()=>0 },
     getSettings:async()=>({commL1:30,commL2:3,commL3:2}),
     withUserRegion:async(_id,work)=>work(), inRowRegion:async(_r,work)=>work(), inDocRegion:async(_c,_i,work)=>work(), nowStr:()=>({date:'2026-09-24',time:'00:00'}),
     newStatementId:()=> 'test-' + ++serial, fmtMoney:n=>'UGX '+n,

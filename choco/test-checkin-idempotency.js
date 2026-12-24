@@ -144,10 +144,12 @@ function build(state) {
     tsMillis: v => (typeof v === 'number' ? v : 0),
     logSecurityEvent: () => {},
     Date_now: () => Date.parse(DAY + 'T09:00:00Z'),
+    // the member-features module (points / reward ladder) is a separate file; here it is the plain behaviour: the usual reward, no points
+    features: { checkinReward: (sett) => Number(sett.dailyCheckin) || 0, checkinPoints: () => 0, ptsRow: async () => {}, vipExtraPct: () => 0 },
   };
   const code = `
     const { db, FieldValue, crypto, console, withLock, verifyAuth, getSettings,
-            nowStr, eatDayKey, eatNextMidnight, tsMillis, logSecurityEvent, Date_now } = sandbox;
+            nowStr, eatDayKey, eatNextMidnight, tsMillis, logSecurityEvent, Date_now, features } = sandbox;
     const Date = globalThis.Date;
     const tzOffMs = () => 180 * 60000;
     // Pin "now" without touching the real clock.

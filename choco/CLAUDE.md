@@ -101,6 +101,15 @@ Choco's own tests: `test-choco-regions.js` (real server, both countries end to e
 `test-language-sweep.js` (two-way: CI shows no English, UG shows no French), `test-two-countries-only.js`, `test-deploy-scripts.js`. Deploy = push branch
 `claude/choco-build`; the VPS pulls it (webhook or `quick-update.sh`).
 
+## Member features (points, Lucky Draw tokens, VIP, salary, PIN ...)
+All in `features.js` (installed from `server.js` with the shared helpers; routes are `/points/*`, `/wheel/*`, `/vip/status`, `/salary/*`, `/orders*`, `/notifications*`, `/checkin/status`, `/account/withdrawal-pin*`,
+admin `/admin/features/*`, `/admin/redeem/*`, `/admin/wheel/*`, `/admin/points/adjust`). The member API shapes are in `CONTRACT.md` (keep it and its Changelog accurate). Every setting is stored per country in
+that country's settings doc (`pointsCfg, wheelCfg, vipCfg, salaryCfg, checkinCfg, uiCfg, launchDate, liveSinceText, withdrawalPinRequired`); the ten wheel sections stay in `turntableSlices` (now with a `type`).
+Money pattern for every new credit: `creditOnce()` = ONE atomic update that moves the balance/points AND stores an idempotency key on the member (`creditedKeys`), inside `withLock('bal:'+uid)`; a "pending" note
+is written first and `reconcile()` (runs with the Petro reconciler) finishes or cancels half-done work. Sentences sent to members need a French row in `i18n-extra.js` (`test-choco-language.js` checks it).
+Tests: `test-choco-{points,wheel,vip,salary,products,pin,ui-config,language,recovery,admin-features}.js` on the shared harness `test-choco-lib.js` (real server, local DB, fake Firebase, and a CLOCK the test can move
+FORWARD with `h.setNow(iso)` to check week/month/year/draw-time boundaries per time zone). The old vm-based tests (`test-payment-recovery.js`, `test-checkin-idempotency.js`) stub `features`.
+
 ## Money safety
 Choco inherits Petro's invariants (in-process locks around every credit, atomic `FieldValue.increment`, idempotent credits, debounced deposits, verified token on every money
 route). Never weaken them. Read the money-safety sections of `petro/CLAUDE.md` and the `git log` of `petro/server.js` before touching a money path. The two-region work only
