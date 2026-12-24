@@ -121,27 +121,17 @@ function detectRegionFromTyped(raw){
   if (d.charAt(0) === '0' && (d.charAt(1) === '1' || d.charAt(1) === '5')) return 'ci';
   return null;
 }
-// Small inline flags (no emoji): Uganda's six stripes, Côte d'Ivoire's orange / white / green.
-function flagSvg(key){
-  if (key === 'ug') return '<svg class="flag" width="22" height="15" viewBox="0 0 22 15" aria-hidden="true"><rect width="22" height="2.5" fill="#000"/><rect y="2.5" width="22" height="2.5" fill="#fcdc04"/><rect y="5" width="22" height="2.5" fill="#d90000"/><rect y="7.5" width="22" height="2.5" fill="#000"/><rect y="10" width="22" height="2.5" fill="#fcdc04"/><rect y="12.5" width="22" height="2.5" fill="#d90000"/></svg>';
-  return '<svg class="flag" width="22" height="15" viewBox="0 0 22 15" aria-hidden="true"><rect width="7.34" height="15" fill="#f77f00"/><rect x="7.33" width="7.34" height="15" fill="#fff"/><rect x="14.66" width="7.34" height="15" fill="#009e60"/></svg>';
-}
-function closeCountryPicker(){ const el = document.getElementById('countryPicker'); if (el) el.remove(); }
+// The flags are the design's own artwork (art/flag-ug.svg, art/flag-ci.svg): no emoji.
+function flagSvg(key){ return '<img class="flag" src="art/flag-' + (key === 'ug' ? 'ug' : 'ci') + '.svg" alt="" width="24" height="16">'; }
+function closeCountryPicker(){ if (typeof uiCloseSheets === 'function') uiCloseSheets(); }
+function regionLabel(k){ return k === 'ci' ? (LANG === 'fr' || REGION.defaultLang === 'fr' ? "Côte d'Ivoire" : 'Ivory Coast') : 'Uganda'; }
 window.openCountryPicker = function(anchor){
-  closeCountryPicker();
-  const box = document.createElement('div');
-  box.id = 'countryPicker'; box.setAttribute('role', 'listbox'); box.setAttribute('data-no-i18n', '');
-  box.style.cssText = 'position:fixed;z-index:99999;left:0;right:0;bottom:0;background:#fff;color:#111;border-radius:16px 16px 0 0;padding:14px 16px 22px;box-shadow:0 -8px 30px rgba(0,0,0,.35);';
-  box.innerHTML = '<div style="font-weight:700;margin:0 0 8px;">' + esc(REGION.defaultLang === 'fr' ? 'Choisissez votre pays' : 'Choose your country') + '</div>' +
-    REGION_KEYS.map(k => { const r = REGION_TABLE[k]; return '<button type="button" role="option" data-country="' + k + '" aria-selected="' + (k === REGION.key) + '" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px 6px;border:0;border-bottom:1px solid #eee;background:none;font-size:16px;text-align:left;color:#111;' + (k === REGION.key ? 'font-weight:700;' : '') + '">' + flagSvg(k) + '<span style="flex:1">' + esc(r.name) + '</span><span>+' + esc(r.dialCode) + '</span></button>'; }).join('');
-  document.body.appendChild(box);
-  box.addEventListener('click', ev => {
-    const b = ev.target.closest && ev.target.closest('[data-country]');
-    if (!b) return;
-    setRegion(b.getAttribute('data-country'));
-    closeCountryPicker();
-  });
-  setTimeout(() => document.addEventListener('click', function off(ev){ if (!ev.target.closest || !ev.target.closest('#countryPicker, .af-country')) { closeCountryPicker(); document.removeEventListener('click', off); } }), 0);
+  const items = REGION_KEYS.map(k => { const r = REGION_TABLE[k]; return '<button type="button" class="it' + (k === REGION.key ? ' on' : '') + '" role="option" data-country="' + k + '" aria-selected="' + (k === REGION.key) + '">' + flagSvg(k) + '<b data-no-i18n>' + esc(regionLabel(k)) + '</b><span data-no-i18n>+' + esc(r.dialCode) + '</span></button>'; }).join('');
+  const el = uiSheet('<h3>Select country</h3><label class="input" style="margin-top:12px">' + uiIc('search') + '<input type="search" id="countrySearch" placeholder="Search country or code" autocomplete="off"></label><div class="sheet-list" role="listbox">' + items + '</div>', { id: 'countryPicker' });
+  el.setAttribute('data-region-picker', '');
+  const q = el.querySelector('#countrySearch');
+  q.addEventListener('input', () => { const v = q.value.trim().toLowerCase().replace(/^\+/, ''); el.querySelectorAll('[data-country]').forEach(b => { const k = b.getAttribute('data-country'), r = REGION_TABLE[k]; const hay = (regionLabel(k) + ' ' + r.name + ' ' + r.dialCode).toLowerCase(); b.style.display = !v || hay.indexOf(v) >= 0 ? '' : 'none'; }); });
+  el.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-country]'); if (!b) return; setRegion(b.getAttribute('data-country')); closeCountryPicker(); });
 };
 // The bits of the SIGN-IN screen that name a country. Repainted from here,
 // because the region arrives from the network AFTER that screen is already
@@ -157,7 +147,7 @@ window.openCountryPicker = function(anchor){
 function paintRegionChrome(){
   try {
     const d = dialPlus();
-    for (const id of ['loginDial', 'regDial', 'forgotDial']) { const el = $(id); if (el) { el.innerHTML = flagSvg(REGION.key) + '<span>' + esc(d) + '</span>'; el.setAttribute('data-no-i18n', ''); el.setAttribute('aria-label', regionName() + ' ' + d); } }
+    for (const id of ['loginDial', 'regDial', 'forgotDial']) { const el = $(id); if (el) { el.innerHTML = flagSvg(REGION.key) + '<span>' + esc(d) + '</span>' + uiIc('chevron-down'); el.setAttribute('data-no-i18n', ''); el.setAttribute('aria-label', regionName() + ' ' + d); } }
     document.documentElement.setAttribute('lang', REGION.defaultLang || 'en');
     // The country and currency are NOT printed on the sign-in screen. They
     // were, briefly, as a way to make a wrongly-mapped address visible --
@@ -1970,7 +1960,7 @@ function togglePw(id, btn){
   const showing = el.type === 'password';
   el.type = showing ? 'text' : 'password';
   if (btn) {
-    btn.innerHTML = showing ? ICONS.eyeOff : ICONS.eye;
+    btn.innerHTML = uiIc(showing ? 'eye-off' : 'eye');
     btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
   }
 }
@@ -2246,18 +2236,25 @@ function isValidUgandaMobileNumber(raw){
   return !pfx.length || pfx.some(p => d.startsWith(p));
 }
 function showAuthTab(tab){
-  if (tab === 'forgot') { try { paintForgotSupport(); } catch (_) {} }
+  if (tab === 'forgot') { try { paintForgotSupport(); forgotStep(1); } catch (_) {} }
   $('loginPane').style.display = tab === 'login' ? '' : 'none';
   $('registerPane').style.display = tab === 'register' ? '' : 'none';
   $('forgotPane').style.display = tab === 'forgot' ? '' : 'none';
-  // Clears any OTP already sent/verified for whichever pane is being
-  // switched INTO -- a member who backs out of Sign Up partway through and
-  // later taps it again should not have doRegister() silently reuse a
-  // stale ticket from a previous attempt.
+  // Clears any OTP already sent/verified for whichever pane is being switched INTO, so a stale ticket is never reused.
   if (tab === 'register') window._regOtp = { otpId: null, ticket: null, phone: '' };
   if (tab === 'forgot') window._forgotOtp = { otpId: null, ticket: null, phone: '' };
   stopSmsCodeListener();
+  try { window.scrollTo(0, 0); } catch (_) {}
 }
+// The reset page has two steps (phone, then code + new password), shown with the design's step dots.
+function forgotStep(n){
+  $('forgotStep1').style.display = n === 1 ? '' : 'none';
+  $('forgotStep2').style.display = n === 2 ? '' : 'none';
+  $('forgotDot1').classList.toggle('on', n === 1); $('forgotDot2').classList.toggle('on', n === 2);
+  $('forgotTitle').textContent = n === 1 ? 'Reset password' : 'Enter the code';
+  $('forgotSub').textContent = n === 1 ? 'We will text you a 6-digit code' : 'Sent to ' + dialPlus() + ' ' + maskedTail($('forgotPhone').value);
+}
+window.toggleRegTerms = function(){ const b = $('regTermsBox'); const off = !b.classList.contains('off'); b.classList.toggle('off', off); b.setAttribute('aria-checked', String(!off)); };
 // Owner: "there is a bug which shows 2 pages after registration, ie registration page combines with other
 // pages". Once a member is inside the app, the sign-in screen must be put back to a clean Log In page:
 // before this the Sign Up pane (with the phone, the password and the referral code still typed in) stayed
@@ -2272,8 +2269,8 @@ function resetAuthScreen(){
     }
     window._regOtp = { otpId: null, ticket: null, phone: '' };
     window._forgotOtp = { otpId: null, ticket: null, phone: '' };
-    setBtnLoading('regBtn', false, 'Register');
-    setBtnLoading('loginBtn', false, 'Log In');
+    setBtnLoading('regBtn', false, 'Create account');
+    setBtnLoading('loginBtn', false, 'Log in');
   } catch (_) {}
 }
 // ── OTP RESEND COOLDOWN ──
@@ -2434,7 +2431,7 @@ window.doLogin = async function(){
   const pass = $('loginPassword').value;
   if (!phone) return notify('Enter a valid ' + regionName() + ' mobile number.');
   if (!pass) return notify('Enter your password.');
-  setBtnLoading('loginBtn', true, 'Log In', 'Logging in…');
+  setBtnLoading('loginBtn', true, 'Log in', 'Logging in…');
   window._pendingLoginSuccess = true;
   try {
     // Tries this region's address, then the other shape for the same region
@@ -2466,12 +2463,12 @@ window.doLogin = async function(){
   catch (e) {
     window._pendingLoginSuccess = false;
     notify(fbErrMsg(e));
-    setBtnLoading('loginBtn', false, 'Log In');
+    setBtnLoading('loginBtn', false, 'Log in');
   }
   } finally {
     window._loginInProgress = false;
     if (!window._suppressAutofillLogin) window._autofillLoginTried = false;
-    setBtnLoading('loginBtn', false, 'Log In');
+    setBtnLoading('loginBtn', false, 'Log in');
   }
 };
 // ── SIGN UP: phone -> OTP -> password -> confirm password ──
@@ -2593,9 +2590,9 @@ window.doRegister = async function(){
   // See firebaseReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
   if (!(window.fbCreateUser && window.fbAuth)) {
-    setBtnLoading('regBtn', true, 'Register', 'Connecting…');
+    setBtnLoading('regBtn', true, 'Create account', 'Connecting…');
     const ready = await firebaseReady(8000, 'fbCreateUser');
-    setBtnLoading('regBtn', false, 'Register');
+    setBtnLoading('regBtn', false, 'Create account');
     if (!ready) return regError('Sign-up is not available right now. Check your connection and try again.');
   }
   // Owner: "when l disable otp verification system the functions go away
@@ -2610,14 +2607,14 @@ window.doRegister = async function(){
     // been checked yet shows the extra "Verifying code…" step.
     const st = window._regOtp;
     const checked = st.ticket && st.verifiedCode === code && Date.now() - st.verifiedAt < OTP_TICKET_FRESH_MS;
-    if (!checked) setBtnLoading('regBtn', true, 'Register', 'Verifying code…');
+    if (!checked) setBtnLoading('regBtn', true, 'Create account', 'Verifying code…');
     const r = await regVerifyOtp(code);
     if (!r.ok) {
-      setBtnLoading('regBtn', false, 'Register');
+      setBtnLoading('regBtn', false, 'Create account');
       return regError(r.stale ? 'A new code was sent. Enter the latest code.' : (r.message || 'Incorrect verification code.'));
     }
   }
-  setBtnLoading('regBtn', true, 'Register', 'Creating your account…');
+  setBtnLoading('regBtn', true, 'Create account', 'Creating your account…');
   STATE.refCode = referral;
   window._pendingRegPin = '';
   window._pendingRegPhone = phone;
@@ -2670,7 +2667,7 @@ window.doRegister = async function(){
     // /register call, and a "Registration successful" toast on a plain login.
     window._pendingRegPin = ''; window._pendingRegPhone = ''; window._pendingRegOtpTicket = '';
     regError(fbErrMsg(e));
-    setBtnLoading('regBtn', false, 'Register');
+    setBtnLoading('regBtn', false, 'Create account');
   }
 };
 // ── FORGOT PASSWORD: phone -> OTP -> new password, one screen ──
@@ -2687,28 +2684,29 @@ function forgotError(msg){ if (msg) notify(msg); }
 // so the Forgot Password screen only shows how to reach Support.
 function paintForgotSupport(){
   const box = $('forgotSupportLinks'); if (!box) return;
-  const s = STATE.settings || {};
-  const link = (href, label, extra) => `<a class="af-btn-v2" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box;${extra || ''}" href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>`;
+  const st = STATE.settings || {};
+  const link = (href, label, icon) => `<a class="btn btn-line btn-lg btn-block" href="${esc(href)}" target="_blank" rel="noopener">${uiIc(icon)}${esc(label)}</a>`;
   const out = [];
-  if (s.supportTelegram) out.push(link(s.supportTelegram, 'Telegram Customer Service'));
-  if (s.whatsappContact) out.push(link(s.whatsappContact, 'WhatsApp Support'));
-  if (s.telegramGroup) out.push(link(s.telegramGroup, 'Telegram Group'));
-  box.innerHTML = out.length ? out.join('') : '';
+  const wa = st.whatsappContact || st.whatsappGroup; if (wa) out.push(link(wa, 'WhatsApp Support', 'message'));
+  if (st.supportTelegram) out.push(link(st.supportTelegram, 'Telegram Customer Service', 'headset'));
+  if (st.telegramGroup) out.push(link(st.telegramGroup, 'Telegram Group', 'users'));
+  box.innerHTML = out.length ? '<div class="divider-or">Need help?</div>' + out.join('') : '';
   applyLanguage();
 }
 window.doForgotSendOtp = async function(){
   const phone = cleanPhone($('forgotPhone').value);
   if (!phone) return forgotError('Enter a valid ' + regionName() + ' mobile number.');
   forgotError('');
-  setBtnLoading('forgotSendOtpBtn', true, 'Send Code', 'Sending…');
+  setBtnLoading('forgotSendOtpBtn', true, 'Send code', 'Sending…');
   const d = await post('/auth/otp/send', { purpose: 'reset', phone });
-  setBtnLoading('forgotSendOtpBtn', false, 'Send Code');
+  setBtnLoading('forgotSendOtpBtn', false, 'Send code');
   if (d.status !== 'success') return forgotError(d.message || 'Could not send the code');
   window._forgotOtp = { otpId: d.otpId, ticket: null, phone };
   const otpInput = $('forgotOtp');
   if (otpInput) { otpInput.value = ''; try { otpInput.focus(); } catch (_) {} }
   notify('Verification code sent. It can take a moment to arrive.');
-  startOtpResendCooldown('forgotSendOtpBtn', 30);
+  forgotStep(2);
+  startOtpResendCooldown('forgotResend', 30, 'Resend code');
   listenForSmsCode('forgotOtp');
 };
 window.doForgotSubmit = async function(){
@@ -2722,18 +2720,19 @@ window.doForgotSubmit = async function(){
   if (!pass || pass.length < 6) return forgotError('Password must be at least 6 characters.');
   if (pass !== pass2) return forgotError('The two passwords do not match.');
   forgotError('');
-  setBtnLoading('forgotSubmitBtn', true, 'Reset Password', 'Verifying code…');
+  setBtnLoading('forgotSubmitBtn', true, 'Reset password', 'Verifying code…');
   const v = await post('/auth/otp/verify', { otpId: window._forgotOtp.otpId, code });
-  if (v.status !== 'success') { setBtnLoading('forgotSubmitBtn', false, 'Reset Password'); return forgotError(v.message || 'Incorrect verification code.'); }
+  if (v.status !== 'success') { setBtnLoading('forgotSubmitBtn', false, 'Reset password'); return forgotError(v.message || 'Incorrect verification code.'); }
   window._forgotOtp.ticket = v.ticket;
-  setBtnLoading('forgotSubmitBtn', true, 'Reset Password', 'Resetting password…');
+  setBtnLoading('forgotSubmitBtn', true, 'Reset password', 'Resetting password…');
   const d = await post('/auth/reset/confirm', { phone: window._forgotOtp.phone, ticket: window._forgotOtp.ticket, newPassword: pass });
-  setBtnLoading('forgotSubmitBtn', false, 'Reset Password');
+  setBtnLoading('forgotSubmitBtn', false, 'Reset password');
   if (d.status !== 'success') return forgotError(d.message || 'Could not reset your password');
   notify('Password reset. Please log in.');
   window._forgotOtp = { otpId: null, ticket: null, phone: '' };
   $('loginPhone').value = $('forgotPhone').value;
   $('loginPassword').value = '';
+  forgotStep(1);
   showAuthTab('login');
 };
 window.doLogout = function(opts){
@@ -2894,177 +2893,21 @@ async function performMemberLogout(opts){
 // instead of opening blank.
 var _artPromise = null;
 async function boot(){
-  // Fired together so Home receives its first activity rows before it paints.
-  // The server caches completed activity; this is deliberately not generated
-  // client-side so the ticker never invents financial events.
+  // Fired together so Home receives its first data before it paints. The activity ticker is the server's own feed, never generated here.
   const pSettings = api('/public/settings'), pProducts = api('/public/products');
   const pBanner = api('/public/banner');
-  _artPromise = Promise.all([ api('/public/announcement-image'), api('/public/choco-images') ])
-    .then(([ai, ci]) => { applyBootArtwork(ai, ci); })
+  // The admin-uploaded pictures (logo, carousel banners, promo, check-in banner) are heavy: they land underneath and repaint what is on screen.
+  _artPromise = api('/public/choco-images')
+    .then(ci => { if (ci && ci.status === 'success') { STATE.images = ci; STATE.brandLogo = ci.logo || null; try { if (UI.cur === 'home' && !UI.sheets.length) uiRepaint(); } catch (_) {} } })
     .catch(() => {});
   const [s, p, b] = await Promise.all([ pSettings, pProducts, pBanner ]);
   STATE.settings = s.status === 'success' ? s.settings : {};
-  // The region that owns this hostname, so the landing screen, Sign Up and
-  // the product list already read in the right currency before anybody has
-  // signed in. Replaced by the MEMBER's own region the moment /account
-  // lands -- see enterApp().
-  // regionCount lives on STATE itself, NOT inside STATE.settings: that
-  // object is exactly what the server sent, and writing into it threw
-  // outright on a reply whose `settings` key was missing (caught by
-  // test-cache-quota.py's own fixture, which sends one) -- taking the whole
-  // boot down over a number used only to word a login error.
-  // regionCount BEFORE applyRegion: applyRegion repaints the sign-in
-  // screen's country line, and that line only appears when more than one
-  // country exists -- set the other way round it paints with the count still
-  // undefined and the line stays hidden on the very load that needed it.
+  // The region that owns this address, so sign-up and the product list read in the right currency before anybody has signed in.
+  // Replaced by the MEMBER's own region the moment /account lands (enterApp).
   if (s.status === 'success') { applyRegion((s.settings || {}).region); }
-  // The name has just arrived; paint it into the static markup and the tab
-  // title. Three call sites in all -- here, the auth-screen prefetch, and the
-  // cached instant-boot path -- because each is a way STATE.settings gets
-  // filled, and whichever one wins the race has to be the one that applies it.
   applyBrandName();
-  applyInnerBackgroundSettings();
   STATE.products = p.status === 'success' ? p.products : [];
   STATE.homeBanner = (b.status === 'success' && b.image) ? b.image : null;
-  applyNumberFont();
-}
-// Everything the first screen does not need. Called when the three heavy
-// replies land -- which may be before or after the app becomes visible, so
-// it repaints whatever is currently on screen rather than assuming.
-function applyBootArtwork(ai, ci){
-  // `ai` (the removed announcement dialog's own image) is no longer read
-  // here -- kept as a parameter only because its caller's Promise.all still
-  // fetches it; not worth touching that sequence just to drop one entry.
-  // Same reasoning once more for the two Choco-only slots: the Referral
-  // page banner and the brand logo on the Account profile card.
-  STATE.brandLogo = (ci.status === 'success' && ci.logo) ? ci.logo : null;
-  syncBrandLogoImages();
-  // Home's banner carousel, slides 2 and 3 (slide 1 is STATE.homeBanner,
-  // fetched separately above -- it predates the carousel). Filtered to
-  // whichever are actually set, so 1 or 2 slides render fine too, not only 3.
-  STATE.homeSlides2n3 = [
-    (ci.status === 'success' && ci.banner2) ? ci.banner2 : null,
-    (ci.status === 'success' && ci.banner3) ? ci.banner3 : null,
-  ].filter(Boolean);
-  // Optional admin-managed artwork behind the Daily Check-in sheet.
-  STATE.checkinBanner = (ci.status === 'success' && ci.checkinbanner) ? ci.checkinbanner : null;
-  // The Login / Sign Up backdrop (single full-bleed photo -- see
-  // applyAuthBackgrounds()'s own comment on why there is only one now).
-  STATE.authHeroImage = (ci.status === 'success' && ci.authhero) ? ci.authhero : null;
-  applyAuthTagline();
-  applyAuthBackgrounds();
-  // Repaint Home for the banner and animated profile artwork. The brand-logo
-  // nodes are patched in place above; other art consumers render on open.
-  try { if (STATE.page === 'home' && $('app') && $('app').style.display !== 'none') paintHome(); } catch (_) {}
-}
-// The brand logo is fetched with the other large artwork in the background,
-// so Auth, Home, or Account may already be visible when it arrives. Patch the
-// image elements in place instead of rebuilding a page just for its logo.
-function syncBrandLogoImages(){
-  const logo = STATE.brandLogo || '';
-  const home = document.getElementById('homeBrandLogo');
-  if (home) {
-    if (logo) {
-      if (home.getAttribute('src') !== logo) home.src = logo;
-      home.style.display = 'block';
-    } else {
-      home.removeAttribute('src');
-      home.style.display = 'none';
-    }
-  }
-  const account = document.getElementById('accountBrandLogo');
-  const fallback = document.getElementById('accountBrandFallback');
-  if (account) {
-    if (logo) {
-      if (account.getAttribute('src') !== logo) account.src = logo;
-      account.style.display = 'block';
-      if (fallback) fallback.style.display = 'none';
-    } else {
-      account.removeAttribute('src');
-      account.style.display = 'none';
-      if (fallback) fallback.style.display = 'flex';
-    }
-  }
-  document.querySelectorAll('[data-auth-brand-logo]').forEach(img => {
-    const fallback = document.getElementById(img.getAttribute('data-auth-fallback'));
-    if (logo) {
-      if (img.getAttribute('src') !== logo) img.src = logo;
-      img.style.display = 'block';
-      if (fallback) fallback.style.display = 'none';
-    } else {
-      img.removeAttribute('src');
-      img.style.display = 'none';
-      if (fallback) fallback.style.display = 'flex';
-    }
-  });
-}
-function applyNumberFont(){
-  // Defaults to the app's own face, not the old serif. This line was the
-  // real reason the calligraphy numbers survived the CSS change: the CSS
-  // fallback never gets a chance because --number-font is always set from
-  // here, and it hard-coded 'Bodoni Moda' whenever the setting was absent.
-  const name = (STATE.settings && STATE.settings.numberFont) || 'System default';
-  // Falls back to the app's own body face, not the old serif -- owner asked
-  // for the calligraphy numbers gone, so an unset or unrecognised setting
-  // must not quietly bring them back.
-  const stack = NUMBER_FONT_STACKS[name] || NUMBER_FONT_STACKS['System default'];
-  document.documentElement.style.setProperty('--number-font', stack);
-}
-// Admin's "App tagline (shown under the logo)" Settings field has existed
-// since before this app had a frontend to read it -- #authTagline is only
-// ever visible on the pre-login auth screen, so this only needs a call from
-// boot() itself (which runs once at module load, independent of auth state).
-// Owner: "make when l can put background image on those screens of login tab
-// and registration tab, make when l can set their opusity and blur."
-//
-// Written as CSS custom properties on :root rather than inline styles on the
-// two elements, because the auth screen is static markup in index.html that
-// this module never re-renders -- so there is nothing to re-apply them to
-// after a repaint, and the values survive whatever the screen does.
-//
-// Opacity is stored as a percent (0-100) so the admin panel takes a whole
-// number like every other field; it is divided here, once.
-function applyAuthBackgrounds(){
-  const s = STATE.settings || {};
-  const root = document.documentElement;
-  function set(prefix, image, opacityPct, blurPx){
-    // url() is built here, so an unset slot yields `none` and the section
-    // falls back to the brand gradient (hero) or plain white (card).
-    // The quotes matter: a data URL is fine unquoted, but a filename with a
-    // bracket or a space would break the declaration silently.
-    root.style.setProperty('--auth-' + prefix + '-img',
-      image ? 'url("' + String(image).replace(/"/g, '\\"') + '")' : 'none');
-    const op = Number(opacityPct);
-    root.style.setProperty('--auth-' + prefix + '-op',
-      String(Number.isFinite(op) ? Math.min(100, Math.max(0, op)) / 100 : 1));
-    const bl = Number(blurPx);
-    root.style.setProperty('--auth-' + prefix + '-blur',
-      (Number.isFinite(bl) ? Math.min(40, Math.max(0, bl)) : 0) + 'px');
-  }
-  set('hero', STATE.authHeroImage, s.authHeroOpacity, s.authHeroBlur);
-  // The bottom-of-the-banner fade (.auth-hero::after) is switched on only
-  // when there is a banner to fade. Owner: "there should be like whites or
-  // color bleeding into the image of banner uploaded from admin panel." With
-  // no upload the hero is the plain brand gradient, and fading that to white
-  // would restyle a screen he has already signed off on, so the class -- not
-  // the CSS -- is what decides.
-  const hero = $('authHero');
-  if (hero) hero.classList.toggle('has-bg', !!STATE.authHeroImage);
-}
-function applyInnerBackgroundSettings(){
-  const s = STATE.settings || {};
-  const root = document.documentElement;
-  const op = Number(s.innerBgOpacity);
-  const bl = Number(s.innerBgBlur);
-  root.style.setProperty('--inner-bg-opacity', String(Number.isFinite(op) ? Math.min(100, Math.max(0, op)) / 100 : 1));
-  root.style.setProperty('--inner-bg-blur', (Number.isFinite(bl) ? Math.min(40, Math.max(0, bl)) : 0) + 'px');
-}
-function applyAuthTagline(){
-  const el = $('authTagline');
-  if (!el) return;
-  const tag = (STATE.settings && STATE.settings.brandTagline) || '';
-  el.textContent = tag;
-  el.style.display = tag ? '' : 'none';
 }
 // Bounds how long the loading screen will wait on boot() -- a slow/stuck
 // settings call must never strand a member on the spinner
@@ -3258,7 +3101,7 @@ window.addEventListener('snow-auth', ev => {
     notify('Could not open your account. Please try logging in again.');
     $('loadingScreen').style.display = 'none';
     $('authScreen').style.display = '';
-    setBtnLoading('loginBtn', false, 'Log In');
+    setBtnLoading('loginBtn', false, 'Log in');
   });
 });
 async function processMemberAuth(user){
@@ -3296,7 +3139,7 @@ async function processMemberAuth(user){
     $('loadingScreen').style.display = 'none';
     $('app').style.display = 'none';
     $('authScreen').style.display = '';
-    setBtnLoading('loginBtn', false, 'Log In');
+    setBtnLoading('loginBtn', false, 'Log in');
     setBtnLoading('regBtn', false, 'Sign Up');
     // Sign Up needs to know whether a referral code is required BEFORE
     // anyone submits, and boot() (which normally loads settings) only runs
@@ -3410,7 +3253,7 @@ async function enterApp(){
   $('loadingScreen').style.display = 'none';
   $('app').style.display = '';
   resetAuthScreen();
-  showPage(STATE.page || 'home');
+  uiGo('home', null, { replace: true, fast: true });
   maybeAnnounceOnEntry();
   if (window._pendingLoginSuccess) { window._pendingLoginSuccess = false; notify(t('Login successful ✓')); }
   refreshAppDataInBackground(uid);
@@ -3457,7 +3300,7 @@ async function abandonUnfinishedSignup(reg){
   if (SIGNUP_UNFINISHED_CODES.indexOf(reg.code) === -1) {
     notify(reg.message || 'Could not complete registration');
     $('authScreen').style.display = '';
-    setBtnLoading('regBtn', false, 'Register');
+    setBtnLoading('regBtn', false, 'Create account');
     return;
   }
   const local = localDigits(String((STATE.user && STATE.user.email) || '').split('@')[0]);
@@ -3467,7 +3310,7 @@ async function abandonUnfinishedSignup(reg){
   showAuthTab('register');
   if (local && $('regPhone')) $('regPhone').value = (keepsLeadZero() ? '' : '0') + local;
   if ($('regReferral') && STATE.refCode) $('regReferral').value = STATE.refCode;
-  setBtnLoading('regBtn', false, 'Register');
+  setBtnLoading('regBtn', false, 'Create account');
   notify(reg.code === 'OTP_REQUIRED'
     ? 'Your sign-up was not finished. Verify your number below to finish creating your account.'
     : (reg.message || 'Your sign-up was not finished.') + ' Complete your sign-up below.');
@@ -3506,7 +3349,7 @@ async function bootFromNetwork(uid){
       $('loadingScreen').style.display = 'none';
       notify(reg.message || 'Could not complete registration');
       $('authScreen').style.display = '';
-      setBtnLoading('regBtn', false, 'Register');
+      setBtnLoading('regBtn', false, 'Create account');
       return;
     }
     window._pendingRegPin = ''; window._pendingRegPhone = ''; window._pendingRegOtpTicket = '';
@@ -3561,7 +3404,7 @@ async function bootFromNetwork(uid){
   $('loadingScreen').style.display = 'none';
   $('app').style.display = '';
   resetAuthScreen();
-  showPage(STATE.page || 'home');
+  uiGo('home', null, { replace: true, fast: true });
   maybeAnnounceOnEntry();
   if (signupFlow) { window._pendingLoginSuccess = false; notify(t('Registration successful ✓')); }
   else if (window._pendingLoginSuccess) { window._pendingLoginSuccess = false; notify(t('Login successful ✓')); }
@@ -3609,193 +3452,23 @@ async function refreshAppDataInBackground(uid){
     if (bankR.status === 'success') STATE.bankAccounts = bankR.accounts;
     if (txR.status === 'success') { STATE.transactions = txR.transactions; STATE.transactionsTruncated = !!txR.truncated; }
     saveCachedState(uid);
-    if (STATE.page === 'home') { patchHomeBalances(); paintMyAssetsInner(); }
+    try { uiOnAccountChanged(); } catch (_) {}
   } catch (_) {}
 }
 
-// ── NAV ──
-// The six bottom-nav icons are the owner's own artwork (see CLAUDE.md's
-// "Icon assets" note), shipped as PNGs in user/ rather than inline SVG --
-// the inactive state is greyed with a CSS filter, exactly as the mockups do
-// it, so one file covers both states.
-// 4 tabs now (owner's mockups), inline SVG (ICONS.*) instead of the raster
-// PNGs the other 5 sibling projects' fork all inherited -- 'assets'/
-// 'network' are the two NEW consolidated tabs (see renderAssets()/
-// renderNetwork()); 'catalog'/'products'/'referral'/'team' stay valid,
-// still-dispatchable STATE.page values (Account's own rows still route to
-// some of them as an interim measure) even though nothing on the bottom
-// bar links to them directly any more.
-var NAV_ICON_SVG = {
-  home: suppliedMemberIcon('navHome'),
-  assets: suppliedMemberIcon('navAssets'),
-  network: suppliedMemberIcon('navNetwork'),
-  account: suppliedMemberIcon('navAccount'),
-};
-// Owner: "the icon fades in and out when tapped not static and selector
-// doesn't disappear." The selector BOX is pure CSS off .navitem.active and
-// needs no help here -- it stays put. This is only for the ICON's tap
-// tap signal animation: put the class on when a thumb lands,
-// take it off when the animation ends so it can replay.
-//
-// Bound on the BAR, not on each of the six items -- one listener instead of
-// six, and it keeps working no matter how the items are re-rendered.
-// pointerdown rather than click, so the box appears the instant a thumb
-// lands rather than after the tap completes.
-var _navTapHooked = false;
-// Owner: "l also want when l tap on the product card it fades in then out,
-// but no action just it is animation but no action should be there on
-// triggering buy."
-//
-// One delegated listener on #pageHost rather than a handler per card: the
-// catalog re-renders whenever products load or refresh, and per-card
-// handlers would have to be re-attached every time.
-//
-// The card deliberately has NO onclick. Buying stays behind the Buy Now
-// button alone, and this listener bails out the moment the tap came from
-// that button (or any other control), so the acknowledgement and the
-// purchase can never be confused for one another.
-var _cardTapHooked = false;
-function hookProductCardTap(){
-  if (_cardTapHooked) return;
-  const host = $('pageHost');
-  if (!host) return;
-  _cardTapHooked = true;
-  host.addEventListener('pointerdown', e => {
-    if (!e.target.closest) return;
-    // A tap on Buy Now is a purchase, not a card acknowledgement -- let it
-    // through untouched rather than animating the whole card under it.
-    if (e.target.closest('button, a, input, select, textarea')) return;
-    const card = e.target.closest('.p-card');
-    if (!card) return;
-    // Re-adding a class already present does not restart a CSS animation
-    // (same reason hookNavTapBox() forces a reflow).
-    card.classList.remove('card-tap');
-    void card.offsetWidth;
-    card.classList.add('card-tap');
-  }, { passive: true });
-  host.addEventListener('animationend', e => {
-    // Must name the CURRENT keyframes. It read 'cardTapFade' while the
-    // animation was renamed to cardTapBounce, and the failure is silent in
-    // the worst way: the first tap animates, the class is never taken off,
-    // and every tap after that does nothing at all.
-    if (e.animationName === 'cardTapBounce' && e.target.classList)
-      e.target.classList.remove('card-tap');
-  });
-}
-function hookNavTapBox(){
-  if (_navTapHooked) return;
-  const nav = document.querySelector('.bottom-nav');
-  if (!nav) return;
-  _navTapHooked = true;
-  nav.addEventListener('pointerdown', e => {
-    const btn = e.target.closest && e.target.closest('.navitem');
-    if (!btn) return;
-    // Re-adding a class that is ALREADY on the element does not restart a
-    // CSS animation, so tapping the same tab twice in a row would do
-    // nothing the second time. Take it off and force a reflow to replay it.
-    btn.classList.remove('nav-tap');
-    void btn.offsetWidth;
-    btn.classList.add('nav-tap');
-  }, { passive: true });
-  // Clean the class off once it has played, so the next tap is a fresh run
-  // and nothing is left holding a finished animation.
-  nav.addEventListener('animationend', e => {
-    if (e.animationName === 'navTapSignal') {
-      // The animation is on the <img> INSIDE the item, so the event target
-      // is the image -- the class to clear is on its .navitem ancestor.
-      const btn = e.target.closest && e.target.closest('.navitem');
-      if (btn) btn.classList.remove('nav-tap');
-    }
-  });
-}
-function updateNavIcons(){
-  // Installed from here because this runs on every showPage() -- by the
-  // first one the bar is definitely in the DOM, and the guard above makes
-  // every later call free.
-  hookNavTapBox();
-  // Same reasoning, same lifecycle: #pageHost is in the DOM by the first
-  // showPage(), and the hook's own guard makes every later call free.
-  hookProductCardTap();
-  document.querySelectorAll('.navitem').forEach(btn => {
-    const key = btn.dataset.nav;
-    const active = key === STATE.page;
-    const slot = btn.querySelector('.nav-ic');
-    // Only written once -- reassigning the same markup on every navigation
-    // would restart the SVG in some engines and, more to the point, is
-    // simply unnecessary work on every single tab switch.
-    // Stamp the slot so an installed page which receives an updated supplied
-    // icon replaces its old markup once, without re-writing it on every tab.
-    if (slot && slot.dataset.chocoNavIcon !== key) {
-      slot.innerHTML = NAV_ICON_SVG[key] || '';
-      slot.dataset.chocoNavIcon = key;
-    }
-    btn.classList.toggle('active', active);
-  });
-}
-// Keeps balances/team stats quietly current while the app just sits open --
-// no navigation needed to see fresh numbers. Started once per page-enter
-// (idempotent -- always clears any prior timer first) and checks
-// STATE.page on every tick rather than tracking which page started it, so
-// it naturally follows the user across tabs without needing to be
-// restarted per-page. Only ever patches specific numeric fields in place
-// (never a full page rebuild) so it can't disturb the activity ticker, the
-// chest-swing animation, plan countdowns, or whichever team level/tab the
-// member currently has open.
 // ── THE LIVE LOOP ──
-//
-// Owner: "make sure that the app always listens to every content and updates
-// quickly without reloads ... l want every data to be loaded up quickly every
-// seconds, no reloads."
-//
-// A NOTE ON FIREBASE LISTENERS, because he asked for those by name: they are
-// not available to this data. Firebase here is Auth only -- who you are. Every
-// figure in the app (balances, plans, records, team, messages, settings) lives
-// in MongoDB behind choco-server, so there is no Firestore document to attach onSnapshot
-// to. The equivalent behaviour without rebuilding the backend is this: a short
-// poll that repaints IN PLACE. Nothing reloads, nothing navigates, and the
-// member cannot tell the difference. (A genuine server push would be SSE from
-// choco-server off a Mongo change stream -- a real option, and a much bigger
-// change than this.)
-//
-// What it does, and the reasons each part is not optional:
-//  * ONE timer for the whole app, following STATE.page and the open sheet on
-//    every tick rather than being restarted per screen.
-//  * setTimeout chained, not setInterval: a fixed interval cannot back off, and
-//    a stalled request under setInterval stacks up more of the same request.
-//  * PAUSED while the app is hidden. This was the old loop's real fault -- it
-//    kept hitting the backend from a phone in a pocket, all night. It kicks
-//    immediately on return, so coming back to the app shows fresh figures at
-//    once rather than after a wait.
-//  * Repaints only when the data ACTUALLY CHANGED (liveChanged below). A list
-//    rebuilt on every tick would reset scroll position and restart the reveal
-//    animation -- which is precisely the "reload" feeling he does not want.
-//  * Reads only. No money endpoint is ever called from here.
-// _liveGen invalidates work already in flight. A tick that is sitting on an
-// await when the member signs out would otherwise come back, reschedule itself
-// and keep polling a session that no longer exists.
+// One timer for the whole app: refreshes the account every beat (the wallet figure follows the member everywhere), settings on a slower beat, and
+// whatever the open page declares in its `live` hook. It only READS; no money endpoint is ever called from here. _liveGen invalidates work in
+// flight when the member signs out, and a hidden tab never polls.
 var _liveTimer = null, _liveBusy = false, _liveDelay = 0, _liveSigs = {}, _liveGen = 0;
-// Owner: "let it poll every 1 second, we have a VPS KVM1 and MongoDB flex" --
-// was 5000/floored-at-2000. The 2s floor's own reasoning (phone battery/radio
-// wake-ups, not server cost) still genuinely applies at 1s -- it is simply a
-// tradeoff the owner chose to accept now that the infra behind it is real.
-// Team/settings deliberately were NOT sped up to match -- see their own
-// comments below; neither needs per-second freshness, and hammering them at
-// 1Hz would burn battery for zero perceptible benefit.
 var LIVE_MS = 1000, LIVE_MAX_MS = 60000;
-// Team stats get their own, slower beat -- see the note at their fetch.
 var LIVE_TEAM_MS = 30000, _liveTeamAt = 0;
-// Settings get their own slower beat too -- see the note at their fetch.
 var LIVE_SETTINGS_MS = 30000, _liveSettingsAt = 0;
-// Tunable from the backend without shipping an app build. Floored at 1s:
-// below that the phone spends more time on radio wake-ups than on anything a
-// member would notice, and server.js's own livePollLimiter/livePollIpLimiter
-// (see their comment there) are sized for exactly this floor, not faster.
 function livePollMs(){
   const s = Number((STATE.settings || {}).livePollMs);
   return Math.max(1000, Number.isFinite(s) && s > 0 ? s : LIVE_MS);
 }
-// True the first time it sees a given payload, and whenever it changes after
-// that. Keyed per feed, so one busy feed cannot suppress another.
+// True the first time it sees a given payload, and whenever it changes after that. Keyed per feed.
 function liveChanged(key, value){
   const s = JSON.stringify(value);
   if (_liveSigs[key] === s) return false;
@@ -3812,118 +3485,41 @@ function scheduleLive(gen, ms){
   _liveTimer = setTimeout(() => liveTick(gen), ms);
 }
 async function liveTick(gen){
-  if (gen !== _liveGen) return;              // stopped, or restarted under us
+  if (gen !== _liveGen) return;
   if (document.hidden || _liveBusy) { scheduleLive(gen, livePollMs()); return; }
   _liveBusy = true;
   let ok = true;
-  try {
-    ok = await liveRefreshVisible();
-  } catch (_) {
-    ok = false;
-  }
+  try { ok = await liveRefreshVisible(); } catch (_) { ok = false; }
   _liveBusy = false;
-  if (gen !== _liveGen) return;              // signed out while that was in flight
-  // Steady cadence while the backend is answering; exponential backoff while it
-  // is not, so a sleeping Render instance is not hammered awake by a phone that
-  // has been left open on one screen.
+  if (gen !== _liveGen) return;
+  // Steady cadence while the backend answers; exponential backoff while it does not.
   _liveDelay = ok ? livePollMs() : Math.min(LIVE_MAX_MS, Math.max(livePollMs(), _liveDelay || 0) * 2);
   scheduleLive(gen, _liveDelay);
 }
-// Everything the member can currently see, and nothing else. Each branch
-// re-checks what is on screen AFTER its await -- a tick that started on Home
-// must not paint into Team because the member moved while it was in flight.
 async function liveRefreshVisible(){
-  const sheet = _openSheetTitle;
+  if (!STATE.user) return true;
   let ok = true;
-  // The wallet figure follows the member everywhere, so it is refreshed on
-  // every tick regardless of screen -- it is the number they care about most,
-  // and it is one small read.
   const acc = await api('/account');
   if (acc.status === 'success') {
     STATE.account = acc.account;
-    if (liveChanged('account', acc.account)) {
-      // patchHomeBalances() writes only the specific figures and no-ops on a
-      // page that has none, so it is safe on every screen -- and unlike
-      // renderAccount() it cannot reset the member's scroll position, which
-      // would read as the reload he does not want.
-      patchHomeBalances();
-    }
+    if (liveChanged('account', acc.account)) { try { uiOnAccountChanged(); } catch (_) {} }
   } else ok = false;
-
-  // Owner: "the app still serves the old data, so can't you make when it
-  // loads up without even reloading or restarting app." Settings (fees,
-  // minimums, brand name, the announcement, support contacts, the OTP
-  // toggle, product availability flags, and everything else an admin can
-  // change) were never part of this loop at all -- STATE.settings was
-  // fetched once at boot and held forever, so an admin change only ever
-  // reached an already-open session after a manual reload. Its own slower
-  // beat, like team stats right below: these change rarely (an admin
-  // action), not every few seconds, and every sheet that actually reads a
-  // setting (Deposit, Withdraw, Wallet, ...) already re-reads
-  // STATE.settings fresh at the moment it opens -- so simply keeping this
-  // object current is enough to fix them, no repaint needed there. Brand
-  // name is the one thing shown continuously on screen, so that alone gets
-  // a targeted patch, same non-disruptive pattern as patchHomeBalances()
-  // above -- never a full re-render, which would reset scroll position and
-  // read as the reload he does not want.
   if (Date.now() - _liveSettingsAt >= LIVE_SETTINGS_MS) {
     _liveSettingsAt = Date.now();
     const sr = await api('/public/settings');
     if (sr.status === 'success') {
       const changed = liveChanged('settings', sr.settings);
       STATE.settings = sr.settings || {};
-      if (changed) applyBrandName();
+      if (changed) { applyBrandName(); try { uiOnSettingsChanged(); } catch (_) {} }
     } else { _liveSettingsAt = 0; ok = false; }
   }
-
-  // An open sheet is what the member is actually looking at, so it wins over
-  // the page behind it.
-  if (sheet === 'Transaction Statement') {
-    const r = await api('/transactions');
-    if (r.status === 'success' && _openSheetTitle === 'Transaction Statement') {
-      STATE.transactions = r.transactions;
-      STATE.transactionsTruncated = !!r.truncated;
-      if (liveChanged('tx', r.transactions)) renderStatement();
-    } else if (r.status !== 'success') ok = false;
-    return ok;
-  }
-  if (sheet === 'Messages') {
-    const r = await api('/messages');
-    if (r.status === 'success' && _openSheetTitle === 'Messages') {
-      STATE.messages = r.messages;
-      if (liveChanged('messages', r.messages)) { renderMessagesList(); updateMessageBadge(); }
-    } else if (r.status !== 'success') ok = false;
-    return ok;
-  }
-
-  if (STATE.page === 'home' && !sheet) {
-    const r = await api('/investments');
-    if (r.status === 'success' && Array.isArray(r.investments)) {
-      STATE.investments = r.investments;
-      _investmentsLoadFailed = false;
-      if (!_openSheetTitle && STATE.page === 'home' && liveChanged('investments', r.investments)) paintMyAssetsInner();
-    } else ok = false;
-  } else if (STATE.page === 'assets') {
-    const [pr, ir] = await Promise.all([api('/public/products'), api('/investments')]);
-    if (pr.status === 'success') STATE.products = pr.products; else ok = false;
-    if (ir.status === 'success') {
-      STATE.investments = ir.investments;
-      _investmentsLoadFailed = false;
-    } else ok = false;
-    if (!_openSheetTitle && STATE.page === 'assets') {
-      const changedProducts = pr.status === 'success' && liveChanged('products', pr.products);
-      const changedInvestments = ir.status === 'success' && liveChanged('investments', ir.investments);
-      if (changedProducts || changedInvestments) paintAssets();
-    }
-  } else if (STATE.page === 'network') {
-    if (Date.now() - _liveTeamAt >= LIVE_TEAM_MS) {
-      _liveTeamAt = Date.now();
-      const r = await api('/team/stats');
-      if (r.status === 'success' && STATE.page === 'network' && !_openSheetTitle) {
-        STATE.teamStats = r;
-        if (liveChanged('team', r)) paintNetwork();
-      } else if (r.status !== 'success') { _liveTeamAt = 0; ok = false; }
-    }
+  // the open page's own data
+  const def = UI_PAGES[UI.cur];
+  if (def && def.live && !UI.sheets.length && !UI.dialog) {
+    const cur = UI.cur, seq = UI.seq;
+    const changed = await def.live(UI.params || {});
+    if (changed === false) ok = false;
+    else if (changed === true && cur === UI.cur && seq === UI.seq && !UI.sheets.length && !UI.dialog && !uiFormBusy()) uiRepaint();
   }
   return ok;
 }
@@ -3932,388 +3528,11 @@ function startLiveRefresh(){
   _liveDelay = livePollMs();
   scheduleLive(_liveGen, _liveDelay);
 }
-// Coming back to the app refreshes it at once. Without this the member stares
-// at whatever was on screen when they left until the next tick, which is the
-// single most visible way a polled app feels stale.
+// Coming back to the app refreshes it at once.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && _liveTimer) { _liveDelay = livePollMs(); scheduleLive(_liveGen, 0); }
 });
-window.navigatePage = function(name){
-  dismissNotify();
-  if (STATE.page === name && !document.querySelector('.sheet-bg.show,#msgDetailBg.show,#depStatusBg.show')) return;
-  return showPage(name);
-};
-window.showPage = async function(name){
-  // The page being left, captured before STATE.page is overwritten below --
-  // maybeAnnounceAfterHomeNav() needs to know what tab a member is arriving
-  // at Home FROM (Assets/Network/Account), not just that they landed on it.
-  const prevPage = STATE.page;
-  // The bottom bar now stays visible over sheets (Deposit, Withdraw, Wallet
-  // and the rest), so a tab can be tapped while one is open. Close it first,
-  // otherwise the new tab paints underneath a sheet that is still covering
-  // it and the app looks frozen.
-  //
-  // The message detail is its OWN overlay, not a sheet, and it is the only
-  // other one that stops above the bottom bar (`bottom:var(--nav-h)`, same as
-  // .sheet-bg) -- so the nav is tappable through it and the tap did nothing.
-  // Owner: "when in this message and you tap nav icons, the message screen
-  // still persists to go away unless you click on X mark."
-  //
-  // The recharge status page (.pay-page) is a full-screen task state with
-  // the bottom nav hidden while it is open. Keep its teardown here anyway so
-  // any programmatic tab change also dismisses the overlay cleanly.
-  //
-  // Unlike the other two it owns NO history entry (openDepositStatusModal
-  // does not pushState), so it must not be counted in `spent` below --
-  // retiring an entry it never pushed would walk the member off the app's
-  // first entry and drop them out of the app.
-  //
-  // Closing the page does NOT stop the poll, deliberately: a payment is still
-  // in flight at the provider, pollDepositStatus() keeps running and still
-  // refreshes Records when it settles.
-  //
-  // Other overlays cover the full viewport too, so a tab change cannot be
-  // triggered from underneath them.
-  //
-  // Both overlays own a history entry, and they must be unwound with ONE
-  // history call: two history.back()s in a single tick is the exact race this
-  // file has already been bitten by (see openManualPayOverlay's note on a
-  // pushState racing a still-pending back). So closeSheet is told to leave
-  // history alone and a single go(-n) retires both entries, firing one
-  // popstate that finds everything already closed and does nothing.
-  const detailOpen = !!($('msgDetailBg') && $('msgDetailBg').classList.contains('show'));
-  const sheetOpen = !!document.querySelector('.sheet-bg.show');
-  const payOpen = !!($('depStatusBg') && $('depStatusBg').classList.contains('show'));
-  if (detailOpen) $('msgDetailBg').classList.remove('show');
-  if (payOpen) {
-    $('depStatusBg').classList.remove('show');
-    document.body.classList.remove('deposit-status-open');
-    unlockBodyScroll();
-  }
-  // Owner: "some notifies take long to go away even when you've clicked in
-  // another category, it still keep showing." notify()'s own 3.6s timer only
-  // ever gets reset by ANOTHER notify() call -- switching tabs never touched
-  // it, so a toast that fired moments before a tab tap rode out its full
-  // remaining time floating over whatever screen the member had already
-  // moved on to. Torn down here alongside the other overlays this same
-  // function already tears down on a tab change. Deliberately NOT routed
-  // through closeNotify(): that fires the pending onClose callback (e.g. the
-  // insufficient-balance toast's "send them to Deposit"), and a member
-  // tapping a different tab is not acknowledging the toast -- it must not
-  // ALSO force a navigation neither the toast nor the tap asked for.
-  dismissNotify();
-  if (sheetOpen && typeof closeSheet === 'function') closeSheet({ navigating: true, keepHistory: true });
-  // payOpen is deliberately absent from this count -- it pushes no history
-  // entry, so including it would retire someone else's.
-  const spent = (detailOpen ? 1 : 0) + (sheetOpen ? 1 : 0);
-  if (spent) history.go(-spent);
-  if (name === 'products') name = 'home';
-  else if (name === 'catalog') name = 'assets';
-  else if (name === 'team' || name === 'referral') { name = 'network'; }
-  STATE.page = name;
-  updateNavIcons();
-  if (name === 'home') {
-    // Deliberately NOT awaited: renderHome() does its own account/investments
-    // refresh (a real network round trip even on a cache-hit repaint), and
-    // the announcement decision below depends only on STATE.settings, not on
-    // that data at all -- awaiting it first would add a real, needless delay
-    // before the dialog could ever show. paintHome()'s synchronous portion
-    // still runs in this same tick either way (everything in renderHome()
-    // before its own first `await` executes before control returns here), so
-    // Home's paint ordering is unaffected -- only the announcement's own
-    // timing depends on this not being awaited.
-    renderHome();
-    maybeAnnounceAfterHomeNav(prevPage);
-  }
-  else if (name === 'assets') await renderAssets();
-  else if (name === 'network') await renderNetwork();
-  else if (name === 'account') await renderAccount();
-  startLiveRefresh();
-};
-// Announcement dialog, reintroduced (owner: "we are going to introduce
-// announcement dialog, so it will have channel and email buttons shaking
-// and glowing, the cancel X sign will be top right... it opens from middle
-// as usual and also just like mechanism of previous chipz clicking back to
-// home stimulates it"). Was removed entirely in an earlier round (see
-// choco/CLAUDE.md's "Design system" section) -- maybeShowAnnouncement() was
-// deliberately kept as a no-op rather than deleted specifically so
-// maybeAnnounceAfterSheet()'s five call sites never needed touching either
-// time; this round just gives it a real body again. Content (annTitle/
-// annBody) and the WhatsApp/email CTAs (whatsappGroup/telegramGroup) reuse
-// the exact same admin settings and rendering pattern openSupportSheet()
-// already established -- one set of contact fields, two places they show.
-window.closeAnnouncement = function(){
-  const bg = $('annBg');
-  if (bg) bg.classList.remove('show');
-  if (!isScrollLockOverlayOpen()) unlockBodyScroll();
-};
-function maybeShowAnnouncement(){
-  const s = STATE.settings || {};
-  if (!s.annEnabled || !(s.annTitle || s.annBody)) return;
-  const bg = $('annBg'), sheet = $('annSheet');
-  if (!bg || !sheet) return;
-  const ctas = [];
-  if (s.whatsappGroup) ctas.push(`<a class="whatsapp" href="${esc(s.whatsappGroup)}" target="_blank" rel="noopener">${ICONS.whatsapp}<span>WhatsApp Channel</span></a>`);
-  if (s.telegramGroup) ctas.push(`<a class="telegram" href="${esc(s.telegramGroup)}" target="_blank" rel="noopener">${ICONS.telegram}<span>Telegram Group</span></a>`);
-  sheet.innerHTML = `
-    <button class="ann-close" onclick="closeAnnouncement()" aria-label="Close">${ICONS.x}</button>
-    <div class="ann-mark">${ICONS.megaphone}</div>
-    ${s.annTitle ? `<h3 class="ann-title">${esc(s.annTitle)}</h3>` : ''}
-    ${s.annBody ? `<p class="ann-body">${esc(s.annBody)}</p>` : ''}
-    ${ctas.length ? `<div class="ann-cta">${ctas.join('')}</div>` : ''}
-  `;
-  bg.classList.add('show');
-  lockBodyScroll();
-}
-
-// ── HOME ──
-// Cache-first: a page revisit paints instantly from whatever STATE already
-// holds (no network wait, no loading affordance needed), then a background
-// fetch quietly brings it up to date. `patchHomeBalances()` updates just the
-// 3 money figures in place afterward (and on a standing timer via
-// startLiveRefresh()) without rebuilding the page -- rebuilding would tear
-// down and restart the ticker/chest-swing animations every few seconds.
-async function renderHome(){
-  const hadCache = !!STATE.account;
-  const hadInvestments = Array.isArray(STATE.investments);
-  if (hadCache) paintHome();
-  const [accR, invR] = await Promise.all([ api('/account'), api('/investments') ]);
-  if (accR.status === 'success') STATE.account = accR.account;
-  if (invR.status === 'success' && Array.isArray(invR.investments)) {
-    STATE.investments = invR.investments;
-    _investmentsLoadFailed = false;
-  } else if (!hadInvestments) {
-    _investmentsLoadFailed = true;
-  }
-  if (STATE.page !== 'home') return; // navigated away while awaiting
-  if (hadCache) patchHomeBalances(); else paintHome();
-  paintMyAssetsInner();
-  // The envelope button's unread dot. Fetched once per Home entry, AFTER
-  // the paint (never blocking it) and patched in place via
-  // updateMessageBadge() so it can't tear down the ticker/chest animation.
-  const msgR = await api('/messages');
-  if (msgR.status === 'success') STATE.messages = msgR.messages;
-  if (STATE.page === 'home') updateMessageBadge();
-}
-// The Home banner has two states: an admin-set still image, or the built-in
-// striped fallback with the brand tagline. (The admin-uploadable video
-// banner was removed entirely -- owner: "video banner remove it" -- along
-// with the preload-during-boot wait it needed, which was costing up to 4s
-// of the loading screen on a first open after every upload.)
-function homeBannerInnerHtml(st){
-  if (STATE.homeBanner) return `<img src="${esc(STATE.homeBanner)}" alt="" onerror="this.style.display='none'">`;
-  return `<div class="hb-stripes"></div>`;
-}
-// ── HOME BANNER CAROUSEL (owner: "those slide images will be uploaded
-// from admin panel") ──
-// Only kicks in when there is more than one image to actually rotate
-// between -- a single image renders exactly as it always has (no dots,
-// nothing to cycle). Slide 1 is STATE.homeBanner (the original, pre-
-// carousel slot); slides 2/3 are the banner2/banner3 admin uploads.
-function homeCarouselSlides(){
-  const slides = [STATE.homeBanner].concat(STATE.homeSlides2n3 || []).filter(Boolean);
-  return slides.length > 1 ? slides : null;
-}
-function homeBannerBlockHtml(st){
-  const slides = homeCarouselSlides();
-  if (!slides) return `<div class="home-banner">${homeBannerInnerHtml(st)}</div>`;
-  return `<div class="home-banner" id="homeCarouselTrack"><div class="hb-fade-stack">
-    <img class="hb-fade-current" src="${esc(slides[0])}" alt="">
-    <img class="hb-fade-next" src="${esc(slides[1])}" alt="">
-  </div></div>`;
-}
-var _homeCarouselTimer = null;
-var _homeCarouselIdx = 0;
-// Self-terminating on the next tick once Home's own DOM nodes are gone --
-// same idiom this file already uses for the check-in countdown and the
-// turntable spin timer, so navigating away never leaves this ticking
-// against a detached node.
-function startHomeCarousel(){
-  if (_homeCarouselTimer) { clearInterval(_homeCarouselTimer); _homeCarouselTimer = null; }
-  const slides = homeCarouselSlides();
-  if (!slides) return;
-  _homeCarouselIdx = 0;
-  _homeCarouselTimer = setInterval(() => {
-    const wrap = document.getElementById('homeCarouselTrack');
-    const stack = wrap && wrap.querySelector('.hb-fade-stack');
-    const current = stack && stack.querySelector('.hb-fade-current');
-    const next = stack && stack.querySelector('.hb-fade-next');
-    if (!stack || !current || !next) {
-      clearInterval(_homeCarouselTimer); _homeCarouselTimer = null; return;
-    }
-    if (stack.classList.contains('hb-crossfading')) return;
-    const nextIdx = (_homeCarouselIdx + 1) % slides.length;
-    const afterIdx = (nextIdx + 1) % slides.length;
-    const preload = new Image();
-    preload.onload = () => {
-      next.src = slides[nextIdx];
-      requestAnimationFrame(() => stack.classList.add('hb-crossfading'));
-      setTimeout(() => {
-        current.src = slides[nextIdx];
-        next.src = slides[afterIdx];
-        _homeCarouselIdx = nextIdx;
-        stack.classList.add('hb-fade-reset');
-        stack.classList.remove('hb-crossfading');
-        void stack.offsetWidth;
-        stack.classList.remove('hb-fade-reset');
-      }, 760);
-    };
-    preload.onerror = () => { _homeCarouselIdx = nextIdx; };
-    preload.src = slides[nextIdx];
-  }, 4500);
-}
-function paintHome(){
-  const a = STATE.account || {};
-  const st = STATE.settings || {};
-  const unread = (STATE.messages || []).filter(m => !m.read).length;
-  const bal = Number(a.walletBalance) || 0;
-  const balText = fmtUGX(bal);
-  // Owner's mockup: logo + tagline header, a 3-stat/wallet block and an
-  // inline Daily Check-in card all live on Home now (previously the balance
-  // lived on Account only, and Daily Check-in was sheet-only). The
-  // Home now renders only the surfaces that belong to Choco's current design.
-  let html = `
-<div class="home-brand-title"><img id="homeBrandLogo" class="home-brand-logo" alt=""${STATE.brandLogo ? ` src="${esc(STATE.brandLogo)}"` : ''} style="display:${STATE.brandLogo ? 'block' : 'none'}" onerror="this.style.display='none'"><span>${esc(brandName())}</span></div>
-${homeBannerBlockHtml(st)}
-<div class="home-actions">
-  <button class="home-action" onclick="openDepositSheet()">
-    <span class="badge">${suppliedMemberIcon('deposit')}</span><span class="lbl">Recharge</span>
-  </button>
-  <button class="home-action" onclick="openWithdrawSheet()">
-    <span class="badge">${suppliedMemberIcon('withdraw')}</span><span class="lbl">Withdraw</span>
-  </button>
-  <button class="home-action" onclick="navigatePage('network')">
-    <span class="badge">${suppliedMemberIcon('invite')}</span><span class="lbl">Invite</span>
-  </button>
-  <button class="home-action" onclick="openSupportGroup()">
-    <span class="badge">${suppliedMemberIcon('support')}</span><span class="lbl">Support</span>
-  </button>
-</div>
-<div class="wallet-bal-card">
-  <div class="wbc-row1">
-    <span class="wbc-lbl">Total Wallet Balance</span>
-  </div>
-  <div class="wbc-row2">
-    <span class="mono wbc-amt" id="homeWalletBalance">${esc(balText)}</span>
-  </div>
-</div>
-<div class="home-stat-row">
-  <div class="home-stat"><span class="hs-ic hs-gold">${ICONS.coinsStack}</span><div class="hs-lbl">Cumulative Earnings</div><div class="mono hs-val hs-gold-txt" id="homeTotalEarned">${esc(fmtUGX(Number(a.totalEarned) || 0))}</div></div>
-  <div class="home-stat"><span class="hs-ic hs-red">${ICONS.arrowDownCircle}</span><div class="hs-lbl">Total Recharges</div><div class="mono hs-val hs-red-txt" id="homeTotalDeposited">${esc(fmtUGX(Number(a.totalDeposited) || 0))}</div></div>
-  <div class="home-stat"><span class="hs-ic hs-dark">${ICONS.arrowUpCircle}</span><div class="hs-lbl">Total Withdrawals</div><div class="mono hs-val" id="homeTotalWithdrawn">${esc(fmtUGX(Number(a.totalWithdrawn) || 0))}</div></div>
-</div>
-<div class="checkin-card">
-  <span class="cic-gift">${ICONS.checkinCalendar}</span>
-  <div class="cic-text">
-    <div class="cic-title">Daily Check-in</div>
-    <div class="cic-sub">Check in daily to receive rewards and grow your earnings!</div>
-  </div>
-  <button class="cic-btn" onclick="openCheckinSheet()">Check In</button>
-</div>
-${ttEnabled() ? ttHomeCardHtml() : ''}
-<section class="home-my-assets" aria-label="My Assets">
-  <h2>My Assets</h2>
-  <div id="myAssetsInner">${myAssetsInnerHtml()}</div>
-</section>
-<div style="height:8px;"></div>`;
-  $('pageHost').innerHTML = '<div class="reveal-in">' + html + '</div>';
-  startHomeCarousel();
-}
-function patchHomeBalances(){
-  const account = STATE.account || {};
-  for (const [id, key] of [['homeWalletBalance','walletBalance'], ['homeTotalEarned','totalEarned'], ['homeTotalDeposited','totalDeposited'], ['homeTotalWithdrawn','totalWithdrawn']]) {
-    const el = $(id);
-    if (el) el.textContent = fmtUGX(account[key]);
-  }
-}
-// THE single place this app works out what a product pays. /public/products
-// already sends resolved expectedReturn/cycle/dailyPayout figures computed
-// by the same code that credits the money, so the normal path here is just
-// to read them. The fallback exists only for a client running against an
-// older build of the server, and it mirrors server.js's
-// productExpectedReturn() exactly: the per-product multiplier wins over a
-// stored expectedReturn, which wins over the global x30.
-// Do not re-derive a payout anywhere else. Three screens each had their own
-// slightly different formula before this, and once a multiplier was set on a
-// product that still carried an inherited expectedReturn, the card and the
-// buy-confirm dialog quoted a total the server was never going to pay.
-function planFigures(p){
-  const price = Number(p.price) || 0;
-  const cycle = Number(p.cycle) || 150;
-  const stored = Number(p.expectedReturn);
-  const daily = Number(p.dailyPayout);
-  // dailyPayout is only ever present on the resolved server view, so its
-  // presence is what tells us expectedReturn has already been worked out.
-  if (Number.isFinite(daily) && daily > 0 && Number.isFinite(stored) && stored > 0)
-    return { price, cycle, expected: Math.round(stored), daily };
-  const mult = Number(p.multiplier);
-  const expected = (Number.isFinite(mult) && mult > 0) ? Math.round(price * mult)
-    : (Number.isFinite(stored) && stored > 0) ? Math.round(stored)
-    : Math.round(price * 30);
-  return { price, cycle, expected, daily: Math.round(expected / cycle) };
-}
-// One shared product-card renderer for Home's strip and the Products tab,
-// so the two can never drift apart visually.
-function productCardHtml(p){
-  const { expected, cycle, daily: dailyPayout } = planFigures(p);
-  const initial = esc(String(p.name || '').replace(/[^0-9]/g, '') || String(p.name || '?').trim()[0] || '?');
-  const img = p.image
-    // outerHTML, NOT parentNode.innerHTML: the product name now lives inside
-    // .p-img alongside this image, so replacing the parent's contents would
-    // take the name down with the broken image. This swaps out the <img>
-    // alone.
-    // The inner quotes must be HTML entities: the browser decodes them before the
-    // handler is compiled, so the fallback markup is valid JS. Bare quotes here
-    // would make the whole onerror a syntax error and no glyph would ever show.
-    ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" onerror="this.outerHTML='&lt;div class=&quot;glyph&quot;&gt;${initial}&lt;/div&gt;'">`
-    : `<div class="glyph">${initial}</div>`;
-  return `
-  <div class="p-card">
-    <div class="p-img">${img}<div class="p-name">${esc(p.name)}</div></div>
-    <div class="p-body">
-      <div class="p-stats">
-        <div class="p-stat"><div class="k">Price</div><div class="v">${fmtUGXCents(p.price)}</div></div>
-        <div class="p-stat"><div class="k">Days</div><div class="v">${cycle}</div></div>
-        <div class="p-stat"><div class="k">Daily</div><div class="v">${fmtUGXCents(dailyPayout)}</div></div>
-        <div class="p-stat warm"><div class="k">Total</div><div class="v">${fmtUGXCents(expected)}</div></div>
-      </div>
-      ${productCtaHtml(p)}
-    </div>
-  </div>`;
-}
-// ── A PRODUCT'S BUY BUTTON, INCLUDING ITS SCHEDULE ──
-//
-// Owner: "make when l can time any product on its opening duration ie it can
-// say coming soon in hh:mm:ss ... or even just putting as it is that coming
-// soon." Three states, decided by the SERVER (publicProductView sends isOpen /
-// openMode / opensAt):
-//   open           -> Buy Now
-//   'soon'         -> "Coming Soon", no clock. The plain checkbox.
-//   'until'/'window' -> "Coming soon in HH:MM:SS", ticking down to opensAt.
-//
-// opensAt is an absolute epoch millisecond from the server, never a duration.
-// A window like "opens 14:00" means 14:00 in EAT; computing that on the phone
-// would be wrong by hours for anyone whose clock is set to another zone, and
-// wrong by however far their clock has drifted.
-//
-// The button stays disabled either way; the countdown is a courtesy. The server
-// re-checks the schedule inside /invest/create, so a card left open on screen
-// as a window closes cannot be used to slip a purchase through.
-function productCtaHtml(p){
-  const open = p.isOpen !== false && !p.comingSoon;
-  if (open) {
-    return `<button class="primary-button p-cta" onclick="openInvestConfirm('${esc(p.key)}',this)">Buy Asset</button>`;
-  }
-  const at = Number(p.opensAt) || 0;
-  if (!at || p.openMode === 'soon' || p.comingSoon) {
-    return '<button class="primary-button p-cta" disabled>Coming Soon</button>';
-  }
-  return `<button class="primary-button p-cta" disabled data-opens-at="${at}">`
-    + `Coming soon in ${fmtCountdown(at - Date.now())}</button>`;
-}
-// HH:MM:SS, and days folded into the hours rather than shown separately -- a
-// product opening in two days reads "48:00:00", which is still a countdown. A
-// finished one reads 00:00:00 rather than going negative.
+// HH:MM:SS, days folded into the hours: a product opening in two days reads "48:00:00". A finished one reads 00:00:00.
 function fmtCountdown(ms){
   let s = Math.max(0, Math.floor(Number(ms) / 1000));
   const h = Math.floor(s / 3600); s -= h * 3600;
@@ -4321,778 +3540,14 @@ function fmtCountdown(ms){
   const pad = n => String(n).padStart(2, '0');
   return pad(h) + ':' + pad(m) + ':' + pad(s);
 }
-// One timer for every scheduled card on screen. Cleared and restarted by
-// whichever screen paints them, the same shape startPlanCountdowns() uses.
-// When a card's moment arrives it re-fetches the catalog once, so the button
-// becomes Buy Now on its own -- without that the member would sit watching
-// 00:00:00 until they navigated away and back.
-var _openCountdownTimer = null;
-function startProductCountdowns(){
-  if (_openCountdownTimer) { clearInterval(_openCountdownTimer); _openCountdownTimer = null; }
-  const tick = () => {
-    const nodes = document.querySelectorAll('[data-opens-at]');
-    if (!nodes.length) { clearInterval(_openCountdownTimer); _openCountdownTimer = null; return; }
-    let due = false;
-    nodes.forEach(el => {
-      const left = Number(el.getAttribute('data-opens-at')) - Date.now();
-      if (left <= 0) { due = true; el.textContent = 'Opening…'; return; }
-      el.textContent = 'Coming soon in ' + fmtCountdown(left);
-    });
-    if (due) {
-      clearInterval(_openCountdownTimer); _openCountdownTimer = null;
-      refreshCatalogNow();
-    }
-  };
-  tick();
-  _openCountdownTimer = setInterval(tick, 1000);
-}
-async function refreshCatalogNow(){
-  const r = await api('/public/products');
-  if (r.status === 'success') {
-    STATE.products = r.products;
-    if (STATE.page === 'assets') paintAssets();
-  }
-}
-// Opens whichever community channel the admin configured. Kept separate
-// from Help Centre (the Service button) so the two tiles do different things.
-window.openChannelLink = function(){
-  const st = STATE.settings || {};
-  const url = st.telegramGroup || st.telegramChannel || '';
-  if (!url) { notify('No channel link is set yet.'); return; }
-  window.open(url, '_blank', 'noopener');
-};
-
-// ── ASSETS (owner's 4th mockup round) ──
-// "All Assets" is the mockup's own compact row layout -- a small thumbnail,
-// name, an inline Price/Duration/Daily Cashback/Total Return strip, and a
-// pill Purchase button -- built fresh rather than reusing productCardHtml()'s
-// larger vertical card (explicitly what the owner asked NOT to reuse). It
-// still shares the underlying data/logic that card uses: planFigures() for
-// the figures and productCtaHtml()/openInvestConfirm() for the buy button
-// and its open/soon/countdown states, so nothing about how a purchase
-// actually works changed, only how the row looks.
-//
-window.switchAssetsTab = function(tab){
-  showPage(tab === 'mine' ? 'home' : 'assets');
-};
-async function renderAssets(){
-  const previousProducts = JSON.stringify(STATE.products);
-  const hadProducts = (STATE.products || []).length > 0;
-  if (hadProducts) paintAssets();
-  else $('pageHost').innerHTML = '<div style="min-height:55vh;display:flex;align-items:center;justify-content:center;">' + MINI_RING_LOADER + '</div>';
-  const pr = await api('/public/products');
-  if (pr.status === 'success' && Array.isArray(pr.products)) STATE.products = pr.products;
-  if (STATE.page !== 'assets') return; // navigated away while awaiting
-  if (!hadProducts || previousProducts !== JSON.stringify(STATE.products)) paintAssets();
-}
-function assetRowHtml(p){
-  const { expected, cycle, daily } = planFigures(p);
-  const initial = esc(String(p.name || '?').trim()[0] || '?');
-  const img = p.image
-    ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" onerror="this.outerHTML='&lt;div class=&quot;ar-glyph&quot;&gt;${initial}&lt;/div&gt;'">`
-    : `<div class="ar-glyph">${initial}</div>`;
-  return `
-  <div class="asset-row">
-    <div class="asset-thumb">${img}</div>
-    <div class="asset-body">
-      <div class="asset-name">${esc(p.name)}</div>
-      <div class="asset-stats">
-        <span>Cost <b class="mono">${fmtUGX(Number(p.price) || 0)}</b></span>
-        <span>Term <b>${cycle} Days</b></span>
-        <span>Daily Yield <b class="mono">${fmtUGX(daily)}</b></span>
-        <span>Expected Return <b class="mono">${fmtUGX(expected)}</b></span>
-      </div>
-      ${productCtaHtml(p)}
-    </div>
-  </div>`;
-}
-function paintAssets(){
-  const products = STATE.products || [];
-  const html = `
-<div class="member-page-title">Assets</div>
-<div id="assetsBody" style="padding:0 10px;">
-  ${products.length ? products.map(assetRowHtml).join('') : '<div class="list-empty">No assets yet.</div>'}
-</div>
-<div style="height:20px;"></div>`;
-  $('pageHost').innerHTML = '<div class="reveal-in">' + html + '</div>';
-  startProductCountdowns();
-}
-// ── REFERRAL (own tab) ──
-// Owner: "introduce a new nav icon just between my products and team, it is
-// called referral, so here there will be that banner and referral link and
-// instruction, so remove them from team and they come here to this tab."
-// The address the member's INVITE LINK should carry -- a random one of his
-// own country's short addresses, picked by the server. Asked for on every
-// open of this screen, which is the point: owner "not login session changes
-// rotation of a link but also clicking back there to that section of copying
-// referral code, a server looks for another subdomain of that very country
-// randomly." Going back to Referral picks again, so over time every one of
-// the country's addresses gets used.
-//
-// The last pick is kept in STATE so a repeat open paints the rotated link
-// immediately instead of flashing the address the member is browsing on.
-// And a failure is silent by design: the link falls back to this origin,
-// which is always a working invite.
+// The Invite link points at the app's own address in the short form <origin>/code=<code>.
 function refreshShareHost(){ STATE.shareHost = ''; return Promise.resolve(); }
-// Random 4-character addresses (h6re.<domain>, suag.<domain>, 7wht.<domain>): a fresh one on every Share open and every Copy. The server names the
-// domain (settings.shareDomain, set by deploy/set-wildcard.sh); with none set, or when the app is open somewhere else, the link keeps this origin.
-var SHARE_LABEL_RESERVED = ['cay43cfo'];                    // the admin panel's own address
-function shareRand(n){
-  try { const a = new Uint32Array(1); window.crypto.getRandomValues(a); return a[0] % n; } catch (_) { return Math.floor(Math.random() * n); }
-}
-function shareLabel(){
-  const all = 'abcdefghijklmnopqrstuvwxyz0123456789', letters = 'abcdefghijklmnopqrstuvwxyz';
-  let out = '';
-  for (let i = 0; i < 4; i++) out += all[shareRand(all.length)];
-  if (/^\d+$/.test(out)) out = letters[shareRand(letters.length)] + out.slice(1);   // never all digits
-  return SHARE_LABEL_RESERVED.indexOf(out) >= 0 ? shareLabel() : out;
-}
-// Invite links use ONE fixed address, the app's own (https://app.<domain>), and the short form <origin>/code=<code> (owner: "let it just have
-// https://app.choco.example.com/code=qbnt7kcf, so the path will be shortened"). The random 4-letter addresses are no longer handed out.
 function shareOrigin(){
   const d = String((STATE.settings || {}).shareDomain || '').toLowerCase();
   const h = location.hostname.toLowerCase();
   if (!d || location.protocol !== 'https:' || !(h === d || h.endsWith('.' + d))) return location.origin;
   return 'https://app.' + d;
 }
-// ── MY ASSETS investment helpers ──
-var _investmentsLoadFailed = false;
-var MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function fmtDay(value){
-  if (!value) return '—';
-  const d = new Date(typeof value === 'number' ? value : String(value));
-  if (isNaN(d.getTime())) return '—';
-  // Owner: "even bought should carry the time bought at."
-  // 24-hour, matching the ledger's own "23:21" and the plan countdown's
-  // HH:MM:SS -- one clock across the app, and no am/pm to misread. The
-  // getters are LOCAL, so a member in Kampala sees the moment they tapped
-  // Buy, not the UTC instant the server wrote down.
-  const t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-  return d.getDate() + ' ' + MONTHS_SHORT[d.getMonth()] + ' ' + d.getFullYear() + ' at ' + t;
-}
-// Choco's compact triangle activity mark. It remains because the live payment
-// polling screen still uses it as its processing indicator.
-var PLAN_SPIN = '<span class="pspin" aria-hidden="true">'
-  + '<span class="pspin-orbit"><i class="pspin-chip"></i><i class="pspin-chip"></i><i class="pspin-chip"></i></span>'
-  + '<span class="pspin-glow"></span><span class="pspin-core"></span></span>';
-// Payment polling has its own branded mark so the provider's legacy artwork
-// can never leak onto this page. Keep the motion self-contained in CSS and
-// leave the product-row PLAN_SPIN unchanged.
-var DEPOSIT_POLL_SPIN = '<svg class="dep-poll-loader" viewBox="0 0 120 120" role="img" aria-label="Processing payment">'
-  + '<circle class="dep-poll-track" cx="60" cy="60" r="50"/>'
-  + '<circle class="dep-poll-arc dep-poll-arc-one" cx="60" cy="60" r="50"/>'
-  + '<circle class="dep-poll-track" cx="60" cy="60" r="40"/>'
-  + '<circle class="dep-poll-arc dep-poll-arc-two" cx="60" cy="60" r="40"/>'
-  + '<circle class="dep-poll-track" cx="60" cy="60" r="30"/>'
-  + '<circle class="dep-poll-arc dep-poll-arc-three" cx="60" cy="60" r="30"/>'
-  + '<path class="dep-poll-drop" d="M60 41c-6.1 9-14 17.2-14 25.8a14 14 0 0 0 28 0C74 58.2 66.1 50 60 41Z"/>'
-  + '<path class="dep-poll-highlight" d="M54.5 66.2c.5 3.7 2.7 5.8 6.4 6.2-1.3 1.7-3.2 2.6-5.2 2.3-3.4-.6-5.5-3.6-5.1-7 .2-1.6 1.2-3.2 2.8-4.7.2 1.1.6 2.2 1.1 3.2Z"/>'
-  + '</svg>';
-// Every figure this screen shows about one plan, worked out in one place so
-// the summary band and the row can never disagree.
-function planStats(inv){
-  // The CYCLE LENGTH -- the "of 30" in "Day 4 of 30", and what daysLeft counts
-  // down from. /invest/create always stamps payoutsTotal onto the investment,
-  // so that is the answer for anything bought through the app -- but a document
-  // written before that field existed has none, and a bare `|| 150` would then
-  // measure a plan against 150 days regardless of the cycle it was actually
-  // sold on: a 30-day plan four days in would say "Day 4 of 150" and claim 146
-  // days left. Fall back through the product's own cycle and the platform
-  // default before resorting to a constant.
-  const prod = (STATE.products || []).find(p => p.key === inv.tierKey);
-  const total = Number(inv.payoutsTotal)
-    || (prod && Number(prod.cycle))
-    || Number((STATE.settings || {}).cycleDays)
-    || 150;
-  const made = Math.min(Number(inv.payoutsMade) || 0, total);
-  const expected = Number(inv.expectedReturn) || 0;
-  const earned = Number(inv.paidOut) || 0;
-  const matured = inv.status === 'matured' || made >= total;
-  return {
-    total, made, expected, earned, matured,
-    amount: Number(inv.amount) || 0,
-    daily: Number(inv.dailyPayout) || 0,
-    // What is still to come. Clamped at zero so a plan that over-paid by a
-    // rounding shilling never shows a negative "left to earn".
-    remaining: Math.max(0, expected - earned),
-    daysLeft: Math.max(0, total - made),
-    createdMs: new Date(inv.createdAt || Date.now()).getTime(),
-  };
-}
-function myAssetRowHtml(inv){
-  const st = planStats(inv);
-  const p = (STATE.products || []).find(x => x.key === inv.tierKey) || {};
-  const name = inv.tierLabel || p.name || 'Asset';
-  const initial = esc(String(name || '?').trim()[0] || '?');
-  const thumb = p.image
-    ? `<img src="${esc(p.image)}" alt="" onerror="this.outerHTML='&lt;span&gt;${initial}&lt;/span&gt;'">`
-    : `<span>${initial}</span>`;
-  const progress = st.total > 0 ? Math.max(0, Math.min(100, (st.made / st.total) * 100)) : 0;
-  return `
-  <div class="my-asset-row ${st.matured ? 'done' : ''}">
-    <div class="mar-head">
-      <div class="mar-thumb">${thumb}</div>
-      <div class="mar-id">
-        <div class="mar-name">${esc(name)}</div>
-        <div class="mar-date">${esc(fmtDay(inv.createdAt))}</div>
-      </div>
-      <span class="mar-status">${st.matured ? 'Completed' : 'Ongoing'}</span>
-    </div>
-    <div class="mar-values">
-      <div><span>Invested</span><b class="mono">${fmtUGXCents(st.amount)}</b></div>
-      <div><span>Earned</span><b class="mono">${fmtUGXCents(st.earned)}</b></div>
-      <div><span>${st.matured ? 'Return' : 'Daily'}</span><b class="mono">${fmtUGXCents(st.matured ? st.expected : st.daily)}</b></div>
-    </div>
-    <div class="mar-progress"><i style="width:${progress}%"></i></div>
-    <div class="mar-foot">
-      <span>${st.matured ? 'Finished' : `Day ${st.made} of ${st.total}`}</span>
-      <span>${st.matured ? fmtUGXCents(st.expected) + ' paid' : fmtUGXCents(st.remaining) + ' remaining'}</span>
-    </div>
-  </div>`;
-}
-function myAssetsInnerHtml(){
-  const investments = (STATE.investments || []).filter(i => i.status === 'active' || i.status === 'matured');
-  if (!Array.isArray(STATE.investments) && _investmentsLoadFailed) {
-    return '<div class="my-assets-empty">Could not load your assets.</div>';
-  }
-  if (!investments.length) return '<div class="my-assets-empty">No investments yet. Browse Assets to get started.</div>';
-  return '<div class="my-assets-list">' + investments.map(myAssetRowHtml).join('') + '</div>';
-}
-function paintMyAssetsInner(){
-  const box = document.getElementById('myAssetsInner');
-  if (!box) return;
-  box.innerHTML = myAssetsInnerHtml();
-}
-// Live-ticking "Next cashback in HH:MM:SS" on each active plan card. Cleared
-// whenever the page changes away from My Products so it never keeps ticking
-// (and leaking a timer) in the background.
-// ── TEAM ──
-// subagent-audit-caught: same stale-deferred-repaint class Round 59 fixed
-// for Withdraw/Withdrawal Accounts, here on Team -- tapping
-// a not-yet-cached level then quickly tapping back to an already-cached
-// one used to let the first tap's slow fetch land later and silently
-// replace the visible (different) level's member list.
-var _activeTeamLevel = null;
-window.switchTeamLevel = async function(level){
-  _activeTeamLevel = level;
-  document.querySelectorAll('.lv-switcher .lv').forEach(s => s.classList.toggle('on', Number(s.dataset.level)===level));
-  // Keep the Commission Rate card in step with the selected level -- it
-  // shows that level's own rate and member count in the mockup, not L1's.
-  const t = STATE.teamStats || {}, rates = t.commRates || {}, team = t.team || {};
-  const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  setTxt('teamCommLevelLabel', 'Level ' + level);
-  setTxt('teamCommPct', (rates['l' + level] != null ? rates['l' + level] : 0) + '%');
-  setTxt('teamCommMembers', ((team['l' + level]) || 0) + ' Members');
-  if (!STATE.teamMembers[level]) {
-    // The downline for a level that has not been fetched yet takes a real
-    // round trip, and until this the box simply stayed as whatever the
-    // PREVIOUS level had rendered -- so tapping Level 2 looked like Level 1's
-    // members had been re-listed under a different heading, which is worse
-    // than looking slow. Owner: "add the other loader ... while Loading users
-    // on team of specific level ... it will be 4 triangles not Loading...".
-    //
-    // Painted BEFORE the await, and only for a level with nothing cached: a
-    // level already in STATE.teamMembers renders instantly and a spinner that
-    // flashes for one frame reads as a glitch.
-    const box = $('teamMembersBox');
-    if (box) box.innerHTML = teamLoadingHtml();
-    const r = await api('/team/members?level=' + level);
-    STATE.teamMembers[level] = r.status === 'success' ? r.members : [];
-  }
-  if (_activeTeamLevel === level) renderTeamMembers(level);
-};
-// The orbiting-chips mark, centred, while a list is in flight. PLAN_SPIN is
-// the same markup the ongoing-plan rows and the payment page use -- every
-// length inside it is a fraction of --s, so one mark serves 32px, 56px and
-// 150px with no second copy and no second set of keyframes.
-function teamLoadingHtml(){ return '<div class="list-loading">' + MINI_RING_LOADER + '</div>'; }
-// The boot screen's own three-ring mark, reused small wherever a section
-// needs an in-app "loading" indicator (Owner: "l need the other start up
-// loader to be in navigation of loading so it will be smaller even") --
-// same .ring-arc/ringSweep CSS, sized down via .mini-ring-loader. Carries
-// its own #miniRingGrad def (same stops as the boot screen's #ringGrad)
-// rather than pointing at that one -- see the CSS comment above
-// .mini-ring-loader for why: a paint-server def only resolves reliably
-// while its own ancestor isn't display:none, and #loadingScreen usually is.
-var MINI_RING_LOADER = '<svg class="mini-ring-loader" viewBox="0 0 120 120" aria-hidden="true">'
-  + '<defs><linearGradient id="miniRingGrad" x1="24" y1="104" x2="96" y2="16" gradientUnits="userSpaceOnUse">'
-  + '<stop offset="0%" stop-color="#ff3b44"/><stop offset="55%" stop-color="#e30613"/><stop offset="100%" stop-color="#ffb000"/>'
-  + '</linearGradient></defs>'
-  + '<circle class="ring-arc ring-arc-1" cx="60" cy="60" r="52" pathLength="100"/>'
-  + '<circle class="ring-arc ring-arc-2" cx="60" cy="60" r="45" pathLength="100"/>'
-  + '<circle class="ring-arc ring-arc-3" cx="60" cy="60" r="38" pathLength="100"/>'
-  + '</svg>';
-function maskPhone(phone){
-  const s = String(phone||'').replace(/\D/g,'');
-  if (s.length < 7) return phone || '';
-  // "756****0296" -- Team.dc.html's own shape: a few leading digits, four
-  // stars, the last four. Enough to recognise your own referral, not enough
-  // to be a usable number.
-  return s.slice(0, s.length - 7) + '****' + s.slice(-4);
-}
-// The exact date and time a member joined, as his mockup prints it:
-// "07/09/2026 01:21" -- day/month/year and a 24-hour clock.
-//
-// Owner: "l told you removed joined one day ago, l need that exactly what
-// you're seeing." This replaced a timeAgo() that answered "1 day ago" /
-// "2 weeks ago". Relative wording reads more naturally in most places, but
-// not in a downline list: it is the one screen where a member wants to know
-// WHEN somebody joined, to line it up against a commission they were paid,
-// and "2 weeks ago" cannot be lined up against anything.
-//
-// Built from the local date parts rather than toLocaleString(): the format
-// has to be the one in his mockup on every phone, and a locale string is
-// whatever the handset is set to -- an en-US phone would print 9/7/2026 and
-// silently swap the day and the month on a screen about money.
-function joinedStamp(ts){
-  if (!ts) return '';
-  const ms = typeof ts === 'object' && ts.seconds ? ts.seconds*1000 : new Date(ts).getTime();
-  if (!ms || isNaN(ms)) return '';
-  const d = new Date(ms);
-  const p = n => String(n).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function renderTeamMembers(level){
-  const members = STATE.teamMembers[level] || [];
-  const box = $('teamMembersBox');
-  if (!members.length) { box.innerHTML = '<div class="list-empty reveal-in">No members at this level yet.</div>'; return; }
-  // Owner: "a profile logo like one uploaded from admin, number and active
-  // or inactive nothing else to put" -- a deliberate strip-down of the
-  // richer Team.dc.html mockup card (amount/joined-date/footer) this list
-  // used to carry. Every member is still deliberately anonymous (the phone
-  // is masked, so one member cannot harvest another's number) -- only what
-  // was actually asked for renders now.
-  //
-  // Same chain as the Account profile card, so uploading a Brand logo once
-  // lands here too: the uploaded logo, else the wordmark. The alternating
-  // gradient stays as the backdrop behind both.
-  const avatar = STATE.brandLogo
-    ? `<img src="${esc(STATE.brandLogo)}" alt="" onerror="this.outerHTML=brandTextMark(44)">`
-    : brandTextMark(44);
-  box.innerHTML = '<div class="reveal-in">' + members.map((m,idx) => `
-  <div class="team-member">
-    <div class="top">
-      <div class="avatar" style="background:${idx % 2 ? 'linear-gradient(135deg,#ffb000,#e30613)' : 'var(--choco-grad)'};">${avatar}</div>
-      <div class="phone mono">${esc(maskPhone(m.phone))}</div>
-      <span class="status-pill ${m.active ? 'active' : 'inactive'}">${m.active ? 'Active' : 'Inactive'}</span>
-    </div>
-  </div>`).join('') + '</div>';
-}
-
-// ── NETWORK (owner's 3rd mockup round) ──
-// Combines what used to be two separate tabs (Referral: code/link/rates;
-// Team: stats/level-switcher/member list) into the one screen the mockup
-// shows. renderTeam()/paintTeam()/switchTeamLevel() above are UNCHANGED and
-// still back the old 'team' nav entry (still reachable while the bottom nav
-// is still 6 tabs, not yet the mockup's 4) -- this reuses their same data
-// (STATE.teamStats, STATE.teamMembers, /team/members) rather than
-// duplicating the fetch logic, and reuses maskPhone()/joinedStamp() as-is.
-var _earningsHidden = (function(){ try { return localStorage.getItem('chocoEarnHidden') === '1'; } catch (_) { return false; } })();
-window.toggleEarningsVisibility = function(){
-  _earningsHidden = !_earningsHidden;
-  try { localStorage.setItem('chocoEarnHidden', _earningsHidden ? '1' : '0'); } catch (_) {}
-  const amt = document.getElementById('netEarnAmt');
-  if (amt) amt.textContent = _earningsHidden ? cur() + ' ••••••' : fmtUGX(Number((STATE.teamStats || {}).teamCommission) || 0);
-  const eye = document.getElementById('netEarnEyeBtn');
-  if (eye) eye.innerHTML = _earningsHidden ? ICONS.eyeOff : ICONS.eyeOpen;
-};
-async function renderNetwork(){
-  const hadCache = !!STATE.teamStats;
-  const shareReady = refreshShareHost();
-  if (hadCache) paintNetwork();
-  else $('pageHost').innerHTML = '<div style="min-height:55vh;display:flex;align-items:center;justify-content:center;">' + MINI_RING_LOADER + '</div>';
-  const [r] = await Promise.all([api('/team/stats'), shareReady]);
-  if (r.status === 'success') STATE.teamStats = r;
-  else if (!hadCache) STATE.teamStats = { referralCode:'', commRates:{l1:27,l2:2,l3:1}, team:{l1:0,l2:0,l3:0}, totalTeam:0, teamCommission:0, teamDeposits:0 };
-  if (STATE.page !== 'network') return;
-  paintNetwork();
-}
-// Client-side mirror of the server's own tsMillis() -- createdAt arrives as
-// an ISO string (see server.js's Date -> JSON serialization), and this file
-// has no existing "parse either shape" helper for it outside joinedStamp(),
-// which returns a formatted STRING, not a sortable number.
-function paintNetwork(){
-  const t = STATE.teamStats || { referralCode:'', commRates:{l1:27,l2:2,l3:1}, team:{l1:0,l2:0,l3:0}, totalTeam:0, teamCommission:0, teamDeposits:0 };
-  const rates = t.commRates || {};
-  const a = STATE.account || {};
-  const code = a.referralCode || t.referralCode || '';
-  // Owner: "l wanted my link to look like .../share.html?v=<timestamp>&code=<code>".
-  // share.html is a literal copy of this app's own index.html (see
-  // build-core.js), so it boots identically and reaches captureReferralFromUrl()'s
-  // new `code` branch. `v` is a fresh Unix-seconds timestamp on every paint of
-  // this screen (not a fixed build version) -- it's never read by the app
-  // itself, its only job is making each rendered link a slightly different
-  // URL so a link-preview cache (WhatsApp, Telegram, etc.) can't quietly
-  // reuse a stale preview from an earlier share.
-  const link = code ? `${shareOrigin()}/code=${encodeURIComponent(code)}` : '';
-  const earnText = _earningsHidden ? cur() + ' ••••••' : fmtUGX(Number(t.teamCommission) || 0);
-  const html = `
-<div class="member-page-title">Network</div>
-<div class="net-simple">
-  <section class="net-section net-invite-section">
-    <div class="net-section-title">Invite</div>
-  <div class="net-invite-line">
-    <div><span>Invitation code</span><b class="mono">${esc(code || '—')}</b></div>
-    <button onclick="copyText('${esc(code)}')" aria-label="Copy invitation code">${ICONS.copy}</button>
-  </div>
-  <div class="net-invite-line">
-    <div><span>Invitation link</span><b class="net-link">${esc(link || '—')}</b></div>
-    <button onclick="copyText('${esc(link)}')" aria-label="Copy invitation link">${ICONS.copy}</button>
-  </div>
-  </section>
-
-  <section class="net-section">
-    <div class="net-section-title">Team</div>
-  <div class="net-levels">
-    <div><b class="mono">${(t.team && t.team.l1) || 0}</b><span>Level 1</span><small>${rates.l1 != null ? rates.l1 : 27}%</small></div>
-    <div><b class="mono">${(t.team && t.team.l2) || 0}</b><span>Level 2</span><small>${rates.l2 != null ? rates.l2 : 2}%</small></div>
-    <div><b class="mono">${(t.team && t.team.l3) || 0}</b><span>Level 3</span><small>${rates.l3 != null ? rates.l3 : 1}%</small></div>
-  </div>
-  </section>
-
-  <section class="net-section net-earn-section">
-    <div class="net-section-title">Earnings</div>
-  <div class="net-earn-simple">
-    <div>
-      <span>Referral earnings</span>
-      <b class="mono" id="netEarnAmt">${esc(earnText)}</b>
-    </div>
-    <div class="net-earn-actions">
-      <button id="netEarnEyeBtn" onclick="toggleEarningsVisibility()" aria-label="Show or hide earnings">${_earningsHidden ? ICONS.eyeOff : ICONS.eyeOpen}</button>
-      <button onclick="openAllReferralsSheet()">View team</button>
-    </div>
-  </div>
-  </section>
-
-  ${taskCenterHtml(t)}
-</div>
-<div style="height:20px;"></div>`;
-  $('pageHost').innerHTML = '<div class="reveal-in">' + html + '</div>';
-}
-
-function taskCenterCardsHtml(type, progress, milestones){
-  const isDeposit = type === 'deposit';
-  return (milestones || []).filter(m => m.type === type).map(m => {
-    const target = Number(m.target) || 0;
-    const current = Number(progress) || 0;
-    const targetText = isDeposit ? fmtUGX(target) : String(target);
-    const currentText = isDeposit ? fmtUGX(current) : String(current);
-    const label = isDeposit ? 'Team recharge' : 'Level 1 active referrals';
-    const button = m.claimed
-      ? '<button class="secondary-button" disabled style="min-width:88px;padding:10px 12px;opacity:.72;">Claimed</button>'
-      : m.achieved
-        ? `<button class="primary-button" onclick="claimTaskCenterReward('${type}',${target},this)" style="min-width:88px;padding:10px 12px;">Claim</button>`
-        : '<button class="secondary-button" disabled style="min-width:88px;padding:10px 12px;opacity:.62;">Claim</button>';
-    return `<article class="task-center-card">
-      <div class="task-card-top"><span class="task-card-kind">${label}</span><b class="mono task-card-reward">${fmtUGX(Number(m.reward) || 0)}</b></div>
-      <div class="task-card-target">${targetText}</div>
-      <div class="task-card-bottom"><span class="task-card-progress">Progress: ${currentText} / ${targetText}</span>${button}</div>
-    </article>`;
-  }).join('');
-}
-function taskCenterHtml(t){
-  const l1 = Number(t.l1ActiveCount) || 0;
-  const deposits = Number(t.teamDeposits) || 0;
-  return `<section id="taskCenter" class="task-center">
-    <div class="task-center-heading"><div><div class="net-section-title">Task Center</div><b>Earn from team progress</b></div></div>
-    <p class="task-center-note">Referral tasks unlock only after your direct Level 1 referral recharges. Every completed task is claimable once.</p>
-    <div class="task-category"><div class="task-category-title">Referral tasks</div><div class="task-center-grid">${taskCenterCardsHtml('count', l1, t.milestones)}</div></div>
-    <div class="task-category"><div class="task-category-title">Recharge tasks</div><div class="task-center-grid">${taskCenterCardsHtml('deposit', deposits, t.milestones)}</div></div>
-  </section>
-`;
-}
-window.openTaskCenter = function(){
-  const el = $('taskCenter');
-  if (el) el.scrollIntoView({ behavior:'smooth', block:'start' });
-};
-window.claimTaskCenterReward = async function(type, target, btn){
-  if (btn && btn.disabled) return;
-  const prior = btn && btn.textContent;
-  if (btn) { btn.disabled = true; btn.textContent = 'Claiming…'; }
-  const r = await api('/team/milestone/claim', { method:'POST', body:JSON.stringify({ type, target }) });
-  if (r.status !== 'success') {
-    if (btn) { btn.disabled = false; btn.textContent = prior || 'Claim'; }
-    notify(r.message || 'Could not claim that reward');
-    return;
-  }
-  const fresh = await api('/team/stats');
-  if (fresh.status === 'success') STATE.teamStats = fresh;
-  if (STATE.page === 'network') paintNetwork();
-  notify(r.message || 'Reward added to your wallet');
-};
-
-window.openAllReferralsSheet = function(){
-  openSheet('All Referrals', `
-<div class="lv-switcher" style="margin-bottom:14px;">
-  <button class="lv on" data-level="1" onclick="switchTeamLevel(1)">Level 1</button>
-  <button class="lv" data-level="2" onclick="switchTeamLevel(2)">Level 2</button>
-  <button class="lv" data-level="3" onclick="switchTeamLevel(3)">Level 3</button>
-</div>
-<div id="teamMembersBox">${teamLoadingHtml()}</div>`);
-  switchTeamLevel(1);
-};
-// ── MISSION CENTER — REMOVED ──
-// Owner: "remove mission center". The screen, both claim flows and the
-// /mission/status fetch that used to run on every boot are gone, and so are
-// the three server routes behind them (see server.js) -- two of those
-// credited money, so unlinking the button alone would have left a removed
-// feature still paying out to anyone who knew the URL.
-//
-// What deliberately STAYS: the mission_salary / mission_deposit_reward
-// labels in TX_TYPE_LABELS. Members who claimed these were really paid, and
-// their Records must keep reading properly; dropping the labels would show
-// old rows as raw type keys.
-
-// Real bug fixed: these had no guard against firing more than once per tap
-// -- unlike every other button in this app (witSubmitBtn, bankSaveBtn,
-// etc.) neither disables itself, so a double-registered
-// tap (common on touchscreens -- synthetic mouse+touch click events, or an
-// actual accidental double-tap) called navigator.share()/clipboard.writeText
-// again immediately, which is what the owner saw as "many share requests."
-// Keyed by action so tapping copy-code then copy-link a moment apart still
-// both work -- only truly rapid repeats of the SAME action are dropped.
-const _lastTapAt = {};
-function rapidTapGuardOk(key){
-  const now = Date.now();
-  if (now - (_lastTapAt[key] || 0) < 700) return false;
-  _lastTapAt[key] = now;
-  return true;
-}
-// Owner: "think you can see closely how the copied link is, so the copy turns
-// to tick."
-// Copying confirms ITSELF, on the control that was tapped: the copy icon
-// becomes a tick and a labelled button's text becomes "Copied", both reverting
-// after a moment. Nothing interrupts.
-//
-// This is the right answer for copy specifically, and it replaces the alert
-// card that copy briefly used. An alert has to be dismissed, and on the
-// Referral screen -- where the whole point is to copy and get straight out to
-// WhatsApp -- an OK tap between the member and sharing is friction for a result
-// they can already see. Every other message in the app still uses the card;
-// copy is the one action whose outcome is visible where it happened.
-// The owner's own clipboard artwork, replacing the hand-drawn SVG: "l want the
-// copy SVG icon to be replaced by that image l made myself." Cut out of the
-// JPEG he sent by flood-filling the white PAGE inward from the border -- a
-// global white->transparent would have punched holes in the clipboard's own
-// white paper, the same trap the spin-wheel cutout hit. Height is set in CSS
-// (.url-row .copy-ic img), not here, so the tile and the art stay in step.
-var COPY_CLIP = ICONS.copy;
-var COPY_TICK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-  + 'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.2 5.2L20 7"/></svg>';
-function flashCopiedOne(btn){
-  if (!btn) return;
-  const isIconBtn = btn.classList.contains('copy-ic') || btn.classList.contains('mp-copybtn');
-  // A copy while the flash is STILL RUNNING restarts it rather than being
-  // ignored. It used to return early, which was harmless when each control
-  // flashed alone but is a real fault now they are grouped: tapping the icon
-  // ~1.5s after the button did nothing, and the tick then disappeared 300ms
-  // later on the FIRST tap's timer -- so the second tap read as having failed.
-  // The original content is kept from the first flash in _copyBefore, so a
-  // restart can never capture 'Copied' (or the tick) as the thing to restore
-  // and leave the control permanently stuck on it.
-  if (btn._copyRevert) clearTimeout(btn._copyRevert);
-  else btn._copyBefore = btn.innerHTML;
-  btn.innerHTML = isIconBtn ? COPY_TICK : 'Copied';
-  btn.classList.add('copied');
-  btn._copyRevert = setTimeout(() => {
-    btn.innerHTML = btn._copyBefore;
-    btn.classList.remove('copied');
-    btn._copyRevert = null;
-  }, 1800);
-}
-// Owner: "why when l copy link with the other icon and shows tick, the button
-// which says copy invite link doesn't show copied, yet l wanted it to say it in
-// all cases whether clicking copy icon or button."
-//
-// Two controls, ONE action: the icon and the labelled button on Referral copy
-// the same link, so whichever is tapped, both have to acknowledge it. Only the
-// tapped one used to, which reads as the other one not having worked.
-//
-// Grouped by an explicit `data-copy-group`, NOT by "flash everything nearby":
-// copyText() is shared with the manual-pay screen's own copy buttons (account
-// number, account name), which sit in one container and copy DIFFERENT text --
-// a proximity rule would tick the account name when someone copied the number.
-// Only controls that copy the same thing carry the same group.
-function flashCopied(btn){
-  const group = btn && btn.getAttribute && btn.getAttribute('data-copy-group');
-  if (!group) return flashCopiedOne(btn);
-  const all = document.querySelectorAll('[data-copy-group="' + group + '"]');
-  for (let i = 0; i < all.length; i++) flashCopiedOne(all[i]);
-}
-function writeClipboard(text, btn){
-  if (!navigator.clipboard) return notify('Could not copy');
-  navigator.clipboard.writeText(text)
-    .then(() => flashCopied(btn))
-    // A failure has nothing visible to show for itself, so it still needs
-    // saying -- and that is exactly what the alert card is for.
-    .catch(() => notify('Could not copy'));
-}
-// The button is taken from the event rather than passed in by every call site:
-// the markup already routes through onclick, so `this` is the control that was
-// tapped, and no template needs editing to opt in.
-window.copyText = function(text){
-  if (!text || !rapidTapGuardOk('copy:' + text)) return;
-  const btn = (typeof event !== 'undefined' && event && event.currentTarget)
-    ? event.currentTarget : null;
-  writeClipboard(text, btn);
-};
-// shareReferral() was here and is gone. Owner: "copying invite link just
-// copys not sharing" -- the button is labelled COPY INVITE LINK and was
-// opening the phone's share sheet instead, so it now goes through copyText()
-// like the small copy icon directly above it.
-//
-// It was also broken in a way the label hid: the button called
-// shareReferral() with NO argument, so the shared message read "...sign up
-// with my link: undefined". Nobody would have noticed from inside the app --
-// the wrong text only appeared after it had already been sent to someone.
-
-// ── ACCOUNT ──
-// Account.dc.html: a profile card (admin logo, member ID, phone, wallet
-// balance, Deposit/Withdraw) sitting above a plain white SETTINGS list and
-// a black Log Out button. Deliberately NOT Snow's coloured card matrix --
-// see CLAUDE.md's "Structural differences from Snow".
-//
-// The wallet balance lives HERE, not on Home (the mockups put it on this
-// screen only), which is why patchHomeBalances()'s live tick targets
-// #acctWallet.
-// New Account/Network row style (owner's mockups): a coloured CIRCLE with a
-// real SVG glyph, not settingRowHtml()'s coloured SQUARE + Choco raster PNG.
-// Kept as its own helper rather than changing settingRowHtml() in place --
-// that one still backs whatever of the old settings list isn't part of the
-// new Account screen (nothing, as of this round, but changing a shared
-// helper's visual contract under call sites this file isn't touching today
-// is exactly the kind of change that should be its own deliberate pass).
-function acctRowHtml(svgIcon, colorClass, title, sub, onclick){
-  return `
-  <button class="acct-row" onclick="${onclick}">
-    <span class="ar-ic ${colorClass}">${svgIcon}</span>
-    <span class="txt"><span class="t1">${title}</span><span class="t2">${sub}</span></span>
-    ${ICONS.chevronRight}
-  </button>`;
-}
-function acctGridCardHtml(iconName, title, onclick){
-  return '<button class="acct-grid-card" onclick="' + onclick + '">' +
-    '<span class="acct-grid-icon">' + suppliedMemberIcon(iconName) + '</span>' +
-    '<span class="txt"><span class="t1">' + title + '</span></span>' +
-  '</button>';
-}
-function acctListCardHtml(iconName, title, onclick){
-  const icon = iconName === 'accountRules' ? ICONS.rulesGavel : suppliedMemberIcon(iconName);
-  return '<button class="acct-list-card" onclick="' + onclick + '">' +
-    '<span class="acct-list-icon">' + icon + '</span>' +
-    '<span class="acct-list-label">' + title + '</span>' + ICONS.chevronRight +
-  '</button>';
-}
-// Same acct-list-card shell as acctListCardHtml(), but the icon is a real
-// <img> against the app's own uploaded icon (/public/app-icon-192.png) --
-// suppliedMemberIcon()'s named CSS-mask icons only cover fixed artwork, not
-// an admin-replaceable photo. Owner: "app icon will be uploaded from admin
-// panel" -- promptInstallApp() is the existing PWA-install trigger, unchanged.
-// The <img> has an onerror fallback to a generic download glyph, same
-// pattern renderAccount()'s own accountBrandLogo/accountBrandFallback pair
-// uses just above -- API_BASE is still the VPS's bare-HTTP address (see
-// CLAUDE.md's "Hosting" section), which this page's own CSP img-src
-// (deliberately kept self/data/blob/https-only, not loosened for this one
-// icon -- see test-csp-runtime.py's own note) will refuse to load until the
-// real HTTPS domain cutover, so the icon degrades instead of showing broken.
-function downloadAppRowHtml(){
-  return '<button class="acct-list-card" onclick="promptInstallApp()">' +
-    '<span class="acct-list-icon">' +
-      '<img src="' + API_BASE + '/public/app-icon-192.png" alt="" style="width:34px;height:34px;border-radius:9px;object-fit:cover;" onerror="this.style.display=\'none\';var f=this.nextElementSibling;if(f)f.style.display=\'flex\';">' +
-      '<span class="download-app-fallback" style="display:none;width:40px;height:40px;align-items:center;justify-content:center;">' + ICONS.downloadApp + '</span>' +
-    '</span>' +
-    '<span class="acct-list-label">Download App</span>' + ICONS.chevronRight +
-  '</button>';
-}
-function settingRowHtml(icon, title, sub, onclick){
-  const rowIcons = {
-    download: ICONS.download,
-    wallet: ICONS.walletLg,
-    turntable: ICONS.wheel,
-    balance: ICONS.docLg,
-    messages: ICONS.envelope,
-    loginpw: ICONS.lock,
-    tradepw: ICONS.keyIcon,
-    language: ICONS.globe || ICONS.gear
-  };
-  return `
-  <button class="setting-row" onclick="${onclick}">
-    <span class="sq ic-${icon}">${rowIcons[icon] || ICONS.gear}</span>
-    <span class="txt"><span class="t1" style="display:block;">${title}</span><span class="t2" style="display:block;">${sub}</span></span>
-    <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"></path></svg>
-  </button>`;
-}
-window.openSecuritySettingsSheet = function(){
-  openChangeLoginPasswordSheet();
-};
-// Rebuilt to the owner's Account mockup -- a profile card over a refinery
-// photo (the account screen's own 'profilecard' image slot was removed by
-// the owner -- see server.js's CHOCO_IMAGE_SLOTS comment -- so the card
-// falls back to the shared auth-hero photo via .acct-card's own
-// --acct-card-image default) and a plain row list with coloured-circle SVG
-// icons replacing the old settings list's coloured squares + Choco raster
-// PNGs.
-//
-// Deliberately NOT built into this round: a per-member profile PHOTO upload
-// (the mockup's camera badge) and phone-number editing (the mockup's pencil
-// icon) -- both are real new backend features (per-member file storage; a
-// changed phone re-derives the synthetic auth email, see phoneToEmail()'s
-// own "must match server.js exactly" warning), not a visual swap, and
-// nothing this session was asked to build them. The avatar here is a plain
-// placeholder glyph until that's actually scoped. Same reasoning for the
-// mockup's "Membership Level / VIP 1" card -- there is no tier system
-// anywhere in this codebase (thresholds, benefits, what "View Benefits"
-// would even show), so it is not invented here; flagged in CLAUDE.md.
-async function renderAccount(){
-  const a = STATE.account || {};
-  const html = `
-<div class="account-page" style="padding:0 10px;">
-  <div class="member-page-title">Profile</div>
-  <div class="acct-card">
-    <div class="acct-avatar">
-      <span id="accountBrandFallback" class="acct-avatar-fallback" style="display:${STATE.brandLogo ? 'none' : 'flex'}">${ICONS.peopleGroup}</span>
-      <img id="accountBrandLogo" class="acct-avatar-logo" alt=""${STATE.brandLogo ? ` src="${esc(STATE.brandLogo)}"` : ''} style="display:${STATE.brandLogo ? 'block' : 'none'}" onerror="this.style.display='none';var f=document.getElementById('accountBrandFallback');if(f)f.style.display='flex'">
-    </div>
-    <div class="acct-idbox">
-      <div class="acct-phone-row">${esc(formatPhoneDisplay(a.phone))}</div>
-    </div>
-  </div>
-  <div class="account-money-actions">
-    <button class="account-money-action" onclick="openDepositSheet()"><span>${suppliedMemberIcon('deposit')}</span>Recharge</button>
-    <button class="account-money-action" onclick="openWithdrawSheet()"><span>${suppliedMemberIcon('withdraw')}</span>Withdraw</button>
-  </div>
-  <div class="account-action-list">
-    ${acctListCardHtml('accountWallet', 'Bind bank card', 'openWalletSheet()')}
-    ${acctListCardHtml('accountStatement', 'Transaction Statement', "openTransactionStatement('income')")}
-    ${ttAccountRowHtml()}
-    ${acctListCardHtml('accountGift', 'Redeem Gift', 'openChestSheet()')}
-    ${acctListCardHtml('accountRules', 'Rules and Regulations', 'openRulesSheet()')}
-    ${acctListCardHtml('accountSecurity', 'Security Settings', 'openChangeLoginPasswordSheet()')}
-    ${acctListCardHtml('support', 'Support', 'openSupportSheet()')}
-    ${acctListCardHtml('accountAbout', 'About Us', 'openAboutSheet()')}
-    ${downloadAppRowHtml()}
-  </div>
-  <button class="logout-btn-v2" onclick="doLogout()">${ICONS.logoutArrow} Log Out</button>
-  <div style="height:20px;"></div>
-</div>`;
-  $('pageHost').innerHTML = '<div class="reveal-in">' + html + '</div>';
-}
-// "+256 742 730 382" -- the shape the mockups show, from whatever the
-// server stored (0742730382 / 256742730382 / +256742730382 all normalise).
-// The dialling code is the region's; the 3-3-3 grouping is applied only to
-// a 9-digit local number, so a country with a different length gets its
-// digits printed whole rather than half-grouped.
-function formatPhoneDisplay(phone){
-  let d = String(phone || '').replace(/\D/g, '');
-  if (!d) return '';
-  const dc = dial();
-  if (d.slice(0, dc.length) === dc && d.length > localLen()) d = d.slice(dc.length);
-  if (!keepsLeadZero()) d = d.replace(/^0+/, '');
-  const groups = d.length === 9 ? d.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')
-    : d.length === 10 ? d.replace(/(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/, '$1 $2 $3 $4 $5') : d;
-  return dialPlus() + ' ' + groups;
-}
-
 // ── WALLET (Wallet.dc.html) ──
 // Multiple saved payout accounts, shown as a list (owner: "make when one can
 // add multiple banks"). This REVERSES an earlier round's deliberate choice
@@ -5922,25 +4377,6 @@ window.closeSheet = function(opts){
   // with one history.go(-n) -- see showPage(). Only that caller sets it.
   if (!(opts && opts.keepHistory) && history.state && history.state.sheet) history.back();
 };
-window.addEventListener('popstate', () => {
-  // The message detail sits ON TOP of the Messages sheet and carries its own
-  // history entry, so unwinding it closes just the popup and lands back on
-  // the sheet's entry -- the list is still open behind it, which is what
-  // Back should do from a popup opened out of a list. Returning here is what
-  // keeps the teardown below from taking the list with it.
-  if ($('msgDetailBg') && $('msgDetailBg').classList.contains('show')) {
-    $('msgDetailBg').classList.remove('show');
-    return;
-  }
-  // The phone's own Back button, which never goes through closeSheet()
-  // directly.
-  $('sheetBg').classList.remove('show');
-  document.body.classList.remove('sheet-open');
-  unlockBodyScroll();
-  _openSheetTitle = null;
-  if (_aboutScrollObserver) { _aboutScrollObserver.disconnect(); _aboutScrollObserver = null; }
-});
-
 window.openInfoSheet = function(kind){
   if (kind === 'about') return openAboutSheet();
   if (kind === 'rules') return openRulesSheet();

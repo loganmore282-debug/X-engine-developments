@@ -44,6 +44,16 @@ const OUT_SHARE_HTML = path.join(OUT_DIR, 'share.html');
 const log = (...a) => console.log(...a);
 
 let html = fs.readFileSync(SRC_HTML, 'utf8');
+// Choco design: the stylesheet (design/design-system.css + user-src/app.css) and the icon sprite (design/icons.svg) are inlined into the page; the artwork
+// and the Inter fonts are copied next to it (user/art, user/fonts) and listed in the service worker's pre-cache.
+const DESIGN = path.join(ROOT, 'design');
+{
+  let css = fs.readFileSync(path.join(DESIGN, 'design-system.css'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'user-src', 'app.css'), 'utf8');
+  css = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*\n+/g, '\n');
+  const sprite = fs.readFileSync(path.join(DESIGN, 'icons.svg'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  html = html.replace('<!--@CSS-->', () => css).replace('<!--@SPRITE-->', () => sprite);
+  if (html.includes('<!--@')) { console.error('unreplaced build marker in user-src/index.html'); process.exit(1); }
+}
 
 // ── 1. FIRST RUN: externalize the big inline app <script> ────────────────
 if (!fs.existsSync(SRC_MOD)) {
@@ -63,7 +73,10 @@ if (!fs.existsSync(SRC_MOD)) {
 }
 
 // ── 2. Read the module source ─────────────────────────────────────────────
-let source = fs.readFileSync(SRC_MOD, 'utf8');
+// The view layer is split over user-src/ui/*.js (sorted by name); they are appended to the logic module and obfuscated as ONE bundle.
+const UI_DIR = path.join(ROOT, 'user-src', 'ui');
+const UI_FILES = fs.existsSync(UI_DIR) ? fs.readdirSync(UI_DIR).filter(f => f.endsWith('.js')).sort() : [];
+let source = fs.readFileSync(SRC_MOD, 'utf8') + UI_FILES.map(f => '\n// ──── ui/' + f + ' ────\n' + fs.readFileSync(path.join(UI_DIR, f), 'utf8')).join('\n');
 log('logic-only src:', source.length, 'bytes');
 
 // ── 3. Syntax-check the source ────────────────────────────────────────────
@@ -158,6 +171,16 @@ fs.writeFileSync(OUT_HTML, outHtml);
 log('user/index.html:', fs.statSync(OUT_HTML).size, 'bytes — deployed artifact written');
 fs.writeFileSync(OUT_SHARE_HTML, outHtml);
 log('user/share.html:', fs.statSync(OUT_SHARE_HTML).size, 'bytes — deployed artifact written (identical copy, for referral links)');
+
+// Artwork + fonts + app icons beside the page.
+{
+  const copy = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
+  for (const f of fs.readdirSync(path.join(DESIGN, 'art'))) { if (/\.svg$/.test(f) && !/^app-icon/.test(f)) copy(path.join(DESIGN, 'art', f), path.join(OUT_DIR, 'art', f)); }
+  for (const f of fs.readdirSync(path.join(DESIGN, 'fonts'))) copy(path.join(DESIGN, 'fonts', f), path.join(OUT_DIR, 'fonts', f));
+  copy(path.join(DESIGN, 'art', 'app-icon-192.png'), path.join(OUT_DIR, 'icon-192.png'));
+  copy(path.join(DESIGN, 'art', 'app-icon-512.png'), path.join(OUT_DIR, 'icon-512.png'));
+  log('assets        : user/art, user/fonts, icon-192.png, icon-512.png');
+}
 
 log('\nDone. Deploy the generated user/ (git-based, autoDeploy) — commit both user-src/ (readable) and user/ (built).');
 

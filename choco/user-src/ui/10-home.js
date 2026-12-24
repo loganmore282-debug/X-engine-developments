@@ -1,0 +1,103 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// HOME  (design: pages/home.html, announcement.html)
+// ═══════════════════════════════════════════════════════════════════════════
+// Where an app route key (CONTRACT section 3) leads. A value starting with https:// opens outside the app.
+var UI_ROUTES = {
+  shop: ['shop'], orders: ['orders'], rewards: ['rewards'], wheel: ['rewards'], lucky_draw: ['rewards'], points: ['points'], redeem: ['redeem'], redeem_points: ['redeem'], team: ['team'], vip: ['vip'], vip_level: ['vip'],
+  giftcode: ['giftcode'], gift_code: ['giftcode'], checkin: ['checkin'], deposit: ['deposit'], withdraw: ['withdraw'], transactions: ['transactions'], notifications: ['notifications'], settings: ['settings'],
+  support: ['help'], help: ['help'], app_download: ['appdownload'], salary_weekly: ['salary', { period: 'weekly' }], salary_monthly: ['salary', { period: 'monthly' }], salary_annual: ['salary', { period: 'annual' }], profile: ['profile'], shopping: ['shop'],
+};
+function uiLink(target){
+  target = String(target || '').trim(); if (!target) return;
+  if (/^https:\/\//i.test(target)) { const w = window.open(target, '_blank', 'noopener'); if (!w) location.href = target; return; }
+  const r = UI_ROUTES[target]; if (r) uiGo(r[0], r[1]);
+}
+window.uiLink = uiLink;
+function uiLinkAttr(target){ return target ? ' href="#" onclick="uiLink(' + uiEscAttr(JSON.stringify(String(target))) + ');return false;"' : ' href="#" onclick="return false;"'; }
+
+var HOME_TILES = {
+  shopping: ['bag', 'Shopping', 'shop'], redeem_points: ['shield-check', 'Redeem Points', 'redeem'], app_download: ['download', 'App Download', 'app_download'], team: ['users', 'Team', 'team'],
+  lucky_draw: ['ticket', 'Lucky Draw', 'wheel'], vip_level: ['crown', 'VIP Level', 'vip'], gift_code: ['gift', 'Gift Code', 'giftcode'], settings: ['gear', 'Settings', 'settings'],
+};
+var HOME_QA = {
+  checkin: ['c-green', 'calendar-check', 'Daily', 'Check-In', 'checkin'], team: ['c-orange', 'user-plus', 'Invite', 'Friends', 'team'], orders: ['c-red', 'box', 'My', 'Products', 'orders'],
+  transactions: ['c-gold', 'file-text', 'Transactions', '', 'transactions'], support: ['c-slate', 'message', 'Help', 'Center', 'support'],
+  deposit: ['c-green', 'wallet-plus', 'Deposit', '', 'deposit'], withdraw: ['c-orange', 'arrow-up', 'Withdraw', '', 'withdraw'], gift_code: ['c-red', 'gift', 'Gift', 'Code', 'giftcode'],
+  wheel: ['c-gold', 'wheel', 'Lucky', 'Draw', 'wheel'], vip: ['c-slate', 'crown', 'VIP', 'Level', 'vip'], points: ['c-orange', 'coins', 'My', 'Points', 'points'],
+};
+var HOME_DEFAULT_QA = ['checkin', 'team', 'orders', 'transactions', 'support'];
+
+function homeLaunchAt(){
+  const s = uiSet(); let at = Number(s.launchAt); if (!at && s.launchDate) at = new Date(s.launchDate).getTime();
+  return at > 0 && !isNaN(at) ? at : 0;
+}
+function homeHeroSlides(){
+  const ui = uiUi(), imgs = STATE.images || {}, hero = (ui.banners && ui.banners.hero) || [];
+  const real = hero.map(h => ({ img: imgs[h.slot] || (h.slot === 'home' ? (imgs.home || STATE.homeBanner) : null), link: h.link })).filter(h => h.img);
+  if (!real.length && !hero.length && STATE.homeBanner) real.push({ img: STATE.homeBanner, link: '' });
+  if (real.length) return real.map(h => '<div class="hero-slide"' + (h.link ? ' style="cursor:pointer" onclick="uiLink(' + uiEscAttr(JSON.stringify(h.link)) + ')"' : '') + '><img src="' + uiEscAttr(h.img) + '" alt="" style="width:100%;height:100%;object-fit:cover"></div>');
+  return [
+    '<div class="hero-slide"><img src="art/hero-1.svg" alt=""><div class="txt"><small>New season</small><h3>Sweet daily earnings</h3><p>Pick a product and watch your balance grow.</p><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-2.svg" alt=""><div class="txt"><small>Invite and earn</small><h3>Earn on every friend</h3><p>Up to ' + (Number(uiSet().commL1) || 20) + '% commission on level 1.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'team\');return false;">Invite Friends' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-3.svg" alt=""><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'rewards\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
+  ];
+}
+function homePromo(){
+  const ui = uiUi(), imgs = STATE.images || {}, pr = (ui.banners && ui.banners.promo) || null;
+  if (pr && imgs[pr.slot || 'promo']) return '<section class="promo on-dark" style="margin-top:13px"' + (pr.link ? ' onclick="uiLink(' + uiEscAttr(JSON.stringify(pr.link)) + ')"' : '') + '><img src="' + uiEscAttr(imgs[pr.slot || 'promo']) + '" alt="" style="width:100%;height:100%;object-fit:cover"></section>';
+  return '<section class="promo on-dark" style="margin-top:13px"><img src="art/promo-banner.svg" alt=""><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
+}
+function homeQuickActions(){
+  let keys = (uiUi().quickActions || []).map(q => q.key).filter(k => HOME_QA[k]); if (!keys.length) keys = HOME_DEFAULT_QA;
+  return keys.slice(0, 5).map(k => { const q = HOME_QA[k]; return '<a href="#" onclick="uiLink(\'' + q[4] + '\');return false;"><span class="circ ' + q[0] + '">' + uiIc(q[1]) + '</span><span>' + q[2] + (q[3] ? '<br>' + q[3] : '') + '</span></a>'; }).join('');
+}
+function homeTiles(){
+  let list = uiUi().tiles; if (!Array.isArray(list) || !list.length) list = Object.keys(HOME_TILES).map(k => ({ key: k, enabled: true }));
+  return list.filter(t => t.enabled !== false && HOME_TILES[t.key]).map(t => { const d = HOME_TILES[t.key]; return '<a href="#" onclick="uiLink(\'' + d[2] + '\');return false;"><span class="tile-ic">' + uiIc(d[0]) + '</span><span>' + d[1] + '</span></a>'; }).join('');
+}
+function homeFab(){
+  const f = uiUi().fab || { enabled: true, target: 'support' };
+  if (f.enabled === false) return '';
+  if (f.target && f.target !== 'support') return '<div class="fab-wrap"><button class="fab" aria-label="Quick access" onclick="uiLink(' + uiEscAttr(JSON.stringify(f.target)) + ')">' + uiIc('gear') + '</button></div>';
+  return '<div class="fab-wrap"><div class="fab-menu"><a href="#" onclick="uiGo(\'help\');return false;">' + uiIc('headset') + 'Support</a><a href="#" onclick="uiGo(\'settings\');return false;">' + uiIc('gear') + 'Settings</a><a href="#" onclick="uiGo(\'giftcode\');return false;">' + uiIc('gift') + 'Gift code</a></div>' +
+    '<button class="fab" aria-label="Quick settings">' + uiIc('gear') + '</button></div>';
+}
+function homeLiveCard(){
+  const at = homeLaunchAt(); if (!at) return '';
+  const days = Math.max(1, String(Math.floor(Math.max(0, Date.now() - at) / 864e5)).length), z = (n) => '0'.repeat(Math.max(3, n));
+  return '<section class="card-dark live-card on-dark" style="margin-top:13px" aria-label="Platform live since"><span class="ant">' + uiIc('antenna', 'ic-18') + '</span><div class="mid"><div class="lbl">Platform Live Since</div>' +
+    '<div class="cd" data-since="' + at + '"><div class="u"><b data-u>' + z(days) + '</b><small>Days</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Hours</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Minutes</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Seconds</small></div></div></div>' +
+    '<div class="rt"><small>Launched On</small><b>' + uiDateShort(at) + '</b><span class="pill pill-live">LIVE</span></div></section>';
+}
+uiDefine('home', {
+  nav: 'home', title: 'Home',
+  async load(){ await Promise.all([loadUnread(), loadImages(), loadSettings(20000), loadAccount(5000)]); },
+  render(){
+    const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small><img src="art/' + img + '.svg" alt=""></a>';
+    const dots = (n) => n > 1 ? '<div class="hero-dots">' + Array.from({ length: n }, (_, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join('') + '</div>' : '';
+    const slides = homeHeroSlides();
+    const salaryOn = (uiSet().salaryEnabled !== false);
+    return { head: uiTopbar(), style: 'padding-top:21px',
+      body: '<section class="hero" aria-label="Promotions"><div class="hero-track">' + slides.join('') + '</div>' + dots(slides.length) + '</section>' +
+        homeLiveCard() +
+        '<nav class="card qa-home" style="margin-top:13px" aria-label="Quick actions"><div class="qa-grid">' + homeQuickActions() + '</div></nav>' +
+        (salaryOn ? '<section class="salary" style="margin-top:13px">' + sal('wk', 'weekly', 'Weekly Salary', 'Claim every week', 'salary-weekly') + sal('mo', 'monthly', 'Monthly Salary', 'Claim every month', 'salary-monthly') + sal('an', 'annual', 'Annual Salary', 'Claim every year', 'salary-annual') + '</section>' : '') +
+        homePromo() +
+        '<section class="tiles" style="margin-top:13px">' + homeTiles() + '</section>' + homeFab() };
+  },
+});
+
+// ── Announcement (the design's bottom sheet with the building artwork, Cancel + Learn More) ──
+window.closeAnnouncement = function(){ uiCloseSheets(); };
+function isAnyOverlayOpen(){ return !!(UI.sheets.length || UI.dialog || (window._mp && _mp.root && _mp.root.classList && _mp.root.classList.contains('show'))); }
+function maybeShowAnnouncement(){
+  const s = STATE.settings || {};
+  if (!s.annEnabled || !(s.annTitle || s.annBody)) return;
+  if (UI.cur !== 'home' || isAnyOverlayOpen()) return;
+  uiSheet('<div class="sheet-hero"><span class="grab"></span><span class="tile-ic t-red">' + uiIc('bell') + '</span></div>' +
+    '<h3 style="margin-top:26px">' + esc(s.annTitle || 'Announcement') + '</h3>' +
+    (s.annBody ? '<p class="sub" style="font-size:13px;line-height:1.5;margin:8px 4px 0;color:var(--ink-2)">' + linkifyText(s.annBody) + '</p>' : '') +
+    '<div class="dialog-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px"><button class="btn btn-cream btn-lg btn-pill" data-close>Cancel</button><button class="btn btn-red btn-lg btn-pill" onclick="uiCloseSheets();uiGo(\'about\')">Learn More</button></div>', { cls: 'hq', id: 'annSheet', nograb: true });
+}
+function maybeAnnounceOnEntry(){ setTimeout(() => { try { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); } catch (_) {} }, 900); }
+function maybeAnnounceAfterHomeNav(prev){ if (['shop', 'rewards', 'profile', 'team'].indexOf(prev) === -1) return; if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }
