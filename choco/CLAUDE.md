@@ -68,7 +68,7 @@ Owner sets, per country, in the admin: rates, limits, product prices, gateway ke
 | pm2 name | `choco-server` | `petro-server` | `chocolate-server` | `mint-server` |
 | code | `/srv/choco-src/choco` | `/srv/petro-src/petro` | `/srv/chocolate-src/chocolate` | `/srv/mint-src/mint` |
 | secrets | `/srv/choco-secrets/secrets.local.js` | own | own | `/srv/mint-secrets/` |
-| database | Atlas db `choco`, user `chocoapp`; or VPS db `/srv/choco-data` + backups `/srv/choco-backups` | db `petro` | `chocolate` | `mint` |
+| database | VPS db `/srv/choco-data` + backups `/srv/choco-backups` (no MongoDB needed; the old Mongo engine still exists for a move) | db `petro` | `chocolate` | `mint` |
 | nginx | `/etc/nginx/conf.d/choco.conf`, zones `choco_*` | `petro` | `chocolate.conf` | `mint.conf` |
 | hidden admin | `cay43cfo.<domain>` | own subdomain | path `Pw3k9zt6` | path `Desk4mx9` |
 | domain | placeholder `choco.example.com`: deploy scripts REFUSE until a real one is set | own | own | own |
@@ -76,10 +76,10 @@ Never `pm2 restart all` (other apps live on the same VPS); only `pm2 reload ecos
 (money locks are in-process; Atlas M0 has no real transactions).
 
 ## One-time VPS setup (the owner runs these as root on the VPS)
-1. Atlas: create database user `chocoapp` (readWrite on db `choco`) and allow the VPS IP. Firebase: create a NEW project for Choco (Email/Password sign-in on), put its web
-   config in place of the `REPLACE_WITH_CHOCO_*` values in `user-src/index.html` and `admin-src/index.html`, paste its Web Push key into `const VAPID_KEY` in
-   `admin-src/index.html`, rebuild and push (see Build). Download its service-account JSON (first-setup.sh asks for it).
-2. Get the code and run the setup (asks for the MongoDB string, the Firebase JSON and an admin password of 16+ characters, hidden typing, then starts the server and tests /health):
+1. Nothing to create first: Choco keeps its members, money and LOGINS in its own database on the VPS (`/srv/choco-data`, nightly backups in `/srv/choco-backups`) and signs members in
+   itself (scrypt passwords, random hashed session tokens, lockouts). There is no MongoDB, no Firebase project and no service-account file. Admin alerts use the browser's own Web Push
+   (one key pair made on the first start, saved in `/srv/choco-data/vapid.json`).
+2. Get the code and run the setup (asks only for an admin password of 16+ characters, hidden typing; then makes the empty database, starts the server and tests /health):
 ```
 git clone --filter=blob:none --no-checkout --branch claude/choco-build https://github.com/loganmore282-debug/X-engine-developments.git /srv/choco-src \
   && cd /srv/choco-src && git sparse-checkout set choco && git checkout && bash choco/deploy/first-setup.sh
@@ -107,7 +107,7 @@ admin `/admin/features/*`, `/admin/redeem/*`, `/admin/wheel/*`, `/admin/points/a
 that country's settings doc (`pointsCfg, wheelCfg, vipCfg, salaryCfg, checkinCfg, uiCfg, launchDate, liveSinceText, withdrawalPinRequired`); the ten wheel sections stay in `turntableSlices` (now with a `type`).
 Money pattern for every new credit: `creditOnce()` = ONE atomic update that moves the balance/points AND stores an idempotency key on the member (`creditedKeys`), inside `withLock('bal:'+uid)`; a "pending" note
 is written first and `reconcile()` (runs with the Petro reconciler) finishes or cancels half-done work. Sentences sent to members need a French row in `i18n-extra.js` (`test-choco-language.js` checks it).
-Tests: `test-choco-{points,wheel,vip,salary,products,pin,ui-config,language,recovery,admin-features}.js` on the shared harness `test-choco-lib.js` (real server, local DB, fake Firebase, and a CLOCK the test can move
+Tests: `test-choco-{points,wheel,vip,salary,products,pin,ui-config,language,recovery,admin-features}.js` on the shared harness `test-choco-lib.js` (real server, local DB, the app's own sign-in, and a CLOCK the test can move
 FORWARD with `h.setNow(iso)` to check week/month/year/draw-time boundaries per time zone). The old vm-based tests (`test-payment-recovery.js`, `test-checkin-idempotency.js`) stub `features`.
 
 ## Money safety
@@ -117,9 +117,9 @@ ADDED region checks so a member can never be charged or credited with the other 
 
 ## Words "petro" that remain on purpose
 `AUDIT-2026-09-24.md` (historical audit), a few origin comments in `server.js` and `user-src/original_module.js`, and the tests that guard against them. No built file, manifest,
-cache key, script name or UI text says Petro. The Firebase login addresses end in `@choco-platform.com` (an identifier; nothing is ever mailed to it).
+cache key, script name or UI text says Petro. The login addresses (an internal identifier, e.g. `2567…@choco-platform.com`) end in `@choco-platform.com` (an identifier; nothing is ever mailed to it).
 
 ## Known gaps / owner to confirm
-Uganda prices, limits and rates are placeholders. Firebase project, VAPID key, gateway keys and the domain do not exist yet. The French wording is Petro's and has not been reviewed by a
+Uganda prices, limits and rates are placeholders. Gateway keys and the domain do not exist yet (there is no Firebase project and no VAPID key to make: the server makes its own). The French wording is Petro's and has not been reviewed by a
 native speaker. The app icon and colours are still Petro's (design agent next). `test-cors-origins.js` and `test-allowed-origins.js` already fail on Petro itself (stale code slicing)
 and are not part of `test:audit`.
