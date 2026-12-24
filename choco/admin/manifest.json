@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f7f7f8",
-  "theme_color": "#e30613",
+  "background_color": "#1b0d04",
+  "theme_color": "#1b0d04",
   "icons": [
     {
       "src": "https://api.choco.example.com/public/app-icon-192.png",
