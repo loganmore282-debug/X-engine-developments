@@ -30,6 +30,11 @@ function load() {
     // The readable source is the truth (it is what the app is built from); the JSON written by build-core.js is the fallback for a copy that has no user-src.
     TABLE = fs.existsSync(srcFile) ? fromSource(srcFile) : JSON.parse(fs.readFileSync(j, 'utf8'));
   } catch (e) { console.error('i18n-server: no French table (' + e.message + '); French messages fall back to English'); TABLE = { exact: {}, patterns: [] }; }
+  // Rows only the SERVER needs (features.js messages, new server.js sentences): i18n-extra.js. A row with {0} is a pattern, the rest are exact.
+  try {
+    const extra = require('./i18n-extra').exact;
+    for (const en of Object.keys(extra)) { if (/\{\d+\}/.test(en)) TABLE.patterns = TABLE.patterns.filter(r => r[0] !== en).concat([[en, extra[en]]]); else TABLE.exact[en] = extra[en]; }
+  } catch (e) { console.error('i18n-server: no extra French rows (' + e.message + ')'); }
   PATS = TABLE.patterns.map(([en, fr]) => {
     const parts = String(en).split(/\{(\d+)\}/);
     let src = '^', order = [], literal = 0;
