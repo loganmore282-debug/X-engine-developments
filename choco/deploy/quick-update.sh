@@ -7,6 +7,6 @@ SRC=${CHOCO_SRC:-/srv/choco-src}
 cd "$SRC" || { echo "Cannot find $SRC"; exit 1; }
 git pull --ff-only 2>&1 | tail -2
 git log -1 --format='    now at: %h %s'
-cd "$SRC/choco" && npm install --omit=dev --no-audit --no-fund 2>&1 | tail -1
+cd "$SRC/choco" && npm install --omit=dev --omit=optional --no-audit --no-fund 2>&1 | tail -1
 cd "$SRC/choco/deploy" && pm2 reload ecosystem.config.js --only choco-server --update-env 2>&1 | tail -2
 sleep 4; curl -s -m 8 "http://127.0.0.1:${CHOCO_PORT:-3006}/health"; echo

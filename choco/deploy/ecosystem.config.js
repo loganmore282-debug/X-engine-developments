@@ -16,7 +16,7 @@
 // deploys with, since nothing ever runs `git add` on it there). A fresh
 // clone has no such file, so this require is wrapped in try/catch rather
 // than assumed to exist -- pm2 still starts (server.js's own env validation,
-// e.g. service-account.js's loadServiceAccount, is what reports a missing
+// e.g. the missing ADMIN_KEY warning, is what reports a missing
 // secret loudly, not a crash here).
 let secrets = {};
 // Choco's own secrets folder first (owner-only, outside git): /srv/choco-secrets/secrets.local.js; the old place next to this file still works.

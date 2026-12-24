@@ -18,8 +18,8 @@
 #   CHOCO_VPS_PATH   remote deploy root, default /srv/choco
 #
 # What this does NOT do: create the VPS user, install node/nginx/certbot/
-# pm2, request the TLS cert, or write the .env file with MONGODB_URI /
-# FIREBASE_SERVICE_ACCOUNT / ADMIN_KEY / the payment-gateway keys. Those are
+# pm2, request the TLS cert, or write the secrets file with ADMIN_KEY / the
+# payment-gateway keys (deploy/first-setup.sh does that). Those are
 # real, once-per-server setup steps -- see choco/CLAUDE.md, "Hosting:
 # Hostinger VPS (KVM1)" for the full checklist. This script only pushes a
 # build and restarts the process, the part that repeats every deploy.
@@ -36,9 +36,10 @@ for f in "$CHOCO_DIR/user/index.html" "$CHOCO_DIR/admin/index.html"; do
   [ -f "$f" ] || { echo "Missing $f -- run build-core.js/build-admin.js first"; exit 1; }
 done
 
-echo "==> Syncing backend (server.js, db.js, service-account.js, package files)"
+echo "==> Syncing backend (every server module, package files)"
 rsync -az --delete \
-  "$CHOCO_DIR/server.js" "$CHOCO_DIR/db.js" "$CHOCO_DIR/service-account.js" \
+  "$CHOCO_DIR/server.js" "$CHOCO_DIR/db.js" "$CHOCO_DIR/dbengine.js" "$CHOCO_DIR/localstore.js" "$CHOCO_DIR/features.js" \
+  "$CHOCO_DIR/push.js" "$CHOCO_DIR/security-guard.js" "$CHOCO_DIR/session-policy.js" "$CHOCO_DIR/i18n-extra.js" "$CHOCO_DIR/i18n-server.js" \
   "$CHOCO_DIR/package.json" "$CHOCO_DIR/package-lock.json" \
   "$CHOCO_VPS_HOST:$CHOCO_VPS_PATH/"
 
@@ -51,7 +52,7 @@ rsync -az "$HERE/ecosystem.config.js" "$CHOCO_VPS_HOST:$CHOCO_VPS_PATH/deploy/"
 
 echo "==> Installing production deps and reloading the backend"
 # shellcheck disable=SC2029
-ssh "$CHOCO_VPS_HOST" "cd '$CHOCO_VPS_PATH' && npm install --omit=dev && \
+ssh "$CHOCO_VPS_HOST" "cd '$CHOCO_VPS_PATH' && npm install --omit=dev --omit=optional && \
   (pm2 reload deploy/ecosystem.config.js --update-env || pm2 start deploy/ecosystem.config.js)"
 
 echo "==> Reloading nginx (config test first, no downtime on success)"
