@@ -42,7 +42,7 @@ async function call(h, body) {
   seed('pendingDeposits', [{ status: 'matched' }]); seed('investments', [{}]); seed('memberSessions', [{}]); seed('counters', [{ n: 7 }]); seed('promoCodes', [{}]);
   seed('settings', [{ minDeposit: 300 }]); seed('products', [{}, {}]); seed('payChannels', [{ name: 'CBE' }]); seed('adminUsers', [{ username: 'staff' }]);
   seed('messages', [{}]); seed('banners', [{}]); seed('content', [{}]); seed('adminAuditLog', [{}]);
-  ctx.fbUsers.push({ uid: 'm1', email: '912345678@choco-platform.com' }, { uid: 'm2', email: '922222222@choco-platform.com' }, { uid: 'other', email: 'someone@elsewhere.com' });
+  seed('authAccounts', [{ uid: 'm1', passwordHash: 'x' }, { uid: 'm2', passwordHash: 'x' }]);   // the members' own sign-ins (they live in the database now)
   const H = build(db, ctx);
   const R = 'RESET DATABASE';
   // guards
@@ -79,7 +79,7 @@ async function call(h, body) {
   eq(r.code, 200, 'reset runs'); eq(r.body.erased.users, 2, 'members erased'); eq(r.body.loginsRemoved, 2, 'two Choco sign-in accounts removed');
   for (const c of ['users', 'transactions', 'pendingDeposits', 'withdrawals', 'investments', 'memberSessions', 'counters', 'promoCodes']) eq(db.col(c).size, 0, c + ' is empty');
   eq([db.col('settings').size, db.col('products').size, db.col('payChannels').size, db.col('adminUsers').size, db.col('messages').size, db.col('banners').size, db.col('content').size, db.col('adminAuditLog').size], [1, 2, 1, 1, 1, 1, 1, 1], 'configuration is untouched');
-  eq(ctx.fbUsers.map(u => u.uid), ['other'], 'only @choco-platform.com sign-ins are removed; anyone else is left alone');
+  eq(db.col('authAccounts').size, 0, 'the sign-in accounts are erased with the members');
   eq(ctx.log[0][0], 'database_reset', 'the reset is written to the activity log');
   console.log('PASS: admin Reset database (' + checks + ' checks)');
 })().catch(e => { console.error(e); process.exitCode = 1; });

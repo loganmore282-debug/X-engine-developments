@@ -17,31 +17,28 @@ const base = 'http://127.0.0.1:' + PORT;
 let checks = 0; const ok = (c, m, x) => { checks++; assert.ok(c, m + (x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 400))); };
 const eq = (a, b, m) => { checks++; try { assert.deepEqual(a, b); } catch (e) { throw new Error(m + ' -- got ' + JSON.stringify(a) + ', wanted ' + JSON.stringify(b)); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const SA = (() => { const { privateKey } = require('crypto').generateKeyPairSync('rsa', { modulusLength: 2048 }); return JSON.stringify({ type: 'service_account', project_id: 'fixture-project', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), client_email: 'x@fixture-project.iam.gserviceaccount.com' }); })();
-// A stand-in for firebase-admin: the "ID token" is "<uid>:<email>".
-const STUB = path.join(dir, 'fake-firebase.js');
-fs.writeFileSync(STUB, `
-const Module = require('module'); const orig = Module._load;
-const fake = {
-  initializeApp() {}, credential: { cert: x => x }, apps: [],
-  auth: () => ({
-    verifyIdToken: async t => { const i = String(t).indexOf(':'); if (i < 1) { const e = new Error('bad token'); e.code = 'auth/argument-error'; throw e; }
-      const now = Math.floor(Date.now() / 1000); return { uid: t.slice(0, i), email: t.slice(i + 1), auth_time: now, iat: now, exp: now + 3600 }; },
-    getUser: async uid => ({ uid, email: '' }), updateUser: async () => ({}), deleteUser: async () => ({}), listUsers: async () => ({ users: [] }), deleteUsers: async () => ({}),
-  }),
-  messaging: () => ({ sendEach: async () => ({ responses: [], successCount: 0, failureCount: 0 }) }),
-};
-Module._load = function (req, ...a) { return req === 'firebase-admin' ? fake : orig.call(this, req, ...a); };
-`);
 let child = null, out = '';
 function start() {
   out = '';
-  child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, CHOCO_PDF_PLAIN: '1' }) });
+  child = spawn(process.execPath, ['server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, CHOCO_PDF_PLAIN: '1' }) });
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
   return (async () => { for (let i = 0; i < 160; i++) { try { const h = await fetch(base + '/health'); if (h.ok && (await h.json()).db === true) return; } catch (_) {} await sleep(250); } throw new Error('server did not start: ' + out.slice(-800)); })();
 }
 const stop = () => new Promise(r => { child.once('exit', () => r()); child.kill('SIGTERM'); });
+// A test names a member as "<id>:<login address>"; the first call signs that member up through the app's own /auth/signup (a real session), later calls reuse it.
+const sessions = new Map(), uids = new Map();   // keyed by the login number; uids = the id the server made for that member
+async function sessionFor(t) {
+  const phone = t.slice(t.indexOf(':') + 1).split('@')[0];
+  if (sessions.has(phone)) return sessions.get(phone);
+  const password = 'Choco-pass-' + phone + '!';
+  const send = async (p, body) => { const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { s: r.status, j: await r.json().catch(() => null) }; };
+  let r = await send('/auth/signup', { phone, password });
+  if (r.s === 409) r = await send('/auth/login', { phone, password });
+  const tk = r.j && r.j.token ? r.j.token : t;   // a number the server refuses (wrong country shape) keeps its stand-in token: the later call is refused as it should be
+  sessions.set(phone, tk); if (r.j && r.j.uid) uids.set(phone, r.j.uid); return tk;
+}
 async function call(method, p, body, token) {
+  if (token && token.includes(':')) token = await sessionFor(token);
   const headers = {}; if (body) headers['content-type'] = 'application/json'; if (token) headers.authorization = 'Bearer ' + token;
   const r = await fetch(base + p, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const ct = r.headers.get('content-type') || '';
@@ -103,26 +100,28 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     r = await call('POST', '/register', { phone: ug1.phone }, tok(ug1)); ok(r.s === 200, 'Uganda member registered', r.j);
     r = await call('POST', '/account/create-profile', { phone: '0707070707' }, tok(ci1)); ok(r.s === 200, "Côte d'Ivoire profile created", r.j);
     r = await call('POST', '/register', { phone: '0707070707' }, tok(ci1)); ok(r.s === 200, "Côte d'Ivoire member registered", r.j);
+    ug1.uid = uids.get(ug1.email.split('@')[0]); ci1.uid = uids.get(ci1.email.split('@')[0]);   // the ids the server made
     const aUg = (await call('GET', '/account', null, tok(ug1))).j, aCi = (await call('GET', '/account', null, tok(ci1))).j;
     eq([aUg.region.key, aCi.region.key], ['ug', 'ci'], 'the account carries its country');
     ok(Number(aUg.account.walletBalance) === Number((await call('GET', '/public/settings?region=ug')).j.settings.welcomeBonus), 'Uganda member got the Uganda welcome bonus', aUg.account.walletBalance);
     ok(Number(aCi.account.walletBalance) === Number((await call('GET', '/public/settings?region=ci')).j.settings.welcomeBonus), "Côte d'Ivoire member got its own welcome bonus", aCi.account.walletBalance);
     // wrong-shape numbers
     const badUg = { uid: 'ugbad', email: '256123456789@choco-platform.com' }, badCi = { uid: 'cibad', email: '0912345678@choco-platform.com' };
-    r = await call('POST', '/account/create-profile', { phone: '0123456789' }, tok(badUg)); ok(r.s === 400, 'a Uganda number that does not start with 7 is refused', r.j);
-    r = await call('POST', '/account/create-profile', { phone: '0912345678' }, tok(badCi)); ok(r.s === 400, "a Côte d'Ivoire number that is not 01/05/07 is refused", r.j);
+    r = await call('POST', '/auth/signup', { phone: '256123456789', password: 'Choco-pass-1!' }); ok(r.s === 400 && r.j.code === 'INVALID_PHONE', 'a Uganda number that does not start with 7 cannot sign up', r.j);
+    r = await call('POST', '/auth/signup', { phone: '0912345678', password: 'Choco-pass-1!' }); ok(r.s === 400 && r.j.code === 'INVALID_PHONE', "a Côte d'Ivoire number that is not 01/05/07 cannot sign up", r.j);
     // same digits, two different people
     const ci2 = { uid: 'ci2same', email: '0707771234@choco-platform.com' }, ug2 = { uid: 'ug2same', email: '256707771234@choco-platform.com' };
     r = await call('POST', '/account/create-profile', { phone: '0707771234' }, tok(ci2)); ok(r.s === 200, 'CI 0707771234 created', r.j);
     r = await call('POST', '/account/create-profile', { phone: '707771234' }, tok(ug2)); ok(r.s === 200, 'UG +256707771234 (same digits after the 0) created as another account', r.j);
     const lu = { ug: (await admin('GET', '/admin/users', null, 'ug')).j.users, ci: (await admin('GET', '/admin/users', null, 'ci')).j.users };
-    ok(lu.ug.some(u => u.id === 'ug2same' && /^\+256707771234$/.test(u.phone)) && lu.ci.some(u => u.id === 'ci2same' && /^\+2250707771234$/.test(u.phone)), 'both people exist, one in each country, with different full numbers', [lu.ug.map(u => u.phone), lu.ci.map(u => u.phone)]);
+    ok(lu.ug.some(u => /^\+256707771234$/.test(u.phone)) && lu.ci.some(u => /^\+2250707771234$/.test(u.phone)), 'both people exist, one in each country, with different full numbers', [lu.ug.map(u => u.phone), lu.ci.map(u => u.phone)]);
 
     // ───────────── 3. referrals stay inside a country ─────────────
     const ugCodeOwner = (await call('GET', '/account', null, tok(ug1))).j.account.referralCode, ciCodeOwner = (await call('GET', '/account', null, tok(ci1))).j.account.referralCode;
     ok(ugCodeOwner && ciCodeOwner, 'both members have referral codes', [ugCodeOwner, ciCodeOwner]);
     const ciX = { uid: 'cix', email: '0505050501@choco-platform.com' }, ugX = { uid: 'ugx', email: '256770000099@choco-platform.com' };
     await call('POST', '/account/create-profile', { phone: '0505050501' }, tok(ciX)); await call('POST', '/account/create-profile', { phone: '770000099' }, tok(ugX));
+    ciX.uid = uids.get('0505050501'); ugX.uid = uids.get('256770000099');   // the ids the server made
     r = await call('POST', '/register', { phone: '0505050501', referralCode: ugCodeOwner }, tok(ciX));
     ok(r.s === 400 && r.j.code === 'BAD_REFERRAL_REGION', "a Uganda code is refused in Côte d'Ivoire", r.j);
     ok(FRENCH.test(r.j.message) && !/belongs to another country/.test(r.j.message), 'and the refusal is in French', r.j.message);
@@ -203,7 +202,7 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     ok(Number(ciCheckin.j.nextCheckinAt) % DAY === 0, "Côte d'Ivoire next midnight is 00:00 UTC", ciCheckin.j.nextCheckinAt);
     // ───────────── 7. the statement PDF speaks the member's language ─────────────
     const pdfText = async t => {
-      const rr = await fetch(base + '/statement/pdf?region=xx', { headers: { authorization: 'Bearer ' + t } });
+      const rr = await fetch(base + '/statement/pdf?region=xx', { headers: { authorization: 'Bearer ' + (t.includes(':') ? await sessionFor(t) : t) } });
       ok(rr.status === 200, 'statement PDF is served'); const buf = Buffer.from(await rr.arrayBuffer());
       let txt = buf.toString('latin1'); const hexOf = h => Buffer.from(h, 'hex').toString('latin1'); const hex = [...txt.matchAll(/\[([^\]]*)\]\s*TJ/g)].map(m => [...m[1].matchAll(/<([0-9a-fA-F]*)>/g)].map(x => hexOf(x[1])).join('')).concat([...txt.matchAll(/<([0-9a-fA-F]{2,})>\s*Tj/g)].map(m => hexOf(m[1])));
       return txt + '\n' + hex.join('\n');

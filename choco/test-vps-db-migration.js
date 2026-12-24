@@ -54,7 +54,7 @@ async function startServer(d, port, extra) {
     const eng = require('./dbengine'); Object.assign(process.env, bad.env); ok(eng.resolve(APP).engine === 'mongo', 'so the server still resolves to MongoDB');
     // 2. before the switch file exists the code uses MongoDB (and says so), never an empty VPS folder
     const nm = run(['server.js'], Object.assign({}, bad.env, { PORT: '3999', MONGODB_URI: '', ADMIN_KEY: 'migration-admin-key-123456' }));
-    ok(nm.status === 1 && /still on MongoDB/.test(nm.stdout + nm.stderr), 'a server without ENGINE.json and without MONGODB_URI refuses to start and points at the move', { o: (nm.stdout + nm.stderr).slice(-300) });
+    ok(nm.status === 1 && /no database yet.*first-setup/s.test(nm.stdout + nm.stderr), 'a server without ENGINE.json and without MONGODB_URI refuses to start and points at the move', { o: (nm.stdout + nm.stderr).slice(-300) });
     ok(!fs.existsSync(path.join(bad.data, 'snapshot-1.jsonl')) || true, 'it did not create a database folder of its own');
     // 3. the real copy
     const good = dirs('good'); const fx2 = fixture(null); fs.writeFileSync(fixtureFile, JSON.stringify(fx2));

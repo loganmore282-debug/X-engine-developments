@@ -15,24 +15,15 @@ const WALLET=[{id:'w1',provider:'Wave',accountNumber:'0707070707',accountName:'A
 const ROUTES={'/public/settings':{status:'success',region:REGION,settings:SETTINGS},'/public/products':{status:'success',products:PRODUCTS},'/public/activity-feed':{status:'success',feed:[{kind:'deposit',phone:'251****4417',amount:3000},{kind:'withdraw',phone:'251****9022',amount:2500}]},
 '/account':{status:'success',account:ACCOUNT,region:REGION},'/investments':{status:'success',investments:INV},'/transactions':{status:'success',transactions:TX,truncated:false},'/messages':{status:'success',messages:MSG},'/bank/list':{status:'success',accounts:WALLET},'/bank/supported-banks':{status:'success',banks:['CBE Birr','Telebirr']},
 '/team/members':{status:'success',members:[{phone:'0505050505',invested:9000,createdAt:'2026-09-01T10:00:00Z'}]},'/team/stats':{status:'success',referralCode:'ET7Q4X',commRates:{l1:27,l2:2,l3:1},team:{l1:2,l2:1,l3:0},totalTeam:3,teamCommission:420,teamDeposits:12000,milestones:[{key:'m1',type:'count',target:3,reward:50,claimed:false},{key:'m2',type:'deposit',target:5000,reward:100,claimed:false}]}};
-const FB_APP="export const initializeApp=()=>({});export const getApps=()=>[];";
-const fbAuthOLD=u=>"const user="+(u?"{uid:'u1',email:'912345678@choco-platform.com',getIdToken:async()=>'tok',getIdTokenResult:async()=>({claims:{auth_time:Math.floor(Date.now()/1000)}})}":"null")+";export const getAuth=()=>({currentUser:user});export const createUserWithEmailAndPassword=async()=>({user});export const signInWithEmailAndPassword=async()=>({user});export const signOut=async()=>{};export const updatePassword=async()=>{};export const reauthenticateWithCredential=async()=>{};export const EmailAuthProvider={credential:()=>({})};export const setPersistence=async()=>{};export const browserSessionPersistence={};export const onAuthStateChanged=(a,cb)=>{setTimeout(()=>cb(user),0);};";
 
-const fbAuth=u=>`let cb=null;const mk=()=>({uid:'u9',email:'912345678@choco-platform.com',getIdToken:async()=>'tok',getIdTokenResult:async()=>({claims:{auth_time:Math.floor(Date.now()/1000)}})});
-let user=null;
-export const getAuth=()=>({get currentUser(){return user}});
-export const createUserWithEmailAndPassword=async()=>{user=mk();setTimeout(()=>cb&&cb(user),20);return {user}};
-export const signInWithEmailAndPassword=async()=>{user=mk();setTimeout(()=>cb&&cb(user),20);return {user}};
-export const signOut=async()=>{user=null;setTimeout(()=>cb&&cb(null),10)};export const updatePassword=async()=>{};export const reauthenticateWithCredential=async()=>{};export const EmailAuthProvider={credential:()=>({})};export const setPersistence=async()=>{};export const browserSessionPersistence={};
-export const onAuthStateChanged=(a,c)=>{cb=c;setTimeout(()=>c(null),0);};`;
-
+// The app signs members in through its own /auth/* routes (no Firebase): answer them like the server does.
+const SESSION={status:'success',token:'T'.repeat(43),uid:'u9',authTime:Math.floor(Date.now()/1000),expiresAt:Date.now()+3600000};
+ROUTES['/auth/signup']=SESSION; ROUTES['/auth/login']=SESSION;
 ROUTES['/register']={status:'success'};
 const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if(f.endsWith('/'))f+='index.html';fs.readFile(f,(e,d)=>{if(e){r.statusCode=404;return r.end();}r.setHeader('content-type',f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/octet-stream');r.end(d);});}).listen(8870,async()=>{
  const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:411,height:776},deviceScaleFactor:2,serviceWorkers:'block'});const page=await ctx.newPage();const errs=[];page.on('pageerror',e=>errs.push(String(e)));
  await page.route(API+'/**',async r=>{await new Promise(x=>setTimeout(x,500));const u=new URL(r.request().url());const k=Object.keys(ROUTES).find(k=>u.pathname.endsWith(k));r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(k?ROUTES[k]:{status:'success'})});});
  await page.route('https://fonts.googleapis.com/**',r=>r.fulfill({status:200,contentType:'text/css',body:''}));
- await page.route(/firebase-app\.js/,r=>r.fulfill({status:200,contentType:'text/javascript',body:FB_APP}));
- await page.route(/firebase-auth\.js/,r=>r.fulfill({status:200,contentType:'text/javascript',body:fbAuth(false)}));
  await page.goto('http://127.0.0.1:8870/index.html',{waitUntil:'commit'});await page.waitForTimeout(3500);
  await page.evaluate(()=>showAuthTab('register'));await page.waitForTimeout(300);
  await page.fill('#regPhone','0707070707');await page.fill('#regPassword','secret1');await page.fill('#regPassword2','secret1');

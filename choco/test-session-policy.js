@@ -2,46 +2,62 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, checkMember, memberKey, validSession } = require('./session-policy');
+const { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, validSession, tokenKey, looksLikeToken, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions } = require('./session-policy');
 assert.equal(IDLE_MS, 60 * 60 * 1000, 'member inactivity limit is exactly one hour');
 assert.equal(ADMIN_IDLE_MS, 15 * 60 * 1000, 'admin inactivity remains fifteen minutes');
 assert.equal(MAX_MS, 8 * 60 * 60 * 1000, 'absolute lifetime remains eight hours');
+// A tiny stand-in for the database: documents by id, `where('uid','==',x).get()`, set / update / updateIf.
 function fakeDb(){
   const rows = new Map();
-  return { rows, collection: () => ({ doc: key => ({
+  const ref = key => ({
+    id: key,
     get: async () => ({ exists: rows.has(key), data: () => rows.get(key) }),
-    createIfAbsent: async value => { if (!rows.has(key)) rows.set(key, value); },
+    set: async value => { rows.set(key, Object.assign({}, value)); },
+    update: async value => { Object.assign(rows.get(key), value); },
     updateIf: async (filter, value) => {
       const row = rows.get(key);
-      if (!row || row.revoked || +row.expiresAt <= +filter.expiresAt.$gt || +row.lastActiveAt <= +filter.lastActiveAt.$gt) return false;
+      if (!row || row.revoked !== filter.revoked || +row.expiresAt <= +filter.expiresAt.$gt || +row.lastActiveAt <= +filter.lastActiveAt.$gt) return false;
       Object.assign(row, value); return true;
-    }
-  }) }) };
+    },
+  });
+  return { rows, collection: () => ({
+    doc: ref,
+    where: (field, op, value) => ({ get: async () => ({ docs: [...rows.entries()].filter(([, r]) => r[field] === value).map(([k, r]) => ({ id: k, data: () => r, ref: ref(k) })) }) }),
+  }) };
 }
 async function serverChecks(){
-  const db = fakeDb(), now = 1800000000000, token = {uid:'member-a',auth_time:now/1000};
-  assert(await checkMember(db, token, false, now));
-  assert(await checkMember(db, token, false, now + 16 * 60 * 1000), 'member remains signed in past the old limit');
-  assert(await checkMember(db, token, false, now + IDLE_MS - 1));
-  assert.equal(+db.rows.get(memberKey(token)).lastActiveAt, now, 'polling cannot extend idle time');
-  assert.equal(await checkMember(db, token, true, now + IDLE_MS), false, 'expired session cannot be revived by a late heartbeat');
-  assert.equal(await checkMember(db, token, false, now + IDLE_MS), false);
-  const active = {...token,uid:'active-member'}, touch = now + 45 * 60 * 1000;
-  assert(await checkMember(db, active, false, now));
-  assert(await checkMember(db, active, true, touch), 'interaction after 45 minutes renews a member session');
-  assert(await checkMember(db, active, false, touch + 60 * 60 * 1000 - 1));
-  assert.equal(await checkMember(db, active, true, touch + 60 * 60 * 1000),false,'late activity cannot revive the renewed session');
-  const fresh = {...token,auth_time:(now+IDLE_MS+1000)/1000}, login = fresh.auth_time*1000;
-  assert(await checkMember(db, fresh, true, login));
-  for(let t=login+60000;t<login+MAX_MS;t+=60000) assert(await checkMember(db,fresh,true,t));
-  assert.equal(await checkMember(db,fresh,true,login+MAX_MS),false,'activity never extends absolute lifetime');
-  const revoked={uid:'member-b',auth_time:now/1000};assert(await checkMember(db,revoked,false,now));
-  db.rows.get(memberKey(revoked)).revoked=true;
-  assert.equal(await checkMember(db,revoked,true,now+1000),false);
-  assert.equal(await checkMember(db,{uid:'unknown',auth_time:(now-IDLE_MS)/1000},false,now),false,'legacy old token cannot manufacture a fresh session');
-  assert.equal(await checkMember(db,{uid:'bad'},false,now),false);
-  assert.equal(validSession({expiresAt:new Date(now+MAX_MS)},now),false,'old admin sessions without activity metadata expire');
-  assert.equal(memberKey(token)===memberKey({...token,uid:'other'}),false);
+  const db = fakeDb(), now = 1800000000000;
+  const mk = async (uid, at = now) => (await createMemberSession(db, uid, '0770000001', 'ug', at)).token;
+  // the token is random, only its hash is stored
+  const token = await mk('member-a');
+  assert(looksLikeToken(token));
+  assert(db.rows.has(tokenKey(token)) && ![...db.rows.keys()].includes(token), 'only the SHA-256 of the token is stored');
+  assert(await checkMemberSession(db, token, false, now));
+  assert(await checkMemberSession(db, token, false, now + 16 * 60 * 1000), 'member remains signed in past the old limit');
+  assert(await checkMemberSession(db, token, false, now + IDLE_MS - 1));
+  assert.equal(+db.rows.get(tokenKey(token)).lastActiveAt, now, 'polling cannot extend idle time');
+  assert.ok(!(await checkMemberSession(db, token, true, now + IDLE_MS)), 'expired session cannot be revived by a late heartbeat');
+  assert.ok(!(await checkMemberSession(db, token, false, now + IDLE_MS)));
+  const active = await mk('active-member'), touch = now + 45 * 60 * 1000;
+  assert(await checkMemberSession(db, active, false, now));
+  assert(await checkMemberSession(db, active, true, touch), 'interaction after 45 minutes renews a member session');
+  assert(await checkMemberSession(db, active, false, touch + 60 * 60 * 1000 - 1));
+  assert.ok(!(await checkMemberSession(db, active, true, touch + 60 * 60 * 1000)), 'late activity cannot revive the renewed session');
+  const login = now + IDLE_MS + 1000, fresh = await mk('fresh-member', login);
+  assert(await checkMemberSession(db, fresh, true, login));
+  for(let t=login+60000;t<login+MAX_MS;t+=60000) assert(await checkMemberSession(db,fresh,true,t));
+  assert.ok(!(await checkMemberSession(db,fresh,true,login+MAX_MS)),'activity never extends absolute lifetime');
+  const revoked = await mk('member-b'); assert(await checkMemberSession(db,revoked,false,now));
+  await revokeMemberSession(db, revoked);
+  assert.ok(!(await checkMemberSession(db,revoked,true,now+1000)),'logging out ends the session at once');
+  // a password change ends every session of the member except the one that made it
+  const d1 = await mk('member-c'), d2 = await mk('member-c');
+  await revokeAllMemberSessions(db, 'member-c', tokenKey(d1));
+  assert(await checkMemberSession(db,d1,false,now+1000), 'the session that changed the password stays'); assert.ok(!(await checkMemberSession(db,d2,false,now+1000)),'the other device is signed out');
+  assert.ok(!(await checkMemberSession(db,'x'.repeat(43),false,now)),'a token this server never issued is refused');
+  assert.ok(!(await checkMemberSession(db,'bad',false,now))); assert.ok(!(await checkMemberSession(db,'',false,now)));
+  assert.equal(validSession({expiresAt:new Date(now+MAX_MS)},now),false,'sessions without activity metadata do not count as live');
+  assert.equal(tokenKey(token)===tokenKey(active),false);
 }
 function clientChecks(panel, idleMs){
   const built = process.argv.includes('--built');
