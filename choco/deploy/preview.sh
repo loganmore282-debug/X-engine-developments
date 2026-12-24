@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # TEMPORARY preview of Choco by IP address (no domain needed), for looking at the design and trying it out:
+#   bash /srv/choco-src/choco/deploy/preview.sh on 161.97.98.107   (give the server's address yourself; without it the script looks it up)
 #   bash /srv/choco-src/choco/deploy/preview.sh on       member app + admin panel at  http://<server ip>:8116
 #   bash /srv/choco-src/choco/deploy/preview.sh off      remove it (do this when the real domain is set up)
 #   bash /srv/choco-src/choco/deploy/preview.sh          show whether it is on, and the links
@@ -15,8 +16,9 @@ CONF=${CHOCO_PREVIEW_CONF:-/etc/nginx/conf.d/choco-preview.conf}
 PROD=${CHOCO_NGINX_CONF:-/etc/nginx/conf.d/choco.conf}
 DIR=${CHOCO_PREVIEW_DIR:-/srv/choco-preview}
 SECRETS=${CHOCO_SECRETS_FILE:-/srv/choco-secrets/secrets.local.js}
+GIVEN_IP=${2:-}
 APORT=${CHOCO_PREVIEW_PORT:-8116}; SPORT=$((APORT + 1)); ADMIN_PATH=${CHOCO_ADMIN_PATH:-cay43cfo}
-ip() { local i; i=${CHOCO_PREVIEW_IP:-}; [ -n "$i" ] || i=$(curl -4 -s --max-time 8 https://ifconfig.me || true); [ -n "$i" ] || i=$(hostname -I | awk '{print $1}'); printf '%s' "$i"; }
+ip() { local i; i=${CHOCO_PREVIEW_IP:-$GIVEN_IP}; [ -n "$i" ] || i=$(curl -4 -s --max-time 8 https://ifconfig.me || true); [ -n "$i" ] || i=$(hostname -I | awk '{print $1}'); printf '%s' "$i"; }
 links() { local i; i=$(ip); echo "  Member app : http://$i:$APORT/"; echo "  Admin panel: http://$i:$APORT/$ADMIN_PATH/    (keep private; plain HTTP, so use it for design work only)"; }
 setenvvar() { # $1 name, $2 value ('' = remove)
   if [ -f "$SECRETS" ]; then sed -i "/^module\.exports\.$1 *=/d" "$SECRETS"; fi
@@ -28,7 +30,7 @@ case "${1:-status}" in
     if [ -f "$PROD" ]; then echo "A real domain is already set up for Choco (choco.conf exists). Use that address; the preview would clash with it."; exit 1; fi
     for p in $APORT $SPORT; do if ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$p\$" && [ ! -f "$CONF" ]; then echo "Port $p is already used by something else on this server. Nothing was changed."; exit 1; fi; done
     curl -s -m 5 "http://127.0.0.1:3006/health" | grep -q '"status":"ok"' || { echo "Choco's server is not answering on port 3006. Check:  pm2 logs choco-server --lines 30 --nostream"; exit 1; }
-    IP=$(ip); [ -n "$IP" ] || { echo "Could not find this server's address."; exit 1; }
+    IP=$(ip); echo "  Using server address: $IP"; case "$IP" in *[!0-9.]*|'') echo "That is not an IPv4 address."; exit 1;; esac; [ -n "$IP" ] || { echo "Could not find this server's address."; exit 1; }
     rm -rf "$DIR.new"; mkdir -p "$DIR.new/user" "$DIR.new/admin"
     cp -a "$CHOCO/user/." "$DIR.new/user/"; cp -a "$CHOCO/admin/." "$DIR.new/admin/"
     # the pages' own security rule must let them talk to this one address (the shim in each page points the server address at it)
@@ -85,9 +87,11 @@ NGX
       exit 1
     fi
     setenvvar PREVIEW_HOST "$IP" && reload_server
+    if command -v ufw >/dev/null 2>&1; then ufw allow "$APORT/tcp" >/dev/null 2>&1; ufw allow "$SPORT/tcp" >/dev/null 2>&1; fi
+    systemctl reload nginx
     # The pages can only talk to the server if it has been restarted WITH the preview address. Prove it, and repair it if not.
     accepts() { curl -s -m 8 -i -H "Origin: http://$IP:$APORT" "http://127.0.0.1:$SPORT/public/settings?region=ug" 2>/dev/null | tr -d '\r' | grep -qi "^access-control-allow-origin: http://$IP:$APORT\$"; }
-    sleep 4
+    sleep 3
     if ! accepts; then
       echo "  The server did not pick up the preview address yet. Restarting only Choco's server with it..."
       PREVIEW_HOST="$IP" pm2 restart choco-server --update-env >/dev/null 2>&1 || true
@@ -95,8 +99,7 @@ NGX
     fi
     if accepts; then echo "  Check: the server accepts the pages: OK"
     else echo "  Check FAILED: the server still does not accept the pages. Send me the output of:  pm2 logs choco-server --lines 30 --nostream"; fi
-    if command -v ufw >/dev/null 2>&1; then ufw allow "$APORT/tcp" >/dev/null 2>&1; ufw allow "$SPORT/tcp" >/dev/null 2>&1; fi
-    systemctl reload nginx && echo "Preview is ON." && links
+    echo "Preview is ON."; links
     echo "  (If a link does not open: your host's own firewall panel must also allow ports $APORT and $SPORT.)"
     ;;
   off)
