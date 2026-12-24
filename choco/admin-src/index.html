@@ -42,6 +42,17 @@
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<script>
+/* Preview by IP address (deploy/preview.sh): on a bare IP:port the page and the server answer on that machine's two ports (page port, server = page port + 1).
+   Everything the page asks of the placeholder server address is sent there instead. On a real domain this does nothing. */
+(function(){var h=location.hostname;if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||/^127\./.test(h)||!location.port)return;
+var from='https://api.choco.example.com',to=location.protocol+'//'+h+':'+(+location.port+1);
+var fix=function(u){return typeof u==='string'&&u.indexOf(from)===0?to+u.slice(from.length):u;};
+var f=window.fetch;window.fetch=function(u,o){return f.call(this,u&&u.url?u:fix(u),o);};
+var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments);a[1]=fix(u);return xo.apply(this,a);};
+if(window.EventSource){var E=window.EventSource;window.EventSource=function(u,c){return new E(fix(u),c);};window.EventSource.prototype=E.prototype;}
+})();
+</script>
 <meta name="theme-color" content="#1b0d04">
 <link rel="manifest" href="/manifest.json">
 <!-- Same server-hosted brand asset the user app installs with, NOT a local

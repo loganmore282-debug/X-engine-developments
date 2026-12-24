@@ -48,7 +48,7 @@ const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?
     ok(cap('/refCode=AbC123') === 'AbC123', 'older /refCode= links still work');
     ok(cap('/share.html', '?v=1&code=Zz9') === 'Zz9', 'older share.html?code= links still work');
     const ng = fs.readFileSync(path.join(__dirname, 'deploy/nginx-choco.conf.template'), 'utf8');
-    ok(/location \^~ \/code= \{[^}]*try_files \$choco_bot_html \/index\.html/.test(ng), 'nginx answers /code=... with the member app (preview crawlers get the empty page)');
+    ok(/location \^~ \/code= \{[^}]*rewrite \^ \/choco-link-preview last;\s*\}\s*try_files \/index\.html =404/.test(ng), 'nginx answers /code=... with the member app (preview crawlers get the link-preview page)');
     const sl = fs.readFileSync(path.join(__dirname, 'deploy/short-links.sh'), 'utf8');
     ok(/location \\\^~ \/code=/.test(sl) && /nginx -t/.test(sl) && /before-shortlinks/.test(sl), 'deploy/short-links.sh patches the live nginx files with a rollback');
     ok(/\(app\|\[a-z0-9\]\{4\}\)/.test(sh), 'the random-address file also accepts app.<domain>');

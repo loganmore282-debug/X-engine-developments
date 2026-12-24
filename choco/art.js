@@ -41,6 +41,7 @@ const SLOTS = [
   ['product4', 'Shop', 'Product picture 4 (default)', 'Product 4 when the product has no picture of its own', 75, 75, 450, 450, false, 'product-4.svg', 1200],
   ['product5', 'Shop', 'Product picture 5 (default)', 'Product 5 when the product has no picture of its own', 75, 75, 450, 450, false, 'product-5.svg', 1200],
   ['product6', 'Shop', 'Product picture 6 (default)', 'Product 6 when the product has no picture of its own', 75, 75, 450, 450, false, 'product-6.svg', 1200],
+  ['linkpreview', 'Link preview', 'Link preview picture', 'The card shown when a link to the app is pasted into WhatsApp, Telegram, Facebook or X (the wide picture under the title and text)', 400, 210, 1200, 630, false, '', 2400],
   ['emptybox', 'Empty states', 'Empty: box', 'Nothing here yet (shop, orders, errors)', 140, 120, 420, 360, true, 'empty-box.svg', 900],
   ['emptybell', 'Empty states', 'Empty: bell', 'No notifications', 140, 120, 420, 360, true, 'empty-bell.svg', 900],
   ['emptyreceipt', 'Empty states', 'Empty: receipt', 'No transactions or claims yet', 140, 120, 420, 360, true, 'empty-receipt.svg', 900],

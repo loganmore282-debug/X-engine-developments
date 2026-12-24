@@ -61,7 +61,7 @@ map $host $csp_header {
     default "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.CHOCO_DOMAIN; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 }
 
-# ── link-preview bots, served an empty page ─────────────────────────────
+# ── link-preview bots (SUPERSEDED: they now get the real link-preview page, see "LINK PREVIEWS" below; this history is kept) ─────────────────────────────
 # Owner: "it is bringing app preview icon plus some words please l need the
 # link to be only as it is no add ons" -- a real screenshot of a WhatsApp
 # compose box showed a full card (icon, "Choco" title, a description
@@ -86,6 +86,19 @@ map $host $csp_header {
 # uses (WhatsApp's own, Meta/Facebook's, Telegram's, X's, Slack's,
 # LinkedIn's, Discord's, Skype's, Reddit's, Pinterest's, VK's) --
 # case-insensitive, since a UA string's casing isn't guaranteed.
+# LINK PREVIEWS (owner: "I need link previews"): these same preview crawlers are now sent to the server's /public/link-preview-page, which answers with the
+# title, text and wide picture set in Admin > Pictures (per country). A person opening the link is not matched and gets the app, as before.
+map $http_user_agent $choco_bot {
+    default 0;
+    ~*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|redditbot|Pinterest|vkShare|Viber|line-poker) 1;
+}
+# The invite code in the pasted link (/code=AbC1, /refCode=AbC1 or ?code=AbC1): the server uses it to show the sharer's country's words and picture.
+map $request_uri $choco_code {
+    default '';
+    ~*[?&]code=([A-Za-z0-9]+) $1;
+    ~*^/(?:ref)?code=([A-Za-z0-9]+) $1;
+}
+# Kept only for older live nginx files that short-links.sh patched (they still name this map); nothing is sent to the empty page any more.
 map $http_user_agent $choco_bot_html {
     default '';
     ~*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Slackbot|LinkedInBot|Discordbot|SkypeUriPreview|redditbot|Pinterest|vkShare|Viber|line-poker) '/no-preview.html';
@@ -244,13 +257,27 @@ server {
     # 404s. Scoped to this exact prefix on purpose: a blanket try_files
     # fallback to index.html would also swallow sw.js and the manifest.
     location ^~ /refCode= {
+        if ($choco_bot) { rewrite ^ /choco-link-preview last; }
         rewrite ^ /index.html break;
     }
 
+    # What a preview crawler is answered with: the page the server builds (title, text, picture from the admin). Only reachable by the rewrites below.
+    location = /choco-link-preview {
+        internal;
+        proxy_pass http://127.0.0.1:3006/public/link-preview-page?code=$choco_code;
+        proxy_http_version 1.1;
+        proxy_set_header Host api.CHOCO_DOMAIN;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 10s;
+    }
+
     # The short invite link: <origin>/code=<code> (owner: "let it just have https://app.CHOCO_DOMAIN/code=qbnt7kcf"). Same page as the app; the app reads the code
-    # off the path. A preview crawler gets the empty page, exactly like /share.html.
+    # off the path. A preview crawler gets the link-preview page, exactly like /share.html.
     location ^~ /code= {
-        try_files $choco_bot_html /index.html;
+        if ($choco_bot) { rewrite ^ /choco-link-preview last; }
+        try_files /index.html =404;
         add_header Cache-Control "no-cache";
     }
 
@@ -261,21 +288,20 @@ server {
     # nothing here is versioned in its filename, so this stays conservative
     # rather than copying an aggressive immutable-cache policy from a
     # typical static-site config.
-    # $choco_bot_html (see the map above) is '' for every real browser, so
-    # try_files' first argument is empty and it falls straight through to
-    # the real file exactly as before -- a known preview-crawler UA is the
-    # only case that ever actually serves no-preview.html here.
+    # $choco_bot (see the maps above) is 0 for every real browser, which gets the real file; a known preview-crawler UA is rewritten to the
+    # link-preview page instead.
     location = / {
-        try_files $choco_bot_html /index.html =404;
+        if ($choco_bot) { rewrite ^ /choco-link-preview last; }
+        try_files /index.html =404;
         add_header Cache-Control "no-cache";
     }
-    location = /index.html { try_files $choco_bot_html /index.html =404; add_header Cache-Control "no-cache"; }
+    location = /index.html { if ($choco_bot) { rewrite ^ /choco-link-preview last; } try_files /index.html =404; add_header Cache-Control "no-cache"; }
     # share.html is a literal duplicate of index.html's own bytes (referral
     # links now point here -- see build-core.js/captureReferralFromUrl()'s
     # own comments) -- same no-cache treatment, same reason, and the same
-    # bot short-circuit since a shared referral link is exactly the URL
+    # bot hook since a shared referral link is exactly the URL
     # shape that gets pasted into WhatsApp.
-    location = /share.html { try_files $choco_bot_html /share.html =404; add_header Cache-Control "no-cache"; }
+    location = /share.html { if ($choco_bot) { rewrite ^ /choco-link-preview last; } try_files /share.html =404; add_header Cache-Control "no-cache"; }
     location = /sw.js       { add_header Cache-Control "no-cache"; }
     location = /manifest.json { add_header Cache-Control "no-cache"; }
 

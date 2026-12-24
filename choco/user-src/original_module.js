@@ -1659,6 +1659,7 @@ var LANG_ROWS = [
 // Placeholders are NUMBERED, not positional, because a translation is allowed
 // to put them in a different order than English does.
 var LANG_PATTERNS = [
+  ["Join the {0} app, invest in a product and earn every day. Invite your friends and earn commissions.", '', '', "Rejoignez l'application {0}, investissez dans un produit et gagnez chaque jour. Invitez vos amis et gagnez des commissions.", '', '', ''],
   ["Welcome to the {0} Investment Returns app!", '', '', "Bienvenue sur l'application de rendements d'investissement {0} !", '', '', ''],
   ["Active ({0})", '', '', "Actifs ({0})", '', '', ''],
   ["Finished ({0})", '', '', "Terminés ({0})", '', '', ''],

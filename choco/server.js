@@ -309,6 +309,8 @@ function sanitizeAllowedOrigins(raw) {
 // Deliberately NOT dependent on the base domain being set correctly: that
 // is a separate setting for a separate job (deciding which COUNTRY a label
 // belongs to), and reaching the backend at all must not be gated on it.
+// Set only while deploy/preview.sh has the preview by IP address switched on: that one machine address may call the API from the browser.
+const PREVIEW_HOST = (() => { const v = String(process.env.PREVIEW_HOST || '').trim(); return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v : ''; })();
 function corsHostAllowed(host) {
   const h = String(host || '').trim().toLowerCase();
   if (!h) return false;
@@ -349,6 +351,7 @@ app.use(cors({
       // see _corsExtraHosts.
       if (corsHostAllowed(h)) return cb(null, true);
       if (h === 'localhost' || h === '127.0.0.1') return cb(null, true);
+      if (PREVIEW_HOST && h === PREVIEW_HOST) return cb(null, true);   // the temporary preview by IP address (deploy/preview.sh sets PREVIEW_HOST, and removes it again)
     } catch (_) {}
     cb(null, false);
   },
@@ -862,6 +865,9 @@ const DEFAULT_SETTINGS = {
   // Length is capped in the update route -- the name goes into the Home
   // wordmark and the Account profile mark, where a long one wraps the layout.
   brandName: 'Choco',
+  // What a pasted link to the app shows in WhatsApp / Telegram / Facebook / X: the title and the text under it. Blank = the app name and a default sentence.
+  // The picture is the 'linkpreview' picture (Admin > Pictures). Set per country.
+  linkPreviewTitle: '', linkPreviewText: '',
   // Home announcement dialog, owner: "put it back... opens from middle...
   // background as that of activity checker [ticker]... OK button... triggers
   // link and joins telegram group... X button top right." A real feature
@@ -4138,6 +4144,58 @@ function sendBrand(req, res, a, name) {
   res.set('Content-Length', String(a.buf.length));
   return req.method === 'HEAD' ? res.end() : res.end(a.buf);
 }
+// ── LINK PREVIEW ──
+// Pasting a link to the app into WhatsApp, Telegram, Facebook or X shows a card: the title, a line of text and a wide picture. The words are set in
+// Admin > Pictures > Link preview (per country), the picture is the 'linkpreview' picture. nginx sends ONLY known preview crawlers here
+// (deploy/nginx-choco.conf.template); a person opening the link gets the app itself. The country is the one the invite code belongs to
+// (the member who shared it), else the one in ?region=, else the first country.
+function htmlText(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+async function linkPreviewPicture() {
+  const rec = await getArtRecord('linkpreview');
+  if (rec) return { buf: rec.buf, mime: rec.mime, version: 'art-' + rec.version, wide: true };
+  const logo = await logoBrandFile('og1200');
+  if (logo) return { buf: logo.buf, mime: logo.mime, version: logo.version, wide: true };
+  const shipped = brandFallback(art.BRAND_FILES.find(f => f.key === 'og1200'));
+  if (shipped && shipped.buf) return { buf: shipped.buf, mime: shipped.mime, version: 'shipped-' + String(shipped.version || '1'), wide: true };
+  const icon = brandFallback(art.BRAND_FILES.find(f => f.key === 'icon512'));
+  return icon && icon.buf ? { buf: icon.buf, mime: icon.mime, version: String(icon.version || 'icon'), wide: false } : null;
+}
+app.get('/public/link-preview-image', async (req, res) => {
+  try {
+    const img = await linkPreviewPicture();
+    if (!img) return res.status(404).end();
+    const etag = '"lp-' + img.version + '"';
+    res.set({ 'Content-Type': img.mime, 'Cache-Control': 'public, max-age=300', ETag: etag, 'Cross-Origin-Resource-Policy': 'cross-origin', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.set('Content-Length', String(img.buf.length));
+    return req.method === 'HEAD' ? res.end() : res.end(img.buf);
+  } catch (e) { res.status(500).end(); }
+});
+app.get('/public/link-preview-page', async (req, res) => {
+  try {
+    // the invite code names the country (the member who shared the link lives in one); a bad or unknown code just falls back to the page's own country
+    const code = String(req.query.code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+    let key = req.regionKey;
+    if (code) { try { const d = await findUserByReferralCode(code); const k = d ? rowRegion(d.data()) : ''; if (k && REGIONS[k]) key = k; } catch (_) { /* keep the page's own country */ } }
+    return await withRegion(key, async () => {
+      const sett = await getSettings(), region = currentRegion(), brand = brandName(sett);
+      const title = String(sett.linkPreviewTitle || '').trim() || brand;
+      const text = String(sett.linkPreviewText || '').trim() || i18nServer.tr('Join the ' + brand + ' app, invest in a product and earn every day. Invite your friends and earn commissions.', region);
+      const img = await linkPreviewPicture();
+      const origin = PUBLIC_URL || (req.protocol + '://' + req.get('host'));
+      const imageUrl = img ? origin + '/public/link-preview-image?region=' + currentRegionKey() + '&v=' + encodeURIComponent(img.version) : '';
+      const wide = !!(img && img.wide);
+      res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
+      res.send('<!doctype html>\n<html lang="' + (i18nServer.langOf(region) === 'fr' ? 'fr' : 'en') + '"><head><meta charset="utf-8"><title>' + htmlText(title) + '</title>\n' +
+        '<meta name="description" content="' + htmlText(text) + '">\n' +
+        '<meta property="og:type" content="website"><meta property="og:site_name" content="' + htmlText(brand) + '">\n' +
+        '<meta property="og:title" content="' + htmlText(title) + '"><meta property="og:description" content="' + htmlText(text) + '">\n' +
+        (imageUrl ? '<meta property="og:image" content="' + htmlText(imageUrl) + '"><meta property="og:image:width" content="' + (wide ? 1200 : 512) + '"><meta property="og:image:height" content="' + (wide ? 630 : 512) + '">\n' : '') +
+        '<meta name="twitter:card" content="' + (wide ? 'summary_large_image' : 'summary') + '"><meta name="twitter:title" content="' + htmlText(title) + '"><meta name="twitter:description" content="' + htmlText(text) + '">\n' +
+        (imageUrl ? '<meta name="twitter:image" content="' + htmlText(imageUrl) + '">\n' : '') + '</head><body></body></html>');
+    });
+  } catch (e) { res.status(500).end(); }
+});
 // /public/brand/<icon-192.png | icon-512.png | icon-maskable-512.png | apple-touch-icon.png | favicon.png | og-image.png>?region=&v=
 app.get('/public/brand/:file', async (req, res) => {
   const spec = art.BRAND_FILES.find(f => f.file === req.params.file); if (!spec) return res.status(404).end();
@@ -9056,6 +9114,13 @@ app.post('/admin/settings/update', async (req, res) => {
       if (name.length > 24) return res.status(400).json({ status: 'error', message: 'App name must be 24 characters or fewer.' });
       if (/[<>]/.test(name)) return res.status(400).json({ status: 'error', message: 'App name cannot contain < or >.' });
       updates.brandName = name;
+    }
+    // The link-preview words end up inside a web page that a crawler reads: trimmed, capped, and no angle brackets (the page escapes them as well).
+    for (const [key, max] of [['linkPreviewTitle', 70], ['linkPreviewText', 260]]) {
+      if (!(key in updates)) continue;
+      const t = String(updates[key] == null ? '' : updates[key]).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+      if (t.length > max) return res.status(400).json({ status: 'error', message: (key === 'linkPreviewTitle' ? 'The link-preview title' : 'The link-preview text') + ' must be ' + max + ' characters or fewer.' });
+      updates[key] = t;
     }
     // The USDT receiving wallet address. A real TRC20 address is base58
     // (letters/digits only, no I/l/O/0 by construction of that alphabet) and

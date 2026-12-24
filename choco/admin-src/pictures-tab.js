@@ -51,6 +51,16 @@
     PICTURES_LANG('Profile', 'Profil'),
     PICTURES_LANG('Shop', 'Boutique'),
     PICTURES_LANG('Empty states', 'Écrans vides'),
+    PICTURES_LANG('Link preview', 'Aperçu du lien'),
+    PICTURES_LANG('Link preview picture', 'Image de l\'aperçu du lien'),
+    PICTURES_LANG('The card shown when a link to the app is pasted into WhatsApp, Telegram, Facebook or X (the wide picture under the title and text)', 'La carte affichée quand un lien vers l\'application est collé dans WhatsApp, Telegram, Facebook ou X (la grande image sous le titre et le texte)'),
+    PICTURES_LANG('Link preview words', 'Textes de l\'aperçu du lien'),
+    PICTURES_LANG('What people see when they paste a link to the app into WhatsApp, Telegram, Facebook or X: the title, the line of text and the wide picture further down (Link preview picture). Empty = the app name and a standard sentence.', 'Ce que les gens voient quand ils collent un lien vers l\'application dans WhatsApp, Telegram, Facebook ou X : le titre, la ligne de texte et la grande image plus bas (Image de l\'aperçu du lien). Vide = le nom de l\'application et une phrase standard.'),
+    PICTURES_LANG('Title', 'Titre'),
+    PICTURES_LANG('Text', 'Texte'),
+    PICTURES_LANG('Save link preview', 'Enregistrer l\'aperçu du lien'),
+    PICTURES_LANG('Link preview saved', 'Aperçu du lien enregistré'),
+
     // the places (from art.js)
     PICTURES_LANG('Logo', 'Logo'),
     PICTURES_LANG('Top bar (next to the name), sign-in pages, loading ring, centre button of the bottom bar, wheel hub, About page, App Download', 'Barre du haut (à côté du nom), pages de connexion, anneau de chargement, bouton central de la barre du bas, centre de la roue, page À propos, Télécharger l\'appli'),
@@ -252,6 +262,14 @@
         (canRemove ? '<button class="btn danger sm" data-pic-clear="' + esc(s.key) + '"' + (_busy[s.key] ? ' disabled' : '') + '>' + esc(tr('Remove')) + '</button>' : '') + '<div class="pic-bar" hidden><i></i></div></div><div class="pic-warn" hidden></div>' : '') +
       '</div></div>';
   }
+  let _lp = { title: '', text: '' };
+  function lpCard(canEdit){
+    return '<div class="panel-card" id="lpCard"><b>' + esc(tr('Link preview words')) + '</b>' +
+      '<p class="muted" style="margin:6px 0 10px">' + esc(tr('What people see when they paste a link to the app into WhatsApp, Telegram, Facebook or X: the title, the line of text and the wide picture further down (Link preview picture). Empty = the app name and a standard sentence.')) + '</p>' +
+      '<label>' + esc(tr('Title')) + '</label><input id="lpTitle" maxlength="70" value="' + esc(_lp.title) + '"' + (canEdit ? '' : ' disabled') + '>' +
+      '<label>' + esc(tr('Text')) + '</label><textarea id="lpText" maxlength="260" rows="3"' + (canEdit ? '' : ' disabled') + '>' + esc(_lp.text) + '</textarea>' +
+      (canEdit ? '<div style="margin-top:10px"><button class="btn" id="lpSave">' + esc(tr('Save link preview')) + '</button></div>' : '') + '</div>';
+  }
   function paint(){
     const c = $('content'); if (!c || !_data) return;
     style();
@@ -260,11 +278,12 @@
     c.innerHTML = '<div class="pic-head"><h2 class="sec" style="margin:0"><span>' + esc(tr('Pictures for')) + '</span> <span data-no-i18n>' + esc(regionName()) + '</span></h2></div>' +
       '<p class="muted">' + esc(tr('Sharp pictures need about three times the size shown on the phone. Pictures are never enlarged or re-compressed by the panel unless they are bigger than needed.')) + '</p>' +
       (all ? '<div class="panel-card"><b>' + esc(tr('All countries: only the shared logo can be changed here. Choose a country at the top for the other pictures.')) + '</b></div>' : (!isOwner() ? '<div class="panel-card">' + esc(tr('Only the owner can change pictures.')) + '</div>' : '')) +
+      (all ? '' : lpCard(canEdit)) +
       groups.map(g => '<h2 class="sec">' + esc(tr(g.name)) + '</h2><div class="pic-grid">' + g.list.map(s => card(s, canEdit)).join('') + '</div>').join('');
   }
   async function load(){
     const d = await api('/admin/art');
-    if (d && d.status === 'success') { _data = d; return true; }
+    if (d && d.status === 'success') { _data = d; try { const s = await api('/admin/settings'); _lp = { title: String((s && s.settings && s.settings.linkPreviewTitle) || ''), text: String((s && s.settings && s.settings.linkPreviewText) || '') }; } catch (_) { _lp = { title: '', text: '' }; } return true; }
     toast(tr('Could not load the pictures'), 'err'); return false;
   }
   function row(key){ return $('content').querySelector('.pic-card[data-slot="' + key + '"]'); }
@@ -315,6 +334,17 @@
   const host = () => $('content');
   document.addEventListener('change', e => { const t = e.target; if (t && t.matches && t.matches('input[data-pic-file]')) onFile(t); });
   document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('button[data-pic-clear]'); if (b) onClear(b); });
+  document.addEventListener('click', async e => {
+    const b = e.target && e.target.closest && e.target.closest('#lpSave'); if (!b || b.disabled) return;
+    b.disabled = true;
+    try {
+      const t = $('lpTitle').value, x = $('lpText').value;
+      const d = await api('/admin/settings/update', { settings: { linkPreviewTitle: t, linkPreviewText: x } });
+      if (d && d.status === 'success') { _lp = { title: t.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim(), text: x.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim() }; toast(tr('Link preview saved'), 'ok'); }
+      else toast((d && d.message) || 'Failed', 'err');
+    } catch (err) { toast(err.message || 'Failed', 'err'); }
+    b.disabled = false;
+  });
 
   // ── the older uploads (Banners tab, About / Rules pictures, product picture) ──
   // They used fileToDataUrl(): every picture was redrawn on a canvas with the default (low quality) smoothing and saved as JPEG at quality 82.
