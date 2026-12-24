@@ -6,7 +6,6 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
 const { harness } = require('./test-choco-lib'), h = harness('adminui');
 const ROOT = path.join(__dirname, 'admin');
 const SERVER = (fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8').match(/const SERVER = '([^']+)'/) || [])[1];
-const PORT = 8870 + Math.floor(Math.random() * 20);
 const T0 = Date.now(); const mark = n => { if (process.env.TRACE) console.log(((Date.now() - T0) / 1000).toFixed(1) + 's ' + n); };
 (async () => {
   let b, srv;
@@ -14,7 +13,7 @@ const T0 = Date.now(); const mark = n => { if (process.env.TRACE) console.log(((
     await h.start();
     const m1 = await h.signup(h.UG(1), { fund: 100000 });
     srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html'; fs.readFile(f, (e, d) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader('content-type', f.endsWith('.html') ? 'text/html' : f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream'); r.end(d); }); });
-    await new Promise(r => srv.listen(PORT, r));
+    await new Promise(r => srv.listen(0, '127.0.0.1', r)); const PORT = srv.address().port;
     b = await chromium.launch();
     const page = await (await b.newContext({ viewport: { width: 1100, height: 900 }, serviceWorkers: 'block' })).newPage();
     const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('dialog', d => d.accept('https://example.com/x'));

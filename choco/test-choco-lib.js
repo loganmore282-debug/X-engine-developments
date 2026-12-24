@@ -4,8 +4,10 @@
 // move to "Sunday 23:59 in Abidjan" or "the draw time" without waiting).
 const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), assert = require('node:assert/strict');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+function freePort() { return new Promise((res, rej) => { const s = require('net').createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); }); }
 function harness(name, opts = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'choco-' + name + '-')), PORT = 3900 + Math.floor(Math.random() * 90), KEY = 'feature-admin-key-123456', base = 'http://127.0.0.1:' + PORT;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'choco-' + name + '-')), KEY = 'feature-admin-key-123456';
+  let PORT = 0, base = '';   // a free port is asked for from the system at start() (other test runs may be using the machine at the same time)
   const CLOCK = path.join(dir, 'clock.txt'); fs.writeFileSync(CLOCK, '0');
   const SA = (() => { const { privateKey } = require('crypto').generateKeyPairSync('rsa', { modulusLength: 2048 }); return JSON.stringify({ type: 'service_account', project_id: 'fixture-project', private_key_id: 'x', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }), client_email: 'fixture@fixture-project.iam.gserviceaccount.com', client_id: '1' }); })();
   const STUB = path.join(dir, 'fake-firebase.js');
@@ -28,7 +30,7 @@ const fake = {
 Module._load = function (req, ...a) { return req === 'firebase-admin' ? fake : orig.call(this, req, ...a); };
 `);
   let child = null, out = '', checks = 0;
-  const h = { dir, base, KEY, checks: () => checks, out: () => out };
+  const h = { dir, get base() { return base; }, KEY, checks: () => checks, out: () => out };
   h.ok = (c, m, x) => { checks++; assert.ok(c, m + (x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))); };
   h.eq = (a, b, m) => { checks++; try { assert.deepEqual(a, b); } catch (e) { throw new Error(m + ' -- got ' + JSON.stringify(a) + ', wanted ' + JSON.stringify(b)); } };
   h.sleep = sleep;
@@ -37,6 +39,7 @@ Module._load = function (req, ...a) { return req === 'firebase-admin' ? fake : o
   h.setNow = iso => { const t = typeof iso === 'number' ? iso : Date.parse(iso); h.setClock(t - Date.now()); return sleep(60); };   // make the server believe it is `iso` (an absolute instant, e.g. 2026-09-13T20:59:50Z)
   h.start = async (env, keepDb) => {
     out = '';
+    PORT = await freePort(); base = 'http://127.0.0.1:' + PORT;
     child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, CHOCO_PDF_PLAIN: '1' }, env || {}) });
     child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
     for (let i = 0; i < 160; i++) { try { const r = await fetch(base + '/health'); if (r.ok && (await r.json()).db === true) { await sleep(150); if (!opts.keep && !keepDb) for (const rk of ['ug', 'ci']) await h.admin('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, rk); return; } } catch (_) {} await sleep(250); }
