@@ -32,15 +32,24 @@ Module._load = function (req, ...a) { return req === 'firebase-admin' ? fake : o
   h.ok = (c, m, x) => { checks++; assert.ok(c, m + (x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))); };
   h.eq = (a, b, m) => { checks++; try { assert.deepEqual(a, b); } catch (e) { throw new Error(m + ' -- got ' + JSON.stringify(a) + ', wanted ' + JSON.stringify(b)); } };
   h.sleep = sleep;
+  // NOTE: move the clock FORWARD only. The server caches a verified token (with its auth_time) and the member session policy rejects an auth_time that is in the future.
   h.setClock = ms => fs.writeFileSync(CLOCK, String(Math.round(ms)));            // shift the server's clock by ms
   h.setNow = iso => { h.setClock(Date.parse(iso) - Date.now()); return sleep(60); };   // make the server believe it is `iso` (an absolute instant, e.g. 2026-09-13T20:59:50Z)
-  h.start = async (env) => {
+  h.start = async (env, keepDb) => {
     out = '';
-    child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: opts.keep ? '' : '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, CHOCO_PDF_PLAIN: '1' }, env || {}) });
+    child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', MONGODB_URI: '', ADMIN_KEY: KEY, FIREBASE_SERVICE_ACCOUNT: SA, CHOCO_PDF_PLAIN: '1' }, env || {}) });
     child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
-    for (let i = 0; i < 160; i++) { try { const r = await fetch(base + '/health'); if (r.ok && (await r.json()).db === true) { await sleep(150); return; } } catch (_) {} await sleep(250); }
+    for (let i = 0; i < 160; i++) { try { const r = await fetch(base + '/health'); if (r.ok && (await r.json()).db === true) { await sleep(150); if (!opts.keep && !keepDb) for (const rk of ['ug', 'ci']) await h.admin('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, rk); return; } } catch (_) {} await sleep(250); }
     throw new Error('server did not start: ' + out.slice(-800));
   };
+  // stop the server, change the database directly, start it again on the same data (the gateways cannot be reached from a test, so a recharge is written by hand)
+  h.withDb = async fn => {
+    await h.stop();
+    const { openStore } = require('./localstore'), st = openStore({ dir, log: { log() {}, warn() {}, error() {} } });
+    await fn(st); if (st.close) await st.close();
+    await h.start({}, true);
+  };
+  h.addDeposit = (st, id, uid, rk, amt) => st.collection('pendingDeposits').insertOne({ _id: id, userId: uid, phone: '+x', network: null, amount: amt, ref: 'S' + id, marzReference: 'm-' + id, status: 'pending', provider: 'marzpay', commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [], regionKey: rk, date: '01/01/2026', time: '10:00', createdAt: new Date() });
   h.stop = () => new Promise(r => { if (!child) return r(); child.once('exit', () => r()); child.kill('SIGTERM'); });
   h.call = async (method, p, body, token) => {
     const headers = {}; if (body) headers['content-type'] = 'application/json'; if (token) headers.authorization = 'Bearer ' + token;
