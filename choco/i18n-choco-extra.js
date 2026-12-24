@@ -44,7 +44,7 @@ module.exports = {
     'Purchase successful!': 'Achat réussi !', 'Delete account': 'Supprimer le compte', 'Remove this payout number?': 'Supprimer ce numéro de retrait ?',
   },
   patterns: {
-    'Order #{0}': 'Commande #{0}', 'Day {0}/{1}': 'Jour {0}/{1}', '#{0} · {1} days': '#{0} · {1} jours', '{0} days': '{0} jours', '{0} day': '{0} jour', '{0} days ago': 'Il y a {0} jours', '{0} of {1} days': '{0} jours sur {1}',
+    'Confirm {0} to': 'Confirmez {0} vers', 'Order #{0}': 'Commande #{0}', 'Day {0}/{1}': 'Jour {0}/{1}', '#{0} · {1} days': '#{0} · {1} jours', '{0} days': '{0} jours', '{0} day': '{0} jour', '{0} days ago': 'Il y a {0} jours', '{0} of {1} days': '{0} jours sur {1}',
     '{0} more day for the {1}-day bonus': '{0} jour de plus pour le bonus de {1} jours', '{0} more days for the {1}-day bonus': '{0} jours de plus pour le bonus de {1} jours',
     'Today, {0}': "Aujourd'hui, {0}", 'Yesterday, {0}': 'Hier, {0}', 'Tomorrow, {0}': 'Demain, {0}',
     '{0} slot on the wheel': '{0} case sur la roue', '{0} slots on the wheel': '{0} cases sur la roue', '{0} Points': '{0} points', '{0} points': '{0} points', '{0} Point': '{0} point',

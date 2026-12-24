@@ -1760,6 +1760,7 @@ var LANG_PATTERNS = [
   ["Deposit {0} more to reach VIP 2", '', '', "Déposez{0} de plus pour atteindre VIP 2", '', '', ''],
   ["Minimum {0} · multiples of {1}", '', '', "Minimum{0} · multiples de{1}", '', '', ''],
   ["Withdraw {0}", '', '', "Retirer{0}", '', '', ''],
+  ["Confirm {0} to", '', '', "Confirmez {0} vers", '', '', ''],
   ["Order #{0}", '', '', "Commande #{0}", '', '', ''],
   ["Day {0}/{1}", '', '', "Jour {0}/{1}", '', '', ''],
   ["#{0} · {1} days", '', '', "#{0} · {1} jours", '', '', ''],
