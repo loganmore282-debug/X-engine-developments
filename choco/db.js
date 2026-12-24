@@ -54,6 +54,8 @@ async function closeDb() {
   if (_store) { const x = _store; _store = null; await x.close(); }
   else if (_client) { try { await _client.close(); } catch (_) {} }
 }
+// A string that changes whenever any of the named collections changes (local database only; null on MongoDB, where nothing may be kept).
+function versionOf(...names) { return _store ? names.map(n => _store.colVersion(n)).join('.') : null; }
 function dbStats() { return _store ? _store.stats() : null; }
 function backupNow(destDir) { if (!_store) throw new Error('the local database is not in use'); return _store.backup(destDir); }
 
@@ -376,22 +378,15 @@ function buildMergeUpdate(data) {
 }
 
 // ── Attach .toDate() / .toMillis() / .seconds to Date objects returned from Mongo ──
-function stampDate(d) {
-  if (!(d instanceof Date)) return d;
-  if (!d.toDate)   d.toDate   = () => d;
-  if (!d.toMillis) d.toMillis = () => d.getTime();
-  if (d.seconds === undefined) d.seconds = Math.floor(d.getTime() / 1000);
-  return d;
-}
-function deepStamp(obj) {
-  if (!obj || typeof obj !== 'object') return obj;
-  if (obj instanceof Date) return stampDate(obj);
-  for (const k of Object.keys(obj)) {
-    if (obj[k] instanceof Date) { stampDate(obj[k]); }
-    else if (obj[k] && typeof obj[k] === 'object' && !Array.isArray(obj[k])) deepStamp(obj[k]);
-  }
-  return obj;
-}
+// Defined ONCE on Date.prototype (not enumerable, so JSON and Object.keys never see them) instead of three own properties and two closures on every Date
+// of every document that is read: with tens of thousands of rows in a list that was most of the time spent reading them.
+for (const [name, def] of [
+  ['toDate',   { value() { return this; }, configurable: true, writable: true }],
+  ['toMillis', { value() { return this.getTime(); }, configurable: true, writable: true }],
+  ['seconds',  { get() { return Math.floor(this.getTime() / 1000); }, set(v) { Object.defineProperty(this, 'seconds', { value: v, writable: true, configurable: true, enumerable: true }); }, configurable: true }],
+]) if (!Object.prototype.hasOwnProperty.call(Date.prototype, name)) Object.defineProperty(Date.prototype, name, def);
+function stampDate(d) { return d; }
+function deepStamp(obj) { return obj; }
 
 // ── DocumentSnapshot ─────────────────────────────────────────────────────────
 class DocumentSnapshot {
@@ -399,13 +394,12 @@ class DocumentSnapshot {
     this._col    = colName;
     this.exists  = !!mongoDoc;
     this.id      = mongoDoc ? String(mongoDoc._id) : null;
-    this._raw    = mongoDoc ? deepStamp({ ...mongoDoc }) : null;
+    this._raw    = mongoDoc ? mongoDoc : null;   // the store hands out its own copy of every document, so it is not copied again here
     this.ref     = new DocumentReference(colName, this.id);
   }
   data() {
     if (!this._raw) return null;
-    const d = { ...this._raw };
-    delete d._id;
+    const { _id, ...d } = this._raw;   // (`delete d._id` turns the object into a slow dictionary; a rest copy does not)
     return d;
   }
 }
@@ -653,4 +647,4 @@ const db = {
   },
 };
 
-module.exports = { setRegionStamp, connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow, usesLocalDb };
+module.exports = { setRegionStamp, connectMongo, db, FieldValue, Timestamp, pingDb, closeDb, dbStats, backupNow, usesLocalDb, versionOf };

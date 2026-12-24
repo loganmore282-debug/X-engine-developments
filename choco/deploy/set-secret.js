@@ -10,8 +10,11 @@ if (!ALLOWED.test(name)) { console.error('Give the secret\'s name in capitals, e
 let cur; try { cur = fs.readFileSync(FILE, 'utf8'); } catch (e) { console.error('Cannot find the secrets file ' + FILE); process.exit(1); }
 const save = value => {
   const lineRe = new RegExp('^module\\.exports\\.' + name + '\\s*=.*$\\n?', 'gm');
-  fs.copyFileSync(FILE, FILE + '.prev');
-  fs.writeFileSync(FILE, cur.replace(lineRe, '').replace(/\n*$/, '\n') + 'module.exports.' + name + ' = ' + JSON.stringify(value) + ';\n', { mode: 0o600 });
+  fs.copyFileSync(FILE, FILE + '.prev'); fs.chmodSync(FILE + '.prev', 0o600);
+  // Written to a new owner-only file and renamed over the old one, so a crash half-way can never leave a cut-off secrets file (the server would start with no keys).
+  const tmp = FILE + '.tmp';
+  fs.writeFileSync(tmp, cur.replace(lineRe, '').replace(/\n*$/, '\n') + 'module.exports.' + name + ' = ' + JSON.stringify(value) + ';\n', { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600); fs.renameSync(tmp, FILE);
   console.log('Saved ' + name + ' (' + value.length + ' characters). The old file is kept as secrets.local.js.prev until you delete it.');
 };
 if (process.env.CHOCO_SECRET_VALUE) { save(String(process.env.CHOCO_SECRET_VALUE).replace(/[\r\n]/g, '').trim()); process.exit(0); }
