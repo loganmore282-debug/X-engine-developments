@@ -234,3 +234,25 @@ body.mp-open{overflow:hidden;}
 .wv-sc{position:relative;overflow:hidden;font-weight:500;font-size:17.4px;}
 #mpToast{position:fixed;left:50%;top:48%;z-index:9600;max-width:218px;padding:11px 17px;border-radius:10px;background:rgba(74,74,74,.96);color:#fff;font:400 15px/1.35 Roboto,'Noto Sans Ethiopic',system-ui,sans-serif;word-break:break-all;opacity:0;pointer-events:none;transform:translate(-50%,-50%);transition:opacity .18s ease;}
 #mpToast.show{opacity:1;}
+
+/* ── Pictures the owner uploads (Pictures tab). Built-in art is vector and fills its box; an uploaded picture can have any shape, so it is
+   fitted inside its box (contain) or fills it (cover) and is never stretched. ── */
+.brandlock{display:inline-flex;align-items:center;gap:8px;min-width:0;font-weight:800;font-size:21px;line-height:1;letter-spacing:-.02em;color:var(--ink)}
+.brandlock.light{color:#fff}
+.brandlock img{height:30px;width:auto;max-width:44px;object-fit:contain;flex:none}
+.brandlock b{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.auth .top .brandlock{justify-content:center;font-size:27px}.auth .top .brandlock img{height:44px;max-width:60px;margin:0}
+.art-logo{object-fit:contain}
+.bnav .mid a img.art-logo{border-radius:50%}
+.salary a img{width:100%;height:100%;object-fit:contain;object-position:right bottom}
+.big-hero img,.empty img,.lucky-hero img{object-fit:contain}
+.ci-banner{border-radius:18px;overflow:hidden;box-shadow:var(--sh-card)}
+.ci-banner img{display:block;width:100%;height:auto}
+.dl-art{position:absolute;right:10px;bottom:0;width:132px;height:200px;z-index:1}
+.auth.has-art::before{content:"";position:absolute;left:0;right:0;top:0;height:340px;background:linear-gradient(180deg,rgba(23,10,3,.28) 0,rgba(23,10,3,.62) 62%,#170a03 100%),var(--auth-art) center top/cover no-repeat;opacity:var(--auth-art-op,1);filter:blur(var(--auth-art-blur,0px));pointer-events:none}
+.auth.has-art .top{position:relative;z-index:1}
+/* the QR cards: white rounded card around the vector QR (the design's 84 px card, a little larger so a real address stays easy to scan) */
+.dl-qr{width:104px;height:104px;border-radius:12px;background:#fff;padding:5px;box-shadow:0 0 0 1px var(--line);flex:none}
+.qr-box{width:168px;height:168px;padding:6px}
+.dl-qr svg,.qr-box svg{border-radius:7px}
+img[hidden],.brandlock[hidden]{display:none!important}

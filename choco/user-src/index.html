@@ -100,12 +100,12 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 <!--@SPRITE-->
 <div class="status-scrim" aria-hidden="true"></div>
 <div class="nav-progress" id="navProgress" aria-hidden="true"></div>
-<div class="page-loader" id="pageLoader" aria-hidden="true"><div class="ring"><img src="art/logo-mark.svg" alt=""></div></div>
+<div class="page-loader" id="pageLoader" aria-hidden="true"><div class="ring"><img src="art/logo-mark.svg" alt="" width="96" height="96" data-art-logo></div></div>
 
 <!-- Boot loader: shown until the account (or the sign-in page) is ready. #loadingScreen keeps its id and display toggling for the session code. -->
 <div id="loadingScreen">
   <div class="boot" role="status" aria-label="Loading">
-    <div class="logo"><img src="art/logo-mark.svg" alt=""></div>
+    <div class="logo"><img src="art/logo-mark.svg" alt="" width="96" height="96" data-art-logo></div>
     <h1 data-brandmark>CHOCO</h1>
     <p>Sweet returns, every day</p>
     <div class="bar"><i></i></div>
@@ -113,7 +113,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 </div>
 
 <div id="openingGate">
-  <div class="og-mark"><img src="art/logo-mark.svg" alt="" width="72" height="72"></div>
+  <div class="og-mark"><img src="art/logo-mark.svg" alt="" width="72" height="72" data-art-logo></div>
   <div class="og-label">Opening in</div>
   <div class="og-countdown" id="openingGateCountdown">--:--:--</div>
   <div class="og-sub">We're getting ready. Come back once the countdown ends.</div>
@@ -123,7 +123,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 <div id="authScreen" style="display:none;">
   <div class="auth" id="authHero">
     <div id="loginPane">
-      <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco"><h1>Welcome back</h1><p>Log in to keep earning</p></div>
+      <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco" width="109" height="28" data-art-lockup="light"><h1>Welcome back</h1><p>Log in to keep earning</p></div>
       <div class="sheet-card"><span class="grab"></span>
         <form onsubmit="doLogin();return false" novalidate>
           <div class="field"><label for="loginPhone">Phone number</label>
@@ -142,7 +142,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
     </div>
 
     <div id="registerPane" style="display:none;">
-      <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco"><h1>Create your account</h1><p>Join Choco and get a welcome bonus</p></div>
+      <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco" width="109" height="28" data-art-lockup="light"><h1>Create your account</h1><p>Join Choco and get a welcome bonus</p></div>
       <div class="sheet-card"><span class="grab"></span>
         <form onsubmit="doRegister();return false" novalidate>
           <div class="field"><label for="regPhone">Phone number</label>
@@ -168,7 +168,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
     </div>
 
     <div id="forgotPane" style="display:none;">
-      <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco"><h1 id="forgotTitle">Reset password</h1><p id="forgotSub">We will text you a 6-digit code</p></div>
+      <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco" width="109" height="28" data-art-lockup="light"><h1 id="forgotTitle">Reset password</h1><p id="forgotSub">We will text you a 6-digit code</p></div>
       <div class="sheet-card"><span class="grab"></span>
         <form onsubmit="return false" novalidate>
           <div class="step-dots"><i class="on" id="forgotDot1"></i><i id="forgotDot2"></i></div>
@@ -208,7 +208,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   <nav class="bnav" aria-label="Main">
     <a href="#" class="" data-nav="home" onclick="navigatePage('home');return false;"><svg class="ic" aria-hidden="true"><use href="#n-home"/></svg><span>Home</span></a>
     <a href="#" class="" data-nav="shop" onclick="navigatePage('shop');return false;"><svg class="ic" aria-hidden="true"><use href="#n-bag"/></svg><span>Shop</span></a>
-    <div class="mid"><a href="#" aria-label="Choco" onclick="navigatePage('home');return false;"><img src="art/logo-nav.svg" alt=""></a></div>
+    <div class="mid"><a href="#" aria-label="Choco" onclick="navigatePage('home');return false;"><img src="art/logo-nav.svg" alt="" width="96" height="96" data-art-logo></a></div>
     <a href="#" class="" data-nav="rewards" onclick="navigatePage('rewards');return false;"><svg class="ic" aria-hidden="true"><use href="#n-gift"/></svg><span>Rewards</span></a>
     <a href="#" class="" data-nav="profile" onclick="navigatePage('profile');return false;"><svg class="ic" aria-hidden="true"><use href="#n-user"/></svg><span>Profile</span></a>
   </nav>

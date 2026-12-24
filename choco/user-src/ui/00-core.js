@@ -41,7 +41,11 @@ function uiBellHtml(cls){
   const n = (typeof unreadMessageCount === 'function') ? unreadMessageCount() : 0;
   return '<a class="icon-btn ' + (cls || 'cream') + '" href="#" onclick="uiGo(\'notifications\');return false;" aria-label="Notifications" data-bell>' + uiIc('bell') + (n ? '<span class="badge-dot">' + (n > 99 ? '99+' : n) + '</span>' : '') + '</a>';
 }
-function uiBrandImg(light){ return '<img src="art/logo-lockup' + (light ? '-light' : '') + '.svg" alt="Choco" height="30">'; }
+// The brand at the top of a page: the built-in lockup (mark + name), or, once a logo is uploaded, that logo next to the name
+function uiBrandImg(light, style){
+  if (artInfo('logo')) return artLockupHtml(light).replace('<span class="brandlock', '<span style="' + (style || '') + '" class="brandlock');
+  return '<img src="art/logo-lockup' + (light ? '-light' : '') + '.svg" alt="Choco" height="' + (style ? 28 : 30) + '" width="' + (style ? 109 : 117) + '"' + (style ? ' style="' + style + '"' : '') + ' decoding="async">';
+}
 function uiTopbar(right){ return '<header class="topbar"><a class="brand" href="#" onclick="navigatePage(\'home\');return false;">' + uiBrandImg() + '</a><div class="topbar-actions">' + (right == null ? uiBellHtml('cream') : right) + '</div></header>'; }
 function uiInnerHead(title, right){ return '<header class="head-light' + (right ? ' has-right' : '') + '"><a class="icon-btn back" href="#" onclick="uiBack();return false;" aria-label="Back">' + uiIc('arrow-left') + '</a><h1 class="title">' + title + '</h1>' + (right || '') + '</header>'; }
 function uiDarkHead(left, mid, right){ return '<header class="head-dark on-dark"><div class="hd-row">' + left + '<div class="title">' + mid + '</div><div class="topbar-actions" style="gap:10px">' + right + '</div></div></header>'; }

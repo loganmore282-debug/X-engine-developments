@@ -38,7 +38,7 @@ done
 
 echo "==> Syncing backend (every server module, package files)"
 rsync -az --delete \
-  "$CHOCO_DIR/server.js" "$CHOCO_DIR/db.js" "$CHOCO_DIR/dbengine.js" "$CHOCO_DIR/localstore.js" "$CHOCO_DIR/features.js" \
+  "$CHOCO_DIR/server.js" "$CHOCO_DIR/db.js" "$CHOCO_DIR/dbengine.js" "$CHOCO_DIR/localstore.js" "$CHOCO_DIR/features.js" "$CHOCO_DIR/art.js" \
   "$CHOCO_DIR/push.js" "$CHOCO_DIR/security-guard.js" "$CHOCO_DIR/session-policy.js" "$CHOCO_DIR/i18n-extra.js" "$CHOCO_DIR/i18n-server.js" \
   "$CHOCO_DIR/package.json" "$CHOCO_DIR/package-lock.json" \
   "$CHOCO_VPS_HOST:$CHOCO_VPS_PATH/"

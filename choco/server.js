@@ -180,7 +180,7 @@ const hugeJsonParser   = express.json({ limit: '13mb' });
 // route once, before that route was added here too.
 // /admin/app-icon/set carries TWO PNGs (512 and 192) in one body, so it
 // needs the image parser even though each one on its own is small.
-const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/choco-image/set', '/admin/app-icon/set']);
+const IMAGE_BODY_ROUTES = new Set(['/admin/pay-channels/save', '/admin/products/save', '/admin/banner/set', '/admin/help-banner/set', '/admin/announcement-image/set', '/admin/choco-image/set', '/admin/app-icon/set', '/admin/art/logo/brand']);
 const HUGE_JSON_ROUTES = new Set(['/admin/about-content/set', '/admin/rules-content/set']);
 // PesaJet signs the RAW REQUEST PAYLOAD -- their dashboard says so in as many
 // words ("computing an HMAC-SHA256 digest of the raw request payload using
@@ -1094,24 +1094,13 @@ function rcGet(name) { const h = _rcache.get(name + ':' + currentRegionKey()); r
 function rcStale(name) { const h = _rcache.get(name + ':' + currentRegionKey()); return h ? h.v : undefined; }
 function rcSet(name, v) { _rcache.set(name + ':' + currentRegionKey(), { v, ts: Date.now() }); return v; }
 function rcDrop(name) { _rcache.delete(name + ':' + currentRegionKey()); }
-async function getHomeBanner() {
-  const h = rcGet('home'); if (h) return h.v;
-  try {
-    const snap = await db.collection('banners').doc(rid('home')).get();
-    const d = snap.exists ? snap.data() : {};
-    return rcSet('home', { image: d.image || null });
-  } catch (_) { return rcStale('home') || { image: null }; }
-}
+// The Home banner, the Help Centre banner and the announcement picture are three of the Pictures-tab slots now (home, helpbanner, announcement).
+// These three keep their old names and shapes for the admin panel's older Banners tab (data: URL, admin only).
+async function getHomeBanner() { return { image: await artDataUrl('home') }; }
 // Separate admin-configurable banner for the Help Centre page -- its own
 // doc ('banners'/'help' vs 'banners'/'home') and its own cache, kept fully
 // independent of the Home banner above so neither can step on the other.
-async function getHelpBanner() {
-  const h = rcGet('help'); if (h) return h.v;
-  try {
-    const snap = await db.collection('banners').doc(rid('help')).get();
-    return rcSet('help', (snap.exists && snap.data().image) || null);
-  } catch (_) { const st = rcStale('help'); return st === undefined ? null : st; }
-}
+async function getHelpBanner() { return artDataUrl('helpbanner'); }
 // Two Choco-only image slots -- the Referral page banner and the brand logo
 // shown on the Account profile card. Same 'banners' collection and same
 // 60s cache shape as getHomeBanner()/getHelpBanner() above, but written
@@ -1156,15 +1145,173 @@ async function getHelpBanner() {
 // no longer its own screen with a backdrop; Account's new Download App row
 // (downloadAppRowHtml()) now triggers the existing promptInstallApp() PWA
 // prompt directly, in user-src/original_module.js -- see its own comment.
-const CHOCO_IMAGE_SLOTS = ['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'promo'];
-async function getChocoImage(slot) {
-  if (!CHOCO_IMAGE_SLOTS.includes(slot)) return null;
-  const h = rcGet('img:' + slot); if (h) return h.v;
-  try {
-    const snap = await db.collection('banners').doc(rid('choco-' + slot)).get();
-    return rcSet('img:' + slot, (snap.exists && snap.data().image) || null);
-  } catch (_) { const st = rcStale('img:' + slot); return st === undefined ? null : st; }
+// ── PICTURES: every place in the member app that shows replaceable art (see art.js for the list, IMAGE-SLOTS.md for where each one shows) ──
+//
+// Per country, like banners: the founding country's documents keep the plain name, every other country's carry `--<key>` (rid()).
+// A picture is stored as its own document (`art-<slot>`: base64 bytes + mime + size + version) and a small index document (`art-index`) lists what is
+// uploaded, so the public list never reads a single picture. The member app gets URLs, not data: blobs:
+//     /public/art/<slot>.<ext>?region=ug&v=<version>      long cache + immutable (the version is in the URL, so a new upload is a new URL: it shows at once)
+//     /public/choco-images                                tiny JSON of those URLs (revalidated with an ETag, so a changed picture shows on the next open)
+// Uploads: raw bytes (POST /admin/art/<slot>, Content-Type image/png|jpeg|webp) or the older data: URL routes below. Both go through art.inspect():
+// recognised by magic bytes, size read from the header, metadata dropped WITHOUT re-encoding (nothing is blurred or re-compressed here), SVG refused.
+const art = require('./art');
+const CHOCO_IMAGE_SLOTS = art.SLOT_KEYS;
+const _artQueue = new Map();          // region -> promise chain, so two uploads at once never overwrite each other's index
+const _artBytes = new Map();          // `${region}:${slot}:${version}` -> { buf, mime, w, h }   (decoded once; a new version is a new key)
+function artSerial(fn) { const k = currentRegionKey(); const run = (_artQueue.get(k) || Promise.resolve()).then(fn, fn); _artQueue.set(k, run.catch(() => {})); return run; }
+const artVersion = buf => crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12);
+async function readArtIndexRaw() {
+  const snap = await db.collection('banners').doc(rid('art-index')).get();
+  return snap.exists ? (snap.data() || {}) : {};
 }
+// First time this country's index is read: pictures uploaded before the Pictures tab existed (data: URLs in their old documents) are moved into the new
+// store once. The old documents stay where they are (nothing is deleted by moving); the new store wins from then on.
+async function migrateLegacyArt(idx) {
+  const slots = Object.assign({}, idx.slots || {});
+  for (const slot of Object.keys(art.LEGACY)) {
+    if (slots[slot]) continue;
+    try {
+      const snap = await db.collection('banners').doc(rid(art.LEGACY[slot])).get();
+      const raw = snap.exists ? (snap.data() || {}).image : null;
+      const buf = art.dataUrlToBuffer(raw); if (!buf) continue;
+      let info; try { info = art.inspect(buf, null, { allowGif: true, maxBytes: 8 * 1024 * 1024 }); } catch (_) { continue; }
+      const version = artVersion(info.buf);
+      await db.collection('banners').doc(rid('art-' + slot)).set({ data: info.buf.toString('base64'), mime: info.mime, ext: info.ext, w: info.w, h: info.h, bytes: info.bytes, version, at: Date.now(), migrated: true });
+      slots[slot] = { v: version, w: info.w, h: info.h, mime: info.mime, ext: info.ext, bytes: info.bytes, at: Date.now() };
+    } catch (_) {}
+  }
+  const out = { slots, migrated: true };
+  await db.collection('banners').doc(rid('art-index')).set(out);
+  return out;
+}
+async function getArtIndexOwn() {
+  const h = rcGet('artidx'); if (h) return h.v;
+  try {
+    let idx = await readArtIndexRaw();
+    if (!idx.migrated) idx = await artSerial(async () => { const again = await readArtIndexRaw(); return again.migrated ? again : migrateLegacyArt(again); });
+    return rcSet('artidx', idx.slots || {});
+  } catch (_) { const st = rcStale('artidx'); return st === undefined ? {} : st; }
+}
+// The LOGO can also be one shared picture for every country (uploaded with "All countries" selected): a country's own logo wins, else the shared one shows.
+// It is kept in its own documents (art-logo--shared, art-brand--shared) and appears here as the logo of every country that has none of its own.
+const ART_SHARED = 'shared';
+let _sharedLogoC = null;
+async function sharedLogoDoc() {
+  if (_sharedLogoC && Date.now() - _sharedLogoC.ts < 60 * 1000) return _sharedLogoC.d;
+  let d = null;
+  try { const snap = await db.collection('banners').doc(rid('art-logo', ART_SHARED)).get(); d = snap.exists ? snap.data() : null; if (d && !d.data) d = null; }
+  catch (_) { if (_sharedLogoC) return _sharedLogoC.d; }
+  _sharedLogoC = { d, ts: Date.now() }; return d;
+}
+function dropArtCaches(shared) {
+  if (shared) { _sharedLogoC = null; for (const rk of REGION_KEYS) withRegion(rk, () => { rcDrop('artidx'); rcDrop('artbrand'); }); }
+  else { rcDrop('artidx'); rcDrop('artbrand'); }
+}
+async function getArtIndex() {
+  const own = await getArtIndexOwn();
+  if (own.logo) return own;
+  const d = await sharedLogoDoc();
+  return d ? Object.assign({}, own, { logo: { v: d.version, w: d.w, h: d.h, mime: d.mime, ext: d.ext, bytes: d.bytes, at: d.at, shared: true } }) : own;
+}
+async function getArtRecord(slot) {
+  const idx = await getArtIndex(), e = idx[slot]; if (!e) return null;
+  const k = currentRegionKey() + ':' + slot + ':' + e.v, hit = _artBytes.get(k); if (hit) return hit;
+  let d = null;
+  if (slot === 'logo' && e.shared) d = await sharedLogoDoc();
+  else { const snap = await db.collection('banners').doc(rid('art-' + slot)).get(); d = snap.exists ? snap.data() : null; }
+  if (!d || !d.data) return null;
+  const rec = { buf: Buffer.from(d.data, 'base64'), mime: d.mime || e.mime, ext: d.ext || e.ext, w: d.w || e.w, h: d.h || e.h, version: d.version || e.v };
+  if (_artBytes.size > 150) _artBytes.delete(_artBytes.keys().next().value);
+  _artBytes.set(currentRegionKey() + ':' + slot + ':' + rec.version, rec); return rec;
+}
+// The address the request came to (or PUBLIC_URL): picture URLs are absolute because the admin panel and the app live on other addresses than the API.
+const _artBaseCtx = new AsyncLocalStorage();
+app.use((req, _res, next) => _artBaseCtx.run(PUBLIC_URL || (req.protocol + '://' + req.get('host')), next));
+function artBase(req) { return req ? (PUBLIC_URL || (req.protocol + '://' + req.get('host'))) : (_artBaseCtx.getStore() || PUBLIC_URL || ''); }
+function artUrl(req, slot, e) { return artBase(req) + '/public/art/' + slot + '.' + (e.ext || 'png') + '?region=' + currentRegionKey() + '&v=' + e.v; }
+function artPublic(req, idx) {
+  const out = {}; for (const slot of art.SLOT_KEYS) { const e = idx[slot]; if (e) out[slot] = { url: artUrl(req, slot, e), w: e.w, h: e.h, v: e.v }; }
+  return out;
+}
+async function storeArt(slot, raw, opts) {
+  const info = art.inspect(raw, slot, opts);
+  const version = artVersion(info.buf);
+  await artSerial(async () => {
+    await db.collection('banners').doc(rid('art-' + slot)).set({ data: info.buf.toString('base64'), mime: info.mime, ext: info.ext, w: info.w, h: info.h, bytes: info.bytes, version, at: Date.now() });
+    const cur = await readArtIndexRaw(); const slots = Object.assign({}, cur.slots || {});
+    slots[slot] = { v: version, w: info.w, h: info.h, mime: info.mime, ext: info.ext, bytes: info.bytes, at: Date.now() };
+    await db.collection('banners').doc(rid('art-index')).set({ slots, migrated: true });
+    if (slot === 'logo') { try { await db.collection('banners').doc(rid('art-brand')).delete(); } catch (_) {} }   // the icons made from the old logo are no longer true
+    dropArtCaches(false);
+  });
+  return { info, version };
+}
+async function clearArt(slot) {
+  await artSerial(async () => {
+    try { await db.collection('banners').doc(rid('art-' + slot)).delete(); } catch (_) {}
+    const cur = await readArtIndexRaw(); const slots = Object.assign({}, cur.slots || {}); delete slots[slot];
+    await db.collection('banners').doc(rid('art-index')).set({ slots, migrated: true });
+    // the old documents too, or "Remove" would bring the old picture back the next time something reads them
+    if (art.LEGACY[slot]) { try { await db.collection('banners').doc(rid(art.LEGACY[slot])).delete(); } catch (_) {} }
+    if (slot === 'logo') { try { await db.collection('banners').doc(rid('art-brand')).delete(); } catch (_) {} }
+    dropArtCaches(false);
+  });
+}
+// ── the shared logo (all countries) and the files made from the logo ──
+async function storeSharedLogo(raw) {
+  const info = art.inspect(raw, 'logo'), version = artVersion(info.buf);
+  await db.collection('banners').doc(rid('art-logo', ART_SHARED)).set({ data: info.buf.toString('base64'), mime: info.mime, ext: info.ext, w: info.w, h: info.h, bytes: info.bytes, version, at: Date.now() });
+  try { await db.collection('banners').doc(rid('art-brand', ART_SHARED)).delete(); } catch (_) {}
+  dropArtCaches(true); return { info, version };
+}
+async function clearSharedLogo() {
+  for (const id of ['art-logo', 'art-brand']) { try { await db.collection('banners').doc(rid(id, ART_SHARED)).delete(); } catch (_) {} }
+  dropArtCaches(true);
+}
+// files = { icon192: <PNG bytes>, ... }: checked here (PNG, exact size, size cap, metadata stripped), stored next to the logo they were made from
+async function storeBrandFiles(shared, files, logoVersion) {
+  const out = {};
+  for (const spec of art.BRAND_FILES) {
+    const raw = files[spec.key]; if (!raw) continue;
+    const info = art.inspect(raw, null, { maxBytes: spec.max * 4 });
+    if (info.type !== 'png') throw artErr('The ' + spec.key + ' picture must be a PNG.');
+    if (info.w !== spec.w || info.h !== spec.h) throw artErr('The ' + spec.key + ' picture must be exactly ' + spec.w + ' x ' + spec.h + ' pixels (it is ' + info.w + ' x ' + info.h + ').');
+    if (info.buf.length > spec.max) throw artErr('The ' + spec.key + ' picture is too heavy (' + Math.round(info.buf.length / 1024) + ' KB, the limit is ' + Math.round(spec.max / 1024) + ' KB).');
+    out[spec.key] = info.buf.toString('base64');
+  }
+  if (!out.icon192 || !out.icon512) throw artErr('The 192 and 512 pixel icons are required.');
+  await db.collection('banners').doc(shared ? rid('art-brand', ART_SHARED) : rid('art-brand')).set({ for: logoVersion, files: out, at: Date.now() });
+  dropArtCaches(!!shared);
+}
+function artErr(m) { const e = new Error(m); e.art = true; return e; }
+// What is in effect for this country: its own logo (and the files made from it), else the shared one, else nothing (the built-in C).
+async function brandBundle() {
+  const h = rcGet('artbrand'); if (h) return h.v;
+  let out = null;
+  try {
+    const e = (await getArtIndex()).logo;
+    if (e) {
+      const snap = await db.collection('banners').doc(e.shared ? rid('art-brand', ART_SHARED) : rid('art-brand')).get(), d = snap.exists ? snap.data() : null;
+      const files = {}; if (d && d.for === e.v && d.files) for (const k of Object.keys(d.files)) files[k] = Buffer.from(d.files[k], 'base64');
+      out = { v: e.v, shared: !!e.shared, files: Object.keys(files).length ? files : null };
+    }
+    return rcSet('artbrand', out);
+  } catch (_) { const st = rcStale('artbrand'); return st === undefined ? null : st; }
+}
+async function artDataUrl(slot) { const r = await getArtRecord(slot); return r ? 'data:' + r.mime + ';base64,' + r.buf.toString('base64') : null; }
+// A product's own picture is stored in the product document (as a data: URL, from the Assets tab). Members never receive that blob inside the JSON of
+// /public/products or /orders: they get a URL, and the picture is served below (decoded once, cached by version).
+const _prodImgVer = new Map();
+function productImageUrl(p) {
+  const im = p && p.image; if (!im || typeof im !== 'string') return '';
+  if (!im.startsWith('data:')) return im;
+  const k = currentRegionKey() + ':' + p.key + ':' + im.length + ':' + im.slice(-40);
+  let v = _prodImgVer.get(k);
+  if (!v) { v = crypto.createHash('sha1').update(im).digest('hex').slice(0, 12); if (_prodImgVer.size > 400) _prodImgVer.delete(_prodImgVer.keys().next().value); _prodImgVer.set(k, v); }
+  return artBase() + '/public/product-image/' + encodeURIComponent(p.key) + '?region=' + currentRegionKey() + '&v=' + v;
+}
+// Old name, still used by the admin's older Banners tab: the picture as a data: URL (admin only, never sent to members).
+async function getChocoImage(slot) { return CHOCO_IMAGE_SLOTS.includes(slot) ? artDataUrl(slot) : null; }
 // ── BRAND ASSETS: the installed-app icon ──
 //
 // Unlike every other admin image in this file, this is NOT read by the
@@ -1209,6 +1356,9 @@ function bundledBrandAsset(slot) {
 async function getBrandAsset(slot) {
   const spec = BRAND_ASSET_SLOTS[slot];
   if (!spec) return null;
+  // The icon made from the uploaded logo (this country's, else the shared one) wins over everything else: one logo upload replaces the built-in C.
+  const fromLogo = await logoBrandFile(slot === 'app-icon-512' ? 'icon512' : 'icon192');
+  if (fromLogo) return fromLogo;
   const c = _brandAssetCache[slot];
   if (c && Date.now() - c.ts < 60 * 1000) return c.a;
   let a = null, custom = false;
@@ -1276,13 +1426,7 @@ async function writeBrandAsset(slot, buf, mime) {
 // scrollable") -- same independent-slot/independent-cache pattern as the
 // Home and Help Centre banners above, its own 'banners'/'announcement' doc
 // so none of the three can ever step on each other.
-async function getAnnouncementImage() {
-  const h = rcGet('ann'); if (h) return h.v;
-  try {
-    const snap = await db.collection('banners').doc(rid('announcement')).get();
-    return rcSet('ann', (snap.exists && snap.data().image) || null);
-  } catch (_) { const st = rcStale('ann'); return st === undefined ? null : st; }
-}
+async function getAnnouncementImage() { return artDataUrl('announcement'); }
 // Admin-authored "About" article: an ordered list of {type:'text',text} /
 // {type:'image',image} blocks -- the admin decides the order and whether/
 // where images go (owner: "I will write and put images... every after any
@@ -3835,7 +3979,7 @@ function publicProductView(p, sett) {
   const cycle = Number(p.cycle) || Number(sett && sett.cycleDays) || 150;
   const expectedReturn = productExpectedReturn(p, sett);
   const st = productOpenState(p, Date.now());
-  const view = { ...p, cycle, expectedReturn, dailyPayout: Math.round(expectedReturn / cycle),
+  const view = { ...p, image: productImageUrl(p), cycle, expectedReturn, dailyPayout: Math.round(expectedReturn / cycle),
     isOpen: st.open, openMode: st.mode, opensAt: st.opensAt || null, closesAt: st.closesAt || null };
   return features ? Object.assign(view, features.productExtras(view, p, sett)) : view;
 }
@@ -3896,7 +4040,7 @@ app.get('/public/products', async (req, res) => {
 });
 
 app.get('/public/banner', async (req, res) => {
-  try { publicJson(req, res, { status: 'success', ...(await getHomeBanner()) }, IMAGE_CACHE); }
+  try { const e = (await getArtIndex()).home; publicJson(req, res, { status: 'success', image: e ? artUrl(req, 'home', e) : null }, 'no-cache'); }
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // The installed-app icon, as a real image file. Nothing in the app fetches
@@ -3909,6 +4053,49 @@ app.get('/public/banner', async (req, res) => {
 // link preview, here there will be no link preview." Removed entirely
 // (the slot, the toggle, the admin upload UI, the og:image/twitter:image
 // tags in index.html's <head>), not just switched off, per that request.
+// A file made from the uploaded logo, as { buf, mime, version, custom }, or null when no logo (or no files made from it) is in effect here.
+async function logoBrandFile(key) {
+  const b = await brandBundle();
+  return (b && b.files && b.files[key]) ? { buf: b.files[key], mime: 'image/png', version: 'logo-' + b.v, custom: true } : null;
+}
+const _brandFallback = {};
+function brandFallback(spec) {
+  if (!(spec.file in _brandFallback)) {
+    try { const buf = fs.readFileSync(path.join(__dirname, 'user', spec.fallback)); _brandFallback[spec.file] = { buf, mime: /\.jpe?g$/.test(spec.fallback) ? 'image/jpeg' : 'image/png', version: 'stock-' + crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12) }; }
+    catch (_) { _brandFallback[spec.file] = null; }
+  }
+  return _brandFallback[spec.file];
+}
+function sendBrand(req, res, a, name) {
+  const etag = '"br-' + name + '-' + a.version + '"';
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin'); res.set('X-Content-Type-Options', 'nosniff');
+  // an address that names this exact logo version never changes: a year; any other address shows what is current and is checked again after five minutes
+  res.set('Cache-Control', String(req.query.v || '') === a.version.replace(/^logo-/, '') ? 'public, max-age=31536000, immutable' : 'public, max-age=300, must-revalidate');
+  res.set('ETag', etag); res.set('Content-Type', a.mime);
+  if (req.headers['if-none-match'] === etag) return res.status(304).end();
+  res.set('Content-Length', String(a.buf.length));
+  return req.method === 'HEAD' ? res.end() : res.end(a.buf);
+}
+// /public/brand/<icon-192.png | icon-512.png | icon-maskable-512.png | apple-touch-icon.png | favicon.png | og-image.png>?region=&v=
+app.get('/public/brand/:file', async (req, res) => {
+  const spec = art.BRAND_FILES.find(f => f.file === req.params.file); if (!spec) return res.status(404).end();
+  try {
+    const a = (await logoBrandFile(spec.key)) || brandFallback(spec); if (!a) return res.status(404).end();
+    sendBrand(req, res, a, spec.key);
+  } catch (e) { res.status(500).end(); }
+});
+// What the installed-app manifest needs: the icon list built from the logo (absolute addresses, the app lives on another host). custom:false = keep the shipped icons.
+app.get('/public/brand-icons', async (req, res) => {
+  try {
+    const b = await brandBundle(), ready = !!(b && b.files), v = b ? b.v : '', base = artBase(req) + '/public/brand/', q = '?region=' + currentRegionKey() + '&v=' + v;
+    const icons = ready ? [
+      { src: base + 'icon-192.png' + q, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: base + 'icon-512.png' + q, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: base + (b.files.maskable512 ? 'icon-maskable-512.png' : 'icon-512.png') + q, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ] : [];
+    publicJson(req, res, { status: 'success', custom: ready, version: v, icons }, 'no-cache');
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
 function serveBrandAsset(slot) {
   return async (req, res) => {
     try {
@@ -3937,8 +4124,8 @@ function serveBrandAsset(slot) {
 }
 app.get('/public/app-icon-512.png', serveBrandAsset('app-icon-512'));
 app.get('/public/app-icon-192.png', serveBrandAsset('app-icon-192'));
-app.get('/public/help-banner', async (_req, res) => {
-  try { res.json({ status: 'success', image: await getHelpBanner() }); }
+app.get('/public/help-banner', async (req, res) => {
+  try { const e = (await getArtIndex()).helpbanner; publicJson(req, res, { status: 'success', image: e ? artUrl(req, 'helpbanner', e) : null }, 'no-cache'); }
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
 // Prefetched in boot()'s own Promise.all alongside /public/banner, so it's
@@ -3948,19 +4135,66 @@ app.get('/public/help-banner', async (_req, res) => {
 // would reintroduce the "waits before appearing" complaint this dialog's
 // own timing was already fixed for in an earlier round.
 app.get('/public/announcement-image', async (req, res) => {
-  try { publicJson(req, res, { status: 'success', image: await getAnnouncementImage() }, IMAGE_CACHE); }
+  try { const e = (await getArtIndex()).announcement; publicJson(req, res, { status: 'success', image: e ? artUrl(req, 'announcement', e) : null }, 'no-cache'); }
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-// Choco artwork needed by the current member surfaces, fetched together.
+// Choco artwork: the list of what the owner has uploaded for THIS country, as URLs (a few hundred bytes, whatever the pictures weigh). The older keys
+// (logo, authhero, banner2, banner3, checkinbanner, promo, home) are kept and now hold the URL (or null); `art` has every slot with its size and version.
+// Revalidated with an ETag on every open (a 304 costs nothing), so a changed picture shows at once; the pictures themselves are immutable-cached by URL.
 app.get('/public/choco-images', async (req, res) => {
   try {
-    const [logo, authhero, banner2, banner3, checkinbanner, promo, home] = await Promise.all([
-      getChocoImage('logo'),
-      getChocoImage('authhero'), getChocoImage('banner2'),
-      getChocoImage('banner3'), getChocoImage('checkinbanner'), getChocoImage('promo'), getHomeBanner(),
-    ]);
-    publicJson(req, res, { status: 'success', logo, authhero, banner2, banner3, checkinbanner, promo, home: home && home.image || null }, IMAGE_CACHE);
+    const idx = await getArtIndex(), pub = artPublic(req, idx), u = k => (pub[k] ? pub[k].url : null);
+    publicJson(req, res, { status: 'success', logo: u('logo'), authhero: u('authhero'), banner2: u('banner2'), banner3: u('banner3'), checkinbanner: u('checkinbanner'), promo: u('promo'), home: u('home'), art: pub, brand: await (async () => { const b = await brandBundle(); return { ready: !!(b && b.files), v: b ? b.v : '', shared: !!(b && b.shared), files: b && b.files ? Object.keys(b.files) : [] }; })() }, 'no-cache');
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+// One picture, by URL. `v` is the version: the exact current version is cached for a year (it can never change under that URL); an old or missing `v`
+// still gets the current picture, but only for five minutes. A slot with nothing uploaded is a plain 404 (the app then shows its built-in art).
+app.get('/public/art/:file', async (req, res) => {
+  try {
+    const m = /^([a-z0-9]+)\.(png|jpg|webp|gif)$/.exec(String(req.params.file || '')); const slot = m && m[1];
+    if (!slot || !art.SLOT_BY_KEY[slot]) return res.status(404).end();
+    const rec = await getArtRecord(slot);
+    if (!rec) { res.set('Cache-Control', 'no-cache'); return res.status(404).end(); }
+    const etag = '"art-' + slot + '-' + rec.version + '"', exact = String(req.query.v || '') === rec.version;
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.set('Cache-Control', exact ? 'public, max-age=31536000, immutable' : 'public, max-age=300, must-revalidate');
+    res.set('ETag', etag); res.set('X-Content-Type-Options', 'nosniff'); res.set('Content-Security-Policy', "default-src 'none'; sandbox"); res.set('Content-Disposition', 'inline');
+    res.set('Content-Type', rec.mime);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.set('Content-Length', String(rec.buf.length));
+    if (req.method === 'HEAD') return res.end();
+    res.end(rec.buf);
+  } catch (e) { res.status(500).end(); }
+});
+// A product's own picture, as a real image (see productImageUrl). Same caching rules as /public/art.
+app.get('/public/product-image/:key', async (req, res) => {
+  try {
+    const key = String(req.params.key || ''); const list = await getProducts(); const p = list.find(x => x.key === key);
+    const im = p && typeof p.image === 'string' ? p.image : '';
+    if (!im.startsWith('data:')) return res.status(404).end();
+    const ver = crypto.createHash('sha1').update(im).digest('hex').slice(0, 12), ck = 'prod:' + currentRegionKey() + ':' + key + ':' + ver;
+    let rec = _artBytes.get(ck);
+    if (!rec) {
+      const buf = art.dataUrlToBuffer(im), type = buf && art.sniff(buf); if (!type) return res.status(404).end();
+      rec = { buf, mime: art.MIME[type], version: ver }; if (_artBytes.size > 150) _artBytes.delete(_artBytes.keys().next().value); _artBytes.set(ck, rec);
+    }
+    const etag = '"prod-' + key.replace(/[^\w-]/g, '') + '-' + ver + '"', exact = String(req.query.v || '') === ver;
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin'); res.set('X-Content-Type-Options', 'nosniff'); res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.set('Cache-Control', exact ? 'public, max-age=31536000, immutable' : 'public, max-age=300, must-revalidate'); res.set('ETag', etag); res.set('Content-Type', rec.mime);
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.set('Content-Length', String(rec.buf.length)); res.end(rec.buf);
+  } catch (e) { res.status(500).end(); }
+});
+// The built-in picture of a slot (what shows until something is uploaded), so the admin panel on its own address can preview it.
+app.get('/public/art-default/:file', (req, res) => {
+  const f = String(req.params.file || '');
+  if (!art.SLOTS.some(s => s.builtin === f)) return res.status(404).end();
+  try {
+    const buf = fs.readFileSync(path.join(__dirname, 'user', 'art', f));
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin'); res.set('Cache-Control', 'public, max-age=86400'); res.set('Content-Type', 'image/svg+xml');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.end(buf);
+  } catch (_) { res.status(404).end(); }
 });
 // Lazy-loaded only when a member actually opens the About page -- not part
 // of /public/settings, see getAboutContent()'s own comment for why.
@@ -8843,42 +9077,108 @@ app.post('/admin/settings/update', async (req, res) => {
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save settings' }); }
 });
+// ── PICTURES (admin) ──
+// Every route here works on ONE country (the panel's country switch); "all countries" is read-only.
+const ART_WRITE_ERR = "Choose Uganda or Côte d'Ivoire first: pictures belong to one country.";
+function artAdminRow(req, s, e) {
+  return { key: s.key, group: s.group, label: s.label, where: s.where, cssW: s.w, cssH: s.h, recW: s.rw, recH: s.rh, alpha: s.alpha, max: s.max, builtin: s.builtin || '',
+    builtinUrl: s.builtin ? artBase(req) + '/public/art-default/' + s.builtin : '', uploaded: !!e,
+    url: e ? artUrl(req, s.key, e) : null, w: e ? e.w : 0, h: e ? e.h : 0, bytes: e ? e.bytes : 0, mime: e ? e.mime : '', at: e ? e.at : 0 };
+}
+app.get('/admin/art', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    let idx;
+    // "All countries": only the shared logo can be set there, so that is all it shows
+    if (req.adminAllRegions) { const d = await sharedLogoDoc(); idx = d ? { logo: { v: d.version, w: d.w, h: d.h, mime: d.mime, ext: d.ext, bytes: d.bytes, at: d.at, shared: true } } : {}; }
+    else idx = await getArtIndex();
+    const own = req.adminAllRegions ? null : (await getArtIndexOwn()).logo;
+    const b = req.adminAllRegions ? null : await brandBundle();
+    let sharedReady = false;
+    if (req.adminAllRegions && idx.logo) { try { const bs = await db.collection('banners').doc(rid('art-brand', ART_SHARED)).get(); sharedReady = !!(bs.exists && bs.data().for === idx.logo.v); } catch (_) {} }
+    res.json({ status: 'success', region: req.adminAllRegions ? 'all' : currentRegionKey(), limits: { maxBytes: art.MAX_BYTES, types: ['image/png', 'image/jpeg', 'image/webp'] },
+      brandFiles: art.BRAND_FILES.map(f => ({ key: f.key, file: f.file, w: f.w, h: f.h, max: f.max, use: f.use })),
+      slots: art.SLOTS.filter(s => !req.adminAllRegions || s.key === 'logo').map(s => {
+        const row = artAdminRow(req, s, idx[s.key]);
+        if (s.key === 'logo') { row.scope = !idx.logo ? null : (idx.logo.shared ? 'shared' : 'country'); row.sharedLogo = !!(idx.logo && idx.logo.shared); row.ownLogo = !!own; row.iconsReady = !!(idx.logo && (req.adminAllRegions ? sharedReady : (b && b.files))); }
+        return row;
+      }) });
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+// Raw upload: the body IS the picture (Content-Type image/png | image/jpeg | image/webp). Nothing is re-encoded.
+app.post('/admin/art/:slot', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'application/octet-stream'], limit: art.MAX_BYTES + 1024 }), async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const slot = String(req.params.slot || '');
+  if (!art.SLOT_BY_KEY[slot]) return res.status(400).json({ status: 'error', message: 'Unknown picture place' });
+  if (req.adminAllRegions && slot !== 'logo') return res.status(400).json({ status: 'error', message: ART_WRITE_ERR });
+  if (!Buffer.isBuffer(req.body)) return res.status(400).json({ status: 'error', message: 'Send the picture file itself (PNG, JPEG or WebP).' });
+  try {
+    const { info, version } = req.adminAllRegions ? await storeSharedLogo(req.body) : await storeArt(slot, req.body);
+    if (req.adminAllRegions) logAdminAction(req, 'art_set_shared', { slot, w: info.w, h: info.h, bytes: info.bytes });
+    if (!req.adminAllRegions) logAdminAction(req, 'art_set', { slot, w: info.w, h: info.h, bytes: info.bytes });
+    res.json({ status: 'success', warnings: info.warnings, slot: Object.assign(artAdminRow(req, art.SLOT_BY_KEY[slot], { v: version, w: info.w, h: info.h, mime: info.mime, ext: info.ext, bytes: info.bytes, at: Date.now() }), slot === 'logo' ? { scope: req.adminAllRegions ? 'shared' : 'country', iconsReady: false } : {}) });
+  } catch (e) {
+    if (e && e.art) return res.status(400).json({ status: 'error', message: e.message });
+    res.status(500).json({ status: 'error', message: 'Could not save this picture' });
+  }
+});
+async function artClearHandler(req, res) {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const slot = String(req.params.slot || '');
+  if (!art.SLOT_BY_KEY[slot]) return res.status(400).json({ status: 'error', message: 'Unknown picture place' });
+  if (req.adminAllRegions && slot !== 'logo') return res.status(400).json({ status: 'error', message: ART_WRITE_ERR });
+  try { if (req.adminAllRegions) await clearSharedLogo(); else await clearArt(slot); logAdminAction(req, req.adminAllRegions ? 'art_cleared_shared' : 'art_cleared', { slot }); res.json({ status: 'success', slot: artAdminRow(req, art.SLOT_BY_KEY[slot], null) }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not remove this picture' }); }
+}
+// The files made from the logo (icons, favicon, link-preview picture): sent by the Pictures tab right after the logo, as data: URLs (it draws them in the browser).
+app.post('/admin/art/logo/brand', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const shared = !!req.adminAllRegions;
+  try {
+    const e = shared ? (await sharedLogoDoc() ? { v: (await sharedLogoDoc()).version } : null) : (await getArtIndexOwn()).logo;
+    if (!e) return res.status(400).json({ status: 'error', message: 'Upload the logo first.' });
+    if (req.body && req.body.for && String(req.body.for) !== e.v) return res.status(409).json({ status: 'error', message: 'The logo changed while the icons were being sent. Upload it again.' });
+    const files = {}; const given = (req.body && req.body.files) || {};
+    for (const k of Object.keys(given)) { const buf = art.dataUrlToBuffer(given[k]); if (buf && art.BRAND_FILES.some(f => f.key === k)) files[k] = buf; }
+    await storeBrandFiles(shared, files, e.v);
+    logAdminAction(req, 'brand_files_set', { shared, files: Object.keys(files) });
+    res.json({ status: 'success', files: Object.keys(files), version: e.v });
+  } catch (e) { if (e && e.art) return res.status(400).json({ status: 'error', message: e.message }); res.status(500).json({ status: 'error', message: 'Could not save the icons' }); }
+});
+app.delete('/admin/art/:slot', artClearHandler);
+app.post('/admin/art/:slot/clear', artClearHandler);
+// The older routes (data: URL in a JSON body) keep working for the admin panel's Banners tab; they go through the same checks and the same store.
 app.get('/admin/choco-images', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
-    const [logo, authhero, banner2, banner3, checkinbanner, promo] = await Promise.all([
-      getChocoImage('logo'),
-      getChocoImage('authhero'), getChocoImage('banner2'),
-      getChocoImage('banner3'), getChocoImage('checkinbanner'), getChocoImage('promo'),
-    ]);
+    const [logo, authhero, banner2, banner3, checkinbanner, promo] = await Promise.all(['logo', 'authhero', 'banner2', 'banner3', 'checkinbanner', 'promo'].map(artDataUrl));
     res.json({ status: 'success', logo, authhero, banner2, banner3, checkinbanner, promo });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-app.post('/admin/choco-image/set', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const slot = String(req.body.slot || '');
-  if (!CHOCO_IMAGE_SLOTS.includes(slot)) return res.status(400).json({ status: 'error', message: 'Unknown image slot' });
-  const image = String(req.body.image || '');
-  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
-    return res.status(400).json({ status: 'error', message: 'Invalid image' });
-  try {
-    await db.collection('banners').doc(rid('choco-' + slot)).set({ image });
-    rcDrop('img:' + slot);
-    logAdminAction(req, 'choco_image_set', { slot });
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save this image' }); }
-});
-app.post('/admin/choco-image/clear', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const slot = String(req.body.slot || '');
-  if (!CHOCO_IMAGE_SLOTS.includes(slot)) return res.status(400).json({ status: 'error', message: 'Unknown image slot' });
-  try {
-    await db.collection('banners').doc(rid('choco-' + slot)).set({ image: null });
-    rcDrop('img:' + slot);
-    logAdminAction(req, 'choco_image_cleared', { slot });
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear this image' }); }
-});
+function legacyArtSetter(slotOf, action) {
+  return async (req, res) => {
+    if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+    const slot = typeof slotOf === 'function' ? slotOf(req) : slotOf;
+    if (!art.SLOT_BY_KEY[slot]) return res.status(400).json({ status: 'error', message: 'Unknown image slot' });
+    if (req.adminAllRegions && slot !== 'logo') return res.status(400).json({ status: 'error', message: ART_WRITE_ERR });
+    const buf = art.dataUrlToBuffer(req.body && req.body.image);
+    if (!buf) return res.status(400).json({ status: 'error', message: 'Invalid image' });
+    try { const { info } = req.adminAllRegions ? await storeSharedLogo(buf) : await storeArt(slot, buf); logAdminAction(req, action, { slot, w: info.w, h: info.h }); res.json({ status: 'success', warnings: info.warnings }); }
+    catch (e) { if (e && e.art) return res.status(400).json({ status: 'error', message: e.message }); res.status(500).json({ status: 'error', message: 'Could not save this image' }); }
+  };
+}
+function legacyArtClearer(slotOf, action) {
+  return async (req, res) => {
+    if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+    const slot = typeof slotOf === 'function' ? slotOf(req) : slotOf;
+    if (!art.SLOT_BY_KEY[slot]) return res.status(400).json({ status: 'error', message: 'Unknown image slot' });
+    if (req.adminAllRegions && slot !== 'logo') return res.status(400).json({ status: 'error', message: ART_WRITE_ERR });
+    try { if (req.adminAllRegions) await clearSharedLogo(); else await clearArt(slot); logAdminAction(req, action, { slot }); res.json({ status: 'success' }); }
+    catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear this image' }); }
+  };
+}
+app.post('/admin/choco-image/set', legacyArtSetter(req => String(req.body.slot || ''), 'choco_image_set'));
+app.post('/admin/choco-image/clear', legacyArtClearer(req => String(req.body.slot || ''), 'choco_image_cleared'));
 // ── BRAND ASSETS (admin) ──
 // The panel shows what is live, which for an un-uploaded icon is the stock
 // one that ships in the build -- so `custom` is reported separately from the
@@ -8927,78 +9227,22 @@ app.get('/admin/banner', async (req, res) => {
   try { res.json({ status: 'success', ...(await getHomeBanner()) }); }
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-app.post('/admin/banner/set', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const image = String(req.body.image || '');
-  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
-    return res.status(400).json({ status: 'error', message: 'Invalid image' });
-  try {
-    const ref = db.collection('banners').doc(rid('home'));
-    const snap = await ref.get();
-    await ref.set({ ...(snap.exists ? snap.data() : {}), image });
-    rcDrop('home');
-    logAdminAction(req, 'banner_set', { fields: 'image' });
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the banner' }); }
-});
-app.post('/admin/banner/clear', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    await db.collection('banners').doc(rid('home')).delete();
-    rcDrop('home');
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear the banner' }); }
-});
+app.post('/admin/banner/set', legacyArtSetter('home', 'banner_set'));
+app.post('/admin/banner/clear', legacyArtClearer('home', 'banner_cleared'));
 app.get('/admin/help-banner', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try { res.json({ status: 'success', image: await getHelpBanner() }); }
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-app.post('/admin/help-banner/set', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const image = String(req.body.image || '');
-  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
-    return res.status(400).json({ status: 'error', message: 'Invalid image' });
-  try {
-    await db.collection('banners').doc(rid('help')).set({ image });
-    rcDrop('help');
-    logAdminAction(req, 'help_banner_set', {});
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the banner' }); }
-});
-app.post('/admin/help-banner/clear', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    await db.collection('banners').doc(rid('help')).delete();
-    rcDrop('help');
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not clear the banner' }); }
-});
+app.post('/admin/help-banner/set', legacyArtSetter('helpbanner', 'help_banner_set'));
+app.post('/admin/help-banner/clear', legacyArtClearer('helpbanner', 'help_banner_cleared'));
 app.get('/admin/announcement-image', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try { res.json({ status: 'success', image: await getAnnouncementImage() }); }
   catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-app.post('/admin/announcement-image/set', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const image = String(req.body.image || '');
-  if (!/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(image) || image.length > 2_800_000)
-    return res.status(400).json({ status: 'error', message: 'Invalid image' });
-  try {
-    await db.collection('banners').doc(rid('announcement')).set({ image });
-    rcDrop('ann');
-    logAdminAction(req, 'announcement_image_set', {});
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save the image' }); }
-});
-app.post('/admin/announcement-image/clear', async (req, res) => {
-  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try {
-    await db.collection('banners').doc(rid('announcement')).delete();
-    rcDrop('ann');
-    res.json({ status: 'success' });
-  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not remove the image' }); }
-});
+app.post('/admin/announcement-image/set', legacyArtSetter('announcement', 'announcement_image_set'));
+app.post('/admin/announcement-image/clear', legacyArtClearer('announcement', 'announcement_image_cleared'));
 app.get('/admin/about-content', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try { res.json({ status: 'success', blocks: await getAboutContent() }); }
@@ -9183,7 +9427,18 @@ function sanitizeProductInput(p, fallbackOrder, out) {
     return refuse('Open daily from / until', 'a daily window needs BOTH times, or neither');
   if (openFrom != null && openFrom === openTo)
     return refuse('Open daily from / until', 'a daily window cannot start and end at the same minute');
-  const image = typeof p?.image === 'string' ? p.image.slice(0, 2_800_000) : '';
+  // The picture: nothing, an https:// address, or a PNG / JPEG / WebP data: URL. It is checked by its bytes (SVG refused), the size is read from the
+  // header, camera/GPS metadata is dropped without re-encoding. A broken or oversize one is REFUSED, never silently cut short.
+  let image = '';
+  if (typeof p?.image === 'string' && p.image) {
+    if (/^https:\/\/[^\s"'<>]{4,480}$/.test(p.image)) image = p.image;
+    else if (p.image.startsWith('data:')) {
+      if (p.image.length > 2_800_000) return refuse('Picture', 'is too big. Keep it under 2 MB (the Pictures tab and the Assets form shrink it for you)');
+      const buf = art.dataUrlToBuffer(p.image); if (!buf) return refuse('Picture', 'must be a PNG, JPEG or WebP picture');
+      try { const info = art.inspect(buf, null); image = 'data:' + info.mime + ';base64,' + info.buf.toString('base64'); }
+      catch (e) { return refuse('Picture', e && e.art ? e.message : 'could not be read'); }
+    } else return refuse('Picture', 'must be a PNG, JPEG or WebP picture');
+  }
   const order = p?.order != null ? Number(p.order) : fallbackOrder;
   return { key, name, price, cycle, expectedReturn, multiplier, spinMin, spinMax, spinCount, image, active: p?.active !== false, comingSoon: p?.comingSoon === true, openAt, openFrom, openTo, order: Number.isFinite(order) ? order : fallbackOrder, deleted: false };
 }
@@ -11918,7 +12173,7 @@ features = require('./features')({
   app, db, FieldValue, crypto, verifyAuth, verifyAdmin, verifyOwner, getSettings, dropSettingsCache, currentRegion, currentRegionKey, REGIONS, REGION_KEYS, DEFAULT_REGION_KEY,
   withLock, withRegion, withUserRegion, inRowRegion, nowStr, tsMillis, newStatementId, logAdminAction, fmtMoney, round2, stripHtml, normRegionKey, rowRegion, adminRegionFilter,
   i18nServer, MAX_MONEY_AMOUNT, scryptHash, scryptVerify, normalizeTurntableSlices, rollConfiguredSlice, eatDayKey, computeCheckinStreak, getProducts, publicProductView,
-  listBroadcastMessages, UG_SCALE, regionOfUser, settleAllForUser, consumeOtpTicket, cleanPhone, settingsDocId,
+  listBroadcastMessages, UG_SCALE, regionOfUser, productImageUrl, settleAllForUser, consumeOtpTicket, cleanPhone, settingsDocId,
 });
 const PORT = process.env.PORT || 3006;
 const MONGODB_URI = process.env.MONGODB_URI || '';

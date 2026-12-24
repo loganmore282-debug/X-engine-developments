@@ -32,20 +32,21 @@ function homeLaunchAt(){
   return at > 0 && !isNaN(at) ? at : 0;
 }
 function homeHeroSlides(){
-  const ui = uiUi(), imgs = STATE.images || {}, hero = (ui.banners && ui.banners.hero) || [];
-  const real = hero.map(h => ({ img: imgs[h.slot] || (h.slot === 'home' ? (imgs.home || STATE.homeBanner) : null), link: h.link })).filter(h => h.img);
-  if (!real.length && !hero.length && STATE.homeBanner) real.push({ img: STATE.homeBanner, link: '' });
-  if (real.length) return real.map(h => '<div class="hero-slide"' + (h.link ? ' style="cursor:pointer" onclick="uiLink(' + uiEscAttr(JSON.stringify(h.link)) + ')"' : '') + '><img src="' + uiEscAttr(h.img) + '" alt="" style="width:100%;height:100%;object-fit:cover"></div>');
+  const ui = uiUi(), hero = (ui.banners && ui.banners.hero) || [];
+  // The owner's pictures, in the order the admin set. A slide with no picture is skipped once any slide has one (the built-in slides are samples).
+  const real = hero.map(h => ({ slot: h.slot, a: artInfo(h.slot) || (h.slot === 'home' && STATE.homeBanner ? { url: STATE.homeBanner, w: 1098, h: 468 } : null), link: h.link })).filter(h => h.a);
+  if (!real.length && !hero.length && STATE.homeBanner) real.push({ slot: 'home', a: { url: STATE.homeBanner, w: 1098, h: 468 }, link: '' });
+  if (real.length) return real.map((h, i) => '<div class="hero-slide"' + (h.link ? ' style="cursor:pointer" onclick="uiLink(' + uiEscAttr(JSON.stringify(h.link)) + ')"' : '') + '><img src="' + uiEscAttr(h.a.url) + '" alt="" width="' + (h.a.w || 1098) + '" height="' + (h.a.h || 468) + '" data-art="' + h.slot + '" decoding="async"' + (i === 0 ? ' fetchpriority="high"' : '') + ' style="width:100%;height:100%;object-fit:cover"></div>');
   return [
-    '<div class="hero-slide"><img src="art/hero-1.svg" alt=""><div class="txt"><small>New season</small><h3>Sweet daily earnings</h3><p>Pick a product and watch your balance grow.</p><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></div>',
-    '<div class="hero-slide dark"><img src="art/hero-2.svg" alt=""><div class="txt"><small>Invite and earn</small><h3>Earn on every friend</h3><p>Up to ' + (Number(uiSet().commL1) || 20) + '% commission on level 1.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'team\');return false;">Invite Friends' + uiIc('arrow-right') + '</a></div></div>',
-    '<div class="hero-slide dark"><img src="art/hero-3.svg" alt=""><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'rewards\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide"><img src="art/hero-1.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small>New season</small><h3>Sweet daily earnings</h3><p>Pick a product and watch your balance grow.</p><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-2.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small>Invite and earn</small><h3>Earn on every friend</h3><p>Up to ' + (Number(uiSet().commL1) || 20) + '% commission on level 1.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'team\');return false;">Invite Friends' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-3.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'rewards\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
   ];
 }
 function homePromo(){
-  const ui = uiUi(), imgs = STATE.images || {}, pr = (ui.banners && ui.banners.promo) || null;
-  if (pr && imgs[pr.slot || 'promo']) return '<section class="promo on-dark" style="margin-top:13px"' + (pr.link ? ' onclick="uiLink(' + uiEscAttr(JSON.stringify(pr.link)) + ')"' : '') + '><img src="' + uiEscAttr(imgs[pr.slot || 'promo']) + '" alt="" style="width:100%;height:100%;object-fit:cover"></section>';
-  return '<section class="promo on-dark" style="margin-top:13px"><img src="art/promo-banner.svg" alt=""><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
+  const ui = uiUi(), pr = (ui.banners && ui.banners.promo) || null, a = artInfo((pr && pr.slot) || 'promo');
+  if (a) return '<section class="promo on-dark" style="margin-top:13px"' + (pr && pr.link ? ' onclick="uiLink(' + uiEscAttr(JSON.stringify(pr.link)) + ')"' : '') + '><img src="' + uiEscAttr(a.url) + '" alt="" width="' + a.w + '" height="' + a.h + '" data-art="promo" decoding="async" loading="lazy" style="width:100%;height:100%;object-fit:cover"></section>';
+  return '<section class="promo on-dark" style="margin-top:13px"><img src="art/promo-banner.svg" alt="" width="366" height="143" decoding="async" loading="lazy"><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
 }
 function homeQuickActions(){
   let keys = (uiUi().quickActions || []).map(q => q.key).filter(k => HOME_QA[k]); if (!keys.length) keys = HOME_DEFAULT_QA;
@@ -73,7 +74,7 @@ uiDefine('home', {
   nav: 'home', title: 'Home', keepOnAccount: true,
   async load(){ await Promise.all([loadUnread(), loadImages(), loadSettings(20000), loadAccount(5000)]); },
   render(){
-    const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small><img src="art/' + img + '.svg" alt=""></a>';
+    const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small>' + artImg('salary' + href, img + '.svg', { w: 118, h: 116 }) + '</a>';
     const dots = (n) => n > 1 ? '<div class="hero-dots">' + Array.from({ length: n }, (_, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join('') + '</div>' : '';
     const slides = homeHeroSlides();
     const salaryOn = (uiSet().salaryEnabled !== false);
@@ -94,7 +95,7 @@ function maybeShowAnnouncement(){
   const s = STATE.settings || {};
   if (!s.annEnabled || !(s.annTitle || s.annBody)) return;
   if (UI.cur !== 'home' || isAnyOverlayOpen()) return;
-  uiSheet('<div class="sheet-hero"><span class="grab"></span><span class="tile-ic t-red">' + uiIc('bell') + '</span></div>' +
+  uiSheet('<div class="sheet-hero"' + (artInfo('announcement') ? ' style="background:linear-gradient(180deg,rgba(27,12,4,.1),rgba(27,12,4,.55)),' + artCssUrl('announcement') + ' center/cover"' : '') + '><span class="grab"></span><span class="tile-ic t-red">' + uiIc('bell') + '</span></div>' +
     '<h3 style="margin-top:26px">' + esc(s.annTitle || 'Announcement') + '</h3>' +
     (s.annBody ? '<p class="sub" style="font-size:13px;line-height:1.5;margin:8px 4px 0;color:var(--ink-2)">' + linkifyText(s.annBody) + '</p>' : '') +
     '<div class="dialog-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px"><button class="btn btn-cream btn-lg btn-pill" data-close>Cancel</button><button class="btn btn-red btn-lg btn-pill" onclick="uiCloseSheets();uiGo(\'about\')">Learn More</button></div>', { cls: 'hq', id: 'annSheet', nograb: true });

@@ -1,7 +1,7 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons so
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely.
-const CACHE = 'choco-shell-v3';
+const CACHE = 'choco-shell-v4';
 const SHELL = [ "/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/fonts/inter-Bold.woff2", "/fonts/inter-ExtraBold.woff2", "/fonts/inter-Medium.woff2", "/fonts/inter-Regular.woff2", "/fonts/inter-SemiBold.woff2", "/art/empty-bell.svg", "/art/empty-box.svg", "/art/empty-receipt.svg", "/art/empty-team.svg", "/art/empty-ticket.svg", "/art/flag-ci.svg", "/art/flag-ug.svg", "/art/hero-1.svg", "/art/hero-2.svg", "/art/hero-3.svg", "/art/logo-glyph-gold.svg", "/art/logo-lockup-light.svg", "/art/logo-lockup.svg", "/art/logo-mark.svg", "/art/logo-nav.svg", "/art/lucky-hero.svg", "/art/product-1.svg", "/art/product-2.svg", "/art/product-3.svg", "/art/product-4.svg", "/art/product-5.svg", "/art/product-6.svg", "/art/profile-banner.svg", "/art/promo-banner.svg", "/art/qr-sample.svg", "/art/salary-annual.svg", "/art/salary-monthly.svg", "/art/salary-weekly.svg", "/art/spot-bar.svg", "/art/spot-calendar.svg", "/art/spot-gears.svg", "/art/spot-gift.svg", "/art/spot-pod.svg", "/art/spot-trophy.svg", "/art/spot-wallet.svg", "/art/swirl.svg" ];
 
 self.addEventListener('install', e => {
@@ -67,6 +67,27 @@ async function fetchBrandName() {
     return n;
   } catch (_) { return ''; }
 }
+// ── THE INSTALLED APP'S ICON ──
+// The owner's uploaded logo replaces the built-in C in the installed app too: the page asks for /manifest.json?region=<ug|ci>&v=<logo version>, and the icon
+// list here comes from the server (/public/brand-icons: made from that country's logo, else the shared one). With no uploaded logo the shipped icons stay.
+// Same rules as the name above: remembered answer first, never block the manifest on a cold backend, any failure keeps the shipped icons.
+async function brandIcons(region, wantV) {
+  const key = '/__brand-icons?region=' + region;
+  let known = null;
+  try { const c = await caches.open(BRAND_CACHE); const hit = await c.match(key); known = hit ? await hit.json() : null; } catch (_) {}
+  const refreshing = (async () => {
+    try {
+      const r = await fetch(API_ORIGIN + '/public/brand-icons?region=' + encodeURIComponent(region), { cache: 'no-store' });
+      if (!r.ok) return null; const d = await r.json(); if (!d || d.status !== 'success') return null;
+      const c = await caches.open(BRAND_CACHE); await c.put(key, new Response(JSON.stringify(d), { headers: { 'Content-Type': 'application/json' } }));
+      return d;
+    } catch (_) { return null; }
+  })();
+  // the page already knows which logo version is current: a remembered answer for another version is old, so wait (briefly) for the new one
+  if (known && (!wantV || String(known.version) === wantV)) { refreshing.catch(() => {}); return known; }
+  const fresh = await Promise.race([refreshing, new Promise(res => setTimeout(() => res(null), 3000))]);
+  return fresh || known;
+}
 async function brandedManifest(request) {
   // Start from the real file, so every field except the name stays exactly as
   // shipped -- icons, colours, scope, display. Only the wording is rewritten.
@@ -85,6 +106,10 @@ async function brandedManifest(request) {
   if (!name) name = await refreshing;
   else refreshing.catch(() => {});
 
+  try {
+    const q = new URL(request.url).searchParams, region = q.get('region') === 'ci' ? 'ci' : q.get('region') === 'ug' ? 'ug' : '';
+    if (region) { const bi = await brandIcons(region, q.get('v') || ''); if (bi && bi.custom && Array.isArray(bi.icons) && bi.icons.length) json.icons = bi.icons; }
+  } catch (_) {}
   const shipped = typeof json.name === 'string' ? json.name : '';
   if (name && name !== shipped) {
     json.name = name;

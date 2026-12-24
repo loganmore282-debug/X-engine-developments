@@ -88,6 +88,16 @@ for (const need of ['var LANG_ROWS = [', 'var LANG_PATTERNS = [', 'var DICT',
 }
 log('i18n shared      :', sharedTable.length, 'bytes of table +', sharedEngine.length, 'bytes of engine lifted from the app');
 
+// The Pictures tab lives in its own file (admin-src/pictures-tab.js) and is inlined at the marker in index.html, so the panel's big file stays small.
+// Its French rows are added to the panel's own table (the engine builds its dictionary AFTER this line runs, see ADMIN_LANG_ROWS).
+const PICTURES_JS = path.join(ROOT, 'admin-src', 'pictures-tab.js'), PICTURES_MARK = '/*@PICTURES_TAB@*/', ROWS_ANCHOR = 'LANG_ROWS = LANG_ROWS.concat(ADMIN_LANG_ROWS);';
+if (!code.includes(PICTURES_MARK) || !code.includes(ROWS_ANCHOR) || !fs.existsSync(PICTURES_JS)) {
+  console.error('The Pictures tab cannot be inlined: need the ' + PICTURES_MARK + ' marker and the ADMIN_LANG_ROWS line in admin-src/index.html, and admin-src/pictures-tab.js.');
+  process.exit(1);
+}
+code = code.replace(PICTURES_MARK, () => fs.readFileSync(PICTURES_JS, 'utf8')).replace(ROWS_ANCHOR, () => 'LANG_ROWS = LANG_ROWS.concat(ADMIN_LANG_ROWS, window.PICTURES_LANG_ROWS || []);');
+log('pictures tab     :', fs.statSync(PICTURES_JS).size, 'bytes inlined');
+
 // Syntax-check the exact source that will be obfuscated.
 fs.writeFileSync('/tmp/_snow_admin_src_check.js', code);
 execSync('node --check /tmp/_snow_admin_src_check.js');

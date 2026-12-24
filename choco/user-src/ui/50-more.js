@@ -15,7 +15,7 @@ function teamMemberRow(m){
 function teamPanel(l){
   const list = (STATE.teamMembers || {})[l];
   if (!list) return '<p class="help-txt" style="padding:16px;margin:0">Members could not be loaded.</p>';
-  if (!list.length) return '<p class="help-txt" style="padding:16px;margin:0">No members at this level yet.</p>';
+  if (!list.length) return '<div style="text-align:center;padding:14px 16px">' + artImg('emptyteam', 'empty-team.svg', { w: 140, h: 120, lazy: true, style: 'width:96px;height:auto' }) + '<p class="help-txt" style="margin:0">No members at this level yet.</p></div>';
   return list.map(teamMemberRow).join('<div class="hr" style="margin:0 14px"></div>');
 }
 uiDefine('team', {
@@ -41,12 +41,16 @@ uiDefine('team', {
   },
   mount(host){
     host.querySelectorAll('.lvl-tabs [data-tab]').forEach(b => b.addEventListener('click', () => { TEAM.lvl = b.getAttribute('data-tab'); }));
-    const box = host.querySelector('#qrBox'); if (box && box.getAttribute('data-link')) { try { const q = qrcode(0, 'M'); q.addData(box.getAttribute('data-link')); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); const s = box.querySelector('svg'); if (s) { s.setAttribute('style', 'width:100%;height:100%'); } } catch (_) {} }
+    const box = host.querySelector('#qrBox'); if (box && box.getAttribute('data-link')) uiQrInto(box, box.getAttribute('data-link'), 'QR code to sign up with your invite link');
   },
 });
 window.shareInvite = function(){ const url = teamLink(); if (navigator.share) navigator.share({ title: brandName(), text: 'Join me on ' + brandName(), url }).catch(() => {}); else copyText(url); };
 window.saveInviteQr = function(){
-  try { const q = qrcode(0, 'M'); q.addData(teamLink()); q.make(); const a = document.createElement('a'); a.href = q.createDataURL(10, 4); a.download = 'invite-qr.gif'; document.body.appendChild(a); a.click(); a.remove(); notify('QR saved', null, 'ok'); } catch (_) { notify('Could not save the QR code', null, 'err'); }
+  // a sharp PNG (1024 px) drawn from the vector QR, never a small picture stretched
+  uiQrPng(teamLink(), 1024, blob => {
+    if (!blob) return notify('Could not save the QR code', null, 'err');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'invite-qr.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); notify('QR saved', null, 'ok');
+  });
 };
 
 // ── VIP ──
@@ -85,7 +89,7 @@ uiDefine('checkin', {
     const nextStep = (c.ladder || []).filter(l => l.day > c.streak)[0];
     const ladder = (c.ladder || []).map(l => { const got = c.streak >= l.day; return '<div class="row">' + uiTile(got ? 't-green' : 'soft', got ? 'check' : 'gift', 'sm') + '<div class="grow"><div class="t">' + l.day + '-day streak</div><div class="s">' + uiMoney(l.reward) + ' cash bonus</div></div><span class="end">' + (got ? '<span class="pill pill-green">Reached</span>' : uiIc('lock')) + '</span></div>'; }).join('');
     return { head: uiInnerHead('Daily Check-In', ''), style: 'padding-bottom:110px',
-      body: '<section class="card-dark on-dark" style="margin-top:4px;padding:16px;display:flex;align-items:center;gap:14px"><span class="tile-ic t-flame" style="width:56px;height:56px;border-radius:18px">' + uiIc('flame', 'ic-28') + '</span><div class="grow"><div class="w-label">Current streak</div><div style="font-size:26px;font-weight:800;line-height:1.1">' + c.streak + (c.streak === 1 ? ' day' : ' days') + '</div>' + (nextStep ? '<div style="font-size:10.5px;color:var(--gold-300);margin-top:3px">' + (nextStep.day - c.streak) + (nextStep.day - c.streak === 1 ? ' more day' : ' more days') + ' for the ' + nextStep.day + '-day bonus</div>' : '') + '</div></section>' +
+      body: (artInfo('checkinbanner') ? '<section class="ci-banner" style="margin-top:4px">' + artImg('checkinbanner', '', { high: true }) + '</section>' : '') + '<section class="card-dark on-dark" style="margin-top:' + (artInfo('checkinbanner') ? '13' : '4') + 'px;padding:16px;display:flex;align-items:center;gap:14px"><span class="tile-ic t-flame" style="width:56px;height:56px;border-radius:18px">' + uiIc('flame', 'ic-28') + '</span><div class="grow"><div class="w-label">Current streak</div><div style="font-size:26px;font-weight:800;line-height:1.1">' + c.streak + (c.streak === 1 ? ' day' : ' days') + '</div>' + (nextStep ? '<div style="font-size:10.5px;color:var(--gold-300);margin-top:3px">' + (nextStep.day - c.streak) + (nextStep.day - c.streak === 1 ? ' more day' : ' more days') + ' for the ' + nextStep.day + '-day bonus</div>' : '') + '</div></section>' +
         '<section class="card lg pad" style="margin-top:13px"><div class="flex between items-c" style="margin-bottom:10px"><b style="font-size:13px">' + ciMonthName(c.month) + '</b><span class="pill pill-gold">' + days.length + ' of ' + (isThisMonth ? todayN : c.daysInMonth) + ' days</span></div><div class="cal" style="grid-template-columns:repeat(7,1fr)">' + cells + '</div></section>' +
         (ladder ? '<div class="sec-title"><h2>Streak rewards</h2></div><section class="list">' + ladder + '</section>' : ''),
       cta: c.claimedToday ? '<button class="btn btn-cream btn-lg btn-block is-disabled" disabled>' + uiIc('check') + 'Checked in today · come back tomorrow</button>' : '<button class="btn btn-red btn-lg btn-block" id="ciBtn" onclick="doCheckin()">' + uiIc('calendar-check') + 'Check in now · +' + uiMoney(c.rewardToday) + '</button>' };
@@ -106,7 +110,7 @@ uiDefine('giftcode', {
     const recent = (STATE.transactions || []).filter(t => t.type === 'promocode').slice(0, 5);
     const rows = recent.map(g => '<div class="row">' + uiTile('t-flame', 'gift', 'sm') + '<div class="grow"><div class="t">' + esc(txTitle(g)) + '</div><div class="s">' + uiDateShort(g.createdAt) + '</div></div><b class="green" style="font-size:12px">+' + uiMoney(Math.abs(txAmount(g))) + '</b></div>').join('');
     return { head: uiInnerHead('Gift Code', ''),
-      body: '<section class="card lg big-hero" style="margin-top:6px"><img src="art/spot-gift.svg" alt=""><h2>Redeem a gift code</h2><p>Enter the code from our channel to get a surprise bonus.</p>' +
+      body: '<section class="card lg big-hero" style="margin-top:6px">' + artImg('giftcode', 'spot-gift.svg', { w: 110, h: 110 }) + '<h2>Redeem a gift code</h2><p>Enter the code from our channel to get a surprise bonus.</p>' +
         '<div class="field" style="width:100%;margin-top:16px"><div class="input" style="justify-content:center"><input id="chestKey" type="text" maxlength="14" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Enter gift code" style="text-align:center;font-size:20px;font-weight:800;letter-spacing:4px;text-transform:uppercase" aria-label="Gift code"></div></div>' +
         '<button class="btn btn-red btn-lg btn-block mt16" id="chestOpenBtn" onclick="submitChestKey()">Redeem</button></section>' +
         (rows ? '<div class="sec-title"><h2>Recent codes</h2></div><section class="list">' + rows + '</section>' : '') +
@@ -167,7 +171,7 @@ window.ptsDo = async function(){
 
 // ── REDEEM POINTS ──
 var RDM = { kind: 'all' };
-function redeemArt(it){ return it.image ? '<img src="' + uiEscAttr(it.image) + '" alt="" style="height:76px;width:auto;max-width:100%;object-fit:contain">' : '<img src="art/' + (it.kind === 'tokens' ? 'empty-ticket' : 'spot-wallet') + '.svg" alt="" style="height:76px;width:auto">'; }
+function redeemArt(it){ return it.image ? '<img src="' + uiEscAttr(it.image) + '" alt="" style="height:76px;width:auto;max-width:100%;object-fit:contain">' : (it.kind === 'tokens' ? artImg('redeemtoken', 'empty-ticket.svg', { w: 140, h: 120, style: 'height:76px;width:auto;object-fit:contain' }) : artImg('redeemcash', 'spot-wallet.svg', { w: 120, h: 120, style: 'height:76px;width:auto;object-fit:contain' })); }
 function redeemCard(it){
   const can = !!it.canRedeem;
   return '<article class="card" style="padding:10px;text-align:center"><div style="height:86px;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 50% 40%,#fff3c8,#f5d58b)">' + redeemArt(it) + '</div><h3 style="font-size:11.5px;font-weight:800;margin-top:9px;line-height:1.25;min-height:29px">' + esc(it.name) + '</h3><div style="font-size:12px;font-weight:800;color:var(--purple-500);margin:4px 0 8px">' + uiNum(it.pointsCost) + ' P</div>' +
@@ -211,10 +215,10 @@ uiDefine('salary', {
     const state = s.claimed ? 'claimed' : s.claimable ? 'ok' : !s.open ? 'wait' : 'no';
     const lbl = { ok: uiIc('coin') + 'Claim now', claimed: uiIc('check') + 'Claimed this period', wait: uiIc('lock') + 'Opens soon', no: uiIc('lock') + 'Requirements not met' }[state];
     return { head: uiInnerHead(cfg.title, ''), style: 'padding-bottom:110px',
-      body: '<section class="card lg big-hero" style="margin-top:4px;background:' + cfg.bg + ';' + (annual ? 'color:#fff' : '') + '"><img src="art/' + cfg.art + '.svg" alt=""><h2>' + cfg.title + '</h2><p style="' + (annual ? 'color:#d9c6ef' : 'color:#5b4a2e') + '">Claim ' + cfg.every + '</p><div style="font-size:26px;font-weight:800;margin-top:8px;letter-spacing:-.3px;overflow-wrap:anywhere;' + (annual ? 'color:var(--gold-300)' : '') + '">' + uiMoney(s.amount) + '</div></section>' +
+      body: '<section class="card lg big-hero" style="margin-top:4px;background:' + cfg.bg + ';' + (annual ? 'color:#fff' : '') + '">' + artImg('salarypage' + per, cfg.art + '.svg', { w: 120, h: 120 }) + '<h2>' + cfg.title + '</h2><p style="' + (annual ? 'color:#d9c6ef' : 'color:#5b4a2e') + '">Claim ' + cfg.every + '</p><div style="font-size:26px;font-weight:800;margin-top:8px;letter-spacing:-.3px;overflow-wrap:anywhere;' + (annual ? 'color:var(--gold-300)' : '') + '">' + uiMoney(s.amount) + '</div></section>' +
         (reqs ? '<div class="sec-title"><h2>Requirements</h2></div><section class="list">' + reqs + '</section>' : '') +
         '<section class="card pad" style="margin-top:13px">' + uiKv('Next claim', s.nextClaimAt ? uiDateShort(s.nextClaimAt) : '-') + uiKv('Time left', '<span class="num" id="salLeft" data-until="' + (s.nextClaimAt || 0) + '">' + (s.nextClaimAt ? salCountdown(s.nextClaimAt - Date.now()) : '-') + '</span>') + uiKv('Last claimed', s.lastClaimedAt ? uiDateShort(s.lastClaimedAt) : '-') + '</section>' +
-        '<div class="sec-title"><h2>Claim history</h2></div>' + (hist.length ? '<section class="list">' + hist.map(h => '<div class="row">' + uiTile('t-gold', 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.periodKey) + '</div><div class="s">' + uiDateTime(h.createdAt) + '</div></div><b class="green" style="font-size:12px">+' + uiMoney(h.amount) + '</b></div>').join('') + '</section>' : '<section class="card empty" style="padding:18px"><img src="art/empty-receipt.svg" alt="" style="width:110px"><p style="margin-top:0">No claims yet. Meet the requirements to claim your first salary.</p></section>'),
+        '<div class="sec-title"><h2>Claim history</h2></div>' + (hist.length ? '<section class="list">' + hist.map(h => '<div class="row">' + uiTile('t-gold', 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.periodKey) + '</div><div class="s">' + uiDateTime(h.createdAt) + '</div></div><b class="green" style="font-size:12px">+' + uiMoney(h.amount) + '</b></div>').join('') + '</section>' : '<section class="card empty" style="padding:18px">' + artImg('emptyreceipt', 'empty-receipt.svg', { w: 140, h: 120, style: 'width:110px;height:auto' }) + '<p style="margin-top:0">No claims yet. Meet the requirements to claim your first salary.</p></section>'),
       cta: '<button class="btn btn-red btn-lg btn-block ' + (state === 'ok' ? '' : 'is-disabled') + '" id="salBtn" ' + (state === 'ok' ? 'onclick="salClaim(' + uiEscAttr(JSON.stringify(per)) + ')"' : 'disabled') + '>' + lbl + '</button>' };
   },
   mount(host){ const el = host.querySelector('#salLeft'); if (!el) return; const at = Number(el.getAttribute('data-until')); if (!at) return; const iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); el.textContent = salCountdown(at - Date.now()); }, 1000); },
@@ -277,7 +281,7 @@ var FAQ = [
 function helpCard(tone, ic, title, sub, href){ return '<a class="card pad" href="' + uiEscAttr(href) + '" target="_blank" rel="noopener" style="text-align:center;padding:16px 10px">' + uiTile(tone, ic) + '<b style="display:block;margin-top:9px;font-size:12px">' + title + '</b><small class="muted" style="font-size:10px">' + sub + '</small></a>'; }
 uiDefine('help', {
   title: 'Help Center',
-  async load(){ await Promise.all([loadSettings(10000), api('/public/help-banner').then(r => { DATA.helpBanner = r.status === 'success' ? r.image : null; })]); },
+  async load(){ await Promise.all([loadSettings(10000), loadArt(false)]); },
   render(){
     const s = uiSet(), cards = [];
     if (s.whatsappGroup) cards.push(helpCard('t-green', 'message-circle', 'WhatsApp Channel', 'News and gift codes', s.whatsappGroup));
@@ -287,7 +291,7 @@ uiDefine('help', {
     if (s.supportHours) cards.push('<div class="card pad" style="text-align:center;padding:16px 10px">' + uiTile('t-blue', 'clock') + '<b style="display:block;margin-top:9px;font-size:12px">Working hours</b><small class="muted" style="font-size:10px">' + esc(s.supportHours) + '</small></div>');
     return { head: uiInnerHead('Help Center', ''),
       body: '<section class="card-dark on-dark" style="margin-top:4px;padding:18px;display:flex;align-items:center;gap:14px"><span class="tile-ic soft-dark" style="width:52px;height:52px;border-radius:16px">' + uiIc('headset', 'ic-24') + '</span><div><h2 style="font-size:16px;font-weight:800">How can we help?</h2><p style="font-size:10.8px;color:var(--on-dark-muted);margin-top:3px;line-height:1.4">' + (s.supportHours ? 'Our team replies during ' + esc(s.supportHours) + '.' : 'Our team replies every day.') + '</p></div></section>' +
-        (DATA.helpBanner ? '<img src="' + uiEscAttr(DATA.helpBanner) + '" alt="" style="width:100%;display:block;border-radius:16px;margin-top:13px">' : '') +
+        (artInfo('helpbanner') ? artImg('helpbanner', '', { lazy: true, style: 'width:100%;height:auto;display:block;border-radius:16px;margin-top:13px' }) : '') +
         (cards.length ? '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:13px">' + cards.join('') + '</div>' : '') +
         '<div class="sec-title"><h2>Frequently asked questions</h2></div><section class="list">' + FAQ.map((f, i) => '<details class="faq"' + (i === 0 ? ' open' : '') + '><summary><span>' + f[0] + '</span>' + uiIc('chevron-down') + '</summary><p>' + f[1] + '</p></details>').join('') + '</section>' };
   },
@@ -375,7 +379,7 @@ uiDefine('about', {
   async load(){ DATA.about = null; const r = await api('/public/about-content'); if (r.status === 'success' && Array.isArray(r.blocks) && r.blocks.length) DATA.about = r.blocks; await loadSettings(20000); },
   render(){
     const s = uiSet(), blocks = DATA.about || [{ type: 'text', text: s.aboutText || (brandName() + ' is a mobile money platform where members buy chocolate-themed products, earn daily profit, and grow a team for extra commission. We focus on fast mobile money payments, clear numbers and friendly support.') }];
-    return { head: uiInnerHead('About ' + brandName(), ''), body: '<section class="card lg big-hero" style="margin-top:4px"><img src="art/logo-mark.svg" alt="' + uiEscAttr(brandName()) + '" style="border-radius:26px;box-shadow:0 16px 24px -10px rgba(60,20,0,.6)"><h2 data-no-i18n>' + esc(brandName()) + '</h2><p>Version 1.0.0 · Sweet returns, every day.</p></section>' + '<section class="card lg pad doc" style="margin-top:13px">' + docBlocks(blocks) + '</section>' +
+    return { head: uiInnerHead('About ' + brandName(), ''), body: '<section class="card lg big-hero" style="margin-top:4px">' + artImg('logo', 'logo-mark.svg', { alt: brandName(), w: 96, h: 96, style: 'border-radius:26px;box-shadow:0 16px 24px -10px rgba(60,20,0,.6);object-fit:contain' }) + '<h2 data-no-i18n>' + esc(brandName()) + '</h2><p>Version 1.0.0 · Sweet returns, every day.</p></section>' + '<section class="card lg pad doc" style="margin-top:13px">' + docBlocks(blocks) + '</section>' +
       '<section class="list mt16">' + uiRow('soft', 'book', 'Platform rules', '', "uiGo('rules');") + uiRow('soft', 'file-text', 'Terms of service', '', "uiGo('terms');") + uiRow('soft', 'shield-check', 'Privacy policy', '', "uiGo('privacy');") + '</section>' };
   },
 });
@@ -414,12 +418,12 @@ uiDefine('appdownload', {
     const defI = '<div class="step"><span class="n">1</span><div><b>Tap Share</b><small>Use the share button in Safari.</small></div></div><div class="step"><span class="n">2</span><div><b>Add to Home Screen</b><small>Scroll down and tap Add to Home Screen.</small></div></div>';
     const links = (d.apkUrl ? '<a class="btn btn-gold btn-sm mt12" href="' + uiEscAttr(d.apkUrl) + '" target="_blank" rel="noopener">' + uiIc('download') + 'Download for Android</a> ' : '') + (d.iosUrl ? '<a class="btn btn-gold btn-sm mt12" href="' + uiEscAttr(d.iosUrl) + '" target="_blank" rel="noopener">' + uiIc('download') + 'Download for iPhone</a>' : '');
     return { head: uiInnerHead('App Download', ''), scope: 1,
-      body: '<section class="dl-hero card-dark on-dark" style="margin-top:4px;background:var(--g-choco)"><div style="width:60%;position:relative;z-index:2"><img src="art/logo-mark.svg" alt="" style="width:44px;height:44px;border-radius:12px"><h2 style="font-size:19px;font-weight:800;margin-top:12px;line-height:1.15">Install ' + esc(brandName()) + ' on your phone</h2><p style="font-size:10.8px;color:#d8c8b0;margin-top:6px;line-height:1.4">' + (d.note ? esc(d.note) : 'Faster, full screen and always one tap away.') + '</p>' + (links || '<button class="btn btn-gold btn-sm mt12" onclick="promptInstallApp()">' + uiIc('download') + 'Install now</button>') + '</div>' +
-        '<div class="phone-mock"><div class="scr"><i style="top:24px;height:20px"></i><i style="top:50px;height:34px;background:#2b1409"></i><i style="top:90px;height:26px"></i><i style="top:122px;height:26px"></i></div></div></section>' +
+      body: '<section class="dl-hero card-dark on-dark" style="margin-top:4px;background:var(--g-choco)"><div style="width:60%;position:relative;z-index:2">' + artImg('logo', 'logo-mark.svg', { w: 96, h: 96, style: 'width:44px;height:44px;border-radius:12px;object-fit:contain' }) + '<h2 style="font-size:19px;font-weight:800;margin-top:12px;line-height:1.15">Install ' + esc(brandName()) + ' on your phone</h2><p style="font-size:10.8px;color:#d8c8b0;margin-top:6px;line-height:1.4">' + (d.note ? esc(d.note) : 'Faster, full screen and always one tap away.') + '</p>' + (links || '<button class="btn btn-gold btn-sm mt12" onclick="promptInstallApp()">' + uiIc('download') + 'Install now</button>') + '</div>' +
+        (artInfo('appdownload') ? '<div class="dl-art">' + artImg('appdownload', '', { style: 'width:100%;height:100%;object-fit:contain;object-position:right bottom' }) + '</div>' : '<div class="phone-mock"><div class="scr"><i style="top:24px;height:20px"></i><i style="top:50px;height:34px;background:#2b1409"></i><i style="top:90px;height:26px"></i><i style="top:122px;height:26px"></i></div></div>') + '</section>' +
         '<div class="sec-title"><h2>How to install</h2></div><div data-scope><div class="seg" data-tabs><button class="on" data-tab="a">Android</button><button data-tab="i">iPhone</button></div><section class="card pad" style="margin-top:11px"><div data-panel="a" class="stack" style="display:grid;gap:13px">' + (aSteps.length ? stepHtml(aSteps) : defA) + '</div><div data-panel="i" class="stack hide" style="display:grid;gap:13px">' + (iSteps.length ? stepHtml(iSteps) : defI) + '</div></section></div>' +
-        '<section class="card pad" style="margin-top:13px;display:flex;gap:14px;align-items:center"><div style="width:84px;height:84px;border-radius:12px;background:#fff;padding:5px;box-shadow:0 0 0 1px var(--line);flex:none" id="dlQr" data-link="' + uiEscAttr(shareOrigin()) + '"></div><div><b style="font-size:13px">Scan to open on another phone</b><p class="muted" style="font-size:10.8px;margin-top:3px" data-no-i18n>' + esc(shareOrigin().replace(/^https?:\/\//, '')) + '</p></div></section>' };
+        '<section class="card pad" style="margin-top:13px;display:flex;gap:14px;align-items:center"><div class="dl-qr" id="dlQr" data-link="' + uiEscAttr(shareOrigin()) + '"></div><div><b style="font-size:13px">Scan to open on another phone</b><p class="muted" style="font-size:10.8px;margin-top:3px" data-no-i18n>' + esc(shareOrigin().replace(/^https?:\/\//, '')) + '</p></div></section>' };
   },
-  mount(host){ const b = host.querySelector('#dlQr'); if (b) { try { const q = qrcode(0, 'M'); q.addData(b.getAttribute('data-link')); q.make(); b.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); const s = b.querySelector('svg'); if (s) s.setAttribute('style', 'width:100%;height:100%'); } catch (_) {} } },
+  mount(host){ const b = host.querySelector('#dlQr'); if (b) uiQrInto(b, b.getAttribute('data-link'), 'QR code that opens the app'); },
 });
 window.promptInstallApp = async function(){
   if (!window._installPrompt) { notify('Choose Add to Home screen in your browser menu', null, 'info'); return; }

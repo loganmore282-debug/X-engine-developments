@@ -15,7 +15,7 @@ module.exports = function install(ctx) {
   const { app, db, FieldValue, crypto, verifyAuth, verifyAdmin, verifyOwner, getSettings, dropSettingsCache, currentRegion, currentRegionKey, REGIONS, REGION_KEYS,
     DEFAULT_REGION_KEY, withLock, withRegion, withUserRegion, inRowRegion, nowStr, tsMillis, newStatementId, logAdminAction, fmtMoney, round2, stripHtml, normRegionKey,
     rowRegion, adminRegionFilter, i18nServer, MAX_MONEY_AMOUNT, scryptHash, scryptVerify, normalizeTurntableSlices, rollConfiguredSlice, eatDayKey,
-    computeCheckinStreak, getProducts, publicProductView, listBroadcastMessages, UG_SCALE, regionOfUser } = ctx;
+    computeCheckinStreak, getProducts, publicProductView, listBroadcastMessages, UG_SCALE, regionOfUser, productImageUrl } = ctx;
   const DAY = 86400000;
   const inc = n => FieldValue.increment(n);
   const rnd = () => crypto.randomUUID();
@@ -739,7 +739,7 @@ module.exports = function install(ctx) {
   function orderView(id, inv, prod, now) {
     const cycle = Number(inv.cycle) || Number(inv.payoutsTotal) || 1, started = tsMillis(inv.createdAt) || now, finished = inv.status !== 'active', made = Number(inv.payoutsMade) || 0;
     const total = Number(inv.expectedReturn) || 0, paid = Number(inv.paidOut) || 0;
-    return { id, productKey: inv.tierKey, productName: (prod && prod.name) || inv.tierLabel, image: (prod && prod.image) || '', price: inv.amount, status: finished ? 'finished' : 'active', dailyProfit: Number(inv.dailyPayout) || Math.round(total / cycle), totalReturn: total, paidOut: paid, remaining: Math.max(0, total - paid),
+    return { id, productKey: inv.tierKey, productName: (prod && prod.name) || inv.tierLabel, image: (prod && productImageUrl) ? productImageUrl(prod) : '', price: inv.amount, status: finished ? 'finished' : 'active', dailyProfit: Number(inv.dailyPayout) || Math.round(total / cycle), totalReturn: total, paidOut: paid, remaining: Math.max(0, total - paid),
       durationDays: cycle, payoutsMade: made, payoutsTotal: Number(inv.payoutsTotal) || cycle, daysLeft: finished ? 0 : Math.max(0, Math.ceil((started + cycle * DAY - now) / DAY)), progress: finished ? 1 : Math.min(1, Math.max(0, (now - started) / (cycle * DAY))),
       startedAt: started, endsAt: started + cycle * DAY, nextPayoutAt: finished ? null : started + (made + 1) * DAY, date: inv.date, time: inv.time,
       cashback: inv.cashbackAmount > 0 ? { amount: inv.cashbackAmount, paid: inv.cashbackPaid === true, dueAt: inv.cashbackDueAt || null } : null };
