@@ -23,7 +23,7 @@ const cases = [
   ['https://choco-platform.com',           true,  'the live app domain'],
   ['https://www.choco-platform.com',       true,  'the live app domain, www'],
   ['http://127.0.0.1:8100',          true,  'direct VPS frontend, port 8080'],
-  ['http://127.0.0.1:3006',          false, 'the VPS backend origin itself is not a frontend'],
+  ['http://127.0.0.1:3026',          false, 'the VPS backend origin itself is not a frontend'],
   ['http://localhost:3000',                true,  'local dev'],
   ['http://127.0.0.1:5173',                true,  'local dev, loopback IP'],
   [undefined,                              true,  'same-origin / no Origin header'],

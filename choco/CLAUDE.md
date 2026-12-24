@@ -63,7 +63,7 @@ Owner sets, per country, in the admin: rates, limits, product prices, gateway ke
 ## Hosting (every app has its own names; nothing may clash)
 | | Choco | Petro | Chocolate | Mint |
 |---|---|---|---|---|
-| server (loopback) | 3006 | 3000 (own VPS) | 3005 | 3002 |
+| server (loopback) | 3026 | 3000 (own VPS) | 3005 | 3002 |
 | dev ports (member / admin) | 8100 / 8101 | - | 8098 / 8099 | 8092 / 8093 |
 | pm2 name | `choco-server` | `petro-server` | `chocolate-server` | `mint-server` |
 | code | `/srv/choco-src/choco` | `/srv/petro-src/petro` | `/srv/chocolate-src/chocolate` | `/srv/mint-src/mint` |

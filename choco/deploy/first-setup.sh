@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ONE-TIME setup of Choco's backend on the VPS, next to the other apps. It never touches them: Choco has its own folder (/srv/choco-src),
 # its own secrets (/srv/choco-secrets), its own database folder (/srv/choco-data), its own backups (/srv/choco-backups), its own process
-# (pm2 "choco-server") and its own port (3006, loopback only, so nothing outside can reach it).
+# (pm2 "choco-server") and its own port (3026, loopback only, so nothing outside can reach it).
 # Choco keeps its data and its logins ON THIS SERVER: no MongoDB, no Firebase, no other service is needed. The only thing it asks for is the
 # admin password (hidden typing), then it creates the empty database, starts the server and tests /health.
 # Run as root, from the fresh clone (see the commands in choco/CLAUDE.md "VPS setup"):   bash /srv/choco-src/choco/deploy/first-setup.sh
@@ -12,11 +12,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHOCO=${CHOCO_DIR:-$(dirname "$HERE")}
 SECRETS_DIR=${CHOCO_SECRETS_DIR:-/srv/choco-secrets}
 FILE=${CHOCO_SECRETS_FILE:-$SECRETS_DIR/secrets.local.js}
-PORT_WANTED=${CHOCO_PORT:-3006}
+PORT_WANTED=${CHOCO_PORT:-3026}
 export CHOCO_SECRETS_FILE="$FILE"
 command -v node >/dev/null || { echo "Node is not installed."; exit 1; }
 command -v pm2  >/dev/null || { echo "pm2 is not installed (it is, if another app already runs here)."; exit 1; }
-if pm2 jlist 2>/dev/null | grep -q "\"port\":$PORT_WANTED\b"; then echo "Port $PORT_WANTED looks taken by another process. Check:  ss -ltnp | grep $PORT_WANTED"; fi
+if ! pm2 describe choco-server >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$PORT_WANTED\$"; then
+  echo "Port $PORT_WANTED is already used by another program on this server (see who:  ss -ltnp | grep :$PORT_WANTED )."
+  echo "Pick another free port and run this again:  CHOCO_PORT=3027 bash $0"; exit 1
+fi
 
 say "1/6  Packages (the server's own libraries only: nothing to compile, no database driver)"
 cd "$CHOCO" || exit 1

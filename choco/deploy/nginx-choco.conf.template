@@ -14,7 +14,7 @@
 #   sed 's/CHOCO_DOMAIN/choco-platform.com/g' nginx-choco.conf.template \
 #     > /etc/nginx/sites-available/choco
 #
-# api.CHOCO_DOMAIN   -> proxied to the Node backend (server.js via pm2, :3006)
+# api.CHOCO_DOMAIN   -> proxied to the Node backend (server.js via pm2, :3026)
 # app.CHOCO_DOMAIN   -> static files, choco/user/  (member app) -- RETIRED: deploy/set-wildcard.sh moves the member app to random 4-character
 #                      addresses (h6re.CHOCO_DOMAIN ...) and removes this block; run it once after the first install.
 # cay43cfo.CHOCO_DOMAIN  -> static files, choco/admin/ (admin panel)
@@ -164,7 +164,7 @@ server {
     }
 }
 
-# ── api.CHOCO_DOMAIN -> server.js (pm2, port 3006) ─────────────────────
+# ── api.CHOCO_DOMAIN -> server.js (pm2, port 3026) ─────────────────────
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
@@ -196,7 +196,7 @@ server {
     # genuinely hit first for these two paths only.
     location ~ ^/admin/(login|check-key)$ {
         limit_req zone=choco_admin_login burst=5 nodelay;
-        proxy_pass http://127.0.0.1:3006;
+        proxy_pass http://127.0.0.1:3026;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -206,7 +206,7 @@ server {
 
     location / {
         limit_req zone=choco_api burst=40 nodelay;
-        proxy_pass http://127.0.0.1:3006;
+        proxy_pass http://127.0.0.1:3026;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -219,7 +219,7 @@ server {
     }
 
     location = /health {
-        proxy_pass http://127.0.0.1:3006/health;
+        proxy_pass http://127.0.0.1:3026/health;
         access_log off;
     }
 }
@@ -264,7 +264,7 @@ server {
     # What a preview crawler is answered with: the page the server builds (title, text, picture from the admin). Only reachable by the rewrites below.
     location = /choco-link-preview {
         internal;
-        proxy_pass http://127.0.0.1:3006/public/link-preview-page?code=$choco_code;
+        proxy_pass http://127.0.0.1:3026/public/link-preview-page?code=$choco_code;
         proxy_http_version 1.1;
         proxy_set_header Host api.CHOCO_DOMAIN;
         proxy_set_header X-Real-IP $remote_addr;

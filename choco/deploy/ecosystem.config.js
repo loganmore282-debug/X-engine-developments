@@ -41,6 +41,7 @@ module.exports = {
       // Redis lock) first.
       env: {
         NODE_ENV: 'production',
+        PORT: String(secrets.PORT || process.env.CHOCO_PORT || 3026),
         // the libuv thread pool does the password hashing, disk syncs and file work: 4 threads is the default, 16 keeps logins from queueing behind each other
         UV_THREADPOOL_SIZE: '16',
         ...secrets,

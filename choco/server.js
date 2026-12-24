@@ -203,7 +203,7 @@ const rawJsonParser = express.json({ limit: '64kb', verify: keepRawBody });
 app.use((req, res, next) => (RAW_BODY_ROUTES.has(req.path) ? rawJsonParser : HUGE_JSON_ROUTES.has(req.path) ? hugeJsonParser : IMAGE_BODY_ROUTES.has(req.path) ? bigJsonParser : smallJsonParser)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '64kb' }));
 
-// Choco runs entirely on one Hostinger VPS -- backend (pm2, :3006) and both
+// Choco runs entirely on one Hostinger VPS -- backend (pm2, :3026) and both
 // static frontends (nginx, app./admin. subdomains) on the same box. The
 // browser still treats app./admin. as cross-origin from api. (different
 // subdomains are different origins), so their exact origins must be listed
@@ -231,7 +231,7 @@ const CORS_ALLOWED_ORIGINS = new Set([
   'https://app.choco.example.com', 'https://cay43cfo.choco.example.com',
   // Local preview of the member page (dev port 8100; the admin page is 8101).
   // Different ports are different browser origins, so without this exact
-  // entry the member page loads but every API call to :3006 is blocked by CORS.
+  // entry the member page loads but every API call to :3026 is blocked by CORS.
   'http://127.0.0.1:8100', 'http://127.0.0.1:8101',
 ]);
 // Suffix-matched hosts, for a platform that hands out subdomains under one
@@ -12326,7 +12326,7 @@ app.use((err, _req, res, _next) => {
   if (res.headersSent) return;
   res.status(500).json({ status: 'error', message: 'Something went wrong' });
 });
-const PORT = process.env.PORT || 3006;
+const PORT = process.env.PORT || 3026;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 if (!MONGODB_URI && !usesLocalDb()) { console.error('This server has no database yet. A NEW install: run deploy/first-setup.sh (it creates the VPS database). An install that still uses MongoDB: set MONGODB_URI, then run deploy/migrate-to-vps-db.sh.'); process.exit(1); }
 connectMongo(MONGODB_URI)

@@ -15,7 +15,7 @@ for (const [f, s] of all) {
 const eco = fs.readFileSync(path.join(dir, 'ecosystem.config.js'), 'utf8');
 assert.match(eco, /name: 'choco-server'/); assert.match(eco, /instances: 1/); assert.match(eco, /\/srv\/choco-secrets\/secrets\.local\.js/);
 const first = fs.readFileSync(path.join(dir, 'first-setup.sh'), 'utf8');
-assert.match(first, /3006/); assert.match(first, /\/choco\b/);
+assert.match(first, /3026/); assert.match(first, /\/choco\b/);
 // set-domain refuses the placeholder and changes nothing
 for (const d of ['choco.example.com', 'example.com', 'x.example.com']) {
   const r = cp.spawnSync('bash', [path.join(dir, 'set-domain.sh'), d], { encoding: 'utf8' });
@@ -24,5 +24,5 @@ for (const d of ['choco.example.com', 'example.com', 'x.example.com']) {
 // nginx template: Choco's zones only
 const tpl = fs.readFileSync(path.join(dir, 'nginx-choco.conf.template'), 'utf8');
 for (const z of tpl.match(/zone=([a-z_]+)/g)) assert.match(z, /zone=choco_/, 'zone ' + z);
-assert.match(tpl, /127\.0\.0\.1:3006/);
+assert.match(tpl, /127\.0\.0\.1:3026/);
 console.log('Choco deploy scripts (syntax, own names and ports, placeholder domain refused, nginx zones choco_*): pass');

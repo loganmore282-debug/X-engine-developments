@@ -12,7 +12,7 @@ command -v pm2 >/dev/null 2>&1 && command -v node >/dev/null 2>&1 || { echo "pm2
 # the port the running server really listens on (from pm2), else from the ecosystem file, else the usual one
 PORT=$(pm2 jlist 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const p=JSON.parse(s).find(x=>x.name==='$NAME');process.stdout.write(String((p&&p.pm2_env&&p.pm2_env.PORT)||''))}catch(e){}})" 2>/dev/null)
 [ -n "$PORT" ] || PORT=$(cd "$HERE" && node -e "try{const e=require('./ecosystem.config.js').apps[0].env||{};process.stdout.write(String(e.PORT||''))}catch(e){}" 2>/dev/null)
-[ -n "$PORT" ] || PORT=3006
+[ -n "$PORT" ] || PORT=3026
 if [ "${1:-}" != "--yes" ]; then
   echo "This moves choco's database from MongoDB to this VPS."
   echo "  - choco stops for about a minute (members cannot use it during that time)"

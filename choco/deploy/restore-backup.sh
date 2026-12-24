@@ -14,4 +14,4 @@ node -e 'const { LocalStore } = require(process.argv[1] + "/localstore.js"); con
 # the restored folder must keep telling the server to use the VPS database
 (cd "$APP" && node -e 'require("./dbengine").writeMarker("choco", { restoredFrom: process.argv[1], migratedAt: new Date().toISOString() })' "$FILE")
 pm2 start choco-server >/dev/null 2>&1 || pm2 restart choco-server >/dev/null 2>&1
-sleep 5; curl -s -m 6 "http://127.0.0.1:${CHOCO_PORT:-3006}/health"; echo
+sleep 5; curl -s -m 6 "http://127.0.0.1:${CHOCO_PORT:-3026}/health"; echo
