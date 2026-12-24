@@ -319,12 +319,20 @@ function corsHostAllowed(host) {
 // one place, to a 503 the app reads as "try again" rather than "logged out".
 // Routes need no changes, and nothing is touched unless _decodeAuth() flagged
 // this exact request.
+const INTERNAL_ERROR_TEXT = /matched no document|E11000|Cannot \$|Unsupported (filter|update)|Cannot read propert|is not a function|is not defined|is not iterable|undefined|ENOENT|ECONN|EACCES|ETIMEDOUT|\bat \S+\.js|node_modules|TypeError|ReferenceError|SyntaxError|RangeError|MongoServerError|collection|\.collection\(|duplicate key/i;
 app.use((req, res, next) => {
   const send = res.json.bind(res);
   res.json = function (body) {
     if (req._authTransient && res.statusCode === 401) {
       res.status(503);
       body = { status: 'error', code: 'AUTH_UNAVAILABLE', message: 'We could not check your sign-in just now. Please try again in a moment.' };
+    }
+    // A member-facing 500 that carries a raw exception text (many routes answer `message: e.message`) must not show the database's or the
+    // runtime's own wording (collection names, "Cannot read properties of undefined", file names) to anyone: those become one plain sentence.
+    // The admin panel keeps the real text (it is how a problem gets diagnosed), and sentences the code wrote itself pass through untouched.
+    if (res.statusCode >= 500 && !req.path.startsWith('/admin/') && body && typeof body.message === 'string' && INTERNAL_ERROR_TEXT.test(body.message)) {
+      console.error('Hid an internal error text from the member: ' + body.message.slice(0, 200));
+      body = Object.assign({}, body, { message: 'Something went wrong. Please try again.' });
     }
     return send(body);
   };
@@ -397,7 +405,7 @@ app.use((req, _res, next) => { try { stripMongoOperators(req.body); stripMongoOp
 // call to Google anywhere in this file; the only outbound calls are the payment gateways and the SMS provider.
 
 // ── DATABASE (the VPS's own, see dbengine.js; MongoDB only on a server not yet moved) ──
-const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb, setRegionStamp } = require('./db');
+const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb, setRegionStamp, versionOf } = require('./db');
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
@@ -607,6 +615,47 @@ app.use(async (req, res, next) => {
     }
     return _regionCtx.run({ region: REGIONS[req.regionKey] }, async () => { await getSettings(); next(); });
   } catch (e) { return next(e); }
+});
+// ── ANSWERS KEPT WHILE THE DATA IS UNCHANGED (admin dashboards and big lists) ──
+// The admin screens re-ask for the same big lists every few seconds (and several admins may be open). Each answer is built by scanning whole
+// collections (20,000 members, 200,000 ledger rows ...), 150 to 550 ms of blocked server each time at that size. An answer is kept ONLY while every
+// collection it was built from is exactly as it was (the database counts every change per collection, see localstore colVersion), and for 20 seconds at
+// most (anything clock-dependent). So it can never show old numbers after a change: the first request after ANY change to those collections rebuilds it.
+// Only admins get these (the check runs first), only on the local database, and the kept text is sent as it was built.
+const ADMIN_ANSWER_CACHE = {
+  'GET /admin/stats': ['users', 'pendingDeposits', 'withdrawals', 'investments', 'settings'],
+  'POST /admin/analytics': ['users', 'pendingDeposits', 'withdrawals', 'investments', 'transactions', 'settings'],
+  'GET /admin/users': ['users', 'settings'],
+  'POST /admin/deposits/list': ['pendingDeposits', 'users', 'settings'],
+  'POST /admin/withdrawals/list': ['withdrawals', 'users', 'settings'],
+  'POST /admin/transactions/list': ['transactions', 'users', 'settings'],
+  'GET /admin/referrals/list': ['users', 'pendingDeposits', 'investments', 'transactions', 'settings'],
+  'GET /admin/badges': ['pendingDeposits', 'withdrawals', 'settings'],
+};
+const _answerCache = new Map(), ANSWER_TTL_MS = 20000, ANSWER_MAX_ENTRIES = 48, ANSWER_MAX_BYTES = 12 * 1024 * 1024;
+app.use('/admin/', (req, res, next) => {
+  const deps = ADMIN_ANSWER_CACHE[req.method + ' /admin' + req.path];
+  if (!deps || !verifyAdmin(req)) return next();
+  const ver = versionOf(...deps);
+  if (ver === null) return next();
+  const key = req.method + ' ' + req.originalUrl + ' ' + (req.method === 'POST' ? JSON.stringify(req.body || {}) : '') + ' ' + (req.regionKey || '') + (req.adminAllRegions ? ' all' : '');
+  const hit = _answerCache.get(key);
+  if (hit && hit.ver === ver && Date.now() - hit.at < ANSWER_TTL_MS) { res.set('X-Answer-Cache', 'hit'); return res.type('application/json').send(hit.str); }
+  const send = res.json.bind(res);
+  res.json = function (body) {
+    if (res.statusCode === 200 && body && body.status === 'success') {
+      let str = null; try { str = JSON.stringify(body); } catch (_) {}
+      if (str !== null) {
+        if (str.length <= ANSWER_MAX_BYTES) {
+          _answerCache.delete(key); _answerCache.set(key, { ver, at: Date.now(), str });
+          while (_answerCache.size > ANSWER_MAX_ENTRIES) _answerCache.delete(_answerCache.keys().next().value);
+        }
+        res.set('X-Answer-Cache', 'miss'); return res.type('application/json').send(str);
+      }
+    }
+    return send(body);
+  };
+  next();
 });
 // ── THE ROOT DOMAIN DOES NOT SERVE THE APP ──
 // Owner: "l didn't want root domain to work."
@@ -7923,9 +7972,11 @@ app.get('/transactions', async (req, res) => {
     // pagination rewrite) and added a `truncated` flag so the client can
     // stop claiming completeness it can't back up.
     const TX_LIST_LIMIT = 2000;
-    const snap = await db.collection('transactions').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(TX_LIST_LIMIT).get();
+    // Optional ?limit=N (1 to 2000) for a client that wants only the newest rows (a 2000-row ledger is about 600 KB); the app's own call sends none and gets the same answer as before.
+    const want = parseInt(req.query.limit, 10), lim = want > 0 ? Math.min(TX_LIST_LIMIT, want) : TX_LIST_LIMIT;
+    const snap = await db.collection('transactions').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(lim).get();
     const transactions = snap.docs.map(d => ({ id: d.id, ...d.data(), statementId: statementIdFor(d) }));
-    res.json({ status: 'success', transactions, truncated: transactions.length >= TX_LIST_LIMIT });
+    res.json({ status: 'success', transactions, truncated: transactions.length >= lim });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load your records' }); }
 });
 
