@@ -58,14 +58,14 @@ uiDefine('vip', {
     const isMoney = v.unit !== 'members', val = n => isMoney ? uiMoney(n) : uiNum(n) + (Number(n) === 1 ? ' member' : ' members');
     const pct = Math.round(uiClamp(Number(v.progress && v.progress.pct) || 0, 0, 1) * 100), lv = v.level, nx = v.next;
     const benefit = (tone, ic, big, small) => '<div class="card stat">' + uiTile(tone, ic, 'sm') + '<b style="margin-top:8px;font-size:13px">' + big + '</b><small>' + small + '</small></div>';
-    const ben = benefit('t-green', 'trending-up', '+' + (Number(lv.extraCommissionPct) || 0) + '%', 'Extra team commission') + benefit('t-blue', 'arrow-up', Number(lv.extraWithdrawLimit) ? '+' + uiMoney(lv.extraWithdrawLimit) : 'Standard', 'Withdrawal limit') + benefit('t-gold', 'calendar', lv.salaryEligible ? 'Unlocked' : 'Locked', 'Salary claims');
+    const ben = benefit('t-green', 'trending-up', '+' + (Number(lv.extraCommissionPct) || 0) + '%', 'Extra team commission') + benefit('t-blue', 'arrow-up', Number(lv.extraWithdrawLimit) ? '+' + uiMoney(lv.extraWithdrawLimit) : 'Standard', 'Withdrawal limit') + benefit('t-gold', 'calendar', lv.salaryEligible ? 'Unlocked' : 'Locked', 'Salary claims') + (nx ? benefit('t-orange', 'crown', 'VIP ' + nx.level, 'Next level') : benefit('t-orange', 'crown', 'Top level', 'You are at the top'));
     const perks = (lv.perks || []).map(p => '<div class="row">' + uiTile('t-gold', 'sparkle', 'sm') + '<div class="grow"><div class="t">' + esc(p) + '</div></div></div>').join('');
     return { head: uiInnerHead('VIP Level', ''),
       body: '<section class="vip-card" style="margin-top:4px;background:linear-gradient(150deg,#d82032,#8d0a17 70%,#5e0710);box-shadow:var(--sh-red)"><span class="crown-bg">' + uiFic('crown-fill', 'ic-28') + '</span><style>.crown-bg .ic{width:120px;height:120px}</style>' +
         '<div class="pill" style="background:rgba(255,255,255,.2);color:#fff">' + uiFic('crown-fill', 'ic-14') + 'Current level</div><div style="font-size:26px;font-weight:800;margin-top:10px">VIP ' + lv.level + ' · ' + esc(lv.name) + '</div>' +
         '<div class="flex between" style="margin-top:14px;font-size:10px;color:#ffd7db"><span>' + (isMoney ? 'Total invested ' : 'Team size ') + val(v.value) + '</span><span>' + (nx ? 'Next: VIP ' + nx.level : 'Top level') + '</span></div><div class="progress" style="margin-top:6px;background:rgba(255,255,255,.22)"><i style="width:' + (nx ? pct : 100) + '%"></i></div>' +
         (nx ? '<div style="font-size:10px;color:#ffd7db;margin-top:6px">' + (isMoney ? 'Invest ' : 'Add ') + val(v.progress.remaining) + ' more to reach VIP ' + nx.level + '</div>' : '<div style="font-size:10px;color:#ffd7db;margin-top:6px">You have reached the highest level.</div>') + '</section>' +
-        '<div class="sec-title"><h2>Your benefits</h2></div><div class="stat-grid" style="grid-template-columns:repeat(3,1fr);gap:8px">' + ben + '</div>' + (perks ? '<section class="list" style="margin-top:11px">' + perks + '</section>' : '') +
+        '<div class="sec-title"><h2>Your benefits</h2></div><div class="stat-grid">' + ben + '</div>' + (perks ? '<section class="list" style="margin-top:11px">' + perks + '</section>' : '') +
         '<div class="sec-title"><h2>All levels</h2></div><section class="list">' + (v.levels || []).map(l => { const cur = l.level === lv.level; return '<div class="row">' + uiTile(cur ? 't-red' : 'soft', 'crown-fill', 'sm').replace('<svg class="ic" aria-hidden="true"><use href="#i-crown-fill"/></svg>', uiFic('crown-fill', 'ic-16')) + '<div class="grow"><div class="t">VIP ' + l.level + ' · ' + esc(l.name) + '</div><div class="s">' + (isMoney ? 'Total invested ' : 'Team of ') + val(l.threshold) + '</div></div><span class="end"><b class="' + (cur ? 'red' : 'green') + '" style="font-size:11px">+' + (Number(l.extraCommissionPct) || 0) + '%</b>' + (cur ? '<span class="pill pill-red">Current</span>' : (l.unlocked ? '<span class="pill pill-green">Unlocked</span>' : uiIc('lock'))) + '</span></div>'; }).join('') + '</section>' };
   },
 });
@@ -345,23 +345,23 @@ uiDefine('pinset', {
   async load(){ await loadPinInfo(0); PINSET = { step: 0, old: '', val: '', first: '' }; },
   render(){
     const info = STATE.pinInfo || {}, has = !!info.set;
-    PINSET.has = has; const stepTitle = PINSET.step === 0 && has ? 'Enter your current PIN' : PINSET.step === 2 ? 'Confirm your new PIN' : (has ? 'Enter your new PIN' : 'Set a PIN of 4 to 6 digits');
+    PINSET.has = has; const stepTitle = PINSET.step === 0 && has ? 'Enter your current PIN' : PINSET.step === 2 ? 'Confirm your new PIN' : (has ? 'Enter your new PIN' : 'Set a 4-digit PIN');
     return { head: uiInnerHead('Withdrawal PIN', ''), style: 'padding-bottom:110px', body: '<section class="card lg big-hero" style="margin-top:4px"><span class="tile-ic t-red" style="width:56px;height:56px;border-radius:18px;margin-bottom:10px">' + uiIc('key', 'ic-24') + '</span><h2 id="pinsTitle">' + stepTitle + '</h2><p>You will enter this PIN every time you withdraw. Do not share it with anyone.</p>' +
       (info.locked ? '<div class="banner-note red mt12">' + uiIc('alert') + '<span>Withdrawals are locked for a short time after too many wrong PINs. Try again later.</span></div>' : '') +
       '<div class="pin mt16" id="pinsCells" data-pin>' + pinCellsHtml(0) + '</div>' + pinKeypad().replace(/pinKey\(/g, 'pinsKey(').replace('onclick="pinForgot()"', 'onclick="pinsForgot()"') + '</section>', cta: '<button class="btn btn-red btn-lg btn-block" id="pinsBtn" disabled onclick="pinsNext()">' + (has && PINSET.step === 0 ? 'Next' : 'Save PIN') + '</button>' };
   },
 });
-window.pinsKey = function(k){ if (PINSET.busy) return; if (k === 'del') PINSET.val = PINSET.val.slice(0, -1); else if (PINSET.val.length < 6) PINSET.val += k; const c = document.getElementById('pinsCells'); if (c) c.innerHTML = pinCellsHtml(PINSET.val.length); const b = document.getElementById('pinsBtn'); if (b) b.disabled = PINSET.val.length < 4; };
+window.pinsKey = function(k){ if (PINSET.busy) return; if (k === 'del') PINSET.val = PINSET.val.slice(0, -1); else if (PINSET.val.length < 4) PINSET.val += k; const c = document.getElementById('pinsCells'); if (c) c.innerHTML = pinCellsHtml(PINSET.val.length); const b = document.getElementById('pinsBtn'); if (b) b.disabled = PINSET.val.length < 4; };
 window.pinsForgot = function(){ notify('Contact support to reset your PIN', null, 'info'); };
 window.pinsNext = async function(){
   const v = PINSET.val; if (v.length < 4 || PINSET.busy) return;
   if (PINSET.has && PINSET.step === 0) { PINSET.old = v; PINSET.val = ''; PINSET.step = 1; return pinsRefresh('Enter your new PIN', 'Next'); }
   if (PINSET.step === 0 || PINSET.step === 1) { if (/^(\d)\1+$/.test(v)) return notify('Choose a PIN that is not all the same digit.', null, 'err'); PINSET.first = v; PINSET.val = ''; PINSET.step = 2; return pinsRefresh('Confirm your new PIN', 'Save PIN'); }
-  if (v !== PINSET.first) { PINSET.val = ''; PINSET.step = PINSET.has ? 1 : 0; notify('The two PINs do not match. Try again.', null, 'err'); return pinsRefresh(PINSET.has ? 'Enter your new PIN' : 'Set a PIN of 4 to 6 digits', 'Next'); }
+  if (v !== PINSET.first) { PINSET.val = ''; PINSET.step = PINSET.has ? 1 : 0; notify('The two PINs do not match. Try again.', null, 'err'); return pinsRefresh(PINSET.has ? 'Enter your new PIN' : 'Set a 4-digit PIN', 'Next'); }
   PINSET.busy = true; const b = document.getElementById('pinsBtn'); b.disabled = true; b.textContent = 'Saving…';
   const body = { pin: v }; if (PINSET.has) body.oldPin = PINSET.old;
   const r = await post('/account/withdrawal-pin', body); PINSET.busy = false;
-  if (r.status !== 'success') { notify(r.message || 'Could not save the PIN', null, 'err'); PINSET.val = ''; PINSET.step = PINSET.has ? 0 : 0; return pinsRefresh(PINSET.has ? 'Enter your current PIN' : 'Set a PIN of 4 to 6 digits', PINSET.has ? 'Next' : 'Save PIN'); }
+  if (r.status !== 'success') { notify(r.message || 'Could not save the PIN', null, 'err'); PINSET.val = ''; PINSET.step = PINSET.has ? 0 : 0; return pinsRefresh(PINSET.has ? 'Enter your current PIN' : 'Set a 4-digit PIN', PINSET.has ? 'Next' : 'Save PIN'); }
   DATA.at.pin = 0; STATE.pinInfo = Object.assign(STATE.pinInfo || {}, { set: true }); notify('Withdrawal PIN saved', null, 'ok'); uiBack();
 };
 function pinsRefresh(title, btn){ const t = document.getElementById('pinsTitle'), c = document.getElementById('pinsCells'), b = document.getElementById('pinsBtn'); if (t) t.textContent = title; if (c) c.innerHTML = pinCellsHtml(0); if (b) { b.textContent = btn; b.disabled = true; } applyLanguage && applyLanguage(); }

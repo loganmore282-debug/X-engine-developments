@@ -80,6 +80,7 @@ function fixtures(rk) {
     '/redeem': { status: 'success', reward: m(1500), walletBalance: m(126500) },
     '/withdraw/request': { status: 'success', net: m(42500) },
     '/deposit/marzpay': { status: 'success', depositId: 'd1' },
+    '/deposit/manual/order': () => ({ status: 'success', depositId: 'd1', reference: 'M1', amount: m(550), expiresAt: Date.now() + (29 * 60 + 47) * 1000, channel: { id: 'c1', name: 'Wave', kind: 'wave', logo: '' }, payLink: 'https://pay.wave.com/m/test/', qrImage: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }),
     '/deposit/marzpay/status': { status: 'success', state: 'pending' },
     '/invest/create': { status: 'success' },
   };

@@ -13,25 +13,7 @@ if (!RK) { // driver: run the sweep for each country in its own process
   process.exit(code);
 }
 const PORT = Number(process.env.SWEEP_PORT) || 8863;
-const ROOT=path.join(__dirname,'user'), LANGC=RK==='ug'?'en':'fr';
-const API=(fs.readFileSync(path.join(__dirname,'user-src/original_module.js'),'utf8').match(/API_BASE\s*=\s*'([^']+)'/)||[])[1];
-if(!API) throw new Error('API_BASE not found');
-const REGION=RK==='ug'?{key:'ug',name:'Uganda',currency:'UGX',dialCode:'256',localLength:9,prefixes:['7'],utcOffsetMin:180,isDefault:false,languages:['en'],defaultLang:'en',usesBareLocal:false,payoutProviders:['MTN Mobile Money','Airtel Money']}:{key:'ci',name:"Côte d'Ivoire",currency:'XOF',dialCode:'225',localLength:10,prefixes:['01','05','07'],utcOffsetMin:0,isDefault:true,languages:['fr'],defaultLang:'fr',usesBareLocal:true,payoutProviders:['Wave']};
-const ACCOUNT={phone:'0707070707',walletBalance:12850,totalDeposited:20000,totalEarned:3100,totalWithdrawn:2000,totalInvested:12000,checkinStreak:3,lastCheckinAt:null,referralCode:'ET7Q4X',publicId:'00042',registrationDone:true,spins:2,team:{l1:2,l2:1,l3:0,commission:420},region:REGION};
-const SETTINGS={minDeposit:300,minWithdraw:200,withdrawFeePct:15,withdrawMultiple:50,commL1:27,commL2:2,commL3:1,annEnabled:false,annTitle:'Welcome',annBody:'Welcome to the app.',depositPayAEnabled:true,openingCountdownEnabled:false,maintenanceMode:false,dailyCheckin:50,turntableEnabled:true,brandName:'Choco',withdrawWindowEnabled:true,withdrawOpenFrom:'06:00',withdrawOpenTo:'17:00',usdtRate:120,cardEnabled:true,usdtEnabled:true};
-const PRODUCTS=[{key:'p1',name:'Asset-1',price:3000,cycle:150,expectedReturn:90000,dailyPayout:600,image:'',active:true,spinCount:2,open:true},{key:'p2',name:'Asset-2',price:9000,cycle:150,expectedReturn:270000,dailyPayout:1800,image:'',active:true,comingSoon:true,open:false,openMode:'soon'}];
-const INV=[{id:'i1',tierKey:'p1',tierName:'Asset-1',assetKey:'p1',assetName:'Asset-1',amount:3000,expectedReturn:90000,payoutsMade:4,payoutsTotal:150,paidOut:2400,status:'running',createdAt:'2026-09-10T18:13:00Z'},{id:'i2',tierKey:'p2',tierName:'Asset-2',amount:9000,expectedReturn:270000,payoutsMade:150,payoutsTotal:150,paidOut:270000,status:'matured',createdAt:'2026-03-01T09:00:00Z'}];
-const TX=[{id:'t1',type:'deposit',amount:5000,status:'completed',description:'Deposit: Paid',date:'12/09/2026',time:'14:02'},{id:'t2',type:'withdraw',amount:-2000,status:'pending',description:'Withdrawal: Processing',date:'13/09/2026',time:'09:41'},{id:'t3',type:'withdraw',amount:-2000,status:'failed',description:'Withdrawal: Rejected',date:'13/09/2026',time:'10:02'},{id:'t4',type:'turntable',amount:70,status:'completed',description:'Turntable win',date:'14/09/2026',time:'07:15'},{id:'t5',type:'welcome_bonus',amount:700,status:'completed',description:'Welcome Bonus',date:'01/09/2026',time:'08:00'},{id:'t6',type:'commission',amount:810,status:'completed',description:'Level 1 Commission',date:'02/09/2026',time:'11:20'},{id:'t7',type:'cashback',amount:600,status:'completed',description:'Daily cashback',date:'14/09/2026',time:'00:05'},{id:'t8',type:'invest',amount:-3000,status:'completed',description:'Bought Asset-1',date:'10/09/2026',time:'18:13'}];
-const MSG=[{id:'m1',title:'Welcome',body:'Thanks for joining.',createdAt:'2026-09-01T08:00:00Z',read:false}];
-const WALLET=[{id:'w1',provider:RK==='ug'?'MTN Mobile Money':'Wave',accountNumber:'0707070707',accountName:'Abebe K',isDefault:true}];
-const ROUTES={'/public/settings':{status:'success',region:REGION,settings:SETTINGS},'/public/products':{status:'success',products:PRODUCTS},'/public/activity-feed':{status:'success',feed:[{kind:'deposit',phone:'251****4417',amount:3000},{kind:'withdraw',phone:'251****9022',amount:2500}]},
-'/account':{status:'success',account:ACCOUNT,region:REGION},'/investments':{status:'success',investments:INV},'/transactions':{status:'success',transactions:TX,truncated:false},'/messages':{status:'success',messages:MSG},'/bank/list':{status:'success',accounts:WALLET},'/bank/supported-banks':{status:'success',banks:['CBE Birr','Telebirr']},
-'/team/members':{status:'success',members:[{phone:'0911223344',invested:9000,createdAt:'2026-09-01T10:00:00Z'}]},'/team/stats':{status:'success',referralCode:'ET7Q4X',commRates:{l1:27,l2:2,l3:1},team:{l1:2,l2:1,l3:0},totalTeam:3,teamCommission:420,teamDeposits:12000,milestones:[{key:'m1',type:'count',target:3,reward:50,claimed:false},{key:'m2',type:'deposit',target:5000,reward:100,claimed:false}]}};
-ROUTES['/public/pay-channels']={status:'success',channels:[{id:'c1',name:'Wave',kind:'wave',logo:''}]};
-ROUTES['/deposit/manual/order']={status:'success',depositId:'d1',reference:'M1',amount:550,expiresAt:Date.now()+(29*60+47)*1000,channel:{id:'c1',name:'Wave',kind:'wave',logo:''},payLink:'https://pay.wave.com/m/test/',qrImage:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='};
-const FB_APP="export const initializeApp=()=>({});export const getApps=()=>[];";
-const EMAIL=(RK==='ug'?'256707070707':'0707070707')+'@choco-platform.com';
-const fbAuth=u=>"const user="+(u?"{uid:'u1',email:'"+EMAIL+"',getIdToken:async()=>'tok',getIdTokenResult:async()=>({claims:{auth_time:Math.floor(Date.now()/1000)}})}":"null")+";export const getAuth=()=>({currentUser:user});export const createUserWithEmailAndPassword=async()=>({user});export const signInWithEmailAndPassword=async()=>({user});export const signOut=async()=>{};export const updatePassword=async()=>{};export const reauthenticateWithCredential=async()=>{};export const EmailAuthProvider={credential:()=>({})};export const setPersistence=async()=>{};export const browserSessionPersistence={};export const onAuthStateChanged=(a,cb)=>{setTimeout(()=>cb(user),0);};";
+const kit = require('./ui-kit.js');
 const SWEEP=`()=>{const out=[],seen=new Set();
 const vis=el=>{for(let n=el;n&&n.nodeType===1;n=n.parentElement){const st=getComputedStyle(n);if(st.display==='none'||st.visibility==='hidden'||st.opacity==='0')return false;}const r=el.getBoundingClientRect();return r.width>0&&r.height>0;};
 const push=(t,el,k)=>{t=String(t||'').replace(/\\s+/g,' ').trim();if(!t)return;const key=k+t;if(seen.has(key))return;seen.add(key);out.push({t,k});};
@@ -39,79 +21,63 @@ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
 for(let n=w.nextNode();n;n=w.nextNode()){const p=n.parentElement;if(!p)continue;if(['SCRIPT','STYLE','TEXTAREA'].includes(p.tagName))continue;if(p.closest('[data-no-i18n]'))continue;if(!vis(p))continue;push(n.nodeValue,p,'text');}
 for(const el of document.querySelectorAll('[placeholder],[aria-label],[title]')){if(el.closest('[data-no-i18n]'))continue;if(!vis(el))continue;for(const a of ['placeholder','aria-label','title'])if(el.hasAttribute(a))push(el.getAttribute(a),el,a);}
 return out;}`;
+const W = "await new Promise(r=>setTimeout(r,400));";
 const STEPS=[
-['home',"showPage('home')"],['assets',"showPage('assets')"],['assets-tab2',"showPage('assets');await new Promise(r=>setTimeout(r,400));switchAssetsTab('invested')"],['network',"showPage('network')"],['account',"showPage('account')"],
-['deposit',"openDepositSheet()"],['deposit-card',"openDepositSheet();await new Promise(r=>setTimeout(r,400));selectDepMethod('card')"],['deposit-usdt',"openDepositSheet();await new Promise(r=>setTimeout(r,400));selectDepMethod('usdt')"],
-['withdraw',"openWithdrawSheet()"],['wallet',"openWalletSheet()"],['wallet-edit',"openWalletSheet();await new Promise(r=>setTimeout(r,400));toggleWalletEdit(true)"],['balance-record',"openBalanceRecordSheet()"],
-['messages',"openMessagesSheet()"],['msg-detail',"openMessagesSheet();await new Promise(r=>setTimeout(r,500));const row=document.querySelector('.msg-row,.msg-item');if(row)row.click();"],
-['login-pw',"openChangeLoginPasswordSheet()"],['trade-pw',"openChangeTradePasswordSheet()"],['about',"openAboutSheet()"],['help',"openHelpSheet()"],['rules',"openRulesSheet()"],['support',"openSupportSheet()"],['security',"openSecuritySettingsSheet()"],
-['chest',"openChestSheet()"],['checkin',"openCheckinSheet()"],['task-center',"openTaskCenter()"],['all-referrals',"openAllReferralsSheet()"],['statement',"openTransactionStatement()"],
-['act-deposit',"openDepositSheet();await new Promise(r=>setTimeout(r,500));await submitDeposit();"],
-['act-deposit-card',"openDepositSheet();await new Promise(r=>setTimeout(r,500));selectDepMethod('card');await new Promise(r=>setTimeout(r,300));await doCardDeposit();"],
-['act-usdt-intent',"openDepositSheet();await new Promise(r=>setTimeout(r,500));selectDepMethod('usdt');await new Promise(r=>setTimeout(r,300));await doUsdtIntent();"],
-['act-usdt-submit',"openDepositSheet();await new Promise(r=>setTimeout(r,500));selectDepMethod('usdt');await new Promise(r=>setTimeout(r,300));await doUsdtDeposit();"],
-['act-withdraw',"openWithdrawSheet();await new Promise(r=>setTimeout(r,500));await submitWithdraw();"],
-['act-wallet',"openWalletSheet();await new Promise(r=>setTimeout(r,400));toggleWalletEdit(true);await new Promise(r=>setTimeout(r,300));await submitWallet();"],
-['act-loginpw',"openChangeLoginPasswordSheet();await new Promise(r=>setTimeout(r,400));await submitLoginPasswordChange();"],
-['act-tradepw',"openChangeTradePasswordSheet();await new Promise(r=>setTimeout(r,400));await submitTradePasswordChange();"],
-['act-checkin',"openCheckinSheet();await new Promise(r=>setTimeout(r,500));await submitCheckin();"],
-['act-chest',"openChestSheet();await new Promise(r=>setTimeout(r,500));await submitChestKey();"],
-['act-statement-tab',"openTransactionStatement();await new Promise(r=>setTimeout(r,500));switchStatementCategory('withdraw')"],
-['act-balance-tabs',"openBalanceRecordSheet('deposit')"],
-['act-hide',"toggleEarningsVisibility()"],
-['wave-form',"STATE.settings.manualPay=true;openDepositSheet()",'ci'],
-['wave-loader',"STATE.settings.manualPay=true;openManualPayFlow(550);await new Promise(r=>setTimeout(r,250))",'ci'],
-['wave-pay-app',"STATE.settings.manualPay=true;openManualPayFlow(550);await new Promise(r=>setTimeout(r,2600))",'ci'],
-['wave-pay-qr',"STATE.settings.manualPay=true;openManualPayFlow(550);await new Promise(r=>setTimeout(r,2600));wvTab('qr');await new Promise(r=>setTimeout(r,700))",'ci'],
-['act-withdraw-picker',"openWithdrawSheet();await new Promise(r=>setTimeout(r,500));toggleWitWalletPicker()"],
-['country-picker',"openCountryPicker()"],
-['turntable',"openTurntable()"],['turntable-spin',"openTurntable();await new Promise(r=>setTimeout(r,600));await ttSpin()"],
-['coming-soon',"openInvestConfirm('p1')"],
-['invest-confirm',"openInvestConfirm('p1')"],['notify',"notify('Network error. Try again.')"],['confirm',"openSimpleConfirm('Confirm','Enter a valid amount.',()=>{})"],
-['deposit-status',"openDepositStatusModal(500,'0707070707','')"],['info',"openInfoSheet('about')"],
+['home',"uiGo('home',null,{fast:true})"],['home-fab',"uiGo('home',null,{fast:true});"+W+"document.querySelector('.fab').click()"],['announcement',"STATE.settings.annEnabled=true;uiGo('home',null,{fast:true});"+W+"maybeShowAnnouncement()"],
+['shop',"uiGo('shop',null,{fast:true})"],['shop-active',"uiGo('shop',null,{fast:true});"+W+"shopFilter('active')"],['shop-featured',"uiGo('shop',null,{fast:true});"+W+"shopFilter('featured')"],
+['product',"uiGo('product',{key:'p1'},{fast:true})"],['product-soon',"uiGo('product',{key:'p6'},{fast:true})"],['buy-sheet',"uiGo('product',{key:'p1'},{fast:true});"+W+"openInvestConfirm('p1')"],['buy-low',"uiGo('product',{key:'p1'},{fast:true});"+W+"STATE.account.walletBalance=10;openInvestConfirm('p1')"],
+['orders',"uiGo('orders',null,{fast:true})"],['orders-finished',"ORDERS.tab=1;uiGo('orders',null,{fast:true})"],['order',"uiGo('order',{id:'o1'},{fast:true})"],
+['rewards',"uiGo('rewards',null,{fast:true})"],['rewards-winners',"WHEEL.tab='winners';uiGo('rewards',null,{fast:true})"],['wheel-result',"uiGo('rewards',null,{fast:true});"+W+"wheelResultSheet({type:'cash',amount:3000})"],['wheel-lose',"uiGo('rewards',null,{fast:true});"+W+"wheelResultSheet({type:'cash',amount:0})"],
+['profile',"uiGo('profile',null,{fast:true})"],['logout-dialog',"uiGo('profile',null,{fast:true});"+W+"confirmLogout()"],
+['deposit',"uiGo('deposit',null,{fast:true})"],['deposit-usdt',"STATE.settings.usdtEnabled=true;STATE.settings.cardDepositEnabled=true;uiGo('deposit',null,{fast:true});"+W+"document.querySelector('[data-tab=usdt]').click()"],['deposit-card',"STATE.settings.usdtEnabled=true;STATE.settings.cardDepositEnabled=true;uiGo('deposit',null,{fast:true});"+W+"document.querySelector('[data-tab=card]').click()"],
+['deposit-pay',"openDepositStatusModal(500,'0707070707')"],['deposit-pay-ok',"openDepositStatusModal(500,'0707070707');"+W+"setDepositStatusSuccess()"],['deposit-pay-fail',"openDepositStatusModal(500,'0707070707');"+W+"setDepositStatusFailed('')"],['deposit-pay-unknown',"openDepositStatusModal(500,'0707070707');"+W+"setDepositStatusUnknown()"],
+['act-deposit',"uiGo('deposit',null,{fast:true});"+W+"document.getElementById('depAmount').value='';await depContinue();"],
+['withdraw',"uiGo('withdraw',null,{fast:true})"],['withdraw-pin',"uiGo('withdraw',null,{fast:true});"+W+"document.getElementById('witAmount').value='50,000';wdSync();wdStart();"+W+"pinKey('1')"],['act-withdraw',"uiGo('withdraw',null,{fast:true});"+W+"wdStart()"],
+['transactions',"uiGo('transactions',null,{fast:true})"],['transaction',"uiGo('transaction',{id:'t1'},{fast:true})"],['bank',"uiGo('bank',null,{fast:true})"],['act-bank',"uiGo('bank',null,{fast:true});"+W+"await submitWalletPage()"],
+['team',"uiGo('team',null,{fast:true})"],['vip',"uiGo('vip',null,{fast:true})"],['checkin',"uiGo('checkin',null,{fast:true})"],['giftcode',"uiGo('giftcode',null,{fast:true})"],['act-giftcode',"uiGo('giftcode',null,{fast:true});"+W+"await submitChestKey()"],
+['points',"uiGo('points',null,{fast:true})"],['act-points',"uiGo('points',null,{fast:true});"+W+"document.getElementById('ptsAmt').value='50';ptsSync();await ptsDo()"],['redeem',"uiGo('redeem',null,{fast:true})"],['redeem-confirm',"uiGo('redeem',null,{fast:true});"+W+"redeemDo('r1')"],
+['salary-weekly',"uiGo('salary',{period:'weekly'},{fast:true})"],['salary-monthly',"uiGo('salary',{period:'monthly'},{fast:true})"],['salary-annual',"uiGo('salary',{period:'annual'},{fast:true})"],
+['notifications',"uiGo('notifications',null,{fast:true})"],['notification',"uiGo('notification',{id:'n0'},{fast:true})"],['notification-delete',"uiGo('notification',{id:'n0'},{fast:true});"+W+"notifDelete()"],
+['help',"uiGo('help',null,{fast:true})"],['settings',"uiGo('settings',null,{fast:true})"],['profile-edit',"uiGo('profileedit',null,{fast:true})"],['change-password',"uiGo('changepw',null,{fast:true})"],['act-change-password',"uiGo('changepw',null,{fast:true});"+W+"await submitLoginPasswordChange()"],
+['pin-set',"uiGo('pinset',null,{fast:true})"],['about',"uiGo('about',null,{fast:true})"],['rules',"uiGo('rules',null,{fast:true})"],['terms',"uiGo('terms',null,{fast:true})"],['privacy',"uiGo('privacy',null,{fast:true})"],['app-download',"uiGo('appdownload',null,{fast:true})"],
+['empty-orders',"uiGo('orders',null,{fast:true})"],['toast-ok',"notify('Purchase successful!',null,'ok')"],['toast-err',"notify('Network error. Try again.',null,'err')"],['dialog',"uiDialog({title:'Delete account',text:'Remove this payout number?',icon:'trash',tone:'red',ok:'Delete',cancel:'Cancel'})"],
+['wave-form',"uiGo('deposit',null,{fast:true});"+W+"await openManualPayFlow(550)",'ci'],
 ];
 const found=new Map(), errs=[];
-const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if(f.endsWith('/'))f+='index.html';fs.readFile(f,(e,d)=>{if(e){r.statusCode=404;return r.end();}r.setHeader('content-type',f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/octet-stream');r.end(d);});}).listen(PORT,async()=>{
- const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
- async function mk(signed){const page=await ctx.newPage();page.on('pageerror',e=>errs.push((signed?'in ':'out ')+String(e).slice(0,160)+' @'+(page.__step||'')));
-  await page.route(API+'/**',r=>{const u=new URL(r.request().url());const k=Object.keys(ROUTES).find(k=>u.pathname.endsWith(k));r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(k?ROUTES[k]:{status:'success'})});});
-  await page.route('https://fonts.googleapis.com/**',r=>r.fulfill({status:200,contentType:'text/css',body:''}));
-  await page.route(/firebase-app\.js/,r=>r.fulfill({status:200,contentType:'text/javascript',body:FB_APP}));
-  await page.route(/firebase-auth\.js/,r=>r.fulfill({status:200,contentType:'text/javascript',body:fbAuth(signed)}));
-  await page.addInitScript(`try{localStorage.setItem('choco_region','${RK}')}catch(e){}`);
-  await page.goto('http://127.0.0.1:'+PORT+'/index.html',{waitUntil:'commit'});await page.waitForTimeout(signed?4500:3500);return page;}
- async function collect(page,label){const SH=process.env.SWEEP_SHOTS;if(SH&&['login','register','home0','assets','network','deposit','withdraw','country-picker','statement','about','wave-form'].includes(label)){try{fs.mkdirSync(SH,{recursive:true});await page.screenshot({path:path.join(SH,RK+'-'+label+'.png')});}catch(e){}}
- let rows=[];try{rows=await page.evaluate("("+SWEEP+")()");}catch(e){errs.push(label+': '+e.message.slice(0,120));return;}for(const r of rows){const k=r.k+'|'+r.t;if(!found.has(k))found.set(k,new Set());found.get(k).add(label);}}
- let p=await mk(false);await collect(p,'login');await p.evaluate(()=>showAuthTab('register'));await p.waitForTimeout(600);await collect(p,'register');await p.evaluate(()=>showAuthTab('forgot'));await p.waitForTimeout(600);await collect(p,'forgot');await p.evaluate(()=>showAuthTab('login'));await p.waitForTimeout(300);await p.evaluate(()=>doLogin());await p.waitForTimeout(800);await collect(p,'login-empty');await p.evaluate(()=>showAuthTab('register'));await p.waitForTimeout(300);await p.evaluate(()=>doRegSendOtp());await p.waitForTimeout(800);await collect(p,'reg-send-empty');await p.evaluate(()=>doRegister());await p.waitForTimeout(800);await collect(p,'reg-empty');await p.evaluate(()=>showAuthTab('forgot'));await p.waitForTimeout(300);await p.close();
+(async()=>{
+ const env=await kit.start({region:RK,port:PORT});
+ async function mk(signed){const page=await env.open({signed,wait:signed?3000:1800});page.on('pageerror',e=>errs.push((signed?'in ':'out ')+String(e).slice(0,160)+' @'+(page.__step||'')));return page;}
+ async function collect(page,label){let rows=[];try{rows=await page.evaluate("("+SWEEP+")()");}catch(e){errs.push(label+': '+e.message.slice(0,120));return;}for(const r of rows){const k=r.k+'|'+r.t;if(!found.has(k))found.set(k,new Set());found.get(k).add(label);}}
+ let p=await mk(false);await collect(p,'login');await p.evaluate(()=>showAuthTab('register'));await p.waitForTimeout(600);await collect(p,'register');await p.evaluate(()=>showAuthTab('forgot'));await p.waitForTimeout(600);await collect(p,'forgot');await p.evaluate(()=>showAuthTab('login'));await p.waitForTimeout(300);await p.evaluate(()=>doLogin());await p.waitForTimeout(800);await collect(p,'login-empty');await p.evaluate(()=>showAuthTab('register'));await p.waitForTimeout(300);await p.evaluate(()=>doRegister());await p.waitForTimeout(800);await collect(p,'reg-empty');await p.evaluate(()=>openCountryPicker());await p.waitForTimeout(600);await collect(p,'country-picker');
  p=await mk(true);try{await p.evaluate(()=>closeAnnouncement())}catch(e){}
- await collect(p,'home0');
- for(const [l,js,only] of STEPS){if(only&&only!==RK)continue;p.__step=l;try{await p.evaluate(`(async()=>{${js}})()`);await p.waitForTimeout(650);await collect(p,l);if(process.env.DBG)console.log(l,await p.evaluate(()=>STATE.page+' | '+document.body.innerText.replace(/\s+/g,' ').slice(0,100)));await p.evaluate(()=>{try{mpClose()}catch(e){}try{closeSheet()}catch(e){}try{closeAnnouncement()}catch(e){}try{closeLangPicker()}catch(e){}try{closeNotify()}catch(e){}try{closeDepositStatusModal()}catch(e){}});await p.waitForTimeout(150);}catch(e){errs.push(l+': '+String(e).slice(0,120));}}
- await b.close();srv.close();
+ for(const [l,js,only] of STEPS){if(only&&only!==RK)continue;p.__step=l;try{await p.evaluate(`(async()=>{${js}})()`);await p.waitForTimeout(900);await collect(p,l);await p.evaluate(()=>{try{mpClose()}catch(e){}try{uiCloseSheets()}catch(e){}try{uiDialogClose(false)}catch(e){}try{dismissNotify()}catch(e){}});await p.waitForTimeout(150);}catch(e){errs.push(l+': '+String(e).slice(0,120));}}
+ errs.push(...env.errors.map(x=>'env '+x),...env.consoleErrors.map(x=>'console '+x));
+ await env.close();
 
  const src=fs.readFileSync(path.join(__dirname,'user-src/original_module.js'),'utf8');
  const ta=src.indexOf('var LANG_ROWS = ['),tb=src.indexOf('// ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END');
  const {LANG_ROWS,LANG_PATTERNS}=new Function(src.slice(ta,tb)+';return {LANG_ROWS,LANG_PATTERNS}')();
  // an English source sentence from the table that is still on screen = a missed translation (strings French spells the same are exempt)
- const SAME=new Set(['Choco','Min','Sec','Messages','Total','Recharge','Recharges','Mobile Money','USDT (TRC20)','Step 1','Step 2','copy','Account']);
+ const SAME=new Set(['Minutes','Transactions','Notifications','Promotions','Points','Type','Date','Code','Standard','Message','Choco','Min','Sec','Messages','Total','Recharge','Recharges','Mobile Money','USDT (TRC20)','Step 1','Step 2','copy','Account']);
  const EN=new Set(LANG_ROWS.filter(r=>r[3]&&r[3]!=='='&&!SAME.has(r[0])).map(r=>r[0]));
  const ENW=/(?<![\p{L}])(the|your|you|and|please|with|could|enter|from|this|that|have|will|are|was|can|again|before|after|not|try|tap|confirm|cancel|submit|failed|success|loading|wallet balance|withdrawal|deposit|invest|password|referral|network error|something went wrong)(?![\p{L}])/iu;
- const ALLOWED=/Côte d'Ivoire|FCFA|Uganda|UGX|CHOCO|Choco|Money|X{3,}|MarzPay|USDT|TRC20|TXID|MTN|Airtel|Orange|Moov|Telebirr|CBE|Commercial Bank of Ethiopia|Asset-\d|https?:\/\/\S+|Welcome to the app\.|Thanks for joining\.|Welcome\b|XOF|PIN|SMS|APP|OTP|Tron|\bID\b|FT|v2-hf?|Dear AMIR[^]*/g;
+ const ALLOWED=/Côte d'Ivoire|FCFA|Uganda|UGX|CHOCO|Choco|Money|X{3,}|MarzPay|USDT|TRC20|TXID|MTN|Airtel|Orange|Moov|Telebirr|CBE|Commercial Bank of Ethiopia|Asset-\d|https?:\/\/\S+|Welcome to the app\.|Thanks for joining\.|Welcome\b|XOF|PIN|SMS|APP|OTP|VIP|Android|iPhone|WhatsApp|Telegram|Tron|\bID\b|FT|v2-hf?|Dear AMIR[^]*/g;
  // Uganda: any French in the page is a bug. Accented letters, common French words, or a French sentence from the table.
  const FR_ACCENT=/[àâäçéèêëîïôöùûüœÿÀÂÇÉÈÊÎÔÙÛ]/;
  const FRW=/(?<![\p{L}])(le|la|les|des|du|une|un|votre|vos|vous|pour|avec|dans|est|sont|pas|veuillez|retrait|dépôt|depot|mot de passe|solde|parrainage|réessayez|reessayez|confirmer|annuler|chargement|erreur|réseau|gains|équipe)(?![\p{L}])/iu;
  const FR_SENT=new Set(LANG_ROWS.filter(r=>r[3]&&r[3]!=='='&&r[3]!==r[0]).map(r=>r[3]));
  const bad=[];for(const [k,sc] of found){const kind=k.split('|')[0];const t=k.split('|').slice(1).join('|');if(kind==='placeholder'&&/^(Dear AMIR|https?:)/.test(t))continue;
   const left=t.replace(ALLOWED,' ');
-  if(RK==='ug'){ if(FR_ACCENT.test(left)||FRW.test(left)||FR_SENT.has(t.trim()))bad.push(t+'   <'+[...sc].slice(0,2).join(',')+'>'); continue; }
+  if(RK==='ug'){ if(t.trim().length<2)continue; if(FR_ACCENT.test(left)||FRW.test(left)||FR_SENT.has(t.trim()))bad.push(t+'   <'+[...sc].slice(0,2).join(',')+'>'); continue; }
   if(EN.has(t.trim())||ENW.test(left))bad.push(t+'   <'+[...sc].slice(0,2).join(',')+'>');}
  // Cote d'Ivoire, second net: a text that is NOT a French cell of the table (whole or as a template), has no French letter or French word and still has
  // plain English-looking words is a missed translation that the English-sentence check above cannot see (new screens, text built in code).
  if(RK==='ci'){
   const FRV=new Set(LANG_ROWS.map(r=>r[3]).filter(x=>x&&x!=='=')), FRP=LANG_PATTERNS.map(r=>r[3]).filter(x=>x&&x!=='=').map(x=>new RegExp('^'+String(x).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\\\{\d+\\\}/g,'[\\s\\S]*?')+'$'));
   const ENROW=new Set(LANG_ROWS.map(r=>r[0]));
-  const FRSAME=/^(Total|Min|Sec|Messages|Recharge|Recharges|Mobile Money|Mobile|Account|Copy|OK|Support|Wave|Status|Transaction|ENGLISH|Frais|Ouvrir)$/i;
+  const FRSAME=/^(\d{1,2} (janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\.? \d{4}|(janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\.? \d{4}|Soumettre|Minutes|Transactions|Notifications|Promotions|Points|Type|Date|Code|Standard|Message|Total|Min|Sec|Messages|Recharge|Recharges|Mobile Money|Mobile|Account|Copy|OK|Support|Wave|Status|Transaction|ENGLISH|Frais|Ouvrir)$/i;
   const susp=[];for(const [k,sc] of found){const t=k.split('|').slice(1).join('|').trim();const left=t.replace(ALLOWED,' ').replace(/[0-9.,:%+\-/()#*&;'"!?|·•…_]+/g,' ').trim();
-   if(!/[A-Za-z]{3}/.test(left))continue; if(FRV.has(t)||FRP.some(re=>re.test(t))||FR_ACCENT.test(left)||FRW.test(left)||FRSAME.test(left)||/^(Frais|Ouvrir)\b/.test(left))continue;
+   if(!/[A-Za-z]{3}/.test(left))continue; if(/(janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\.?\s*\d{4}/.test(t))continue; if(FRV.has(t)||FRP.some(re=>re.test(t))||FR_ACCENT.test(left)||FRW.test(left)||FRSAME.test(left)||/^(Frais|Ouvrir)\b/.test(left))continue;
    const words=left.split(/\s+/).filter(w=>/^[A-Za-z']{2,}$/.test(w)); if(!words.length)continue;
    susp.push(t+'   <'+[...sc].slice(0,2).join(',')+'>');}
   if(process.env.SWEEP_SUSPECTS){console.log('SUSPECTS ('+susp.length+'):');susp.forEach(x=>console.log('  '+x));}
@@ -120,4 +86,4 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
  if(errs.length){console.log('PAGE ERRORS',errs);process.exitCode=1;}
  if(bad.length){console.log((RK==='ug'?'FRENCH STILL VISIBLE IN UGANDA (':'ENGLISH STILL VISIBLE IN COTE D\'IVOIRE (')+bad.length+'):');bad.forEach(x=>console.log('  '+x));process.exitCode=1;}
  else console.log('PASS ('+RK+'): '+(RK==='ug'?'Uganda shows no French':'Cote d\'Ivoire shows no English')+' on '+found.size+' visible texts across the sign-in screens, every page and sheet');
-});
+})();

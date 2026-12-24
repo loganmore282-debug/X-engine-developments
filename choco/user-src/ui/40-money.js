@@ -206,26 +206,24 @@ window.wdStart = function(){
   wdSubmit(v, '');
 };
 var PINST = { val: '', v: null };
-function pinCellsHtml(n){ const len = Math.max(4, n); let h = ''; for (let i = 0; i < len; i++) h += '<i class="' + (i < n ? 'f' : (i === n ? 'cur' : '')) + '"></i>'; return h; }
+function pinCellsHtml(n){ const len = 4; let h = ''; for (let i = 0; i < len; i++) h += '<i class="' + (i < n ? 'f' : (i === n ? 'cur' : '')) + '"></i>'; return h; }
 function pinKeypad(){ return '<div class="keypad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => '<button type="button" data-key="' + k + '" onclick="pinKey(\'' + k + '\')">' + k + '</button>').join('') + '<button type="button" class="nb" onclick="pinForgot()" style="font-size:10px;font-weight:700;color:var(--red-500)">Forgot PIN?</button><button type="button" data-key="0" onclick="pinKey(\'0\')">0</button><button type="button" class="nb" aria-label="Delete" onclick="pinKey(\'del\')">' + uiIc('backspace') + '</button></div>'; }
 function wdPinSheet(v){
   PINST = { val: '', v };
-  uiSheet('<h3>Enter withdrawal PIN</h3><p class="sub">Confirm ' + uiMoney(v.amount) + ' to <span data-no-i18n>' + esc(v.w.network) + ' ' + esc(maskedWalletLine(v.w).split(' · ')[0]) + '</span></p><div class="pin mt16" id="pinCells" data-pin>' + pinCellsHtml(0) + '</div>' + pinKeypad() +
-    '<button class="btn btn-red btn-lg btn-block" id="pinGo" style="margin-top:12px" disabled onclick="pinGo()">Confirm</button>', { id: 'pinSheet' });
+  uiSheet('<h3>Enter withdrawal PIN</h3><p class="sub">Confirm ' + uiMoney(v.amount) + ' to <span data-no-i18n>' + esc(v.w.network) + ' ' + esc(maskedWalletLine(v.w).split(' · ')[0]) + '</span></p><div class="pin mt16" id="pinCells" data-pin>' + pinCellsHtml(0) + '</div>' + pinKeypad(), { id: 'pinSheet' });
 }
 window.pinKey = function(k){
   if (PINST.busy) return;
-  if (k === 'del') PINST.val = PINST.val.slice(0, -1); else if (PINST.val.length < 6) PINST.val += k;
+  if (k === 'del') PINST.val = PINST.val.slice(0, -1); else if (PINST.val.length < 4) PINST.val += k;
   const c = document.getElementById('pinCells'); if (c) c.innerHTML = pinCellsHtml(PINST.val.length);
-  const g = document.getElementById('pinGo'); if (g) g.disabled = PINST.val.length < 4;
+  if (PINST.val.length === 4) pinGo();
 };
 window.pinForgot = function(){ uiCloseSheets(true); uiGo('pinset', { forgot: 1 }); };
 window.pinGo = async function(){
   if (PINST.busy || PINST.val.length < 4) return; PINST.busy = true;
-  const g = document.getElementById('pinGo'); if (g) { g.disabled = true; g.textContent = 'Checking…'; }
   const ok = await wdSubmit(PINST.v, PINST.val);
   PINST.busy = false;
-  if (!ok) { PINST.val = ''; const c = document.getElementById('pinCells'); if (c) { c.innerHTML = pinCellsHtml(0); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); } if (g) { g.disabled = true; g.textContent = 'Confirm'; } }
+  if (!ok) { PINST.val = ''; const c = document.getElementById('pinCells'); if (c) { c.innerHTML = pinCellsHtml(0); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); } }
 };
 async function wdSubmit(v, pin){
   if (_withdrawSubmitting) return false;
