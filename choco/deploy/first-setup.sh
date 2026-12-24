@@ -42,7 +42,6 @@ if has ADMIN_KEY; then echo "    admin password already saved (keeping it). To c
   done
   put ADMIN_KEY "$AK"; unset AK AK2
 fi
-has PORT || put PORT "$PORT_WANTED"
 if has DEPLOY_WEBHOOK_SECRET; then :; else put DEPLOY_WEBHOOK_SECRET "$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"; fi
 
 say "4/6  The database: an empty one on THIS server (members, money and logins all live here)"
