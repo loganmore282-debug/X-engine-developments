@@ -310,7 +310,16 @@ function sanitizeAllowedOrigins(raw) {
 // is a separate setting for a separate job (deciding which COUNTRY a label
 // belongs to), and reaching the backend at all must not be gated on it.
 // Set only while deploy/preview.sh has the preview by IP address switched on: that one machine address may call the API from the browser.
-const PREVIEW_HOST = (() => { const v = String(process.env.PREVIEW_HOST || '').trim(); return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v : ''; })();
+// It is read from a one-line file (<data folder>/preview-host, written and removed by preview.sh) on every request, so turning the preview on or off needs no restart and no process settings; PREVIEW_HOST in the environment still works.
+let _previewHostCache = { at: 0, v: '' };
+function previewHost() {
+  const now = Date.now();
+  if (now - _previewHostCache.at < 2000) return _previewHostCache.v;
+  let v = String(process.env.PREVIEW_HOST || '').trim();
+  if (!v) { try { v = fs.readFileSync(path.join(process.env.CHOCO_DATA_DIR || '/srv/choco-data', 'preview-host'), 'utf8').trim(); } catch (_) { v = ''; } }
+  _previewHostCache = { at: now, v: /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v : '' };
+  return _previewHostCache.v;
+}
 function corsHostAllowed(host) {
   const h = String(host || '').trim().toLowerCase();
   if (!h) return false;
@@ -351,7 +360,7 @@ app.use(cors({
       // see _corsExtraHosts.
       if (corsHostAllowed(h)) return cb(null, true);
       if (h === 'localhost' || h === '127.0.0.1') return cb(null, true);
-      if (PREVIEW_HOST && h === PREVIEW_HOST) return cb(null, true);   // the temporary preview by IP address (deploy/preview.sh sets PREVIEW_HOST, and removes it again)
+      { const ph = previewHost(); if (ph && h === ph) return cb(null, true); }   // the temporary preview by IP address (deploy/preview.sh sets PREVIEW_HOST, and removes it again)
     } catch (_) {}
     cb(null, false);
   },

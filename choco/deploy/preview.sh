@@ -7,7 +7,7 @@
 # It is plain HTTP (not encrypted): do not let real members, real money or a password you care about go through it.
 # It uses TWO ports: 8116 for the pages and 8117 for Choco's server (the page finds it by itself: page port + 1).
 # It adds ONE nginx file (choco-preview.conf), copies the two pages to /srv/choco-preview, opens the two ports and lets that one IP address
-# call the server (PREVIEW_HOST in the secrets file). The other apps are not touched. Run it again after an update to show the new build.
+# call the server (the one-line file <data folder>/preview-host). The other apps are not touched. Run it again after an update to show the new build.
 set -u
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,16 +15,11 @@ CHOCO=${CHOCO_DIR:-$(dirname "$HERE")}
 CONF=${CHOCO_PREVIEW_CONF:-/etc/nginx/conf.d/choco-preview.conf}
 PROD=${CHOCO_NGINX_CONF:-/etc/nginx/conf.d/choco.conf}
 DIR=${CHOCO_PREVIEW_DIR:-/srv/choco-preview}
-SECRETS=${CHOCO_SECRETS_FILE:-/srv/choco-secrets/secrets.local.js}
+DATA=${CHOCO_DATA_DIR:-/srv/choco-data}
 GIVEN_IP=${2:-}
 APORT=${CHOCO_PREVIEW_PORT:-8116}; SPORT=$((APORT + 1)); ADMIN_PATH=${CHOCO_ADMIN_PATH:-cay43cfo}
 ip() { local i; i=${CHOCO_PREVIEW_IP:-$GIVEN_IP}; [ -n "$i" ] || i=$(curl -4 -s --max-time 8 https://ifconfig.me || true); [ -n "$i" ] || i=$(hostname -I | awk '{print $1}'); printf '%s' "$i"; }
 links() { local i; i=$(ip); echo "  Member app : http://$i:$APORT/"; echo "  Admin panel: http://$i:$APORT/$ADMIN_PATH/    (keep private; plain HTTP, so use it for design work only)"; }
-setenvvar() { # $1 name, $2 value ('' = remove)
-  if [ -f "$SECRETS" ]; then sed -i "/^module\.exports\.$1 *=/d" "$SECRETS"; fi
-  [ -n "$2" ] && CHOCO_SECRET_VALUE="$2" node "$HERE/set-secret.js" "$1" >/dev/null
-}
-reload_server() { command -v pm2 >/dev/null 2>&1 && pm2 reload "$HERE/ecosystem.config.js" --only choco-server --update-env >/dev/null 2>&1 || pm2 restart choco-server --update-env >/dev/null 2>&1; }
 case "${1:-status}" in
   on)
     if [ -f "$PROD" ]; then echo "A real domain is already set up for Choco (choco.conf exists). Use that address; the preview would clash with it."; exit 1; fi
@@ -86,17 +81,13 @@ NGX
       if [ -f /root/choco-preview.conf.bak ]; then cp /root/choco-preview.conf.bak "$CONF"; else rm -f "$CONF"; fi
       exit 1
     fi
-    setenvvar PREVIEW_HOST "$IP" && reload_server
+    printf '%s' "$IP" > "$DATA/preview-host" || { echo "Could not write $DATA/preview-host."; exit 1; }   # the server reads this file; no restart needed
     if command -v ufw >/dev/null 2>&1; then ufw allow "$APORT/tcp" >/dev/null 2>&1; ufw allow "$SPORT/tcp" >/dev/null 2>&1; fi
     systemctl reload nginx
     # The pages can only talk to the server if it has been restarted WITH the preview address. Prove it, and repair it if not.
     accepts() { curl -s -m 8 -i -H "Origin: http://$IP:$APORT" "http://127.0.0.1:$SPORT/public/settings?region=ug" 2>/dev/null | tr -d '\r' | grep -qi "^access-control-allow-origin: http://$IP:$APORT\$"; }
     sleep 3
-    if ! accepts; then
-      echo "  The server did not pick up the preview address yet. Restarting only Choco's server with it..."
-      PREVIEW_HOST="$IP" pm2 restart choco-server --update-env >/dev/null 2>&1 || true
-      sleep 5
-    fi
+    if ! accepts; then sleep 4; fi
     if accepts; then echo "  Check: the server accepts the pages: OK"
     else echo "  Check FAILED: the server still does not accept the pages. Send me the output of:  pm2 logs choco-server --lines 30 --nostream"; fi
     echo "Preview is ON."; links
@@ -105,7 +96,7 @@ NGX
   off)
     rm -f "$CONF"; rm -rf "$DIR"
     if command -v ufw >/dev/null 2>&1; then for p in $APORT $SPORT; do ufw delete allow "$p/tcp" >/dev/null 2>&1; ufw delete allow "$p" >/dev/null 2>&1; done; fi
-    setenvvar PREVIEW_HOST "" ; reload_server
+    rm -f "$DATA/preview-host"
     nginx -t >/dev/null 2>&1 && systemctl reload nginx; echo "Preview is OFF (ports $APORT and $SPORT closed)." ;;
   *)
     if [ -f "$CONF" ]; then echo "Preview is ON."; links; else echo "Preview is OFF. Turn it on with:  bash $0 on"; fi ;;
