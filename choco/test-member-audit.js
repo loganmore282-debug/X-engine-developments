@@ -1,89 +1,59 @@
 'use strict';
-const fs = require('node:fs');
-const assert = require('node:assert/strict');
-const zlib = require('node:zlib');
-const {JSDOM} = require('jsdom');
-const built = process.argv.includes('--built');
-const html = fs.readFileSync(__dirname + (built ? '/user/index.html' : '/user-src/index.html'),'utf8');
-const source = fs.readFileSync(__dirname + '/user-src/original_module.js','utf8');
-const dom = new JSDOM(html,{url:'http://127.0.0.1:8100/',runScripts:'outside-only',pretendToBeVisual:true});
-const w=dom.window, d=w.document;
-w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
-w.matchMedia=()=>({matches:true,addListener(){},removeListener(){}});
-w.fetch=async()=>({json:async()=>({status:'success',settings:{},products:[],messages:[]})});
-w.open=()=>null;
-for(const s of d.scripts){
-  if(s.type==='module'||s.type==='application/ld+json'||s.src)continue;
-  if(s.hasAttribute('data-nx-core')){
-    const code=built?zlib.inflateSync(Buffer.from(s.textContent.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1],'base64')).toString():source.replace('var _entryPromise = maybeRotateEntry();','var _entryPromise = Promise.resolve();').replace('var _bootPromise = boot();','var _bootPromise = Promise.resolve();');
-    w.eval(code);
-  }else if(s.textContent.trim())w.eval(s.textContent);
-}
-const tick=()=>new Promise(r=>setTimeout(r,5));
-function deferred(){let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
-function setState(){w.eval('STATE.page="home"; STATE.account={walletBalance:50000,totalEarned:100,totalDeposited:20000,totalWithdrawn:5000}; STATE.settings={minDeposit:15000,minWithdraw:5000,withdrawFeePct:0}; STATE.investments=[]; STATE.bankAccounts=[{id:"wallet",network:"MTN Mobile Money",phone:"256771234567",holder:"Test Member"}];')}
-async function main(){
-  await tick();setState();
-  const request=w.api, originalFetch=w.fetch;
-  w.fetch=async()=>({json:async()=>[]});
-  assert.equal((await request('/public/settings')).status,'error','malformed responses must release callers');
-  const auth=deferred();let requests=0;
-  w.fbAuth={currentUser:{getIdToken:()=>auth.promise}};
-  w.fetch=async()=>{requests++;return {json:async()=>({status:'success'})}};
-  const staleRequest=request('/withdraw/request',{method:'POST',body:'{}'});
-  w.eval('STATE.authEpoch++');auth.resolve('test-token');
-  assert.equal((await staleRequest).stale,true);
-  assert.equal(requests,0,'a mutation must not be sent after its session changes during token refresh');
-  w.fbAuth={currentUser:{getIdToken:()=>new Promise(()=>{})}};
-  const cancel=new w.AbortController();
-  const waiting=request('/account',{signal:cancel.signal});cancel.abort();
-  assert.equal((await waiting).status,'error','stalled token refresh must be cancellable');
-  assert.equal(requests,0);w.fbAuth=null;w.fetch=originalFetch;
-  w.api=async(path)=>path==='/account'?{status:'success',account:{walletBalance:70000,totalEarned:700,totalDeposited:30000,totalWithdrawn:10000}}
-    :path==='/investments'?{status:'success',investments:[{status:'active',tierLabel:'Test Asset',amount:15000,payoutsTotal:7,dailyPayout:1000}]}
-    :{status:'success',messages:[]};
-  await w.renderHome();
-  assert.match(d.querySelector('#homeWalletBalance').textContent,/70,000/);
-  assert.match(d.querySelector('#homeTotalEarned').textContent,/700/);
-  assert.match(d.querySelector('#myAssetsInner').textContent,/Test Asset/);
-  const originalBanner=d.querySelector('.home-banner');await w.liveRefreshVisible();
-  assert.equal(d.querySelector('.home-banner'),originalBanner,'balance refresh must not rebuild Home');
-  // The old full-screen "Congratulations!" win card (showChestWin()) was
-  // removed -- a redeemed gift code is now just this toast (see
-  // submitChestKey() in original_module.js).
-  w.notify('Giftcode redeemed successfully ✓');
-  assert.match(d.querySelector('#notifyMsg').textContent,/Giftcode redeemed successfully/);
-  assert.equal(d.querySelector('#notifyBg').classList.contains('show'),true);
-  w.closeNotify();
-  setState();
-  const bank=deferred();w.api=()=>bank.promise;
-  const opened=w.openWithdrawSheet();
-  const input=d.querySelector('#witAmount');input.value='15,000';input.focus();w.syncWithdrawReceiveAmt();
-  assert.match(d.querySelector('#witReceiveAmt').textContent,/15,000/,'zero-fee net preview must not subtract 15%');
-  bank.resolve({status:'success',accounts:[{id:'wallet',network:'MTN Mobile Money',phone:'256771234567',holder:'Test Member'}]});await opened;
-  assert.equal(d.querySelector('#witAmount'),input);assert.equal(input.value,'15,000');
-  assert(d.querySelector('.withdrawal-guide dl'));assert(!d.querySelector('.withdrawal-guide ol'));
-  const stale=deferred();w.api=()=>stale.promise;const previous=w.openWithdrawSheet();
-  w.api=async()=>({status:'success',accounts:[{id:'new',network:'Airtel Money',phone:'256751234567',holder:'Current Wallet'}]});
-  await w.openWithdrawSheet();
-  stale.resolve({status:'success',accounts:[{id:'old',phone:'256701111111'}]});await previous;
-  assert.match(d.querySelector('#witWallet').textContent,/Current Wallet/i,'late request must not replace a new screen');
-  const payment=deferred();let posts=0;
-  w.post=()=>{posts++;return payment.promise};w.notify=()=>{};w.refreshAfterWithdraw=()=>{};
-  d.querySelector('#witAmount').value='5000';
-  const first=w.submitWithdraw();await w.submitWithdraw();assert.equal(posts,1,'duplicate tap must not issue a second withdrawal');
-  w.openChangeLoginPasswordSheet();
-  payment.resolve({status:'success',net:5000});await first;
-  assert(d.querySelector('#lpOld'),'late withdrawal response must not close another form');
-  w.openDepositSheet();assert.equal(d.querySelectorAll('#depMmPanel .deposit-steps li').length,3);
-  assert.match(d.querySelector('.deposit-guide').textContent,/15,000/);
-  d.querySelector('#depAmount').value='15000';d.querySelector('#depPhone').value='0771234567';
-  const deposit=deferred();posts=0;w.post=()=>{posts++;return deposit.promise};
-  const sending=w.submitDeposit();await w.submitDeposit();assert.equal(posts,1);
-  w.openChangeLoginPasswordSheet();
-  deposit.resolve({status:'error',message:'Test request rejected'});await sending;
-  assert(d.querySelector('#lpOld'),'deposit cleanup must tolerate the original button being removed');
-  assert.equal(d.querySelector('#depRedirect'),null,'removed redirect overlay stays absent after a rejected deposit');
-  console.log('PASS '+(built?'guarded bundle':'source')+': Home refresh, reward dialog, wallet races, zero fees, repeat taps, navigation, and payment guidance');
-}
-main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());
+// Member app safety audit (Choco, real built page in Chromium, API stubbed): requests that must never be sent twice or after the session changed,
+// pages that keep their elements while the balance refreshes, zero-fee previews, late answers that must not hijack the page, payment guidance.
+// `--built` is accepted for the audit script; the page under test is always the built bundle (user/index.html).
+const assert = require('node:assert/strict'); const kit = require('./ui-kit.js');
+let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) => { n++; assert.deepEqual(a, b, m); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const env = await kit.start({ region: 'ug' });
+  try {
+    env.setSettings({ withdrawFeePct: 0, minWithdraw: 5000, withdrawMultiple: 5000, minDeposit: 15000, manualPay: false, withdrawalPinRequired: false, withdrawWindowEnabled: false });
+    const p = await env.open({ signed: true, wait: 3500 });
+    await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
+    // 1. api(): malformed answers release the caller, a mutation never leaves after the session changed, a stalled token refresh can be cancelled
+    const r1 = await p.evaluate(async () => {
+      const out = {}, realFetch = window.fetch;
+      window.fetch = async () => ({ json: async () => [] }); out.malformed = (await api('/public/settings')).status;
+      let sent = 0; window.fetch = async () => { sent++; return { json: async () => ({ status: 'success' }) }; };
+      let release; const tok = new Promise(r => { release = r; }); const keep = window.fbAuth; window.fbAuth = { currentUser: { getIdToken: () => tok } };
+      const stale = api('/withdraw/request', { method: 'POST', body: '{}' }); STATE.authEpoch++; release('t'); out.stale = (await stale).stale; out.sentStale = sent;
+      window.fbAuth = { currentUser: { getIdToken: () => new Promise(() => {}) } }; const ac = new AbortController(); const waiting = api('/account', { signal: ac.signal }); ac.abort(); out.cancelled = (await waiting).status; out.sentCancel = sent;
+      window.fbAuth = keep; window.fetch = realFetch; return out;
+    });
+    eq(r1, { malformed: 'error', stale: true, sentStale: 0, cancelled: 'error', sentCancel: 0 }, 'api() guards');
+    // 2. a balance refresh must not rebuild Home (its carousel and counter keep running); Profile shows the new wallet
+    await p.evaluate(() => { uiGo('home', null, { fast: true }); }); await p.waitForTimeout(900);
+    await p.evaluate(() => { document.querySelector('#pageHost section').__mark = 1; });
+    env.routes['/account'] = { status: 'success', account: Object.assign({}, env.fx.R0['/account'].account, { walletBalance: 70000 }), region: env.fx.R0['/account'].region };
+    await p.evaluate(() => liveRefreshVisible()); await p.waitForTimeout(500);
+    ok(await p.evaluate(() => !!document.querySelector('#pageHost section').__mark), 'the balance refresh did not rebuild Home');
+    await p.evaluate(() => { uiGo('profile', null, { fast: true }); }); await p.waitForTimeout(900);
+    ok(/70,000/.test(await p.locator('#pageHost').innerText()), 'the new balance shows on Profile');
+    // 3. the toast
+    await p.evaluate(() => notify('Giftcode redeemed successfully', null, 'ok')); await p.waitForTimeout(300);
+    ok(await p.locator('#toast.show').count() === 1 && /Giftcode redeemed successfully/.test(await p.locator('#toast').innerText()), 'the toast shows the message');
+    // 4. withdraw: zero fee keeps the full amount, a double tap sends one request, a late answer does not pull the member to another page
+    await p.evaluate(() => uiGo('withdraw', null, { fast: true })); await p.waitForTimeout(1000);
+    await p.fill('#witAmount', '15,000'); await p.waitForTimeout(200);
+    ok(/You receive[\s\S]*15,000/.test(await p.locator('#wdFee').innerText()) && /-UGX.0|-UGX 0/.test((await p.locator('#wdFee').innerText()).replace(/\u00a0/g, ' ')), 'zero-fee preview does not subtract 15%: ' + (await p.locator('#wdFee').innerText()).replace(/\n/g, ' '));
+    let release; const hold = new Promise(r => { release = r; }); env.posts.length = 0;
+    env.routes['/withdraw/request'] = async () => { await hold; return { status: 'success', net: 15000 }; };
+    await p.evaluate(() => { wdStart(); wdStart(); }); await p.waitForTimeout(400);
+    eq(env.posts.filter(x => x[0] === '/withdraw/request').length, 1, 'a double tap sends one withdrawal');
+    await p.evaluate(() => uiGo('changepw', null, { fast: true })); await p.waitForTimeout(900);
+    release(); await p.waitForTimeout(700);
+    eq(await p.evaluate(() => UI.cur), 'changepw', 'a late withdrawal answer must not pull the member away from another page');
+    ok(await p.locator('#toast.show').count() === 1, 'but the member is still told the result');
+    // 5. deposit: one request for a double tap, a rejected one leaves the page usable
+    await p.evaluate(() => uiGo('deposit', null, { fast: true })); await p.waitForTimeout(1000);
+    await p.fill('#depAmount', '15000'); await p.fill('#depPhone', '0771234567'); env.posts.length = 0;
+    env.routes['/deposit/marzpay'] = async () => { await wait(600); return { status: 'error', message: 'Test request rejected' }; };
+    await p.evaluate(() => { depContinue(); depContinue(); }); await p.waitForTimeout(1200);
+    eq(env.posts.filter(x => x[0] === '/deposit/marzpay').length, 1, 'a double tap sends one recharge');
+    ok(await p.locator('#depSubmitBtn:not([disabled])').count() === 1 && /rejected/.test(await p.locator('#toast').innerText()), 'a rejected recharge re-enables the button and says why');
+    ok(await p.locator('.deposit-steps, .banner-note').count() >= 1, 'payment guidance is on the page');
+    eq(env.errors.concat(env.consoleErrors), [], 'no page errors');
+    console.log('PASS: member app audit (' + n + ' checks, built bundle)');
+  } finally { await env.close(); }
+})().catch(e => { console.error(e); process.exit(1); });

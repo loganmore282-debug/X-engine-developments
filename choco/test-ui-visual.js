@@ -8,7 +8,8 @@
 const fs = require('fs'), path = require('path');
 const kit = require('./ui-kit.js');
 const OUT = process.env.OUT || '/tmp/claude-0/s/928644339500/scratchpad/choco/ui';
-const SHOTS = process.env.SHOTS || '/tmp/claude-0/s/928644339500/scratchpad/choco-design/shots';
+const SHOTS = process.env.SHOTS || [path.join(__dirname, 'design/shots'), '/tmp/claude-0/s/928644339500/scratchpad/choco-design/shots'].find(d => fs.existsSync(d)) || path.join(__dirname, 'design/shots');
+if (!fs.existsSync(SHOTS)) { console.log('SKIP: the design screenshots are not on this machine (' + SHOTS + '). Make them with design/tools/shoot.js, or set SHOTS=<folder>.'); process.exit(0); }
 const LIMIT = Number(process.env.LIMIT || 0.16);
 // name -> [shot file, steps run after the app is up]
 const PAGES = {

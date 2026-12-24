@@ -32,7 +32,7 @@ function load(pre) {
     let code = tag.textContent;
     if (tag.hasAttribute('data-nx-core')) code = (built
       ? require('node:zlib').inflateSync(Buffer.from(tag.textContent.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1], 'base64')).toString()
-      : fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8'))
+      : require('./app-source.js'))
       .replace('var _entryPromise = maybeRotateEntry();', 'var _entryPromise = Promise.resolve();')
       .replace('var _bootPromise = boot();', 'var _bootPromise = Promise.resolve();');
     if (code.trim()) w.eval(code);
@@ -130,17 +130,17 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     eq(shown(w, 'loadingScreen'), false, 'watchdog takes the spinner down');
     eq(shown(w, 'authScreen'), true, 'watchdog shows the login screen');
     // Timing-proof: whether the watchdog fired before or after toasts() swapped notify for a collector, the message is either recorded or on screen.
-    ok(/Could not load the sign-in service|Impossible de charger le service de connexion/.test($(w, 'notifyMsg').textContent) || t.some(m => /Could not load the sign-in service|Impossible de charger le service de connexion/.test(m)), 'watchdog says what is wrong');
+    ok(/Could not load the sign-in service|Impossible de charger le service de connexion/.test($(w, 'toast').textContent) || t.some(m => /Could not load the sign-in service|Impossible de charger le service de connexion/.test(m)), 'watchdog says what is wrong');
     $(w, 'loginPhone').value = '0771234567'; $(w, 'loginPassword').value = 'secret1';
     t.length = 0; await w.doLogin();
     eq(t.length, 1); ok(/not available right now/.test(t[0]) && !/not a function/.test(t[0]), 'login says so instead of throwing: ' + t[0]);
     eq($(w, 'loginBtn').disabled, false, 'login button usable again');
-    ok(/^(Log In|Connexion)$/.test($(w, 'loginBtn').textContent), 'login button label');
+    ok(/^(Log [Ii]n|Connexion|Se connecter)$/.test($(w, 'loginBtn').textContent), 'login button label');
     $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1'; $(w, 'regReferral').value = 'abc';
     w._settings = { otpVerificationEnabled: false, referralRequired: false }; w.eval('STATE.settings={otpVerificationEnabled:false,referralRequired:false}');
     t.length = 0; await w.doRegister();
     ok(t.length === 1 && /not available right now/.test(t[0]), 'sign-up says so too: ' + t[0]);
-    eq($(w, 'regBtn').disabled, false); ok(/^(Register|S'inscrire)$/.test($(w, 'regBtn').textContent), 'register button label');
+    eq($(w, 'regBtn').disabled, false); ok(/^(Register|S'inscrire|Create account|Créer un compte)$/.test($(w, 'regBtn').textContent), 'register button label');
     await closeSoon(dom);
   }
   {
@@ -177,7 +177,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     $(w, 'loginPhone').value = phone; $(w, 'loginPassword').value = setup.pass || 'secret1';
     await w.doLogin(); await sleep(60);
     eq($(w, 'loginBtn').disabled, false, 'login button usable again');
-    ok(/^(Log In|Connexion)$/.test($(w, 'loginBtn').textContent), 'login button label');
+    ok(/^(Log [Ii]n|Connexion|Se connecter)$/.test($(w, 'loginBtn').textContent), 'login button label');
     eq(shown(w, 'loadingScreen'), false, 'no stuck spinner');
     if (expectOpen) { eq(shown(w, 'app'), true, 'app open'); eq(shown(w, 'authScreen'), false); ok(t.some(m => /Login successful/.test(m)), 'says it worked'); }
     else { eq(shown(w, 'app'), false, 'app not open'); eq(shown(w, 'authScreen'), true, 'login screen showing'); ok(t.some(m => expectMsg.test(m)), 'tells the member why: ' + JSON.stringify(t)); }
@@ -258,7 +258,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     await w.doRegister();
     eq(w.eval('window._pendingRegPhone'), '', 'a failed sign-up stages nothing for the next sign-in');
     ok(t.length === 1 && /Check your connection/.test(t[0]) && !/Firebase/.test(t[0]), 'friendly message: ' + t[0]);
-    eq($(w, 'regBtn').disabled, false); ok(/^(Register|S'inscrire)$/.test($(w, 'regBtn').textContent), 'register button label');
+    eq($(w, 'regBtn').disabled, false); ok(/^(Register|S'inscrire|Create account|Créer un compte)$/.test($(w, 'regBtn').textContent), 'register button label');
     await closeSoon(dom);
   }
   {

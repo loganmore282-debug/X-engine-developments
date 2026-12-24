@@ -176,7 +176,7 @@ uiDefine('withdraw', {
         '<p class="help-txt">' + hint + '</p>' +
         '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:4px">' + uiIc('percent', 'ic-16') + 'Fee preview</div><div id="wdFee">' + wdReceiveHtml(WD.amount) + '</div></section>' +
         '<div class="sec-title"><h2>Payout account</h2><a href="#" onclick="uiGo(\'bank\');return false;">' + (w ? 'Change' : 'Add') + uiIc('chevron-right', 'ic-14') + '</a></div>' + wdWalletCard(w) +
-        '<div class="banner-note mt16">' + uiIc('clock') + '<span>' + (win.enabled ? 'Withdraw time: ' + esc(win.from) + ' to ' + esc(win.to) + '.' : 'Withdrawals can be requested at any time of day.') + (Number(s.maxWithdrawalsPerDay) > 0 ? ' Up to ' + Number(s.maxWithdrawalsPerDay) + ' requests per day.' : '') + '</span></div>',
+        '<div class="banner-note mt16">' + uiIc('clock') + '<span>' + (win.enabled ? 'Withdraw time: ' + esc(win.from) + ' to ' + esc(win.to) + '.' : 'Withdrawals can be requested at any time of day.') + '</span></div><div class="banner-note mt12">' + uiIc('info') + '<span>One cash-out at a time — once it is paid you can request the next.' + (Number(s.maxWithdrawalsPerDay) > 0 ? ' Up to ' + Number(s.maxWithdrawalsPerDay) + ' per day.' : '') + '</span></div>',
       cta: '<button class="btn btn-red btn-lg btn-block" id="witSubmitBtn" onclick="wdStart()">Withdraw <span id="wdCtaAmt">' + (WD.amount ? uiMoney(WD.amount) : '') + '</span></button>' };
   },
   mount(){ const i = document.getElementById('witAmount'); if (i) i.addEventListener('input', () => wdSync()); },
@@ -238,9 +238,10 @@ async function wdSubmit(v, pin){
   }
   if (STATE.account) STATE.account.walletBalance = Math.max(0, (Number(STATE.account.walletBalance) || 0) - v.amount);
   const pct = withdrawalFeePct(uiSet()), net = Number.isFinite(Number(r.net)) && r.net !== null ? Number(r.net) : v.amount - Math.round(v.amount * pct / 100);
-  uiCloseSheets(); WD.amount = 0; DATA.at = {};
+  const here = UI.cur === 'withdraw'; WD.amount = 0; DATA.at = {};
   notify('Withdraw of ' + uiMoney(v.amount) + ' is processing. You will receive ' + uiMoney(net) + ' after the ' + pct + '% charge.', null, 'ok');
-  uiGo('transactions', null, { fast: true });
+  // a late answer must not pull the member away from whatever page they moved on to meanwhile
+  if (here) { uiCloseSheets(); uiGo('transactions', null, { fast: true }); }
   return true;
 }
 var _withdrawSubmitting = false;

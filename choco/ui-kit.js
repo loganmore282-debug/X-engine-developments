@@ -20,7 +20,7 @@ function fixtures(rk) {
   const ug = rk === 'ug', R = REGIONS[rk], k = ug ? 1 : 1 / 6;
   const m = (n) => ug ? n : Math.round(n / 6 / 50) * 50;
   const settings = {
-    minDeposit: m(30000), minWithdraw: m(20000), withdrawFeePct: 15, withdrawMultiple: m(5000), commL1: 20, commL2: 5, commL3: 1, annEnabled: false, annTitle: 'Welcome', annBody: 'Our daily lucky draw is live at 07:00 PM. Check in every day to collect tokens and win cash or points.',
+    minDeposit: m(30000), minWithdraw: ug ? 20000 : 3500, withdrawFeePct: 15, withdrawMultiple: ug ? 5000 : 1000, commL1: 20, commL2: 5, commL3: 1, annEnabled: false, annTitle: 'Welcome', annBody: 'Our daily lucky draw is live at 07:00 PM. Check in every day to collect tokens and win cash or points.',
     depositPayAEnabled: true, openingCountdownEnabled: false, maintenanceMode: false, referralRequired: false, brandName: 'Choco', checkinBonus: m(500), welcomeBonus: m(5500),
     whatsappGroup: 'https://whatsapp.com/channel/choco', supportEmail: 'support@choco.example.com', supportHours: '08:00 - 20:00',
     manualPay: !ug, turntableEnabled: false, launchAt: Date.now() - 118 * 864e5, launchDate: '2026-08-27', withdrawalPinRequired: true, pointsEnabled: true, wheelEnabled: true, wheelDrawTime: '19:00',
@@ -102,6 +102,8 @@ async function start(opts) {
   const fx = fixtures(rk);
   const env = { rk, port, fx, routes: Object.assign({}, fx.R0), posts: [], calls: [], errors: [], consoleErrors: [], browser, web };
   env.url = 'http://127.0.0.1:' + port + '/index.html';
+  // Replace keys of /public/settings (null deletes a key) before a page is opened.
+  env.setSettings = function (o) { const cur = env.routes['/public/settings']; const st = Object.assign({}, cur.settings, o); for (const k of Object.keys(st)) if (st[k] === null) delete st[k]; env.routes['/public/settings'] = Object.assign({}, cur, { settings: st }); };
   env.ctxOpts = Object.assign({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, serviceWorkers: 'block', timezoneId: rk === 'ug' ? 'Africa/Kampala' : 'Africa/Abidjan', locale: rk === 'ug' ? 'en-GB' : 'fr-FR', reducedMotion: 'reduce' }, opts.ctx || {});
   env.open = async function (o) {
     o = o || {};

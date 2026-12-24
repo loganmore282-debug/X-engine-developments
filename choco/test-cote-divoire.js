@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-const member = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8');
+const member = require('./app-source.js');
 const shell = fs.readFileSync(path.join(__dirname, 'user-src/index.html'), 'utf8');
 const panel = fs.readFileSync(path.join(__dirname, 'admin-src/index.html'), 'utf8');
 function fn(src, name) {
@@ -37,7 +37,7 @@ assert.match(member, /ci: \{ key: 'ci', name: "Côte d'Ivoire", currency: 'XOF',
 assert.match(member, /var LANG = REGION\.defaultLang \|\| 'en';/); assert.match(member, /var LANG_ALLOWED = \[REGION\.defaultLang \|\| 'en'\];/, "the language is the country's own, nothing else is allowed");
 for (const id of ['login', 'reg']) assert.match(shell, new RegExp('id="' + id + 'Dial" onclick="openCountryPicker\\(this\\)"'), id + ' country button');
 assert.match(shell, /<html lang="fr"[^>]*>/, 'the shell starts in French (the default country); the app sets the language from the country at start');
-assert.match(shell, /id="langBtn"/, 'the language button exists (hidden because there is only one language per country)');
+assert.doesNotMatch(shell, /id="langBtn"|id="langRow"/, 'no language switcher anywhere: the language follows the country');
 // the table: a French cell for every row, placeholders intact, no cell that just repeats English
 const a = member.indexOf('var LANG_ROWS = ['), b = member.indexOf('// ==== I18N TABLE: SHARED WITH THE ADMIN PANEL - END');
 const { LANG_ROWS, LANG_PATTERNS } = new Function(member.slice(a, b) + ';return {LANG_ROWS, LANG_PATTERNS}')();

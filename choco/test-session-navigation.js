@@ -13,7 +13,7 @@ function load(panel){
   for(const tag of w.document.scripts){
     if(tag.src||tag.type==='module'||tag.type==='application/ld+json')continue;
     let code=tag.textContent;
-    if(tag.hasAttribute('data-nx-core'))code=fs.readFileSync(__dirname+'/user-src/original_module.js','utf8')
+    if(tag.hasAttribute('data-nx-core'))code=require('./app-source.js')
       .replace('var _entryPromise = maybeRotateEntry();','var _entryPromise = Promise.resolve();')
       .replace('var _bootPromise = boot();','var _bootPromise = Promise.resolve();');
     if(code.trim())w.eval(code);
@@ -34,9 +34,10 @@ function load(panel){
   await tick();assert.equal(calls,1,'concurrent member reads share one request');
   wait.resolve({status:200,json:async()=>({status:'success'})});await one;
   w.fetch=async()=>({status:200,json:async()=>({status:'success',settings:{}})});
-  w.eval('STATE.page="assets"');let navigations=0;w.showPage=()=>navigations++;
-  w.navigatePage('assets');assert.equal(navigations,0);
-  w.navigatePage('network');assert.equal(navigations,1);
+  // a tap on the tab you are already on does not navigate again; another page does
+  w.eval('UI.cur="shop"');let navigations=0;w.uiGo=()=>navigations++;
+  w.navigatePage('shop');assert.equal(navigations,0);
+  w.navigatePage('team');assert.equal(navigations,1);
   now+=16*60*1000;w.dispatchEvent(new w.Event('pageshow'));await tick();
   assert.equal(signedOut,0,'member remains signed in past the old 15-minute limit');
   assert(w.sessionStorage.getItem('choco_member_session'));

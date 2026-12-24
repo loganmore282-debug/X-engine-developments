@@ -40,8 +40,8 @@ const srv = http.createServer((q, r) => { let f = path.join(ROOT, q.url.split('?
     ok(r.none === r.here, 'no domain set: the link keeps the address the app is open on');
     ok(r.other === r.here, 'app open on another domain: link keeps that address');
     ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
-    const modSrc = fs.readFileSync(path.join(__dirname, 'user-src/original_module.js'), 'utf8');
-    ok(/const link = code \? `\$\{shareOrigin\(\)\}\/code=\$\{encodeURIComponent\(code\)\}` : ''/.test(modSrc), 'the copied link is <address>/code=<code>');
+    const modSrc = require('./app-source.js');
+    ok(/shareOrigin\(\) \+ '\/code=' \+ encodeURIComponent\(/.test(modSrc), 'the copied link is <address>/code=<code>');
     ok(!/share\.html\?v=\$\{/.test(modSrc), 'the long share.html?v=...&code=... link is no longer built');
     const cap = (pathname, search) => new Function('location', 'URLSearchParams', 'STATE', '$', modSrc.slice(modSrc.indexOf('function captureReferralFromUrl(){'), modSrc.indexOf('// Whether Sign Up demands a referral code.')) + ';captureReferralFromUrl();return STATE.refCode || null;')({ pathname, search: search || '', hash: '' }, URLSearchParams, {}, () => ({ value: '', style: {} }));
     ok(cap('/code=qbnt7kcf') === 'qbnt7kcf', 'the app reads the code off /code=qbnt7kcf');

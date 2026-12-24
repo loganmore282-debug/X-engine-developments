@@ -118,7 +118,7 @@ function uiFormBusy(){ const a = document.activeElement; return !!(a && /^(INPUT
 function uiOnAccountChanged(){
   const def = UI_PAGES[UI.cur];
   uiPatchBalances();
-  if (!def || def.static || UI.sheets.length || UI.dialog || uiFormBusy() || document.body.classList.contains('skel')) return;
+  if (!def || def.static || def.keepOnAccount || UI.sheets.length || UI.dialog || uiFormBusy() || document.body.classList.contains('skel')) return;
   uiRepaint();
 }
 function uiOnSettingsChanged(){ const def = UI_PAGES[UI.cur]; if (def && def.onSettings && !UI.sheets.length && !uiFormBusy()) def.onSettings(); }

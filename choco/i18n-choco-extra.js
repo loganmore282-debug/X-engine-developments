@@ -4,6 +4,8 @@
 module.exports = {
   rows: {
     'Daily Check-In': 'Bonus du jour', 'Invite Friends': 'Inviter des amis', 'My Products': 'Mes produits', 'Help Center': "Centre d'aide", 'Gift Code': 'Code cadeau', 'Lucky Draw': 'Tirage', 'VIP Level': 'Niveau VIP', 'My Points': 'Mes points',
+    'Cashback pending': 'Cashback en attente', 'Cashback received': 'Cashback reçu',
+    'One cash-out at a time — once it is paid you can request the next.': 'Un retrait à la fois : une fois payé, vous pouvez demander le suivant.',
     'Need help?': "Besoin d'aide ?", 'Win cash and points every day': "Gagnez de l'argent et des points chaque jour", 'Minutes': 'Minutes', 'LIVE': 'EN DIRECT',
     'Transactions': 'Transactions', 'Notifications': 'Notifications', 'Promotions': 'Promotions', 'Main': 'Principal', 'Points': 'Points', 'Every day': 'Chaque jour',
     'Within the total return': 'Inclus dans le rendement total', 'Instantly': 'Instantané', 'None': 'Aucun', 'Your full return has been paid out.': 'Votre rendement total a été versé.',
@@ -48,6 +50,7 @@ module.exports = {
     '{0} slot on the wheel': '{0} case sur la roue', '{0} slots on the wheel': '{0} cases sur la roue', '{0} Points': '{0} points', '{0} points': '{0} points', '{0} Point': '{0} point',
     'Buy a product of {0} or more: {1} token': 'Achetez un produit de {0} ou plus : {1} jeton', 'Buy a product of {0} or more: {1} tokens': 'Achetez un produit de {0} ou plus : {1} jetons',
     'Every {0} friends who buy: {1} token': 'Tous les {0} amis qui achètent : {1} jeton', 'Every {0} friends who buy: {1} tokens': 'Tous les {0} amis qui achètent : {1} jetons',
+    'One cash-out at a time — once it is paid you can request the next. Up to {0} per day.': 'Un retrait à la fois : une fois payé, vous pouvez demander le suivant. Jusqu’à {0} par jour.',
     'Minimum deposit {0}.': 'Dépôt minimum {0}.', 'The minimum deposit is {0}. Deposits are credited after the payment is confirmed.': 'Le dépôt minimum est de {0}. Les dépôts sont crédités après la confirmation du paiement.',
     'The minimum withdrawal is {0} in multiples of {1}. A {2}% service fee applies.': "Le retrait minimum est de {0}, par multiples de {1}. Des frais de service de {2} % s'appliquent.",
     'Total invested {0}': 'Total investi {0}', 'Team size {0}': "Taille de l'équipe {0}", 'Invest {0} more to reach VIP {1}': 'Investissez encore {0} pour atteindre VIP {1}', 'Add {0} more members to reach VIP {1}': 'Ajoutez encore {0} membres pour atteindre VIP {1}',

@@ -70,7 +70,7 @@ function homeLiveCard(){
     '<div class="rt"><small>Launched On</small><b>' + uiDateShort(at) + '</b><span class="pill pill-live">LIVE</span></div></section>';
 }
 uiDefine('home', {
-  nav: 'home', title: 'Home',
+  nav: 'home', title: 'Home', keepOnAccount: true,
   async load(){ await Promise.all([loadUnread(), loadImages(), loadSettings(20000), loadAccount(5000)]); },
   render(){
     const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small><img src="art/' + img + '.svg" alt=""></a>';

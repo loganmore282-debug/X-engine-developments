@@ -1,50 +1,33 @@
 'use strict';
-// Announcement dialog: WhatsApp + Telegram group buttons (no email).
-// Support page: WhatsApp, Telegram group, Telegram customer service, email.
-// Drives the real source in JSDOM (and the built bundle with --built).
-const fs = require('node:fs'), zlib = require('node:zlib'), assert = require('node:assert/strict');
-const { JSDOM } = require('jsdom');
-const built = process.argv.includes('--built');
-const html = fs.readFileSync(__dirname + (built ? '/user/index.html' : '/user-src/index.html'), 'utf8');
-const source = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
-const dom = new JSDOM(html, { url: 'https://app.choco.example.com/', runScripts: 'outside-only', pretendToBeVisual: true });
-const w = dom.window, d = w.document;
-w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = () => {}; w.matchMedia = () => ({ matches: true, addListener() {}, removeListener() {} });
-w.fetch = async () => ({ json: async () => ({ status: 'success', settings: {}, products: [], messages: [] }) }); w.open = () => null;
-for (const s of d.scripts) {
-  if (s.type === 'module' || s.src) continue;
-  if (s.hasAttribute('data-nx-core')) w.eval(built ? zlib.inflateSync(Buffer.from(s.textContent.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1], 'base64')).toString() : source.replace('var _entryPromise', 'var _entryPromise'));
-  else if (s.textContent.trim()) w.eval(s.textContent);
-}
-let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); };
+// Announcement sheet and Help Center contact cards (Choco member app, real built page in Chromium, API stubbed).
+// The announcement shows the admin's title and text with Cancel + Learn More; the Help Center shows one card per contact link the admin set and hides the blank ones; no email anywhere.
+const assert = require('node:assert/strict'); const kit = require('./ui-kit.js');
+let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) => { n++; assert.deepEqual(a, b, m); };
 (async () => {
-  await new Promise(r => setTimeout(r, 30));
-  w.eval('STATE.page="home";STATE.settings={annEnabled:true,annTitle:"Hello",annBody:"Body",whatsappGroup:"https://chat.whatsapp.com/abc",telegramGroup:"https://t.me/grp",supportTelegram:"https://t.me/agent",supportEmail:"help@x.com",supportHours:"8-5"}');
-  w.maybeShowAnnouncement();
-  const links = [...d.querySelectorAll('#annSheet .ann-cta a')];
-  assert.deepEqual(links.map(a => a.className), ['whatsapp', 'telegram'], 'dialog: WhatsApp and Telegram group, nothing else'); n++;
-  assert.equal(links[1].getAttribute('href'), 'https://t.me/grp'); n++;
-  ok(/Telegram Group/.test(links[1].textContent) && links[1].querySelector('svg'), 'Telegram button has its label and icon');
-  ok(!/mailto|Email/i.test(d.getElementById('annSheet').innerHTML), 'no email in the dialog');
-  w.eval('STATE.settings.telegramGroup=""'); w.maybeShowAnnouncement();
-  assert.deepEqual([...d.querySelectorAll('#annSheet .ann-cta a')].map(a => a.className), ['whatsapp'], 'a blank Telegram group hides its button'); n++;
-  w.closeAnnouncement();
-  w.eval('STATE.settings.telegramGroup="https://t.me/grp"'); w.openSupportSheet();
-  const rows = [...d.querySelectorAll('.support-row')];
-  assert.deepEqual(rows.map(r => r.querySelector('.t1').textContent), ['WhatsApp Channel', 'Telegram Group', 'Telegram Customer Service'], 'support page rows (no email)'); n++;
-  assert.deepEqual(rows.map(r => r.getAttribute('href')), ['https://chat.whatsapp.com/abc', 'https://t.me/grp', 'https://t.me/agent']); n++;
-  ok(rows[1].querySelector('.support-row-icon.telegram svg') && rows[2].querySelector('.support-row-icon.telegram svg'), 'both Telegram rows carry the Telegram icon');
-  ok(rows[1].target === '_blank' && rows[2].target === '_blank', 'Telegram links open outside the app');
-  w.closeSheet && w.closeSheet();
-  w.eval('STATE.settings.supportTelegram="";STATE.settings.telegramGroup=""'); w.openSupportSheet();
-  assert.deepEqual([...d.querySelectorAll('.support-row .t1')].map(e => e.textContent), ['WhatsApp Channel'], 'blank links are hidden'); n++;
-  // Home Support tile: opens the group; email is gone everywhere
-  ok(!/mailto|Email/i.test(String(w.openSupportGroup) + String(w.openSupportSheet) + String(w.paintForgotSupport)) && typeof w.openSupportMail === 'undefined', 'no email in the support code (a saved supportEmail is ignored)');
-  const opened = []; w.open = u => { opened.push(u); return {}; };
-  w.eval('STATE.settings={telegramGroup:"https://t.me/grp",whatsappGroup:"https://chat.whatsapp.com/abc"}'); w.openSupportGroup();
-  w.eval('STATE.settings={whatsappGroup:"https://chat.whatsapp.com/abc"}'); w.openSupportGroup();
-  assert.deepEqual(opened, ['https://t.me/grp', 'https://chat.whatsapp.com/abc'], 'Support opens the Telegram group, else the WhatsApp group'); n++;
-  const toasts = []; w.notify = m => toasts.push(m); w.eval('STATE.settings={}'); w.openSupportGroup();
-  ok(toasts.length === 1 && /group is not set up/.test(toasts[0]) && !/email/i.test(toasts[0]), 'no group set: says the group is not set up (no email wording)');
-  console.log(`PASS: announcement and support contact links (${n} checks${built ? ', built bundle' : ''})`); process.exit(0);
+  const env = await kit.start({ region: 'ug' });
+  try {
+    env.setSettings({ annEnabled: true, annTitle: 'Hello members', annBody: 'Read https://example.com/news now', whatsappGroup: 'https://chat.whatsapp.com/abc', telegramGroup: 'https://t.me/grp', supportTelegram: 'https://t.me/agent', supportEmail: 'help@x.com', supportHours: '8:00 AM - 8:00 PM' });
+    let p = await env.open({ signed: true, wait: 3500 });
+    ok(await p.locator('#annSheet').count() === 1, 'the announcement opens on Home');
+    const sheet = await p.locator('#annSheet').innerText();
+    ok(/Hello members/.test(sheet) && /Read .*now/.test(sheet), 'the announcement shows the admin title and text');
+    eq(await p.locator('#annSheet button').allInnerTexts(), ['Cancel', 'Learn More'], 'Cancel and Learn More buttons');
+    ok(await p.locator('#annSheet a[href="https://example.com/news"]').count() === 1, 'links inside the text are tappable');
+    ok(!/mailto|help@x\.com/i.test(await p.locator('#annSheet').innerHTML()), 'no email in the announcement');
+    await p.locator('#annSheet button', { hasText: 'Learn More' }).click(); await p.waitForTimeout(1200);
+    eq(await p.evaluate(() => UI.cur), 'about', 'Learn More opens About');
+    await p.evaluate(() => uiGo('help', null, { fast: true })); await p.waitForTimeout(900);
+    const cards = await p.locator('a.card.pad[target=_blank]').evaluateAll(els => els.map(e => [e.querySelector('b').textContent, e.getAttribute('href')]));
+    eq(cards, [['WhatsApp Channel', 'https://chat.whatsapp.com/abc'], ['Customer Service', 'https://t.me/agent'], ['Telegram Group', 'https://t.me/grp']], 'Help Center cards, in order, with the admin links');
+    ok(/8:00 AM - 8:00 PM/.test(await p.locator('main, #pageHost').first().innerText()), 'working hours are shown');
+    ok(!/mailto|help@x\.com/i.test(await p.locator('#pageHost').innerHTML()), 'no email on the Help Center');
+    await p.context().close();
+    env.setSettings({ annEnabled: false, telegramGroup: null, supportTelegram: null });
+    p = await env.open({ signed: true, wait: 3000 });
+    ok(await p.locator('#annSheet').count() === 0, 'announcement off: nothing opens');
+    await p.evaluate(() => uiGo('help', null, { fast: true })); await p.waitForTimeout(900);
+    eq(await p.locator('a.card.pad[target=_blank] b').allInnerTexts(), ['WhatsApp Channel'], 'blank links are hidden');
+    eq(env.errors.concat(env.consoleErrors), [], 'no page errors');
+    console.log('PASS: announcement and support contact links (' + n + ' checks)');
+  } finally { await env.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

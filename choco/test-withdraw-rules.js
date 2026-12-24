@@ -340,12 +340,12 @@ const REQ = { amount: 10000, network: 'MTN Mobile Money', phone: '0770000001', p
   ck(r.code === 400 && /limit of 1/.test((r.replied || {}).message || ''), `a paid one today still does (${r.code})`);
 
   console.log('\n— the app no longer promises hours nobody keeps —');
-  const mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
+  const mod = require('./app-source.js');
   ck(!/Withdrawal time: 06:00:00 - 17:00:00/.test(mod),
      'the hardcoded "Withdrawal time: 06:00:00 - 17:00:00." line is gone');
   ck(!/There is no limit to the number of withdrawals/.test(mod),
      'and so is "There is no limit to the number of withdrawals"');
-  ck(/withdrawHoursLine\(/.test(mod), 'the hours line is built from the real setting');
+  ck(/Withdraw time: ' \+ esc\(win\.from\) \+ ' to ' \+ esc\(win\.to\)/.test(mod) && /withdrawWindow\(s\)/.test(mod), 'the hours line is built from the real setting');
   ck(/One cash-out at a time/.test(mod), 'and the one-at-a-time rule is stated to the member');
 
   console.log('\n— admin can set it —');
@@ -372,7 +372,7 @@ const REQ = { amount: 10000, network: 'MTN Mobile Money', phone: '0770000001', p
      'a member marked unrestricted is not refused for the hours, anyone else still is');
   ck(/app\.post\('\/admin\/user\/withdraw-anytime'[\s\S]{0,200}verifyOwner\(req\)[\s\S]{0,400}typeof req\.body\.enabled !== 'boolean'/.test(src),
      'only the owner can switch it, and only with a real true/false');
-  ck(/withdrawAnytime: u\.withdrawAnytime === true/.test(src) && /withdrawAnytime\) return \{ enabled: false, open: true/.test(fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8')),
+  ck(/withdrawAnytime: u\.withdrawAnytime === true/.test(src) && /withdrawAnytime\) return \{ enabled: false, open: true/.test(mod),
      'the account tells the app, which then shows that member no hours');
   console.log(bad ? `\n${bad} FAILED` : '\nwithdraw rules: all cases pass');
   process.exit(bad ? 1 : 0);

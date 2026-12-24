@@ -35,7 +35,7 @@ const ENGLISH_WORDS = /\b(Log in|Login|Password|Sign up|Register|Phone number|Co
   let ctx = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', timezoneId: 'Africa/Kampala', locale: 'en-GB' });
   let p = await memberPage(ctx, 8871);
   ok(/256/.test(await txt(p, '#loginDial')), 'Uganda by default in a Kampala browser: ' + await txt(p, '#loginDial'));
-  ok(await p.$('#loginDial svg.flag'), 'a flag shows on the login country button');
+  ok(await p.$('#loginDial img.flag'), 'a flag shows on the login country button');
   let body = await p.evaluate(() => document.body.innerText);
   ok(!FRENCH_WORDS.test(body), 'no French on the Uganda sign-in page'); ok(ENGLISH_WORDS.test(body), 'English on the Uganda sign-in page');
   await p.screenshot({ path: path.join(SHOTS, 'login-uganda-default.png') });
@@ -57,7 +57,7 @@ const ENGLISH_WORDS = /\b(Log in|Login|Password|Sign up|Register|Phone number|Co
   ok(ENGLISH_WORDS.test(body) && !FRENCH_WORDS.test(body), 'and the page is English again');
   // 4. the sign-up page has the same picker and follows
   await p.evaluate(() => showAuthTab('register')); await p.waitForTimeout(600);
-  ok(await p.$('#regDial svg.flag'), 'a flag shows on the sign-up country button'); ok(/256/.test(await txt(p, '#regDial')), 'sign-up shows +256 in Uganda');
+  ok(await p.$('#regDial img.flag'), 'a flag shows on the sign-up country button'); ok(/256/.test(await txt(p, '#regDial')), 'sign-up shows +256 in Uganda');
   await p.screenshot({ path: path.join(SHOTS, 'register-uganda.png') });
   await p.click('#regDial'); await p.click('#countryPicker [data-country="ci"]'); await p.waitForTimeout(1000);
   ok(/225/.test(await txt(p, '#regDial')), 'sign-up switched to +225: ' + await txt(p, '#regDial') + ' / ' + await p.evaluate(() => localStorage.getItem('choco_region'))); await p.screenshot({ path: path.join(SHOTS, 'register-cote-divoire.png') });

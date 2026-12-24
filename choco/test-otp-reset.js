@@ -32,8 +32,8 @@ const res = () => ({ code: 200, body: null, status(c) { this.code = c; return th
   r = await confirm({ phone: '0770000001', newPassword: 'abcdef', ticket: 'nope' }); ok(r.code === 400 && r.body.code === 'OTP_REQUIRED', 'reset without a valid code is refused with the switch off');
   ticketOk = true; r = await confirm({ phone: '0770000001', newPassword: 'abcdef', ticket: 'good' }); ok(r.code === 200 && r.body.status === 'success', 'reset with a valid code works with the switch off');
   // client: the form is never replaced by a support message
-  const page = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8'), mod = fs.readFileSync(__dirname + '/user-src/original_module.js', 'utf8');
+  const page = fs.readFileSync(__dirname + '/user-src/index.html', 'utf8'), mod = require('./app-source.js');
   ok(!/forgotSupportGroup/.test(page + mod), 'no support-message replacement for Forgot Password');
-  ok(/forgotFormGroup/.test(page), 'the form is still there');
+  ok(/id="forgotStep1"/.test(page) && /id="forgotPhone"/.test(page), 'the form is still there');
   console.log(`PASS: no SMS codes; Forgot Password points to Support (${checks} checks)`); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
