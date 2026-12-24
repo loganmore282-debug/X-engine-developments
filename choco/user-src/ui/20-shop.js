@@ -4,10 +4,10 @@
 function uiKv(a, b){ return '<div class="kv"><span>' + a + '</span><b>' + b + '</b></div>'; }
 function uiSeg(items, on){ return '<div class="seg" data-tabs>' + items.map((t, i) => '<button class="' + (i === on ? 'on' : '') + '" data-tab="' + i + '">' + t + '</button>').join('') + '</div>'; }
 function uiEmpty(img, title, text, btn){
-  return '<div class="card empty" style="margin-top:6px"><img src="art/' + img + '.svg" alt=""><h3>' + title + '</h3><p>' + text + '</p>' + (btn || '') + '</div>';
+  return '<div class="card empty" style="margin-top:6px">' + artImg('empty' + String(img).replace(/^empty-/, ''), img + '.svg', { w: 140, h: 120 }) + '<h3>' + title + '</h3><p>' + text + '</p>' + (btn || '') + '</div>';
 }
 function uiLoadError(retry){
-  return '<div class="card empty load-error" style="margin-top:6px"><img src="art/empty-box.svg" alt=""><h3>Could not load</h3><p>Check your connection and try again.</p><button class="btn btn-red btn-sm" onclick="' + (retry || 'uiReload()') + '">Try again</button></div>';
+  return '<div class="card empty load-error" style="margin-top:6px">' + artImg('emptybox', 'empty-box.svg', { w: 140, h: 120 }) + '<h3>Could not load</h3><p>Check your connection and try again.</p><button class="btn btn-red btn-sm" onclick="' + (retry || 'uiReload()') + '">Try again</button></div>';
 }
 function uiReload(){ DATA.at = {}; uiGo(UI.cur, UI.params, { replace: true }); }
 window.uiReload = uiReload;

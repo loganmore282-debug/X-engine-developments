@@ -20,9 +20,7 @@ async function loadSettings(maxAge){
 async function loadProducts(maxAge, filter){
   return dataGet('products', '/public/products', r => { STATE.products = r.products || []; }, maxAge);
 }
-async function loadImages(maxAge){
-  return dataGet('images', '/public/choco-images', r => { STATE.images = r; if (r.logo) STATE.brandLogo = r.logo; }, maxAge || 60000);
-}
+async function loadImages(maxAge){ return loadArt(false); }
 async function loadOrders(filter, maxAge){
   const f = filter || 'all';
   return dataGet('orders:' + f, '/orders?filter=' + f, r => { STATE.orders = STATE.orders || {}; STATE.orders[f] = { orders: r.orders || [], counts: r.counts || {}, totals: r.totals || {} }; }, maxAge);
@@ -84,7 +82,8 @@ function uiProduct(p){
 }
 function uiProducts(){ return (STATE.products || []).map(uiProduct); }
 function uiProductByKey(k){ return uiProducts().find(p => p.key === k) || null; }
-function uiProductPic(p){ if (p.image) return '<img src="' + uiEscAttr(p.image) + '" alt="' + uiEscAttr(p.name) + '" loading="lazy">'; const i = (uiProducts().findIndex(x => x.key === p.key) % 6) + 1; return '<img src="art/product-' + i + '.svg" alt="' + uiEscAttr(p.name) + '">'; }
+// A product's own picture (an address from the server, never a data: blob), else the default for its place in the list (Pictures tab: product1..product6), else the built-in art.
+function uiProductPic(p){ if (p.image) return '<img src="' + uiEscAttr(p.image) + '" alt="' + uiEscAttr(p.name) + '" width="450" height="450" decoding="async" loading="lazy">'; const i = (uiProducts().findIndex(x => x.key === p.key) % 6) + 1; return artImg('product' + i, 'product-' + i + '.svg', { alt: p.name, w: 150, h: 150, lazy: true }); }
 
 // ── small shared helpers (phone display, copy) ───────────────────────────────
 // "+256 771 234 567" / "+225 07 48 31 92 56" from whatever the server stored.

@@ -100,7 +100,8 @@ var _regionReloadSeq = 0;
 async function reloadRegionPublicData(){
   const seq = ++_regionReloadSeq;
   try {
-    const [s, p, b] = await Promise.all([api('/public/settings'), api('/public/products'), api('/public/banner')]);
+    artLoadCached(); artApplyStatic();
+    const [s, p, b] = await Promise.all([api('/public/settings'), api('/public/products'), api('/public/banner'), loadArt(true).catch(() => false)]);
     if (seq !== _regionReloadSeq) return;
     if (s && s.status === 'success') { STATE.settings = s.settings || {}; if (STATE.settings.region) applyRegion(STATE.settings.region); applyBrandName(); }
     STATE.products = p && p.status === 'success' ? p.products : [];
@@ -1447,6 +1448,8 @@ var LANG_ROWS = [
   ["Link", '', '', "Lien", '', '', ''],
   ["Share link", '', '', "Partager le lien", '', '', ''],
   ["Save QR", '', '', "Enregistrer le QR", '', '', ''],
+  ["QR code to sign up with your invite link", '', '', "Code QR pour s'inscrire avec votre lien d'invitation", '', '', ''],
+  ["QR code that opens the app", '', '', "Code QR qui ouvre l'application", '', '', ''],
   ["Team members", '', '', "Membres de l'équipe", '', '', ''],
   ["Commission summary", '', '', "Résumé des commissions", '', '', ''],
   ["Level 1 · 20%", '', '', "Niveau 1 · 20 %", '', '', ''],
@@ -3246,11 +3249,11 @@ async function boot(){
   // Fired together so Home receives its first data before it paints. The activity ticker is the server's own feed, never generated here.
   const pSettings = api('/public/settings'), pProducts = api('/public/products');
   const pBanner = api('/public/banner');
-  // The admin-uploaded pictures (logo, carousel banners, promo, check-in banner) are heavy: they land underneath and repaint what is on screen.
-  _artPromise = api('/public/choco-images')
-    .then(ci => { if (ci && ci.status === 'success') { STATE.images = ci; STATE.brandLogo = ci.logo || null; try { if (UI.cur === 'home' && !UI.sheets.length) uiRepaint(); } catch (_) {} } })
-    .catch(() => {});
-  const [s, p, b] = await Promise.all([ pSettings, pProducts, pBanner ]);
+  // The pictures the owner uploaded for this country: the list is a few hundred bytes (one address per picture, see ui/02-art.js), so it is fetched with
+  // everything else and the page is painted with it. The copy kept from the last visit paints first, so a repeat visit never flashes the built-in art.
+  artLoadCached(); artApplyStatic();
+  _artPromise = loadArt(true).catch(() => false);
+  const [s, p, b] = await Promise.all([ pSettings, pProducts, pBanner, withTimeout(_artPromise, 2500) ]);
   STATE.settings = s.status === 'success' ? s.settings : {};
   // The region that owns this address, so sign-up and the product list read in the right currency before anybody has signed in.
   // Replaced by the MEMBER's own region the moment /account lands (enterApp).

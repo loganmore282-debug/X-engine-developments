@@ -36,9 +36,13 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|jeton)\b/i;
   for (const [name, mut] of [['unknown tile', v => { v.tiles.push({ key: 'nope', enabled: true }); }], ['javascript link', v => { v.fab.target = 'javascript:alert(1)'; }], ['unknown slot', v => { v.banners.hero[0].slot = 'x'; }], ['repeated tile', v => { v.tiles.push(v.tiles[0]); }], ['unknown quick action', v => { v.quickActions = [{ key: 'bomb' }]; }], ['data link', v => { v.appDownload.apkUrl = 'data:text/html,x'; }]]) {
     const bad = JSON.parse(JSON.stringify(next)); mut(bad); r = await h.admin('POST', '/admin/features/config', { section: 'ui', value: bad }, 'ug'); h.eq(r.s, 400, name + ' refused'); }
   r = await h.call('GET', '/public/choco-images?region=ug'); h.ok(r.j && ('promo' in r.j) && ('home' in r.j), 'the images answer has the promo and home slots', Object.keys(r.j || {}));
-  const tiny = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-  r = await h.admin('POST', '/admin/choco-image/set', { slot: 'promo', image: tiny }, 'ug'); h.eq(r.s, 200, 'promo picture uploaded');
-  r = await h.call('GET', '/public/choco-images?region=ug'); h.ok(String(r.j.promo || '').startsWith('data:image/png'), 'and served', Object.keys(r.j));
+  // a real 64 x 64 PNG (the picture rules refuse anything under 16 pixels, and a 1 x 1 test picture is a mistake in production)
+  const zlib = require('zlib'), crc = require('./art').crc32; const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(4); o.writeUInt32BE(d.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(b, 0, b.length)); return Buffer.concat([o, b, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(64, 0); ihdr.writeUInt32BE(64, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc(64 * (1 + 64 * 3), 0x7f);
+  const tiny = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+  r = await h.admin('POST', '/admin/choco-image/set', { slot: 'promo', image: tiny }, 'ug'); h.eq(r.s, 200, 'promo picture uploaded', r.j);
+  r = await h.call('GET', '/public/choco-images?region=ug'); h.ok(/\/public\/art\/promo\.png\?region=ug&v=[0-9a-f]{12}$/.test(String(r.j.promo || '')), 'and served as a picture address, not a data: blob', Object.keys(r.j));
   r = await h.call('GET', '/public/choco-images?region=ci'); h.ok(!r.j.promo, "but not in the other country");
 
   // ── check-in calendar + ladder ──
