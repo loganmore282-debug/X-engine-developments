@@ -1,6 +1,6 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons.
-const CACHE = 'choco-admin-shell-v2';
-const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png', '/vendor/firebase-app-compat.js', '/vendor/firebase-messaging-compat.js'];
+const CACHE = 'choco-admin-shell-v3';
+const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 // The uploaded icon, served by Choco backend. manifest.json and index.html's
 // <link rel="icon"> point here too; the local /icon-*.png above stay only as
 // the offline shell copy. Before this, the admin panel read the PNG that
@@ -8,41 +8,18 @@ const SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512
 // members' app and left the admin's own icon untouched forever.
 const BRAND_ICON = 'https://api.choco.example.com/public/app-icon-192.png';
 
-// Firebase Messaging background handler -- shows a notification for pushes
-// that arrive while the admin panel tab isn't open/focused. Foreground
-// pushes are handled separately by onMessage() in index.html.
-// Firebase 10.12.0 compat builds are served from this origin (admin/vendor/)
-// rather than gstatic: a blocked or flaky third-party host used to stop both
-// this worker and the page from loading Firebase, so push could not start.
-importScripts('/vendor/firebase-app-compat.js');
-importScripts('/vendor/firebase-messaging-compat.js');
-// Keep this in step with FIREBASE_CONFIG in admin-src/index.html. A service
-// worker cannot import page variables, so the public web config is duplicated
-// here deliberately for background messaging.
-firebase.initializeApp({
-  apiKey: "REPLACE_WITH_CHOCO_API_KEY",
-  authDomain: "REPLACE_WITH_CHOCO_PROJECT.firebaseapp.com",
-  projectId: "REPLACE_WITH_CHOCO_PROJECT",
-  storageBucket: "REPLACE_WITH_CHOCO_PROJECT.firebasestorage.app",
-  messagingSenderId: "REPLACE_WITH_CHOCO_SENDER_ID",
-  appId: "REPLACE_WITH_CHOCO_APP_ID",
-});
-const messaging = firebase.messaging();
-// The backend address, derived from BRAND_ICON so there is still exactly one
-// place that moves when the backend does (see set-backend-url.js).
+// The backend address, derived from BRAND_ICON so there is still exactly one place that moves when the backend does (see set-backend-url.js).
 const API_ORIGIN = new URL(BRAND_ICON).origin;
 
-// The server sends DATA-ONLY pushes (title/body live in `data`), so THIS is
-// the only place a notification is created. A message that carries a
-// `notification` block is shown by the Firebase SDK on its own, and showing it
-// here too is what made every alert appear twice -- such a message (an older
-// server) is therefore left to the SDK.
-messaging.onBackgroundMessage((payload) => {
-  const d = payload.data || {};
-  if (payload.notification && !d.title) return;
-  // One notification per event: the same tag replaces rather than stacks, so a
-  // repeated delivery, or the result of an approval, takes the place of the
-  // alert instead of piling up beside it.
+// Web Push: the server sends each alert as a small JSON message straight to the browser's push service (see push.js on the server) and THIS is
+// the only place a notification is created, whether the panel is open or not. Every alert is shown (a browser that gets a push and shows nothing
+// withdraws the permission); an open panel is also told to refresh so the new request is already on screen.
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (_) { try { d = { body: event.data.text() }; } catch (_2) {} }
+  if (!d || typeof d !== 'object') d = {};
+  // One notification per event: the same tag replaces rather than stacks, so a repeated delivery, or the result of an approval, takes the
+  // place of the alert instead of piling up beside it.
   const tag = d.withdrawalId ? 'wd-' + d.withdrawalId : d.depositId ? 'dep-' + d.depositId : undefined;
   const options = {
     body: d.body || '',
@@ -52,14 +29,20 @@ messaging.onBackgroundMessage((payload) => {
     timestamp: Date.now(),
     data: d,
   };
-  // Present only on an OWNER device's copy of a new-withdrawal alert (see
-  // sendAdminPush). Staff devices never receive the flag, the token or the
+  // Present only on an OWNER device's copy of a new-withdrawal alert (see sendAdminPush). Staff devices never receive the flag, the id or the
   // secret, so they never see the button.
   if (d.quickApprove === '1' && d.withdrawalId && d.pushToken && d.secret) {
     options.actions = [{ action: 'approve', title: 'Approve' }];
     options.requireInteraction = true;
   }
-  return self.registration.showNotification(d.title || 'Choco Admin', options);
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'Choco Admin', options),
+    tellPanels({ type: 'choco-admin-refresh' }).catch(() => {}),
+  ]));
+});
+// The browser replaced the subscription on its own: tell any open panel, which registers the new one the next time it opens (resyncPushToken).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(tellPanels({ type: 'choco-admin-resubscribe' }).catch(() => {}));
 });
 
 // Tells any open admin page to refresh or jump to a tab.

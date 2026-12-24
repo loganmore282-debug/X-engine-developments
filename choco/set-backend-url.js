@@ -64,6 +64,8 @@ const SITES = [
   ]],
   ['user-src/index.html', o => [
     [/(connect-src 'self' )https?:\/\/[^\s;]+/g, `$1${o}`],
+    // The sign-in script's own copy (it is a separate <script type="module">, so it cannot read API_BASE out of the app bundle).
+    [/const CHOCO_AUTH_API = '[^']*'/g, `const CHOCO_AUTH_API = '${o}'`],
     [/(<link rel="(?:icon|apple-touch-icon)" href=")https?:\/\/[^/]+(\/public\/)/g, `$1${o}$2`],
     // og:image/twitter:image REMOVED (see user-src/index.html's own
     // comment: the link-preview card, image and all, is gone) -- their
@@ -102,6 +104,7 @@ function originsIn(text) {
                     /content="(https?:\/\/[^/]+)\/public\//g,
                     /"(https?:\/\/[^/]+)\/public\/app-icon-/g,
                     /const API_ORIGIN = '([^']*)'/g,
+                    /const CHOCO_AUTH_API = '([^']*)'/g,
                     /const BRAND_ICON = '(https?:\/\/[^/]+)\/public\//g,
                     /process\.env\.CHOCO_API_ORIGIN \|\| '([^']*)'/g,
                     /fetch\('(https?:\/\/[^']*)'\+path/g]) {

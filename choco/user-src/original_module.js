@@ -2531,7 +2531,7 @@ function showHostParked(msg){
     const auth = $('authScreen'); if (auth) auth.style.display = 'none';
   } catch(_){}
   // ...and then make it STICK. Hiding the three screens once is not enough:
-  // a Firebase session restore landing a moment later runs enterApp(), which
+  // a session restore landing a moment later runs enterApp(), which
   // shows #app again, and the member is then looking at a half-painted app
   // on an address where every single request is refused. Caught by
   // test-region-currency.py's parked scenario the moment this notice started
@@ -2569,7 +2569,7 @@ function localDigits(raw){
   if (s.length === len) return s;
   return null;
 }
-// The synthetic address this account signs in to Firebase with. It MUST
+// The login address this account signs in with (only the digits before the @ are sent to the server). It MUST
 // produce exactly the same string as phoneToEmail() in server.js, or a
 // member would create one account and then log in looking for another.
 // Uganda keeps the bare local digits it has always used, so no existing
@@ -2579,7 +2579,7 @@ function localDigits(raw){
 // The login address for a number, in THIS region's shape. Must match
 // server.js's phoneToEmail() exactly, character for character -- they are
 // two implementations of one string, and a disagreement means a member
-// creates one Firebase account and then signs in looking for another.
+// creates one account and then signs in looking for another.
 //
 // `usesBareLocal` comes from the server (publicRegionView) because the
 // answer depends on the FOUNDING region's dialling code, which the app
@@ -2595,7 +2595,7 @@ function loginAddressFor(phone, bare){
   return (bare ? local : dial() + local) + '@choco-platform.com';
 }
 // Every address this number could have been registered under, most likely
-// first. Firebase folds "no such account" into the same
+// first. A sign-in answers "no such account" with the same
 // auth/invalid-credential as a wrong password, so a member locked out by a
 // region setting changing under him is indistinguishable from someone
 // typing the wrong password -- he just sees "Incorrect phone number or
@@ -2711,32 +2711,27 @@ function fbErrMsg(e){
   if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
   if (code === 'auth/too-many-requests') return 'Too many attempts. Try again shortly.';
   // A weak connection is the commonest real failure here, and without these
-  // the member was shown Firebase's own developer text, e.g.
-  // "Firebase: Error (auth/network-request-failed)."
+  // the member was shown developer text, e.g.
+  // "Error (auth/network-request-failed)."
   if (code === 'auth/network-request-failed' || code === 'auth/timeout') return 'Could not reach the sign-in service. Check your connection and try again.';
   if (code === 'auth/user-disabled') return 'This account has been disabled. Contact support.';
   if (code === 'auth/invalid-email') return 'Enter a valid mobile number.';
   if (code === 'auth/operation-not-allowed' || code === 'auth/internal-error' || code === 'auth/quota-exceeded' || code === 'auth/app-not-authorized' || code === 'auth/invalid-api-key')
     return 'Sign-in is temporarily unavailable. Please try again shortly.';
   const msg = e && e.message;
-  // Any other Firebase code, or its "Firebase: ..." wording, is not for members.
-  if (code.indexOf('auth/') === 0 || /^Firebase:/i.test(msg || '')) return 'Something went wrong. Try again.';
+  // Any other auth code, or developer wording, is not for members.
+  if (code.indexOf('auth/') === 0 || /\(auth\/[a-z-]+\)/i.test(msg || '')) return 'Something went wrong. Try again.';
   return msg ? msg : 'Something went wrong. Try again.';
 }
-// ── THE SIGN-IN SERVICE MAY NOT BE THERE ──
-// Firebase is a separate <script type="module"> that imports from gstatic
-// and awaits setPersistence() before it defines window.fbSignIn/fbAuth. If
-// that import or call fails (a blocked or flaky connection on a first visit,
-// storage disabled), none of them are ever defined and, worse,
-// onAuthStateChanged never runs -- so nothing ever took the loading screen
-// down: the app sat on its spinner forever and said nothing. Two guards:
-//   - firebaseReady(): login/sign-up wait briefly for it, then say so
-//     instead of throwing "window.fbSignIn is not a function" at a member;
-//   - a watchdog that, if it has still not appeared, hides the spinner,
-//     shows the login screen and says what is wrong. Non-destructive: if
-//     Firebase arrives late, its own snow-auth event carries on as normal.
-function firebaseReady(maxMs, needs){
-  maxMs = Number(window._FIREBASE_READY_MS) || maxMs;
+// ── THE SIGN-IN SCRIPT MAY NOT HAVE RUN ──
+// Sign-in is a small <script type="module"> in index.html that defines window.fbSignIn / fbCreateUser / fbAuth and announces who is signed in
+// ('snow-auth'). If it never runs (a very old browser that does not support modules, storage disabled), none of them are defined and the
+// loading screen would stay up for ever. Two guards:
+//   - authReady(): login/sign-up wait briefly for it, then say so instead of throwing "window.fbSignIn is not a function" at a member;
+//   - a watchdog that, if it has still not appeared, hides the spinner, shows the login screen and says what is wrong. Non-destructive: if
+//     the script arrives late, its own snow-auth event carries on as normal.
+function authReady(maxMs, needs){
+  maxMs = Number(window._AUTH_READY_MS) || maxMs;
   return new Promise(resolve => {
     const t0 = Date.now();
     (function poll(){
@@ -2753,7 +2748,7 @@ setTimeout(function(){
     if ($('app').style.display === 'none') $('authScreen').style.display = '';
     notify('Could not load the sign-in service. Check your connection, then reload the app.');
   } catch (_) {}
-}, Number(window._FIREBASE_WATCHDOG_MS) || 15000);
+}, Number(window._AUTH_WATCHDOG_MS) || 15000);
 // ── SAVED-CREDENTIAL AUTO SIGN-IN ──
 // Chrome (and other Credential Management API browsers) can silently hand
 // back a previously-stored password credential with zero user interaction
@@ -2766,11 +2761,11 @@ function credManSupported(){
   return !!(window.PasswordCredential && navigator.credentials && navigator.credentials.get && navigator.credentials.store);
 }
 // The saved username (`id`) is the member's phone number, not the synthetic
-// Firebase address. Owner: "Why is Google saving authentication data like
+// login address. Owner: "Why is Google saving authentication data like
 // this, l only wanted it to be without @". An earlier attempt set only the
 // cosmetic `name` field and kept the email as `id`, but Android's Google
 // Password Manager lists the `id` and ignores `name`, so the
-// "<digits>@choco-platform.com" kept showing. The Firebase address is a
+// "<digits>@choco-platform.com" kept showing. The login address is a
 // pure function of the phone number, so nothing is lost by not storing it:
 // tryAutoSignIn() rebuilds it with loginAddressCandidates().
 async function storeCredentialIfPossible(email, pass, displayPhone){
@@ -2795,7 +2790,7 @@ window.doLogin = async function(){
     // Tries this region's address, then the other shape for the same region
     // -- see loginAddressCandidates(). The LAST error is the one reported, so
     // a genuinely wrong password still reads as a wrong password.
-    if (!(await firebaseReady(8000, 'fbSignIn'))) throw new Error('Sign-in is not available right now. Check your connection and try again.');
+    if (!(await authReady(8000, 'fbSignIn'))) throw new Error('Sign-in is not available right now. Check your connection and try again.');
     const tries = loginAddressCandidates(phone);
     let email = tries[0], lastErr = null;
     for (const cand of tries) {
@@ -2834,7 +2829,7 @@ window.doLogin = async function(){
 // code (with an inline Send Code button), password, confirm password,
 // invitation code -- not the earlier 3-step wizard. Send Code just fills
 // otpId; the actual OTP verify happens inside doRegister() itself, right
-// before Firebase account creation, so the whole flow is still exactly two
+// before the account is created, so the whole flow is still exactly two
 // taps (Send Code, then Register) with no separate "step" screens to
 // navigate through.
 window._regOtp = { otpId: null, ticket: null, phone: '' };
@@ -2945,11 +2940,11 @@ window.doRegister = async function(){
   if (!referral && referralIsRequired())
     return regError('A referral code is required to sign up. Ask the person who invited you for theirs.');
   regError('');
-  // See firebaseReady(): without the sign-in service there is nothing to
+  // See authReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
   if (!(window.fbCreateUser && window.fbAuth)) {
     setBtnLoading('regBtn', true, 'Create account', 'Connecting…');
-    const ready = await firebaseReady(8000, 'fbCreateUser');
+    const ready = await authReady(8000, 'fbCreateUser');
     setBtnLoading('regBtn', false, 'Create account');
     if (!ready) return regError('Sign-up is not available right now. Check your connection and try again.');
   }
@@ -2979,11 +2974,11 @@ window.doRegister = async function(){
   window._pendingRegOtpTicket = window._regOtp.ticket;
   try {
     const email = phoneToEmail(phone);
-    await window.fbCreateUser(email, pass);
+    await window.fbCreateUser(email, pass, { otpTicket: window._regOtp.ticket || '' });
     storeCredentialIfPossible(email, pass, phone);
   }
   catch (e) {
-    // Owner-reported real bug: a Firebase Auth account can exist with no
+    // Owner-reported real bug: a login can exist with no
     // matching Choco profile -- e.g. an earlier registration attempt whose
     // account-creation step succeeded but the network call to /register
     // never finished (closed tab, lost connection, a crash) -- the classic
@@ -3018,7 +3013,7 @@ window.doRegister = async function(){
         return;
       } catch (_) { /* wrong password -- fall through to the real error */ }
     }
-    // No Firebase account came out of this attempt, so what was staged for
+    // No account came out of this attempt, so what was staged for
     // finishing it means nothing. Left set, the next thing to sign in on this
     // tab -- possibly a different member logging in -- would be treated by
     // bootFromNetwork() as a registration that just happened: a needless
@@ -3029,7 +3024,7 @@ window.doRegister = async function(){
   }
 };
 // ── FORGOT PASSWORD: phone -> OTP -> new password, one screen ──
-// Reached from the Log In screen. No Firebase session exists yet (the
+// Reached from the Log In screen. No session exists yet (the
 // member cannot sign in, that's the whole point) -- identity is proven by
 // the OTP ticket alone, and the password itself is changed server-side via
 // /auth/reset/confirm (Admin SDK, no active session needed). Same
@@ -3122,9 +3117,11 @@ async function performMemberLogout(opts){
   // Revoke the captured session without delaying the UI sign-out. The normal
   // api() epoch guard would intentionally cancel this call during logout.
   const leavingUser = window.fbAuth && window.fbAuth.currentUser;
-  if (leavingUser) leavingUser.getIdToken().then(token => fetch(API_BASE + '/auth/session/logout', {
-    method:'POST', headers:{Authorization:'Bearer ' + token}, signal:AbortSignal.timeout(5000)
-  })).catch(() => {});
+  if (leavingUser) leavingUser.getIdToken().then(token => {
+    // AbortSignal.timeout() does not exist on older phones: a throw here would skip the server logout and leave the token valid for hours.
+    const ac = new AbortController(); setTimeout(() => ac.abort(), 5000);
+    return fetch(API_BASE + '/auth/session/logout', { method:'POST', headers:{Authorization:'Bearer ' + token}, signal: ac.signal });
+  }).catch(() => {});
   _memberSession.clear();
   window._triedAutoSignIn = true;
   if (!auto) { try { sessionStorage.setItem('choco_relogin_required', '1'); } catch (_) {} }
@@ -3449,21 +3446,26 @@ function handleMemberAuth(user){
   task.finally(() => { if (_memberAuthTask === task) _memberAuthTask = null; }).catch(() => {});
   return task;
 }
-window.addEventListener('snow-auth', ev => {
-  handleMemberAuth(ev.detail).catch(() => {
+function onMemberAuth(user){
+  handleMemberAuth(user).catch(() => {
     notify('Could not open your account. Please try logging in again.');
     $('loadingScreen').style.display = 'none';
     $('authScreen').style.display = '';
     setBtnLoading('loginBtn', false, 'Log in');
   });
-});
+}
+window.addEventListener('snow-auth', ev => onMemberAuth(ev.detail));
+// The sign-in script announces who is signed in (or nobody) once, as soon as the page is parsed. This code is unpacked a little later, and on
+// a slow or busy phone it can be MORE than a little later: then that announcement happened before anyone was listening and nothing would ever
+// take the loading screen down. If it already fired, take it from the sign-in script directly.
+if (window._chocoAuthFired && window.fbAuth) onMemberAuth(window.fbAuth.currentUser);
 async function processMemberAuth(user){
   // Ignore repeated notifications only after the account is actually open.
-  // Failed account setup must remain retryable for the same Firebase uid.
+  // Failed account setup must remain retryable for the same member id.
   if (user && STATE.user && user.uid === STATE.user.uid && STATE.account && $('app').style.display !== 'none') return;
   // Also bump here (not just doLogout()) -- this is what actually fires when
   // a DIFFERENT user logs in right after, and it's the guard that matters if
-  // Firebase's own token expiry/refresh ever drops us out without doLogout()
+  // the session ever drops us out without doLogout()
   // having run first.
   STATE.authEpoch++;
   STATE.user = user;
@@ -3615,7 +3617,7 @@ async function enterApp(){
 // which self-heals a missing profile doc and is a safe no-op if already
 // done. A typo'd referral code (now that it's a hand-editable box, not just
 // a silent value from ?ref=) must NOT sign the member back out -- their
-// Firebase auth account already exists at this point with no profile doc
+// The login already exists at this point with no profile doc
 // yet, so a sign-out here would strand them: retrying register later hits
 // "email already in use" and they're locked out for good (the exact
 // ghost-account trap Round-something-earlier already fixed once). Retry
@@ -3627,7 +3629,7 @@ async function registerCurrentUser(pin, phone, otpTicket){
   // OPTIONAL. Once it is required (the normal state, as soon as the platform
   // has members) retrying with an empty code just earns a REFERRAL_REQUIRED
   // rejection, so the member is told to correct the code instead. That is
-  // recoverable rather than a dead end: their Firebase account now exists,
+  // recoverable rather than a dead end: their login now exists,
   // and tapping Sign Up again with the same number and password takes
   // doRegister()'s email-already-in-use branch, which signs them in and
   // finishes this same registration with the corrected code.
@@ -3638,7 +3640,7 @@ async function registerCurrentUser(pin, phone, otpTicket){
   }
   return reg;
 }
-// A member signed in to an account whose sign-up never finished (the Firebase
+// A member signed in to an account whose sign-up never finished (the login
 // account exists but the profile was never completed -- classically a mistyped
 // referral code, or the app closing mid-sign-up). Login cannot finish it: with
 // OTP on it needs a fresh verified code, and the referral code has to be
@@ -3672,19 +3674,19 @@ async function bootFromNetwork(uid){
   // Was `!!window._pendingRegOtpTicket` -- broke the moment OTP verification
   // could be off (that ticket is always null then, since no /auth/otp/verify
   // call ever happens). _pendingRegPhone is set unconditionally by
-  // doRegister() right before Firebase account creation, regardless of the
+  // doRegister() right before the account is created, regardless of the
   // OTP toggle, so it's the correct "did I just register in this tab"
   // signal for both the fast-path skip below and the signupFlow toast.
   const signupFlow = !!window._pendingRegPhone;
   let r;
   // subagent-audit-caught: a brand-new registration always paid for a
   // GUARANTEED-to-fail /account call first (the profile doc genuinely
-  // doesn't exist yet the instant after Firebase account creation), THEN
+  // doesn't exist yet the instant after the account is created), THEN
   // /register, THEN a second /account -- three sequential network round
   // trips before the real prefetch even started, on every single signup --
   // owner: "the startup loader should load all data, and should be fast...
   // no taking long." doRegister() sets _pendingRegPin/_pendingRegPhone
-  // right before creating the Firebase account, so their presence here
+  // right before creating the account, so their presence here
   // reliably means this boot is for a registration that JUST happened in
   // THIS tab -- skip straight to /register instead of wasting a call
   // already known to fail. Captured into locals and cleared immediately so
@@ -3711,7 +3713,7 @@ async function bootFromNetwork(uid){
     r = await api('/account');
     if (r.stale || !STATE.user || STATE.user.uid !== uid) return;
     if (r.status === 'error' && (r.code === 'NOT_FOUND' || r.code === 'REGISTRATION_REQUIRED' || r.message === 'User not found')) {
-      // Ghost account (Firebase user exists, our profile never finished in
+      // Ghost account (the login exists, our profile never finished in
       // an earlier session -- e.g. a crash/reload between account creation
       // and /register finishing) -- self-heal the same way.
       const reg = await registerCurrentUser(window._pendingRegPin || '', window._pendingRegPhone || '', window._pendingRegOtpTicket || '');

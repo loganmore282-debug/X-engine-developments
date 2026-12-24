@@ -41,7 +41,7 @@
      frame-ancestors is NOT here: a meta policy cannot express it (the browser
      ignores it), which is exactly why render.yaml keeps sending the header
      version too. The two are not redundant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="theme-color" content="#e30613">
 <link rel="manifest" href="/manifest.json">
 <!-- Same server-hosted brand asset the user app installs with, NOT a local
@@ -400,8 +400,6 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 
 <div class="modal-root hidden" id="modalRoot"></div>
 
-<script src="/vendor/firebase-app-compat.js"></script>
-<script src="/vendor/firebase-messaging-compat.js"></script>
 <script>
 // Choco Admin panel.
 const SERVER = 'https://api.choco.example.com';
@@ -903,42 +901,19 @@ $('installBtn').addEventListener('click', async ()=>{
 });
 
 // ── PUSH NOTIFICATIONS ──
-const FIREBASE_CONFIG = {
-  // PLACEHOLDER -- this is NOT a real Firebase project. It must be replaced
-  // with Choco's own project's web config before anything can sign in.
-  // Deliberately broken rather than left pointing at Choco's real project:
-  // a copy-pasted deploy must fail loudly here, not authenticate Choco's
-  // members into Choco's live user pool. See choco/CLAUDE.md.
-  apiKey: "REPLACE_WITH_CHOCO_API_KEY",
-  authDomain: "REPLACE_WITH_CHOCO_PROJECT.firebaseapp.com",
-  projectId: "REPLACE_WITH_CHOCO_PROJECT",
-  storageBucket: "REPLACE_WITH_CHOCO_PROJECT.firebasestorage.app",
-  messagingSenderId: "REPLACE_WITH_CHOCO_SENDER_ID",
-  appId: "REPLACE_WITH_CHOCO_APP_ID",
-  measurementId: "G-HXG8ZVCMWS"
-};
-// Bumped when what a registration carries changes, so devices registered by an
-// older version silently register again (see resyncPushToken) instead of
-// waiting for someone to switch Notify off and on.
-const PUSH_VER = '2', PUSH_VER_KEY = 'choco_admin_push_ver';
-const PUSH_KEY_VER_KEY = 'choco_admin_push_key_version';
-const VAPID_KEY = '';
+// Standard Web Push, straight from this server to the browser's own push service: nothing from any third party is loaded. The server makes
+// its own key pair on first start and hands the public half out at /admin/push/key; this device subscribes with it and sends the
+// subscription back. Alerts arrive as a `push` event in sw.js, which shows the notification.
+// Bumped when what a registration carries changes, so devices registered by an older version silently register again (resyncPushToken).
+const PUSH_VER = '3', PUSH_VER_KEY = 'choco_admin_push_ver', PUSH_ID_KEY = 'choco_admin_push_id';
 
 let _pushWhy = '';
-function firebaseMessagingReady(){
+function pushSupported(){
   _pushWhy = '';
-  if (typeof firebase === 'undefined') { _pushWhy = 'The Google notification script did not load. Check your connection and reload the panel.'; return null; }
-  if (!('Notification' in window)) { _pushWhy = 'This browser has no notification support.'; return null; }
-  if (!('serviceWorker' in navigator)) { _pushWhy = 'This browser has no service worker support (open the panel over HTTPS in Chrome, not inside another app).'; return null; }
-  try {
-    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
-    return firebase.messaging();
-  } catch(e) {
-    _pushWhy = (e && e.code === 'messaging/unsupported-browser')
-      ? 'This browser cannot do push (private mode, or an in-app browser). Open the panel in Chrome and try again.'
-      : 'Push could not start: ' + ((e && (e.code || e.message)) || 'unknown error');
-    return null;
-  }
+  if (!('Notification' in window)) { _pushWhy = 'This browser has no notification support.'; return false; }
+  if (!('serviceWorker' in navigator)) { _pushWhy = 'This browser has no service worker support (open the panel over HTTPS in Chrome, not inside another app).'; return false; }
+  if (!('PushManager' in window)) { _pushWhy = 'This browser cannot do push (private mode, or an in-app browser). Open the panel in Chrome and try again.'; return false; }
+  return true;
 }
 function setPushUIState(on){
   const btn = $('pushBtn'); if (!btn) return;
@@ -946,124 +921,87 @@ function setPushUIState(on){
   btn.textContent = on ? 'Notify: on' : 'Notify';
   btn.title = on ? 'Push notifications on, click to disable' : 'Enable push notifications';
 }
-// Bounded on purpose: an earlier version could appear to do nothing at all
-// when navigator.serviceWorker.ready never resolved (its registration error was
-// swallowed, then this waited forever). Every wait here has a time limit and a
-// message, the worker is registered explicitly, and the real browser/Firebase
-// error is shown rather than a generic one.
+const pushWithTimeout = (promise, ms, message) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms))]);
+function pushKeyBytes(b64){
+  const pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out;
+}
+function samePushKey(sub, keyBytes){
+  try {
+    const have = new Uint8Array(sub.options.applicationServerKey);
+    return have.length === keyBytes.length && have.every((b, i) => b === keyBytes[i]);
+  } catch(_) { return false; }
+}
+// The browser's subscription for THIS server's key: the one it already has, or a fresh one (when none exists or the server's key changed).
+// Subscribing needs the notification permission to be granted already.
+async function pushSubscription(reg){
+  const k = await api('/admin/push/key');
+  if (!k || k.status !== 'success' || !k.key) throw new Error((k && k.message) || 'Push notifications are not configured yet');
+  const keyBytes = pushKeyBytes(k.key);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && !samePushKey(sub, keyBytes)) { await sub.unsubscribe().catch(()=>{}); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+  return sub;
+}
+// Hands the subscription to the server and remembers the id it answers with. A different id than before means the browser replaced the
+// subscription: the old record is retired (not deleted, an alert already on the phone keeps its Approve button for a while).
+async function pushRegister(sub){
+  let prev = ''; try { prev = localStorage.getItem(PUSH_ID_KEY) || ''; } catch(_){}
+  const r = await api('/admin/push/register', { subscription: sub.toJSON() });
+  if (r.status !== 'success') throw new Error(r.message || 'The server rejected the push subscription');
+  if (prev && prev !== r.id) await api('/admin/push/unregister', { id: prev, rotated: true }).catch(()=>{});
+  try { localStorage.setItem(PUSH_ID_KEY, r.id); localStorage.setItem(PUSH_VER_KEY, PUSH_VER); } catch(_){}
+  return r;
+}
+// Bounded on purpose: every wait has a time limit and a message, the worker is registered explicitly, and the real browser error is shown.
 async function enablePush(){
-  if (!VAPID_KEY) return toast('Push notifications are not configured yet', 'err');
   if (typeof Notification === 'undefined' || !('serviceWorker' in navigator))
     return toast('This browser cannot show notifications. On an iPhone, add the admin panel to the Home Screen first.', 'err');
   if (Notification.permission === 'denied')
     return toast('Notifications are blocked for this site. Allow them in browser Site settings, then tap Notify again.', 'err');
-  const messaging = firebaseMessagingReady();
-  if (!messaging) return toast(_pushWhy || 'Push notifications are not supported on this device/browser', 'err');
+  if (!pushSupported()) return toast(_pushWhy || 'Push notifications are not supported on this device/browser', 'err');
 
   const btn = $('pushBtn');
   let enabled = false;
   if (btn) { btn.disabled = true; btn.textContent = 'Enabling…'; }
   toast('Enabling notifications…', 'ok');
-
-  const withTimeout = (promise, ms, message) => Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms))
-  ]);
-
   try {
-    const perm = Notification.permission === 'granted'
-      ? 'granted'
-      : await Notification.requestPermission();
-    if (perm !== 'granted') {
-      toast('Notification permission was not granted', 'err');
-      return;
-    }
-
-    const reg = await withTimeout(
-      navigator.serviceWorker.register('/sw.js', { updateViaCache:'none' }),
-      10000,
-      'The notification service worker could not start'
-    );
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notification permission was not granted', 'err'); return; }
+    const reg = await pushWithTimeout(navigator.serviceWorker.register('/sw.js', { updateViaCache:'none' }), 10000, 'The notification service worker could not start');
     await reg.update().catch(()=>{});
-    const readyReg = await withTimeout(
-      navigator.serviceWorker.ready,
-      10000,
-      'The notification service worker did not become ready'
-    );
-
-    const token = await withTimeout(
-      messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: readyReg }),
-      20000,
-      'Firebase did not return a push token in time'
-    );
-    if (!token) throw new Error('Firebase did not return a push token');
-
-    // A token can rotate (browser/service-worker update). The old one is
-    // retired before the new one is stored, so this browser only ever holds one
-    // live registration and never receives the same alert twice.
-    let prevToken = '';
-    try { prevToken = localStorage.getItem('snow_admin_push_token') || ''; } catch(_){}
-    if (prevToken && prevToken !== token)
-      await api('/admin/push/unregister', { token: prevToken, rotated: true }).catch(()=>{});
-
-    const r = await api('/admin/push/register', { token });
-    if (r.status !== 'success') throw new Error(r.message || 'The server rejected the push token');
-
-    try {
-      localStorage.setItem('snow_admin_push_token', token);
-      // Which VAPID key the token was made with: a token from an older key
-      // must not make the button claim notifications are on.
-      localStorage.setItem(PUSH_KEY_VER_KEY, 'v2');
-      localStorage.setItem(PUSH_VER_KEY, PUSH_VER);
-    } catch(_){}
+    const readyReg = await pushWithTimeout(navigator.serviceWorker.ready, 10000, 'The notification service worker did not become ready');
+    const sub = await pushWithTimeout(pushSubscription(readyReg), 20000, 'The browser did not return a push subscription in time');
+    const r = await pushRegister(sub);
     setPushUIState(true);
     enabled = true;
     toast(r.quickApprove ? 'Notifications on. New withdrawals show an Approve button.' : 'Push notifications enabled', 'ok');
   } catch(e) {
-    const detail = e && e.message ? e.message : 'Unknown browser error';
-    toast('Could not enable notifications: ' + detail, 'err');
+    toast('Could not enable notifications: ' + (e && e.message ? e.message : 'Unknown browser error'), 'err');
   } finally {
     if (btn) btn.disabled = false;
     if (!enabled) setPushUIState(false);
   }
 }
-// Owner-reported: the same physical admin phone received 2 identical
-// "New withdrawal request" pushes for one real order. sendAdminPush()
-// itself only ever fires once per event (confirmed: exactly one call
-// site per event type, no loop, no retry) -- traced to this device
-// holding 2 simultaneously-valid FCM tokens in adminPushTokens, so the
-// one server-side sendEachForMulticast() call legitimately delivers
-// twice. enablePush()'s own "retire the old token before storing a new
-// one" guard only ever ran when the admin manually clicked Notify again
-// -- but a token can also rotate SILENTLY in the background (a
-// service-worker update -- this admin panel's own sw.js cache version
-// bumps almost every deploy -- or routine browser push-subscription
-// maintenance), with nothing ever detecting that and retiring the now-
-// stale old registration until the admin happened to re-click the
-// button. Closes that gap: called once per real panel entry (openShell()
-// -- both a fresh login and a resumed already-valid session), silently
-// re-checks the CURRENT real token against what's stored, and retires+
-// replaces if it has changed, with zero permission prompt and zero
-// toast unless something actually needed fixing.
+// A subscription can be replaced silently in the background (a service-worker update, routine browser maintenance). Called once per real panel
+// entry (openShell()), this quietly re-checks the CURRENT subscription against what the server holds and registers it again if it changed,
+// with no permission prompt and no toast unless something needed fixing.
 async function resyncPushToken(){
-  let prevToken = ''; try { prevToken = localStorage.getItem('snow_admin_push_token') || ''; } catch(_){}
-  if (!prevToken) return; // push was never enabled on this device -- nothing to resync
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-  const messaging = firebaseMessagingReady();
-  if (!messaging) return;
+  let id = ''; try { id = localStorage.getItem(PUSH_ID_KEY) || ''; } catch(_){}
+  if (!id) return; // push was never enabled on this device -- nothing to resync
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !pushSupported()) return;
   try {
     const reg = await navigator.serviceWorker.ready;
-    const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
-    let ver = ''; try { ver = localStorage.getItem(PUSH_VER_KEY) || ''; } catch(_){}
-    if (!token || (token === prevToken && ver === PUSH_VER)) return; // unchanged and current -- the common case
-    if (token !== prevToken) await api('/admin/push/unregister', { token: prevToken, rotated: true }).catch(()=>{});
-    const r = await api('/admin/push/register', { token });
-    if (r.status === 'success') { try { localStorage.setItem('snow_admin_push_token', token); localStorage.setItem(PUSH_KEY_VER_KEY, 'v2'); localStorage.setItem(PUSH_VER_KEY, PUSH_VER); } catch(_){} }
+    const sub = await pushSubscription(reg);
+    await pushRegister(sub); // idempotent on the server: the same subscription is the same record
   } catch(_) {}
 }
 async function disablePush(){
-  let token = ''; try { token = localStorage.getItem('snow_admin_push_token') || ''; } catch(_){}
-  if (token) { await api('/admin/push/unregister', { token }).catch(()=>{}); try { localStorage.removeItem('snow_admin_push_token'); } catch(_){} }
+  let id = ''; try { id = localStorage.getItem(PUSH_ID_KEY) || ''; } catch(_){}
+  try {
+    if ('serviceWorker' in navigator) { const reg = await navigator.serviceWorker.getRegistration('/'); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe().catch(()=>{}); }
+  } catch(_) {}
+  if (id) { await api('/admin/push/unregister', { id }).catch(()=>{}); try { localStorage.removeItem(PUSH_ID_KEY); localStorage.removeItem(PUSH_VER_KEY); } catch(_){} }
   setPushUIState(false);
   toast('Push notifications disabled', 'ok');
 }
@@ -1071,21 +1009,11 @@ $('pushBtn').addEventListener('click', ()=>{
   ($('pushBtn').classList.contains('ok') ? disablePush : enablePush)();
 });
 try {
-  const _pushToken = localStorage.getItem('snow_admin_push_token') || '';
-  const _pushKeyVer = localStorage.getItem(PUSH_KEY_VER_KEY) || '';
-  setPushUIState(_pushKeyVer === 'v2' && Notification.permission === 'granted' && !!_pushToken);
+  setPushUIState(!!(localStorage.getItem(PUSH_ID_KEY) || '') && Notification.permission === 'granted');
 } catch(_) { setPushUIState(false); }
-// A push that arrives while this page is in front is NOT shown by the system
-// (the browser leaves that to the page), so it is shown here, and the badges
-// and open list refresh so the new request is already on screen. Alerts are
-// data-only, so the text is in `data`; `notification` is read for older ones.
+// The system shows every alert (sw.js), also while this page is in front; the page only has to refresh its badges and the open list so the
+// new request is already on screen (sw.js tells it, see the message listener below).
 function adminPushRefresh(){ try { refreshBadges().catch(()=>{}); liveTick(); } catch(_){} }
-(() => { const m = firebaseMessagingReady(); if (m) m.onMessage((payload) => {
-  const d = payload.data || {}, n = payload.notification || {};
-  const title = d.title || n.title || '';
-  toast((title ? title + ': ' : '') + (d.body || n.body || 'New activity'), 'ok');
-  adminPushRefresh();
-}); })();
 // What the service worker tells an open panel after a notification is tapped
 // (jump to the withdrawals/deposits tab) or after an Approve from the
 // notification (refresh, the list has changed).
@@ -1093,6 +1021,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
   const m = ev.data || {};
   if (!SESSION_TOKEN) return;
   if (m.type === 'choco-admin-open' && VALID_TABS.has(m.tab) && _tab !== m.tab) switchTab(m.tab);
+  else if (m.type === 'choco-admin-resubscribe') resyncPushToken();
   else if (m.type === 'choco-admin-open' || m.type === 'choco-admin-refresh') adminPushRefresh();
 });
 
@@ -1763,10 +1692,10 @@ async function openUser(uid){
       <button class="btn ${u.status==='banned'?'ghost':'danger'} sm" id="banBtn">${u.status==='banned'?'Unban':'Ban'}</button>
       <button class="btn danger sm" id="delBtn" title="Permanently deletes the login and personal data. Investments/transactions/withdrawals are kept as financial records.">Delete account</button>`:'<p class="muted" style="margin:0">Credit, debit, ban and delete are owner-only.</p>'}
     </div>
-    ${SESSION_ROLE==='owner'?`<label style="margin-top:14px">Reset password (Firebase)</label>
+    ${SESSION_ROLE==='owner'?`<label style="margin-top:14px">Reset password</label>
     <div class="row">
       <div style="flex:2"><input id="pwNew" type="text" placeholder="New password (min 6 chars)"></div>
-      <button class="btn sky sm" id="pwBtn" title="Set a new login password for this user via Firebase">Reset password</button>
+      <button class="btn sky sm" id="pwBtn" title="Set a new login password for this user">Reset password</button>
     </div>
     <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+2567\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Only fixes their profile phone (search/display/referral matching) -- they still log in exactly how they always have.</div>
@@ -1775,7 +1704,7 @@ async function openUser(uid){
       <button class="btn sky sm" id="phoneFixBtn">Save phone</button>
     </div>
     ${u.registrationDone===false?`<label style="margin-top:14px">Complete registration</label>
-    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This account signed up (Firebase login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them: pick their Trade Password and, if you know who invited them, their referrer's code.</div>
+    <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">This account signed up (the login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them: pick their Trade Password and, if you know who invited them, their referrer's code.</div>
     <div class="row">
       <div><input id="completeRegPin" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit trade password"></div>
       <div style="flex:2"><input id="completeRegCode" type="text" placeholder="Referrer's code (optional)"></div>
@@ -4142,7 +4071,6 @@ const ADMIN_LANG_ROWS = [
   ['Integrity audit', 'Okukebera obutuufu', 'Ukaguzi wa usahihi', 'Audit d\'intégrité', 'Igenzura ry\'ukuri', 'Okucondooza obwesigwa'],
   ['Recalculate totals', 'Ddamu obale omugatte', 'Hesabu upya jumla', 'Recalculer les totaux', 'Kongera kubara ibiteranyo', 'Garuka obare omugatte'],
   ['Shorten account ids', 'Kendeeza namba z\'akawunti', 'Fupisha vitambulisho vya akaunti', 'Raccourcir les identifiants', 'Kugabanya indangamuntu za konti', 'Kyeeneza namba za akaunti'],
-  ['Reset password (Firebase)', 'Kyusa ekisumuluzo (Firebase)', 'Weka upya nenosiri (Firebase)', 'Réinitialiser le mot de passe (Firebase)', 'Guhindura ijambobanga (Firebase)', 'Hindura ekisumuruzo (Firebase)'],
   ['Correct phone number', 'Tereeza namba y\'essimu', 'Rekebisha namba ya simu', 'Corriger le numéro de téléphone', 'Gukosora nomero ya telefone', 'Gyerurura namba ya esimu'],
   ['Save phone', 'Tereka essimu', 'Hifadhi simu', 'Enregistrer le téléphone', 'Bika telefone', 'Biika esimu'],
   ['Looks malformed', 'Kirabika tekituufu', 'Inaonekana si sahihi', 'Semble mal formé', 'Bisa nk\'aho ari bibi', 'Nikireebeka kitahikire'],
@@ -4322,7 +4250,7 @@ const ADMIN_LANG_ROWS = [
   ['How fast the scrolling deposit/withdraw activity strip on the user Home screen flows right to left. Higher is faster; 160 is the current default.', 'Sipiidi olukalala lw\'ebikolwa lwe lutambulira okuva ku ddyo okudda ku kkono ku lupapula olusooka. Omuwendo omunene gwe mwangu; 160 gwe gutongole.', 'Kasi ambayo mkanda wa shughuli za amana/utoaji kwenye ukurasa wa nyumbani unatembea kulia kwenda kushoto. Kubwa ni haraka zaidi; 160 ndiyo chaguo-msingi.', 'La vitesse à laquelle le bandeau d\'activité défile de droite à gauche sur l\'accueil. Plus élevé = plus rapide ; 160 est la valeur par défaut.', 'Umuvuduko umurongo w\'ibikorwa ugenda uva iburyo ujya ibumoso ku rupapuro rw\'ahabanza. Munini ni wihuta; 160 ni cyo gisanzwe.', 'Obwiru orukoora rw\'ebikorwa oru rurikugyendera kuruga aha buryo kuza aha bumosho aha rupapura rw\'omuka. Omubaro omwingi nigwo gw\'obwiru; 160 nigwo ogutairweho.'],
   ['Updates price/cycle/expectedReturn on any saved product back to the current code defaults -- leaves images, active/coming-soon, and order untouched', 'Kikyusa ebbeeyi, ebbanga n\'ebisuubirwa ku kyamaguzi kyonna ekitereddwa okudda ku ntereka entongole -- ebifaananyi, embeera n\'entegeka tebikyusibwa', 'Inasasisha bei/mzunguko/marejesho yanayotarajiwa kwa bidhaa yoyote iliyohifadhiwa hadi chaguo-msingi -- picha, hali, na mpangilio haviguswi', 'Remet le prix/cycle/retour attendu de tout produit enregistré aux valeurs par défaut -- images, état et ordre restent inchangés', 'Ivugurura igiciro/uruziga/inyungu bitegerejwe ku gicuruzwa cyose cyabitswe bigasubira ku bisanzwe -- amashusho, imimerere n\'urutonde ntibihinduka', 'Nihindura ekiingana/obwire/ebirikutebeekanisibwa aha kyamaguzi kyoona ekibiikirwe kigaruke aha bitairweho -- ebishushani, embeera n\'entegyeka tibirikuhindurwa'],
   ['Check every user\'s wallet balance/deposited/earned/invested against the real records, plus duplicate deposit credits, negative balances, and stuck registrations', 'Kebera ssente za buli mukozesa eziri mu nsawo, eziteekeddwamu, ezifunibwa n\'eziteekeddwa mu bizinensi ng\'ozigeraageranya n\'ebyafaayo ebituufu, n\'ssente eziweereddwa emirundi ebiri, n\'okwewandiisa okukwataganye', 'Angalia salio la pochi/amana/mapato/uwekezaji la kila mtumiaji dhidi ya kumbukumbu halisi, pamoja na amana zilizolipwa mara mbili, salio hasi, na usajili uliokwama', 'Vérifier le solde/dépôts/gains/investissements de chaque utilisateur face aux registres réels, plus les dépôts crédités deux fois, les soldes négatifs et les inscriptions bloquées', 'Genzura amafaranga ari mu mufuka/yabitswe/yinjiye/yashowe ya buri mukoresha ugereranyije n\'inyandiko nyazo, hamwe n\'ubwishyu bwishyuwe kabiri, amafaranga ari munsi ya zero, n\'iyandikwa ryanyuranye', 'Reeba sente za buri mukozesa eziri omu nsaho, ezitairwemu, ezitungirwe n\'ezitairwe omu byamaguzi n\'ozigyeranisa n\'ebyafaayo ebihikire, na sente ezihairwe emirundi ebiri, n\'okwehandiisa okukwatiine'],
-  ['Set a new login password for this user via Firebase', 'Teekawo ekisumuluzo ekipya eky\'okuyingira ku mukozesa ono ng\'oyita mu Firebase', 'Weka nenosiri jipya la kuingia kwa mtumiaji huyu kupitia Firebase', 'Définir un nouveau mot de passe de connexion pour cet utilisateur via Firebase', 'Shyiraho ijambobanga rishya ryo kwinjira kuri uyu mukoresha binyuze kuri Firebase', 'Taho ekisumuruzo kisya eky\'okutaaha aha mukozesa ogu orikuraba omu Firebase'],
+  ['Set a new login password for this user', 'Teekawo ekisumuluzo ekipya eky\'okuyingira ku mukozesa ono', 'Weka nenosiri jipya la kuingia kwa mtumiaji huyu', 'Définir un nouveau mot de passe de connexion pour cet utilisateur', 'Shyiraho ijambobanga rishya ryo kwinjira kuri uyu mukoresha', 'Taho ekisumuruzo kisya eky\'okutaaha aha mukozesa ogu'],
   ['"Telegram group" and "Direct contact" also show as the two buttons on the app\'s Help Centre page. Leave either blank to hide its button.', '"Ekibiina kya Telegram" ne "Endagiriro ey\'obutereevu" nabyo birabika ng\'obupeesa bubiri ku lupapula lw\'obuyambi. Leka kimu nga kyereere okukweka akapeesa kaakyo.', '"Kikundi cha Telegram" na "Mawasiliano ya moja kwa moja" pia huonyeshwa kama vitufe viwili kwenye ukurasa wa usaidizi. Acha chochote tupu kuficha kitufe chake.', '« Groupe Telegram » et « Contact direct » apparaissent aussi comme les deux boutons de la page Centre d\'aide. Laissez l\'un vide pour masquer son bouton.', '"Itsinda rya Telegram" na "Aho wahamagara ako kanya" na byo bigaragara nk\'buto ebyiri ku rupapuro rw\'ubufasha. Siga kimwe ubusa kugira uhishe buto yacyo.', '"Ekibiina kya Telegram" na "Endagiriro y\'obuhango" nabyo nibyorekwa nk\'obupeera bubiri aha rupapura rw\'obuhwezi. Reka kimwe kitariho kusherekyera akapeera kaakyo.'],
   ['Cash out', 'Ggyamu ssente', 'Toa pesa', 'Retirer', 'Bikuza', 'Ihamu sente'],
   ['Approve', 'Kkiriza', 'Idhinisha', 'Approuver', 'Kwemeza', 'Ikiriza'],
@@ -4508,7 +4436,6 @@ const ADMIN_LANG_ROWS = [
   ['Enter the admin key.', '', '', 'Saisissez la clé admin.', '', ''],
   ['Invalid credentials.', '', '', 'Identifiants invalides.', '', ''],
   ['Open the browser menu and choose Install app', '', '', 'Ouvrez le menu du navigateur et choisissez Installer l’application', '', ''],
-  ['The Google notification script did not load. Check your connection and reload the panel.', '', '', 'Le script de notification de Google n’a pas pu se charger. Vérifiez votre connexion et rechargez le panneau.', '', ''],
   ['Notification', '', '', '=', '', ''],
   ['This browser has no notification support.', '', '', 'Ce navigateur ne prend pas en charge les notifications.', '', ''],
   ['This browser has no service worker support (open the panel over HTTPS in Chrome, not inside another app).', '', '', 'Ce navigateur ne prend pas en charge les service workers (ouvrez le panneau en HTTPS dans Chrome, pas dans une autre application).', '', ''],
@@ -4526,7 +4453,8 @@ const ADMIN_LANG_ROWS = [
   ['Notification permission was not granted', '', '', 'L’autorisation de notification n’a pas été accordée', '', ''],
   ['The notification service worker could not start', '', '', 'Le service worker de notifications n’a pas pu démarrer', '', ''],
   ['The notification service worker did not become ready', '', '', 'Le service worker de notifications n’est pas devenu prêt', '', ''],
-  ['The server rejected the push token', '', '', 'Le serveur a refusé le jeton de notification', '', ''],
+  ['The server rejected the push subscription', '', '', 'Le serveur a refusé l’abonnement aux notifications', '', ''],
+  ['The browser did not return a push subscription in time', '', '', 'Le navigateur n’a pas renvoyé d’abonnement aux notifications à temps', '', ''],
   ['Notifications on. New withdrawals show an Approve button.', '', '', 'Notifications activées. Les nouveaux retraits affichent un bouton Approuver.', '', ''],
   ['Push notifications enabled', '', '', 'Notifications push activées', '', ''],
   ['Unknown browser error', '', '', 'Erreur de navigateur inconnue', '', ''],
@@ -4649,7 +4577,7 @@ const ADMIN_LANG_ROWS = [
   ['Unban', '', '', 'Débannir', '', ''],
   ['Credit, debit, ban and delete are owner-only.', '', '', 'Créditer, débiter, bannir et supprimer sont réservés au propriétaire.', '', ''],
   ['Complete registration', '', '', 'Terminer l’inscription', '', ''],
-  ['This account signed up (Firebase login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them: pick their Trade Password and, if you know who invited them, their referrer\'s code.', '', '', 'Ce compte s’est inscrit (la connexion fonctionne) mais n’a jamais terminé son inscription — pas de code de parrainage, pas de bonus de bienvenue. Terminez-la pour lui : choisissez son mot de passe de transaction et, si vous savez qui l’a invité, le code de son parrain.', '', ''],
+  ['This account signed up (the login works) but never finished registering -- no referral code, no welcome bonus. Finish it for them: pick their Trade Password and, if you know who invited them, their referrer\'s code.', '', '', 'Ce compte s’est inscrit (la connexion fonctionne) mais n’a jamais terminé son inscription — pas de code de parrainage, pas de bonus de bienvenue. Terminez-la pour lui : choisissez son mot de passe de transaction et, si vous savez qui l’a invité, le code de son parrain.', '', ''],
   ['Complete', '', '', 'Terminer', '', ''],
   ['Loading assets…', '', '', 'Chargement des actifs…', '', ''],
   ['Set', '', '', 'Définir', '', ''],

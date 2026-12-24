@@ -7,7 +7,7 @@
  *
  * Pipeline (mirrors space8/build-core.js):
  *   - FIRST RUN: extract the big inline app <script> (the one after the
- *     Firebase <script type="module"> glue block) out of user-src/index.html
+ *     sign-in <script type="module"> glue block) out of user-src/index.html
  *     into user-src/original_module.js, replacing it with placeholder tags.
  *   - guard-src.js -> obfuscate -> inline <script data-nx-guard> in <head>
  *   - original_module.js (logic only) -> obfuscate -> deflate -> base64

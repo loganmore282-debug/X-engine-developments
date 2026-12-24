@@ -40,43 +40,10 @@ if (!best) {
 const fullMatch = best[0], matchIndex = best.index;
 let code = best[2];
 
-// The Firebase Web Push public key lives in admin-src/index.html and NOWHERE
-// ELSE. It is public browser configuration, not a service-account secret.
-//
-// This step used to hold its own copy and REWRITE the source's value at build
-// time. That is a trap rather than a safety net: the two copies had already
-// drifted apart, so reading admin-src gave the wrong key and editing it there
-// changed nothing -- the build silently put its own value back. Same class as
-// every other "constant restated in a second place" this project has had to
-// unpick.
-//
-// So the value is the source's, and this step only VALIDATES it, which is what
-// the guard was actually for: fail the build rather than ship a bundle whose
-// notifications cannot work. A VAPID P-256 public key is uncompressed-point
-// base64url -- 87 or 88 characters, always starting with 'B'.
-const vapidLineRe = /const VAPID_KEY\s*=\s*['"]([^'"]*)['"]\s*;/;
-const vapidMatch = vapidLineRe.exec(code);
-if (!vapidMatch) {
-  console.error('const VAPID_KEY was not found in admin-src/index.html -- admin push would silently never work.');
-  process.exit(1);
-}
-if (vapidMatch[1] === '') {
-  // Choco starts without its own Firebase project: an EMPTY key is allowed (the panel then says "Push notifications are not configured yet"
-  // and nothing else changes). A key that is present but malformed still fails the build.
-  console.warn('NOTE: VAPID_KEY is empty -- admin push notifications stay off until the Choco Firebase Web Push key is pasted into admin-src/index.html.');
-} else if (!/^B[A-Za-z0-9_-]{85,86}$/.test(vapidMatch[1])) {
-  console.error(`VAPID_KEY in admin-src/index.html does not look like a Web Push public key ` +
-                `(got ${vapidMatch[1].length} chars). Paste the key from Firebase ` +
-                `Console -> Cloud Messaging -> Web Push certificates.`);
-  process.exit(1);
-}
-
-// The bounded Notify flow (enablePush) and the button's initial state used to be
-// REWRITTEN into the bundle here, which left admin-src and the shipped panel
-// disagreeing -- the same "constant restated in a second place" trap as the
-// VAPID key above. They live in admin-src/index.html now, so what is edited and
-// tested is exactly what ships; this step only checks they are still there.
-for (const need of ['async function enablePush(){', 'const withTimeout = (promise, ms, message)', "PUSH_KEY_VER_KEY) || ''"]) {
+// Push needs no key in this file: the server makes its own Web Push (VAPID) key pair on first start and the panel fetches the public half
+// from /admin/push/key when Notify is switched on. This step only checks that the push code is still in the source, so a refactor cannot
+// silently ship a panel whose notifications cannot work.
+for (const need of ['async function enablePush(){', 'const pushWithTimeout = (promise, ms, message)', "'/admin/push/key'", "'/admin/push/register'"]) {
   if (!code.includes(need)) {
     console.error(`admin-src/index.html is missing "${need}" -- admin push would not work.`);
     process.exit(1);

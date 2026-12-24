@@ -83,12 +83,12 @@ const TYPES = {
 // 'unsafe-eval' is deliberately absent.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://www.gstatic.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
-  `connect-src 'self' ${API_ORIGIN} https://*.googleapis.com`,
+  `connect-src 'self' ${API_ORIGIN}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-src 'none'",

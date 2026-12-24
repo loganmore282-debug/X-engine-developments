@@ -13,7 +13,7 @@
      disableConsoleOutput helper (Function('return this')()), whose catch branch falls back to `window`. Do NOT add 'unsafe-eval' to silence it.
      The fonts are the app's own files (font-src 'self'): nothing is fetched from a font host any more. frame-ancestors is not here (a meta
      policy cannot express it); the server header carries it. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com https://*.googleapis.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://api.choco.example.com; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- The status bar takes the page's own top colour so it reads as part of the page. manifest.json's theme_color must match; an
      already-installed app keeps the colour it was installed with until it is reinstalled. -->
 <meta name="theme-color" content="#fed892">
@@ -83,7 +83,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
       clearInterval(timer);
       var saved = null;
       try { saved = JSON.parse(sessionStorage.getItem(key)); } catch (_) {}
-      // Firebase timestamps use the server clock. Allow the same small
+      // Session times use the server clock. Allow the same small
       // forward skew as the backend; clamp locally so no lifetime is added.
       var localStarted = started > Date.now() && started <= Date.now() + 60000 ? Date.now() : started;
       state = !fresh && saved && saved.identity === identity ? saved :
@@ -222,45 +222,74 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 <div id="payHost"></div>
 
 <script type="module">
-  import { initializeApp, getApps }
-    from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
-  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut,
-           updatePassword, reauthenticateWithCredential, EmailAuthProvider, setPersistence, browserSessionPersistence }
-    from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
-
-  const firebaseConfig = {
-    // PLACEHOLDER -- this is NOT a real Firebase project. It must be replaced
-    // with Choco's own project's web config before anything can sign in.
-    // Deliberately broken rather than left pointing at Choco's real project:
-    // a copy-pasted deploy must fail loudly here, not authenticate Choco's
-    // members into Choco's live user pool. See choco/CLAUDE.md.
-    apiKey: "REPLACE_WITH_CHOCO_API_KEY",
-    authDomain: "REPLACE_WITH_CHOCO_PROJECT.firebaseapp.com",
-    projectId: "REPLACE_WITH_CHOCO_PROJECT",
-    storageBucket: "REPLACE_WITH_CHOCO_PROJECT.firebasestorage.app",
-    messagingSenderId: "REPLACE_WITH_CHOCO_SENDER_ID",
-    appId: "REPLACE_WITH_CHOCO_APP_ID",
-    measurementId: "G-HXG8ZVCMWS"
+  // Choco's own sign-in. Passwords and sessions live on Choco's server (the VPS database) and this talks to /auth/* there: nothing is loaded
+  // from anyone else. It keeps the small surface the app's screens were written against (window.fbSignIn / fbCreateUser / fbSignOut /
+  // fbChangePassword / fbAuth.currentUser and the 'snow-auth' event), so those screens did not have to change.
+  // The origin below is rewritten by set-backend-url.js together with the app's other copies of it.
+  const CHOCO_AUTH_API = 'https://api.choco.example.com';
+  const KEY = 'choco_auth_session';
+  // The session lives in THIS tab's storage (SESSION_POLICY.md): a reload keeps the member signed in, closing the tab does not. The token is
+  // random, expires on the server (1 hour idle, 8 hours in all) and is revoked there by Log out or a password change.
+  const keep = () => { try { return window.sessionStorage; } catch (_) { return null; } };
+  const read = () => {
+    try {
+      const s = JSON.parse(keep().getItem(KEY));
+      return s && s.token && s.uid && Number(s.expiresAt) > Date.now() ? s : null;
+    } catch (_) { return null; }
   };
-  const app  = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  await setPersistence(auth, browserSessionPersistence);
-
-  window.fbCreateUser = (email, pass) => createUserWithEmailAndPassword(auth, email, pass);
-  window.fbSignIn     = (email, pass) => signInWithEmailAndPassword(auth, email, pass);
-  window.fbSignOut    = () => signOut(auth);
+  const write = s => { try { keep().setItem(KEY, JSON.stringify(s)); } catch (_) {} };
+  const wipe = () => { try { keep().removeItem(KEY); } catch (_) {} };
+  // What the server says -> the error codes the screens already know how to word (see fbErrMsg in the app).
+  const CODES = {
+    INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
+    PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email', OTP_REQUIRED: 'otp-required',
+  };
+  async function call(path, body, token) {
+    let resp, data;
+    try {
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+      try {
+        resp = await fetch(CHOCO_AUTH_API + path, { method: 'POST', signal: ctl.signal,
+          headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+          body: JSON.stringify(body || {}) });
+        data = await resp.json().catch(() => ({}));
+      } finally { clearTimeout(timer); }
+    } catch (_) { throw { code: 'auth/network-request-failed', message: 'network' }; }
+    if (resp.ok && data && data.status === 'success') return data;
+    // Only a real 401 means "wrong": a blocked or odd answer (403, 404, a proxy page) is not blamed on the password.
+    const code = CODES[data && data.code] || (resp.status === 429 ? 'auth/too-many-requests' : resp.status === 401 ? 'auth/invalid-credential' : 'auth/internal-error');
+    throw { code, message: (data && data.message) || 'Request failed' };
+  }
+  // The login name the server wants is the digits before the "@" of the address the app builds (256771234567 / 0771234567).
+  const phoneOf = email => String(email || '').split('@')[0];
+  // The shape the app reads off a signed-in user.
+  const makeUser = s => ({
+    uid: s.uid, email: s.email || '',
+    getIdToken: async () => (read() || s).token,
+    getIdTokenResult: async () => ({ claims: { auth_time: (read() || s).authTime } }),
+  });
+  const auth = { currentUser: null };
+  // _chocoAuthFired tells the app, if its own code unpacks AFTER this script has already announced who is signed in, that it must pick that up
+  // itself (an announcement made before anyone listens is lost, which would leave the loading screen up for ever).
+  const announce = user => { auth.currentUser = user; window._chocoAuthFired = true; window.dispatchEvent(new CustomEvent('snow-auth', { detail: user })); };
+  const open = (data, email) => {
+    const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
+    write(s); const u = makeUser(s); announce(u); return { user: u };
+  };
+  window.fbCreateUser = async (email, pass, extra) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpTicket: extra && extra.otpTicket }), email);
+  window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
+  window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;
-  // Change Login Password (Account -> Login Password). Firebase requires a
-  // recent sign-in before updatePassword(), so the old password the member
-  // types is used to reauthenticate first -- that also doubles as the
-  // "is this really you" check, which is why the screen asks for it.
+  // Change Login Password (Account -> Login Password): the server checks the current password itself and signs the member's OTHER devices out.
   window.fbChangePassword = async (email, oldPass, newPass) => {
-    const user = auth.currentUser;
-    if (!user) throw new Error('not-signed-in');
-    await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, oldPass));
-    await updatePassword(user, newPass);
+    const s = read();
+    if (!s) throw new Error('not-signed-in');
+    await call('/auth/password/change', { oldPassword: oldPass, newPassword: newPass }, s.token);
   };
-  onAuthStateChanged(auth, (user) => { window.dispatchEvent(new CustomEvent('snow-auth', { detail: user })); });
+  // Say once, at startup, who (if anyone) is signed in. A stored session is only "signed in" until the server says otherwise (its first request
+  // answers 401 if it was ended or timed out).
+  const restored = read();
+  if (restored) announce(makeUser(restored)); else { wipe(); announce(null); }
 </script>
 
 <script data-nx-core></script>

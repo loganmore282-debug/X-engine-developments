@@ -1,8 +1,7 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons so
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely.
-const CACHE = 'choco-shell-v2';
-const VENDOR_CACHE = 'choco-vendor-firebase-v1';
+const CACHE = 'choco-shell-v3';
 const SHELL = [ "/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/fonts/inter-Bold.woff2", "/fonts/inter-ExtraBold.woff2", "/fonts/inter-Medium.woff2", "/fonts/inter-Regular.woff2", "/fonts/inter-SemiBold.woff2", "/art/empty-bell.svg", "/art/empty-box.svg", "/art/empty-receipt.svg", "/art/empty-team.svg", "/art/empty-ticket.svg", "/art/flag-ci.svg", "/art/flag-ug.svg", "/art/hero-1.svg", "/art/hero-2.svg", "/art/hero-3.svg", "/art/logo-glyph-gold.svg", "/art/logo-lockup-light.svg", "/art/logo-lockup.svg", "/art/logo-mark.svg", "/art/logo-nav.svg", "/art/lucky-hero.svg", "/art/product-1.svg", "/art/product-2.svg", "/art/product-3.svg", "/art/product-4.svg", "/art/product-5.svg", "/art/product-6.svg", "/art/profile-banner.svg", "/art/promo-banner.svg", "/art/qr-sample.svg", "/art/salary-annual.svg", "/art/salary-monthly.svg", "/art/salary-weekly.svg", "/art/spot-bar.svg", "/art/spot-calendar.svg", "/art/spot-gears.svg", "/art/spot-gift.svg", "/art/spot-pod.svg", "/art/spot-trophy.svg", "/art/spot-wallet.svg", "/art/swirl.svg" ];
 
 self.addEventListener('install', e => {
@@ -12,7 +11,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== VENDOR_CACHE && k !== BRAND_CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== BRAND_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -23,13 +22,6 @@ self.addEventListener('activate', e => {
 // goes straight to the network, every time, with NO caching whatsoever --
 // those responses are per-user and must never be shared between
 // sessions/devices on the same phone.
-//
-// ONE deliberate exception: Firebase Auth's SDK script files (imported live
-// from gstatic.com in index.html). Public static library code, no
-// Authorization header, no per-user data, version-pinned right in the URL
-// (.../firebasejs/10.12.0/...) -- cache-first here removes that network
-// round-trip from the second app open onward.
-const FIREBASE_SDK_PREFIX = 'https://www.gstatic.com/firebasejs/';
 
 // ── THE INSTALLED APP'S NAME ──
 //
@@ -109,16 +101,6 @@ async function brandedManifest(request) {
 }
 
 self.addEventListener('fetch', e => {
-  if (e.request.url.indexOf(FIREBASE_SDK_PREFIX) === 0) {
-    e.respondWith(
-      caches.match(e.request).then(cached => cached || fetch(e.request).then(resp => {
-        const copy = resp.clone();
-        caches.open(VENDOR_CACHE).then(c => c.put(e.request, copy)).catch(() => {});
-        return resp;
-      }))
-    );
-    return;
-  }
   const reqUrl = new URL(e.request.url);
   if (reqUrl.origin !== self.location.origin) {
     // Do NOT respondWith here. Returning without responding hands the request
