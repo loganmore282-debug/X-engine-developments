@@ -386,6 +386,9 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
+        <button class="tab" data-tab="rewards" id="rewardsTab">Rewards</button>
+        <button class="tab" data-tab="appsetup" id="appsetupTab">App setup</button>
+        <button class="tab" data-tab="messages" id="messagesTab">Notifications</button>
         <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab">Wave payments</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
         <button class="tab hidden" data-tab="auditlog" id="auditLogTab">Activity Log</button>
@@ -500,6 +503,7 @@ const TX_LABELS = {
   mission_deposit_reward: 'Mission Center recharge reward',
   deposit_reversal: 'Recharge reversed (fraud)',
   statement: 'Statement downloaded',
+  salary: 'Salary', wheel: 'Lucky Draw prize', points_exchange: 'Points exchange', points_redeem: 'Points reward', purchase_cashback: 'Purchase cashback', invite_bonus: 'Invite bonus',
 };
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 // Keep this exact list in sync with NUMBER_FONT_OPTIONS in server.js (the
@@ -829,9 +833,9 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
     if (wanted && VALID_TABS.has(wanted)) { lastTab = wanted; history.replaceState(null, '', location.pathname); }
   } catch (_) {}
   const isOwner = SESSION_ROLE === 'owner';
-  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payNumbersTab']
+  ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payNumbersTab', 'rewardsTab', 'appsetupTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'rewards', 'appsetup'].includes(lastTab)) lastTab = 'dashboard';
   if (ADMIN_REGION !== 'ci' && lastTab === 'paynumbers') lastTab = 'dashboard';
   paintRegionSwitch();
   // The country list is needed before anything renders: every money figure
@@ -1093,7 +1097,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','transactions','referrals','settings','banners','paynumbers','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','transactions','referrals','settings','banners','rewards','appsetup','messages','paynumbers','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (t.dataset.tab==='users') _userFilter='all'; if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1111,7 +1115,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, promocodes:renderPromoCodes, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, rewards:renderRewards, appsetup:renderAppSetup, messages:renderMessages, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -1281,6 +1285,20 @@ async function renderDashboard(){
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
       <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
+  api('/admin/features/reports').then(rp=>{
+    if(staleTab('dashboard') || !rp || rp.status!=='success') return;
+    const sl = rp.salary||{}, host=document.createElement('div');
+    host.innerHTML = `<h2 class="sec">Rewards</h2><div class="cards" id="rewardCards">
+      <div class="stat"><div class="n">${(rp.points.issued||0).toLocaleString()}</div><div class="l">Points issued</div></div>
+      <div class="stat"><div class="n">${(rp.points.exchanged||0).toLocaleString()}</div><div class="l">Points exchanged for cash</div></div>
+      <div class="stat"><div class="n">${(rp.points.redeemed||0).toLocaleString()}</div><div class="l">Points spent on rewards</div></div>
+      <div class="stat"><div class="n">${(rp.tokens.issued||0).toLocaleString()}</div><div class="l">Lucky Draw tokens issued</div></div>
+      <div class="stat"><div class="n">${(rp.tokens.used||0).toLocaleString()}</div><div class="l">Tokens used</div></div>
+      <div class="stat"><div class="n">${rp.codes.used||0} / ${rp.codes.generated||0}</div><div class="l">Token codes used / made</div></div>
+      ${['weekly','monthly','annual'].map(k=>`<div class="stat"><div class="n">${ugx((sl[k]||{}).amount||0)}</div><div class="l">${k[0].toUpperCase()+k.slice(1)} salary paid &middot; ${(sl[k]||{}).count||0} claims</div></div>`).join('')}
+      <div class="stat"><div class="n">${rp.wheel.wins||0}</div><div class="l">Lucky Draw wins</div></div></div>`;
+    const first = $('content').querySelector('.panel-card'); if (first) $('content').insertBefore(host, first); else $('content').appendChild(host);
+  }).catch(()=>{});
   const r = await api('/admin/transactions/list', { limit: 12 });
   if(staleTab('dashboard')) return;
   const list = (r.transactions || []).slice(0, 12);
@@ -1783,13 +1801,17 @@ async function openUser(uid){
     <div class="muted" style="font-size:11.5px;margin-top:4px">Free for the member: nothing is taken from their wallet. It runs like a bought asset and pays its full return.</div>`:''}
     <h4 style="margin:18px 0 8px;font-size:14px">Saved withdrawal accounts</h4>
     ${(r.bankAccounts||[]).length?(r.bankAccounts).map(a=>`<div class="kv"><span class="k">${esc(a.holder||'Account')}</span><span>${esc(a.network||'')} · ${esc(a.phone||'')}</span></div>`).join(''):'<p class="muted" style="margin:0">None saved.</p>'}
-    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Trade Password</h4>
+    ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal PIN</h4>
     <div class="kv"><span class="k">Status</span><span>${u.hasPayoutPin?'Set':'Not set yet'}</span></div>
-    <p class="muted" style="margin:2px 0 8px;font-size:12px">The PIN is one-way hashed -- it can never be viewed, only replaced. Sets the 6-digit trade password below directly; give it to the member so they can withdraw. They can also change it themselves in the app (Account -&gt; Trade Password).</p>
+    <p class="muted" style="margin:2px 0 8px;font-size:12px">The PIN is one-way hashed -- it can never be viewed, only replaced. Sets the 4 to 6 digit PIN below directly; give it to the member so they can withdraw. They can also change it themselves in the app. &ldquo;Clear PIN&rdquo; removes it (and any lock) so the member can choose a new one.</p>
     <div class="row">
-      <div style="flex:2"><input id="pinNew" type="text" inputmode="numeric" maxlength="6" placeholder="New 6-digit trade password"></div>
-      <button class="btn ghost sm" id="resetPinBtn">Set PIN</button>
-    </div>`:''}
+      <div style="flex:2"><input id="pinNew" type="text" inputmode="numeric" maxlength="6" placeholder="New 4 to 6 digit PIN"></div>
+      <button class="btn ghost sm" id="resetPinBtn">Set PIN</button> <button class="btn danger sm" id="clearPinBtn">Clear PIN</button>
+    </div>
+    <h4 style="margin:18px 0 8px;font-size:14px">Points &amp; Lucky Draw tokens</h4>
+    <div class="kv"><span class="k">Points</span><span>${Number(u.points||0).toLocaleString()}</span></div>
+    <div class="row"><div style="flex:2"><input id="ptAdj" type="number" placeholder="Points to add (or minus to remove)"></div><button class="btn ghost sm" id="ptAdjBtn">Apply</button></div>
+    <div class="row" style="margin-top:6px"><div style="flex:2"><input id="tkAdj" type="number" min="1" max="50" placeholder="Lucky Draw tokens to give (1-50)"></div><button class="btn ghost sm" id="tkAdjBtn">Give</button></div>`:''}
     ${SESSION_ROLE==='owner'?`<h4 style="margin:18px 0 8px;font-size:14px">Withdrawal hours</h4>
     <div class="kv"><span class="k">This member</span><span id="anyTimeState">${u.withdrawAnytime===true?'Unrestricted, can withdraw at any hour':'Follows the withdrawal hours'}</span></div>
     <button class="btn ${u.withdrawAnytime===true?'ghost':'sky'} sm" id="anyTimeBtn" style="margin-top:6px">${u.withdrawAnytime===true?'Follow the withdrawal hours':'Make unrestricted by withdrawal time'}</button>`:''}
@@ -1913,12 +1935,26 @@ async function openUser(uid){
   });
   $('resetPinBtn')?.addEventListener('click', async()=>{
     const np=($('pinNew').value||'').trim();
-    if(!/^\d{6}$/.test(np)) return toast('Enter a new 6-digit trade password','err');
-    if(!confirm(`Set a new Trade Password for ${u.phone}? Give it to them directly.`)) return;
+    if(!/^\d{4,6}$/.test(np)) return toast('Enter a new PIN of 4 to 6 digits','err');
+    if(!confirm(`Set a new withdrawal PIN for ${u.phone}? Give it to them directly.`)) return;
     const b=$('resetPinBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Setting…';
     const d=await api('/admin/user/reset-payout-pin',{userId:uid,newPin:np});
     toast(d.status==='success'?'New PIN set':(d.message||'Failed'), d.status==='success'?'ok':'err');
     if(d.status==='success'){ closeModal(); } else { b.disabled=false; b.textContent=lbl; }
+  });
+  $('clearPinBtn')?.addEventListener('click', async()=>{
+    if(!confirm(`Remove the withdrawal PIN of ${u.phone}? They will have to set a new one before withdrawing.`)) return;
+    const d=await api('/admin/user/clear-withdrawal-pin',{userId:uid});
+    toast(d.status==='success'?'PIN cleared':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') closeModal();
+  });
+  $('ptAdjBtn')?.addEventListener('click', async()=>{
+    const delta=Number($('ptAdj').value); if(!Number.isFinite(delta)||!delta) return toast('Enter the points to add or remove','err');
+    if(!confirm(`${delta>0?'Add':'Remove'} ${Math.abs(delta)} points ${delta>0?'to':'from'} ${u.phone}?`)) return;
+    const d=await api('/admin/points/adjust',{userId:uid,delta}); toast(d.status==='success'?'Points updated':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') closeModal();
+  });
+  $('tkAdjBtn')?.addEventListener('click', async()=>{
+    const count=Number($('tkAdj').value); if(!Number.isFinite(count)||count<1) return toast('Enter how many tokens (1-50)','err');
+    const d=await api('/admin/wheel/grant-tokens',{userId:uid,count}); toast(d.status==='success'?('Gave '+d.granted+' token(s)'):(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') closeModal();
   });
   $('reconcileStreakBtn')?.addEventListener('click', async()=>{
     const b=$('reconcileStreakBtn'); b.disabled=true; const lbl=b.textContent; b.textContent='Checking…';
@@ -2223,7 +2259,7 @@ async function renderProducts(){
       <div class="prod">
         <div class="thumb" style="${p.image?`background-image:url('${esc(p.image)}')`:''}">${p.image?'':tintSwatch()}</div>
         <div class="pb">
-          <div class="pt">${esc(p.name||p.label)} ${p.active===false?'<span class="pill-tag t-mut">Off</span>':''}${p.comingSoon?'<span class="pill-tag t-warn">Upcoming</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
+          <div class="pt">${esc(p.name||p.label)} ${p.status==='sold_out'||(!p.status&&p.active===false)?'<span class="pill-tag t-mut">Sold out</span>':''}${p.status==='coming_soon'||(!p.status&&p.comingSoon)?'<span class="pill-tag t-warn">Coming soon</span>':''}${p.featured?'<span class="pill-tag t-ok">Featured</span>':''}${(!p.comingSoon&&p.openFrom&&p.openTo)?`<span class="pill-tag t-warn">${esc(p.openFrom)}–${esc(p.openTo)}</span>`:''}${(!p.comingSoon&&p.openAt&&Number(p.openAt)>Date.now())?'<span class="pill-tag t-warn">Scheduled</span>':''}</div>
           <div class="pp">${ugx(p.price)} · ${p.cycle||0} days</div>
           <div class="pr">Pays ${ugx(resolvedPayout(p))}${(Number(p.multiplier)>0)?` <span class="muted">(&times;${esc(String(p.multiplier))})</span>`:''}</div>
           <div class="pa"><button class="btn sm ghost" data-edit="${esc(p.key)}">Edit</button><button class="btn sm danger" data-del="${esc(p.key)}">Delete</button></div>
@@ -2262,6 +2298,7 @@ async function renderProducts(){
 }
 function editProduct(p, order){
   p = p || {};
+  const pStatus = ['active','sold_out','coming_soon'].includes(p.status) ? p.status : (p.comingSoon ? 'coming_soon' : (p.active===false ? 'sold_out' : 'active'));
   openModal(`
     <h3>${p.key?'Edit asset':'New asset'}</h3>
     <label>Member-facing asset name</label><input id="pLabel" value="${esc(p.name||p.label||'')}" placeholder="e.g. Daqing Refinery">
@@ -2289,10 +2326,22 @@ function editProduct(p, order){
     </div>
     <label class="muted" style="font-size:11px">…or paste a hosted image URL</label>
     <input id="pImage" value="${esc(p.image&&!/^data:/.test(p.image)?p.image:'')}" placeholder="https://…/product.png">
-    <div class="switch-row" style="margin-top:10px"><span><b>Active</b> <span class="muted">(shown in the app)</span></span>
-      <label style="width:auto;margin:0"><input type="checkbox" id="pActive" ${p.active!==false?'checked':''} style="width:auto"></label></div>
-    <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
-      <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
+    <div class="row" style="margin-top:10px">
+      <div><label for="pStatus">Status</label><select id="pStatus"><option value="active"${pStatus==='active'?' selected':''}>Active (can be bought)</option><option value="sold_out"${pStatus==='sold_out'?' selected':''}>Sold out (shown, cannot be bought)</option><option value="coming_soon"${pStatus==='coming_soon'?' selected':''}>Coming soon (shown, cannot be bought)</option></select></div>
+      <div><label for="pDaily">Daily profit (${adminCur()}, shown to members)</label><input id="pDaily" type="number" value="${p.cycle&&resolvedPayout(p)?Math.round(resolvedPayout(p)/p.cycle):''}" placeholder="auto" readonly></div>
+    </div>
+    <div class="switch-row"><span><b>Featured</b> <span class="muted">(listed under the Featured filter in the shop)</span></span>
+      <label style="width:auto;margin:0"><input type="checkbox" id="pFeat" ${p.featured===true?'checked':''} style="width:auto"></label></div>
+    <div class="muted" style="margin:14px 0 6px"><b>Rewards on purchase</b> — all optional, 0 = none.</div>
+    <div class="row">
+      <div><label>Cashback to the buyer (${adminCur()})</label><input id="pCash" type="number" min="0" value="${p.cashback!=null?p.cashback:''}" placeholder="0"></div>
+      <div><label>Cashback is paid after (minutes, 0 = at once)</label><input id="pCashDelay" type="number" min="0" value="${p.cashbackDelayMinutes!=null?p.cashbackDelayMinutes:''}" placeholder="0"></div>
+    </div>
+    <div class="row">
+      <div><label>Invite bonus to the person who invited the buyer (${adminCur()})</label><input id="pInvite" type="number" min="0" value="${p.inviteBonus!=null?p.inviteBonus:''}" placeholder="0"></div>
+      <div><label>Points for buying this (blank = the country default)</label><input id="pPoints" type="number" min="0" value="${p.points!=null?p.points:''}" placeholder="default"></div>
+    </div>
+    <p class="muted" style="margin:-4px 0 10px;font-size:11.5px">The invite bonus is paid in addition to the normal level 1-3 commissions. Cashback and the invite bonus are paid once per purchase.</p>
     <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
       Upcoming above overrides both. Times are local country time.</div>
     <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
@@ -2332,6 +2381,8 @@ function editProduct(p, order){
     if(price > 0 && ret > 0) $('pMult').value = Math.round((ret / price) * 100) / 100;
     _syncing = false;
   };
+  const showDaily = ()=>{ const r=parseFloat($('pRet').value), c=parseFloat($('pCycle').value); $('pDaily').value = (r>0 && c>0) ? Math.round(r/c) : ''; };
+  $('pRet').addEventListener('input', showDaily); $('pCycle').addEventListener('input', showDaily); $('pMult').addEventListener('input', ()=>setTimeout(showDaily,0)); $('pPrice').addEventListener('input', ()=>setTimeout(showDaily,0));
   $('pMult').addEventListener('input', syncFromMult);
   $('pRet').addEventListener('input', syncFromRet);
   $('pPrice').addEventListener('input', ()=>{ if(parseFloat($('pMult').value) > 0) syncFromMult(); else syncFromRet(); });
@@ -2358,7 +2409,8 @@ function editProduct(p, order){
     const key = typedKey || p.key || ($('pLabel').value.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,24)) || ('item'+Date.now());
     const body = { key, name:$('pLabel').value, price:$('pPrice').value,
       expectedReturn:$('pRet').value, multiplier:$('pMult').value, cycle:$('pCycle').value, order:$('pOrder').value,
-      image, active:$('pActive').checked, comingSoon:$('pSoon').checked,
+      image, status:$('pStatus').value, featured:$('pFeat').checked,
+      cashback:$('pCash').value||0, cashbackDelayMinutes:$('pCashDelay').value||0, inviteBonus:$('pInvite').value||0, points:$('pPoints').value===''?null:$('pPoints').value,
       // datetime-local has no zone, so the browser reads it as local time --
       // which for the owner IS local country time. Sent as epoch ms so the server
       // never has to guess a zone.
@@ -2384,6 +2436,293 @@ function editProduct(p, order){
   });
 }
 
+// ── REWARDS & APP SETUP (points, redeem, lucky draw, VIP, salary, check-in, launch date, withdrawal PIN, home layout, banner links, app download) ──
+// Every figure here belongs to ONE country (the one in the switch). The server refuses writes while "All countries" is showing, so the screens say so
+// instead of offering a form that cannot be saved.
+const RW_SUBS = [['points','Points'],['redeem','Redeem Points'],['wheel','Lucky Draw'],['codes','Token codes'],['winners','Winners'],['vip','VIP levels'],['salary','Salary'],['checkin','Check-in rewards']];
+const AS_SUBS = [['launch','Launch & PIN'],['home','Home & buttons'],['links','Banner links'],['download','App Download']];
+let _rwSub = 'points', _asSub = 'launch';
+function oneCountryNote(){
+  return ADMIN_REGION === 'all'
+    ? `<div class="panel-card"><b>Choose a country first.</b><div class="muted" style="margin-top:6px">These settings are saved for one country at a time. Pick Uganda or C&ocirc;te d'Ivoire in the switch at the top.</div></div>` : '';
+}
+function fIn(id, label, val, o){ o = o || {}; return `<div${o.flex?` style="flex:${o.flex}"`:''}><label for="${id}">${label}</label><input id="${id}" type="${o.type||'text'}" value="${esc(val==null?'':val)}"${o.min!=null?` min="${o.min}"`:''}${o.max!=null?` max="${o.max}"`:''}${o.step?` step="${o.step}"`:''}${o.ph?` placeholder="${esc(o.ph)}"`:''}${o.inputmode?` inputmode="${o.inputmode}"`:''}></div>`; }
+function fSw(id, label, on, hint){ return `<div class="switch-row"><span><b>${label}</b>${hint?` <span class="muted">${hint}</span>`:''}</span><label style="width:auto;margin:0"><input type="checkbox" id="${id}" ${on?'checked':''} style="width:auto"></label></div>`; }
+function fSel(id, label, val, opts, o){ o = o || {}; return `<div${o.flex?` style="flex:${o.flex}"`:''}><label for="${id}">${label}</label><select id="${id}">${opts.map(x=>`<option value="${esc(x[0])}"${String(x[0])===String(val)?' selected':''}>${esc(x[1])}</option>`).join('')}</select></div>`; }
+function rwNote(t){ return `<p class="muted" style="margin:2px 0 10px;font-size:12px">${t}</p>`; }
+async function saveFeatureSection(section, value, btnId, okMsg){
+  const b = btnId && $(btnId); const lbl = b ? b.textContent : ''; if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+  const d = await api('/admin/features/config', { section, value });
+  if (b) { b.disabled = false; b.textContent = lbl; }
+  toast(d.status==='success' ? (okMsg||'Saved') : (d.message||'Failed'), d.status==='success'?'ok':'err');
+  return d.status === 'success';
+}
+function subNav(list, cur, attr){ return `<div class="subtabs">${list.map(s=>`<button class="subtab${s[0]===cur?' active':''}" ${attr}="${s[0]}">${s[1]}</button>`).join('')}</div>`; }
+async function renderRewards(){
+  const cfg = await api('/admin/features/config');
+  if (staleTab('rewards')) return;
+  if (cfg.status !== 'success' && ADMIN_REGION !== 'all') { $('content').innerHTML = '<div class="empty">Could not load. '+esc(cfg.message||'')+'</div>'; return; }
+  const head = `<h2 class="sec">Rewards &middot; ${esc(ADMIN_REGION==='all'?'All countries':regionByKeyAdmin().name)}</h2>${subNav(RW_SUBS,_rwSub,'data-rwsub')}`;
+  const body = $('content');
+  const draw = async ()=>{
+    body.innerHTML = head + '<div id="rwBody"></div>';
+    body.querySelectorAll('[data-rwsub]').forEach(b=>b.addEventListener('click',()=>{ _rwSub=b.dataset.rwsub; renderRewards(); }));
+    const host = $('rwBody');
+    if (ADMIN_REGION === 'all' && !['codes','winners','redeem'].includes(_rwSub)) { host.innerHTML = oneCountryNote(); return; }
+    const fn = { points:rwPoints, redeem:rwRedeem, wheel:rwWheel, codes:rwCodes, winners:rwWinners, vip:rwVip, salary:rwSalary, checkin:rwCheckin }[_rwSub];
+    await fn(host, cfg);
+  };
+  await draw();
+}
+// ── points ──
+function rwPoints(host, cfg){
+  const p = cfg.points, e = p.exchange, cur = adminCur();
+  host.innerHTML = `<div class="panel-card">
+    ${fSw('ptOn','Points are on',p.enabled,'(members earn, see and exchange points)')}
+    <h4 style="margin:12px 0 4px;font-size:14px">Points earned</h4>${rwNote('How many points a member gets for each action. Each product can also carry its own points for a purchase (Assets &rarr; edit); that figure replaces the one below.')}
+    <div class="row">${fIn('ptBuy','Per product purchase',p.perPurchase,{type:'number',min:0})}${fIn('ptChk','Per daily check-in',p.perCheckin,{type:'number',min:0})}</div>
+    <div class="row">${fIn('ptRef','When someone they invited buys',p.perReferralPurchase,{type:'number',min:0})}${fIn('ptWheel','Per Lucky Draw spin',p.perWheelSpin,{type:'number',min:0})}</div>
+    <h4 style="margin:14px 0 4px;font-size:14px">Exchange points for cash</h4>
+    ${fSw('exOn','Exchange is open',e.enabled)}
+    <div class="row">${fIn('exPts','Points in one step',e.pointsPer,{type:'number',min:1})}${fIn('exCash','Cash for that step ('+cur+')',e.cashPer,{type:'number',min:0})}</div>
+    ${rwNote('Example: 100 points = '+cur+' 1,000. Members exchange in whole steps.')}
+    <div class="row">${fIn('exMin','Minimum points per exchange',e.minPoints,{type:'number',min:0})}${fIn('exCap','Daily cap per member (points, 0 = none)',e.dailyCapPoints,{type:'number',min:0})}</div>
+    <button class="btn" id="ptSave" style="margin-top:10px">Save points settings</button>
+  </div>
+  <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 6px;font-size:14px">Adjust one member's points</h4>${rwNote('Type the member\'s ID (shown in Users). Use a minus sign to take points away.')}
+    <div class="row">${fIn('adjUid','Member ID','',{flex:2})}${fIn('adjDelta','Points (+ or -)','',{type:'number'})}</div>
+    <button class="btn ghost sm" id="adjGo" style="margin-top:8px">Apply</button></div>`;
+  $('ptSave').addEventListener('click', ()=>saveFeatureSection('points', { enabled:$('ptOn').checked, perPurchase:$('ptBuy').value, perCheckin:$('ptChk').value, perReferralPurchase:$('ptRef').value, perWheelSpin:$('ptWheel').value,
+    exchange:{ enabled:$('exOn').checked, pointsPer:$('exPts').value, cashPer:$('exCash').value, minPoints:$('exMin').value, dailyCapPoints:$('exCap').value } }, 'ptSave'));
+  $('adjGo').addEventListener('click', async ()=>{
+    const userId=$('adjUid').value.trim(), delta=Number($('adjDelta').value);
+    if(!userId || !Number.isFinite(delta) || !delta) return toast('Enter the member ID and the points','err');
+    if(!confirm(`${delta>0?'Add':'Remove'} ${Math.abs(delta)} points ${delta>0?'to':'from'} this member?`)) return;
+    const d = await api('/admin/points/adjust', { userId, delta });
+    toast(d.status==='success'?'Points updated':(d.message||'Failed'), d.status==='success'?'ok':'err');
+  });
+}
+// ── redeem catalogue ──
+async function rwRedeem(host){
+  const r = await api('/admin/redeem/list');
+  const items = r.items || [];
+  host.innerHTML = `<div class="row" style="align-items:center;margin-bottom:10px"><div style="flex:1" class="muted">Rewards members can buy with points. ${ADMIN_REGION==='all'?'Choose a country to add or edit.':''}</div>${ADMIN_REGION==='all'?'':'<button class="btn sm" id="rdNew">+ New reward</button>'}</div>
+    ${items.length ? `<div class="table-scroll"><table><thead><tr><th>Reward</th><th>Costs</th><th>Gives</th><th>Stock</th><th>Per member</th><th></th></tr></thead><tbody>
+      ${items.map(i=>`<tr><td><b>${esc(i.name)}</b>${i.active===false?' <span class="pill-tag t-mut">Off</span>':''}<div class="muted" style="font-size:11px">${esc(i.description||'')}</div></td><td>${Number(i.pointsCost).toLocaleString()} pts</td>
+        <td>${i.kind==='tokens'?esc(i.tokenReward+' lucky draw token'+(i.tokenReward===1?'':'s')):ugx(i.cashReward, i.regionKey)}</td><td>${i.stock==null?'Unlimited':esc(String(i.stock))}</td><td>${i.perMemberLimit?esc(String(i.perMemberLimit)):'No limit'}</td>
+        <td>${ADMIN_REGION==='all'?'':`<button class="btn sm ghost" data-rdedit="${esc(i.id)}">Edit</button> <button class="btn sm danger" data-rddel="${esc(i.id)}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No rewards yet. Add one so members have something to spend points on.</div>'}`;
+  const form = (i)=>{ i = i || { kind:'cash', active:true, order:0, perMemberLimit:0 };
+    openModal(`<h3>${i.id?'Edit reward':'New reward'}</h3>
+      ${fIn('rdName','Name',i.name,{ph:'Cash voucher'})}${fIn('rdDesc','Short description',i.description||'')}
+      <div class="row">${fSel('rdKind','Gives',i.kind,[['cash','Cash to the wallet'],['tokens','Lucky Draw tokens']])}${fIn('rdCost','Points it costs',i.pointsCost,{type:'number',min:1})}</div>
+      <div class="row" id="rdCashRow">${fIn('rdCash','Cash reward ('+adminCur()+')',i.cashReward||'',{type:'number',min:1})}</div>
+      <div class="row" id="rdTokRow">${fIn('rdTok','Tokens given (1-50)',i.tokenReward||'',{type:'number',min:1,max:50})}</div>
+      <div class="row">${fIn('rdStock','Stock (blank = unlimited)',i.stock==null?'':i.stock,{type:'number',min:0})}${fIn('rdLimit','Per member limit (0 = none)',i.perMemberLimit||0,{type:'number',min:0})}${fIn('rdOrder','Order',i.order||0,{type:'number',min:0})}</div>
+      ${fSw('rdActive','Shown to members',i.active!==false)}
+      <button class="btn block" id="rdSave">Save reward</button>`);
+    const sync=()=>{ const t=$('rdKind').value==='tokens'; $('rdCashRow').style.display=t?'none':''; $('rdTokRow').style.display=t?'':'none'; }; sync(); $('rdKind').addEventListener('change',sync);
+    $('rdSave').addEventListener('click', async ()=>{
+      const d = await api('/admin/redeem/save', { id:i.id||'', name:$('rdName').value, description:$('rdDesc').value, kind:$('rdKind').value, pointsCost:$('rdCost').value, cashReward:$('rdCash').value, tokenReward:$('rdTok').value, stock:$('rdStock').value, perMemberLimit:$('rdLimit').value, order:$('rdOrder').value, active:$('rdActive').checked });
+      toast(d.status==='success'?'Saved':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success'){ closeModal(); renderRewards(); }
+    }); };
+  $('rdNew') && $('rdNew').addEventListener('click', ()=>form());
+  host.querySelectorAll('[data-rdedit]').forEach(b=>b.addEventListener('click',()=>form(items.find(x=>x.id===b.dataset.rdedit))));
+  host.querySelectorAll('[data-rddel]').forEach(b=>b.addEventListener('click',async()=>{ if(!confirm('Delete this reward? Members who already redeemed it keep what they got.')) return;
+    const d = await api('/admin/redeem/delete', { id:b.dataset.rddel }); toast(d.status==='success'?'Deleted':(d.message||'Failed'), d.status==='success'?'ok':'err'); if(d.status==='success') renderRewards(); }));
+}
+// ── lucky draw ──
+function rwWheel(host, cfg){
+  const w = cfg.wheel, secs = (w.sections||[]).slice(0,10), prods = cfg.products||[], cur = adminCur();
+  const total = ()=>secs.reduce((a,s,i)=>a+(Number($('wsW'+i)?$('wsW'+i).value:s.weight)||0),0);
+  host.innerHTML = `<div class="panel-card">
+    ${fSw('wOn','Lucky Draw is on',w.enabled,'(members need a token to spin)')}
+    <div class="row">${fIn('wTime','Draw time (country clock)',w.drawTime,{type:'time'})}${fIn('wCap','Winners per day, whole country (0 = no limit)',w.dailyWinnersCap,{type:'number',min:0})}</div>
+    ${rwNote('Members can spin only after the draw time each day. Token codes only work on the day they were made for.')}
+    <h4 style="margin:12px 0 4px;font-size:14px">Tokens earned automatically</h4>
+    <div class="row">${fSel('wBuyProd','A purchase of this product or dearer gives tokens',w.purchaseTokens.minPrice,[[0,'No tokens for purchases'],...prods.map(p=>[p.price,p.name+' ('+ugx(p.price)+')'])])}${fIn('wBuyTok','Tokens per purchase',w.purchaseTokens.tokens,{type:'number',min:0,max:50})}</div>
+    <div class="row">${fIn('wRefEvery','Every this many invited members who buy (0 = off)',w.referralTokens.every,{type:'number',min:0})}${fIn('wRefTok','Tokens per batch',w.referralTokens.tokens,{type:'number',min:0,max:50})}</div>
+    <h4 style="margin:14px 0 4px;font-size:14px">The ten sections</h4>${rwNote('Each section pays cash or points. Chance is the share of the total weight. A section with 0 cash/points reads &ldquo;Try again&rdquo;. These are the same ten sections the old spin wheel uses.')}
+    <div class="table-scroll"><table><thead><tr><th>#</th><th>Pays</th><th>Amount</th><th>Weight</th><th>Chance</th></tr></thead><tbody>
+      ${secs.map((s,i)=>`<tr><td>${i+1}</td><td><select id="wsT${i}"><option value="cash"${s.type!=='points'?' selected':''}>Cash (${esc(cur)})</option><option value="points"${s.type==='points'?' selected':''}>Points</option></select></td>
+        <td><input id="wsA${i}" type="number" min="0" value="${esc(s.amount!=null?s.amount:s.reward)}" style="width:120px"></td><td><input id="wsW${i}" type="number" min="0" step="0.5" value="${esc(s.weight)}" style="width:90px"></td><td id="wsC${i}" class="muted"></td></tr>`).join('')}</tbody></table></div>
+    <label style="margin-top:12px">Prize guide shown to members</label><textarea id="wGuide" rows="4" maxlength="3000">${esc(w.guide||'')}</textarea>
+    <button class="btn" id="wSave" style="margin-top:10px">Save Lucky Draw</button></div>
+    <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 6px;font-size:14px">Give a member tokens</h4>
+      <div class="row">${fIn('gtUid','Member ID','',{flex:2})}${fIn('gtN','Tokens (1-50)',1,{type:'number',min:1,max:50})}</div><button class="btn ghost sm" id="gtGo" style="margin-top:8px">Give tokens</button></div>`;
+  const pct=()=>{ const t=total(); secs.forEach((s,i)=>{ const c=$('wsC'+i); if(c) c.textContent = t>0 ? (Math.round((Number($('wsW'+i).value)||0)/t*1000)/10)+'%' : ''; }); };
+  secs.forEach((s,i)=>$('wsW'+i).addEventListener('input',pct)); pct();
+  $('wSave').addEventListener('click', ()=>saveFeatureSection('wheel', { enabled:$('wOn').checked, drawTime:$('wTime').value, dailyWinnersCap:$('wCap').value, guide:$('wGuide').value,
+    purchaseTokens:{ minPrice:$('wBuyProd').value, tokens:$('wBuyTok').value }, referralTokens:{ every:$('wRefEvery').value, tokens:$('wRefTok').value },
+    sections: secs.map((s,i)=>({ type:$('wsT'+i).value, amount:$('wsA'+i).value, weight:$('wsW'+i).value })) }, 'wSave', 'Lucky Draw saved'));
+  $('gtGo').addEventListener('click', async ()=>{ const userId=$('gtUid').value.trim(); if(!userId) return toast('Enter the member ID','err');
+    const d = await api('/admin/wheel/grant-tokens', { userId, count:$('gtN').value }); toast(d.status==='success'?('Gave '+d.granted+' token(s)'):(d.message||'Failed'), d.status==='success'?'ok':'err'); });
+}
+// ── token codes ──
+async function rwCodes(host){
+  const today = new Date().toISOString().slice(0,10);
+  host.innerHTML = `${ADMIN_REGION==='all'?'':`<div class="panel-card"><h4 style="margin:0 0 6px;font-size:14px">Make token codes</h4>${rwNote('Each code works once, for one member, and only on the day you choose (the country&rsquo;s day). Share them in your channel or hand them out.')}
+      <div class="row">${fIn('tcN','How many (1-1000)',20,{type:'number',min:1,max:1000})}${fIn('tcDate','Valid on',today,{type:'date'})}</div>
+      <button class="btn" id="tcGo" style="margin-top:8px">Generate codes</button><div id="tcOut"></div></div>`}
+    <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 6px;font-size:14px">Codes</h4>
+      <div class="row">${fIn('tcFDate','Day',today,{type:'date'})}${fSel('tcFSt','Status','',[['','All'],['unused','Not used'],['used','Used']])}<div style="align-self:flex-end"><button class="btn ghost sm" id="tcList">Show</button></div></div>
+      <div id="tcTable" style="margin-top:10px"></div></div>`;
+  const list = async ()=>{
+    const date=$('tcFDate').value, st=$('tcFSt').value, r = await api('/admin/wheel/codes?date='+encodeURIComponent(date)+'&status='+encodeURIComponent(st));
+    if (r.status!=='success') { $('tcTable').innerHTML='<div class="empty">'+esc(r.message||'Could not load')+'</div>'; return; }
+    $('tcTable').innerHTML = `<div class="muted" style="margin-bottom:6px">${r.total} code(s) &middot; ${r.used} used &middot; ${r.total-r.used} not used</div>
+      ${r.codes.length?`<div class="table-scroll"><table><thead><tr><th>Code</th><th>Valid on</th><th>Status</th><th>Used by</th><th>Used at</th></tr></thead><tbody>${r.codes.map(c=>`<tr><td><b>${esc(c.code)}</b></td><td>${esc(c.validDate)}</td><td>${c.status==='used'?'<span class="pill-tag t-ok">Used</span>':'<span class="pill-tag t-mut">Not used</span>'}</td><td>${esc(c.usedBy||'')}</td><td>${c.usedAt?esc(fdate(c.usedAt)):''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No codes for this day.</div>'}
+      ${ADMIN_REGION!=='all' && r.total-r.used>0 && date ? '<button class="btn danger sm" id="tcDel" style="margin-top:10px">Delete the unused codes of this day</button>':''}`;
+    $('tcDel') && $('tcDel').addEventListener('click', async ()=>{ if(!confirm('Delete every unused code for '+date+'? Used codes stay.')) return;
+      const d = await api('/admin/wheel/codes/delete', { validDate:date, all:true }); toast(d.status==='success'?('Deleted '+d.deleted):(d.message||'Failed'), d.status==='success'?'ok':'err'); list(); });
+  };
+  $('tcList').addEventListener('click', list); list();
+  $('tcGo') && $('tcGo').addEventListener('click', async ()=>{
+    const d = await api('/admin/wheel/codes/generate', { count:$('tcN').value, validDate:$('tcDate').value });
+    if (d.status!=='success') return toast(d.message||'Failed','err');
+    $('tcOut').innerHTML = `<div class="muted" style="margin:10px 0 4px">${d.count} codes for ${esc(d.validDate)}</div><textarea id="tcText" rows="8" readonly style="font-family:monospace">${esc(d.codes.join('\n'))}</textarea><button class="btn ghost sm" id="tcCopy" style="margin-top:6px">Copy all</button>`;
+    $('tcCopy').addEventListener('click', e=>copyText(d.codes.join('\n'), e.target)); $('tcFDate').value = d.validDate; list();
+  });
+}
+// ── winners log ──
+async function rwWinners(host){
+  const r = await api('/admin/wheel/spins?wins=1&limit=100');
+  const rows = r.spins || [];
+  host.innerHTML = `<div class="muted" style="margin-bottom:8px">The last 100 winning spins${ADMIN_REGION==='all'?' in every country':''}.</div>` + (rows.length ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Member</th><th>Prize</th><th>Section</th></tr></thead><tbody>${rows.map(s=>`<tr><td>${esc(fdate(s.createdAt))}</td><td>${esc(s.phone||s.userId)}</td><td>${s.prize&&s.prize.type==='points'?esc((s.prize.amount||0)+' points'):ugx(s.prize&&s.prize.amount||0, s.regionKey)}</td><td>${(s.sectionIndex!=null?s.sectionIndex+1:'')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No winners yet.</div>');
+}
+// ── VIP levels ──
+function rwVip(host, cfg){
+  const v = cfg.vip; let levels = v.levels.map(l=>({...l, perks:(l.perks||[]).join('\n')}));
+  const unit = ()=>$('vMetric').value==='team' ? 'members' : adminCur();
+  const draw = ()=>{
+    host.innerHTML = `<div class="panel-card">${fSel('vMetric','Level is worked out from',v.metric,[['investment','Total the member has invested'],['team','Size of their team (levels 1-3)']])}
+      ${rwNote('A member holds the highest level whose requirement they reach. Level 1 should start at 0. Extra commission is added to their referral rates; the extra withdrawal limit is added to the maximum withdrawal.')}
+      <div id="vRows">${levels.map((l,i)=>`<div class="panel-card" style="margin:8px 0;padding:12px"><div class="row" style="align-items:flex-end">
+        <div style="flex:0 0 46px"><label>Lvl</label><div style="padding:9px 0;font-weight:800">${i+1}</div></div>${fIn('vN'+i,'Name',l.name,{flex:2})}${fIn('vT'+i,'Needs ('+(v.metric==='team'?'members':adminCur())+')',l.threshold,{type:'number',min:0})}
+        ${fIn('vC'+i,'Extra commission (points of %)',l.extraCommissionPct,{type:'number',min:0,max:100})}${fIn('vW'+i,'Extra withdrawal limit',l.extraWithdrawLimit,{type:'number',min:0})}</div>
+        ${fSw('vS'+i,'Can claim salaries',l.salaryEligible)}<label>Benefits shown to the member (one per line)</label><textarea id="vP${i}" rows="2">${esc(l.perks)}</textarea>
+        ${levels.length>1?`<button class="btn danger sm" data-vdel="${i}" style="margin-top:6px">Remove level</button>`:''}</div>`).join('')}</div>
+      <button class="btn ghost sm" id="vAdd"${levels.length>=20?' disabled':''}>+ Add a level</button> <button class="btn" id="vSave">Save VIP levels</button></div>`;
+    $('vAdd').addEventListener('click', ()=>{ grab(); const last=levels[levels.length-1]; levels.push({ name:'Level '+(levels.length+1), threshold:(Number(last.threshold)||0)+1, extraCommissionPct:0, extraWithdrawLimit:0, salaryEligible:true, perks:'' }); draw(); });
+    host.querySelectorAll('[data-vdel]').forEach(b=>b.addEventListener('click',()=>{ grab(); levels.splice(Number(b.dataset.vdel),1); draw(); }));
+    $('vSave').addEventListener('click', ()=>{ grab(); saveFeatureSection('vip', { metric:$('vMetric').value, levels:levels.map(l=>({ name:l.name, threshold:l.threshold, extraCommissionPct:l.extraCommissionPct, extraWithdrawLimit:l.extraWithdrawLimit, salaryEligible:l.salaryEligible, perks:l.perks.split('\n') })) }, 'vSave', 'VIP levels saved'); });
+  };
+  const grab = ()=>{ levels.forEach((l,i)=>{ if(!$('vN'+i)) return; l.name=$('vN'+i).value; l.threshold=$('vT'+i).value; l.extraCommissionPct=$('vC'+i).value; l.extraWithdrawLimit=$('vW'+i).value; l.salaryEligible=$('vS'+i).checked; l.perks=$('vP'+i).value; }); v.metric=$('vMetric').value; };
+  draw();
+}
+// ── salary ──
+function rwSalary(host, cfg){
+  const s = cfg.salary, vipN = (cfg.vip.levels||[]).length, cur = adminCur();
+  const WD = [[1,'Monday'],[2,'Tuesday'],[3,'Wednesday'],[4,'Thursday'],[5,'Friday'],[6,'Saturday'],[7,'Sunday']];
+  const names = { weekly:'Weekly salary', monthly:'Monthly salary', annual:'Annual salary' }, win = { weekly:'once per calendar week (Monday to Sunday)', monthly:'once per calendar month', annual:'once per calendar year' };
+  host.innerHTML = ['weekly','monthly','annual'].map(p=>{ const x=s[p]; return `<div class="panel-card" style="margin-bottom:12px"><h4 style="margin:0 0 4px;font-size:15px">${names[p]}</h4>${rwNote('A member can claim '+win[p]+', on the country&rsquo;s own clock.')}
+    ${fSw(p+'On','This salary is on',x.enabled)}
+    <div class="row">${fSel(p+'Mode','Amount is',x.mode,[['fixed','A fixed amount ('+cur+')'],['percent','A percent of their active investment']])}${fIn(p+'Amt','Fixed amount ('+cur+')',x.amount,{type:'number',min:0})}${fIn(p+'Pct','Percent',x.pct,{type:'number',min:0,max:100,step:'0.1'})}</div>
+    <div class="row">${fIn(p+'MinP','Must own an active product worth at least ('+cur+', 0 = none)',x.minActivePrice,{type:'number',min:0})}${fIn(p+'MinT','Team members needed',x.minTeam,{type:'number',min:0})}${fSel(p+'MinV','VIP level needed',x.minVip,[[0,'Any level'],...Array.from({length:vipN},(_,i)=>[i+1,'Level '+(i+1)])])}</div>
+    ${p==='weekly'?fSel('weeklyOpen','Opens on',x.opensOn,WD):p==='monthly'?fIn('monthlyOpen','Opens on day of month (1-28)',x.opensOn,{type:'number',min:1,max:28}):fIn('annualOpen','Opens on (month-day, like 01-01)',x.opensOn,{ph:'01-01'})}
+  </div>`; }).join('') + '<button class="btn" id="slSave">Save salary settings</button>';
+  $('slSave').addEventListener('click', ()=>{ const out={}; for(const p of ['weekly','monthly','annual']) out[p]={ enabled:$(p+'On').checked, mode:$(p+'Mode').value, amount:$(p+'Amt').value, pct:$(p+'Pct').value, minActivePrice:$(p+'MinP').value, minTeam:$(p+'MinT').value, minVip:$(p+'MinV').value, opensOn:$(p+'Open').value };
+    saveFeatureSection('salary', out, 'slSave', 'Salary settings saved'); });
+}
+// ── check-in ladder ──
+function rwCheckin(host, cfg){
+  let rows = (cfg.checkin.ladder||[]).map(r=>({...r})); const base = (cfg.checkinBase!=null?cfg.checkinBase:null);
+  const draw = ()=>{
+    host.innerHTML = `<div class="panel-card">${rwNote('The usual daily check-in reward is set in Settings. Here you can pay MORE (or less) on particular days of a streak, for example day 7 pays extra. Days not listed pay the usual reward.')}
+      <div id="ciRows">${rows.map((r,i)=>`<div class="row" style="align-items:flex-end;margin-bottom:6px">${fIn('ciD'+i,'Streak day',r.day,{type:'number',min:1})}${fIn('ciR'+i,'Reward ('+adminCur()+')',r.reward,{type:'number',min:0})}<button class="btn danger sm" data-cidel="${i}">Remove</button></div>`).join('') || '<div class="muted">No special days yet.</div>'}</div>
+      <button class="btn ghost sm" id="ciAdd" style="margin-top:6px">+ Add a day</button> <button class="btn" id="ciSave">Save check-in rewards</button></div>`;
+    $('ciAdd').addEventListener('click', ()=>{ grab(); const mx=rows.reduce((a,r)=>Math.max(a,Number(r.day)||0),0); rows.push({ day:mx+1, reward:0 }); draw(); });
+    host.querySelectorAll('[data-cidel]').forEach(b=>b.addEventListener('click',()=>{ grab(); rows.splice(Number(b.dataset.cidel),1); draw(); }));
+    $('ciSave').addEventListener('click', ()=>{ grab(); saveFeatureSection('checkin', { ladder:rows }, 'ciSave', 'Check-in rewards saved'); });
+  };
+  const grab = ()=>{ rows.forEach((r,i)=>{ if($('ciD'+i)){ r.day=$('ciD'+i).value; r.reward=$('ciR'+i).value; } }); };
+  draw();
+}
+
+// ── APP SETUP ──
+async function renderAppSetup(){
+  const cfg = await api('/admin/features/config');
+  if (staleTab('appsetup')) return;
+  const body = $('content');
+  body.innerHTML = `<h2 class="sec">App setup &middot; ${esc(ADMIN_REGION==='all'?'All countries':regionByKeyAdmin().name)}</h2>${subNav(AS_SUBS,_asSub,'data-assub')}<div id="asBody"></div>`;
+  body.querySelectorAll('[data-assub]').forEach(b=>b.addEventListener('click',()=>{ _asSub=b.dataset.assub; renderAppSetup(); }));
+  const host = $('asBody');
+  if (ADMIN_REGION === 'all' || cfg.status !== 'success') { host.innerHTML = oneCountryNote() || '<div class="empty">'+esc(cfg.message||'Could not load')+'</div>'; return; }
+  ({ launch:asLaunch, home:asHome, links:asLinks, download:asDownload }[_asSub])(host, cfg);
+}
+function asLaunch(host, cfg){
+  const l = cfg.launch;
+  host.innerHTML = `<div class="panel-card"><h4 style="margin:0 0 4px;font-size:14px">Platform launch date</h4>${rwNote('The app shows a live counter of how long the platform has been running, from this moment (the country&rsquo;s own clock'+(cfg.timeZone?': '+esc(cfg.timeZone):'')+').')}
+    <div class="row">${fIn('laDate','Live since',(l.launchDate||'').slice(0,16),{type:'datetime-local'})}${fIn('laText','Text under the counter (optional)',l.liveSinceText||'',{flex:2,ph:'Live since 1 September 2026'})}</div>
+    <button class="btn" id="laSave" style="margin-top:8px">Save launch date</button></div>
+    <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 4px;font-size:14px">Withdrawal PIN</h4>${rwNote('When on, a member must set a 4 to 6 digit PIN and type it for every withdrawal. Five wrong tries lock it for 15 minutes. A member who forgot it can be reset from their page in Users.')}
+    ${fSw('pinOn','Require the withdrawal PIN',cfg.withdrawalPinRequired)}<button class="btn" id="pinSave" style="margin-top:8px">Save</button></div>`;
+  $('laSave').addEventListener('click', ()=>saveFeatureSection('launch', { launchDate:$('laDate').value, liveSinceText:$('laText').value }, 'laSave', 'Launch date saved'));
+  $('pinSave').addEventListener('click', ()=>saveFeatureSection('pin', { required:$('pinOn').checked }, 'pinSave', 'Saved'));
+}
+const TILE_NAMES = { shopping:'Shopping', redeem_points:'Redeem Points', app_download:'App Download', team:'Team', lucky_draw:'Lucky Draw', vip_level:'VIP Level', gift_code:'Gift Code', settings:'Settings' };
+const QUICK_NAMES = { deposit:'Recharge', withdraw:'Withdraw', transactions:'Transactions', team:'Team', checkin:'Check-in', gift_code:'Gift Code', orders:'My Orders', support:'Support', wheel:'Lucky Draw', vip:'VIP', points:'Points' };
+const ROUTE_NAMES = { shop:'Shop', orders:'My Orders', rewards:'Rewards', wheel:'Lucky Draw', points:'Points', redeem:'Redeem Points', team:'Team', vip:'VIP Level', giftcode:'Gift Code', checkin:'Check-in', deposit:'Recharge', withdraw:'Withdraw', transactions:'Transactions', notifications:'Notifications', settings:'Settings', support:'Support', app_download:'App Download', salary_weekly:'Weekly salary', salary_monthly:'Monthly salary', salary_annual:'Annual salary', profile:'Profile' };
+function routeSelect(id, label, val, cfg){ const routes = (cfg.options&&cfg.options.routeKeys)||Object.keys(ROUTE_NAMES); const custom = val && !routes.includes(val);
+  return `<div style="flex:2"><label for="${id}">${label}</label><select id="${id}"><option value="">Nothing</option>${routes.map(k=>`<option value="${esc(k)}"${k===val?' selected':''}>Page: ${esc(ROUTE_NAMES[k]||k)}</option>`).join('')}${custom?`<option value="${esc(val)}" selected>Link: ${esc(val)}</option>`:''}<option value="__link">A web link…</option></select></div>`; }
+function wireRouteSelect(id){ const s=$(id); if(!s) return; s.addEventListener('change',()=>{ if(s.value!=='__link') return; const u=prompt('Paste the full https:// link'); if(u && /^https?:\/\//i.test(u.trim())){ const o=document.createElement('option'); o.value=u.trim(); o.textContent='Link: '+u.trim(); s.appendChild(o); s.value=u.trim(); } else s.value=''; }); }
+function asHome(host, cfg){
+  const ui = cfg.ui; let tiles = ui.tiles.map(t=>({...t})); let quick = ui.quickActions.map(q=>q.key);
+  const allQuick = (cfg.options&&cfg.options.quickKeys)||Object.keys(QUICK_NAMES);
+  const draw = ()=>{
+    host.innerHTML = `<div class="panel-card"><h4 style="margin:0 0 4px;font-size:14px">Floating button</h4>${rwNote('The round button that floats over the app.')}
+      ${fSw('fabOn','Show the floating button',ui.fab.enabled)}<div class="row">${routeSelect('fabTarget','Opens',ui.fab.target,cfg)}</div></div>
+      <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 4px;font-size:14px">Home menu tiles</h4>${rwNote('Tick the tiles to show and use the arrows to put them in order.')}
+      <div id="tileRows">${tiles.map((t,i)=>`<div class="switch-row"><span><b>${esc(TILE_NAMES[t.key]||t.key)}</b></span><span style="display:flex;gap:6px;align-items:center"><button class="btn ghost sm" data-tup="${i}"${i===0?' disabled':''}>Up</button><button class="btn ghost sm" data-tdown="${i}"${i===tiles.length-1?' disabled':''}>Down</button><input type="checkbox" data-ton="${i}" ${t.enabled?'checked':''} style="width:auto"></span></div>`).join('')}</div></div>
+      <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 4px;font-size:14px">Quick actions</h4>${rwNote('The short row of shortcuts under the balance (up to 8, in this order).')}
+      <div>${quick.map((k,i)=>`<div class="switch-row"><span><b>${esc(QUICK_NAMES[k]||k)}</b></span><span style="display:flex;gap:6px"><button class="btn ghost sm" data-qup="${i}"${i===0?' disabled':''}>Up</button><button class="btn ghost sm" data-qdown="${i}"${i===quick.length-1?' disabled':''}>Down</button><button class="btn danger sm" data-qdel="${i}">Remove</button></span></div>`).join('')||'<div class="muted">None.</div>'}</div>
+      ${allQuick.filter(k=>!quick.includes(k)).length && quick.length<8 ? `<div class="row" style="margin-top:8px;align-items:flex-end">${fSel('qAddSel','Add',allQuick.find(k=>!quick.includes(k)),allQuick.filter(k=>!quick.includes(k)).map(k=>[k,QUICK_NAMES[k]||k]))}<button class="btn ghost sm" id="qAdd">Add</button></div>`:''}</div>
+      <button class="btn" id="hmSave" style="margin-top:12px">Save home layout</button>`;
+    wireRouteSelect('fabTarget');
+    host.querySelectorAll('[data-ton]').forEach(c=>c.addEventListener('change',()=>{ tiles[Number(c.dataset.ton)].enabled=c.checked; }));
+    host.querySelectorAll('[data-tup]').forEach(b=>b.addEventListener('click',()=>{ const i=Number(b.dataset.tup); [tiles[i-1],tiles[i]]=[tiles[i],tiles[i-1]]; keepFab(); draw(); }));
+    host.querySelectorAll('[data-tdown]').forEach(b=>b.addEventListener('click',()=>{ const i=Number(b.dataset.tdown); [tiles[i+1],tiles[i]]=[tiles[i],tiles[i+1]]; keepFab(); draw(); }));
+    host.querySelectorAll('[data-qup]').forEach(b=>b.addEventListener('click',()=>{ const i=Number(b.dataset.qup); [quick[i-1],quick[i]]=[quick[i],quick[i-1]]; keepFab(); draw(); }));
+    host.querySelectorAll('[data-qdown]').forEach(b=>b.addEventListener('click',()=>{ const i=Number(b.dataset.qdown); [quick[i+1],quick[i]]=[quick[i],quick[i+1]]; keepFab(); draw(); }));
+    host.querySelectorAll('[data-qdel]').forEach(b=>b.addEventListener('click',()=>{ quick.splice(Number(b.dataset.qdel),1); keepFab(); draw(); }));
+    $('qAdd') && $('qAdd').addEventListener('click',()=>{ quick.push($('qAddSel').value); keepFab(); draw(); });
+    $('hmSave').addEventListener('click', ()=>{ keepFab(); saveFeatureSection('ui', { ...ui, fab:{ enabled:ui.fab.enabled, target:ui.fab.target }, tiles, quickActions:quick.map(key=>({key})) }, 'hmSave', 'Home layout saved'); });
+  };
+  const keepFab = ()=>{ if($('fabOn')){ ui.fab.enabled=$('fabOn').checked; ui.fab.target=$('fabTarget').value==='__link'?'':$('fabTarget').value; } };
+  draw();
+}
+function asLinks(host, cfg){
+  const ui = cfg.ui, hero = ui.banners.hero.map(h=>({...h}));
+  const SLOTS = [['home','Home banner'],['banner2','Home slide 2'],['banner3','Home slide 3']];
+  const draw = ()=>{
+    host.innerHTML = `<div class="panel-card"><h4 style="margin:0 0 4px;font-size:14px">Home carousel</h4>${rwNote('The pictures are uploaded on the Banners tab. Here you choose which pictures rotate on Home and where a tap on each one leads.')}
+      ${hero.map((h,i)=>`<div class="row" style="align-items:flex-end;margin-bottom:6px">${fSel('hSlot'+i,'Picture',h.slot,SLOTS)}${routeSelect('hLink'+i,'A tap opens',h.link,cfg)}<button class="btn danger sm" data-hdel="${i}">Remove</button></div>`).join('')||'<div class="muted">No pictures: the app shows its default banner.</div>'}
+      ${hero.length<6?'<button class="btn ghost sm" id="hAdd" style="margin-top:6px">+ Add a picture</button>':''}</div>
+      <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 4px;font-size:14px">Promo banner</h4>${rwNote('Wide promo picture (upload it below). Shown on Home and on Rewards.')}
+      <div class="row">${routeSelect('prLink','A tap opens',ui.banners.promo.link,cfg)}</div>
+      <div id="prPrev" class="muted" style="margin:8px 0"></div><label class="btn sm file-btn">Upload promo picture<input type="file" id="prFile" accept="image/*" hidden></label> <button class="btn danger sm" id="prClear">Remove picture</button></div>
+      <div class="panel-card" style="margin-top:12px"><h4 style="margin:0 0 4px;font-size:14px">Check-in banner</h4><div class="row">${routeSelect('ckLink','A tap opens',ui.banners.checkin.link,cfg)}</div></div>
+      <button class="btn" id="lnSave" style="margin-top:12px">Save banner links</button>`;
+    ['prLink','ckLink',...hero.map((_,i)=>'hLink'+i)].forEach(wireRouteSelect);
+    $('hAdd') && $('hAdd').addEventListener('click',()=>{ grab(); hero.push({ slot:'home', link:'' }); draw(); });
+    host.querySelectorAll('[data-hdel]').forEach(b=>b.addEventListener('click',()=>{ grab(); hero.splice(Number(b.dataset.hdel),1); draw(); }));
+    $('lnSave').addEventListener('click', ()=>{ grab(); saveFeatureSection('ui', { ...ui, banners:{ hero, promo:{ slot:'promo', link:$('prLink').value==='__link'?'':$('prLink').value }, checkin:{ slot:'checkinbanner', link:$('ckLink').value==='__link'?'':$('ckLink').value } } }, 'lnSave', 'Banner links saved'); });
+    api('/admin/choco-images').then(r=>{ if($('prPrev')) $('prPrev').innerHTML = r && r.promo ? `<img src="${esc(r.promo)}" alt="" style="max-width:100%;max-height:120px;border-radius:8px">` : 'No promo picture yet.'; });
+    $('prFile').addEventListener('change', async e=>{ const f=e.target.files[0]; if(!f) return; try{ const image = await fileToDataUrl(f,1280,0.82); const d=await api('/admin/choco-image/set',{ slot:'promo', image }); toast(d.status==='success'?'Promo picture saved':(d.message||'Failed'), d.status==='success'?'ok':'err'); draw(); }catch(err){ toast(err.message||'Could not read image','err'); } });
+    $('prClear').addEventListener('click', async ()=>{ const d=await api('/admin/choco-image/clear',{ slot:'promo' }); toast(d.status==='success'?'Removed':(d.message||'Failed'), d.status==='success'?'ok':'err'); draw(); });
+  };
+  const grab = ()=>{ hero.forEach((h,i)=>{ if($('hSlot'+i)){ h.slot=$('hSlot'+i).value; h.link=$('hLink'+i).value==='__link'?'':$('hLink'+i).value; } }); };
+  draw();
+}
+function asDownload(host, cfg){
+  const a = cfg.ui.appDownload;
+  host.innerHTML = `<div class="panel-card"><h4 style="margin:0 0 4px;font-size:14px">App Download page</h4>${rwNote('What members see when they tap App Download. Leave a link empty to hide that button.')}
+    ${fIn('adApk','Android download link (https://…)',a.apkUrl,{ph:'https://…/choco.apk'})}${fIn('adIos','iPhone link (https://…)',a.iosUrl,{ph:'https://…'})}
+    <label>Android install steps (one per line)</label><textarea id="adAnd" rows="4" maxlength="2000">${esc(a.androidSteps||'')}</textarea>
+    <label>iPhone install steps (one per line)</label><textarea id="adIosS" rows="4" maxlength="2000">${esc(a.iosSteps||'')}</textarea>
+    ${fIn('adNote','Note (optional)',a.note||'')}<button class="btn" id="adSave" style="margin-top:10px">Save App Download</button></div>`;
+  $('adSave').addEventListener('click', ()=>saveFeatureSection('ui', { ...cfg.ui, appDownload:{ apkUrl:$('adApk').value, iosUrl:$('adIos').value, androidSteps:$('adAnd').value, iosSteps:$('adIosS').value, note:$('adNote').value } }, 'adSave', 'App Download saved'));
+}
+
 // ── MESSAGES (member inbox broadcasts) ──
 // Choco has a real in-app inbox (Snow does not). Anything written here is
 // broadcast to every member's Messages screen; read state is tracked per
@@ -2393,9 +2732,9 @@ async function renderMessages(){
   if(staleTab('messages')) return;
   const list = r.messages||[];
   $('content').innerHTML = `
-    <h2 class="sec">Messages</h2>
+    <h2 class="sec">Notifications</h2>
     <div class="panel-card">
-      <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's in-app Messages inbox. Leave the ID blank to post a new message; fill it to edit an existing one.</div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">Broadcast to every member's in-app Notifications inbox. Leave the ID blank to post a new message; fill it to edit an existing one.</div>
       ${ADMIN_REGIONS.length>1?`<div class="muted" style="font-size:12px;margin-bottom:8px">${ADMIN_REGION==='all'
         ? 'This message will go to <b>every country</b>. Pick one country in the switch above to write for that country only &mdash; useful when the wording names an amount, a currency or a payment operator.'
         : `This message will go to <b>${esc(regionByKeyAdmin().name)}</b> members only.`}</div>`:''}
