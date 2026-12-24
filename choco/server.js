@@ -8364,7 +8364,7 @@ async function setMemberPassword(uid, newPassword, exceptKey) {
   await withLock('loginflow:' + acct.id, async () => {
     await acct.ref.update({ passwordHash: hash, passwordChangedAt: FieldValue.serverTimestamp() });
     await sessionPolicy.revokeAllMemberSessions(db, uid, exceptKey);
-    loginAcctGuard.clear(acct.id);
+    loginAcctGuard.clear(acct.id); loginAcctIpGuard.clearPrefix(acct.id + '|');
   });
 }
 // Removes a member's login and every session (used when the owner deletes the member).

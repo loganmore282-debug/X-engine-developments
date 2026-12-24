@@ -27,6 +27,8 @@ function createFailGuard({ max, windowMs, lockMs, maxKeys = 50000 }) {
     if (table.size > maxKeys) prune(now);
     return locked(key, now);
   }
-  return { locked, fail, clear: key => table.delete(key), size: () => table.size, prune };
+  // Forget every key that starts with `prefix` (an account's counters for all addresses, after the owner resets its password).
+  function clearPrefix(prefix) { for (const k of table.keys()) if (k.startsWith(prefix)) table.delete(k); }
+  return { locked, fail, clear: key => table.delete(key), clearPrefix, size: () => table.size, prune };
 }
 module.exports = { createFailGuard };
