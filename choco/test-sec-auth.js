@@ -155,6 +155,12 @@ const fx = (method, p, { token, body, ip, headers } = {}) => { const hd = Object
   const push = require('./push');
   for (const ok of ['https://fcm.googleapis.com/fcm/send/abc', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/Q', 'https://wns2-par02p.notify.windows.com/w/?token=x']) h.ok(push.okEndpoint(ok), 'allowed ' + ok);
   for (const no of ['http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://evilfcm.googleapis.com/x', 'https://fcmXgoogleapis.com/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://fcm.googleapis.com:8443/x', 'https://user:pw@fcm.googleapis.com/x', 'https://push.apple.com.evil.example/', 'https://evilpush.apple.com/', 'file:///etc/passwd', 'https://localhost/x', 'https://[::1]/x', 42, null]) h.ok(!push.okEndpoint(no), 'refused ' + no);
+  // ── 11. nginx template: rate-limit zones, 429, headers, compression, dotfiles ──
+  const tpl = fs.readFileSync(path.join(__dirname, 'deploy', 'nginx-choco.conf.template'), 'utf8');
+  for (const re of [/limit_req_zone \$binary_remote_addr zone=choco_api:/, /limit_req_zone \$binary_remote_addr zone=choco_admin_login:/, /limit_conn_zone \$binary_remote_addr zone=choco_conn:/, /limit_req_status 429;/,
+    /location ~ \^\/admin\/\(login\|check-key\)\$ \{\s+limit_req zone=choco_admin_login/, /proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;/, /gzip on;/, /location ~ \/\\\.\(\?!well-known\)/,
+    /Strict-Transport-Security/, /X-Content-Type-Options/, /Content-Security-Policy/, /frame-ancestors 'none'/, /Referrer-Policy/, /Permissions-Policy/, /ssl_protocols TLSv1\.2 TLSv1\.3;/, /server_tokens off;/]) h.ok(re.test(tpl), 'nginx template has ' + re);
+  h.ok(!/ssl_protocols[^;]*(SSLv|TLSv1 |TLSv1\.1)/.test(tpl), 'no old TLS');
   fs.rmSync(dir, { recursive: true, force: true });
   await h.finish('security: sign-in, admin credentials, headers, unsafe input, webhooks, files');
 } catch (e) { await h.fail(e); } })();
