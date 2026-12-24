@@ -1,6 +1,10 @@
+// Password hashing (scrypt) runs on Node's helper threads (4 by default). Set before anything uses them, so a plain `pm2 reload` picks it up too:
+// twice the CPU count, between 4 and 16 (an environment value, if one is set, wins).
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = String(Math.min(16, Math.max(4, require('os').cpus().length * 2)));
 const sessionPolicy = require('./session-policy');
+const { createFailGuard } = require('./security-guard');
+const webPush     = require('./push'); // admin alerts: standard Web Push, no Firebase
 const express     = require('express');
-const admin       = require('firebase-admin');
 const cors        = require('cors');
 const crypto      = require('crypto');
 const fs          = require('fs');
@@ -41,25 +45,20 @@ app.use(helmet({
 // just another copy of the site to a scanner or a curious visitor.
 
 // ── RATE LIMITERS ──
-// Money endpoints are keyed by the Firebase user (from the token), not
-// shared IP — Ugandan carrier-NAT puts many real users behind one IP.
+// Money endpoints are keyed per signed-in member (a hash of the session token), not shared IP: carrier NAT puts many real users behind one IP.
+// The token is random and is never decoded here; an invalid one just gets its own bucket, and ipOnlyLimiter below caps what a flood of
+// made-up tokens can do. Pre-sign-in routes (/auth/*) stay keyed by IP: a caller there could attach a made-up token to every request to
+// dodge the cap.
 function rlKeyByUser(req) {
   const auth = req.headers.authorization || '';
-  if (auth.startsWith('Bearer ')) {
-    try {
-      const p = JSON.parse(Buffer.from(auth.slice(7).split('.')[1], 'base64').toString('utf8'));
-      const uid = p && (p.user_id || p.sub);
-      if (uid) return 'u:' + uid;
-    } catch (_) {}
-  }
+  const open = /^\/auth\//.test(req.originalUrl || req.path || '');
+  if (!open && auth.startsWith('Bearer ') && auth.length > 7) return 'u:' + crypto.createHash('sha256').update(auth.slice(7)).digest('hex').slice(0, 16);
   return req.ip;
 }
 const globalLimiter = rateLimit({ windowMs: 60 * 1000, max: 400, keyGenerator: rlKeyByUser,
   standardHeaders: true, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests. Slow down.' } });
-// A second, IP-only limiter that can't be evaded by claiming a fresh fake
-// uid every request (rlKeyByUser trusts the CLAIMED uid in an unverified
-// token — real verification happens later, inside each handler).
+// A second, IP-only limiter that can't be evaded by sending a fresh made-up token on every request.
 const ipOnlyLimiter = rateLimit({ windowMs: 60 * 1000, max: 900, standardHeaders: false, legacyHeaders: false,
   message: { status: 'error', message: 'Too many requests from this network. Slow down.' } });
 // /health is exempted from BOTH limiters above because Render's own platform
@@ -383,25 +382,11 @@ function stripMongoOperators(obj, depth = 0) {
 }
 app.use((req, _res, next) => { try { stripMongoOperators(req.body); } catch (_) {} next(); });
 
-// ── FIREBASE AUTH (auth only — data lives in MongoDB) ──
-// The validation lives in ./service-account so a test can require it; see that
-// file for why each failure state gets its own sentence. Refusing to boot is
-// right for every one of them: a server with no way to verify a member's ID
-// token must not serve requests.
-const { loadServiceAccount } = require('./service-account');
-const { sa: serviceAccount, fatal: serviceAccountFatal } =
-  loadServiceAccount(process.env.FIREBASE_SERVICE_ACCOUNT);
-if (serviceAccountFatal) { console.error(serviceAccountFatal); process.exit(1); }
-try {
-  admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
-} catch (e) {
-  // Reached when every field is present and one of them is wrong -- most often
-  // a private_key whose line breaks did not survive the paste.
-  console.error('Firebase rejected the service account: ' + e.message);
-  process.exit(1);
-}
+// ── SIGN-IN IS THIS SERVER'S OWN ──
+// Members' passwords and sessions live in the VPS database (see "MEMBER LOGIN" below). There is no Firebase project, no service account and no
+// call to Google anywhere in this file; the only outbound calls are the payment gateways and the SMS provider.
 
-// ── MONGODB ──
+// ── DATABASE (the VPS's own, see dbengine.js; MongoDB only on a server not yet moved) ──
 const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb, setRegionStamp } = require('./db');
 
 // ── CONFIG ──
@@ -526,20 +511,23 @@ setRegionStamp(() => { const st = _regionCtx.getStore(); return st && st.region 
 function withRegion(key, fn) { return _regionCtx.run({ region: REGIONS[normRegionKey(key) || DEFAULT_REGION_KEY] }, fn); }
 // uid -> region key. A member's country never changes, so this is remembered for the life of the process.
 const _uidRegion = new Map();
-function regionFromEmail(email) {
-  const local = String(email || '').toLowerCase().split('@')[0];
+// The login NAME the app sends is the number as the member typed it, reduced to digits: 256 + 9 digits (Uganda) or 0 + 9 digits (Cote d'Ivoire).
+// The two shapes cannot be mistaken for each other, which is what lets the same local digits exist in both countries.
+function regionFromLoginName(name) {
+  const local = String(name || '').toLowerCase().split('@')[0].replace(/\D/g, '');
   if (/^256\d{9}$/.test(local)) return 'ug';
   if (/^0\d{9}$/.test(local)) return 'ci';
   return '';
 }
-async function regionOfUser(uid, email) {
+// `hint` is a region key the caller already knows (the session's), used only while the member has no profile yet.
+async function regionOfUser(uid, hint) {
   if (!uid) return '';
   if (_uidRegion.has(uid)) return _uidRegion.get(uid);
   try {
     const snap = await db.collection('users').doc(uid).get();
     if (snap.exists) { const k = rowRegion(snap.data()); _uidRegion.set(uid, k); return k; }
   } catch (_) { /* fall through to the address */ }
-  return regionFromEmail(email);
+  return normRegionKey(hint) || '';
 }
 async function regionOfDocId(col, id) {
   try {
@@ -585,11 +573,13 @@ app.use(async (req, res, next) => {
       if (own) { key = own; req.adminActionRegion = own; }
     } else if ((req.headers.authorization || '').startsWith('Bearer ')) {
       const decoded = await _decodeAuth(req);
-      if (decoded) key = await regionOfUser(decoded.uid, decoded.email);
+      if (decoded) key = await regionOfUser(decoded.uid, decoded.regionKey);
     }
     if (!key) key = wanted;
     // A signed-out call that carries a full international number (sign-up code, password reset) names its own country by its dialling code.
     if (!key && !req.path.startsWith('/admin/')) key = regionFromInternationalPhone(req.body && typeof req.body === 'object' ? req.body.phone : '');
+    // Sign-up and login send the login name (256 + 9 digits, or 0 + 9 digits): that names the country too.
+    if (!key && req.path.startsWith('/auth/') && req.body && typeof req.body === 'object') key = regionFromLoginName(req.body.phone);
     req.regionKey = key || DEFAULT_REGION_KEY;
     // Every sentence this server sends a member is in THAT member's language: a Côte d'Ivoire request gets French, Uganda keeps
     // the English the code is written in. Only the human-readable fields are touched; the admin panel is English for everyone.
@@ -1533,22 +1523,14 @@ function localDigits(raw, region) {
   if (s.length === len) return s;
   return null;
 }
-// Synthetic login email — same convention as space8's phoneToEmail, using
-// the domain already established in Snow's own design (referral links use
-// snow-platform.com).
+// The LOGIN NAME the app builds from a typed number (the part before the @ is what the app sends to /auth/signup and /auth/login; the
+// "@choco-platform.com" tail is only kept so the app's address shape stays one string and nothing is ever mailed to it).
 //
-// MULTI-REGION: the same local number exists in more than one country
-// (0712345678 is a real number in both Uganda and Kenya), so once there is a
-// second region the local digits alone are no longer a unique account name --
-// a Kenyan signing up would land straight inside a Ugandan member's Firebase
-// account. Every region except the founding one therefore carries its
-// dialling code in the email. Uganda keeps the bare-digits form it has
-// always had, so no existing member's login changes, and it cannot collide
-// with a prefixed one: a Ugandan address is exactly 9 digits, a prefixed one
-// is always longer. Regions are refused at save time if they share a
-// dialling code, which is what keeps the prefixed forms distinct too.
-// The client builds this same string to sign in with (see phoneToEmail in
-// user-src/original_module.js) -- the two MUST agree exactly.
+// MULTI-REGION: the same local number exists in more than one country, so the local digits alone are not a unique account name. Every
+// region except the founding one therefore carries its dialling code in the name (256770100001); the founding region keeps the bare local
+// digits (0707070707). A Ugandan name is exactly 12 digits starting 256 and an Ivorian one exactly 10 digits starting 0, so they cannot be
+// mistaken for each other (regionFromLoginName). The server turns the name into the account id "<country>-<international digits>".
+// The client builds this same string (see phoneToEmail in user-src/original_module.js) -- the two MUST agree exactly.
 // Whether a region's accounts use the BARE local digits as their login
 // address, or carry the dialling code in front.
 //
@@ -1925,87 +1907,25 @@ function withLock2(keyA, keyB, fn) {
   return withLock(first, () => withLock(second, fn));
 }
 
-// Verifies the caller's Firebase token ONCE per request and remembers the
-// answer on the request object. The region middleware needs the caller's uid
-// before any handler runs (to pick the member's own region), and every
-// handler then asks again -- without this cache that would be two network
-// round-trips to Firebase, and a revoked-token check, on every single
-// authenticated call. The cached value includes the failure: a bad token
-// stays bad for the life of the request.
+// Resolves the caller's session token ONCE per request and remembers the answer on the request object. The region middleware needs the
+// caller's uid before any handler runs (to pick the member's own region), and every handler then asks again.
 // ── WHY A FAILED CHECK IS SPLIT INTO "INVALID" AND "COULD NOT CHECK" ──
-// verifyIdToken(token, true) asks Google whether the token was revoked, so it
-// is a network call on every request -- and the app polls every second. When
-// that call failed for ANY reason (a dropped connection to Google, a quota
-// blip, a Mongo hiccup in checkMember) the request used to be answered 401,
-// and a 401 makes the app end the member's session and send them back to the
-// login screen with "your session was rejected". Our own infrastructure
-// stuttering must not log a member out. So:
-//   - a token Google says is bad (expired, revoked, malformed, disabled user)
-//     stays a plain 401, exactly as before;
-//   - anything that looks transient is retried once, then answered 503
-//     AUTH_UNAVAILABLE (see the response hook below), which the app treats as
-//     "try again", not "you are logged out";
-//   - a verified token is remembered for a few seconds, which collapses the
-//     1-second poll's three requests into one Google call and removes most of
-//     the exposure. Our own logout/idle revocation lives in checkMember()
-//     (Mongo), which still runs on EVERY request, so signing out is still
-//     immediate; only a Google-side revocation can lag, by at most this TTL.
-const AUTH_CACHE_TTL_MS = 15 * 1000;
-const AUTH_CACHE_MAX = 2000;
-const _authTokenCache = new Map();
-const _TRANSIENT_AUTH_CODES = new Set([
-  'app/network-error', 'app/network-timeout', 'auth/internal-error', 'auth/network-request-failed',
-  'auth/service-unavailable', 'auth/quota-exceeded', 'auth/too-many-requests',
-]);
-function isTransientAuthError(e) {
-  const code = String((e && (e.code || (e.errorInfo && e.errorInfo.code))) || '');
-  if (_TRANSIENT_AUTH_CODES.has(code)) return true;
-  if (/^(ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EPIPE|ESOCKETTIMEDOUT|ECONNABORTED)$/.test(code)) return true;
-  const msg = String((e && e.message) || '');
-  // Default is "not transient" (a plain 401, today's behaviour): only
-  // something that clearly describes the connection, and says nothing about
-  // the token itself, is treated as a reason to retry.
-  return /network|timed? ?out|socket hang up|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|fetch failed|temporarily unavailable|service unavailable/i.test(msg)
-    && !/token|signature|expired|revoked|audience|issuer|malformed|decode/i.test(msg);
-}
-async function _verifyFirebaseToken(token) {
-  const now = Date.now();
-  const hit = _authTokenCache.get(token);
-  if (hit && hit.until > now) return { decoded: hit.decoded };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const decoded = await admin.auth().verifyIdToken(token, true); // checkRevoked
-      if (_authTokenCache.size >= AUTH_CACHE_MAX) {
-        for (const [k, v] of _authTokenCache) if (v.until <= now) _authTokenCache.delete(k);
-        if (_authTokenCache.size >= AUTH_CACHE_MAX) _authTokenCache.clear();
-      }
-      _authTokenCache.set(token, { decoded, until: Math.min(now + AUTH_CACHE_TTL_MS, (Number(decoded.exp) || 0) * 1000 || now + AUTH_CACHE_TTL_MS) });
-      return { decoded };
-    } catch (e) {
-      if (!isTransientAuthError(e)) return { decoded: null };
-      if (attempt === 0) await new Promise(r => setTimeout(r, 150));
-    }
-  }
-  return { decoded: null, transient: true };
-}
+// A token with no live session record (unknown, expired, logged out, revoked by a password change) is a plain 401: the app ends the member's
+// session and shows the login screen. But when the session store itself could not be read (a database hiccup), that says nothing about the
+// member and must not log them out: the request is answered 503 AUTH_UNAVAILABLE (see the response hook above), which the app treats as
+// "try again". Signing out and password changes are checked against the database on EVERY request (a live session is remembered for a few
+// seconds inside session-policy.js and dropped the instant this process revokes it), so they are immediate.
 async function _decodeAuth(req) {
   if (req && '_authDecoded' in req) return req._authDecoded;
   const header = (req && req.headers.authorization) || '';
   let decoded = null;
   if (header.startsWith('Bearer ')) {
-    const verified = await _verifyFirebaseToken(header.slice(7));
-    decoded = verified.decoded;
-    if (verified.transient && req) req._authTransient = true;
-    if (decoded) {
-      try {
-        if (!(await sessionPolicy.checkMember(db, decoded, req.path === '/auth/session/activity'))) decoded = null;
-      } catch (e) {
-        // The session store could not be read: that says nothing about the
-        // member, so it must not read as "your session is invalid".
-        console.error('Session check failed:', e.message);
-        decoded = null;
-        if (req) req._authTransient = true;
-      }
+    try {
+      const s = await sessionPolicy.checkMemberSession(db, header.slice(7).trim(), !!req && req.path === '/auth/session/activity');
+      if (s) decoded = { uid: s.uid, phone: s.phone, regionKey: s.regionKey, auth_time: s.auth_time, key: s.key };
+    } catch (e) {
+      console.error('Session check failed:', e.message);   // the message only: never the token
+      if (req) req._authTransient = true;
     }
   }
   if (req) { try { req._authDecoded = decoded; } catch (_) {} }
@@ -2015,21 +1935,11 @@ async function verifyAuth(req) {
   const decoded = await _decodeAuth(req);
   return decoded ? decoded.uid : null;
 }
+// `phone` is the number the account was created with (kept on the session in international form, +256... / +225...), so /register and
+// /account/create-profile never trust a phone the caller types in.
 async function verifyAuthWithEmail(req) {
   const decoded = await _decodeAuth(req);
-  return decoded ? { uid: decoded.uid, email: decoded.email || '' } : null;
-}
-// Prefers the phone derivable from the caller's OWN verified Firebase email
-// over the client-supplied body value — an authenticated caller can't label
-// their own profile with a phone number unrelated to the account they
-// actually signed up with.
-function phoneFromVerifiedEmail(email, bodyPhone) {
-  const address = String(email || '').toLowerCase();
-  const derived = cleanPhone(address.split('@')[0]);
-  if (!derived) return null;
-  const allowed = [phoneToEmail(derived)];
-  if (regionUsesBareLocal()) allowed.push(derived.replace(/\D/g, '') + '@choco-platform.com');
-  return allowed.includes(address) ? derived : null;
+  return decoded ? { uid: decoded.uid, phone: decoded.phone || '', regionKey: decoded.regionKey || '', key: decoded.key } : null;
 }
 function paymentAmount(value) {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return NaN;
@@ -2059,62 +1969,48 @@ function verifyOwner(req) {
   if (!verifyAdmin(req)) return false;
   return !req.adminUser || req.adminUser.role === 'owner';
 }
-// Push notifications for admin — deposit/withdrawal alerts. Tokens are keyed
-// by the token string itself (doc id == token) so re-registering the same
-// device is a natural upsert and never creates duplicate rows.
-//
-// ── DATA-ONLY ON PURPOSE ──
-// These used to carry a `notification` block. The Firebase web SDK shows any
-// message that has one by itself when the page is in the background, and the
-// admin service worker's own onBackgroundMessage ALSO showed one, so a single
-// event produced two notifications on the same phone. (That was blamed on two
-// registered tokens, which can also happen, but this alone doubled every
-// alert.) The title and body now travel in `data`, and the service worker is
-// the only thing that displays them -- which is also what lets it attach an
-// Approve button and a per-event `tag` so a repeat replaces rather than stacks.
-// `Urgency: high` asks the push service to deliver at once even when the phone
-// is idle, and the TTL drops an alert nobody saw within two hours.
-//
-// Messages go out one per device (sendEach), not as one shared multicast,
-// because an owner device's copy of a withdrawal alert carries that device's
-// own quick-approve secret (see /admin/withdraw/quick-approve).
-const ADMIN_PUSH_HEADERS = { Urgency: 'high', TTL: '7200' };
-// How long an Approve button on an alert that was delivered before the device's
-// push token rotated keeps working (the secret is tied to the retired token).
+// Push notifications for admin — deposit/withdrawal alerts, as standard Web Push (see push.js; no Firebase). One record per subscribed browser in
+// `adminPushTokens`; the document id is a hash of the subscription's address, so subscribing again from the same browser is a plain upsert.
+// The record holds the browser's address and its two encryption keys, the account that subscribed (role) and, for an owner device, the secret
+// behind the Approve button. Each alert is encrypted for one device and sent to that device's own push service, so an owner device's copy of a
+// withdrawal alert can carry that device's own quick-approve secret (see /admin/withdraw/quick-approve) without any other device or the push
+// service ever being able to read it. `Urgency: high` asks the push service to deliver at once even when the phone is idle, and the 2 hour TTL
+// drops an alert nobody saw in time. The alert's title and body travel in the encrypted payload and the service worker is the only thing that
+// shows them, which is also what lets it attach an Approve button and a per-event `tag` so a repeat replaces rather than stacks.
+const ADMIN_PUSH_TTL_S = 7200;
+// How long an Approve button on an alert that was delivered before the device's subscription changed keeps working (the secret is tied to
+// the retired record).
 const PUSH_RETIRED_GRACE_MS = 48 * 60 * 60 * 1000;
 function pushRetiredExpired(t) { return !!t.retiredAt && Date.now() - tsMillis(t.retiredAt) > PUSH_RETIRED_GRACE_MS; }
+const PUSH_ALLOW_LOCAL = process.env.CHOCO_PUSH_ALLOW_LOCAL === '1';   // tests only: a local https listener standing in for the browser's push service
+const _pushKey = webPush.init(process.env.CHOCO_DATA_DIR || '/srv/choco-data', process.env.PUSH_SUBJECT || 'mailto:admin@choco-platform.com');
+const adminPushPublicKey = _pushKey ? _pushKey.publicKey : '';
 async function sendAdminPush(title, body, data = {}, opts = {}) {
+  if (!_pushKey) return;
   try {
     const all = await db.collection('adminPushTokens').get();
     if (all.empty) return;
-    // A token the browser replaced is "retired", not deleted: alerts already on
-    // the phone keep working for a while (see PUSH_RETIRED_GRACE_MS) but nothing
-    // new is sent to it, and it is purged once the grace is over.
-    const snap = { docs: all.docs.filter(d => !d.data().retiredAt) };
+    // A subscription the browser replaced is "retired", not deleted: alerts already on the phone keep working for a while (see
+    // PUSH_RETIRED_GRACE_MS) but nothing new is sent to it, and it is purged once the grace is over.
     const purge = all.docs.filter(d => d.data().retiredAt && pushRetiredExpired(d.data()));
     if (purge.length) Promise.all(purge.map(d => db.collection('adminPushTokens').doc(d.id).delete().catch(() => {}))).catch(() => {});
-    if (!snap.docs.length) return;
+    const targets = all.docs.filter(d => !d.data().retiredAt && d.data().endpoint && d.data().keys);
+    if (!targets.length) return;
     const base = {};
     for (const [k, v] of Object.entries(data)) base[k] = String(v);
     base.title = String(title); base.body = String(body);
-    const messages = snap.docs.map(d => {
-      const t = d.data(), dd = Object.assign({}, base);
-      // Only an owner device that has a secret is ever offered the button.
-      // Staff devices get the same alert with no action at all.
-      if (opts.quickApprove && t.role === 'owner' && t.quickApproveSecret) {
-        dd.quickApprove = '1'; dd.pushToken = d.id; dd.secret = String(t.quickApproveSecret);
-      }
-      return { token: d.id, data: dd, webpush: { headers: ADMIN_PUSH_HEADERS } };
-    });
     const stale = [];
-    for (let i = 0; i < messages.length; i += 500) {
-      const chunk = messages.slice(i, i + 500);
-      const resp = await admin.messaging().sendEach(chunk);
-      resp.responses.forEach((r, j) => {
-        const code = r.success ? null : (r.error && r.error.code);
-        if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token')
-          stale.push(chunk[j].token);
-      });
+    // a few at a time: one slow push service must not hold up the rest
+    for (let i = 0; i < targets.length; i += 20) {
+      await Promise.all(targets.slice(i, i + 20).map(async d => {
+        const t = d.data(), payload = Object.assign({}, base);
+        // Only an owner device that has a secret is ever offered the button. Staff devices get the same alert with no action at all.
+        if (opts.quickApprove && t.role === 'owner' && t.quickApproveSecret) {
+          payload.quickApprove = '1'; payload.pushToken = d.id; payload.secret = String(t.quickApproveSecret);
+        }
+        const r = await webPush.send({ endpoint: t.endpoint, keys: t.keys }, payload, { ttl: ADMIN_PUSH_TTL_S, urgency: 'high' });
+        if (r === 'gone') stale.push(d.id);
+      }));
     }
     if (stale.length) await Promise.all(stale.map(t => db.collection('adminPushTokens').doc(t).delete().catch(() => {})));
   } catch (e) { console.warn('sendAdminPush failed (non-critical):', e.message); }
@@ -2132,6 +2028,54 @@ function scryptVerify(password, stored) {
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
+// ── PASSWORD HASHING (members and staff) ──
+// scrypt with a random 16-byte salt per password, N=2^15 r=8 p=1 (32 MiB, roughly 60-120 ms on a small VPS), a 64-byte result and a
+// constant-time comparison. The stored text names its own parameters:  scrypt$N$r$p$salt(hex)$hash(hex)  so the cost can be raised later
+// and old hashes still verify (a member whose hash is weaker than today's is upgraded silently at their next login). The older
+// `salt:hash` form (default parameters) is still ACCEPTED so existing staff accounts and PIN/OTP hashes keep working.
+// The work runs on Node's helper threads, never on the request loop, and at most PW_PARALLEL hashes run at once so a burst of logins can
+// not use up the memory (32 MiB each) or starve every other request.
+const PW_N = 32768, PW_R = 8, PW_P = 1, PW_KEYLEN = 64, PW_MAXMEM = 128 * 1024 * 1024;
+const PW_PARALLEL = 4, PW_QUEUE_MAX = 200;
+let _pwRunning = 0; const _pwWaiting = [];
+function _pwSlot() {
+  if (_pwRunning < PW_PARALLEL) { _pwRunning++; return Promise.resolve(); }
+  if (_pwWaiting.length >= PW_QUEUE_MAX) { const e = new Error('busy'); e.code = 'PW_BUSY'; return Promise.reject(e); }
+  return new Promise(r => _pwWaiting.push(r));
+}
+function _pwDone() { const next = _pwWaiting.shift(); if (next) next(); else _pwRunning--; }
+async function _scryptAsync(password, salt, n, r, p) {
+  await _pwSlot();
+  try {
+    return await new Promise((resolve, reject) => crypto.scrypt(String(password), salt, PW_KEYLEN, { N: n, r, p, maxmem: PW_MAXMEM }, (e, k) => e ? reject(e) : resolve(k)));
+  } finally { _pwDone(); }
+}
+async function passwordHashAsync(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `scrypt$${PW_N}$${PW_R}$${PW_P}$${salt}$${(await _scryptAsync(password, salt, PW_N, PW_R, PW_P)).toString('hex')}`;
+}
+function _pwParse(stored) {
+  const t = String(stored || '');
+  if (t.startsWith('scrypt$')) {
+    const [, n, r, p, salt, hash] = t.split('$');
+    const N = Number(n), R = Number(r), P = Number(p);
+    if (!(N >= 1024 && N <= 1 << 20 && (N & (N - 1)) === 0 && R >= 1 && R <= 16 && P >= 1 && P <= 4) || !salt || !/^[0-9a-f]+$/.test(hash || '')) return null;
+    return { N, r: R, p: P, salt, hash };
+  }
+  const [salt, hash] = t.split(':');
+  return salt && /^[0-9a-f]+$/.test(hash || '') ? { N: 16384, r: 8, p: 1, salt, hash } : null;
+}
+// true when `password` matches `stored`. A malformed stored value costs the same as a wrong password (a dummy hash is checked), never a
+// quick refusal.
+async function passwordVerifyAsync(password, stored) {
+  const parsed = _pwParse(stored);
+  if (!parsed) { await _scryptAsync(String(password || ''), 'dummy-salt-for-constant-cost', PW_N, PW_R, PW_P); return false; }
+  const check = await _scryptAsync(String(password || ''), parsed.salt, parsed.N, parsed.r, parsed.p);
+  const a = Buffer.from(parsed.hash, 'hex');
+  return a.length === check.length && crypto.timingSafeEqual(a, check);
+}
+// True when a stored hash was made with weaker parameters than today's (so a successful login can quietly store a new one).
+function passwordNeedsRehash(stored) { const p = _pwParse(stored); return !p || p.N < PW_N || p.r < PW_R || p.p < PW_P; }
 const _loginFails = new Map();
 function loginLocked(key) {
   const f = _loginFails.get(key);
@@ -2162,22 +2106,26 @@ const ADMIN_SESSION_TTL_MS = sessionPolicy.MAX_MS; // 8h maximum, plus 15 minute
 // Used by /admin/login to run scryptVerify against SOMETHING even when the
 // username doesn't exist, so that path costs the same as a real wrong-
 // password attempt instead of returning near-instantly (timing side-channel).
-const DUMMY_PASSWORD_HASH = scryptHash(crypto.randomBytes(24).toString('hex'));
+let DUMMY_PASSWORD_HASH = scryptHash(crypto.randomBytes(24).toString('hex'));
+passwordHashAsync(crypto.randomBytes(24).toString('hex')).then(h => { DUMMY_PASSWORD_HASH = h; }).catch(() => {});   // the same cost as a real staff hash
+// Admin session tokens are 64 hex characters (32 random bytes); member ones are 43 base64url characters, in a different collection. Only
+// the SHA-256 of an admin token is stored (as the document id), like the members': a copy of the database holds no usable token.
 async function createSession(username, role) {
   const token = crypto.randomBytes(32).toString('hex');
-  await db.collection('adminSessions').doc(token).set({
+  await db.collection('adminSessions').doc(sessionPolicy.tokenKey(token)).set({
     username, role, createdAt: FieldValue.serverTimestamp(), lastActiveAt: new Date(),
     expiresAt: new Date(Date.now() + ADMIN_SESSION_TTL_MS)
   });
   return token;
 }
 async function resolveSession(token, touch = false) {
-  if (!token) return null;
-  const snap = await db.collection('adminSessions').doc(token).get();
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const key = sessionPolicy.tokenKey(token);
+  const snap = await db.collection('adminSessions').doc(key).get();
   if (!snap.exists) return null;
   const s = snap.data();
   if (!sessionPolicy.validSession(s, Date.now(), sessionPolicy.ADMIN_IDLE_MS)) return null;
-  if (touch && !(await db.collection('adminSessions').doc(token).updateIf({
+  if (touch && !(await db.collection('adminSessions').doc(key).updateIf({
     expiresAt: { $gt: new Date() }, lastActiveAt: { $gt: new Date(Date.now() - sessionPolicy.ADMIN_IDLE_MS) }
   }, { lastActiveAt: new Date() }))) return null;
   if (s.role !== 'owner') {
@@ -3763,7 +3711,7 @@ function publicRegionView(r) {
     // Which login-address shape this region's accounts use. Sent rather than
     // worked out in the app: it depends on the FOUNDING region's dialling
     // code, which the app has no way of knowing, and the two must agree
-    // exactly or a member creates one Firebase account and then signs in
+    // exactly or a member creates one account and then signs in
     // looking for another.
     usesBareLocal: regionUsesBareLocal(reg),
   };
@@ -4058,7 +4006,7 @@ app.post('/account/create-profile', async (req, res) => {
   const auth = await verifyAuthWithEmail(req);
   if (!auth) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = auth.uid;
-  const phone = phoneFromVerifiedEmail(auth.email, req.body.phone);
+  const phone = cleanPhone(auth.phone);   // the number this account was created with, never one typed into the request
   if (!phone) return res.status(400).json({ status: 'error', message: 'Sign in with your Choco phone account.' });
   try {
     // Locked on the same 'reg:'+userId key as registration itself -- an
@@ -4244,7 +4192,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
   });
 }
 // ── OTP endpoints ──
-// /auth/otp/send is deliberately reachable WITHOUT a Firebase session for
+// /auth/otp/send is deliberately reachable WITHOUT a session for
 // 'register' and 'reset' -- a phone verifying itself before an account
 // exists (register) or while its owner cannot sign in (reset) is exactly
 // what OTP is for. 'bank' is the one purpose that DOES require a session:
@@ -4282,7 +4230,7 @@ app.post('/auth/otp/send', async (req, res) => {
         : await db.collection('users').where('phone', '==', phone).limit(1).get();
       // 'register' checks registrationDone specifically, not just any row --
       // a Mongo profile can exist with registrationDone:false from an earlier
-      // attempt that crashed between Firebase account creation and finishing
+      // attempt that crashed between login creation and finishing
       // /register (the same "ghost account" doRegister()'s own comment
       // already handles). Blocking THAT here would wrongly refuse a member
       // simply retrying their own incomplete signup.
@@ -4355,25 +4303,26 @@ app.post('/auth/otp/verify', async (req, res) => {
     res.status(500).json({ status: 'error', message: 'Could not verify the code right now' });
   }
 });
-// Forgot-password. No Firebase session -- the whole point is the member
-// cannot sign in. Identity is proven by the OTP ticket alone; the password
-// itself is changed via the Admin SDK, the same call
-// /admin/user/reset-password already uses, just self-served here once a
-// ticket backs it instead of an owner's say-so.
+// Forgot-password. No session -- the whole point is the member cannot sign
+// in. Identity is proven by the OTP ticket alone; the password itself is
+// changed by setMemberPassword(), the same call /admin/user/reset-password
+// uses, just self-served here once a ticket backs it instead of an owner's
+// say-so. (While SMS codes are off, /auth/otp/send refuses 'reset', so no
+// ticket can exist and the owner's reset in the admin panel is the way.)
 app.post('/auth/reset/confirm', async (req, res) => {
   try {
     // Password reset always needs its OTP ticket (checked below), whatever the
     // master OTP switch says -- see /auth/otp/send.
     const phone = cleanPhone(req.body.phone || '');
     if (!phone) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
-    const newPassword = String(req.body.newPassword || '');
-    if (newPassword.length < 6) return res.status(400).json({ status: 'error', message: 'Password must be at least 6 characters.' });
+    const newPassword = passwordOf(req.body.newPassword);
+    if (newPassword.length < MEMBER_PASSWORD_MIN || newPassword.length > MEMBER_PASSWORD_MAX) return res.status(400).json({ status: 'error', message: passwordLengthMessage(newPassword) });
     const ticketOk = await consumeOtpTicket(String(req.body.ticket || ''), phone, 'reset');
     if (!ticketOk) return res.status(400).json({ status: 'error', code: 'OTP_REQUIRED', message: 'Please verify your phone number first.' });
-    const uSnap = await db.collection('users').where('phone', '==', phone).where('registrationDone', '==', true).limit(1).get();
-    if (uSnap.empty) return res.status(404).json({ status: 'error', message: 'No account found with this phone number.' });
-    const userId = uSnap.docs[0].id;
-    await admin.auth().updateUser(userId, { password: newPassword });
+    const aSnap = await db.collection('authAccounts').doc(memberAccountId(currentRegionKey(), phone)).get();
+    if (!aSnap.exists) return res.status(404).json({ status: 'error', message: 'No account found with this phone number.' });
+    const userId = aSnap.data().uid;
+    await setMemberPassword(userId, newPassword);
     logSecurityEvent(userId, 'password_reset_self_service', null);
     res.json({ status: 'success', message: 'Password reset. You can now sign in.' });
   } catch (e) {
@@ -4386,7 +4335,7 @@ app.post('/register', async (req, res) => {
   if (!auth) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = auth.uid;
   try {
-    const phone = phoneFromVerifiedEmail(auth.email, req.body.phone);
+    const phone = cleanPhone(auth.phone);   // the number this account was created with, never one typed into the request
     if (!phone) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
     // Skip the ticket check on a retry of an ALREADY-completed registration
     // (network drop after success, client resubmits) -- completeRegistrationCore
@@ -8329,7 +8278,7 @@ app.post('/admin/login', async (req, res) => {
     const snap = await db.collection('adminUsers').doc(username).get();
     const validAccount = snap.exists && snap.data().active !== false;
     const hashToCheck = validAccount ? snap.data().passwordHash : DUMMY_PASSWORD_HASH;
-    const passwordOk = scryptVerify(password, hashToCheck);
+    const passwordOk = await passwordVerifyAsync(password, hashToCheck);
     if (!validAccount || !passwordOk) {
       recordLoginFail('staff:' + username);
       return res.status(401).json({ status: 'error', message: 'Invalid username or password' });
@@ -8344,17 +8293,195 @@ app.post('/admin/login', async (req, res) => {
     res.json({ status: 'success', token, username, role });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not log in right now' }); }
 });
+// ═══════════════════════════════════════════
+// MEMBER LOGIN (this server's own: no Firebase, no third party)
+// ═══════════════════════════════════════════
+// `authAccounts`: one document per member login. The document id is "<country>-<international digits>" (ug-256770100001, ci-2250707070707), so
+// the same local number can exist once in EACH country (two separate accounts) and never twice in one: createIfAbsent() is the whole uniqueness
+// guarantee, with no index to forget. It holds { uid, phone, regionKey, passwordHash }. The password is scrypt-hashed (see PASSWORD HASHING
+// above); the plain password is never stored, logged or returned. The member's profile and money live in `users` under the same `uid`.
+// Sessions are in `memberSessions` (session-policy.js): a random 256-bit token whose SHA-256 is the only thing stored.
+//
+// Guessing is slowed three ways, all in memory (this server is ONE process, like its money locks) and all answering the SAME words for an
+// account that exists and one that does not, so a lock reveals nothing:
+//   per account + address  5 wrong in 15 min  -> that address is locked out of that account for 15 min
+//   per account            10 wrong in 15 min -> everyone is locked out of that account for 15 min (a spread-out guesser; 10 is more than a
+//                          member's own typos but far below what a dictionary needs)
+//   per address            40 wrong in 10 min -> that address cannot try any account for 15 min (credential stuffing)
+// plus express-rate-limit on the routes. A correct login clears the account counters.
+const MEMBER_PASSWORD_MIN = 6, MEMBER_PASSWORD_MAX = 128;
+const loginAcctIpGuard = createFailGuard({ max: 5, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
+const loginAcctGuard = createFailGuard({ max: 10, windowMs: 15 * 60 * 1000, lockMs: 15 * 60 * 1000 });
+const loginIpGuard = createFailGuard({ max: 40, windowMs: 10 * 60 * 1000, lockMs: 15 * 60 * 1000 });
+// Hash checked when the account does not exist, so an unknown number costs the same time as a wrong password.
+const DUMMY_MEMBER_HASH = (() => {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `scrypt$${PW_N}$${PW_R}$${PW_P}$${salt}$${crypto.scryptSync(crypto.randomBytes(24).toString('hex'), salt, PW_KEYLEN, { N: PW_N, r: PW_R, p: PW_P, maxmem: PW_MAXMEM }).toString('hex')}`;
+})();
+const memberAuthLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true,
+  message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
+const memberSignupLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false,
+  message: { status: 'error', code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' } });
+app.use('/auth/login', memberAuthLimiter);
+app.use('/auth/password/change', memberAuthLimiter);
+app.use('/auth/signup', memberSignupLimiter);
+const textOf = v => (typeof v === 'string' ? v : '');
+const passwordOf = v => (typeof v === 'string' ? v : '');
+const newMemberUid = () => crypto.randomBytes(12).toString('hex');
+const memberAccountId = (regionKey, phone) => String(regionKey) + '-' + String(phone).replace(/\D/g, '');
+// The login name the app sends -> { regionKey, phone (international, +256...), id }, or null when it is not a number of either country.
+function resolveLoginName(body) {
+  const name = textOf(body && body.phone);
+  const rk = regionFromLoginName(name) || normRegionKey(body && body.region);
+  if (!rk) return null;
+  const phone = cleanPhone(name, REGIONS[rk]);
+  return phone ? { regionKey: rk, phone, id: memberAccountId(rk, phone) } : null;
+}
+function passwordLengthMessage(p) { return String(p).length > MEMBER_PASSWORD_MAX ? `Password must be at most ${MEMBER_PASSWORD_MAX} characters.` : `Password must be at least ${MEMBER_PASSWORD_MIN} characters.`; }
+// Failed sign-ins go to the log WITHOUT the password and with the number masked (the last 3 digits only).
+function logLoginFailure(reason, phone) { console.warn(`Login refused (${reason}) number ***${String(phone || '').replace(/\D/g, '').slice(-3)}`); }
+function lockedReply(res, ms) {
+  const sec = Math.max(1, Math.ceil(ms / 1000));
+  return res.status(429).json({ status: 'error', code: 'TOO_MANY_ATTEMPTS', retryAfterSec: sec,
+    message: `Too many wrong attempts. Try again in ${Math.ceil(sec / 60)} minute${sec > 60 ? 's' : ''}.` });
+}
+// How long this caller is locked out of this account (0 = not locked). Same answer whether or not the account exists.
+const loginLockLeft = (id, ip) => Math.max(loginAcctGuard.locked(id), loginAcctIpGuard.locked(id + '|' + ip), loginIpGuard.locked(ip));
+function loginFailed(id, ip) { loginAcctGuard.fail(id); loginAcctIpGuard.fail(id + '|' + ip); loginIpGuard.fail(ip); }
+function loginSucceeded(id, ip) { loginAcctGuard.clear(id); loginAcctIpGuard.clear(id + '|' + ip); }
+const sessionReply = (res, uid, sess) => res.json({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt });
+async function findAccountByUid(uid) {
+  const snap = await db.collection('authAccounts').where('uid', '==', String(uid)).limit(1).get();
+  return snap.empty ? null : { ref: snap.docs[0].ref, id: snap.docs[0].id, ...snap.docs[0].data() };
+}
+// Sets a new password, clears any lockout and ends the member's sessions (all of them, or all but `exceptKey`, the one that made the change).
+// Used by the member's own change, the SMS-code reset and the owner's reset. Serialised with the login of the same account so a login that was
+// already checking the OLD password cannot start a session after the change.
+async function setMemberPassword(uid, newPassword, exceptKey) {
+  const acct = await findAccountByUid(uid);
+  if (!acct) { const e = new Error('No login exists for this member'); e.code = 'NO_ACCOUNT'; throw e; }
+  const hash = await passwordHashAsync(newPassword);
+  await withLock('loginflow:' + acct.id, async () => {
+    await acct.ref.update({ passwordHash: hash, passwordChangedAt: FieldValue.serverTimestamp() });
+    await sessionPolicy.revokeAllMemberSessions(db, uid, exceptKey);
+    loginAcctGuard.clear(acct.id);
+  });
+}
+// Removes a member's login and every session (used when the owner deletes the member).
+async function deleteMemberLogin(uid) {
+  const acct = await findAccountByUid(uid);
+  if (acct) await withLock('loginflow:' + acct.id, async () => { await acct.ref.delete(); await sessionPolicy.revokeAllMemberSessions(db, uid); });
+  else await sessionPolicy.revokeAllMemberSessions(db, uid);
+}
+// Log in, sign up and finishing a sign-up are the requests a new member waits on: any that takes over 0.8 s is written to the log
+// ("SLOW /auth/login 840 ms"), so a slow moment can be seen later with  pm2 logs choco-server | grep SLOW
+app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
+  const t0 = Date.now();
+  res.on('finish', () => { const ms = Date.now() - t0; if (ms > 800) console.warn(`SLOW ${req.path} ${ms} ms (status ${res.statusCode})`); });
+  next();
+});
+app.post('/auth/signup', async (req, res) => {
+  try {
+    const n = resolveLoginName(req.body);
+    if (!n) return res.status(400).json({ status: 'error', code: 'INVALID_PHONE', message: badPhoneMessage() });
+    const password = passwordOf(req.body.password);
+    if (password.length < MEMBER_PASSWORD_MIN || password.length > MEMBER_PASSWORD_MAX)
+      return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(password) });
+    return await withRegion(n.regionKey, async () => {
+      const ref = db.collection('authAccounts').doc(n.id);
+      if ((await ref.get()).exists) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+      const uid = newMemberUid();
+      // With the verification-code switch on, the sign-up itself needs the code that was texted to THIS number (the ticket is bound to the new
+      // member id and /register accepts the same ticket again for that member only). With it off, a brand-new account has no identity to protect.
+      const sett = await getSettings();
+      if (sett.otpVerificationEnabled !== false) {
+        const ticketOk = await consumeOtpTicket(textOf(req.body.otpTicket), n.phone, 'register', uid);
+        if (!ticketOk) return res.status(400).json({ status: 'error', code: 'OTP_REQUIRED', message: 'Please verify your phone number first.' });
+      }
+      const created = await ref.createIfAbsent({
+        uid, phone: n.phone, regionKey: n.regionKey, passwordHash: await passwordHashAsync(password),
+        createdAt: FieldValue.serverTimestamp(), passwordChangedAt: FieldValue.serverTimestamp(),
+      });
+      if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+      sessionReply(res, uid, await sessionPolicy.createMemberSession(db, uid, n.phone, n.regionKey));
+    });
+  } catch (e) {
+    console.error('Signup error:', e.message);
+    res.status(e.code === 'PW_BUSY' ? 503 : 500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not create your account right now. Please try again.' });
+  }
+});
+app.post('/auth/login', async (req, res) => {
+  try {
+    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
+    const n = resolveLoginName(req.body), password = passwordOf(req.body.password);
+    if (!n || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!n ? 'not a valid number' : !password ? 'empty password' : 'password too long', textOf(req.body.phone)); return bad(); }
+    const left = loginLockLeft(n.id, req.ip);
+    if (left) return lockedReply(res, left);
+    // One guess at a time per account: the lock check, the password check and the failure count must not interleave, or a burst of parallel
+    // guesses is all checked before the first failure is counted and the lockout never bites.
+    const outcome = await withLock('loginflow:' + n.id, async () => {
+      const left2 = loginLockLeft(n.id, req.ip);
+      if (left2) return { locked: left2 };
+      const snap = await db.collection('authAccounts').doc(n.id).get();
+      const acct = snap.exists ? snap.data() : null;
+      // The dummy hash makes an unknown number cost the same as a wrong password, so the answer's timing cannot be used to find which
+      // numbers have accounts.
+      const ok = await passwordVerifyAsync(password, acct ? acct.passwordHash : DUMMY_MEMBER_HASH);
+      if (!acct || !ok) {
+        loginFailed(n.id, req.ip);
+        logLoginFailure(acct ? 'wrong password' : 'no account for this number', n.phone);
+        if (acct && loginAcctGuard.locked(n.id)) logSecurityEvent(acct.uid, 'login_locked', { ip: req.ip });
+        return { bad: true };
+      }
+      loginSucceeded(n.id, req.ip);
+      const upd = { lastLoginAt: FieldValue.serverTimestamp() };
+      if (passwordNeedsRehash(acct.passwordHash)) upd.passwordHash = await passwordHashAsync(password);
+      snap.ref.update(upd).catch(() => {});
+      return { sess: await sessionPolicy.createMemberSession(db, acct.uid, acct.phone, acct.regionKey || n.regionKey), uid: acct.uid };
+    });
+    if (outcome.locked) return lockedReply(res, outcome.locked);
+    if (outcome.bad) return bad();
+    sessionReply(res, outcome.uid, outcome.sess);
+  } catch (e) {
+    console.error('Login error:', e.message);
+    res.status(e.code === 'PW_BUSY' ? 503 : 500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not sign you in right now. Please try again.' });
+  }
+});
+app.post('/auth/password/change', async (req, res) => {
+  try {
+    const decoded = await _decodeAuth(req);
+    if (!decoded) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+    const oldPassword = passwordOf(req.body.oldPassword), newPassword = passwordOf(req.body.newPassword);
+    if (newPassword.length < MEMBER_PASSWORD_MIN || newPassword.length > MEMBER_PASSWORD_MAX)
+      return res.status(400).json({ status: 'error', code: 'WEAK_PASSWORD', message: passwordLengthMessage(newPassword) });
+    const acct = await findAccountByUid(decoded.uid);
+    if (!acct) return res.status(404).json({ status: 'error', message: 'Account not found' });
+    // The current password is checked the same careful way as a login (the same counters), so this route cannot be used to guess it.
+    const left = loginLockLeft(acct.id, req.ip);
+    if (left) return lockedReply(res, left);
+    if (!oldPassword || oldPassword.length > MEMBER_PASSWORD_MAX || !(await passwordVerifyAsync(oldPassword, acct.passwordHash))) {
+      loginFailed(acct.id, req.ip);
+      return res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Your current password is incorrect.' });
+    }
+    loginSucceeded(acct.id, req.ip);
+    await setMemberPassword(decoded.uid, newPassword, decoded.key);
+    logSecurityEvent(decoded.uid, 'password_changed', null);
+    res.json({ status: 'success', message: 'Password changed.' });
+  } catch (e) {
+    console.error('Password change error:', e.message);
+    res.status(e.code === 'PW_BUSY' ? 503 : 500).json({ status: 'error', message: 'Could not change your password right now.' });
+  }
+});
 app.post('/auth/session/activity', async (req, res) => {
   if (!(await verifyAuth(req))) return res.status(401).json({ status: 'error', message: 'Session expired. Log in again.' });
   res.json({ status: 'success' });
 });
 app.post('/auth/session/logout', async (req, res) => {
-  // update() throws NOT_FOUND for a missing record, and in an async Express 4
-  // handler that left the request hanging with no answer. Signing out must
-  // always answer, whether or not there was a session record to revoke.
+  // update() throws NOT_FOUND for a missing record, and in an async Express 4 handler that left the request hanging with no answer. Signing
+  // out must always answer, whether or not there was a session record to revoke.
   try {
     const decoded = await _decodeAuth(req);
-    if (decoded) await db.collection('memberSessions').doc(sessionPolicy.memberKey(decoded)).update({ revoked: true });
+    if (decoded) { sessionPolicy.forgetSession(db, decoded.key); await db.collection('memberSessions').doc(decoded.key).update({ revoked: true }); }
   } catch (e) { console.error('Session logout error:', e.message); }
   res.json({ status: 'success' });
 });
@@ -8364,7 +8491,7 @@ app.post('/admin/session/activity', (req, res) => {
 });
 app.post('/admin/logout', async (req, res) => {
   const header = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (header) await db.collection('adminSessions').doc(header).delete().catch(() => {});
+  if (/^[a-f0-9]{64}$/.test(header)) await db.collection('adminSessions').doc(sessionPolicy.tokenKey(header)).delete().catch(() => {});
   res.json({ status: 'success' });
 });
 app.get('/admin/admins/list', async (req, res) => {
@@ -8385,7 +8512,7 @@ app.post('/admin/admins/create', async (req, res) => {
     const existing = await db.collection('adminUsers').doc(username).get();
     if (existing.exists) return res.status(400).json({ status: 'error', message: 'That username already exists.' });
     await db.collection('adminUsers').doc(username).set({
-      role: 'staff', active: true, passwordHash: scryptHash(password), createdAt: FieldValue.serverTimestamp()
+      role: 'staff', active: true, passwordHash: await passwordHashAsync(password), createdAt: FieldValue.serverTimestamp()
     });
     logAdminAction(req, 'admin_created', { username });
     res.json({ status: 'success' });
@@ -8416,7 +8543,7 @@ app.post('/admin/admins/reset-password', async (req, res) => {
   const password = String(req.body.password || '');
   if (password.length < 8) return res.status(400).json({ status: 'error', message: 'Password must be at least 8 characters.' });
   try {
-    await db.collection('adminUsers').doc(username).update({ passwordHash: scryptHash(password) });
+    await db.collection('adminUsers').doc(username).update({ passwordHash: await passwordHashAsync(password) });
     await invalidateSessionsFor(username);
     logAdminAction(req, 'admin_password_reset', { username });
     res.json({ status: 'success' });
@@ -8439,41 +8566,50 @@ app.get('/admin/audit-log', async (req, res) => {
     res.json({ status: 'success', log: snap.docs.map(d => ({ id: d.id, ...d.data() })) });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
+// The public half of this server's VAPID key (made on the first start, see push.js): the admin panel needs it to subscribe a browser.
+app.get('/admin/push/key', (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  if (!adminPushPublicKey) return res.status(503).json({ status: 'error', code: 'PUSH_OFF', message: 'Push notifications are not available on this server.' });
+  res.json({ status: 'success', key: adminPushPublicKey });
+});
 app.post('/admin/push/register', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const token = String(req.body.token || '').trim();
-  if (!token || token.length > 4096) return res.status(400).json({ status: 'error', message: 'Missing token' });
+  if (!_pushKey) return res.status(503).json({ status: 'error', code: 'PUSH_OFF', message: 'Push notifications are not available on this server.' });
+  const sub = webPush.cleanSub(req.body && req.body.subscription, PUSH_ALLOW_LOCAL);
+  if (!sub) return res.status(400).json({ status: 'error', message: 'This browser sent a notification address that cannot be used' });
   try {
     const owner = verifyOwner(req);
-    const ref = db.collection('adminPushTokens').doc(token);
+    const id = webPush.idOf(sub.endpoint);
+    const ref = db.collection('adminPushTokens').doc(id);
     const prev = await ref.get();
     const was = prev.exists ? prev.data() : {};
-    // A one-off secret for THIS device's "Approve" button on a withdrawal
-    // alert. It is deliberately not the master ADMIN_KEY or a login session
-    // (so it can only ever reach one route), it is never sent back to the
-    // page, and it exists only for owner devices -- a staff registration
-    // writes the record WITHOUT one (a full replace, so a device that changes
-    // from owner to staff loses it). It survives re-registration of the same
-    // token so it does not rotate on every refresh.
+    // A one-off secret for THIS device's "Approve" button on a withdrawal alert. It is deliberately not the master ADMIN_KEY or a login
+    // session (so it can only ever reach one route), it is never sent back to the page, and it exists only for owner devices -- a staff
+    // registration writes the record WITHOUT one (a full replace, so a device that changes from owner to staff loses it). It survives
+    // re-registration of the same subscription so it does not rotate on every refresh.
     const fields = {
-      token, username: req.adminUser?.username || 'owner-key', role: owner ? 'owner' : 'staff',
+      endpoint: sub.endpoint, keys: sub.keys, username: req.adminUser?.username || 'owner-key', role: owner ? 'owner' : 'staff',
       registeredAt: was.registeredAt || FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     };
     if (owner) fields.quickApproveSecret = was.quickApproveSecret || crypto.randomUUID();
     await ref.set(fields);
-    res.json({ status: 'success', quickApprove: owner });
+    // Nobody keeps more than a few devices: the oldest of this account's registrations beyond 5 is dropped.
+    try {
+      const mine = (await db.collection('adminPushTokens').where('username', '==', fields.username).get()).docs
+        .filter(d => !d.data().retiredAt && d.id !== id).sort((a, b) => tsMillis(a.data().registeredAt) - tsMillis(b.data().registeredAt));
+      for (const d of mine.slice(0, Math.max(0, mine.length - 4))) await d.ref.delete().catch(() => {});
+    } catch (_) {}
+    res.json({ status: 'success', id, quickApprove: owner });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not register for notifications' }); }
 });
 app.post('/admin/push/unregister', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  const token = String(req.body.token || '').trim();
-  if (!token) return res.status(400).json({ status: 'error', message: 'Missing token' });
+  const id = /^[a-f0-9]{32}$/.test(String(req.body.id || '')) ? String(req.body.id) : webPush.idOf(String(req.body.endpoint || ''));
+  if (!req.body.id && !req.body.endpoint) return res.status(400).json({ status: 'error', message: 'Missing subscription' });
   try {
-    const ref = db.collection('adminPushTokens').doc(token);
-    // `rotated`: the browser replaced this token with a new one (service-worker
-    // update, routine rotation). Keep the record, retired, so an alert that was
-    // already delivered with its Approve button still works; switching Notify
-    // off sends a plain unregister, which deletes it at once.
+    const ref = db.collection('adminPushTokens').doc(id);
+    // `rotated`: the browser replaced this subscription with a new one. Keep the record, retired, so an alert that was already delivered with
+    // its Approve button still works; switching Notify off sends a plain unregister, which deletes it at once.
     if (req.body.rotated === true && (await ref.get()).exists) await ref.update({ retiredAt: new Date() });
     else await ref.delete();
     res.json({ status: 'success' });
@@ -9540,13 +9676,17 @@ app.post('/admin/user/withdraw-anytime', async (req, res) => {
 app.post('/admin/user/reset-password', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = String(req.body.userId || '');
-  const newPassword = String(req.body.newPassword || '');
-  if (!userId || newPassword.length < 6) return res.status(400).json({ status: 'error', message: 'userId and a password of at least 6 characters required' });
+  const newPassword = passwordOf(req.body.newPassword);
+  if (!userId || newPassword.length < MEMBER_PASSWORD_MIN || newPassword.length > MEMBER_PASSWORD_MAX) return res.status(400).json({ status: 'error', message: `userId and a password of ${MEMBER_PASSWORD_MIN} to ${MEMBER_PASSWORD_MAX} characters required` });
   try {
-    await admin.auth().updateUser(userId, { password: newPassword });
+    // Ends every login of that member (so whoever knew the old password is out), clears any lockout, and the new password works at once.
+    await setMemberPassword(userId, newPassword);
     logAdminAction(req, 'user_password_reset', { userId });
-    res.json({ status: 'success', message: 'Password reset' });
-  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+    res.json({ status: 'success', message: 'Password reset. All of this member\'s devices were signed out.' });
+  } catch (e) {
+    if (e.code === 'NO_ACCOUNT') return res.status(404).json({ status: 'error', message: 'This member has no login on this server.' });
+    res.status(e.code === 'PW_BUSY' ? 503 : 500).json({ status: 'error', message: e.message });
+  }
 });
 app.post('/admin/user/set-phone', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -9708,7 +9848,7 @@ app.post('/admin/user/repair-wallet', async (req, res) => {
     res.json({ status: 'success', message: result.message });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-// Owner-only reconciliation for a registration that started (Firebase account
+// Owner-only reconciliation for a registration that started (login
 // exists) but never finished (no Snow profile doc, or one stuck with
 // registrationDone:false). Reuses completeRegistrationCore so this can never
 // drift from the member's own /register path.
@@ -9732,7 +9872,7 @@ app.post('/admin/user/complete-registration', async (req, res) => {
     // through so the lock-protected check-then-create inside
     // completeRegistrationCore does the actual creation safely.
     let phone = '';
-    try { const rec = await admin.auth().getUser(userId); phone = cleanPhone((rec.email || '').split('@')[0]) || ''; } catch (_) {}
+    try { const acct = await findAccountByUid(userId); phone = acct ? (cleanPhone(acct.phone, REGIONS[normRegionKey(acct.regionKey)] || undefined) || '') : ''; } catch (_) {}
     const result = await completeRegistrationCore(userId, req.body.referralCode, pin, phone);
     if (result.code === 200) logAdminAction(req, 'user_registration_completed', { userId });
     res.status(result.code).json(result.body);
@@ -9741,7 +9881,7 @@ app.post('/admin/user/complete-registration', async (req, res) => {
 // Attaches a referrer to an account that registered without one (or with the
 // wrong one) — deliberately requires an existing doc (unlike the member's own
 // /register self-heal) since a typo'd/bogus userId must never phantom-create
-// an account with no real Firebase user behind it.
+// an account with no real login behind it.
 app.post('/admin/user/attach-referrer', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   const userId = String(req.body.userId || '');
@@ -10018,7 +10158,7 @@ app.post('/admin/user/delete', async (req, res) => {
       ...depSnap.docs.map(d => d.ref.delete()),
     ]);
     await db.collection('users').doc(userId).delete();
-    try { await admin.auth().deleteUser(userId); } catch (_) {}
+    try { await deleteMemberLogin(userId); } catch (e) { console.warn('Could not remove the login of a deleted member:', e.message); }
     // Codex-caught real bug: recomputeTeamCounts(parentId) alone only fixes
     // parentId's OWN L1/L2/L3 -- but reparenting the deleted user's children
     // up to parentId also changes what sits at levels 2/3 BELOW parentId's
@@ -10059,7 +10199,7 @@ app.post('/admin/user/delete', async (req, res) => {
 // backup first if there is anything worth keeping.
 const DB_RESET_WIPE = ['users', 'transactions', 'pendingDeposits', 'withdrawals', 'investments', 'bankAccounts',
   'turntableSpins', 'promoCodes', 'promoRedemptions', 'usdtIntents', 'securityEvents', 'otpCodes', 'otpSendLog',
-  'messageReads', 'statementDownloads', 'memberSessions', 'counters'];
+  'messageReads', 'statementDownloads', 'memberSessions', 'authAccounts', 'counters'];
 const DB_RESET_KEEP = ['settings', 'products', 'banners', 'content', 'payChannels', 'messages', 'adminUsers', 'adminSessions', 'adminPushTokens', 'adminAuditLog'];
 const DB_RESET_PHRASE = 'RESET DATABASE';
 let _dbResetting = false;
@@ -10085,16 +10225,6 @@ async function wipeCollection(name) {
   for (let i = 0; i < docs.length; i += 200) await Promise.all(docs.slice(i, i + 200).map(d => d.ref.delete()));
   return docs.length;
 }
-async function wipeMemberLogins() {
-  let removed = 0, token;
-  do {
-    const page = await admin.auth().listUsers(1000, token);
-    const ids = page.users.filter(u => /@choco-platform\.com$/i.test(u.email || '')).map(u => u.uid);
-    for (let i = 0; i < ids.length; i += 1000) { await admin.auth().deleteUsers(ids.slice(i, i + 1000)); removed += ids.slice(i, i + 1000).length; }
-    token = page.pageToken;
-  } while (token);
-  return removed;
-}
 app.post('/admin/database/reset', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   if (!ADMIN_KEY) return res.status(500).json({ status: 'error', message: 'Admin key not configured' });
@@ -10111,8 +10241,7 @@ app.post('/admin/database/reset', async (req, res) => {
       return res.status(409).json({ status: 'error', code: 'UNFINISHED', message: 'Some recharges or withdrawals are still unfinished. Tick the box to erase anyway.', ...pre });
     const erased = {};
     for (const c of DB_RESET_WIPE) erased[c] = await wipeCollection(c);
-    let loginsRemoved = 0, loginError = '';
-    try { loginsRemoved = await wipeMemberLogins(); } catch (e) { loginError = String(e.message || e).slice(0, 200); }
+    const loginsRemoved = erased.authAccounts || 0, loginError = '';   // the logins are an ordinary collection now, erased with the rest
     logAdminAction(req, 'database_reset', { erased, loginsRemoved, loginError });
     console.warn('DATABASE RESET by owner:', JSON.stringify({ erased, loginsRemoved, loginError }));
     res.json({ status: 'success', erased, loginsRemoved, loginError });
@@ -10546,7 +10675,7 @@ app.get('/admin/referrals/list', async (req, res) => {
     const REFERRALS_LIST_LIMIT = 20000;
     const snap = await db.collection('users').where('referredBy', '!=', null).limit(REFERRALS_LIST_LIMIT).get();
     // Codex-caught real bug: `referredBy` on a user doc is the referrer's
-    // raw Firebase uid, not their referral CODE -- the admin UI's "Referred
+    // raw member id, not their referral CODE -- the admin UI's "Referred
     // user" table rendered the uid straight into the "Referrer's code"
     // column. Resolve each unique referrer id to their real referralCode.
     const referrerIds = [...new Set(snap.docs.map(d => d.data().referredBy).filter(Boolean))];
@@ -11793,7 +11922,7 @@ features = require('./features')({
 });
 const PORT = process.env.PORT || 3006;
 const MONGODB_URI = process.env.MONGODB_URI || '';
-if (!MONGODB_URI && !usesLocalDb()) { console.error('MONGODB_URI env var is required (this server is still on MongoDB: run deploy/migrate-to-vps-db.sh to move it to the VPS)'); process.exit(1); }
+if (!MONGODB_URI && !usesLocalDb()) { console.error('This server has no database yet. A NEW install: run deploy/first-setup.sh (it creates the VPS database). An install that still uses MongoDB: set MONGODB_URI, then run deploy/migrate-to-vps-db.sh.'); process.exit(1); }
 connectMongo(MONGODB_URI)
   .then(() => {
     const httpServer = app.listen(PORT, () => console.log(`Choco backend listening on :${PORT}`));
@@ -11831,4 +11960,4 @@ connectMongo(MONGODB_URI)
     setInterval(sweepManualOrders, 10 * 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
   })
-  .catch(e => { console.error('Mongo connection failed:', e.message); process.exit(1); });
+  .catch(e => { console.error('Database could not be opened:', e.message); process.exit(1); });

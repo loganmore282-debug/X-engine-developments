@@ -44,6 +44,9 @@ async function connectMongo(uri) {
   _mdb = _store;
   const st = _store.stats();
   console.log(`Database: the VPS (${eng.dir}): ${st.docs} document(s) in ${Object.keys(st.collections).length} collection(s) -- ${eng.reason}`);
+  // The same indexes MongoDB gets: lookups by field are then direct instead of a scan of the whole collection, and the UNIQUE ones (referral
+  // codes, public ids, gateway references ...) are enforced by the database itself. They are rebuilt in memory at every start (a few ms).
+  await ensureIndexes();
 }
 function usesLocalDb() { return dbEngine.resolve(APP_KEY).engine === 'local'; }
 // Closes the database cleanly (used on shutdown) so the last writes are on disk.
@@ -193,6 +196,13 @@ async function ensureIndexes() {
     ['products',        { key: 1 }],
     ['bankAccounts',    { userId: 1 }],
     ['adminSessions',   { username: 1 }],
+    // The server's own sign-in: a member's login is found by its member id (the document id is "<country>-<digits>"), and its sessions by
+    // member id too (ending them all on a password change). Expired session records are removed by the database itself a day after expiry.
+    ['authAccounts',    { uid: 1 }],
+    ['memberSessions',  { uid: 1 }],
+    ['memberSessions',  { expiresAt: 1 }, { expireAfterSeconds: 86400, name: 'expiresAt_ttl' }],
+    ['adminSessions',   { expiresAt: 1 }, { expireAfterSeconds: 86400, name: 'expiresAt_ttl' }],
+    ['adminPushTokens', { username: 1 }],
     ['adminAuditLog',   { createdAt: -1 }],
     ['adminUsers',      { role: 1 }],
     ['adminPushTokens', { role: 1 }],
@@ -305,7 +315,7 @@ async function ensureIndexes() {
       }
     });
   }
-  console.log(`MongoDB indexes ensured (${specs.length - failed}/${specs.length})`);
+  console.log(`Database indexes ensured (${specs.length - failed}/${specs.length})`);
   if (uniqueFailures.length) {
     console.error(
       '*** UNIQUENESS NOT ENFORCED on ' + uniqueFailures.length + ' index(es). The most ' +
