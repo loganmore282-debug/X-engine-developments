@@ -31,7 +31,7 @@ function toStore(v) {
   if (v instanceof Date) return new Date(v.getTime());
   if (Array.isArray(v)) return v.map(toStore);
   const o = {};
-  for (const k of Object.keys(v)) o[k] = toStore(v[k]);
+  for (const k of Object.keys(v)) { if (k === '__proto__') continue; o[k] = toStore(v[k]); }   // never let a stored key rewrite an object's prototype
   return o;
 }
 const clone = toStore;
@@ -96,8 +96,10 @@ function getOne(doc, p) {
   for (const part of p.split('.')) { if (cur === null || cur === undefined || typeof cur !== 'object') return undefined; cur = cur[part]; }
   return cur;
 }
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 function setPath(doc, p, value) {
   const parts = p.split('.'); let cur = doc;
+  if (parts.some(x => UNSAFE_KEYS.has(x))) throw new Error('Refused an unsafe field name in ' + p);
   for (let i = 0; i < parts.length - 1; i++) {
     if (!isPlain(cur[parts[i]])) cur[parts[i]] = {};
     cur = cur[parts[i]];
@@ -464,7 +466,8 @@ class LocalStore {
 
   // ── open / lock / load ──
   open() {
-    fs.mkdirSync(this.dir, { recursive: true });
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    try { fs.chmodSync(this.dir, 0o700); } catch (_) {}   // the database holds password hashes and every balance: owner-only
     this._lock();
     this._load();
     // Fold whatever the last run left in its journal into a fresh snapshot: the journal then starts small.
@@ -541,7 +544,7 @@ class LocalStore {
       this.journalBytes = good;
       if (replayed) this.log.log && this.log.log(`Local database: replayed ${replayed} journal change(s)`);
     }
-    this.fd = fs.openSync(jf, 'a');
+    this.fd = fs.openSync(jf, 'a', 0o600);
   }
 
   // ── writing ──
@@ -634,7 +637,7 @@ class LocalStore {
     if (this.flushing) throw new Error('compact() while a write is in flight; use compactWhenIdle()');
     const next = this.gen + 1;
     const snapTmp = path.join(this.dir, `snapshot-${next}.jsonl.tmp`);
-    const fd = fs.openSync(snapTmp, 'w');
+    const fd = fs.openSync(snapTmp, 'w', 0o600);
     let n = 0, parts = [], size = 0;
     const flushParts = () => { if (parts.length) { writeAllSync(fd, Buffer.from(parts.join(''))); parts = []; size = 0; } };
     try {
@@ -649,7 +652,7 @@ class LocalStore {
     const snapFinal = path.join(this.dir, `snapshot-${next}.jsonl`);
     fs.renameSync(snapTmp, snapFinal);
     const newJournal = path.join(this.dir, `journal-${next}.jsonl`);
-    const nfd = fs.openSync(newJournal, 'a'); fs.fsyncSync(nfd);
+    const nfd = fs.openSync(newJournal, 'a', 0o600); fs.fsyncSync(nfd);
     try { const dfd = fs.openSync(this.dir, 'r'); fs.fsyncSync(dfd); fs.closeSync(dfd); } catch (_) {}
     const oldFd = this.fd, oldGen = this.gen;
     this.fd = nfd; this.gen = next; this.journalBytes = 0;
@@ -667,18 +670,19 @@ class LocalStore {
 
   // ── backups ──
   async backup(destDir) {
-    const dir = destDir || this.backupDir; fs.mkdirSync(dir, { recursive: true });
+    const dir = destDir || this.backupDir; fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try { fs.chmodSync(dir, 0o700); } catch (_) {}
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
     const raw = path.join(dir, `backup-${stamp}.jsonl.tmp`), out = path.join(dir, `backup-${stamp}.jsonl.gz`);
     // The copy is taken in one synchronous pass, so it is one consistent moment.
-    const fd = fs.openSync(raw, 'w'); let parts = [], size = 0, n = 0;
+    const fd = fs.openSync(raw, 'w', 0o600); let parts = [], size = 0, n = 0;
     const fl = () => { if (parts.length) { writeAllSync(fd, Buffer.from(parts.join(''))); parts = []; size = 0; } };
     try {
       for (const [c, col] of this.cols) for (const d of col.docs.values()) { const l = ser({ c, d }) + '\n'; parts.push(l); size += l.length; n++; if (size > 4 * 1024 * 1024) fl(); }
       parts.push(ser({ end: true, n }) + '\n'); fl();
     } finally { fs.closeSync(fd); }
     await new Promise((res, rej) => {
-      const gz = zlib.createGzip({ level: 6 }); const o = fs.createWriteStream(out);
+      const gz = zlib.createGzip({ level: 6 }); const o = fs.createWriteStream(out, { mode: 0o600 });
       fs.createReadStream(raw).pipe(gz).pipe(o); o.on('finish', res); o.on('error', rej); gz.on('error', rej);
     });
     fs.unlinkSync(raw);
@@ -688,18 +692,23 @@ class LocalStore {
   }
   static restoreFromBackup(backupFile, dir) {
     // Rebuilds a data folder from a backup file: a new snapshot generation, an empty journal. The folder must not be in use.
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const lock = path.join(dir, 'LOCK');
     if (fs.existsSync(lock)) { let pid = 0; try { pid = parseInt(fs.readFileSync(lock, 'utf8'), 10); } catch (_) {} let alive = false; if (pid) { try { process.kill(pid, 0); alive = true; } catch (_) {} } if (alive) throw new Error('The server is running (pid ' + pid + '). Stop it first.'); }
     const text = zlib.gunzipSync(fs.readFileSync(backupFile)).toString('utf8').split('\n').filter(Boolean);
     const last = parse(text[text.length - 1]);
     if (!last.end || last.n !== text.length - 1) throw new Error('This backup file is incomplete.');
+    // Every line must be a real record BEFORE anything is written: a damaged line would otherwise make the new snapshot unreadable at the next start.
+    for (let i = 0; i < text.length - 1; i++) {
+      let r; try { r = parse(text[i]); } catch (_) { throw new Error('This backup file is damaged (line ' + (i + 1) + ' is not readable).'); }
+      if (!r || typeof r.c !== 'string' || !r.d || typeof r.d._id !== 'string') throw new Error('This backup file is damaged (line ' + (i + 1) + ' is not a record).');
+    }
     const existing = fs.readdirSync(dir).map(f => /^(?:snapshot|journal)-(\d+)\.jsonl/.exec(f)).filter(Boolean).map(m => +m[1]);
     const gen = (existing.length ? Math.max(...existing) : 0) + 1;
     const snap = path.join(dir, `snapshot-${gen}.jsonl`);
-    fs.writeFileSync(snap + '.tmp', ser({ snapshot: true, gen, at: Date.now() }) + '\n' + text.join('\n') + '\n');
+    fs.writeFileSync(snap + '.tmp', ser({ snapshot: true, gen, at: Date.now() }) + '\n' + text.join('\n') + '\n', { mode: 0o600 });
     const fd = fs.openSync(snap + '.tmp', 'r'); fs.fsyncSync(fd); fs.closeSync(fd);
-    fs.renameSync(snap + '.tmp', snap); fs.writeFileSync(path.join(dir, `journal-${gen}.jsonl`), '');
+    fs.renameSync(snap + '.tmp', snap); fs.writeFileSync(path.join(dir, `journal-${gen}.jsonl`), '', { mode: 0o600 });
     return { gen, docs: last.n };
   }
 

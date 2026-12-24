@@ -125,6 +125,13 @@ app.use('/admin/', adminLimiter);
 // the legacy-key check (which fails closed).
 app.use('/admin/', async (req, _res, next) => {
   const header = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  // A credential that is neither the master key nor shaped like a session token is a guess at the master key. Counted per address (30 in 15 minutes
+  // locks that address out of the admin routes for 15 minutes), so the key cannot be guessed on the many routes that are not the login routes.
+  // The lock is checked BEFORE the key is compared, so a locked address learns nothing from the answer (a right key there is refused too).
+  if (header && ADMIN_KEY && !/^[a-f0-9]{64}$/.test(header)) {
+    if (loginLocked('adminbearer|' + req.ip)) return _res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in 15 minutes.' });
+    if (!safeEqual(header, ADMIN_KEY)) recordLoginFail('adminbearer|' + req.ip, 30);
+  }
   if (header && !(ADMIN_KEY && safeEqual(header, ADMIN_KEY))) {
     try { req.adminUser = await resolveSession(header, req.path === '/session/activity'); }
     catch (e) { console.error('Admin session resolve error:', e.message); return _res.status(503).json({ status:'error', message:'Session service unavailable. Try again.' }); }
@@ -372,15 +379,18 @@ app.use((_req, res, next) => {
 });
 
 // ── NoSQL-INJECTION GUARD ──
+// Removes operator keys ($ne, $where ...), dotted paths and the prototype keys (__proto__, constructor, prototype) at EVERY depth. A subtree nested
+// deeper than MAX_BODY_DEPTH is not a real request from the app: it is cut off to null instead of being left unchecked below the old depth-6 limit.
+const MAX_BODY_DEPTH = 24;
 function stripMongoOperators(obj, depth = 0) {
-  if (!obj || typeof obj !== 'object' || depth > 6) return;
+  if (!obj || typeof obj !== 'object') return;
   for (const key of Object.keys(obj)) {
-    if (key.startsWith('$') || key.includes('.')) { delete obj[key]; continue; }
+    if (key.startsWith('$') || key.includes('.') || key === '__proto__' || key === 'constructor' || key === 'prototype') { delete obj[key]; continue; }
     const v = obj[key];
-    if (v && typeof v === 'object') stripMongoOperators(v, depth + 1);
+    if (v && typeof v === 'object') { if (depth >= MAX_BODY_DEPTH) obj[key] = null; else stripMongoOperators(v, depth + 1); }
   }
 }
-app.use((req, _res, next) => { try { stripMongoOperators(req.body); } catch (_) {} next(); });
+app.use((req, _res, next) => { try { stripMongoOperators(req.body); stripMongoOperators(req.query); } catch (_) {} next(); });
 
 // ── SIGN-IN IS THIS SERVER'S OWN ──
 // Members' passwords and sessions live in the VPS database (see "MEMBER LOGIN" below). There is no Firebase project, no service account and no
@@ -391,6 +401,7 @@ const { connectMongo, db, FieldValue, pingDb, closeDb, backupNow, usesLocalDb, s
 
 // ── CONFIG ──
 const ADMIN_KEY   = process.env.ADMIN_KEY   || '';
+if (ADMIN_KEY && ADMIN_KEY.length < 16) console.warn('WARNING: ADMIN_KEY is shorter than 16 characters. Choose a longer one: bash deploy/set-secret.sh ADMIN_KEY');
 // This server's own public address, which is what MarzPay is told to call
 // back on (PesaJet's webhook URL is dashboard-configured instead -- see the
 // PESAJET section below). Set explicitly in secrets.local.js on the VPS --
@@ -1946,11 +1957,11 @@ function paymentAmount(value) {
   const amount = Number(value);
   return Number.isSafeInteger(amount) && amount > 0 ? amount : NaN;
 }
+// Compares the SHA-256 of both sides, so the time taken does not reveal how long the secret is (a length check alone would).
 function safeEqual(a, b) {
-  const bufA = Buffer.from(String(a || ''));
-  const bufB = Buffer.from(String(b || ''));
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+  const x = String(a || ''), y = String(b || '');
+  const hx = crypto.createHash('sha256').update(x).digest(), hy = crypto.createHash('sha256').update(y).digest();
+  return crypto.timingSafeEqual(hx, hy) && x.length === y.length && x.length > 0;
 }
 // Accepts EITHER a resolved staff session (req.adminUser, attached by the
 // '/admin/' middleware below) OR the owner's raw ADMIN_KEY — every existing
@@ -2081,10 +2092,10 @@ function loginLocked(key) {
   const f = _loginFails.get(key);
   return !!(f && f.lockedUntil && f.lockedUntil > Date.now());
 }
-function recordLoginFail(key) {
+function recordLoginFail(key, max = 5) {
   const f = _loginFails.get(key) || { count: 0, lockedUntil: 0 };
   f.count++;
-  if (f.count >= 5) { f.lockedUntil = Date.now() + 15 * 60 * 1000; f.count = 0; }
+  if (f.count >= max) { f.lockedUntil = Date.now() + 15 * 60 * 1000; f.count = 0; }
   f.ts = Date.now();
   _loginFails.set(key, f);
 }
@@ -6441,7 +6452,7 @@ async function sweepManualOrders() {
 }
 // END WAVE RECHARGE
 app.get('/deposit/callback', (req, res) => {
-  res.set('Content-Type', 'text/html; charset=utf-8').send(
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" }).send(
     '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>Payment received</title><style>body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#1d130f;color:#fff;' +
     'display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;box-sizing:border-box}' +
@@ -8250,9 +8261,11 @@ app.post('/messages/read', async (req, res) => {
 app.post('/admin/check-key', async (req, res) => {
   const { key } = req.body;
   if (!ADMIN_KEY) return res.status(500).json({ status: 'error', message: 'Admin key not configured' });
-  if (loginLocked('owner-key')) return res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in 15 minutes.' });
-  if (!safeEqual(key, ADMIN_KEY)) { recordLoginFail('owner-key'); return res.status(401).json({ status: 'error', message: 'Invalid key' }); }
-  clearLoginFails('owner-key');
+  // Locked per ADDRESS after 5 wrong keys, and for everyone only after 40 (a spread-out guesser): a single stranger typing 5 wrong keys must
+  // not be able to lock the real owner out of the panel for 15 minutes, again and again.
+  if (loginLocked('owner-key') || loginLocked('owner-key|' + req.ip)) return res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in 15 minutes.' });
+  if (!safeEqual(key, ADMIN_KEY)) { recordLoginFail('owner-key|' + req.ip); recordLoginFail('owner-key', 40); return res.status(401).json({ status: 'error', message: 'Invalid key' }); }
+  clearLoginFails('owner-key|' + req.ip);
   // Codex-caught real bug: this used to send only {status, token} -- the
   // admin UI's storeSession(d.token, d.username, d.role) then stored
   // SESSION_ROLE as undefined for the OWNER's own master-key login, so
@@ -8273,17 +8286,17 @@ app.post('/admin/login', async (req, res) => {
   const username = String(req.body.username || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   if (!username || !password) return res.status(400).json({ status: 'error', message: 'Username and password required' });
-  if (loginLocked('staff:' + username)) return res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in 15 minutes.' });
+  if (loginLocked('staff:' + username) || loginLocked('staff:' + username + '|' + req.ip)) return res.status(429).json({ status: 'error', message: 'Too many attempts. Try again in 15 minutes.' });
   try {
     const snap = await db.collection('adminUsers').doc(username).get();
     const validAccount = snap.exists && snap.data().active !== false;
     const hashToCheck = validAccount ? snap.data().passwordHash : DUMMY_PASSWORD_HASH;
     const passwordOk = await passwordVerifyAsync(password, hashToCheck);
     if (!validAccount || !passwordOk) {
-      recordLoginFail('staff:' + username);
+      recordLoginFail('staff:' + username + '|' + req.ip); recordLoginFail('staff:' + username, 20);
       return res.status(401).json({ status: 'error', message: 'Invalid username or password' });
     }
-    clearLoginFails('staff:' + username);
+    clearLoginFails('staff:' + username + '|' + req.ip);
     const role = snap.data().role === 'owner' ? 'owner' : 'staff';
     const token = await createSession(username, role);
     // Codex-caught real bug: the Admins tab's "Last login" column always
@@ -11920,12 +11933,26 @@ features = require('./features')({
   i18nServer, MAX_MONEY_AMOUNT, scryptHash, scryptVerify, normalizeTurntableSlices, rollConfiguredSlice, eatDayKey, computeCheckinStreak, getProducts, publicProductView,
   listBroadcastMessages, UG_SCALE, regionOfUser, settleAllForUser, consumeOtpTicket, cleanPhone, settingsDocId,
 });
+// LAST in the chain (several routes above are registered after the first error handler, so these two must come after ALL of them): an unknown
+// address answers in JSON (the framework's own HTML page names the software and the path), and an error thrown by any route answers with a plain
+// sentence (the framework's default page prints the stack trace and file paths unless NODE_ENV is production).
+app.use((req, res) => res.status(404).json({ status: 'error', code: 'NOT_FOUND', message: 'Not found' }));
+app.use((err, _req, res, _next) => {
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ status: 'error', message: 'Request is too large' });
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ status: 'error', message: 'Malformed request body' });
+  console.error('Unhandled request error:', err && err.message);
+  if (res.headersSent) return;
+  res.status(500).json({ status: 'error', message: 'Something went wrong' });
+});
 const PORT = process.env.PORT || 3006;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 if (!MONGODB_URI && !usesLocalDb()) { console.error('This server has no database yet. A NEW install: run deploy/first-setup.sh (it creates the VPS database). An install that still uses MongoDB: set MONGODB_URI, then run deploy/migrate-to-vps-db.sh.'); process.exit(1); }
 connectMongo(MONGODB_URI)
   .then(() => {
-    const httpServer = app.listen(PORT, () => console.log(`Choco backend listening on :${PORT}`));
+    // Loopback only: the ONLY thing that reaches this process is nginx on the same machine. Listening on every interface would let anyone who can
+    // reach the port directly send their own X-Forwarded-For and so change the address every rate limit and login lockout is keyed on.
+    const HOST = process.env.CHOCO_HOST || '127.0.0.1';
+    const httpServer = app.listen(PORT, HOST, () => console.log(`Choco backend listening on ${HOST}:${PORT}`));
     // Tag any record from before there were two countries (once per boot, in the background; a fresh database has nothing to tag).
     db.collection('meta').doc('regionMigration').get().then(m => { if (!m.exists) return migrateLegacyRegions().then(r => console.log('Region migration: ' + JSON.stringify(r))); }).catch(e => console.error('Region migration skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
