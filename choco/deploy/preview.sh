@@ -85,6 +85,16 @@ NGX
       exit 1
     fi
     setenvvar PREVIEW_HOST "$IP" && reload_server
+    # The pages can only talk to the server if it has been restarted WITH the preview address. Prove it, and repair it if not.
+    accepts() { curl -s -m 8 -i -H "Origin: http://$IP:$APORT" "http://127.0.0.1:$SPORT/public/settings?region=ug" 2>/dev/null | tr -d '\r' | grep -qi "^access-control-allow-origin: http://$IP:$APORT\$"; }
+    sleep 4
+    if ! accepts; then
+      echo "  The server did not pick up the preview address yet. Restarting only Choco's server with it..."
+      PREVIEW_HOST="$IP" pm2 restart choco-server --update-env >/dev/null 2>&1 || true
+      sleep 5
+    fi
+    if accepts; then echo "  Check: the server accepts the pages: OK"
+    else echo "  Check FAILED: the server still does not accept the pages. Send me the output of:  pm2 logs choco-server --lines 30 --nostream"; fi
     if command -v ufw >/dev/null 2>&1; then ufw allow "$APORT/tcp" >/dev/null 2>&1; ufw allow "$SPORT/tcp" >/dev/null 2>&1; fi
     systemctl reload nginx && echo "Preview is ON." && links
     echo "  (If a link does not open: your host's own firewall panel must also allow ports $APORT and $SPORT.)"

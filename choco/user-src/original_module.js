@@ -3407,6 +3407,9 @@ function updateReferralFieldHint(){
   if (!input) return;
   const required = referralIsRequired();
   input.placeholder = required ? 'Referral code' : 'Referral code (optional)';
+  // The label above the box carries its own "(optional)" word. It used to be fixed in the page, so a required code still read "(optional)" there while the box and the error said it was needed.
+  const optWord = $('regReferralOpt');
+  if (optWord) optWord.style.display = required ? 'none' : '';
   const hint = $('regReferralHint');
   if (hint) {
     // Owner: "don't replace it with any word down... let only optional in
