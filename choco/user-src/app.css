@@ -256,3 +256,4 @@ body.mp-open{overflow:hidden;}
 .qr-box{width:168px;height:168px;padding:6px}
 .dl-qr svg,.qr-box svg{border-radius:7px}
 img[hidden],.brandlock[hidden]{display:none!important}
+.figs div b{overflow-wrap:break-word;word-break:normal}

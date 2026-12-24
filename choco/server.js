@@ -961,18 +961,18 @@ const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Displa
 // CLAUDE.md "Product config"). Formula reused from Snow: expectedReturn = price * 30
 // over a 150-day cycle. Rename/replace images once the owner supplies real ones.
 const DEFAULT_PRODUCTS_CI = [
-  { key: 'product-1',  name: 'Product-1',  price: 30000,    cycle: 150, expectedReturn: 900000,     image: '/products/product-1.jpg' },
-  { key: 'product-2',  name: 'Product-2',  price: 90000,    cycle: 150, expectedReturn: 2700000,    image: '/products/product-2.jpg' },
-  { key: 'product-3',  name: 'Product-3',  price: 197000,   cycle: 150, expectedReturn: 5910000,    image: '/products/product-3.jpg' },
-  { key: 'product-4',  name: 'Product-4',  price: 355000,   cycle: 150, expectedReturn: 10650000,   image: '/products/product-4.jpg' },
-  { key: 'product-5',  name: 'Product-5',  price: 560000,   cycle: 150, expectedReturn: 16800000,   image: '/products/product-5.jpg' },
-  { key: 'product-6',  name: 'Product-6',  price: 950000,   cycle: 150, expectedReturn: 28500000,   image: '/products/product-6.jpg' },
-  { key: 'product-7',  name: 'Product-7',  price: 1000000,  cycle: 150, expectedReturn: 30000000,   image: '/products/product-7.jpg' },
-  { key: 'product-8',  name: 'Product-8',  price: 1250000,  cycle: 150, expectedReturn: 37500000,   image: '/products/product-8.jpg' },
-  { key: 'product-9',  name: 'Product-9',  price: 2550000,  cycle: 150, expectedReturn: 76500000,   image: '/products/product-9.jpg' },
-  { key: 'product-10', name: 'Product-10', price: 4500000,  cycle: 150, expectedReturn: 135000000,  image: '/products/product-10.jpg' },
-  { key: 'product-11', name: 'Product-11', price: 6000000,  cycle: 150, expectedReturn: 180000000,  image: '/products/product-11.jpg' },
-  { key: 'product-12', name: 'Product-12', price: 8000000,  cycle: 150, expectedReturn: 240000000,  image: '/products/product-12.jpg' },
+  { key: 'product-1',  name: 'Product-1',  price: 30000,    cycle: 150, expectedReturn: 900000,     image: '' },
+  { key: 'product-2',  name: 'Product-2',  price: 90000,    cycle: 150, expectedReturn: 2700000,    image: '' },
+  { key: 'product-3',  name: 'Product-3',  price: 197000,   cycle: 150, expectedReturn: 5910000,    image: '' },
+  { key: 'product-4',  name: 'Product-4',  price: 355000,   cycle: 150, expectedReturn: 10650000,   image: '' },
+  { key: 'product-5',  name: 'Product-5',  price: 560000,   cycle: 150, expectedReturn: 16800000,   image: '' },
+  { key: 'product-6',  name: 'Product-6',  price: 950000,   cycle: 150, expectedReturn: 28500000,   image: '' },
+  { key: 'product-7',  name: 'Product-7',  price: 1000000,  cycle: 150, expectedReturn: 30000000,   image: '' },
+  { key: 'product-8',  name: 'Product-8',  price: 1250000,  cycle: 150, expectedReturn: 37500000,   image: '' },
+  { key: 'product-9',  name: 'Product-9',  price: 2550000,  cycle: 150, expectedReturn: 76500000,   image: '' },
+  { key: 'product-10', name: 'Product-10', price: 4500000,  cycle: 150, expectedReturn: 135000000,  image: '' },
+  { key: 'product-11', name: 'Product-11', price: 6000000,  cycle: 150, expectedReturn: 180000000,  image: '' },
+  { key: 'product-12', name: 'Product-12', price: 8000000,  cycle: 150, expectedReturn: 240000000,  image: '' },
 ];
 // The founding country's ladder is the array above. Uganda's PLACEHOLDER ladder is the same twelve steps x6 in UGX (rounded to
 // whole thousands; every product returns x30 of its price over the same 150 days). The owner edits the real ones in the admin
@@ -3639,7 +3639,9 @@ app.get('/team/members', async (req, res) => {
       snap.forEach(d => {
         const v = d.data();
         nextIds.push(d.id);
-        rows.push({ id: d.id, phone: v.phone || '', createdAt: v.createdAt || null, invested: finiteMoney(v.totalInvested) });
+        // Only the masked number leaves the server (same shape the app always showed: everything but the last 7 digits, ****, last 4).
+        const dg = String(v.phone || '').replace(/\D/g, '');
+        rows.push({ id: d.id, phoneMasked: dg.length < 7 ? dg : dg.slice(0, dg.length - 7) + '****' + dg.slice(-4), initial: dg.slice(-1) || '?', createdAt: v.createdAt || null, invested: finiteMoney(v.totalInvested) });
       });
       members = rows;
       parentIds = nextIds;
@@ -8492,8 +8494,8 @@ app.get('/withdrawals', async (req, res) => {
 function defaultWelcomeMessage(s) {
   return {
     id: 'welcome',
-    title: 'Welcome to the ' + brandName(s) + ' Investment Returns app!',
-    body: 'You can earn daily income through investments via the app, and also earn daily wages by sharing your referral link with friends and family.',
+    title: i18nServer.tr('Welcome to the ' + brandName(s) + ' Investment Returns app!', currentRegion()),
+    body: i18nServer.tr('You can earn daily income through investments via the app, and also earn daily wages by sharing your referral link with friends and family.', currentRegion()),
   };
 }
 async function listBroadcastMessages() {

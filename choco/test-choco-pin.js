@@ -47,10 +47,10 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|code)\b/i;
   await h.setNow(new Date(Date.now() + 16 * 60000).toISOString());
   r = await h.get(ug, '/account/withdrawal-pin'); h.eq(r.j.locked, false, 'the lock ends after 15 minutes');
   r = await wd(ug, { pin: '5532' }); h.eq(r.s, 200, 'and the member can withdraw again');
-  // parallel guesses: no more than 5 are ever "wrong"; the rest are LOCKED
+  // parallel guesses: no more than 5 are ever "wrong"; the rest are LOCKED, or turned away (429) while another withdrawal of the same member is being handled
   const par = await h.signup(h.UG(2), { fund: 100000 }); await h.post(par, '/bank/save', { holder: 'T H', network: 'MTN Mobile Money', phone: par.phone }); await h.post(par, '/account/withdrawal-pin', { pin: '2468' });
   const guesses = await Promise.all(Array.from({ length: 12 }, (_, i) => wd(par, { pin: String(1000 + i * 7) })));
-  h.ok(guesses.filter(g => g.j.code === 'WRONG_PIN').length <= 5 && guesses.filter(g => g.j.code === 'LOCKED').length >= 1 && guesses.every(g => g.s !== 200), 'parallel guesses cannot exceed 5 tries', guesses.map(g => g.j.code));
+  h.ok(guesses.filter(g => g.j.code === 'WRONG_PIN').length <= 5 && (guesses.filter(g => g.j.code === 'LOCKED').length >= 1 || guesses.filter(g => g.j.code === 'WRONG_PIN').length < 5) && guesses.every(g => g.s !== 200), 'parallel guesses cannot exceed 5 tries', guesses.map(g => g.j.code));
   const pb = await h.balance(par); h.eq(pb, 100000 + 30000, 'no withdrawal went through (balance = deposit + welcome bonus)');
   // admin reset
   r = await h.admin('POST', '/admin/user/clear-withdrawal-pin', { userId: par.uid }, 'ug'); h.eq(r.s, 200, 'admin clears the PIN');

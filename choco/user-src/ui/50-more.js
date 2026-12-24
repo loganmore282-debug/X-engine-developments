@@ -9,7 +9,7 @@ function uiPageError(title, retry){ return { head: uiInnerHead(title, ''), body:
 var TEAM = { lvl: '1' };
 function teamLink(){ return shareLinkFor(); }
 function teamMemberRow(m){
-  const ph = maskPhone(m.phone), initial = String(m.phone || '?').replace(/\D/g, '').slice(-1) || '?';
+  const ph = m.phoneMasked || maskPhone(m.phone), initial = m.initial || String(m.phone || '?').replace(/\D/g, '').slice(-1) || '?';
   return '<div class="member"><span class="av">' + esc(initial) + '</span><div class="grow"><div style="font-weight:700;font-size:12.5px" data-no-i18n>' + esc(ph) + '</div><div style="font-size:10.5px;color:var(--muted)">' + (m.createdAt ? 'Joined ' + uiDateShort(m.createdAt) : '') + '</div></div><span class="status ' + (m.active ? 'ok' : 'wait') + '" style="font-size:9.5px">' + (m.active ? 'Active' : 'Inactive') + '</span></div>';
 }
 function teamPanel(l){
@@ -157,14 +157,15 @@ uiDefine('points', {
 function ptsSummary(amt, per, cash){ return uiKv('You exchange', uiNum(amt) + ' P') + uiKv('You receive', '<span class="green">' + uiMoney(Math.floor(amt / per) * cash) + '</span>') + uiKv('Credited to', 'Wallet balance'); }
 window.ptsSync = function(){ const i = document.getElementById('ptsAmt'); PTS.amount = parseInt(String(i.value).replace(/\D/g, ''), 10) || 0; const x = (STATE.points || {}).exchange || {}; const s = document.getElementById('ptsSum'); if (s) s.innerHTML = ptsSummary(PTS.amount, Number(x.pointsPer) || 100, Number(x.cashPer) || 0); };
 window.ptsPick = function(n, b){ const i = document.getElementById('ptsAmt'); i.value = n; ptsSync(); if (b) b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+var _ptsBusy = false;
 window.ptsDo = async function(){
+  if (_ptsBusy) return;   // a second tap in the same instant must never send a second exchange
   const btn = document.getElementById('ptsBtn'); if (!btn || btn.disabled) return; ptsSync();
   const x = (STATE.points || {}).exchange || {}, per = Number(x.pointsPer) || 100, pts = PTS.amount;
   if (!pts || pts % per !== 0) return notify('Enter points in steps of ' + per + ' P', null, 'err');
   if (pts < (Number(x.minPoints) || per)) return notify('Minimum is ' + (Number(x.minPoints) || per) + ' P', null, 'err');
-  btn.disabled = true; const l = btn.innerHTML; btn.textContent = 'Exchanging…';
-  const r = await post('/points/exchange', { points: pts, requestId: wheelRequestId() });
-  btn.disabled = false; btn.innerHTML = l;
+  _ptsBusy = true; btn.disabled = true; const l = btn.innerHTML; btn.textContent = 'Exchanging…';
+  let r; try { r = await post('/points/exchange', { points: pts, requestId: wheelRequestId() }); } finally { _ptsBusy = false; btn.disabled = false; btn.innerHTML = l; }
   if (r.status !== 'success') return notify(r.message || 'Could not exchange points', null, 'err');
   notify('Exchanged ' + uiNum(pts) + ' P for ' + uiMoney(r.cash), null, 'ok'); PTS.amount = 0; DATA.at = {}; await Promise.all([loadAccount(0), loadPoints(0), api('/points/ledger?limit=20').then(q => { if (q.status === 'success') STATE.pointsLedger = q.entries || []; })]); uiRepaint();
 };
@@ -356,7 +357,7 @@ uiDefine('pinset', {
   },
 });
 window.pinsKey = function(k){ if (PINSET.busy) return; if (k === 'del') PINSET.val = PINSET.val.slice(0, -1); else if (PINSET.val.length < 4) PINSET.val += k; const c = document.getElementById('pinsCells'); if (c) c.innerHTML = pinCellsHtml(PINSET.val.length); const b = document.getElementById('pinsBtn'); if (b) b.disabled = PINSET.val.length < 4; };
-window.pinsForgot = function(){ notify('Contact support to reset your PIN', null, 'info'); };
+window.pinsForgot = function(){ window.pinForgot(); };
 window.pinsNext = async function(){
   const v = PINSET.val; if (v.length < 4 || PINSET.busy) return;
   if (PINSET.has && PINSET.step === 0) { PINSET.old = v; PINSET.val = ''; PINSET.step = 1; return pinsRefresh('Enter your new PIN', 'Next'); }

@@ -127,7 +127,7 @@ const T0 = Date.now(); const mark = n => { if (process.env.TRACE) console.log(((
     await sub('data-assub', 'links', '#lnSave');
     await page.click('#hAdd'); await page.selectOption('#hSlot0', 'banner2'); await page.selectOption('#hLink0', 'wheel'); await page.selectOption('#prLink', 'vip'); await page.click('#lnSave'); h.ok(await waitToast(/Banner links saved/), 'links saved');
     pub = (await h.call('GET', '/public/settings?region=ug')).j.settings.ui; h.ok(pub.banners.hero[0].slot === 'banner2' && pub.banners.hero[0].link === 'wheel' && pub.banners.promo.link === 'vip', 'banner links stored', pub.banners);
-    await page.setInputFiles('#prFile', { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') }); h.ok(await waitToast(/Promo picture saved|Could not read/), 'promo picture upload answered');
+    await page.setInputFiles('#prFile', { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAeklEQVR4nO3PUQkAIBTAwBfMiAYzliH8OITBAtzm7PV1wwUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWNKAFDWhBA1rQgBY0oAUNaEEDWtCAFjSgBQ1oQQNa0IAWPHYBSbQBeLEG2mwAAAAASUVORK5CYII=', 'base64') }); h.ok(await waitToast(/Promo picture saved|Could not read/), 'promo picture upload answered');
     await page.waitForTimeout(300);
     await sub('data-assub', 'download', '#adSave');
     await page.fill('#adApk', 'https://example.com/choco.apk'); await page.fill('#adAnd', 'Download\nInstall'); await page.fill('#adIosS', 'Open Safari\nAdd to Home Screen'); await page.click('#adSave'); h.ok(await waitToast(/App Download saved/), 'download saved');

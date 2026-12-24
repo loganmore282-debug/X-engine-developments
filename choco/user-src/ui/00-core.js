@@ -132,6 +132,14 @@ function uiGo(name, params, opts){
   uiCloseSheets(true);
   const sameTab = UI_PAGES[name].nav && UI_PAGES[UI.cur] && UI_PAGES[UI.cur].nav;
   const st = { ui: name, p: params || null };
+  // Switching between the bottom-bar pages must not pile up history, but the
+  // phone Back button still has to land on Home first instead of leaving the
+  // app. So the first jump away from Home is a real history entry, further
+  // jumps between tab pages replace it, and going back to Home pops it.
+  if (sameTab && !opts.replace) {
+    if (UI.cur === 'home') { UI.homeBelow = true; try { history.pushState(st, '', ''); } catch (_) {} UI.stack.push(name); return uiRender(name, params, opts); }
+    if (name === 'home' && UI.homeBelow) { UI.homeBelow = false; try { history.back(); return; } catch (_) {} }
+  }
   try { if (opts.replace || sameTab) history.replaceState(st, '', ''); else history.pushState(st, '', ''); } catch (_) {}
   UI.stack.push(name);
   return uiRender(name, params, opts);

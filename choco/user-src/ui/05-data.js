@@ -74,7 +74,7 @@ function uiProduct(p){
   p = p || {};
   const status = p.status || (p.comingSoon ? 'coming_soon' : (p.active === false ? 'sold_out' : 'active')); const st = status === 'soldout' ? 'sold_out' : status === 'soon' ? 'coming_soon' : status;
   return {
-    key: p.key, name: p.name || '', image: p.image || '', price: Number(p.price) || 0,
+    key: p.key, name: p.name || '', image: (/^\/products\/product-\d+\.jpg$/.test(p.image || '') ? '' : (p.image || '')), price: Number(p.price) || 0,
     days: Number(p.durationDays != null ? p.durationDays : p.cycle) || 0, total: Number(p.totalReturn != null ? p.totalReturn : p.expectedReturn) || 0, daily: Number(p.dailyProfit != null ? p.dailyProfit : p.dailyPayout) || 0,
     cashback: Number(p.cashback) || 0, cashbackDelay: Number(p.cashbackDelayMinutes) || 0, invite: Number(p.inviteBonus) || 0, points: Number(p.points) || 0, featured: !!p.featured, status: st,
     open: p.isOpen !== false && p.open !== false, opensAt: p.opensAt || null, closesAt: p.closesAt || null, order: p.order, raw: p,

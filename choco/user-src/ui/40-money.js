@@ -218,7 +218,12 @@ window.pinKey = function(k){
   const c = document.getElementById('pinCells'); if (c) c.innerHTML = pinCellsHtml(PINST.val.length);
   if (PINST.val.length === 4) pinGo();
 };
-window.pinForgot = function(){ uiCloseSheets(true); uiGo('pinset', { forgot: 1 }); };
+window.pinForgot = function(){
+  uiCloseSheets(true);
+  setTimeout(function(){
+    uiSheet('<h3>Forgot your PIN?</h3><p class="sub">Our team can reset it once they have checked it is really you. Open Help, contact customer service, and your PIN will be cleared so you can set a new one.</p><div class="mt16"><button class="btn btn-red btn-lg btn-block" type="button" onclick="uiCloseSheets(true);uiGo(\'help\')">Contact customer service</button><button class="btn btn-lg btn-block mt12" type="button" onclick="uiCloseSheets()">Cancel</button></div>');
+  }, 260);
+};
 window.pinGo = async function(){
   if (PINST.busy || PINST.val.length < 4) return; PINST.busy = true;
   const ok = await wdSubmit(PINST.v, PINST.val);
