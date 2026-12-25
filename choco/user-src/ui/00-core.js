@@ -120,6 +120,7 @@ async function uiRender(name, params, o){
 }
 function uiRepaint(){ // re-render the current page from memory (data changed), no skeleton, keeps the scroll position
   const def = UI_PAGES[UI.cur]; if (!def) return;
+  if (UI.cur === 'spin' && typeof WHEEL !== 'undefined' && WHEEL.spinning) return;   // never rebuild the wheel while it is turning: the spin would stop dead and the page jump
   const y = window.scrollY; const host = uiPaintFrame(def, UI.params); uiEnhance(host, { still: true });
   try { def.mount && def.mount(host, UI.params || {}); } catch (_) {}
   window.scrollTo(0, y); applyLanguage && applyLanguage();

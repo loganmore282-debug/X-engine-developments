@@ -91,7 +91,7 @@ function winnersHtml(){
   return ws.map(w => '<div class="member"><span class="av">' + esc(String(w.name || '?').charAt(0).toUpperCase()) + '</span><div class="grow"><div style="font-weight:700;font-size:13.5px">' + esc(w.name) + '</div><div style="font-size:11.5px;color:var(--muted)">' + uiWhen(w.at) + '</div></div><b class="green" style="font-size:13px;white-space:nowrap">' + (w.type === 'cash' ? uiMoney(w.amount) : uiNum(w.amount) + ' Points') + '</b></div>').join('<div class="hr" style="margin:0 14px"></div>');
 }
 uiDefine('spin', {
-  nav: 'spin', darkTop: true, theme: '#1b0c04', swirlTop: 82, title: 'Spin',
+  nav: 'spin', keepOnAccount: true, darkTop: true, theme: '#1b0c04', swirlTop: 82, title: 'Spin',
   async load(){ await Promise.all([loadWheel(0), loadUnread(), loadAccount(5000), api('/wheel/winners').then(r => { STATE.wheelWinners = r.status === 'success' ? (r.winners || []) : null; })]); },
   render(){
     const w = STATE.wheel, on = !!(w && w.enabled !== false);
@@ -116,7 +116,16 @@ uiDefine('spin', {
   },
   // The status carries a countdown (secondsToDraw) that is different on EVERY poll: compared as it is, the page counted as "changed" each tick and repainted
   // itself every few seconds (the whole page flashed). Only a real change (tokens, draw open/closed, sections, winners cap...) repaints it.
-  async live(){ if (WHEEL.spinning) return; const sig = w => JSON.stringify(Object.assign({}, w, { secondsToDraw: 0 })); const before = sig(STATE.wheel); await loadWheel(0); return before !== sig(STATE.wheel) && !document.getElementById('tokenCode').value; },
+  async live(){
+    if (WHEEL.spinning) return;
+    // Only a change to the WHEEL ITSELF (switched on/off, sections, draw time, guide, winners cap) rebuilds the page. The things that change all the time
+    // (the countdown, the token count, today's winners) are put in place without touching the rest: rebuilding made the whole page flash after every spin.
+    const shape = w => JSON.stringify(Object.assign({}, w, { secondsToDraw: 0, tokens: 0, winnersToday: 0, drawOpen: 0 }));
+    const before = shape(STATE.wheel); await loadWheel(0);
+    if (before !== shape(STATE.wheel)) return !document.getElementById('tokenCode').value;
+    const el = document.getElementById('wheelTokens'), w = STATE.wheel; if (el && w && !WHEEL.spinning) el.textContent = uiNum(Number(w.tokens) || 0);
+    wheelButtonState();
+  },
 });
 function wheelButtonState(){
   const hub = document.getElementById('wheelHub'); const w = STATE.wheel; if (!hub || !w) return;
