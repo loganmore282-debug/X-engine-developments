@@ -3647,7 +3647,7 @@ async function renderSettings(){
         <div><label>Check-in bonus</label><input id="sCheckin" type="number" value="${v('dailyCheckin',500)}"></div>
       </div>
       <div class="row" style="margin-top:6px">
-        <div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${v('withdrawFeePct',15)}"></div>
+        ${adminOneRegion()==='ug' ? '' : `<div><label>Withdraw fee (%)</label><input id="sFee" type="number" step="1" value="${v('withdrawFeePct',15)}"></div>`}
         <div><label>L1 commission (%)</label><input id="sC1" type="number" step="1" value="${v('commL1',27)}"></div>
         <div><label>L2 commission (%)</label><input id="sC2" type="number" step="1" value="${v('commL2',2)}"></div>
         <div><label>L3 commission (%)</label><input id="sC3" type="number" step="1" value="${v('commL3',1)}"></div>
@@ -3692,6 +3692,18 @@ async function renderSettings(){
       <textarea id="sAllowedOrigins" rows="4" placeholder="choco-platform.com&#10;www.choco-platform.com">${esc((s.allowedOrigins||[]).join('\n'))}</textarea>
       <p class="muted" style="font-size:12px;margin:6px 0 0">Only these domains may reach the backend &mdash; one per line, include www. choco-platform.com and this VPS's own address are always allowed.</p>
       <button class="btn block" id="saveRates">Save rates</button>
+    </div>
+
+    <h2 class="sec">Withdrawal fees${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
+    <div class="panel-card" id="feeCard">
+      <p class="muted" style="font-size:12px;margin:0 0 8px"><span>The row an amount falls in sets the fee, like a mobile-money transfer fee. Members see these rates on the Withdraw page.</span> ${adminOneRegion()==='ug' ? '<span>Uganda has no percentage fee.</span>' : '<span>With no rows, the percentage above is charged instead.</span>'}</p>
+      <div class="table-scroll"><table><thead><tr><th>Smallest amount</th><th>Biggest amount</th><th>Fee</th><th></th></tr></thead><tbody id="feeBody"></tbody></table></div>
+      <p class="muted" id="feeNone" style="font-size:12px;margin:6px 0 0;display:none">No rows: the percentage above is charged.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn ghost sm" id="feeAdd" type="button">Add row</button>
+        ${adminOneRegion()==='ug' ? '<button class="btn ghost sm" id="feeStd" type="button">Load the standard Uganda rates</button>' : '<button class="btn ghost sm" id="feeClear" type="button">Remove all rows</button>'}
+      </div>
+      <button class="btn block" id="saveFees">Save fee table</button>
     </div>
 
     <h2 class="sec">Spin wheel</h2>
@@ -3841,10 +3853,27 @@ async function renderSettings(){
     const d=await api('/admin/settings/update', { settings:{ turntableEnabled:$('wlOn').checked, turntablePerDeposit:$('wlDeposit').checked, turntableDailyFree:$('wlDaily').checked, turntablePurchaseSpins:$('wlBuy').checked, turntableSlices:slices } });
     toast(d.status==='success'?'Spin wheel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
+  // the withdrawal fee table
+  {
+    const STD_UG_FEES = [[5000,7500,2000],[7501,15000,4000],[15001,30000,5250],[30001,45000,7000],[45001,60000,9000],[60001,125000,13000],[125001,250000,22500],[250001,500000,42500],[500001,1000000,75000],[1000001,2000000,95000],[2000001,4000000,115000],[4000001,7000000,140000]];
+    const feeRowHtml = a => `<tr><td><input type="number" data-f="min" min="1" value="${esc(a[0])}"></td><td><input type="number" data-f="max" min="1" value="${esc(a[1])}"></td><td><input type="number" data-f="fee" min="0" value="${esc(a[2])}"></td><td><button class="btn ghost sm" type="button" data-rm>Remove</button></td></tr>`;
+    const feeNoneNote = () => { const n = $('feeNone'); if (n) n.style.display = $('feeBody').children.length ? 'none' : ''; };
+    const feeFill = rows => { $('feeBody').innerHTML = rows.map(feeRowHtml).join(''); feeNoneNote(); };
+    feeFill(Array.isArray(s.withdrawFeeBands) ? s.withdrawFeeBands.map(b=>[b.min,b.max,b.fee]) : []);
+    $('feeBody').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { b.closest('tr').remove(); feeNoneNote(); } });
+    $('feeAdd').addEventListener('click', () => { const last = [...$('feeBody').querySelectorAll('tr')].pop(); const mx = last ? Number(last.querySelector('[data-f=max]').value)||0 : 0; $('feeBody').insertAdjacentHTML('beforeend', feeRowHtml([mx+1, mx+1000, 0])); feeNoneNote(); });
+    if ($('feeStd')) $('feeStd').addEventListener('click', () => { feeFill(STD_UG_FEES); toast('Standard rates loaded. Press Save fee table to keep them.','ok'); });
+    if ($('feeClear')) $('feeClear').addEventListener('click', () => { feeFill([]); toast('Rows removed. Press Save fee table to use the percentage.','ok'); });
+    $('saveFees').addEventListener('click', async () => {
+      const rows = [...$('feeBody').querySelectorAll('tr')].map(tr => ({ min:Number(tr.querySelector('[data-f=min]').value), max:Number(tr.querySelector('[data-f=max]').value), fee:Number(tr.querySelector('[data-f=fee]').value) }));
+      const d = await api('/admin/settings/update', { settings:{ withdrawFeeBands: rows } });
+      toast(d.status==='success'?'Fee table saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
+    });
+  }
   $('saveRates').addEventListener('click', async()=>{
     const upd = {
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
-      dailyCheckin:+$('sCheckin').value, withdrawFeePct:+$('sFee').value,
+      dailyCheckin:+$('sCheckin').value, ...($('sFee') ? { withdrawFeePct:+$('sFee').value } : {}),
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       returnMultiple:+$('sReturnMult').value, cycleDays:+$('sCycle').value,
       maxWithdrawalsPerDay:+$('sMaxWitDay').value,
@@ -4869,6 +4898,21 @@ const ADMIN_LANG_ROWS = [
   ['Display position (lower appears first)', '', '', 'Position d’affichage (la plus basse apparaît en premier)', '', ''],
   ['Asset image', '', '', 'Image de l’actif', '', ''],
   ['Remove', '', '', 'Retirer', '', ''],
+  ['Withdrawal fees', '', '', 'Frais de retrait', '', ''],
+  ['The row an amount falls in sets the fee, like a mobile-money transfer fee. Members see these rates on the Withdraw page.', '', '', 'La ligne dans laquelle tombe un montant fixe les frais, comme les frais de transfert Mobile Money. Les membres voient ces tarifs sur la page Retrait.', '', ''],
+  ['Uganda has no percentage fee.', '', '', 'L\'Ouganda n\'a pas de frais en pourcentage.', '', ''],
+  ['With no rows, the percentage above is charged instead.', '', '', 'Sans ligne, le pourcentage ci-dessus est appliqué à la place.', '', ''],
+  ['Smallest amount', '', '', 'Montant minimum', '', ''],
+  ['Biggest amount', '', '', 'Montant maximum', '', ''],
+  ['Fee', '', '', 'Frais', '', ''],
+  ['Add row', '', '', 'Ajouter une ligne', '', ''],
+  ['Remove all rows', '', '', 'Retirer toutes les lignes', '', ''],
+  ['Load the standard Uganda rates', '', '', 'Charger les tarifs standard de l\'Ouganda', '', ''],
+  ['Save fee table', '', '', 'Enregistrer le tableau des frais', '', ''],
+  ['Fee table saved', '', '', 'Tableau des frais enregistré', '', ''],
+  ['No rows: the percentage above is charged.', '', '', 'Aucune ligne : le pourcentage ci-dessus est appliqué.', '', ''],
+  ['Standard rates loaded. Press Save fee table to keep them.', '', '', 'Tarifs standard chargés. Appuyez sur Enregistrer le tableau des frais pour les garder.', '', ''],
+  ['Rows removed. Press Save fee table to use the percentage.', '', '', 'Lignes retirées. Appuyez sur Enregistrer le tableau des frais pour utiliser le pourcentage.', '', ''],
   ['…or paste a hosted image URL', '', '', '…ou collez l’URL d’une image hébergée', '', ''],
   ['(shown in the app)', '', '', '(affiché dans l’application)', '', ''],
   ['(shown, but not buyable — no clock)', '', '', '(affiché, mais non achetable — sans horloge)', '', ''],

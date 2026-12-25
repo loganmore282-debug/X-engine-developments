@@ -63,8 +63,8 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     ok(Number(sUg.settings.welcomeBonus) !== Number(sCi.settings.welcomeBonus), 'welcome bonus differs per country', [sUg.settings.welcomeBonus, sCi.settings.welcomeBonus]);
     const pUg = (await call('GET', '/public/products?region=ug')).j.products, pCi = (await call('GET', '/public/products?region=ci')).j.products;
     ok(pUg.length > 0 && pCi.length > 0, 'both countries have products', [pUg.length, pCi.length]);
-    eq([pUg.map(x => x.price).join(), pCi.map(x => x.price).join()], ['1500,3000,6000,9000,15000,25000,45000,55000,70000,85000,95000,100000', '1500,3000,6000,9000,15000,25000,45000,55000,70000,85000,95000,100000'], "both countries start from the owner's twelve-step table");
-    eq([pUg[0].cycle, pUg[0].expectedReturn, pCi[11].expectedReturn], [365, 109500, 7300000], 'a product returns 73 times its price over 365 days (daily profit = price / 5)');
+    eq([pUg.map(x => x.price).join(), pCi.map(x => x.price).join()], ['15000,30000,60000,90000,150000,250000,450000,550000,700000,850000,950000,1000000', '1500,3000,6000,9000,15000,25000,45000,55000,70000,85000,95000,100000'], "Uganda starts from the owner's UGX table, Côte d'Ivoire from its own twelve steps");
+    eq([pUg[0].cycle, pUg[0].expectedReturn, pCi[11].expectedReturn], [365, 1095000, 7300000], 'a product returns 73 times its price over 365 days (daily profit = price / 5)');
     const cUg = (await call('GET', '/public/pay-channels?region=ug')).j, cCi = (await call('GET', '/public/pay-channels?region=ci')).j;
     eq((cUg.channels || []).length, 0, 'Uganda sees no Wave channels');
     // a channel saved in Côte d'Ivoire never shows in Uganda
@@ -181,7 +181,7 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     const wl = { ug: (await admin('POST', '/admin/withdrawals/list', {}, 'ug')).j.withdrawals, ci: (await admin('POST', '/admin/withdrawals/list', {}, 'ci')).j.withdrawals };
     const wUgRow = wl.ug.find(w => w.userId === ug1.uid), wCiRow = wl.ci.find(w => w.userId === ci1.uid);
     ok(wUgRow && wCiRow && !wl.ug.some(w => w.userId === ci1.uid) && !wl.ci.some(w => w.userId === ug1.uid), 'each withdrawal is listed only in its own country');
-    eq([wUgRow.fee, wUgRow.net], [10000, 90000], 'Uganda fee is 10% (its own rate)');
+    eq([wUgRow.fee, wUgRow.net], [13000, 87000], "Uganda's fee comes from its fee table (100,000 falls in the 60,001 to 125,000 row: 13,000)");
     eq([wCiRow.fee, wCiRow.net], [2000, 8000], "Côte d'Ivoire fee is 20% (its own rate)");
     eq([wUgRow.regionKey, wCiRow.regionKey], ['ug', 'ci'], 'withdrawals carry their country');
     eq([Number((await call('GET', '/account', null, tok(ug1))).j.account.walletBalance) - wUgBefore, Number((await call('GET', '/account', null, tok(ci1))).j.account.walletBalance) - wCiBefore], [-100000, -10000], 'each wallet was debited the amount');

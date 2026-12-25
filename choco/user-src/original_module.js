@@ -1630,6 +1630,9 @@ var LANG_ROWS = [
   ["Payments are processed by licensed mobile money providers and protected by your withdrawal PIN.", '', '', "Les paiements sont traités par des opérateurs Mobile Money agréés et protégés par votre code de retrait.", '', '', ''],
   ["Daily profit is paid automatically. Every order shows its payouts.", '', '', "Le gain quotidien est versé automatiquement. Chaque commande affiche ses versements.", '', '', ''],
   ["Each token is valid for one draw on the day it is activated.", '', '', "Chaque jeton est valable pour un tirage, le jour où il est activé.", '', '', ''],
+  ["Service fee", '', '', "Frais de service", '', '', ''],
+  ["Fee rates", '', '', "Tarifs des frais", '', '', ''],
+  ["The fee depends on the amount you withdraw.", '', '', "Les frais dépendent du montant que vous retirez.", '', '', ''],
   ["Edit", '', '', "Modifier", '', '', ''],
   ["Edit profile", '', '', "Modifier le profil", '', '', ''],
   ["Spin", '', '', "Tourner", '', '', ''],
@@ -1833,6 +1836,10 @@ var LANG_PATTERNS = [
   ["Gift code redeemed: {0}", '', '', "Code cadeau utilisé : {0}", '', '', ''],
   ["Level {0} reward", '', '', "Récompense niveau {0}", '', '', ''],
   ["Minimum {0} P, in steps of {1} P · {2} P left to exchange today.", '', '', "Minimum {0} P, par multiples de {1} P · encore {2} P à échanger aujourd'hui.", '', '', ''],
+  ["The minimum withdrawal is {0}. The transfer fee depends on the amount: see Fee rates on the Withdraw page.", '', '', "Le retrait minimum est de {0}. Les frais de transfert dépendent du montant : voir Tarifs des frais sur la page Retrait.", '', '', ''],
+  ["The minimum withdrawal is {0} in multiples of {1}. The transfer fee depends on the amount: see Fee rates on the Withdraw page.", '', '', "Le retrait minimum est de {0}, par multiples de {1}. Les frais de transfert dépendent du montant : voir Tarifs des frais sur la page Retrait.", '', '', ''],
+  ["The most you can withdraw at once is {0}", '', '', "Le maximum que vous pouvez retirer en une fois est de {0}", '', '', ''],
+  ["Withdraw of {0} is processing. You will receive {1} after the {2} fee.", '', '', "Le retrait de {0} est en cours. Vous recevrez {1} après les frais de {2}.", '', '', ''],
   ["The minimum withdrawal is {0}. A {1}% service fee applies.", '', '', "Le retrait minimum est de {0}. Des frais de service de {1} % s'appliquent.", '', '', ''],
   ["Confirm {0} to", '', '', "Confirmez {0} vers", '', '', ''],
   ["Order #{0}", '', '', "Commande #{0}", '', '', ''],
@@ -5038,6 +5045,12 @@ document.addEventListener('click', function(e){
   if (box && box.classList.contains('open') && !box.contains(e.target)) box.classList.remove('open');
 });
 
+// The country's withdrawal fee table (rows of smallest amount, biggest amount, fee), or null when it charges a percentage.
+function feeTable(s){
+  const b = s && s.withdrawFeeBands; if (!Array.isArray(b) || !b.length) return null;
+  const t = b.map(x => ({ min: Number(x && x.min), max: Number(x && x.max), fee: Number(x && x.fee) }));
+  return t.every(x => Number.isFinite(x.min) && Number.isFinite(x.max) && Number.isFinite(x.fee)) ? t : null;
+}
 function withdrawalFeePct(s){
   const value = Number(s && s.withdrawFeePct);
   return s && s.withdrawFeePct != null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 15;

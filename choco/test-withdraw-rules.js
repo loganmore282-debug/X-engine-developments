@@ -237,6 +237,8 @@ function run(state, body) {
     const features = { checkWithdrawalPin: async () => ({ ok: true }) };   // the PIN has its own test (test-choco-pin.js)
     const tsMillis = n => Number(n) || 0;
     const tzOffMs = () => 180 * 60000;
+    ${fnSource('cleanFeeBands')}
+    ${fnSource('feeBandsOf')}
     ${fnSource('statementStamp')}
     ${fnSource('newStatementId')}
     ${fnSource('paymentAmount')}

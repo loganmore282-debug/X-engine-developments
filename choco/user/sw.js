@@ -1,7 +1,7 @@
 // Bump this on every deploy that changes index.html/manifest.json/icons so
 // installed devices pick up the new build instead of sitting on a cached
 // shell indefinitely.
-const CACHE = 'choco-shell-v15';
+const CACHE = 'choco-shell-v16';
 const SHELL = [ "/", "/index.html", "/manifest.json", "/icon-192.png", "/icon-512.png", "/fonts/inter-Bold.woff2", "/fonts/inter-ExtraBold.woff2", "/fonts/inter-Medium.woff2", "/fonts/inter-Regular.woff2", "/fonts/inter-SemiBold.woff2", "/art/empty-bell.svg", "/art/empty-box.svg", "/art/empty-receipt.svg", "/art/empty-team.svg", "/art/empty-ticket.svg", "/art/flag-ci.svg", "/art/flag-ug.svg", "/art/hero-1.svg", "/art/hero-2.svg", "/art/hero-3.svg", "/art/logo-glyph-gold.svg", "/art/logo-lockup-light.svg", "/art/logo-lockup.svg", "/art/logo-mark.svg", "/art/logo-nav.svg", "/art/lucky-hero.svg", "/art/product-1.svg", "/art/product-10.svg", "/art/product-11.svg", "/art/product-12.svg", "/art/product-2.svg", "/art/product-3.svg", "/art/product-4.svg", "/art/product-5.svg", "/art/product-6.svg", "/art/product-7.svg", "/art/product-8.svg", "/art/product-9.svg", "/art/profile-banner.svg", "/art/promo-banner.svg", "/art/qr-sample.svg", "/art/salary-annual.svg", "/art/salary-monthly.svg", "/art/salary-weekly.svg", "/art/spot-bar.svg", "/art/spot-calendar.svg", "/art/spot-gears.svg", "/art/spot-gift.svg", "/art/spot-pod.svg", "/art/spot-trophy.svg", "/art/spot-wallet.svg", "/art/swirl.svg" ];
 
 self.addEventListener('install', e => {

@@ -961,8 +961,31 @@ const DEFAULT_SETTINGS = {
 // Uganda starts from Côte d'Ivoire's numbers x6 (1 FCFA is about 6 UGX). They are PLACEHOLDERS: the owner sets the real
 // ones in the admin panel with the Uganda switch on. Côte d'Ivoire needs no overlay: DEFAULT_SETTINGS is already its own.
 const UG_SCALE = 6;
+// WITHDRAWAL FEE TABLE (like Tap Duel): the row an amount falls in sets the fee in the country's money, instead of a percentage.
+// Uganda starts with the owner's table (2026-12-25); Côte d'Ivoire has none and keeps its percentage until the owner saves a table for it.
+// Saving an EMPTY table switches a country back to its percentage.
+const UG_FEE_BANDS = Object.freeze([[5000, 7500, 2000], [7501, 15000, 4000], [15001, 30000, 5250], [30001, 45000, 7000], [45001, 60000, 9000], [60001, 125000, 13000],
+  [125001, 250000, 22500], [250001, 500000, 42500], [500001, 1000000, 75000], [1000001, 2000000, 95000], [2000001, 4000000, 115000], [4000001, 7000000, 140000]]
+  .map(([min, max, fee]) => Object.freeze({ min, max, fee })));
+// The owner's table, checked: whole numbers, each row starts after the one before, the fee is smaller than the smallest amount in its row.
+function cleanFeeBands(raw) {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 40) return { error: 'The withdrawal fee table needs between 1 and 40 rows.' };
+  const out = []; let prevMax = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const min = Number(raw[i] && raw[i].min), max = Number(raw[i] && raw[i].max), fee = Number(raw[i] && raw[i].fee), row = 'Row ' + (i + 1) + ': ';
+    if (![min, max, fee].every(Number.isInteger) || min < 1 || max > MAX_MONEY_AMOUNT || fee < 0) return { error: row + 'use whole numbers (the fee can be 0).' };
+    if (max < min) return { error: row + 'the biggest amount is smaller than the smallest.' };
+    if (min <= prevMax) return { error: row + 'the smallest amount must come after the previous row\'s biggest (' + prevMax.toLocaleString('en-US') + ').' };
+    if (fee >= min) return { error: row + 'the fee must be less than the smallest amount in the row.' };
+    out.push({ min, max, fee }); prevMax = max;
+  }
+  return { bands: out };
+}
+// The country's clean fee table, or null when it has none (then its percentage applies).
+function feeBandsOf(sett) { const b = sett && sett.withdrawFeeBands; return Array.isArray(b) && b.length ? (cleanFeeBands(b).bands || null) : null; }
 const REGION_SETTING_DEFAULTS = Object.freeze({
   ug: Object.freeze({
+    withdrawFeeBands: UG_FEE_BANDS,
     minWithdraw: 50000, minDeposit: 180000, welcomeBonus: 30000, dailyCheckin: 3000,
     depositMethod: 'marzpay', withdrawMethod: 'follow',
     turntableDailyMin: 1200, turntableDailyMax: 6000,
@@ -988,9 +1011,11 @@ const DEFAULT_PRODUCTS_CI = [
   { key: 'product-11',  name: 'Product-11',  price: 95000,  cycle: 365, expectedReturn: 6935000,  image: '' },
   { key: 'product-12',  name: 'Product-12',  price: 100000,  cycle: 365, expectedReturn: 7300000,  image: '' },
 ];
-// The founding country's ladder is the array above. Uganda starts from the SAME twelve steps (the owner's table, read in UGX there);
-// the owner edits each country's real ones in the admin panel with that country switched on; saved products always win over these.
-const DEFAULT_PRODUCTS_UG = DEFAULT_PRODUCTS_CI.map(p => Object.assign({}, p));
+// The founding country's ladder is the array above; Uganda has its own (below). The owner edits each country's real ones in the admin panel
+// with that country switched on; saved products always win over these (a saved Uganda product is brought to the table once: retuneUgandaLadder).
+// Uganda's ladder is the owner's UGX table (2026-12-25): price, daily profit = price / 5, 365 days, total return = price x 73.
+const DEFAULT_PRODUCTS_UG = [15000, 30000, 60000, 90000, 150000, 250000, 450000, 550000, 700000, 850000, 950000, 1000000]
+  .map((price, i) => ({ key: 'product-' + (i + 1), name: 'Product-' + (i + 1), price, cycle: 365, expectedReturn: price * 73, image: '' }));
 const DEFAULT_PRODUCTS_BY_REGION = Object.freeze({ ci: DEFAULT_PRODUCTS_CI, ug: DEFAULT_PRODUCTS_UG });
 function defaultProducts(rk) { return DEFAULT_PRODUCTS_BY_REGION[rk || currentRegionKey()] || DEFAULT_PRODUCTS_CI; }
 // A product document id: the founding country keeps the plain key; every other country's carries its key, so the same key in
@@ -6990,15 +7015,22 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error', code: 'UNBOUND_ACCOUNT', message: "That withdrawal account isn't saved to your profile. Bind it first, then try again." });
     const holder = boundSnap.docs[0].data().holder;
 
+    // The fee: a country with a fee table charges the row the amount falls in (an amount no row covers is refused); one without charges its percentage.
+    const feeBands = feeBandsOf(sett);
     const feePct = Number(sett.withdrawFeePct);
-    if (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100) throw new Error('Withdraw fees are unavailable. Contact support.');
+    if (!feeBands && (!Number.isFinite(feePct) || feePct < 0 || feePct >= 100)) throw new Error('Withdraw fees are unavailable. Contact support.');
     // The per-withdrawal maximum grows with the member's VIP level (extraWithdrawLimit).
     if (Number(sett.maxWithdraw) > 0) {
       const vipSnap = await db.collection('users').doc(userId).get();
       const effMax = Number(sett.maxWithdraw) + (vipSnap.exists ? features.vipExtraWithdraw(vipSnap.data(), sett) : 0);
       if (amt > effMax) throw new Error(`Maximum withdraw is ${fmtMoney(effMax)}`);
     }
-    const fee = Math.round(amt * feePct / 100);
+    let fee;
+    if (feeBands) {
+      const row = feeBands.find(x => amt >= x.min && amt <= x.max);
+      if (!row) throw new Error(amt < feeBands[0].min ? `Minimum withdraw is ${fmtMoney(feeBands[0].min)}` : `Maximum withdraw is ${fmtMoney(feeBands[feeBands.length - 1].max)}`);
+      fee = row.fee;
+    } else fee = Math.round(amt * feePct / 100);
     const net = amt - fee;
     if (net <= 0) throw new Error('Withdraw amount is too small after fees.');
     const ref = await uniqueRef('S');
@@ -9084,6 +9116,14 @@ app.post('/admin/settings/update', async (req, res) => {
         return res.status(400).json({ status: 'error', message: `${key} must be a valid http(s) link, or left blank.` });
     }
     delete updates.supportEmail;   // email support was removed; an old client cannot save it again
+    // The withdrawal fee table: checked whole, refused whole. An empty table is allowed: it switches the country back to its percentage.
+    if ('withdrawFeeBands' in updates) {
+      if (Array.isArray(updates.withdrawFeeBands) && !updates.withdrawFeeBands.length) {
+        if (currentRegionKey() === 'ug') return res.status(400).json({ status: 'error', message: 'Uganda charges by its fee table: keep at least one row.' });
+        updates.withdrawFeeBands = [];
+      }
+      else { const c = cleanFeeBands(updates.withdrawFeeBands); if (c.error) return res.status(400).json({ status: 'error', message: c.error }); updates.withdrawFeeBands = c.bands; }
+    }
     if ('allowedOrigins' in updates) {
       const r = sanitizeAllowedOrigins(updates.allowedOrigins);
       if (r.error) return res.status(400).json({ status: 'error', message: r.error });
@@ -12325,6 +12365,24 @@ app.use((err, _req, res, _next) => {
 const PORT = process.env.PORT || 3026;
 const MONGODB_URI = process.env.MONGODB_URI || '';
 if (!MONGODB_URI && !usesLocalDb()) { console.error('This server has no database yet. A NEW install: run deploy/first-setup.sh (it creates the VPS database). An install that still uses MongoDB: set MONGODB_URI, then run deploy/migrate-to-vps-db.sh.'); process.exit(1); }
+// ONCE: Uganda products the owner already saved (a picture, a name ...) take the new UGX table's price, cycle and total return; their pictures, names, order and
+// switches stay. After that the owner's own edits are never overwritten (the marker document records the run). Orders already bought keep what they were bought at.
+async function retuneUgandaLadder() {
+  const mark = await db.collection('meta').doc('ugLadder20261225').get();
+  if (mark.exists) return 0;
+  const want = new Map(DEFAULT_PRODUCTS_UG.map(p => [p.key, p]));
+  const snap = await db.collection('products').limit(100000).get();
+  let n = 0;
+  for (const d of snap.docs) {
+    const p = d.data(), def = p && want.get(p.key);
+    if (!def || p.deleted === true || rowRegion(p) !== 'ug') continue;
+    if (p.price === def.price && p.cycle === def.cycle && p.expectedReturn === def.expectedReturn) continue;
+    await db.collection('products').doc(d.id).set({ price: def.price, cycle: def.cycle, expectedReturn: def.expectedReturn }, { merge: true }); n++;
+  }
+  await db.collection('meta').doc('ugLadder20261225').set({ ranAt: Date.now(), changed: n });
+  _productsCacheTs = 0;
+  return n;
+}
 connectMongo(MONGODB_URI)
   .then(() => {
     // Loopback only: the ONLY thing that reaches this process is nginx on the same machine. Listening on every interface would let anyone who can
@@ -12333,6 +12391,7 @@ connectMongo(MONGODB_URI)
     const httpServer = app.listen(PORT, HOST, () => console.log(`Choco backend listening on ${HOST}:${PORT}`));
     // Tag any record from before there were two countries (once per boot, in the background; a fresh database has nothing to tag).
     db.collection('meta').doc('regionMigration').get().then(m => { if (!m.exists) return migrateLegacyRegions().then(r => console.log('Region migration: ' + JSON.stringify(r))); }).catch(e => console.error('Region migration skipped:', e.message));
+    retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;
     const gracefulStop = sig => {

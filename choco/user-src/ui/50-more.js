@@ -448,7 +448,7 @@ uiDefine('rules', {
     const s = uiSet();
     const inner = DATA.rules ? docBlocks(DATA.rules) : s.rulesText ? docBlocks([{ type: 'text', text: s.rulesText }]) : docStatic([
       ['Deposits', 'The minimum deposit is ' + uiMoney(s.minDeposit) + '. Deposits are credited after the payment is confirmed.'],
-      ['Withdrawals', 'The minimum withdrawal is ' + uiMoney(s.minWithdraw) + (Number(s.withdrawMultiple) ? ' in multiples of ' + uiMoney(s.withdrawMultiple) : '') + '. A ' + withdrawalFeePct(s) + '% service fee applies.'],
+      ['Withdrawals', 'The minimum withdrawal is ' + uiMoney(s.minWithdraw) + (Number(s.withdrawMultiple) ? ' in multiples of ' + uiMoney(s.withdrawMultiple) : '') + (feeTable(s) ? '. The transfer fee depends on the amount: see Fee rates on the Withdraw page.' : '. A ' + withdrawalFeePct(s) + '% service fee applies.')],
       ['Products', 'Daily profit is paid automatically. Every order shows its payouts.'],
       ['Lucky draw', 'Each token is valid for one draw on the day it is activated.'],
       ['Fair use', 'One account per person. Multiple accounts or abuse can lead to suspension.']], 'Please read these rules carefully. They keep Choco fair for every member.');

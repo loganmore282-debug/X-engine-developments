@@ -155,10 +155,24 @@ function wdPresets(){
   const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(1, Math.floor(Number(s.withdrawMultiple) || 1));
   const r = k => Math.ceil(min * k / mult) * mult; return Array.from(new Set([1, 1.5, 2.5, 5, 10, 25].map(r))).slice(0, 6);
 }
-function wdReceiveHtml(amount){
-  const s = uiSet(), pct = withdrawalFeePct(s), fee = Math.round(amount * pct / 100), net = Math.max(0, amount - fee);
-  return uiKv('Withdrawal amount', uiMoney(amount)) + uiKv('Service fee (' + pct + '%)', '-' + uiMoney(fee)) + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">' + uiMoney(net) + '</b></div>';
+// A country with a fee table charges the row an amount falls in; one without charges its percentage.
+function wdFeeInfo(s, amount){
+  const t = feeTable(s);
+  if (t) { const r = amount > 0 ? t.find(x => amount >= x.min && amount <= x.max) : null; return { table: t, ok: amount <= 0 || !!r, fee: r ? r.fee : 0 }; }
+  const pct = withdrawalFeePct(s); return { table: null, pct, ok: true, fee: Math.round(amount * pct / 100) };
 }
+function wdReceiveHtml(amount){
+  const s = uiSet(), f = wdFeeInfo(s, amount), net = Math.max(0, amount - f.fee);
+  const kv = (l, v) => uiKv(l, v);
+  if (!f.ok) return kv('Withdrawal amount', uiMoney(amount)) + kv('Service fee', '—') + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">—</b></div>';
+  return kv('Withdrawal amount', uiMoney(amount)) + (f.table ? kv('Service fee', '-' + uiMoney(f.fee)) : kv('Service fee (' + f.pct + '%)', '-' + uiMoney(f.fee))) + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">' + uiMoney(net) + '</b></div>';
+}
+// the fee rates, in a sheet (only a country with a fee table has them)
+window.wdRates = function(){
+  const t = feeTable(uiSet()); if (!t) return;
+  uiSheet('<h3>Fee rates</h3><p class="sub">The fee depends on the amount you withdraw.</p><div class="fee-rates mt16"><div class="fr-h"><span>Amount</span><span>Fee</span></div>' +
+    t.map(x => '<div class="fr-r"><span data-no-i18n>' + uiMoney(x.min) + ' – ' + uiMoney(x.max) + '</span><b data-no-i18n>' + uiMoney(x.fee) + '</b></div>').join('') + '</div>', { id: 'feeRates' });
+};
 function wdWalletCard(w){
   if (!w) return '<div class="card empty" style="padding:18px"><h3 style="font-size:13px">No payout account yet</h3><p style="font-size:11.5px">Add the mobile money account where we send your money.</p><button class="btn btn-red btn-sm" onclick="uiGo(\'bank\')">Add account</button></div>';
   const net = String(w.network || 'Mobile Money');
@@ -171,11 +185,12 @@ uiDefine('withdraw', {
   render(){
     const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0)), presets = wdPresets(), w = wdWallet();
     const win = withdrawWindow(s), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
-    const hint = 'Minimum ' + uiMoney(min) + (mult ? ' · multiples of ' + uiMoney(mult) : '') + (Number(s.maxWithdraw) > 0 ? ' · maximum ' + uiMoney(s.maxWithdraw) : '');
+    const tbl = feeTable(s), lo = tbl ? Math.max(min, tbl[0].min) : min, hi = Number(s.maxWithdraw) > 0 ? Number(s.maxWithdraw) : (tbl ? tbl[tbl.length - 1].max : 0);
+    const hint = 'Minimum ' + uiMoney(lo) + (mult ? ' · multiples of ' + uiMoney(mult) : '') + (hi > 0 ? ' · maximum ' + uiMoney(hi) : '');
     return { head: uiInnerHead('Withdraw', right), style: 'padding-bottom:110px',
       body: uiBalCard('Available to withdraw') + '<div class="sec-title"><h2>Amount</h2></div><label class="amount-input"><span>' + esc(cur()) + '</span><input id="witAmount" inputmode="numeric" autocomplete="off" value="' + (WD.amount ? Number(WD.amount).toLocaleString('en-US') : '') + '" placeholder="' + uiNum(min) + '" aria-label="Amount" oninput="uiFmtInput(this);wdSync()"></label>' + uiQuick(presets, 'witAmount', 0) +
         '<p class="help-txt">' + hint + '</p>' +
-        '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:4px">' + uiIc('percent', 'ic-16') + 'Fee preview</div><div id="wdFee">' + wdReceiveHtml(WD.amount) + '</div></section>' +
+        '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:4px">' + uiIc('percent', 'ic-16') + 'Fee preview' + (feeTable(s) ? '<a href="#" class="fee-link" onclick="wdRates();return false;">Fee rates</a>' : '') + '</div><div id="wdFee">' + wdReceiveHtml(WD.amount) + '</div></section>' +
         '<div class="sec-title"><h2>Payout account</h2><a href="#" onclick="uiGo(\'bank\');return false;">' + (w ? 'Change' : 'Add') + uiIc('chevron-right', 'ic-14') + '</a></div>' + wdWalletCard(w) +
         '<div class="banner-note mt16">' + uiIc('clock') + '<span>' + (win.enabled ? 'Withdraw time: ' + esc(win.from) + ' to ' + esc(win.to) + '.' : 'Withdrawals can be requested at any time of day.') + '</span></div><div class="banner-note mt12">' + uiIc('info') + '<span>One cash-out at a time — once it is paid you can request the next.' + (Number(s.maxWithdrawalsPerDay) > 0 ? ' Up to ' + Number(s.maxWithdrawalsPerDay) + ' per day.' : '') + '</span></div>',
       cta: '<button class="btn btn-red btn-lg btn-block" id="witSubmitBtn" onclick="wdStart()">Withdraw <span id="wdCtaAmt">' + (WD.amount ? uiMoney(WD.amount) : '') + '</span></button>' };
@@ -193,6 +208,7 @@ function wdValidate(){
   const mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0));
   if (mult > 0 && amount % mult !== 0) { const low = Math.floor(amount / mult) * mult, high = low + mult; notify('Withdraw must be a multiple of ' + uiMoney(mult) + '. Try ' + uiMoney(low || high) + ' or ' + uiMoney(high) + '.', null, 'err'); return null; }
   if (amount < (Number(s.minWithdraw) || 0)) { notify('Minimum withdrawal is ' + uiMoney(s.minWithdraw), null, 'err'); return null; }
+  const fi = wdFeeInfo(s, amount); if (!fi.ok) { const t = fi.table; if (amount < t[0].min) notify('Minimum withdrawal is ' + uiMoney(t[0].min), null, 'err'); else notify('The most you can withdraw at once is ' + uiMoney(t[t.length - 1].max), null, 'err'); return null; }
   if (!w) { notify('Please add a payout account before withdrawing.', null, 'err'); return null; }
   const win = withdrawWindow(s); if (win.enabled && !win.open) { notify('Withdraw is open from ' + win.from + ' to ' + win.to + '. Please come back then.', null, 'err'); return null; }
   return { amount, w };
@@ -244,9 +260,9 @@ async function wdSubmit(v, pin){
     return !pin ? false : (r.code === 'WRONG_PIN' || r.code === 'PIN_REQUIRED' || r.code === 'LOCKED' ? false : (uiCloseSheets(), false));
   }
   if (STATE.account) STATE.account.walletBalance = Math.max(0, (Number(STATE.account.walletBalance) || 0) - v.amount);
-  const pct = withdrawalFeePct(uiSet()), net = Number.isFinite(Number(r.net)) && r.net !== null ? Number(r.net) : v.amount - Math.round(v.amount * pct / 100);
+  const fi = wdFeeInfo(uiSet(), v.amount), net = Number.isFinite(Number(r.net)) && r.net !== null ? Number(r.net) : v.amount - fi.fee;
   const here = UI.cur === 'withdraw'; WD.amount = 0; DATA.at = {};
-  notify('Withdraw of ' + uiMoney(v.amount) + ' is processing. You will receive ' + uiMoney(net) + ' after the ' + pct + '% charge.', null, 'ok');
+  notify(fi.table ? 'Withdraw of ' + uiMoney(v.amount) + ' is processing. You will receive ' + uiMoney(net) + ' after the ' + uiMoney(v.amount - net) + ' fee.' : 'Withdraw of ' + uiMoney(v.amount) + ' is processing. You will receive ' + uiMoney(net) + ' after the ' + fi.pct + '% charge.', null, 'ok');
   // a late answer must not pull the member away from whatever page they moved on to meanwhile
   if (here) { uiCloseSheets(); uiGo('transactions', null, { fast: true }); }
   return true;

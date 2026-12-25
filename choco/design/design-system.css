@@ -818,3 +818,10 @@ h1,h2,h3,.faq summary,.empty p,.big-hero p{text-wrap:balance}
 @media (max-width:374px){.live-card .ant{display:none}.qa-card{padding-left:6px;padding-right:6px}.qa-card .card-title{padding-left:8px}.qa-grid a,.qa-home .qa-grid a{font-size:9.6px;letter-spacing:-.015em}}
 @media (max-width:404px){html[lang=fr] .live-card .ant{display:none}}
 html[lang=fr] .promo .txt h3{max-width:88%}
+/* withdrawal fee rates: the link beside "Fee preview" and the table in its sheet */
+.fee-link{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--red-500);padding:6px 0 6px 10px}
+.fee-rates{max-height:56vh;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:var(--r-md);background:#fffaf0;box-shadow:inset 0 0 0 1px rgba(120,80,20,.1)}
+.fee-rates .fr-h,.fee-rates .fr-r{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;font-size:12.5px}
+.fee-rates .fr-h{position:sticky;top:0;background:#fff3d6;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#766a5b}
+.fee-rates .fr-r+.fr-r{border-top:1px solid rgba(120,80,20,.09)}
+.fee-rates .fr-r b{font-weight:800;color:var(--ink)}
