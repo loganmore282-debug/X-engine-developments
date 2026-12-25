@@ -63,7 +63,8 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     ok(Number(sUg.settings.welcomeBonus) !== Number(sCi.settings.welcomeBonus), 'welcome bonus differs per country', [sUg.settings.welcomeBonus, sCi.settings.welcomeBonus]);
     const pUg = (await call('GET', '/public/products?region=ug')).j.products, pCi = (await call('GET', '/public/products?region=ci')).j.products;
     ok(pUg.length > 0 && pCi.length > 0, 'both countries have products', [pUg.length, pCi.length]);
-    ok(pUg[0].price !== pCi[0].price && pUg[0].price > pCi[0].price, 'Uganda prices are its own UGX ladder, not the FCFA one', [pUg[0].price, pCi[0].price]);
+    eq([pUg.map(x => x.price).join(), pCi.map(x => x.price).join()], ['1500,3000,6000,9000,15000,25000,45000,55000,70000,85000,95000,100000', '1500,3000,6000,9000,15000,25000,45000,55000,70000,85000,95000,100000'], "both countries start from the owner's twelve-step table");
+    eq([pUg[0].cycle, pUg[0].expectedReturn, pCi[11].expectedReturn], [365, 109500, 7300000], 'a product returns 73 times its price over 365 days (daily profit = price / 5)');
     const cUg = (await call('GET', '/public/pay-channels?region=ug')).j, cCi = (await call('GET', '/public/pay-channels?region=ci')).j;
     eq((cUg.channels || []).length, 0, 'Uganda sees no Wave channels');
     // a channel saved in Côte d'Ivoire never shows in Uganda
@@ -157,10 +158,8 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     ok(Number(wUg) >= 100000, 'the recharged Uganda member holds the credited amount', wUg);
     ok(((await admin('POST', '/admin/transactions/list', {}, 'ug')).j.transactions.filter(t => t.type === 'commission')).every(t => t.regionKey === 'ug'), 'commission ledger rows carry the country');
     r = await call('POST', '/invest/create', { tierKey: ugProd.key }, tok(ugX)); ok(r.s === 200 || r.j.code === 'INSUFFICIENT_BALANCE', 'Uganda member buys a Uganda product', r.j);
-    r = await call('POST', '/invest/create', { tierKey: ciProd.key }, tok(ciX)); ok(r.s === 400 && r.j.code === 'INSUFFICIENT_BALANCE', "Côte d'Ivoire member cannot afford a product with 20,000", r.j);
+    { const big = (await call('GET', '/public/products?region=ci')).j.products.slice().sort((x, y) => y.price - x.price)[0]; r = await call('POST', '/invest/create', { tierKey: big.key }, tok(ciX)); ok(r.s === 400 && r.j.code === 'INSUFFICIENT_BALANCE', "Côte d'Ivoire member cannot afford the dearest product (" + big.price + ') with 20,000', r.j); }
     ok(r.j && FRENCH.test(r.j.message) && /FCFA/.test(r.j.message), 'and is told so in French, in FCFA', r.j.message);
-    const pk = (await call('GET', '/public/products?region=ug')).j.products.map(p => p.key);
-    ok(pk.every(k => (pCi.find(p => p.key === k) || {}).price !== (pUg.find(p => p.key === k) || {}).price), 'same product keys carry different prices in the two countries');
     // withdrawals: minimum, with the country's own money in the message and language
     r = await call('POST', '/bank/save', { holder: 'Test Holder', network: 'MTN Mobile Money', phone: ug1.phone }, tok(ug1)); ok(r.s === 200, 'UG MTN account saved', r.j);
     r = await call('POST', '/bank/save', { holder: 'Test Holder', network: 'Wave', phone: ug1.phone }, tok(ug1)); ok(r.s === 400 && /MTN Mobile Money/.test(r.j.message) && !FRENCH.test(r.j.message), 'Uganda may not save a Wave account, English message', r.j);

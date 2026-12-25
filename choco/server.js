@@ -969,33 +969,28 @@ const REGION_SETTING_DEFAULTS = Object.freeze({
   }),
 });
 const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Display', 'Georgia', 'Roboto Mono', 'JetBrains Mono', 'Orbitron', 'System default'];
-// Daily Cashback × 150 = Total Return = Investment × 30, per tier — every
-// figure below is stamped explicitly rather than derived, matching the
-// owner-supplied table exactly.
+// Daily Profit × 365 days = Total Return = Investment × 73, per tier — every
+// figure below is the owner's table (Price / Daily Profit / Days / Total Return); daily = price / 5.
 // Placeholder catalog — Choco has no confirmed product names/images yet (see
-// CLAUDE.md "Product config"). Formula reused from Snow: expectedReturn = price * 30
-// over a 150-day cycle. Rename/replace images once the owner supplies real ones.
+// CLAUDE.md "Product config"). Owner's table: expectedReturn = price * 73
+// over a 365-day cycle (daily profit = price / 5). Rename/replace images once the owner supplies real ones.
 const DEFAULT_PRODUCTS_CI = [
-  { key: 'product-1',  name: 'Product-1',  price: 30000,    cycle: 150, expectedReturn: 900000,     image: '' },
-  { key: 'product-2',  name: 'Product-2',  price: 90000,    cycle: 150, expectedReturn: 2700000,    image: '' },
-  { key: 'product-3',  name: 'Product-3',  price: 197000,   cycle: 150, expectedReturn: 5910000,    image: '' },
-  { key: 'product-4',  name: 'Product-4',  price: 355000,   cycle: 150, expectedReturn: 10650000,   image: '' },
-  { key: 'product-5',  name: 'Product-5',  price: 560000,   cycle: 150, expectedReturn: 16800000,   image: '' },
-  { key: 'product-6',  name: 'Product-6',  price: 950000,   cycle: 150, expectedReturn: 28500000,   image: '' },
-  { key: 'product-7',  name: 'Product-7',  price: 1000000,  cycle: 150, expectedReturn: 30000000,   image: '' },
-  { key: 'product-8',  name: 'Product-8',  price: 1250000,  cycle: 150, expectedReturn: 37500000,   image: '' },
-  { key: 'product-9',  name: 'Product-9',  price: 2550000,  cycle: 150, expectedReturn: 76500000,   image: '' },
-  { key: 'product-10', name: 'Product-10', price: 4500000,  cycle: 150, expectedReturn: 135000000,  image: '' },
-  { key: 'product-11', name: 'Product-11', price: 6000000,  cycle: 150, expectedReturn: 180000000,  image: '' },
-  { key: 'product-12', name: 'Product-12', price: 8000000,  cycle: 150, expectedReturn: 240000000,  image: '' },
+  { key: 'product-1',   name: 'Product-1',   price: 1500,  cycle: 365, expectedReturn: 109500,  image: '' },
+  { key: 'product-2',   name: 'Product-2',   price: 3000,  cycle: 365, expectedReturn: 219000,  image: '' },
+  { key: 'product-3',   name: 'Product-3',   price: 6000,  cycle: 365, expectedReturn: 438000,  image: '' },
+  { key: 'product-4',   name: 'Product-4',   price: 9000,  cycle: 365, expectedReturn: 657000,  image: '' },
+  { key: 'product-5',   name: 'Product-5',   price: 15000,  cycle: 365, expectedReturn: 1095000,  image: '' },
+  { key: 'product-6',   name: 'Product-6',   price: 25000,  cycle: 365, expectedReturn: 1825000,  image: '' },
+  { key: 'product-7',   name: 'Product-7',   price: 45000,  cycle: 365, expectedReturn: 3285000,  image: '' },
+  { key: 'product-8',   name: 'Product-8',   price: 55000,  cycle: 365, expectedReturn: 4015000,  image: '' },
+  { key: 'product-9',   name: 'Product-9',   price: 70000,  cycle: 365, expectedReturn: 5110000,  image: '' },
+  { key: 'product-10',  name: 'Product-10',  price: 85000,  cycle: 365, expectedReturn: 6205000,  image: '' },
+  { key: 'product-11',  name: 'Product-11',  price: 95000,  cycle: 365, expectedReturn: 6935000,  image: '' },
+  { key: 'product-12',  name: 'Product-12',  price: 100000,  cycle: 365, expectedReturn: 7300000,  image: '' },
 ];
-// The founding country's ladder is the array above. Uganda's PLACEHOLDER ladder is the same twelve steps x6 in UGX (rounded to
-// whole thousands; every product returns x30 of its price over the same 150 days). The owner edits the real ones in the admin
-// panel with the Uganda switch on; saved products always win over these.
-const DEFAULT_PRODUCTS_UG = DEFAULT_PRODUCTS_CI.map(p => {
-  const price = Math.round(p.price * 6 / 1000) * 1000;
-  return Object.assign({}, p, { price, expectedReturn: price * 30 });
-});
+// The founding country's ladder is the array above. Uganda starts from the SAME twelve steps (the owner's table, read in UGX there);
+// the owner edits each country's real ones in the admin panel with that country switched on; saved products always win over these.
+const DEFAULT_PRODUCTS_UG = DEFAULT_PRODUCTS_CI.map(p => Object.assign({}, p));
 const DEFAULT_PRODUCTS_BY_REGION = Object.freeze({ ci: DEFAULT_PRODUCTS_CI, ug: DEFAULT_PRODUCTS_UG });
 function defaultProducts(rk) { return DEFAULT_PRODUCTS_BY_REGION[rk || currentRegionKey()] || DEFAULT_PRODUCTS_CI; }
 // A product document id: the founding country keeps the plain key; every other country's carries its key, so the same key in

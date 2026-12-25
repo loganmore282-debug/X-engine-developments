@@ -40,8 +40,8 @@ const per = o => ({ enabled: true, mode: 'fixed', amount: 7000, pct: 0, minActiv
   h.eq(await h.balance(a), bal[a.uid] + 3000, 'A: still credited once');
   // B
   h.eq((await h.account(b)).points, 1000, 'B: nothing was taken'); h.eq(await h.balance(b), bal[b.uid], 'B: nothing was paid');
-  const retry = await h.post(b, '/points/exchange', { points: 300, requestId: 'crashedexchangeB1' }); h.ok(retry.s === 200 && retry.j.cash === 3000 && !retry.j.replay, 'B: the retry of the same tap works normally', retry.j);
-  h.eq(await h.balance(b), bal[b.uid] + 3000, 'B: paid once'); h.eq((await h.account(b)).points, 700, 'B: points taken once');
+  const retry = await h.post(b, '/points/exchange', { points: 300, requestId: 'crashedexchangeB1' }); h.ok(retry.s === 200 && retry.j.cash === 30000 && !retry.j.replay, 'B: the retry of the same tap works normally', retry.j);
+  h.eq(await h.balance(b), bal[b.uid] + 30000, 'B: paid once'); h.eq((await h.account(b)).points, 700, 'B: points taken once');
   // C
   h.eq((await rows(c, 'salary')).map(t => t.amount), [7000], 'C: salary row written by recovery'); h.eq(await h.balance(c), bal[c.uid] + 7000, 'C: wallet unchanged by recovery');
   let r = await h.post(c, '/salary/claim', { period: 'weekly' }); h.ok(r.s === 400 && r.j.code === 'ALREADY_CLAIMED', 'C: cannot claim again this week', r.j); h.eq(await h.balance(c), bal[c.uid] + 7000, 'C: still paid once');

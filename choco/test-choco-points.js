@@ -36,24 +36,24 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|pour|les|des|pas|avez
   const rich = await h.signup(h.UG(3), { fund: 100000 });
   await h.admin('POST', '/admin/points/adjust', { userId: rich.uid, delta: 5000 }, 'ug');
   h.eq((await h.account(rich)).points, 5000, 'admin added points');
-  r = await h.get(rich, '/points'); h.eq([r.j.exchange.pointsPer, r.j.exchange.cashPer, r.j.exchange.minPoints, r.j.exchange.dailyCapPoints], [100, 1000, 100, 5000], 'default rate: 100 points = UGX 1,000');
-  r = await h.post(rich, '/points/exchange', { points: 50 }); h.ok(r.s === 400 && r.j.code === 'BELOW_MIN', 'below the minimum', r.j);
-  r = await h.post(rich, '/points/exchange', { points: 150 }); h.ok(r.s === 400 && r.j.code === 'NOT_MULTIPLE', 'not a multiple of the step', r.j);
+  r = await h.get(rich, '/points'); h.eq([r.j.exchange.pointsPer, r.j.exchange.cashPer, r.j.exchange.minPoints, r.j.exchange.dailyCapPoints], [10, 1000, 10, 5000], 'default rate: 10 points = UGX 1,000');
+  r = await h.post(rich, '/points/exchange', { points: 5 }); h.ok(r.s === 400 && r.j.code === 'BELOW_MIN', 'below the minimum', r.j);
+  r = await h.post(rich, '/points/exchange', { points: 155 }); h.ok(r.s === 400 && r.j.code === 'NOT_MULTIPLE', 'not a multiple of the step', r.j);
   r = await h.post(rich, '/points/exchange', { points: 'abc' }); h.ok(r.s === 400 && r.j.code === 'INVALID_AMOUNT', 'garbage amount', r.j);
   r = await h.post(rich, '/points/exchange', { points: 9000 }); h.ok(r.s === 400 && r.j.code === 'INSUFFICIENT_POINTS', 'more than owned', r.j);
   const w0 = await h.balance(rich);
-  r = await h.post(rich, '/points/exchange', { points: 300, requestId: 'exchange-req-0001' }); h.ok(r.s === 200 && r.j.cash === 3000 && r.j.points === 4700 && r.j.balance === w0 + 3000, 'exchange 300 points -> UGX 3,000', r.j);
+  r = await h.post(rich, '/points/exchange', { points: 300, requestId: 'exchange-req-0001' }); h.ok(r.s === 200 && r.j.cash === 30000 && r.j.points === 4700 && r.j.balance === w0 + 30000, 'exchange 300 points -> UGX 30,000', r.j);
   const again = await h.post(rich, '/points/exchange', { points: 300, requestId: 'exchange-req-0001' }); h.ok(again.s === 200 && again.j.replay === true && again.j.points === 4700, 'same request id replays, no second exchange', again.j);
-  h.eq(await h.balance(rich), w0 + 3000, 'wallet credited once');
+  h.eq(await h.balance(rich), w0 + 30000, 'wallet credited once');
   // parallel: ten taps with DIFFERENT ids on points that cover only three of them
   const poor = await h.signup(h.UG(4), {}); await h.admin('POST', '/admin/points/adjust', { userId: poor.uid, delta: 300 }, 'ug'); const wp = await h.balance(poor);
   const res = await Promise.all(Array.from({ length: 10 }, () => h.post(poor, '/points/exchange', { points: 100 })));
   h.eq(res.filter(x => x.s === 200).length, 3, 'exactly three of ten parallel exchanges succeed'); h.eq((await h.account(poor)).points, 0, 'points never go negative');
-  h.eq(await h.balance(poor), wp + 3000, 'cash credited exactly three times');
+  h.eq(await h.balance(poor), wp + 30000, 'cash credited exactly three times');
   // same request id in parallel: one credit
   const p5 = await h.signup(h.UG(5), {}); await h.admin('POST', '/admin/points/adjust', { userId: p5.uid, delta: 1000 }, 'ug'); const w5 = await h.balance(p5);
   const same = await Promise.all(Array.from({ length: 8 }, () => h.post(p5, '/points/exchange', { points: 200, requestId: 'same-tap-request-1' })));
-  h.ok(same.every(x => x.s === 200), 'all eight answers are success (replays)'); h.eq(await h.balance(p5), w5 + 2000, 'ONE credit for eight identical requests'); h.eq((await h.account(p5)).points, 800, 'ONE debit');
+  h.ok(same.every(x => x.s === 200), 'all eight answers are success (replays)'); h.eq(await h.balance(p5), w5 + 20000, 'ONE credit for eight identical requests'); h.eq((await h.account(p5)).points, 800, 'ONE debit');
   // daily cap: cap 5000 points a day. rich spent 300 above; 5000 more would pass the cap
   await h.admin('POST', '/admin/points/adjust', { userId: rich.uid, delta: 20000 }, 'ug');
   r = await h.post(rich, '/points/exchange', { points: 4700 }); h.ok(r.s === 200, 'up to the cap is fine', r.j);
@@ -95,13 +95,13 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|pour|les|des|pas|avez
   // ledger rows add up to the points balance
   for (const m of [rich, poor, p5, m1, t1, l1]) { const led = (await h.get(m, '/points/ledger?limit=100')).j.entries.reduce((s, e) => s + e.delta, 0); h.eq(led, (await h.account(m)).points, 'ledger sum equals the balance for ' + m.uid); }
   // wallet integrity: wallet movements match the transaction rows
-  const txs = (await h.get(rich, '/transactions')).j.transactions; h.ok(txs.some(t => t.type === 'points_exchange' && t.amount === 3000), 'exchange has a transaction row', txs.map(t => t.type));
+  const txs = (await h.get(rich, '/transactions')).j.transactions; h.ok(txs.some(t => t.type === 'points_exchange' && t.amount === 30000), 'exchange has a transaction row', txs.map(t => t.type));
 
   // ── French in Cote d'Ivoire ──
   await h.admin('POST', '/admin/points/adjust', { userId: ci.uid, delta: 500 }, 'ci');
-  r = await h.post(ci, '/points/exchange', { points: 50 }); h.ok(r.s === 400 && /^Le minimum à échanger/.test(r.j.message), 'refusal in French for Cote d Ivoire', r.j.message);
+  r = await h.post(ci, '/points/exchange', { points: 5 }); h.ok(r.s === 400 && /^Le minimum à échanger/.test(r.j.message), 'refusal in French for Cote d Ivoire', r.j.message);
   r = await h.post(ci, '/points/exchange', { points: 100 }); h.ok(r.s === 200 && /points/.test(r.j.message) && FRENCH.test(r.j.message), 'success message in French', r.j.message);
-  h.eq(r.j.cash, 150, "Cote d'Ivoire has its own rate (100 points = FCFA 150)");
-  r = await h.post(ug, '/points/exchange', { points: 50 }); h.ok(/minimum to exchange/.test(r.j.message), 'English in Uganda', r.j.message);
+  h.eq(r.j.cash, 1500, "Cote d'Ivoire has its own rate (10 points = FCFA 150, so 100 points = FCFA 1,500)");
+  r = await h.post(ug, '/points/exchange', { points: 5 }); h.ok(/minimum to exchange/.test(r.j.message), 'English in Uganda', r.j.message);
   await h.finish('points');
 } catch (e) { await h.fail(e); } })();

@@ -42,7 +42,7 @@ The admin panel stays English (it keeps Petro's own en/fr picker).
   member's stored region; admin routes: `?region=` / body / `x-admin-region` (`all` = read-only overview, writes refused); signed-out: `region` param or
   `X-Choco-Region`, else the full international number in the body, else `ci`.
 - Settings per region: doc `settings/main` (ci) and `settings/main-ug` (ug); `REGION_SETTING_DEFAULTS.ug` = Uganda's starting rates (PLACEHOLDERS).
-  Products: `DEFAULT_PRODUCTS_UG` (ci prices x6, PLACEHOLDERS, doc ids `ug__key`). Pay channels, banners, About/Rules, messages, promo codes: stamped with
+  Products: `DEFAULT_PRODUCTS_UG` (the SAME twelve steps as Côte d'Ivoire, owner's table; the owner edits each country's own in the admin; doc ids `ug__key`). Pay channels, banners, About/Rules, messages, promo codes: stamped with
   `regionKey` (db.js `setRegionStamp`, STAMPED_COLLECTIONS) and filtered by it.
 - Money paths run inside the member's region (`_creditDepositNow`, `_settleDueInvestmentNow`, `_payReferralCommissionNow`, `finishWithdrawalCreation`,
   `completeWithdrawalRefund`, `declineWithdrawalAndRefund`, `_processWithdrawalNow` ...): fees, limits, commissions, welcome bonus and USDT rate come
@@ -148,4 +148,6 @@ and are not part of `test:audit`.
 - **French wording rule:** never hand-edit the block between the CHOCO markers in `user-src/original_module.js` (`node build-i18n-choco.js` rewrites it and drops hand-added lines). New French text goes into `i18n-choco-extra.js` (`rows`), then run `node build-i18n-choco.js && node build-core.js`; `test-language-sweep.js` fails when any English is left visible in Côte d'Ivoire.
 - **Product pictures:** twelve default pictures (`design/art/product-1..12.svg`, drawn by `design/tools/art.js`; slots `product1..product12`, listed in `art.js` and `IMAGE-SLOTS.md`), one per product and richer as the price climbs (cacao pod, wrapped bar, praline box, truffle jar, bar and beans, crown, fountain, treasure chest, tiered cake, gold ingots, trophy of gems, royal medallion). `uiProductPic` takes the product's place in the list modulo 12, so only a 13th product repeats a picture. After editing `art.js` run `node design/tools/art.js` then `node build-core.js`.
 - **Shop figures:** `.figs` (product card + order detail) never wraps a money figure or its label: `white-space:nowrap`, auto columns, and `uiFitFigs` (00-core.js) shrinks the whole row a step at a time (down to 7px) when a large amount such as UGX 1,440,000,000 would overflow. Covered by `test-choco-product-pictures.js`. Cache is v11.
+- **Product table (owner's, both countries' defaults):** price 1,500 / 3,000 / 6,000 / 9,000 / 15,000 / 25,000 / 45,000 / 55,000 / 70,000 / 85,000 / 95,000 / 100,000; 365 days; Total Return = price x 73 (daily profit = price / 5: 300 ... 20,000). Saved products (admin) always win over these defaults.
+- **Points exchange default:** 10 points = UGX 1,000 (Uganda) / FCFA 150 (Côte d'Ivoire), minimum 10 points, step 10, daily cap 5,000 points (`features.js defaultPoints`). A rate the owner saved in Admin > Points wins.
 

@@ -51,7 +51,7 @@ module.exports = function install(ctx) {
   // ───────────── configuration: defaults per country, normalizers ─────────────
   const scale = () => (currentRegionKey() === 'ug' ? UG_SCALE : 1);
   const DEFAULT_GUIDE = 'Buy a token, collect a token code or earn tokens by buying products and inviting friends. Each token gives one spin after the daily draw time. The wheel can pay cash or points.';
-  function defaultPoints() { return { enabled: true, perPurchase: 10, perCheckin: 2, perReferralPurchase: 5, perWheelSpin: 1, exchange: { enabled: true, pointsPer: 100, cashPer: currentRegionKey() === 'ug' ? 1000 : 150, minPoints: 100, dailyCapPoints: 5000 } }; }
+  function defaultPoints() { return { enabled: true, perPurchase: 10, perCheckin: 2, perReferralPurchase: 5, perWheelSpin: 1, exchange: { enabled: true, pointsPer: 10, cashPer: currentRegionKey() === 'ug' ? 1000 : 150, minPoints: 10, dailyCapPoints: 5000 } }; }
   function defaultWheel() { return { enabled: true, drawTime: '19:00', dailyWinnersCap: 0, guide: DEFAULT_GUIDE, purchaseTokens: { minPrice: 0, tokens: 1 }, referralTokens: { every: 0, tokens: 1 } }; }
   function defaultVip() {
     const s = scale(), names = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond'], th = [0, 100000, 300000, 700000, 1500000], com = [0, 1, 2, 3, 5], wd = [0, 100000, 300000, 700000, 1500000];
