@@ -12,7 +12,7 @@ const L = require('./test-qa-lib');
       await p.locator('#regTermsBox').click(); // untick
       const st = await p.evaluate(() => ({ aria: document.getElementById('regTermsBox').getAttribute('aria-checked'), cls: document.getElementById('regTermsBox').className }));
       await p.locator('#regBtn').click(); await p.waitForTimeout(2500);
-      const signups = p.qa.reqs.filter(r => /\/auth\/signup/.test(r.p)).length, signedIn = await p.evaluate(() => !!sessionStorage.getItem('choco_auth_session'));
+      const signups = p.qa.reqs.filter(r => /\/auth\/signup/.test(r.p)).length, signedIn = await p.evaluate(() => !!localStorage.getItem('choco_auth_session'));
       console.log(rk, 'box', JSON.stringify(st), 'signup requests', signups, 'signed in', signedIn, signups || signedIn ? 'BUG: registered with the box unticked' : 'ok (blocked)');
       const tst = await p.evaluate(() => (document.getElementById('toast') || {}).innerText); console.log(rk, 'toast after untick:', JSON.stringify(tst));
       if (signups || signedIn) bad++;

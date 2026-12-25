@@ -33,7 +33,7 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
   if(u.pathname.endsWith('/deposit/manual/submit')){const body=JSON.parse(r.request().postData()||'{}');posts.push(['submit',body]);return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'success',state:'review',message:'Submitted. Our team is checking your payment.'})});}
   const k=Object.keys(ROUTES).find(k=>u.pathname.endsWith(k));r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(k?ROUTES[k]:{status:'success'})});});
  await page.route('https://fonts.googleapis.com/**',r=>r.fulfill({status:200,contentType:'text/css',body:''}));
- await ctx.addInitScript("try{sessionStorage.setItem('choco_auth_session',JSON.stringify({token:'tok',uid:'u1',email:'912345678@choco-platform.com',authTime:Math.floor(Date.now()/1000),expiresAt:Date.now()+3600000}));}catch(e){}");
+ await ctx.addInitScript("try{localStorage.setItem('choco_auth_session',JSON.stringify({token:'tok',uid:'u1',email:'912345678@choco-platform.com',authTime:Math.floor(Date.now()/1000),expiresAt:Date.now()+3600000}));}catch(e){}");
  await page.goto('http://127.0.0.1:8867/index.html',{waitUntil:'commit'});await page.waitForTimeout(4500);
  const box=sel=>page.evaluate(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};},sel);
  await page.evaluate(()=>{try{closeAnnouncement()}catch(e){};STATE.settings.manualPay=true;});

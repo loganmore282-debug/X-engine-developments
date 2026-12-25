@@ -6,10 +6,12 @@ function uiBalCard(label){
   const a = STATE.account || {};
   return '<div class="card-dark on-dark stat-row" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div class="w-label">' + label + '</div><div class="w-amount" style="margin-top:2px"><span data-money data-bind="balance">' + uiMoney(a.walletBalance) + '</span><button data-eye aria-label="Show or hide balance">' + uiIc('eye') + '</button></div></div><span class="tile-ic soft-dark" style="width:44px;height:44px">' + uiIc('wallet') + '</span></div>';
 }
-function uiFmtInput(el){ const d = String(el.value).replace(/\D/g, ''); const n = d ? Number(d) : 0; el.value = d ? n.toLocaleString('en-US') : ''; }
+function uiFmtInput(el){ const d = String(el.value).replace(/\D/g, ''); const n = d ? Number(d) : 0; el.value = d ? n.toLocaleString('en-US') : '';
+  // the quick amounts follow what is typed: only the one that matches stays lit
+  const f = el.closest('.amount-input'), q = f && f.nextElementSibling; if (q && q.classList.contains('quick-amts')) q.querySelectorAll('[data-amt]').forEach(b => b.classList.toggle('on', Number(b.dataset.amt) === n)); }
 window.uiFmtInput = uiFmtInput;
 function uiQuick(arr, inputId, on){
-  return '<div class="quick-amts">' + arr.map(a => '<button type="button" class="' + (a === on ? 'on' : '') + '" onclick="uiPickAmt(' + a + ',\'' + inputId + '\',this)">' + uiMoney(a) + '</button>').join('') + '</div>';
+  return '<div class="quick-amts">' + arr.map(a => '<button type="button" data-amt="' + a + '" class="' + (a === on ? 'on' : '') + '" onclick="uiPickAmt(' + a + ',\'' + inputId + '\',this)">' + uiMoney(a) + '</button>').join('') + '</div>';
 }
 window.uiPickAmt = function(a, inputId, btn){
   const i = document.getElementById(inputId); if (i) { i.value = Number(a).toLocaleString('en-US'); i.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -22,11 +24,17 @@ function uiPayChan(name, sub, on, logoBg, ic){
   return '<div class="radio-card ' + (on ? 'on' : '') + '"><span class="logo" style="background:' + logoBg + '">' + uiIc(ic || 'smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + name + '</div><div class="s">' + sub + '</div></div><span class="rd"></span></div>';
 }
 function uiNetColor(n){ return /orange/i.test(n) ? '#f77f00' : /wave/i.test(n) ? '#2d8cff' : /moov/i.test(n) ? '#1f3fa6' : /airtel/i.test(n) ? '#d41920' : '#e3a900'; }
+// 1-2-5 steps from the minimum up to the biggest allowed amount: 5,000 10,000 20,000 50,000 100,000 ... 2,000,000
+function uiAmountLadder(min, max, mult, n){
+  const step = Math.max(1, Math.floor(Number(mult) || 1)), first = Math.ceil(Math.max(1, min) / step) * step, out = [first];
+  for (let p = 1; p <= 1e9 && out.length < n; p *= 10) for (const k of [1, 2, 5]) { const v = k * p; if (v > first && v % step === 0 && (!(max > 0) || v <= max) && out.length < n) out.push(v); }
+  return out.filter(v => !(max > 0) || v <= max);
+}
+// Recharge: the product prices, spread from the cheapest to the dearest
 function uiAmountPresets(min, mult){
-  const prices = Array.from(new Set((STATE.products || []).map(p => Number(p.price) || 0).filter(p => p >= min))).sort((a, b) => a - b);
-  if (prices.length >= 3) return prices.slice(0, 6);
-  const base = Math.max(1, min), step = Math.max(1, mult || 1), out = [1, 2, 4, 10, 20, 50].map(k => Math.ceil(base * k / step) * step);
-  return Array.from(new Set(out)).slice(0, 6);
+  const prices = Array.from(new Set((STATE.products || []).map(p => Number(p.price) || 0).filter(p => p >= min))).sort((a, b) => a - b), n = 9;
+  if (prices.length > n) return Array.from(new Set(Array.from({ length: n }, (_, i) => prices[Math.round(i * (prices.length - 1) / (n - 1))])));
+  return prices.length >= 3 ? prices : uiAmountLadder(min, 0, mult, 6);
 }
 
 // ── DEPOSIT ──
@@ -113,7 +121,12 @@ var PAYST = { state: 'pending', amount: 0, phone: '', network: '', msg: '' };
 window.openDepositStatusModal = function(amount, phone, network){ PAYST = { state: 'pending', amount: Number(amount) || 0, phone: phone || '', network: network || '', msg: '' }; _depPendingAmount = PAYST.amount; uiGo('depositpay', null, { fast: true }); };
 window.closeDepositStatusModal = function(){ if (UI.cur === 'depositpay') uiGo('profile', null, { replace: true }); };
 function setDepositStatusPending(){ PAYST.state = 'pending'; payPaint(); }
-function setDepositStatusSuccess(){ PAYST.state = 'success'; fireConfetti(); payPaint(); loadAccount(0).then(() => uiPatchBalances()); }
+var DEP_HOME_AFTER_MS = 3000;
+// Paid: the receipt shows for 3 seconds, then the member is taken Home by itself (unless they already left the page).
+function setDepositStatusSuccess(){
+  PAYST.state = 'success'; const me = PAYST; fireConfetti(); payPaint(); loadAccount(0).then(() => uiPatchBalances());
+  setTimeout(() => { if (UI.cur === 'depositpay' && PAYST === me && me.state === 'success') uiGo('home', null, { replace: true }); }, DEP_HOME_AFTER_MS);
+}
 function setDepositStatusFailed(msg){ PAYST.state = 'failed'; PAYST.msg = msg || ''; payPaint(); }
 function setDepositStatusUnknown(){ PAYST.state = 'unknown'; payPaint(); }
 function setDepButtons(){}
@@ -139,7 +152,7 @@ function payViewHtml(){
 function payCtaHtml(){
   if (PAYST.state === 'pending') return '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn btn-cream btn-lg" onclick="payLeave()">Cancel</button><button class="btn btn-red btn-lg" id="depVerifyBtn" onclick="verifyDepositNow()">I have paid</button></div>';
   if (PAYST.state === 'unknown') return '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn btn-cream btn-lg" onclick="payLeave()">Close</button><button class="btn btn-red btn-lg" id="depVerifyBtn" onclick="verifyDepositNow()">Verify</button></div>';
-  if (PAYST.state === 'success') return '<button class="btn btn-red btn-lg btn-block" onclick="uiGo(\'profile\',null,{replace:true})">Back to wallet</button>';
+  if (PAYST.state === 'success') return '<button class="btn btn-red btn-lg btn-block" onclick="uiGo(\'home\',null,{replace:true})">Back to Home</button>';
   return '<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:10px"><button class="btn btn-cream btn-lg" onclick="payLeave()">Close</button><button class="btn btn-red btn-lg" onclick="uiGo(\'deposit\',null,{replace:true})">Try again</button></div>';
 }
 function payPaint(){
@@ -156,10 +169,11 @@ uiDefine('depositpay', {
 // ── WITHDRAW ──
 var WD = { sel: null, amount: 0 };
 function wdWallet(){ const l = STATE.bankAccounts || []; if (WD.sel) { const h = l.find(a => a.id === WD.sel); if (h) return h; } return l[0] || null; }
-function wdPresets(){
-  const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(1, Math.floor(Number(s.withdrawMultiple) || 1));
-  const r = k => Math.ceil(min * k / mult) * mult; return Array.from(new Set([1, 1.5, 2.5, 5, 10, 25].map(r))).slice(0, 6);
+function wdLimits(s){
+  const t = feeTable(s), min = Number(s.minWithdraw) || 0, max = Number(s.maxWithdraw) || 0, top = t ? t[t.length - 1].max : 0;
+  return { lo: t ? Math.max(min, t[0].min) : min, hi: max > 0 && top > 0 ? Math.min(max, top) : max || top };
 }
+function wdPresets(){ const s = uiSet(), l = wdLimits(s); return uiAmountLadder(l.lo, l.hi, s.withdrawMultiple, 9); }
 // A country with a fee table charges the row an amount falls in; one without charges its percentage.
 function wdFeeInfo(s, amount){
   const t = feeTable(s);
@@ -168,15 +182,18 @@ function wdFeeInfo(s, amount){
 }
 function wdReceiveHtml(amount){
   const s = uiSet(), f = wdFeeInfo(s, amount), net = Math.max(0, amount - f.fee);
-  const kv = (l, v) => uiKv(l, v);
+  const kv = (l, v) => uiKv(l, v), fee = (f.fee > 0 ? '-' : '') + uiMoney(f.fee);
   if (!f.ok) return kv('Withdrawal amount', uiMoney(amount)) + kv('Service fee', '—') + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">—</b></div>';
-  return kv('Withdrawal amount', uiMoney(amount)) + (f.table ? kv('Service fee', '-' + uiMoney(f.fee)) : kv('Service fee (' + f.pct + '%)', '-' + uiMoney(f.fee))) + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">' + uiMoney(net) + '</b></div>';
+  return kv('Withdrawal amount', uiMoney(amount)) + (f.table ? kv('Service fee', fee) : kv('Service fee (' + f.pct + '%)', fee)) + '<div class="kv" style="font-weight:800;font-size:13px"><span style="color:var(--ink)">You receive</span><b class="green" style="font-size:15px">' + uiMoney(net) + '</b></div>';
 }
 // the fee rates, in a sheet (only a country with a fee table has them)
 window.wdRates = function(){
-  const t = feeTable(uiSet()); if (!t) return;
-  uiSheet('<h3>Fee rates</h3><p class="sub">The fee depends on the amount you withdraw.</p><div class="fee-rates mt16"><div class="fr-h"><span>Amount</span><span>Fee</span></div>' +
-    t.map(x => '<div class="fr-r"><span data-no-i18n>' + uiMoney(x.min) + ' – ' + uiMoney(x.max) + '</span><b data-no-i18n>' + uiMoney(x.fee) + '</b></div>').join('') + '</div>', { id: 'feeRates' });
+  const s = uiSet(), t = feeTable(s); if (!t) return;
+  const amt = WD.amount || 0, f = wdFeeInfo(s, amt), hit = amt > 0 && f.ok ? t.findIndex(x => amt >= x.min && amt <= x.max) : -1;
+  const sum = hit < 0 ? '' : '<div class="fr-sum on-dark"><div><small>You withdraw</small><b data-no-i18n>' + uiNum(amt) + '</b></div><div><small>Fee</small><b class="f" data-no-i18n>' + uiNum(f.fee) + '</b></div><div><small>You receive</small><b class="g" data-no-i18n>' + uiNum(amt - f.fee) + '</b></div></div>';
+  const el = uiSheet('<h3>Fee rates</h3><p class="sub">The fee depends on the amount you withdraw.</p>' + sum + '<div class="fee-rates"><div class="fr-h"><span>Withdrawal amount</span><span>Fee <i data-no-i18n>(' + esc(cur()) + ')</i></span></div><div class="fr-b">' +
+    t.map((x, i) => '<div class="fr-r' + (i === hit ? ' on' : '') + '"><span data-no-i18n>' + uiNum(x.min) + '<em>–</em>' + uiNum(x.max) + '</span><b data-no-i18n>' + uiNum(x.fee) + '</b></div>').join('') + '</div></div><button class="btn btn-red btn-lg btn-block" type="button" onclick="uiCloseSheets()">OK</button>', { id: 'feeRates', cls: 'fee-sheet' });
+  const on = el && el.querySelector('.fr-r.on'), b = el && el.querySelector('.fr-b'); if (on && b) b.scrollTop = Math.max(0, on.offsetTop - b.clientHeight / 2);
 };
 function wdWalletCard(w){
   if (!w) return '<div class="card empty" style="padding:18px"><h3 style="font-size:13px">No payout account yet</h3><p style="font-size:11.5px">Add the mobile money account where we send your money.</p><button class="btn btn-red btn-sm" onclick="uiGo(\'bank\')">Add account</button></div>';
@@ -190,12 +207,12 @@ uiDefine('withdraw', {
   render(){
     const s = uiSet(), min = Number(s.minWithdraw) || 0, mult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0)), presets = wdPresets(), w = wdWallet();
     const win = withdrawWindow(s), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
-    const tbl = feeTable(s), lo = tbl ? Math.max(min, tbl[0].min) : min, hi = Number(s.maxWithdraw) > 0 ? Number(s.maxWithdraw) : (tbl ? tbl[tbl.length - 1].max : 0);
+    const { lo, hi } = wdLimits(s);
     const hint = 'Minimum ' + uiMoney(lo) + (mult ? ' · multiples of ' + uiMoney(mult) : '') + (hi > 0 ? ' · maximum ' + uiMoney(hi) : '');
     return { head: uiInnerHead('Withdraw', right), style: 'padding-bottom:110px',
-      body: uiBalCard('Available to withdraw') + '<div class="sec-title"><h2>Amount</h2></div><label class="amount-input"><span>' + esc(cur()) + '</span><input id="witAmount" inputmode="numeric" autocomplete="off" value="' + (WD.amount ? Number(WD.amount).toLocaleString('en-US') : '') + '" placeholder="' + uiNum(min) + '" aria-label="Amount" oninput="uiFmtInput(this);wdSync()"></label>' + uiQuick(presets, 'witAmount', 0) +
+      body: uiBalCard('Available to withdraw') + '<div class="sec-title"><h2>Amount</h2></div><label class="amount-input"><span>' + esc(cur()) + '</span><input id="witAmount" inputmode="numeric" autocomplete="off" value="' + (WD.amount ? Number(WD.amount).toLocaleString('en-US') : '') + '" placeholder="' + uiNum(lo) + '" aria-label="Amount" oninput="uiFmtInput(this);wdSync()"></label>' + uiQuick(presets, 'witAmount', WD.amount) +
         '<p class="help-txt">' + hint + '</p>' +
-        '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:4px">' + uiIc('percent', 'ic-16') + 'Fee preview' + (feeTable(s) ? '<a href="#" class="fee-link" onclick="wdRates();return false;">Fee rates</a>' : '') + '</div><div id="wdFee">' + wdReceiveHtml(WD.amount) + '</div></section>' +
+        '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:4px">' + uiIc('percent', 'ic-16') + 'Fee preview' + (feeTable(s) ? '<a href="#" class="fee-link" onclick="wdRates();return false;">' + uiIc('list', 'ic-14') + 'Fee rates</a>' : '') + '</div><div id="wdFee">' + wdReceiveHtml(WD.amount) + '</div></section>' +
         '<div class="sec-title"><h2>Payout account</h2><a href="#" onclick="uiGo(\'bank\');return false;">' + (w ? 'Change' : 'Add') + uiIc('chevron-right', 'ic-14') + '</a></div>' + wdWalletCard(w) +
         '<div class="banner-note mt16">' + uiIc('clock') + '<span>' + (win.enabled ? 'Withdraw time: ' + esc(win.from) + ' to ' + esc(win.to) + '.' : 'Withdrawals can be requested at any time of day.') + '</span></div><div class="banner-note mt12">' + uiIc('info') + '<span>One cash-out at a time — once it is paid you can request the next.' + (Number(s.maxWithdrawalsPerDay) > 0 ? ' Up to ' + Number(s.maxWithdrawalsPerDay) + ' per day.' : '') + '</span></div>',
       cta: '<button class="btn btn-red btn-lg btn-block" id="witSubmitBtn" onclick="wdStart()">Withdraw <span id="wdCtaAmt">' + (WD.amount ? uiMoney(WD.amount) : '') + '</span></button>' };
@@ -214,6 +231,7 @@ function wdValidate(){
   if (mult > 0 && amount % mult !== 0) { const low = Math.floor(amount / mult) * mult, high = low + mult; notify('Withdraw must be a multiple of ' + uiMoney(mult) + '. Try ' + uiMoney(low || high) + ' or ' + uiMoney(high) + '.', null, 'err'); return null; }
   if (amount < (Number(s.minWithdraw) || 0)) { notify('Minimum withdrawal is ' + uiMoney(s.minWithdraw), null, 'err'); return null; }
   const fi = wdFeeInfo(s, amount); if (!fi.ok) { const t = fi.table; if (amount < t[0].min) notify('Minimum withdrawal is ' + uiMoney(t[0].min), null, 'err'); else notify('The most you can withdraw at once is ' + uiMoney(t[t.length - 1].max), null, 'err'); return null; }
+  if (STATE.account && amount > (Number(STATE.account.walletBalance) || 0)) { notify('Your balance is not enough for this withdrawal.', null, 'err'); return null; }   // said before the PIN is asked, not after
   if (!w) { notify('Please add a payout account before withdrawing.', null, 'err'); return null; }
   const win = withdrawWindow(s); if (win.enabled && !win.open) { notify('Withdraw is open from ' + win.from + ' to ' + win.to + '. Please come back then.', null, 'err'); return null; }
   return { amount, w };

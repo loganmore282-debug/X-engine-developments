@@ -277,7 +277,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     eq(w.eval('_memberSession.check()'), false, 'a backward jump beyond the 60 second limit still ends the session');
     ok(t.some(m => /session ended/i.test(m)), 'and says so');
     offset = 0; ok(begin(), 'restarted');
-    offset = 61 * 60 * 1000; eq(w.eval('_memberSession.check()'), false, 'an hour of genuine inactivity still ends it');
+    offset = 61 * 60 * 1000; ok(w.eval('_memberSession.check()'), 'an hour away does not sign the member out'); offset = 7 * 86400 * 1000 + 61 * 60 * 1000 + 60000; eq(w.eval('_memberSession.check()'), false, 'more than 7 days unused ends it');
     await closeSoon(dom);
   }
   console.log('PASS: login and sign-up wiring (' + checks + ' checks' + (built ? ', built bundle' : ', source') + ')');

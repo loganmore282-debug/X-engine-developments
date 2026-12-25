@@ -1635,6 +1635,8 @@ var LANG_ROWS = [
   ["Daily profit is paid automatically. Every order shows its payouts.", '', '', "Le gain quotidien est versé automatiquement. Chaque commande affiche ses versements.", '', '', ''],
   ["Each token is valid for one draw on the day it is activated.", '', '', "Chaque jeton est valable pour un tirage, le jour où il est activé.", '', '', ''],
   ["Service fee", '', '', "Frais de service", '', '', ''],
+  ["Your balance is not enough for this withdrawal.", '', '', "Votre solde est insuffisant pour ce retrait.", '', '', ''],
+  ["You withdraw", '', '', "Vous retirez", '', '', ''],
   ["Fee rates", '', '', "Tarifs des frais", '', '', ''],
   ["The fee depends on the amount you withdraw.", '', '', "Les frais dépendent du montant que vous retirez.", '', '', ''],
   ["Edit", '', '', "Modifier", '', '', ''],
@@ -4188,49 +4190,39 @@ window.doCardDeposit = async function(){
 // on screen depends on this resolving, and a member with no pending card
 // payment (the overwhelming common case) pays for one harmless, near-instant
 // localStorage read and nothing more.
+var _resumeDepTimer = null;
 async function resumePendingCardDeposit(){
   let depositId;
   try { depositId = localStorage.getItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) { return; }
-  if (!depositId) return;
-  // Used to be a single check-and-forget: if the webhook had not landed in
-  // the exact instant the member reopened the app, they saw nothing until
-  // the NEXT full app open. Poll for a short window instead, same shape and
-  // cadence as pollUsdtDepositStatus() -- a webhook landing a few seconds
-  // late (the common case; it is a real network round trip on MarzPay's
-  // side) now still surfaces here instead of silently waiting for a restart.
-  var attempts = 0;
-  var timer = setInterval(async function(){
+  if (!depositId || _resumeDepTimer) return;   // one check loop at a time: it is started by opening the app AND by coming back to it
+  // The confirmation can land a few seconds after the member is back, so this looks for about a minute. Still pending after that: the
+  // key stays, the next return to the app looks again, and the server keeps asking the provider by itself.
+  let attempts = 0;
+  const forget = () => { _resumeDepTimer = null; try { if (localStorage.getItem(CARD_DEPOSIT_STORAGE_KEY) === depositId) localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {} };
+  const tick = async () => {
     attempts++;
     try {
-      // Same status route Mobile Money already polls -- it resolves purely
-      // off dep.marzTxUuid/dep.status, never anything MoMo-specific, so a
-      // card deposit's own row is invisible to it by nothing more than
-      // coincidence of shape, not a special case that had to be added.
+      if (!STATE.user) { _resumeDepTimer = null; return; }
       const r = await post('/deposit/marzpay/status', { depositId: depositId });
       if (r.status === 'success' && r.state === 'matched') {
-        clearInterval(timer);
-        try { localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {}
-        fireConfetti();
+        forget(); fireConfetti();
         notify('Payment completed! Credited to your balance.');
+        // paid: from the recharge pages the member is taken back to Home
+        if (UI.cur === 'deposit' || UI.cur === 'depositpay') uiGo('home', null, { replace: true });
+        loadAccount(0).then(() => uiPatchBalances()).catch(() => {});
         await refreshTransactionsCache();
         if (STATE.page === 'home') renderHome();
         return;
       }
-      if (r.status === 'success' && r.state === 'failed') {
-        clearInterval(timer);
-        try { localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {}
-        notify(r.message || 'The payment did not complete.');
-        return;
-      }
+      if (r.status === 'success' && r.state === 'failed') { forget(); notify(r.message || 'The payment did not complete.'); return; }
     } catch (e) {}
-    // Still pending after 6 tries (~30s): leave the key in place. The next
-    // full app open re-runs this same check, and the server-side
-    // reconcilePendingDeposits() sweep keeps retrying independently of
-    // whether the member is even looking at the app -- never declared
-    // failed just because it has not resolved within this one window.
-    if (attempts >= 6) clearInterval(timer);
-  }, 5000);
+    _resumeDepTimer = attempts >= 12 ? null : setTimeout(tick, 5000);
+  };
+  _resumeDepTimer = setTimeout(tick, 1000);
 }
+// Back from the payment page without a fresh start of the app (the phone's Back button, or another tab closed): look right away.
+window.addEventListener('pageshow', e => { if (e.persisted && STATE.user) resumePendingCardDeposit(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && STATE.user) resumePendingCardDeposit(); });
 var _usdtIntent = null;
 function updateUsdtConversion(){
   const s = STATE.settings || {};

@@ -126,7 +126,7 @@ async function start(opts) {
     await page.route(/fonts\.googleapis|fonts\.gstatic/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     const email = rk === 'ug' ? '256771234567@choco-platform.com' : '0748319256@choco-platform.com';
     // Choco signs members in itself (no Firebase): a signed-in test starts with a session in the tab's storage, exactly what the app writes after /auth/login.
-    if (o.signed) await ctx.addInitScript("try{sessionStorage.setItem('choco_auth_session',JSON.stringify({token:'tok',uid:'u1',email:'" + email + "',authTime:Math.floor(Date.now()/1000),expiresAt:Date.now()+3600000}));}catch(e){}");
+    if (o.signed) await ctx.addInitScript("try{localStorage.setItem('choco_auth_session',JSON.stringify({token:'tok',uid:'u1',email:'" + email + "',authTime:Math.floor(Date.now()/1000),expiresAt:Date.now()+3600000}));}catch(e){}");
     await page.goto(env.url, { waitUntil: 'commit' });
     await page.waitForTimeout(o.wait || (o.signed ? 2600 : 1500));
     return page;

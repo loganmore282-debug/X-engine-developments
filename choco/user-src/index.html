@@ -48,14 +48,17 @@ if(window.EventSource){var E=window.EventSource;window.EventSource=function(u,c)
 <script data-choco-idle>
 // Real interaction renews activity; polling, focus, and visibility never do.
 window.createChocoIdleSession = function(key, onExpire, onActivity){
-  var IDLE = 60 * 60 * 1000, MAX = 8 * 60 * 60 * 1000;
+  // Kept in localStorage: closing the app does not sign the member out. Same limits as session-policy.js (7 days unused, 30 days in all).
+  var IDLE = 7 * 24 * 60 * 60 * 1000, MAX = 30 * 24 * 60 * 60 * 1000;
   var state = null, lastPulse = 0, lastSave = 0, timer = null;
   function save(force){
     if (!state || (!force && Date.now() - lastSave < 1000)) return;
     lastSave = Date.now();
-    try { sessionStorage.setItem(key, JSON.stringify(state)); } catch (_) {}
+    try { localStorage.setItem(key, JSON.stringify(state)); } catch (_) {}
   }
-  function clear(){ state = null; lastSave = 0; clearInterval(timer); timer = null; try { sessionStorage.removeItem(key); } catch (_) {} }
+  function stored(){ try { return JSON.parse(localStorage.getItem(key)); } catch (_) { return null; } }
+  // Another tab may have signed in as someone else since: only this login's own record is removed.
+  function clear(){ var o = stored(), mine = !state || !o || o.identity === state.identity; state = null; lastSave = 0; clearInterval(timer); timer = null; if (mine) try { localStorage.removeItem(key); } catch (_) {} }
   function expire(){ if (!state) return false; clear(); onExpire(); return false; }
   // A phone's clock is corrected by the network now and then and can step
   // BACK by a few seconds. Treating any backward step as tampering signed
@@ -69,6 +72,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
     if (!state) return false;
     var now = Date.now();
     if (!Number.isFinite(state.started) || !Number.isFinite(state.last)) return expire();
+    if (now - state.last >= IDLE) { var o = stored(); if (o && o.identity === state.identity && o.last > state.last) state.last = o.last; }   // used in another tab meanwhile
     if (state.last > now && state.last <= now + SKEW) state.last = now;
     if (state.started > now && state.started <= now + SKEW) state.started = now;
     if (state.last > now || now < state.started || now - state.last >= IDLE || now - state.started >= MAX) return expire();
@@ -92,8 +96,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   return {
     begin: function(identity, started, fresh){
       clearInterval(timer);
-      var saved = null;
-      try { saved = JSON.parse(sessionStorage.getItem(key)); } catch (_) {}
+      var saved = stored();
       // Session times use the server clock. Allow the same small
       // forward skew as the backend; clamp locally so no lifetime is added.
       var localStarted = started > Date.now() && started <= Date.now() + 60000 ? Date.now() : started;
@@ -239,9 +242,9 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   // The origin below is rewritten by set-backend-url.js together with the app's other copies of it.
   const CHOCO_AUTH_API = 'https://api.choco.example.com';
   const KEY = 'choco_auth_session';
-  // The session lives in THIS tab's storage (SESSION_POLICY.md): a reload keeps the member signed in, closing the tab does not. The token is
-  // random, expires on the server (1 hour idle, 8 hours in all) and is revoked there by Log out or a password change.
-  const keep = () => { try { return window.sessionStorage; } catch (_) { return null; } };
+  // The session is kept on the phone (SESSION_POLICY.md): closing the app does not sign the member out. The token is random, expires on the
+  // server (7 days unused, 30 days in all) and is revoked there by Log out or a password change.
+  const keep = () => { try { return window.localStorage; } catch (_) { return null; } };
   const read = () => {
     try {
       const s = JSON.parse(keep().getItem(KEY));
@@ -250,7 +253,8 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   };
   window._chocoSkew = Number((read() || {}).skew) || 0;
   const write = s => { try { keep().setItem(KEY, JSON.stringify(s)); } catch (_) {} };
-  const wipe = () => { try { keep().removeItem(KEY); } catch (_) {} };
+  // Tabs share this storage: a tab whose own login ended must not remove a newer login made in another tab.
+  const wipe = mine => { try { const s = read(); if (mine && s && s.uid !== mine) return; keep().removeItem(KEY); } catch (_) {} };
   // What the server says -> the error codes the screens already know how to word (see fbErrMsg in the app).
   const CODES = {
     INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
@@ -275,10 +279,12 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   // The login name the server wants is the digits before the "@" of the address the app builds (256771234567 / 0771234567).
   const phoneOf = email => String(email || '').split('@')[0];
   // The shape the app reads off a signed-in user.
+  // (another member may have signed in from another tab: this tab then keeps its own token, never theirs)
+  const mineOr = s => { const r = read(); return r && r.uid === s.uid ? r : s; };
   const makeUser = s => ({
     uid: s.uid, email: s.email || '',
-    getIdToken: async () => (read() || s).token,
-    getIdTokenResult: async () => ({ claims: { auth_time: (read() || s).authTime } }),
+    getIdToken: async () => mineOr(s).token,
+    getIdTokenResult: async () => ({ claims: { auth_time: mineOr(s).authTime } }),
   });
   const auth = { currentUser: null };
   // _chocoAuthFired tells the app, if its own code unpacks AFTER this script has already announced who is signed in, that it must pick that up
@@ -294,7 +300,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   };
   window.fbCreateUser = async (email, pass, extra) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpTicket: extra && extra.otpTicket }), email);
   window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
-  window.fbSignOut    = async () => { wipe(); announce(null); };
+  window.fbSignOut    = async () => { wipe(auth.currentUser && auth.currentUser.uid); announce(null); };
   window.fbAuth       = auth;
   // Change Login Password (Account -> Login Password): the server checks the current password itself and signs the member's OTHER devices out.
   window.fbChangePassword = async (email, oldPass, newPass) => {

@@ -11,15 +11,15 @@ const db={collection:col=>({doc:key=>({
   set:async value=>rows.set(key,value),
   updateIf:async(filter,updates)=>{const r=rows.get(key);if(!r||+r.expiresAt<=+filter.expiresAt.$gt||+r.lastActiveAt<=+filter.lastActiveAt.$gt)return false;Object.assign(r,updates);return true;}
 })})};
-const context=vm.createContext({Date:Clock,db,crypto,sessionPolicy,FieldValue:{serverTimestamp:()=>new Date(now)},ADMIN_SESSION_TTL_MS:sessionPolicy.MAX_MS});
+const context=vm.createContext({Date:Clock,db,crypto,sessionPolicy,FieldValue:{serverTimestamp:()=>new Date(now)},ADMIN_SESSION_TTL_MS:sessionPolicy.ADMIN_MAX_MS});
 vm.runInContext(extract('createSession')+'\n'+extract('resolveSession'),context);
 (async()=>{
  const owner=await context.createSession('owner','owner');assert.match(owner,/^[a-f0-9]{64}$/);assert(await context.resolveSession(owner));
- now+=15*60*1000-1;assert(await context.resolveSession(owner));assert.equal(+rows.get(owner).lastActiveAt,1800000000000,'background admin reads do not renew');
+ now+=15*60*1000-1;assert(await context.resolveSession(owner));assert.equal(+rows.get(sessionPolicy.tokenKey(owner)).lastActiveAt,1800000000000,'background admin reads do not renew');
  now++;assert.equal(await context.resolveSession(owner,true),null,'expired owner token cannot renew');
- const token=await context.createSession('active','staff');now+=60000;assert(await context.resolveSession(token,true));assert.equal(+rows.get(token).lastActiveAt,now);
+ const token=await context.createSession('active','staff');now+=60000;assert(await context.resolveSession(token,true));assert.equal(+rows.get(sessionPolicy.tokenKey(token)).lastActiveAt,now);
  staff.get('active').active=false;assert.equal(await context.resolveSession(token),null,'staff deactivation remains effective');
- const max=await context.createSession('owner','owner');rows.get(max).lastActiveAt=new Date(now+sessionPolicy.MAX_MS-1);now+=sessionPolicy.MAX_MS;assert.equal(await context.resolveSession(max),null);
+ const max=await context.createSession('owner','owner');rows.get(sessionPolicy.tokenKey(max)).lastActiveAt=new Date(now+sessionPolicy.ADMIN_MAX_MS-1);now+=sessionPolicy.ADMIN_MAX_MS;assert.equal(await context.resolveSession(max),null);
  const old='legacy';rows.set(old,{role:'owner',expiresAt:new Date(now+1000)});assert.equal(await context.resolveSession(old),null);
  const route=ast.body.find(x=>x.type==='ExpressionStatement'&&x.expression.type==='CallExpression'&&x.expression.callee.property?.name==='post'&&x.expression.arguments[0]?.value==='/admin/check-key');
  const handler=route.expression.arguments.at(-1);context.ADMIN_KEY='owner-secret';context.loginLocked=()=>false;context.safeEqual=(a,b)=>a===b;context.clearLoginFails=()=>{};context.recordLoginFail=()=>{};

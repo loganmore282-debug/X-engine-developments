@@ -1,16 +1,18 @@
 'use strict';
 // Member and admin session rules for Choco's OWN sign-in (no Firebase, no third party).
 //
-//   member: signs out after 1 hour without real interaction (IDLE_MS), and in any case 8 hours after the login (MAX_MS)
-//   admin : 15 minutes idle (ADMIN_IDLE_MS), 8 hours at most
+//   member: stays signed in, also after closing the app, until 7 days without using it (IDLE_MS), and in any case 30 days after the login (MAX_MS)
+//   admin : 15 minutes idle (ADMIN_IDLE_MS), 8 hours at most (ADMIN_MAX_MS)
 //
 // A login creates one record in `memberSessions`. The token handed to the app is 32 random bytes (256 bits); ONLY its SHA-256 is stored
 // (as the document id), so a copy of the database or of a backup does not contain a single usable token. Every request looks its record
 // up, so logging out, changing a password, a ban or a delete takes effect at once. Tokens are never logged.
 const crypto = require('crypto');
-const IDLE_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const IDLE_MS = 7 * DAY_MS;
 const ADMIN_IDLE_MS = 15 * 60 * 1000;
-const MAX_MS = 8 * 60 * 60 * 1000;
+const MAX_MS = 30 * DAY_MS;
+const ADMIN_MAX_MS = 8 * 60 * 60 * 1000;
 // One member may be signed in on a few devices at once (phone, tablet, a second browser); beyond this the OLDEST login is ended.
 const MAX_LIVE_SESSIONS = 8;
 const millis = value => value instanceof Date ? value.getTime() : Number(value) || Date.parse(value) || 0;
@@ -89,5 +91,5 @@ async function revokeAllMemberSessions(db, uid, exceptKey) {
   const snap = await db.collection('memberSessions').where('uid', '==', uid).get();
   await Promise.all(snap.docs.filter(d => d.id !== exceptKey && !d.data().revoked).map(d => d.ref.update({ revoked: true })));
 }
-module.exports = { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, MAX_LIVE_SESSIONS, validSession, tokenKey, newToken, looksLikeToken,
+module.exports = { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, ADMIN_MAX_MS, MAX_LIVE_SESSIONS, validSession, tokenKey, newToken, looksLikeToken,
   createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions, forgetSession };

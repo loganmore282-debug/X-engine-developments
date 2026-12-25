@@ -23,7 +23,7 @@ global.Date = FakeDate;
   h.ok = (c, m, x) => { checks++; assert.ok(c, m + (x === undefined ? '' : ' ' + JSON.stringify(x).slice(0, 500))); };
   h.eq = (a, b, m) => { checks++; try { assert.deepEqual(a, b); } catch (e) { throw new Error(m + ' -- got ' + JSON.stringify(a) + ', wanted ' + JSON.stringify(b)); } };
   h.sleep = sleep;
-  // NOTE: move the clock FORWARD only. A member's session ends 1 hour after its last request (8 hours in all): when the clock jumps further, h.call logs the member in again by itself (below), as the app would.
+  // NOTE: move the clock FORWARD only. A member's session ends 7 days after its last use (30 days in all): when the clock jumps further, h.call logs the member in again by itself (below), as the app would.
   h.setClock = ms => fs.writeFileSync(CLOCK, String(Math.round(ms)));            // shift the server's clock by ms
   h.setNow = iso => { const t = typeof iso === 'number' ? iso : Date.parse(iso); h.setClock(t - Date.now()); return sleep(60); };   // make the server believe it is `iso` (an absolute instant, e.g. 2026-09-13T20:59:50Z)
   h.start = async (env, keepDb) => {

@@ -110,16 +110,16 @@ const jump = ms => { T += ms; return h.setNow(T); };
   r = await h.call('POST', '/auth/session/logout', {}, s1); h.ok(r.s === 200, 'logging out twice (or with a dead token) still answers');
   r = await h.call('POST', '/auth/session/logout', {}); h.ok(r.s === 200, 'logging out with no token still answers');
 
-  // ── 7. expiry: idle 1 hour, absolute 8 hours ──
+  // ── 7. expiry: 7 days unused, 30 days in all ──
   const idle = (await login(CIN, PW)).j.token, busy = (await login(CIN, PW)).j.token;
   const now = T;
-  await jump(50 * 60e3); h.ok((await h.call('POST', '/auth/session/activity', {}, busy)).s === 200, 'activity ping at 50 minutes keeps a session alive');
-  await jump(20 * 60e3);
-  h.ok((await h.call('GET', '/account', null, idle)).s === 401, 'a session idle for over an hour has ended');
-  h.ok((await h.call('GET', '/account', null, busy)).s === 200, 'one that pinged 20 minutes ago is alive');
+  await jump(6 * 24 * HOUR); h.ok((await h.call('POST', '/auth/session/activity', {}, busy)).s === 200, 'activity ping after 6 days keeps a session alive');
+  await jump(2 * 24 * HOUR);
+  h.ok((await h.call('GET', '/account', null, idle)).s === 401, 'a session unused for over 7 days has ended');
+  h.ok((await h.call('GET', '/account', null, busy)).s === 200, 'one that was used 2 days ago is alive');
   let ping = T;
-  for (let i = 0; i < 8; i++) { ping += 55 * 60e3; await jump(55 * 60e3); const x = await h.call('POST', '/auth/session/activity', {}, busy); if (x.s !== 200) break; }
-  h.ok((await h.call('GET', '/account', null, busy)).s === 401, 'even one that is used every 55 minutes ends after 8 hours in all', (ping - now) / HOUR);
+  for (let i = 0; i < 5; i++) { ping += 5 * 24 * HOUR; await jump(5 * 24 * HOUR); const x = await h.call('POST', '/auth/session/activity', {}, busy); if (x.s !== 200) break; }
+  h.ok((await h.call('GET', '/account', null, busy)).s === 401, 'even one that is used every 5 days ends after 30 days in all', (ping - now) / HOUR);
   r = await login(CIN, PW); h.ok(r.s === 200, 'logging in again after expiry works');
 
   // ── 8. password change revokes the OTHER sessions; wrong current password is counted ──

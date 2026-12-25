@@ -989,7 +989,7 @@ function feeBandsOf(sett) { const b = sett && sett.withdrawFeeBands; return Arra
 const REGION_SETTING_DEFAULTS = Object.freeze({
   ug: Object.freeze({
     withdrawFeeBands: UG_FEE_BANDS,
-    minWithdraw: 50000, minDeposit: 180000, welcomeBonus: 30000, dailyCheckin: 3000,
+    minWithdraw: 5000, minDeposit: 15000, welcomeBonus: 30000, dailyCheckin: 100,   // the owner's figures (2026-12-25)
     depositMethod: 'marzpay', withdrawMethod: 'follow',
     turntableDailyMin: 1200, turntableDailyMax: 6000,
   }),
@@ -2345,7 +2345,7 @@ function logAdminAction(req, action, meta) {
 // logging in issues a random, short-lived session token (adminSessions)
 // instead of resending a password on every request, so deactivating or
 // resetting one account revokes only that person's access.
-const ADMIN_SESSION_TTL_MS = sessionPolicy.MAX_MS; // 8h maximum, plus 15 minute idle expiry
+const ADMIN_SESSION_TTL_MS = sessionPolicy.ADMIN_MAX_MS; // 8h maximum, plus 15 minute idle expiry
 // Used by /admin/login to run scryptVerify against SOMETHING even when the
 // username doesn't exist, so that path costs the same as a real wrong-
 // password attempt instead of returning near-instantly (timing side-channel).
@@ -5827,8 +5827,8 @@ async function bankpayAskOrder(depSnap, cfg) {
 }
 function bankpayReturnPage(ok, origin) {
   const dest = /^https?:\/\/[A-Za-z0-9.-]+(:\d{2,5})?$/.test(String(origin || '')) ? String(origin) : '';
-  const msg = ok ? 'Thank you, your payment is confirmed. Returning to the app...' : 'The payment was not completed. Returning to the app...';
-  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>' + (ok ? 'Payment received' : 'Payment') + '</h2><p>' + msg + '</p>'
+  const msg = ok === null ? 'Returning to the app. Your balance updates as soon as the payment is confirmed.' : ok ? 'Thank you, your payment is confirmed. Returning to the app...' : 'The payment was not completed. Returning to the app...';
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>' + (ok ? 'Payment received' : ok === null ? 'Thank you' : 'Payment') + '</h2><p>' + msg + '</p>'
     + (dest ? '<p><a href="' + dest + '" style="display:inline-block;background:#2f9e44;color:#fff;border-radius:24px;padding:13px 28px;text-decoration:none;font-weight:700">Back to the app</a></p><script>setTimeout(function(){location.replace(' + JSON.stringify(dest) + ')},1800)</script>'
       : '<p>You can close this page and go back to the app. Your balance updates as soon as the payment is confirmed.</p><script>setTimeout(function(){try{window.close()}catch(e){}},1800)</script>') + '</body>';
 }
@@ -5874,7 +5874,16 @@ app.post('/bankpay/notify', async (req, res) => {
   } catch (e) { console.error('bankpay notify:', e.message); res.status(500).type('text/plain').send('FAIL'); }
 });
 // A browser sent here (BankPay's page redirect, or someone opening the address): a plain thank-you page; the app learns the result from its own status check.
-app.get(['/bankpay/return', '/bankpay/notify'], (req, res) => {
+// It takes the member back to the app. BankPay does not say which order it was, so the app's address comes from the order number if there is one, else from the latest recharge.
+app.get(['/bankpay/return', '/bankpay/notify'], async (req, res) => {
+  let origin = '';
+  try {
+    const q = req.query || {}, no = String(q.orderNo || q.orderid || q.pay_orderid || '').slice(0, 60), col = db.collection('pendingDeposits');
+    let snap = no ? await col.where('ref', '==', no).limit(1).get() : null;
+    if (!snap || !snap.docs.length) snap = await col.where('provider', '==', 'bankpay').orderBy('createdAt', 'desc').limit(1).get();
+    origin = snap.docs.length ? snap.docs[0].data().returnOrigin || '' : '';
+  } catch (_) {}
+  if (origin) return res.set('Cache-Control', 'no-store').type('html').send(bankpayReturnPage(null, origin));
   res.set('Cache-Control', 'no-store').type('html').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>Thank you</h2><p>You can close this page and go back to the app. Your balance updates as soon as the payment is confirmed.</p></body>');
 });
 // Safety net: a member may leave right after paying and BankPay's notice may never arrive. Every sweep the server asks BankPay about the recent unpaid orders (the pending ones of the last 6 hours and the ones
@@ -12774,6 +12783,15 @@ async function retuneUgandaLadder() {
   _productsCacheTs = 0;
   return n;
 }
+// ONCE: a Uganda settings document that still holds the OLD built-in figures (saved along with some other change) takes the owner's new ones; a figure the owner chose stays.
+async function retuneUgandaMinimums() {
+  const mark = db.collection('meta').doc('ugMinimums20261225'); if ((await mark.get()).exists) return [];
+  const ref = db.collection('settings').doc(settingsDocId('ug')), snap = await ref.get(), d = snap.exists ? snap.data() : {}, up = {};
+  for (const [k, old] of [['minWithdraw', 50000], ['minDeposit', 180000], ['dailyCheckin', 3000]]) if (Number(d[k]) === old) up[k] = REGION_SETTING_DEFAULTS.ug[k];
+  if (Object.keys(up).length) { await ref.set(up, { merge: true }); _settingsCacheTs = 0; }
+  await mark.set({ ranAt: Date.now(), changed: Object.keys(up) });
+  return Object.keys(up);
+}
 connectMongo(MONGODB_URI)
   .then(() => {
     // Loopback only: the ONLY thing that reaches this process is nginx on the same machine. Listening on every interface would let anyone who can
@@ -12783,6 +12801,7 @@ connectMongo(MONGODB_URI)
     // Tag any record from before there were two countries (once per boot, in the background; a fresh database has nothing to tag).
     db.collection('meta').doc('regionMigration').get().then(m => { if (!m.exists) return migrateLegacyRegions().then(r => console.log('Region migration: ' + JSON.stringify(r))); }).catch(e => console.error('Region migration skipped:', e.message));
     retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message));
+    retuneUgandaMinimums().then(k => { if (k.length) console.log('Uganda minimums updated: ' + k.join(', ')); }).catch(e => console.error('Uganda minimums skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;
     const gracefulStop = sig => {

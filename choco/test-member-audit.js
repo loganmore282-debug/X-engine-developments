@@ -36,7 +36,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     // 4. withdraw: zero fee keeps the full amount, a double tap sends one request, a late answer does not pull the member to another page
     await p.evaluate(() => uiGo('withdraw', null, { fast: true })); await p.waitForTimeout(1000);
     await p.fill('#witAmount', '15,000'); await p.waitForTimeout(200);
-    ok(/You receive[\s\S]*15,000/.test(await p.locator('#wdFee').innerText()) && /-UGX.0|-UGX 0/.test((await p.locator('#wdFee').innerText()).replace(/\u00a0/g, ' ')), 'zero-fee preview does not subtract 15%: ' + (await p.locator('#wdFee').innerText()).replace(/\n/g, ' '));
+    ok(/You receive[\s\S]*15,000/.test(await p.locator('#wdFee').innerText()) && /Service fee[^\n]*\s+UGX 0/.test((await p.locator('#wdFee').innerText()).replace(/\u00a0/g, ' ')), 'zero-fee preview does not subtract 15%: ' + (await p.locator('#wdFee').innerText()).replace(/\n/g, ' '));
     let release; const hold = new Promise(r => { release = r; }); env.posts.length = 0;
     env.routes['/withdraw/request'] = async () => { await hold; return { status: 'success', net: 15000 }; };
     // this member has a PIN, so it is asked for (admin switch off or on); a double tap opens one PIN sheet, and a quick PIN sends one request

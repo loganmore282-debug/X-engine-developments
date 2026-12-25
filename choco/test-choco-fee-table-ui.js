@@ -26,7 +26,7 @@ async function run(rk) {
     ok(await p.evaluate(() => getComputedStyle(document.querySelector('.status-scrim')).display === 'none'), 'no light band over the dark sign-in page');
     await p.evaluate(() => showAuthTab('register')); await p.fill('#regPhone', phone); await p.fill('#regPassword', PW); await p.fill('#regPassword2', PW); if (await p.locator('#regTermsBox').getAttribute('aria-checked') !== 'true') await p.locator('#regTermsBox').click();
     await p.click('#regBtn'); await p.waitForFunction(() => STATE.user && STATE.page === 'home' && getComputedStyle(document.getElementById('app')).display !== 'none', null, { timeout: 15000 }); await p.waitForTimeout(1200);
-    const uid = await p.evaluate(() => STATE.user.uid), tok = () => p.evaluate(() => JSON.parse(sessionStorage.getItem('choco_auth_session')).token), acc = async () => (await h.call('GET', '/account', null, await tok())).j.account;
+    const uid = await p.evaluate(() => STATE.user.uid), tok = () => p.evaluate(() => JSON.parse(localStorage.getItem('choco_auth_session')).token), acc = async () => (await h.call('GET', '/account', null, await tok())).j.account;
     await h.admin('POST', '/admin/deposit', { userId: uid, amount: 500000 }, rk); await h.admin('POST', '/admin/wheel/grant-tokens', { userId: uid, count: 3 }, rk);
     // buy, set a PIN, save the payout number
     await go('product', { key: await p.evaluate(() => STATE.products[0].key) }, 500); await p.locator('.sticky-cta button,.sticky-cta a').first().click(); await p.waitForTimeout(500); await p.click('#buyConfirmBtn'); await p.waitForTimeout(1500);
@@ -41,11 +41,18 @@ async function run(rk) {
       t = await fee('4000'); ok(/—/.test(t), 'UG: an amount outside the table shows a dash', t);
       ok(await p.evaluate(() => !!document.querySelector('.fee-link')), 'UG: there is a Fee rates link');
       { const ht = await p.evaluate(() => [...document.querySelectorAll('.help-txt')].map(e => e.innerText).join(' | ')); ok(/Minimum\s+UGX\s*5,000/.test(ht) && /maximum\s+UGX\s*7,000,000/.test(ht), 'UG: the hint states the table minimum and maximum', ht); }
-      await p.click('.fee-link'); await p.waitForTimeout(500);
+      { const q = await p.$$eval('.quick-amts [data-amt]', b => b.map(x => Number(x.dataset.amt))); ok(JSON.stringify(q) === JSON.stringify([5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000]), 'UG: quick amounts go from 5,000 to 2,000,000', q); }
+      await p.click('.quick-amts [data-amt="50000"]'); ok(await p.inputValue('#witAmount') === '50,000' && await p.$$eval('.quick-amts .on', b => b.map(x => x.dataset.amt).join()) === '50000', 'UG: a quick amount fills the box and lights up');
+      await p.fill('#witAmount', '60000'); ok(await p.locator('.quick-amts .on').count() === 0, 'UG: typing another amount turns it off');
+      await p.fill('#witAmount', '6000000'); await p.click('#witSubmitBtn'); await p.waitForTimeout(400); ok(await p.locator('#pinSheet').count() === 0, 'UG: more than the balance never reaches the PIN');
+      await p.fill('#witAmount', '50000'); await p.click('.fee-link'); await p.waitForTimeout(500);
+      ok(/45,001/.test(await p.locator('#feeRates .fr-r.on').innerText()) && /41,000/.test(await p.locator('#feeRates .fr-sum').innerText()), 'UG: the row of the typed amount is marked, with what the member receives');
+      { const b = await p.evaluate(() => { const e = document.querySelector('#feeRates .btn').getBoundingClientRect(); return [e.bottom, innerHeight]; }); ok(b[0] <= b[1], 'UG: the sheet fits on the screen', b); }
       ok(await p.locator('#feeRates .fr-r').count() === 12, 'UG: the Fee rates sheet lists the 12 rows', await p.locator('#feeRates .fr-r').count());
       ok(/2,000/.test(await p.locator('#feeRates .fr-r').first().innerText()) && /5,000/.test(await p.locator('#feeRates .fr-r').first().innerText()), 'UG: the first row is 5,000 to 7,500 with fee 2,000');
       await p.evaluate(() => uiCloseSheets(true)); await p.waitForTimeout(400);
       await p.fill('#witAmount', '4000'); await p.click('#witSubmitBtn'); await p.waitForTimeout(400); ok(await p.locator('#pinSheet').count() === 0, 'UG: an amount outside the table never reaches the PIN');
+      await go('deposit', null, 700); { const q = await p.$$eval('[data-panel="mm"] [data-amt]', b => b.map(x => Number(x.dataset.amt))); ok(q.length === 9 && q[0] === 15000 && q[8] === 1000000, 'UG: recharge quick amounts go from 15,000 to 1,000,000', q); }
     } else {
       const t = await fee('10000'); ok(/%/.test(t), 'CI: the percentage is shown', t); ok(!(await p.evaluate(() => !!document.querySelector('.fee-link'))), 'CI: no Fee rates link');
     }

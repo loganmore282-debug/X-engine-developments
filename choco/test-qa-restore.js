@@ -8,9 +8,9 @@ const L = require('./test-qa-lib');
     for (const rk of ['ug', 'ci']) {
       const m = await h.signup(rk === 'ug' ? h.UG(971) : h.CI(971), { fund: 50000 });
       const p = await qa.page({ region: rk, member: m, width: 390, height: 844, wait: 2500 });
-      ok(await p.evaluate(() => !!sessionStorage.getItem('choco_auth_session')), rk + ': signed in to start with');
+      ok(await p.evaluate(() => !!localStorage.getItem('choco_auth_session')), rk + ': signed in to start with');
       p.setServerDown(true); await p.evaluate(() => { Object.keys(sessionStorage).filter(k => k !== 'choco_auth_session').forEach(k => sessionStorage.removeItem(k)); }); await p.reload(); await p.waitForTimeout(3500);
-      ok(await p.evaluate(() => !!sessionStorage.getItem('choco_auth_session')), rk + ': the session is still saved with the server down');
+      ok(await p.evaluate(() => !!localStorage.getItem('choco_auth_session')), rk + ': the session is still saved with the server down');
       ok(await p.evaluate(() => !!document.getElementById('retryScreen')), rk + ': the "Try again" screen is shown');
       p.setServerDown(false); await p.locator('#retryBtn').click(); await p.waitForTimeout(3500);
       ok(await p.evaluate(() => !document.getElementById('retryScreen') && document.getElementById('app').style.display !== 'none'), rk + ': Try again opens the app again, no password typed');

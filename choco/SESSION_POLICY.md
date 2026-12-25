@@ -1,14 +1,18 @@
 # Browser session and navigation update
 
-The member panel signs out after 1 hour without real interaction; the admin
-panel retains its 15-minute inactivity timeout. Both retain an 8-hour maximum
-session. Keyboard, touch, pointer and wheel input count as
-activity. Polling, visibility changes and simply leaving a tab open do not.
-Expiry is checked again when a suspended tab returns, before new activity
-can renew it. Old sessions without the new metadata require a fresh login.
+The member stays signed in, also after closing the app or restarting the phone,
+until 7 days pass without using it, and 30 days at most after the login (owner's
+request: "why everytime logging in, can't it save login for some time"). The
+admin panel keeps its 15-minute inactivity timeout and 8-hour maximum. Keyboard,
+touch, pointer and wheel input count as activity. Polling, visibility changes
+and simply leaving a tab open do not. Expiry is checked again when a suspended
+tab returns, before new activity can renew it.
 
-Member Firebase persistence and the personal account snapshot use tab session
-storage. Static images and application assets retain their normal caches.
+The member's session token (`choco_auth_session`) and its activity record
+(`choco_member_session`) are in localStorage, shared by all tabs: a tab only
+removes or uses the record of its OWN login. The personal account snapshot stays
+in tab session storage. Log out, a password change, a ban or a delete ends the
+session on the server at once.
 Silent stored-password login is disabled; autofill can still help the user
 enter credentials. Deliberate logout suppresses autofill auto-submit; idle
 expiry retains the existing picker-assisted re-authentication behaviour.
@@ -20,9 +24,8 @@ opaque expiring token, like staff login. Existing non-browser master-key API
 integration remains supported. No payment transaction is cancelled by logout;
 provider callbacks and reconciliation still run server-side.
 
-`session-policy.js` exports `IDLE_MS` (1 hour) for members and `ADMIN_IDLE_MS`
-(15 minutes) for admins. Admin validation and activity updates explicitly use
-the admin limit; `MAX_MS` remains 8 hours for both. Each panel's inline idle
+`session-policy.js` exports `IDLE_MS` (7 days) and `MAX_MS` (30 days) for members,
+`ADMIN_IDLE_MS` (15 minutes) and `ADMIN_MAX_MS` (8 hours) for admins. Each panel's inline idle
 controller matches its server limit. Changing the member limit does not reset
 the original login time or revive a revoked session.
 

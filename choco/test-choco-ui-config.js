@@ -56,8 +56,8 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|jeton)\b/i;
     const dup = await h.post(ug, '/checkin'); h.ok(dup.s !== 200 || (await h.balance(ug)) - b === rewards[day], 'a second tap the same day pays nothing more', dup.j);
   }
   h.eq(rewards, [1000, 2000, 3000, 500 * 6 === 3000 ? 3000 : rewards[3]].slice(0, 3).concat([rewards[3]]), 'the ladder pays 1000 / 2000 / 3000 for days 1-3');
-  h.eq(rewards[3], 3000, 'day 4 is not on the ladder: the normal daily reward (UGX 3,000 default)');
-  r = await h.get(ug, '/checkin/status'); h.ok(r.j.claimedToday === true && r.j.streak === 4 && JSON.stringify(r.j.claimedDays) === '[5,6,7,8]' && r.j.rewardToday === 3000 && r.j.points === 2, 'the calendar shows 5-8 March, streak 4', r.j);
+  h.eq(rewards[3], 100, 'day 4 is not on the ladder: the normal daily reward (UGX 100 default)');
+  r = await h.get(ug, '/checkin/status'); h.ok(r.j.claimedToday === true && r.j.streak === 4 && JSON.stringify(r.j.claimedDays) === '[5,6,7,8]' && r.j.rewardToday === 100 && r.j.points === 2, 'the calendar shows 5-8 March, streak 4', r.j);
   r = await h.get(ug, '/checkin/status?month=2027-02'); h.eq(r.j.claimedDays, [], 'a month with no check-ins'); h.eq(r.j.daysInMonth, 28, 'February has 28 days in 2027');
   r = await h.get(ug, '/checkin/status?month=2027-13'); h.ok(r.s === 400 && r.j.code === 'INVALID_MONTH', 'bad month', r.j);
   await h.setNow(Date.parse('2027-03-05T09:00:00Z') + 6 * 86400000);   // skip March 10, 11

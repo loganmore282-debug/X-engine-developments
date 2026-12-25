@@ -60,7 +60,7 @@ async function start(opts) {
     await page.route(/fonts\.googleapis|fonts\.gstatic/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     await ctx.addInitScript("try{localStorage.setItem('choco_region','" + region + "');}catch(e){}");
     if (o.member && !o.signedOut) {
-      const s = await qa.session(o.member); await ctx.addInitScript('try{sessionStorage.setItem("choco_auth_session",' + JSON.stringify(JSON.stringify(s)) + ');}catch(e){}');
+      const s = await qa.session(o.member); await ctx.addInitScript('try{localStorage.setItem("choco_auth_session",' + JSON.stringify(JSON.stringify(s)) + ');}catch(e){}');
     }
     if (o.init) await ctx.addInitScript(o.init);
     if (!o.nogoto) { await page.goto((o.admin ? qa.adminUrl : qa.userUrl) + (o.hash || ''), { waitUntil: 'commit' }); await page.waitForTimeout(o.wait || 2500); }

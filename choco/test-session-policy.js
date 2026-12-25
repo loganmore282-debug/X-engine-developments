@@ -2,10 +2,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, validSession, tokenKey, looksLikeToken, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions } = require('./session-policy');
-assert.equal(IDLE_MS, 60 * 60 * 1000, 'member inactivity limit is exactly one hour');
+const { IDLE_MS, ADMIN_IDLE_MS, MAX_MS, ADMIN_MAX_MS, validSession, tokenKey, looksLikeToken, createMemberSession, checkMemberSession, revokeMemberSession, revokeAllMemberSessions } = require('./session-policy');
+assert.equal(IDLE_MS, 7 * 86400000, 'a member stays signed in until 7 days without use');
+assert.equal(MAX_MS, 30 * 86400000, 'and 30 days at most');
+assert.equal(ADMIN_MAX_MS, 8 * 60 * 60 * 1000, 'an admin login still ends after 8 hours');
 assert.equal(ADMIN_IDLE_MS, 15 * 60 * 1000, 'admin inactivity remains fifteen minutes');
-assert.equal(MAX_MS, 8 * 60 * 60 * 1000, 'absolute lifetime remains eight hours');
 // A tiny stand-in for the database: documents by id, `where('uid','==',x).get()`, set / update / updateIf.
 function fakeDb(){
   const rows = new Map();
@@ -41,8 +42,8 @@ async function serverChecks(){
   const active = await mk('active-member'), touch = now + 45 * 60 * 1000;
   assert(await checkMemberSession(db, active, false, now));
   assert(await checkMemberSession(db, active, true, touch), 'interaction after 45 minutes renews a member session');
-  assert(await checkMemberSession(db, active, false, touch + 60 * 60 * 1000 - 1));
-  assert.ok(!(await checkMemberSession(db, active, true, touch + 60 * 60 * 1000)), 'late activity cannot revive the renewed session');
+  assert(await checkMemberSession(db, active, false, touch + IDLE_MS - 1));
+  assert.ok(!(await checkMemberSession(db, active, true, touch + IDLE_MS)), 'late activity cannot revive the renewed session');
   const login = now + IDLE_MS + 1000, fresh = await mk('fresh-member', login);
   assert(await checkMemberSession(db, fresh, true, login));
   for(let t=login+60000;t<login+MAX_MS;t+=60000) assert(await checkMemberSession(db,fresh,true,t));
@@ -59,19 +60,20 @@ async function serverChecks(){
   assert.equal(validSession({expiresAt:new Date(now+MAX_MS)},now),false,'sessions without activity metadata do not count as live');
   assert.equal(tokenKey(token)===tokenKey(active),false);
 }
-function clientChecks(panel, idleMs){
+function clientChecks(panel, idleMs, MAX_MS){
   const built = process.argv.includes('--built');
   const html = fs.readFileSync(__dirname+(built?'/user/index.html':'/user-src/index.html'),'utf8');
   if (built) assert.equal(html,fs.readFileSync(__dirname+'/user/share.html','utf8'),'referral entry ships the same member policy');
   const user = html.match(/<script data-choco-idle>([\s\S]*?)<\/script>/)[1];
   const admin = fs.readFileSync(__dirname+'/admin-src/index.html','utf8').match(/<script data-choco-idle>([\s\S]*?)<\/script>/)[1];
-  assert(user.includes('IDLE = 60 * 60 * 1000'));
+  assert(user.includes('IDLE = 7 * 24 * 60 * 60 * 1000, MAX = 30 * 24 * 60 * 60 * 1000'));
   assert(admin.includes('IDLE = 15 * 60 * 1000'));
   let now=1800000000000, expired=0, pulses=0;
   const listeners={},store=new Map();
   const document={hidden:false,addEventListener:(name,fn)=>listeners[name]=fn};
   const window={addEventListener:(name,fn)=>listeners[name]=fn};
-  const context={window,document,Date:{now:()=>now},Number,JSON,Promise,setInterval:()=>1,clearInterval:()=>{},sessionStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)}};
+  const storage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  const context={window,document,Date:{now:()=>now},Number,JSON,Promise,setInterval:()=>1,clearInterval:()=>{},[panel === 'user' ? 'localStorage' : 'sessionStorage']:storage};
   vm.runInNewContext(panel === 'user' ? user : admin,context);
   const session=window.createChocoIdleSession('test',()=>expired++,()=>pulses++);
   assert(session.begin('alice',now,true));assert.equal(pulses,1);
@@ -98,4 +100,4 @@ function clientChecks(panel, idleMs){
   assert.equal(session.begin('legacy',0,false),false);
   store.set('test',JSON.stringify({identity:'corrupt',started:now}));assert.equal(session.begin('corrupt',now,false),false);
 }
-(async()=>{await serverChecks();clientChecks('user',60*60*1000);clientChecks('admin',15*60*1000);console.log('PASS: member 1-hour/admin 15-minute idle limits, 8-hour maximum, activity-only renewal, refresh/hidden tabs, revocation, migration and account isolation');})().catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{await serverChecks();clientChecks('user',IDLE_MS,MAX_MS);clientChecks('admin',ADMIN_IDLE_MS,ADMIN_MAX_MS);console.log('PASS: member 7-day/admin 15-minute idle limits, 30-day/8-hour maximum, activity-only renewal, refresh/hidden tabs, revocation, migration and account isolation');})().catch(e=>{console.error(e);process.exitCode=1;});
