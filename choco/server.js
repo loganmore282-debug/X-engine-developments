@@ -4,6 +4,7 @@ if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = String(Mat
 const sessionPolicy = require('./session-policy');
 const { createFailGuard } = require('./security-guard');
 const webPush     = require('./push'); // admin alerts: standard Web Push, no Firebase
+const bankpay     = require('./bankpay'); // BankPay gateway (Uganda): hosted payment page + payouts
 const express     = require('express');
 const cors        = require('cors');
 const crypto      = require('crypto');
@@ -464,7 +465,7 @@ const REGIONS = Object.freeze({
     key: 'ug', name: 'Uganda', currency: 'UGX', dialCode: '256',
     localLength: 9, prefixes: ['7'], utcOffsetMin: 180, timeZone: 'Africa/Kampala',
     active: true, isDefault: false, languages: ['en'], defaultLang: 'en',
-    gateways: ['marzpay', 'pesajet'], payoutTypes: Object.freeze({ 'MTN Mobile Money': 'wallet', 'Airtel Money': 'wallet' }),
+    gateways: ['marzpay', 'pesajet', 'bankpay'], payoutTypes: Object.freeze({ 'MTN Mobile Money': 'wallet', 'Airtel Money': 'wallet' }),
   }),
   ci: Object.freeze({
     key: 'ci', name: "Côte d'Ivoire", currency: 'XOF', dialCode: '225',
@@ -700,7 +701,7 @@ app.use((req, res, next) => {
 
 // ── MAINTENANCE GATE ──
 const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team'];
-const GUARD_EXEMPT = new Set(['/', '/health', '/deposit/callback', '/withdraw/callback', '/pesajet/webhook']);
+const GUARD_EXEMPT = new Set(['/', '/health', '/deposit/callback', '/withdraw/callback', '/pesajet/webhook', '/bankpay/notify', '/bankpay/payout-notify', '/bankpay/return']);
 // The platform's name, as the owner last set it in Admin -> Settings. Every
 // server-side string that names the app goes through here rather than
 // spelling it out, so renaming the app is one field and not a code change.
@@ -918,6 +919,8 @@ const DEFAULT_SETTINGS = {
   // path; there is no PAY A/PAY B choice left for a member to make. Never
   // read this field raw -- always go through depositProvider().
   depositMethod: 'marzpay',
+  // BankPay (Uganda): the payment type its hosted page is opened with, the email its payout form needs (a contact address, not a secret) and whether the wallet number is sent with a leading 0.
+  bankpayBankcode: 'bank', bankpayPayoutEmail: '', bankpayPayoutZero: true,
   // Owner, after the first version tied payouts to depositMethod: "yeah it
   // can also work and vice versa" -- so the two directions are separable.
   // 'follow' keeps the original behaviour (payouts do whatever deposits do,
@@ -1074,7 +1077,7 @@ function dropSettingsCache() { _settingsCache.clear(); _settingsEpoch++; }
 // the historical default -- rather than silently landing on 'manual',
 // which would divert real money to admin-managed numbers nobody expects.
 function normalizeProviderValue(v) {
-  if (v === 'pesajet' || v === 'manual') return v;
+  if (v === 'pesajet' || v === 'manual' || v === 'bankpay') return v;
   return 'marzpay';
 }
 // The single place that decides which real payment path a DEPOSIT uses.
@@ -1090,7 +1093,7 @@ function depositProvider(sett) {
 // historical default, same as every other unrecognized value.
 function depositAutomaticProvider(sett) {
   const p = depositProvider(sett);
-  return (p === 'pesajet') ? p : 'marzpay';
+  return (p === 'pesajet' || p === 'bankpay') ? p : 'marzpay';
 }
 // The single place that decides which real payment path a WITHDRAWAL
 // (payout) uses. 'follow' defers to depositProvider() -- everything else
@@ -1110,6 +1113,7 @@ function marzMarket(region) {
 const GATEWAY_DIAL_CODES = Object.freeze({
   marzpay: Object.keys(MARZPAY_MARKETS),
   pesajet: ['256'],
+  bankpay: ['256'],
 });
 function gatewayServesDial(gateway, dial) {
   const allowed = GATEWAY_DIAL_CODES[gateway];
@@ -3964,6 +3968,7 @@ app.get('/public/settings', async (req, res) => {
     // no reason to hand every member's phone the list of domains that can
     // reach this backend, so it is dropped here alongside maintenanceMsg.
     const { maintenanceMsg, allowedOrigins, turntableSlices, ...rest } = s;   // the chances stay private: the wheel's amounts come from /turntable/status
+    delete rest.bankpayPayoutEmail;
     for (const k of features.privateKeys) delete rest[k];   // the new feature configs are served in their own shapes (settings.ui, launchDate, ...), never raw
     const payChs = await activePayChannels();
     const manualPayOn = payChs.length > 0;
@@ -5583,6 +5588,9 @@ app.post('/deposit/marzpay', async (req, res) => {
     }
     _depCreateDebounce.set(userId, Date.now());
 
+    // BankPay: the member pays on BankPay's own page, so the order is made FIRST and the answer carries that page's address.
+    if (provider === 'bankpay') return await bankpayStartDeposit(req, res, { userId, uSnap, sett, amt, phone });
+
     const ref = await uniqueRef('S');
     const marzReference = crypto.randomUUID();
     const { date, time } = nowStr();
@@ -5719,6 +5727,358 @@ app.post('/deposit/marzpay', async (req, res) => {
     console.error('Deposit error:', e.message);
     if (!res.headersSent) res.status(500).json({ status: 'error', message: PROVIDER_BUSY_MSG });
   }
+});
+// ═══════════════════════════════════════════
+// BANKPAY (Uganda). The member pays on BankPay's own hosted page and comes back; the money is booked ONLY when BankPay says it was paid
+// (its signed notice, or our own query of the order), once, for the amount BankPay says was paid. See bankpay.js and CLAUDE.md "BankPay".
+// Merchant id + key live ONLY in the server's environment (BANKPAY_MEMBER_ID, BANKPAY_KEY: deploy/set-secret.sh); the admin panel never holds them.
+// ═══════════════════════════════════════════
+const BANKPAY_ORDER_MS = 60 * 60 * 1000;
+function bankpayCfg(sett) {
+  const memberId = String(process.env.BANKPAY_MEMBER_ID || '').trim(), key = String(process.env.BANKPAY_KEY || '').trim();
+  if (!memberId || !key) return null;
+  return { memberId, key, base: String(process.env.BANKPAY_BASE || 'https://pay.bankpay.cfd'), bankcode: String((sett && sett.bankpayBankcode) || 'bank'), currency: 'UGX', timeoutMs: 15000 };
+}
+// The address BankPay calls back. A fixed PUBLIC_URL wins; otherwise the address this request came to (and the last one seen, for payouts sent by the automatic sender).
+let _bankpayHostSeen = '';
+app.use((req, res, next) => {
+  try { const h = req.get('host'); if (h && !PUBLIC_URL) _bankpayHostSeen = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim() + '://' + h; } catch (_) {}
+  next();
+});
+function bankpayBase(req) {
+  if (PUBLIC_URL) return PUBLIC_URL;
+  if (req && req.get && req.get('host')) return (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim() + '://' + req.get('host');
+  return _bankpayHostSeen;
+}
+// The payer's own number is offered to BankPay's page as its default (the member can change it there): "0" + nine digits.
+function bankpayPayerMobile(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('256') && d.length > 9) d = d.slice(3);
+  d = d.replace(/^0+/, '');
+  return /^7\d{8}$/.test(d) ? '0' + d : '';
+}
+const _bankpayQueryAt = new Map();
+function bankpayTrimMap(m, ttl) { if (m.size > 20000) for (const [k, t] of m) if (Date.now() - t > ttl) m.delete(k); }
+// The Records row: "Pending Payment" first, then Success (creditDeposit updates the same row by depositId) or Failed (markDepositFailed).
+async function bankpayLedgerPending(depId, userId, amount, ref) {
+  try {
+    const { date, time } = nowStr();
+    await db.collection('transactions').add({
+      userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Pending Payment (${fmtMoney(amount)})`,
+      amount, displayAmount: amount, status: 'pending', date, time, ref, depositId: depId, createdAt: FieldValue.serverTimestamp()
+    });
+  } catch (e) { console.error('BankPay ledger row not written for', depId, e.message); }
+}
+// Step one of a recharge through BankPay: make the order, answer with BankPay's payment page address. Called from /deposit/marzpay once every check there has passed.
+async function bankpayStartDeposit(req, res, { userId, uSnap, sett, amt, phone }) {
+  const cfg = bankpayCfg(sett);
+  if (!cfg) return res.status(400).json({ status: 'error', message: 'Recharges are not available right now.' });
+  const ref = await uniqueRef('S'), { date, time } = nowStr(), now = Date.now();
+  const depRef = db.collection('pendingDeposits').doc();
+  await depRef.set({
+    userId, phone, method: 'bankpay', provider: 'bankpay', amount: amt, ref, status: 'pending',
+    commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [], regionKey: currentRegionKey(), date, time,
+    expiresAt: new Date(now + BANKPAY_ORDER_MS), createdAt: FieldValue.serverTimestamp(),
+    returnOrigin: /^https?:\/\/[A-Za-z0-9.-]+(:\d{2,5})?$/.test(String(req.get('origin') || '')) ? String(req.get('origin')) : '',
+  });
+  const base = bankpayBase(req);
+  // BankPay's FAQ: pay_callbackurl cannot be blank and must be the same address as pay_notifyurl.
+  const made = await bankpay.createOrder(cfg, { orderId: ref, amount: amt, notifyUrl: base + '/bankpay/notify', callbackUrl: base + '/bankpay/notify', atMs: now, mobile: bankpayPayerMobile(phone || uSnap.data().phone) });
+  if (!made.ok) {
+    console.error('BankPay order refused for', ref, made.message);
+    await markDepositFailed(depRef, userId, 'The payment service refused the order');
+    return res.status(502).json({ status: 'error', message: PROVIDER_BUSY_MSG });
+  }
+  await depRef.update({ payUrl: made.payUrl, transId: made.transId || '', bankpayCreateAnswer: String(made.raw || '').slice(0, 400) }).catch(() => {});
+  await bankpayLedgerPending(depRef.id, userId, amt, ref);
+  return res.json({ status: 'success', depositId: depRef.id, reference: ref, redirectUrl: made.payUrl, message: 'Opening the payment page.' });
+}
+// What BankPay says was PAID is what is booked (its own payAmount), once, under a lock: the notice, the member's own check and the sweep all land here.
+async function bankpaySettle(depId, paidAmount, transId, source) {
+  return withLock('bankpay:' + depId, async () => {
+    const ref = db.collection('pendingDeposits').doc(depId), snap = await ref.get();
+    if (!snap.exists || snap.data().provider !== 'bankpay') return false;
+    if (depositFullyCredited(snap.data())) return true;
+    const paid = Math.round(Number(paidAmount) * 100) / 100;
+    if (!(paid > 0) || paid > MAX_MONEY_AMOUNT) return false;
+    const upd = { transId: String(transId || '').slice(0, 80), paidVia: source };
+    if (paid !== Number(snap.data().amount)) { upd.requestedAmount = Number(snap.data().amount) || 0; upd.amount = paid; }
+    await ref.update(upd);
+    return creditDeposit(await ref.get());
+  });
+}
+// Writes down what BankPay answered the last time it was asked about an order, so the admin SEES why a row is still unpaid.
+async function bankpayNoteOrder(ref, d, q) {
+  try {
+    const upd = { bankpayCheckedAt: Date.now(), bankpayStateText: q.ok ? String(q.stateText || q.state || '') : ('no answer from BankPay: ' + (q.raw || 'empty')) };
+    if (q.ok && q.transId && !d.transId) upd.transId = q.transId;
+    await ref.update(upd);
+  } catch (_) {}
+}
+// Asks BankPay about one recharge and acts on the answer: paid -> credited once, closed -> failed. Returns 'credited' | 'failed' | 'wait' | 'noanswer'.
+async function bankpayAskOrder(depSnap, cfg) {
+  const d = depSnap.data();
+  const q = await bankpay.queryOrder(cfg, d.ref);
+  await bankpayNoteOrder(depSnap.ref, d, q);
+  if (!q.ok) return 'noanswer';
+  if (q.paid && q.amount > 0) return (await bankpaySettle(depSnap.id, q.amount, q.transId, 'query')) ? 'credited' : 'wait';
+  if (q.closed && d.status === 'pending') { await markDepositFailed(depSnap.ref, d.userId, 'The payment page expired or no payment channel was available. Please try again.'); return 'failed'; }
+  return 'wait';
+}
+function bankpayReturnPage(ok, origin) {
+  const dest = /^https?:\/\/[A-Za-z0-9.-]+(:\d{2,5})?$/.test(String(origin || '')) ? String(origin) : '';
+  const msg = ok ? 'Thank you, your payment is confirmed. Returning to the app...' : 'The payment was not completed. Returning to the app...';
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>' + (ok ? 'Payment received' : 'Payment') + '</h2><p>' + msg + '</p>'
+    + (dest ? '<p><a href="' + dest + '" style="display:inline-block;background:#2f9e44;color:#fff;border-radius:24px;padding:13px 28px;text-decoration:none;font-weight:700">Back to the app</a></p><script>setTimeout(function(){location.replace(' + JSON.stringify(dest) + ')},1800)</script>'
+      : '<p>You can close this page and go back to the app. Your balance updates as soon as the payment is confirmed.</p><script>setTimeout(function(){try{window.close()}catch(e){}},1800)</script>') + '</body>';
+}
+// Every call that reaches a BankPay address is written down (latest 300), so "BankPay never called us" and "BankPay called but we refused it" can be told apart in Admin > Payment.
+async function bankpayLog(kind, req, result, extra) {
+  try {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    let body = ''; try { body = JSON.stringify(b).slice(0, 700); } catch (_) {}
+    await db.collection('bankpayLog').add(Object.assign({
+      at: Date.now(), kind, method: req.method, result: String(result || '').slice(0, 200), ip: String(req.ip || '').slice(0, 64), body,
+      order: String(b.orderNo || b.orderid || '').slice(0, 60),
+    }, extra || {}));
+  } catch (_) {}
+}
+async function pruneBankpayLog() {
+  try {
+    const snap = await db.collection('bankpayLog').orderBy('at', 'desc').limit(400).get();
+    for (const d of (snap.docs || []).slice(300)) await d.ref.delete();
+  } catch (_) {}
+}
+// BankPay calls this (form POST) when an order is paid or failed. Only an authentic call (signature over memId, orderNo, transId, payAmount, datetime, code) is acted on; the answer is the text OK.
+app.post('/bankpay/notify', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const wantsPage = /text\/html/.test(String(req.get('accept') || ''));   // a browser sent back from BankPay's page, not BankPay's server
+  try {
+    const cfg = bankpayCfg(await getSettings()), b = req.body || {};
+    if (!cfg) { bankpayLog('deposit-notify', req, 'refused: BankPay is not connected on this server'); return res.status(400).type('text/plain').send('FAIL'); }
+    if (!bankpay.verifyNotify(b, cfg.key)) { bankpayLog('deposit-notify', req, 'refused: bad signature'); return res.status(400).type('text/plain').send('FAIL'); }
+    if (String(b.memId) !== cfg.memberId) { bankpayLog('deposit-notify', req, 'refused: wrong merchant id'); return res.status(400).type('text/plain').send('FAIL'); }
+    const snap = await db.collection('pendingDeposits').where('ref', '==', String(b.orderNo || '')).limit(1).get();
+    const doc = snap.docs && snap.docs[0];
+    if (!doc || doc.data().provider !== 'bankpay') { bankpayLog('deposit-notify', req, 'ignored: no BankPay order here with that number'); return wantsPage ? res.type('html').send(bankpayReturnPage(true, '')) : res.type('text/plain').send('OK'); }
+    const origin = doc.data().returnOrigin || '';
+    if (String(b.code) === '1') {
+      const ok = await bankpaySettle(doc.id, b.payAmount, b.transId, 'notify');
+      bankpayLog('deposit-notify', req, ok ? 'paid: credited ' + String(b.payAmount) : 'paid notice, but crediting FAILED (will be asked again)', { depositId: doc.id });
+      if (!ok) return res.status(500).type('text/plain').send('FAIL');
+      return wantsPage ? res.type('html').send(bankpayReturnPage(true, origin)) : res.type('text/plain').send('OK');
+    }
+    bankpayLog('deposit-notify', req, 'failed notice: ' + stripHtml(String(b.msg || 'code ' + b.code)).slice(0, 80), { depositId: doc.id });
+    await markDepositFailed(doc.ref, doc.data().userId, stripHtml(String(b.msg || 'The payment was not completed')).slice(0, 160));
+    return wantsPage ? res.type('html').send(bankpayReturnPage(false, origin)) : res.type('text/plain').send('OK');
+  } catch (e) { console.error('bankpay notify:', e.message); res.status(500).type('text/plain').send('FAIL'); }
+});
+// A browser sent here (BankPay's page redirect, or someone opening the address): a plain thank-you page; the app learns the result from its own status check.
+app.get(['/bankpay/return', '/bankpay/notify'], (req, res) => {
+  res.set('Cache-Control', 'no-store').type('html').send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payment</title><body style="font-family:sans-serif;text-align:center;padding:48px 20px;color:#1a1a1a"><h2>Thank you</h2><p>You can close this page and go back to the app. Your balance updates as soon as the payment is confirmed.</p></body>');
+});
+// Safety net: a member may leave right after paying and BankPay's notice may never arrive. Every sweep the server asks BankPay about the recent unpaid orders (the pending ones of the last 6 hours and the ones
+// closed as expired in the last 24 hours) and credits any that were paid; an order BankPay closed is failed; an hour-old unpaid order is closed after its hour of grace.
+let _bankpayReconciling = false;
+async function reconcileBankpayOrders() {
+  if (_bankpayReconciling) return 0;
+  _bankpayReconciling = true; let credited = 0;
+  try {
+    const cfg = bankpayCfg(await getSettings());
+    if (!cfg) return 0;
+    const snap = await db.collection('pendingDeposits').where('provider', '==', 'bankpay').where('status', 'in', ['pending', 'failed']).orderBy('createdAt', 'desc').limit(300).get();
+    const now = Date.now(); let asked = 0;
+    for (const d of snap.docs) {
+      const x = d.data(), age = now - (tsMillis(x.createdAt) || now);
+      if (depositFullyCredited(x)) continue;
+      const open = x.status === 'pending' && age < 6 * 3600 * 1000;
+      const lateExpired = x.status === 'failed' && /expired|no payment channel/i.test(String(x.failureReason || '')) && age < 24 * 3600 * 1000;
+      if (!open && !lateExpired) { if (x.status === 'pending' && age >= 6 * 3600 * 1000) await markDepositFailed(d.ref, x.userId, 'The payment order expired').catch(() => {}); continue; }
+      if (asked >= 60 || now - (_bankpayQueryAt.get(d.id) || 0) < 20000) continue;
+      _bankpayQueryAt.set(d.id, now); asked++;
+      if (await bankpayAskOrder(d, cfg) === 'credited') credited++;
+    }
+    bankpayTrimMap(_bankpayQueryAt, 60000);
+  } catch (e) { console.error('reconcileBankpayOrders:', e.message); }
+  finally { _bankpayReconciling = false; }
+  return credited;
+}
+// ── BankPay payouts ("payment on behalf"): withdrawals are sent when an admin approves them (or the automatic sender does), like every other gateway.
+// pending -> sending (claimed before BankPay is called) -> processing (BankPay accepted it) -> processed (BankPay says paid) or declined + refunded (BankPay refuses it).
+// An answer that never arrived leaves the row on 'sending' for a person (Check status / Reject): it is never sent a second time by itself.
+const bankpayNoAnswer = q => !q.ok && (!q.raw || /^BankPay did not answer|^HTTP \d|timeout|ECONN|ETIMEDOUT|ENOTFOUND/i.test(String(q.raw)));
+let _bpBalCache = { at: 0, v: null };
+async function bankpayBalance(force) {
+  const cfg = bankpayCfg(await getSettings());
+  if (!cfg) return { ok: false, message: 'BankPay is not connected.' };
+  if (!force && _bpBalCache.v && Date.now() - _bpBalCache.at < 20000) return _bpBalCache.v;
+  const r = await bankpay.getBalance(cfg);
+  const v = r.ok ? { ok: true, balance: r.balance, currency: cfg.currency, at: Date.now() } : { ok: false, message: r.message || 'BankPay did not give the balance.' };
+  if (v.ok) _bpBalCache = { at: Date.now(), v };
+  return v;
+}
+async function bankpayPayoutSettle(witId, outcome, why, paidAmount) {
+  return withLock('bankpay-payout:' + witId, async () => {
+    const ref = db.collection('withdrawals').doc(witId), snap = await ref.get();
+    if (!snap.exists) return 'missing';
+    const w = snap.data();
+    if (w.payoutMethod !== 'bankpay' || (w.status !== 'sending' && w.status !== 'processing')) return 'already';
+    if (outcome === 'paid') {
+      const expected = Number(w.net) || 0;
+      if (paidAmount !== undefined && paidAmount > 0 && Math.abs(Number(paidAmount) - expected) > 0.01) {
+        console.error(`MONEY-SAFETY: BankPay says withdrawal ${witId} paid ${paidAmount} but ${expected} was asked -- left as it is for a person to check.`);
+        await ref.update({ bankpayNote: 'BankPay reports a different amount (' + paidAmount + ' instead of ' + expected + '). Check BankPay before doing anything.' }).catch(() => {});
+        return 'mismatch';
+      }
+      const ok = await markWithdrawalProcessed(ref, w.userId);
+      if (!ok) return 'already';
+      await ref.update({ bankpayState: 'SUCCESS', bankpayNote: '' }).catch(() => {});
+      await finalizeWithdrawalTransactionRecord(witId, 'processed');
+      return 'paid';
+    }
+    const { declined, refunded } = await declineWithdrawalAndRefund(ref, w.userId, stripHtml(String(why || 'The payout was not completed')).slice(0, 200), ['sending', 'processing']);
+    if (!declined) return 'already';
+    await finalizeWithdrawalTransactionRecord(witId, 'declined', refunded);
+    return 'refused';
+  });
+}
+async function bankpayNoteCheck(ref, q) {
+  try { await ref.update({ bankpayCheckedAt: Date.now(), bankpayStateText: q.ok ? (q.state === 'wait' ? 'WAIT PAY (BankPay is still processing it)' : String(q.state_text || q.state)) : ('no answer from BankPay: ' + (q.raw || 'empty')) }); } catch (_) {}
+}
+// The payout itself, called from processWithdrawalCore (which already holds the single-writer lock for this withdrawal).
+async function bankpaySendWithdrawal({ witRef, wit, withdrawalId, processedBy, sett }) {
+  const cfg = bankpayCfg(sett);
+  if (!cfg) return { code: 400, body: { status: 'error', message: 'BankPay is not connected on this server (the merchant id and key are not set). Withdrawals stay pending.' } };
+  const amount = Number(wit.net) || 0;
+  if (!(amount > 0)) return { code: 400, body: { status: 'error', message: 'This withdrawal has no amount.' } };
+  const rec = bankpay.ugRecipient(wit.network, wit.phone, sett.bankpayPayoutZero !== false);
+  if (!rec) return { code: 400, body: { status: 'error', message: 'BankPay can only pay an MTN Mobile Money or Airtel Money number (nine digits starting with 7). This withdrawal is to "' + String(wit.network || '') + ' ' + String(wit.phone || '') + '". Use Paid by hand.' } };
+  const email = String(sett.bankpayPayoutEmail || '').trim();
+  if (!email) return { code: 400, body: { status: 'error', message: 'Set the BankPay payout email in Admin > Payment first: BankPay asks for one with every payout.' } };
+  { const bal = await bankpayBalance(true); if (bal.ok && bal.balance < amount) return { code: 400, body: { status: 'error', message: `The BankPay balance is ${bal.currency} ${bal.balance}, less than the ${amount} to send. Top up BankPay first.` } }; }
+  // An earlier press may have reached BankPay even though the row came back to Pending: ask BankPay about the old order first, and adopt it instead of paying twice.
+  if (wit.bankpayOrderId) {
+    const prev = await bankpay.queryPayout(cfg, wit.bankpayOrderId);
+    if (bankpayNoAnswer(prev)) return { code: 409, body: { status: 'error', message: 'This withdrawal was sent to BankPay before, and BankPay did not answer about it. Try again in a minute. Not sending it again.' } };
+    if (prev.ok && prev.state !== 'refused') {
+      const adopted = await witRef.updateIf({ status: 'pending' }, { status: prev.state === 'paid' ? 'sending' : 'processing', payoutMethod: 'bankpay', bankpayStateText: prev.state_text || '', bankpayCheckedAt: Date.now(), bankpayNote: 'Found the earlier BankPay order: not sent again.', processedBy });
+      if (adopted && prev.state === 'paid') { await bankpayPayoutSettle(withdrawalId, 'paid', '', prev.amount || undefined); return { code: 200, body: { status: 'success', sandbox: false, message: 'BankPay had already paid this one. It is now Processed.' } }; }
+      return { code: 200, body: { status: 'success', sandbox: false, message: 'BankPay already has this payout (' + (prev.state_text || 'processing') + '). It was not sent again.' } };
+    }
+    // BankPay refused the earlier order: a new order is safe.
+  }
+  const orderId = 'CW' + Date.now() + crypto.randomBytes(3).toString('hex');
+  const claimed = await witRef.updateIf({ status: 'pending' }, { status: 'sending', sendingReference: orderId, payoutMethod: 'bankpay', bankpayOrderId: orderId, sendingBy: processedBy, sendingAt: FieldValue.serverTimestamp(), bankpayNote: '' });
+  if (!claimed) return { code: 409, body: { status: 'error', message: 'Withdrawal status changed. Refresh the list.' } };
+  const answer = await bankpay.createPayout(cfg, {
+    orderId, bankcode: cfg.bankcode, notifyUrl: bankpayBase() + '/bankpay/payout-notify', amount,
+    mobile: rec.mobile, email, bankname: rec.bankname, bankno: rec.bankno, cardnumber: rec.cardnumber, accountname: String(wit.holder || ''),
+  });
+  if (answer.ok && !answer.accepted) {
+    // BankPay said no. Confirm it really has no such order before putting the row back, so a created order is never forgotten.
+    const chk = await bankpay.queryPayout(cfg, orderId);
+    if (chk.ok && chk.state !== 'refused') {
+      await witRef.update({ bankpayStateText: chk.state_text || '', bankpayCheckedAt: Date.now(), bankpayNote: 'BankPay answered "' + answer.message + '" but it has the order (' + (chk.state_text || 'processing') + ').' }).catch(() => {});
+      return { code: 409, body: { status: 'error', message: 'BankPay has the payout (' + (chk.state_text || 'processing') + '). It turns Processed when BankPay confirms. It stays on "Sending".', sendingReference: orderId } };
+    }
+    if (bankpayNoAnswer(chk)) {
+      await witRef.update({ bankpayNote: 'BankPay said "' + answer.message + '" but could not confirm. Check status before sending again.' }).catch(() => {});
+      return { code: 409, body: { status: 'error', message: 'BankPay said "' + answer.message + '" but did not confirm it. It stays on "Sending": check it in a minute. Not sending it again.', sendingReference: orderId } };
+    }
+    await witRef.updateIf({ status: 'sending', bankpayOrderId: orderId }, { status: 'pending', payoutMethod: '', bankpayPrevOrderId: orderId, bankpayOrderId: '', sendingReference: null, sendingBy: null, sendingAt: null, bankpayNote: 'BankPay refused: ' + answer.message }).catch(() => {});
+    return { code: 400, body: { status: 'error', message: 'BankPay did not accept it: ' + answer.message } };
+  }
+  if (!answer.ok) {
+    await witRef.update({ bankpayNote: 'BankPay did not answer. Check status to see whether it was taken.' }).catch(() => {});
+    return { code: 500, body: { status: 'error', message: 'Lost contact with BankPay mid-request. We cannot confirm whether this payout was actually sent. It stays on "Sending" (not pending) so nobody retries it blindly.', sendingReference: orderId } };
+  }
+  await withLock('bal:' + wit.userId, async () => {
+    await witRef.update({ bankpayTransId: answer.transId, bankpayState: answer.state, bankpayStateText: answer.state, bankpayCheckedAt: Date.now() });
+    const ok = await witRef.updateIf({ status: 'sending' }, { status: 'processing', processedBy, processedAt: FieldValue.serverTimestamp() });
+    if (!ok) return;
+    try { await db.collection('users').doc(wit.userId).update({ totalWithdrawn: FieldValue.increment(wit.net) }); }
+    catch (twErr) { console.error(`MONEY-SAFETY: totalWithdrawn increment failed AFTER withdrawal ${withdrawalId} was sent via BankPay -- user ${wit.userId} is missing +${wit.net} in totalWithdrawn.`, twErr.message); }
+  });
+  try {
+    const txSnap = await db.collection('transactions').where('withdrawalId', '==', withdrawalId).limit(1).get();
+    if (!txSnap.empty) await txSnap.docs[0].ref.updateIf({ status: 'pending' }, { status: 'processing' });
+  } catch (txErr) { console.warn('Process tx update (non-critical):', txErr.message); }
+  return { code: 200, body: { status: 'success', sandbox: false, message: `Sending ${fmtMoney(wit.net)} to ${wit.phone}` }, meta: { amount: wit.net, dest: wit.phone, userId: wit.userId } };
+}
+app.post('/bankpay/payout-notify', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const cfg = bankpayCfg(await getSettings()), b = req.body || {};
+    if (!cfg) { bankpayLog('payout-notify', req, 'refused: BankPay is not connected on this server'); return res.status(400).type('text/plain').send('FAIL'); }
+    if (!bankpay.verifyPayoutNotify(b, cfg.key)) { bankpayLog('payout-notify', req, 'refused: bad signature'); return res.status(400).type('text/plain').send('FAIL'); }
+    if (String(b.memberid) !== cfg.memberId) { bankpayLog('payout-notify', req, 'refused: wrong merchant id'); return res.status(400).type('text/plain').send('FAIL'); }
+    const snap = await db.collection('withdrawals').where('bankpayOrderId', '==', String(b.orderid || '')).limit(1).get();
+    const doc = snap.docs && snap.docs[0];
+    if (!doc) { bankpayLog('payout-notify', req, 'ignored: no withdrawal here with that order number'); return res.type('text/plain').send('OK'); }
+    const paid = String(b.returncode) === '00';
+    const r = paid ? await bankpayPayoutSettle(doc.id, 'paid', '', Number(b.amount)) : await bankpayPayoutSettle(doc.id, 'refused', 'BankPay: ' + stripHtml(String(b.msg || 'the payout failed')));
+    bankpayLog('payout-notify', req, (paid ? 'paid notice -> ' : 'failed notice (' + stripHtml(String(b.msg || b.returncode)).slice(0, 60) + ') -> ') + r, { withdrawalId: doc.id });
+    res.type('text/plain').send('OK');
+  } catch (e) { console.error('bankpay payout notify:', e.message); res.status(500).type('text/plain').send('FAIL'); }
+});
+let _bankpayPayoutReconciling = false;
+async function reconcileBankpayPayouts() {
+  if (_bankpayPayoutReconciling) return 0;
+  _bankpayPayoutReconciling = true; let n = 0;
+  try {
+    const cfg = bankpayCfg(await getSettings());
+    if (!cfg) return 0;
+    const snap = await db.collection('withdrawals').where('status', 'in', ['sending', 'processing']).where('payoutMethod', '==', 'bankpay').limit(200).get();
+    for (const d of snap.docs.slice(0, 60)) {
+      const w = d.data();
+      if (!w.bankpayOrderId || _withdrawInFlight.has(d.id)) continue;
+      const q = await bankpay.queryPayout(cfg, w.bankpayOrderId);
+      await bankpayNoteCheck(d.ref, q);
+      if (!q.ok) continue;
+      if (q.state === 'paid') { if (await bankpayPayoutSettle(d.id, 'paid', '', q.amount || undefined) === 'paid') n++; }
+      else if (q.state === 'refused') { if (await bankpayPayoutSettle(d.id, 'refused', q.message || 'BankPay rejected the payout') === 'refused') n++; }
+    }
+  } catch (e) { console.error('reconcileBankpayPayouts:', e.message); }
+  finally { _bankpayPayoutReconciling = false; }
+  return n;
+}
+function reconcileBankpay() { return reconcileBankpayOrders().then(reconcileBankpayPayouts).catch(() => {}); }
+// ── Admin: status, balance, log.
+app.post('/admin/bankpay', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings(), base = bankpayBase(req);
+    res.json({ status: 'success', configured: !!bankpayCfg(sett), selected: depositProvider(sett) === 'bankpay' || withdrawProvider(sett) === 'bankpay', bankcode: String(sett.bankpayBankcode || 'bank'), payoutEmail: String(sett.bankpayPayoutEmail || ''), payoutZero: sett.bankpayPayoutZero !== false,
+      notifyUrl: base + '/bankpay/notify', payoutNotifyUrl: base + '/bankpay/payout-notify', serverIp: '' });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read BankPay' }); }
+});
+app.post('/admin/bankpay/balance', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { const b = await bankpayBalance(req.body && req.body.force === true); res.json(Object.assign({ status: 'success' }, b)); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay balance' }); }
+});
+app.post('/admin/bankpay/log', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const snap = await db.collection('bankpayLog').orderBy('at', 'desc').limit(40).get();
+    const rows = (snap.docs || []).map(d => { const x = d.data(); return { at: x.at, kind: x.kind, result: x.result, order: x.order }; });
+    res.json({ status: 'success', rows });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read the BankPay log' }); }
+});
+// Admin: ask BankPay about one recharge right now (paid -> credited through the same guarded path as the notice).
+app.post('/admin/deposit/bankpay-check', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const id = String((req.body || {}).depositId || ''); if (!id) return res.status(400).json({ status: 'error', message: 'depositId required' });
+  try {
+    const snap = await db.collection('pendingDeposits').doc(id).get();
+    if (!snap.exists || snap.data().provider !== 'bankpay') return res.status(404).json({ status: 'error', message: 'This is not a BankPay recharge.' });
+    if (depositFullyCredited(snap.data())) return res.json({ status: 'success', outcome: 'credited-before', message: 'Already credited.' });
+    const cfg = bankpayCfg(await getSettings()); if (!cfg) return res.status(400).json({ status: 'error', message: 'BankPay is not connected.' });
+    const out = await bankpayAskOrder(snap, cfg);
+    const text = { credited: 'BankPay says it is paid. The member was credited.', failed: 'BankPay closed this order. It is marked failed.', wait: 'BankPay says it is not paid yet.', noanswer: 'BankPay did not give a usable answer. Try again in a minute.' }[out];
+    logAdminAction(req, 'deposit_bankpay_checked', { depositId: id, outcome: out });
+    res.json({ status: 'success', outcome: out, message: text });
+  } catch (e) { console.error('bankpay deposit check:', e.message); res.status(500).json({ status: 'error', message: 'Could not check it right now' }); }
 });
 const _creditingDeposits = new Set();
 // A deposit is only genuinely DONE once the wallet was actually credited --
@@ -6449,6 +6809,18 @@ app.post('/deposit/marzpay/status', async (req, res) => {
     // screen. Its webhook URL is dashboard-configured rather than sent per
     // request (see the module note), so this poll is doing more of the work
     // here than it does for the other two gateways -- not less.
+    if (dep.provider === 'bankpay') {
+      // Asked at most once every 4 seconds per order; paid -> credited once, closed -> failed. A notice that never came shows up here within seconds.
+      const cfgB = bankpayCfg(await getSettings());
+      if (cfgB && Date.now() - (_bankpayQueryAt.get(depSnap.id) || 0) > 4000) {
+        _bankpayQueryAt.set(depSnap.id, Date.now()); bankpayTrimMap(_bankpayQueryAt, 60000);
+        await bankpayAskOrder(depSnap, cfgB);
+      }
+      const nowDep = (await depSnap.ref.get()).data() || dep;
+      if (depositFullyCredited(nowDep)) return res.json({ status: 'success', state: 'matched' });
+      if (nowDep.status === 'failed') return res.json({ status: 'success', state: 'failed', message: nowDep.failureReason });
+      return res.json({ status: 'success', state: 'pending' });
+    }
     if (dep.provider === 'pesajet') {
       if (!dep.pesajetTxId) return res.json({ status: 'success', state: 'pending' });
       // One attempt: a member is watching this, and their next poll is 2.5s
@@ -7420,6 +7792,8 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
       };
     }
 
+    if (withdrawProvider(settNow) === 'bankpay') return await bankpaySendWithdrawal({ witRef, wit, withdrawalId, processedBy, sett: settNow });
+
     if (withdrawProvider(settNow) === 'pesajet') {
       // PesaJet payout. The three rules that matter are:
       //   * the outbound identifier is written BEFORE the provider is ever
@@ -7639,6 +8013,20 @@ app.post('/admin/withdraw/verify', async (req, res) => {
         status: 'success', ourStatus: w.status, marzStatus: 'manual',
         message: `This payout was sent by hand, not through MarzPay, so there is nothing to verify here${w.processedBy ? ' (recorded by ' + w.processedBy + ')' : ''}. Check the mobile-money record on the admin phone that sent it. Do NOT reject it unless you have confirmed there that no money went out.`,
       });
+    }
+    // A BankPay payout has its own order number: ask BankPay about it, and never let a "no gateway reference" answer invite a reject of a payout that may have gone out.
+    if (w.payoutMethod === 'bankpay') {
+      const cfgB = bankpayCfg(await getSettings());
+      if (!w.bankpayOrderId) return res.json({ status: 'success', ourStatus: w.status, marzStatus: 'unverifiable', message: 'BankPay has no order number recorded for this withdrawal. Check BankPay\'s own dashboard before doing anything.' });
+      if (!cfgB) return res.json({ status: 'success', ourStatus: w.status, marzStatus: 'unverifiable', message: 'BankPay is not connected on this server, so it cannot be asked. Check BankPay\'s own dashboard (order ' + w.bankpayOrderId + ').' });
+      const q = await bankpay.queryPayout(cfgB, w.bankpayOrderId);
+      await bankpayNoteCheck(snap.ref, q);
+      if (!q.ok) return res.json({ status: 'success', ourStatus: w.status, marzStatus: 'unverifiable', message: 'A send attempt WAS made via BankPay (order ' + w.bankpayOrderId + ') but BankPay did not give a usable answer just now. This does NOT mean nothing was sent. Try Verify again in a minute.' });
+      let settled = '';
+      if (q.state === 'paid' && (w.status === 'sending' || w.status === 'processing')) settled = await bankpayPayoutSettle(snap.id, 'paid', '', q.amount || undefined);
+      else if (q.state === 'refused' && (w.status === 'sending' || w.status === 'processing')) settled = await bankpayPayoutSettle(snap.id, 'refused', q.message || 'BankPay rejected the payout');
+      const label = q.state === 'paid' ? 'BankPay confirms this payout was SENT' : q.state === 'refused' ? 'BankPay says this payout was REFUSED' + (q.message ? ' (' + q.message + ')' : '') : 'BankPay still has this payout in flight (' + (q.state_text || 'processing') + ')';
+      return res.json({ status: 'success', ourStatus: settled === 'paid' ? 'processed' : settled === 'refused' ? 'declined' : w.status, marzStatus: q.state_text || q.state, message: label + (settled === 'paid' ? '. It is now Processed.' : settled === 'refused' ? '. The member was refunded.' : '.') });
     }
     // A PesaJet-routed payout likewise has neither marzReference nor
     // marzTxUuid, so without this branch Verify would report "no gateway
@@ -9220,10 +9608,13 @@ app.post('/admin/settings/update', async (req, res) => {
     // automatic GATEWAY now. An already-stored legacy 'manual' value is
     // still read correctly (depositAutomaticProvider()'s own fallback to
     // MarzPay) -- it just can never be WRITTEN again going forward.
-    if ('depositMethod' in updates && !['marzpay', 'pesajet'].includes(updates.depositMethod))
-      return res.status(400).json({ status: 'error', message: `depositMethod must be 'marzpay' or 'pesajet'` });
-    if ('withdrawMethod' in updates && !['follow', 'marzpay', 'pesajet', 'manual'].includes(updates.withdrawMethod))
-      return res.status(400).json({ status: 'error', message: `withdrawMethod must be 'follow', 'marzpay', 'pesajet' or 'manual'` });
+    if ('depositMethod' in updates && !['marzpay', 'pesajet', 'bankpay'].includes(updates.depositMethod))
+      return res.status(400).json({ status: 'error', message: `depositMethod must be 'marzpay', 'pesajet' or 'bankpay'` });
+    if ('withdrawMethod' in updates && !['follow', 'marzpay', 'pesajet', 'bankpay', 'manual'].includes(updates.withdrawMethod))
+      return res.status(400).json({ status: 'error', message: `withdrawMethod must be 'follow', 'marzpay', 'pesajet', 'bankpay' or 'manual'` });
+    if ('bankpayBankcode' in updates) { const c = String(updates.bankpayBankcode == null ? '' : updates.bankpayBankcode).trim(); if (!/^[A-Za-z0-9_-]{1,20}$/.test(c)) return res.status(400).json({ status: 'error', message: 'The BankPay payment type must be letters or digits (the default is bank).' }); updates.bankpayBankcode = c; }
+    if ('bankpayPayoutEmail' in updates) { const m = String(updates.bankpayPayoutEmail == null ? '' : updates.bankpayPayoutEmail).trim(); if (m && !/^[^\s@]{1,64}@[^\s@]{1,120}\.[^\s@]{2,20}$/.test(m)) return res.status(400).json({ status: 'error', message: 'The payout email address does not look right.' }); updates.bankpayPayoutEmail = m; }
+    if ('bankpayPayoutZero' in updates) updates.bankpayPayoutZero = updates.bankpayPayoutZero === true || updates.bankpayPayoutZero === 'true';
     // Stamped whenever the admin saves either announcement field, so the
     // Home screen's inline "Latest Announcement" row can show a real date
     // instead of inventing one. Not conditioned on the text actually being
@@ -12237,7 +12628,7 @@ async function reconcileCashback() {
   finally { _sweepingCashback = false; }
 }
 function runReconciler() {
-  reconcilePendingDeposits().then(reconcilePendingWithdrawals).then(reconcileStuckWithdrawalRefunds).then(reconcileCommissions).then(reconcileUsdtDeposits).then(() => features.reconcile()).catch(() => {});
+  reconcilePendingDeposits().then(reconcilePendingWithdrawals).then(reconcileStuckWithdrawalRefunds).then(reconcileCommissions).then(reconcileUsdtDeposits).then(reconcileBankpay).then(() => features.reconcile()).catch(() => {});
 }
 // Owner-toggleable: approves every still-pending withdrawal automatically,
 // a few seconds after it was requested — shares processWithdrawalCore with
@@ -12421,6 +12812,7 @@ connectMongo(MONGODB_URI)
     setTimeout(reconcileCashback, 500);
     setInterval(autoApproveWithdrawalsTick, 10 * 1000);
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
+    setInterval(pruneBankpayLog, 60 * 60 * 1000);
     setInterval(sweepManualOrders, 10 * 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
   })

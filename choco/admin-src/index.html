@@ -672,8 +672,8 @@ function ugx(n, regionKey){
 // legacy literal a value could still be if this database predates the
 // PAY A/PAY B split; treated as a permanent alias for 'marzpay' everywhere a
 // depositMethod/payoutMode string is compared or labelled in this panel.
-function normalizeProv(v){ return (v==='pesajet'||v==='manual') ? v : 'marzpay'; }
-const PROVIDER_LABEL = { marzpay:'MarzPay', pesajet:'PesaJet', manual:'by hand' };
+function normalizeProv(v){ return (v==='pesajet'||v==='manual'||v==='bankpay') ? v : 'marzpay'; }
+const PROVIDER_LABEL = { marzpay:'MarzPay', pesajet:'PesaJet', bankpay:'BankPay', manual:'by hand' };
 function tsMs(v){ if(!v) return 0; if(v.seconds!=null) return v.seconds*1000; const t=new Date(v).getTime(); return isNaN(t)?0:t; }
 // Round-trips openingCountdownAt (a plain epoch-ms number, same shape as
 // every other timestamp this file reads) into/out of a <input
@@ -3623,6 +3623,40 @@ function wheelRowsHtml(saved){
   </div>`).join('');
 }
 
+// BankPay card (Uganda): whether it is connected, the money it holds, what to give BankPay, the three settings, and its latest calls.
+async function loadBankpayCard(){
+  const box=$('bankpayCard'); if(!box) return;
+  const [d,lg]=await Promise.all([api('/admin/bankpay',{}), api('/admin/bankpay/log',{})]);
+  if(d.status!=='success'){ box.innerHTML='<p class="muted" style="margin:0">Could not read BankPay.</p>'; return; }
+  const rows=(lg&&lg.rows)||[];
+  box.innerHTML=`
+    <p class="muted" style="margin-top:0">Members pay on BankPay's own page and come back. A recharge is credited only when BankPay says it was paid, once, for the amount BankPay says. The merchant id and key are set on the server, never here.</p>
+    <div class="switch-row"><span><b>${d.configured?'Connected':'Not connected'}</b> <span class="muted">${d.configured?'the merchant id and key are set on the server':'set BANKPAY_MEMBER_ID and BANKPAY_KEY on the server (deploy/set-secret.sh)'}</span></span><span>${d.selected?'<b>In use</b>':'<span class="muted">not selected above</span>'}</span></div>
+    <div class="switch-row" style="margin-top:8px"><span><b>Balance at BankPay</b> <span class="muted">(what payouts are paid from)</span></span><span id="bpBal" class="muted">&hellip;</span></div>
+    <button class="btn ghost sm" id="bpBalBtn" type="button" style="margin-top:6px">Refresh balance</button>
+    <p class="muted" style="font-size:12px;margin:12px 0 4px">Give BankPay these two addresses (they must be reachable from the internet):</p>
+    <div class="copy-row" style="word-break:break-all;font-size:12px"><b>Recharge notice</b><br>${esc(d.notifyUrl)}</div>
+    <div class="copy-row" style="word-break:break-all;font-size:12px;margin-top:6px"><b>Withdrawal notice</b><br>${esc(d.payoutNotifyUrl)}</div>
+    <label style="margin-top:12px">Payment type for recharges and payouts</label><input id="bpCode" value="${esc(d.bankcode)}" maxlength="20">
+    <label>Payout email <span class="muted">(BankPay asks for one with every payout; any address you read)</span></label><input id="bpMail" type="email" value="${esc(d.payoutEmail)}" placeholder="payouts@yourdomain.com">
+    <div class="switch-row" style="margin-top:8px"><span><b>Send the wallet number with a leading 0</b> <span class="muted">(0771234567; turn off to send 771234567)</span></span>
+      <label style="width:auto;margin:0"><input type="checkbox" id="bpZero" ${d.payoutZero?'checked':''} style="width:auto"></label></div>
+    <button class="btn block" id="bpSave" style="margin-top:10px">Save BankPay settings</button>
+    <p class="muted" style="font-size:12px;margin:14px 0 4px"><b>Latest calls from BankPay</b> <span class="muted">(if this stays empty after a payment, BankPay cannot reach the notice address)</span></p>
+    <div class="table-scroll"><table><thead><tr><th>Time</th><th>Kind</th><th>Order</th><th>What we did</th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString())}</td><td>${esc(r.kind||'')}</td><td>${esc(r.order||'')}</td><td>${esc(r.result||'')}</td></tr>`).join(''):'<tr><td colspan="4" class="muted">No calls yet.</td></tr>'}</tbody></table></div>`;
+  const showBal=async force=>{
+    const el=$('bpBal'); if(!el) return; el.textContent='…';
+    const b=await api('/admin/bankpay/balance',{force:!!force});
+    el.textContent = b.status==='success'&&b.ok ? (b.currency+' '+Number(b.balance).toLocaleString('en-US')) : (b.message||'not available');
+  };
+  showBal(false);
+  $('bpBalBtn').addEventListener('click',()=>showBal(true));
+  $('bpSave').addEventListener('click',async()=>{
+    const r=await api('/admin/settings/update',{settings:{bankpayBankcode:$('bpCode').value.trim(),bankpayPayoutEmail:$('bpMail').value.trim(),bankpayPayoutZero:$('bpZero').checked}});
+    toast(r.status==='success'?'BankPay settings saved':(r.message||'Failed'),r.status==='success'?'ok':'err');
+  });
+}
+
 async function renderSettings(){
   // Image/banner uploads all moved to their own tab, see renderBanners() --
   // this fetch only needs what Rates/Payments/Support/App name/About
@@ -3732,11 +3766,13 @@ async function renderSettings(){
     <div class="panel-card">
       <p class="muted" style="margin-top:0">Uganda members recharge and withdraw through an automatic mobile-money gateway (MTN Mobile Money, Airtel Money). The gateway keys live on the server, never here.</p>
       <label>Recharges are collected through</label>
-      <select id="sDepMethod"><option value="marzpay"${v('depositMethod','marzpay')==='pesajet'?'':' selected'}>MarzPay</option><option value="pesajet"${v('depositMethod','marzpay')==='pesajet'?' selected':''}>PesaJet</option></select>
+      <select id="sDepMethod">${[['marzpay','MarzPay'],['pesajet','PesaJet'],['bankpay','BankPay']].map(([k,l])=>`<option value="${k}"${normalizeProv(v('depositMethod','marzpay'))===k?' selected':''}>${l}</option>`).join('')}</select>
       <label>Withdrawals are paid through</label>
-      <select id="sWitMethod">${[['follow','Same gateway as recharges'],['marzpay','MarzPay'],['pesajet','PesaJet'],['manual','By hand (the admin sends each payout)']].map(([k,l])=>`<option value="${k}"${v('withdrawMethod','follow')===k?' selected':''}>${l}</option>`).join('')}</select>
+      <select id="sWitMethod">${[['follow','Same gateway as recharges'],['marzpay','MarzPay'],['pesajet','PesaJet'],['bankpay','BankPay'],['manual','By hand (the admin sends each payout)']].map(([k,l])=>`<option value="${k}"${v('withdrawMethod','follow')===k?' selected':''}>${l}</option>`).join('')}</select>
       <button class="btn block" id="saveGateway" style="margin-top:10px">Save gateway settings</button>
-    </div>` : ''}
+    </div>
+    <h2 class="sec">BankPay (Uganda)</h2>
+    <div class="panel-card" id="bankpayCard"><p class="muted" style="margin:0">Loading&hellip;</p></div>` : ''}
     <h2 class="sec">Crypto recharges (USDT TRC20)</h2>
     <div class="panel-card">
       <p class="muted" style="margin-top:0">A member sends USDT to the wallet address below on their own and submits the transaction hash in-app. With a TronGrid API key set on the server (TRONGRID_API_KEY), the server checks it against the real blockchain right at submission &mdash; a real match credits it instantly ("Auto"), and a transaction that's confirmed but plainly wrong (wrong token, wrong address, short amount) declines instantly too ("Auto-declined"), no admin needed either way. Anything still unconfirmed keeps retrying in the background and resolves itself within 15 minutes at the latest. Without a key configured, every claim simply waits as Awaiting Review for your own Approve/Reject in the Recharges tab &mdash; nothing here ever forces automatic mode on you.</p>
@@ -3803,7 +3839,9 @@ async function renderSettings(){
   if ($('saveGateway')) $('saveGateway').addEventListener('click', async()=>{
     const d = await api('/admin/settings/update', { settings: { depositMethod: $('sDepMethod').value, withdrawMethod: $('sWitMethod').value } });
     toast(d.status==='success' ? 'Gateway settings saved' : (d.message||'Failed'), d.status==='success'?'ok':'err');
+    if (d.status==='success' && $('bankpayCard')) loadBankpayCard();
   });
+  if ($('bankpayCard')) loadBankpayCard();
   $('saveUsdt').addEventListener('click', async()=>{
     const upd = { usdtEnabled:$('sUsdtEnabled').checked,
       usdtWalletAddress:$('sUsdtAddr').value.trim(), usdtRate:Number($('sUsdtRate').value)||0 };

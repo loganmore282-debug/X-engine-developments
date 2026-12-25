@@ -4,6 +4,8 @@
 module.exports = {
   rows: {
     'Daily Check-In': 'Bonus du jour', 'Invite Friends': 'Inviter des amis', 'My Products': 'Mes produits', 'Help Center': "Centre d'aide", 'Gift Code': 'Code cadeau', 'Lucky Draw': 'Tirage', 'VIP Level': 'Niveau VIP', 'My Points': 'Mes points',
+    'Payment completed! Credited to your balance.': 'Paiement effectué ! Votre solde a été crédité.', 'The payment did not complete.': "Le paiement n'a pas abouti.", 'Instant · pay on the secure BankPay page': 'Instantané · payez sur la page sécurisée BankPay',
+    'You will open the secure BankPay page to pay with MTN or Airtel Mobile Money, then come back here. Never share your PIN.': 'Vous ouvrirez la page sécurisée BankPay pour payer avec MTN ou Airtel Mobile Money, puis vous reviendrez ici. Ne partagez jamais votre code.',
     'Cashback pending': 'Cashback en attente', 'Cashback received': 'Cashback reçu',
     'One cash-out at a time — once it is paid you can request the next.': 'Un retrait à la fois : une fois payé, vous pouvez demander le suivant.',
     'Need help?': "Besoin d'aide ?", 'Win cash and points every day': "Gagnez de l'argent et des points chaque jour", 'Minutes': 'Minutes', 'LIVE': 'EN DIRECT', 'Launching In': 'Lancement dans', 'Launch Date': 'Date de lancement', 'SOON': 'BIENTÔT',

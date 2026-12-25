@@ -50,9 +50,9 @@ uiDefine('deposit', {
     const mm = '<div data-panel="mm" class="' + (DEP.method === 'mm' ? '' : 'hide') + '"><div class="sec-title"><h2>Amount</h2></div>' + uiAmountField('depAmount', presets[1] || presets[0] || '', '') + uiQuick(presets, 'depAmount', presets[1]) +
       '<p class="help-txt">Minimum deposit ' + uiMoney(min) + '.</p><div class="sec-title"><h2>Pay with</h2></div>' +
       (manual ? '<div class="stack" style="display:grid;gap:9px">' + uiPayChan(REGION.key === 'ci' ? 'Wave' : 'Bank / Wallet', 'Pay from your own app · follow the steps', true, REGION.key === 'ci' ? '#2d8cff' : '#e3a900', REGION.key === 'ci' ? 'smartphone' : 'bank') + '</div>' :
-        '<div class="stack" style="display:grid;gap:9px">' + uiPayChan('Mobile Money', 'Instant · approve on your phone', true, '#e3a900') + '</div>' +
+        '<div class="stack" style="display:grid;gap:9px">' + uiPayChan('Mobile Money', s.depositMethod === 'bankpay' ? 'Instant · pay on the secure BankPay page' : 'Instant · approve on your phone', true, '#e3a900') + '</div>' +
         '<div class="field"><label>Mobile money number</label><div class="input">' + uiIc('phone') + '<span class="muted" style="font-weight:700;font-size:13px" data-no-i18n>' + esc(dialPlus()) + '</span><input id="depPhone" type="tel" inputmode="numeric" autocomplete="tel" value="' + esc(phone) + '" placeholder="' + esc(phoneHintBody()) + '" oninput="sanitizePhoneInput(this)"></div></div>') +
-      '<div class="banner-note mt16">' + uiIc('info') + '<span>' + (manual ? 'Choose the amount, then follow the payment steps. Your balance updates once the payment is confirmed.' : 'You will get a prompt on your phone. Enter your mobile money PIN to approve. Never share your PIN.') + '</span></div></div>';
+      '<div class="banner-note mt16">' + uiIc('info') + '<span>' + (manual ? 'Choose the amount, then follow the payment steps. Your balance updates once the payment is confirmed.' : (s.depositMethod === 'bankpay' ? 'You will open the secure BankPay page to pay with MTN or Airtel Mobile Money, then come back here. Never share your PIN.' : 'You will get a prompt on your phone. Enter your mobile money PIN to approve. Never share your PIN.')) + '</span></div></div>';
     const usdtOn = methods.some(m => m[0] === 'usdt'), cardOn = methods.some(m => m[0] === 'card');
     const rate = Number(s.usdtRate) || 0;
     const usdt = !usdtOn ? '' : '<div data-panel="usdt" class="hide"><div class="sec-title"><h2>Amount (USDT)</h2></div><label class="amount-input"><span>USDT</span><input id="usdtAmt" type="number" step="0.01" inputmode="decimal" placeholder="0" oninput="updateUsdtConversion()"></label>' +
@@ -86,6 +86,11 @@ window.depContinue = async function(){
   let r; try { r = await post('/deposit/marzpay', { amount, phone }); } finally { btn.disabled = false; btn.textContent = label; }
   if (r && r.stale) return;
   if (!r || r.status !== 'success') return notify((r && r.message) || 'Could not start recharge', null, 'err');
+  // BankPay: the member pays on BankPay's own page. The order is remembered, and the app picks it up again (resumePendingCardDeposit) when they come back.
+  if (r.redirectUrl && /^https?:\/\//i.test(String(r.redirectUrl))) {
+    try { localStorage.setItem(CARD_DEPOSIT_STORAGE_KEY, r.depositId); } catch (e) {}
+    location.href = r.redirectUrl; return;
+  }
   openDepositStatusModal(amount, phone);
   pollDepositStatus(r.depositId);
 };

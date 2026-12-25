@@ -1554,6 +1554,10 @@ var LANG_ROWS = [
   ["Save PIN", '', '', "Enregistrer le code", '', '', ''],
   ["My Products", '', '', "Mes produits", '', '', ''],
   ["My Points", '', '', "Mes points", '', '', ''],
+  ["Payment completed! Credited to your balance.", '', '', "Paiement effectué ! Votre solde a été crédité.", '', '', ''],
+  ["The payment did not complete.", '', '', "Le paiement n'a pas abouti.", '', '', ''],
+  ["Instant · pay on the secure BankPay page", '', '', "Instantané · payez sur la page sécurisée BankPay", '', '', ''],
+  ["You will open the secure BankPay page to pay with MTN or Airtel Mobile Money, then come back here. Never share your PIN.", '', '', "Vous ouvrirez la page sécurisée BankPay pour payer avec MTN ou Airtel Mobile Money, puis vous reviendrez ici. Ne partagez jamais votre code.", '', '', ''],
   ["Cashback pending", '', '', "Cashback en attente", '', '', ''],
   ["One cash-out at a time — once it is paid you can request the next.", '', '', "Un retrait à la fois : une fois payé, vous pouvez demander le suivant.", '', '', ''],
   ["Need help?", '', '', "Besoin d'aide ?", '', '', ''],
@@ -4207,7 +4211,7 @@ async function resumePendingCardDeposit(){
         clearInterval(timer);
         try { localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {}
         fireConfetti();
-        notify('Card payment completed! Credited to your balance.');
+        notify('Payment completed! Credited to your balance.');
         await refreshTransactionsCache();
         if (STATE.page === 'home') renderHome();
         return;
@@ -4215,7 +4219,7 @@ async function resumePendingCardDeposit(){
       if (r.status === 'success' && r.state === 'failed') {
         clearInterval(timer);
         try { localStorage.removeItem(CARD_DEPOSIT_STORAGE_KEY); } catch (e) {}
-        notify(r.message || 'The card payment did not complete.');
+        notify(r.message || 'The payment did not complete.');
         return;
       }
     } catch (e) {}
