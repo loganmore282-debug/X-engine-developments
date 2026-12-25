@@ -56,6 +56,7 @@ uiDefine('shop', {
 var PRODUCT_DETAIL = null;
 uiDefine('product', {
   title: 'Product details',
+  stale(){ return !dataFresh('products', 60000); },   // a price is only shown from memory when it was fetched a moment ago
   async load(params){ await Promise.all([loadProducts(10000), loadAccount(5000)]); },
   render(params){
     const p = uiProductByKey(params.key);
@@ -69,7 +70,7 @@ uiDefine('product', {
         '<span style="width:132px;height:132px;border-radius:26px;box-shadow:0 18px 26px -10px rgba(60,20,0,.6);overflow:hidden;display:block">' + uiProductPic(p).replace('<img ', '<img style="width:100%;height:100%;object-fit:cover" ') + '</span>' + pill + '</div>' +
         '<div style="padding:14px 16px 16px"><div class="flex between items-c gap8"><h2 style="font-size:17px;font-weight:800;min-width:0;overflow-wrap:anywhere">' + esc(p.name) + '</h2><span class="pill pill-gold" style="height:20px">' + uiIc('calendar', 'ic-14') + p.days + ' Days</span></div>' +
         '<div class="flex between items-c" style="margin-top:8px;gap:10px"><div><small class="muted" style="font-size:9.5px">Price</small><div class="red" style="font-size:21px;font-weight:800;line-height:1.1;overflow-wrap:anywhere">' + uiMoney(p.price) + '</div></div><div style="text-align:right"><small class="muted" style="font-size:9.5px">Total return</small><div style="font-size:15px;font-weight:800;color:var(--green-500)">' + uiMoney(p.total) + '</div></div></div></div></section>' +
-        '<section class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-top:13px;gap:8px">' + stat('d', 't-gold', 'trending-up', 'Daily Profit', uiMoney(p.daily)) + stat('i', 't-blue', 'users', 'Invite Bonus', uiMoney(p.invite)) + stat('c', 't-green', 'coin', 'Cashback', uiMoney(p.cashback)) + '</section>' +
+        '<section class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-top:13px;gap:8px">' + stat('d', 't-gold', 'trending-up', 'Daily Profit', uiMoney(p.daily)) + stat('i', 't-gold', 'users', 'Invite Bonus', uiMoney(p.invite)) + stat('c', 't-gold', 'coin', 'Cashback', uiMoney(p.cashback)) + '</section>' +
         '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:6px">' + uiIc('list', 'ic-16') + 'Details</div>' + uiKv('Cycle', p.days + ' days') + uiKv('Daily profit paid', 'Every day') + uiKv('Principal returned', 'Within the total return') +
         (p.cashback ? uiKv('Cashback', p.cashbackDelay ? 'After ' + p.cashbackDelay + ' minutes' : 'Instantly') : '') + uiKv('Points', p.points ? '+' + uiNum(p.points) + ' P' : 'None') + '</section>' +
         '<section class="card pad" style="margin-top:13px"><div class="card-title" style="margin-bottom:12px">' + uiIc('sparkle', 'ic-16') + 'How it works</div><div class="timeline"><div class="it done"><b>Buy the product</b><small>Paid from your wallet balance.</small></div><div class="it"><b>Earn every day</b><small>Daily profit is credited automatically.</small></div><div class="it"><b>Cycle completes</b><small>Your full return has been paid out.</small></div></div></section>',

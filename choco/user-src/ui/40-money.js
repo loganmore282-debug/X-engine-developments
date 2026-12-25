@@ -40,7 +40,8 @@ function depMethods(){
 }
 uiDefine('deposit', {
   title: 'Deposit',
-  async load(){ await Promise.all([loadSettings(10000), loadAccount(5000), loadProducts(30000)]); DEP.method = 'mm'; _usdtIntent = null; },
+  async load(){ await Promise.all([loadSettings(10000), loadAccount(5000), loadProducts(30000)]); },
+  reset(){ DEP.method = 'mm'; _usdtIntent = null; },
   render(){
     const s = uiSet(), min = Number(s.minDeposit) || 0, methods = depMethods(), right = '<a class="icon-btn cream" href="#" onclick="uiGo(\'transactions\');return false;" aria-label="History">' + uiIc('history') + '</a>';
     if (s.depositAvailable === false) return { head: uiInnerHead('Deposit', right), body: uiEmpty('empty-box', 'Deposits are paused', 'Recharges are not available right now. Please try again later.', '') };
@@ -254,10 +255,11 @@ var _withdrawSubmitting = false;
 
 // ── TRANSACTIONS ──
 var TXF = { filter: 'all' };
+// three colours with a meaning: green = money put in, red = money paid out, gold = earned
 var TX_KIND = {
-  deposit: ['t-green', 'arrow-down', 'dep'], withdraw: ['t-orange', 'arrow-up', 'wd'], investment: ['t-red', 'bag', ''], cashback: ['t-gold', 'trending-up', 'earn'], commission: ['t-blue', 'users', 'rew'], team_reward: ['t-blue', 'users', 'rew'],
-  checkin: ['t-green', 'calendar-check', 'rew'], welcome_bonus: ['t-flame', 'gift', 'rew'], promocode: ['t-flame', 'gift', 'rew'], turntable: ['t-flame', 'gift', 'rew'], wheel: ['t-flame', 'ticket', 'rew'], salary: ['t-gold', 'coin', 'rew'],
-  points_exchange: ['t-purple', 'swap', 'rew'], points_redeem: ['t-purple', 'gift', 'rew'], purchase_cashback: ['t-gold', 'coin', 'earn'], invite_bonus: ['t-blue', 'user-plus', 'rew'], admin_credit: ['t-green', 'plus', ''], admin_debit: ['t-red', 'minus', ''],
+  deposit: ['t-green', 'arrow-down', 'dep'], withdraw: ['t-red', 'arrow-up', 'wd'], investment: ['t-red', 'bag', ''], cashback: ['t-gold', 'trending-up', 'earn'], commission: ['t-gold', 'users', 'rew'], team_reward: ['t-gold', 'users', 'rew'],
+  checkin: ['t-green', 'calendar-check', 'rew'], welcome_bonus: ['t-gold', 'gift', 'rew'], promocode: ['t-gold', 'gift', 'rew'], turntable: ['t-gold', 'gift', 'rew'], wheel: ['t-gold', 'ticket', 'rew'], salary: ['t-gold', 'coin', 'rew'],
+  points_exchange: ['t-gold', 'swap', 'rew'], points_redeem: ['t-gold', 'gift', 'rew'], purchase_cashback: ['t-gold', 'coin', 'earn'], invite_bonus: ['t-gold', 'user-plus', 'rew'], admin_credit: ['t-green', 'plus', ''], admin_debit: ['t-red', 'minus', ''],
   mission_salary: ['t-gold', 'coin', 'rew'], mission_deposit_reward: ['t-gold', 'coin', 'rew'],
 };
 function txKind(t){ return TX_KIND[t.type] || ['t-gold', 'coin', '']; }
@@ -308,7 +310,8 @@ uiDefine('transaction', {
 var BANK = { net: null };
 uiDefine('bank', {
   title: 'Payout account',
-  async load(){ await Promise.all([loadBanks(0), loadAccount(5000)]); BANK.net = null; },
+  async load(){ await Promise.all([loadBanks(0), loadAccount(5000)]); },
+  reset(){ BANK.net = null; },
   render(){
     const list = STATE.bankAccounts || [], provs = payoutProviders(), net = BANK.net || provs[0], a = STATE.account || {};
     const saved = list.map((w, i) => '<div class="radio-card on" style="margin-bottom:9px"><span class="logo" style="background:' + uiNetColor(w.network) + '">' + uiIc('smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(w.network) + (i === 0 ? ' <span class="pill pill-green" style="margin-left:4px">Default</span>' : '') + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><button class="icon-btn" aria-label="Delete" style="width:30px;height:30px;color:var(--muted)" onclick="deleteWallet(' + uiEscAttr(JSON.stringify(w.id)) + ')">' + uiIc('trash') + '</button></div>').join('');

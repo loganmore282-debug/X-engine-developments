@@ -315,6 +315,8 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
  * the same gesture. Lock only vertical gestures after a small movement
  * threshold; sideways swipes, nested scrollers and multi-touch stay native. */
 (function(){
+  // A touchmove listener that may cancel makes the phone wait for the script on every scroll. Browsers that obey overscroll-behavior (every current one) contain the edges themselves.
+  if (window.CSS && CSS.supports && CSS.supports('overscroll-behavior-y', 'none')) return;
   function hasOwnScroller(el){
     while (el && el !== document.body && el !== document.documentElement) {
       if (el.scrollHeight > el.clientHeight) {

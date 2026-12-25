@@ -12,7 +12,10 @@ function qrMatrix(text){
   return m;
 }
 // opt: { logo: true, quiet: 2 (empty cells around, inside the picture), label }
-function uiQrSvg(text, opt){
+// (the same address gives the same picture: it is worked out once, a cheap phone needs 60 ms for it)
+var _qrMemo = {};
+function uiQrSvg(text, opt){ const k = JSON.stringify([text, opt || null]); return _qrMemo[k] || (_qrMemo[k] = uiQrDraw(text, opt)); }
+function uiQrDraw(text, opt){
   opt = opt || {}; const m = qrMatrix(text), n = m.length, quiet = opt.quiet == null ? 2 : opt.quiet, size = n + 2 * quiet, DARK = '#2b1409';
   const logo = opt.logo !== false;
   // the plate: about 22% of the width, an odd number of cells so it sits on the middle cell

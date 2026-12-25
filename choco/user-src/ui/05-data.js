@@ -126,7 +126,7 @@ function uiFormBusy(){ const a = document.activeElement; return !!(a && /^(INPUT
 function uiOnAccountChanged(){
   const def = UI_PAGES[UI.cur];
   uiPatchBalances();
-  if (!def || def.static || def.keepOnAccount || UI.sheets.length || UI.dialog || uiFormBusy() || document.body.classList.contains('skel')) return;
+  if (!def || def.static || def.keepOnAccount || UI.sheets.length || UI.dialog || uiFormBusy() || UI.loading || document.body.classList.contains('skel')) return;
   // a page with a form on it is never painted again under the member's hands (the wallet figure in it is updated in place just above)
   if (typeof ART_NO_REPAINT !== 'undefined' && ART_NO_REPAINT.indexOf(UI.cur) >= 0) return;
   uiRepaint(true);

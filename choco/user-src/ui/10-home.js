@@ -40,13 +40,13 @@ function homeHeroSlides(){
   return [
     '<div class="hero-slide"><img src="art/hero-1.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small>New season</small><h3>Sweet daily earnings</h3><p>Pick a product and watch your balance grow.</p><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></div>',
     '<div class="hero-slide dark"><img src="art/hero-2.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small>Invite and earn</small><h3>Earn on every friend</h3><p>Up to ' + (Number(uiSet().commL1) || 20) + '% commission on level 1.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'team\');return false;">Invite Friends' + uiIc('arrow-right') + '</a></div></div>',
-    '<div class="hero-slide dark"><img src="art/hero-3.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'rewards\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
+    '<div class="hero-slide dark"><img src="art/hero-3.svg" alt="" width="366" height="156" decoding="async"><div class="txt"><small style="color:#ffe9a0">Daily lucky draw</small><h3>Win cash and points every day</h3><p style="opacity:.9">Spin the wheel with a token.</p><a class="btn btn-gold btn-sm" href="#" onclick="uiGo(\'spin\');return false;">Spin Now' + uiIc('arrow-right') + '</a></div></div>',
   ];
 }
 function homePromo(){
   const ui = uiUi(), pr = (ui.banners && ui.banners.promo) || null, a = artInfo((pr && pr.slot) || 'promo');
-  if (a) return '<section class="promo on-dark" style="margin-top:13px"' + (pr && pr.link ? ' onclick="uiLink(' + uiEscAttr(JSON.stringify(pr.link)) + ')"' : '') + '><img src="' + uiEscAttr(a.url) + '" alt="" width="' + a.w + '" height="' + a.h + '" data-art="promo" decoding="async" loading="lazy" style="width:100%;height:100%;object-fit:cover"></section>';
-  return '<section class="promo on-dark" style="margin-top:13px"><img src="art/promo-banner.svg" alt="" width="366" height="143" decoding="async" loading="lazy"><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
+  if (a) return '<section class="promo on-dark"' + (pr && pr.link ? ' onclick="uiLink(' + uiEscAttr(JSON.stringify(pr.link)) + ')"' : '') + '><img src="' + uiEscAttr(a.url) + '" alt="" width="' + a.w + '" height="' + a.h + '" data-art="promo" decoding="async" loading="lazy" style="width:100%;height:100%;object-fit:cover"></section>';
+  return '<section class="promo on-dark"><img src="art/promo-banner.svg" alt="" width="366" height="143" decoding="async" loading="lazy"><div class="txt"><div><small>Premium collection</small><h3>Rich cocoa. Richer returns.</h3></div><a class="btn btn-red btn-sm" href="#" onclick="uiGo(\'shop\');return false;">Shop Now' + uiIc('arrow-right') + '</a></div></section>';
 }
 function homeQuickActions(){
   let keys = (uiUi().quickActions || []).map(q => q.key).filter(k => HOME_QA[k]); if (!keys.length) keys = HOME_DEFAULT_QA;
@@ -56,35 +56,43 @@ function homeTiles(){
   let list = uiUi().tiles; if (!Array.isArray(list) || !list.length) list = Object.keys(HOME_TILES).map(k => ({ key: k, enabled: true }));
   return list.filter(t => t.enabled !== false && HOME_TILES[t.key]).map(t => { const d = HOME_TILES[t.key]; return '<a href="#" onclick="uiLink(\'' + d[2] + '\');return false;"><span class="tile-ic">' + uiIc(d[0]) + '</span><span>' + d[1] + '</span></a>'; }).join('');
 }
+// The gear: in the page's top bar next to the bell, so it never lies on top of a banner or a card. Its menu opens under it.
 function homeFab(){
   const f = uiUi().fab || { enabled: true, target: 'support' };
   if (f.enabled === false) return '';
-  if (f.target && f.target !== 'support') return '<div class="fab-wrap"><button class="fab" aria-label="Quick access" onclick="uiLink(' + uiEscAttr(JSON.stringify(f.target)) + ')">' + uiIc('gear') + '</button></div>';
-  return '<div class="fab-wrap"><div class="fab-menu"><a href="#" onclick="uiGo(\'help\');return false;">' + uiIc('headset') + 'Support</a><a href="#" onclick="uiGo(\'settings\');return false;">' + uiIc('gear') + 'Settings</a><a href="#" onclick="uiGo(\'giftcode\');return false;">' + uiIc('gift') + 'Gift code</a></div>' +
-    '<button class="fab" aria-label="Quick settings">' + uiIc('gear') + '</button></div>';
+  if (f.target && f.target !== 'support') return '<div class="fab-wrap"><button class="icon-btn cream fab" aria-label="Quick access" onclick="uiLink(' + uiEscAttr(JSON.stringify(f.target)) + ')">' + uiIc('gear') + '</button></div>';
+  return '<div class="fab-wrap"><button class="icon-btn cream fab" aria-label="Quick settings" aria-expanded="false">' + uiIc('gear') + '</button><div class="fab-menu"><a href="#" onclick="uiGo(\'help\');return false;">' + uiIc('headset') + 'Support</a><a href="#" onclick="uiGo(\'settings\');return false;">' + uiIc('gear') + 'Settings</a><a href="#" onclick="uiGo(\'giftcode\');return false;">' + uiIc('gift') + 'Gift code</a></div></div>';
 }
+// The launch card. A launch date still to come: it counts DOWN to it (no LIVE badge); from that second on it counts up. Times by uiNow(), never the phone's own clock.
 function homeLiveCard(){
   const at = homeLaunchAt(); if (!at) return '';
-  const days = Math.max(1, String(Math.floor(Math.max(0, uiNow() - at) / 864e5)).length), z = (n) => '0'.repeat(Math.max(3, n));
-  return '<section class="card-dark live-card on-dark" style="margin-top:13px" aria-label="Platform live since"><span class="ant">' + uiIc('antenna', 'ic-18') + '</span><div class="mid"><div class="lbl">Platform Live Since</div>' +
-    '<div class="cd" data-since="' + at + '"><div class="u"><b data-u>' + z(days) + '</b><small>Days</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Hours</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Minutes</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Seconds</small></div></div></div>' +
-    '<div class="rt"><small>Launched On</small><b>' + uiDateShort(at) + '</b><span class="pill pill-live">LIVE</span></div></section>';
+  const soon = uiNow() < at, days = String(Math.floor(Math.abs(uiNow() - at) / 864e5)).length, z = '0'.repeat(Math.max(3, days));
+  const u = (v, l) => '<div class="u"><b data-u>' + v + '</b><small>' + l + '</small></div>', c = '<span class="c">:</span>';
+  return '<section class="card-dark live-card on-dark' + (soon ? ' soon' : '') + '" aria-label="' + (soon ? 'Launching In' : 'Platform Live Since') + '"><span class="ant">' + uiIc(soon ? 'clock' : 'antenna', 'ic-18') + '</span><div class="mid"><div class="lbl">' + (soon ? 'Launching In' : 'Platform Live Since') + '</div>' +
+    '<div class="cd" data-since="' + at + '">' + u(z, 'Days') + c + u('00', 'Hours') + c + u('00', 'Minutes') + c + u('00', 'Seconds') + '</div></div>' +
+    '<div class="rt"><small>' + (soon ? 'Launch Date' : 'Launched On') + '</small><b>' + uiDateShort(at) + '</b><span class="pill ' + (soon ? 'pill-soon">SOON' : 'pill-live">LIVE') + '</span></div></section>';
+}
+// The launch moment has come while the card is on the screen: the card alone is written again, the rest of the page stays as it is.
+function homeLiveFlip(cd){
+  const old = cd.closest('.live-card'); if (!old) return; const w = document.createElement('div'); w.innerHTML = homeLiveCard(); const card = w.firstElementChild; if (!card) return;
+  old.replaceWith(card); uiEnhance(card, { still: true }); applyLanguage && applyLanguage();
+  if (UI.cur === 'home' && !UI.loading) UI.html = uiFrame(UI_PAGES.home, uiPartsFor(UI_PAGES.home, UI.params));
 }
 uiDefine('home', {
-  nav: 'home', title: 'Home', keepOnAccount: true,
+  nav: 'home', cls: 'pg-home', title: 'Home', keepOnAccount: true, has: () => !!(STATE.settings && STATE.account),
   async load(){ await Promise.all([loadUnread(), loadImages(), loadSettings(20000), loadAccount(5000)]); },
   render(){
     const sal = (cls, href, t, sub, img) => '<a class="' + cls + '" href="#" onclick="uiGo(\'salary\',{period:\'' + href + '\'});return false;"><b>' + t + '</b><small>' + sub + '</small>' + artImg('salary' + href, img + '.svg', { w: 118, h: 116 }) + '</a>';
     const dots = (n) => n > 1 ? '<div class="hero-dots">' + Array.from({ length: n }, (_, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join('') + '</div>' : '';
     const slides = homeHeroSlides();
     const salaryOn = (uiSet().salaryEnabled !== false);
-    return { head: uiTopbar(), style: 'padding-top:21px',
+    return { head: uiTopbar(homeFab() + uiBellHtml('cream')), 
       body: '<section class="hero" aria-label="Promotions"><div class="hero-track">' + slides.join('') + '</div>' + dots(slides.length) + '</section>' +
         homeLiveCard() +
-        '<nav class="card qa-home" style="margin-top:13px" aria-label="Quick actions"><div class="qa-grid">' + homeQuickActions() + '</div></nav>' +
-        (salaryOn ? '<section class="salary" style="margin-top:13px">' + sal('wk', 'weekly', 'Weekly Salary', 'Claim every week', 'salary-weekly') + sal('mo', 'monthly', 'Monthly Salary', 'Claim every month', 'salary-monthly') + sal('an', 'annual', 'Annual Salary', 'Claim every year', 'salary-annual') + '</section>' : '') +
+        '<nav class="card qa-home" aria-label="Quick actions"><div class="qa-grid">' + homeQuickActions() + '</div></nav>' +
+        (salaryOn ? '<section class="salary">' + sal('wk', 'weekly', 'Weekly Salary', 'Claim every week', 'salary-weekly') + sal('mo', 'monthly', 'Monthly Salary', 'Claim every month', 'salary-monthly') + sal('an', 'annual', 'Annual Salary', 'Claim every year', 'salary-annual') + '</section>' : '') +
         homePromo() +
-        '<section class="tiles" style="margin-top:13px">' + homeTiles() + '</section>' + homeFab() };
+        '<section class="tiles">' + homeTiles() + '</section>' };
   },
 });
 

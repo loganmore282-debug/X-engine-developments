@@ -6,7 +6,7 @@ module.exports = {
     'Daily Check-In': 'Bonus du jour', 'Invite Friends': 'Inviter des amis', 'My Products': 'Mes produits', 'Help Center': "Centre d'aide", 'Gift Code': 'Code cadeau', 'Lucky Draw': 'Tirage', 'VIP Level': 'Niveau VIP', 'My Points': 'Mes points',
     'Cashback pending': 'Cashback en attente', 'Cashback received': 'Cashback reçu',
     'One cash-out at a time — once it is paid you can request the next.': 'Un retrait à la fois : une fois payé, vous pouvez demander le suivant.',
-    'Need help?': "Besoin d'aide ?", 'Win cash and points every day': "Gagnez de l'argent et des points chaque jour", 'Minutes': 'Minutes', 'LIVE': 'EN DIRECT',
+    'Need help?': "Besoin d'aide ?", 'Win cash and points every day': "Gagnez de l'argent et des points chaque jour", 'Minutes': 'Minutes', 'LIVE': 'EN DIRECT', 'Launching In': 'Lancement dans', 'Launch Date': 'Date de lancement', 'SOON': 'BIENTÔT',
     'Transactions': 'Transactions', 'Notifications': 'Notifications', 'Promotions': 'Promotions', 'Main': 'Principal', 'Points': 'Points', 'Every day': 'Chaque jour',
     'Within the total return': 'Inclus dans le rendement total', 'Instantly': 'Instantané', 'None': 'Aucun', 'Your full return has been paid out.': 'Votre rendement total a été versé.',
     'Next payout': 'Prochain versement', 'Top prizes are limited to a few winners every day.': 'Les gros lots sont réservés à quelques gagnants chaque jour.',
@@ -49,6 +49,7 @@ module.exports = {
     'Balance adjustment': 'Ajustement du solde', 'Delete account': 'Supprimer le compte', 'Remove this payout number?': 'Supprimer ce numéro de retrait ?',
   },
   patterns: {
+    'Buy Now · {0}': 'Acheter · {0}',
     'In {0}': 'Entrées {0}', 'Joined: {0}': 'Inscrit le {0}', 'Bought {0}': 'Achat de {0}', '{0} daily cashback': 'Gain quotidien {0}', '{0} activated': '{0} activé', '{0} credit': 'Crédit {0}', 'Gift code redeemed: {0}': 'Code cadeau utilisé : {0}', 'Level {0} reward': 'Récompense niveau {0}',
     'Minimum {0} P, in steps of {1} P · {2} P left to exchange today.': "Minimum {0} P, par multiples de {1} P · encore {2} P à échanger aujourd'hui.",
     'The minimum withdrawal is {0}. A {1}% service fee applies.': "Le retrait minimum est de {0}. Des frais de service de {1} % s'appliquent.",

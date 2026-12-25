@@ -16,7 +16,8 @@ body{min-height:100vh}
 .support-links a{display:flex;align-items:center;justify-content:center;gap:8px}
 .checkrow .cb{cursor:pointer}
 .checkrow .cb.off{background:#efe5cc;box-shadow:0 0 0 1px #e0d2ae inset;color:transparent}
-button:disabled,.btn:disabled,.btn.is-disabled{opacity:.55;pointer-events:none}
+button:disabled,.btn:disabled,.btn.is-disabled{pointer-events:none}
+button:disabled:not(.btn){opacity:.55}
 button.btn[disabled]{filter:saturate(.7)}
 .btn .ic.spin{animation:spin .8s linear infinite}
 /* opening gate (pre-launch countdown) */
@@ -41,6 +42,15 @@ button.btn[disabled]{filter:saturate(.7)}
 .row .t,.row .s{overflow-wrap:anywhere}
 /* money hidden state keeps layout */
 body.money-hidden [data-money]{letter-spacing:.14em}
+/* Home: one gap between all its parts */
+.pg-home{padding-top:6px}
+.pg-home>*+*{margin-top:12px}
+/* the first field of a card sits on the card's own padding */
+.card.pad>.field:first-child{margin-top:0}
+/* a title block above a card keeps its distance; a grid stack has its gap once, not the gap and a margin */
+.shop-head+.card-dark{margin-top:14px!important}
+.stack[style*="grid"]>*{margin-top:0}
+button,a,label,.radio-card,.switch{touch-action:manipulation}
 /* tab pages keep room for the floating nav */
 .screen{min-height:60vh}
 .screen.no-nav{min-height:50vh}

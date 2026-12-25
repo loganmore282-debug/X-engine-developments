@@ -73,7 +73,7 @@ uiDefine('vip', {
     const isMoney = v.unit !== 'members', val = n => isMoney ? uiMoney(n) : uiNum(n) + (Number(n) === 1 ? ' member' : ' members');
     const pct = Math.round(uiClamp(Number(v.progress && v.progress.pct) || 0, 0, 1) * 100), lv = v.level, nx = v.next;
     const benefit = (tone, ic, big, small) => '<div class="card stat">' + uiTile(tone, ic, 'sm') + '<b style="margin-top:8px;font-size:13px">' + big + '</b><small>' + small + '</small></div>';
-    const ben = benefit('t-green', 'trending-up', '+' + (Number(lv.extraCommissionPct) || 0) + '%', 'Extra team commission') + benefit('t-blue', 'arrow-up', Number(lv.extraWithdrawLimit) ? '+' + uiMoney(lv.extraWithdrawLimit) : 'Standard', 'Withdrawal limit') + benefit('t-gold', 'calendar', lv.salaryEligible ? 'Unlocked' : 'Locked', 'Salary claims') + (nx ? benefit('t-orange', 'crown', 'VIP ' + nx.level, 'Next level') : benefit('t-orange', 'crown', 'Top level', 'You are at the top'));
+    const ben = benefit('t-gold', 'trending-up', '+' + (Number(lv.extraCommissionPct) || 0) + '%', 'Extra team commission') + benefit('t-gold', 'arrow-up', Number(lv.extraWithdrawLimit) ? '+' + uiMoney(lv.extraWithdrawLimit) : 'Standard', 'Withdrawal limit') + benefit('t-gold', 'calendar', lv.salaryEligible ? 'Unlocked' : 'Locked', 'Salary claims') + (nx ? benefit('t-gold', 'crown', 'VIP ' + nx.level, 'Next level') : benefit('t-gold', 'crown', 'Top level', 'You are at the top'));
     const perks = (lv.perks || []).map(p => '<div class="row">' + uiTile('t-gold', 'sparkle', 'sm') + '<div class="grow"><div class="t">' + esc(p) + '</div></div></div>').join('');
     return { head: uiInnerHead('VIP Level', ''),
       body: '<section class="vip-card" style="margin-top:4px;background:linear-gradient(150deg,#d82032,#8d0a17 70%,#5e0710);box-shadow:var(--sh-red)"><span class="crown-bg">' + uiFic('crown-fill', 'ic-28') + '</span><style>.crown-bg .ic{width:120px;height:120px}</style>' +
@@ -154,7 +154,7 @@ uiDefine('points', {
     const x = p.exchange || {}, per = Number(x.pointsPer) || 100, cash = Number(x.cashPer) || 0, total = Number(p.points) || 0, min = Number(x.minPoints) || per;
     const all = Math.floor(total / per) * per, quick = Array.from(new Set([per, per * 2, all].filter(n => n >= min && n <= total || n === per))).slice(0, 3);
     const amt = PTS.amount || (quick[1] || quick[0] || 0);
-    const ledger = (STATE.pointsLedger || []).map(h => '<div class="row">' + uiTile(h.type === 'exchange' ? 't-purple' : 'soft', h.type === 'exchange' ? 'swap' : 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.label || h.type) + '</div><div class="s">' + uiDateShort(h.createdAt) + '</div></div><div style="text-align:right"><b style="font-size:12px;color:var(--purple-500)">' + (h.delta > 0 ? '+' : '') + uiNum(h.delta) + ' P</b></div></div>').join('');
+    const ledger = (STATE.pointsLedger || []).map(h => '<div class="row">' + uiTile(h.type === 'exchange' ? 't-gold' : 'soft', h.type === 'exchange' ? 'swap' : 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.label || h.type) + '</div><div class="s">' + uiDateShort(h.createdAt) + '</div></div><div style="text-align:right"><b style="font-size:12px;color:var(--purple-500)">' + (h.delta > 0 ? '+' : '') + uiNum(h.delta) + ' P</b></div></div>').join('');
     return { head: uiInnerHead('Exchange Points', right), style: 'padding-bottom:110px',
       body: '<section class="card-dark on-dark" style="margin-top:4px;padding:16px;display:flex;align-items:center;justify-content:space-between;gap:10px"><div><div class="w-label">Total Points</div><div style="font-size:30px;font-weight:800;color:var(--purple-300);letter-spacing:1px;margin-top:2px">' + uiNum(total) + ' P</div></div><div style="text-align:right"><div class="w-label">Rate</div><div style="font-weight:800;font-size:13px;margin-top:3px">' + per + ' P = ' + uiMoney(cash) + '</div></div></section>' +
         '<div class="sec-title"><h2>Points to exchange</h2></div><label class="amount-input"><span style="color:var(--purple-500)">P</span><input id="ptsAmt" inputmode="numeric" autocomplete="off" value="' + (amt || '') + '" oninput="ptsSync()" aria-label="Points"></label>' +
@@ -299,7 +299,7 @@ uiDefine('help', {
     if (s.whatsappGroup) cards.push(helpCard('t-green', 'message-circle', 'WhatsApp Channel', 'News and gift codes', s.whatsappGroup));
     if (s.whatsappContact) cards.push(helpCard('t-green', 'message-circle', 'WhatsApp Chat', 'Chat with an agent', s.whatsappContact));
     if (s.supportTelegram) cards.push(helpCard('t-red', 'headset', 'Customer Service', 'Chat with an agent', s.supportTelegram));
-    if (s.telegramGroup) cards.push(helpCard('t-blue', 'users', 'Telegram Group', 'Join our group', s.telegramGroup));
+    if (s.telegramGroup) cards.push(helpCard('t-gold', 'users', 'Telegram Group', 'Join our group', s.telegramGroup));
     if (s.supportHours) cards.push('<div class="card pad" style="text-align:center;padding:16px 10px">' + uiTile('t-blue', 'clock') + '<b style="display:block;margin-top:9px;font-size:12px">Working hours</b><small class="muted" style="font-size:10px">' + esc(s.supportHours) + '</small></div>');
     return { head: uiInnerHead('Help Center', ''),
       body: '<section class="card-dark on-dark" style="margin-top:4px;padding:18px;display:flex;align-items:center;gap:14px"><span class="tile-ic soft-dark" style="width:52px;height:52px;border-radius:16px">' + uiIc('headset', 'ic-24') + '</span><div><h2 style="font-size:16px;font-weight:800">How can we help?</h2><p style="font-size:10.8px;color:var(--on-dark-muted);margin-top:3px;line-height:1.4">' + (s.supportHours ? 'Our team replies during ' + esc(s.supportHours) + '.' : 'Our team replies every day.') + '</p></div></section>' +
@@ -403,7 +403,8 @@ window.submitLoginPasswordChange = async function(){
 var PINSET = { step: 0, old: '', val: '', first: '' };
 uiDefine('pinset', {
   title: 'Withdrawal PIN',
-  async load(){ await loadPinInfo(0); PINSET = { step: 0, old: '', val: '', first: '' }; },
+  async load(){ await loadPinInfo(0); },
+  reset(){ PINSET = { step: 0, old: '', val: '', first: '' }; },
   render(){
     const info = STATE.pinInfo || {}, has = !!info.set;
     PINSET.has = has; const stepTitle = PINSET.step === 0 && has ? 'Enter your current PIN' : PINSET.step === 2 ? 'Confirm your new PIN' : (has ? 'Enter your new PIN' : 'Set a 4-digit PIN');

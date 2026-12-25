@@ -170,13 +170,13 @@ Dark cards (`.card-dark`) get a diagonal hairline texture, a gold radial glow to
 
 ### Motion (all CSS unless noted, all disabled by `prefers-reduced-motion`)
 - Page enter: `.screen > *` staggered `enter` (12 px rise, 50 ms steps, .62 s ease-out); leaving page slides 16 px and fades (JS adds `body.leaving`, direction `html.fwd/.back`).
-- Sheets rise .5 s ease-out, dialogs spring, toast springs, backdrop blurs.
-- Buttons: press scale .965 + darken, hover lift 1 px, periodic sheen sweep on red and gold buttons, chips/tiles/rows have press states.
+- Sheets rise in .28 s, dialogs and toast in about .22 s, all on one ease; the backdrop is a plain dark veil (no blur).
+- Buttons: press scale .965 + darken, hover lift 1 px, a still highlight on red and gold buttons (no sweep), chips/tiles/rows have press states.
 - Toggle knob stretches on press; PIN dots pop; input focus ring + coloured glow; error input shakes.
 - Balances count up (JS, 1 s ease-out quart, `[data-money]`); the eye toggle still hides them.
 - Live counter: split-flap digits (JS builds `.fd` cells, flip 0.48 s) for days, hours, minutes, seconds.
 - Wheel: studded gold rim with 24 bulbs that chase (fast while spinning), radial-gradient sections, gold pegs on boundaries, crisp radial labels (stroke halo, geometricPrecision), conic gold hub with logo, pointer with pivot cap and shadow that kicks when each section passes, 5.2 s eased spin, result bottom sheet with confetti (win) or soft "not this time" (zero prize).
-- Nav: active item gets a soft red capsule that springs in, icon lifts; centre button has a cream bezel and a slow golden halo.
+- Nav: active item gets a soft red capsule that springs in, icon lifts; centre button has a cream bezel. The bar is one solid surface.
 - Status bar: `.status-scrim` blurs and fades content scrolling under the top safe area (dark variant on dark-header pages).
 - Skeletons keep the same DOM and shapes; they are static under reduced motion.
 
