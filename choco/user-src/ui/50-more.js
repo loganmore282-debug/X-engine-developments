@@ -15,7 +15,7 @@ function teamMemberRow(m){
 function teamPanel(l){
   const list = (STATE.teamMembers || {})[l];
   if (!list) return '<p class="help-txt" style="padding:16px;margin:0">Members could not be loaded.</p>';
-  if (!list.length) return '<div style="text-align:center;padding:14px 16px">' + artImg('emptyteam', 'empty-team.svg', { w: 140, h: 120, lazy: true, style: 'width:96px;height:auto' }) + '<p class="help-txt" style="margin:0">No members at this level yet.</p></div>';
+  if (!list.length) return '<div style="text-align:center;padding:14px 16px">' + artImg('emptyteam', 'empty-team.svg', { w: 140, h: 120, lazy: true, style: 'width:96px;height:auto;margin:0 auto' }) + '<p class="help-txt" style="margin:0">No members at this level yet.</p></div>';
   return list.map(teamMemberRow).join('<div class="hr" style="margin:0 14px"></div>');
 }
 uiDefine('team', {
@@ -224,16 +224,18 @@ uiDefine('salary', {
     if (!s.enabled) return { head: uiInnerHead(cfg.title, ''), body: uiEmpty('empty-box', cfg.title + ' is not available', 'This salary is switched off right now.', '') };
     const reqs = (s.requirements || []).map(r => '<div class="row">' + uiTile(r.met ? 'soft-green' : 'soft', r.met ? 'check' : 'lock', 'sm') + '<div class="grow"><div class="t">' + esc(r.text) + '</div></div><span class="end">' + (r.met ? '<span class="pill pill-green">Done</span>' : '<span class="pill pill-grey">Not yet</span>') + '</span></div>').join('');
     const hist = (DATA.salHist || []);
+    // Already open and not claimed: the opening day is behind us, so the page says it is open and counts to the END of the period.
+    const live = !!(s.open && !s.claimed), until = Number(live ? s.periodEnd : s.nextClaimAt) || 0;
     const state = s.claimed ? 'claimed' : s.claimable ? 'ok' : !s.open ? 'wait' : 'no';
     const lbl = { ok: uiIc('coin') + 'Claim now', claimed: uiIc('check') + 'Claimed this period', wait: uiIc('lock') + 'Opens soon', no: uiIc('lock') + 'Requirements not met' }[state];
     return { head: uiInnerHead(cfg.title, ''), style: 'padding-bottom:110px',
       body: '<section class="card lg big-hero" style="margin-top:4px;background:' + cfg.bg + ';' + (annual ? 'color:#fff' : '') + '">' + artImg('salarypage' + per, cfg.art + '.svg', { w: 120, h: 120 }) + '<h2>' + cfg.title + '</h2><p style="' + (annual ? 'color:#d9c6ef' : 'color:#5b4a2e') + '">Claim ' + cfg.every + '</p><div style="font-size:26px;font-weight:800;margin-top:8px;letter-spacing:-.3px;overflow-wrap:anywhere;' + (annual ? 'color:var(--gold-300)' : '') + '">' + uiMoney(s.amount) + '</div></section>' +
         (reqs ? '<div class="sec-title"><h2>Requirements</h2></div><section class="list">' + reqs + '</section>' : '') +
-        '<section class="card pad" style="margin-top:13px">' + uiKv('Next claim', s.nextClaimAt ? uiDateShort(s.nextClaimAt) : '-') + uiKv('Time left', '<span class="num" id="salLeft" data-until="' + (s.nextClaimAt || 0) + '">' + (s.nextClaimAt ? salCountdown(s.nextClaimAt - Date.now()) : '-') + '</span>') + uiKv('Last claimed', s.lastClaimedAt ? uiDateShort(s.lastClaimedAt) : '-') + '</section>' +
+        '<section class="card pad" style="margin-top:13px">' + (live ? uiKv('Next claim', 'Open now') + uiKv('Last day to claim', uiDateShort(until - 1)) : uiKv('Next claim', until ? uiDateShort(until) : '-')) + uiKv('Time left', '<span class="num" id="salLeft" data-until="' + until + '">' + (until ? salCountdown(until - uiNow()) : '-') + '</span>') + uiKv('Last claimed', s.lastClaimedAt ? uiDateShort(s.lastClaimedAt) : '-') + '</section>' +
         '<div class="sec-title"><h2>Claim history</h2></div>' + (hist.length ? '<section class="list">' + hist.map(h => '<div class="row">' + uiTile('t-gold', 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.periodKey) + '</div><div class="s">' + uiDateTime(h.createdAt) + '</div></div><b class="green" style="font-size:12px">+' + uiMoney(h.amount) + '</b></div>').join('') + '</section>' : '<section class="card empty" style="padding:18px">' + artImg('emptyreceipt', 'empty-receipt.svg', { w: 140, h: 120, style: 'width:110px;height:auto' }) + '<p style="margin-top:0">No claims yet. Meet the requirements to claim your first salary.</p></section>'),
       cta: '<button class="btn btn-red btn-lg btn-block ' + (state === 'ok' ? '' : 'is-disabled') + '" id="salBtn" ' + (state === 'ok' ? 'onclick="salClaim(' + uiEscAttr(JSON.stringify(per)) + ')"' : 'disabled') + '>' + lbl + '</button>' };
   },
-  mount(host){ const el = host.querySelector('#salLeft'); if (!el) return; const at = Number(el.getAttribute('data-until')); if (!at) return; const iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); el.textContent = salCountdown(at - uiNow()); }, 1000); },
+  mount(host){ const el = host.querySelector('#salLeft'); if (!el) return; const at = Number(el.getAttribute('data-until')); if (!at) return; const t0 = uiNow(), iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); el.textContent = salCountdown(at - uiNow()); if (at <= uiNow()) { clearInterval(iv); if (at > t0) setTimeout(() => { if (el.isConnected && UI.cur === 'salary') uiReloadSalary(SAL[UI.params && UI.params.period] ? UI.params.period : 'weekly'); }, 1500); } }, 1000); },
 });
 window.salClaim = async function(per){
   const b = document.getElementById('salBtn'); if (!b || b.disabled) return; b.disabled = true; const l = b.innerHTML; b.textContent = 'Claiming…';

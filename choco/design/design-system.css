@@ -805,6 +805,9 @@ body.dark-page .status-scrim{background:linear-gradient(180deg,rgba(34,17,10,.98
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
   .wheel-box .lit{animation:none!important}.wheel-box .lit.b1{opacity:1}
   .confetti{display:none}
+  /* the launch timer keeps turning: phones in battery saver report "reduced motion" and the owner wants the flip */
+  .fd.flip .ft{animation:flipTop .24s ease-in forwards!important}
+  .fd.flip .fb{animation:flipBot .24s ease-out .24s forwards!important}
 }
 
 html[lang=fr] .hub b{font-size:10.2px;letter-spacing:.02em}

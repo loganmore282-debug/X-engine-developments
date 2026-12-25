@@ -3,6 +3,7 @@
 'use strict';
 module.exports = {
   rows: {
+    'Open now': 'Ouvert maintenant', 'Last day to claim': 'Dernier jour', 'Opens soon': 'Ouvre bientôt', 'Claim now': 'Réclamer', 'Claimed this period': 'Déjà réclamé', 'Could not claim the salary': "Impossible de réclamer le salaire", 'Salary claimed! +{0}': 'Salaire réclamé ! +{0}',
     'Daily Check-In': 'Bonus du jour', 'Invite Friends': 'Inviter des amis', 'My Products': 'Mes produits', 'Help Center': "Centre d'aide", 'Gift Code': 'Code cadeau', 'Lucky Draw': 'Tirage', 'VIP Level': 'Niveau VIP', 'My Points': 'Mes points',
     'Payment completed! Credited to your balance.': 'Paiement effectué ! Votre solde a été crédité.', 'The payment did not complete.': "Le paiement n'a pas abouti.", 'Instant · pay on the secure BankPay page': 'Instantané · payez sur la page sécurisée BankPay',
     'You will open the secure BankPay page to pay with MTN or Airtel Mobile Money, then come back here. Never share your PIN.': 'Vous ouvrirez la page sécurisée BankPay pour payer avec MTN ou Airtel Mobile Money, puis vous reviendrez ici. Ne partagez jamais votre code.',

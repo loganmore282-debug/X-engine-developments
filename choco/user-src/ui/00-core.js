@@ -366,7 +366,7 @@ function uiPad(n, l){ n = String(n); while (n.length < l) n = '0' + n; return n;
 function uiSetDigit(c, v, animate){
   if (c._v === v) return; const old = c._v; c._v = v;
   const q = s => c.querySelector(s + ' em');
-  if (!animate || UI_REDUCED) { ['.t', '.b', '.ft', '.fb'].forEach(s => { q(s).textContent = v; }); return; }
+  if (!animate) { ['.t', '.b', '.ft', '.fb'].forEach(s => { q(s).textContent = v; }); return; }
   q('.ft').textContent = old; q('.b').textContent = old; q('.t').textContent = v; q('.fb').textContent = v;
   c.classList.remove('flip'); void c.offsetWidth; c.classList.add('flip');
   clearTimeout(c._t); c._t = setTimeout(() => { q('.b').textContent = v; q('.ft').textContent = v; c.classList.remove('flip'); }, 520);
@@ -427,7 +427,7 @@ function uiEnhance(root, o){
       if (document.hidden && !first) return;
       const s = down ? Math.ceil(left / 1000) : Math.floor(-left / 1000);
       const v = [uiPad(Math.floor(s / 86400), cells[0].length), uiPad(Math.floor(s % 86400 / 3600), 2), uiPad(Math.floor(s % 3600 / 60), 2), uiPad(s % 60, 2)];
-      const seen = !first && !o.still && !UI.sheets.length && uiOnScreen(cd);
+      const seen = !first && !UI.sheets.length && uiOnScreen(cd);
       cells.forEach((cs, gi) => cs.forEach((c, i) => uiSetDigit(c, v[gi].charAt(i), seen)));
       cd.setAttribute('role', 'timer'); first = false;
     };
