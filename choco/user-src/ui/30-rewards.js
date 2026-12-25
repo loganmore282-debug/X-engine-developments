@@ -114,7 +114,9 @@ uiDefine('spin', {
     const inp = host.querySelector('#tokenCode'); if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') wheelActivate(); });
     wheelButtonState();
   },
-  async live(){ if (WHEEL.spinning) return; const before = JSON.stringify(STATE.wheel); await loadWheel(0); return before !== JSON.stringify(STATE.wheel) && !document.getElementById('tokenCode').value; },
+  // The status carries a countdown (secondsToDraw) that is different on EVERY poll: compared as it is, the page counted as "changed" each tick and repainted
+  // itself every few seconds (the whole page flashed). Only a real change (tokens, draw open/closed, sections, winners cap...) repaints it.
+  async live(){ if (WHEEL.spinning) return; const sig = w => JSON.stringify(Object.assign({}, w, { secondsToDraw: 0 })); const before = sig(STATE.wheel); await loadWheel(0); return before !== sig(STATE.wheel) && !document.getElementById('tokenCode').value; },
 });
 function wheelButtonState(){
   const hub = document.getElementById('wheelHub'); const w = STATE.wheel; if (!hub || !w) return;

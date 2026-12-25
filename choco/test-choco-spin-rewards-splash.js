@@ -37,6 +37,20 @@ async function run(rk) {
       await p.evaluate(() => uiLink('rewards')); await p.waitForTimeout(1200); eq(await p.evaluate(() => STATE.page), 'rewards', rk + ': route key rewards -> Rewards');
       await p.close();
     }
+    // the page must not repaint (flash) on its own: the real status carries a countdown that differs on every poll
+    {
+      let tick = 1000; const base = env.fx.R0['/wheel/status'];
+      env.routes['/wheel/status'] = () => Object.assign({}, base, { drawOpen: false, secondsToDraw: tick -= 7 });
+      const p = await env.open({ signed: true, wait: 3000 });
+      await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} uiGo('spin', null, { fast: true }); }); await p.waitForTimeout(1500);
+      await p.evaluate(() => { document.getElementById('wheelHub').setAttribute('data-mark', 'same-node'); STATE.settings.livePollMs = 1000; startLiveRefresh(); });
+      const calls0 = env.calls.filter(c => c.startsWith('GET /wheel/status')).length;
+      await p.waitForTimeout(9000);
+      const polls = env.calls.filter(c => c.startsWith('GET /wheel/status')).length - calls0;
+      ok(polls >= 2, rk + ': the live refresh polled the wheel status at least 2 times (' + polls + ')');
+      eq(await p.evaluate(() => document.getElementById('wheelHub').getAttribute('data-mark')), 'same-node', rk + ': ' + polls + ' polls with a changing countdown did not repaint the Spin page');
+      await p.close();
+    }
     eq(env.errors.concat(env.consoleErrors), [], rk + ': no page errors');
   } finally { await env.close(); }
 }
