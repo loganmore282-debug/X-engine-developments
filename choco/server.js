@@ -10667,7 +10667,7 @@ app.post('/admin/deposit', async (req, res) => {
       const uRef = db.collection('users').doc(userId);
       const uSnap = await t.get(uRef);
       if (!uSnap.exists) throw new Error('User not found');
-      t.update(uRef, { walletBalance: FieldValue.increment(amt), totalDeposited: FieldValue.increment(amt) });
+      t.update(uRef, { walletBalance: FieldValue.increment(amt) });   // a gift from the owner, NOT a deposit: it never shows in total/team deposits, active members or deposit rewards
       t.set(db.collection('transactions').doc(), { userId, statementId: newStatementId(), type: 'admin_credit', description: creditDesc, amount: amt, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
     }));
     logAdminAction(req, 'manual_credit', { userId, amount: amt, note });
@@ -11671,7 +11671,7 @@ app.get('/admin/integrity', async (req, res) => {
 // query rather than a platform-wide scan, so it stays fresh even when
 // called deep inside a loop over many users (see recountAllTotals()'s own
 // use of this). MUST stay in lockstep with computeRealTotals()'s formulas
-// (same earning-type list, same admin_credit inclusion, same
+// (same earning-type list, same admin_credit EXCLUSION (it is a gift, not a deposit), same
 // totalWithdrawn-from-net-not-gross logic) or the two tools would
 // contradict each other about what "correct" means.
 // Every transaction type that counts toward totalEarned -- MUST stay in
@@ -11697,7 +11697,7 @@ async function computeUserRealTotals(userId) {
     // deposit_reversal carries a negative amount (a manual correction row)
     // and must be included here or a later "Recalculate totals" run would
     // silently wipe the correction back out.
-    if (t.type === 'deposit' || t.type === 'admin_credit' || t.type === 'deposit_reversal') deposited += walletLedgerAmount(t);
+    if (t.type === 'deposit' || t.type === 'deposit_reversal') deposited += walletLedgerAmount(t);
     else if (EARNING_TX_TYPES.includes(t.type)) earned += finiteMoney(t.amount);
   });
   let invested = 0;
@@ -11731,7 +11731,7 @@ async function computeRealTotals() {
     const row = totals[t.userId] || (totals[t.userId] = { deposited: 0, earned: 0 });
     // deposit_reversal carries a negative amount (a manual correction row)
     // and must be included here for the same reason as computeUserRealTotals().
-    if (t.type === 'deposit' || t.type === 'admin_credit' || t.type === 'deposit_reversal') row.deposited += walletLedgerAmount(t);
+    if (t.type === 'deposit' || t.type === 'deposit_reversal') row.deposited += walletLedgerAmount(t);
     // Every income source that credits totalEarned live must be summed
     // here too, or a "Recalculate totals" run silently wipes it back to
     // zero — cashback/commission/team_reward (Task Center)/promocode

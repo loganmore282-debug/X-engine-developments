@@ -159,3 +159,4 @@ and are not part of `test:audit`.
 - **Clocks:** the session's end is kept on the PHONE's clock and `window._chocoSkew` holds server minus phone; use `uiNow()` (not `Date.now()`) for anything compared with a server time. A phone with a wrong clock used to be signed out straight after signing in.
 - **Withdrawal PIN:** a member who has SET a PIN is always asked for it, by the app and by the server, even when the admin switch "PIN required" is off. The switch only decides whether members without one must create it.
 - **`uiSheet`** ignores a second open of the same sheet within 700 ms (double tap).
+- **Admin credit = gift (owner):** `/admin/deposit` fills the wallet only. It is never in `totalDeposited`, team deposits, active-member counts or deposit rewards; `computeUserRealTotals`/`computeRealTotals` leave `admin_credit` out too. Members credited before this rule are put right by Admin > Users > "Recalculate totals". Covered by `test-choco-admin-credit.js`.
