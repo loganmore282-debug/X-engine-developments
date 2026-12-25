@@ -326,9 +326,54 @@ uiDefine('profileedit', {
   title: 'Edit profile',
   render(){
     const a = STATE.account || {};
-    return { head: uiInnerHead('Edit profile', ''), style: 'padding-bottom:110px', body: '<section class="card lg pad" style="margin-top:4px"><div class="field"><label>Name</label><div class="input">' + uiIc('user') + '<input id="peName" type="text" maxlength="40" autocomplete="name" value="' + uiEscAttr(a.name || '') + '" placeholder="Your name"></div><p class="help-txt">Shown on your profile. Other members never see it.</p></div></section>', cta: '<button class="btn btn-red btn-lg btn-block" id="peBtn" onclick="saveProfileEdit()">Save</button>' };
+    return { head: uiInnerHead('Edit profile', ''), style: 'padding-bottom:110px', body: '<section class="card lg pad" style="margin-top:4px;text-align:center"><div class="avatar" id="peAv" style="margin:0 auto 12px">' + profileAvatar(a) + '</div>' +
+      '<input id="peFile" type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="pickProfilePhoto(this)">' +
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><label class="btn btn-line" id="pePhotoBtn" for="peFile" style="cursor:pointer">' + uiIc('camera') + ' Change photo</label><button class="btn" id="peRemoveBtn" type="button" onclick="removeProfilePhoto()" style="background:#fffaf0;color:#8a5a12;box-shadow:0 0 0 1.5px #e6c777 inset;' + (a.avatar ? '' : 'display:none') + '">Remove photo</button></div>' +
+      '<p class="help-txt" style="margin-top:10px">Choose a picture from your phone. It is cropped to a square.</p></section>' +
+      '<section class="card lg pad" style="margin-top:12px"><div class="field"><label>Name</label><div class="input">' + uiIc('user') + '<input id="peName" type="text" maxlength="40" autocomplete="name" value="' + uiEscAttr(a.name || '') + '" placeholder="Your name"></div><p class="help-txt">Shown on your profile. Other members never see it.</p></div></section>', cta: '<button class="btn btn-red btn-lg btn-block" id="peBtn" onclick="saveProfileEdit()">Save</button>' };
   },
 });
+// A chosen photo is cropped to a centred square, scaled to 256 px and saved as a small JPEG (the server accepts up to 200,000 characters).
+function profilePhotoData(file){
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\/(png|jpe?g|webp)$/i.test(file.type || '')) return reject(new Error('TYPE'));
+    if (file.size > 20 * 1024 * 1024) return reject(new Error('TYPE'));
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth, h = img.naturalHeight, m = Math.min(w, h); if (!m) throw new Error('READ');
+        let out = '';
+        for (const [S, q] of [[256, 0.85], [256, 0.65], [192, 0.6], [128, 0.6]]) {
+          const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, S);
+          x.drawImage(img, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S); out = c.toDataURL('image/jpeg', q); if (out.length <= 150000) break;
+        }
+        URL.revokeObjectURL(url); resolve(out);
+      } catch (e) { URL.revokeObjectURL(url); reject(new Error('READ')); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('READ')); };
+    img.src = url;
+  });
+}
+function profilePhotoShown(){
+  const a = STATE.account || {}, av = document.getElementById('peAv'), rm = document.getElementById('peRemoveBtn');
+  if (av) av.innerHTML = profileAvatar(a); if (rm) rm.style.display = a.avatar ? '' : 'none';
+}
+window.pickProfilePhoto = async function(input){
+  const file = input && input.files && input.files[0]; if (input) input.value = ''; if (!file) return;
+  const btn = document.getElementById('pePhotoBtn'); if (btn && btn.dataset.busy) return; const label = btn ? btn.innerHTML : '';
+  if (btn) { btn.dataset.busy = '1'; btn.style.opacity = '.6'; btn.textContent = t('Uploading…'); }
+  const done = () => { if (btn) { delete btn.dataset.busy; btn.style.opacity = ''; btn.innerHTML = label; } };
+  let data; try { data = await profilePhotoData(file); } catch (e) { done(); return notify(e.message === 'TYPE' ? 'That file is not a picture we can use. Choose a PNG, JPG or WebP image.' : 'Could not read that picture', null, 'err'); }
+  const r = await post('/account/profile', { avatar: data }); done();
+  if (r.status !== 'success') return notify(r.message || 'Could not save', null, 'err');
+  if (STATE.account) STATE.account.avatar = r.avatar || data; profilePhotoShown(); notify('Photo updated', null, 'ok');
+};
+window.removeProfilePhoto = async function(){
+  const b = document.getElementById('peRemoveBtn'); if (!b || b.disabled) return; b.disabled = true;
+  const r = await post('/account/profile', { avatar: '' }); b.disabled = false;
+  if (r.status !== 'success') return notify(r.message || 'Could not save', null, 'err');
+  if (STATE.account) STATE.account.avatar = ''; profilePhotoShown(); notify('Photo removed', null, 'ok');
+};
 window.saveProfileEdit = async function(){
   const b = document.getElementById('peBtn'); if (!b || b.disabled) return; const name = (document.getElementById('peName').value || '').trim();
   b.disabled = true; const l = b.textContent; b.textContent = 'Saving…'; const r = await post('/account/profile', { name }); b.disabled = false; b.textContent = l;

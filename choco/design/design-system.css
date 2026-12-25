@@ -798,9 +798,9 @@ body.dark-page .status-scrim{background:linear-gradient(180deg,rgba(34,17,10,.98
 
 /* live counter: flip digits */
 .fd{position:relative;display:block;width:14px;height:24px;line-height:24px;text-align:center;perspective:140px}
-.fd>span{position:absolute;left:0;right:0;height:50%;overflow:hidden;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.06));backface-visibility:hidden}
+.fd>span{position:absolute;left:0;right:0;height:50%;overflow:hidden;background:#4d423a;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .fd .t,.fd .ft{top:0;border-radius:4px 4px 0 0;transform-origin:50% 100%}
-.fd .b,.fd .fb{bottom:0;border-radius:0 0 4px 4px;transform-origin:50% 0;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.12))}
+.fd .b,.fd .fb{bottom:0;border-radius:0 0 4px 4px;transform-origin:50% 0;background:#33251d}
 .fd em{position:absolute;left:0;right:0;display:block;height:24px;line-height:24px;font-style:normal}
 .fd .t em,.fd .ft em{top:0}.fd .b em,.fd .fb em{top:-12px}
 .fd .ft,.fd .fb{z-index:2}.fd .fb{transform:rotateX(90deg)}
