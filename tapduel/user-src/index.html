@@ -659,6 +659,14 @@ body.td-open{overflow:hidden}
   .td-res .td-btn{margin-top:8px;}
 }
 
+/* ---- the computer opponent ---- */
+.td-cta.cpu{margin-top:10px;height:50px;background:linear-gradient(180deg,#2c3446,#1c2230);color:#e9eefc;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.18),0 6px 16px rgba(10,14,28,.35);}
+.td-cta.cpu::after{display:none;}
+.td-cta.cpu svg{width:22px;height:22px;}
+.td-cpuhint{margin:8px 4px 0;text-align:center;font-size:12px;line-height:1.4;opacity:.7;}
+.td-av.cpu{display:grid;place-items:center;background:linear-gradient(180deg,#2c3446,#1c2230);color:#bcd0ff;}
+.td-av.cpu svg{width:60%;height:60%;}
+
 </style>
 <script>/* every size in the stylesheet is in "u" (one pixel of the 720 px design): turn it into calc(var(--u)*N) before first paint */(function(){var s=document.querySelector('style[data-u]');if(!s)return;var t=document.createElement('style');t.textContent=s.textContent.replace(/(-?\d*\.?\d+)u(?![a-zA-Z0-9_-])/g,function(_,n){return 'calc(var(--u)*'+n+')'});document.head.appendChild(t);s.remove();})();</script>
 <script data-tapduel-idle>

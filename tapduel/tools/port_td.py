@@ -227,6 +227,7 @@ src=src.replace("var _td = { open: false,","var _td = { pos: [], multi: 0, synth
 src=src.replace("var sub = w ? ","var sub = v.flag ? (d ? 'Auto-tapping was detected on both sides, so the entry fees went back.' : 'Auto-tapping was detected on your side, so this duel was lost.') : w ? ",1)
 exec(open('boost_patch.py').read())
 exec(open('react_patch.py').read())
+exec(open('cpu_patch.py').read())
 open('td_port.js','w').write(src)
 print(len(src.split('\n')),'lines')
 for k in ['STATE','duelFabSync','notify(','refreshAfterWithdraw','openDepositSheet','numGroup(','post(','$(']:

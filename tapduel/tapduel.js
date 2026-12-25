@@ -46,6 +46,12 @@ const REACT_GAP_MS = 500, REACT_KEEP = 12;   // no limit on how many; only a sho
 const DEFAULT_STAKES = [2500, 5000, 15000, 50000, 200000, 500000];
 // BOOSTS: a member who buys "+N" has every tap count N for the hours the owner set (24 by default). One per level from +2 to +20, each with a price and an on/off switch.
 const BOOST_MIN = 2, BOOST_MAX = 20;
+// ---- the computer opponent (owner: "play with the computer ... it also stakes, always available, no position on the ranks, I set its level") ----
+// It is a VIRTUAL seat: it never has a wallet, an account, a rank or a seat record. Its entry fee is the house's: a player who beats it is paid exactly as against a person (both entry fees,
+// less the fee on the loser's), a player who loses it leaves the entry fee with the house. Its taps are made by the server, at the speed of the level the owner picked.
+const COMPUTER_UID = 'computer', COMPUTER_TAG = 'Computer';
+const COMPUTER_LEVELS = { easy: [3.5, 4.8], medium: [5.4, 6.6], hard: [7.0, 8.4], veryhard: [8.8, 10.4] };   // taps per second the computer averages in one round (a different pace each round, inside the range)
+const COMPUTER_STEP_MS = 40;                 // how often the computer's taps are made
 const DEFAULT_BOOSTS = Array.from({ length: BOOST_MAX - BOOST_MIN + 1 }, (_, i) => ({ level: BOOST_MIN + i, price: (i + 1) * 50000, on: true }));
 function cleanBoosts(raw, maxMoney) {
   if (!Array.isArray(raw) || !raw.length || raw.length > BOOST_MAX - BOOST_MIN + 1) return null;
@@ -106,7 +112,8 @@ function rules(sett, maxMoney) {
   let tps = Number(s.tapDuelMaxTps); if (!Number.isFinite(tps) || tps < 6 || tps > 20) tps = 12;
   return { enabled: s.tapDuelEnabled !== false, feePct: Math.round(fee * 100) / 100, stakes, seconds, needsDeposit: s.tapDuelNeedsDeposit !== false, maxTps: tps,
     boosts: cleanBoosts(s.tapDuelBoosts, maxMoney) || DEFAULT_BOOSTS, boostHours: Number.isInteger(Number(s.tapDuelBoostHours)) && Number(s.tapDuelBoostHours) >= 1 && Number(s.tapDuelBoostHours) <= 720 ? Number(s.tapDuelBoostHours) : 24,
-    botCheck: process.env.TAPDUEL_BOTCHECK !== '0' && s.tapDuelBotCheck !== false, botLimit: Number.isInteger(Number(s.tapDuelBotLimit)) && Number(s.tapDuelBotLimit) >= 0 && Number(s.tapDuelBotLimit) <= 20 ? Number(s.tapDuelBotLimit) : 3 };
+    botCheck: process.env.TAPDUEL_BOTCHECK !== '0' && s.tapDuelBotCheck !== false, botLimit: Number.isInteger(Number(s.tapDuelBotLimit)) && Number(s.tapDuelBotLimit) >= 0 && Number(s.tapDuelBotLimit) <= 20 ? Number(s.tapDuelBotLimit) : 3,
+    computer: { on: s.tapDuelComputerOn !== false, level: COMPUTER_LEVELS[s.tapDuelComputerLevel] ? s.tapDuelComputerLevel : 'medium', ranks: s.tapDuelComputerRanks !== false } };
 }
 function versionOf(r) { return crypto.createHash('sha1').update(JSON.stringify([r.stakes, r.seconds, r.feePct])).digest('hex').slice(0, 8); }
 // What the winner is paid: both stakes, less the fee taken from the LOSER's stake.
@@ -228,7 +235,7 @@ module.exports = function mountTapDuel(ctx) {
       if (duel.status === 'live') {
         const a = duel.taps[0], b = duel.taps[1];
         const R = rules(await getSettings(), maxMoney);
-        const why = [0, 1].map(i => (R.botCheck && duel.rec ? botVerdict(duel.rec[i], duel.meta && duel.meta[i], duel.maxTps, duel.seconds) : ''));
+        const why = [0, 1].map(i => (R.botCheck && duel.rec && !(duel.vs === 'computer' && i === 1) ? botVerdict(duel.rec[i], duel.meta && duel.meta[i], duel.maxTps, duel.seconds) : ''));
         // a player caught tapping by machine loses the round (both caught: nobody wins, both entry fees go back)
         const winnerSeat = why[0] && why[1] ? null : why[0] ? duel.seats[1] : why[1] ? duel.seats[0] : a === b ? null : (a > b ? duel.seats[0] : duel.seats[1]);
         const pay = payoutFor(duel.stake, duel.feePct);
@@ -276,13 +283,17 @@ module.exports = function mountTapDuel(ctx) {
   }
   async function payOutcome(duel) {
     const o = duel.outcome, [sa, sb] = duel.seats.map(id => seats.get(id));
+    const vsComputer = duel.vs === 'computer', people = [sa, sb].filter(x => x && !x.computer);   // the computer has no wallet, no account and no rank: only people are paid, refunded, counted or struck
     if (o.winnerSeat) {
       const w = seats.get(o.winnerSeat);
-      const r = await moveMoney(w.uid, 'dw:' + duel.id, o.payout, { type: 'tapduel_win', description: `Tap Duel earnings: ${fmtMoney(o.payout)}`, profit: o.payout - w.stake });
-      if (r === 'refused') throw new Error('payout refused');
+      if (!w.computer) {
+        const r = await moveMoney(w.uid, 'dw:' + duel.id, o.payout, { type: 'tapduel_win', description: `Tap Duel earnings: ${fmtMoney(o.payout)}`, profit: o.payout - w.stake });
+        if (r === 'refused') throw new Error('payout refused');
+      }   // (the computer won: the player's entry fee, already taken, stays with the house)
     } else {
-      for (const s of [sa, sb]) { const r = await refundSeat(s, 'draw'); if (r === 'refused') throw new Error('refund refused'); }
+      for (const s of people) { const r = await refundSeat(s, 'draw'); if (r === 'refused') throw new Error('refund refused'); }
     }
+    const R = rules(await getSettings(), maxMoney), inRanks = !vsComputer || R.computer.ranks;
     // What each member sees is filled in FIRST and the round is marked finished LAST: a phone asking in between must get "still counting", never a half-made result.
     const finishedAt = setNow();
     for (const [s, other, i] of [[sa, sb, 0], [sb, sa, 1]]) {
@@ -290,13 +301,14 @@ module.exports = function mountTapDuel(ctx) {
       s.result = result; s.myTaps = o.taps[i]; s.oppTaps = o.taps[1 - i]; s.net = result === 'win' ? o.payout - s.stake : result === 'lose' ? -s.stake : 0;
       s.payout = result === 'win' ? o.payout : result === 'draw' ? s.stake : 0; s.finishedAt = finishedAt; s._oppTag = other.tag;
     }
-    for (const [s, i] of [[sa, 0], [sb, 1]]) { try { await recordStats(s.uid, duel.id, o.taps[i], s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Tap Duel stats:', e.message); } }
-    for (const [s, i] of [[sa, 0], [sb, 1]]) { s.botFlag = (o.flag && o.flag[i]) || ''; if (s.botFlag) { try { await recordStrike(s.uid, duel.id, s.botFlag); } catch (e) { console.error('Tap Duel strike:', e.message); } } }
+    if (inRanks) for (const [s, i] of [[sa, 0], [sb, 1]]) { if (s.computer) continue; try { await recordStats(s.uid, duel.id, o.taps[i], s.result === 'win' ? o.payout - s.stake : 0); } catch (e) { console.error('Tap Duel stats:', e.message); } }
+    for (const [s, i] of [[sa, 0], [sb, 1]]) { if (s.computer) continue; s.botFlag = (o.flag && o.flag[i]) || ''; if (s.botFlag) { try { await recordStrike(s.uid, duel.id, s.botFlag); } catch (e) { console.error('Tap Duel strike:', e.message); } } }
     duel.finishedAt = finishedAt; duel.status = 'done';
     await db.collection('tapDuels').doc(duel.id).update({ status: 'done', finishedAt });
-    try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: duel.seconds, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {}   // e.g. the Telegram duel feed
-    payTeamRewards(duel, [sa.uid, sb.uid]).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Tap Duel team rewards:', e.message));
+    if (!vsComputer) { try { if (ctx.onDuelDone) ctx.onDuelDone({ id: duel.id, stake: duel.stake, seconds: duel.seconds, uids: [sa.uid, sb.uid], taps: [o.taps[0], o.taps[1]], winnerIndex: o.winnerSeat ? (o.winnerSeat === sa.id ? 0 : 1) : null, payout: o.payout || 0 }); } catch (_) {} }   // e.g. the Telegram duel feed (a round against the computer is not a duel between players)
+    payTeamRewards(duel, people.map(s => s.uid)).then(() => db.collection('tapDuels').doc(duel.id).update({ rewardsPaid: true })).catch(e => console.error('Tap Duel team rewards:', e.message));
     for (const s of [sa, sb]) {
+      if (s.computer) continue;
       await saveSeat(s, { status: 'done', result: s.result, myTaps: s.myTaps, oppTaps: s.oppTaps, net: s.net, payout: s.payout, oppTag: s._oppTag, botFlag: s.botFlag || '', finishedAt });
       if (activeByUser.get(s.uid) === s.id) activeByUser.delete(s.uid);
     }
@@ -305,7 +317,7 @@ module.exports = function mountTapDuel(ctx) {
   // ---- finding an opponent ----
   async function tryMatch(seat) {
     return withLock('tapduel:mm', async () => {
-      if (seat.status !== 'waiting') return null;
+      if (seat.status !== 'waiting' || seat.vsCpu) return null;   // a seat that plays the computer is never put in the queue for people
       if (setNow() - (seat.seenAt || 0) > ALIVE_MS) return null;   // this member's phone has gone quiet: not matched until it asks again
       const k = seat.stake + ':' + seat.seconds, q = queue.get(k) || [];
       let other = null;
@@ -333,6 +345,46 @@ module.exports = function mountTapDuel(ctx) {
     });
   }
 
+  // ---- the computer opponent ----
+  const rnd = () => crypto.randomInt(0, 1e6) / 1e6;
+  const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += rnd(); return (u - 3) / Math.sqrt(0.5); };   // about N(0,1), cheap
+  // The computer's pace for ONE round: a pace inside the level's range (never above what the tap ceiling lets anyone tap), a short reaction time, then taps with small natural ups and downs.
+  function makeComputer(level, maxTps, startAt) {
+    const [lo, hi] = COMPUTER_LEVELS[level] || COMPUTER_LEVELS.medium, ceil = Math.max(3, maxTps * 0.9);
+    const base = Math.min(ceil, lo + (hi - lo) * rnd());
+    return { level, base, mood: 1, next: startAt + 120 + Math.floor(rnd() * 260) };
+  }
+  // Make the taps the computer would have made up to `now` (each one stamped with its own moment, like a phone's taps), then say when it is done.
+  function computerStep(duel, now) {
+    const c = duel.cpu; if (!c || duel.status !== 'live') return;
+    const upto = Math.min(now, duel.endAt); let made = false;
+    while (c.next <= upto) {
+      const t = c.next;
+      if ((duel.phys[1] || 0) + 1 <= tapCap(duel, t)) { duel.phys[1]++; duel.taps[1] += 1; duel.ev[1].push([t, 1]); made = true; }
+      c.mood = Math.max(0.55, Math.min(1.45, 0.9 * c.mood + 0.1 * (1 + gauss() * 0.4)));   // the pace drifts a little, like a hand tiring and recovering
+      c.next = t + 1000 / (c.base * c.mood) * (0.75 + 0.5 * rnd());
+    }
+    if (made) pushCounts(duel);
+    if (now >= duel.endAt) duel.fin[1] = true;   // the computer has nothing more to send
+  }
+  async function startComputerDuel(seat) {
+    if (seat.status !== 'waiting' || seat._cpu) return null;
+    seat._cpu = true;
+    try {
+      const now = setNow(), id = crypto.randomBytes(9).toString('hex'), cpuId = 'cpu' + crypto.randomBytes(7).toString('hex');
+      const R = rules(await getSettings(), maxMoney);
+      if (!R.computer.on) throw new Error('computer off');
+      const bu = await db.collection('users').doc(seat.uid).get(), startAt = now + COUNTDOWN_MS;
+      const cpu = { id: cpuId, uid: COMPUTER_UID, computer: true, stake: seat.stake, seconds: seat.seconds, tag: COMPUTER_TAG, status: 'matched', duelId: id, createdAt: now, seenAt: now };
+      const duel = { id, stake: seat.stake, seconds: seat.seconds, startAt, endAt: startAt + seat.seconds * 1000, status: 'live', seats: [seat.id, cpuId], taps: [0, 0], phys: [0, 0], boost: [boostOf(bu.exists ? bu.data() : null, now), null], stampN: [0, 0], ev: [[], []], fin: [false, false], rec: [{ t: [], x: [], y: [] }, { t: [], x: [], y: [] }], meta: [{}, {}], feePct: R.feePct, maxTps: R.maxTps, createdAt: now, vs: 'computer', cpu: makeComputer(R.computer.level, R.maxTps, startAt) };
+      await db.collection('tapDuels').doc(id).set({ status: 'live', stake: duel.stake, seconds: duel.seconds, startAt: duel.startAt, endAt: duel.endAt, seats: duel.seats, uids: [seat.uid, COMPUTER_UID], feePct: duel.feePct, createdAt: now, vs: 'computer', level: R.computer.level });
+      seats.set(cpuId, cpu); duels.set(id, duel);
+      seat.status = 'matched'; seat.duelId = id;
+      await db.collection('tapSeats').doc(seat.id).update({ status: 'matched', duelId: id, vs: 'computer' }).catch(() => {});
+      return duel;
+    } catch (e) { seat._cpu = false; throw e; }
+  }
+
   // ---- what a member sees ----
   function viewOf(seat, now) {
     const base = { status: 'success', seat: seat.id, stake: seat.stake, seconds: seat.seconds, serverNow: now };
@@ -345,7 +397,7 @@ module.exports = function mountTapDuel(ctx) {
     const duel = duels.get(seat.duelId);
     if (!duel) return Object.assign(base, { phase: 'gone' });
     const me = duel.seats[0] === seat.id ? 0 : 1, opp = seats.get(duel.seats[1 - me]);
-    const common = Object.assign(base, { boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, reacts: ((duel.react && duel.react[1 - me]) || []).slice(-6).map(r => ({ n: r.n, e: r.e, at: r.at })), myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, asOf: asOfOf(duel, now), aMe: countAt(duel, me, asOfOf(duel, now)), aOpp: countAt(duel, 1 - me, asOfOf(duel, now)), ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
+    const common = Object.assign(base, { vs: duel.vs === 'computer' ? 'computer' : undefined, boost: (duel.boost && duel.boost[me]) || null, oppBoost: (duel.boost && duel.boost[1 - me]) ? duel.boost[1 - me].level : 0, duelId: duel.id, opp: { tag: opp ? opp.tag : 'Player' }, reacts: ((duel.react && duel.react[1 - me]) || []).slice(-6).map(r => ({ n: r.n, e: r.e, at: r.at })), myTaps: duel.taps[me], oppTaps: duel.taps[1 - me], startAt: duel.startAt, endAt: duel.endAt, asOf: asOfOf(duel, now), aMe: countAt(duel, me, asOfOf(duel, now)), aOpp: countAt(duel, 1 - me, asOfOf(duel, now)), ack: (duel.stampN || [0, 0])[me], feePct: duel.feePct, maxTps: duel.maxTps, win: payoutFor(duel.stake, duel.feePct).payout });
     if (duel.status === 'done' && seat.result) return Object.assign(common, { phase: 'done', result: seat.result, myTaps: seat.myTaps, oppTaps: seat.oppTaps, net: seat.net, payout: seat.payout, flag: seat.botFlag || '' });
     if (now < duel.startAt) return Object.assign(common, { phase: 'countdown', startIn: duel.startAt - now, left: duel.endAt - now });
     if (now < duel.endAt) return Object.assign(common, { phase: 'live', startIn: 0, left: duel.endAt - now });
@@ -360,7 +412,7 @@ module.exports = function mountTapDuel(ctx) {
   function playersNow() {
     let n = 0;
     for (const q of queue.values()) n += q.length;
-    for (const d of duels.values()) if (d.status === 'live') n += 2;
+    for (const d of duels.values()) if (d.status === 'live') n += d.vs === 'computer' ? 1 : 2;
     return n;
   }
   // The most taps a person could have made by `now`: the server's own clock, never the phone's.
@@ -409,11 +461,11 @@ module.exports = function mountTapDuel(ctx) {
       const now = setNow(); res.set('Cache-Control', 'no-store');
       if (liveCache.data && now - liveCache.at < 1000) return res.json(liveCache.data);
       const tagOf = id => { const x = seats.get(id); return x ? x.tag : 'Player'; };
-      const live = [...duels.values()].filter(d => d.status === 'live' && now < d.endAt + 1500).sort((a, b) => b.startAt - a.startAt).slice(0, 30)
+      const live = [...duels.values()].filter(d => d.status === 'live' && d.vs !== 'computer' && now < d.endAt + 1500).sort((a, b) => b.startAt - a.startAt).slice(0, 30)
         .map(d => ({ id: d.id, stake: d.stake, earn: payoutFor(d.stake, d.feePct).payout, seconds: d.seconds, startsIn: Math.max(0, d.startAt - now), left: Math.max(0, d.endAt - now), a: { tag: tagOf(d.seats[0]), taps: d.taps[0], boost: d.boost && d.boost[0] ? d.boost[0].level : 0 }, b: { tag: tagOf(d.seats[1]), taps: d.taps[1], boost: d.boost && d.boost[1] ? d.boost[1].level : 0 } }));
       const snap = await db.collection('tapSeats').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(120).get().catch(() => ({ docs: [] }));
       const seen = new Set(), recent = [];
-      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || seen.has(x.duelId) || !['win', 'draw'].includes(x.result)) continue; seen.add(x.duelId);
+      for (const d of snap.docs) { const x = d.data(); if (!x.duelId || x.vs === 'computer' || seen.has(x.duelId) || !['win', 'draw'].includes(x.result)) continue; seen.add(x.duelId);
         recent.push({ id: x.duelId, stake: x.stake, seconds: x.seconds, draw: x.result === 'draw', winner: x.tag || 'Player', loser: x.oppTag || 'Player', taps: [x.myTaps || 0, x.oppTaps || 0], earned: x.result === 'win' ? Math.max(0, Number(x.net) || 0) : 0, at: x.finishedAt || 0 });
         if (recent.length >= 15) break; }
       liveCache = { at: now, data: { status: 'success', live, recent, online: playersNow() } };
@@ -430,7 +482,7 @@ module.exports = function mountTapDuel(ctx) {
       const hist = await db.collection('tapSeats').where('userId', '==', uid).where('status', '==', 'done').orderBy('createdAt', 'desc').limit(12).get().catch(() => ({ docs: [] }));
       res.json({ status: 'success', enabled: true, v: versionOf(R), feePct: R.feePct, tiers: R.stakes.map((s, i) => ({ tier: i, stake: s, win: payoutFor(s, R.feePct).payout })), lengths: R.seconds, online: playersNow(),
         boosts: R.boosts.filter(b => b.on).map(b => ({ level: b.level, price: b.price })), boostHours: R.boostHours, myBoost: boostOf((await db.collection('users').doc(uid).get().catch(() => ({ data: () => null }))).data(), setNow()),
-        needsDeposit: R.needsDeposit, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake, seconds: seat.seconds } : null,
+        needsDeposit: R.needsDeposit, computer: R.computer.on, active: seat && ['waiting', 'matched'].includes(seat.status) ? { seat: seat.id, stake: seat.stake, seconds: seat.seconds } : null,
         history: hist.docs.map(d => { const x = d.data(); return { id: d.id, result: x.result, stake: x.stake, net: x.net || 0, seconds: x.seconds, myTaps: x.myTaps || 0, oppTaps: x.oppTaps || 0, tag: x.oppTag || '', at: x.finishedAt || 0 }; }) });
     } catch (e) { console.error('Tap Duel config:', e.message); err(res, 500, 'Could not load Tap Duel'); }
   });
@@ -446,6 +498,8 @@ module.exports = function mountTapDuel(ctx) {
         if (String(b.v || '') !== versionOf(R)) { out = [409, 'The entry fees were just updated. Please reopen Tap Duel.', { code: 'STALE' }]; return; }
         const tier = Number(b.tier), seconds = Number(b.seconds);
         if (!Number.isInteger(tier) || tier < 0 || tier >= R.stakes.length || !R.seconds.includes(seconds)) { out = [400, 'Choose an entry fee and a length.']; return; }
+        const vsComputer = b.computer === true;
+        if (vsComputer && !R.computer.on) { out = [400, 'The computer is not playing right now. Find an opponent instead.', { code: 'NO_COMPUTER' }]; return; }
         const stake = R.stakes[tier];
         const uSnap = await db.collection('users').doc(uid).get();
         if (!uSnap.exists) { out = [404, 'User not found']; return; }
@@ -460,8 +514,8 @@ module.exports = function mountTapDuel(ctx) {
         if ((Number(u.walletBalance) || 0) + 0.005 < stake) { out = [400, `Not enough balance. You need ${fmtMoney(stake)} to play.`, { code: 'FUNDS' }]; return; }
         const id = crypto.randomBytes(9).toString('hex'), now = setNow();
         const pid = String(u.publicId || ''), tag = 'Player ' + (pid.slice(-4) || String(1000 + crypto.randomInt(9000)));
-        const seat = { id, uid, stake, seconds, tag, status: 'new', createdAt: now, seenAt: now };
-        await db.collection('tapSeats').doc(id).set({ userId: uid, stake, seconds, tag, status: 'new', createdAt: now });
+        const seat = { id, uid, stake, seconds, tag, status: 'new', createdAt: now, seenAt: now, vsCpu: vsComputer };   // vsCpu: this PLAYER chose the computer (a seat with computer:true IS the computer)
+        await db.collection('tapSeats').doc(id).set(Object.assign({ userId: uid, stake, seconds, tag, status: 'new', createdAt: now }, vsComputer ? { vs: 'computer' } : {}));
         const paid = await moveMoney(uid, 'ds:' + id, -stake, { type: 'tapduel_stake', description: `Tap Duel entry fee: ${fmtMoney(stake)}` });
         if (paid !== 'ok') {
           await db.collection('tapSeats').doc(id).update({ status: 'cancelled', result: 'refused', finishedAt: now }).catch(() => {});
@@ -473,7 +527,7 @@ module.exports = function mountTapDuel(ctx) {
       });
       if (out[0] !== 200) return err(res, out[0], out[1], out[2]);
       const seat = out[1];
-      try { await tryMatch(seat); } catch (e) { console.error('Tap Duel match error:', e.message); }
+      try { if (seat.vsCpu) await startComputerDuel(seat); else await tryMatch(seat); } catch (e) { console.error('Tap Duel match error:', e.message); }   // a seat that failed to start against the computer is tried again by the clock, and refunded if it still fails
       res.json(Object.assign(viewOf(seat, setNow()), { walletBalance: await balanceOf(uid) }));
     } catch (e) { console.error('Tap Duel join:', e.message); err(res, 500, 'Could not start the duel. Please try again.'); }
   });
@@ -515,7 +569,7 @@ module.exports = function mountTapDuel(ctx) {
     if (!seat || seat.uid !== uid) return err(res, 404, 'This duel is not open any more.', { code: 'GONE' });
     const duel = seat.duelId ? duels.get(seat.duelId) : null, opp = duel ? seats.get(duel.seats[duel.seats[0] === seat.id ? 1 : 0]) : null;
     let photo = '';
-    if (opp && opp.uid) { try { const u = await db.collection('users').doc(opp.uid).get(); const x = u.exists ? u.data().photo : ''; if (typeof x === 'string') photo = x; } catch (_) {} }
+    if (opp && opp.uid && !opp.computer) { try { const u = await db.collection('users').doc(opp.uid).get(); const x = u.exists ? u.data().photo : ''; if (typeof x === 'string') photo = x; } catch (_) {} }
     res.set('Cache-Control', 'no-store'); res.json({ status: 'success', photo });
   });
   app.get('/duel/stream', async (req, res) => {
@@ -693,14 +747,24 @@ module.exports = function mountTapDuel(ctx) {
     try {
       const sett = await getSettings(), R = rules(sett, maxMoney);
       const snap = await db.collection('tapDuels').where('status', '==', 'done').orderBy('createdAt', 'desc').limit(40).get().catch(() => ({ docs: [] }));
-      const duelsOut = snap.docs.map(d => { const x = d.data(), o = x.outcome || {}; return { id: d.id, stake: x.stake, seconds: x.seconds, taps: o.taps || [0, 0], payout: o.payout || 0, fee: o.fee || 0, draw: !o.winnerSeat, at: x.finishedAt || x.createdAt || 0 }; });
+      const duelsOut = snap.docs.map(d => { const x = d.data(), o = x.outcome || {}; return { id: d.id, vs: x.vs === 'computer' ? 'computer' : '', stake: x.stake, seconds: x.seconds, taps: o.taps || [0, 0], payout: o.payout || 0, fee: o.fee || 0, draw: !o.winnerSeat, at: x.finishedAt || x.createdAt || 0 }; });
       const fl = await db.collection('users').where('botStrikes', '>', 0).get().catch(() => ({ docs: [] }));
       const flagged = fl.docs.slice(0, 200).map(d => { const u = d.data(), l = (u.botLog || []).slice(-1)[0] || {}; return { id: d.id, phone: u.phone || '', strikes: Number(u.botStrikes) || 0, why: l.why || '', at: l.at || 0 }; }).sort((a, b) => b.at - a.at);
       const boostsNow = await db.collection('users').where('boostUntil', '>', Date.now()).get().catch(() => ({ docs: [] }));
-      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsDeposit: R.needsDeposit, maxTps: R.maxTps, boosts: R.boosts, boostHours: R.boostHours, boostsRunning: boostsNow.docs.length, botCheck: R.botCheck, botLimit: R.botLimit, flagged, online: playersNow(), duels: duelsOut,
+      res.json({ status: 'success', enabled: R.enabled, feePct: R.feePct, stakes: R.stakes, seconds: R.seconds, needsDeposit: R.needsDeposit, maxTps: R.maxTps, boosts: R.boosts, boostHours: R.boostHours, boostsRunning: boostsNow.docs.length, botCheck: R.botCheck, botLimit: R.botLimit, computerOn: R.computer.on, computerLevel: R.computer.level, computerRanks: R.computer.ranks, computerStats: await computerRecord(), flagged, online: playersNow(), duels: duelsOut,
         earned: duelsOut.reduce((n, d) => n + (d.fee || 0), 0) });
     } catch (e) { err(res, 500, 'Could not load Tap Duel'); }
   });
+  // How the computer has done, from the finished rounds on file (the house's side: a player's lost entry fee is its gain, a player's profit is its loss).
+  async function computerRecord() {
+    try {
+      const snap = await db.collection('tapDuels').where('vs', '==', 'computer').where('status', '==', 'done').limit(5000).get();
+      const st = { played: 0, playerWon: 0, computerWon: 0, draws: 0, houseNet: 0 };
+      for (const d of snap.docs) { const x = d.data(), o = x.outcome || {}; if (o.voided) continue; st.played++;
+        if (!o.winnerSeat) st.draws++; else if (o.winnerSeat === (x.seats || [])[0]) { st.playerWon++; st.houseNet -= (Number(o.payout) || 0) - (Number(x.stake) || 0); } else { st.computerWon++; st.houseNet += Number(x.stake) || 0; } }
+      st.houseNet = Math.round(st.houseNet * 100) / 100; return st;
+    } catch (_) { return { played: 0, playerWon: 0, computerWon: 0, draws: 0, houseNet: 0 }; }
+  }
   app.post('/admin/tapduel/save', async (req, res) => {
     if (!verifyOwner(req)) return err(res, 401, 'Unauthorized');
     try {
@@ -716,10 +780,11 @@ module.exports = function mountTapDuel(ctx) {
       let boosts = undefined, boostHours = undefined;
       if (b.boosts !== undefined) { boosts = cleanBoosts(b.boosts, maxMoney); if (!boosts) return err(res, 400, `Boosts: each level from +${BOOST_MIN} to +${BOOST_MAX} once, with a whole-number price.`); }
       if (b.boostHours !== undefined) { boostHours = Number(b.boostHours); if (!Number.isInteger(boostHours) || boostHours < 1 || boostHours > 720) return err(res, 400, 'A boost lasts from 1 to 720 hours.'); }
-      const doc = { tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false, tapDuelMaxTps: tps, ...(boosts ? { tapDuelBoosts: boosts } : {}), ...(boostHours ? { tapDuelBoostHours: boostHours } : {}), tapDuelBotCheck: b.botCheck !== false, tapDuelBotLimit: Number.isInteger(Number(b.botLimit)) && Number(b.botLimit) >= 0 && Number(b.botLimit) <= 20 ? Number(b.botLimit) : 3 };
+      if (b.computerLevel !== undefined && !COMPUTER_LEVELS[String(b.computerLevel)]) return err(res, 400, 'The computer level must be easy, medium, hard or very hard.');
+      const doc = { ...(b.computerOn !== undefined ? { tapDuelComputerOn: b.computerOn === true } : {}), ...(b.computerLevel !== undefined ? { tapDuelComputerLevel: String(b.computerLevel) } : {}), ...(b.computerRanks !== undefined ? { tapDuelComputerRanks: b.computerRanks === true } : {}), tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false, tapDuelMaxTps: tps, ...(boosts ? { tapDuelBoosts: boosts } : {}), ...(boostHours ? { tapDuelBoostHours: boostHours } : {}), tapDuelBotCheck: b.botCheck !== false, tapDuelBotLimit: Number.isInteger(Number(b.botLimit)) && Number(b.botLimit) >= 0 && Number(b.botLimit) <= 20 ? Number(b.botLimit) : 3 };
       await db.collection('settings').doc('main').set(doc, { merge: true });
       bustSettings();
-      logAdminAction(req, 'tap_duel_saved', { enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct });
+      logAdminAction(req, 'tap_duel_saved', { enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct, computerOn: doc.tapDuelComputerOn, computerLevel: doc.tapDuelComputerLevel, computerRanks: doc.tapDuelComputerRanks });
       res.json({ status: 'success', enabled: doc.tapDuelEnabled, feePct: doc.tapDuelFeePct, stakes, seconds, needsDeposit: doc.tapDuelNeedsDeposit, maxTps: tps });
     } catch (e) { err(res, 500, 'Could not save Tap Duel'); }
   });
@@ -757,6 +822,10 @@ module.exports = function mountTapDuel(ctx) {
     try {
       const now = setNow();
       for (const seat of Array.from(seats.values())) {
+        if (seat.vsCpu) {   // a player who chose the computer: it starts at once; if it could not (a database hiccup) it is tried again every 0.5 s, and after 8 s the entry fee goes back
+          if (seat.status === 'waiting') { try { if (now - seat.createdAt < 8000) await startComputerDuel(seat); else await cancelSeat(seat, 'nobody'); } catch (e) { console.error('Tap Duel computer start:', e.message); } }
+          continue;
+        }
         if (seat.status === 'waiting' && now < seat.createdAt + SEARCH_MS) { try { await tryMatch(seat); } catch (e) { console.error('Tap Duel match retry:', e.message); } }   // every 0.5 s: a pair that was missed (or whose first try failed) is found here
         if (seat.status === 'waiting' && now >= seat.createdAt + SEARCH_MS) { try { await tryMatch(seat); if (seat.status === 'waiting') await cancelSeat(seat, 'nobody'); } catch (e) { console.error('Tap Duel wait:', e.message); } }
       }
@@ -781,14 +850,15 @@ module.exports = function mountTapDuel(ctx) {
       const x = d.data();
       const members = [];
       for (const sid of x.seats || []) { const s = await db.collection('tapSeats').doc(sid).get(); if (s.exists) members.push({ id: sid, uid: s.data().userId, stake: s.data().stake, tag: s.data().tag, seconds: s.data().seconds }); }
+      if (x.vs === 'computer' && members.length === 1) members.push({ id: (x.seats || [])[1], uid: COMPUTER_UID, computer: true, stake: x.stake, tag: COMPUTER_TAG, seconds: x.seconds });   // the computer has no seat record
       if (members.length !== 2) continue;
       if (x.status === 'settling' && x.outcome) {
-        const duel = { id: d.id, stake: x.stake, seconds: x.seconds, seats: x.seats, status: 'settling', outcome: x.outcome, taps: x.outcome.taps || [0, 0], feePct: x.feePct };
+        const duel = { id: d.id, stake: x.stake, seconds: x.seconds, seats: x.seats, status: 'settling', outcome: x.outcome, taps: x.outcome.taps || [0, 0], feePct: x.feePct, vs: x.vs === 'computer' ? 'computer' : undefined };
         for (const m of members) seats.set(m.id, Object.assign({ status: 'matched', duelId: d.id, createdAt: 0 }, m));
         duels.set(d.id, duel);
         try { await settleDuel(duel); fixed++; } catch (e) { console.error('Tap Duel recovery settle:', e.message); }
       } else {
-        for (const m of members) { await refundSeat(m, 'the server restarted'); await db.collection('tapSeats').doc(m.id).update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {}); }
+        for (const m of members) { if (m.computer) continue; await refundSeat(m, 'the server restarted'); await db.collection('tapSeats').doc(m.id).update({ status: 'cancelled', result: 'restart', finishedAt: Date.now() }).catch(() => {}); }
         await d.ref.update({ status: 'done', finishedAt: Date.now(), outcome: { winnerSeat: null, payout: 0, fee: 0, taps: [0, 0], voided: true } });
         fixed++;
       }
@@ -821,6 +891,7 @@ module.exports = function mountTapDuel(ctx) {
     statsReady = backfillStats().catch(e => console.error('Tap Duel earlier duels not counted:', e.message));
     statsReady.then(() => recover()).then(n => { if (n) console.log(`Tap Duel: closed ${n} unfinished duel(s) at start-up (entry fees returned)`); }).catch(e => console.error('Tap Duel recovery:', e.message));
     setInterval(() => { tick().catch(e => console.error('Tap Duel tick:', e.message)); }, 500);
+    setInterval(() => { const now = setNow(); for (const d of duels.values()) if (d.vs === 'computer' && d.status === 'live') { try { computerStep(d, now); } catch (e) { console.error('Tap Duel computer:', e.message); } } }, COMPUTER_STEP_MS);
   }
   return { start, tick, recover, rules, payoutFor, playersNow, attachWs, closeWs, isBusy: uid => activeByUser.has(uid), _state: { seats, duels, queue, activeByUser } };
 };

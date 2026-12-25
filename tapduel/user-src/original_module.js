@@ -748,6 +748,7 @@ async function wdPoll(tok) {
 var _td = { pos: [], multi: 0, synth: 0, ptype: '', open: false, cfg: null, tier: 0, secs: 0, seat: null, phase: 'lobby', poll: null, polling: false, taps: 0, shown: [0, 0], view: null, goAt: 0, endAt: 0, ref: 0, bestRtt: 1e9, raf: 0, hist: [], off: 0, offOk: false, samples: [], stamps: [], ack: 0, inflight: false, lastSend: 0, over: false, useStamps: false, stream: null, noStream: false,
   maxTps: 12, busy: false, toastT: null, lastCount: -1, cfgAt: 0, ignorePop: false, rulesOpen: false, balAt: 0 };
 var TD_ICON = {
+  cpu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9.5 13v1.5M14.5 13v1.5M3 12.5v3M21 12.5v3"/><circle cx="12" cy="3.5" r="1" fill="currentColor"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 5 13.2h5.4L9.3 22 19 9.6h-5.6L13.4 2Z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a1 1 0 0 1 1 1v2"/><path d="M3 7.5V17a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-3"/><path d="M21 9.5h-5a2.2 2.2 0 0 0 0 4.4h5a.5.5 0 0 0 .5-.5v-3.4a.5.5 0 0 0-.5-.5Z"/></svg>',
@@ -833,12 +834,13 @@ function tdSetBal(v){
   var b = tdEl('tdBal'); if (b) b.textContent = tdMoney((S.acct || {}).walletBalance);
 }
 function tdAvatar(tag, cls){
+  if (cls === 'opp' && (_td.view || {}).vs === 'computer') return '<span class="td-av opp cpu">' + TD_ICON.cpu + '</span>';
   var h = 0, s = String(tag || ''); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
   var ph = cls === 'me' ? (S.acct || {}).photo : (cls === 'opp' && _td.oppPh && _td.oppPh.id === (_td.view || {}).duelId) ? _td.oppPh.photo : '';
   return '<span class="td-av ' + (cls || '') + (ph ? ' ph' : '') + '" style="--h:' + h + '">' + (ph ? '<img alt="" src="' + esc(ph) + '">' : TD_ICON.person) + '</span>';
 }
 function tdLoadOppPhoto(){
-  var v = _td.view || {}; if (!v.duelId || !v.seat || (_td.oppPh && _td.oppPh.id === v.duelId)) return;
+  var v = _td.view || {}; if (v.vs === 'computer') return; if (!v.duelId || !v.seat || (_td.oppPh && _td.oppPh.id === v.duelId)) return;
   var id = v.duelId; _td.oppPh = { id: id, photo: '' };
   getj('/duel/photo?seat=' + encodeURIComponent(v.seat)).then(function(r){
     if (r.status !== 'success' || !r.photo || !_td.view || _td.view.duelId !== id) return; _td.oppPh = { id: id, photo: r.photo };
@@ -978,6 +980,7 @@ function tdRenderLobby(main){
     + '<h4 class="td-h4">Round length</h4><div class="td-lens">' + lens + '</div>'
     + '<div class="td-sum"><div><small>Your entry fee</small><b>' + CUR + ' ' + tdMoney(t.stake) + '</b></div><div><small>You earn</small><b class="g">' + CUR + ' ' + tdMoney(t.win) + '</b></div><div><small>Fee</small><b>' + fee + '%</b></div></div>'
     + '<button type="button" class="td-cta" id="tdGo" onclick="tdJoin()">' + (can ? TD_ICON.bolt + '<span>Find opponent</span>' : '<span>Not enough balance - Add funds</span>') + '</button>'
+    + (c.computer ? '<button type="button" class="td-cta cpu" id="tdGoCpu" onclick="tdJoin(true)">' + TD_ICON.cpu + '<span>' + (can ? 'Play the computer' : 'Not enough balance - Add funds') + '</span></button><p class="td-cpuhint">Always ready. Same entry fee, same prize. Beat it and you earn; it takes no place on the ranks.</p>' : '')
     + '<div id="tdBchipBox">' + tdBoostChip() + '</div>'
     + '<div class="td-tabs2"><button type="button" class="' + (_td.homeTab !== 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'live\')">Live Duels</button><button type="button" class="' + (_td.homeTab === 'my' ? 'on' : '') + '" onclick="tdHomeTab(\'my\')">My Duels</button></div>'
     + '<div class="td-hist" id="tdHomeList">' + (_td.homeTab === 'my' ? (hist || '<div class="td-empty">No duels yet. Your first one is waiting.</div>') : tdLiveHtml()) + '</div></div>';
@@ -989,25 +992,27 @@ window.tdPickLen = function(s){ var ch = _td.secs !== s; _td.secs = s; tdRenderL
 function tdPopEl(sel, i){ var el = document.querySelectorAll(sel)[i]; if (!el) return; el.classList.add('pop'); setTimeout(function(){ try { el.classList.remove('pop'); } catch (e) {} }, 700); }
 
 /* ---- join / cancel ---- */
-window.tdJoin = async function(){
+window.tdJoin = async function(vsComputer){
+  vsComputer = vsComputer === true;
   try { sndPlay('trade'); musWarm(_td.secs); } catch (e) {}   // the 'order placed' blip, right on the tap; the song for this round length starts downloading now so it is ready at the match
   var c = _td.cfg; if (!c || _td.busy) return;
   var t = (c.tiers || [])[_td.tier]; if (!t) return;
   var bal = Number((S.acct || {}).walletBalance) || 0;
   if (bal + 0.5 < t.stake) { go('deposit'); return; }
-  _td.busy = true; var gob = tdEl('tdGo'); if (gob) gob.disabled = true;
+  _td.busy = true; var gob = tdEl('tdGo'), gob2 = tdEl('tdGoCpu'); if (gob) gob.disabled = true; if (gob2) gob2.disabled = true;
   // the searching screen opens at once; the server's answer fills it in (and puts the lobby back if it said no)
   _td.pend = true; _td.cancelAsk = false;
-  _td.view = { phase: 'searching', stake: t.stake, seconds: _td.secs, searchLeft: 30000, searchTotal: 30000, online: 1 };
+  _td.view = { phase: 'searching', stake: t.stake, seconds: _td.secs, searchLeft: 30000, searchTotal: 30000, online: 1, vs: vsComputer ? 'computer' : undefined };
   _td.phase = 'searching'; tdRender(); tdPaintSearch(_td.view);
   var cb = tdEl('tdCancelBtn'); if (cb) cb.classList.add('wait');
-  var r = await post('/duel/join', { tier: t.tier, seconds: _td.secs, v: c.v });
-  _td.busy = false; _td.pend = false; if (gob) gob.disabled = false;
+  var r = await post('/duel/join', vsComputer ? { tier: t.tier, seconds: _td.secs, v: c.v, computer: true } : { tier: t.tier, seconds: _td.secs, v: c.v });
+  _td.busy = false; _td.pend = false; if (gob) gob.disabled = false; if (gob2) gob2.disabled = false;
   if (r.stale || r.status !== 'success') {
     if (!(r.status !== 'success' && r.code === 'ACTIVE' && r.seat)) { _td.phase = 'lobby'; _td.view = null; _td.cancelAsk = false; tdRender(); }
   }
   if (r.stale) return;
   if (r.status !== 'success') {
+    if (r.code === 'NO_COMPUTER') { await loadDuelConfig(true); tdToast(r.message || 'The computer is not playing right now'); tdRender(); return; }
     if (r.code === 'STALE') { await loadDuelConfig(true); tdToast(r.message || 'Entry fees were updated'); tdRender(); return; }
     if (r.code === 'ACTIVE' && r.seat) { _td.seat = r.seat; tdStartPoll(); return; }
     if (r.code === 'NEEDS_DEPOSIT') { tdToast(r.message || 'Make your first deposit to play'); setTimeout(function(){ go('deposit'); }, 700); return; }
@@ -1163,7 +1168,7 @@ function tdApply(v, got){
 function tdRenderSearching(main){
   var v = _td.view || {};
   main.innerHTML = '<div class="td-find"><div class="td-radar"><i></i><i></i><i></i><span class="td-me">' + TD_ICON.person + '</span></div>'
-    + '<h3>Finding an opponent</h3><p id="tdFindSub">Waiting for a player with the same entry fee.</p>'
+    + '<h3>' + (v.vs === 'computer' ? 'Getting the computer ready' : 'Finding an opponent') + '</h3><p id="tdFindSub">' + (v.vs === 'computer' ? 'Your match starts in a moment.' : 'Waiting for a player with the same entry fee.') + '</p>'
     + '<div class="td-chips"><span><small>Entry fee</small><b>' + CUR + ' ' + tdMoney(v.stake) + '</b></span><span><small>Round</small><b>' + (v.seconds || _td.secs) + ' sec</b></span></div>'
     + '<div class="td-bar"><i id="tdFindBar"></i></div><div class="td-find-t"><span id="tdFindT">30</span> s left to find a match</div>'
     + '<div class="td-online"><i></i><b id="tdFindOn">0</b> <span id="tdFindOnW">players in the arena</span></div>'
@@ -1320,6 +1325,7 @@ function tdRenderResult(main){
 var TD_EMO = ['\u{1F923}', '\u{1F62D}', '\u{1F920}', '\u{1F60E}', '\u{1F44F}', '\u{1F44E}', '\u{1F44D}', '\u{1F91D}', '\u{1F979}', '\u{1F62B}'];
 var TD_EMO_ANIM = ['spin', 'cry', 'pop', 'drop', 'clap', 'down', 'up', 'shake', 'glow', 'jit'];   // each emoji moves in its own way (laugh spins 270 degrees, cry shakes and fades, cowboy pops in and out ...)
 function tdEmoRow(){
+  if ((_td.view || {}).vs === 'computer') return '';
   var pg = _td.emoPage ? 1 : 0, b = '', i;
   for (i = 0; i < 5; i++) b += '<button type="button" class="td-eb" onclick="tdEmoSend(' + (pg * 5 + i) + ')" aria-label="Send this emoji">' + TD_EMO[pg * 5 + i] + '</button>';
   return '<div class="td-emo" id="tdEmo"><div class="td-emo-b">' + b + '<button type="button" class="td-eb more" onclick="tdEmoMore()" aria-label="More emojis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button></div></div>';

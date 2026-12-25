@@ -1227,7 +1227,7 @@ async function renderDuels(silent){
   const r = await api('/admin/tapduel');
   if (staleTab('duels')) return;
   if (!r || r.status!=='success'){ if(!silent) $('content').innerHTML='<div class="panel-card" style="color:var(--danger)">Could not load Tap Duel.</div>'; return; }
-  const rows = (r.duels||[]).map(d=>`<tr><td>${esc(fdate(d.at))}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
+  const rows = (r.duels||[]).map(d=>`<tr><td>${esc(fdate(d.at))}${d.vs==='computer'?' <span class="muted">(computer)</span>':''}</td><td>${ugx(d.stake)}</td><td>${esc(d.seconds)}s</td><td>${esc((d.taps||[0,0]).join(' : '))}</td><td>${d.draw?'Draw':ugx(d.payout)}</td><td>${d.draw?'-':ugx(d.fee)}</td></tr>`).join('');
   if (silent && $('duelList') && !contentHasFocus()){
     $('duelOnline').textContent = r.online||0; $('duelEarned').textContent = ugx(r.earned||0);
     $('duelList').innerHTML = rows ? `<div class="table-scroll"><table><thead><tr><th>When</th><th>Entry fee</th><th>Round</th><th>Taps</th><th>Winner earned</th><th>Fee</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No duels played yet.</p>';
@@ -1251,6 +1251,12 @@ async function renderDuels(silent){
         <div style="flex:1"><label>Most taps counted per second (6 to 20)</label><input id="duelTps" type="number" min="6" max="20" step="1" inputmode="numeric" value="${esc(r.maxTps)}"></div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="duelDep" type="checkbox" style="width:auto" ${r.needsDeposit?'checked':''}> Only members who have made a deposit can play</label>
+      <h3 style="margin:16px 0 4px;font-size:15px">Play the computer <span class="muted" style="font-weight:400">(a member can play a round against the computer instead of waiting for a person)</span></h3>
+      <div class="switch-row"><span><b>The computer plays</b> <span class="muted">(it puts in the same entry fee; a member who beats it earns the prize, a member who loses leaves the entry fee with you)</span></span><label style="width:auto;margin:0"><input type="checkbox" id="cpuOn" style="width:auto" ${r.computerOn!==false?'checked':''}></label></div>
+      <label>How good the computer is</label>
+      <select id="cpuLevel">${[['easy','Easy (about 3.5 to 4.8 taps a second)'],['medium','Medium (about 5.4 to 6.6 taps a second)'],['hard','Hard (about 7 to 8.4 taps a second)'],['veryhard','Very hard (about 8.8 to 10.4 taps a second)']].map(x=>`<option value="${x[0]}" ${(r.computerLevel||'medium')===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input id="cpuRanks" type="checkbox" style="width:auto" ${r.computerRanks!==false?'checked':''}> A member's taps and winnings against the computer count on the Ranks (the computer itself is never on the Ranks)</label>
+      <p class="muted" style="margin:8px 0 0">So far: ${esc((r.computerStats||{}).played||0)} rounds against the computer, members won ${esc((r.computerStats||{}).playerWon||0)}, the computer won ${esc((r.computerStats||{}).computerWon||0)}, ${esc((r.computerStats||{}).draws||0)} draws. Your result from them: <b>${ugx((r.computerStats||{}).houseNet||0)}</b> (minus means members won more than they paid in).</p>
       <h3 style="margin:16px 0 4px;font-size:15px">Boosts <span class="muted" style="font-weight:400">(a member buys +N: every tap counts N for the hours below; ${r.boostsRunning||0} running now)</span></h3>
       <label>How many hours a boost lasts (1 to 720)</label><input id="boostHours" type="number" min="1" max="720" step="1" inputmode="numeric" value="${esc(r.boostHours||24)}">
       <div class="table-scroll"><table><thead><tr><th>Boost</th><th>Price (UGX)</th><th>On sale</th></tr></thead><tbody id="boostRows">${(r.boosts||[]).map(b=>`<tr data-level="${esc(b.level)}"><td><b>+${esc(b.level)}</b></td><td><input type="number" min="1" step="1" data-p value="${esc(b.price)}"></td><td><input type="checkbox" data-on style="width:auto" ${b.on?'checked':''}></td></tr>`).join('')}</tbody></table></div>
@@ -1268,7 +1274,7 @@ async function renderDuels(silent){
     const stakes = list($('duelStakes').value), seconds = list($('duelSeconds').value);
     if (!stakes.length || stakes.some(x=>!/^\d+$/.test(x))) { toast('Entry fees must be whole numbers, like 2500, 5000.','err'); return; }
     if (!seconds.length || seconds.some(x=>!/^\d+$/.test(x))) { toast('Round lengths must be whole seconds, like 10, 20, 30.','err'); return; }
-    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value, boostHours: +$('boostHours').value, boosts: [...$('boostRows').querySelectorAll('tr')].map(tr=>({ level:+tr.dataset.level, price:+tr.querySelector('[data-p]').value, on:tr.querySelector('[data-on]').checked })) });
+    const d = await api('/admin/tapduel/save', { enabled: $('duelOn').checked, stakes: stakes.map(Number), seconds: seconds.map(Number), feePct: +$('duelFee').value, maxTps: +$('duelTps').value, needsDeposit: $('duelDep').checked, computerOn: $('cpuOn').checked, computerLevel: $('cpuLevel').value, computerRanks: $('cpuRanks').checked, botCheck: $('duelBot').checked, botLimit: +$('duelBotLimit').value, boostHours: +$('boostHours').value, boosts: [...$('boostRows').querySelectorAll('tr')].map(tr=>({ level:+tr.dataset.level, price:+tr.querySelector('[data-p]').value, on:tr.querySelector('[data-on]').checked })) });
     toast(d.status==='success'?'Tap Duel saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
 }
