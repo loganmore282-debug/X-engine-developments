@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Where an app route key (CONTRACT section 3) leads. A value starting with https:// opens outside the app.
 var UI_ROUTES = {
-  shop: ['shop'], orders: ['orders'], rewards: ['rewards'], wheel: ['rewards'], lucky_draw: ['rewards'], points: ['points'], redeem: ['redeem'], redeem_points: ['redeem'], team: ['team'], vip: ['vip'], vip_level: ['vip'],
+  shop: ['shop'], orders: ['orders'], rewards: ['rewards'], wheel: ['spin'], lucky_draw: ['spin'], spin: ['spin'], points: ['points'], redeem: ['redeem'], redeem_points: ['redeem'], team: ['team'], vip: ['vip'], vip_level: ['vip'],
   giftcode: ['giftcode'], gift_code: ['giftcode'], checkin: ['checkin'], deposit: ['deposit'], withdraw: ['withdraw'], transactions: ['transactions'], notifications: ['notifications'], settings: ['settings'],
   support: ['help'], help: ['help'], app_download: ['appdownload'], salary_weekly: ['salary', { period: 'weekly' }], salary_monthly: ['salary', { period: 'monthly' }], salary_annual: ['salary', { period: 'annual' }], profile: ['profile'], shopping: ['shop'],
 };
@@ -101,4 +101,4 @@ function maybeShowAnnouncement(){
     '<div class="dialog-btns" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px"><button class="btn btn-cream btn-lg btn-pill" data-close>Cancel</button><button class="btn btn-red btn-lg btn-pill" onclick="uiCloseSheets();uiGo(\'about\')">Learn More</button></div>', { cls: 'hq', id: 'annSheet', nograb: true });
 }
 function maybeAnnounceOnEntry(){ setTimeout(() => { try { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); } catch (_) {} }, 900); }
-function maybeAnnounceAfterHomeNav(prev){ if (['shop', 'rewards', 'profile', 'team'].indexOf(prev) === -1) return; if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }
+function maybeAnnounceAfterHomeNav(prev){ if (['shop', 'spin', 'rewards', 'profile', 'team'].indexOf(prev) === -1) return; if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }

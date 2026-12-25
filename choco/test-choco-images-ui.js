@@ -46,7 +46,7 @@ async function main() {
   const listBytes = JSON.stringify(env.routes['/public/choco-images']).length; ok(listBytes < 4500, 'the picture list is ' + listBytes + ' bytes, not a pile of base64', listBytes);
 
   // other pages
-  for (const [js, art_, name] of [["uiGo('profile',null,{fast:true})", 'profilebanner', 'Profile banner'], ["uiGo('rewards',null,{fast:true})", 'luckyhero', 'Lucky Draw picture'], ["uiGo('giftcode',null,{fast:true})", 'giftcode', 'Gift Code picture'], ["uiGo('checkin',null,{fast:true})", 'checkinbanner', 'Check-in banner']]) {
+  for (const [js, art_, name] of [["uiGo('profile',null,{fast:true})", 'profilebanner', 'Profile banner'], ["uiGo('spin',null,{fast:true})", 'luckyhero', 'Lucky Draw picture'], ["uiGo('giftcode',null,{fast:true})", 'giftcode', 'Gift Code picture'], ["uiGo('checkin',null,{fast:true})", 'checkinbanner', 'Check-in banner']]) {
     await p.evaluate(js); await p.waitForTimeout(1500); const l = await imgs(); await p.screenshot({ path: SHOTS + '/ug-' + art_ + '.png' });
     const i = l.find(x => x.art === art_); ok(i && i.src.startsWith(PICS), name + ' shows the uploaded picture', l.map(x => x.src.slice(-30)));
     ok(i.nw / Math.max(i.w, 1) >= 2.4, name + ' is ' + (i.nw / i.w).toFixed(1) + 'x its on-screen size', i);

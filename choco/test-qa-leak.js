@@ -24,7 +24,7 @@ const INIT = `(function(){
     await cdp.send('Performance.enable');
     const snap = async () => { await cdp.send('HeapProfiler.collectGarbage'); await p.waitForTimeout(500); const ms = (await cdp.send('Performance.getMetrics')).metrics, g = n => (ms.find(x => x.name === n) || {}).value;
       const x = await p.evaluate(() => ({ iv: window.__ivCount(), lc: Object.assign({}, window.__lc), dom: document.getElementsByTagName('*').length })); return { heapMB: +(g('JSHeapUsedSize') / 1048576).toFixed(1), nodes: g('Nodes'), listeners: g('JSEventListeners'), intervals: x.iv, docWinListeners: x.lc.document + x.lc.window, dom: x.dom }; };
-    const PAGES = [['home'], ['shop'], ['product', { key: m.prods[0].key }], ['orders'], ['order', { id: orders[0].id }], ['profile'], ['rewards'], ['deposit'], ['withdraw'], ['transactions'], ['team'], ['vip'], ['checkin'], ['points'], ['redeem'], ['salary', { period: 'weekly' }], ['notifications'], ['notification', { id: notes[0].id }], ['help'], ['settings']];
+    const PAGES = [['home'], ['shop'], ['product', { key: m.prods[0].key }], ['orders'], ['order', { id: orders[0].id }], ['profile'], ['rewards'], ['spin'], ['deposit'], ['withdraw'], ['transactions'], ['team'], ['vip'], ['checkin'], ['points'], ['redeem'], ['salary', { period: 'weekly' }], ['notifications'], ['notification', { id: notes[0].id }], ['help'], ['settings']];
     for (let i = 0; i < 20; i++) { const [n, pr] = PAGES[i % PAGES.length]; await p.evaluate(a => uiGo(a[0], a[1], { fast: true }), [n, pr || null]); await p.waitForTimeout(120); }
     await p.evaluate(() => uiGo('home', null, { fast: true })); await p.waitForTimeout(800);
     const before = await snap(); const t0 = Date.now();

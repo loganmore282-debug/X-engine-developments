@@ -2,10 +2,10 @@
 // Every member page and every sheet opens without a console error and without sideways scrolling at 320, 390 and 430 px wide, in both countries
 // (the French text is longer, so Côte d'Ivoire is the hard case). Real built page in Chromium, API stubbed.
 const assert = require('node:assert/strict'); const kit = require('./ui-kit.js');
-const PAGES = [['home'], ['shop'], ['product', "{key:'p1'}"], ['orders'], ['order', "{id:'o1'}"], ['rewards'], ['profile'], ['deposit'], ['depositpay'], ['withdraw'], ['transactions'], ['transaction', "{id:'t1'}"], ['bank'], ['team'], ['vip'], ['checkin'], ['giftcode'], ['points'], ['redeem'],
+const PAGES = [['home'], ['shop'], ['product', "{key:'p1'}"], ['orders'], ['order', "{id:'o1'}"], ['rewards'], ['spin'], ['profile'], ['deposit'], ['depositpay'], ['withdraw'], ['transactions'], ['transaction', "{id:'t1'}"], ['bank'], ['team'], ['vip'], ['checkin'], ['giftcode'], ['points'], ['redeem'],
   ['salary', "{period:'weekly'}"], ['salary', "{period:'monthly'}"], ['salary', "{period:'annual'}"], ['notifications'], ['notification', "{id:'n0'}"], ['help'], ['settings'], ['profileedit'], ['changepw'], ['pinset'], ['about'], ['rules'], ['terms'], ['privacy'], ['appdownload']];
 const SHEETS = [['buy sheet', "uiGo('product',{key:'p1'},{fast:true});await new Promise(r=>setTimeout(r,500));openInvestConfirm('p1')"], ['logout dialog', "uiGo('profile',null,{fast:true});await new Promise(r=>setTimeout(r,500));confirmLogout()"],
-  ['prize sheet', "uiGo('rewards',null,{fast:true});await new Promise(r=>setTimeout(r,500));wheelResultSheet({type:'cash',amount:3000})"], ['pin pad', "uiGo('withdraw',null,{fast:true});await new Promise(r=>setTimeout(r,600));document.getElementById('witAmount').value='20000';wdSync();wdStart()"]];
+  ['prize sheet', "uiGo('spin',null,{fast:true});await new Promise(r=>setTimeout(r,500));wheelResultSheet({type:'cash',amount:3000})"], ['pin pad', "uiGo('withdraw',null,{fast:true});await new Promise(r=>setTimeout(r,600));document.getElementById('witAmount').value='20000';wdSync();wdStart()"]];
 let checks = 0;
 (async () => {
   const bad = [];

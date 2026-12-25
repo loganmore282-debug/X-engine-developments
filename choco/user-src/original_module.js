@@ -1090,6 +1090,8 @@ var LANG_ROWS = [
   ["Gift code", '', '', "Code cadeau", '', '', ''],
   ["Shop", '', '', "Boutique", '', '', ''],
   ["Rewards", '', '', "Cadeaux", '', '', ''],
+  ["Spin", '', '', "Tourner", '', '', ''],
+  ["Invite friends and earn on every purchase", '', '', "Invitez vos amis et gagnez sur chaque achat", '', '', ''],
   ["Announcement", '', '', "Annonce", '', '', ''],
   ["Our daily lucky draw is live at 07:00 PM. Check in every day to collect tokens and win cash or points.", '', '', "Le tirage quotidien a lieu à 19 h 00. Pointez chaque jour pour gagner des jetons, puis de l'argent ou des points.", '', '', ''],
   ["Learn More", '', '', "En savoir plus", '', '', ''],

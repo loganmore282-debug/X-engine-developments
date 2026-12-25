@@ -12,7 +12,7 @@ const SIZES = [[320, 640, 2], [390, 844, 2], [430, 932, 3], [360, 640, 2]];
       if (only && only !== rk) continue;
       const main = await qa.seed(rk, rk === 'ug' ? 1 : 2);
       const orders = (await h.get(main, '/orders')).j.orders, notes = (await h.get(main, '/notifications')).j.notifications, tx = (await h.get(main, '/transactions')).j.transactions;
-      const PAGES = [['home'], ['shop'], ['product', { key: main.prods[0].key }], ['product', { key: main.prods[1].key }], ['orders'], ['order', { id: orders[0].id }], ['profile'], ['rewards'], ['deposit'], ['withdraw'], ['transactions'], ['transaction', { id: tx[0].id }], ['bank'], ['team'], ['vip'], ['checkin'], ['giftcode'], ['points'], ['redeem'],
+      const PAGES = [['home'], ['shop'], ['product', { key: main.prods[0].key }], ['product', { key: main.prods[1].key }], ['orders'], ['order', { id: orders[0].id }], ['profile'], ['spin'], ['rewards'], ['deposit'], ['withdraw'], ['transactions'], ['transaction', { id: tx[0].id }], ['bank'], ['team'], ['vip'], ['checkin'], ['giftcode'], ['points'], ['redeem'],
         ['salary', { period: 'weekly' }], ['salary', { period: 'monthly' }], ['salary', { period: 'annual' }], ['notifications'], ['notification', { id: notes[0].id }], ['help'], ['settings'], ['profileedit'], ['changepw'], ['pinset'], ['about'], ['rules'], ['terms'], ['privacy'], ['appdownload']];
       for (const [w, hh, dpr] of SIZES) {
         const p = await qa.page({ member: main, width: w, height: hh, dpr, wait: 3200 });

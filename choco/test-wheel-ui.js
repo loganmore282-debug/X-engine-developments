@@ -8,7 +8,7 @@ async function run(rk) {
   try {
     const st = env.fx.R0['/wheel/status'], m = rk === 'ug' ? 1 : 1 / 6;
     const p = await env.open({ signed: true, wait: 3500, ctx: { reducedMotion: 'no-preference' } });
-    await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} uiGo('rewards', null, { fast: true }); }); await p.waitForTimeout(1200);
+    await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} uiGo('spin', null, { fast: true }); }); await p.waitForTimeout(1200);
     ok(await p.locator('#wheelHub').count() === 1 && await p.locator('#wheelRot').count() === 1, rk + ': the wheel and its centre button are on the page');
     eq((await p.locator('#wheelTokens').innerText()).trim(), '2', rk + ': the token count from the server');
     const sections = await p.locator('#wheelRot text, #wheelRot .sec, #wheelRot g').count(); ok(sections >= 1, rk + ': the sections are drawn');

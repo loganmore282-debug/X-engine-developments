@@ -44,6 +44,17 @@ uiDefine('team', {
     const box = host.querySelector('#qrBox'); if (box && box.getAttribute('data-link')) uiQrInto(box, box.getAttribute('data-link'), 'QR code to sign up with your invite link');
   },
 });
+// The Rewards tab IS the referral page: the same invite code, QR, commission and team as My Team, set in the bottom-bar frame.
+uiDefine('rewards', Object.assign({}, UI_PAGES.team, {
+  nav: 'rewards', title: 'Rewards',
+  render(){
+    const r = UI_PAGES.team.render.call(this);
+    const share = '<button class="icon-btn cream" onclick="shareInvite()" aria-label="Share">' + uiIc('share') + '</button>';
+    r.head = uiTopbar(share + uiBellHtml('cream'));
+    r.body = '<section class="shop-head"><div class="tt"><h1 class="page-title">Rewards</h1><span class="bar"></span><p class="page-sub">Invite friends and earn on every purchase</p></div></section>' + (r.body || '');
+    return r;
+  },
+}));
 window.shareInvite = function(){ const url = teamLink(); if (navigator.share) navigator.share({ title: brandName(), text: 'Join me on ' + brandName(), url }).catch(() => {}); else copyText(url); };
 window.saveInviteQr = function(){
   // a sharp PNG (1024 px) drawn from the vector QR, never a small picture stretched
@@ -261,7 +272,7 @@ uiDefine('notification', {
     const n = DATA.notif, del = '<button class="icon-btn cream" onclick="notifDelete()" aria-label="Delete">' + uiIc('trash') + '</button>';
     if (!n) return { head: uiInnerHead('Message', ''), body: uiLoadError('uiBack()') };
     const k = NOTIF_KIND[n.category] || NOTIF_KIND.announcement, catName = { announcement: 'News', money: 'Money', reward: 'Rewards', account: 'Account' }[n.category] || 'News';
-    const go = n.category === 'reward' ? '<a class="btn btn-red btn-lg btn-block mt16" href="#" onclick="uiGo(\'rewards\');return false;">' + uiIc('ticket') + 'Go to Lucky Draw</a>' : '';
+    const go = n.category === 'reward' ? '<a class="btn btn-red btn-lg btn-block mt16" href="#" onclick="uiGo(\'spin\');return false;">' + uiIc('ticket') + 'Go to Lucky Draw</a>' : '';
     return { head: uiInnerHead('Message', del), body: '<section class="card lg pad" style="margin-top:4px"><div class="flex gap12 items-c">' + uiTile(k[0], k[1]) + '<div><div style="font-weight:800;font-size:14px;line-height:1.25">' + esc(n.title) + '</div><div class="muted" style="font-size:10.5px;margin-top:2px">' + uiDateTime(n.createdAt) + ' · ' + catName + '</div></div></div><div class="hr" style="margin:14px 0"></div><div class="doc" style="margin-top:12px"><p style="white-space:pre-line">' + linkifyText(n.body || '') + '</p></div></section>' + go };
   },
 });
