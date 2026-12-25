@@ -17,3 +17,11 @@ if ! pm2 describe choco-server 2>/dev/null | grep -qi "status *│ *online"; the
 fi
 if pm2 describe choco-server 2>/dev/null | grep -qi "status *│ *online"; then echo "  Choco: online in pm2"; else echo "  Choco is NOT online. Run:  pm2 logs choco-server --lines 30 --nostream   (look for 'address already in use': then another program holds port ${CHOCO_PORT:-3026}; see ss -ltnp | grep :${CHOCO_PORT:-3026})"; fi
 curl -s -m 8 "http://127.0.0.1:${CHOCO_PORT:-3026}/health"; echo
+# The IP preview (http://<ip>:8116) serves its OWN COPY of the pages (made by preview.sh), so a code update alone leaves it showing the old app.
+# When the preview is on, make the copy again from the freshly pulled pages (same address as before).
+PV=${CHOCO_PREVIEW_CONF:-/etc/nginx/conf.d/choco-preview.conf}
+if [ -f "$PV" ]; then
+  PVIP=$(grep -o 'http://[0-9.]*:8116' "$PV" | head -1 | sed 's#http://##; s#:8116##')
+  echo "  Refreshing the IP preview copy (${PVIP:-address from the server})"
+  bash "$SRC/choco/deploy/preview.sh" on $PVIP 2>&1 | grep -E "Check|Preview is ON|Could not|not answering|already" | cut -c1-160
+fi
