@@ -29,7 +29,7 @@ global.Date = FakeDate;
   h.start = async (env, keepDb) => {
     out = '';
     PORT = await freePort(); base = 'http://127.0.0.1:' + PORT;
-    child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', ADMIN_KEY: KEY, CHOCO_PDF_PLAIN: '1' }, env || {}) });
+    child = spawn(process.execPath, ['-r', STUB, 'server.js'], { cwd: __dirname, env: Object.assign({}, process.env, { PORT: String(PORT), CHOCO_DATA_DIR: dir, DB_ENGINE: 'local', CHOCO_DB_FRESH: '1', ADMIN_KEY: KEY, CHOCO_PDF_PLAIN: '1', CHOCO_OWNER_SEED: process.env.CHOCO_OWNER_SEED || '0' }, env || {}) });
     child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
     for (let i = 0; i < 160; i++) { try { const r = await fetch(base + '/health'); if (r.ok && (await r.json()).db === true) { await sleep(150); if (!opts.keep && !keepDb) for (const rk of ['ug', 'ci']) await h.admin('POST', '/admin/settings/update', { settings: { requireReferralCode: false } }, rk); return; } } catch (_) {} await sleep(250); }
     throw new Error('server did not start: ' + out.slice(-800));

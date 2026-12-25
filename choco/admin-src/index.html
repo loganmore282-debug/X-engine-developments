@@ -705,8 +705,10 @@ function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ')
 // doesn't exist in both would save successfully but silently render with
 // no distinct font in the user app.
 const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Display', 'Georgia', 'Roboto Mono', 'JetBrains Mono', 'Orbitron', 'System default'];
+// "Today" on the clock of the country this panel is switched to (midnight to 03:00 in Kampala is still yesterday in UTC)
+function regionNow(){ return new Date(Date.now()+(Number(regionByKeyAdmin().utcOffsetMin)||0)*60000); }
 function dayLabel(iso){
-  const now=new Date(Date.now());
+  const now=regionNow();
   const today=now.toISOString().slice(0,10);
   const yest=new Date(now.getTime()-86400000).toISOString().slice(0,10);
   if(iso===today) return 'Today';
@@ -2684,7 +2686,7 @@ function rwWheel(host, cfg){
 }
 // ── token codes ──
 async function rwCodes(host){
-  const today = new Date().toISOString().slice(0,10);
+  const today = regionNow().toISOString().slice(0,10);
   host.innerHTML = `${ADMIN_REGION==='all'?'':`<div class="panel-card"><h4 style="margin:0 0 6px;font-size:14px">Make token codes</h4>${rwNote('Each code works once, for one member, and only on the day you choose (the country&rsquo;s day). Share them in your channel or hand them out.')}
       <div class="row">${fIn('tcN','How many (1-1000)',20,{type:'number',min:1,max:1000})}${fIn('tcDate','Valid on',today,{type:'date'})}</div>
       <button class="btn" id="tcGo" style="margin-top:8px">Generate codes</button><div id="tcOut"></div></div>`}

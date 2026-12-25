@@ -1018,7 +1018,7 @@ const DEFAULT_PRODUCTS_CI = [
 // with that country switched on; saved products always win over these (a saved Uganda product is brought to the table once: retuneUgandaLadder).
 // Uganda's ladder is the owner's UGX table (2026-12-25): price, daily profit = price / 5, 365 days, total return = price x 73.
 const DEFAULT_PRODUCTS_UG = [15000, 30000, 60000, 90000, 150000, 250000, 450000, 550000, 700000, 850000, 950000, 1000000]
-  .map((price, i) => ({ key: 'product-' + (i + 1), name: 'Product-' + (i + 1), price, cycle: 365, expectedReturn: price * 73, image: '' }));
+  .map((price, i) => ({ key: 'product-' + (i + 1), name: 'Product-' + (i + 1), price, cycle: 365, expectedReturn: price * 73, points: price / 1000, image: '' }));
 const DEFAULT_PRODUCTS_BY_REGION = Object.freeze({ ci: DEFAULT_PRODUCTS_CI, ug: DEFAULT_PRODUCTS_UG });
 function defaultProducts(rk) { return DEFAULT_PRODUCTS_BY_REGION[rk || currentRegionKey()] || DEFAULT_PRODUCTS_CI; }
 // A product document id: the founding country keeps the plain key; every other country's carries its key, so the same key in
@@ -12792,6 +12792,41 @@ async function retuneUgandaMinimums() {
   await mark.set({ ranAt: Date.now(), changed: Object.keys(up) });
   return Object.keys(up);
 }
+// ONCE: the owner's points shop for Uganda ("add them", 2026-12-25): 100 points = UGX 1,000 with at most 1,000 points a day, five rewards, and 1 point for each
+// UGX 1,000 of a product's price. The rewards of the earlier table (made for 10 points = UGX 1,000, so ten times too generous now) are hidden, never deleted.
+const UG_REWARDS = [
+  ['cash', 100, 1100, 100, 2, 'Cash Voucher UGX 1,100', 'Swap 100 points for UGX 1,100 in your wallet'],
+  ['cash', 500, 6000, 50, 2, 'Cash Voucher UGX 6,000', 'Swap 500 points for UGX 6,000 in your wallet'],
+  ['cash', 1000, 12500, 10, 1, 'Cash Voucher UGX 12,500', 'Swap 1,000 points for UGX 12,500 in your wallet'],
+  ['tokens', 350, 1, 200, 5, '1 Lucky Draw Token', 'One spin on the Lucky Draw wheel'],
+  ['tokens', 1000, 3, 100, 2, '3 Lucky Draw Tokens', 'Three spins on the Lucky Draw wheel'],
+];
+const UG_OLD_REWARDS = [['cash', 50, 5500], ['cash', 100, 11500], ['cash', 500, 60000], ['tokens', 40, 1], ['tokens', 110, 3]];
+async function seedUgandaRewards() {
+  if (process.env.CHOCO_OWNER_SEED === '0') return null;   // the tests start from an empty shop
+  const mark = db.collection('meta').doc('ugRewards20261225'); if ((await mark.get()).exists) return null;
+  const out = { added: 0, hidden: 0, products: 0 };
+  const sRef = db.collection('settings').doc(settingsDocId('ug')), sSnap = await sRef.get(), pc = (sSnap.exists && sSnap.data().pointsCfg) || {};
+  await sRef.set({ pointsCfg: Object.assign({}, pc, { exchange: Object.assign({}, pc.exchange, { pointsPer: 100, cashPer: 1000, minPoints: 100, dailyCapPoints: 1000 }) }) }, { merge: true });
+  _settingsCacheTs = 0;
+  const live = (await db.collection('redeemItems').get()).docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.deleted !== true && rowRegion(i) === 'ug');
+  const same = (i, [kind, cost, reward]) => i.kind === kind && Number(i.pointsCost) === cost && Number(kind === 'cash' ? i.cashReward : i.tokenReward) === reward;
+  for (const i of live) if (i.active !== false && UG_OLD_REWARDS.some(o => same(i, o))) { await db.collection('redeemItems').doc(i.id).set({ active: false }, { merge: true }); out.hidden++; }
+  for (const [n, r] of UG_REWARDS.entries()) {
+    if (live.some(i => same(i, r))) continue;   // the owner already typed this one
+    const [kind, pointsCost, reward, stock, perMemberLimit, name, description] = r;
+    if (await db.collection('redeemItems').doc('ug-reward-' + (n + 1)).createIfAbsent({ regionKey: 'ug', createdAt: Date.now(), name, description, image: '', kind, pointsCost, cashReward: kind === 'cash' ? reward : 0,
+      tokenReward: kind === 'tokens' ? reward : 0, stock, perMemberLimit, order: n + 1, active: true, deleted: false })) out.added++;
+  }
+  for (const d of (await db.collection('products').limit(100000).get()).docs) {
+    const p = d.data(), pts = Math.round((Number(p.price) || 0) / 1000);
+    if (p.deleted === true || rowRegion(p) !== 'ug' || !pts || !(p.points == null || p.points === '' || Number(p.points) === 10)) continue;   // a figure the owner chose stays
+    await db.collection('products').doc(d.id).set({ points: pts }, { merge: true }); out.products++;
+  }
+  _productsCacheTs = 0;
+  await mark.set(Object.assign({ ranAt: Date.now() }, out));
+  return out;
+}
 connectMongo(MONGODB_URI)
   .then(() => {
     // Loopback only: the ONLY thing that reaches this process is nginx on the same machine. Listening on every interface would let anyone who can
@@ -12800,7 +12835,8 @@ connectMongo(MONGODB_URI)
     const httpServer = app.listen(PORT, HOST, () => console.log(`Choco backend listening on ${HOST}:${PORT}`));
     // Tag any record from before there were two countries (once per boot, in the background; a fresh database has nothing to tag).
     db.collection('meta').doc('regionMigration').get().then(m => { if (!m.exists) return migrateLegacyRegions().then(r => console.log('Region migration: ' + JSON.stringify(r))); }).catch(e => console.error('Region migration skipped:', e.message));
-    retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message));
+    retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message))
+      .then(() => seedUgandaRewards()).then(o => { if (o) console.log('Uganda points shop added: ' + JSON.stringify(o)); }).catch(e => console.error('Uganda points shop skipped:', e.message));   // after the prices: product points follow the price
     retuneUgandaMinimums().then(k => { if (k.length) console.log('Uganda minimums updated: ' + k.join(', ')); }).catch(e => console.error('Uganda minimums skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;

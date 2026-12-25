@@ -11,20 +11,20 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|pour|les|des|pas|avez
   let a = await h.account(ug); h.eq(a.points, 2, 'points balance after check-in');
   r = await h.get(ug, '/public/products?region=ug'.replace('/public', '/public')); // member may call it too
   const prods = (await h.call('GET', '/public/products?region=ug')).j.products, p1 = prods[0];
-  h.ok(p1.points === 10 && p1.cashback === 0 && p1.inviteBonus === 0 && p1.status === 'active' && p1.featured === false, 'a product carries the new fields with defaults', p1);
+  h.ok(p1.points === 15 && p1.cashback === 0 && p1.inviteBonus === 0 && p1.status === 'active' && p1.featured === false, 'a product carries the new fields with defaults', p1);
   r = await h.post(ug, '/invest/create', { tierKey: p1.key }); h.ok(r.s === 200, 'buy', r.j);
   await h.sleep(400);
-  a = await h.account(ug); h.eq(a.points, 12, 'default points per purchase (10) added');
-  r = await h.get(ug, '/points/ledger'); h.eq(r.j.entries.map(e => [e.type, e.delta]).sort().join('|'), [['checkin', 2], ['purchase', 10]].sort().join('|'), 'ledger shows both');
+  a = await h.account(ug); h.eq(a.points, 17, 'the product points (15,000 = 15) and 2 for the check-in added');
+  r = await h.get(ug, '/points/ledger'); h.eq(r.j.entries.map(e => [e.type, e.delta]).sort().join('|'), [['checkin', 2], ['purchase', 15]].sort().join('|'), 'ledger shows both');
   // a product with its OWN points and the referral points
   r = await h.admin('POST', '/admin/products/save', { products: [Object.assign({}, p1, { points: 40 })] }, 'ug'); h.ok(r.s === 200, 'product saved with points 40', r.j);
   const inv = await h.signup(h.UG(2), { fund: 2000000, ref: ug.refCode });
   r = await h.post(inv, '/invest/create', { tierKey: p1.key }); h.ok(r.s === 200, 'invited member buys', r.j);
   await h.sleep(500);
-  h.eq((await h.account(inv)).points, 40, 'buyer gets the product points (40, not the default 10)');
-  h.eq((await h.account(ug)).points, 12 + 5, 'the inviter gets the points-per-referral-purchase (5)');
+  h.eq((await h.account(inv)).points, 40, 'buyer gets the product points (40, not the built-in 15)');
+  h.eq((await h.account(ug)).points, 17 + 5, 'the inviter gets the points-per-referral-purchase (5)');
   r = await h.post(inv, '/invest/create', { tierKey: p1.key }); await h.sleep(400);
-  h.eq((await h.account(ug)).points, 12 + 5 + 5, 'every purchase of the referral pays the inviter points again');
+  h.eq((await h.account(ug)).points, 17 + 5 + 5, 'every purchase of the referral pays the inviter points again');
   // points off => nothing earned
   await h.cfg(ug, 'ug', 'points', Object.assign((await h.fullConfig('ug')).points, { enabled: false }));
   const before = (await h.account(ug)).points; r = await h.post(ug, '/invest/create', { tierKey: p1.key }); await h.sleep(400);
