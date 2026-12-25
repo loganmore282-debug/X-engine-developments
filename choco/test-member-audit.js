@@ -39,7 +39,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok(/You receive[\s\S]*15,000/.test(await p.locator('#wdFee').innerText()) && /-UGX.0|-UGX 0/.test((await p.locator('#wdFee').innerText()).replace(/\u00a0/g, ' ')), 'zero-fee preview does not subtract 15%: ' + (await p.locator('#wdFee').innerText()).replace(/\n/g, ' '));
     let release; const hold = new Promise(r => { release = r; }); env.posts.length = 0;
     env.routes['/withdraw/request'] = async () => { await hold; return { status: 'success', net: 15000 }; };
+    // this member has a PIN, so it is asked for (admin switch off or on); a double tap opens one PIN sheet, and a quick PIN sends one request
     await p.evaluate(() => { wdStart(); wdStart(); }); await p.waitForTimeout(400);
+    eq(await p.locator('#pinSheet').count(), 1, 'a double tap opens one PIN sheet'); eq(env.posts.filter(x => x[0] === '/withdraw/request').length, 0, 'nothing is sent before the PIN');
+    for (const k of '2468') await p.locator('.sheet .keypad button', { hasText: k }).first().click(); await p.waitForTimeout(500);
     eq(env.posts.filter(x => x[0] === '/withdraw/request').length, 1, 'a double tap sends one withdrawal');
     await p.evaluate(() => uiGo('changepw', null, { fast: true })); await p.waitForTimeout(900);
     release(); await p.waitForTimeout(700);

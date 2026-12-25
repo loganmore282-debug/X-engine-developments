@@ -127,7 +127,9 @@ function uiOnAccountChanged(){
   const def = UI_PAGES[UI.cur];
   uiPatchBalances();
   if (!def || def.static || def.keepOnAccount || UI.sheets.length || UI.dialog || uiFormBusy() || document.body.classList.contains('skel')) return;
-  uiRepaint();
+  // a page with a form on it is never painted again under the member's hands (the wallet figure in it is updated in place just above)
+  if (typeof ART_NO_REPAINT !== 'undefined' && ART_NO_REPAINT.indexOf(UI.cur) >= 0) return;
+  uiRepaint(true);
 }
 function uiOnSettingsChanged(){ const def = UI_PAGES[UI.cur]; if (def && def.onSettings && !UI.sheets.length && !uiFormBusy()) def.onSettings(); }
 // pages with forms keep their DOM; the wallet figure inside them updates in place

@@ -6,7 +6,7 @@
 // skeleton for the first 650 ms, staggered rise). The logic of the app (api, auth, deposits, withdrawals ...) is in original_module.js.
 // English only here: French comes from the runtime table (LANG_ROWS / LANG_PATTERNS), as everywhere else in this app.
 // ═══════════════════════════════════════════════════════════════════════════
-var UI = { cur: null, params: null, seq: 0, sheets: [], skelMs: 650, alias: { assets: 'shop', catalog: 'shop', products: 'shop', network: 'team', referral: 'team', account: 'profile' } };
+var UI = { cur: null, params: null, seq: 0, sheets: [], skelMs: 320, alias: { assets: 'shop', catalog: 'shop', products: 'shop', network: 'team', referral: 'team', account: 'profile' } };
 var UI_PAGES = {};
 var UI_REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 function uiDefine(name, def){ UI_PAGES[name] = def; }
@@ -21,6 +21,8 @@ function uiTick(ms){ return new Promise(r => setTimeout(r, ms)); }
 function uiEscAttr(s){ return esc(String(s == null ? '' : s)); }
 function uiRegionKey(){ return (REGION && REGION.key) || 'ug'; }
 // Dates and times in the member's OWN country clock (Africa/Kampala UTC+3, Africa/Abidjan UTC+0), whatever the phone's time zone says.
+// Now, by the server's clock (the phone's own clock can be wrong by hours: see 'skew' in index.html)
+function uiNow(){ return Date.now() + (Number(window._chocoSkew) || 0); }
 function uiOffMs(){ return (REGION && REGION.utcOffsetMin != null ? Number(REGION.utcOffsetMin) : 0) * 60000; }
 function uiToMs(ts){ if (ts == null || ts === '') return NaN; if (typeof ts === 'number') return ts; if (/^\d{10,}$/.test(String(ts))) return Number(ts); const d = new Date(ts); return d.getTime(); }
 function uiLocal(ts){ const ms = uiToMs(ts); if (isNaN(ms)) return null; return new Date(ms + uiOffMs()); }   // read with the getUTC* methods
@@ -32,8 +34,11 @@ function uiDateTime(ts){ const d = uiLocal(ts); if (!d) return ''; return uiDate
 // "Today, 07:00 PM" / "Yesterday" / "2 days ago" / a date
 function uiWhen(ts){
   const ms = uiToMs(ts); if (isNaN(ms)) return '';
-  const off = uiOffMs(), day = Math.floor((Date.now() + off) / 864e5), then = Math.floor((ms + off) / 864e5), diff = day - then;
-  if (diff <= 0) return 'Today, ' + uiTimeShort(ms); if (diff === 1) return 'Yesterday'; if (diff < 7) return diff + ' days ago'; return uiDateShort(ms);
+  const off = uiOffMs(), day = Math.floor((uiNow() + off) / 864e5), then = Math.floor((ms + off) / 864e5), diff = day - then;
+  if (!(ms > 0)) return '';                                        // no date recorded: say nothing, never "1970"
+  if (diff < -1) return uiDateShort(ms) + ', ' + uiTimeShort(ms);   // a time to come (the next payout) is not "today"
+  if (diff === -1) return 'Tomorrow, ' + uiTimeShort(ms);
+  if (diff === 0) return 'Today, ' + uiTimeShort(ms); if (diff === 1) return 'Yesterday'; if (diff < 7) return diff + ' days ago'; return uiDateShort(ms);
 }
 
 // ── Headers (the design's three) ─────────────────────────────────────────────
@@ -61,7 +66,7 @@ var _uiProgTimer = 0, _uiLoadTimer = 0;
 function uiProgressStart(){
   const bar = document.getElementById('navProgress'), ld = document.getElementById('pageLoader'); if (!bar) return;
   bar.classList.remove('done'); bar.style.width = '0'; void bar.offsetWidth; bar.classList.add('run');
-  clearTimeout(_uiLoadTimer); _uiLoadTimer = setTimeout(() => { if (ld) ld.classList.add('show'); }, 160);
+  clearTimeout(_uiLoadTimer); _uiLoadTimer = setTimeout(() => { if (ld) ld.classList.add('show'); }, 900);
 }
 function uiProgressDone(){
   const bar = document.getElementById('navProgress'), ld = document.getElementById('pageLoader');
@@ -84,9 +89,21 @@ function uiUnskeleton(){
   document.querySelectorAll('.sk-t,.sk-b,.sk-i').forEach(e => e.classList.remove('sk-t', 'sk-b', 'sk-i'));
 }
 function uiPartsFor(def, params){ const p = def.render(params || {}) || {}; return typeof p === 'string' ? { body: p } : p; }
-function uiPaintFrame(def, params){
-  const host = uiHost(); const parts = uiPartsFor(def, params);
-  host.innerHTML = uiFrame(def, parts);
+// Pictures already on the screen are carried over into the new markup (same address = the same, already decoded, <img>). A new <img> is empty for a moment even
+// when its file is in the cache, so throwing them away made every picture flicker each time a page was painted again.
+function uiKeepPictures(host, html){
+  const old = {}; host.querySelectorAll('img').forEach(i => { const k = i.getAttribute('src'); if (k && i.complete && i.naturalWidth) (old[k] = old[k] || []).push(i); });
+  host.innerHTML = html;
+  host.querySelectorAll('img').forEach(n => {
+    const l = old[n.getAttribute('src')], o = l && l.shift(); if (!o) return;
+    Array.prototype.slice.call(o.attributes).forEach(a => { if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); });
+    Array.prototype.slice.call(n.attributes).forEach(a => { if (a.name !== 'src' && o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+    n.replaceWith(o);
+  });
+}
+function uiPaintFrame(def, params, html){
+  const host = uiHost(); if (html == null) html = uiFrame(def, uiPartsFor(def, params));
+  uiKeepPictures(host, html); UI.html = html;
   document.body.classList.toggle('dark-top', !!def.darkTop);
   const bg = document.getElementById('bgTop');
   if (bg) { bg.style.display = def.swirl === false ? 'none' : ''; bg.style.top = def.swirlTop ? def.swirlTop + 'px' : ''; }
@@ -118,11 +135,24 @@ async function uiRender(name, params, o){
   startLiveRefresh && startLiveRefresh();
   return loadErr;
 }
-function uiRepaint(){ // re-render the current page from memory (data changed), no skeleton, keeps the scroll position
+// Re-render the current page from memory (data changed), no skeleton. auto = the app's own refresh, not something the member did: then nothing the member has on the
+// screen may move: the same markup is not painted again, and the open tab, what was typed and every scroll position stay as they are.
+function uiRepaint(auto){
   const def = UI_PAGES[UI.cur]; if (!def) return;
-  if (UI.cur === 'spin' && typeof WHEEL !== 'undefined' && WHEEL.spinning) return;   // never rebuild the wheel while it is turning: the spin would stop dead and the page jump
-  const y = window.scrollY; const host = uiPaintFrame(def, UI.params); uiEnhance(host, { still: true });
+  if (UI.cur === 'spin' && typeof WHEEL !== 'undefined' && WHEEL.spinning) return;   // never rebuild the wheel while it is turning
+  const host0 = uiHost(), html = uiFrame(def, uiPartsFor(def, UI.params));
+  auto = auto === true;
+  if (auto && html === UI.html) return;
+  const y = window.scrollY, all = (r, s) => Array.prototype.slice.call(r.querySelectorAll(s));
+  const onTab = g => { const b = g.querySelector('[data-tab].on'); return b ? b.getAttribute('data-tab') : null; };
+  const tabs = auto ? all(host0, '[data-tabs]').map(onTab) : [];
+  const typed = auto ? all(host0, 'input[id],textarea[id]').map(e => [e.id, e.value]) : [];
+  const side = all(host0, '*').filter(e => e.scrollLeft > 0 && e.className && typeof e.className === 'string').map(e => ['.' + e.className.trim().split(/\s+/)[0], e.scrollLeft]);
+  const host = uiPaintFrame(def, UI.params, html); uiEnhance(host, { still: true });
   try { def.mount && def.mount(host, UI.params || {}); } catch (_) {}
+  all(host, '[data-tabs]').forEach((g, i) => { if (tabs[i] != null && onTab(g) !== tabs[i]) { const b = all(g, '[data-tab]').find(x => x.getAttribute('data-tab') === tabs[i]); if (b) b.click(); } });
+  typed.forEach(q => { const e = document.getElementById(q[0]); if (e && host.contains(e) && e.value !== q[1]) { e.value = q[1]; e.dispatchEvent(new Event('input', { bubbles: true })); } });
+  side.forEach(q => { const e = host.querySelector(q[0]); if (e) e.scrollLeft = q[1]; });
   window.scrollTo(0, y); applyLanguage && applyLanguage();
 }
 function uiGo(name, params, opts){
@@ -171,13 +201,14 @@ window.addEventListener('popstate', ev => {
 function uiBackdrop(on){ const b = document.getElementById('backdrop'); if (b) b.classList.toggle('show', !!on); }
 function uiSheet(html, o){
   o = o || {};
+  const top = UI.sheets[UI.sheets.length - 1]; if (top && (o.id ? top.el.id === o.id : top.html === html) && Date.now() - top.at < 700) return top.el;   // a double tap opens one sheet, not two
   uiCloseSheets(true, false, true);
   const host = document.getElementById('sheetHost');
   const el = document.createElement('section');
   el.className = 'sheet' + (o.cls ? ' ' + o.cls : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); if (o.id) el.id = o.id;
   el.innerHTML = (o.nograb ? '' : '<div class="grab"></div>') + html; host.appendChild(el);
   void el.offsetWidth; el.classList.add('show'); uiBackdrop(true);
-  UI.sheets.push({ el, onClose: o.onClose, persist: !!o.persist });
+  UI.sheets.push({ el, html, at: Date.now(), onClose: o.onClose, persist: !!o.persist });
   try { history.pushState({ ui: UI.cur, p: UI.params, sheet: 1 }, '', ''); } catch (_) {}
   uiEnhance(el);
   applyLanguage && applyLanguage();
@@ -306,7 +337,7 @@ function uiEnhance(root, o){
     const since = Number(cd.getAttribute('data-since')); let first = true;
     const tick = () => {
       if (!cd.isConnected) { clearInterval(cd._iv); return; }
-      const s = Math.max(0, Math.floor((Date.now() - since) / 1000));
+      const s = Math.max(0, Math.floor((uiNow() - since) / 1000));
       const v = [uiPad(Math.floor(s / 86400), cells[0].length), uiPad(Math.floor(s % 86400 / 3600), 2), uiPad(Math.floor(s % 3600 / 60), 2), uiPad(s % 60, 2)];
       cells.forEach((cs, gi) => cs.forEach((c, i) => uiSetDigit(c, v[gi].charAt(i), !first && !o.still)));
       cd.setAttribute('role', 'timer'); first = false;
@@ -358,7 +389,7 @@ function uiEnhance(root, o){
 }
 function uiCountdownTo(h, m){
   // next h:m in the member's country clock (region UTC offset), as HH:MM:SS
-  const off = (REGION && REGION.utcOffsetMin != null ? Number(REGION.utcOffsetMin) : 0) * 60000, now = Date.now();
+  const off = (REGION && REGION.utcOffsetMin != null ? Number(REGION.utcOffsetMin) : 0) * 60000, now = uiNow();
   const local = new Date(now + off); let tgt = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, m, 0) - off;
   if (tgt <= now) tgt += 86400000;
   const s = Math.floor((tgt - now) / 1000); return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(n => uiPad(n, 2)).join(':');

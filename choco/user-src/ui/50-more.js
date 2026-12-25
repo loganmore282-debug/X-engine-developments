@@ -94,14 +94,14 @@ uiDefine('checkin', {
     const c = STATE.checkin; if (!c) return uiPageError('Daily Check-In');
     const days = c.claimedDays || [], todayN = Number(String(c.today).slice(8)) || 0, isThisMonth = c.month === String(c.today).slice(0, 7);
     const wd = LANG === 'fr' ? ['L', 'M', 'M', 'J', 'V', 'S', 'D'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    let cells = wd.map(d => '<div class="h">' + d + '</div>').join('') + '<div class="d off"></div>'.repeat(Number(c.firstWeekday) || 0);
+    let cells = wd.map(d => '<div class="h" data-no-i18n>' + d + '</div>').join('') + '<div class="d off"></div>'.repeat(Number(c.firstWeekday) || 0);
     const ladderDays = (c.ladder || []).map(l => l.day);
     for (let d = 1; d <= c.daysInMonth; d++) { const done = days.indexOf(d) >= 0, today = isThisMonth && d === todayN; cells += '<div class="d ' + (today && !done ? 'today' : done ? 'done' : '') + (ladderDays.indexOf(d) >= 0 ? ' gift' : '') + '">' + (done ? uiIc('check') : d) + '</div>'; }
     const nextStep = (c.ladder || []).filter(l => l.day > c.streak)[0];
     const ladder = (c.ladder || []).map(l => { const got = c.streak >= l.day; return '<div class="row">' + uiTile(got ? 't-green' : 'soft', got ? 'check' : 'gift', 'sm') + '<div class="grow"><div class="t">' + l.day + '-day streak</div><div class="s">' + uiMoney(l.reward) + ' cash bonus</div></div><span class="end">' + (got ? '<span class="pill pill-green">Reached</span>' : uiIc('lock')) + '</span></div>'; }).join('');
     return { head: uiInnerHead('Daily Check-In', ''), style: 'padding-bottom:110px',
       body: (artInfo('checkinbanner') ? '<section class="ci-banner" style="margin-top:4px">' + artImg('checkinbanner', '', { high: true }) + '</section>' : '') + '<section class="card-dark on-dark" style="margin-top:' + (artInfo('checkinbanner') ? '13' : '4') + 'px;padding:16px;display:flex;align-items:center;gap:14px"><span class="tile-ic t-flame" style="width:56px;height:56px;border-radius:18px">' + uiIc('flame', 'ic-28') + '</span><div class="grow"><div class="w-label">Current streak</div><div style="font-size:26px;font-weight:800;line-height:1.1">' + c.streak + (c.streak === 1 ? ' day' : ' days') + '</div>' + (nextStep ? '<div style="font-size:10.5px;color:var(--gold-300);margin-top:3px">' + (nextStep.day - c.streak) + (nextStep.day - c.streak === 1 ? ' more day' : ' more days') + ' for the ' + nextStep.day + '-day bonus</div>' : '') + '</div></section>' +
-        '<section class="card lg pad" style="margin-top:13px"><div class="flex between items-c" style="margin-bottom:10px"><b style="font-size:13px">' + ciMonthName(c.month) + '</b><span class="pill pill-gold">' + days.length + ' of ' + (isThisMonth ? todayN : c.daysInMonth) + ' days</span></div><div class="cal" style="grid-template-columns:repeat(7,1fr)">' + cells + '</div></section>' +
+        '<section class="card lg pad" style="margin-top:13px"><div class="flex between items-c" style="margin-bottom:10px"><b style="font-size:13px">' + ciMonthName(c.month) + '</b><span class="pill pill-gold" data-no-i18n>' + (LANG === 'fr' ? days.length + ' jour' + (days.length > 1 ? 's' : '') + ' sur ' + (isThisMonth ? todayN : c.daysInMonth) : days.length + ' of ' + (isThisMonth ? todayN : c.daysInMonth) + ' days') + '</span></div><div class="cal" style="grid-template-columns:repeat(7,1fr)">' + cells + '</div></section>' +
         (ladder ? '<div class="sec-title"><h2>Streak rewards</h2></div><section class="list">' + ladder + '</section>' : ''),
       cta: c.claimedToday ? '<button class="btn btn-cream btn-lg btn-block is-disabled" disabled>' + uiIc('check') + 'Checked in today · come back tomorrow</button>' : '<button class="btn btn-red btn-lg btn-block" id="ciBtn" onclick="doCheckin()">' + uiIc('calendar-check') + 'Check in now · +' + uiMoney(c.rewardToday) + '</button>' };
   },
@@ -233,7 +233,7 @@ uiDefine('salary', {
         '<div class="sec-title"><h2>Claim history</h2></div>' + (hist.length ? '<section class="list">' + hist.map(h => '<div class="row">' + uiTile('t-gold', 'coin', 'sm') + '<div class="grow"><div class="t">' + esc(h.periodKey) + '</div><div class="s">' + uiDateTime(h.createdAt) + '</div></div><b class="green" style="font-size:12px">+' + uiMoney(h.amount) + '</b></div>').join('') + '</section>' : '<section class="card empty" style="padding:18px">' + artImg('emptyreceipt', 'empty-receipt.svg', { w: 140, h: 120, style: 'width:110px;height:auto' }) + '<p style="margin-top:0">No claims yet. Meet the requirements to claim your first salary.</p></section>'),
       cta: '<button class="btn btn-red btn-lg btn-block ' + (state === 'ok' ? '' : 'is-disabled') + '" id="salBtn" ' + (state === 'ok' ? 'onclick="salClaim(' + uiEscAttr(JSON.stringify(per)) + ')"' : 'disabled') + '>' + lbl + '</button>' };
   },
-  mount(host){ const el = host.querySelector('#salLeft'); if (!el) return; const at = Number(el.getAttribute('data-until')); if (!at) return; const iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); el.textContent = salCountdown(at - Date.now()); }, 1000); },
+  mount(host){ const el = host.querySelector('#salLeft'); if (!el) return; const at = Number(el.getAttribute('data-until')); if (!at) return; const iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); el.textContent = salCountdown(at - uiNow()); }, 1000); },
 });
 window.salClaim = async function(per){
   const b = document.getElementById('salBtn'); if (!b || b.disabled) return; b.disabled = true; const l = b.innerHTML; b.textContent = 'Claiming…';
@@ -246,7 +246,7 @@ function uiReloadSalary(per){ uiGo('salary', { period: per }, { replace: true, f
 // ── NOTIFICATIONS ──
 var NOTIF = { cat: 'all' };
 var NOTIF_KIND = { announcement: ['t-red', 'bell'], money: ['t-green', 'wallet'], reward: ['t-flame', 'gift'], account: ['t-blue', 'user'] };
-function notifShort(ts){ const ms = uiToMs(ts); if (isNaN(ms)) return ''; const d = Math.max(0, Math.floor((Date.now() - ms) / 60000)); if (d < 60) return Math.max(1, d) + (LANG === 'fr' ? ' min' : 'm'); if (d < 1440) return Math.floor(d / 60) + (LANG === 'fr' ? ' h' : 'h'); return Math.floor(d / 1440) + (LANG === 'fr' ? ' j' : 'd'); }
+function notifShort(ts){ const ms = uiToMs(ts); if (!(ms > 0)) return ''; const d = Math.max(0, Math.floor((uiNow() - ms) / 60000)); if (d < 60) return Math.max(1, d) + (LANG === 'fr' ? ' min' : 'm'); if (d < 1440) return Math.floor(d / 60) + (LANG === 'fr' ? ' h' : 'h'); return Math.floor(d / 1440) + (LANG === 'fr' ? ' j' : 'd'); }
 function notifListHtml(){
   const all = (STATE.notifications || []).filter(n => NOTIF.cat === 'all' || n.category === NOTIF.cat);
   if (!all.length) return uiEmpty('empty-bell', 'No notifications', 'Messages about your deposits, rewards and account will show up here.', '');
@@ -262,7 +262,7 @@ uiDefine('notifications', {
     const chip = (c, t) => '<button class="chip' + (NOTIF.cat === c ? ' on' : '') + '" data-c="' + c + '" onclick="notifCat(\'' + c + '\')">' + t + '</button>';
     return { head: uiInnerHead('Notifications', right), body: '<div class="chips" id="ntChips" style="margin-top:2px">' + chip('all', 'All') + chip('announcement', 'News') + chip('money', 'Money') + chip('reward', 'Rewards') + chip('account', 'Account') + '</div><div id="ntList">' + notifListHtml() + '</div>' };
   },
-  async live(){ const b = JSON.stringify(STATE.notifications); await loadNotifications(); return b !== JSON.stringify(STATE.notifications); },
+  async live(){ const b = JSON.stringify(STATE.notifications); await loadNotifications(); return b !== JSON.stringify(STATE.notifications) || undefined; },
 });
 window.notifAllRead = async function(){ const r = await post('/notifications/read', { all: true }); if (r.status !== 'success') return notify(r.message || 'Could not update', null, 'err'); (STATE.notifications || []).forEach(n => n.read = true); STATE.unread = 0; updateBellBadges(); uiRepaint(); notify('All marked as read', null, 'ok'); };
 uiDefine('notification', {
@@ -316,7 +316,7 @@ uiDefine('settings', {
   render(){
     const a = STATE.account || {}, w = (STATE.bankAccounts || [])[0], pin = STATE.pinInfo;
     return { head: uiInnerHead('Settings', ''),
-      body: '<section class="card lg pad" style="margin-top:4px;display:flex;align-items:center;gap:12px"><div class="avatar" style="margin:0">' + profileAvatar(a) + '</div><div class="grow"><div style="font-weight:800;font-size:14px">' + esc(profileName(a)) + '</div><div class="muted" style="font-size:11px" data-no-i18n>' + esc(formatPhoneDisplay(a.phone)) + '</div></div><a class="btn btn-sm btn-cream" href="#" onclick="uiGo(\'profileedit\');return false;">Edit</a></section>' +
+      body: '<section class="card lg pad" style="margin-top:4px;display:flex;align-items:center;gap:12px"><div class="avatar" style="margin:0">' + profileAvatar(a) + '</div><div class="grow"><div style="font-weight:800;font-size:14px">' + esc(profileName(a)) + '</div><div class="muted" style="font-size:11px" data-no-i18n>' + (String(a.name || '').trim() ? esc(formatPhoneDisplay(a.phone)) : 'ID: ' + esc(String(a.publicId || ''))) + '</div></div><a class="btn btn-sm btn-cream" href="#" onclick="uiGo(\'profileedit\');return false;">Edit</a></section>' +
         '<div class="sec-title"><h2>Account &amp; security</h2></div><section class="list">' + uiRow('soft', 'lock', 'Change password', '', "uiGo('changepw');") + uiRow('soft', 'key', 'Withdrawal PIN', pin && pin.set ? 'Protects your withdrawals' : 'Not set yet', "uiGo('pinset');") + uiRow('soft', 'bank', 'Payout account', w ? '<span data-no-i18n>' + esc(w.network + ' · ' + maskedWalletLine(w).split(' · ')[0]) + '</span>' : 'Not added yet', "uiGo('bank');") + '</section>' +
         '<div class="sec-title"><h2>About</h2></div><section class="list">' + uiRow('soft', 'info', 'About ' + brandName(), '', "uiGo('about');") + uiRow('soft', 'book', 'Platform rules', '', "uiGo('rules');") + uiRow('soft', 'file-text', 'Terms of service', '', "uiGo('terms');") + uiRow('soft', 'shield-check', 'Privacy policy', '', "uiGo('privacy');") + uiRow('soft', 'download', 'App download', '', "uiGo('appdownload');") + '</section>' +
         '<button class="btn btn-block btn-lg btn-line mt20" onclick="confirmLogout()">' + uiIc('logout') + 'Log out</button><p class="center help-txt" style="margin-top:12px" data-no-i18n>' + esc(brandName()) + ' v1.0.0</p>' };

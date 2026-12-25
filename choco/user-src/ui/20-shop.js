@@ -49,7 +49,7 @@ uiDefine('shop', {
       '<div class="chips" style="margin-top:14px">' + chip('all', 'grid', 'All Products') + chip('active', 'bolt', 'Active') + chip('featured', 'star', 'Featured') + '</div>' +
       '<div style="margin-top:6px" id="plist">' + shopListHtml() + '</div>' };
   },
-  async live(){ const before = JSON.stringify(STATE.products); const r = await api('/public/products'); if (r.status !== 'success') return false; STATE.products = r.products || []; return before !== JSON.stringify(STATE.products); },
+  async live(){ const before = JSON.stringify(STATE.products); const r = await api('/public/products'); if (r.status !== 'success') return false; STATE.products = r.products || []; return before !== JSON.stringify(STATE.products) || undefined; },
 });
 
 // ── product detail ──
@@ -150,7 +150,7 @@ uiDefine('order', {
     const d = DATA.order;
     if (!d) return { head: uiInnerHead('Order details', ''), body: uiLoadError() };
     const o = d.order, done = o.status === 'finished', pct = Math.round(uiClamp(Number(o.progress) || 0, 0, 1) * 100);
-    const pay = (d.payouts || []).map(x => '<div class="it done"><b>+' + uiMoney(x.amount) + '</b><small>' + uiDateShort(x.createdAt || x.date) + (x.time ? ', ' + esc(x.time) : '') + '</small></div>').join('');
+    const pay = (d.payouts || []).map(x => '<div class="it done"><b>+' + uiMoney(x.amount) + '</b><small>' + (x.createdAt ? uiWhen(x.createdAt) : uiDateShort(x.date) + (x.time ? ', ' + esc(String(x.time).slice(0, 5)) : '')) + '</small></div>').join('');
     const next = !done && o.nextPayoutAt ? '<div class="it"><b>Next payout</b><small>' + uiWhen(o.nextPayoutAt) + '</small></div>' : '';
     return { head: uiInnerHead('Order details', ''),
       body: '<section class="card-dark on-dark" style="margin-top:4px;padding:16px"><div class="flex gap12 items-c"><div style="width:64px;height:64px;border-radius:14px;overflow:hidden;flex:none">' + (o.image ? '<img src="' + uiEscAttr(o.image) + '" alt="" style="width:100%;height:100%;object-fit:cover">' : uiProductPic({ key: o.productKey, name: o.productName, image: '' })) + '</div><div class="grow"><div class="flex between items-c gap8"><h2 style="font-size:15px;font-weight:800;min-width:0">' + esc(o.productName) + '</h2>' + (done ? '<span class="pill pill-grey">Completed</span>' : '<span class="pill pill-green">Running</span>') + '</div><div class="w-label" style="margin-top:3px">#' + esc(String(o.id).slice(-8).toUpperCase()) + ' · ' + o.durationDays + ' days</div></div></div>' +

@@ -526,7 +526,7 @@ var LANG_ROWS = [
   ['Change trade / withdrawal password', 'Kyusa ekisumuluzo ky\'okusuubula / okuggyamu', 'Badilisha nenosiri la malipo / kutoa pesa', 'Changer le mot de passe de transaction / retrait', 'Hindura ijambobanga ry\'ubucuruzi / ryo kubikuza', 'Hindura ekisumuruzo ky\'okushuubura / okwihamu', 'የግብይት / የገንዘብ ማውጫ የይለፍ ቃል ቀይር'],
   ['Enter old password', 'Wandiika ekisumuluzo ekikadde', 'Weka nenosiri la zamani', 'Entrez l\'ancien mot de passe', 'Andika ijambobanga rya kera', 'Handiika ekisumuruzo ekikuru', 'የድሮ የይለፍ ቃል ያስገቡ'],
   ['Enter new password', 'Wandiika ekisumuluzo ekiggya', 'Weka nenosiri jipya', 'Entrez le nouveau mot de passe', 'Andika ijambobanga rishya', 'Handiika ekisumuruzo ekisya', 'አዲስ የይለፍ ቃል ያስገቡ'],
-  ['Re-enter new password', 'Ddamu owandiike ekisumuluzo ekiggya', 'Weka tena nenosiri jipya', 'Saisissez à nouveau le nouveau mot de passe', 'Ongera wandike ijambobanga rishya', 'Garuka ohandiike ekisumuruzo ekisya', 'አዲሱን የይለፍ ቃል እንደገና ያስገቡ'],
+  ['Re-enter new password', 'Ddamu owandiike ekisumuluzo ekiggya', 'Weka tena nenosiri jipya', 'Saisissez-le à nouveau', 'Ongera wandike ijambobanga rishya', 'Garuka ohandiike ekisumuruzo ekisya', 'አዲሱን የይለፍ ቃል እንደገና ያስገቡ'],
   ['Enter old 6-digit PIN', 'Wandiika PIN enkadde ey\'ennamba 6', 'Weka PIN ya zamani ya tarakimu 6', 'Entrez l\'ancien code à 6 chiffres', 'Andika PIN ya kera y\'imibare 6', 'Handiika PIN enkuru y\'enamba 6', 'የድሮ ባለ 6 አሃዝ ፒን ያስገቡ'],
   ['Enter new 6-digit PIN', 'Wandiika PIN empya ey\'ennamba 6', 'Weka PIN mpya ya tarakimu 6', 'Entrez le nouveau code à 6 chiffres', 'Andika PIN nshya y\'imibare 6', 'Handiika PIN ensya y\'enamba 6', 'አዲስ ባለ 6 አሃዝ ፒን ያስገቡ'],
   ['Re-enter new 6-digit PIN', 'Ddamu owandiike PIN empya ey\'ennamba 6', 'Weka tena PIN mpya ya tarakimu 6', 'Saisissez à nouveau le nouveau code à 6 chiffres', 'Ongera wandike PIN nshya y\'imibare 6', 'Garuka ohandiike PIN ensya y\'enamba 6', 'አዲሱን ባለ 6 አሃዝ ፒን እንደገና ያስገቡ'],
@@ -654,7 +654,7 @@ var LANG_ROWS = [
   ['Create New Account', '', '', 'Créer un nouveau compte', '', '', 'አዲስ መለያ ይፍጠሩ'],
   ['Delete payout wallet', '', '', 'Supprimer le portefeuille de retrait', '', '', 'የክፍያ ቦርሳ ሰርዝ'],
   ['End of statement', '', '', 'Fin du relevé', '', '', 'የመግለጫው መጨረሻ'],
-  ['Enter gift code', '', '', 'Saisissez le code cadeau', '', '', 'የስጦታ ኮድ ያስገቡ'],
+  ['Enter gift code', '', '', 'Code cadeau', '', '', 'የስጦታ ኮድ ያስገቡ'],
   ['Enter verification code', '', '', 'Saisissez le code de vérification', '', '', 'የማረጋገጫ ኮድ ያስገቡ'],
   ['Enter your amount', '', '', 'Saisissez votre montant', '', '', 'መጠንዎን ያስገቡ'],
   ['Enter your password', '', '', 'Saisissez votre mot de passe', '', '', 'የይለፍ ቃልዎን ያስገቡ'],
@@ -1647,6 +1647,24 @@ var LANG_ROWS = [
   ["Next", '', '', "Suivant", '', '', ''],
   ["Find the icon on your home screen.", '', '', "Retrouvez l'icône sur votre écran d'accueil.", '', '', ''],
   ["Purchase successful!", '', '', "Achat réussi !", '', '', ''],
+  ["Default", '', '', "Par défaut", '', '', ''],
+  ["No finished orders", '', '', "Aucune commande terminée", '', '', ''],
+  ["Completed orders show up here.", '', '', "Les commandes terminées s'affichent ici.", '', '', ''],
+  ["Lucky users win every day!", '', '', "Des gagnants chaque jour !", '', '', ''],
+  ["No winners yet today. Be the first!", '', '', "Pas encore de gagnant aujourd'hui. Soyez le premier !", '', '', ''],
+  ["Nothing here yet", '', '', "Rien ici pour l'instant", '', '', ''],
+  ["Money", '', '', "Argent", '', '', ''],
+  ["Welcome gift", '', '', "Cadeau de bienvenue", '', '', ''],
+  ["Points exchanged for cash", '', '', "Points échangés en argent", '', '', ''],
+  ["Withdrawal: Processing", '', '', "Retrait : en cours", '', '', ''],
+  ["Withdrawal: Success", '', '', "Retrait : réussi", '', '', ''],
+  ["Withdrawal: Failed, refunded", '', '', "Retrait : échoué, remboursé", '', '', ''],
+  ["Withdrawal: Failed, refund pending", '', '', "Retrait : échoué, remboursement en cours", '', '', ''],
+  ["Withdrawal: Failed", '', '', "Retrait : échoué", '', '', ''],
+  ["Deposit: Processing", '', '', "Dépôt : en cours", '', '', ''],
+  ["Deposit: Success", '', '', "Dépôt : réussi", '', '', ''],
+  ["Deposit: Failed", '', '', "Dépôt : échoué", '', '', ''],
+  ["Balance adjustment", '', '', "Ajustement du solde", '', '', ''],
   ["Delete account", '', '', "Supprimer le compte", '', '', ''],
   ["Remove this payout number?", '', '', "Supprimer ce numéro de retrait ?", '', '', ''],
 // ---- CHOCO ROWS END
@@ -1798,11 +1816,20 @@ var LANG_PATTERNS = [
   ["The minimum deposit is {0}. Deposits are credited after you approve the mobile money prompt.", '', '', "Le dépôt minimum est de{0}. Les dépôts sont crédités après validation de la demande Mobile Money.", '', '', ''],
   ["Minimum {0} in multiples of {1}. A 15% service fee applies. Processed Monday to Saturday.", '', '', "Minimum{0} par multiples de{1}. Des frais de service de 15 % s'appliquent. Traités du lundi au samedi.", '', '', ''],
   ["You won {0}", '', '', "Vous avez gagné{0}", '', '', ''],
-  ["In {0}", '', '', "Entrées{0}", '', '', ''],
+  ["In {0}", '', '', "Entrées {0}", '', '', ''],
   ["Total deposit {0}", '', '', "Total des dépôts{0}", '', '', ''],
   ["Deposit {0} more to reach VIP 2", '', '', "Déposez{0} de plus pour atteindre VIP 2", '', '', ''],
   ["Minimum {0} · multiples of {1}", '', '', "Minimum{0} · multiples de{1}", '', '', ''],
   ["Withdraw {0}", '', '', "Retirer{0}", '', '', ''],
+  ["Joined: {0}", '', '', "Inscrit le {0}", '', '', ''],
+  ["Bought {0}", '', '', "Achat de {0}", '', '', ''],
+  ["{0} daily cashback", '', '', "Gain quotidien {0}", '', '', ''],
+  ["{0} activated", '', '', "{0} activé", '', '', ''],
+  ["{0} credit", '', '', "Crédit {0}", '', '', ''],
+  ["Gift code redeemed: {0}", '', '', "Code cadeau utilisé : {0}", '', '', ''],
+  ["Level {0} reward", '', '', "Récompense niveau {0}", '', '', ''],
+  ["Minimum {0} P, in steps of {1} P · {2} P left to exchange today.", '', '', "Minimum {0} P, par multiples de {1} P · encore {2} P à échanger aujourd'hui.", '', '', ''],
+  ["The minimum withdrawal is {0}. A {1}% service fee applies.", '', '', "Le retrait minimum est de {0}. Des frais de service de {1} % s'appliquent.", '', '', ''],
   ["Confirm {0} to", '', '', "Confirmez {0} vers", '', '', ''],
   ["Order #{0}", '', '', "Commande #{0}", '', '', ''],
   ["Day {0}/{1}", '', '', "Jour {0}/{1}", '', '', ''],
@@ -3187,6 +3214,8 @@ async function performMemberLogout(opts){
   STATE.authEpoch++;
   Object.assign(STATE, { account: null, investments: null, teamStats: null, teamMembers: {1:null,2:null,3:null}, bankAccounts: null, transactions: null });
   clearCachedState();
+  // an open popup or sheet belongs to the page that is going away: it stayed on top of the sign-in screen
+  try { while (UI.dialog) uiDialogClose(false); uiCloseSheets(true); } catch (_) {}
   // Without this, an explicit logout would immediately silently sign the
   // member right back in on the next boot via tryAutoSignIn() -- Chrome
   // still has the credential, it's just been told not to hand it back
@@ -3939,7 +3968,7 @@ async function liveRefreshVisible(){
     const cur = UI.cur, seq = UI.seq;
     const changed = await def.live(UI.params || {});
     if (changed === false) ok = false;
-    else if (changed === true && cur === UI.cur && seq === UI.seq && !UI.sheets.length && !UI.dialog && !uiFormBusy()) uiRepaint();
+    else if (changed === true && cur === UI.cur && seq === UI.seq && !UI.sheets.length && !UI.dialog && !uiFormBusy()) uiRepaint(true);
   }
   return ok;
 }

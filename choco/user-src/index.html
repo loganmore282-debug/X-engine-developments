@@ -248,6 +248,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
       return s && s.token && s.uid && Number(s.expiresAt) > Date.now() ? s : null;
     } catch (_) { return null; }
   };
+  window._chocoSkew = Number((read() || {}).skew) || 0;
   const write = s => { try { keep().setItem(KEY, JSON.stringify(s)); } catch (_) {} };
   const wipe = () => { try { keep().removeItem(KEY); } catch (_) {} };
   // What the server says -> the error codes the screens already know how to word (see fbErrMsg in the app).
@@ -284,8 +285,12 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   // itself (an announcement made before anyone listens is lost, which would leave the loading screen up for ever).
   const announce = user => { auth.currentUser = user; window._chocoAuthFired = true; window.dispatchEvent(new CustomEvent('snow-auth', { detail: user })); };
   const open = (data, email) => {
-    const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
-    write(s); const u = makeUser(s); announce(u); return { user: u };
+    if (!data || !data.token || !data.uid || !(Number(data.expiresAt) > 0)) throw Object.assign(new Error('Could not reach the sign-in service.'), { code: 'auth/network-request-failed' });   // an answer without a session is not a sign-in
+    // The server says when the login happened and when it ends by ITS clock. Many phones run hours wrong, so both are kept on the PHONE's clock (same length of time):
+    // comparing the two clocks signed such a member straight out again after every login. skew = how far the phone is off, for the app's own dates and countdowns.
+    const now = Date.now(), at = Number(data.authTime) * 1000 || now, off = at - now;
+    const s = { token: data.token, uid: data.uid, authTime: Math.floor(now / 1000), expiresAt: now + Math.max(0, Number(data.expiresAt) - at), skew: Math.abs(off) > 90000 ? off : 0, email };
+    write(s); window._chocoSkew = s.skew; const u = makeUser(s); announce(u); return { user: u };
   };
   window.fbCreateUser = async (email, pass, extra) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpTicket: extra && extra.otpTicket }), email);
   window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);

@@ -56,6 +56,10 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|code)\b/i;
   r = await h.admin('POST', '/admin/user/clear-withdrawal-pin', { userId: par.uid }, 'ug'); h.eq(r.s, 200, 'admin clears the PIN');
   r = await h.get(par, '/account/withdrawal-pin'); h.ok(r.j.set === false && r.j.locked === false, 'cleared and unlocked', r.j);
   r = await h.post(par, '/account/withdrawal-pin', { pin: '8642' }); h.eq(r.s, 200, 'the member sets a new one without the old');
+  // the switch off again: a member who has a PIN is still asked for it, one without is not
+  r = await h.admin('POST', '/admin/features/config', { section: 'pin', value: { required: false } }, 'ug'); h.eq(r.s, 200, 'switch off again');
+  r = await wd(par); h.ok(r.s === 400 && r.j.code === 'PIN_REQUIRED', 'switch off: a member who set a PIN is still asked for it', r.j);
+  r = await wd(par, { pin: '8642' }); h.eq(r.s, 200, 'and it works with the PIN'); await clearW(par);
   // SMS reset is closed while the SMS check is off in this build
   r = await h.post(par, '/account/withdrawal-pin/reset', { pin: '8642', ticket: 'x' }); h.ok(r.s === 503 && r.j.code === 'OTP_DISABLED', 'OTP reset is unavailable while SMS verification is off', r.j);
   // French

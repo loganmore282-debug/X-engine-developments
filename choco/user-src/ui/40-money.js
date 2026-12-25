@@ -199,7 +199,7 @@ function wdValidate(){
 window.wdStart = function(){
   if (_withdrawSubmitting) return;
   const v = wdValidate(); if (!v) return;
-  if (uiSet().withdrawalPinRequired) {
+  if (uiSet().withdrawalPinRequired || (STATE.pinInfo && STATE.pinInfo.set)) {   // a PIN the member has set is always asked for
     if (STATE.pinInfo && !STATE.pinInfo.set) { notify('Set your withdrawal PIN first.', null, 'info'); uiGo('pinset'); return; }
     return wdPinSheet(v);
   }
@@ -238,6 +238,7 @@ async function wdSubmit(v, pin){
   if (r.stale) return false;
   if (r.status !== 'success') {
     if (r.code === 'PIN_NOT_SET') { uiCloseSheets(true); notify(r.message || 'Set your withdrawal PIN first.', null, 'info'); uiGo('pinset'); return true; }
+    if (r.code === 'PIN_REQUIRED' && !pin) { STATE.pinInfo = Object.assign(STATE.pinInfo || {}, { set: true }); wdPinSheet(v); return false; }
     notify(r.message || 'Could not request withdrawal.', null, 'err');
     return !pin ? false : (r.code === 'WRONG_PIN' || r.code === 'PIN_REQUIRED' || r.code === 'LOCKED' ? false : (uiCloseSheets(), false));
   }
@@ -261,13 +262,14 @@ var TX_KIND = {
 };
 function txKind(t){ return TX_KIND[t.type] || ['t-gold', 'coin', '']; }
 function txAmount(t){ let a = recordsRowAmount(t); if ((t.type === 'withdraw' || t.type === 'investment' || t.type === 'admin_debit') && a > 0) a = -a; return a; }
-function txTitle(t){ return cleanDesc(t.description) || String(t.type || '').replace(/_/g, ' '); }
+// the amount is already shown at the end of the row, so it is not repeated in brackets
+function txTitle(t){ return cleanDesc(t.description).replace(/\s*\((?:UGX|FCFA|XOF)\s?[\d.,\s]+\)\s*$/, '') || String(t.type || '').replace(/_/g, ' '); }
 function txStatus(t){ return t.status === 'pending' ? '<span class="status wait" style="font-size:9.5px">Pending</span>' : t.status === 'failed' ? '<span class="status bad" style="font-size:9.5px">Failed</span>' : ''; }
 function txRow(t){
   const k = txKind(t), a = txAmount(t);
   return '<a class="row" data-item="all ' + k[2] + '" href="#" onclick="uiGo(\'transaction\',{id:' + uiEscAttr(JSON.stringify(String(t.id))) + '});return false;"><span class="tile-ic ' + k[0] + ' sm">' + uiIc(k[1]) + '</span><div class="grow"><div class="t">' + esc(txTitle(t)) + '</div><div class="s">' + uiWhen(t.createdAt || (t.date + ' ' + t.time)) + '</div></div><div style="text-align:right;flex:none"><div class="amt ' + (a >= 0 ? 'pos' : 'neg') + '">' + (a >= 0 ? '+' : '-') + uiMoney(Math.abs(a)) + '</div>' + txStatus(t) + '</div></a>';
 }
-function txDayKey(t){ const ms = uiToMs(t.createdAt); if (isNaN(ms)) return 9; const off = uiOffMs(), d = Math.floor((Date.now() + off) / 864e5) - Math.floor((ms + off) / 864e5); return d <= 0 ? 0 : d === 1 ? 1 : 2; }
+function txDayKey(t){ const ms = uiToMs(t.createdAt); if (isNaN(ms)) return 9; const off = uiOffMs(), d = Math.floor((uiNow() + off) / 864e5) - Math.floor((ms + off) / 864e5); return d <= 0 ? 0 : d === 1 ? 1 : 2; }
 function txListHtml(){
   const all = (STATE.transactions || []).filter(t => TXF.filter === 'all' || txKind(t)[2] === TXF.filter);
   if (!all.length) return uiEmpty('empty-box', 'No transactions yet', 'Your deposits, orders and rewards will show up here.', '');
@@ -285,7 +287,7 @@ uiDefine('transactions', {
     if (!STATE.transactions) return { head: uiInnerHead('Transactions', ''), body: uiLoadError() };
     return { head: uiInnerHead('Transactions', ''), body: '<div class="chips" id="txChips" style="margin-top:2px">' + chip('all', 'All') + chip('dep', 'Deposits') + chip('wd', 'Withdrawals') + chip('earn', 'Earnings') + chip('rew', 'Rewards') + '</div><div id="txList">' + txListHtml() + '</div>' };
   },
-  async live(){ const b = JSON.stringify(STATE.transactions); await loadTransactions(0); return b !== JSON.stringify(STATE.transactions); },
+  async live(){ const b = JSON.stringify(STATE.transactions); await loadTransactions(0); return b !== JSON.stringify(STATE.transactions) || undefined; },
 });
 uiDefine('transaction', {
   title: 'Transaction details',

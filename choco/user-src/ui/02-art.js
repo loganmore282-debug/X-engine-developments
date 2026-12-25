@@ -81,4 +81,4 @@ async function loadArt(force){
 }
 // Repaint the page on screen after the list changed (never a page with a form on it: typed text would be lost)
 var ART_NO_REPAINT = ['deposit', 'withdraw', 'pinset', 'changepw', 'bank', 'profileedit', 'giftcode'];
-function artRepaint(){ if (typeof UI !== 'undefined' && UI.cur && ART_NO_REPAINT.indexOf(UI.cur) < 0 && !(UI.sheets && UI.sheets.length) && !UI.dialog) uiRepaint(); }
+function artRepaint(){ if (typeof UI !== 'undefined' && UI.cur && ART_NO_REPAINT.indexOf(UI.cur) < 0 && !(UI.sheets && UI.sheets.length) && !UI.dialog) uiRepaint(true); }

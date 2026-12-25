@@ -6979,8 +6979,9 @@ app.post('/withdraw/request', async (req, res) => {
     // section for the reasoning already established for similar removals.
     // WITHDRAWAL PIN (Choco): when the owner switched it on for this country, the member's own 4-6 digit PIN is required, checked BEFORE
     // anything is debited. 5 wrong tries lock withdrawals for 15 minutes. Same scrypt hash as passwords (users.transactionPinHash).
-    if (sett.withdrawalPinRequired === true) {
-      const pc = await features.checkWithdrawalPin(userId, req.body.pin);
+    // Switch off = members may do without one; a member who HAS set a PIN is still asked for it (the app tells them it protects their withdrawals).
+    {
+      const pc = await features.checkWithdrawalPin(userId, req.body.pin, sett.withdrawalPinRequired === true);
       if (!pc.ok) return res.status(400).json({ status: 'error', code: pc.code, message: pc.message, ...(pc.lockedUntil ? { lockedUntil: pc.lockedUntil } : {}) });
     }
     const boundSnap = await db.collection('bankAccounts')

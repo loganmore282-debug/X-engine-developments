@@ -234,6 +234,7 @@ function run(state, body) {
             _witRequestInFlight, _userBeingDeleted, FieldValue, db,
             withdrawWindowState, currentRegionKey, DEFAULT_REGION_KEY, withUserRegion } = sandbox;
     let handler;
+    const features = { checkWithdrawalPin: async () => ({ ok: true }) };   // the PIN has its own test (test-choco-pin.js)
     const tsMillis = n => Number(n) || 0;
     const tzOffMs = () => 180 * 60000;
     ${fnSource('statementStamp')}

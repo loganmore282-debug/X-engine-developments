@@ -818,11 +818,12 @@ module.exports = function install(ctx) {
   const weakPin = p => /^(\d)\1+$/.test(p);
   const pinState = u => { const lu = tsMillis(u.pinLockedUntil); return { set: !!u.transactionPinHash, locked: lu > Date.now(), lockedUntil: lu > Date.now() ? lu : null }; };
   // Checks a PIN for a withdrawal. Returns { ok:true } or { ok:false, code, message }. 5 wrong tries lock it for 15 minutes.
-  async function checkWithdrawalPin(uid, pin) {
+  async function checkWithdrawalPin(uid, pin, required = true) {
     return withLock('pin:' + uid, async () => {
       const ref = db.collection('users').doc(uid), snap = await ref.get();
       if (!snap.exists) return { ok: false, code: 'NOT_FOUND', message: T('Account not found') };
       const u = snap.data(), now = Date.now(), st = pinState(u);
+      if (!u.transactionPinHash && !required) return { ok: true };
       if (!u.transactionPinHash) return { ok: false, code: 'PIN_NOT_SET', message: T('Set your withdrawal PIN first.') };
       if (st.locked) { const mins = Math.ceil((st.lockedUntil - now) / 60000); return { ok: false, code: 'LOCKED', message: T('Too many wrong PIN attempts. Try again in {0} minute(s).', mins), lockedUntil: st.lockedUntil }; }
       if (pin == null || pin === '') return { ok: false, code: 'PIN_REQUIRED', message: T('Enter your withdrawal PIN.') };

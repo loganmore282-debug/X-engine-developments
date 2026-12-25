@@ -12,7 +12,7 @@ uiDefine('profile', {
   async load(){ await Promise.all([loadAccount(0), loadUnread(), loadSettings(20000), loadTeam(15000), loadImages()]); },
   render(){
     const a = STATE.account || {}, t = STATE.teamStats || {}, pts = Number(a.points) || 0;
-    const stat = (ic, lab, val) => '<div><span class="si">' + uiIc(ic) + '</span><small>' + lab + '</small><b data-money>' + val + '</b></div>';
+    const stat = (ic, lab, val) => '<div><span class="si">' + uiIc(ic) + '</span><small>' + lab + '</small><b data-money' + (String(val).length > 11 ? ' style="font-size:' + (String(val).length > 15 ? 7.6 : String(val).length > 13 ? 8.8 : 10) + 'px"' : '') + '>' + val + '</b></div>';   // a long figure gets smaller, it never breaks in two
     const qa = (c, ic, lab, to) => '<a href="#" onclick="uiGo(\'' + to + '\');return false;"><span class="tile-ic ' + c + '">' + uiIc(ic) + '</span><span>' + lab + '</span></a>';
     const row = (tone, ic, lab, click, red) => '<a class="row" href="#" onclick="' + click + 'return false;"><span class="tile-ic ' + tone + ' sm">' + uiIc(ic) + '</span><div class="grow"><div class="t' + (red ? ' red' : '') + '">' + lab + '</div></div><span class="end">' + uiIc('chevron-right') + '</span></a>';
     const promo = (STATE.images && STATE.images.promo && uiUi().banners && uiUi().banners.promo) ? '' : '';
@@ -99,7 +99,7 @@ uiDefine('spin', {
     if (!w) return { head, style: 'padding-top:3px', body: uiLoadError() };
     const tok = Number(w.tokens) || 0, labels = wheelLabels(), cap = Number(w.dailyWinnersCap) || 0;
     return { head, style: 'padding-top:3px', scope: 1,
-      body: '<div data-scope><section class="card lg lucky-hero"><div><h1>Daily<em>Lucky Draw</em></h1><p>Use token, spin the wheel and win amazing rewards!</p></div>' + artImg('luckyhero', 'lucky-hero.svg', { w: 100, h: 90, style: 'object-fit:contain' }) + '</section>' +
+      body: '<div data-scope><section class="card lg lucky-hero"><div><h1 data-no-i18n>' + (LANG === 'fr' ? 'Tirage<em>du jour</em>' : 'Daily<em>Lucky Draw</em>') + '</h1><p>Use token, spin the wheel and win amazing rewards!</p></div>' + artImg('luckyhero', 'lucky-hero.svg', { w: 100, h: 90, style: 'object-fit:contain' }) + '</section>' +
         '<section class="mini-stats" style="margin-top:13px"><div class="card mini"><span class="tile-ic soft">' + uiIc('ticket') + '<span class="plus-badge">' + uiIc('plus') + '</span></span><div style="min-width:0"><small>Your Tokens</small><b id="wheelTokens">' + uiNum(tok) + '</b></div></div>' +
         '<div class="card mini"><span class="tile-ic soft">' + uiIc('clock') + '</span><div style="min-width:0"><small>Draw Time</small><b>' + wheelDrawTimeText(w) + '</b></div></div></section>' +
         (on ? '<section class="card token-card lg" style="margin-top:13px"><h4>' + uiIc('ticket') + 'Enter token to activate wheel</h4><div class="token-row"><label class="input"><input type="text" id="tokenCode" placeholder="Enter your token number" autocomplete="off" autocapitalize="characters" aria-label="Token number" data-no-i18n-ph></label><button class="btn btn-red" id="tokenBtn" onclick="wheelActivate()">Activate</button></div>' +
@@ -120,9 +120,9 @@ uiDefine('spin', {
     if (WHEEL.spinning) return;
     // Only a change to the WHEEL ITSELF (switched on/off, sections, draw time, guide, winners cap) rebuilds the page. The things that change all the time
     // (the countdown, the token count, today's winners) are put in place without touching the rest: rebuilding made the whole page flash after every spin.
-    const shape = w => JSON.stringify(Object.assign({}, w, { secondsToDraw: 0, tokens: 0, winnersToday: 0, drawOpen: 0 }));
+    const shape = w => JSON.stringify(['enabled', 'sections', 'drawTime', 'guide', 'dailyWinnersCap', 'earn'].map(k => (w || {})[k]));   // name what counts: a list of what does NOT count missed mySpinsToday
     const before = shape(STATE.wheel); await loadWheel(0);
-    if (before !== shape(STATE.wheel)) return !document.getElementById('tokenCode').value;
+    if (before !== shape(STATE.wheel)) { const t = document.getElementById('tokenCode'); return !(t && t.value) || undefined; }
     const el = document.getElementById('wheelTokens'), w = STATE.wheel; if (el && w && !WHEEL.spinning) el.textContent = uiNum(Number(w.tokens) || 0);
     wheelButtonState();
   },

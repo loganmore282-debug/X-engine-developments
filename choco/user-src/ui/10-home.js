@@ -65,7 +65,7 @@ function homeFab(){
 }
 function homeLiveCard(){
   const at = homeLaunchAt(); if (!at) return '';
-  const days = Math.max(1, String(Math.floor(Math.max(0, Date.now() - at) / 864e5)).length), z = (n) => '0'.repeat(Math.max(3, n));
+  const days = Math.max(1, String(Math.floor(Math.max(0, uiNow() - at) / 864e5)).length), z = (n) => '0'.repeat(Math.max(3, n));
   return '<section class="card-dark live-card on-dark" style="margin-top:13px" aria-label="Platform live since"><span class="ant">' + uiIc('antenna', 'ic-18') + '</span><div class="mid"><div class="lbl">Platform Live Since</div>' +
     '<div class="cd" data-since="' + at + '"><div class="u"><b data-u>' + z(days) + '</b><small>Days</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Hours</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Minutes</small></div><span class="c">:</span><div class="u"><b data-u>00</b><small>Seconds</small></div></div></div>' +
     '<div class="rt"><small>Launched On</small><b>' + uiDateShort(at) + '</b><span class="pill pill-live">LIVE</span></div></section>';
