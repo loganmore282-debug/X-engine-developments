@@ -83,7 +83,16 @@ function uiProduct(p){
 function uiProducts(){ return (STATE.products || []).map(uiProduct); }
 function uiProductByKey(k){ return uiProducts().find(p => p.key === k) || null; }
 // A product's own picture (an address from the server, never a data: blob), else the default for its place in the list (Pictures tab: product1..product12, one for each of the first twelve products, climbing in richness with the price), else the built-in art.
-function uiProductPic(p){ if (p.image) return '<img src="' + uiEscAttr(p.image) + '" alt="' + uiEscAttr(p.name) + '" width="450" height="450" decoding="async" loading="lazy">'; const i = (uiProducts().findIndex(x => x.key === p.key) % 12) + 1; return artImg('product' + i, 'product-' + i + '.svg', { alt: p.name, w: 150, h: 150, lazy: true }); }
+function uiProductPic(p){
+  // the picture always fills the box it is put in (a card's 54px square, the order page's 64px, the buy sheet's 132px): the art is 150px and the uploaded one 450px, so without this a small box shows only the corner of it
+  const fill = 'width:100%;height:100%;object-fit:cover;display:block';
+  if (p.image) return '<img src="' + uiEscAttr(p.image) + '" alt="' + uiEscAttr(p.name) + '" width="450" height="450" decoding="async" loading="lazy" style="' + fill + '">';
+  // which of the twelve: its place in the shop list, or (when the list is not loaded yet, e.g. My Orders opened first) the number in its name
+  let i = uiProducts().findIndex(x => x.key === p.key);
+  if (i < 0) { const m = /(\d+)\s*$/.exec(String(p.key || p.name || '')); i = m ? Number(m[1]) - 1 : 0; }
+  i = ((i % 12) + 12) % 12 + 1;
+  return artImg('product' + i, 'product-' + i + '.svg', { alt: p.name, w: 150, h: 150, lazy: true, style: fill });
+}
 
 // ── small shared helpers (phone display, copy) ───────────────────────────────
 // "+256 771 234 567" / "+225 07 48 31 92 56" from whatever the server stored.

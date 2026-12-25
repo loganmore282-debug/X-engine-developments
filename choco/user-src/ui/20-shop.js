@@ -109,8 +109,8 @@ window.doInvest = async function(key, btn){
 var ORDERS = { tab: 0 };
 function orderCard(o){
   const done = o.status === 'finished', pct = Math.round(uiClamp(Number(o.progress) || 0, 0, 1) * 100), day = Math.min(o.durationDays || 0, o.payoutsMade != null ? o.payoutsMade : Math.round(pct / 100 * (o.durationDays || 0)));
-  return '<article class="card" style="padding:13px"><a href="#" style="display:block" onclick="uiGo(\'order\',{id:' + uiEscAttr(JSON.stringify(o.id)) + '});return false;"><div class="flex gap12"><div class="pic" style="width:54px;height:54px;border-radius:12px;overflow:hidden;flex:none">' + (o.image ? '<img src="' + uiEscAttr(o.image) + '" alt="" style="width:100%;height:100%;object-fit:cover">' : uiProductPic({ key: o.productKey, name: o.productName, image: '' })) + '</div><div class="grow"><div class="flex between items-c gap8"><h3 style="font-size:12.6px;font-weight:800;min-width:0;overflow-wrap:anywhere">' + esc(o.productName) + '</h3>' + (done ? '<span class="pill pill-grey">Completed</span>' : '<span class="pill pill-green">Running</span>') + '</div>' +
-    '<div class="muted" style="font-size:10px;margin-top:3px">Order #' + esc(String(o.id).slice(-8).toUpperCase()) + '</div><div class="flex between" style="margin-top:8px;font-size:10px;color:var(--muted)"><span>Day ' + day + '/' + (o.durationDays || 0) + '</span><b style="color:var(--ink)">' + pct + '%</b></div><div class="progress" style="margin-top:4px"><i style="width:' + pct + '%"></i></div></div></div>' +
+  return '<article class="card" data-oid="' + uiEscAttr(String(o.id)) + '" style="padding:13px"><a href="#" style="display:block" onclick="uiGo(\'order\',{id:' + uiEscAttr(JSON.stringify(o.id)) + '});return false;"><div class="flex gap12"><div class="pic" style="width:54px;height:54px;border-radius:12px;overflow:hidden;flex:none">' + (o.image ? '<img src="' + uiEscAttr(o.image) + '" alt="" style="width:100%;height:100%;object-fit:cover">' : uiProductPic({ key: o.productKey, name: o.productName, image: '' })) + '</div><div class="grow"><div class="flex between items-c gap8"><h3 style="font-size:12.6px;font-weight:800;min-width:0;overflow-wrap:anywhere">' + esc(o.productName) + '</h3>' + (done ? '<span class="pill pill-grey">Completed</span>' : '<span class="pill pill-green">Running</span>') + '</div>' +
+    '<div class="muted" style="font-size:10px;margin-top:3px">Order #' + esc(String(o.id).slice(-8).toUpperCase()) + '</div><div class="flex between" style="margin-top:8px;font-size:10px;color:var(--muted)"><span>Day ' + day + '/' + (o.durationDays || 0) + '</span><b style="color:var(--ink)" data-pct>' + pct + '%</b></div><div class="progress" style="margin-top:4px"><i data-bar style="width:' + pct + '%"></i></div></div></div>' +
     '<div class="figs" style="margin-top:12px"><div><small>Earned so far</small><b class="green">' + uiMoney(o.paidOut) + '</b></div><div><small>Daily Profit</small><b>' + uiMoney(o.dailyProfit) + '</b></div><div><small>' + (done ? 'Ended on' : 'Ends on') + '</small><b>' + uiDateShort(o.endsAt) + '</b></div></div></a></article>';
 }
 function ordersPanel(list, emptyTitle, emptyText){
@@ -133,7 +133,15 @@ uiDefine('orders', {
         '<div data-panel="1" class="stack ' + (ORDERS.tab ? '' : 'hide') + '" style="margin-top:13px;display:grid;gap:12px">' + ordersPanel(fin, 'No finished orders', 'Completed orders show up here.') + '</div></div>' };
   },
   mount(host){ host.querySelectorAll('[data-tabs] [data-tab]').forEach(b => b.addEventListener('click', () => { ORDERS.tab = Number(b.getAttribute('data-tab')); })); },
-  async live(){ const before = JSON.stringify(STATE.orders && STATE.orders.all); await loadOrders('all', 0); return before !== JSON.stringify(STATE.orders && STATE.orders.all); },
+  // The running orders' progress moves every second (it is worked out from the clock), so it is NOT what decides to redraw the page: that made the whole page fade out and back every few seconds.
+  // The page is redrawn only when something real changed (a new order, an order finished, money paid out); the bars are moved in place.
+  async live(){
+    const sig = () => JSON.stringify(((STATE.orders && STATE.orders.all && STATE.orders.all.orders) || []).map(o => Object.assign({}, o, { progress: 0, nextPayoutAt: 0 }))) + JSON.stringify((STATE.orders && STATE.orders.all && STATE.orders.all.totals) || {});
+    const before = sig(); await loadOrders('all', 0);
+    if (before !== sig()) return true;
+    try { const root = document; ((STATE.orders && STATE.orders.all && STATE.orders.all.orders) || []).forEach(o => { const card = root.querySelector('[data-oid="' + String(o.id).replace(/["\\]/g, '') + '"]'); if (!card) return; const pct = Math.round(uiClamp(Number(o.progress) || 0, 0, 1) * 100), bar = card.querySelector('[data-bar]'), t = card.querySelector('[data-pct]'); if (bar) bar.style.width = pct + '%'; if (t) t.textContent = pct + '%'; }); } catch (_) {}
+    // (nothing returned = nothing to redraw; `false` would mean the refresh FAILED)
+  },
 });
 uiDefine('order', {
   title: 'Order details',
