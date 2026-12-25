@@ -288,9 +288,16 @@ function uiCountUp(root){
     el.textContent = pre + fmt(0) + suf; requestAnimationFrame(step);
   });
 }
+// A money figure is never broken over two lines ("5,400,00 / 0"): the whole row of figures shrinks together, a step at a time, until it fits the card.
+function uiFitFigs(g){
+  const bs = g.querySelectorAll('b'); bs.forEach(b => { b.style.fontSize = ''; });
+  if (!g.clientWidth) return;
+  let fs = 10.8; for (let i = 0; i < 16 && g.scrollWidth > g.clientWidth + 1 && fs > 7; i++) { fs -= .4; bs.forEach(b => { b.style.fontSize = fs + 'px'; }); }
+}
 function uiEnhance(root, o){
   o = o || {};
   const $$ = (s) => Array.prototype.slice.call(root.querySelectorAll(s));
+  $$('.figs').forEach(uiFitFigs); setTimeout(() => $$('.figs').forEach(uiFitFigs), 400); // again once the web fonts have settled
   // live counter (split-flap digits)
   $$('[data-since]').forEach(cd => {
     const cells = [];

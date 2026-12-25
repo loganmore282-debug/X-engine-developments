@@ -82,8 +82,8 @@ function uiProduct(p){
 }
 function uiProducts(){ return (STATE.products || []).map(uiProduct); }
 function uiProductByKey(k){ return uiProducts().find(p => p.key === k) || null; }
-// A product's own picture (an address from the server, never a data: blob), else the default for its place in the list (Pictures tab: product1..product6), else the built-in art.
-function uiProductPic(p){ if (p.image) return '<img src="' + uiEscAttr(p.image) + '" alt="' + uiEscAttr(p.name) + '" width="450" height="450" decoding="async" loading="lazy">'; const i = (uiProducts().findIndex(x => x.key === p.key) % 6) + 1; return artImg('product' + i, 'product-' + i + '.svg', { alt: p.name, w: 150, h: 150, lazy: true }); }
+// A product's own picture (an address from the server, never a data: blob), else the default for its place in the list (Pictures tab: product1..product12, one for each of the first twelve products, climbing in richness with the price), else the built-in art.
+function uiProductPic(p){ if (p.image) return '<img src="' + uiEscAttr(p.image) + '" alt="' + uiEscAttr(p.name) + '" width="450" height="450" decoding="async" loading="lazy">'; const i = (uiProducts().findIndex(x => x.key === p.key) % 12) + 1; return artImg('product' + i, 'product-' + i + '.svg', { alt: p.name, w: 150, h: 150, lazy: true }); }
 
 // ── small shared helpers (phone display, copy) ───────────────────────────────
 // "+256 771 234 567" / "+225 07 48 31 92 56" from whatever the server stored.

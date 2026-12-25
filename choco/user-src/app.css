@@ -256,7 +256,8 @@ body.mp-open{overflow:hidden;}
 .qr-box{width:168px;height:168px;padding:6px}
 .dl-qr svg,.qr-box svg{border-radius:7px}
 img[hidden],.brandlock[hidden]{display:none!important}
-.figs div b{overflow-wrap:break-word;word-break:normal}
+.figs{grid-template-columns:repeat(3,auto);justify-content:space-between;column-gap:10px}
+.figs div b,.figs div small{white-space:nowrap;overflow-wrap:normal;word-break:keep-all}
 
 /* the middle Choco button is the Spin page: a gold ring while Spin is the open page */
 .bnav .mid a.on img{border-radius:50%;box-shadow:0 0 0 3px rgba(240,200,100,.95),0 0 18px 2px rgba(240,170,60,.55)}

@@ -1,21 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 520" width="390" height="520"><defs>
-<filter id="swb" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="9"/></filter>
-<linearGradient id="s1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffbe6" stop-opacity="0"/><stop offset="0.35" stop-color="#fff3c4" stop-opacity="0.9"/><stop offset="0.7" stop-color="#f6cf6a" stop-opacity="0.55"/><stop offset="1" stop-color="#e9a93a" stop-opacity="0"/></linearGradient>
-<linearGradient id="s2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff8d8" stop-opacity="0.85"/><stop offset="1" stop-color="#f3c45a" stop-opacity="0"/></linearGradient>
-<filter id="swb2" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter>
-<linearGradient id="s4" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<linearGradient id="s3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e2a23a" stop-opacity="0"/><stop offset="0.5" stop-color="#e8ae45" stop-opacity="0.5"/><stop offset="1" stop-color="#c9852a" stop-opacity="0"/></linearGradient></defs><g filter="url(#swb)">
-<path d="M-40 70C70 10 150 130 250 86S390 40 450 100V196C350 150 250 250 130 206S-10 150 -40 214Z" fill="url(#s1)"/>
-<path d="M-40 250C70 190 160 300 270 246S390 206 450 262V340C350 296 250 386 140 340S10 300 -40 360Z" fill="url(#s2)"/>
-<path d="M-40 420C60 372 170 470 270 424S390 396 450 440V520H-40Z" fill="url(#s1)" opacity=".7"/>
-<path d="M-60 140C10 108 46 250 -6 330L-60 330Z" fill="#e8a73e" opacity=".5"/>
-<path d="M300 190C360 150 420 210 450 250V320C400 270 340 280 300 320Z" fill="#f4cf7d" opacity=".55"/>
-<path d="M210 -20C250 60 330 40 440 10V-20Z" fill="#fff" opacity=".55"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 520" width="390" height="520" ><defs>
+<linearGradient id="sw1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff7d6" stop-opacity=".95"/><stop offset=".5" stop-color="#ffe9a6" stop-opacity=".55"/><stop offset="1" stop-color="#f2c15a" stop-opacity=".0"/></linearGradient>
+<linearGradient id="sw2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".0"/><stop offset=".5" stop-color="#fff4c9" stop-opacity=".7"/><stop offset="1" stop-color="#e9b445" stop-opacity=".0"/></linearGradient>
+<linearGradient id="swd" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9962c" stop-opacity=".0"/><stop offset=".5" stop-color="#d9962c" stop-opacity=".35"/><stop offset="1" stop-color="#d9962c" stop-opacity="0"/></linearGradient>
+<filter id="b14"><feGaussianBlur stdDeviation="14"/></filter><filter id="b5"><feGaussianBlur stdDeviation="5"/></filter></defs>
+<g filter="url(#b14)">
+<path d="M-40 90 C80 20 150 140 260 90 S400 60 450 120 L450 230 C340 170 250 270 130 230 S-20 170 -40 230z" fill="url(#sw1)"/>
+<path d="M-40 280 C60 210 160 330 270 270 S380 230 450 290 L450 360 C350 320 250 400 140 360 S10 330 -40 380z" fill="url(#sw2)" opacity=".8"/>
+<path d="M200 -20 C250 60 330 40 440 10 L440 -20z" fill="#fff" opacity=".6"/>
+<path d="M-60 150 C10 120 40 260 -10 330 L-60 330z" fill="#e8a73e" opacity=".55"/>
+<path d="M-30 60 C40 90 60 200 20 270" fill="none" stroke="#f3c15f" stroke-width="26" opacity=".6"/>
+<path d="M300 200 C360 160 420 220 450 260 L450 330 C400 280 340 290 300 330z" fill="#f4cf7d" opacity=".6"/>
 </g>
-<g filter="url(#swb2)" fill="none" stroke-linecap="round">
-<path d="M-20 118C70 62 140 176 250 128S390 100 430 148" stroke="url(#s4)" stroke-width="7" opacity=".85"/>
-<path d="M-20 142C70 86 140 200 250 152S390 124 430 172" stroke="url(#s3)" stroke-width="5"/>
-<path d="M-30 296C70 240 170 346 280 288S390 268 440 306" stroke="url(#s4)" stroke-width="7" opacity=".75"/>
-<path d="M-30 320C70 264 170 370 280 312S390 292 440 330" stroke="url(#s3)" stroke-width="4.5"/>
-<path d="M-30 452C60 410 170 496 270 450S390 430 440 468" stroke="url(#s4)" stroke-width="6" opacity=".6"/>
+<g filter="url(#b5)" fill="none" stroke-linecap="round">
+<path d="M-20 130 C70 70 140 190 250 140 S390 110 430 160" stroke="#fff" stroke-opacity=".7" stroke-width="10"/>
+<path d="M-20 160 C70 100 140 220 250 170 S390 140 430 190" stroke="#d9962c" stroke-opacity=".28" stroke-width="6"/>
+<path d="M-30 310 C70 250 170 360 280 300 S390 280 440 320" stroke="#fff" stroke-opacity=".55" stroke-width="9"/>
+<path d="M-30 336 C70 276 170 386 280 326 S390 306 440 346" stroke="#d9962c" stroke-opacity=".2" stroke-width="5"/>
 </g></svg>

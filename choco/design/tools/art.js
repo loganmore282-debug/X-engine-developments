@@ -232,6 +232,62 @@ w('product-6.svg', tile('#4a2670', '#1f0d36', `<circle cx="75" cy="70" r="55" fi
 <path d="M32 40l14 14 14-22 15 22 15-22 14 22 14-14-8 38H40z" fill="url(#gold)" stroke="#a06614" stroke-width="2" transform="translate(0 -10)"/>
 ${stack(46, 124, 17, 4)}${stack(104, 124, 17, 5)}${coin(75, 106, 18, 4)}${sparkle(26, 30, .9)}${sparkle(124, 50, .8)}${sparkle(100, 22, .6)}`));
 
+// ---------- products 7-12: the ladder keeps climbing (fountain, treasure chest, tiered cake, gold vault, trophy of gems, royal medallion) ----------
+let gemN = 0;
+function gem(x, y, sc, c1, c2, rot = 0) { const id = 'gm' + (++gemN);
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${sc})"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>${shadow(0, 13, 9, 2.2, .3)}
+<path d="M-11 -4L-6 -11H6L11 -4L0 13Z" fill="url(#${id})" stroke="#ffffff" stroke-opacity=".55" stroke-width=".9"/><path d="M-11 -4H11M-6 -11L-3 -4L0 13L3 -4L6 -11M-3 -4L0 -11L3 -4" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8"/><path d="M-8 -6L-4.5 -9.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".85"/></g>`; }
+function ingot(x, y, wd, ht) { // y = top of the front face
+  return `<path d="M${x + 5} ${y}H${x + wd - 5}L${x + wd - 12} ${y - 9}H${x + 12}Z" fill="#fff0b0" stroke="#a06614" stroke-width="1"/>
+<path d="M${x + 5} ${y}H${x + wd - 5}L${x + wd} ${y + ht}H${x}Z" fill="url(#gold)" stroke="#a06614" stroke-width="1.2"/>
+<path d="M${x + 9} ${y + 4}H${x + wd - 14}" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/><g transform="translate(${x + wd / 2} ${y + ht / 2 + 1})">${cMark(f(ht * .27), f(ht * .13), '#8f5a10')}</g>`; }
+function laurel(cx, cy, R, n, a0, a1, mirror) { let o = '';
+  for (let i = 0; i < n; i++) { const a = (a0 + (a1 - a0) * i / (n - 1)) * Math.PI / 180, ax = cx + (mirror ? -1 : 1) * R * Math.cos(a), ay = cy + R * Math.sin(a), rot = (mirror ? -1 : 1) * (a * 180 / Math.PI + 90) - 25 + (mirror ? 50 : 0);
+    o += `<g transform="translate(${f(ax)} ${f(ay)}) rotate(${f(rot)})"><ellipse rx="3.6" ry="8" fill="url(#goldH)" stroke="#a06614" stroke-width=".7"/><path d="M0 -6V6" stroke="#fff" stroke-opacity=".5" stroke-width=".7"/></g>`; }
+  return o; }
+// 7: three-tier chocolate fountain
+w('product-7.svg', tile('#1d6a8a', '#0a2b40', `<ellipse cx="75" cy="124" rx="54" ry="8" fill="#04141f" opacity=".5"/>
+<rect x="70" y="52" width="10" height="64" fill="url(#goldH)" stroke="#a06614" stroke-width="1.2"/>
+<ellipse cx="75" cy="112" rx="54" ry="14" fill="url(#gold)" stroke="#a06614" stroke-width="2"/><ellipse cx="75" cy="109" rx="47" ry="10.5" fill="url(#choco)"/><ellipse cx="68" cy="106" rx="20" ry="3" fill="#fff" opacity=".18"/>
+${[[44, 100, 24], [62, 100, 18], [88, 100, 18], [106, 100, 24]].map(([x, y, h]) => `<path d="M${x} ${y - h}v${h}" stroke="#5e301a" stroke-width="5" stroke-linecap="round"/><path d="M${x - 1} ${y - h + 2}v${h - 6}" stroke="#a3643a" stroke-width="1.4" stroke-linecap="round"/>`).join('')}
+<ellipse cx="75" cy="80" rx="36" ry="10.5" fill="url(#gold)" stroke="#a06614" stroke-width="2"/><ellipse cx="75" cy="78" rx="30" ry="7.5" fill="url(#choco)"/>
+${[[52, 78, 12], [66, 80, 12], [84, 80, 12], [98, 78, 12]].map(([x, y, h]) => `<path d="M${x} ${y}v${h}" stroke="#5e301a" stroke-width="4.5" stroke-linecap="round"/><path d="M${x - 1} ${y + 2}v${h - 5}" stroke="#a3643a" stroke-width="1.2" stroke-linecap="round"/>`).join('')}
+<ellipse cx="75" cy="54" rx="21" ry="6.5" fill="url(#gold)" stroke="#a06614" stroke-width="1.8"/><ellipse cx="75" cy="52.5" rx="16" ry="4.5" fill="url(#choco)"/>
+${[[62, 53, 8], [75, 55, 9], [88, 53, 8]].map(([x, y, h]) => `<path d="M${x} ${y}v${h}" stroke="#5e301a" stroke-width="4" stroke-linecap="round"/>`).join('')}
+${coin(75, 30, 11, 0)}${coin(26, 122, 9, -10)}${stack(124, 128, 11, 3)}${sparkle(24, 40, .9)}${sparkle(126, 56, .8)}${sparkle(112, 24, .6)}`));
+// 8: open treasure chest brimming with coins
+w('product-8.svg', tile('#33489f', '#0d1440', `<circle cx="75" cy="76" r="50" fill="url(#glow)" opacity=".75"/>
+<path d="M30 84L36 40Q75 26 114 40L120 84Z" fill="#3a1d0e" stroke="#1b0a04" stroke-width="2"/><path d="M34 58Q75 44 116 58M33 72Q75 58 117 72" fill="none" stroke="url(#goldH)" stroke-width="5"/><path d="M42 44Q75 34 108 44" fill="none" stroke="#a3643a" stroke-opacity=".6" stroke-width="3" stroke-linecap="round"/>
+<path d="M32 86H118L114 82H36Z" fill="url(#gold)"/>
+${coin(48, 80, 11, -14)}${coin(98, 79, 11, 12)}${coin(62, 72, 12, 8)}${coin(84, 70, 12, -6)}${coin(74, 62, 11, 4)}${coin(52, 64, 9, -20)}${coin(100, 63, 9, 18)}
+<rect x="26" y="84" width="98" height="40" rx="7" fill="url(#choco)" stroke="#1b0a04" stroke-width="2"/><path d="M30 92H120" stroke="#a3643a" stroke-opacity=".45" stroke-width="2"/>
+<rect x="26" y="84" width="98" height="9" rx="4" fill="url(#goldH)" stroke="#a06614" stroke-width="1.5"/>
+<rect x="38" y="84" width="9" height="40" fill="url(#goldH)" stroke="#a06614" stroke-width="1.2"/><rect x="103" y="84" width="9" height="40" fill="url(#goldH)" stroke="#a06614" stroke-width="1.2"/>
+<g transform="translate(75 104)"><path d="M-9 -10h18v7a9 9 0 0 1-18 0z" fill="url(#gold)" stroke="#8f5a10" stroke-width="1.4"/><path d="M-4 3v8h8V3" fill="url(#gold)" stroke="#8f5a10" stroke-width="1.2"/><circle cx="0" cy="-2" r="2.6" fill="#4a2512"/></g>
+${gem(20, 116, .85, '#ff6f8f', '#b8123a', -12)}${gem(132, 112, .8, '#7fe3ff', '#1c7fc2', 10)}${sparkle(26, 34, .9)}${sparkle(124, 38, .8)}${sparkle(104, 20, .6)}`));
+// 9: three-tier celebration cake with gold trim
+const tier = (x, y, wd, ht) => `<rect x="${x}" y="${y}" width="${wd}" height="${ht}" rx="6" fill="url(#choco)" stroke="#1b0a04" stroke-width="1.6"/><path d="M${x + 6} ${y + ht * .62}H${x + wd - 6}" stroke="url(#gold)" stroke-width="3.2" stroke-linecap="round"/><path d="M${x + 5} ${y + 5}H${x + wd * .45}" stroke="#fff" stroke-opacity=".18" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M${x - 1} ${y + 3}a6 6 0 0 1 6 -6H${x + wd - 5}a6 6 0 0 1 6 6v5q-4 7 -8 0q-4 9 -8 0q-4 6 -8 0H${x + 21}q-4 8 -8 0q-4 6 -8 0q-3 3 -4 0Z" fill="url(#cream)" stroke="#d6bf8a" stroke-width="1"/>`;
+w('product-9.svg', tile('#cf5a84', '#5b1736', `<ellipse cx="75" cy="124" rx="56" ry="9" fill="url(#goldH)" stroke="#a06614" stroke-width="1.6"/><ellipse cx="75" cy="121" rx="52" ry="6.5" fill="url(#gold)"/>
+${tier(30, 88, 90, 32)}${tier(42, 62, 66, 26)}${tier(55, 40, 40, 22)}
+${[[40, 87], [110, 87], [52, 61], [98, 61]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="url(#red)" stroke="#7c0a17" stroke-width="1"/><circle cx="${x - 2}" cy="${y - 2}" r="1.7" fill="#fff" opacity=".6"/><path d="M${x} ${y - 6}q2 -5 5 -5" stroke="#3d8f4d" stroke-width="1.6" fill="none" stroke-linecap="round"/>`).join('')}
+${coin(75, 26, 12, 0)}${gem(22, 104, .8, '#ffe08a', '#d98a16', -10)}${gem(130, 100, .8, '#ffb0c8', '#d12a63', 12)}${sparkle(24, 40, .9)}${sparkle(128, 34, .8)}${sparkle(110, 18, .6)}`));
+// 10: pyramid of gold ingots between coin stacks
+w('product-10.svg', tile('#3a362e', '#0b0a08', `<circle cx="75" cy="74" r="62" fill="url(#glow)" opacity=".5"/><ellipse cx="75" cy="124" rx="62" ry="8" fill="#000" opacity=".5"/>
+${ingot(14, 106, 40, 18)}${ingot(55, 106, 40, 18)}${ingot(96, 106, 40, 18)}${ingot(34, 82, 40, 18)}${ingot(76, 82, 40, 18)}${ingot(55, 58, 40, 18)}
+${coin(75, 36, 13, 6)}${stack(16, 98, 9, 4)}${stack(134, 98, 9, 5)}${gem(26, 56, .9, '#7fe3ff', '#1c7fc2', -10)}${gem(126, 50, .9, '#c9a0ff', '#6a2fc0', 12)}${sparkle(30, 28, 1)}${sparkle(122, 24, .8)}${sparkle(75, 14, .6)}`));
+// 11: golden goblet overflowing with coins and gems
+w('product-11.svg', tile('#117b59', '#032a1f', `<circle cx="75" cy="68" r="58" fill="url(#glow)" opacity=".7"/>
+${trophy(75, 78, 1.32)}${coin(54, 24, 10, -10)}${coin(96, 26, 10, 12)}${coin(75, 18, 11, 0)}${gem(40, 48, .8, '#ff6f8f', '#b8123a', -14)}${gem(112, 46, .8, '#7fe3ff', '#1c7fc2', 14)}
+${stack(24, 126, 12, 4)}${stack(126, 126, 12, 5)}${gem(46, 130, .85, '#ffe08a', '#d98a16', 8)}${gem(104, 131, .85, '#c9a0ff', '#6a2fc0', -8)}${sparkle(20, 44, 1)}${sparkle(128, 70, .9)}${sparkle(60, 12, .6)}`));
+// 12: the royal medallion: crown, laurels, rays, diamonds
+w('product-12.svg', tile('#9a1432', '#2a0510', `<g opacity=".28">${Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, b = a + Math.PI / 16; return `<path d="M75 80L${f(75 + 120 * Math.cos(a))} ${f(80 + 120 * Math.sin(a))}L${f(75 + 120 * Math.cos(b))} ${f(80 + 120 * Math.sin(b))}Z" fill="#ffd96a"/>`; }).join('')}</g>
+<circle cx="75" cy="80" r="52" fill="url(#glow)" opacity=".6"/>
+${laurel(75, 82, 47, 8, 100, 215, false)}${laurel(75, 82, 47, 8, 100, 215, true)}
+<circle cx="75" cy="80" r="36" fill="url(#gold)" stroke="#a06614" stroke-width="2.5"/><circle cx="75" cy="80" r="29.5" fill="none" stroke="#fff2b6" stroke-opacity=".8" stroke-width="2"/><circle cx="75" cy="80" r="26" fill="#7a0e24" stroke="#a06614" stroke-width="1.5"/><g transform="translate(75 80)">${cMark(15, 8, '#ffd96a')}</g><path d="M52 66A26 26 0 0 1 72 55" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>
+<g transform="translate(75 40) scale(.46) translate(-75 -42)"><path d="M32 40l14 14 14-22 15 22 15-22 14 22 14-14-8 38H40z" fill="url(#gold)" stroke="#a06614" stroke-width="3.5" transform="translate(0 -10)"/><circle cx="75" cy="52" r="6" fill="#ff5b7f" stroke="#fff" stroke-opacity=".7"/><circle cx="50" cy="56" r="4.5" fill="#7fe3ff" stroke="#fff" stroke-opacity=".7"/><circle cx="100" cy="56" r="4.5" fill="#7fe3ff" stroke="#fff" stroke-opacity=".7"/></g>
+${stack(26, 128, 12, 4)}${stack(124, 128, 12, 5)}${coin(75, 124, 12, 4)}${gem(24, 96, .9, '#7fe3ff', '#1c7fc2', -12)}${gem(126, 94, .9, '#ffe08a', '#d98a16', 12)}${sparkle(22, 30, 1)}${sparkle(128, 34, .9)}${sparkle(112, 14, .6)}${sparkle(38, 12, .6)}`));
+
 // ---------- spot illustrations ----------
 w('spot-gift.svg', svg(120, 120, `${defs()}<circle cx="60" cy="60" r="52" fill="url(#glow)" opacity=".5"/>${giftBox(60, 66, 1.05)}${coin(100, 98, 11, 8)}${sparkle(20, 26, .9)}`));
 w('spot-trophy.svg', svg(120, 120, `${defs()}<circle cx="60" cy="56" r="50" fill="url(#glow)" opacity=".5"/>${trophy(60, 60, 1.05)}${stack(20, 108, 9, 3)}${stack(100, 108, 9, 4)}${sparkle(98, 26, .9)}`));
