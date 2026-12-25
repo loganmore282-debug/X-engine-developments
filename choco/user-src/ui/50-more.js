@@ -384,7 +384,7 @@ uiDefine('changepw', {
   title: 'Change password',
   render(){
     const pw = (id, l, p) => '<div class="field"><label>' + l + '</label><div class="input">' + uiIc('lock') + '<input id="' + id + '" type="password" autocomplete="' + (id === 'lpOld' ? 'current-password' : 'new-password') + '" placeholder="' + p + '"><button type="button" class="eye" data-pw onclick="uiTogglePw(this)">' + uiIc('eye') + '</button></div></div>';
-    return { head: uiInnerHead('Change password', ''), style: 'padding-bottom:110px', body: '<section class="card lg pad" style="margin-top:4px;padding-top:4px">' + pw('lpOld', 'Current password', '••••••••') + pw('lpNew', 'New password', 'At least 6 characters') + pw('lpNew2', 'Confirm new password', 'Re-enter new password') + '</section>', cta: '<button class="btn btn-red btn-lg btn-block" id="lpSaveBtn" onclick="submitLoginPasswordChange()">Update password</button>' };
+    return { head: uiInnerHead('Change password', ''), style: 'padding-bottom:110px', body: '<section class="card lg pad" style="margin-top:4px">' + pw('lpOld', 'Current password', '••••••••') + pw('lpNew', 'New password', 'At least 6 characters') + pw('lpNew2', 'Confirm new password', 'Re-enter new password') + '</section>', cta: '<button class="btn btn-red btn-lg btn-block" id="lpSaveBtn" onclick="submitLoginPasswordChange()">Update password</button>' };
   },
 });
 window.uiTogglePw = function(b){ const i = b.parentElement.querySelector('input'); const on = i.type === 'password'; i.type = on ? 'text' : 'password'; b.innerHTML = uiIc(on ? 'eye-off' : 'eye'); };

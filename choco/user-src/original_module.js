@@ -1825,6 +1825,7 @@ var LANG_PATTERNS = [
   ["Minimum {0} · multiples of {1}", '', '', "Minimum{0} · multiples de{1}", '', '', ''],
   ["Withdraw {0}", '', '', "Retirer{0}", '', '', ''],
   ["Joined: {0}", '', '', "Inscrit le {0}", '', '', ''],
+  ["{0} Member", '', '', "{0} membre", '', '', ''],
   ["Bought {0}", '', '', "Achat de {0}", '', '', ''],
   ["{0} daily cashback", '', '', "Gain quotidien {0}", '', '', ''],
   ["{0} activated", '', '', "{0} activé", '', '', ''],

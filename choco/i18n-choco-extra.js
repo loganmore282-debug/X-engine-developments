@@ -50,7 +50,7 @@ module.exports = {
   },
   patterns: {
     'Buy Now · {0}': 'Acheter · {0}',
-    'In {0}': 'Entrées {0}', 'Joined: {0}': 'Inscrit le {0}', 'Bought {0}': 'Achat de {0}', '{0} daily cashback': 'Gain quotidien {0}', '{0} activated': '{0} activé', '{0} credit': 'Crédit {0}', 'Gift code redeemed: {0}': 'Code cadeau utilisé : {0}', 'Level {0} reward': 'Récompense niveau {0}',
+    'In {0}': 'Entrées {0}', 'Joined: {0}': 'Inscrit le {0}', '{0} Member': '{0} membre', 'Bought {0}': 'Achat de {0}', '{0} daily cashback': 'Gain quotidien {0}', '{0} activated': '{0} activé', '{0} credit': 'Crédit {0}', 'Gift code redeemed: {0}': 'Code cadeau utilisé : {0}', 'Level {0} reward': 'Récompense niveau {0}',
     'Minimum {0} P, in steps of {1} P · {2} P left to exchange today.': "Minimum {0} P, par multiples de {1} P · encore {2} P à échanger aujourd'hui.",
     'The minimum withdrawal is {0}. A {1}% service fee applies.': "Le retrait minimum est de {0}. Des frais de service de {1} % s'appliquent.",
     'Confirm {0} to': 'Confirmez {0} vers', 'Order #{0}': 'Commande #{0}', 'Day {0}/{1}': 'Jour {0}/{1}', '#{0} · {1} days': '#{0} · {1} jours', '{0} days': '{0} jours', '{0} day': '{0} jour', '{0} days ago': 'Il y a {0} jours', '{0} of {1} days': '{0} jours sur {1}',

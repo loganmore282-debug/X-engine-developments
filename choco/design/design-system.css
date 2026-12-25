@@ -357,7 +357,7 @@ a.row:active .end .ic{transform:translateX(3px)}
 .circ.c-gold{background:radial-gradient(circle at 35% 22%,#ecc269,#c4953a 70%,#a87a22);--glow:var(--glow-gold)}
 .circ.c-slate{background:radial-gradient(circle at 35% 22%,#666,#2f2f2f 70%,#232323);--glow:rgba(30,30,30,.55)}
 .salary{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.salary a{position:relative;height:102px;border-radius:var(--r-lg);padding:11px 0 0 11px;overflow:hidden;display:block;box-shadow:var(--sh-card);transition:transform var(--t-base) var(--ease)}
+.salary a{position:relative;height:118px;border-radius:var(--r-lg);padding:11px 0 0 11px;overflow:hidden;display:block;box-shadow:var(--sh-card);transition:transform var(--t-base) var(--ease)}
 .salary a:active{transform:scale(.97)}
 @media (hover:hover){.salary a:hover{transform:translateY(-2px)}}
 .salary a b{display:block;font-size:11px;font-weight:800;line-height:16px;padding-right:6px;overflow-wrap:anywhere;letter-spacing:-.005em}
@@ -391,6 +391,8 @@ a.row:active .end .ic{transform:translateX(3px)}
 
 /* ---------- bottom nav ---------- */
 .bnav-wrap{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-gap) + var(--safe-bot));width:100%;max-width:430px;padding:0 12px;pointer-events:none}
+/* the page never shows in the gap under the floating bar: a plain cream foot, no blur */
+.bnav-wrap::before{content:"";position:absolute;left:0;right:0;top:50%;bottom:calc(-1*(var(--nav-gap) + var(--safe-bot)));background:linear-gradient(rgba(253,243,217,0),var(--page-bot) 60%);pointer-events:none}
 .bnav{position:relative;height:var(--nav-h);border-radius:26px;background:#fffaf0;box-shadow:var(--sh-nav);display:grid;grid-template-columns:1fr 1fr 52px 1fr 1fr;padding:0 4px;pointer-events:auto}
 .bnav a{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2.5px;padding-top:10px;min-width:0;color:#766a5b;font-size:10.2px;font-weight:600;line-height:13px;transition:transform var(--t-fast) var(--ease);letter-spacing:.005em}
 .bnav a::before{content:"";position:absolute;left:50%;top:6px;width:40px;height:29px;margin-left:-20px;border-radius:15px;z-index:-1;background:radial-gradient(80% 90% at 50% 20%,rgba(212,28,44,.15),rgba(212,28,44,.05));box-shadow:0 0 0 1px rgba(192,18,31,.07) inset;opacity:0;transform:scale(.55);transition:opacity .16s,transform .2s var(--ease)}
@@ -806,7 +808,7 @@ body.dark-page .status-scrim{background:linear-gradient(180deg,rgba(34,17,10,.98
 }
 
 html[lang=fr] .hub b{font-size:10.2px;letter-spacing:.02em}
-html[lang=fr] .salary a img{width:70%}
+html[lang=fr] .salary a img{width:78%}
 /* small things to tap: the finger gets about 44 px, the drawing keeps its size */
 .topbar .brand,.pill-level,.wallet .w-head a,[data-eye],.sec-title a,.tab-flap button{position:relative}
 .topbar .brand::after,.seg button::after,.avatar .cam::after,.pill-level::after,.wallet .w-head a::after,[data-eye]::after,.sec-title a::after,.tab-flap button::after,.w-points .exch::after,.w-btns .btn::after,.pcard .buy .btn::after{content:"";position:absolute;inset:-4px 0}
@@ -815,3 +817,4 @@ h1,h2,h3,.faq summary,.empty p,.big-hero p{text-wrap:balance}
 /* small phones: the counter keeps its digits whole and the five actions their words */
 @media (max-width:374px){.live-card .ant{display:none}.qa-card{padding-left:6px;padding-right:6px}.qa-card .card-title{padding-left:8px}.qa-grid a,.qa-home .qa-grid a{font-size:9.6px;letter-spacing:-.015em}}
 @media (max-width:404px){html[lang=fr] .live-card .ant{display:none}}
+html[lang=fr] .promo .txt h3{max-width:88%}
