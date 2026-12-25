@@ -82,13 +82,14 @@ function uiProgressDone(){
   clearTimeout(_uiProgTimer); clearTimeout(_uiLoadTimer); if (ld) ld.classList.remove('show');
   if (bar && bar.classList.contains('run')) { bar.classList.remove('run'); bar.classList.add('done'); }
 }
+// (the page's own bar, its title and the bottom bar stay as they are: only what still has to be fetched turns grey)
 function uiSkeletonize(root){
   root = root || document.getElementById('app');
-  const out = '.fab-wrap,.bg-top,.no-skel,svg', w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), mark = new Set(); let n;
+  const out = '.topbar,.head-light,.head-dark,.bg-top,.no-skel,svg', w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), mark = new Set(); let n;
   while ((n = w.nextNode())) if (n.nodeValue.trim()) mark.add(n.parentElement);
   mark.forEach(el => { if (!el.closest(out)) el.classList.add('sk-t'); });
-  root.querySelectorAll('svg.ic').forEach(s => { if (!s.closest('.fab-wrap,.no-skel')) s.classList.add('sk-i'); });
-  root.querySelectorAll('.btn,.chip,.pill,.tile-ic,.circ,.icon-btn,.avatar,.si,.input,.cd .u b,.seg .on,.lvl-tabs .on,.cal .d,.radio-card .logo').forEach(e => { if (!e.closest('.no-skel')) e.classList.add('sk-b'); });
+  root.querySelectorAll('svg.ic').forEach(s => { if (!s.closest('.topbar,.head-light,.head-dark,.no-skel')) s.classList.add('sk-i'); });
+  root.querySelectorAll('.btn,.chip,.pill,.tile-ic,.circ,.icon-btn,.avatar,.si,.input,.cd .u b,.seg .on,.lvl-tabs .on,.cal .d,.radio-card .logo').forEach(e => { if (!e.closest('.topbar,.head-light,.head-dark,.no-skel')) e.classList.add('sk-b'); });
   root.querySelectorAll('.card-dark,.head-dark,.promo,.live-card,.my-orders').forEach(e => e.classList.add('on-dark'));
   document.body.classList.add('skel');
 }
@@ -465,7 +466,8 @@ function uiEnhance(root, o){
   $$('.fab-wrap').forEach(fw => { const f = fw.querySelector('.fab'); if (!f || !fw.querySelector('.fab-menu')) return;
     const set = on => { fw.classList.toggle('open', on); f.setAttribute('aria-expanded', String(on)); };
     f.addEventListener('click', e => { e.preventDefault(); const on = !fw.classList.contains('open'); set(on); if (!on) return;
-      const off = ev => { if (ev.type !== 'scroll' && fw.contains(ev.target)) return; set(false); document.removeEventListener('pointerdown', off, true); window.removeEventListener('scroll', off); };   // a tap anywhere else, or scrolling, closes it
+      const off = ev => { if (ev.type !== 'scroll' && fw.contains(ev.target)) return; set(false); document.removeEventListener('pointerdown', off, true); window.removeEventListener('scroll', off);
+        if (ev.type !== 'scroll') { const eat = c => { c.preventDefault(); c.stopPropagation(); }; document.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', eat, true), 500); } };   // a tap anywhere else, or scrolling, closes it
       document.addEventListener('pointerdown', off, true); window.addEventListener('scroll', off, { passive: true }); }); });
   // quick amounts
   $$('[data-amt]').forEach(b => b.addEventListener('click', () => {
