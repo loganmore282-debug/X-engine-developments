@@ -641,14 +641,25 @@ module.exports = function install(ctx) {
     const rows = snap.docs.map(d => d.data());
     return { total: rows.reduce((a, r) => a + (Number(r.amount) || 0), 0), maxPrice: rows.reduce((a, r) => Math.max(a, Number(r.amount) || 0), 0) };
   }
+  // Team members (levels 1 to 3) who BOUGHT a product themselves (owner's rule): a sign-up that never bought, a product given by the admin and a banned account do not count.
+  async function teamBuyers(uid) {
+    let parents = [uid], n = 0; const seen = new Set([uid]);
+    for (let l = 1; l <= 3 && parents.length; l++) {
+      const next = [], ids = [];
+      (await db.collection('users').where('referredBy', 'in', parents).get()).forEach(d => { if (seen.has(d.id)) return; seen.add(d.id); next.push(d.id); if (d.data().status !== 'banned') ids.push(d.id); });
+      if (ids.length) { const own = new Set(); (await db.collection('investments').where('userId', 'in', ids).get()).forEach(d => { const v = d.data(); if (!v.granted) own.add(v.userId); }); n += own.size; }
+      parents = next;
+    }
+    return n;
+  }
   async function salaryStatusOne(uid, u, sett, period, act) {
     const sc = cfgSalary(sett)[period], now = Date.now(), pi = periodInfo(period, now, sc.opensOn), v = vipOf(u, sett);
-    const team = (Number(u.teamL1Count) || 0) + (Number(u.teamL2Count) || 0) + (Number(u.teamL3Count) || 0);
+    const team = sc.minTeam > 0 ? (act.buyers == null ? (act.buyers = await teamBuyers(uid)) : act.buyers) : 0;   // act lives for one request: counted once for the three salaries
     const amount = sc.mode === 'percent' ? Math.round(act.total * sc.pct / 100) : sc.amount;
     const reqs = [];
     if (sc.minActivePrice > 0) reqs.push({ key: 'activeProduct', met: act.maxPrice >= sc.minActivePrice, text: T('Own an active product worth at least {0}', fmtMoney(sc.minActivePrice)) });
     else if (sc.mode === 'percent') reqs.push({ key: 'activeProduct', met: act.total > 0, text: T('Own at least one active product') });
-    if (sc.minTeam > 0) reqs.push({ key: 'team', met: team >= sc.minTeam, text: T('Have at least {0} team members (you have {1})', sc.minTeam, team) });
+    if (sc.minTeam > 0) reqs.push({ key: 'team', met: team >= sc.minTeam, text: T('Have at least {0} team members who bought a product (you have {1})', sc.minTeam, team) });
     if (sc.minVip > 0) reqs.push({ key: 'vip', met: v.level.level >= sc.minVip, text: T('Reach VIP level {0}', sc.minVip) });
     if (v.cfg.levels.some(l => !l.salaryEligible)) reqs.push({ key: 'vipSalary', met: !!v.level.salaryEligible, text: T('Your VIP level must include the salary benefit') });
     const claimDoc = await db.collection('salaryClaims').doc(uid + ':' + period + ':' + pi.key).get();

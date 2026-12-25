@@ -25,7 +25,15 @@ const per = (o) => ({ enabled: true, mode: 'fixed', amount: 10000, pct: 0, minAc
   r = await h.post(ug, '/salary/claim', { period: 'weekly' }); h.ok(r.s === 400 && r.j.code === 'NOT_ELIGIBLE' && r.j.requirements.length === 3, 'claim refused with the reason', r.j);
   await h.post(ug, '/invest/create', { tierKey: p1.key });
   r = await h.get(ug, '/salary/status?period=weekly'); h.eq(r.j.period.requirements.map(x => x.met), [true, false, true], 'product requirement now met, team not yet');
-  await h.signup(h.UG(2), { ref: ug.refCode });
+  const kid = await h.signup(h.UG(2), { ref: ug.refCode, fund: 100000 });
+  const teamReq = async () => (await h.get(ug, '/salary/status?period=weekly')).j.period.requirements.find(x => x.key === 'team');
+  h.ok((await teamReq()).met === false && /who bought a product \(you have 0\)/.test((await teamReq()).text), 'a team member who only signed up does not count', await teamReq());
+  r = await h.admin('POST', '/admin/user/grant-asset', { userId: kid.uid, tierKey: p1.key, requestId: h.uniq() }, 'ug'); h.ok(r.s === 200, 'the admin gives the member a product', r.j);
+  h.ok((await teamReq()).met === false, 'a product given by the admin does not count');
+  const grand = await h.signup(h.UG(21), { ref: kid.refCode, fund: 100000 }); r = await h.post(grand, '/invest/create', { tierKey: p1.key }); h.ok(r.s === 200, 'level 2 buys', r.j);
+  h.ok(/you have 1\)/.test((await teamReq()).text) && (await teamReq()).met, 'a level 2 member who bought counts', await teamReq());
+  await h.post(grand, '/invest/create', { tierKey: p1.key }); await h.post(kid, '/invest/create', { tierKey: p1.key });
+  h.ok(/you have 2\)/.test((await teamReq()).text), 'each buyer counts once, however many products', await teamReq());
   r = await h.get(ug, '/salary/status?period=weekly'); h.ok(r.j.period.claimable === true, 'all met: claimable', r.j.period);
   const wk = r.j.period; h.eq(wk.periodKey, '2027-W10', 'ISO week key'); h.eq(wk.periodStart, Date.parse('2027-03-07T21:00:00Z'), 'the Kampala week starts on Monday 00:00 local = Sunday 21:00Z');
   h.eq(wk.periodEnd, Date.parse('2027-03-14T21:00:00Z'), 'and ends exactly 7 days later');

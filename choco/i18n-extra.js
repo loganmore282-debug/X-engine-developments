@@ -9,7 +9,7 @@ const exact = {
   'Enter your current PIN.': 'Saisissez votre code PIN actuel.',
   'Enter your withdrawal PIN.': 'Saisissez votre code PIN de retrait.',
   'Exchanging points is not available right now.': "L'échange de points n'est pas disponible pour le moment.",
-  'Have at least {0} team members (you have {1})': "Avoir au moins {0} membres dans votre équipe (vous en avez {1})",
+  'Have at least {0} team members who bought a product (you have {1})': "Avoir au moins {0} membres d'équipe ayant acheté un produit (vous en avez {1})",
   'Incorrect PIN.': 'Code PIN incorrect.',
   'Invalid month.': 'Mois invalide.',
   'Invalid request. Please try again.': 'Demande invalide. Veuillez réessayer.',

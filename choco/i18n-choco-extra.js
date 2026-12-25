@@ -70,7 +70,7 @@ module.exports = {
     'Minimum deposit {0}.': 'Dépôt minimum {0}.', 'The minimum deposit is {0}. Deposits are credited after the payment is confirmed.': 'Le dépôt minimum est de {0}. Les dépôts sont crédités après la confirmation du paiement.',
     'The minimum withdrawal is {0} in multiples of {1}. A {2}% service fee applies.': "Le retrait minimum est de {0}, par multiples de {1}. Des frais de service de {2} % s'appliquent.",
     'Total invested {0}': 'Total investi {0}', 'Team size {0}': "Taille de l'équipe {0}", 'Invest {0} more to reach VIP {1}': 'Investissez encore {0} pour atteindre VIP {1}', 'Add {0} more members to reach VIP {1}': 'Ajoutez encore {0} membres pour atteindre VIP {1}',
-    'Own an active product worth at least {0}': "Posséder un produit actif d'au moins {0}", 'Have at least {0} team members (you have {1})': "Avoir au moins {0} membres d'équipe (vous en avez {1})", 'Reach VIP level {0}': 'Atteindre le niveau VIP {0}',
+    'Own an active product worth at least {0}': "Posséder un produit actif d'au moins {0}", 'Have at least {0} team members who bought a product (you have {1})': "Avoir au moins {0} membres d'équipe ayant acheté un produit (vous en avez {1})", 'Reach VIP level {0}': 'Atteindre le niveau VIP {0}',
     'All · {0} P': 'Tout · {0} P', 'Minimum {0} P, in steps of {1} P.': 'Minimum {0} P, par multiples de {1} P.', 'Enter points in steps of {0} P': 'Saisissez des points par multiples de {0} P', '{0} points will be used.': '{0} points seront utilisés.',
     'Redeem {0}?': 'Échanger {0} ?', 'Cash voucher {0}': "Bon d'achat {0}", 'Daily draw at {0}': 'Tirage à {0}', 'Our team replies during {0}.': 'Notre équipe répond de {0}.',
   },

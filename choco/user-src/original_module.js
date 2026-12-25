@@ -1878,7 +1878,7 @@ var LANG_PATTERNS = [
   ["Invest {0} more to reach VIP {1}", '', '', "Investissez encore {0} pour atteindre VIP {1}", '', '', ''],
   ["Add {0} more members to reach VIP {1}", '', '', "Ajoutez encore {0} membres pour atteindre VIP {1}", '', '', ''],
   ["Own an active product worth at least {0}", '', '', "Posséder un produit actif d'au moins {0}", '', '', ''],
-  ["Have at least {0} team members (you have {1})", '', '', "Avoir au moins {0} membres d'équipe (vous en avez {1})", '', '', ''],
+  ["Have at least {0} team members who bought a product (you have {1})", '', '', "Avoir au moins {0} membres d'équipe ayant acheté un produit (vous en avez {1})", '', '', ''],
   ["Reach VIP level {0}", '', '', "Atteindre le niveau VIP {0}", '', '', ''],
   ["All · {0} P", '', '', "Tout · {0} P", '', '', ''],
   ["Minimum {0} P, in steps of {1} P.", '', '', "Minimum {0} P, par multiples de {1} P.", '', '', ''],
