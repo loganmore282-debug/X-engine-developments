@@ -46,6 +46,12 @@ async function vsComputer(m, v, rate) {
   b0 = await bal(A); const l = await vsComputer(A, v.v, 0);
   eq(l.done.result, 'lose', 'not tapping loses to the computer'); ok(l.done.oppTaps >= 12, 'a very hard computer taps fast', l.done.oppTaps); await sleep(400);
   eq(await bal(A), b0 - 5000, 'the member lost the entry fee, nothing else moved');
+  // ---- the three top levels: all are accepted, the owner sees the one saved, and a master hard computer (with the tap limit raised) taps faster than any person ----
+  for (const lv of ['superhard', 'grandhard', 'masterhard']) { eq((await save({ computerLevel: lv, maxTps: 20 })).s, 200, lv + ' is accepted'); eq((await J('GET', '/admin/tapduel', undefined, null, true)).j.computerLevel, lv, 'the owner sees ' + lv); }
+  b0 = await bal(A); const mh = await vsComputer(A, v.v, 0);
+  eq(mh.done.result, 'lose', 'a master hard computer beats someone who does not tap'); ok(mh.done.oppTaps >= 16, 'a master hard computer taps faster than very hard', mh.done.oppTaps); await sleep(400);
+  eq(await bal(A), b0 - 5000, 'the member lost the entry fee, nothing else moved');
+  eq((await save({ computerLevel: 'veryhard', maxTps: 12 })).s, 200, 'back to very hard with the standard limit');
   // ---- the computer never becomes an account, and is not on the Ranks ----
   const rk = (await J('GET', '/ranks?size=100', undefined, A.tok)).j;
   ok(rk.rows.length === 1 && !JSON.stringify(rk).toLowerCase().includes('computer'), 'the Ranks hold only the one human', rk.rows.length);
@@ -53,7 +59,7 @@ async function vsComputer(m, v, rate) {
   eq((await J('GET', '/admin/users', undefined, null, true)).j.users.some(u => /computer/i.test(u.id + '')), false, 'there is no computer account');
   // ---- the house record ----
   const st = (await J('GET', '/admin/tapduel', undefined, null, true)).j.computerStats;
-  eq([st.played, st.playerWon, st.computerWon, st.draws, st.houseNet], [2, 1, 1, 0, -4500 + 5000], 'the owner\'s record: 1 win each, the house is up 500');
+  eq([st.played, st.playerWon, st.computerWon, st.draws, st.houseNet], [3, 1, 2, 0, -4500 + 5000 + 5000], 'the owner\'s record: 1 member win, 2 computer wins, the house is up 5,500');
   // ---- the owner keeps these rounds off the Ranks ----
   eq((await save({ computerRanks: false, computerLevel: 'easy' })).s, 200, 'ranks off for the computer');
   const w2 = await vsComputer(A, v.v, 11); eq(w2.done.result, 'win', 'a win'); await sleep(500);

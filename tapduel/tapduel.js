@@ -50,7 +50,7 @@ const BOOST_MIN = 2, BOOST_MAX = 20;
 // It is a VIRTUAL seat: it never has a wallet, an account, a rank or a seat record. Its entry fee is the house's: a player who beats it is paid exactly as against a person (both entry fees,
 // less the fee on the loser's), a player who loses it leaves the entry fee with the house. Its taps are made by the server, at the speed of the level the owner picked.
 const COMPUTER_UID = 'computer', COMPUTER_TAG = 'Computer';
-const COMPUTER_LEVELS = { easy: [3.5, 4.8], medium: [5.4, 6.6], hard: [7.0, 8.4], veryhard: [8.8, 10.4] };   // taps per second the computer averages in one round (a different pace each round, inside the range)
+const COMPUTER_LEVELS = { easy: [3.5, 4.8], medium: [5.4, 6.6], hard: [7.0, 8.4], veryhard: [8.8, 10.4], superhard: [10.6, 12.2], grandhard: [12.4, 14.2], masterhard: [14.4, 16.4] };   // taps per second the computer averages in one round (a different pace each round, inside the range)
 const COMPUTER_STEP_MS = 40;                 // how often the computer's taps are made
 const DEFAULT_BOOSTS = Array.from({ length: BOOST_MAX - BOOST_MIN + 1 }, (_, i) => ({ level: BOOST_MIN + i, price: (i + 1) * 50000, on: true }));
 function cleanBoosts(raw, maxMoney) {
@@ -780,7 +780,7 @@ module.exports = function mountTapDuel(ctx) {
       let boosts = undefined, boostHours = undefined;
       if (b.boosts !== undefined) { boosts = cleanBoosts(b.boosts, maxMoney); if (!boosts) return err(res, 400, `Boosts: each level from +${BOOST_MIN} to +${BOOST_MAX} once, with a whole-number price.`); }
       if (b.boostHours !== undefined) { boostHours = Number(b.boostHours); if (!Number.isInteger(boostHours) || boostHours < 1 || boostHours > 720) return err(res, 400, 'A boost lasts from 1 to 720 hours.'); }
-      if (b.computerLevel !== undefined && !COMPUTER_LEVELS[String(b.computerLevel)]) return err(res, 400, 'The computer level must be easy, medium, hard or very hard.');
+      if (b.computerLevel !== undefined && !COMPUTER_LEVELS[String(b.computerLevel)]) return err(res, 400, 'The computer level must be easy, medium, hard, very hard, super hard, grand hard or master hard.');
       const doc = { ...(b.computerOn !== undefined ? { tapDuelComputerOn: b.computerOn === true } : {}), ...(b.computerLevel !== undefined ? { tapDuelComputerLevel: String(b.computerLevel) } : {}), ...(b.computerRanks !== undefined ? { tapDuelComputerRanks: b.computerRanks === true } : {}), tapDuelEnabled: b.enabled === true, tapDuelStakes: stakes, tapDuelSeconds: seconds, tapDuelFeePct: Math.round(fee * 100) / 100, tapDuelNeedsDeposit: b.needsDeposit !== false, tapDuelMaxTps: tps, ...(boosts ? { tapDuelBoosts: boosts } : {}), ...(boostHours ? { tapDuelBoostHours: boostHours } : {}), tapDuelBotCheck: b.botCheck !== false, tapDuelBotLimit: Number.isInteger(Number(b.botLimit)) && Number(b.botLimit) >= 0 && Number(b.botLimit) <= 20 ? Number(b.botLimit) : 3 };
       await db.collection('settings').doc('main').set(doc, { merge: true });
       bustSettings();
