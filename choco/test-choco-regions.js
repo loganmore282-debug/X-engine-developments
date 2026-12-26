@@ -167,7 +167,7 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     r = await call('POST', '/bank/save', { holder: 'Test Holder', network: 'Wave', phone: '0707070707' }, tok(ci1)); ok(r.s === 200, 'CI Wave account saved', r.j);
     r = await call('POST', '/withdraw/request', { amount: 1000, network: 'MTN Mobile Money', phone: ug1.phone }, tok(ug1));
     ok(r.s === 400 && /UGX/.test(r.j.message) && /77,000/.test(r.j.message) && !FRENCH.test(r.j.message), 'Uganda minimum is its own and in UGX, English', r.j);
-    r = await call('POST', '/withdraw/request', { amount: 1000, network: 'Wave', phone: '0707070707' }, tok(ci1));
+    r = await call('POST', '/withdraw/request', { amount: 100, network: 'Wave', phone: '0707070707' }, tok(ci1));
     ok(r.s === 400 && /FCFA/.test(r.j.message) && FRENCH.test(r.j.message) && !/UGX/.test(r.j.message), "Côte d'Ivoire minimum is in FCFA and French", r.j);
 
     // the fee, the net and the wallet debit come from the MEMBER's country
@@ -182,7 +182,7 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(le|la|les|des|votre|vous|pour|av
     const wUgRow = wl.ug.find(w => w.userId === ug1.uid), wCiRow = wl.ci.find(w => w.userId === ci1.uid);
     ok(wUgRow && wCiRow && !wl.ug.some(w => w.userId === ci1.uid) && !wl.ci.some(w => w.userId === ug1.uid), 'each withdrawal is listed only in its own country');
     eq([wUgRow.fee, wUgRow.net], [13000, 87000], "Uganda's fee comes from its fee table (100,000 falls in the 60,001 to 125,000 row: 13,000)");
-    eq([wCiRow.fee, wCiRow.net], [2000, 8000], "Côte d'Ivoire fee is 20% (its own rate)");
+    eq([wCiRow.fee, wCiRow.net], [1300, 8700], "Côte d'Ivoire's fee comes from its own table (10,000 falls in the 6,001 to 12,500 row: 1,300)");
     eq([wUgRow.regionKey, wCiRow.regionKey], ['ug', 'ci'], 'withdrawals carry their country');
     eq([Number((await call('GET', '/account', null, tok(ug1))).j.account.walletBalance) - wUgBefore, Number((await call('GET', '/account', null, tok(ci1))).j.account.walletBalance) - wCiBefore], [-100000, -10000], 'each wallet was debited the amount');
     // ───────────── 5. language of what the server says ─────────────

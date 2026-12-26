@@ -1004,18 +1004,18 @@ const NUMBER_FONT_OPTIONS = ['Bodoni Moda', 'Playfair Display', 'DM Serif Displa
 // CLAUDE.md "Product config"). Owner's table: expectedReturn = price * 73
 // over a 365-day cycle (daily profit = price / 5). Rename/replace images once the owner supplies real ones.
 const DEFAULT_PRODUCTS_CI = [
-  { key: 'product-1',   name: 'Product-1',   price: 1500,  cycle: 365, expectedReturn: 109500,  image: '' },
-  { key: 'product-2',   name: 'Product-2',   price: 3000,  cycle: 365, expectedReturn: 219000,  image: '' },
-  { key: 'product-3',   name: 'Product-3',   price: 6000,  cycle: 365, expectedReturn: 438000,  image: '' },
-  { key: 'product-4',   name: 'Product-4',   price: 9000,  cycle: 365, expectedReturn: 657000,  image: '' },
-  { key: 'product-5',   name: 'Product-5',   price: 15000,  cycle: 365, expectedReturn: 1095000,  image: '' },
-  { key: 'product-6',   name: 'Product-6',   price: 25000,  cycle: 365, expectedReturn: 1825000,  image: '' },
-  { key: 'product-7',   name: 'Product-7',   price: 45000,  cycle: 365, expectedReturn: 3285000,  image: '' },
-  { key: 'product-8',   name: 'Product-8',   price: 55000,  cycle: 365, expectedReturn: 4015000,  image: '' },
-  { key: 'product-9',   name: 'Product-9',   price: 70000,  cycle: 365, expectedReturn: 5110000,  image: '' },
-  { key: 'product-10',  name: 'Product-10',  price: 85000,  cycle: 365, expectedReturn: 6205000,  image: '' },
-  { key: 'product-11',  name: 'Product-11',  price: 95000,  cycle: 365, expectedReturn: 6935000,  image: '' },
-  { key: 'product-12',  name: 'Product-12',  price: 100000,  cycle: 365, expectedReturn: 7300000,  image: '' },
+  { key: 'product-1',   name: 'Product-1',   price: 1500,  cycle: 365, expectedReturn: 109500, points: 15,  image: '' },
+  { key: 'product-2',   name: 'Product-2',   price: 3000,  cycle: 365, expectedReturn: 219000, points: 30,  image: '' },
+  { key: 'product-3',   name: 'Product-3',   price: 6000,  cycle: 365, expectedReturn: 438000, points: 60,  image: '' },
+  { key: 'product-4',   name: 'Product-4',   price: 9000,  cycle: 365, expectedReturn: 657000, points: 90,  image: '' },
+  { key: 'product-5',   name: 'Product-5',   price: 15000,  cycle: 365, expectedReturn: 1095000, points: 150,  image: '' },
+  { key: 'product-6',   name: 'Product-6',   price: 25000,  cycle: 365, expectedReturn: 1825000, points: 250,  image: '' },
+  { key: 'product-7',   name: 'Product-7',   price: 45000,  cycle: 365, expectedReturn: 3285000, points: 450,  image: '' },
+  { key: 'product-8',   name: 'Product-8',   price: 55000,  cycle: 365, expectedReturn: 4015000, points: 550,  image: '' },
+  { key: 'product-9',   name: 'Product-9',   price: 70000,  cycle: 365, expectedReturn: 5110000, points: 700,  image: '' },
+  { key: 'product-10',  name: 'Product-10',  price: 85000,  cycle: 365, expectedReturn: 6205000, points: 850,  image: '' },
+  { key: 'product-11',  name: 'Product-11',  price: 95000,  cycle: 365, expectedReturn: 6935000, points: 950,  image: '' },
+  { key: 'product-12',  name: 'Product-12',  price: 100000,  cycle: 365, expectedReturn: 7300000, points: 1000,  image: '' },
 ];
 // The founding country's ladder is the array above; Uganda has its own (below). The owner edits each country's real ones in the admin panel
 // with that country switched on; saved products always win over these (a saved Uganda product is brought to the table once: retuneUgandaLadder).
@@ -12987,6 +12987,55 @@ async function dropUgandaVipLines() {
   await mark.set({ ranAt: Date.now(), changed: hit });
   return hit;
 }
+// ONCE: Côte d'Ivoire's figures ("edit even values for ivory coast", 2026-12-26). Its products are Uganda's divided by 10, so every other amount is too. A figure the owner
+// already changed stays: only a missing one, or one that still equals the old built-in, is replaced. The salaries are filled in but left switched OFF (they pay real money).
+const CI_OLD_PRICES = [30000, 90000, 197000, 355000, 560000, 950000, 1000000, 1250000, 2550000, 4500000, 6000000, 8000000];   // the first catalogue: 150 days, x30
+const CI_REWARDS = [
+  ['cash', 100, 110, 100, 2, "Bon d'achat FCFA 110", 'Échangez 100 points contre FCFA 110 sur votre solde'],
+  ['cash', 500, 600, 50, 2, "Bon d'achat FCFA 600", 'Échangez 500 points contre FCFA 600 sur votre solde'],
+  ['cash', 1000, 1250, 10, 1, "Bon d'achat FCFA 1,250", 'Échangez 1,000 points contre FCFA 1,250 sur votre solde'],
+  ['tokens', 350, 1, 200, 5, '1 jeton Tirage chanceux', 'Un tour de la roue du Tirage chanceux'],
+  ['tokens', 1000, 3, 100, 2, '3 jetons Tirage chanceux', 'Trois tours de la roue du Tirage chanceux'],
+];
+async function seedIvoryCoast() {
+  if (process.env.CHOCO_OWNER_SEED === '0') return null;
+  const mark = db.collection('meta').doc('ciValues20261226'); if ((await mark.get()).exists) return null;
+  const ref = db.collection('settings').doc(settingsDocId('ci')), snap = await ref.get(), d = snap.exists ? snap.data() : {}, up = {}, out = { settings: [], products: 0, rewards: 0 };
+  const stillOld = (cur, old) => cur == null || cur === '' || Number(cur) === old;
+  for (const [k, old, now] of [['minWithdraw', 8000, 500], ['minDeposit', 30000, 1500], ['welcomeBonus', 5000, 200], ['dailyCheckin', 500, 10], ['turntableDailyMin', 200, 120], ['turntableDailyMax', 1000, 600]]) if (stillOld(d[k], old)) up[k] = now;
+  if (d.withdrawFeeBands === undefined) up.withdrawFeeBands = UG_FEE_BANDS.map((r, i) => ({ min: i ? UG_FEE_BANDS[i - 1].max / 10 + 1 : r.min / 10, max: r.max / 10, fee: r.fee / 10 }));
+  const wheel = defaultTurntableSlices(), sameWheel = Array.isArray(d.turntableSlices) && d.turntableSlices.length === wheel.length && d.turntableSlices.every((x, i) => Number(x.reward) === wheel[i].reward && Number(x.weight) === wheel[i].weight);
+  if (!Array.isArray(d.turntableSlices) || sameWheel) up.turntableSlices = wheel.map(x => ({ reward: x.reward * UG_SCALE / 10, weight: x.weight, type: 'cash' }));
+  const lv = d.vipCfg && Array.isArray(d.vipCfg.levels) ? d.vipCfg.levels : [];
+  if (!lv.length || lv.map(l => Number(l.threshold)).join() === '0,100000,300000,700000,1500000')
+    up.vipCfg = { metric: 'investment', levels: UG_VIP.map(([name, threshold, extraCommissionPct, limit], i) => ({ level: i + 1, name, threshold: threshold / 10, extraCommissionPct, extraWithdrawLimit: limit / 10, salaryEligible: true, perks: [] })) };
+  const pc = d.pointsCfg || {}, ex = pc.exchange || {};
+  if (stillOld(ex.pointsPer, 10) && stillOld(ex.cashPer, 150)) up.pointsCfg = Object.assign({}, pc, { exchange: Object.assign({}, ex, { pointsPer: 100, cashPer: 100, minPoints: 100, dailyCapPoints: 1000 }) });
+  const sc = d.salaryCfg || {}, sal = {};
+  for (const [k, old, amount, minActivePrice, minTeam, minVip, opensOn] of [['weekly', 5000, 500, 15000, 5, 0, 1], ['monthly', 20000, 2500, 25000, 15, 2, 28], ['annual', 200000, 30000, 45000, 50, 4, '12-20']])
+    if (!sc[k] || (sc[k].enabled !== true && stillOld(sc[k].amount, old))) sal[k] = { enabled: false, mode: 'fixed', amount, pct: 0, minActivePrice, minTeam, minVip, opensOn };
+  if (Object.keys(sal).length) up.salaryCfg = Object.assign({}, sc, sal);
+  if (Object.keys(up).length) { await ref.set(up, { merge: true }); _settingsCacheTs = 0; }
+  out.settings = Object.keys(up);
+  const want = new Map(DEFAULT_PRODUCTS_CI.map((p, i) => [p.key, { def: p, old: CI_OLD_PRICES[i] }]));
+  for (const doc of (await db.collection('products').limit(100000).get()).docs) {
+    const p = doc.data(), w = p && want.get(p.key), ch = {};
+    if (!p || p.deleted === true || rowRegion(p) !== 'ci') continue;
+    if (w && Number(p.price) === w.old && Number(p.expectedReturn) === w.old * 30) Object.assign(ch, { price: w.def.price, cycle: w.def.cycle, expectedReturn: w.def.expectedReturn });
+    const pts = Math.round((ch.price || Number(p.price) || 0) / 100);
+    if (pts && stillOld(p.points, 10)) ch.points = pts;
+    if (Object.keys(ch).length) { await db.collection('products').doc(doc.id).set(ch, { merge: true }); out.products++; }
+  }
+  _productsCacheTs = 0;
+  const live = (await db.collection('redeemItems').get()).docs.map(x => x.data()).filter(i => i.deleted !== true && rowRegion(i) === 'ci');
+  for (const [n, [kind, pointsCost, reward, stock, perMemberLimit, name, description]] of CI_REWARDS.entries()) {
+    if (live.some(i => i.kind === kind && Number(i.pointsCost) === pointsCost)) continue;   // the owner already has one at this price
+    if (await db.collection('redeemItems').doc('ci-reward-' + (n + 1)).createIfAbsent({ regionKey: 'ci', createdAt: Date.now(), name, description, image: '', kind, pointsCost, cashReward: kind === 'cash' ? reward : 0,
+      tokenReward: kind === 'tokens' ? reward : 0, stock, perMemberLimit, order: n + 1, active: true, deleted: false })) out.rewards++;
+  }
+  await mark.set(Object.assign({ ranAt: Date.now() }, out));
+  return out;
+}
 connectMongo(MONGODB_URI)
   .then(() => {
     // Loopback only: the ONLY thing that reaches this process is nginx on the same machine. Listening on every interface would let anyone who can
@@ -13000,6 +13049,7 @@ connectMongo(MONGODB_URI)
     capUgandaWithdrawal().then(y => { if (y) console.log('Uganda fee table now ends at UGX 5,000,000'); }).catch(e => console.error('Uganda withdrawal cap skipped:', e.message));
     seedUgandaVip().then(y => { if (y) console.log('Uganda VIP levels added'); return restoreUgandaVipRates(); }).then(y => { if (y) console.log('Uganda VIP commission extras restored'); return dropUgandaVipLines(); }).catch(e => console.error('Uganda VIP levels skipped:', e.message));
     retuneUgandaMinimums().then(k => { if (k.length) console.log('Uganda minimums updated: ' + k.join(', ')); }).catch(e => console.error('Uganda minimums skipped:', e.message));
+    seedIvoryCoast().then(o => { if (o) console.log("Côte d'Ivoire values added: " + JSON.stringify(o)); }).catch(e => console.error("Côte d'Ivoire values skipped:", e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;
     const gracefulStop = sig => {
