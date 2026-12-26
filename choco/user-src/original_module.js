@@ -1685,7 +1685,21 @@ var LANG_ROWS = [
   ["Deposit: Failed", '', '', "Dépôt : échoué", '', '', ''],
   ["Balance adjustment", '', '', "Ajustement du solde", '', '', ''],
   ["Delete account", '', '', "Supprimer le compte", '', '', ''],
-  ["Remove this payout number?", '', '', "Supprimer ce numéro de retrait ?", '', '', ''],
+  ["Remove this payout account?", '', '', "Supprimer ce compte de retrait ?", '', '', ''],
+  ["Add the account where we send your money.", '', '', "Ajoutez le compte où nous envoyons votre argent.", '', '', ''],
+  ["Send my money to", '', '', "Envoyer mon argent sur", '', '', ''],
+  ["Bank account", '', '', "Compte bancaire", '', '', ''],
+  ["Bank", '', '', "Banque", '', '', ''],
+  ["Choose your bank", '', '', "Choisissez votre banque", '', '', ''],
+  ["Choose your bank.", '', '', "Choisissez votre banque.", '', '', ''],
+  ["Search bank", '', '', "Rechercher une banque", '', '', ''],
+  ["Account number", '', '', "Numéro de compte", '', '', ''],
+  ["Bank account number", '', '', "Numéro de compte bancaire", '', '', ''],
+  ["Must match the name on your bank account.", '', '', "Doit correspondre au nom sur votre compte bancaire.", '', '', ''],
+  ["No bank matches your search.", '', '', "Aucune banque ne correspond à votre recherche.", '', '', ''],
+  ["Enter a valid bank account number.", '', '', "Entrez un numéro de compte bancaire valide.", '', '', ''],
+  ["{0} banks in Uganda", '', '', "{0} banques en Ouganda", '', '', ''],
+  ["Bank withdrawals are not available right now. Choose a mobile money account.", '', '', "Les retraits vers une banque ne sont pas disponibles pour le moment. Choisissez un compte Mobile Money.", '', '', ''],
 // ---- CHOCO ROWS END
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
@@ -4058,8 +4072,8 @@ function walletDestDisplay(w){
 // exceed character limit so no capping of characters please") -- just
 // trimmed of accidental whitespace, everything else passed through as typed.
 window.handleWalDestInput = function(el){
-  if (isMobileMoneyNetwork(($('walProvider') || {}).value)) { sanitizePhoneInput(el); return; }
-  if (/\s/.test(el.value)) el.value = el.value.replace(/\s+/g, '');
+  if (el.id === 'walAcct') { if (/[^A-Za-z0-9]/.test(el.value)) el.value = el.value.replace(/[^A-Za-z0-9]+/g, ''); return; }
+  sanitizePhoneInput(el);
 };
 
 

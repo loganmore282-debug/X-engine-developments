@@ -23,7 +23,7 @@ function uiAmountField(id, value, onInput, label){
 function uiPayChan(name, sub, on, logoBg, ic){
   return '<div class="radio-card ' + (on ? 'on' : '') + '"><span class="logo" style="background:' + logoBg + '">' + uiIc(ic || 'smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + name + '</div><div class="s">' + sub + '</div></div><span class="rd"></span></div>';
 }
-function uiNetColor(n){ return /orange/i.test(n) ? '#f77f00' : /wave/i.test(n) ? '#2d8cff' : /moov/i.test(n) ? '#1f3fa6' : /airtel/i.test(n) ? '#d41920' : '#e3a900'; }
+function uiNetColor(n){ return !isMobileMoneyNetwork(n) && !/orange|moov/i.test(n) ? '#24457a' : /orange/i.test(n) ? '#f77f00' : /wave/i.test(n) ? '#2d8cff' : /moov/i.test(n) ? '#1f3fa6' : /airtel/i.test(n) ? '#d41920' : '#e3a900'; }
 // 1-2-5 steps from the minimum up to the biggest allowed amount: 5,000 10,000 20,000 50,000 100,000 ... 2,000,000
 function uiAmountLadder(min, max, mult, n){
   const step = Math.max(1, Math.floor(Number(mult) || 1)), first = Math.ceil(Math.max(1, min) / step) * step, out = [first];
@@ -168,7 +168,11 @@ uiDefine('depositpay', {
 
 // ── WITHDRAW ──
 var WD = { sel: null, amount: 0 };
-function wdWallet(){ const l = STATE.bankAccounts || []; if (WD.sel) { const h = l.find(a => a.id === WD.sel); if (h) return h; } return l[0] || null; }
+// the account withdrawals go to: the one the member tapped (remembered on this phone), else the first saved
+function wdWallet(){ const l = STATE.bankAccounts || []; if (!WD.sel) { try { WD.sel = localStorage.getItem('choco_payout_acct') || null; } catch (_) {} } if (WD.sel) { const h = l.find(a => a.id === WD.sel); if (h) return h; } return l[0] || null; }
+function wdSelect(id){ WD.sel = id || null; try { id ? localStorage.setItem('choco_payout_acct', id) : localStorage.removeItem('choco_payout_acct'); } catch (_) {} }
+function payoutBankList(){ const b = uiSet().payoutBanks; return Array.isArray(b) ? b : []; }
+function uiNetIcon(n){ return isMobileMoneyNetwork(n) ? 'smartphone' : 'bank'; }
 function wdLimits(s){
   const t = feeTable(s), min = Number(s.minWithdraw) || 0, vip = STATE.account && STATE.account.vip, max = Number(s.maxWithdraw) > 0 ? Number(s.maxWithdraw) + (Number(vip && vip.extraWithdrawLimit) || 0) : 0, top = t ? t[t.length - 1].max : 0;
   return { lo: t ? Math.max(min, t[0].min) : min, hi: max > 0 && top > 0 ? Math.min(max, top) : max || top };
@@ -196,9 +200,9 @@ window.wdRates = function(){
   const on = el && el.querySelector('.fr-r.on'), b = el && el.querySelector('.fr-b'); if (on && b) b.scrollTop = Math.max(0, on.offsetTop - b.clientHeight / 2);
 };
 function wdWalletCard(w){
-  if (!w) return '<div class="card empty" style="padding:18px"><h3 style="font-size:13px">No payout account yet</h3><p style="font-size:11.5px">Add the mobile money account where we send your money.</p><button class="btn btn-red btn-sm" onclick="uiGo(\'bank\')">Add account</button></div>';
+  if (!w) return '<div class="card empty" style="padding:18px"><h3 style="font-size:13px">No payout account yet</h3><p style="font-size:11.5px">Add the account where we send your money.</p><button class="btn btn-red btn-sm" onclick="uiGo(\'bank\')">Add account</button></div>';
   const net = String(w.network || 'Mobile Money');
-  return '<div class="radio-card on"><span class="logo" style="background:' + uiNetColor(net) + '">' + uiIc('smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(net) + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><span class="rd"></span></div>';
+  return '<div class="radio-card on"><span class="logo" style="background:' + uiNetColor(net) + '">' + uiIc(uiNetIcon(net)) + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(net) + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><span class="rd"></span></div>';
 }
 function maskedWalletLine(w){ const d = walletDestDisplay(w); const tail = d.length > 6 ? d.slice(0, 2) + ' ' + '*'.repeat(Math.max(2, d.length - 6)) + ' ' + d.slice(-4) : d; return tail + (w.holder ? ' · ' + w.holder : ''); }
 uiDefine('withdraw', {
@@ -346,37 +350,54 @@ uiDefine('transaction', {
 });
 
 // ── PAYOUT ACCOUNT ──
-var BANK = { net: null };
+var BANK = { net: null, bank: '' };   // net: a wallet name, or 'bank' once Bank account is chosen; bank: the bank picked from the list
 uiDefine('bank', {
   title: 'Payout account',
-  async load(){ await Promise.all([loadBanks(0), loadAccount(5000)]); },
-  reset(){ BANK.net = null; },
+  async load(){ await Promise.all([loadSettings(10000), loadBanks(0), loadAccount(5000)]); },
+  reset(){ BANK.net = null; BANK.bank = ''; },
   render(){
-    const list = STATE.bankAccounts || [], provs = payoutProviders(), net = BANK.net || provs[0], a = STATE.account || {};
-    const saved = list.map((w, i) => '<div class="radio-card on" style="margin-bottom:9px"><span class="logo" style="background:' + uiNetColor(w.network) + '">' + uiIc('smartphone') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(w.network) + (i === 0 ? ' <span class="pill pill-green" style="margin-left:4px">' + (LANG === 'fr' ? 'Par défaut' : 'Default') + '</span>' : '') + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><button class="icon-btn" aria-label="Delete" style="width:30px;height:30px;color:var(--muted)" onclick="deleteWallet(' + uiEscAttr(JSON.stringify(w.id)) + ')">' + uiIc('trash') + '</button></div>').join('');
-    const nets = provs.length > 1 ? '<div class="label">Network</div><div data-radio style="display:grid;gap:8px">' + provs.map(n => '<div class="radio-card ' + (n === net ? 'on' : '') + '" style="padding:9px 12px" onclick="BANK.net=' + uiEscAttr(JSON.stringify(n)) + '"><span class="logo" style="background:' + uiNetColor(n) + ';width:32px;height:32px;border-radius:9px">' + uiIc('smartphone', 'ic-16') + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(n) + '</div></div><span class="rd"></span></div>').join('') + '</div>' : '';
+    const list = STATE.bankAccounts || [], provs = payoutProviders(), banks = payoutBankList(), a = STATE.account || {}, sel = wdWallet();
+    if (BANK.net === 'bank' && !banks.length) BANK.net = null;
+    const net = BANK.net || provs[0], isBank = net === 'bank';
+    const saved = list.map(w => '<div class="radio-card ' + (w === sel ? 'on' : '') + '" data-acct="' + uiEscAttr(w.id) + '" style="margin-bottom:9px" onclick="bankUse(this)"><span class="logo" style="background:' + uiNetColor(w.network) + '">' + uiIc(uiNetIcon(w.network)) + '</span><div class="grow"><div class="t" data-no-i18n>' + esc(w.network) + (w === sel ? ' <span class="pill pill-green" style="margin-left:4px">' + (LANG === 'fr' ? 'Par défaut' : 'Default') + '</span>' : '') + '</div><div class="s" data-no-i18n>' + esc(maskedWalletLine(w)) + '</div></div><button class="icon-btn" aria-label="Delete" style="width:30px;height:30px;color:var(--muted)" onclick="event.stopPropagation();deleteWallet(' + uiEscAttr(JSON.stringify(w.id)) + ')">' + uiIc('trash') + '</button></div>').join('');
+    const opts = provs.concat(banks.length ? ['bank'] : []);
+    const nets = opts.length > 1 ? '<div class="label">' + (banks.length ? 'Send my money to' : 'Network') + '</div><div data-radio style="display:grid;gap:8px">' + opts.map(n => '<div class="radio-card ' + (n === net ? 'on' : '') + '" style="padding:9px 12px" onclick="bankNet(' + uiEscAttr(JSON.stringify(n)) + ')"><span class="logo" style="background:' + uiNetColor(n) + ';width:32px;height:32px;border-radius:9px">' + uiIc(uiNetIcon(n), 'ic-16') + '</span><div class="grow">' + (n === 'bank' ? '<div class="t">Bank account</div><div class="s">' + banks.length + ' banks in Uganda</div>' : '<div class="t" data-no-i18n>' + esc(n) + '</div>') + '</div><span class="rd"></span></div>').join('') + '</div>' : '';
     return { head: uiInnerHead('Payout account', ''), style: 'padding-bottom:110px',
       body: (list.length ? '<div class="sec-title" style="margin-top:6px"><h2>Saved account</h2></div>' + saved : '') + '<div class="sec-title"><h2>' + (list.length ? 'Add another account' : 'Add your account') + '</h2></div>' +
-        '<section class="card lg pad">' + nets + '<div class="field"><label>Mobile money number</label><div class="input"><span class="cc-btn" style="border:0;padding:0">' + flagSvg(REGION.key) + '<span data-no-i18n>' + esc(dialPlus()) + '</span></span><input id="walPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="' + esc(phoneHintBody()) + '" oninput="handleWalDestInput(this)"></div></div>' +
-        '<div class="field"><label>Account name</label><div class="input">' + uiIc('user') + '<input id="walHolder" type="text" autocomplete="name" value="' + esc(a.name || '') + '"></div><p class="help-txt">Must match the name registered with your mobile money.</p></div></section>',
+        '<section class="card lg pad">' + nets + (isBank ? '<div class="field"><label>Bank</label><button class="input bank-pick" id="bankPick" type="button" onclick="bankSheet()">' + uiIc('bank') + '<span class="bp-t' + (BANK.bank ? '' : ' ph') + '"' + (BANK.bank ? ' data-no-i18n' : '') + '>' + (BANK.bank ? esc(BANK.bank) : 'Choose your bank') + '</span>' + uiIc('chevron-right', 'ic-16') + '</button></div><div class="field"><label>Account number</label><div class="input">' + uiIc('card-id') + '<input id="walAcct" type="text" inputmode="numeric" autocomplete="off" maxlength="40" placeholder="Bank account number" oninput="handleWalDestInput(this)"></div></div>' : '<div class="field"><label>Mobile money number</label><div class="input"><span class="cc-btn" style="border:0;padding:0">' + flagSvg(REGION.key) + '<span data-no-i18n>' + esc(dialPlus()) + '</span></span><input id="walPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="' + esc(phoneHintBody()) + '" oninput="handleWalDestInput(this)"></div></div>') +
+        '<div class="field"><label>Account name</label><div class="input">' + uiIc('user') + '<input id="walHolder" type="text" autocomplete="name" value="' + esc(a.name || '') + '"></div><p class="help-txt">' + (isBank ? 'Must match the name on your bank account.' : 'Must match the name registered with your mobile money.') + '</p></div></section>',
       cta: '<button class="btn btn-red btn-lg btn-block" id="walSaveBtn" onclick="submitWalletPage()">Save account</button>' };
   },
 });
 window.submitWalletPage = async function(){
   const btn = document.getElementById('walSaveBtn'); if (!btn || btn.disabled) return;
-  const provs = payoutProviders(), network = BANK.net || provs[0], phone = (document.getElementById('walPhone') || {}).value || '', holder = ((document.getElementById('walHolder') || {}).value || '').trim();
-  if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet account number.', null, 'err');
+  const provs = payoutProviders(), isBank = BANK.net === 'bank', network = isBank ? BANK.bank : BANK.net || provs[0], phone = (document.getElementById(isBank ? 'walAcct' : 'walPhone') || {}).value || '', holder = ((document.getElementById('walHolder') || {}).value || '').trim();
+  if (isBank && !network) { notify('Choose your bank.', null, 'err'); return bankSheet(); }
+  if (isBank ? !/^[A-Za-z0-9]{6,34}$/.test(phone) : String(phone).replace(/\D/g, '').length < 9) return notify(isBank ? 'Enter a valid bank account number.' : 'Enter a valid wallet account number.', null, 'err');
   if (!holder) return notify('Enter the account holder name.', null, 'err');
   btn.disabled = true; const label = btn.textContent; btn.textContent = 'Saving…';
   const r = await post('/bank/save', { holder, network, phone });
   btn.disabled = false; btn.textContent = label;
   if (r.status !== 'success') return notify(r.message || 'Could not save your account.', null, 'err');
+  if (r.id) wdSelect(r.id);   // the account just added is the one to withdraw to
   DATA.at.banks = 0; await loadBanks(0); notify('Payout account saved', null, 'ok'); uiBack();
 };
+window.bankNet = function(n){ if (BANK.net === n) return; BANK.net = n; uiRepaint(true); };
+window.bankUse = function(el){ wdSelect(el.getAttribute('data-acct')); uiRepaint(true); };
+// the banks BankPay can pay, with a search box
+function bankRows(q){
+  const k = String(q || '').trim().toLowerCase(), l = payoutBankList().slice().sort((a, b) => a.localeCompare(b)).filter(n => !k || n.toLowerCase().includes(k));
+  return l.length ? l.map(n => '<button type="button" class="bk-r' + (n === BANK.bank ? ' on' : '') + '" data-bank="' + uiEscAttr(n) + '" onclick="bankChoose(this)"><span class="bk-i">' + uiIc('bank', 'ic-16') + '</span><span class="bk-n" data-no-i18n>' + esc(n) + '</span>' + (n === BANK.bank ? uiIc('check', 'ic-16') : '') + '</button>').join('') : '<p class="help-txt center" style="padding:26px 0">No bank matches your search.</p>';
+}
+window.bankSheet = function(){
+  uiSheet('<h3>Choose your bank</h3><div class="input mt12">' + uiIc('search') + '<input id="bankQ" type="text" autocomplete="off" placeholder="Search bank" aria-label="Search bank" oninput="bankFilter(this.value)"></div><div class="bk-list" id="bankList">' + bankRows('') + '</div>', { id: 'bankSheet', cls: 'bank-sheet' });
+};
+window.bankFilter = function(q){ const e = document.getElementById('bankList'); if (e) { e.innerHTML = bankRows(q); e.scrollTop = 0; applyLanguage && applyLanguage(); } };
+window.bankChoose = function(el){ BANK.bank = el.getAttribute('data-bank') || ''; uiCloseSheets(); uiRepaint(true); };
 window.deleteWallet = async function(id){
   if (!id) return;
-  const ok = await uiDialog({ title: 'Delete account', text: 'Remove this payout number?', icon: 'trash', tone: 'red', ok: 'Delete', cancel: 'Cancel' }); if (!ok) return;
+  const ok = await uiDialog({ title: 'Delete account', text: 'Remove this payout account?', icon: 'trash', tone: 'red', ok: 'Delete', cancel: 'Cancel' }); if (!ok) return;
   const r = await post('/bank/delete', { id });
   if (r.status !== 'success') return notify(r.message || 'Could not remove the account.', null, 'err');
-  STATE.bankAccounts = (STATE.bankAccounts || []).filter(x => x.id !== id); if (WD.sel === id) WD.sel = null; uiRepaint();
+  STATE.bankAccounts = (STATE.bankAccounts || []).filter(x => x.id !== id); if (WD.sel === id) wdSelect(null); uiRepaint(true);
 };

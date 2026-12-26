@@ -38,7 +38,9 @@ const serve = (root, port) => new Promise(res => { const s = http.createServer((
   let pub = (await h.call('GET', '/public/settings?region=ug')).j; ok((pub.settings || pub).depositMethod === 'bankpay' && (pub.settings || pub).withdrawMethod === 'bankpay', 'both are saved as BankPay');
   await p.waitForFunction(() => /In use/.test((document.getElementById('bankpayCard') || {}).innerText || ''), null, { timeout: 6000 }).catch(() => {});
   ok(/In use/.test(await p.$eval('#bankpayCard', e => e.innerText)), 'now the card says it is in use');
-  await p.fill('#bpMail', 'payouts@choco.test'); await p.fill('#bpCode', 'bank'); await p.uncheck('#bpZero'); await p.click('#bpSave'); await p.waitForTimeout(700);
+  await p.fill('#bpMail', 'payouts@choco.test'); await p.fill('#bpCode', 'bank'); await p.uncheck('#bpZero'); ok(await p.isChecked('#bpBanks') && /29 Uganda banks/.test(await p.$eval('#bankpayCard', e => e.innerText)), 'bank withdrawals are on, 29 banks');
+  { const pb = async () => { const j = (await h.call('GET', '/public/settings?region=ug')).j; return (j.settings || j).payoutBanks.length; }; ok(await pb() === 29, 'members get 29 banks'); await p.uncheck('#bpBanks'); await p.click('#bpSave'); await p.waitForTimeout(700); ok(await pb() === 0, 'switched off, members get none'); }
+  await p.check('#bpBanks'); await p.click('#bpSave'); await p.waitForTimeout(700);
   const info = (await h.admin('POST', '/admin/bankpay', {}, 'ug')).j; ok(info.payoutEmail === 'payouts@choco.test' && info.bankcode === 'bank' && info.payoutZero === false, 'the three settings are saved', info);
   pub = (await h.call('GET', '/public/settings?region=ug')).j; ok(!('bankpayPayoutEmail' in (pub.settings || pub)), 'the payout email is not served to members');
   await p.fill('#bpMail', 'nope'); await p.click('#bpSave'); await p.waitForTimeout(600);

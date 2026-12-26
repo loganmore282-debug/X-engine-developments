@@ -40,7 +40,7 @@ const STEPS=[
 ['notifications',"uiGo('notifications',null,{fast:true})"],['notification',"uiGo('notification',{id:'n0'},{fast:true})"],['notification-delete',"uiGo('notification',{id:'n0'},{fast:true});"+W+"notifDelete()"],
 ['help',"uiGo('help',null,{fast:true})"],['settings',"uiGo('settings',null,{fast:true})"],['profile-edit',"uiGo('profileedit',null,{fast:true})"],['change-password',"uiGo('changepw',null,{fast:true})"],['act-change-password',"uiGo('changepw',null,{fast:true});"+W+"await submitLoginPasswordChange()"],
 ['pin-set',"uiGo('pinset',null,{fast:true})"],['about',"uiGo('about',null,{fast:true})"],['rules',"uiGo('rules',null,{fast:true})"],['terms',"uiGo('terms',null,{fast:true})"],['privacy',"uiGo('privacy',null,{fast:true})"],['app-download',"uiGo('appdownload',null,{fast:true})"],
-['empty-orders',"uiGo('orders',null,{fast:true})"],['toast-ok',"notify('Purchase successful!',null,'ok')"],['toast-err',"notify('Network error. Try again.',null,'err')"],['dialog',"uiDialog({title:'Delete account',text:'Remove this payout number?',icon:'trash',tone:'red',ok:'Delete',cancel:'Cancel'})"],
+['empty-orders',"uiGo('orders',null,{fast:true})"],['toast-ok',"notify('Purchase successful!',null,'ok')"],['toast-err',"notify('Network error. Try again.',null,'err')"],['dialog',"uiDialog({title:'Delete account',text:'Remove this payout account?',icon:'trash',tone:'red',ok:'Delete',cancel:'Cancel'})"],
 ['wave-form',"uiGo('deposit',null,{fast:true});"+W+"await openManualPayFlow(550)",'ci'],
 ];
 const found=new Map(), errs=[];

@@ -172,6 +172,7 @@ function run(state, body) {
     },
   });
   const sandbox = {
+    bankpay: require('./bankpay.js'), payoutBanks: () => [],
     console, crypto,
     verifyAuth: async () => 'u1',
     withLock: (_k, fn) => fn(),
@@ -228,7 +229,7 @@ function run(state, body) {
     } },
   };
   const fn = new Function('sandbox', `
-    const { console, crypto, verifyAuth, withLock, getSettings, pinCheck, cleanPhone,
+    const { console, crypto, bankpay, payoutBanks, verifyAuth, withLock, getSettings, pinCheck, cleanPhone,
             uniqueRef, nowStr, fmtMoney, logSecurityEvent, sendAdminPush,
             sendWithdrawalSmsAlert, NETWORK_NAMES, MAX_MONEY_AMOUNT,
             _witRequestInFlight, _userBeingDeleted, FieldValue, db,

@@ -152,6 +152,32 @@ const srv = http.createServer((req, res) => {
   h.eq(postFail.totalWithdrawn, preFail.totalWithdrawn, 'totalWithdrawn is unwound back to what it was before the payout');
   r = await h.admin('GET', '/admin/integrity'); h.eq(r.j.mismatches.length, 0, 'the ledger still agrees', r.j.mismatches);
 
+  // ---- bank accounts: BankPay's Uganda banks, only while BankPay sends the payouts
+  h.eq([bankpay.UG_BANKS.length, bankpay.UG_BANKS.map(b => b.code).join(), new Set(bankpay.UG_BANKS.map(b => b.name)).size], [29, Array.from({ length: 29 }, (_, i) => i + 1).join(), 29], 'the 29 banks carry codes 1 to 29');
+  h.ok(bankpay.UG_BANKS.every(b => /^[A-Za-z ]+$/.test(b.sent)), 'the names sent are plain letters');
+  r = await h.get(ug, '/bank/supported-banks'); h.eq(r.j.banks.length, 29, 'members are offered the 29 banks');
+  r = await h.get(ci, '/bank/supported-banks'); h.eq(r.j.banks.length, 0, "none for Côte d'Ivoire");
+  r = await h.post(ug, '/bank/save', { holder: 'T H', network: 'Made Up Bank', phone: '9030001234567' }); h.eq(r.s, 400, 'a bank that is not on the list is refused');
+  r = await h.post(ug, '/bank/save', { holder: 'T H', network: 'Stanbic Bank Uganda', phone: '12' }); h.eq(r.s, 400, 'a too short account number is refused');
+  r = await h.post(ug, '/bank/save', { holder: 'T H', network: 'Stanbic Bank Uganda', phone: '9030 0012-34567' }); h.ok(r.s === 200 && r.j.id, 'a Stanbic account is saved', r.j);
+  r = await h.post(ug, '/bank/save', { holder: 'T H', network: 'Stanbic Bank Uganda', phone: '9030001234567' }); h.eq(r.s, 400, 'the same account twice is refused');
+  r = await h.post(ug, '/bank/save', { holder: 'T H', network: 'Centenary Bank', phone: '9030001234567' }); h.eq(r.s, 200, 'the same number at another bank is fine', r.j);
+  const bwit = () => h.post(ug, '/withdraw/request', { amount: 20000, network: 'Stanbic Bank Uganda', phone: '9030001234567' });
+  r = await bwit(); h.eq(r.s, 200, 'withdraw to the bank', r.j); const wb = r.j.withdrawalId || r.j.id, bnet = r.j.net, seen0 = fake.seen.draw.length;
+  await set('ug', { withdrawMethod: 'marzpay' });
+  r = await proc(wb); h.ok(r.s === 400 && /only BankPay can send it/.test(r.j.message), 'MarzPay is never handed a BankPay bank', r.j);
+  await set('ug', { withdrawMethod: 'pesajet' }); r = await proc(wb); h.ok(r.s === 400 && /only BankPay can send it/.test(r.j.message), 'nor PesaJet', r.j);
+  w = await row(wb); h.eq([w.status, fake.seen.draw.length], ['pending', seen0], 'it stays Pending, nothing sent');
+  r = await h.get(ug, '/bank/supported-banks'); h.eq(r.j.banks.length, 0, 'and the banks are no longer offered');
+  r = await h.post(ug, '/bank/save', { holder: 'T H', network: 'KCB Bank Uganda', phone: '2200334455' }); h.ok(r.s === 400 && /not available/.test(r.j.message), 'nor saved', r.j);
+  await set('ug', { withdrawMethod: 'follow' });
+  r = await proc(wb); h.eq(r.s, 200, 'BankPay sends it', r.j);
+  { const x = fake.seen.draw[fake.seen.draw.length - 1]; h.eq([fake.seen.draw.length, x.amount, x.bankno, x.bankname, x.cardnumber, x.accountname, x.mobile], [seen0 + 1, bnet + '.00', '23', 'Stanbic Bank Uganda Limited', '9030001234567', 'T H', ug.phone.replace(/\D/g, '').slice(-9)], 'BankPay got bank code 23, the account number, the holder and the member phone', x); }
+  w = await row(wb); h.eq([w.status, w.network, w.phone, w.holder], ['processing', 'Stanbic Bank Uganda', '9030001234567', 'T H'], 'admin sees the bank, account and name');
+  await sendForm('/bankpay/payout-notify', pn({ amount: String(bnet) }, w.bankpayOrderId)); await h.sleep(400); w = await row(wb); h.eq(w.status, 'processed', 'a paid notice finishes it');
+  await set('ug', { bankpayBanksOn: false }); r = await bwit(); h.ok(r.s === 400 && r.j.code === 'BANK_OFF', 'switched off in admin: no new bank withdrawal', r.j); await set('ug', { bankpayBanksOn: true });
+  r = await h.admin('GET', '/admin/integrity'); h.eq(r.j.mismatches.length, 0, 'the ledger agrees after a bank payout', r.j.mismatches);
+
   // admin card
   r = await h.admin('POST', '/admin/bankpay', {}, 'ug'); h.ok(r.s === 200 && r.j.configured === true && r.j.selected === true && /\/bankpay\/notify$/.test(r.j.notifyUrl), 'the admin card shows it connected and in use', r.j);
   h.ok(!JSON.stringify(r.j).includes(KEY), 'and never carries the key');

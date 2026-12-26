@@ -843,3 +843,15 @@ html[lang=fr] .promo .txt h3{max-width:88%}
 .fee-rates .fr-r.on{background:linear-gradient(90deg,#c0121f,#a30d19);color:#fff;font-weight:700}
 .fee-rates .fr-r.on em,.fee-rates .fr-r.on b{color:#fff}
 .sheet.fee-sheet .btn{flex:none}
+.bank-pick{width:100%;border:0;text-align:left;cursor:pointer;color:var(--ink)}
+.bank-pick .bp-t{flex:1;min-width:0;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bank-pick .bp-t.ph{color:var(--muted-2);font-weight:400}
+.sheet.bank-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(620px,86vh)}
+.bank-sheet .input{flex:none}
+.bk-list{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin-top:10px}
+.bk-r{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:6px 4px;border:0;border-bottom:1px solid #eee3cb;background:transparent;text-align:left;cursor:pointer;color:var(--ink)}
+.bk-r:last-child{border-bottom:0}
+.bk-i{width:32px;height:32px;flex:none;border-radius:9px;display:grid;place-items:center;color:#fff;background:#24457a}
+.bk-n{flex:1;min-width:0;font-size:13px;font-weight:600}
+.bk-r.on .bk-n,.bk-r.on>svg{color:var(--red-500)}
+.bk-r:active{background:#f7eedb}

@@ -922,7 +922,7 @@ const DEFAULT_SETTINGS = {
   // read this field raw -- always go through depositProvider().
   depositMethod: 'marzpay',
   // BankPay (Uganda): the payment type its hosted page is opened with, the email its payout form needs (a contact address, not a secret) and whether the wallet number is sent with a leading 0.
-  bankpayBankcode: 'bank', bankpayPayoutEmail: '', bankpayPayoutZero: true,
+  bankpayBankcode: 'bank', bankpayPayoutEmail: '', bankpayPayoutZero: true, bankpayBanksOn: true,   // bankpayBanksOn: members may withdraw to a bank account (only while BankPay sends the payouts)
   // Owner, after the first version tied payouts to depositMethod: "yeah it
   // can also work and vice versa" -- so the two directions are separable.
   // 'follow' keeps the original behaviour (payouts do whatever deposits do,
@@ -1878,6 +1878,8 @@ function depositSenderPhone(body, accountPhone, keys) {
 // MTN / Airtel stay in NETWORK_NAMES only so an account saved long ago keeps being read as mobile money.
 // Which payout accounts a member can save: the country's own wallets (Uganda: MTN Mobile Money, Airtel Money; Côte d'Ivoire: Wave).
 function payoutTypes() { return currentRegion().payoutTypes || {}; }
+// The banks a member can withdraw to: BankPay's own Uganda list, offered only while BankPay is the one that sends the payouts (MarzPay and PesaJet pay phones only here).
+function payoutBanks(sett) { return withdrawProvider(sett) === 'bankpay' && sett.bankpayBanksOn !== false ? bankpay.UG_BANKS.map(b => b.name) : []; }
 const NETWORK_NAMES = new Set(['Wave', 'MTN Mobile Money', 'Airtel Money']);
 const MAX_MONEY_AMOUNT = 999_999_999;
 // The most spins one purchase can ever grant. Used in TWO places that must
@@ -3991,6 +3993,7 @@ app.get('/public/settings', async (req, res) => {
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
       payoutManual: payoutIsManual(s),
+      payoutBanks: payoutBanks(s),
       // RESOLVED, not a raw setting: deposits are only real if a gateway can
       // actually reach this country's phone numbers. Sending an unresolved
       // flag would show a Kenyan member a recharge option that fails at the
@@ -5965,7 +5968,10 @@ async function bankpaySendWithdrawal({ witRef, wit, withdrawalId, processedBy, s
   if (!cfg) return { code: 400, body: { status: 'error', message: 'BankPay is not connected on this server (the merchant id and key are not set). Withdrawals stay pending.' } };
   const amount = Number(wit.net) || 0;
   if (!(amount > 0)) return { code: 400, body: { status: 'error', message: 'This withdrawal has no amount.' } };
-  const rec = bankpay.ugRecipient(wit.network, wit.phone, sett.bankpayPayoutZero !== false);
+  const toBank = !!bankpay.ugBank(wit.network);
+  let ownPhone = ''; if (toBank) { const o = await db.collection('users').doc(wit.userId).get(); ownPhone = (o.exists && o.data().phone) || ''; }
+  const rec = bankpay.ugRecipient(wit.network, wit.phone, sett.bankpayPayoutZero !== false, ownPhone);
+  if (!rec && toBank) return { code: 400, body: { status: 'error', message: 'BankPay cannot pay this bank account: the account number or the member\'s own phone number is not valid. This withdrawal is to "' + String(wit.network) + ' ' + String(wit.phone || '') + '". Use Paid by hand.' } };
   if (!rec) return { code: 400, body: { status: 'error', message: 'BankPay can only pay an MTN Mobile Money or Airtel Money number (nine digits starting with 7). This withdrawal is to "' + String(wit.network || '') + ' ' + String(wit.phone || '') + '". Use Paid by hand.' } };
   const email = String(sett.bankpayPayoutEmail || '').trim();
   if (!email) return { code: 400, body: { status: 'error', message: 'Set the BankPay payout email in Admin > Payment first: BankPay asks for one with every payout.' } };
@@ -6017,7 +6023,7 @@ async function bankpaySendWithdrawal({ witRef, wit, withdrawalId, processedBy, s
     const txSnap = await db.collection('transactions').where('withdrawalId', '==', withdrawalId).limit(1).get();
     if (!txSnap.empty) await txSnap.docs[0].ref.updateIf({ status: 'pending' }, { status: 'processing' });
   } catch (txErr) { console.warn('Process tx update (non-critical):', txErr.message); }
-  return { code: 200, body: { status: 'success', sandbox: false, message: `Sending ${fmtMoney(wit.net)} to ${wit.phone}` }, meta: { amount: wit.net, dest: wit.phone, userId: wit.userId } };
+  return { code: 200, body: { status: 'success', sandbox: false, message: `Sending ${fmtMoney(wit.net)} to ${toBank ? wit.network + ' ' : ''}${wit.phone}` }, meta: { amount: wit.net, dest: wit.phone, userId: wit.userId } };
 }
 app.post('/bankpay/payout-notify', async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -6062,7 +6068,7 @@ app.post('/admin/bankpay', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const sett = await getSettings(), base = bankpayBase(req);
-    res.json({ status: 'success', configured: !!bankpayCfg(sett), selected: depositProvider(sett) === 'bankpay' || withdrawProvider(sett) === 'bankpay', bankcode: String(sett.bankpayBankcode || 'bank'), payoutEmail: String(sett.bankpayPayoutEmail || ''), payoutZero: sett.bankpayPayoutZero !== false,
+    res.json({ status: 'success', configured: !!bankpayCfg(sett), selected: depositProvider(sett) === 'bankpay' || withdrawProvider(sett) === 'bankpay', bankcode: String(sett.bankpayBankcode || 'bank'), payoutEmail: String(sett.bankpayPayoutEmail || ''), payoutZero: sett.bankpayPayoutZero !== false, banksOn: sett.bankpayBanksOn !== false, banks: bankpay.UG_BANKS.length,
       notifyUrl: base + '/bankpay/notify', payoutNotifyUrl: base + '/bankpay/payout-notify', serverIp: '' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not read BankPay' }); }
 });
@@ -7351,6 +7357,7 @@ app.post('/withdraw/request', async (req, res) => {
     const destValue = NETWORK_NAMES.has(rawNetwork) ? cleanPhone(req.body.phone || '') : String(req.body.phone || '').replace(/\s+/g, '').trim();
     if (!destValue) return res.status(400).json({ status: 'error', message: 'Bind a withdrawal account first.' });
     const sett = await getSettings();
+    if (bankpay.ugBank(rawNetwork) && !payoutBanks(sett).includes(rawNetwork)) return res.status(400).json({ status: 'error', code: 'BANK_OFF', message: 'Bank withdrawals are not available right now. Choose a mobile money account.' });
     // The withdraw window, enforced HERE and not only shown in the app.
     // Owner: "one withdrawal time should be SETTABLE IN ADMIN, such that when
     // one tries to withdrawal he sees, that withdrawals start from this time
@@ -7738,7 +7745,10 @@ async function _processWithdrawalNow(withdrawalId, processedBy) {
     if (owner.exists && owner.data().status === 'banned')
       return { code: 409, body: { status: 'error', message: 'This member is suspended, so the payout was not sent. Reject it to refund them, or unban the account first.' } };
 
-    if (isBankNetwork(wit.network)) {
+    // A bank from BankPay's list can only be paid by BankPay (its codes mean nothing to the other gateways).
+    if (bankpay.ugBank(wit.network) && withdrawProvider(settNow) !== 'bankpay')
+      return { code: 400, body: { status: 'error', message: 'This withdrawal is to a bank (' + wit.network + '), and only BankPay can send it. Choose BankPay for withdrawals in Admin > Payment, or choose By hand and send it yourself. Nothing was sent.' } };
+    if (isBankNetwork(wit.network) && withdrawProvider(settNow) !== 'bankpay') {
       // Bank transfer payout -- always MarzPay, never PesaJet (bank
       // transfer is not a PesaJet product), so this branch runs regardless
       // of withdrawProvider()'s own setting. Same "write the marker before
@@ -8366,7 +8376,7 @@ app.post('/pesajet/webhook', async (req, res) => {
 app.get('/bank/supported-banks', async (req, res) => {
   const userId = await verifyAuth(req);
   if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  res.json({ status: 'success', banks: Object.keys(payoutTypes()).filter(k => payoutTypes()[k] === 'bank') });
+  res.json({ status: 'success', banks: payoutBanks(await getSettings()) });
 });
 const MAX_SAVED_PAYOUT_ACCOUNTS = 10;
 app.post('/bank/save', async (req, res) => {
@@ -8375,8 +8385,9 @@ app.post('/bank/save', async (req, res) => {
   const holder = stripHtml(req.body.holder);
   const rawNetwork = String(req.body.network || '').trim();
   if (!holder || !rawNetwork) return res.status(400).json({ status: 'error', message: 'Fill in all fields' });
-  if (!Object.prototype.hasOwnProperty.call(payoutTypes(), rawNetwork))
-    return res.status(400).json({ status: 'error', message: 'Choose ' + Object.keys(payoutTypes()).join(' or ') + '.' });
+  const banksNow = payoutBanks(await getSettings()), isBank = banksNow.includes(rawNetwork);
+  if (!isBank && !Object.prototype.hasOwnProperty.call(payoutTypes(), rawNetwork))
+    return res.status(400).json({ status: 'error', message: bankpay.ugBank(rawNetwork) ? 'Bank withdrawals are not available right now. Choose a mobile money account.' : 'Choose ' + Object.keys(payoutTypes()).concat(banksNow.length ? ['a bank from the list'] : []).join(' or ') + '.' });
   const isMobileMoney = payoutTypes()[rawNetwork] === 'wallet';
   // Owner: "so some bank account exceed character limit so no capping of
   // characters please" -- cleanPhone() enforces this region's phone SHAPE
@@ -8391,8 +8402,8 @@ app.post('/bank/save', async (req, res) => {
     destValue = cleanPhone(req.body.phone || '');
     if (!destValue) return res.status(400).json({ status: 'error', message: badPhoneMessage() });
   } else {
-    destValue = String(req.body.phone || req.body.accountNumber || '').replace(/\s+/g, '').trim();
-    if (!/^[A-Za-z0-9]{4,34}$/.test(destValue)) return res.status(400).json({ status: 'error', message: 'Enter a valid bank account number' });
+    destValue = String(req.body.phone || req.body.accountNumber || '').replace(/[\s-]+/g, '').trim();
+    if (!/^[A-Za-z0-9]{6,34}$/.test(destValue)) return res.status(400).json({ status: 'error', message: 'Enter a valid bank account number' });
   }
   try {
     const uSnap = await db.collection('users').doc(userId).get();
@@ -8427,18 +8438,20 @@ app.post('/bank/save', async (req, res) => {
     // Wave payouts are made by hand by the admin (no gateway check to run here).
     // Saving/removing a payout destination here doesn't move any money by
     // itself -- see /withdraw/request for the actual money-moving path.
+    let savedId = '';
     const dup = await withLock('bank-save:' + userId, async () => {
-      const dupSnap = await db.collection('bankAccounts').where('userId', '==', userId).where('phone', '==', destValue).limit(1).get();
-      if (!dupSnap.empty) return true;
+      const dupSnap = await db.collection('bankAccounts').where('userId', '==', userId).where('phone', '==', destValue).limit(MAX_SAVED_PAYOUT_ACCOUNTS + 1).get();
+      if (dupSnap.docs.some(d => !isBank || d.data().network === rawNetwork)) return true;   // two banks may use the same account number
       // Bounded so one account cannot fill the table with saved destinations.
       const mine = await db.collection('bankAccounts').where('userId', '==', userId).limit(MAX_SAVED_PAYOUT_ACCOUNTS + 1).get();
       if (mine.size >= MAX_SAVED_PAYOUT_ACCOUNTS) return 'limit';
-      await db.collection('bankAccounts').add({ userId, holder: verifiedHolder, network: rawNetwork, phone: destValue, createdAt: FieldValue.serverTimestamp() });
+      const made = await db.collection('bankAccounts').add({ userId, holder: verifiedHolder, network: rawNetwork, phone: destValue, createdAt: FieldValue.serverTimestamp() });
+      savedId = made.id;
       return false;
     });
     if (dup === 'limit') return res.status(400).json({ status: 'error', message: `You can save up to ${MAX_SAVED_PAYOUT_ACCOUNTS} withdrawal accounts. Remove one first.` });
     if (dup) return res.status(400).json({ status: 'error', message: 'This account is already saved as a withdrawal account.' });
-    res.json({ status: 'success' });
+    res.json({ status: 'success', id: savedId });
   } catch (e) {
     res.status(500).json({ status: 'error', message: 'Could not save the withdrawal account' });
   }
@@ -9628,6 +9641,7 @@ app.post('/admin/settings/update', async (req, res) => {
       return res.status(400).json({ status: 'error', message: `withdrawMethod must be 'follow', 'marzpay', 'pesajet', 'bankpay' or 'manual'` });
     if ('bankpayBankcode' in updates) { const c = String(updates.bankpayBankcode == null ? '' : updates.bankpayBankcode).trim(); if (!/^[A-Za-z0-9_-]{1,20}$/.test(c)) return res.status(400).json({ status: 'error', message: 'The BankPay payment type must be letters or digits (the default is bank).' }); updates.bankpayBankcode = c; }
     if ('bankpayPayoutEmail' in updates) { const m = String(updates.bankpayPayoutEmail == null ? '' : updates.bankpayPayoutEmail).trim(); if (m && !/^[^\s@]{1,64}@[^\s@]{1,120}\.[^\s@]{2,20}$/.test(m)) return res.status(400).json({ status: 'error', message: 'The payout email address does not look right.' }); updates.bankpayPayoutEmail = m; }
+    if ('bankpayBanksOn' in updates) updates.bankpayBanksOn = updates.bankpayBanksOn === true || updates.bankpayBanksOn === 'true';
     if ('bankpayPayoutZero' in updates) updates.bankpayPayoutZero = updates.bankpayPayoutZero === true || updates.bankpayPayoutZero === 'true';
     // Stamped whenever the admin saves either announcement field, so the
     // Home screen's inline "Latest Announcement" row can show a real date

@@ -84,7 +84,7 @@ function context(db, extra={}) {
     app:{post:(p,fn) => routes.set(p,fn)},
     _withdrawInFlight:new Set(), _lockTails:new Map(),
     withUserRegion:async(_u,fn)=>fn(), inRowRegion:async(_r,fn)=>fn(), inDocRegion:async(_c,_i,fn)=>fn(),
-    getSettings:async() => ({}), payoutIsManual:() => false, isBankNetwork:() => false,
+    getSettings:async() => ({}), payoutIsManual:() => false, isBankNetwork:() => false, bankpay:require('./bankpay.js'),
     withdrawProvider:() => 'marzpay', fmtMoney:n => 'UGX ' + n,
     PUBLIC_URL:'https://invalid.example', MARZPAY_BASE:'https://invalid.example',
     NETWORK_NAMES:new Set(['MTN Mobile Money', 'Airtel Money']),

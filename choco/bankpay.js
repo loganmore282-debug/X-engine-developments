@@ -136,7 +136,27 @@ function payoutForm(cfg, o) {
 // Uganda wallets. BankPay's own Uganda bank list gives MTN the code 30 and Airtel the code 31 (the doc's "bankno"); cardnumber is the wallet number
 // ("0" + nine digits, e.g. 0771234567, unless the admin turns the zero off) and mobile is the nine digits.
 const UG_WALLETS = { 'MTN Mobile Money': { bankname: 'MTN', bankno: '30' }, 'Airtel Money': { bankname: 'AIRTEL', bankno: '31' } };
-function ugRecipient(network, phone, zero) {
+// The 29 Uganda banks of the same list (code = the doc's "bankno"). `name` is what members see and what is saved with their account, so never rename one: add a new row.
+const UG_BANKS = Object.freeze([
+  [1, 'Absa Bank Uganda', 'Absa Bank Uganda Limited'], [2, 'Bank of Africa Uganda', 'Bank of Africa Uganda Limited'], [3, 'BRAC Uganda Bank', 'BRAC Uganda Bank Limited'], [4, 'Centenary Bank', 'Centenary Bank'],
+  [5, 'Cairo Bank Uganda', 'Cairo Bank Uganda'], [6, 'DFCU Bank', 'DFCU Bank'], [7, 'Diamond Trust Bank (DTB)', 'Diamond Trust Bank'], [8, 'Equity Bank Uganda', 'Equity Bank Uganda Limited'],
+  [9, 'Ecobank Uganda', 'ECObank Uganda'], [10, 'Exim Bank Uganda', 'Exim Bank Uganda'], [11, 'EFC Uganda', 'EFC Uganda Limited'], [12, 'Finance Trust Bank', 'Finance Trust Bank'],
+  [13, 'FINCA Uganda', 'Foundation of International Community Assistance Uganda'], [14, 'Guaranty Trust Bank (GTBank)', 'Guaranty Trust Bank Uganda'], [15, 'Housing Finance Bank', 'Housing Finance Bank'],
+  [16, 'I&M Bank Uganda', 'I M Bank Uganda'], [17, 'KCB Bank Uganda', 'KCB Bank Uganda Limited'], [18, 'Mercantile Credit Bank', 'Mercantile Credit Bank'], [19, 'NCBA Bank Uganda', 'NCBA Bank Uganda'],
+  [20, 'Opportunity Bank Uganda', 'Opportunity Bank Uganda Limited'], [21, 'Pride Microfinance', 'Pride Microfinance Ltd'], [22, 'PostBank Uganda', 'PostBank Uganda'], [23, 'Stanbic Bank Uganda', 'Stanbic Bank Uganda Limited'],
+  [24, 'Standard Chartered Uganda', 'Standard Chartered Uganda'], [25, 'Tropical Bank', 'Tropical Bank'], [26, 'Salaam Bank Uganda', 'Salaam Bank Uganda'], [27, 'UGAFODE Microfinance', 'UGAFODE Microfinance Limited'],
+  [28, 'United Bank for Africa (UBA)', 'United Bank for Africa'], [29, 'Wazalendo SACCO', 'Wazalendo Savings and Credit Cooperative Society'],
+].map(([code, name, sent]) => Object.freeze({ code: String(code), name, sent })));
+const UG_BANK_BY_NAME = new Map(UG_BANKS.map(b => [b.name, b]));
+const ugBank = network => UG_BANK_BY_NAME.get(String(network || '')) || null;
+// memberPhone: the member's own number. A bank payout has no wallet number, but BankPay asks for the recipient's mobile with every payout.
+function ugRecipient(network, phone, zero, memberPhone) {
+  const bank = ugBank(network);
+  if (bank) {
+    const acct = String(phone || '').replace(/[\s-]/g, ''), own = ugRecipient('MTN Mobile Money', memberPhone);
+    if (!/^[A-Za-z0-9]{6,34}$/.test(acct) || !own) return null;
+    return { bank: true, bankname: bank.sent, bankno: bank.code, cardnumber: acct, mobile: own.mobile };
+  }
   const w = UG_WALLETS[String(network || '')];
   if (!w) return null;
   let d = String(phone || '').replace(/\D/g, '');
@@ -194,4 +214,4 @@ async function getBalance(cfg, fetchImpl) {
   } catch (e) { return { ok: false }; }
 }
 
-module.exports = { sign, signString, verifyNotify, applyDate, money2, amountText, orderForm, createOrder, queryOrder, NOTIFY_FIELDS, PAYOUT_NOTIFY_FIELDS, verifyPayoutNotify, ugRecipient, UG_WALLETS, payoutForm, createPayout, queryPayout, getBalance };
+module.exports = { sign, signString, verifyNotify, applyDate, money2, amountText, orderForm, createOrder, queryOrder, NOTIFY_FIELDS, PAYOUT_NOTIFY_FIELDS, verifyPayoutNotify, UG_BANKS, ugBank, ugRecipient, UG_WALLETS, payoutForm, createPayout, queryPayout, getBalance };

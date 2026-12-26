@@ -34,12 +34,12 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const rows = existing.map((p, i) => ({ id: 'b' + i, userId: 'u1', phone: p })); let added = 0, code = 200, body;
     const chain = (list, f = []) => ({ where: (k, o, v) => chain(list, [...f, [k, v]]), limit: () => chain(list, f),
       get: async () => { const got = list.filter(r => f.every(([k, v]) => r[k] === v)); return { empty: !got.length, size: got.length, docs: got.map(r => ({ id: r.id, data: () => r })) }; } });
-    const db = { collection: n => n === 'bankAccounts' ? { ...chain(rows), add: async () => { added++; } } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ phone: '0700000000', status: 'active' }) }) }) } };
+    const db = { collection: n => n === 'bankAccounts' ? { ...chain(rows), add: async () => { added++; return { id: 'new' }; } } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ phone: '0700000000', status: 'active' }) }) }) } };
     let handler; const app = { post: (p, h) => { if (p === '/bank/save') handler = h; } };
     const i = src.indexOf('const MAX_SAVED_PAYOUT_ACCOUNTS'), j = src.indexOf('app.get(\'/bank/list\'');
-    new Function('app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'payoutTypes', 'NETWORK_NAMES', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue',
+    new Function('app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'payoutTypes', 'NETWORK_NAMES', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue', 'payoutBanks', 'bankpay',
       src.slice(i, j))(app, db, async () => 'u1', s => String(s || '').trim(), { 'Wave': 'wallet' }, () => ({ 'Wave': 'wallet' }), new Set(['Wave']), p => String(p).replace(/\D/g, ''), () => 'bad phone',
-      async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 });
+      async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 }, () => [], require('./bankpay.js'));
     const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
     await handler({ body: { holder: 'A B', network, phone } }, res); return { code, body, added };
   }

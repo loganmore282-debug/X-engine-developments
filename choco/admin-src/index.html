@@ -3662,6 +3662,8 @@ async function loadBankpayCard(){
     <label>Payout email <span class="muted">(BankPay asks for one with every payout; any address you read)</span></label><input id="bpMail" type="email" value="${esc(d.payoutEmail)}" placeholder="payouts@yourdomain.com">
     <div class="switch-row" style="margin-top:8px"><span><b>Send the wallet number with a leading 0</b> <span class="muted">(0771234567; turn off to send 771234567)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="bpZero" ${d.payoutZero?'checked':''} style="width:auto"></label></div>
+    <div class="switch-row" style="margin-top:8px"><span><b>Let members withdraw to a bank account</b> <span class="muted">(${Number(d.banks)||0} Uganda banks; shown to members only while withdrawals are sent by BankPay)</span></span>
+      <label style="width:auto;margin:0"><input type="checkbox" id="bpBanks" ${d.banksOn?'checked':''} style="width:auto"></label></div>
     <button class="btn block" id="bpSave" style="margin-top:10px">Save BankPay settings</button>
     <p class="muted" style="font-size:12px;margin:14px 0 4px"><b>Latest calls from BankPay</b> <span class="muted">(if this stays empty after a payment, BankPay cannot reach the notice address)</span></p>
     <div class="table-scroll"><table><thead><tr><th>Time</th><th>Kind</th><th>Order</th><th>What we did</th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td>${esc(new Date(r.at).toLocaleString())}</td><td>${esc(r.kind||'')}</td><td>${esc(r.order||'')}</td><td>${esc(r.result||'')}</td></tr>`).join(''):'<tr><td colspan="4" class="muted">No calls yet.</td></tr>'}</tbody></table></div>`;
@@ -3673,7 +3675,7 @@ async function loadBankpayCard(){
   showBal(false);
   $('bpBalBtn').addEventListener('click',()=>showBal(true));
   $('bpSave').addEventListener('click',async()=>{
-    const r=await api('/admin/settings/update',{settings:{bankpayBankcode:$('bpCode').value.trim(),bankpayPayoutEmail:$('bpMail').value.trim(),bankpayPayoutZero:$('bpZero').checked}});
+    const r=await api('/admin/settings/update',{settings:{bankpayBankcode:$('bpCode').value.trim(),bankpayPayoutEmail:$('bpMail').value.trim(),bankpayPayoutZero:$('bpZero').checked,bankpayBanksOn:$('bpBanks').checked}});
     toast(r.status==='success'?'BankPay settings saved':(r.message||'Failed'),r.status==='success'?'ok':'err');
   });
 }
