@@ -12842,7 +12842,7 @@ async function capUgandaWithdrawal() {
   return hit;
 }
 // ONCE: the owner's five VIP levels for Uganda ("add them", 2026-12-26). They replace what was there; later edits in admin stay.
-const UG_VIP = [['Bronze', 0, 0, 0, 'Daily check-in and Lucky Draw'], ['Silver', 250000, 0, 200000, ''], ['Gold', 700000, 1, 500000, 'Extra 1% on team commission'], ['Platinum', 1500000, 1, 1000000, 'Extra 1% on team commission'], ['Diamond', 4000000, 2, 2000000, 'Extra 2% on team commission']];
+const UG_VIP = [['Bronze', 0, 0, 0, 'Daily check-in and Lucky Draw'], ['Silver', 250000, 1, 200000, 'Extra 1% on team commission'], ['Gold', 700000, 2, 500000, 'Extra 2% on team commission'], ['Platinum', 1500000, 3, 1000000, 'Extra 3% on team commission'], ['Diamond', 4000000, 5, 2000000, 'Extra 5% on team commission']];
 async function seedUgandaVip() {
   if (process.env.CHOCO_OWNER_SEED === '0') return false;
   const mark = db.collection('meta').doc('ugVip20261226'); if ((await mark.get()).exists) return false;
@@ -12850,6 +12850,21 @@ async function seedUgandaVip() {
   await db.collection('settings').doc(settingsDocId('ug')).set({ vipCfg: { metric: 'investment', levels } }, { merge: true });
   _settingsCacheTs = 0; await mark.set({ ranAt: Date.now() });
   return true;
+}
+// ONCE: the first version of those levels lowered the extra commission to 0/0/1/1/2; the owner wanted the earlier 0/1/2/3/5 back. A figure or text typed since stays.
+async function restoreUgandaVipRates() {
+  const mark = db.collection('meta').doc('ugVipRates20261226'); if ((await mark.get()).exists) return false;
+  const ref = db.collection('settings').doc(settingsDocId('ug')), snap = await ref.get(), cfg = snap.exists ? snap.data().vipCfg : null, was = [0, 0, 1, 1, 2]; let hit = false;
+  if (cfg && Array.isArray(cfg.levels) && process.env.CHOCO_OWNER_SEED !== '0') {
+    const levels = cfg.levels.map((l, i) => {
+      const u = UG_VIP[i]; if (!u || i === 0 || l.name !== u[0] || Number(l.extraCommissionPct) !== was[i]) return l;
+      hit = true; const old = was[i] ? 'Extra ' + was[i] + '% on team commission' : '', perks = l.perks || [];
+      return Object.assign({}, l, { extraCommissionPct: u[2], perks: old ? perks.map(p => (p === old ? u[4] : p)) : (perks.length ? perks : [u[4]]) });
+    });
+    if (hit) { await ref.set({ vipCfg: Object.assign({}, cfg, { levels }) }, { merge: true }); _settingsCacheTs = 0; }
+  }
+  await mark.set({ ranAt: Date.now(), changed: hit });
+  return hit;
 }
 connectMongo(MONGODB_URI)
   .then(() => {
@@ -12862,7 +12877,7 @@ connectMongo(MONGODB_URI)
     retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message))
       .then(() => seedUgandaRewards()).then(o => { if (o) console.log('Uganda points shop added: ' + JSON.stringify(o)); }).catch(e => console.error('Uganda points shop skipped:', e.message));   // after the prices: product points follow the price
     capUgandaWithdrawal().then(y => { if (y) console.log('Uganda fee table now ends at UGX 5,000,000'); }).catch(e => console.error('Uganda withdrawal cap skipped:', e.message));
-    seedUgandaVip().then(y => { if (y) console.log('Uganda VIP levels added'); }).catch(e => console.error('Uganda VIP levels skipped:', e.message));
+    seedUgandaVip().then(y => { if (y) console.log('Uganda VIP levels added'); return restoreUgandaVipRates(); }).then(y => { if (y) console.log('Uganda VIP commission extras restored'); }).catch(e => console.error('Uganda VIP levels skipped:', e.message));
     retuneUgandaMinimums().then(k => { if (k.length) console.log('Uganda minimums updated: ' + k.join(', ')); }).catch(e => console.error('Uganda minimums skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;

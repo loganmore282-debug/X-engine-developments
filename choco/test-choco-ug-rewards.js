@@ -12,7 +12,7 @@ const WANT = ['Cash Voucher UGX 1,100|cash|100|1100|100|2', 'Cash Voucher UGX 6,
   h.eq(P(await h.fullConfig('ci')).exchange.pointsPer, 10, 'Cote d\'Ivoire keeps its own rate'); h.eq((await h.admin('GET', '/admin/redeem/list', null, 'ci')).j.items.length, 0, 'and gets no rewards');
   const prods = (await h.call('GET', '/public/products?region=ug')).j.products; h.ok(prods.length === 12 && prods.every(p => p.points === p.price / 1000), 'every product gives 1 point per UGX 1,000', prods.map(p => [p.price, p.points]));
   // the VIP levels, and the maximum withdrawal they add to
-  const V = async rk => { const x = await h.fullConfig(rk); return (x.config || x).vip || x.vip; }; h.eq((await V('ug')).levels.map(l => [l.name, l.threshold, l.extraCommissionPct, l.extraWithdrawLimit, l.salaryEligible]), [['Bronze', 0, 0, 0, true], ['Silver', 250000, 0, 200000, true], ['Gold', 700000, 1, 500000, true], ['Platinum', 1500000, 1, 1000000, true], ['Diamond', 4000000, 2, 2000000, true]], 'the five VIP levels');
+  const V = async rk => { const x = await h.fullConfig(rk); return (x.config || x).vip || x.vip; }; h.eq((await V('ug')).levels.map(l => [l.name, l.threshold, l.extraCommissionPct, l.extraWithdrawLimit, l.salaryEligible]), [['Bronze', 0, 0, 0, true], ['Silver', 250000, 1, 200000, true], ['Gold', 700000, 2, 500000, true], ['Platinum', 1500000, 3, 1000000, true], ['Diamond', 4000000, 5, 2000000, true]], 'the five VIP levels');
   h.eq((await V('ci')).levels[1].threshold, 100000, 'the other country keeps its own');
   // a real member earns and redeems
   const m = await h.signup(h.UG(1), { fund: 2000000 }); let r = await h.post(m, '/invest/create', { tierKey: 'product-5' }); h.ok(r.s === 200, 'buys the 150,000 product', r.j); await h.sleep(500);
@@ -34,5 +34,9 @@ const WANT = ['Cash Voucher UGX 1,100|cash|100|1100|100|2', 'Cash Voucher UGX 6,
   // later edits survive a restart
   r = await h.admin('POST', '/admin/redeem/delete', { id: 'typed' }, 'ug'); h.ok(r.s === 200, 'the owner deletes one'); await h.admin('POST', '/admin/features/config', { section: 'vip', value: { metric: 'investment', levels: [{ name: 'Mine', threshold: 0, salaryEligible: true }] } }, 'ug'); await h.withDb(async () => {}); await h.sleep(800); h.eq((await V('ug')).levels.map(l => l.name), ['Mine'], 'VIP levels edited later stay after a restart');
   h.ok(!(await list()).some(i => i.pointsCost === 500), 'it does not come back after a restart');
+  // a live copy that got the lowered extras (0/0/1/1/2) has 0/1/2/3/5 back, once; a figure typed since stays
+  const mk = (name, threshold, extraCommissionPct, perks) => ({ name, threshold, extraCommissionPct, extraWithdrawLimit: 0, salaryEligible: true, perks });
+  await h.withDb(async st => { await st.collection('settings').updateOne({ _id: 'main-ug' }, { $set: { vipCfg: { metric: 'investment', levels: [mk('Bronze', 0, 0, ['Mine']), mk('Silver', 250000, 0, []), mk('Gold', 700000, 1, ['Extra 1% on team commission']), mk('Platinum', 1500000, 4, ['Four']), mk('Diamond', 4000000, 2, ['Extra 2% on team commission'])] } } }); await st.collection('meta').deleteOne({ _id: 'ugVipRates20261226' }); }); await h.sleep(1000);
+  h.eq((await V('ug')).levels.map(l => [l.extraCommissionPct, (l.perks || []).join()]), [[0, 'Mine'], [1, 'Extra 1% on team commission'], [2, 'Extra 2% on team commission'], [4, 'Four'], [5, 'Extra 5% on team commission']], 'the earlier commission extras are back, with matching benefit lines');
   await h.finish('Uganda points shop');
 })().catch(h.fail);
