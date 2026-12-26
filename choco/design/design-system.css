@@ -873,3 +873,4 @@ html[lang=fr] .promo .txt h3{max-width:88%}
 .bk-n{flex:1;min-width:0;font-size:13px;font-weight:600}
 .bk-r.on .bk-n,.bk-r.on>svg{color:var(--red-500)}
 .bk-r:active{background:#f7eedb}
+.input .logo .ic{color:#fff}

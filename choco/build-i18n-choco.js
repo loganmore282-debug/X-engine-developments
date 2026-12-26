@@ -21,7 +21,7 @@ for (const f of fs.readdirSync(D + 'pages')) {
 }
 const extra = require('./i18n-choco-extra.js');
 const rows = new Map(), pats = new Map();
-const MONEY_EN = /UGX\s[\d,]+/g, MONEY_FR = /[\d\u00a0\u202f ]+\s?FCFA/g;
+const MONEY_EN = /UGX\s[\d,]+/g, MONEY_FR = /\d[\d\u00a0\u202f ]*\s?FCFA/g;
 const SKIP = /^[+\-]?\s*[\d\s.,:/#%+\-]*$/;
 for (const [en, fr] of pairs) {
   if (SKIP.test(en)) continue;
