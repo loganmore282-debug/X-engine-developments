@@ -314,13 +314,14 @@ function sanitizeAllowedOrigins(raw) {
 // belongs to), and reaching the backend at all must not be gated on it.
 // Set only while deploy/preview.sh has the preview by IP address switched on: that one machine address may call the API from the browser.
 // It is read from a one-line file (<data folder>/preview-host, written and removed by preview.sh) on every request, so turning the preview on or off needs no restart and no process settings; PREVIEW_HOST in the environment still works.
-let _previewHostCache = { at: 0, v: '' };
+let _previewHostCache = { at: 0, v: [] };
 function previewHost() {
   const now = Date.now();
   if (now - _previewHostCache.at < 2000) return _previewHostCache.v;
   let v = String(process.env.PREVIEW_HOST || '').trim();
   if (!v) { try { v = fs.readFileSync(path.join(process.env.CHOCO_DATA_DIR || '/srv/choco-data', 'preview-host'), 'utf8').trim(); } catch (_) { v = ''; } }
-  _previewHostCache = { at: now, v: /^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v : '' };
+  let s = ''; try { s = fs.readFileSync(path.join(process.env.CHOCO_DATA_DIR || '/srv/choco-data', 'https-host'), 'utf8').trim().toLowerCase(); } catch (_) {}   // the secure address made by deploy/https-link.sh
+  _previewHostCache = { at: now, v: [/^\d{1,3}(\.\d{1,3}){3}$/.test(v) ? v : '', /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s) ? s : ''].filter(Boolean) };
   return _previewHostCache.v;
 }
 function corsHostAllowed(host) {
@@ -363,7 +364,7 @@ app.use(cors({
       // see _corsExtraHosts.
       if (corsHostAllowed(h)) return cb(null, true);
       if (h === 'localhost' || h === '127.0.0.1') return cb(null, true);
-      { const ph = previewHost(); if (ph && h === ph) return cb(null, true); }   // the temporary preview by IP address (deploy/preview.sh sets PREVIEW_HOST, and removes it again)
+      if (previewHost().includes(h)) return cb(null, true);   // the temporary preview by IP address (deploy/preview.sh sets PREVIEW_HOST, and removes it again)
     } catch (_) {}
     cb(null, false);
   },
@@ -3646,7 +3647,7 @@ async function _payReferralCommissionNow(investmentId, buyerId, amount, basis = 
       // the next reconciler pass sees the wallet token/history and only
       // finishes this marker; it cannot pay again.
       await invRef.update({ commissionPaidLevels: FieldValue.arrayUnion(i) });
-      if (applied) paidAny = true;
+      if (applied) { paidAny = true; tellMember(id, 'com:' + eventKey + ':' + i, 'Team reward', 'You earned {0} from your level {1} team.', [{ m: reward }, i + 1]); }
     }
     // Only close out commissionPending once every unpaid level has been
     // genuinely resolved (paid, or permanently ineligible -- a nonexistent
@@ -6309,6 +6310,7 @@ async function _creditDepositNow(depDoc) {
     // retried webhook/poll must never fire a duplicate push for the same money.
     if (justCredited) {
       markDepositAttemptSucceeded(dep.userId);
+      tellMember(dep.userId, 'dep:' + depDoc.id, 'Deposit received', '{0} has been added to your balance.', [{ m: creditedAmount }]);
       // Names the member so the alert is useful on a lock screen; the lookup is
       // best-effort and never delays or blocks the credit that already happened.
       db.collection('users').doc(String(dep.userId)).get().then(u => {
@@ -7559,6 +7561,7 @@ async function _finalizeWithdrawalTxNow(withdrawalId, outcome, refunded) {
       if (newStatus === 'failed' && refunded) update.amount = 0; // wallet was CONFIRMED refunded in full, zero this row so the ledger sum stays correct
       return txDoc.ref.update(update);
     }));
+    if (newStatus === 'success') { const w = await db.collection('withdrawals').doc(withdrawalId).get(), d = w.exists ? w.data() : {}; tellMember(d.userId, 'wd:' + withdrawalId, 'Withdrawal sent', '{0} has been sent to your payout account.', [{ m: d.net || d.amount || 0 }]); }
   } catch (e) { console.warn('finalizeWithdrawalTransactionRecord (non-critical):', e.message); }
 }
 // Applies the wallet-side refund recorded on a declined withdrawal
@@ -7615,6 +7618,7 @@ async function completeWithdrawalRefund(witRef, userId) {
       }
       console.warn(`Withdrawal refund ${witRef.id} already applied (idempotent retry) -- skipped re-crediting.`);
     }
+    if (applied) tellMember(userId, 'wdback:' + witRef.id, 'Withdrawal not sent', '{0} is back in your balance.', [{ m: fd.refundAmount || 0 }]);
     await witRef.update({ refundPending: FieldValue.delete(), refundAmount: FieldValue.delete(), refundNetToUnwind: FieldValue.delete() }).catch(() => {});
     return true;
   } catch (e) {
@@ -11193,6 +11197,7 @@ app.post('/admin/deposit', async (req, res) => {
       t.update(uRef, { walletBalance: FieldValue.increment(amt) });   // a gift from the owner, NOT a deposit: it never shows in total/team deposits, active members or deposit rewards
       t.set(db.collection('transactions').doc(), { userId, statementId: newStatementId(), type: 'admin_credit', description: creditDesc, amount: amt, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
     }));
+    tellMember(userId, 'credit:' + crypto.randomBytes(8).toString('hex'), 'Balance added', '{0} has been added to your balance.', [{ m: amt }]);
     logAdminAction(req, 'manual_credit', { userId, amount: amt, note });
     res.json({ status: 'success', message: `Credited ${fmtMoney(amt)}` });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
@@ -12852,6 +12857,8 @@ app.post('/admin/migrate-regions', async (req, res) => {
 });
 
 // ── CHOCO MEMBER FEATURES (points, lucky draw tokens, VIP, salary, shop fields, orders, PIN, notifications ...): features.js, contract in CONTRACT.md ──
+// A message in the member's own inbox; it also pops up at the top of the app. Never allowed to disturb the money step that calls it.
+function tellMember(uid, key, title, body, args) { try { if (features && uid) Promise.resolve(features.notify(String(uid), key, 'money', title, body, args)).catch(() => {}); } catch (_) {} }
 features = require('./features')({
   app, db, FieldValue, crypto, verifyAuth, verifyAdmin, verifyOwner, getSettings, dropSettingsCache, currentRegion, currentRegionKey, REGIONS, REGION_KEYS, DEFAULT_REGION_KEY,
   withLock, withRegion, withUserRegion, inRowRegion, nowStr, tsMillis, newStatementId, logAdminAction, fmtMoney, round2, stripHtml, normRegionKey, rowRegion, adminRegionFilter,

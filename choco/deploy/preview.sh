@@ -42,6 +42,7 @@ case "${1:-status}" in
 server {
     listen $APORT;
     server_name _;
+    include ${CHOCO_NGINX_DIR:-/etc/nginx}/choco-preview-redirect*.inc;     # written by https-link.sh: sends this address to the secure one
     root $DIR/user;
     index index.html;
     server_tokens off;

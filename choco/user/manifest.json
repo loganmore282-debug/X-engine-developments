@@ -2,6 +2,7 @@
   "name": "Choco",
   "short_name": "Choco",
   "description": "Choco: buy products, earn daily profit, win in the daily lucky draw and grow your team.",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

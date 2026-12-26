@@ -1,0 +1,40 @@
+'use strict';
+// A new message pops up over the top bar (once, on any page, a tap opens it); dates instead of "Yesterday" / "2 days ago"; the Install button.
+const { chromium } = require('playwright'); const { harness } = require('./test-choco-lib.js'); const h = harness('notif-popup');
+const PW = 'secret123', DAY = 864e5; const up = b => h.call('POST', '/auth/signup', Object.assign({ password: PW }, b));
+(async () => {
+  await h.start(); let r;
+  const a = await up({ phone: '256771000001', username: 'kato256' }), uid = a.j.uid; await h.call('POST', '/register', {}, a.j.token);
+  const un = async () => (await h.call('GET', '/notifications/unread', undefined, a.j.token)).j;
+  // the money messages, through the real routes
+  r = await h.admin('POST', '/admin/deposit', { userId: uid, amount: 700000, note: 'Test' }); h.eq(r.s, 200, 'credit from admin', r.j);
+  await new Promise(f => setTimeout(f, 300)); r = await un(); h.ok(r.latest.some(n => n.title === 'Balance added' && /UGX 700,000 has been added/.test(n.body)), 'a credit from admin makes a message', r);
+  await h.withDb(async st => { const now = Date.now();
+    await st.collection('transactions').insertMany([[0, 'checkin', 'Daily check-in, day 2', 3000, 'success'], [1, 'deposit', 'Deposit: Failed', 540000, 'failed'], [2, 'welcome_bonus', 'Welcome gift', 30000, 'success'], [2, 'checkin', 'Daily check-in, day 1', 3000, 'success']].map(([d, type, description, amount, status], i) => ({ _id: 'tx' + i, userId: uid, type, description, amount, displayAmount: amount, status, createdAt: new Date(now - d * DAY - i * 1000), date: '', time: '10:00' }))); });
+  const br = await chromium.launch(); const errs = [];
+  const ctx = await br.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', hasTouch: true, viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, serviceWorkers: 'block' });
+  const API = 'https://api.choco.example.com', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  await ctx.route(API + '/**', async rt => { const q = rt.request(); if (q.method() === 'OPTIONS') return rt.fulfill({ status: 204, headers: cors }); try { const hd = Object.assign({}, q.headers()); delete hd.host; delete hd['content-length']; const o = await fetch(h.base + q.url().slice(API.length), { method: q.method(), headers: hd, body: q.method() === 'GET' ? undefined : q.postData() }); await rt.fulfill({ status: o.status, headers: Object.assign({ 'content-type': o.headers.get('content-type') || 'application/json' }, cors), body: Buffer.from(await o.arrayBuffer()) }); } catch (_) { await rt.abort().catch(() => {}); } });
+  const srv = require('http').createServer((q, s) => { const f = require('path').join(__dirname, 'user', decodeURIComponent(new URL(q.url, 'http://x').pathname)); let p = f; if (!require('fs').existsSync(p) || require('fs').statSync(p).isDirectory()) p = require('path').join(__dirname, 'user/index.html'); const t = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' }; s.writeHead(200, { 'content-type': t[p.split('.').pop()] || 'application/octet-stream' }); s.end(require('fs').readFileSync(p)); });
+  await new Promise(f => srv.listen(0, '127.0.0.1', f)); const app = 'http://127.0.0.1:' + srv.address().port;
+  const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); const shot = n => process.env.SHOTS ? p.screenshot({ path: process.env.SHOTS + '/' + n + '.png' }) : 0;
+  await p.goto(app); await p.waitForSelector('#loginPane', { state: 'visible', timeout: 20000 }); await p.fill('#loginPhone', 'kato256'); await p.fill('#loginPassword', PW); await p.click('#loginBtn');
+  await p.waitForFunction(() => STATE.account && STATE.account.referralCode, null, { timeout: 20000 });
+  const pop = () => p.evaluate(() => { const e = document.getElementById('npop'), r = e.getBoundingClientRect(); return e.classList.contains('show') ? { t: e.querySelector('b').textContent, s: e.querySelector('small').textContent, top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null; });
+  const gone = () => p.evaluate(() => { uiCloseSheets(true); NPOP.q = []; npopHide(true); });
+  await p.waitForFunction(() => { if (UI.sheets.length) uiCloseSheets(true); return document.querySelector('#npop.show'); }, null, { timeout: 20000 }); let q = await pop(); h.ok(!!q, 'messages waiting from before pop up after logging in', q); await p.waitForTimeout(500); await gone(); await p.waitForTimeout(600);
+  await p.evaluate(() => uiGo('home')); await p.waitForTimeout(1200);
+  r = await h.admin('POST', '/admin/messages/save', { title: 'Merry Christmas from all of us at Choco', body: 'Double tokens today until midnight.\nOpen the wheel and spin.' }); h.eq(r.s, 200, 'admin writes a message', r.j);
+  await p.waitForFunction(() => /Merry Christmas/.test((document.querySelector('#npop.show b') || {}).textContent || ''), null, { timeout: 30000 }); await p.waitForTimeout(500); q = await pop(); await shot('pop');
+  h.ok(q.top >= 0 && q.bottom < 100 && q.left >= 0 && q.right <= 360, 'it sits over the top bar, inside the screen', q); h.ok(/^Double tokens/.test(q.s), 'with its text', q);
+  await p.click('#npop .np-in'); await p.waitForFunction(() => UI.cur === 'notification' && /Open the wheel/.test(document.querySelector('#app').innerText), null, { timeout: 8000 }); h.ok(true, 'a tap opens the message'); await shot('pop-open');
+  await p.evaluate(() => { uiGo('home'); DATA.at.unread = 0; }); await p.waitForTimeout(6000); h.eq(await pop(), null, 'the same message never pops up twice'); await p.reload(); await p.waitForFunction(() => STATE.account && STATE.account.referralCode, null, { timeout: 20000 }); await p.waitForTimeout(3500); h.eq(await pop(), null, 'not after opening the app again either');
+  await p.evaluate(() => { uiCloseSheets(true); uiSheet('<h3>Open</h3>', { id: 'x1' }); npopFeed([{ id: 'n:z', category: 'money', title: 'Later', body: 'b', createdAt: Date.now() + 5 }]); }); await p.waitForTimeout(1300); h.eq(await pop(), null, 'not over an open sheet'); await p.evaluate(() => uiCloseSheets(true)); await p.waitForTimeout(2200); h.eq((await pop() || {}).t, 'Later', 'it comes when the sheet is closed'); await p.click('#npop .np-x'); await p.waitForTimeout(600); h.eq(await pop(), null, 'X closes it');
+  // dates
+  await p.evaluate(() => uiGo('transactions')); await p.waitForTimeout(1500); let t = await p.innerText('#app'); await shot('tx'); h.ok(!/Yesterday|Earlier|days ago|Today/.test(t), 'no Yesterday / Earlier / days ago', t.slice(0, 500));
+  const want = await p.evaluate(() => [0, 1, 2].map(d => uiDateShort(Date.now() - d * 864e5))); const heads = await p.locator('#txList .sec-title h2').allInnerTexts(); h.eq(heads, want, 'one heading for each date'); h.eq(await p.locator('#txList a.row').count(), await p.evaluate(() => STATE.transactions.length), 'every transaction is listed'); h.ok(/\d\d:\d\d (AM|PM)/.test(t), 'with the time on the row');
+  await p.evaluate(() => uiGo('notifications')); await p.waitForTimeout(1500); await shot('inbox'); t = await p.innerText('#ntList'); h.ok(t.includes(want[0]) && !/\b\d+[mhd]\b/.test(t), 'messages show the date', t.slice(0, 300));
+  // install
+  await p.evaluate(() => uiGo('appdownload')); await p.waitForTimeout(1200); await p.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); window._asked = 0; e.prompt = async () => { window._asked++; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); }); await p.click('text=Install now'); await p.waitForTimeout(700); h.eq(await p.evaluate(() => _asked), 1, 'Install now opens the phone\'s install question at once'); await shot('install');
+  h.eq(errs, [], 'no script errors'); await br.close(); srv.close(); await h.finish('notification popup, dates, install');
+})().catch(async e => { console.error(e); await h.fail(e); });

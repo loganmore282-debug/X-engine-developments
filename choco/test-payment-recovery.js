@@ -77,7 +77,7 @@ function seed() {
 function setup(input = seed()) {
   const db = database(input), routes = {};
   let serial = 0;
-  const c = vm.createContext({ db, console:{log(){},warn(){},error(){}},
+  const c = vm.createContext({ tellMember(){}, db, console:{log(){},warn(){},error(){}},
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new Date() },
     features:{ vipExtraPct:()=>0 },
     getSettings:async()=>({commL1:30,commL2:3,commL3:2}),

@@ -1700,6 +1700,12 @@ var LANG_ROWS = [
   ["Enter a valid bank account number.", '', '', "Entrez un numéro de compte bancaire valide.", '', '', ''],
   ["{0} banks in Uganda", '', '', "{0} banques en Ouganda", '', '', ''],
   ["Bank withdrawals are not available right now. Choose a mobile money account.", '', '', "Les retraits vers une banque ne sont pas disponibles pour le moment. Choisissez un compte Mobile Money.", '', '', ''],
+  ["The app is already installed", '', '', "L'application est déjà installée", '', '', ''],
+  ["Installing. Look for the icon on your home screen.", '', '', "Installation en cours. Cherchez l'icône sur votre écran d'accueil.", '', '', ''],
+  ["Tap Share, then Add to Home Screen", '', '', "Touchez Partager, puis Sur l'écran d'accueil", '', '', ''],
+  ["Install from Chrome", '', '', "Installer depuis Chrome", '', '', ''],
+  ["Open this page in Chrome, then tap Install now. If it is already open in Chrome, tap the three dots and choose Install app.", '', '', "Ouvrez cette page dans Chrome, puis touchez Installer. Si elle est déjà ouverte dans Chrome, touchez les trois points et choisissez Installer l'application.", '', '', ''],
+  ["Open in Chrome", '', '', "Ouvrir dans Chrome", '', '', ''],
   ["Share with friends", '', '', "Partager avec des amis", '', '', ''],
   ["Join me on", '', '', "Rejoignez-moi sur", '', '', ''],
   ["Copy link", '', '', "Copier le lien", '', '', ''],
@@ -4028,6 +4034,7 @@ async function liveRefreshVisible(){
       if (changed) { applyBrandName(); try { uiOnSettingsChanged(); } catch (_) {} }
     } else { _liveSettingsAt = 0; ok = false; }
   }
+  if (ok) loadUnread();   // the bell and the message that pops up, on every page (at most every 4 seconds)
   // the open page's own data
   const def = UI_PAGES[UI.cur];
   if (def && def.live && !UI.sheets.length && !UI.dialog) {

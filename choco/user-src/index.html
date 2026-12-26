@@ -19,14 +19,15 @@
 <script>
 /* Preview by IP address (deploy/preview.sh): on a bare IP:port the page and the server answer on that machine's two ports (page port, server = page port + 1).
    Everything the page asks of the placeholder server address is sent there instead. On a real domain this does nothing. */
-(function(){var h=location.hostname;if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||/^127\./.test(h)||!location.port)return;
-var from='https://api.choco.example.com',to=location.protocol+'//'+h+':'+(+location.port+1);
+(function(){var h=location.hostname,from='https://api.choco'+'.example.com',live='https://api.choco.example.com',to=live;   /* deploy/https-link.sh writes the secure address into its copy's `live` */
+if(live===from){if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(h)||/^127\./.test(h)||!location.port)return;to=location.protocol+'//'+h+':'+(+location.port+1);}
 var fix=function(u){return typeof u==='string'&&u.indexOf(from)===0?to+u.slice(from.length):u;};
 var f=window.fetch;window.fetch=function(u,o){return f.call(this,u&&u.url?u:fix(u),o);};
 var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments);a[1]=fix(u);return xo.apply(this,a);};
 if(window.EventSource){var E=window.EventSource;window.EventSource=function(u,c){return new E(fix(u),c);};window.EventSource.prototype=E.prototype;}
 })();
 </script>
+<script>/* Chrome offers the install once, sometimes before the app's own code has started: keep it for the Install button */window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window._installPrompt=e;});</script>
 <meta name="theme-color" content="#fed892">
 <link rel="manifest" href="/manifest.json">
 <!-- The app icon and the share card are both admin-uploadable, which is why the icon points at the server: Chrome reads the icon out of
@@ -236,6 +237,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
 <div id="sheetHost"></div>
 <div id="dialogHost"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="npop" id="npop" role="status" aria-live="polite" data-no-i18n></div>
 <div id="payHost"></div>
 
 <script type="module">

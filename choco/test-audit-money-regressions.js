@@ -78,7 +78,7 @@ function makeDb(seed) {
 function response() { return {code:200,status(n){this.code=n;return this;},json(x){this.body=x;return this;},send(x){this.body=x;return this;}}; }
 function context(db, extra={}) {
   const routes = new Map();
-  const c = vm.createContext({
+  const c = vm.createContext({ tellMember(){},
     db, FieldValue:FV, crypto, Date, Math, Map, Set, Number, String, Boolean, process:{env:{}},
     console:{log(){},warn(){},error(){}}, AbortSignal,
     app:{post:(p,fn) => routes.set(p,fn)},

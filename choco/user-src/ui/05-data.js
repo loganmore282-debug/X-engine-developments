@@ -26,7 +26,7 @@ async function loadOrders(filter, maxAge){
   return dataGet('orders:' + f, '/orders?filter=' + f, r => { STATE.orders = STATE.orders || {}; STATE.orders[f] = { orders: r.orders || [], counts: r.counts || {}, totals: r.totals || {} }; }, maxAge);
 }
 async function loadUnread(){
-  return dataGet('unread', '/notifications/unread', r => { STATE.unread = Number(r.unread) || 0; updateBellBadges(); }, 4000);
+  return dataGet('unread', '/notifications/unread', r => { STATE.unread = Number(r.unread) || 0; updateBellBadges(); npopFeed(r.latest); }, 4000);
 }
 async function loadNotifications(){
   return dataGet('notifications', '/notifications?limit=50', r => { STATE.notifications = r.notifications || []; STATE.unread = Number(r.unread) || 0; updateBellBadges(); }, 0);

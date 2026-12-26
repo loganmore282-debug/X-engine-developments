@@ -266,7 +266,7 @@ function uiReloadSalary(per){ uiGo('salary', { period: per }, { replace: true, f
 // ── NOTIFICATIONS ──
 var NOTIF = { cat: 'all' };
 var NOTIF_KIND = { announcement: ['t-red', 'bell'], money: ['t-green', 'wallet'], reward: ['t-flame', 'gift'], account: ['t-blue', 'user'] };
-function notifShort(ts){ const ms = uiToMs(ts); if (!(ms > 0)) return ''; const d = Math.max(0, Math.floor((uiNow() - ms) / 60000)); if (d < 60) return Math.max(1, d) + (LANG === 'fr' ? ' min' : 'm'); if (d < 1440) return Math.floor(d / 60) + (LANG === 'fr' ? ' h' : 'h'); return Math.floor(d / 1440) + (LANG === 'fr' ? ' j' : 'd'); }
+function notifShort(ts){ return uiToMs(ts) > 0 ? uiDateShort(ts) : ''; }
 function notifListHtml(){
   const all = (STATE.notifications || []).filter(n => NOTIF.cat === 'all' || n.category === NOTIF.cat);
   if (!all.length) return uiEmpty('empty-bell', 'No notifications', 'Messages about your deposits, rewards and account will show up here.', '');
@@ -503,9 +503,16 @@ uiDefine('appdownload', {
   },
   mount(host){ const b = host.querySelector('#dlQr'); if (b) uiQrInto(b, b.getAttribute('data-link'), 'QR code that opens the app'); },
 });
+// Android: the phone's own install question, in one tap. Where the browser offers none (the page opened inside another app, or an iPhone) it says exactly what to do.
 window.promptInstallApp = async function(){
-  if (!window._installPrompt) { notify('Choose Add to Home screen in your browser menu', null, 'info'); return; }
-  window._installPrompt.prompt(); await window._installPrompt.userChoice.catch(() => {}); window._installPrompt = null;
+  if (window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone) return notify('The app is already installed', null, 'ok');
+  for (let i = 0; i < 10 && !window._installPrompt; i++) await new Promise(r => setTimeout(r, 150));
+  const pr = window._installPrompt;
+  if (pr) { window._installPrompt = null; try { await pr.prompt(); const c = await pr.userChoice; if (c && c.outcome === 'accepted') notify('Installing. Look for the icon on your home screen.', null, 'ok'); } catch (_) {} return; }
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1), secure = location.protocol === 'https:';
+  if (ios) { const b = document.querySelector('[data-tab="i"]'); if (b) b.click(); return notify('Tap Share, then Add to Home Screen', null, 'info'); }
+  if (/Android/.test(ua) && secure) return uiSheet('<h3>Install from Chrome</h3><p class="sub">Open this page in Chrome, then tap Install now. If it is already open in Chrome, tap the three dots and choose Install app.</p><a class="btn btn-red btn-lg btn-block mt16" href="' + uiEscAttr('intent://' + location.host + '/#Intent;scheme=https;package=com.android.chrome;end') + '">' + uiIc('download') + 'Open in Chrome</a>', { id: 'installSheet' });
+  notify('Choose Add to Home screen in your browser menu', null, 'info');
 };
 // the short names the old app used
 window.openSupportSheet = window.openHelpSheet = function(){ uiGo('help'); };

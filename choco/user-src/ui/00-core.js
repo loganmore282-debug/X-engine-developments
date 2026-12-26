@@ -37,15 +37,8 @@ function uiMonths(){ return LANG === 'fr' ? ['janv.', 'févr.', 'mars', 'avr.', 
 function uiDateShort(ts){ const d = uiLocal(ts); if (!d) return ''; return (d.getUTCDate() < 10 ? '0' : '') + d.getUTCDate() + ' ' + uiMonths()[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); }
 function uiTimeShort(ts){ const d = uiLocal(ts); if (!d) return ''; return uiClock(d.getUTCHours(), d.getUTCMinutes()); }
 function uiDateTime(ts){ const d = uiLocal(ts); if (!d) return ''; return uiDateShort(ts) + ', ' + uiTimeShort(ts); }
-// "Today, 07:00 PM" / "Yesterday" / "2 days ago" / a date
-function uiWhen(ts){
-  const ms = uiToMs(ts); if (isNaN(ms)) return '';
-  const off = uiOffMs(), day = Math.floor((uiNow() + off) / 864e5), then = Math.floor((ms + off) / 864e5), diff = day - then;
-  if (!(ms > 0)) return '';                                        // no date recorded: say nothing, never "1970"
-  if (diff < -1) return uiDateShort(ms) + ', ' + uiTimeShort(ms);   // a time to come (the next payout) is not "today"
-  if (diff === -1) return 'Tomorrow, ' + uiTimeShort(ms);
-  if (diff === 0) return 'Today, ' + uiTimeShort(ms); if (diff === 1) return 'Yesterday'; if (diff < 7) return diff + ' days ago'; return uiDateShort(ms);
-}
+// Always the date and the time (owner: never "Yesterday" / "2 days ago")
+function uiWhen(ts){ return uiToMs(ts) > 0 ? uiDateTime(ts) : ''; }
 
 // ── Headers (the design's three) ─────────────────────────────────────────────
 function uiBellHtml(cls){
@@ -358,6 +351,33 @@ window.closeNotify = function(){
   const el = document.getElementById('toast'); if (el) el.classList.remove('show');
   const fn = _notifyOnClose; _notifyOnClose = null; if (fn) fn();
 };
+// ── A new message pops up over the top bar of whatever page is open; a tap opens it ──
+var NPOP = { q: [], id: '', timer: 0 };
+function npopSeen(){ try { return JSON.parse(localStorage.getItem('choco_npop_' + (STATE.user && STATE.user.uid || '')) || '{}') || {}; } catch (_) { return {}; } }
+function npopFeed(latest){
+  if (!STATE.user || !Array.isArray(latest) || !latest.length) return;
+  const seen = npopSeen(), ids = seen.ids || [], at = Number(seen.at) || 0;
+  const fresh = latest.filter(n => n && n.id && !ids.includes(n.id) && (Number(n.createdAt) || 0) >= at).reverse();   // the oldest of them first
+  if (!fresh.length) return;
+  try { localStorage.setItem('choco_npop_' + (STATE.user.uid || ''), JSON.stringify({ at: Math.max(at, ...fresh.map(n => Number(n.createdAt) || 0)), ids: ids.concat(fresh.map(n => n.id)).slice(-40) })); } catch (_) {}
+  NPOP.q = NPOP.q.concat(fresh.filter(n => !NPOP.q.some(x => x.id === n.id))).slice(-3); npopNext();
+}
+function npopNext(){
+  if (NPOP.id || !NPOP.q.length) return;
+  const toast = document.getElementById('toast'), busy = document.hidden || UI.sheets.length || UI.dialog || (toast && toast.classList.contains('show')) || !UI.cur;
+  if (busy) { clearTimeout(NPOP.wait); NPOP.wait = setTimeout(npopNext, 900); return; }   // never over an open sheet, a question or another message
+  const n = NPOP.q.shift(); if (UI.cur === 'notifications' || UI.cur === 'notification') return npopNext();   // already looking at them
+  NPOP.id = n.id;
+  const el = document.getElementById('npop'), k = (typeof NOTIF_KIND !== 'undefined' && NOTIF_KIND[n.category]) || ['t-red', 'bell'];
+  el.innerHTML = '<a class="np-in" href="#">' + uiTile(k[0], k[1], 'sm') + '<span class="np-tx"><b></b><small></small></span></a><button type="button" class="np-x" aria-label="Close">' + uiIc('x') + '</button>';
+  el.querySelector('b').textContent = n.title || ''; el.querySelector('small').textContent = String(n.body || '').replace(/\s+/g, ' ');
+  el.querySelector('.np-in').onclick = e => { e.preventDefault(); npopHide(true); uiGo('notification', { id: n.id }); };
+  el.querySelector('.np-x').onclick = () => npopHide();
+  let y0 = null; el.ontouchstart = e => { y0 = e.touches[0].clientY; }; el.ontouchmove = e => { if (y0 != null && y0 - e.touches[0].clientY > 24) { y0 = null; npopHide(); } };
+  applyLanguage && applyLanguage(); void el.offsetWidth; el.classList.add('show');
+  NPOP.timer = setTimeout(() => npopHide(), 6000);
+}
+function npopHide(all){ clearTimeout(NPOP.timer); if (all) NPOP.q = []; const el = document.getElementById('npop'); if (el) el.classList.remove('show'); setTimeout(() => { NPOP.id = ''; npopNext(); }, 320); }
 document.addEventListener('click', e => { const t = document.getElementById('toast'); if (t && t.classList.contains('show') && t.contains(e.target)) window.closeNotify(); });
 
 // ── Behaviours bound after a page (or sheet) is painted ─────────────────────

@@ -312,15 +312,15 @@ function txTitle(t){ return cleanDesc(t.description).replace(/\s*\((?:UGX|FCFA|X
 function txStatus(t){ return t.status === 'pending' ? '<span class="status wait" style="font-size:9.5px">Pending</span>' : t.status === 'failed' ? '<span class="status bad" style="font-size:9.5px">Failed</span>' : ''; }
 function txRow(t){
   const k = txKind(t), a = txAmount(t);
-  return '<a class="row" data-item="all ' + k[2] + '" href="#" onclick="uiGo(\'transaction\',{id:' + uiEscAttr(JSON.stringify(String(t.id))) + '});return false;"><span class="tile-ic ' + k[0] + ' sm">' + uiIc(k[1]) + '</span><div class="grow"><div class="t">' + esc(txTitle(t)) + '</div><div class="s">' + uiWhen(t.createdAt || (t.date + ' ' + t.time)) + '</div></div><div style="text-align:right;flex:none"><div class="amt ' + (a >= 0 ? 'pos' : 'neg') + '">' + (a >= 0 ? '+' : '-') + uiMoney(Math.abs(a)) + '</div>' + txStatus(t) + '</div></a>';
+  return '<a class="row" data-item="all ' + k[2] + '" href="#" onclick="uiGo(\'transaction\',{id:' + uiEscAttr(JSON.stringify(String(t.id))) + '});return false;"><span class="tile-ic ' + k[0] + ' sm">' + uiIc(k[1]) + '</span><div class="grow"><div class="t">' + esc(txTitle(t)) + '</div><div class="s">' + (t.createdAt ? uiTimeShort(t.createdAt) : esc(String(t.time || '').slice(0, 5))) + '</div></div><div style="text-align:right;flex:none"><div class="amt ' + (a >= 0 ? 'pos' : 'neg') + '">' + (a >= 0 ? '+' : '-') + uiMoney(Math.abs(a)) + '</div>' + txStatus(t) + '</div></a>';
 }
-function txDayKey(t){ const ms = uiToMs(t.createdAt); if (isNaN(ms)) return 9; const off = uiOffMs(), d = Math.floor((uiNow() + off) / 864e5) - Math.floor((ms + off) / 864e5); return d <= 0 ? 0 : d === 1 ? 1 : 2; }
+function txDay(t){ return uiDateShort(t.createdAt) || String(t.date || ''); }   // the date is the heading, the time is on the row
 function txListHtml(){
   const all = (STATE.transactions || []).filter(t => TXF.filter === 'all' || txKind(t)[2] === TXF.filter);
   if (!all.length) return uiEmpty('empty-box', 'No transactions yet', 'Your deposits, orders and rewards will show up here.', '');
-  const groups = [[0, 'Today'], [1, 'Yesterday'], [2, 'Earlier']];
-  return groups.map(g => { const rows = all.filter(t => txDayKey(t) === g[0]); if (!rows.length) return ''; const inn = rows.reduce((s, t) => s + Math.max(0, txAmount(t)), 0);
-    return '<div class="sec-title"' + (g[0] === 0 ? ' style="margin-top:6px"' : '') + '><h2>' + g[1] + '</h2>' + (g[0] === 0 && inn ? '<span class="muted" style="font-size:10.5px">In ' + uiMoney(inn) + '</span>' : '') + '</div><div class="list">' + rows.map(txRow).join('') + '</div>'; }).join('') +
+  const today = uiDateShort(uiNow()), days = []; all.forEach(t => { const d = txDay(t), g = days.find(x => x.d === d); if (g) g.rows.push(t); else days.push({ d, rows: [t] }); });
+  return days.map((g, i) => { const inn = g.d === today ? g.rows.reduce((s, t) => s + (t.status === 'failed' ? 0 : Math.max(0, txAmount(t))), 0) : 0;
+    return '<div class="sec-title"' + (i === 0 ? ' style="margin-top:6px"' : '') + '><h2 data-no-i18n>' + esc(g.d) + '</h2>' + (inn ? '<span class="muted" style="font-size:10.5px">In ' + uiMoney(inn) + '</span>' : '') + '</div><div class="list">' + g.rows.map(txRow).join('') + '</div>'; }).join('') +
     (STATE.transactionsTruncated ? '' : '<p class="center help-txt" style="margin-top:14px">You have reached the end</p>');
 }
 window.txFilter = function(f){ TXF.filter = f; document.querySelectorAll('#txChips .chip').forEach(c => c.classList.toggle('on', c.getAttribute('data-filter') === f)); const b = document.getElementById('txList'); if (b) { b.innerHTML = txListHtml(); applyLanguage && applyLanguage(); } };

@@ -43,7 +43,7 @@ async function run(rk) {
       if (!ug) { const en = t.match(/\b(Joined|Default|Bought|Welcome gift|Withdrawal|Yesterday|Tomorrow|No finished|Nothing here|exchanged for)\b/); ok(!en, nm + ': French', en && en[0]); }
     }
     if (!ug) { await go('checkin'); ok((await p.locator('.cal .h').allInnerTexts()).join('') === 'LMMJVSD', 'French weekdays', await p.locator('.cal .h').allInnerTexts()); }
-    await go('order', { id: await p.evaluate(() => STATE.orders.all.orders[0].id) }, 600); ok(new RegExp(ug ? 'Tomorrow, ' : 'Demain, ').test(await p.innerText('#pageHost')), 'the next payout is tomorrow, not today');
+    await go('order', { id: await p.evaluate(() => STATE.orders.all.orders[0].id) }, 600); ok(await p.evaluate(() => { const o = STATE.orders.all.orders[0], t = document.getElementById('pageHost').innerText; return uiToMs(o.nextPayoutAt) > uiNow() && t.includes(uiDateTime(o.nextPayoutAt)) && uiDateShort(o.nextPayoutAt) !== uiDateShort(uiNow()) && !/Tomorrow|Demain/.test(t); }), 'the next payout shows its date and time, and it is not today');
     // opening a page never leaves a blank gap
     bump = 0; await p.evaluate(() => { window.G = { blank: 0 }; const f = () => { const h = document.getElementById('pageHost'); if (!document.body.classList.contains('skel') && [...h.querySelectorAll('.screen>*')].some(e => +getComputedStyle(e).opacity < .9)) G.blank++; if (!G.end) requestAnimationFrame(f); }; f(); });
     for (const nm of ['shop', 'profile', 'transactions']) { await p.evaluate(x => uiGo(x), nm); await p.waitForTimeout(700); } ok(await p.evaluate(() => { G.end = 1; return G.blank === 0; }), 'no blank frames between pages');

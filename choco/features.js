@@ -798,7 +798,7 @@ module.exports = function install(ctx) {
     const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50)), all = await inbox(m.uid);
     res.json({ status: 'success', notifications: all.slice(0, limit), unread: all.filter(n => !n.read).length });
   }));
-  app.get('/notifications/unread', wrap(async (req, res) => { const m = await member(req, res); if (!m) return; res.json({ status: 'success', unread: (await inbox(m.uid)).filter(n => !n.read).length }); }));
+  app.get('/notifications/unread', wrap(async (req, res) => { const m = await member(req, res); if (!m) return; const un = (await inbox(m.uid)).filter(n => !n.read); res.json({ status: 'success', unread: un.length, latest: un.slice(0, 3).map(n => ({ id: n.id, category: n.category, title: n.title, body: String(n.body || '').slice(0, 160), createdAt: n.createdAt })) }); }));
   async function markNotif(uid, id, patch) {
     const sid = String(id || '');
     if (sid.startsWith('b:')) { const mid = sid.slice(2).slice(0, 120); if (!(await broadcasts()).some(b => b.id === mid)) return false; await db.collection('messageReads').doc(uid + '_' + mid).set(Object.assign({ userId: uid, messageId: mid, readAt: Date.now() }, patch.hidden ? { hidden: true } : {}), { merge: true }); return true; }
@@ -1109,6 +1109,6 @@ module.exports = function install(ctx) {
     finally { _recRunning = false; }
   }
 
-  return { accountExtras, afterPurchase, reconcile, checkWithdrawalPin, vipExtraPct, vipExtraWithdraw, checkinReward, checkinPoints, ptsRow, productStatus, productExtras, productFieldsFromInput, aliasProductInput,
+  return { notify, accountExtras, afterPurchase, reconcile, checkWithdrawalPin, vipExtraPct, vipExtraWithdraw, checkinReward, checkinPoints, ptsRow, productStatus, productExtras, productFieldsFromInput, aliasProductInput,
     publicExtras, privateKeys, perksOf, cfgWheel, cfgPoints, T, DEFAULT_PRODUCT_STATUSES: PRODUCT_STATUSES };
 };

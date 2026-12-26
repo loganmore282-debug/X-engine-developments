@@ -3,6 +3,7 @@
 # This makes the copy again from the freshly pulled pages, at the same address. It does nothing when the preview is off. Used by quick-update.sh and the GitHub webhook.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "$HERE/https-link.sh" refresh   # the secure address has its own copy too (nothing happens when it is off)
 PV=${CHOCO_PREVIEW_CONF:-/etc/nginx/conf.d/choco-preview.conf}
 [ -f "$PV" ] || { echo "  IP preview is off: nothing to refresh"; exit 0; }
 PVIP=$(grep -o 'http://[0-9.]*:8116' "$PV" | head -1 | sed 's#http://##; s#:8116##')
