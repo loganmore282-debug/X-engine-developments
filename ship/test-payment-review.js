@@ -18,8 +18,8 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const wit = { userId: 'u1', status: 'pending', network: 'MTN Mobile Money', phone: '0770', net: 8500, amount: 10000, holder: 'A' };
     const calls = []; const witRef = { get: async () => ({ exists: true, data: () => ({ ...wit }) }), updateIf: async (f, p) => { calls.push(['updateIf', p.status]); return true; }, update: async () => {} };
     const db = { collection: n => n === 'withdrawals' ? { doc: () => witRef } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ status: banned ? 'banned' : 'active' }) }), update: async () => {} }) } };
-    const f = new Function('db', '_withdrawInFlight', 'getSettings', 'payoutIsManual', 'FieldValue', 'withLock', 'finalizeWithdrawalTransactionRecord', 'fmtMoney', 'isBankNetwork', 'crypto', 'marzUserMsg', 'console',
-      fn('_processWithdrawalNow') + '\nreturn _processWithdrawalNow;')(db, new Set(), async () => ({}), () => manual, { serverTimestamp: () => 1, increment: n => n }, (k, g) => g(), async () => {}, n => n, () => false, require('node:crypto'), () => '', console);
+    const f = new Function('db', '_withdrawInFlight', 'getSettings', 'payoutIsManual', 'FieldValue', 'withLock', 'finalizeWithdrawalTransactionRecord', 'fmtMoney', 'isBankNetwork', 'crypto', 'marzUserMsg', 'payoutViaBankpay', 'bankpaySendWithdrawal', 'bankpay', 'console',
+      fn('_processWithdrawalNow') + '\nreturn _processWithdrawalNow;')(db, new Set(), async () => ({}), () => manual, { serverTimestamp: () => 1, increment: n => n }, (k, g) => g(), async () => {}, n => n, () => false, require('node:crypto'), () => '', () => false, async () => {}, { ugBank: () => false }, console);
     return f('w1', 'boss').then(r => ({ r, calls }));
   }
   let t = await payout({ banned: true, manual: true });
@@ -37,9 +37,9 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
     const db = { collection: n => n === 'bankAccounts' ? { ...chain(rows), add: async row => { log.added++; log.addedRows.push(row); } } : { doc: () => ({ get: async () => ({ exists: true, data: () => ({ phone: '0700000000', status: 'active' }) }) }) } };
     let handler; const app = { post: (p, h) => { if (p === '/bank/save') handler = h; } };
     const i = src.indexOf('const BANK_CARD_LIMIT'), j = src.indexOf("app.get('/bank/list'");
-    new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'NETWORK_NAMES', 'ALL_PAYOUT_NETWORKS', 'PAYOUT_CHOICE_MSG', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue', 'console',
+    new Function('textOf', 'app', 'db', 'verifyAuth', 'stripHtml', 'PAYOUT_ACCOUNT_TYPES', 'NETWORK_NAMES', 'ALL_PAYOUT_NETWORKS', 'PAYOUT_CHOICE_MSG', 'cleanPhone', 'badPhoneMessage', 'getSettings', 'getSupportedBanks', 'consumeOtpTicket', 'marzValidateBankAccount', 'marzUserMsg', 'withLock', 'FieldValue', 'bankpay', 'payoutBanks', 'console',
       src.slice(i, j))(v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''), app, db, async () => 'u1', s => String(s || '').trim(), { 'MTN Mobile Money': 'wallet', 'Airtel Money': 'wallet' }, new Set(['MTN Mobile Money', 'Airtel Money']), new Set(['MTN Mobile Money', 'Airtel Money']), 'Choose MTN or Airtel.', p => String(p).replace(/\D/g, ''), () => 'bad phone',
-      async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 }, console);
+      async () => ({ otpVerificationEnabled: false }), async () => [], async () => true, async () => ({}), () => '', (k, g) => g(), { serverTimestamp: () => 1 }, { ugBank: () => false }, () => [], console);
     const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
     await handler({ body: { holder: 'A B', network: network === undefined ? 'MTN Mobile Money' : network, phone } }, res); return { code, body, ...log };
   }

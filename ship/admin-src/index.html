@@ -339,6 +339,7 @@ window.createShipIdleSession = function(key, onExpire, onActivity){
         <button class="tab" data-tab="transactions">Transactions</button>
         <button class="tab" data-tab="referrals">Referrals</button>
         <button class="tab" data-tab="settings" id="settingsTab">Settings</button>
+        <button class="tab" data-tab="texts" id="textsTab">Texts</button>
         <button class="tab" data-tab="banners" id="bannersTab">Banners</button>
         <button class="tab hidden" data-tab="paynumbers" id="payNumbersTab">Payment Numbers</button>
         <button class="tab hidden" data-tab="admins" id="adminsTab">Admins</button>
@@ -922,7 +923,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   const isOwner = SESSION_ROLE === 'owner';
   ['adminsTab', 'auditLogTab', 'productsTab', 'settingsTab', 'bannersTab', 'promocodesTab', 'payNumbersTab']
     .forEach(id => $(id).classList.toggle('hidden', !isOwner));
-  if (!isOwner && ['products', 'settings', 'banners', 'promocodes', 'paynumbers', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
+  if (!isOwner && ['products', 'settings', 'texts', 'banners', 'promocodes', 'paynumbers', 'admins', 'auditlog'].includes(lastTab)) lastTab = 'dashboard';
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
@@ -1196,7 +1197,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 
 // ── TABS ──
-const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','messages','transactions','referrals','settings','banners','paynumbers','admins','auditlog']);
+const VALID_TABS = new Set(['dashboard','analytics','users','deposits','withdrawals','products','promocodes','messages','transactions','referrals','settings','texts','banners','paynumbers','admins','auditlog']);
 let _tab='dashboard', _tabSequence=0;
 function staleTab(name){ return _tab !== name; }
 document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{ if (_tab !== t.dataset.tab) switchTab(t.dataset.tab); }));
@@ -1215,7 +1216,7 @@ function switchTab(name){
   const spinnerTimer = setTimeout(() => { if (sequence === _tabSequence && c.innerHTML === before) c.innerHTML=spinnerHtml(); }, 120);
   const fn = ({ dashboard:renderDashboard, analytics:renderAnalytics, users:renderUsers, deposits:renderDeposits, withdrawals:renderWithdrawals,
      products:renderProducts, promocodes:renderPromoCodes, messages:renderMessages, transactions:renderTransactions,
-     referrals:renderReferrals, settings:renderSettings, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
+     referrals:renderReferrals, settings:renderSettings, texts:renderTexts, banners:renderBanners, paynumbers:renderPayNumbers, admins:renderAdmins, auditlog:renderAuditLog }[name]);
   // The switch lives in the topbar, OUTSIDE #content, so a tab render can
   // never take it with it -- which is why this no longer waits for the tab
   // to paint. Only the note under the tabs depends on which tab is open, and
@@ -3699,6 +3700,33 @@ function wireBannerHandlers(){
 var REGION_OFF_MIN = 180;
 function openAtToField(ms){ return new Date(Number(ms) + REGION_OFF_MIN * 60000).toISOString().slice(0, 16); }
 function fieldToOpenAt(v){ const t = Date.parse(v + ':00Z'); return Number.isFinite(t) ? t - REGION_OFF_MIN * 60000 : ''; }
+
+// ── Texts: every word the owner wants to change (login banners, Home note, Customer service, announcement, rules). Empty = the built-in wording. ──
+async function renderTexts(){
+  const r = await api('/admin/texts');
+  if (staleTab('texts')) return;
+  if (r.status !== 'success') { loadFailed(r, 'texts'); return; }
+  const custom = new Set(r.custom || []);
+  let group = '';
+  const rows = r.list.map(t => {
+    const head = t.group !== group ? (group = t.group, `<h2 class="sec">${esc(t.group)}</h2>`) : '';
+    const val = r.values[t.key] != null ? r.values[t.key] : t.def;
+    const input = (t.rows || 1) > 1 ? `<textarea id="tx_${esc(t.key)}" rows="${t.rows}" style="width:100%">${esc(val)}</textarea>` : `<input id="tx_${esc(t.key)}" value="${esc(val)}">`;
+    return head + `<div class="panel-card"><label>${esc(t.label)}${custom.has(t.key) ? ' <span class="muted">(changed)</span>' : ''}</label>${input}${t.hint ? `<p class="muted" style="font-size:12px;margin:4px 0 0">${esc(t.hint)}</p>` : ''}<button class="btn" style="margin-top:6px" onclick="textReset('${esc(t.key)}')">Use the built-in wording</button></div>`;
+  }).join('');
+  $('content').innerHTML = `<p class="muted" style="margin:0 0 12px;font-size:12px">These words appear in the member app. Tokens such as {min}, {max}, {fee}, {from}, {to} are replaced with the platform's own figures.</p>${rows}<button class="btn block primary" id="textsSave">Save texts</button>`;
+  $('textsSave').onclick = async () => {
+    const texts = {}; r.list.forEach(t => { texts[t.key] = ($('tx_' + t.key) || {}).value || ''; });
+    const d = await api('/admin/settings/update', { settings: { texts } });
+    toast(d.status === 'success' ? 'Texts saved' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
+    if (d.status === 'success') renderTexts();
+  };
+}
+window.textReset = async function(key){
+  const d = await api('/admin/settings/update', { settings: { texts: { [key]: '' } } });
+  toast(d.status === 'success' ? 'Back to the built-in wording' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
+  if (d.status === 'success') renderTexts();
+};
 async function renderSettings(){
   // Image/banner uploads all moved to their own tab, see renderBanners() --
   // this fetch only needs what Rates/Payments/Support/App name/About
@@ -3711,8 +3739,22 @@ async function renderSettings(){
   if(s.regionOffsetMin!=null) REGION_OFF_MIN = Number(s.regionOffsetMin) || 0;
   applyAdminBrandName(s.brandName);
   const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
+  setTimeout(async()=>{ const b = await api('/admin/bankpay', {}); const el=$('bpStatus'); if(!el) return; el.innerHTML = b.status==='success' ? (b.configured ? 'BankPay is <b>connected</b>. Recharge notice address: <code>'+esc(b.notifyUrl)+'</code> &middot; Payout notice address: <code>'+esc(b.payoutNotifyUrl)+'</code>' : 'BankPay is <b>not connected</b>: the merchant id and key are set on the server with <code>set-secret.sh</code> (BANKPAY_MEMBER_ID, BANKPAY_KEY).') : 'Could not read BankPay.'; }, 50);
   $('content').innerHTML = `
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Rates and payment methods apply to <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> above; the app name, domain list and images apply everywhere.</p>` : ''}
+    <h2 class="sec">BankPay &amp; recharge amounts</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin:0 0 8px;font-size:12px" id="bpStatus">Checking BankPay...</p>
+      <div class="row">
+        <div><label>Recharge amount buttons (up to 6, separated by commas)</label><input id="sChips" value="${esc((Array.isArray(s.depositChips)?s.depositChips:[30000,50000,100000,200000,500000,1000000]).join(', '))}"></div>
+        <div><label>Withdrawals are paid</label><select id="sWitMethod"><option value="bankpay"${v('withdrawMethod','bankpay')==='manual'?'':' selected'}>Through BankPay</option><option value="manual"${v('withdrawMethod','bankpay')==='manual'?' selected':''}>By hand (Mark as paid)</option></select></div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div><label>BankPay payout email</label><input id="sBpEmail" value="${esc(v('bankpayPayoutEmail',''))}" placeholder="ops@yourdomain.com"></div>
+        <div><label>BankPay payment type</label><input id="sBpCode" value="${esc(v('bankpayBankcode','bank'))}"></div>
+        <div><label>Bank withdrawals</label><select id="sBpBanks"><option value="true"${s.bankpayBanksOn===false?'':' selected'}>On (29 Uganda banks)</option><option value="false"${s.bankpayBanksOn===false?' selected':''}>Off (MTN / Airtel only)</option></select></div>
+      </div>
+    </div>
     <h2 class="sec">Rates &amp; limits${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
     <div class="panel-card">
       <div class="row">
@@ -3823,6 +3865,7 @@ async function renderSettings(){
       if($(id) && $(id).value.trim()===''){ toast(label+' cannot be blank. Type a number (0 is allowed).','err'); $(id).focus(); return; }
     }
     const upd = {
+      depositChips:$('sChips').value, withdrawMethod:$('sWitMethod').value, bankpayPayoutEmail:$('sBpEmail').value.trim(), bankpayBankcode:$('sBpCode').value.trim()||'bank', bankpayBanksOn:$('sBpBanks').value==='true',
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,

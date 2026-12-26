@@ -22,7 +22,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ph = () => '07' + String(10000000 + Math.floor(Math.random() * 8999999)).padStart(8, '0').slice(-8);
 (async () => {
   for (let i = 0; i < 60; i++) { try { const h = await fetch(base + '/health'); if (h.ok) break; } catch (_) {} await sleep(250); }
-  await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 5000, brandName: 'Kept Name' } }, null, true);
+  await J('POST', '/admin/settings/update', { settings: { welcomeBonus: 5000, brandName: 'Kept Name', signupCaptcha: false } }, null, true);
   const phone = ph();
   const su = await J('POST', '/auth/signup', { phone, password: 'secret12' });
   await J('POST', '/register', { referralCode: '', pin: '123456', phone }, su.j.token);

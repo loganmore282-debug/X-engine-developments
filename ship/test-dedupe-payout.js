@@ -19,6 +19,7 @@ const base = 'http://127.0.0.1:' + BACK;
 const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { method: m, headers: Object.assign({ 'content-type': 'application/json' }, tok ? { authorization: 'Bearer ' + tok } : {}, adm ? { authorization: 'Bearer ' + process.env.ADMIN_KEY } : {}), body: b ? JSON.stringify(b) : undefined }); let j = null; try { j = await r.json(); } catch (_) {} return { s: r.status, j }; };
 (async () => {
   for (let i = 0; i < 60; i++) { try { const h = await fetch(base + '/health'); if (h.ok) break; } catch (_) {} await sleep(250); }
+  await J('POST', '/admin/settings/update', { settings: { signupCaptcha: false } }, null, true);
   const mk = async (phone) => { const su = await J('POST', '/auth/signup', { phone, password: 'secret12' }); await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token); return su.j; };
   const A = await mk('0771110001'), B = await mk('0771110002'), C = await mk('0771110003');
   const uidByPhone = (ph) => { for (const [id, u] of fm.__stores.users) if (String(u.phone || '').replace(/\D/g, '').endsWith(ph.slice(-9))) return id; return null; };

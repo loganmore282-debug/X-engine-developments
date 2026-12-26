@@ -7003,7 +7003,7 @@ async function bankpayLedgerPending(depId, userId, amount, ref) {
     });
   } catch (e) { console.error('BankPay ledger row not written for', depId, e.message); }
 }
-// Step one of a recharge through BankPay: make the order, answer with BankPay's payment page address. Called from /deposit/marzpay once every check there has passed.
+// Step one of a recharge through BankPay: make the order, answer with BankPay's payment page address. Called from POST /deposit/bankpay once every check there has passed.
 async function bankpayStartDeposit(req, res, { userId, uSnap, sett, amt, phone }) {
   // (Ship) a member with a recharge already waiting for payment is told to finish it or wait for it to close (no pile of unpaid orders).
   const cfg = bankpayCfg(sett);

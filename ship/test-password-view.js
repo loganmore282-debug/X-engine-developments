@@ -14,6 +14,7 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
 let n = 0; const ok = (c, m) => { n++; assert.ok(c, m); }; const eq = (a, b, m) => { n++; assert.deepStrictEqual(a, b, m); };
 (async () => {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/health')).ok) break; } catch (_) {} await sleep(250); }
+  await J('POST', '/admin/settings/update', { settings: { signupCaptcha: false } }, null, true);
   const phone = '0701234567', pw1 = 'First pass 12';
   const su = await J('POST', '/auth/signup', { phone, password: pw1 }); eq(su.s, 200, 'signup'); await J('POST', '/register', { pin: '123456', referralCode: '' }, su.j.token);
   let uid; for (const [id, u] of fm.__stores.users) uid = id;

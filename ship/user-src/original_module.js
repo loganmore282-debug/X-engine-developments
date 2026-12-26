@@ -4014,7 +4014,7 @@ function maybeAnnounceAfterSheetBack(title){
   if (title !== 'Deposit' && title !== 'Withdraw') return;
   clearTimeout(_annNavTimer);
   // The Home icons pop in first (about 0.6 s), then the dialog opens over them.
-  _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
+  _annNavTimer = setTimeout(() => { if (STATE.page === 'home' && !isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
 }
 // Owner: "l also wanted the dialog to show when on every visit ie logging in
 // again, registration like that." A second, independent trigger alongside
@@ -4033,7 +4033,7 @@ function maybeAnnounceOnEntry(){
   if (ls && ls.style.display !== 'none') { _annAfterLoader = true; clearTimeout(_annNavTimer); return; }
   // Opening the app: the Home icons pop in first, then the dialog opens over them.
   clearTimeout(_annNavTimer);
-  _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
+  _annNavTimer = setTimeout(() => { if (STATE.page === 'home' && !isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
 }
 // ── Product details (Buy on Home opens it) ──
 window.openProductDetail = function(key){
@@ -4077,7 +4077,7 @@ window.openLanguagePage = function(){
 };
 function openSheet(title, bodyHtml, opts){
   dismissNotify();
-  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-nohead', 'sh-page');
+  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-sky', 'sh-chev', 'sh-nohead', 'sh-page');
   // opts.cls: Ship page looks ('sh-pale' near-white page, 'sh-white', 'sh-lang' slides in from the left); opts.noHead: the page draws its own header.
   $('sheetBg').classList.add('sh-page');
   if (opts && opts.cls) String(opts.cls).split(' ').forEach(c => c && $('sheetBg').classList.add(c));
@@ -5101,7 +5101,7 @@ window.openDepositSheet = function(){
     ${shBalCard('Current balance')}
     <label class="sp-lab" for="depAmount">Recharge amount</label>
     <div class="sp-amt"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
-    <div class="sp-chips">${chips.map(a => `<button type="button" onclick="shPickAmt(${a})">${esc(cur())}${esc(numGroup(a, false))}</button>`).join('')}</div>
+    <div class="sp-chips">${chips.map(a => `<button type="button" onclick="shPickAmt(${a})">${esc(cur())} ${esc(numGroup(a, false))}</button>`).join('')}</div>
     <button class="sp-go" id="depSubmitBtn" type="button" onclick="submitDeposit()">Recharge now</button>
     <h3 class="sp-h3">Recharge Instructions</h3>${shList(shRule('rechargeRules'))}
   </div>`, { cls: 'sh-sky' });
@@ -5144,7 +5144,7 @@ window.openPayoutSheet = function(){
     </div>
     <p class="sp-note">${esc(Tx('payoutNote'))}</p>
     <button class="sp-go wide" id="payBtn" type="button" onclick="submitPayout()" ${w ? 'disabled' : ''}>Confirm</button>
-  </div>`, { cls: 'sh-sky' });
+  </div>`, { cls: 'sh-sky sh-chev' });
 };
 window.shOpenNets = function(){
   const nets = shNets(); let pick = _payNet || '';
@@ -5177,12 +5177,12 @@ window.openWithdrawSheet = async function(){
   const s = STATE.settings || {}, w = witSelectedWallet(), fee = withdrawalFeePct(s);
   openSheet('Withdraw', `<div class="sp-page">
     ${shBalCard('Available balance')}
-    <label class="sp-lab" for="witAmount">Withdrawal amount (Fee <em>${fee}%</em>)</label>
+    <label class="sp-lab w" for="witAmount">Withdrawal amount (Fee <em>${fee}%</em>)</label>
     <div class="sp-amt sp-amt2"><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"><b>${esc(cur())}</b></div>
     <div class="sp-bank"><h4>Bank account</h4><div><span>Account number</span><b>${esc(walletDestDisplay(w))}</b></div></div>
     <button class="sp-go wide" id="witSubmitBtn" type="button" onclick="submitWithdraw()">Confirm now</button>
     <h3 class="sp-h3 l">Withdrawal Rules</h3>${shList(shRule('withdrawRules'))}
-  </div>`, { cls: 'sh-sky' });
+  </div>`, { cls: 'sh-sky sh-chev' });
 };
 window.submitWithdraw = async function(){
   const btn = $('witSubmitBtn'); if (!btn || btn.disabled || _withdrawSubmitting) return;
@@ -5221,12 +5221,12 @@ function shTxRows(tab){
     const st = String(t.status || 'success').toLowerCase();
     const label = /pend|process|wait/.test(st) ? ['Pending', 'pe'] : /fail|reject|cancel|expire/.test(st) ? ['Failed', 'fa'] : ['Success', 'su'];
     const amt = Number(t.amount) || 0, out = isW(t) || t.type === 'investment' || t.type === 'admin_debit' || amt < 0;
-    return `<div class="sp-tx"><div><span>${esc(shTxDate(t))}</span><i class="${label[1]}">${label[0]}</i></div><div><span>${esc(SH_TYPE[t.type] || cleanDesc(t.description) || 'Record')}</span><b class="${out ? 'o' : 'i'}">${out ? '- ' : '+ '}${esc(fmtUGX(Math.abs(amt)))}</b></div></div>`;
+    return `<div class="sp-tx"><div><span>${esc(shTxDate(t))}</span><i class="${label[1]}">${label[0]}</i></div><hr><div><span>${esc(SH_TYPE[t.type] || cleanDesc(t.description) || 'Record')}</span><b class="${out ? 'o' : 'i'}">${out ? '- ' : '+ '}${esc(fmtUGX(Math.abs(amt)))}</b></div></div>`;
   }).join('');
 }
 window.openHistory = function(tab){
   tab = tab || 'all';
-  openSheet('Total history', `<div class="sp-hist"><div class="sp-seg3" id="spTabs">${['all', 'deposit', 'withdraw'].map(k => `<button type="button" class="${k === tab ? 'on' : ''}" data-t="${k}">${k === 'all' ? 'All' : k === 'deposit' ? 'Deposit' : 'Withdraw'}</button>`).join('')}</div><div id="spTx" class="sp-txs">${shTxRows(tab)}</div></div>`, { cls: 'sh-white' });
+  openSheet('Total history', `<div class="sp-hist"><div class="sp-seg3" id="spTabs">${['all', 'deposit', 'withdraw'].map(k => `<button type="button" class="${k === tab ? 'on' : ''}" data-t="${k}">${k === 'all' ? 'All' : k === 'deposit' ? 'Deposit' : 'Withdraw'}</button>`).join('')}</div><div id="spTx" class="sp-txs">${shTxRows(tab)}</div></div>`, { cls: 'sh-pale' });
   $('spTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('spTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('spTx').innerHTML = shTxRows(b.dataset.t); };
   refreshTransactionsCache().then(() => { const el = $('spTx'); const on = document.querySelector('#spTabs .on'); if (el && on) el.innerHTML = shTxRows(on.dataset.t); }).catch(() => {});
 };
@@ -5248,7 +5248,7 @@ window.shEye = function(b){ const i = b.parentNode.querySelector('input'); const
 // ── About us: the images the admin uploaded, one under the other, each the full page width ──
 window.openAboutPage = function(){
   const ic = STATE.icons || {}, imgs = ['about1', 'about2', 'about3'].map(k => ic[k]).filter(Boolean);
-  openSheet('About us', `<div class="sp-about">${imgs.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`, { cls: 'sh-white' });
+  openSheet('About us', `<div class="sp-about">${imgs.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`, { cls: 'sh-white sh-chev' });
 };
 // ── Invest ──
 function shEmpty(text){ return `<div class="sp-empty"><img src="/img/containers.png" alt=""><p>${esc(text)}</p></div>`; }
@@ -5264,7 +5264,7 @@ function paintAssets(){
   const all = STATE.investments || [], a = STATE.account || {};
   const on = all.filter(i => i.status === 'active'), done = all.filter(i => i.status === 'matured');
   const list = _invTab === 'done' ? done : on;
-  $('pageHost').innerHTML = `<div class="sp-tab sp-inv">
+  $('pageHost').innerHTML = `<div class="sp-tab sp-invp">
     <h1 class="sp-title">My investments</h1>
     <div class="sp-wcard"><span>Account balance</span><b id="homeWalletBalance">${esc(shMoney(a.walletBalance))}</b><button type="button" class="sp-pillb" onclick="openWithdrawSheet()">Go to withdraw</button>
       <hr><div class="sp-tot"><img src="/img/bars.png" alt=""><div><span>Total income</span><b>${esc(shMoney(a.totalEarned))}</b></div><img class="rc" src="/img/receipt.png" alt="" onclick="openHistory('all')"></div></div>
@@ -5296,7 +5296,7 @@ window.openLevelUsers = async function(n){
       ? (mem.length ? mem.map(m => `<div class="sp-mem"><b>${esc(m.phoneMasked || maskPhone(m.phone))}</b><span>${esc(joinedStamp(m.createdAt))}</span></div>`).join('') : shEmpty('No records yet!'))
       : (lc > 0 ? `<div class="sp-mem"><b>Total commission</b><span class="g">${esc(fmtUGX(lc))}</span></div>` : shEmpty('No commission records yet!'));
   };
-  openSheet('Level ' + n + ' users', `<div class="sp-hist"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-white' });
+  openSheet('Level ' + n + ' users', `<div class="sp-hist"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-pale sh-chev' });
   $('spLvTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; $('spLvTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); paint(); };
   paint();
   const r = await api('/team/members?level=' + n);
