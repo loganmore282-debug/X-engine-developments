@@ -91,6 +91,10 @@ let txn = 100;
     ok((await status(friend)).totalSpins === 0, '... and the friend none');
     await recharge(friend);
     ok((await status(inviter)).totalSpins === 2, 'the friend recharging again gives the inviter nothing more');
+    await h.A('/admin/settings/update', { settings: { wheelInviteRecharge: false } });
+    const friend2 = await signup('256771130012', code); await recharge(friend2);
+    ok((await status(inviter)).totalSpins === 2, 'with the friend-recharge spin switched off, a friend\'s first recharge gives the inviter nothing');
+    await h.A('/admin/settings/update', { settings: { wheelInviteRecharge: true } });
     await h.A('/admin/settings/update', { settings: { wheelPerDeposit: true } });
     // a free spin every day, and a spin for every product bought
     const e = await signup('256771130005'); ok((await status(e)).totalSpins === 0, 'no free daily spin while it is off');
