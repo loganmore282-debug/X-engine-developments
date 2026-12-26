@@ -48,6 +48,42 @@ the defaults, the app reads them with `Tx(key, vars)`, Admin > Texts saves them 
 - Never put the keys, the member id or any secret in the repo. Test with ONE small real recharge and ONE small real payout before trusting it.
 - `test-ship-bankpay.js` covers all of the above against a fake BankPay server.
 
+## USDT (TRC20) recharge (a second way in, next to BankPay)
+- Off until Admin > Settings > "USDT (TRC20) recharge" is On, with a real TRON wallet (T..., 34 characters) and a rate (money for 1 USDT). Only then does the
+  Deposit page show "Pay with USDT (TRC20)" (`settings.usdt.enabled` in `/public/settings`; the wallet is NEVER in the public settings, only in a member's own request).
+- Flow: `POST /deposit/usdt/intent` reserves an EXACT amount to the micro-USDT (`usdtIntents`, id = the micros, 1 hour, at most 3 open per member) ->
+  member pays -> `POST /deposit/usdt/submit` with the TXID makes the claim `usdt:<txid>` (the hash is the database id, so two accounts meet at one atomic
+  `createIfAbsent`) -> `resolveUsdtDeposit` asks TronGrid (`/v1/transactions/<txid>/events?only_confirmed=true`): exact amount, to our wallet, the USDT contract, sent
+  after the request -> `creditDeposit(snap, 'usdt')` (the same single credit path as BankPay). `/deposit/usdt/status` (member polls), `/deposit/usdt/mine` (resume).
+- Server environment only: `TRONGRID_API_KEY` (set with `deploy/set-secret.sh`). WITHOUT it nothing is confirmed by the chain: every claim stays "awaiting
+  verification" until an admin presses Approve (the usual Force-credit) or Reject (`/admin/deposit/usdt/reject`) in Admin > Deposits. With it the sweeper settles claims
+  each minute and an unresolved claim is declined after 15 minutes. `TRONGRID_BASE` exists only so tests can use a fake chain.
+- Member words: Admin > Texts > "USDT recharge page" (`usdtRules`). Page = `openUsdtSheet` / `usShowIntent` in `original_module.js`.
+- `test-ship-usdt.js` (fake TronGrid), `test-ship-extras-ui.js` (browser), `test-ship-admin-extras.js`.
+
+## Lucky Rewards (the wheel; floating button on every signed-in page)
+- Page = `openWheelPage`, drawn from the owner's recording: orange full-bleed page that scrolls, "Lucky Rewards" title, SVG wheel (ten sections, coin piles, 20 lights, fixed pointer, red "Play" hub),
+  "Available Spins: N" badge, tabs "Event rules" / "Prize history" (Prize history opens the Details / Total history page), "Rules:" card (Admin > Texts > "Lucky wheel page"). Play with no spins only shows the
+  centre toast "No spins left". A win shows the reward card (`shRewardDialog`, orange theme).
+- A spin is EARNED. Defaults (the owner's rules): ONE on the member's FIRST package purchase (`first:<userId>`) and ONE when an invited friend makes their FIRST recharge (`ref:<friendId>`, given to
+  `users.referredBy`). Admin > Settings > "Lucky wheel" can also switch on a spin per recharge (`wheelPerDeposit`, id `dep:<depositId>`), per purchase (`wheelPerPurchase`, `inv:<id>`) and one free spin a day
+  (conditional write on `users.lastWheelAt`). All grants run inside `creditDeposit` / the purchase route, are idempotent (the spin id is the key), and a recharge older than 2 days never grants.
+- The ten sections (amount + chance; 0 = "try again") are the SAME amounts the wheel shows and the draw uses (`crypto.randomInt`). The spin is burnt BEFORE the money moves; only a failed wallet credit hands it back.
+- Routes: `GET /wheel/status`, `POST /wheel/spin`, `GET /admin/wheel`. History type `wheel` shows as "Lucky wheel". The floating button uses the admin-replaceable `ordergift` icon slot.
+- `test-ship-wheel.js` (incl. first purchase, invited friend, concurrency, BankPay replay), `test-ship-extras-ui.js` (browser), `verify-ship-money-discriminates.py` re-breaks the USDT and wheel money
+  logic one way at a time (control is MISSED, every other mutation must be CAUGHT).
+
+## The page loader (three jumping cubes)
+`#shLoader` is ONE fixed element (z-index 700, centred, baseline at 42.8% of the screen height) drawn from the owner's recording: three teal cubes squash, stand up, jump in a wave, land and fade, then repeat.
+`shLoaderOn()` / `shLoaderOff()` count waits and show it only after 140 ms (quick answers never flash it); a 30 s watchdog clears a stuck count. It runs on: every `post()` (except the background
+heartbeat/poll calls in `LDR_QUIET`), the login/register buttons (`setBtnLoading`), the verification picture, the Invest / Team / Mine tab loads, the wheel page, and over the announcement dialog until its logo
+has loaded. `test-ship-loader.js` checks position, three cubes, real animation, no flash and each place.
+
+## Other member pages added after the first build
+- Redeem result: `shRedeem` shows the "Reward received +UGX ..." card (`shRewardDialog`, shared with the wheel and USDT). Download tile: `openDownloadPage` (install
+  button when the browser allows it, iPhone steps, "already using the app"; an optional Android file link is set in Admin > Settings (`appDownloadUrl`, must start with http:// or https://)). Invest owned-product
+  card: `shOwnedCard` (status chip, price, daily and total income, days left, progress bar from `planStats`).
+
 ## Hosting (Contabo VPS 161.97.98.107, completely separate from the other apps)
 code `/srv/ship-src/ship` (branch **`claude/ship-build`**), secrets `/srv/ship-secrets`, data `/srv/ship-data`, backups `/srv/ship-backups`, pm2
 **`ship-server`** on port **3030** (loopback), dev/preview ports **8130 / 8131**, admin path `Wd4k7pn2`, API prefix `/k7x2`. Never `pm2 reload all`.
@@ -57,9 +93,9 @@ been run for Ship yet. Preview by IP once set up: `http://161.97.98.107:8130/` a
 ## Status / open items
 - Built from the screenshots so far: everything listed under Screens. Sizes were measured off the 720 px screenshots (1 CSS px = 2 image px) and
   compared side by side; Home, Customer service, Language and the auth pages are within about 1-2 px, the later pages are close but not pixel-checked.
-- Not in the screenshots, so not built: the Invest page's owned-product card, the redeem result, the Download tile's behaviour (opens the install prompt),
-  the spin wheel's destination (tapping it says "Coming soon"), the USDT screens. The announcement's megaphone and 3D Telegram icons are drawn in SVG
-  because no files were sent.
+- Not in the screenshots, so built in Ship's own style (owner: "build them yourself, on our system"): USDT, the wheel page, the redeem result, the Download page, the
+  owned-product card. The wheel page's coin piles and background swooshes are drawn in SVG/CSS (no files were sent); the floating wheel button takes the owner's picture in the `ordergift` icon slot.
+  The announcement's megaphone and 3D Telegram icons are drawn in SVG from the owner's close-ups; the Home TOTAL BALANCE / TODAY'S INCOME icons are the owner's own files (`img/home-wallet.png`, `img/home-bars.png`).
 - The old Potato tests that assert Potato's look were removed from `test:audit`; new Ship tests are `test-ship-*.js`.
 - Dead Potato code (old page painters renamed `...Old`, the old CSS blocks, manual-pay routes, TavuPay/PesaJet leftovers, Trade Password and
   Authenticator routes) is still in the files and should be pruned once the owner confirms every screen.

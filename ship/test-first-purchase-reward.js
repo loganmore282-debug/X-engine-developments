@@ -78,7 +78,7 @@ function seed(){
 }
 function setup(input=seed()){
   const db=database(input); let serial=0;
-  const c=vm.createContext({ db, console:{log(){},warn(){},error(){}},
+  const c=vm.createContext({ db, grantPurchaseSpin: async () => false, console:{log(){},warn(){},error(){}},
     FieldValue:{ increment:n=>({op:'inc',n}), arrayUnion:(...items)=>({op:'union',items}), delete:()=>({op:'delete'}), serverTimestamp:()=>new Date() },
     getSettings:async()=>rates, getProductByKey:async k=>products[k]?{...products[k]}:null,
     productOpenState:()=>({open:true}), productExpectedReturn:(t)=>t.price*3, payoutDueAtMs:(m,k)=>m+k*86400000,

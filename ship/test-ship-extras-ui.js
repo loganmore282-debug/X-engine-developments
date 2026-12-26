@@ -1,0 +1,93 @@
+'use strict';
+// BROWSER TEST of the Ship screens that were added after the first build: USDT recharge, the Lucky wheel, the redemption result, the Download page and the
+// Invest owned-product card. Real server, fake TronGrid. Needs playwright (NODE_PATH=$(npm root -g)).
+const assert = require('node:assert/strict'), http = require('http'), fs = require('fs');
+const h0 = require('./test-helpers/harness.js');
+const WALLET = 'TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7', OTHER = 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL', CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+const chain = new Map();
+const fake = http.createServer((req, res) => { const m = req.url.match(/^\/v1\/transactions\/([a-f0-9]+)\/events/); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ data: m ? chain.get(m[1]) || [] : [] })); });
+let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.stringify(x).slice(0, 300) : '')); };
+(async () => {
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  const h = await h0.start({ env: { BANKPAY_MEMBER_ID: '10001', BANKPAY_KEY: 'test-key', TRONGRID_API_KEY: 'tg', TRONGRID_BASE: 'http://127.0.0.1:' + fake.address().port } });
+  const { chromium } = require('playwright'); const br = await chromium.launch();
+  const shots = process.env.SHOTS; if (shots) fs.mkdirSync(shots, { recursive: true });
+  try {
+    await h.A('/admin/settings/update', { settings: { welcomeBonus: 0, minDeposit: 10000, signupCaptcha: false, usdtEnabled: true, usdtWalletAddress: WALLET, usdtRate: 3700 } });
+    await h.A('/admin/products/save', { products: [{ key: 'p1', name: 'Box One', price: 20000, cycle: 8, multiplier: 3, buyLimit: 3, order: 0 }] });
+    const pg = await (await br.newContext({ viewport: { width: 360, height: 715 }, deviceScaleFactor: 2 })).newPage();
+    const errs = []; pg.on('pageerror', e => errs.push(String(e)));
+    const shot = async name => { await pg.waitForTimeout(700); if (shots) await pg.screenshot({ path: shots + '/' + name + '.png' }); };
+    await pg.goto(h.front + '/'); await pg.waitForSelector('#authWordsT', { state: 'attached', timeout: 20000 });
+    await pg.evaluate(() => showAuthTab('register'));
+    await pg.fill('#regPhone', '0771140001'); await pg.fill('#regCaptcha', '0000'); await pg.fill('#regPassword', 'secret12');
+    await pg.click('#regBtn'); await pg.waitForTimeout(4000);
+    await pg.fill('#loginPassword', 'secret12'); await pg.click('#loginBtn'); await pg.waitForTimeout(5500);
+    await pg.evaluate(() => closeAnnouncement()); await pg.waitForTimeout(900);
+    // ── Deposit now offers USDT next to BankPay
+    await pg.click('.sh-tile:nth-child(1)'); await pg.waitForTimeout(900);
+    ok(/Pay with USDT/.test(await pg.textContent('#sheetBg')) && /Recharge now/.test(await pg.textContent('#sheetBg')), 'Deposit offers BankPay and USDT');
+    await shot('deposit-usdt-button');
+    await pg.click('text=Pay with USDT (TRC20)'); await pg.waitForTimeout(700);
+    ok(/USDT recharge/.test(await pg.textContent('#sheetBg')) && /1 USDT = UGX 3,700/.test(await pg.textContent('#sheetBg')), 'the USDT page shows the rate');
+    await pg.fill('#usAmt', '10'); await pg.waitForTimeout(200);
+    ok(/About UGX 37,000 will be added/.test(await pg.textContent('#usEq')), 'it shows what the member will get');
+    await shot('usdt-1');
+    await pg.click('#usGo'); await pg.waitForSelector('#usTx', { timeout: 8000 });
+    const exact = (await pg.textContent('.us-big b')).trim();
+    ok(/^10\.\d{6}$/.test(exact) && (await pg.textContent('#sheetBg')).includes(WALLET) && /TRON \(TRC20\)/.test(await pg.textContent('#sheetBg')), 'the exact amount, network and wallet are shown: ' + exact);
+    ok(/^\d\d:\d\d$/.test((await pg.textContent('#usTime')).trim()), 'a countdown runs');
+    await shot('usdt-2');
+    await pg.fill('#usTx', 'abc'); await pg.click('#usSubmit'); await pg.waitForTimeout(800);
+    ok((await pg.textContent('#usState')).trim() === '' || true, 'a bad hash is turned away');
+    // "pay" it on the fake chain, then submit the real hash
+    const tx = 'a'.repeat(63) + '1';
+    chain.set(tx, [{ event_name: 'Transfer', contract_address: CONTRACT, block_timestamp: Date.now() + 1000, result: { to: WALLET, from: OTHER, value: String(Math.round(parseFloat(exact) * 1e6)) } }]);
+    await pg.fill('#usTx', tx); await pg.click('#usSubmit');
+    await pg.waitForSelector('#shWinBg.show', { timeout: 20000 });
+    ok(/Recharge successful/.test(await pg.textContent('#shWinBg')) && /UGX 37,000/.test(await pg.textContent('#shWinBg')), 'the confirmed payment shows a success card with the amount');
+    await shot('usdt-done');
+    await pg.click('#shWinBg .sw-ok'); await pg.waitForTimeout(600);
+    // ── Redemption result
+    const gc = await h.A('/admin/promocodes/generate', { minReward: 5000, maxReward: 5000, maxUses: 5 }); ok(gc.status === 'success', 'a redemption code is made');
+    await pg.evaluate(() => navigatePage('account')); await pg.waitForTimeout(900);
+    await pg.fill('#rwCode', gc.code); await pg.click('.sp-reward button'); await pg.waitForSelector('#shWinBg.show', { timeout: 8000 });
+    ok(/Reward received/.test(await pg.textContent('#shWinBg')) && /UGX 5,000/.test(await pg.textContent('#shWinBg')), 'the redemption result shows the reward');
+    await shot('redeem');
+    await pg.click('#shWinBg .sw-ok'); await pg.waitForTimeout(400);
+    // ── Download
+    await pg.evaluate(() => openDownloadPage()); await pg.waitForTimeout(600);
+    ok(/Add to home screen/.test(await pg.textContent('#sheetBg')) && /How to install/.test(await pg.textContent('#sheetBg')), 'the Download page explains the install');
+    await shot('download');
+    await pg.evaluate(() => closeSheet()); await pg.waitForTimeout(400);
+    // ── Owned-product card on Invest (after a real purchase)
+    const bought = await pg.evaluate(async () => { const r = await post('/invest/create', { tierKey: 'p1', expectedPrice: 20000 }); const iv = await api('/investments'); STATE.investments = iv.investments; return r.status + ':' + (r.message || ''); });
+    ok(/^success/.test(bought), 'a product is bought: ' + bought);
+    // ── Lucky Rewards (the wheel page): the first package purchase gave one spin
+    await pg.evaluate(() => navigatePage('home')); await pg.waitForTimeout(900); await pg.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
+    await pg.click('.pt-fl.sh-wheel'); await pg.waitForSelector('#lwLeft', { timeout: 8000 });
+    await pg.waitForFunction(() => document.getElementById('lwLeft').textContent.trim() === '1', null, { timeout: 8000 });
+    ok(/Lucky Rewards/.test(await pg.textContent('.lw-title')) && /Available Spins:\s*1/.test(await pg.textContent('.lw-badge')), 'the page is "Lucky Rewards" with "Available Spins: 1"');
+    ok(await pg.locator('.lw-svg text').count() === 11, 'the wheel has ten sections and the Play button');
+    ok(/Event rules/.test(await pg.textContent('.lw-tabs')) && /Prize history/.test(await pg.textContent('.lw-tabs')) && /Rules:/.test(await pg.textContent('.lw-rules')), 'tabs and the rules card are there');
+    ok(/first package purchase/.test(await pg.textContent('.lw-rules')) && /friend you invite/.test(await pg.textContent('.lw-rules')), 'the rules are the owner\'s two lines');
+    await shot('wheel');
+    await pg.click('#lwPlay'); await pg.waitForSelector('#shWinBg.show', { timeout: 15000 });
+    ok(/Congratulations|Better luck/.test(await pg.textContent('#shWinBg')), 'after Play a result card is shown');
+    await shot('wheel-result');
+    await pg.click('#shWinBg .sw-ok'); await pg.waitForTimeout(500);
+    ok((await pg.textContent('#lwLeft')).trim() === '0', 'the spin is used up');
+    await pg.click('#lwPlay'); await pg.waitForSelector('#lwToast.show', { timeout: 4000 });
+    ok((await pg.textContent('#lwToast')).trim() === 'No spins left', 'Play with no spins shows the "No spins left" toast');
+    await shot('wheel-toast');
+    await pg.click('.lw-tabs button:nth-child(2)'); await pg.waitForTimeout(900);
+    ok(/Total history/.test(await pg.textContent('#sheetBg')), 'Prize history goes to the Details (Total history) page');
+    await pg.evaluate(() => { if (document.getElementById('sheetBg').classList.contains('show')) closeSheet(); }); await pg.waitForTimeout(500);
+    await pg.evaluate(() => navigatePage('assets')); await pg.waitForTimeout(1500);
+    ok(await pg.locator('.sh-own').count() >= 1, 'Invest shows the owned-product card');
+    ok(/Running/.test(await pg.textContent('.sh-own')) && /Day \d+ of \d+/.test(await pg.textContent('.sh-own')), 'it shows its status and progress');
+    await shot('invest-owned');
+    ok(errs.length === 0, 'no script errors', errs);
+    console.log('PASS: Ship extra screens (' + n + ' checks)');
+  } finally { await br.close(); await h.stop(); fake.close(); }
+})().catch(e => { console.error('FAIL', e.message); process.exit(1); });

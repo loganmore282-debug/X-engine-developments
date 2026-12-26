@@ -173,7 +173,7 @@ app.use('/admin/', async (req, _res, next) => {
 });
 // These routes move or pay real money, so they get the strict 60/min per-user cap rather than only the 400/min global one.
 ['/withdraw/request', '/invest/create', '/deposit/manual/submit', '/bank/save', '/register',
- '/account/transaction-pin/change', '/redeem']
+ '/account/transaction-pin/change', '/redeem', '/wheel/spin', '/deposit/usdt/intent', '/deposit/usdt/submit']
   .forEach(p => app.use(p, apiLimiter));
 // ── BODY PARSING ──
 // A tight 64kb cap by default; admin routes that carry a base64 product
@@ -508,7 +508,7 @@ app.use((req, res, next) => {
 });
 
 // ── MAINTENANCE GATE ──
-const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/redeem', '/salary', '/gifts', '/app'];
+const MAINTENANCE_BLOCK = ['/account', '/invest', '/deposit', '/withdraw', '/register', '/bank', '/team', '/redeem', '/salary', '/gifts', '/app', '/wheel'];
 const GUARD_EXEMPT = new Set(['/', '/health', '/bankpay/notify', '/bankpay/payout-notify', '/bankpay/return']);
 // The platform's name, as the owner last set it in Admin -> Settings. Every
 // server-side string that names the app goes through here rather than
@@ -566,6 +566,8 @@ const DEFAULT_SETTINGS = {
   giftCodeHint: 'Enter gift code (T-XXXX)',
   // The owner's own wording for the screens (Admin > Texts). Only what was changed is stored; ship-texts.js holds the defaults and the list.
   texts: {},
+  usdtEnabled: false, usdtWalletAddress: '', usdtRate: 0, appDownloadUrl: '',
+  wheelEnabled: true, wheelFirstPurchase: true, wheelInviteRecharge: true, wheelPerDeposit: false, wheelPerPurchase: false, wheelDailyFree: false, wheelSlices: null,
   bankpayBankcode: 'bank', bankpayPayoutEmail: '', bankpayPayoutZero: true, bankpayBanksOn: true, withdrawMethod: 'bankpay',
   depositChips: [30000, 50000, 100000, 200000, 500000, 1000000],
   telegramChannel: '',
@@ -2498,6 +2500,7 @@ app.get('/public/settings', async (req, res) => {
     const rest = {};
     for (const k of Object.keys(rest0)) {
       if (['referencePrefix', 'parkedHosts', 'baseDomain', 'linkPreviewTitle', 'linkPreviewText'].includes(k)) continue;
+      if (['usdtWalletAddress', 'usdtEnabled', 'usdtRate', 'wheelSlices'].includes(k)) continue;   // the wallet is shown only inside a member's own payment request; the wheel's chances stay private (/wheel/status sends the ten amounts)
       if (['iconsRedToGreen', 'iconsGreenV1'].includes(k)) continue;   // admin-panel icon conversion flags: phones never need them
       if (['marzpayEnabled', 'marzpayPayoutEnabled', 'ugDepositGateway', 'ugPayoutGateway', 'depositMethod', 'withdrawMethod'].includes(k)) continue;   // gateway leftovers of an older version: never sent to a phone
       rest[k] = rest0[k];
@@ -2513,7 +2516,10 @@ app.get('/public/settings', async (req, res) => {
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
       manualPay: manualPayOn,
-      depositAvailable: manualPayOn || !!bankpayCfg(s),
+      depositAvailable: manualPayOn || !!bankpayCfg(s) || usdtPublic(s).enabled,
+      usdt: usdtPublic(s),
+      bankpayOn: !!bankpayCfg(s),
+      wheel: { enabled: s.wheelEnabled !== false },
       payoutNetworks: ['MTN Mobile Money', 'Airtel Money', ...payoutBanks(s)],
     // How many countries this platform runs in. The app only uses it to add
     // "if you signed up on another country's site, sign in there" to a
@@ -3195,6 +3201,7 @@ app.post('/invest/create', async (req, res) => {
     // member has already paid for: the row stays pending and the 30 second reconciler pays it.
     if (isFirstInvestment) await creditReferralCommission(invId, userId, liveTier.price).catch(e => console.error('First purchase commission error:', e.message));
     _vipCache.delete(userId);
+    await grantPurchaseSpin(userId, invId, liveTier.name);
     res.json({ status: 'success', investmentId: invId, message: `Bought ${liveTier.name} for ${fmtMoney(liveTier.price)}` });
   } catch (e) {
     res.status(400).json({ status: 'error', code: e.code, message: e.message });
@@ -3254,6 +3261,7 @@ async function creditDeposit(depDoc, source) {
   // Only a deposit made under the old rule (first-deposit reward, `commissionBasis: 'deposit'`) can still owe a commission; every newer deposit
   // pays nothing, so the extra database read is skipped.
   if (credited && depDoc && depDoc.data() && depDoc.data().commissionBasis === 'deposit') await creditDepositReferralCommission(depDoc.id, userId).catch(e => console.error('Deposit commission error:', e.message));
+  if (credited) { await grantDepositSpin(depDoc); await grantInviteSpin(depDoc); }   // wheel spins earned by this recharge (idempotent, never throw)
   return credited;
 }
 async function _creditDepositNow(depDoc, source) {
@@ -5048,6 +5056,12 @@ app.post('/admin/settings/update', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
   try {
     const updates = req.body.settings || {};
+    if ('appDownloadUrl' in updates) { const u = String(updates.appDownloadUrl == null ? '' : updates.appDownloadUrl).trim(); if (u && !/^https?:\/\/[^\s<>"']{4,300}$/i.test(u)) return res.status(400).json({ status: 'error', message: 'The Android download link must start with http:// or https://' }); updates.appDownloadUrl = u; }
+    if ('usdtWalletAddress' in updates) { const a = String(updates.usdtWalletAddress == null ? '' : updates.usdtWalletAddress).trim(); if (a && !isTronAddress(a)) return res.status(400).json({ status: 'error', message: 'That is not a TRON (TRC20) wallet address: it starts with T and has 34 characters.' }); updates.usdtWalletAddress = a; }
+    if ('usdtRate' in updates) { const r = Number(updates.usdtRate); if (!Number.isFinite(r) || r < 0 || r > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: 'The USDT rate is the amount of money for 1 USDT (0 or more).' }); updates.usdtRate = Math.round(r * 100) / 100; }
+    for (const k of ['usdtEnabled', 'wheelEnabled', 'wheelFirstPurchase', 'wheelInviteRecharge', 'wheelPerDeposit', 'wheelPerPurchase', 'wheelDailyFree']) if (k in updates) updates[k] = updates[k] === true || updates[k] === 'true';
+    if ('wheelSlices' in updates && updates.wheelSlices === null) { /* cleared: the built-in sections apply again */ }
+    else if ('wheelSlices' in updates) { const n = normalizeWheelSlices(updates.wheelSlices); if (!n) return res.status(400).json({ status: 'error', message: 'The wheel needs exactly 10 sections, each with an amount (0 or more) and a chance (0 or more), and at least one chance above 0.' }); updates.wheelSlices = n; }
     if ('bankpayBankcode' in updates) { const c = String(updates.bankpayBankcode == null ? '' : updates.bankpayBankcode).trim(); if (!/^[A-Za-z0-9_-]{1,20}$/.test(c)) return res.status(400).json({ status: 'error', message: 'The BankPay payment type must be letters or digits (the default is bank).' }); updates.bankpayBankcode = c; }
     if ('bankpayPayoutEmail' in updates) { const m = String(updates.bankpayPayoutEmail == null ? '' : updates.bankpayPayoutEmail).trim(); if (m && !/^[^\s@]{1,64}@[^\s@]{1,120}\.[^\s@]{2,20}$/.test(m)) return res.status(400).json({ status: 'error', message: 'The payout email address does not look right.' }); updates.bankpayPayoutEmail = m; }
     if ('bankpayBanksOn' in updates) updates.bankpayBanksOn = updates.bankpayBanksOn === true || updates.bankpayBanksOn === 'true';
@@ -6708,7 +6722,7 @@ app.post('/admin/deposits/list', async (req, res) => {
   try {
     const [snap, unresolvedSnap, usersSnap] = await Promise.all([
       db.collection('pendingDeposits').orderBy('createdAt', 'desc').limit(5000).get(),
-      db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating', 'review']).limit(5000).get(),
+      db.collection('pendingDeposits').where('status', 'in', ['pending', 'initiating', 'review', 'awaiting_verification']).limit(5000).get(),
       db.collection('users').get(),
     ]);
     const phones = {}; const refCodes = {};
@@ -7355,6 +7369,465 @@ app.post('/deposit/bankpay', async (req, res) => {
   } catch (e) { console.error('deposit/bankpay:', e.message); res.status(500).json({ status: 'error', message: 'Could not start the recharge. Please try again.' }); }
 });
 setInterval(() => { for (const [k, t] of _bankpayDebounce) if (Date.now() - t > 60000) _bankpayDebounce.delete(k); }, 5 * 60 * 1000).unref();
+
+// ── USDT (TRC20) RECHARGE ──
+// A second way to recharge next to BankPay. The member sends USDT to the owner's own wallet OUTSIDE the app and then gives the app the transaction hash
+// (TXID). A TXID is public once it is on the chain, so a member first asks for a PAYMENT REQUEST: the server reserves a unique exact amount for them
+// (their amount plus a random 1 to 999 micro-USDT tail, e.g. 25.000417) and only a transfer of exactly that amount, sent after the request was made, can
+// ever be credited to that member. The claim is filed as 'awaiting_verification' (a status nothing in the money code pays on: depositFullyCredited()
+// only ever accepts 'matched'). With TRONGRID_API_KEY set, the blockchain itself decides (right contract, right wallet, exact amount, confirmed, not before
+// the request); without it, or while the chain has no answer yet, the claim waits for the admin's own Approve (force-credit) or Reject. Crediting goes through
+// the same single-writer creditDeposit() every other recharge uses, so this adds a second way to DECIDE to credit, never a second way to move money.
+const TRONGRID_BASE = process.env.TRONGRID_BASE || 'https://api.trongrid.io';
+const TRONGRID_API_KEY = process.env.TRONGRID_API_KEY || '';
+const TRONGRID_TIMEOUT = 15000;
+// The one official USDT contract on TRON mainnet. Not settable in admin: a transfer of any other token to the same wallet must never count as USDT.
+const USDT_TRC20_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+// TRON addresses come in base58 ("T..."), TRON hex ("41" + 20 bytes) and EVM hex ("0x" + 20 bytes). Two addresses are equal when their 20-byte cores are.
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function base58Decode(str) {
+  let num = 0n;
+  for (const ch of str) { const idx = BASE58_ALPHABET.indexOf(ch); if (idx < 0) throw new Error('Invalid base58 character'); num = num * 58n + BigInt(idx); }
+  let hex = num.toString(16); if (hex.length % 2) hex = '0' + hex;
+  let leadingZeros = 0; for (const ch of str) { if (ch === '1') leadingZeros++; else break; }
+  return '00'.repeat(leadingZeros) + hex;
+}
+function addrCore(addr) {
+  addr = String(addr || '').trim();
+  if (!addr) return '';
+  if (addr.startsWith('0x') || addr.startsWith('0X')) addr = addr.slice(2);
+  if (/^[0-9a-fA-F]+$/.test(addr) && addr.length >= 40) { let hex = addr.toLowerCase(); if (hex.length === 42 && hex.startsWith('41')) hex = hex.slice(2); return hex.length === 40 ? hex : ''; }
+  try {
+    let full = base58Decode(addr); if (full.length < 50) full = full.padStart(50, '0');
+    const body = full.slice(0, full.length - 8);   // the last 4 bytes are the checksum
+    const core = body.length === 42 && body.startsWith('41') ? body.slice(2) : body;
+    return core.length === 40 ? core.toLowerCase() : '';
+  } catch (_) { return ''; }
+}
+// A receiving wallet is a base58 TRON address: T + 33 characters. Anything else is refused when the admin saves it.
+function isTronAddress(a) { return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(String(a || '')) && addrCore(a) !== ''; }
+// conclusive:true  = the chain itself shows this claim is wrong (wrong token, wrong wallet, wrong amount, sent before the request): safe to decline now.
+// conclusive:false = nothing usable came back (not confirmed yet, TronGrid down, no key): never decline on that, only wait.
+async function verifyUsdtTx(txid, expectWalletAddress, expectAmountUsdt, opts = {}) {
+  if (!TRONGRID_API_KEY) return { verified: false, conclusive: false, reason: 'TRONGRID_API_KEY not configured' };
+  if (!expectWalletAddress) return { verified: false, conclusive: false, reason: 'No receiving wallet address configured' };
+  try {
+    const resp = await fetch(`${TRONGRID_BASE}/v1/transactions/${txid}/events?only_confirmed=true`, { signal: AbortSignal.timeout(TRONGRID_TIMEOUT), headers: { 'TRON-PRO-API-KEY': TRONGRID_API_KEY } });
+    if (!resp.ok) return { verified: false, conclusive: false, reason: `TronGrid HTTP ${resp.status}` };
+    const d = await resp.json().catch(() => null);
+    const events = d && Array.isArray(d.data) ? d.data : null;
+    if (!events) return { verified: false, conclusive: false, reason: 'Unexpected TronGrid response shape' };
+    if (events.length === 0) return { verified: false, conclusive: false, reason: 'Not confirmed on-chain yet' };
+    const expectCore = addrCore(expectWalletAddress), contractCore = addrCore(USDT_TRC20_CONTRACT);
+    const toUs = events.filter(e => e && e.event_name === 'Transfer' && addrCore(e.contract_address) === contractCore && e.result && addrCore(e.result.to) === expectCore && expectCore !== '');
+    if (!toUs.length) return { verified: false, conclusive: true, reason: 'The confirmed transaction is not a matching USDT transfer to our wallet' };
+    const exact = opts.exactMicros != null ? BigInt(opts.exactMicros) : null;
+    let transfer = toUs[0];
+    if (exact !== null) {
+      const valueOf = e => { try { return BigInt(String(e.result.value)); } catch (_) { return null; } };
+      transfer = toUs.find(e => valueOf(e) === exact);
+      if (!transfer) return { verified: false, conclusive: true, reason: `The confirmed amount does not match the exact amount of this request (${usdtMicrosText(opts.exactMicros)} USDT). Start a new request and send exactly the amount shown.` };
+      const when = Number(transfer.block_timestamp);
+      if (!Number.isFinite(when) || when <= 0) return { verified: false, conclusive: false, reason: 'TronGrid gave no block time for this transfer' };
+      if (opts.notBeforeMs && when < opts.notBeforeMs) return { verified: false, conclusive: true, reason: 'This transfer was sent before the payment request was made, so it cannot be used for it.' };
+      return { verified: true, onChainAmount: Number(exact) / 1e6 };
+    }
+    const onChainAmount = Number(transfer.result.value) / 1e6;
+    if (!isFinite(onChainAmount)) return { verified: false, conclusive: false, reason: 'Could not parse on-chain amount' };
+    if (onChainAmount < expectAmountUsdt - 0.000001) return { verified: false, conclusive: true, reason: `The confirmed on-chain amount (${onChainAmount} USDT) is less than the ${expectAmountUsdt} USDT claimed` };
+    return { verified: true, onChainAmount };
+  } catch (e) { return { verified: false, conclusive: false, reason: e.message }; }
+}
+function usdtMicrosText(m) { const t = String(m).padStart(7, '0'); return t.slice(0, -6) + '.' + t.slice(-6); }   // 123456789 -> "123.456789"
+const USDT_UNRESOLVED_TIMEOUT_MS = 15 * 60 * 1000;   // an inconclusive claim is declined after this long (only while a TronGrid key is set)
+const USDT_INTENT_TTL_MS = 60 * 60 * 1000, USDT_MAX_OPEN_INTENTS = 3, USDT_OFFSET_MAX = 999, USDT_CLOCK_SKEW_MS = 30 * 1000;
+// The hash itself is the claim's database identity, so two accounts submitting one payment at the same instant meet at one atomic createIfAbsent().
+function usdtDepositDocId(txid) { return 'usdt:' + txid; }
+// The one function that decides a claim's fate (used by submit, the member's status poll and the 30 s sweep).
+async function resolveUsdtDeposit(depositId) {
+  return withLock('usdt:' + depositId, async () => {
+    try {
+      const snap = await db.collection('pendingDeposits').doc(depositId).get();
+      if (!snap.exists || snap.data().status !== 'awaiting_verification') return { outcome: 'unchanged' };
+      const dep = snap.data();
+      const result = await verifyUsdtTx(dep.txid, dep.walletAddress, dep.amountUsdt,
+        dep.exactMicros ? { exactMicros: dep.exactMicros, notBeforeMs: Number(dep.intentCreatedMs) ? Number(dep.intentCreatedMs) - USDT_CLOCK_SKEW_MS : undefined } : {});
+      if (result.verified) {
+        await snap.ref.update({ autoVerified: true, onChainAmountUsdt: result.onChainAmount }).catch(() => {});
+        const ok = await creditDeposit(snap, 'usdt');
+        return { outcome: ok ? 'matched' : 'unchanged' };
+      }
+      if (result.conclusive) {
+        await markDepositFailed(snap.ref, dep.userId, result.reason);
+        await snap.ref.update({ autoDeclined: true }).catch(() => {});
+        return { outcome: 'rejected', reason: result.reason };
+      }
+      if (TRONGRID_API_KEY && Date.now() - tsMillis(dep.createdAt) > USDT_UNRESOLVED_TIMEOUT_MS) {
+        const reason = 'Could not confirm this transaction on-chain. Please check the TXID or contact support.';
+        await markDepositFailed(snap.ref, dep.userId, reason);
+        await snap.ref.update({ autoDeclined: true }).catch(() => {});
+        return { outcome: 'rejected', reason };
+      }
+      return { outcome: 'pending', reason: result.reason };
+    } catch (e) { console.error(`USDT resolve error for ${depositId}:`, e.message); return { outcome: 'pending', reason: e.message }; }
+  });
+}
+const _usdtIntentDebounce = new Map(), _usdtSubmitDebounce = new Map();
+// The reservation IS the document id (the exact micro-USDT figure), so two requests can never share an amount; an expired one is reclaimed atomically.
+async function allocateUsdtIntent(userId, baseCents, extra) {
+  const col = db.collection('usdtIntents');
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const micros = baseCents * 10000 + crypto.randomInt(1, USDT_OFFSET_MAX + 1);
+    const now = Date.now();
+    const doc = { userId, baseUsdt: baseCents / 100, exactMicros: micros, status: 'open', createdMs: now, createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(now + USDT_INTENT_TTL_MS), ...extra };
+    const ref = col.doc(String(micros));
+    if (await ref.createIfAbsent(doc)) return { id: ref.id, ...doc };
+    const reclaimed = await ref.updateIf({ expiresAt: { $lt: new Date() } }, { ...doc, txid: FieldValue.delete() });
+    if (reclaimed) return { id: ref.id, ...doc };
+  }
+  return null;
+}
+// Everything the member sees about the option: on only when the owner switched it on with a real wallet and a rate.
+function usdtPublic(s) { const rate = Number(s.usdtRate) || 0; return { enabled: s.usdtEnabled === true && rate > 0 && isTronAddress(s.usdtWalletAddress), rate }; }
+app.post('/deposit/usdt/intent', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    const [uSnap, sett] = await Promise.all([db.collection('users').doc(userId).get(), getSettings()]);
+    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    if (uSnap.data().registrationDone === false) return res.status(403).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up before recharging.' });
+    const pub = usdtPublic(sett);
+    if (!pub.enabled) return res.status(400).json({ status: 'error', message: 'USDT recharges are not available right now.' });
+    const rate = pub.rate;
+    const baseCents = Math.round(Number(req.body.amountUsdt) * 100);
+    if (!Number.isFinite(baseCents) || baseCents < 1) return res.status(400).json({ status: 'error', message: 'Enter a valid USDT amount' });
+    const amountLocal = Math.round((baseCents / 100) * rate);
+    if (amountLocal > MAX_MONEY_AMOUNT) return res.status(400).json({ status: 'error', message: `Amount is too large (max ${fmtMoney(MAX_MONEY_AMOUNT)}).` });
+    if (amountLocal < sett.minDeposit) return res.status(400).json({ status: 'error', message: `Minimum amount is ${fmtMoney(sett.minDeposit)} (about ${(sett.minDeposit / rate).toFixed(2)} USDT)` });
+    const last = _usdtIntentDebounce.get(userId) || 0;
+    if (Date.now() - last < 2000) return res.status(429).json({ status: 'error', message: 'Please wait a moment.' });
+    _usdtIntentDebounce.set(userId, Date.now());
+    const view = i => ({ status: 'success', intentId: i.id, exactAmount: usdtMicrosText(i.exactMicros), amount: i.amountLocal, walletAddress: i.walletAddress, expiresAt: tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime() });
+    const mineSnap = await db.collection('usdtIntents').where('userId', '==', userId).where('status', '==', 'open').get();
+    const open = mineSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => (tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime()) > Date.now());
+    const same = open.find(i => Math.round(Number(i.baseUsdt) * 100) === baseCents && i.walletAddress === sett.usdtWalletAddress);
+    if (same) return res.json(view(same));
+    if (open.length >= USDT_MAX_OPEN_INTENTS) return res.status(429).json({ status: 'error', message: 'You already have open USDT requests. Use one of them, or wait for it to expire.' });
+    const intent = await allocateUsdtIntent(userId, baseCents, { amountLocal, rate, walletAddress: sett.usdtWalletAddress });
+    if (!intent) return res.status(503).json({ status: 'error', message: 'Could not reserve an amount right now. Please try again in a moment.' });
+    res.json(view(intent));
+  } catch (e) { console.error('USDT intent error:', e.message); res.status(500).json({ status: 'error', message: 'Could not create your payment request. Please try again.' }); }
+});
+app.post('/deposit/usdt/submit', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    const [uSnap, sett] = await Promise.all([db.collection('users').doc(userId).get(), getSettings()]);
+    if (!uSnap.exists) return res.status(404).json({ status: 'error', message: 'User not found' });
+    if (uSnap.data().status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    if (uSnap.data().registrationDone === false) return res.status(403).json({ status: 'error', code: 'REGISTRATION_REQUIRED', message: 'Finish signing up before recharging.' });
+    if (sett.usdtEnabled !== true) return res.status(400).json({ status: 'error', message: 'USDT recharges are not available right now.' });
+    const intentId = String(req.body.intentId || '');
+    if (!/^\d{6,15}$/.test(intentId)) return res.status(400).json({ status: 'error', message: 'Start a new USDT recharge to get your exact payment amount first.' });
+    const intentRef = db.collection('usdtIntents').doc(intentId);
+    const intentSnap = await intentRef.get();
+    if (!intentSnap.exists || intentSnap.data().userId !== userId) return res.status(404).json({ status: 'error', message: 'Payment request not found. Start a new USDT recharge.' });
+    const intent = intentSnap.data();
+    const amountUsdt = Number(intent.baseUsdt), rate = Number(intent.rate), amountLocal = Number(intent.amountLocal);
+    const txid = String(req.body.txid || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{60,66}$/.test(txid)) return res.status(400).json({ status: 'error', message: 'Enter a valid transaction hash (TXID)' });
+    if (intent.status === 'used' && intent.txid && intent.txid !== txid) {
+      const prev = await db.collection('pendingDeposits').doc(usdtDepositDocId(intent.txid)).get();
+      if (prev.exists && prev.data().status !== 'failed') return res.status(409).json({ status: 'error', message: 'A transaction was already submitted for this payment request.' });
+    }
+    const lastSub = _usdtSubmitDebounce.get(userId) || 0;
+    if (Date.now() - lastSub < 7000) return res.status(429).json({ status: 'error', message: 'A recharge is already being submitted. Please wait a moment.' });
+    _usdtSubmitDebounce.set(userId, Date.now());
+    // One hash can back only ONE open or credited claim, by anyone; a DECLINED claim may be corrected by the member who made it.
+    const dupSnap = await db.collection('pendingDeposits').where('txid', '==', txid).get();
+    const openOrPaid = dupSnap.docs.filter(d => d.data().status !== 'failed');
+    if (openOrPaid.length) {
+      const matched = openOrPaid.find(d => d.data().status === 'matched');
+      if (matched) {
+        if (matched.data().userId === userId) return res.json({ status: 'success', state: 'matched', depositId: matched.id, message: 'This transaction was already credited.' });
+        return res.status(409).json({ status: 'error', message: 'This transaction hash has already been used.' });
+      }
+      const existing = openOrPaid[0];
+      if (existing.data().userId === userId) return res.json({ status: 'success', state: 'awaiting_verification', depositId: existing.id, alreadySubmitted: true, message: 'This transaction was already submitted and is being verified.' });
+      return res.status(409).json({ status: 'error', message: 'This transaction hash has already been submitted.' });
+    }
+    const failedPrior = dupSnap.docs.find(d => d.data().status === 'failed' && d.data().userId === userId);
+    if (!failedPrior && dupSnap.docs.some(d => d.data().status === 'failed' && !d.data().exactMicros)) return res.status(409).json({ status: 'error', message: 'This transaction hash has already been used.' });
+    const ref = await uniqueRef('U');
+    const { date, time } = nowStr();
+    const depRef = db.collection('pendingDeposits').doc(failedPrior ? failedPrior.id : usdtDepositDocId(txid));
+    const claimData = {
+      userId, method: 'usdt', provider: 'usdt', amount: amountLocal, amountUsdt, rate, txid, ref, intentId, exactMicros: intent.exactMicros, intentCreatedMs: intent.createdMs,
+      walletAddress: intent.walletAddress, status: 'awaiting_verification', commissionBasis: 'deposit', commissionPending: true, commissionPaidLevels: [],
+      regionKey: currentRegionKey(), date, time, createdAt: FieldValue.serverTimestamp()
+    };
+    let claimed = await depRef.createIfAbsent(claimData), raced = null;
+    if (!claimed) {
+      raced = await depRef.get();
+      if (raced.exists && raced.data().status === 'failed' && (raced.data().userId === userId || raced.data().exactMicros)) {
+        claimed = await depRef.updateIf({ status: 'failed', txid }, { ...claimData, failureReason: FieldValue.delete(), autoDeclined: FieldValue.delete(), autoVerified: FieldValue.delete(), onChainAmountUsdt: FieldValue.delete() });
+        if (!claimed) raced = await depRef.get();
+      }
+      if (!claimed) {
+        if (!raced || !raced.exists) throw new Error('USDT claim changed while it was being submitted');
+        const prior = raced.data();
+        if (prior.userId === userId) {
+          if (prior.status === 'matched') return res.json({ status: 'success', state: 'matched', depositId: raced.id, message: 'This transaction was already credited.' });
+          return res.json({ status: 'success', state: 'awaiting_verification', depositId: raced.id, alreadySubmitted: true, message: 'This transaction was already submitted and is being verified.' });
+        }
+        return res.status(409).json({ status: 'error', message: 'This transaction hash has already been submitted.' });
+      }
+    }
+    await intentRef.update({ status: 'used', txid }).catch(() => {});
+    // The history row is made up front so Records shows the recharge as Processing at once.
+    const ledgerData = { userId, statementId: newStatementId(), type: 'deposit', description: `Deposit: Processing (${fmtMoney(amountLocal)})`, amount: amountLocal, displayAmount: amountLocal, status: 'pending', date, time, ref, depositId: depRef.id, createdAt: FieldValue.serverTimestamp() };
+    try {
+      const priorLedger = await db.collection('transactions').where('depositId', '==', depRef.id).limit(5).get();
+      if (priorLedger.empty) await db.collection('transactions').add(ledgerData);
+      else { const priorRow = priorLedger.docs[0]; await priorRow.ref.update({ ...ledgerData, statementId: priorRow.data().statementId || ledgerData.statementId }); }
+    } catch (e) { console.error(`USDT deposit ledger row create failed for dep=${depRef.id}:`, e.message); }
+    let resolved = { outcome: 'pending' };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
+      resolved = await resolveUsdtDeposit(depRef.id);
+      if (resolved.outcome === 'matched' || resolved.outcome === 'rejected') break;
+    }
+    if (resolved.outcome === 'matched') return res.json({ status: 'success', state: 'matched', depositId: depRef.id, reference: ref, message: 'Payment completed! Credited to your balance.' });
+    if (resolved.outcome === 'rejected') return res.json({ status: 'success', state: 'rejected', depositId: depRef.id, reference: ref, message: 'Payment declined: ' + resolved.reason });
+    res.json({ status: 'success', state: 'awaiting_verification', depositId: depRef.id, reference: ref, message: 'Submitted. Verifying on-chain, this can take a minute.' });
+  } catch (e) { console.error('USDT deposit submit error:', e.message); res.status(500).json({ status: 'error', message: 'Could not submit your recharge. Please try again.' }); }
+});
+app.post('/deposit/usdt/status', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const snap = await db.collection('pendingDeposits').doc(String(req.body.depositId || '')).get();
+    if (!snap.exists || snap.data().userId !== userId) return res.status(404).json({ status: 'error', message: 'Recharge not found' });
+    const dep = snap.data();
+    if (dep.status === 'matched') return res.json({ status: 'success', state: 'matched' });
+    if (dep.status === 'failed') return res.json({ status: 'success', state: 'rejected', message: dep.failureReason || 'Payment declined.' });
+    const resolved = await resolveUsdtDeposit(snap.id);
+    if (resolved.outcome === 'matched') return res.json({ status: 'success', state: 'matched' });
+    if (resolved.outcome === 'rejected') return res.json({ status: 'success', state: 'rejected', message: 'Payment declined: ' + resolved.reason });
+    res.json({ status: 'success', state: 'awaiting_verification' });
+  } catch (e) { console.error('USDT deposit status error:', e.message); res.status(500).json({ status: 'error', message: 'Could not check payment status' }); }
+});
+// The member's own open and recent claims, so the page can come back to a request after the app was closed.
+app.get('/deposit/usdt/mine', async (req, res) => {
+  const userId = await verifyAuth(req);
+  if (!userId) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const [sett, intents, claims] = await Promise.all([getSettings(),
+      db.collection('usdtIntents').where('userId', '==', userId).where('status', '==', 'open').get(),
+      db.collection('pendingDeposits').where('userId', '==', userId).where('method', '==', 'usdt').get()]);
+    const now = Date.now();
+    const open = intents.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => (tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime()) > now)
+      .map(i => ({ intentId: i.id, exactAmount: usdtMicrosText(i.exactMicros), amount: i.amountLocal, walletAddress: i.walletAddress, expiresAt: tsMillis(i.expiresAt) || new Date(i.expiresAt).getTime() }));
+    const recent = claims.docs.map(d => ({ depositId: d.id, ...d.data() })).sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt)).slice(0, 5)
+      .map(c => ({ depositId: c.depositId, state: c.status === 'matched' ? 'matched' : c.status === 'failed' ? 'rejected' : 'awaiting_verification', amount: c.amount, usdt: c.amountUsdt, reference: c.ref, message: c.failureReason || '' }));
+    res.json({ status: 'success', enabled: usdtPublic(sett).enabled, rate: usdtPublic(sett).rate, open, recent });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load your USDT requests' }); }
+});
+// Manual decline: the backstop for a claim that is not resolving on its own (or when no TronGrid key is set, so every claim is manual). Approve is the existing force-credit.
+app.post('/admin/deposit/usdt/reject', async (req, res) => {
+  if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  const depositId = String(req.body.depositId || '');
+  if (!depositId) return res.status(400).json({ status: 'error', message: 'depositId required' });
+  try {
+    const snap = await db.collection('pendingDeposits').doc(depositId).get();
+    if (!snap.exists) return res.status(404).json({ status: 'error', message: 'Recharge not found' });
+    const dep = snap.data();
+    if (depositFullyCredited(dep)) return res.status(400).json({ status: 'error', message: 'This recharge was already credited, so it cannot be rejected now.' });
+    const reason = String(req.body.reason || '').trim() || 'Rejected by admin';
+    await markDepositFailed(snap.ref, dep.userId, reason);
+    logAdminAction(req, 'usdt_deposit_rejected', { depositId, reason });
+    res.json({ status: 'success' });
+  } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
+});
+// Retries the chain check for any claim still awaiting verification (TronGrid was down, or the transfer had not confirmed yet) and lets the 15 minute
+// timeout fire even when the member never reopens the app. Does nothing without a TronGrid key: pure manual mode is untouched.
+let _sweepingUsdt = false;
+async function reconcileUsdtDeposits() {
+  if (_sweepingUsdt || !TRONGRID_API_KEY) return 0;
+  _sweepingUsdt = true; let settled = 0;
+  try {
+    const snap = await db.collection('pendingDeposits').where('status', '==', 'awaiting_verification').limit(50).get();
+    for (const doc of snap.docs) { const r = await resolveUsdtDeposit(doc.id); if (r.outcome === 'matched' || r.outcome === 'rejected') settled++; }
+  } catch (e) { console.error('Reconcile USDT deposits error:', e.message); }
+  finally { _sweepingUsdt = false; }
+  return settled;
+}
+// END USDT
+
+// ── LUCKY WHEEL ──
+// Spins are EARNED, and each spin is its own document (`wheelSpins`) so it can be granted once and spent once:
+//   * one spin for every successful recharge (setting wheelPerDeposit, on by default): the spin's id is built from the deposit, so a retried notice, a poll,
+//     the reconciler or a second force-credit can never grant a second one; a recharge older than 2 days never grants (a re-read of an old row cannot hand one out);
+//   * one spin for every product bought (wheelPerPurchase, off by default): the id is built from the purchase;
+//   * one free spin per calendar day (wheelDailyFree, off by default): claimed with one conditional write on the member's own row.
+// The ten sections the member sees (amount + chance) are the owner's, and the draw uses THOSE SAME ten amounts: the wheel can never land on one figure and pay another.
+// The draw uses crypto.randomInt (V8's Math.random can be recovered from a run of results, and a member sees every one of their own). The spin is burnt BEFORE the
+// money moves: a failed credit hands it back (the wallet did not change); a failed history row never does (that would be a double credit).
+const WHEEL_SLICE_COUNT = 10;
+function defaultWheelSlices() {
+  const rewards = [200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 10000], weights = [30, 24, 18, 10, 7, 5, 3, 1.5, 1, 0.5];
+  return rewards.map((reward, i) => ({ reward, weight: weights[i] }));
+}
+// Exactly ten { reward, weight } or null: a reward is an amount from 0 (0 = "try again"), a weight is the share of the draw (0 up, 2 decimals); one weight above 0 at least.
+function normalizeWheelSlices(input) {
+  if (!Array.isArray(input) || input.length !== WHEEL_SLICE_COUNT) return null;
+  const out = [];
+  for (const row of input) {
+    if (!row || typeof row !== 'object') return null;
+    const reward = Number(row.reward), weight = Number(row.weight);
+    if (!Number.isFinite(reward) || reward < 0 || reward > MAX_MONEY_AMOUNT) return null;
+    if (!Number.isFinite(weight) || weight < 0 || weight > 1000000) return null;
+    out.push({ reward: round2(reward), weight: Math.round(weight * 100) / 100 });
+  }
+  return out.some(x => x.weight > 0) ? out : null;
+}
+function wheelSlicesOf(sett) { return normalizeWheelSlices(sett && sett.wheelSlices) || defaultWheelSlices(); }
+function rollWheel(slices) {
+  const total = slices.reduce((n, x) => n + Math.round(x.weight * 100), 0);
+  let pick = crypto.randomInt(0, total), index = slices.length - 1;
+  for (let i = 0; i < slices.length; i++) { const w = Math.round(slices[i].weight * 100); if (pick < w) { index = i; break; } pick -= w; }
+  return { index, amount: slices[index].reward };
+}
+async function grantWheelSpin(id, userId, extra) {
+  try {
+    const sett = await getSettings();
+    if (sett.wheelEnabled === false) return false;
+    const { date, time } = nowStr();
+    return !!(await db.collection('wheelSpins').doc(id).createIfAbsent({ userId: String(userId), used: false, date, time, createdAt: FieldValue.serverTimestamp(), ...extra }));
+  } catch (e) { console.error('Wheel spin grant error:', e.message); return false; }
+}
+// Never throws into the money path.
+async function grantDepositSpin(depDoc) {
+  try {
+    const dep = depDoc && depDoc.data && depDoc.data();
+    if (!dep || !dep.userId) return false;
+    const sett = await getSettings();
+    if (sett.wheelEnabled === false || sett.wheelPerDeposit !== true) return false;
+    const made = tsMillis(dep.createdAt);
+    if (made && Date.now() - made > 2 * 86400000) return false;
+    return await grantWheelSpin('dep:' + depDoc.id, dep.userId, { source: 'deposit', depositId: depDoc.id, label: 'a recharge' });
+  } catch (e) { console.error('Deposit spin grant error:', e.message); return false; }
+}
+// A member's FIRST package purchase gives one spin (id `first:<member>`, so only the first purchase ever can create it); with "a spin for every product bought" on,
+// the later purchases give one each (`inv:<purchase>`).
+async function grantPurchaseSpin(userId, investmentId, productName) {
+  try {
+    const sett = await getSettings();
+    if (sett.wheelEnabled === false || !investmentId) return false;
+    let granted = false;
+    if (sett.wheelFirstPurchase !== false) granted = await grantWheelSpin('first:' + userId, userId, { source: 'purchase', investmentId, label: 'your first package purchase' });
+    if (!granted && sett.wheelPerPurchase === true) granted = await grantWheelSpin('inv:' + investmentId, userId, { source: 'purchase', investmentId, label: String(productName || 'a product') });
+    return granted;
+  } catch (e) { console.error('Purchase spin grant error:', e.message); return false; }
+}
+// The member who INVITED the depositor gets one spin the first time that friend recharges (id `ref:<friend>`: a second recharge by the same friend cannot create it again).
+async function grantInviteSpin(depDoc) {
+  try {
+    const dep = depDoc && depDoc.data && depDoc.data();
+    if (!dep || !dep.userId) return false;
+    const sett = await getSettings();
+    if (sett.wheelEnabled === false || sett.wheelInviteRecharge === false) return false;
+    const made = tsMillis(dep.createdAt);
+    if (made && Date.now() - made > 2 * 86400000) return false;
+    const friend = await db.collection('users').doc(String(dep.userId)).get();
+    const inviter = friend.exists ? friend.data().referredBy : null;
+    if (!inviter || String(inviter) === String(dep.userId)) return false;
+    return await grantWheelSpin('ref:' + dep.userId, inviter, { source: 'invite', friendId: String(dep.userId), depositId: depDoc.id, label: "a friend's recharge" });
+  } catch (e) { console.error('Invite spin grant error:', e.message); return false; }
+}
+async function wheelSpinsLeft(uid) { return db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).count(); }
+app.get('/wheel/status', async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    const snap = await db.collection('users').doc(uid).get();
+    if (!snap.exists) return res.status(404).json({ status: 'error', code: 'NOT_FOUND', message: 'User not found' });
+    const u = snap.data();
+    if (u.status === 'banned') return res.status(403).json({ status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' });
+    const now = Date.now();
+    const lastKey = u.lastWheelAt ? eatDayKey(new Date(u.lastWheelAt)) : null;
+    const dailyAvailable = sett.wheelEnabled !== false && sett.wheelDailyFree === true && lastKey !== eatDayKey(new Date(now));
+    const earned = await wheelSpinsLeft(uid);
+    res.json({ status: 'success', enabled: sett.wheelEnabled !== false, dailyAvailable, earnedSpins: earned, totalSpins: (dailyAvailable ? 1 : 0) + earned,
+      nextDailyAt: eatNextMidnight(now), perDeposit: sett.wheelPerDeposit === true, perPurchase: sett.wheelPerPurchase === true, dailyFree: sett.wheelDailyFree === true,
+      firstPurchase: sett.wheelFirstPurchase !== false, inviteRecharge: sett.wheelInviteRecharge !== false,
+      slices: wheelSlicesOf(sett).map(x => x.reward) });
+  } catch (e) { console.error('Wheel status error:', e.message); res.status(500).json({ status: 'error', message: 'Could not load the wheel' }); }
+});
+app.post('/wheel/spin', async (req, res) => {
+  const uid = await verifyAuth(req);
+  if (!uid) return res.status(401).json({ status: 'error', message: 'Please sign in again' });
+  try {
+    let result = null;
+    await withLock('wheel:' + uid, async () => {
+      const sett = await getSettings();
+      if (sett.wheelEnabled === false) { result = { code: 400, body: { status: 'error', message: 'The wheel is not available right now.' } }; return; }
+      const ref = db.collection('users').doc(uid), snap = await ref.get();
+      if (!snap.exists) { result = { code: 404, body: { status: 'error', message: 'User not found' } }; return; }
+      const u = snap.data();
+      if (u.status === 'banned') { result = { code: 403, body: { status: 'error', code: 'BANNED', message: 'Account suspended. Contact customer service.' } }; return; }
+      const now = Date.now(), todayKey = eatDayKey(new Date(now));
+      const lastKey = u.lastWheelAt ? eatDayKey(new Date(u.lastWheelAt)) : null;
+      const dailyAvailable = sett.wheelDailyFree === true && lastKey !== todayKey;
+      let spinDoc = null, source, label;
+      if (dailyAvailable) {
+        // The day is claimed with ONE conditional write before anything is paid, so two taps (even on two server processes) cannot both get it.
+        const claimed = await ref.updateIf({ lastWheelAt: u.lastWheelAt == null ? null : u.lastWheelAt }, { lastWheelAt: now });
+        if (!claimed) { result = { code: 400, body: { status: 'error', message: 'That spin was already used. Come back after midnight for your free daily spin.', nextDailyAt: eatNextMidnight(now) } }; return; }
+        source = 'daily'; label = 'Lucky wheel daily spin';
+      } else {
+        // The oldest unused earned spin first.
+        const earned = await db.collection('wheelSpins').where('userId', '==', uid).where('used', '==', false).orderBy('createdAt', 'asc').limit(1).get();
+        if (earned.empty) { result = { code: 400, body: { status: 'error', message: 'No spins left', nextDailyAt: eatNextMidnight(now) } }; return; }
+        spinDoc = earned.docs[0];
+        const burnt = await spinDoc.ref.updateIf({ used: false }, { used: true, usedAt: now });
+        if (!burnt) { result = { code: 400, body: { status: 'error', message: 'That spin was already used.' } }; return; }
+        source = spinDoc.data().source || 'deposit'; label = `Lucky wheel spin from ${spinDoc.data().label || 'a recharge'}`;
+      }
+      const slices = wheelSlicesOf(sett), roll = rollWheel(slices), reward = roll.amount;
+      try {
+        if (reward > 0) await withLock('bal:' + uid, () => ref.update({ walletBalance: FieldValue.increment(reward), totalEarned: FieldValue.increment(reward) }));
+      } catch (creditErr) {
+        // The wallet did NOT move: hand the entitlement back. (Only this catch: after the money landed nothing may re-arm the spin.)
+        if (spinDoc) await spinDoc.ref.update({ used: false, usedAt: null }).catch(() => {});
+        else await ref.update({ lastWheelAt: u.lastWheelAt || null }).catch(() => {});
+        throw creditErr;
+      }
+      const { date, time } = nowStr();
+      try {
+        if (reward > 0) await db.collection('transactions').add({ userId: uid, statementId: newStatementId(), type: 'wheel', description: label, amount: reward, status: 'success', date, time, createdAt: FieldValue.serverTimestamp() });
+      } catch (ledgerErr) { console.error(`MONEY-SAFETY: wheel reward ${reward} credited to ${uid} but its history row failed; the spin stays used so it cannot pay twice.`, ledgerErr.message); }
+      const left = await wheelSpinsLeft(uid);
+      const dailyLeft = sett.wheelDailyFree === true && (source === 'daily' ? false : lastKey !== todayKey);
+      let balance = null;
+      try { const after = await ref.get(); if (after.exists) balance = round2(Number(after.data().walletBalance) || 0); } catch (_) {}
+      result = { code: 200, body: { status: 'success', reward, index: roll.index, slices: slices.map(x => x.reward), source, walletBalance: balance, earnedSpins: left, totalSpins: left + (dailyLeft ? 1 : 0), nextDailyAt: eatNextMidnight(now) } };
+    });
+    res.status(result.code).json(result.body);
+  } catch (e) { console.error('Wheel spin error:', e.message); res.status(500).json({ status: 'error', message: 'Could not spin the wheel. Please try again.' }); }
+});
+app.get('/admin/wheel', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try {
+    const sett = await getSettings();
+    res.json({ status: 'success', slices: wheelSlicesOf(sett), custom: !!normalizeWheelSlices(sett.wheelSlices), defaults: defaultWheelSlices(),
+      enabled: sett.wheelEnabled !== false, perDeposit: sett.wheelPerDeposit === true, perPurchase: sett.wheelPerPurchase === true, dailyFree: sett.wheelDailyFree === true,
+      firstPurchase: sett.wheelFirstPurchase !== false, inviteRecharge: sett.wheelInviteRecharge !== false });
+  } catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the wheel settings' }); }
+});
+// END LUCKY WHEEL
 
 app.post('/admin/deposit/force-credit', async (req, res) => {
   if (!verifyOwner(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
@@ -8759,7 +9232,7 @@ connectMongo(MONGODB_URI)
     dedupeSharedPayoutNumbers('start-up').catch(e => console.error('Shared payout number clean-up:', e.message));
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
     setInterval(sweepManualOrders, 5 * 60 * 1000);
-    setInterval(() => { reconcileBankpay(); }, 60 * 1000);
+    setInterval(() => { reconcileBankpay(); reconcileUsdtDeposits(); }, 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
   })
   .catch(e => { console.error('Mongo connection failed:', e.message); process.exit(1); });

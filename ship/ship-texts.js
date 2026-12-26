@@ -37,6 +37,15 @@ const TEXTS = [
   { key: 'withdrawRules', group: 'Withdraw page', label: 'Withdrawal Rules (one line per point)', rows: 8,
     def: 'Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.' },
   { key: 'payoutNote', group: 'Withdraw page', label: 'Note under the account form', def: 'Please carefully check your withdrawal account details.' },
+  // ── USDT recharge ──
+  { key: 'usdtRules', group: 'USDT recharge page', label: 'USDT instructions (one line per point)', rows: 6,
+    def: 'Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.' },
+  // ── Lucky wheel ──
+  { key: 'wheelTitle', group: 'Lucky wheel page', label: 'Page title', def: 'Lucky Rewards' },
+  { key: 'wheelRules', group: 'Lucky wheel page', label: 'Event rules (one line per point; change them if you switch other ways to earn a spin on in Settings)', rows: 5,
+    def: 'Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.' },
+  // ── Download ──
+  { key: 'downloadText', group: 'Download page', label: 'Words under the app name', def: 'Add {app} to your home screen to open it like an app: full screen and one tap away.' },
   // ── Team ──
   { key: 'teamAbout', group: 'Team page', label: 'About the team (one paragraph per line)', rows: 8,
     def: 'Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn.' },

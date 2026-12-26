@@ -2377,7 +2377,11 @@ function drawDeps(){
       actions += `<button class="btn ok sm" data-force="${esc(d.id)}">Force-credit</button>`;
     }
     if (SESSION_ROLE === 'owner' && isManual && (d.status==='review' || d.status==='pending')) actions += ` <button class="btn danger sm" data-dreject="${esc(d.id)}">Reject</button>`;
-    const methodLabel = isManual
+    const isUsdt = d.method==='usdt';
+    if (SESSION_ROLE === 'owner' && isUsdt && (d.status==='awaiting_verification' || d.status==='pending')) actions += ` <button class="btn danger sm" data-ureject="${esc(d.id)}">Reject</button>`;
+    const methodLabel = isUsdt
+      ? `USDT (TRC20)<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(String(d.amountUsdt||''))} USDT, exact ${esc(String(d.exactMicros||'').replace(/^(\d+)(\d{6})$/,'$1.$2'))}<br>TXID <span class="mono" style="word-break:break-all">${esc(d.txid||'')}</span>${d.autoVerified?'<br>Confirmed on-chain':''}</span>`
+      : isManual
       ? `Manual<br><span class="muted" style="font-size:11px" data-no-i18n>${esc(d.network||'')} · ${esc(d.assignedNumber||'')}</span>`
       : 'Recharge';
     const reviewNote = (d.status==='review' && d.reviewReason ? `<br><span class="muted" style="font-size:11px">${esc(d.reviewReason)}</span>` : '')
@@ -2435,6 +2439,13 @@ function drawDeps(){
   document.querySelectorAll('#depRows tr[data-uid]').forEach(tr=>tr.addEventListener('click', e=>{
     if(e.target.closest('button')) return;
     openUser(tr.dataset.uid);
+  }));
+  document.querySelectorAll('[data-ureject]').forEach(b=>b.addEventListener('click',async(e)=>{
+    e.stopPropagation();
+    const reason=prompt('Reject this USDT claim? Nothing is credited.\n\nCheck the TXID on Tronscan first.\nReason (optional, kept in the record):');
+    if(reason===null) return;
+    b.disabled=true; b.textContent='…';
+    const d=await api('/admin/deposit/usdt/reject',{depositId:b.dataset.ureject,reason}); toast(d.message||d.status,d.status==='success'?'ok':'err'); renderDeposits(); refreshBadges();
   }));
   document.querySelectorAll('[data-dreject]').forEach(b=>b.addEventListener('click',async(e)=>{
     e.stopPropagation();
@@ -3727,6 +3738,33 @@ window.textReset = async function(key){
   toast(d.status === 'success' ? 'Back to the built-in wording' : (d.message || 'Failed'), d.status === 'success' ? 'ok' : 'err');
   if (d.status === 'success') renderTexts();
 };
+
+// ── Lucky wheel panel (Settings): switches, the three ways to earn a spin, and the ten sections (amount + chance). ──
+var _wheelCfg = null;
+async function wheelLoad(){
+  const el = $('wheelPanel'); if(!el) return;
+  const r = await api('/admin/wheel'); if(!$('wheelPanel')) return;
+  if(r.status!=='success' || !Array.isArray(r.slices)){ el.innerHTML='<p class="muted">Could not load the wheel.</p>'; return; }
+  _wheelCfg = r;
+  const sel = (id,on,lab)=>`<div><label>${lab}</label><select id="${id}"><option value="true"${on?' selected':''}>On</option><option value="false"${on?'':' selected'}>Off</option></select></div>`;
+  el.innerHTML = `<p class="muted" style="margin:0 0 8px;font-size:12px">Each spin is paid from the ten sections below: a member sees these exact amounts on the wheel and is paid the one it lands on. The rules the member reads are in the Texts tab (Lucky wheel page): keep them in step with the switches. Chances are shares of the draw (30 and 10 means the first is three times as likely). An amount of 0 is a "try again" section.</p>
+    <div class="row">${sel('wOn',r.enabled,'Wheel')}${sel('wFirst',r.firstPurchase,'1 spin on a member\'s first package purchase')}${sel('wInv',r.inviteRecharge,'1 spin when a friend they invited recharges (first time)')}${sel('wDep',r.perDeposit,'1 spin for every successful recharge of their own')}${sel('wBuy',r.perPurchase,'1 spin for every later product bought')}${sel('wDay',r.dailyFree,'1 free spin every day')}</div>
+    <div class="table-scroll" style="margin-top:10px"><table><thead><tr><th>#</th><th>Amount</th><th>Chance</th><th>Share</th></tr></thead><tbody>${r.slices.map((x,i)=>`<tr><td>${i+1}</td><td><input class="wAmt" type="number" min="0" value="${x.reward}" style="width:120px"></td><td><input class="wChance" type="number" min="0" step="0.5" value="${x.weight}" style="width:90px"></td><td class="muted wShare"></td></tr>`).join('')}</tbody></table></div>
+    <p class="muted" style="margin:8px 0 0;font-size:12px" id="wAvg"></p>
+    <button class="btn" style="margin-top:8px" id="wReset">Use the built-in sections</button>`;
+  const upd = ()=>{ const a=[...document.querySelectorAll('.wAmt')].map(i=>+i.value||0), w=[...document.querySelectorAll('.wChance')].map(i=>+i.value||0), t=w.reduce((n,x)=>n+x,0)||1;
+    document.querySelectorAll('.wShare').forEach((c,i)=>c.textContent=(w[i]/t*100).toFixed(1)+'%');
+    $('wAvg').textContent='Average payout per spin: '+Math.round(a.reduce((n,x,i)=>n+x*w[i],0)/t).toLocaleString('en-US');
+  };
+  document.querySelectorAll('.wAmt,.wChance').forEach(i=>i.addEventListener('input',upd)); upd();
+  $('wReset').onclick=()=>{ r.defaults.forEach((x,i)=>{ document.querySelectorAll('.wAmt')[i].value=x.reward; document.querySelectorAll('.wChance')[i].value=x.weight; }); upd(); };
+}
+function wheelCollect(){
+  if(!_wheelCfg || !$('wOn')) return {};
+  const a=[...document.querySelectorAll('.wAmt')], w=[...document.querySelectorAll('.wChance')];
+  return { wheelEnabled:$('wOn').value==='true', wheelFirstPurchase:$('wFirst').value==='true', wheelInviteRecharge:$('wInv').value==='true', wheelPerDeposit:$('wDep').value==='true', wheelPerPurchase:$('wBuy').value==='true', wheelDailyFree:$('wDay').value==='true',
+    wheelSlices:a.map((x,i)=>({reward:+x.value||0, weight:+w[i].value||0})) };
+}
 async function renderSettings(){
   // Image/banner uploads all moved to their own tab, see renderBanners() --
   // this fetch only needs what Rates/Payments/Support/App name/About
@@ -3739,6 +3777,7 @@ async function renderSettings(){
   if(s.regionOffsetMin!=null) REGION_OFF_MIN = Number(s.regionOffsetMin) || 0;
   applyAdminBrandName(s.brandName);
   const v = (k,d)=> (s[k]!=null? s[k] : (d!=null?d:''));
+  setTimeout(wheelLoad, 30);
   setTimeout(async()=>{ const b = await api('/admin/bankpay', {}); const el=$('bpStatus'); if(!el) return; el.innerHTML = b.status==='success' ? (b.configured ? 'BankPay is <b>connected</b>. Recharge notice address: <code>'+esc(b.notifyUrl)+'</code> &middot; Payout notice address: <code>'+esc(b.payoutNotifyUrl)+'</code>' : 'BankPay is <b>not connected</b>: the merchant id and key are set on the server with <code>set-secret.sh</code> (BANKPAY_MEMBER_ID, BANKPAY_KEY).') : 'Could not read BankPay.'; }, 50);
   $('content').innerHTML = `
     ${ADMIN_REGIONS.length > 1 ? `<p class="muted" style="margin:0 0 12px;font-size:12px">Rates and payment methods apply to <b>${esc(regionByKeyAdmin(adminOneRegion()).name)}</b> above; the app name, domain list and images apply everywhere.</p>` : ''}
@@ -3755,6 +3794,18 @@ async function renderSettings(){
         <div><label>Bank withdrawals</label><select id="sBpBanks"><option value="true"${s.bankpayBanksOn===false?'':' selected'}>On (29 Uganda banks)</option><option value="false"${s.bankpayBanksOn===false?' selected':''}>Off (MTN / Airtel only)</option></select></div>
       </div>
     </div>
+    <h2 class="sec">USDT (TRC20) recharge</h2>
+    <div class="panel-card">
+      <p class="muted" style="margin:0 0 8px;font-size:12px">A second way to recharge. The member sends USDT to your wallet and gives the app the transaction hash. With a TronGrid key on the server (<code>TRONGRID_API_KEY</code>) the blockchain confirms each payment by itself; without it every claim waits for your Approve (Force-credit) or Reject in Deposits. It appears in the app only when it is on, the wallet is a real TRON address and the rate is above 0.</p>
+      <div class="row">
+        <div><label>USDT recharge</label><select id="sUsdtOn"><option value="false"${s.usdtEnabled===true?'':' selected'}>Off</option><option value="true"${s.usdtEnabled===true?' selected':''}>On</option></select></div>
+        <div><label>Android download link (optional: shows a Download button on the member's Download page)</label><input id="sAppUrl" value="${esc(v('appDownloadUrl',''))}" placeholder="https://..." autocomplete="off"></div>
+        <div><label>Your receiving wallet (TRON, starts with T)</label><input id="sUsdtWallet" value="${esc(v('usdtWalletAddress',''))}" placeholder="T..." autocomplete="off"></div>
+        <div><label>Rate: money for 1 USDT</label><input id="sUsdtRate" type="number" step="any" value="${v('usdtRate',0)}"></div>
+      </div>
+    </div>
+    <h2 class="sec">Lucky wheel</h2>
+    <div class="panel-card" id="wheelPanel"><p class="muted">Loading the wheel...</p></div>
     <h2 class="sec">Rates &amp; limits${ADMIN_REGIONS.length > 1 ? ' &middot; ' + esc(regionByKeyAdmin().name) : ''}</h2>
     <div class="panel-card">
       <div class="row">
@@ -3865,7 +3916,7 @@ async function renderSettings(){
       if($(id) && $(id).value.trim()===''){ toast(label+' cannot be blank. Type a number (0 is allowed).','err'); $(id).focus(); return; }
     }
     const upd = {
-      depositChips:$('sChips').value, withdrawMethod:$('sWitMethod').value, bankpayPayoutEmail:$('sBpEmail').value.trim(), bankpayBankcode:$('sBpCode').value.trim()||'bank', bankpayBanksOn:$('sBpBanks').value==='true',
+      depositChips:$('sChips').value, usdtEnabled:$('sUsdtOn').value==='true', usdtWalletAddress:$('sUsdtWallet').value.trim(), appDownloadUrl:$('sAppUrl').value.trim(), usdtRate:+$('sUsdtRate').value||0, ...wheelCollect(), withdrawMethod:$('sWitMethod').value, bankpayPayoutEmail:$('sBpEmail').value.trim(), bankpayBankcode:$('sBpCode').value.trim()||'bank', bankpayBanksOn:$('sBpBanks').value==='true',
       minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
       withdrawFeePct:+$('sFee').value,
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,

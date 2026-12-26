@@ -115,7 +115,7 @@ function fmtUGXCents(n){ return fmtUGX(n); }
 // Whole numbers only: "20000.5" or "2e4" used to be read as 20000 and 2 (parseInt stops at the first non-digit); now they are not numbers.
 function parseMoneyInput(v){ const s = String(v||'').replace(/[,\s]/g,''); return /^\d+$/.test(s) ? parseInt(s, 10) : NaN; }
 // TEXTS-START (generated from ship-texts.js by build-core.js: edit that file, not this block)
-var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing, every day","authLoginText":"Grow your money with {app}","authRegTitle":"Join {app} today","authRegText":"Create your account and start earning","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
+var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing, every day","authLoginText":"Grow your money with {app}","authRegTitle":"Join {app} today","authRegText":"Create your account and start earning","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelTitle":"Lucky Rewards","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
 // TEXTS-END
 // A wording the owner can edit in Admin > Texts: the server's value (STATE.settings.texts) else the built-in default; {app}, {min}... are filled from `vars`.
 function Tx(key, vars){
@@ -422,7 +422,31 @@ function showHostParked(msg){
   </div>`;
   document.body.appendChild(box);
 }
-function post(path, body){ return api(path, { method: 'POST', body: JSON.stringify(body || {}) }); }
+// ── The page loader: three small cubes that squash, stand up, jump in a wave and land, then fade and start again (drawn from the owner's recording). It is ONE element
+// fixed at the same spot on every screen, so the same loader shows on Invest, Team, Mine, Login, Create account and over the announcement dialog. Shown only when the wait
+// lasts longer than a blink (140 ms), so quick answers never flash it. ──
+var _ldrN = 0, _ldrT = null, _ldrWd = null;
+function shLoaderEl(){
+  let e = $('shLoader');
+  if (!e) { e = document.createElement('div'); e.id = 'shLoader'; e.className = 'ldr'; e.setAttribute('aria-hidden', 'true'); e.innerHTML = '<i></i><i></i><i></i>'; document.body.appendChild(e); }
+  return e;
+}
+window.shLoaderOn = function(){
+  _ldrN++;
+  if (_ldrN === 1) { clearTimeout(_ldrT); _ldrT = setTimeout(() => { shLoaderEl().classList.add('show'); }, 140); }
+  clearTimeout(_ldrWd); _ldrWd = setTimeout(() => { _ldrN = 0; const e = $('shLoader'); if (e) e.classList.remove('show'); }, 30000);   // never stuck on screen
+};
+window.shLoaderOff = function(){
+  if (_ldrN > 0) _ldrN--;
+  if (_ldrN === 0) { clearTimeout(_ldrT); clearTimeout(_ldrWd); const e = $('shLoader'); if (e) e.classList.remove('show'); }
+};
+async function shWith(fn){ shLoaderOn(); try { return await fn(); } finally { shLoaderOff(); } }
+// Background heartbeats and polls never show it.
+var LDR_QUIET = { '/auth/session/activity': 1, '/deposit/usdt/status': 1, '/messages/read': 1 };
+function post(path, body){
+  const run = () => api(path, { method: 'POST', body: JSON.stringify(body || {}) });
+  return LDR_QUIET[path] ? run() : shWith(run);
+}
 
 // ── AUTH ──
 // The local (national) digits for THIS region -- the dialling code or the
@@ -515,7 +539,7 @@ var _capId = '';
 window.loadCaptcha = async function(){
   const img = $('regCapImg'); if (!img) return;
   try {
-    const r = await api('/auth/captcha');
+    const r = await shWith(() => api('/auth/captcha'));
     if (r && r.status === 'success') { _capId = r.id; img.style.backgroundImage = 'url("' + r.image + '")'; }
   } catch (_) {}
   const box = $('regCaptcha'); if (box) box.value = '';
@@ -552,8 +576,10 @@ window.toggleAuthEye = function(btn){
 // action, so `busy` is a required argument, not a default: adding a new
 // loading button and forgetting the label is now a visible blank rather than
 // a silent fall back to the wrong words.
+var _ldrBtn = {};
 function setBtnLoading(id, loading, label, busy){
   const btn = $(id);
+  if (loading && !_ldrBtn[id]) { _ldrBtn[id] = 1; shLoaderOn(); } else if (!loading && _ldrBtn[id]) { delete _ldrBtn[id]; shLoaderOff(); }
   btn.disabled = loading;
   btn.textContent = loading ? (busy || '') : label;
   if (!loading && (id === 'loginBtn' || id === 'regBtn') && window.saSync) saSync();   // back to pale until the boxes are filled
@@ -1707,7 +1733,8 @@ function updateNavIcons(){
 // The spin wheel floats at the bottom right of the signed-in pages (it opens the Order gifts page).
 function paintFloats(){
   const box = $('ptFloats'); if (!box) return;
-  const html = '<button class="pt-fl sh-wheel" type="button" onclick="openOrderGiftsPage()" aria-label="Order gifts"><img src="' + esc(shIcon('ordergift')) + '" alt="" draggable="false"></button>';
+  const w = (STATE.settings || {}).wheel, off = w && w.enabled === false;
+  const html = off ? '' : '<button class="pt-fl sh-wheel" type="button" onclick="openWheelPage()" aria-label="Lucky wheel"><img src="' + esc(shIcon('ordergift')) + '" alt="" draggable="false"></button>';
   if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
 }
 // Keeps balances/team stats quietly current while the app just sits open --
@@ -2047,10 +2074,10 @@ window.showPage = async function(name){
     renderHome();
     maybeAnnounceAfterHomeNav(prevPage, prevSheet);
   }
-  else if (name === 'assets') await renderAssets();
-  else if (name === 'network') await renderNetwork();
-  else if (name === 'promo') await renderPromo();
-  else if (name === 'account') await renderAccount();
+  else if (name === 'assets') await shWith(renderAssets);
+  else if (name === 'network') await shWith(renderNetwork);
+  else if (name === 'promo') await shWith(renderPromo);
+  else if (name === 'account') { await renderAccount(); await shWith(shRefreshAccount); }   // Mine is painted at once; its balance is refreshed behind the loader
   startLiveRefresh();
 };
 // The announcement dialog: one picture (admin) with Join Channel under it and a round X.
@@ -2062,8 +2089,8 @@ window.closeAnnouncement = function(){
 // ── Welcome announcement (the owner's Ship dialog) ──
 // A white card with a light-blue top: the logo and app name, a 3D megaphone, "Platform announcement" (blue), the message (scrolls when long), the
 // "Telegram group / Join the official group" button, and an outlined X under the card. Every word is editable in Admin > Texts.
-var SH_MEGA = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="shMg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ec2ff"/><stop offset="1" stop-color="#1f6fe0"/></linearGradient><linearGradient id="shMg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bfe1ff"/></linearGradient></defs><path d="M10 27 40 9l5 9-24 17z" fill="url(#shMg1)"/><path d="M40 9c9-3 15 4 11 13l-6-4z" fill="url(#shMg2)"/><ellipse cx="46.5" cy="15" rx="6.5" ry="9" transform="rotate(30 46.5 15)" fill="#fff" opacity=".9"/><path d="M16 33l8 6-3 14c-.3 1.4-2 2-3 1l-9-10z" fill="url(#shMg1)"/><circle cx="55" cy="38" r="2.2" fill="#ffc83d"/><circle cx="50" cy="45" r="1.6" fill="#ffc83d"/></svg>';
-var SH_TG3D = '<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="shTg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd0ff"/><stop offset="1" stop-color="#1d7be0"/></linearGradient></defs><rect x="3" y="5" width="38" height="38" rx="10" fill="url(#shTg1)"/><path fill="#fff" d="M34.6 14.4 12.1 23c-1 .4-1 1.7 0 2l5.4 1.8 2 6.2c.3.8 1.2 1 1.8.5l3-2.8 5.6 4.1c.7.5 1.6.1 1.8-.7l4-18.6c.2-1-.8-1.8-1.9-1.4z"/><path fill="#b9dcf6" d="m19.6 26.2 10-6.4-7.6 7.5-.4 3.7z"/></svg>';
+var SH_MEGA = '<svg viewBox="0 0 540 630" aria-hidden="true"><defs><linearGradient id="shMgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb0f8"/><stop offset=".55" stop-color="#2f6fe6"/><stop offset="1" stop-color="#0a49c9"/></linearGradient><linearGradient id="shMgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86b0f6"/><stop offset="1" stop-color="#2f6fe6"/></linearGradient><linearGradient id="shMgC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9cbfb"/><stop offset="1" stop-color="#5b93f0"/></linearGradient><linearGradient id="shMgD" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd877"/><stop offset="1" stop-color="#e3a45a"/></linearGradient></defs><path d="M292 392 372 410 330 556Q320 588 286 584 244 578 238 542Z" fill="url(#shMgB)"/><path d="M118 118C230 20 330 40 362 108 452 188 484 300 446 378 424 410 362 410 300 382 218 360 122 338 80 262 58 210 78 150 118 118Z" fill="url(#shMgA)"/><ellipse cx="214" cy="214" rx="150" ry="122" transform="rotate(-32 214 214)" fill="#1f5fdc" stroke="url(#shMgC)" stroke-width="26"/><rect x="-86" y="-36" width="178" height="72" rx="36" transform="translate(214 196) rotate(33)" fill="url(#shMgD)"/><g stroke="#f1c26c" stroke-width="22" stroke-linecap="round"><path d="M66 104 122 146"/><path d="M118 64 142 98"/><path d="M78 190 114 186"/></g></svg>';
+var SH_TG3D = '<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="shTgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#56c8ff"/><stop offset=".6" stop-color="#27a6f8"/><stop offset="1" stop-color="#1b8ff0"/></linearGradient><linearGradient id="shTgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c86e8"/><stop offset="1" stop-color="#1366cc"/></linearGradient></defs><rect x="5.5" y="11" width="37.5" height="33" rx="9.5" fill="url(#shTgB)"/><rect x="5.5" y="7" width="37.5" height="34" rx="10" fill="url(#shTgA)"/><path fill="#fff" d="M37.6 12.6 15 21.4c-1 .4-1 1.7 0 2.1l5.4 1.8 2.1 6.4c.3.8 1.2 1 1.8.5l3-2.8 5.6 4.1c.7.5 1.6.1 1.8-.7l4-18.6c.2-1-.8-1.8-2-1.4z"/><path fill="#cfe7f9" d="m22.8 25.6 10.6-6.6-8 7.8-.5 3.9z"/></svg>';
 window.closeAnnouncement = function(){
   const bg = $('annBg');
   if (bg) { if (bg.classList.contains('show')) dlgClosed(); bg.classList.remove('show'); }
@@ -2089,6 +2116,9 @@ function maybeShowAnnouncement(){
     <button class="an-x" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
   bg.classList.add('show');
   lockBodyScroll(); dlgOpened();
+  // The loader runs over the dialog until its logo picture has arrived (never longer than 4 s).
+  const lg = sheet.querySelector('.an-logo img');
+  if (lg && !lg.complete) { shLoaderOn(); let done = false; const fin = () => { if (!done) { done = true; shLoaderOff(); } }; lg.addEventListener('load', fin); lg.addEventListener('error', fin); setTimeout(fin, 4000); }
 }
 // ── HOME ──
 // Cache-first: a page revisit paints instantly from whatever STATE already
@@ -2300,8 +2330,8 @@ var SH_GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="
 // The default picture of an icon slot: the owner's own artwork shipped in /img, replaced by whatever the admin uploads for that slot.
 var SH_ICON_DEFAULT = { navhome: '/img/nav-home.png', navincome: '/img/nav-invest.png', navteam: '/img/nav-team.png', navmy: '/img/nav-mine.png',
   recharge: '/img/tile-deposit.png', withdraw: '/img/tile-withdraw.png', service: '/img/tile-service.png', about: '/img/tile-about.png', ordergift: '/img/wheel.png' };
-var SH_BARS_D = '<svg viewBox="0 0 22 20" aria-hidden="true"><rect x="1" y="10" width="5.2" height="10" rx="1.2" fill="#d9520f"/><rect x="8.4" y="5" width="5.2" height="15" rx="1.2" fill="#d9520f"/><rect x="15.8" y="0" width="5.2" height="20" rx="1.2" fill="#d9520f"/></svg>';
-var SH_WALLET_W = '<svg viewBox="0 0 24 22" aria-hidden="true"><path fill="#fff" d="M2.5 5.2A3.2 3.2 0 0 1 5.7 2h11.1c1 0 1.8.8 1.8 1.8v1.4h1.1c1.1 0 2 .9 2 2v10.6c0 1.2-1 2.2-2.2 2.2H5.7a3.2 3.2 0 0 1-3.2-3.2z"/><rect x="14.6" y="9.4" width="8.3" height="5.4" rx="1.7" fill="#fff" stroke="#d8520e" stroke-width="1.1"/><circle cx="17.6" cy="12.1" r="1.1" fill="#d8520e"/></svg>';
+var SH_BARS_D = '<img src="/img/home-bars.png" alt="" draggable="false">';   // the owner's own icon file
+var SH_WALLET_W = '<img class="w" src="/img/home-wallet.png" alt="" draggable="false">';   // the owner's own icon file
 function shIcon(slot){ return (STATE.icons && STATE.icons[slot]) || SH_ICON_DEFAULT[slot] || ''; }
 function shTopBar(){
   const logo = STATE.brandLogo ? `<img src="${esc(STATE.brandLogo)}" alt="">` : '';
@@ -4077,7 +4107,7 @@ window.openLanguagePage = function(){
 };
 function openSheet(title, bodyHtml, opts){
   dismissNotify();
-  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-sky', 'sh-chev', 'sh-nohead', 'sh-page');
+  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-sky', 'sh-chev', 'sh-nohead', 'sh-lw', 'sh-page');
   // opts.cls: Ship page looks ('sh-pale' near-white page, 'sh-white', 'sh-lang' slides in from the left); opts.noHead: the page draws its own header.
   $('sheetBg').classList.add('sh-page');
   if (opts && opts.cls) String(opts.cls).split(' ').forEach(c => c && $('sheetBg').classList.add(c));
@@ -5102,7 +5132,8 @@ window.openDepositSheet = function(){
     <label class="sp-lab" for="depAmount">Recharge amount</label>
     <div class="sp-amt"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
     <div class="sp-chips">${chips.map(a => `<button type="button" onclick="shPickAmt(${a})">${esc(cur())} ${esc(numGroup(a, false))}</button>`).join('')}</div>
-    <button class="sp-go" id="depSubmitBtn" type="button" onclick="submitDeposit()">Recharge now</button>
+    ${s.bankpayOn === false ? '' : '<button class="sp-go" id="depSubmitBtn" type="button" onclick="submitDeposit()">Recharge now</button>'}
+    ${(s.usdt && s.usdt.enabled) ? `<button class="sp-go alt" type="button" onclick="openUsdtSheet()">${s.bankpayOn === false ? 'Recharge with USDT (TRC20)' : 'Pay with USDT (TRC20)'}</button>` : ''}
     <h3 class="sp-h3">Recharge Instructions</h3>${shList(shRule('rechargeRules'))}
   </div>`, { cls: 'sh-sky' });
 };
@@ -5206,7 +5237,7 @@ window.submitWithdraw = async function(){
   refreshAfterWithdraw();
 };
 // ── Total history ──
-var SH_TYPE = { deposit: 'Deposit', withdraw: 'Withdraw', withdrawal: 'Withdraw', welcome_bonus: 'Registration', investment: 'Purchase', investment_refund: 'Refund', cashback: 'Daily income', commission: 'Team reward', mission_salary: 'Team reward', order_gift: 'Gift', promocode: 'Redemption', app_claim: 'Reward', admin_credit: 'Credit', admin_debit: 'Debit', checkin: 'Check-in' };
+var SH_TYPE = { deposit: 'Deposit', withdraw: 'Withdraw', withdrawal: 'Withdraw', welcome_bonus: 'Registration', investment: 'Purchase', investment_refund: 'Refund', cashback: 'Daily income', commission: 'Team reward', mission_salary: 'Team reward', order_gift: 'Gift', promocode: 'Redemption', app_claim: 'Reward', admin_credit: 'Credit', admin_debit: 'Debit', checkin: 'Check-in', wheel: 'Lucky wheel' };
 function shTxDate(t){
   const ms = typeof t.createdAt === 'number' ? t.createdAt : Date.parse(t.createdAt && t.createdAt._seconds ? t.createdAt._seconds * 1000 : t.createdAt);
   if (!Number.isFinite(ms)) return '';
@@ -5257,8 +5288,10 @@ window.shInvTab = function(t){ _invTab = t; paintAssets(); };
 function shOwnedCard(inv){
   const st = planStats(inv), p = (STATE.products || []).find(x => x.key === inv.tierKey) || {};
   const name = inv.tierLabel || p.name || 'Product';
-  return `<article class="sh-card"><h3>${esc(name)}</h3><div class="sh-cbody"><div class="sh-pic">${mgPicture(Object.assign({}, p, { name }))}</div><dl>
-    <dt>Daily income</dt><dd>${esc(fmtUGX(st.daily))}</dd><dt>Income so far</dt><dd>${esc(fmtUGX(st.earned))}</dd><dt>Price</dt><dd class="sh-price">${esc(fmtUGX(st.amount))}</dd><dt>Days left</dt><dd>${st.daysLeft}</dd></dl></div></article>`;
+  const pct = Math.max(0, Math.min(100, st.total ? Math.round(st.made / st.total * 100) : 0));
+  return `<article class="sh-card sh-own"><h3>${esc(name)}<em class="${st.matured ? 'done' : ''}">${st.matured ? 'Completed' : 'Running'}</em></h3><div class="sh-cbody"><div class="sh-pic">${mgPicture(Object.assign({}, p, { name }))}</div><dl>
+    <dt>Price</dt><dd class="sh-price">${esc(fmtUGX(st.amount))}</dd><dt>Daily income</dt><dd>${esc(fmtUGX(st.daily))}</dd><dt>Total income</dt><dd>${esc(fmtUGX(st.expected))}</dd><dt>${st.matured ? 'Collected' : 'Days left'}</dt><dd>${st.matured ? esc(fmtUGX(st.earned)) : st.daysLeft}</dd></dl></div>
+    <div class="sh-prog"><div class="sh-pbar"><i style="width:${pct}%"></i></div><span>Day ${st.made} of ${st.total}</span><b>${pct}%</b></div></article>`;
 }
 function paintAssets(){
   const all = STATE.investments || [], a = STATE.account || {};
@@ -5313,16 +5346,234 @@ async function renderAccount(){
     <div class="sp-inv"><b>Invite friends</b><div class="sp-invrow"><img src="/img/chain.png" alt=""><span>${esc(promoLink() || '')}</span><button type="button" onclick="shCopyLink(this)">Copy</button></div></div>
     <div class="sp-bcard"><div><b id="myBalance">${esc(shMoney(a.walletBalance))}</b><span>Current balance</span><button type="button" onclick="openDepositSheet()">Recharge</button></div><div><b id="myIncome">${esc(shMoney(a.totalEarned))}</b><span>Total income</span><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></div>
     <div class="sp-reward" style="background-image:url(/img/reward-bg.jpg)"><b>Reward redemption area</b><div><input id="rwCode" type="text" placeholder="Please enter the redemption code" autocomplete="off"><button type="button" onclick="shRedeem(this)">Receive</button></div></div>
-    <div class="sp-tiles">${tile('m-details', 'Details', "openHistory('all')")}${tile('m-account', 'Account', 'openPayoutSheet()')}${tile('m-password', 'Password', 'openChangeLoginPasswordSheet()')}${tile('m-about', 'About us', 'openAboutPage()')}${tile('m-service', 'Service', 'openCustomerService()')}${tile('m-download', 'Download', 'promptInstallApp()')}${tile('m-logout', 'Log out', 'doLogout()')}</div>
+    <div class="sp-tiles">${tile('m-details', 'Details', "openHistory('all')")}${tile('m-account', 'Account', 'openPayoutSheet()')}${tile('m-password', 'Password', 'openChangeLoginPasswordSheet()')}${tile('m-about', 'About us', 'openAboutPage()')}${tile('m-service', 'Service', 'openCustomerService()')}${tile('m-download', 'Download', 'openDownloadPage()')}${tile('m-logout', 'Log out', 'doLogout()')}</div>
   </div>`;
 }
+// ── Reward dialog: used by the wheel, the redemption code and anything else that pays the member a figure ──
+window.shRewardDialog = function(o){
+  const old = $('shWinBg'); if (old) old.remove();
+  const win = Number(o.amount) > 0;
+  const bg = document.createElement('div'); bg.id = 'shWinBg'; bg.className = 'sw-bg' + (o.theme === 'or' ? ' sw-or' : '');
+  bg.innerHTML = `<div class="sw-card" role="dialog" aria-modal="true"><span class="sw-ring ${win ? 'g' : 'm'}">${win ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.8 10 17.5 19 7"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 15.5c1-1.3 2.4-2 4-2s3 .7 4 2M8.5 9.5h.01M15.5 9.5h.01"/></svg>'}</span>
+    <h3>${esc(o.title || (win ? 'Congratulations!' : 'Better luck next time'))}</h3>
+    ${win ? `<b class="sw-amt">+${esc(fmtUGX(o.amount))}</b>` : ''}
+    <p>${esc(o.note || (win ? 'Added to your balance.' : 'Try again with your next spin.'))}</p>
+    ${o.balance != null ? `<small>New balance: ${esc(fmtUGX(o.balance))}</small>` : ''}
+    <button type="button" class="sw-ok" onclick="shCloseReward()">${esc(o.button || 'OK')}</button></div>`;
+  bg.onclick = e => { if (e.target === bg) shCloseReward(); };
+  document.body.appendChild(bg);
+  requestAnimationFrame(() => bg.classList.add('show'));
+};
+window.shCloseReward = function(){ const b = $('shWinBg'); if (!b) return; b.classList.remove('show'); setTimeout(() => b.remove(), 200); };
+async function shRefreshAccount(){
+  try { const ar = await api('/account'); if (ar && ar.status === 'success') { STATE.account = ar.account; const e = $('spBal'); if (e) e.textContent = fmtUGX(ar.account.walletBalance); if (STATE.page === 'account') renderAccount(); else if (STATE.page === 'home' && typeof paintHome === 'function') paintHome(); } } catch (_) {}
+}
+// ── Redemption code (Mine > Reward redemption area) ──
 window.shRedeem = async function(btn){
   const code = (($('rwCode') || {}).value || '').trim();
   if (!code) return notify('Please enter the redemption code', null, 'dark');
+  if (btn.disabled) return;
   btn.disabled = true; const r = await post('/redeem', { code }); btn.disabled = false;
   if (r.status !== 'success') return notify(r.message || 'Invalid redemption code');
-  notify('Redeemed successfully!');
-  const ar = await api('/account'); if (ar.status === 'success') { STATE.account = ar.account; renderAccount(); }
+  const inp = $('rwCode'); if (inp) inp.value = '';
+  await shRefreshAccount();
+  shRewardDialog({ title: 'Reward received', amount: Number(r.reward) || 0, note: 'The reward has been added to your balance.', balance: (STATE.account || {}).walletBalance });
+};
+// ── USDT (TRC20) recharge ──
+var _us = { intent: null, tick: null, poll: null };
+function usStop(){ clearInterval(_us.tick); clearInterval(_us.poll); _us.tick = _us.poll = null; }
+function usPad(n){ return String(n).padStart(2, '0'); }
+window.usCopy = function(what){
+  const i = _us.intent; if (!i) return;
+  try { copyText(what === 'addr' ? i.walletAddress : i.exactAmount); } catch (_) {}
+  notify(what === 'addr' ? 'Address copied' : 'Amount copied', null, 'dark');
+};
+window.usCalc = function(){
+  const rate = Number(shUsdtCfg().rate) || 0, a = parseFloat(($('usAmt') || {}).value);
+  const el = $('usEq'); if (!el) return;
+  el.textContent = a > 0 ? `About ${fmtUGX(Math.round(a * rate))} will be added` : `1 USDT = ${fmtUGX(rate)}`;
+};
+function shUsdtCfg(){ return (STATE.settings || {}).usdt || { enabled: false, rate: 0 }; }
+window.openUsdtSheet = function(){
+  const cfg = shUsdtCfg();
+  if (!cfg.enabled) return notify('USDT recharge is not available right now.');
+  usStop(); _us.intent = null;
+  const min = Number((STATE.settings || {}).minDeposit) || 0, rate = Number(cfg.rate) || 1;
+  const chips = [10, 20, 50, 100, 200, 500].filter(a => a * rate >= min).slice(0, 6);
+  openSheet('USDT recharge', `<div class="sp-page us">
+    ${shBalCard('Current balance')}
+    <label class="sp-lab" for="usAmt">USDT amount</label>
+    <div class="sp-amt"><b>USDT</b><input id="usAmt" type="text" inputmode="decimal" maxlength="9" placeholder="Please enter the USDT amount" oninput="this.value=this.value.replace(/[^0-9.]/g,'').replace(/(\\..*)\\./g,'$1');usCalc()"></div>
+    <p class="us-eq" id="usEq">1 USDT = ${esc(fmtUGX(rate))}</p>
+    <div class="sp-chips">${chips.map(a => `<button type="button" onclick="usPick(${a})">${a} USDT</button>`).join('')}</div>
+    <button class="sp-go" id="usGo" type="button" onclick="usGetDetails()">Get payment details</button>
+    <div id="usMine"></div>
+    <h3 class="sp-h3">USDT Instructions</h3>${shList(Tx('usdtRules'))}
+  </div>`, { cls: 'sh-sky' });
+  usLoadMine();
+};
+window.usPick = function(a){ const i = $('usAmt'); if (i) { i.value = String(a); usCalc(); } };
+async function usLoadMine(){
+  const r = await api('/deposit/usdt/mine'); const box = $('usMine'); if (!box || r.status !== 'success') return;
+  const label = { matched: ['Credited', 'g'], rejected: ['Declined', 'r'], awaiting_verification: ['Verifying', 'o'] };
+  const open = (r.open || []).map(i => `<div class="us-row"><div><b>${esc(i.exactAmount)} USDT</b><span>${esc(fmtUGX(i.amount))} &middot; valid <i class="usLeft" data-e="${i.expiresAt}"></i></span></div><button type="button" onclick='usResume(${JSON.stringify(i).replace(/'/g, '&#39;')})'>Continue</button></div>`).join('');
+  const recent = (r.recent || []).map(c => `<div class="us-row"><div><b>${esc(fmtUGX(c.amount))}</b><span>${esc(String(c.usdt))} USDT${c.reference ? ' &middot; ' + esc(c.reference) : ''}</span></div><em class="${label[c.state][1]}">${label[c.state][0]}</em></div>`).join('');
+  box.innerHTML = (open ? `<h3 class="sp-h3">Open requests</h3>${open}` : '') + (recent ? `<h3 class="sp-h3">Your USDT recharges</h3>${recent}` : '');
+  usTickLeft();
+  clearInterval(_us.tick); _us.tick = setInterval(usTickLeft, 1000);
+}
+function usLeftText(e){ const s = Math.max(0, Math.floor((e - Date.now()) / 1000)); return usPad(Math.floor(s / 60)) + ':' + usPad(s % 60); }
+function usTickLeft(){
+  document.querySelectorAll('.usLeft').forEach(el => { el.textContent = usLeftText(Number(el.dataset.e)); });
+  const t = $('usTime'); if (t && _us.intent) { t.textContent = usLeftText(_us.intent.expiresAt); if (_us.intent.expiresAt <= Date.now()) { t.textContent = 'Expired'; const b = $('usSubmit'); if (b) b.disabled = true; } }
+}
+window.usResume = function(i){ _us.intent = i; usShowIntent(); };
+window.usGetDetails = async function(){
+  const a = parseFloat(($('usAmt') || {}).value);
+  if (!(a > 0)) return notify('Please enter the USDT amount');
+  const btn = $('usGo'); if (btn) btn.disabled = true;
+  const r = await post('/deposit/usdt/intent', { amountUsdt: a });
+  if (btn) btn.disabled = false;
+  if (r.status !== 'success') return notify(r.message || 'Could not create your payment request.');
+  _us.intent = r; usShowIntent();
+};
+function usShowIntent(){
+  const i = _us.intent; const body = $('sheetBody'); if (!i || !body) return;
+  usStop();
+  $('sheetTitle').textContent = 'USDT payment';
+  body.innerHTML = `<div class="sp-page us">
+    <div class="us-card us-big"><span>Send exactly</span><div><b>${esc(i.exactAmount)}</b><i>USDT</i><button type="button" onclick="usCopy('exact')" aria-label="Copy the amount">${SH_COPY}</button></div><em>About ${esc(fmtUGX(i.amount))} will be added to your balance</em></div>
+    <div class="us-card"><label>Network</label><div class="us-v">TRON (TRC20)</div>
+      <label>Receiving address</label><div class="us-addr"><span>${esc(i.walletAddress)}</span><button type="button" onclick="usCopy('addr')" aria-label="Copy the address">${SH_COPY}</button></div>
+      <label>This request is valid for</label><div class="us-v" id="usTime">--:--</div></div>
+    <label class="sp-lab" for="usTx">Transaction hash (TXID)</label>
+    <input class="sp-f us-tx" id="usTx" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="70" placeholder="Paste the TXID after you pay">
+    <button class="sp-go" id="usSubmit" type="button" onclick="usSubmit()">Submit</button>
+    <div id="usState"></div>
+    <h3 class="sp-h3">USDT Instructions</h3>${shList(Tx('usdtRules'))}
+  </div>`;
+  usTickLeft(); _us.tick = setInterval(usTickLeft, 1000);
+}
+function usState(kind, text){
+  const el = $('usState'); if (!el) return;
+  el.innerHTML = text ? `<div class="us-st ${kind}">${kind === 'o' ? '<i class="us-spin"></i>' : ''}<span>${esc(text)}</span></div>` : '';
+}
+window.usSubmit = async function(){
+  const i = _us.intent; if (!i) return;
+  const txid = (($('usTx') || {}).value || '').trim();
+  if (!txid) return notify('Please paste the transaction hash (TXID)');
+  const btn = $('usSubmit'); if (btn) btn.disabled = true;
+  const r = await post('/deposit/usdt/submit', { intentId: i.intentId, txid });
+  if (btn) btn.disabled = false;
+  if (r.status !== 'success') { usState('r', r.message || 'Could not submit. Please try again.'); return; }
+  usHandle(r);
+};
+async function usHandle(r){
+  if (r.state === 'matched') {
+    usStop(); await shRefreshAccount();
+    shRewardDialog({ title: 'Recharge successful', amount: Number((_us.intent || {}).amount) || 0, note: 'Your USDT payment was confirmed on the blockchain.', balance: (STATE.account || {}).walletBalance, button: 'Done' });
+    closeSheet(); return;
+  }
+  if (r.state === 'rejected') { clearInterval(_us.poll); usState('r', r.message || 'Payment declined.'); return; }
+  usState('o', 'Verifying on the blockchain. This can take a few minutes; you can leave this page and come back.');
+  clearInterval(_us.poll); let tries = 0;
+  _us.poll = setInterval(async () => {
+    if (!$('usState') || ++tries > 120) return clearInterval(_us.poll);
+    const s = await post('/deposit/usdt/status', { depositId: r.depositId });
+    if (s.status === 'success' && s.state !== 'awaiting_verification') { clearInterval(_us.poll); usHandle(s); }
+  }, 6000);
+}
+// ── Lucky Rewards (the wheel page, drawn from the owner's recording) ──
+var _wl = { slices: [], rot: 0, busy: false, spins: 0 };
+function lwPt(deg, r){ const t = deg * Math.PI / 180; return [r * Math.sin(t), -r * Math.cos(t)]; }
+function lwCoin(cx, cy){ return `<rect x="${cx - 7.2}" y="${cy}" width="14.4" height="2" fill="#e8a317"/><ellipse cx="${cx}" cy="${cy + 2}" rx="7.2" ry="3.1" fill="#e8a317"/><ellipse cx="${cx}" cy="${cy}" rx="7.2" ry="3.1" fill="url(#lwGold)" stroke="#d98a10" stroke-width=".5"/><ellipse cx="${cx}" cy="${cy}" rx="4.3" ry="1.7" fill="none" stroke="#e8a317" stroke-width=".5"/>`; }
+function lwSvg(slices){
+  const n = slices.length, step = 360 / n; let wedges = '', labels = '', lights = '';
+  slices.forEach((amt, i) => {
+    const c = i * step, p0 = lwPt(c - step / 2, 109.5), p1 = lwPt(c + step / 2, 109.5);
+    wedges += `<path d="M0 0L${p0[0].toFixed(2)} ${p0[1].toFixed(2)}A109.5 109.5 0 0 1 ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Z" fill="${i % 2 ? '#fdfcfa' : '#fef0c9'}"/>`;
+    const txt = amt > 0 ? numGroup(amt, false) : 'Try again', fs = txt.length > 6 ? 9 : txt.length > 4 ? 11 : 13.5;
+    labels += `<g transform="rotate(${c})"><text x="0" y="${-92.4}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#e14e54" font-family="Roboto,system-ui,sans-serif">${esc(txt)}</text><use href="#lwPile" x="-14" y="-82" width="28" height="24"/></g>`;
+  });
+  for (let i = 0; i < 20; i++) { const q = lwPt(i * 18 + 9, 122.5); lights += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="${i % 2 ? '#c9f23a' : '#fff'}"/>`; }
+  return `<svg class="lw-svg" viewBox="-141 -141 282 282" aria-hidden="true"><defs>
+    <linearGradient id="lwRing" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff2c00"/><stop offset=".45" stop-color="#ff3a08"/><stop offset=".58" stop-color="#ff8a46"/><stop offset="1" stop-color="#ff9a58"/></linearGradient>
+    <linearGradient id="lwCream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c8"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#ffe9a0"/></linearGradient>
+    <linearGradient id="lwGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset="1" stop-color="#ffc83a"/></linearGradient>
+    <radialGradient id="lwHub" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#ff8c8e"/><stop offset=".45" stop-color="#ff4548"/><stop offset="1" stop-color="#e3242c"/></radialGradient>
+    <g id="lwPile">${lwCoin(15, 5)}${lwCoin(8, 9)}${lwCoin(22, 9)}${lwCoin(6, 14)}${lwCoin(15, 13)}${lwCoin(24, 15)}${lwCoin(11, 19)}${lwCoin(20, 20)}</g></defs>
+    <circle r="140.5" fill="url(#lwCream)" stroke="#f2b32c" stroke-width="1"/><circle r="131.5" fill="url(#lwRing)" stroke="#f5ac21" stroke-width="1.5"/>${lights}
+    <circle r="112" fill="#ff2c00"/><circle r="109.5" fill="#fdfcfa"/>
+    <g id="lwRot" style="transform-origin:0 0">${wedges}${labels}</g>
+    <path d="M0 -51 -10.5 -25 0 -22Z" fill="#ff8a73"/><path d="M0 -51 10.5 -25 0 -22Z" fill="#a52a50"/>
+    <circle cy="3" r="31" fill="#fff" opacity=".3"/><circle cy="3" r="26" fill="url(#lwHub)"/><ellipse cx="-6" cy="-10" rx="13" ry="6.5" fill="#fff" opacity=".32"/>
+    <text y="10.5" text-anchor="middle" font-size="19" font-weight="800" fill="#ffe70a" stroke="#e29a00" stroke-width=".5" font-family="Roboto,system-ui,sans-serif" style="filter:drop-shadow(0 1px 1px rgba(150,20,0,.45))">Play</text></svg>`;
+}
+window.openWheelPage = async function(){
+  const s = STATE.settings || {};
+  if (s.wheel && s.wheel.enabled === false) return notify('The wheel is not available right now.');
+  _wl = { slices: [], rot: 0, busy: false, spins: 0 };
+  openSheet('Lucky Rewards', `<div class="lw" id="lwPage"><button class="lw-back" type="button" onclick="closeSheet()" aria-label="Back"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button>
+    <h1 class="lw-title">${esc(Tx('wheelTitle'))}</h1>
+    <div class="lw-stage" id="lwStage"></div>
+    <div class="lw-badge">Available Spins: <span id="lwLeft">0</span></div>
+    <div class="lw-tabs"><button type="button" class="on">Event rules</button><button type="button" onclick="openHistory('all')">Prize history</button></div>
+    <div class="lw-rules"><h2>Rules:</h2>${shList(Tx('wheelRules'))}</div>
+    ${LW_DECOR}</div>`, { cls: 'sh-lw', noHead: true });
+  const r = await shWith(() => api('/wheel/status'));
+  if (!$('lwPage')) return;
+  if (r.status !== 'success' || !r.enabled) { $('lwStage').innerHTML = `<p class="lw-off">${esc(r.message || 'The wheel is not available right now.')}</p>`; return; }
+  _wl.slices = r.slices; _wl.spins = r.totalSpins;
+  $('lwStage').innerHTML = lwSvg(r.slices) + '<button type="button" class="lw-play" id="lwPlay" onclick="wlSpin()" aria-label="Play"></button>';
+  wlPaintLeft();
+};
+var LW_DECOR = '<svg class="lw-decor" viewBox="0 0 360 120" aria-hidden="true"><g opacity=".9"><rect x="92" y="96" width="68" height="40" rx="6" transform="rotate(-9 126 116)" fill="#ff6a1c"/><rect x="100" y="102" width="52" height="3" rx="1.5" transform="rotate(-9 126 116)" fill="#ffd27a"/><ellipse cx="292" cy="112" rx="26" ry="20" fill="#ffc43a"/><ellipse cx="292" cy="112" rx="16" ry="12" fill="#f68a12"/><rect x="266" y="112" width="52" height="30" fill="#ffc43a"/></g></svg>';
+function wlPaintLeft(){ const e = $('lwLeft'); if (e) e.textContent = String(_wl.spins); }
+// The recording's toast: a dark rounded box in the middle of the screen.
+window.lwToast = function(text){
+  const old = $('lwToast'); if (old) old.remove();
+  const t = document.createElement('div'); t.id = 'lwToast'; t.className = 'lw-toast'; t.textContent = text; document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); }, 1700);
+};
+window.wlSpin = async function(){
+  if (_wl.busy) return;
+  if (_wl.spins <= 0) return lwToast('No spins left');
+  _wl.busy = true; const h = $('lwPlay'); if (h) h.disabled = true;
+  const r = await post('/wheel/spin', {});
+  if (r.status !== 'success') { _wl.busy = false; if (h) h.disabled = false; return lwToast(r.message || 'Could not spin the wheel.'); }
+  const n = r.slices.length, step = 360 / n, jitter = (Math.random() - 0.5) * step * 0.6;
+  const base = Math.ceil(_wl.rot / 360) * 360;
+  _wl.rot = base + 360 * 5 + ((360 - ((r.index * step + jitter) % 360)) % 360);
+  const g = $('lwRot'); const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (g) { g.style.transition = reduce ? 'none' : 'transform 4.8s cubic-bezier(.12,.72,.14,1)'; g.style.transform = `rotate(${_wl.rot}deg)`; }
+  setTimeout(() => {
+    _wl.busy = false; _wl.spins = Number(r.totalSpins) || 0;
+    if (h) h.disabled = false; wlPaintLeft();
+    if (r.walletBalance != null) STATE.account = Object.assign({}, STATE.account, { walletBalance: r.walletBalance });
+    shRefreshAccount();
+    shRewardDialog({ theme: 'or', title: r.reward > 0 ? 'Congratulations!' : 'Better luck next time', amount: r.reward, note: r.reward > 0 ? 'The wheel landed on ' + fmtUGX(r.reward) + '. It was added to your balance.' : 'The wheel landed on Try again.', balance: r.reward > 0 ? r.walletBalance : null });
+  }, reduce ? 50 : 5000);
+};
+// ── Download (install the app on the home screen) ──
+window.openDownloadPage = function(){
+  const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), apk = (STATE.settings || {}).appDownloadUrl || '';
+  const step = (n, t) => `<li><i>${n}</i><span>${t}</span></li>`;
+  const how = ios
+    ? step(1, 'Tap the <b>Share</b> button at the bottom of Safari.') + step(2, 'Scroll down and tap <b>Add to Home Screen</b>.') + step(3, 'Tap <b>Add</b>. ' + esc(brandName()) + ' now opens like an app.')
+    : step(1, 'Tap <b>Add to home screen</b> below.') + step(2, 'Confirm with <b>Install</b>.') + step(3, 'Open ' + esc(brandName()) + ' from your home screen.');
+  openSheet('Download', `<div class="sp-page dl">
+    <div class="dl-icon">${STATE.brandLogo ? `<img src="${esc(STATE.brandLogo)}" alt="">` : `<b>${esc(String(brandName() || 'S').charAt(0).toUpperCase())}</b>`}</div>
+    <h2 class="dl-name">${esc(brandName())}</h2>
+    <p class="dl-text">${esc(Tx('downloadText'))}</p>
+    ${standalone ? '<div class="dl-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.8 10 17.5 19 7"/></svg>You are already using the app.</div>'
+      : `${ios ? '' : '<button class="sp-go" type="button" onclick="promptInstallApp()">Add to home screen</button>'}${apk ? `<a class="sp-go alt" href="${esc(apk)}" target="_blank" rel="noopener">Download the Android app</a>` : ''}<h3 class="sp-h3">How to install</h3><ol class="dl-steps">${how}</ol>`}
+  </div>`, { cls: 'sh-sky' });
+};
+window.promptInstallApp = async function(){
+  if (window._installPrompt) { window._installPrompt.prompt(); await window._installPrompt.userChoice.catch(() => null); window._installPrompt = null; return; }
+  notify('Open your browser menu and choose "Add to home screen".', null, 'dark');
 };
 
 // ── START ──
