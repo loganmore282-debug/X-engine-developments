@@ -21,7 +21,7 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     st = await (await fetch(h.base + '/public/settings')).json(); ok(st.settings.usdt.enabled && st.settings.usdt.rate === 3700, 'USDT settings are saved');
     const w = await (await fetch(h.base + '/admin/wheel', { headers: { authorization: 'Bearer ' + h.key } })).json();
     ok(w.slices[0].reward === 250 && w.dailyFree === true && w.custom === true, 'the wheel table and the daily switch are saved', w);
-    await pg.click('#wReset'); ok((await pg.inputValue('.wAmt >> nth=0')) === '200', 'the reset button brings back the built-in sections');
+    await pg.click('#wReset'); ok((await pg.inputValue('.wAmt >> nth=0')) === '1', 'the reset button brings back the built-in sections');
     // a USDT claim waits for the admin: Reject is offered and works
     await h.A('/admin/settings/update', { settings: { minDeposit: 10000, welcomeBonus: 0, signupCaptcha: false } });
     const cap = await (await h.J('GET', '/auth/captcha')).j; const su = (await h.J('POST', '/auth/signup', { phone: '256771150001', password: 'secret12', captchaId: cap.id, captchaCode: '0000' })).j;

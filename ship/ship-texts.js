@@ -41,7 +41,6 @@ const TEXTS = [
   { key: 'usdtRules', group: 'USDT recharge page', label: 'USDT instructions (one line per point)', rows: 6,
     def: 'Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.' },
   // ── Lucky wheel ──
-  { key: 'wheelTitle', group: 'Lucky wheel page', label: 'Page title', def: 'Lucky Rewards' },
   { key: 'wheelRules', group: 'Lucky wheel page', label: 'Event rules (one line per point; change them if you switch other ways to earn a spin on in Settings)', rows: 5,
     def: 'Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.' },
   // ── Download ──

@@ -115,7 +115,7 @@ function fmtUGXCents(n){ return fmtUGX(n); }
 // Whole numbers only: "20000.5" or "2e4" used to be read as 20000 and 2 (parseInt stops at the first non-digit); now they are not numbers.
 function parseMoneyInput(v){ const s = String(v||'').replace(/[,\s]/g,''); return /^\d+$/.test(s) ? parseInt(s, 10) : NaN; }
 // TEXTS-START (generated from ship-texts.js by build-core.js: edit that file, not this block)
-var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing, every day","authLoginText":"Grow your money with {app}","authRegTitle":"Join {app} today","authRegText":"Create your account and start earning","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelTitle":"Lucky Rewards","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
+var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing, every day","authLoginText":"Grow your money with {app}","authRegTitle":"Join {app} today","authRegText":"Create your account and start earning","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","usdtRules":"Send only USDT on the TRON (TRC20) network. Any other coin or network cannot be recovered.\nSend exactly the amount shown, to the last digit. A different amount cannot be matched to you.\nYour request is valid for 1 hour. After you send, paste the transaction hash (TXID) and tap Submit.\nIf it is not credited within 15 minutes, contact customer support with your TXID.","wheelRules":"Get 1 spin on your first package purchase.\nFor each friend you invite who makes a recharge, you get one draw chance.","downloadText":"Add {app} to your home screen to open it like an app: full screen and one tap away.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
 // TEXTS-END
 // A wording the owner can edit in Admin > Texts: the server's value (STATE.settings.texts) else the built-in default; {app}, {min}... are filled from `vars`.
 function Tx(key, vars){
@@ -5483,51 +5483,40 @@ async function usHandle(r){
     if (s.status === 'success' && s.state !== 'awaiting_verification') { clearInterval(_us.poll); usHandle(s); }
   }, 6000);
 }
-// ── Lucky Rewards (the wheel page, drawn from the owner's recording) ──
+// ── Lucky Rewards (the wheel page): every picture on it is cut from the owner's own recording (/img/wheel-*.webp|jpg: the page background with its title, the ring with its lights, the
+// coin-pile face, the red Play ball with its pointer). Only the ten numbers, "Available Spins", the tabs and the rules card are live. Sizes are the recording's pixels / 2.9889 (360 css px = 1076 px). ──
 var _wl = { slices: [], rot: 0, busy: false, spins: 0 };
-function lwPt(deg, r){ const t = deg * Math.PI / 180; return [r * Math.sin(t), -r * Math.cos(t)]; }
-function lwCoin(cx, cy){ return `<rect x="${cx - 7.2}" y="${cy}" width="14.4" height="2" fill="#e8a317"/><ellipse cx="${cx}" cy="${cy + 2}" rx="7.2" ry="3.1" fill="#e8a317"/><ellipse cx="${cx}" cy="${cy}" rx="7.2" ry="3.1" fill="url(#lwGold)" stroke="#d98a10" stroke-width=".5"/><ellipse cx="${cx}" cy="${cy}" rx="4.3" ry="1.7" fill="none" stroke="#e8a317" stroke-width=".5"/>`; }
-function lwSvg(slices){
-  const n = slices.length, step = 360 / n; let wedges = '', labels = '', lights = '';
-  slices.forEach((amt, i) => {
-    const c = i * step, p0 = lwPt(c - step / 2, 109.5), p1 = lwPt(c + step / 2, 109.5);
-    wedges += `<path d="M0 0L${p0[0].toFixed(2)} ${p0[1].toFixed(2)}A109.5 109.5 0 0 1 ${p1[0].toFixed(2)} ${p1[1].toFixed(2)}Z" fill="${i % 2 ? '#fdfcfa' : '#fef0c9'}"/>`;
-    const txt = amt > 0 ? numGroup(amt, false) : 'Try again', fs = txt.length > 6 ? 9 : txt.length > 4 ? 11 : 13.5;
-    labels += `<g transform="rotate(${c})"><text x="0" y="${-92.4}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#e14e54" font-family="Roboto,system-ui,sans-serif">${esc(txt)}</text><use href="#lwPile" x="-14" y="-82" width="28" height="24"/></g>`;
-  });
-  for (let i = 0; i < 20; i++) { const q = lwPt(i * 18 + 9, 122.5); lights += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="${i % 2 ? '#c9f23a' : '#fff'}"/>`; }
-  return `<svg class="lw-svg" viewBox="-141 -141 282 282" aria-hidden="true"><defs>
-    <linearGradient id="lwRing" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff2c00"/><stop offset=".45" stop-color="#ff3a08"/><stop offset=".58" stop-color="#ff8a46"/><stop offset="1" stop-color="#ff9a58"/></linearGradient>
-    <linearGradient id="lwCream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c8"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#ffe9a0"/></linearGradient>
-    <linearGradient id="lwGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset="1" stop-color="#ffc83a"/></linearGradient>
-    <radialGradient id="lwHub" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#ff8c8e"/><stop offset=".45" stop-color="#ff4548"/><stop offset="1" stop-color="#e3242c"/></radialGradient>
-    <g id="lwPile">${lwCoin(15, 5)}${lwCoin(8, 9)}${lwCoin(22, 9)}${lwCoin(6, 14)}${lwCoin(15, 13)}${lwCoin(24, 15)}${lwCoin(11, 19)}${lwCoin(20, 20)}</g></defs>
-    <circle r="140.5" fill="url(#lwCream)" stroke="#f2b32c" stroke-width="1"/><circle r="131.5" fill="url(#lwRing)" stroke="#f5ac21" stroke-width="1.5"/>${lights}
-    <circle r="112" fill="#ff2c00"/><circle r="109.5" fill="#fdfcfa"/>
-    <g id="lwRot" style="transform-origin:0 0">${wedges}${labels}</g>
-    <path d="M0 -51 -10.5 -25 0 -22Z" fill="#ff8a73"/><path d="M0 -51 10.5 -25 0 -22Z" fill="#a52a50"/>
-    <circle cy="3" r="31" fill="#fff" opacity=".3"/><circle cy="3" r="26" fill="url(#lwHub)"/><ellipse cx="-6" cy="-10" rx="13" ry="6.5" fill="#fff" opacity=".32"/>
-    <text y="10.5" text-anchor="middle" font-size="19" font-weight="800" fill="#ffe70a" stroke="#e29a00" stroke-width=".5" font-family="Roboto,system-ui,sans-serif" style="filter:drop-shadow(0 1px 1px rgba(150,20,0,.45))">Play</text></svg>`;
+// the 24 ring lights (centre offsets from the ring centre, in css px, clockwise from the top): they flash in the recording, so they are separate dots, not part of the ring picture
+var LW_LIGHTS = [[16.02,-121.73],[46.7,-113.25],[74.8,-97.62],[97.38,-74.32],[113.53,-47.15],[121.93,-15.65],[121.91,15.96],[113.63,47.55],[97.69,74.9],[74.88,98.26],[47.46,113.79],[16.2,122.72],[-15.52,122.39],[-46.55,114.79],[-74.37,98.24],[-97.23,76.15],[-113.04,47.88],[-121.63,17.4],[-121.61,-15.26],[-113.41,-45.79],[-97.31,-74.22],[-75.04,-96.58],[-46.87,-113.2],[-16.22,-121.29]];
+function lwLights(){ return LW_LIGHTS.map((p, i) => `<i class="${i % 2 ? 'o' : 'e'}" style="left:${p[0]}px;top:${p[1]}px"></i>`).join(''); }
+function lwLabels(slices){
+  // the numbers sit on the face (r = 288 px from its centre), each turned to its own section; the face picture has none, so they turn with it
+  return slices.map((amt, i) => {
+    const txt = amt > 0 ? numGroup(amt, false) : 'Try again', n = txt.length, fs = n <= 2 ? 33 : n === 3 ? 30 : n === 4 ? 27 : n === 5 ? 24 : 18;
+    return `<g transform="rotate(${i * 36})"><text y="${-288 + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#df524f" font-family="Roboto,system-ui,sans-serif">${esc(txt)}</text></g>`;
+  }).join('');
 }
 window.openWheelPage = async function(){
   const s = STATE.settings || {};
   if (s.wheel && s.wheel.enabled === false) return notify('The wheel is not available right now.');
   _wl = { slices: [], rot: 0, busy: false, spins: 0 };
-  openSheet('Lucky Rewards', `<div class="lw" id="lwPage"><button class="lw-back" type="button" onclick="closeSheet()" aria-label="Back"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg></button>
-    <h1 class="lw-title">${esc(Tx('wheelTitle'))}</h1>
-    <div class="lw-stage" id="lwStage"></div>
-    <div class="lw-badge">Available Spins: <span id="lwLeft">0</span></div>
-    <div class="lw-tabs"><button type="button" class="on">Event rules</button><button type="button" onclick="openHistory('all')">Prize history</button></div>
-    <div class="lw-rules"><h2>Rules:</h2>${shList(Tx('wheelRules'))}</div>
-    ${LW_DECOR}</div>`, { cls: 'sh-lw', noHead: true });
+  openSheet('Lucky Rewards', `<div class="lw" id="lwPage">
+      <button class="lw-back" type="button" onclick="closeSheet()" aria-label="Back"><svg viewBox="0 0 35 57" aria-hidden="true"><path d="M33 2 4 28.5 33 55"/></svg></button>
+      <div class="lw-stage" id="lwStage"></div>
+      <div class="lw-badge"><span>Available Spins: <span id="lwLeft">0</span></span></div>
+      <div class="lw-tabs"><button type="button" class="on">Event rules</button><button type="button" onclick="openHistory('all')">Prize history</button></div>
+      <div class="lw-rules"><h2>Rules:</h2>${shList(Tx('wheelRules'))}</div>
+    </div>`, { cls: 'sh-lw', noHead: true });
+  const bg = $('sheetBg'); if (bg) bg.style.setProperty('--lwk', String(Math.min(Math.max(window.innerWidth || 360, 320), 480) / 360));   // the page is drawn 360 wide and scaled to the phone
   const r = await shWith(() => api('/wheel/status'));
   if (!$('lwPage')) return;
   if (r.status !== 'success' || !r.enabled) { $('lwStage').innerHTML = `<p class="lw-off">${esc(r.message || 'The wheel is not available right now.')}</p>`; return; }
   _wl.slices = r.slices; _wl.spins = r.totalSpins;
-  $('lwStage').innerHTML = lwSvg(r.slices) + '<button type="button" class="lw-play" id="lwPlay" onclick="wlSpin()" aria-label="Play"></button>';
+  $('lwStage').innerHTML = `<img class="lw-ring" src="/img/wheel-ring.webp" alt=""><div class="lw-lt" aria-hidden="true">${lwLights()}</div>
+    <div class="lw-face" id="lwRot"><img src="/img/wheel-face.webp" alt=""><svg viewBox="-331.5 -332 664 664" aria-hidden="true">${lwLabels(r.slices)}</svg></div>
+    <img class="lw-hub" src="/img/wheel-hub.webp" alt=""><button type="button" class="lw-play" id="lwPlay" onclick="wlSpin()" aria-label="Play"></button>`;
   wlPaintLeft();
 };
-var LW_DECOR = '<svg class="lw-decor" viewBox="0 0 360 120" aria-hidden="true"><g opacity=".9"><rect x="92" y="96" width="68" height="40" rx="6" transform="rotate(-9 126 116)" fill="#ff6a1c"/><rect x="100" y="102" width="52" height="3" rx="1.5" transform="rotate(-9 126 116)" fill="#ffd27a"/><ellipse cx="292" cy="112" rx="26" ry="20" fill="#ffc43a"/><ellipse cx="292" cy="112" rx="16" ry="12" fill="#f68a12"/><rect x="266" y="112" width="52" height="30" fill="#ffc43a"/></g></svg>';
 function wlPaintLeft(){ const e = $('lwLeft'); if (e) e.textContent = String(_wl.spins); }
 // The recording's toast: a dark rounded box in the middle of the screen.
 window.lwToast = function(text){

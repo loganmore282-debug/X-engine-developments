@@ -7676,7 +7676,7 @@ async function reconcileUsdtDeposits() {
 // money moves: a failed credit hands it back (the wallet did not change); a failed history row never does (that would be a double credit).
 const WHEEL_SLICE_COUNT = 10;
 function defaultWheelSlices() {
-  const rewards = [200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 10000], weights = [30, 24, 18, 10, 7, 5, 3, 1.5, 1, 0.5];
+  const rewards = [1, 2, 5, 7, 10, 15, 20, 25, 30, 50], weights = [28, 24, 18, 11, 8, 5, 3, 2, 0.7, 0.3];   // the owner's wheel (1 2 5 7 10 15 20 25 30 50, clockwise from the top): the owner sets the real amounts in Admin > Settings
   return rewards.map((reward, i) => ({ reward, weight: weights[i] }));
 }
 // Exactly ten { reward, weight } or null: a reward is an amount from 0 (0 = "try again"), a weight is the share of the draw (0 up, 2 decimals); one weight above 0 at least.

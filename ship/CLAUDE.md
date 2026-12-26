@@ -62,9 +62,11 @@ the defaults, the app reads them with `Tx(key, vars)`, Admin > Texts saves them 
 - `test-ship-usdt.js` (fake TronGrid), `test-ship-extras-ui.js` (browser), `test-ship-admin-extras.js`.
 
 ## Lucky Rewards (the wheel; floating button on every signed-in page)
-- Page = `openWheelPage`, drawn from the owner's recording: orange full-bleed page that scrolls, "Lucky Rewards" title, SVG wheel (ten sections, coin piles, 20 lights, fixed pointer, red "Play" hub),
-  "Available Spins: N" badge, tabs "Event rules" / "Prize history" (Prize history opens the Details / Total history page), "Rules:" card (Admin > Texts > "Lucky wheel page"). Play with no spins only shows the
-  centre toast "No spins left". A win shows the reward card (`shRewardDialog`, orange theme).
+- Page = `openWheelPage`. Every picture on it is CUT FROM THE OWNER'S OWN RECORDING (`user/img/wheel-bg.jpg` = the page background with its "Lucky Rewards" title, `wheel-ring.webp`, `wheel-face.webp`,
+  `wheel-hub.webp` = the red Play ball with its pointer); only the ten numbers (SVG text turning with the face), the 24 flashing ring lights (CSS, `LW_LIGHTS`), "Available Spins: N", the tabs and the "Rules:" card are live.
+  The page is drawn 360 css px wide / 750.1 tall (recording pixels / 2.9889) and scaled to the phone with `zoom` (`--lwk`). The back arrow scrolls with the page. The title is part of the background picture, so it is not editable.
+  Tabs "Event rules" / "Prize history" (Prize history opens the Details / Total history page); Play with no spins only shows the centre toast "No spins left"; a win shows the reward card (`shRewardDialog`, orange theme).
+  Default sections = the recording's: 1 2 5 7 10 15 20 25 30 50 clockwise from the top (UGX, edit them in Admin > Settings > Lucky wheel). Compared with the recording pixel by pixel (mean difference about 3 of 255).
 - A spin is EARNED. Defaults (the owner's rules): ONE on the member's FIRST package purchase (`first:<userId>`) and ONE when an invited friend makes their FIRST recharge (`ref:<friendId>`, given to
   `users.referredBy`). Admin > Settings > "Lucky wheel" can also switch on a spin per recharge (`wheelPerDeposit`, id `dep:<depositId>`), per purchase (`wheelPerPurchase`, `inv:<id>`) and one free spin a day
   (conditional write on `users.lastWheelAt`). All grants run inside `creditDeposit` / the purchase route, are idempotent (the spin id is the key), and a recharge older than 2 days never grants.

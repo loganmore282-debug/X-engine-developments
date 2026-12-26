@@ -72,7 +72,7 @@ let txn = 100;
     const d = await signup('256771130004'); await recharge(d); const b4 = await bal(d);
     r = await JJ('POST', '/wheel/spin', {}, d); ok(r.status === 'success' && r.reward === 0 && (await bal(d)) === b4 && r.totalSpins === 0, 'a "try again" section pays nothing and uses the spin');
     await h.A('/admin/settings/update', { settings: { wheelSlices: null } });
-    ok((await status(d)).slices.join() === '200,300,500,700,1000,1500,2000,3000,5000,10000', 'clearing the sections brings back the built-in ones');
+    ok((await status(d)).slices.join() === '1,2,5,7,10,15,20,25,30,50', 'clearing the sections brings back the built-in ones');
     // the owner's two default ways to earn a spin: a FIRST package purchase, and a friend's FIRST recharge
     await h.A('/admin/settings/update', { settings: { wheelPerDeposit: false, wheelPerPurchase: false, wheelDailyFree: false, wheelFirstPurchase: true, wheelInviteRecharge: true, minDeposit: 10000 } });
     await h.A('/admin/products/save', { products: [{ key: 'p1', name: 'Box', price: 5000, cycle: 8, multiplier: 3, buyLimit: 5, order: 0 }] });

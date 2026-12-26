@@ -67,10 +67,13 @@ let n = 0; const ok = (c, m, x) => { n++; assert.ok(c, m + (x ? ' ' + JSON.strin
     await pg.evaluate(() => navigatePage('home')); await pg.waitForTimeout(900); await pg.evaluate(() => { try { closeAnnouncement(); } catch (_) {} });
     await pg.click('.pt-fl.sh-wheel'); await pg.waitForSelector('#lwLeft', { timeout: 8000 });
     await pg.waitForFunction(() => document.getElementById('lwLeft').textContent.trim() === '1', null, { timeout: 8000 });
-    ok(/Lucky Rewards/.test(await pg.textContent('.lw-title')) && /Available Spins:\s*1/.test(await pg.textContent('.lw-badge')), 'the page is "Lucky Rewards" with "Available Spins: 1"');
-    ok(await pg.locator('.lw-svg text').count() === 11, 'the wheel has ten sections and the Play button');
+    ok(/Available Spins:\s*1/.test(await pg.textContent('.lw-badge')), 'the page shows "Available Spins: 1"');
+    ok(await pg.locator('.lw-stage img').count() === 3 && await pg.locator('.lw-lt i').count() === 24, 'the ring, the face and the Play ball are the owner\'s pictures, with 24 ring lights');
+    ok((await pg.locator('.lw-face svg text').allTextContents()).join(',') === '1,2,5,7,10,15,20,25,30,50', 'the ten numbers read 1 2 5 7 10 15 20 25 30 50 clockwise from the top');
     ok(/Event rules/.test(await pg.textContent('.lw-tabs')) && /Prize history/.test(await pg.textContent('.lw-tabs')) && /Rules:/.test(await pg.textContent('.lw-rules')), 'tabs and the rules card are there');
     ok(/first package purchase/.test(await pg.textContent('.lw-rules')) && /friend you invite/.test(await pg.textContent('.lw-rules')), 'the rules are the owner\'s two lines');
+    const bgOk = await pg.evaluate(() => getComputedStyle(document.getElementById('lwPage')).backgroundImage.includes('/img/wheel-bg.jpg'));
+    ok(bgOk, 'the page background is the owner\'s picture');
     await shot('wheel');
     await pg.click('#lwPlay'); await pg.waitForSelector('#shWinBg.show', { timeout: 15000 });
     ok(/Congratulations|Better luck/.test(await pg.textContent('#shWinBg')), 'after Play a result card is shown');
