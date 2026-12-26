@@ -152,6 +152,9 @@ const T0 = Date.now(); const mark = n => { if (process.env.TRACE) console.log(((
     await page.waitForSelector('text=Panel notice');
 
     mark('the other country has its own values; "All countries" refuses to edit');
+    // ── Settings: the maximum withdrawal a VIP level adds to ──
+    await tab('settings', '#sMaxWit'); h.eq(await page.inputValue('#sMaxWit'), '0', 'no maximum withdrawal at first'); await page.fill('#sMaxWit', '1000000'); await page.click('#saveRates'); await page.waitForTimeout(900);
+    h.eq((await h.call('GET', '/public/settings?region=ug')).j.settings.maxWithdraw, 1000000, 'the maximum withdrawal is saved from the panel');
     // ── the other country has its own values; "All countries" refuses to edit ──
     await page.selectOption('#regionSwitch', 'ci'); await page.waitForTimeout(600);
     await tab('rewards', '#rwBody'); await sub('data-rwsub', 'points', '#ptSave'); h.eq(await page.inputValue('#ptBuy'), '10', 'Cote d Ivoire still has the default points'); h.eq(await page.inputValue('#exCash'), '150', "and its own rate (FCFA 150)");

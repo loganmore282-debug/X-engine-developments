@@ -340,7 +340,7 @@ module.exports = function install(ctx) {
   async function accountExtras(uid, u) {
     const sett = await getSettings(), v = vipOf(u, sett);
     let tokens = 0; try { tokens = (await usableTokens(uid)).length; } catch (_) {}
-    return { name: u.name || '', avatar: u.avatar || '', joinedAt: tsMillis(u.createdAt) || 0, points: Number(u.points) || 0, wheelTokens: tokens, vip: { level: v.level.level, name: T(v.level.name) }, withdrawalPinSet: !!u.transactionPinHash };
+    return { name: u.name || '', avatar: u.avatar || '', joinedAt: tsMillis(u.createdAt) || 0, points: Number(u.points) || 0, wheelTokens: tokens, vip: { level: v.level.level, name: T(v.level.name), extraWithdrawLimit: Number(v.level.extraWithdrawLimit) || 0 }, withdrawalPinSet: !!u.transactionPinHash };
   }
 
   // ───────────── points: status, ledger, exchange ─────────────

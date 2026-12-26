@@ -40,7 +40,7 @@ async function run(rk) {
       t = await fee('100000'); ok(/13,000/.test(t) && /87,000/.test(t), 'UG: 100,000 shows 13,000 and 87,000', t);
       t = await fee('4000'); ok(/—/.test(t), 'UG: an amount outside the table shows a dash', t);
       ok(await p.evaluate(() => !!document.querySelector('.fee-link')), 'UG: there is a Fee rates link');
-      { const ht = await p.evaluate(() => [...document.querySelectorAll('.help-txt')].map(e => e.innerText).join(' | ')); ok(/Minimum\s+UGX\s*5,000/.test(ht) && /maximum\s+UGX\s*7,000,000/.test(ht), 'UG: the hint states the table minimum and maximum', ht); }
+      { const ht = await p.evaluate(() => [...document.querySelectorAll('.help-txt')].map(e => e.innerText).join(' | ')); ok(/Minimum\s+UGX\s*5,000/.test(ht) && /maximum\s+UGX\s*5,000,000/.test(ht), 'UG: the hint states the table minimum and maximum', ht); }
       { const q = await p.$$eval('.quick-amts [data-amt]', b => b.map(x => Number(x.dataset.amt))); ok(JSON.stringify(q) === JSON.stringify([5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000]), 'UG: quick amounts go from 5,000 to 2,000,000', q); }
       await p.click('.quick-amts [data-amt="50000"]'); ok(await p.inputValue('#witAmount') === '50,000' && await p.$$eval('.quick-amts .on', b => b.map(x => x.dataset.amt).join()) === '50000', 'UG: a quick amount fills the box and lights up');
       await p.fill('#witAmount', '60000'); ok(await p.locator('.quick-amts .on').count() === 0, 'UG: typing another amount turns it off');

@@ -2722,7 +2722,7 @@ function rwVip(host, cfg){
   const unit = ()=>$('vMetric').value==='team' ? 'members' : adminCur();
   const draw = ()=>{
     host.innerHTML = `<div class="panel-card">${fSel('vMetric','Level is worked out from',v.metric,[['investment','Total the member has invested'],['team','Size of their team (levels 1-3)']])}
-      ${rwNote('A member holds the highest level whose requirement they reach. Level 1 should start at 0. Extra commission is added to their referral rates; the extra withdrawal limit is added to the maximum withdrawal.')}
+      ${rwNote('A member holds the highest level whose requirement they reach. Level 1 should start at 0. Extra commission is added to their referral rates; the extra withdrawal limit is added to the maximum withdrawal (Settings > Max withdraw at one time) and does nothing while that is 0.')}
       <div id="vRows">${levels.map((l,i)=>`<div class="panel-card" style="margin:8px 0;padding:12px"><div class="row" style="align-items:flex-end">
         <div style="flex:0 0 46px"><label>Lvl</label><div style="padding:9px 0;font-weight:800">${i+1}</div></div>${fIn('vN'+i,'Name',l.name,{flex:2})}${fIn('vT'+i,'Needs ('+(v.metric==='team'?'members':adminCur())+')',l.threshold,{type:'number',min:0})}
         ${fIn('vC'+i,'Extra commission (points of %)',l.extraCommissionPct,{type:'number',min:0,max:100})}${fIn('vW'+i,'Extra withdrawal limit',l.extraWithdrawLimit,{type:'number',min:0})}</div>
@@ -3679,6 +3679,7 @@ async function renderSettings(){
       <div class="row">
         <div><label>Min recharge</label><input id="sMinDep" type="number" value="${v('minDeposit',30000)}"></div>
         <div><label>Min withdraw</label><input id="sMinWit" type="number" value="${v('minWithdraw',8000)}"></div>
+        <div><label>Max withdraw at one time (0 = no maximum)</label><input id="sMaxWit" type="number" min="0" value="${v('maxWithdraw',0)}"></div>
         <div><label>Welcome bonus</label><input id="sWelcome" type="number" value="${v('welcomeBonus',5000)}"></div>
         <div><label>Check-in bonus</label><input id="sCheckin" type="number" value="${v('dailyCheckin',500)}"></div>
       </div>
@@ -3895,7 +3896,7 @@ async function renderSettings(){
   });
   // the withdrawal fee table
   {
-    const STD_UG_FEES = [[5000,7500,2000],[7501,15000,4000],[15001,30000,5250],[30001,45000,7000],[45001,60000,9000],[60001,125000,13000],[125001,250000,22500],[250001,500000,42500],[500001,1000000,75000],[1000001,2000000,95000],[2000001,4000000,115000],[4000001,7000000,140000]];
+    const STD_UG_FEES = [[5000,7500,2000],[7501,15000,4000],[15001,30000,5250],[30001,45000,7000],[45001,60000,9000],[60001,125000,13000],[125001,250000,22500],[250001,500000,42500],[500001,1000000,75000],[1000001,2000000,95000],[2000001,4000000,115000],[4000001,5000000,140000]];
     const feeRowHtml = a => `<tr><td><input type="number" data-f="min" min="1" value="${esc(a[0])}"></td><td><input type="number" data-f="max" min="1" value="${esc(a[1])}"></td><td><input type="number" data-f="fee" min="0" value="${esc(a[2])}"></td><td><button class="btn ghost sm" type="button" data-rm>Remove</button></td></tr>`;
     const feeNoneNote = () => { const n = $('feeNone'); if (n) n.style.display = $('feeBody').children.length ? 'none' : ''; };
     const feeFill = rows => { $('feeBody').innerHTML = rows.map(feeRowHtml).join(''); feeNoneNote(); };
@@ -3912,7 +3913,7 @@ async function renderSettings(){
   }
   $('saveRates').addEventListener('click', async()=>{
     const upd = {
-      minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, welcomeBonus:+$('sWelcome').value,
+      minDeposit:+$('sMinDep').value, minWithdraw:+$('sMinWit').value, maxWithdraw:+$('sMaxWit').value, welcomeBonus:+$('sWelcome').value,
       dailyCheckin:+$('sCheckin').value, ...($('sFee') ? { withdrawFeePct:+$('sFee').value } : {}),
       commL1:+$('sC1').value, commL2:+$('sC2').value, commL3:+$('sC3').value,
       returnMultiple:+$('sReturnMult').value, cycleDays:+$('sCycle').value,
@@ -4612,6 +4613,7 @@ const ADMIN_LANG_ROWS = [
   ['Members pay with Wave (set up under Wave payments) or send USDT. When a member sends the payment details, it appears under To approve. Check that the money really arrived, then tap Approve to add it to their wallet — or Reject.', '', '', 'Les membres paient avec Wave (configuré dans « Paiements Wave ») ou envoient des USDT. Quand un membre envoie les détails du paiement, il apparaît sous « À approuver ». Vérifiez que l’argent est bien arrivé, puis touchez Approuver pour l’ajouter à son portefeuille — ou Refuser.', '', ''],
   ['Min recharge', '', '', 'Recharge minimale', '', ''],
   ['Min withdraw', '', '', 'Retrait minimal', '', ''],
+  ['Max withdraw at one time (0 = no maximum)', '', '', 'Retrait maximal par demande (0 = sans maximum)', '', ''],
   ['Mon-Sat, 9am-6pm', '', '', 'Lun-Sam, 9h-18h', '', ''],
   ['No recharges here', '', '', 'Aucune recharge ici', '', ''],
   ['No rules content yet. Add text and image blocks below.', '', '', 'Aucun contenu pour les règles. Ajoutez des blocs de texte et d’image ci-dessous.', '', ''],

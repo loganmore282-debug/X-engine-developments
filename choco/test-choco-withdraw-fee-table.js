@@ -2,7 +2,7 @@
 // Uganda charges its withdrawal fee from a table of amount bands (the owner's table), not a percentage;
 // Côte d'Ivoire keeps its percentage until a table is saved for it. The owner edits the table in admin.
 const { harness } = require('./test-choco-lib.js'); const h = harness('feetable');
-const UG_TABLE = [[5000,7500,2000],[7501,15000,4000],[15001,30000,5250],[30001,45000,7000],[45001,60000,9000],[60001,125000,13000],[125001,250000,22500],[250001,500000,42500],[500001,1000000,75000],[1000001,2000000,95000],[2000001,4000000,115000],[4000001,7000000,140000]];
+const UG_TABLE = [[5000,7500,2000],[7501,15000,4000],[15001,30000,5250],[30001,45000,7000],[45001,60000,9000],[60001,125000,13000],[125001,250000,22500],[250001,500000,42500],[500001,1000000,75000],[1000001,2000000,95000],[2000001,4000000,115000],[4000001,5000000,140000]];
 (async () => {
   await h.start({ TZ: 'UTC' });
   const clearW = async (m, rk) => { const l = (await h.admin('POST', '/admin/withdrawals/list', {}, rk)).j.withdrawals.filter(w => w.userId === m.uid && w.status === 'pending'); for (const w of l) await h.admin('POST', '/admin/withdraw/reject', { withdrawalId: w.id, reason: 'test' }, rk); };
@@ -29,8 +29,8 @@ const UG_TABLE = [[5000,7500,2000],[7501,15000,4000],[15001,30000,5250],[30001,4
   }
   // an amount outside every row is refused with the table's own limits
   r = await wit(ug, 4000); h.ok(r.s === 400 && /5,000/.test(r.j.message), 'below the first row is refused', r.j);
-  r = await wit(ug, 8000000); h.ok(r.s === 400 && /7,000,000/.test(r.j.message), 'above the last row is refused', r.j);
-  h.eq(((await h.admin('POST', '/admin/withdrawals/list', {}, 'ug')).j.withdrawals || []).filter(w => w.userId === ug.uid && (w.amount === 4000 || w.amount === 8000000)).length, 0, 'and nothing was recorded for them');
+  r = await wit(ug, 5000001); h.ok(r.s === 400 && /5,000,000/.test(r.j.message), 'above the last row is refused', r.j);
+  h.eq(((await h.admin('POST', '/admin/withdrawals/list', {}, 'ug')).j.withdrawals || []).filter(w => w.userId === ug.uid && (w.amount === 4000 || w.amount === 5000001)).length, 0, 'and nothing was recorded for them');
 
   // Côte d'Ivoire still charges its percentage
   await h.admin('POST', '/admin/settings/update', { settings: { withdrawFeePct: 20 } }, 'ci');

@@ -16,5 +16,11 @@ const { harness } = require('./test-choco-lib.js'); const h = harness('ugmin');
   const r = await h.admin('POST', '/admin/settings/update', { settings: { minWithdraw: 50000 } }, 'ug'); h.ok(r.s === 200, 'the owner sets 50,000 on purpose', r.j);
   await h.withDb(async () => {}); await h.sleep(1000);
   h.eq((await get('ug'))[0], 50000, 'after a restart it is still 50,000: the change runs only once');
+  // the owner's edited fee table that ended at 7,000,000 now ends at 5,000,000, its fees untouched, once
+  const own = [[5000, 7500, 2000], [7501, 4000000, 3000], [4000001, 7000000, 140000]].map(([min, max, fee]) => ({ min, max, fee })), T = async () => { const s = (await h.call('GET', '/public/settings?region=ug')).j; return (s.settings || s).withdrawFeeBands.map(x => [x.min, x.max, x.fee]); };
+  await h.withDb(async st => { await st.collection('settings').updateOne({ _id: 'main-ug' }, { $set: { withdrawFeeBands: own } }); await st.collection('meta').deleteOne({ _id: 'ugWithdrawCap20261226' }); }); await h.sleep(1000);
+  h.eq(await T(), [[5000, 7500, 2000], [7501, 4000000, 3000], [4000001, 5000000, 140000]], 'only the last row changes');
+  h.ok((await h.admin('POST', '/admin/settings/update', { settings: { withdrawFeeBands: own } }, 'ug')).s === 200, 'the owner types 7,000,000 again'); await h.withDb(async () => {}); await h.sleep(1000);
+  h.eq((await T())[2][1], 7000000, 'and it stays after a restart');
   await h.finish('Uganda minimums');
 })().catch(async e => { console.error(e); try { await h.stop(); } catch (_) {} process.exit(1); });

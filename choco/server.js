@@ -970,7 +970,7 @@ const UG_SCALE = 6;
 // Uganda starts with the owner's table (2026-12-25); Côte d'Ivoire has none and keeps its percentage until the owner saves a table for it.
 // Saving an EMPTY table switches a country back to its percentage.
 const UG_FEE_BANDS = Object.freeze([[5000, 7500, 2000], [7501, 15000, 4000], [15001, 30000, 5250], [30001, 45000, 7000], [45001, 60000, 9000], [60001, 125000, 13000],
-  [125001, 250000, 22500], [250001, 500000, 42500], [500001, 1000000, 75000], [1000001, 2000000, 95000], [2000001, 4000000, 115000], [4000001, 7000000, 140000]]
+  [125001, 250000, 22500], [250001, 500000, 42500], [500001, 1000000, 75000], [1000001, 2000000, 95000], [2000001, 4000000, 115000], [4000001, 5000000, 140000]]
   .map(([min, max, fee]) => Object.freeze({ min, max, fee })));
 // The owner's table, checked: whole numbers, each row starts after the one before, the fee is smaller than the smallest amount in its row.
 function cleanFeeBands(raw) {
@@ -9448,7 +9448,7 @@ app.get('/admin/settings', async (req, res) => {
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load settings' }); }
 });
 const SETTINGS_CRITICAL_RANGES = {
-  withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
+  withdrawFeePct: [0, 100], minWithdraw: [0, MAX_MONEY_AMOUNT], maxWithdraw: [0, MAX_MONEY_AMOUNT], minDeposit: [0, MAX_MONEY_AMOUNT],
   welcomeBonus: [0, MAX_MONEY_AMOUNT], commL1: [0, 100], commL2: [0, 100], commL3: [0, 100],
   returnMultiple: [0, 1000], cycleDays: [1, 3650], maxWithdrawalsPerDay: [0, 1000],
   dailyCheckin: [0, MAX_MONEY_AMOUNT],
@@ -12832,6 +12832,25 @@ async function seedUgandaRewards() {
   await mark.set(Object.assign({ ranAt: Date.now() }, out));
   return out;
 }
+// ONCE: the most a Uganda member can withdraw is UGX 5,000,000 (owner, 2026-12-26). A saved fee table that still ends at 7,000,000 ends at 5,000,000; its fees stay as typed.
+async function capUgandaWithdrawal() {
+  const mark = db.collection('meta').doc('ugWithdrawCap20261226'); if ((await mark.get()).exists) return false;
+  const ref = db.collection('settings').doc(settingsDocId('ug')), snap = await ref.get(), b = snap.exists ? snap.data().withdrawFeeBands : null, last = Array.isArray(b) && b[b.length - 1];
+  const hit = !!last && Number(last.max) === 7000000 && Number(last.min) < 5000000;
+  if (hit) { await ref.set({ withdrawFeeBands: b.map((r, i) => (i === b.length - 1 ? Object.assign({}, r, { max: 5000000 }) : r)) }, { merge: true }); _settingsCacheTs = 0; }
+  await mark.set({ ranAt: Date.now(), changed: hit });
+  return hit;
+}
+// ONCE: the owner's five VIP levels for Uganda ("add them", 2026-12-26). They replace what was there; later edits in admin stay.
+const UG_VIP = [['Bronze', 0, 0, 0, 'Daily check-in and Lucky Draw'], ['Silver', 250000, 0, 200000, ''], ['Gold', 700000, 1, 500000, 'Extra 1% on team commission'], ['Platinum', 1500000, 1, 1000000, 'Extra 1% on team commission'], ['Diamond', 4000000, 2, 2000000, 'Extra 2% on team commission']];
+async function seedUgandaVip() {
+  if (process.env.CHOCO_OWNER_SEED === '0') return false;
+  const mark = db.collection('meta').doc('ugVip20261226'); if ((await mark.get()).exists) return false;
+  const levels = UG_VIP.map(([name, threshold, extraCommissionPct, extraWithdrawLimit, perk], i) => ({ level: i + 1, name, threshold, extraCommissionPct, extraWithdrawLimit, salaryEligible: true, perks: perk ? [perk] : [] }));
+  await db.collection('settings').doc(settingsDocId('ug')).set({ vipCfg: { metric: 'investment', levels } }, { merge: true });
+  _settingsCacheTs = 0; await mark.set({ ranAt: Date.now() });
+  return true;
+}
 connectMongo(MONGODB_URI)
   .then(() => {
     // Loopback only: the ONLY thing that reaches this process is nginx on the same machine. Listening on every interface would let anyone who can
@@ -12842,6 +12861,8 @@ connectMongo(MONGODB_URI)
     db.collection('meta').doc('regionMigration').get().then(m => { if (!m.exists) return migrateLegacyRegions().then(r => console.log('Region migration: ' + JSON.stringify(r))); }).catch(e => console.error('Region migration skipped:', e.message));
     retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message))
       .then(() => seedUgandaRewards()).then(o => { if (o) console.log('Uganda points shop added: ' + JSON.stringify(o)); }).catch(e => console.error('Uganda points shop skipped:', e.message));   // after the prices: product points follow the price
+    capUgandaWithdrawal().then(y => { if (y) console.log('Uganda fee table now ends at UGX 5,000,000'); }).catch(e => console.error('Uganda withdrawal cap skipped:', e.message));
+    seedUgandaVip().then(y => { if (y) console.log('Uganda VIP levels added'); }).catch(e => console.error('Uganda VIP levels skipped:', e.message));
     retuneUgandaMinimums().then(k => { if (k.length) console.log('Uganda minimums updated: ' + k.join(', ')); }).catch(e => console.error('Uganda minimums skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;

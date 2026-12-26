@@ -25,7 +25,7 @@ const { harness } = require('./test-choco-lib'), h = harness('vip');
   r = await h.get(ug, '/vip/status'); h.ok(r.j.level.level === 1 && Math.abs(r.j.progress.pct - 0.5) < 1e-9 && r.j.progress.remaining === p1.price, 'half way to Plus', r.j.progress);
   await h.post(ug, '/invest/create', { tierKey: p1.key });
   r = await h.get(ug, '/vip/status'); h.ok(r.j.level.name === 'Plus' && r.j.level.extraCommissionPct === 10 && r.j.level.perks.length === 2 && r.j.next.name === 'Pro', 'two purchases reach Plus', r.j);
-  h.eq((await h.account(ug)).vip, { level: 2, name: 'Plus' }, '/account carries the level');
+  h.eq((await h.account(ug)).vip, { level: 2, name: 'Plus', extraWithdrawLimit: 50000 }, '/account carries the level');
   await h.post(ug, '/invest/create', { tierKey: p1.key }); await h.post(ug, '/invest/create', { tierKey: p1.key });
   r = await h.get(ug, '/vip/status'); h.ok(r.j.level.name === 'Pro' && r.j.next === null && r.j.progress.pct === 1 && r.j.progress.remaining === 0, 'top level: no next, progress complete', r.j);
 

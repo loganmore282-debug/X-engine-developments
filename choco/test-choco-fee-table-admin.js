@@ -37,7 +37,7 @@ const serve = (root, port) => new Promise(res => { const s = http.createServer((
   ok(await p.$eval('#feeBody tr:nth-child(6) [data-f=fee]', e => e.value) === '13000', 'row 6 (60,001 to 125,000) has fee 13,000');
   // change a fee, add a row, save: the member app sees it
   await p.fill('#feeBody tr:nth-child(1) [data-f=fee]', '2500'); await p.click('#feeAdd'); await p.waitForTimeout(100);
-  ok(await p.$$eval('#feeBody tr', r => r.length) === 13, 'Add row adds one'); ok(await p.$eval('#feeBody tr:nth-child(13) [data-f=min]', e => e.value) === '7000001', 'the new row starts after the last one');
+  ok(await p.$$eval('#feeBody tr', r => r.length) === 13, 'Add row adds one'); ok(await p.$eval('#feeBody tr:nth-child(13) [data-f=min]', e => e.value) === '5000001', 'the new row starts after the last one');
   await p.fill('#feeBody tr:nth-child(13) [data-f=max]', '9000000'); await p.fill('#feeBody tr:nth-child(13) [data-f=fee]', '160000');
   await p.click('#saveFees'); await p.waitForTimeout(900);
   let pub = (await h.call('GET', '/public/settings?region=ug')).j; let bands = (pub.settings || pub).withdrawFeeBands;

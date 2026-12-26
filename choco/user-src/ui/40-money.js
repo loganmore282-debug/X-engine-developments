@@ -170,7 +170,7 @@ uiDefine('depositpay', {
 var WD = { sel: null, amount: 0 };
 function wdWallet(){ const l = STATE.bankAccounts || []; if (WD.sel) { const h = l.find(a => a.id === WD.sel); if (h) return h; } return l[0] || null; }
 function wdLimits(s){
-  const t = feeTable(s), min = Number(s.minWithdraw) || 0, max = Number(s.maxWithdraw) || 0, top = t ? t[t.length - 1].max : 0;
+  const t = feeTable(s), min = Number(s.minWithdraw) || 0, vip = STATE.account && STATE.account.vip, max = Number(s.maxWithdraw) > 0 ? Number(s.maxWithdraw) + (Number(vip && vip.extraWithdrawLimit) || 0) : 0, top = t ? t[t.length - 1].max : 0;
   return { lo: t ? Math.max(min, t[0].min) : min, hi: max > 0 && top > 0 ? Math.min(max, top) : max || top };
 }
 function wdPresets(){ const s = uiSet(), l = wdLimits(s); return uiAmountLadder(l.lo, l.hi, s.withdrawMultiple, 9); }
