@@ -201,7 +201,9 @@ const HUGE_JSON_ROUTES = new Set(['/admin/about-content/set', '/admin/rules-cont
 const RAW_BODY_ROUTES = new Set(['/pesajet/webhook', '/deploy/webhook']);
 const keepRawBody = (req, res, buf) => { if (RAW_BODY_ROUTES.has(req.path)) req.rawBody = buf; };
 const rawJsonParser = express.json({ limit: '64kb', verify: keepRawBody });
-app.use((req, res, next) => (RAW_BODY_ROUTES.has(req.path) ? rawJsonParser : HUGE_JSON_ROUTES.has(req.path) ? hugeJsonParser : IMAGE_BODY_ROUTES.has(req.path) ? bigJsonParser : smallJsonParser)(req, res, next));
+// A push with many changed files makes a long GitHub message (the signature is checked on all of it)
+const deployJsonParser = express.json({ limit: '2mb', verify: keepRawBody });
+app.use((req, res, next) => (req.path === '/deploy/webhook' ? deployJsonParser : RAW_BODY_ROUTES.has(req.path) ? rawJsonParser : HUGE_JSON_ROUTES.has(req.path) ? hugeJsonParser : IMAGE_BODY_ROUTES.has(req.path) ? bigJsonParser : smallJsonParser)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '64kb' }));
 
 // Choco runs entirely on one Hostinger VPS -- backend (pm2, :3026) and both
@@ -3896,26 +3898,29 @@ function runDeployCmd(cmd, args, cwd) {
 // Only one at a time -- a second webhook firing mid-deploy (a rapid string
 // of pushes) would otherwise overlap `npm install` with `pm2 reload`
 // against a half-updated node_modules.
-let _autoDeployRunning = false;
+// A push that arrives while a deploy runs is not lost: it is pulled as well.
+let _autoDeployRunning = false, _autoDeployAgain = false;
 async function runAutoDeploy() {
-  if (_autoDeployRunning) { console.warn('Auto-deploy: already running, this trigger skipped'); return; }
+  if (_autoDeployRunning) { _autoDeployAgain = true; console.log('Auto-deploy: already running, the new push is pulled right after'); return; }
   _autoDeployRunning = true;
   try {
-    console.log('Auto-deploy: pulling', DEPLOY_BRANCH);
-    await runDeployCmd('git', ['pull', '--ff-only', 'origin', DEPLOY_BRANCH], DEPLOY_GIT_DIR);
-    await runDeployCmd('npm', ['install', '--omit=dev'], DEPLOY_APP_DIR);
-    // Hands the running process off to a freshly-spawned one running the
-    // code just pulled above. Zero-downtime by pm2's own design -- and safe
-    // to fire from inside the very process being replaced: by the time this
-    // line runs, git pull + npm install have already fully completed, and
-    // the `pm2` CLI call only has to reach the separate pm2 daemon (a
-    // systemd service, not a child of this process) before this process
-    // itself goes away.
-    await runDeployCmd('pm2', ['reload', 'choco-server'], DEPLOY_APP_DIR);
-    console.log('Auto-deploy: pulled + reloaded successfully');
+    do {
+      _autoDeployAgain = false;
+      console.log('Auto-deploy: pulling', DEPLOY_BRANCH);
+      await runDeployCmd('git', ['pull', '--ff-only', 'origin', DEPLOY_BRANCH], DEPLOY_GIT_DIR);
+      await runDeployCmd('npm', ['install', '--omit=dev', '--omit=optional', '--no-audit', '--no-fund'], DEPLOY_APP_DIR);
+      if (_autoDeployAgain) continue;
+      // The IP preview serves its own copy of the pages; it is made again BEFORE the reload, because the reload ends this very process. Best effort.
+      try { console.log('Auto-deploy: ' + String(await runDeployCmd('bash', [DEPLOY_APP_DIR + '/deploy/refresh-preview.sh'], DEPLOY_APP_DIR)).trim().replace(/\s*\n\s*/g, ' | ')); }
+      catch (e) { console.warn('Auto-deploy: the IP preview was not refreshed:', String(e.stdout || e.message).trim().slice(0, 300)); }
+      if (_autoDeployAgain) continue;
+      // pm2 starts the new process from the code pulled above; the pm2 daemon is not a child of this process, so it finishes the job when this one goes away.
+      await runDeployCmd('pm2', ['reload', 'choco-server'], DEPLOY_APP_DIR);
+      console.log('Auto-deploy: pulled + reloaded successfully');
+    } while (_autoDeployAgain);
   } catch (e) {
     console.error('Auto-deploy failed:', e.message, e.stderr || e.stdout || '');
-  } finally { _autoDeployRunning = false; }
+  } finally { _autoDeployRunning = false; _autoDeployAgain = false; }
 }
 app.post('/deploy/webhook', (req, res) => {
   if (!verifyGithubWebhookSignature(req.rawBody, req.get('x-hub-signature-256')))

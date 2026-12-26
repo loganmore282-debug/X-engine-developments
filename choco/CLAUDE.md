@@ -91,6 +91,7 @@ git clone --filter=blob:none --no-checkout --branch claude/choco-build https://g
    `bash /srv/choco-src/choco/deploy/quick-update.sh`, then `bash /srv/choco-src/choco/deploy/set-domain.sh yourdomain.com`. It prints the three DNS A records and
    changes nothing until they exist, then writes nginx from `nginx-choco.conf.template`, gets HTTPS, saves BASE_DOMAIN / PUBLIC_URL, restarts Choco only, and prints the
    GitHub webhook settings (URL `https://api.<domain>/deploy/webhook`, secret = `DEPLOY_WEBHOOK_SECRET`, push events, branch `claude/choco-build`).
+   **GitHub webhook without a domain:** `deploy/setup-github-webhook.sh` prints the values (`http://<ip>:8117/deploy/webhook`) and checks the answer; a push then pulls, refreshes the IP preview copy (`refresh-preview.sh`) and reloads only choco-server. Test: `test-choco-github-webhook.js`.
    Optional: `deploy/set-wildcard.sh` (random 4-character member addresses), `deploy/migrate-to-vps-db.sh` (database on the VPS), `deploy/backup-now.sh`.
 
 ## Build, test, deploy
