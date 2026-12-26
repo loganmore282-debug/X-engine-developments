@@ -104,8 +104,8 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
   {
     const dom = load(), w = dom.window; await sleep(20);
     const f = e => w.fbErrMsg(e);
-    eq(f({ code: 'auth/invalid-credential' }), 'Incorrect phone number or password.');
-    eq(f({ code: 'auth/wrong-password' }), 'Incorrect phone number or password.');
+    eq(f({ code: 'auth/invalid-credential' }), 'Incorrect username, phone number or password.');
+    eq(f({ code: 'auth/wrong-password' }), 'Incorrect username, phone number or password.');
     eq(f({ code: 'auth/user-not-found' }), 'No account found for that number.');
     eq(f({ code: 'auth/email-already-in-use' }), 'An account with that number already exists.');
     eq(f({ code: 'auth/too-many-requests' }), 'Too many attempts. Try again shortly.');
@@ -142,7 +142,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     await closeSoon(dom);
   }
   await loginScenario({}, { expectOpen: true });
-  await loginScenario({ pass: 'wrong' }, { expectOpen: false, expectMsg: /Incorrect phone number or password/ });
+  await loginScenario({ pass: 'wrong' }, { expectOpen: false, expectMsg: /Incorrect username, phone number or password/ });
   await loginScenario({ fb: { code: 'auth/network-request-failed' } }, { expectOpen: false, expectMsg: /Check your connection/ });
   await loginScenario({ fb: { code: 'auth/user-disabled' } }, { expectOpen: false, expectMsg: /disabled/ });
   await loginScenario({ fb: { code: 'auth/too-many-requests' } }, { expectOpen: false, expectMsg: /Too many attempts/ });
@@ -209,7 +209,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     const dom = load(w => { w._FIREBASE_WATCHDOG_MS = 100000; }), w = dom.window; await sleep(20);
     const t = toasts(w); fakeFirebase(w, {});
     w.eval('STATE.settings={otpVerificationEnabled:false,referralRequired:false}');
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1';
+    $(w, 'regUsername').value = 'kato256'; $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1';
     w._fbFail = { code: 'auth/network-request-failed', message: 'Firebase: Error (auth/network-request-failed).' };
     await w.doRegister();
     eq(w.eval('window._pendingRegPhone'), '', 'a failed sign-up stages nothing for the next sign-in');
@@ -231,7 +231,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
       if (p === '/account') return profile ? { status: 200, body: okAccount } : { status: 404, body: { status: 'error', code: 'NOT_FOUND', message: 'User not found' } };
       return null;
     });
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1'; $(w, 'regReferral').value = 'WRONG';
+    $(w, 'regUsername').value = 'kato256'; $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1'; $(w, 'regReferral').value = 'WRONG';
     await w.doRegister(); await sleep(80);
     eq(shown(w, 'app'), false); eq(shown(w, 'authScreen'), true, 'bad code: back on the form');
     ok(t.some(m => /does not exist/.test(m)), 'says the code is wrong');
@@ -252,7 +252,7 @@ const toasts = w => { const t = []; w.notify = m => t.push(FR2EN.get(String(m)) 
     w.eval('STATE.settings={otpVerificationEnabled:false,referralRequired:false}');
     let profile = false;
     fakeServer(w, async p => p === '/register' ? (profile = true, { status: 200, body: { status: 'success' } }) : p === '/account' ? (profile ? { status: 200, body: okAccount } : { status: 404, body: { status: 'error', code: 'NOT_FOUND' } }) : null);
-    $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1';
+    $(w, 'regUsername').value = 'kato256'; $(w, 'regPhone').value = '0771234567'; $(w, 'regPassword').value = 'secret1'; $(w, 'regPassword2').value = 'secret1';
     await w.doRegister(); await sleep(120);
     eq(shown(w, 'app'), true); eq(shown(w, 'authScreen'), false); eq(shown(w, 'loadingScreen'), false);
     ok(t.some(m => /Registration successful/.test(m)) && !t.some(m => /Login successful/.test(m)), 'sign-up toast, not login toast: ' + JSON.stringify(t));

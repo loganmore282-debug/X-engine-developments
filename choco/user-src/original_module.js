@@ -113,7 +113,7 @@ async function reloadRegionPublicData(){
 // (Uganda numbers have no leading 0; Côte d'Ivoire numbers always do), or a 01 / 05 start (Uganda has no such mobile blocks).
 function detectRegionFromTyped(raw){
   const typed = String(raw || ''), d = typed.replace(/\D/g, '');
-  if (!d) return null;
+  if (!d || /[a-z]/i.test(typed)) return null;   // a letter: it is a username
   if (typed.trim().charAt(0) === '+' || d.length > 10) {
     if (d.indexOf('256') === 0) return 'ug';
     if (d.indexOf('225') === 0) return 'ci';
@@ -1700,6 +1700,19 @@ var LANG_ROWS = [
   ["Enter a valid bank account number.", '', '', "Entrez un numéro de compte bancaire valide.", '', '', ''],
   ["{0} banks in Uganda", '', '', "{0} banques en Ouganda", '', '', ''],
   ["Bank withdrawals are not available right now. Choose a mobile money account.", '', '', "Les retraits vers une banque ne sont pas disponibles pour le moment. Choisissez un compte Mobile Money.", '', '', ''],
+  ["Share with friends", '', '', "Partager avec des amis", '', '', ''],
+  ["Join me on", '', '', "Rejoignez-moi sur", '', '', ''],
+  ["Copy link", '', '', "Copier le lien", '', '', ''],
+  ["Username", '', '', "Nom d'utilisateur", '', '', ''],
+  ["Username or phone number", '', '', "Nom d'utilisateur ou téléphone", '', '', ''],
+  ["Username or number", '', '', "Nom ou numéro", '', '', ''],
+  ["Choose a username", '', '', "Choisissez un nom d'utilisateur", '', '', ''],
+  ["4 to 15 letters and numbers. This is also your invite code.", '', '', "4 à 15 lettres et chiffres. C'est aussi votre code d'invitation.", '', '', ''],
+  ["Use 4 to 15 letters and numbers for the username, starting with a letter.", '', '', "Le nom d'utilisateur doit avoir 4 à 15 lettres et chiffres et commencer par une lettre.", '', '', ''],
+  ["That username cannot be used. Choose another one.", '', '', "Ce nom d'utilisateur ne peut pas être utilisé. Choisissez-en un autre.", '', '', ''],
+  ["That username is already taken. Choose another one.", '', '', "Ce nom d'utilisateur est déjà pris. Choisissez-en un autre.", '', '', ''],
+  ["Enter your username or phone number.", '', '', "Saisissez votre nom d'utilisateur ou votre numéro.", '', '', ''],
+  ["Incorrect username, phone number or password.", '', '', "Nom d'utilisateur, numéro ou mot de passe incorrect.", '', '', ''],
 // ---- CHOCO ROWS END
 ];
 // ── SENTENCES WITH A FIGURE SPLICED INTO THEM ──
@@ -1854,6 +1867,7 @@ var LANG_PATTERNS = [
   ["Deposit {0} more to reach VIP 2", '', '', "Déposez{0} de plus pour atteindre VIP 2", '', '', ''],
   ["Minimum {0} · multiples of {1}", '', '', "Minimum{0} · multiples de{1}", '', '', ''],
   ["Withdraw {0}", '', '', "Retirer{0}", '', '', ''],
+  ["Username: {0}", '', '', "Nom d'utilisateur : {0}", '', '', ''],
   ["Joined: {0}", '', '', "Inscrit le {0}", '', '', ''],
   ["{0} Member", '', '', "{0} membre", '', '', ''],
   ["Bought {0}", '', '', "Achat de {0}", '', '', ''],
@@ -2457,7 +2471,16 @@ function applyBrandName(){
 // +251 986433477: NO leading 0 (a number typed or auto-filled as 0986433477, or as +251986433477 or
 // 251986433477, is shown as 986433477). cleanPhone()/localDigits() still accept every form, so nothing that
 // was saved with a 0 stops working.
+// The Log In box takes a phone number OR a username. The first letter typed makes it a username: the country button gives way to a person icon.
+const isLoginName = v => /[a-z]/i.test(String(v || ''));
+function sanitizeUsernameInput(el){ const v = el.value.toLowerCase().replace(/[^a-z0-9]/g, ''); if (el.value !== v) el.value = v; }
+function paintLoginKind(){
+  const el = document.getElementById('loginPhone'), d = document.getElementById('loginDial'), u = document.getElementById('loginUserIc'); if (!el || !d || !u) return;
+  const name = isLoginName(el.value); d.style.display = name ? 'none' : ''; u.style.display = name ? '' : 'none';
+}
+window._chocoLoginRegion = function(key){ if (REGION.key !== key) setRegion(key, { force: true }); };
 function sanitizePhoneInput(el){
+  if (el && el.id === 'loginPhone') { if (isLoginName(el.value)) { sanitizeUsernameInput(el); return paintLoginKind(); } paintLoginKind(); }
   if (el && (el.id === 'loginPhone' || el.id === 'regPhone')) { const k = detectRegionFromTyped(el.value); if (k && k !== REGION.key) setRegion(k); }
   let digits = el.value.replace(/\D/g, '');
   const len = localLen(), d = dial();
@@ -2768,7 +2791,7 @@ window.toggleRegTerms = function(){ const b = $('regTermsBox'); const off = !b.c
 function resetAuthScreen(){
   try {
     showAuthTab('login');
-    for (const id of ['regPhone', 'regOtp', 'regPassword', 'regPassword2', 'regReferral',
+    for (const id of ['regUsername', 'regPhone', 'regOtp', 'regPassword', 'regPassword2', 'regReferral',
                       'forgotPhone', 'forgotOtp', 'forgotPassword', 'forgotPassword2', 'loginPassword']) {
       const el = $(id); if (el) el.value = '';
     }
@@ -2826,7 +2849,7 @@ function setBtnLoading(id, loading, label, busy){
 }
 function fbErrMsg(e){
   const code = e && e.code || '';
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Incorrect phone number or password.';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Incorrect username, phone number or password.';
   if (code === 'auth/user-not-found') return 'No account found for that number.';
   if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
   if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
@@ -2891,7 +2914,7 @@ function credManSupported(){
 // tryAutoSignIn() rebuilds it with loginAddressCandidates().
 async function storeCredentialIfPossible(email, pass, displayPhone){
   if (!credManSupported()) return;
-  const local = displayPhone ? localDigits(displayPhone) : null;
+  const local = isLoginName(displayPhone) ? displayPhone : displayPhone ? localDigits(displayPhone) : null;
   const id = local || email;
   try { await navigator.credentials.store(new PasswordCredential({ id, password: pass, name: id })); } catch (_) {}
 }
@@ -2901,7 +2924,9 @@ window.doLogin = async function(){
   window._loginInProgress = true;
   try {
   if (window._logoutPromise) await window._logoutPromise;
-  const phone = cleanPhone($('loginPhone').value);
+  const typed = $('loginPhone').value.trim(), asName = isLoginName(typed);
+  if (!typed) return notify('Enter your username or phone number.');
+  const phone = asName ? typed.toLowerCase() : cleanPhone(typed);
   const pass = $('loginPassword').value;
   if (!phone) return notify('Enter a valid ' + regionName() + ' mobile number.');
   if (!pass) return notify('Enter your password.');
@@ -2912,7 +2937,7 @@ window.doLogin = async function(){
     // -- see loginAddressCandidates(). The LAST error is the one reported, so
     // a genuinely wrong password still reads as a wrong password.
     if (!(await authReady(8000, 'fbSignIn'))) throw new Error('Sign-in is not available right now. Check your connection and try again.');
-    const tries = loginAddressCandidates(phone);
+    const tries = asName ? [phone] : loginAddressCandidates(phone);
     let email = tries[0], lastErr = null;
     for (const cand of tries) {
       try { await window.fbSignIn(cand, pass); email = cand; lastErr = null; break; }
@@ -3035,6 +3060,8 @@ window.doRegSendOtp = async function(){
   listenForSmsCode('regOtp');
 };
 window.doRegister = async function(){
+  const username = $('regUsername').value.trim().toLowerCase();
+  if (!/^[a-z][a-z0-9]{3,14}$/.test(username)) return regError('Use 4 to 15 letters and numbers for the username, starting with a letter.');
   const phone = cleanPhone($('regPhone').value);
   const code = ($('regOtp').value || '').trim();
   const pass = $('regPassword').value;
@@ -3091,13 +3118,13 @@ window.doRegister = async function(){
     }
   }
   setBtnLoading('regBtn', true, 'Create account', 'Creating your account…');
-  STATE.refCode = referral;
+  STATE.refCode = referral; STATE.regUsername = username;
   window._pendingRegPin = '';
   window._pendingRegPhone = phone;
   window._pendingRegOtpTicket = window._regOtp.ticket;
   try {
     const email = phoneToEmail(phone);
-    await window.fbCreateUser(email, pass, { otpTicket: window._regOtp.ticket || '' });
+    await window.fbCreateUser(email, pass, { otpTicket: window._regOtp.ticket || '', username });
     storeCredentialIfPossible(email, pass, phone);
   }
   catch (e) {
@@ -3206,7 +3233,7 @@ window.doForgotSubmit = async function(){
   if (d.status !== 'success') return forgotError(d.message || 'Could not reset your password');
   notify('Password reset. Please log in.');
   window._forgotOtp = { otpId: null, ticket: null, phone: '' };
-  $('loginPhone').value = $('forgotPhone').value;
+  $('loginPhone').value = $('forgotPhone').value; paintLoginKind();
   $('loginPassword').value = '';
   forgotStep(1);
   showAuthTab('login');
@@ -3235,7 +3262,7 @@ async function performMemberLogout(opts){
   // Clear before asynchronous sign-out, never after a new autofill selection.
   // Keep the phone on automatic expiry so the member can retry.
   const phoneInput = $('loginPhone'), passwordInput = $('loginPassword');
-  if (!auto && phoneInput) phoneInput.value = '';
+  if (!auto && phoneInput) { phoneInput.value = ''; paintLoginKind(); }
   if (passwordInput) passwordInput.value = '';
   // Revoke the captured session without delaying the UI sign-out. The normal
   // api() epoch guard would intentionally cancel this call during logout.
@@ -3314,7 +3341,7 @@ async function performMemberLogout(opts){
     if (window._autofillLoginTried) return;
     const phone = $('loginPhone'), pass = $('loginPassword'), btn = $('loginBtn');
     if (!phone || !pass || !btn || btn.disabled) return;
-    if (!cleanPhone(phone.value) || !pass.value || window._loginInProgress || window._logoutPromise) return;
+    if (!(isLoginName(phone.value) || cleanPhone(phone.value)) || !pass.value || window._loginInProgress || window._logoutPromise) return;
     window._autofillLoginTried = true;
     window.doLogin();
   }
@@ -3623,7 +3650,7 @@ async function processMemberAuth(user){
     $('app').style.display = 'none';
     $('authScreen').style.display = '';
     setBtnLoading('loginBtn', false, 'Log in');
-    setBtnLoading('regBtn', false, 'Sign Up');
+    setBtnLoading('regBtn', false, 'Create account');
     // Sign Up needs to know whether a referral code is required BEFORE
     // anyone submits, and boot() (which normally loads settings) only runs
     // after sign-in. Without this the screen would fall back to "required"
@@ -3752,7 +3779,7 @@ async function enterApp(){
 // once with the referral dropped instead; everything else (PIN, welcome
 // bonus) still goes through.
 async function registerCurrentUser(pin, phone, otpTicket){
-  let reg = await post('/register', { referralCode: STATE.refCode || '', pin: pin || '', phone: phone || '', otpTicket: otpTicket || '' });
+  let reg = await post('/register', { referralCode: STATE.refCode || '', pin: pin || '', phone: phone || '', otpTicket: otpTicket || '', username: STATE.regUsername || '' });
   // Dropping the code and carrying on is only valid while a code is
   // OPTIONAL. Once it is required (the normal state, as soon as the platform
   // has members) retrying with an empty code just earns a REFERRAL_REQUIRED
@@ -3764,7 +3791,7 @@ async function registerCurrentUser(pin, phone, otpTicket){
   if (reg.status === 'error' && reg.code === 'BAD_REFERRAL' && STATE.refCode && !referralIsRequired()) {
     notify(reg.message || t('That referral code is invalid. Continuing without it.'));
     STATE.refCode = '';
-    reg = await post('/register', { referralCode: '', pin: pin || '', phone: phone || '', otpTicket: otpTicket || '' });
+    reg = await post('/register', { referralCode: '', pin: pin || '', phone: phone || '', otpTicket: otpTicket || '', username: STATE.regUsername || '' });
   }
   return reg;
 }
@@ -3777,7 +3804,7 @@ async function registerCurrentUser(pin, phone, otpTicket){
 // sign them out cleanly, and open Sign Up with their number already filled in.
 // Re-submitting it takes doRegister()'s existing "email already in use" path,
 // which signs in and finishes this same registration.
-var SIGNUP_UNFINISHED_CODES = ['OTP_REQUIRED', 'REFERRAL_REQUIRED', 'BAD_REFERRAL', 'BAD_REFERRAL_REGION'];
+var SIGNUP_UNFINISHED_CODES = ['OTP_REQUIRED', 'REFERRAL_REQUIRED', 'BAD_REFERRAL', 'BAD_REFERRAL_REGION', 'USERNAME_TAKEN', 'INVALID_USERNAME'];
 async function abandonUnfinishedSignup(reg){
   $('loadingScreen').style.display = 'none';
   if (SIGNUP_UNFINISHED_CODES.indexOf(reg.code) === -1) {
@@ -3793,6 +3820,7 @@ async function abandonUnfinishedSignup(reg){
   showAuthTab('register');
   if (local && $('regPhone')) $('regPhone').value = (keepsLeadZero() ? '' : '0') + local;
   if ($('regReferral') && STATE.refCode) $('regReferral').value = STATE.refCode;
+  if ($('regUsername') && STATE.regUsername) $('regUsername').value = STATE.regUsername;
   setBtnLoading('regBtn', false, 'Create account');
   notify(reg.code === 'OTP_REQUIRED'
     ? 'Your sign-up was not finished. Verify your number below to finish creating your account.'

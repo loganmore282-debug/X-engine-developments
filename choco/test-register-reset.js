@@ -26,7 +26,7 @@ const srv=http.createServer((q,r)=>{let f=path.join(ROOT,q.url.split('?')[0]);if
  await page.route('https://fonts.googleapis.com/**',r=>r.fulfill({status:200,contentType:'text/css',body:''}));
  await page.goto('http://127.0.0.1:8870/index.html',{waitUntil:'commit'});await page.waitForTimeout(3500);
  await page.evaluate(()=>showAuthTab('register'));await page.waitForTimeout(300);
- await page.fill('#regPhone','0707070707');await page.fill('#regPassword','secret1');await page.fill('#regPassword2','secret1');
+ await page.fill('#regUsername', 'user' + Math.random().toString(36).slice(2, 8)); await page.fill('#regPhone','0707070707');await page.fill('#regPassword','secret1');await page.fill('#regPassword2','secret1');
  const ref=await page.$('#regReferral');if(ref)await page.fill('#regReferral','ABC123');
  await page.screenshot({path:'/tmp/claude-0/shots/reg-before.png'});
  await page.evaluate(()=>doRegister());

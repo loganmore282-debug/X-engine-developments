@@ -140,9 +140,9 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
       <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco" width="109" height="28" data-art-lockup="light"><h1>Welcome back</h1><p>Log in to keep earning</p></div>
       <div class="sheet-card"><span class="grab"></span>
         <form onsubmit="doLogin();return false" novalidate>
-          <div class="field"><label for="loginPhone">Phone number</label>
-            <div class="input"><button type="button" class="cc-btn" id="loginDial" onclick="openCountryPicker(this)" aria-haspopup="listbox" data-no-i18n></button>
-              <input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter your phone number" autocomplete="tel-national" oninput="sanitizePhoneInput(this)" onchange="sanitizePhoneInput(this)" onblur="sanitizePhoneInput(this)"></div></div>
+          <div class="field"><label for="loginPhone">Username or phone number</label>
+            <div class="input"><button type="button" class="cc-btn" id="loginDial" onclick="openCountryPicker(this)" aria-haspopup="listbox" data-no-i18n></button><svg class="ic" id="loginUserIc" aria-hidden="true" style="display:none"><use href="#i-user"/></svg>
+              <input id="loginPhone" type="text" placeholder="Username or number" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" oninput="sanitizePhoneInput(this)" onchange="sanitizePhoneInput(this)" onblur="sanitizePhoneInput(this)"></div></div>
           <div class="field"><label for="loginPassword">Password</label>
             <div class="input"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="loginPassword" type="password" placeholder="Enter your password" autocomplete="current-password">
               <button type="button" class="eye" onclick="togglePw('loginPassword',this)" aria-label="Show password"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
@@ -159,6 +159,9 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
       <div class="top"><img src="art/logo-lockup-light.svg" alt="Choco" width="109" height="28" data-art-lockup="light"><h1>Create your account</h1><p>Join Choco and get a welcome bonus</p></div>
       <div class="sheet-card"><span class="grab"></span>
         <form onsubmit="doRegister();return false" novalidate>
+          <div class="field"><label for="regUsername">Username</label>
+            <div class="input"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><input id="regUsername" type="text" maxlength="15" placeholder="Choose a username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" oninput="sanitizeUsernameInput(this)"></div>
+            <p class="help-txt">4 to 15 letters and numbers. This is also your invite code.</p></div>
           <div class="field"><label for="regPhone">Phone number</label>
             <div class="input"><button type="button" class="cc-btn" id="regDial" onclick="openCountryPicker(this)" aria-haspopup="listbox" data-no-i18n></button>
               <input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter your phone number" autocomplete="tel-national" oninput="sanitizePhoneInput(this)" onchange="sanitizePhoneInput(this)" onblur="sanitizePhoneInput(this)"></div></div>
@@ -172,7 +175,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
             <div class="input"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><input id="regPassword2" type="password" placeholder="Confirm your password" autocomplete="new-password">
               <button type="button" class="eye" onclick="togglePw('regPassword2',this)" aria-label="Show password"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
           <div class="field"><label for="regReferral">Invite code <span class="muted" style="font-weight:500" id="regReferralOpt">(optional)</span></label>
-            <div class="input"><svg class="ic" aria-hidden="true"><use href="#i-gift"/></svg><input id="regReferral" type="text" placeholder="Enter invite code" autocomplete="off" maxlength="12" style="text-transform:uppercase;letter-spacing:1px"></div>
+            <div class="input"><svg class="ic" aria-hidden="true"><use href="#i-gift"/></svg><input id="regReferral" type="text" placeholder="Enter invite code" autocomplete="off" maxlength="24" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
             <p class="help-txt" id="regReferralHint" style="display:none"></p></div>
           <label class="checkrow" id="regTermsRow"><span class="cb" id="regTermsBox" role="checkbox" aria-checked="true" tabindex="0" onclick="toggleRegTerms()"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><span>I am 18 or older and I agree to the <a href="#" onclick="openLegal('terms');return false;">Terms</a> and <a href="#" onclick="openLegal('privacy');return false;">Privacy Policy</a>.</span></label>
           <button type="submit" class="btn btn-red btn-lg btn-block mt16" id="regBtn">Create account</button>
@@ -259,6 +262,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   const CODES = {
     INVALID_CREDENTIAL: 'auth/invalid-credential', TOO_MANY_ATTEMPTS: 'auth/too-many-requests', TOO_MANY_REQUESTS: 'auth/too-many-requests',
     PHONE_IN_USE: 'auth/email-already-in-use', WEAK_PASSWORD: 'auth/weak-password', INVALID_PHONE: 'auth/invalid-email', OTP_REQUIRED: 'otp-required',
+    USERNAME_TAKEN: 'username-taken', INVALID_USERNAME: 'username-invalid',
   };
   async function call(path, body, token) {
     let resp, data;
@@ -290,7 +294,10 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
   // _chocoAuthFired tells the app, if its own code unpacks AFTER this script has already announced who is signed in, that it must pick that up
   // itself (an announcement made before anyone listens is lost, which would leave the loading screen up for ever).
   const announce = user => { auth.currentUser = user; window._chocoAuthFired = true; window.dispatchEvent(new CustomEvent('snow-auth', { detail: user })); };
-  const open = (data, email) => {
+  const open = (data, typed) => {
+    // a member who typed a username: the answer names the account's own phone login and country
+    const email = data && data.login ? data.login + '@choco-platform.com' : typed;
+    if (data && data.regionKey && window._chocoLoginRegion) { try { window._chocoLoginRegion(data.regionKey); } catch (_) {} }
     if (!data || !data.token || !data.uid || !(Number(data.expiresAt) > 0)) throw Object.assign(new Error('Could not reach the sign-in service.'), { code: 'auth/network-request-failed' });   // an answer without a session is not a sign-in
     // The server says when the login happened and when it ends by ITS clock. Many phones run hours wrong, so both are kept on the PHONE's clock (same length of time):
     // comparing the two clocks signed such a member straight out again after every login. skew = how far the phone is off, for the app's own dates and countdowns.
@@ -298,7 +305,7 @@ window.createChocoIdleSession = function(key, onExpire, onActivity){
     const s = { token: data.token, uid: data.uid, authTime: Math.floor(now / 1000), expiresAt: now + Math.max(0, Number(data.expiresAt) - at), skew: Math.abs(off) > 90000 ? off : 0, email };
     write(s); window._chocoSkew = s.skew; const u = makeUser(s); announce(u); return { user: u };
   };
-  window.fbCreateUser = async (email, pass, extra) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpTicket: extra && extra.otpTicket }), email);
+  window.fbCreateUser = async (email, pass, extra) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, otpTicket: extra && extra.otpTicket, username: extra && extra.username }), email);
   window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
   window.fbSignOut    = async () => { wipe(auth.currentUser && auth.currentUser.uid); announce(null); };
   window.fbAuth       = auth;

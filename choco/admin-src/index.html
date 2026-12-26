@@ -1679,8 +1679,8 @@ async function renderUsers(){
       <button class="btn sm ghost" data-uf="active">Active</button>
       <button class="btn sm ghost" data-uf="banned">Banned</button>
     </div>
-    <div class="panel-card"><input id="userSearch" placeholder="Search phone or referral code"></div>
-    <div class="panel-card table-scroll"><table><thead><tr><th>Phone</th><th>Referral code</th><th>Balance</th><th>Invested</th><th>Status</th></tr></thead><tbody id="userRows"></tbody></table></div>`;
+    <div class="panel-card"><input id="userSearch" placeholder="Search phone or username"></div>
+    <div class="panel-card table-scroll"><table><thead><tr><th>Phone</th><th>Username / referral code</th><th>Balance</th><th>Invested</th><th>Status</th></tr></thead><tbody id="userRows"></tbody></table></div>`;
   $('userSearch').addEventListener('input', drawUsers);
   document.querySelectorAll('#userFilters [data-uf]').forEach(b=>b.addEventListener('click',()=>{ _userFilter=b.dataset.uf; drawUsers(); }));
   if (isOwner) {
@@ -1888,7 +1888,7 @@ async function openUser(uid){
   const mission = (eb.mission_salary||0) + (eb.mission_deposit_reward||0);
   openModal(`
     <h3>${esc(u.phone||'')}</h3>
-    <div class="muted" style="margin-bottom:10px">Referral code: ${esc(u.referralCode||'Not set')}</div>
+    <div class="muted" style="margin-bottom:10px">Username / referral code: ${esc(u.referralCode||'Not set')}</div>
     <div class="kv"><span class="k">Wallet balance</span><b>${ugx(u.walletBalance)}</b></div>
     <div class="kv"><span class="k">Topped up</span><span>${ugx(u.totalDeposited)}</span></div>
     <div class="kv"><span class="k">Invested</span><span>${ugx(u.totalInvested)}</span></div>
@@ -4589,6 +4589,7 @@ const ADMIN_LANG_ROWS = [
   ['Each claim rolls its own random reward between min and max, always a whole amount: one person might get 123, another 234. Set min and max the same for a fixed reward instead. Leave expiry blank for a code that never expires.', '', '', 'Chaque réclamation tire une récompense au hasard entre le minimum et le maximum, toujours un montant entier : une personne peut recevoir 123, une autre 234. Mettez le même minimum et maximum pour une récompense fixe. Laissez l’expiration vide pour un code qui n’expire jamais.', '', ''],
   ['New 4-digit PIN', '', '', 'Nouveau code PIN à 4 chiffres', '', ''], ['Enter a new PIN of 4 digits', '', '', 'Entrez un nouveau code PIN de 4 chiffres', '', ''],
   ['When on, a member must set a 4-digit PIN and type it for every withdrawal. Five wrong tries lock it for 15 minutes. A member who forgot it can be reset from their page in Users.', '', '', 'Si activé, le membre doit définir un code PIN à 4 chiffres et le saisir à chaque retrait. Cinq erreurs le bloquent pendant 15 minutes. En cas d’oubli, il peut être réinitialisé depuis sa page dans Utilisateurs.', '', ''],
+  ['Search phone or username', '', '', "Rechercher un téléphone ou un nom d'utilisateur", '', ''], ['Username / referral code', '', '', "Nom d'utilisateur / code de parrainage", '', ''], ['Username / referral code: {0}', '', '', "Nom d'utilisateur / code de parrainage : {0}", '', ''],
   ['Open member', '', '', 'Ouvrir le membre', '', ''], ['Automatic approval could not send it.', '', '', 'L’approbation automatique n’a pas pu l’envoyer.', '', ''],
   ["The Destination column shows the member's saved mobile money number or bank account.", '', '', 'La colonne Destination affiche le numéro Mobile Money ou le compte bancaire enregistré du membre.', '', ''],
   ['Each member gets one free spin per day, resetting at midnight (UTC). The win is a random amount between these two. Set them to the SAME number for a fixed amount every time.', 'Buli muntu afuna okukyusa kumu okw\'obwereere buli lunaku, nga kuzzibwawo mu ttumbi (EAT). Ekiwangulwa muwendo gwa kulonda wakati w\'ebino byombi. Bitereeze ku muwendo GWE GUMU okufuna omuwendo ogutakyuka buli mulundi.', 'Kila mwanachama hupata mzunguko mmoja wa bure kwa siku, unaoanza upya usiku wa manane (EAT). Ushindi ni kiasi cha nasibu kati ya hivi viwili. Viweke kwenye namba ILE ILE ili kupata kiasi kisichobadilika kila mara.', 'Chaque membre reçoit un tour gratuit par jour, remis à zéro à minuit (EAT). Le gain est un montant tiré au hasard entre ces deux valeurs. Mettez-les au MÊME nombre pour un montant fixe à chaque fois.', 'Buri munyamuryango ahabwa uruziga rumwe rw\'ubuntu ku munsi, rusubira ku busa mu gicuku (EAT). Igihembo ni umubare utunguranye hagati y\'iyi mibare ibiri. Uyishyire ku mubare UMWE kugira ngo igihembo gihore kimwe.', 'Buri muntu naatunga okuzunguka kumwe okw\'obusa buri izooba, nikugarukamu omu kiro (EAT). Eki arikutunga n\'omuhendo gw\'okucwamu ahagati y\'ebi byombi. Bite aha muhendo OGWO GWONKA kugira ngo omuhendo gube gumwe buri mwanya.'],

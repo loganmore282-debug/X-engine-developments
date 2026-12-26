@@ -8,7 +8,7 @@ const L = require('./test-qa-lib');
       const p = await qa.page({ region: rk, width: 390, height: 844, wait: 2200 });
       await p.evaluate(() => showAuthTab('register')); await p.waitForTimeout(400);
       const local = (rk === 'ug' ? h.UG(951) : h.CI(951)).phone;
-      await p.fill('#regPhone', local); await p.fill('#regPassword', 'secret123'); await p.fill('#regPassword2', 'secret123');
+      await p.fill('#regUsername', 'user' + Math.random().toString(36).slice(2, 8)); await p.fill('#regPhone', local); await p.fill('#regPassword', 'secret123'); await p.fill('#regPassword2', 'secret123');
       await p.locator('#regTermsBox').click(); // untick
       const st = await p.evaluate(() => ({ aria: document.getElementById('regTermsBox').getAttribute('aria-checked'), cls: document.getElementById('regTermsBox').className }));
       await p.locator('#regBtn').click(); await p.waitForTimeout(2500);

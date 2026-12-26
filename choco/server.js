@@ -1973,6 +1973,36 @@ async function findUserByReferralCode(code) {
   const byLower = await db.collection('users').where('referralCodeLower', '==', lower).limit(1).get();
   return byLower.empty ? null : byLower.docs[0];
 }
+// ── USERNAMES ──
+// The username a member picks at sign-up IS their referral code (stored as users.referralCode, small letters) and also a login name next to the phone
+// number. Letters and digits only, starting with a letter: it goes into the invite link as it is, and it can never be mistaken for a phone number.
+// Members from before usernames keep the code they already shared, and can log in with it too.
+const USERNAME_RE = /^[a-z][a-z0-9]{3,14}$/;
+const USERNAME_RESERVED = /admin|support|official|choco|moderator|customerservice|helpdesk|system/;
+const USERNAME_RULE = 'Use 4 to 15 letters and numbers for the username, starting with a letter.';
+const cleanUsername = v => (typeof v === 'string' ? v : '').trim().toLowerCase();
+// '' when it may be used, otherwise what to tell the member
+function usernameProblem(name) { return !USERNAME_RE.test(name) ? USERNAME_RULE : USERNAME_RESERVED.test(name) ? 'That username cannot be used. Choose another one.' : ''; }
+// Call it under the 'referral-code-gen' lock: codes and usernames share one space, on finished accounts (users) and on started sign-ups (authAccounts).
+async function usernameTaken(name, exceptUid) {
+  const [u, u2, a] = await Promise.all([
+    db.collection('users').where('referralCodeLower', '==', name).limit(2).get(),
+    db.collection('users').where('referralCode', '==', name).limit(2).get(),
+    db.collection('authAccounts').where('usernameLower', '==', name).limit(2).get(),
+  ]);
+  return [...u.docs, ...u2.docs].some(d => d.id !== exceptUid) || a.docs.some(d => d.data().uid !== exceptUid);
+}
+const USERNAME_TAKEN = { status: 'error', code: 'USERNAME_TAKEN', message: 'That username is already taken. Choose another one.' };
+// Gives a member who is finishing the sign-up the username they chose; null when it is somebody else's.
+async function claimUsername(userId, name) {
+  return withLock('referral-code-gen', async () => {
+    if (await usernameTaken(name, userId)) return null;
+    const acct = await findAccountByUid(userId);
+    if (acct && acct.usernameLower !== name) await acct.ref.update({ username: name, usernameLower: name });
+    await db.collection('users').doc(userId).update({ referralCode: name, referralCodeLower: name });
+    return name;
+  });
+}
 async function generateUniqueGiftCode() {
   return withLock('giftcode-gen', async () => {
     for (let attempt = 0; attempt < 30; attempt++) {
@@ -1994,7 +2024,7 @@ async function generateUniqueReferralCode(userId) {
         db.collection('users').where('referralCode', '==', code).limit(1).get(),
         db.collection('users').where('referralCodeLower', '==', codeLower).limit(1).get(),
       ]);
-      if (!exact.empty || !byLower.empty) return null;
+      if (!exact.empty || !byLower.empty || await usernameTaken(codeLower, userId)) return null;
       await db.collection('users').doc(userId).update({ referralCode: code, referralCodeLower: codeLower });
       return code;
     };
@@ -4463,7 +4493,7 @@ async function referralRequiredNow() {
 // already landed, wiping registrationDone/walletBalance/referralCode back
 // to defaults and letting the second call register -- and pay the welcome
 // bonus -- a second time).
-async function completeRegistrationCore(userId, referralCode, pin, phone) {
+async function completeRegistrationCore(userId, referralCode, pin, phone, username) {
   return withLock('reg:' + userId, async () => {
     const userRef = db.collection('users').doc(userId);
     const userSnap = await userRef.get();
@@ -4525,7 +4555,13 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
       referrerId = refDoc.id;
     }
 
-    const [myRefCode, myPublicId] = await Promise.all([generateUniqueReferralCode(userId), nextSequentialPublicId()]);
+    // The username is the referral code. One typed again on a retry wins over the one the sign-up started with; without any (an old copy of the app) a code is made.
+    let wanted = cleanUsername(username);
+    if (wanted) { const bad = usernameProblem(wanted); if (bad) return { code: 400, body: { status: 'error', code: 'INVALID_USERNAME', message: bad } }; }
+    else wanted = ((await findAccountByUid(userId)) || {}).usernameLower || '';
+    const myRefCode = wanted ? await claimUsername(userId, wanted) : await generateUniqueReferralCode(userId);
+    if (!myRefCode) return { code: 400, body: USERNAME_TAKEN };
+    const myPublicId = await nextSequentialPublicId();
     const sett = await getSettings();
     const WELCOME = Number(sett.welcomeBonus) || 0;
     const commit = async () => {
@@ -4752,7 +4788,7 @@ app.post('/register', async (req, res) => {
         if (!ticketOk) return res.status(400).json({ status: 'error', code: 'OTP_REQUIRED', message: 'Please verify your phone number first.' });
       }
     }
-    const result = await completeRegistrationCore(userId, req.body.referralCode, req.body.pin, phone);
+    const result = await completeRegistrationCore(userId, req.body.referralCode, req.body.pin, phone, req.body.username);
     const { referrerId, ...memberBody } = result.body;
     res.status(result.code).json(memberBody);
   } catch (e) {
@@ -9148,6 +9184,18 @@ function resolveLoginName(body) {
   const phone = cleanPhone(name, REGIONS[rk]);
   return phone ? { regionKey: rk, phone, id: memberAccountId(rk, phone) } : null;
 }
+// What was typed on the Log In page: a phone number, or a username / referral code (anything with a letter in it). A name gets its OWN wrong-try counter
+// (guardId): usernames are public, they are in every invite link, so a stranger guessing at one must not lock the member out of the phone number.
+async function resolveMemberLogin(body) {
+  const typed = textOf(body && body.phone).trim();
+  if (!/[a-z]/i.test(typed)) { const n = resolveLoginName(body); return n && Object.assign(n, { guardId: n.id }); }
+  const name = typed.toLowerCase();
+  if (!/^[a-z0-9]{3,24}$/.test(name)) return null;
+  const byName = await db.collection('authAccounts').where('usernameLower', '==', name).limit(1).get();
+  let acct = byName.empty ? null : { id: byName.docs[0].id, ...byName.docs[0].data() };
+  if (!acct) { const u = await findUserByReferralCode(name); acct = u ? await findAccountByUid(u.id) : null; }
+  return { regionKey: (acct && acct.regionKey) || '', phone: (acct && acct.phone) || '', id: acct ? acct.id : 'name-' + name, guardId: 'name-' + name };
+}
 function passwordLengthMessage(p) { return String(p).length > MEMBER_PASSWORD_MAX ? `Password must be at most ${MEMBER_PASSWORD_MAX} characters.` : `Password must be at least ${MEMBER_PASSWORD_MIN} characters.`; }
 // Failed sign-ins go to the log WITHOUT the password and with the number masked (the last 3 digits only).
 function logLoginFailure(reason, phone) { console.warn(`Login refused (${reason}) number ***${String(phone || '').replace(/\D/g, '').slice(-3)}`); }
@@ -9160,7 +9208,9 @@ function lockedReply(res, ms) {
 const loginLockLeft = (id, ip) => Math.max(loginAcctGuard.locked(id), loginAcctIpGuard.locked(id + '|' + ip), loginIpGuard.locked(ip));
 function loginFailed(id, ip) { loginAcctGuard.fail(id); loginAcctIpGuard.fail(id + '|' + ip); loginIpGuard.fail(ip); }
 function loginSucceeded(id, ip) { loginAcctGuard.clear(id); loginAcctIpGuard.clear(id + '|' + ip); }
-const sessionReply = (res, uid, sess) => res.json({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt });
+// `login` (the phone login name) and `regionKey` tell an app that was given a username which account and country it is now in.
+const sessionReply = (res, uid, sess, acct) => res.json({ status: 'success', token: sess.token, uid, authTime: sess.authTime, expiresAt: sess.expiresAt,
+  regionKey: acct.regionKey, login: phoneToEmail(acct.phone, REGIONS[acct.regionKey]).split('@')[0] });
 async function findAccountByUid(uid) {
   const snap = await db.collection('authAccounts').where('uid', '==', String(uid)).limit(1).get();
   return snap.empty ? null : { ref: snap.docs[0].ref, id: snap.docs[0].id, ...snap.docs[0].data() };
@@ -9175,7 +9225,8 @@ async function setMemberPassword(uid, newPassword, exceptKey) {
   await withLock('loginflow:' + acct.id, async () => {
     await acct.ref.update({ passwordHash: hash, passwordChangedAt: FieldValue.serverTimestamp() });
     await sessionPolicy.revokeAllMemberSessions(db, uid, exceptKey);
-    loginAcctGuard.clear(acct.id); loginAcctIpGuard.clearPrefix(acct.id + '|');
+    const u = await db.collection('users').doc(String(uid)).get();
+    for (const id of [acct.id, 'name-' + String((u.exists && u.data().referralCode) || acct.usernameLower || '').toLowerCase()]) { loginAcctGuard.clear(id); loginAcctIpGuard.clearPrefix(id + '|'); }
   });
 }
 // Removes a member's login and every session (used when the owner deletes the member).
@@ -9201,6 +9252,12 @@ app.post('/auth/signup', async (req, res) => {
     return await withRegion(n.regionKey, async () => {
       const ref = db.collection('authAccounts').doc(n.id);
       if ((await ref.get()).exists) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
+      const username = cleanUsername(req.body.username);
+      if (username) {
+        const badName = usernameProblem(username);
+        if (badName) return res.status(400).json({ status: 'error', code: 'INVALID_USERNAME', message: badName });
+        if (await usernameTaken(username, '')) return res.status(409).json(USERNAME_TAKEN);
+      }
       const uid = newMemberUid();
       // With the verification-code switch on, the sign-up itself needs the code that was texted to THIS number (the ticket is bound to the new
       // member id and /register accepts the same ticket again for that member only). With it off, a brand-new account has no identity to protect.
@@ -9209,12 +9266,18 @@ app.post('/auth/signup', async (req, res) => {
         const ticketOk = await consumeOtpTicket(textOf(req.body.otpTicket), n.phone, 'register', uid);
         if (!ticketOk) return res.status(400).json({ status: 'error', code: 'OTP_REQUIRED', message: 'Please verify your phone number first.' });
       }
-      const created = await ref.createIfAbsent({
-        uid, phone: n.phone, regionKey: n.regionKey, passwordHash: await passwordHashAsync(password),
-        createdAt: FieldValue.serverTimestamp(), passwordChangedAt: FieldValue.serverTimestamp(),
+      const passwordHash = await passwordHashAsync(password);
+      // looked at again and saved under one lock, so two people choosing the same name at the same moment cannot both get it
+      const created = await withLock('referral-code-gen', async () => {
+        if (username && await usernameTaken(username, '')) return 'taken';
+        return ref.createIfAbsent(Object.assign({
+          uid, phone: n.phone, regionKey: n.regionKey, passwordHash,
+          createdAt: FieldValue.serverTimestamp(), passwordChangedAt: FieldValue.serverTimestamp(),
+        }, username ? { username, usernameLower: username } : {}));
       });
+      if (created === 'taken') return res.status(409).json(USERNAME_TAKEN);
       if (!created) return res.status(409).json({ status: 'error', code: 'PHONE_IN_USE', message: 'An account with this phone number already exists.' });
-      sessionReply(res, uid, await sessionPolicy.createMemberSession(db, uid, n.phone, n.regionKey));
+      sessionReply(res, uid, await sessionPolicy.createMemberSession(db, uid, n.phone, n.regionKey), n);
     });
   } catch (e) {
     console.error('Signup error:', e.message);
@@ -9223,15 +9286,15 @@ app.post('/auth/signup', async (req, res) => {
 });
 app.post('/auth/login', async (req, res) => {
   try {
-    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect phone number or password.' });
-    const n = resolveLoginName(req.body), password = passwordOf(req.body.password);
-    if (!n || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!n ? 'not a valid number' : !password ? 'empty password' : 'password too long', textOf(req.body.phone)); return bad(); }
-    const left = loginLockLeft(n.id, req.ip);
+    const bad = () => res.status(401).json({ status: 'error', code: 'INVALID_CREDENTIAL', message: 'Incorrect username, phone number or password.' });
+    const n = await resolveMemberLogin(req.body), password = passwordOf(req.body.password);
+    if (!n || !password || password.length > MEMBER_PASSWORD_MAX) { logLoginFailure(!n ? 'not a valid number or username' : !password ? 'empty password' : 'password too long', textOf(req.body.phone)); return bad(); }
+    const left = loginLockLeft(n.guardId, req.ip);
     if (left) return lockedReply(res, left);
     // One guess at a time per account: the lock check, the password check and the failure count must not interleave, or a burst of parallel
     // guesses is all checked before the first failure is counted and the lockout never bites.
     const outcome = await withLock('loginflow:' + n.id, async () => {
-      const left2 = loginLockLeft(n.id, req.ip);
+      const left2 = loginLockLeft(n.guardId, req.ip);
       if (left2) return { locked: left2 };
       const snap = await db.collection('authAccounts').doc(n.id).get();
       const acct = snap.exists ? snap.data() : null;
@@ -9239,20 +9302,20 @@ app.post('/auth/login', async (req, res) => {
       // numbers have accounts.
       const ok = await passwordVerifyAsync(password, acct ? acct.passwordHash : DUMMY_MEMBER_HASH);
       if (!acct || !ok) {
-        loginFailed(n.id, req.ip);
+        loginFailed(n.guardId, req.ip);
         logLoginFailure(acct ? 'wrong password' : 'no account for this number', n.phone);
-        if (acct && loginAcctGuard.locked(n.id)) logSecurityEvent(acct.uid, 'login_locked', { ip: req.ip });
+        if (acct && loginAcctGuard.locked(n.guardId)) logSecurityEvent(acct.uid, 'login_locked', { ip: req.ip });
         return { bad: true };
       }
-      loginSucceeded(n.id, req.ip);
+      loginSucceeded(n.guardId, req.ip);
       const upd = { lastLoginAt: FieldValue.serverTimestamp() };
       if (passwordNeedsRehash(acct.passwordHash)) upd.passwordHash = await passwordHashAsync(password);
       snap.ref.update(upd).catch(() => {});
-      return { sess: await sessionPolicy.createMemberSession(db, acct.uid, acct.phone, acct.regionKey || n.regionKey), uid: acct.uid };
+      return { sess: await sessionPolicy.createMemberSession(db, acct.uid, acct.phone, acct.regionKey || n.regionKey), uid: acct.uid, acct: { phone: acct.phone, regionKey: acct.regionKey || n.regionKey } };
     });
     if (outcome.locked) return lockedReply(res, outcome.locked);
     if (outcome.bad) return bad();
-    sessionReply(res, outcome.uid, outcome.sess);
+    sessionReply(res, outcome.uid, outcome.sess, outcome.acct);
   } catch (e) {
     console.error('Login error:', e.message);
     res.status(e.code === 'PW_BUSY' ? 503 : 500).json({ status: 'error', code: 'SERVER_ERROR', message: 'Could not sign you in right now. Please try again.' });
@@ -12881,11 +12944,11 @@ async function capUgandaWithdrawal() {
   return hit;
 }
 // ONCE: the owner's five VIP levels for Uganda ("add them", 2026-12-26). They replace what was there; later edits in admin stay.
-const UG_VIP = [['Bronze', 0, 0, 0, 'Daily check-in and Lucky Draw'], ['Silver', 250000, 1, 200000, 'Extra 1% on team commission'], ['Gold', 700000, 2, 500000, 'Extra 2% on team commission'], ['Platinum', 1500000, 3, 1000000, 'Extra 3% on team commission'], ['Diamond', 4000000, 5, 2000000, 'Extra 5% on team commission']];
+const UG_VIP = [['Bronze', 0, 0, 0], ['Silver', 250000, 1, 200000], ['Gold', 700000, 2, 500000], ['Platinum', 1500000, 3, 1000000], ['Diamond', 4000000, 5, 2000000]];
 async function seedUgandaVip() {
   if (process.env.CHOCO_OWNER_SEED === '0') return false;
   const mark = db.collection('meta').doc('ugVip20261226'); if ((await mark.get()).exists) return false;
-  const levels = UG_VIP.map(([name, threshold, extraCommissionPct, extraWithdrawLimit, perk], i) => ({ level: i + 1, name, threshold, extraCommissionPct, extraWithdrawLimit, salaryEligible: true, perks: perk ? [perk] : [] }));
+  const levels = UG_VIP.map(([name, threshold, extraCommissionPct, extraWithdrawLimit], i) => ({ level: i + 1, name, threshold, extraCommissionPct, extraWithdrawLimit, salaryEligible: true, perks: [] }));
   await db.collection('settings').doc(settingsDocId('ug')).set({ vipCfg: { metric: 'investment', levels } }, { merge: true });
   _settingsCacheTs = 0; await mark.set({ ranAt: Date.now() });
   return true;
@@ -12897,9 +12960,21 @@ async function restoreUgandaVipRates() {
   if (cfg && Array.isArray(cfg.levels) && process.env.CHOCO_OWNER_SEED !== '0') {
     const levels = cfg.levels.map((l, i) => {
       const u = UG_VIP[i]; if (!u || i === 0 || l.name !== u[0] || Number(l.extraCommissionPct) !== was[i]) return l;
-      hit = true; const old = was[i] ? 'Extra ' + was[i] + '% on team commission' : '', perks = l.perks || [];
-      return Object.assign({}, l, { extraCommissionPct: u[2], perks: old ? perks.map(p => (p === old ? u[4] : p)) : (perks.length ? perks : [u[4]]) });
+      hit = true;
+      return Object.assign({}, l, { extraCommissionPct: u[2] });
     });
+    if (hit) { await ref.set({ vipCfg: Object.assign({}, cfg, { levels }) }, { merge: true }); _settingsCacheTs = 0; }
+  }
+  await mark.set({ ranAt: Date.now(), changed: hit });
+  return hit;
+}
+// ONCE: the extra line under "Your benefits" is gone (owner, 2026-12-26): "Daily check-in and Lucky Draw", and "Extra N% on team commission", which only repeated the
+// box above it. A line the owner typed in admin stays.
+async function dropUgandaVipLines() {
+  const mark = db.collection('meta').doc('ugVipLines20261226'); if ((await mark.get()).exists) return false;
+  const ref = db.collection('settings').doc(settingsDocId('ug')), snap = await ref.get(), cfg = snap.exists ? snap.data().vipCfg : null; let hit = false;
+  if (cfg && Array.isArray(cfg.levels)) {
+    const levels = cfg.levels.map(l => { const was = l.perks || [], perks = was.filter(p => !/^(Daily check-in and Lucky Draw|Extra \d+% on team commission)$/.test(p)); if (perks.length !== was.length) hit = true; return Object.assign({}, l, { perks }); });
     if (hit) { await ref.set({ vipCfg: Object.assign({}, cfg, { levels }) }, { merge: true }); _settingsCacheTs = 0; }
   }
   await mark.set({ ranAt: Date.now(), changed: hit });
@@ -12916,7 +12991,7 @@ connectMongo(MONGODB_URI)
     retuneUgandaLadder().then(n => { if (n) console.log('Uganda products brought to the new table: ' + n); }).catch(e => console.error('Uganda product retune skipped:', e.message))
       .then(() => seedUgandaRewards()).then(o => { if (o) console.log('Uganda points shop added: ' + JSON.stringify(o)); }).catch(e => console.error('Uganda points shop skipped:', e.message));   // after the prices: product points follow the price
     capUgandaWithdrawal().then(y => { if (y) console.log('Uganda fee table now ends at UGX 5,000,000'); }).catch(e => console.error('Uganda withdrawal cap skipped:', e.message));
-    seedUgandaVip().then(y => { if (y) console.log('Uganda VIP levels added'); return restoreUgandaVipRates(); }).then(y => { if (y) console.log('Uganda VIP commission extras restored'); }).catch(e => console.error('Uganda VIP levels skipped:', e.message));
+    seedUgandaVip().then(y => { if (y) console.log('Uganda VIP levels added'); return restoreUgandaVipRates(); }).then(y => { if (y) console.log('Uganda VIP commission extras restored'); return dropUgandaVipLines(); }).catch(e => console.error('Uganda VIP levels skipped:', e.message));
     retuneUgandaMinimums().then(k => { if (k.length) console.log('Uganda minimums updated: ' + k.join(', ')); }).catch(e => console.error('Uganda minimums skipped:', e.message));
     // A redeploy (pm2 restart on every push) stops taking new requests, lets the ones in flight finish (up to 10 s), then closes the database cleanly and exits.
     let _stopping = false;

@@ -77,7 +77,7 @@ uiDefine('product', {
       cta: buyOk ? '<button class="btn btn-red btn-lg btn-block" onclick="openInvestConfirm(' + uiEscAttr(JSON.stringify(p.key)) + ')">' + uiIc('cart') + 'Buy Now · ' + uiMoney(p.price) + '</button>' : '<button class="btn btn-cream btn-lg btn-block is-disabled" disabled>' + (p.status === 'sold_out' ? 'Sold out' : 'Coming soon') + '</button>' };
   },
 });
-window.shareProduct = function(){ const p = UI.params && uiProductByKey(UI.params.key); const url = shareLinkFor(); if (navigator.share) { navigator.share({ title: p ? p.name : 'Choco', url }).catch(() => {}); } else copyText(url); };
+window.shareProduct = function(){ const p = UI.params && uiProductByKey(UI.params.key); const url = shareLinkFor(); window.shareOut(url, p ? p.name + ' · ' + brandName() : t('Join me on') + ' ' + brandName(), p ? p.name : brandName()); };
 function shareLinkFor(){ const a = STATE.account || {}; return a.referralCode ? shareOrigin() + '/code=' + encodeURIComponent(a.referralCode) : shareOrigin(); }
 
 // ── buy sheet: Confirm purchase ──

@@ -22,10 +22,10 @@ async function auth(rk) {
     const rb = await p.locator('#regBtn').innerText(); ok(other === 'ci' ? /Créer un compte|S'inscrire/.test(rb) : /Sign Up|Create account/.test(rb), rk + ': picking the other country switches the whole page language (' + rb + ')');
     await p.locator('#regDial').click(); await p.locator('#countryPicker [data-country="' + rk + '"]').click(); await p.waitForTimeout(900);
     ok((fr ? /Créer un compte|S'inscrire/ : /Sign Up|Create account/).test(await p.locator('#regBtn').innerText()), rk + ': and back');
-    await p.fill('#regReferral', 'abc123'); eq(await p.locator('#regReferral').evaluate(e => getComputedStyle(e).textTransform), 'uppercase', rk + ': the invite code is shown in capitals');
+    await p.fill('#regReferral', 'abc123'); eq(await p.locator('#regReferral').evaluate(e => getComputedStyle(e).textTransform), 'none', rk + ': the invite code (a username) is shown as it is typed');
     await p.locator('#regBtn').click(); await p.waitForTimeout(500);
     ok(await p.locator('#toast.show').count() === 1, rk + ': an empty sign-up says what is missing'); ok(await p.locator('#regBtn:not([disabled])').count() === 1, rk + ': and the button works again');
-    await p.fill('#regPhone', rk === 'ug' ? '0771234567' : '0707070707'); await p.fill('#regPassword', 'secret1'); await p.fill('#regPassword2', 'secret2'); await p.locator('#regBtn').click(); await p.waitForTimeout(600);
+    await p.fill('#regUsername', 'user' + Math.random().toString(36).slice(2, 8)); await p.fill('#regPhone', rk === 'ug' ? '0771234567' : '0707070707'); await p.fill('#regPassword', 'secret1'); await p.fill('#regPassword2', 'secret2'); await p.locator('#regBtn').click(); await p.waitForTimeout(600);
     ok(await p.locator('#toast.show').count() === 1, rk + ': different passwords are refused');
     await p.fill('#regPassword2', 'secret1'); await p.locator('#regBtn').click(); await p.waitForTimeout(2500);
     ok(await p.locator('#regBtn:not([disabled])').count() === 1 && await p.locator('#toast.show').count() === 1, rk + ': with the sign-up service down the page says so and the button is usable again');

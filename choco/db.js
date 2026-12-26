@@ -201,6 +201,7 @@ async function ensureIndexes() {
     // The server's own sign-in: a member's login is found by its member id (the document id is "<country>-<digits>"), and its sessions by
     // member id too (ending them all on a password change). Expired session records are removed by the database itself a day after expiry.
     ['authAccounts',    { uid: 1 }],
+    ['authAccounts',    { usernameLower: 1 }],
     ['memberSessions',  { uid: 1 }],
     ['memberSessions',  { expiresAt: 1 }, { expireAfterSeconds: 86400, name: 'expiresAt_ttl' }],
     ['adminSessions',   { expiresAt: 1 }, { expireAfterSeconds: 86400, name: 'expiresAt_ttl' }],
