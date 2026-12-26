@@ -2537,7 +2537,7 @@ function ptStartIncomeClock(){
   _ptClockTimer = setTimeout(tick, 1000 - (ptServerNow() % 1000) + 8);
 }
 function ptRefreshAfterMidnight(){ if (STATE.page === 'assets' && !_openSheetTitle) renderAssets(); }
-function paintAssets(loading){
+function paintAssetsOld(loading){
   // Running products first, newest first inside each group; the id is the last tie-break so the order never shuffles between refreshes.
   const owned = (STATE.investments || []).filter(i => i.status === 'active' || i.status === 'matured').sort((x, y) =>
     (x.status === 'active' ? 0 : 1) - (y.status === 'active' ? 0 : 1)
@@ -2825,7 +2825,7 @@ window.ptTeamTab = function(tab){
   const body = $('ptTeamBody'); if (body) body.innerHTML = ptTeamBodyHtml(false);
   if (STATE.teamTab === 'team') switchTeamLevel(_activeTeamLevel || 1);
 };
-function paintNetwork(loading){
+function paintNetworkOld(loading){
   const t = ptTeamData();
   const html = `
 <div class="v-page pt-team">
@@ -3111,7 +3111,7 @@ function ptCountMyBalances(){
   ptCountUp($('myBalance'), a.walletBalance, 1100);
   ptCountUp($('myIncome'), a.totalEarned, 1100);
 }
-async function renderAccount(){
+async function renderAccountOld(){
   if (!STATE.account) return paintAccountFailed();
   const a = STATE.account || {};
   const st = STATE.settings || {};
@@ -4917,6 +4917,7 @@ window.closeClaimDialog = function(){ const bg = $('ptClaimBg'); if (bg) { bg.cl
 
 // ── ORDER GIFTS: one card per product that carries a gift; "receive" is live once the member has bought it ──
 window.openOrderGiftsPage = async function(){
+  return notify('Coming soon, please wait');
   openSheet('Order Gifts', '<div class="pt-og"><div class="pt-ogload">Loading...</div></div>');
   const r = await api('/gifts/list');
   if (_openSheetTitle !== 'Order Gifts') return;
@@ -5070,6 +5071,260 @@ if ('serviceWorker' in navigator) {
 }
 
 // ── MOVING THIS SESSION ONTO A DIFFERENT ADDRESS ──
+// ══════════ SHIP PAGES (built from the owner's screenshots) ══════════
+// Deposit, Account information (payout account), Withdraw, Invest, Team, Level users, Mine, Total history, Change password, About us.
+var SH_EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+var SH_EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+var SH_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+var SH_PHONE_LOCAL = a => { const d = localDigits(a && a.phone); return d ? '0' + d.replace(/^0+/, '') : ''; };
+function shMoney(n){ return fmtUGX(n); }
+function shList(text){
+  const lines = String(text || '').split(/\n+/).map(t => t.trim()).filter(Boolean);
+  return '<ol class="sp-rules">' + lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>';
+}
+// A text with the platform's own figures filled in ({min} {max} {fee} {from} {to}).
+function shRule(key){
+  const s = STATE.settings || {}, w = withdrawWindow(s);
+  return Tx(key, { min: numGroup(Number(s.minDeposit) || 0, false), max: numGroup(Number(s.maxDeposit) || 0, false), fee: withdrawalFeePct(s), from: w.from || '00:00', to: w.to || '23:59' });
+}
+function shBalCard(label){
+  const a = STATE.account || {};
+  return `<div class="sp-bal"><img class="sp-bi l" src="/img/wallet.png" alt=""><img class="sp-bi r" src="/img/receipt.png" alt=""><span>${label}</span><b id="spBal">${esc(shMoney(a.walletBalance))}</b></div>`;
+}
+// ── Deposit ──
+window.openDepositSheet = function(){
+  const s = STATE.settings || {};
+  if (s.depositAvailable === false) return notify('Deposits are not available right now.');
+  const min = Number(s.minDeposit) || 0;
+  const chips = (Array.isArray(s.depositChips) && s.depositChips.length ? s.depositChips : [30000, 50000, 100000, 200000, 500000, 1000000]).map(Number).filter(n => n > 0 && n >= min).slice(0, 6);
+  openSheet('Deposit', `<div class="sp-page">
+    ${shBalCard('Current balance')}
+    <label class="sp-lab" for="depAmount">Recharge amount</label>
+    <div class="sp-amt"><b>${esc(cur())}</b><input id="depAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></div>
+    <div class="sp-chips">${chips.map(a => `<button type="button" onclick="shPickAmt(${a})">${esc(cur())}${esc(numGroup(a, false))}</button>`).join('')}</div>
+    <button class="sp-go" id="depSubmitBtn" type="button" onclick="submitDeposit()">Recharge now</button>
+    <h3 class="sp-h3">Recharge Instructions</h3>${shList(shRule('rechargeRules'))}
+  </div>`, { cls: 'sh-sky' });
+};
+window.shPickAmt = function(a){ const i = $('depAmount'); if (i) { i.value = String(a); } };
+var _depBusy = false;
+window.submitDeposit = async function(){
+  if (_depBusy) return;
+  const s = STATE.settings || {};
+  const amount = parseMoneyInput(($('depAmount') || {}).value);
+  if (!amount || amount <= 0) return notify('Please enter the amount');
+  const min = Number(s.minDeposit) || 0, max = Number(s.maxDeposit) || 0;
+  if (min && amount < min) return notify('Minimum recharge is ' + fmtUGX(min));
+  if (max && amount > max) return notify('Maximum recharge is ' + fmtUGX(max));
+  _depBusy = true; const btn = $('depSubmitBtn'); if (btn) btn.disabled = true;
+  const r = await post('/deposit/bankpay', { amount });
+  _depBusy = false; if (btn) btn.disabled = false;
+  if (r.status !== 'success' || !r.payUrl) return notify(r.message || 'Recharge is not available right now.');
+  // BankPay's own payment page; the money is added only when BankPay confirms it.
+  try { window.location.href = r.payUrl; } catch (_) { window.open(r.payUrl, '_blank'); }
+};
+// ── Account information (the payout account) ──
+var _payNet = '', _payNets = null;
+function shNets(){
+  const s = STATE.settings || {};
+  const list = Array.isArray(s.payoutNetworks) && s.payoutNetworks.length ? s.payoutNetworks : ['MTN Mobile Money', 'Airtel Money'];
+  return list.map(String);
+}
+window.openPayoutSheet = function(){
+  const w = witSelectedWallet();
+  _payNet = w ? w.network : '';
+  const ro = w ? ' readonly' : '';
+  openSheet('Account information', `<div class="sp-page sp-acct">
+    <img class="sp-shield" src="/img/shield.png" alt="">
+    <h2 class="sp-h2">Account information</h2>
+    <div class="sp-card">
+      <label>Account holder</label><input class="sp-f" id="payHolder" type="text" maxlength="60" placeholder="Enter the account holder's name" value="${esc(w ? w.holder : '')}"${ro}>
+      <label>Mobile Money Wallet</label><div class="sp-f sp-sel${w ? ' ro' : ''}" id="payNet" onclick="${w ? '' : 'shOpenNets()'}"><span class="${_payNet ? 'v' : ''}">${esc(_payNet || 'Select Wallet (MTN, Airtel)')}</span>${w ? '' : '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'}</div>
+      <label>Mobile Money Number</label><input class="sp-f" id="payPhone" type="tel" inputmode="numeric" maxlength="12" placeholder="Enter 9-digit wallet number (e.g. 771234567)" value="${esc(w ? walletDestDisplay(w) : '')}"${ro}>
+    </div>
+    <p class="sp-note">${esc(Tx('payoutNote'))}</p>
+    <button class="sp-go wide" id="payBtn" type="button" onclick="submitPayout()" ${w ? 'disabled' : ''}>Confirm</button>
+  </div>`, { cls: 'sh-sky' });
+};
+window.shOpenNets = function(){
+  const nets = shNets(); let pick = _payNet || '';
+  const bg = document.createElement('div'); bg.className = 'sp-dlg-bg'; bg.id = 'spNets';
+  const draw = q => { const l = nets.filter(n => n.toLowerCase().includes(String(q || '').toLowerCase())); $('spNetList').innerHTML = l.map(n => `<button type="button" class="${n === pick ? 'on' : ''}" data-n="${esc(n)}">${esc(n)}</button>`).join(''); };
+  bg.innerHTML = `<div class="sp-dlg"><div class="sp-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="#555" stroke-width="1.8"/><path d="M16 16l4.5 4.5" stroke="#555" stroke-width="1.8" stroke-linecap="round"/></svg><input id="spNetQ" type="text" placeholder="Enter your bank" autocomplete="off"></div><div class="sp-nets" id="spNetList"></div><div class="sp-dbtn"><button type="button" id="spNo">Cancel</button><button type="button" id="spOk" class="ok">Confirm</button></div></div>`;
+  document.body.appendChild(bg); draw('');
+  $('spNetQ').oninput = e => draw(e.target.value);
+  $('spNetList').onclick = e => { const b = e.target.closest('button'); if (b) { pick = b.dataset.n; draw($('spNetQ').value); } };
+  const close = () => bg.remove();
+  $('spNo').onclick = close; bg.onclick = e => { if (e.target === bg) close(); };
+  $('spOk').onclick = () => { if (pick) { _payNet = pick; const el = $('payNet'); if (el) el.innerHTML = '<span class="v">' + esc(pick) + '</span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="#8a8f98" stroke-width="2" stroke-linecap="round"/></svg>'; } close(); };
+};
+window.submitPayout = async function(){
+  const holder = ($('payHolder') || {}).value.trim(), phone = ($('payPhone') || {}).value.trim();
+  if (!holder) return notify('Please enter the account holder name');
+  if (!_payNet) return notify('Please select your wallet');
+  if (String(phone).replace(/\D/g, '').length < 9) return notify('Enter a valid wallet number');
+  const btn = $('payBtn'); btn.disabled = true;
+  const r = await post('/bank/save', { holder, network: _payNet, phone });
+  btn.disabled = false;
+  if (r.status !== 'success') return notify(r.message || 'Could not save your account.');
+  const fresh = await api('/bank/list'); if (fresh.status === 'success') STATE.bankAccounts = fresh.accounts;
+  notify('Saved successfully', () => { closeSheet({ fromAction: true }); });
+};
+// ── Withdraw: with no payout account yet, the member goes straight to Account information ──
+window.openWithdrawSheet = async function(){
+  if (!Array.isArray(STATE.bankAccounts)) { const r = await api('/bank/list'); if (r.status === 'success') STATE.bankAccounts = r.accounts; }
+  if (!witSelectedWallet()) return openPayoutSheet();
+  const s = STATE.settings || {}, w = witSelectedWallet(), fee = withdrawalFeePct(s);
+  openSheet('Withdraw', `<div class="sp-page">
+    ${shBalCard('Available balance')}
+    <label class="sp-lab" for="witAmount">Withdrawal amount (Fee <em>${fee}%</em>)</label>
+    <div class="sp-amt sp-amt2"><input id="witAmount" type="text" inputmode="numeric" maxlength="9" placeholder="Please enter the amount" oninput="this.value=this.value.replace(/[^0-9]/g,'')"><b>${esc(cur())}</b></div>
+    <div class="sp-bank"><h4>Bank account</h4><div><span>Account number</span><b>${esc(walletDestDisplay(w))}</b></div></div>
+    <button class="sp-go wide" id="witSubmitBtn" type="button" onclick="submitWithdraw()">Confirm now</button>
+    <h3 class="sp-h3 l">Withdrawal Rules</h3>${shList(shRule('withdrawRules'))}
+  </div>`, { cls: 'sh-sky' });
+};
+window.submitWithdraw = async function(){
+  const btn = $('witSubmitBtn'); if (!btn || btn.disabled || _withdrawSubmitting) return;
+  const s = STATE.settings || {}, acct = witSelectedWallet();
+  const amount = parseMoneyInput(($('witAmount') || {}).value);
+  if (!amount || amount <= 0) return notify('Please enter the amount');
+  const wMin = Number(s.minWithdraw) || 0, wMult = Math.max(0, Math.floor(Number(s.withdrawMultiple) || 0));
+  if (wMin > 0 && amount < wMin) return notify('Minimum withdrawal is ' + fmtUGX(wMin));
+  if (wMult > 0 && amount % wMult !== 0) return notify('Withdrawal must be a multiple of ' + fmtUGX(wMult));
+  if (!acct) return openPayoutSheet();
+  const win = withdrawWindow(s);
+  if (win.enabled && !win.open && !(STATE.account && STATE.account.withdrawAnytime)) return notify('Withdrawal is open from ' + win.from + ' to ' + win.to);
+  _withdrawSubmitting = true; btn.disabled = true;
+  let r;
+  try { r = await post('/withdraw/request', { amount, network: acct.network, phone: acct.phone }); }
+  finally { _withdrawSubmitting = false; btn.disabled = false; }
+  if (r.stale) return;
+  if (r.status !== 'success') return notify(r.message || 'Could not request the withdrawal.');
+  if (STATE.account) STATE.account.walletBalance = Math.max(0, (Number(STATE.account.walletBalance) || 0) - amount);
+  notify('Withdrawal submitted successfully', () => { closeSheet({ fromAction: true }); openHistory('withdraw'); });
+  refreshAfterWithdraw();
+};
+// ── Total history ──
+var SH_TYPE = { deposit: 'Deposit', withdraw: 'Withdraw', withdrawal: 'Withdraw', welcome_bonus: 'Registration', investment: 'Purchase', investment_refund: 'Refund', cashback: 'Daily income', commission: 'Team reward', mission_salary: 'Team reward', order_gift: 'Gift', promocode: 'Redemption', app_claim: 'Reward', admin_credit: 'Credit', admin_debit: 'Debit', checkin: 'Check-in' };
+function shTxDate(t){
+  const ms = typeof t.createdAt === 'number' ? t.createdAt : Date.parse(t.createdAt && t.createdAt._seconds ? t.createdAt._seconds * 1000 : t.createdAt);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function shTxRows(tab){
+  const isW = t => t.type === 'withdraw' || t.type === 'withdrawal', isD = t => t.type === 'deposit';
+  const list = (STATE.transactions || []).filter(t => tab === 'deposit' ? isD(t) : tab === 'withdraw' ? isW(t) : true);
+  if (!list.length) return `<div class="sp-empty"><img src="/img/containers.png" alt=""><p>${tab === 'deposit' ? 'No deposit records!' : tab === 'withdraw' ? 'No withdraw records!' : 'No records yet!'}</p></div>`;
+  return list.map(t => {
+    const st = String(t.status || 'success').toLowerCase();
+    const label = /pend|process|wait/.test(st) ? ['Pending', 'pe'] : /fail|reject|cancel|expire/.test(st) ? ['Failed', 'fa'] : ['Success', 'su'];
+    const amt = Number(t.amount) || 0, out = isW(t) || t.type === 'investment' || t.type === 'admin_debit' || amt < 0;
+    return `<div class="sp-tx"><div><span>${esc(shTxDate(t))}</span><i class="${label[1]}">${label[0]}</i></div><div><span>${esc(SH_TYPE[t.type] || cleanDesc(t.description) || 'Record')}</span><b class="${out ? 'o' : 'i'}">${out ? '- ' : '+ '}${esc(fmtUGX(Math.abs(amt)))}</b></div></div>`;
+  }).join('');
+}
+window.openHistory = function(tab){
+  tab = tab || 'all';
+  openSheet('Total history', `<div class="sp-hist"><div class="sp-seg3" id="spTabs">${['all', 'deposit', 'withdraw'].map(k => `<button type="button" class="${k === tab ? 'on' : ''}" data-t="${k}">${k === 'all' ? 'All' : k === 'deposit' ? 'Deposit' : 'Withdraw'}</button>`).join('')}</div><div id="spTx" class="sp-txs">${shTxRows(tab)}</div></div>`, { cls: 'sh-white' });
+  $('spTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('spTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('spTx').innerHTML = shTxRows(b.dataset.t); };
+  refreshTransactionsCache().then(() => { const el = $('spTx'); const on = document.querySelector('#spTabs .on'); if (el && on) el.innerHTML = shTxRows(on.dataset.t); }).catch(() => {});
+};
+window.openTransactionStatement = function(cat){ openHistory(cat === 'deposit' ? 'deposit' : cat === 'withdraw' ? 'withdraw' : 'all'); };
+window.openBalanceRecordSheet = function(tab){ openHistory(tab === 'withdraw' || tab === 'withdrawals' ? 'withdraw' : 'all'); };
+// ── Change password ──
+window.openChangeLoginPasswordSheet = function(){
+  const f = (id, ph) => `<div class="sp-pw"><input id="${id}" type="password" placeholder="${ph}" autocomplete="off"><button type="button" onclick="shEye(this)" aria-label="Show">${SH_EYE_OFF}</button></div>`;
+  openSheet('Change password', `<div class="sp-page sp-cpw">
+    <img class="sp-shield" src="/img/shield.png" alt="">
+    <h2 class="sp-h2 q">Is your account compromised?</h2>
+    <p class="sp-small">For your account security, change your password immediately if it has been compromised.</p>
+    <div class="sp-pill">Login password</div>
+    <div class="sp-card sp-pwcard">${f('lpOld', 'Current login password')}${f('lpNew', 'New login password')}${f('lpNew2', 'Confirm new login password')}</div>
+    <button class="sp-go big" id="lpSaveBtn" type="button" onclick="submitLoginPasswordChange()">Change</button>
+  </div>`, { cls: 'sh-sky' });
+};
+window.shEye = function(b){ const i = b.parentNode.querySelector('input'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.innerHTML = show ? SH_EYE : SH_EYE_OFF; };
+// ── About us: the images the admin uploaded, one under the other, each the full page width ──
+window.openAboutPage = function(){
+  const ic = STATE.icons || {}, imgs = ['about1', 'about2', 'about3'].map(k => ic[k]).filter(Boolean);
+  openSheet('About us', `<div class="sp-about">${imgs.map(u => `<img src="${esc(u)}" alt="">`).join('')}</div>`, { cls: 'sh-white' });
+};
+// ── Invest ──
+function shEmpty(text){ return `<div class="sp-empty"><img src="/img/containers.png" alt=""><p>${esc(text)}</p></div>`; }
+var _invTab = 'ongoing';
+window.shInvTab = function(t){ _invTab = t; paintAssets(); };
+function shOwnedCard(inv){
+  const st = planStats(inv), p = (STATE.products || []).find(x => x.key === inv.tierKey) || {};
+  const name = inv.tierLabel || p.name || 'Product';
+  return `<article class="sh-card"><h3>${esc(name)}</h3><div class="sh-cbody"><div class="sh-pic">${mgPicture(Object.assign({}, p, { name }))}</div><dl>
+    <dt>Daily income</dt><dd>${esc(fmtUGX(st.daily))}</dd><dt>Income so far</dt><dd>${esc(fmtUGX(st.earned))}</dd><dt>Price</dt><dd class="sh-price">${esc(fmtUGX(st.amount))}</dd><dt>Days left</dt><dd>${st.daysLeft}</dd></dl></div></article>`;
+}
+function paintAssets(){
+  const all = STATE.investments || [], a = STATE.account || {};
+  const on = all.filter(i => i.status === 'active'), done = all.filter(i => i.status === 'matured');
+  const list = _invTab === 'done' ? done : on;
+  $('pageHost').innerHTML = `<div class="sp-tab sp-inv">
+    <h1 class="sp-title">My investments</h1>
+    <div class="sp-wcard"><span>Account balance</span><b id="homeWalletBalance">${esc(shMoney(a.walletBalance))}</b><button type="button" class="sp-pillb" onclick="openWithdrawSheet()">Go to withdraw</button>
+      <hr><div class="sp-tot"><img src="/img/bars.png" alt=""><div><span>Total income</span><b>${esc(shMoney(a.totalEarned))}</b></div><img class="rc" src="/img/receipt.png" alt="" onclick="openHistory('all')"></div></div>
+    <div class="sp-seg2"><button type="button" class="${_invTab === 'done' ? '' : 'on'}" onclick="shInvTab('ongoing')">Ongoing (${on.length})</button><button type="button" class="${_invTab === 'done' ? 'on' : ''}" onclick="shInvTab('done')">Completed &gt;</button></div>
+    <div class="sh-list sp-ilist">${list.length ? list.map(shOwnedCard).join('') : shEmpty('No records yet!')}</div>
+  </div>`;
+}
+// ── Team ──
+function shMedal(n){ return `<img class="sp-medal" src="/img/medal${n}.png" alt="">`; }
+function paintNetwork(loading){
+  const t = ptTeamData(), rates = t.commRates || {}, team = t.team || {}, lc = t.levelCommission || {};
+  const code = (STATE.account || {}).referralCode || t.referralCode || '';
+  const lvl = n => `<section class="sp-lv" onclick="openLevelUsers(${n})"><header><b>Team level ${n}</b><em>Commission rate: ${esc(String(rates['l' + n] != null ? rates['l' + n] : 0))}%</em></header>
+    <div class="sp-lvb">${shMedal(n)}<div class="sp-lvi"><div><b>${loading ? '…' : Number(team['l' + n]) || 0}</b><span>People</span></div><div class="r"><b>${esc(fmtUGX(lc['l' + n]))}</b><span>Investment rebate:</span></div></div></div></section>`;
+  $('pageHost').innerHTML = `<div class="sp-tab sp-team">
+    <h1 class="sp-title">Team development</h1>
+    <div class="sp-tcard"><img src="/img/chart3d.png" alt=""><div><span>Total team investment</span><b>${esc(fmtUGX(t.teamDeposits))}</b></div><div class="m"><span>Team members</span><b>${loading ? '…' : Number(t.totalTeam) || 0}</b></div><div><span>Total commission income</span><b>${esc(fmtUGX(t.teamCommission))}</b></div></div>
+    <div class="sp-link"><img src="/img/chain-white.png" alt=""><span>${esc(promoLink() || '')}</span><button type="button" onclick="shCopyLink(this)">Copy code</button></div>
+    ${lvl(1)}${lvl(2)}${lvl(3)}
+    <h3 class="sp-about-h">About the team</h3><div class="sp-aboutbox">${esc(Tx('teamAbout', { l1: rates.l1 != null ? rates.l1 : 0, l2: rates.l2 != null ? rates.l2 : 0, l3: rates.l3 != null ? rates.l3 : 0 })).replace(/\n/g, '<br>')}</div>
+  </div>`;
+}
+window.shCopyLink = function(){ const l = promoLink(); if (l) { try { copyText(l); } catch (_) {} notify('Copied Successfully!'); } };
+window.openLevelUsers = async function(n){
+  let tab = 'people';
+  const paint = () => {
+    const mem = STATE.teamMembers[n] || [], t = ptTeamData(), lc = ((t.levelCommission || {})['l' + n]) || 0;
+    $('spLv').innerHTML = tab === 'people'
+      ? (mem.length ? mem.map(m => `<div class="sp-mem"><b>${esc(m.phoneMasked || maskPhone(m.phone))}</b><span>${esc(joinedStamp(m.createdAt))}</span></div>`).join('') : shEmpty('No records yet!'))
+      : (lc > 0 ? `<div class="sp-mem"><b>Total commission</b><span class="g">${esc(fmtUGX(lc))}</span></div>` : shEmpty('No commission records yet!'));
+  };
+  openSheet('Level ' + n + ' users', `<div class="sp-hist"><div class="sp-seg3 two" id="spLvTabs"><button type="button" class="on" data-t="people">People</button><button type="button" data-t="commission">Commission</button></div><div id="spLv" class="sp-txs"></div></div>`, { cls: 'sh-white' });
+  $('spLvTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; $('spLvTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); paint(); };
+  paint();
+  const r = await api('/team/members?level=' + n);
+  if (r.status === 'success') { STATE.teamMembers[n] = r.members; if ($('spLv')) paint(); }
+};
+// ── Mine ──
+async function renderAccount(){
+  if (!STATE.account) return paintAccountFailed();
+  const a = STATE.account || {}, t = ptTeamData();
+  const code = a.referralCode || t.referralCode || a.publicId || '';
+  const tile = (img, label, fn) => `<button type="button" class="sp-tile" onclick="${fn}"><img src="/img/${img}.png" alt=""><span>${label}</span></button>`;
+  $('pageHost').innerHTML = `<div class="sp-tab sp-mine">
+    <div class="sp-who"><span class="sp-av">${STATE.profileLogo ? `<img src="${esc(STATE.profileLogo)}" alt="">` : ''}</span><div><b>${esc(SH_PHONE_LOCAL(a) || formatPhoneDisplay(a.phone))}</b><span>${esc(code)}<button type="button" onclick="copyText('${esc(code)}');notify('Copied Successfully!')" aria-label="Copy">${SH_COPY}</button></span></div></div>
+    <div class="sp-inv"><b>Invite friends</b><div class="sp-invrow"><img src="/img/chain.png" alt=""><span>${esc(promoLink() || '')}</span><button type="button" onclick="shCopyLink(this)">Copy</button></div></div>
+    <div class="sp-bcard"><div><b id="myBalance">${esc(shMoney(a.walletBalance))}</b><span>Current balance</span><button type="button" onclick="openDepositSheet()">Recharge</button></div><div><b id="myIncome">${esc(shMoney(a.totalEarned))}</b><span>Total income</span><button type="button" onclick="openWithdrawSheet()">Withdraw</button></div></div>
+    <div class="sp-reward" style="background-image:url(/img/reward-bg.jpg)"><b>Reward redemption area</b><div><input id="rwCode" type="text" placeholder="Please enter the redemption code" autocomplete="off"><button type="button" onclick="shRedeem(this)">Receive</button></div></div>
+    <div class="sp-tiles">${tile('m-details', 'Details', "openHistory('all')")}${tile('m-account', 'Account', 'openPayoutSheet()')}${tile('m-password', 'Password', 'openChangeLoginPasswordSheet()')}${tile('m-about', 'About us', 'openAboutPage()')}${tile('m-service', 'Service', 'openCustomerService()')}${tile('m-download', 'Download', 'promptInstallApp()')}${tile('m-logout', 'Log out', 'doLogout()')}</div>
+  </div>`;
+}
+window.shRedeem = async function(btn){
+  const code = (($('rwCode') || {}).value || '').trim();
+  if (!code) return notify('Please enter the redemption code', null, 'dark');
+  btn.disabled = true; const r = await post('/redeem', { code }); btn.disabled = false;
+  if (r.status !== 'success') return notify(r.message || 'Invalid redemption code');
+  notify('Redeemed successfully!');
+  const ar = await api('/account'); if (ar.status === 'success') { STATE.account = ar.account; renderAccount(); }
+};
+
 // ── START ──
 captureReferralFromUrl();
 // Asked alongside boot() rather than before it: one extra round trip in

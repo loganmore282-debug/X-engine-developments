@@ -7,9 +7,9 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 exports.start = async function (opts) {
   opts = opts || {};
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-h-')), BACK = 6600 + Math.floor(Math.random() * 90), FRONT = 6700 + Math.floor(Math.random() * 90), KEY = 'harness-admin-key-12345';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ship-h-')), BACK = 7100 + Math.floor(Math.random() * 90), FRONT = 7300 + Math.floor(Math.random() * 90), KEY = 'harness-admin-key-12345';
   const base = 'http://127.0.0.1:' + BACK, front = 'http://127.0.0.1:' + FRONT;
-  const child = spawn(process.execPath, ['-r', './test-helpers/captcha-0000.js', 'server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SHIP_DATA_DIR: dir, SHIP_DB_FRESH: '1', SHIP_BACKUP_DIR: dir + '/bk', MONGODB_URI: '', PUBLIC_API_URL: base }), stdio: 'ignore' });
+  const child = spawn(process.execPath, ['-r', './test-helpers/captcha-0000.js', 'server.js'], { cwd: ROOT, env: Object.assign({}, process.env, { PORT: String(BACK), ADMIN_KEY: KEY, NODE_ENV: 'development', DB_ENGINE: 'local', SHIP_DATA_DIR: dir, SHIP_DB_FRESH: '1', SHIP_BACKUP_DIR: dir + '/bk', MONGODB_URI: '', PUBLIC_API_URL: base }, opts.env || {}), stdio: 'ignore' });
   const srv = http.createServer((req, res) => {
     if (req.url.startsWith('/k7x2/')) { const p = http.request({ host: '127.0.0.1', port: BACK, path: req.url.slice(5), method: req.method, headers: Object.assign({}, req.headers, { host: '127.0.0.1:' + BACK }) }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }); p.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(p); return; }
     const adm = req.url.startsWith('/admin/'); let f = req.url.split('?')[0].replace(/^\/admin/, ''); if (f === '/' || f === '') f = '/index.html';

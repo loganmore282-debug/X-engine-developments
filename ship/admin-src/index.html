@@ -635,7 +635,7 @@ function shipCutout(src, w, h){
   return { data:out, w:cw, h:ch, empty:false };
 }
 // The icon slots (same names as SHIP_ICON_SLOTS in server.js). Add a name here AND in server.js to get a new upload box.
-const SHIP_ICON_LABELS = { navhome:'Home tab icon', navincome:'Income tab icon', navteam:'Myteam tab icon', navshare:'Share tab icon', navmy:'My tab icon', recharge:'Recharge button icon (Home)', withdraw:'Withdraw button icon (Home)', service:'Service button icon (Home)', channel:'Channel button icon (Home)', ordergift:'Order gifts picture (floating chest)', downloadapp:'Download app picture (floating)', payicon:'Deposit pay button icon (one small round picture shown on all four pay buttons)' };
+const SHIP_ICON_LABELS = { navhome:'Home tab icon', navincome:'Invest tab icon', navteam:'Team tab icon', navmy:'Mine tab icon', recharge:'Deposit tile picture (Home)', withdraw:'Withdraw tile picture (Home)', service:'Service tile picture (Home)', about:'About US tile picture (Home)', ordergift:'Spin wheel picture (floating, bottom right)', csagent:'Customer service agent photo (cut-out, no background)', about1:'About us page: image 1 (full page width)', about2:'About us page: image 2', about3:'About us page: image 3' };
 // ICON-RECOLOR-BEGIN (test-icon-recolor.js and icon-recolor.js run exactly this text; keep the two markers)
 // Red -> light green, for the icons the owner uploads (the brand changed from red to light green). `d` is RGBA bytes (a canvas ImageData.data or any
 // Uint8Array); it is changed IN PLACE. Returns how many pixels were clearly red; the picture is only touched when that is at least 4 (a picture with no red is
@@ -3773,6 +3773,7 @@ async function renderSettings(){
     <h2 class="sec">Support contacts</h2>
     <div class="panel-card">
       <label>Telegram group</label><input id="spTgGroup" value="${esc(v('telegramGroup',''))}" placeholder="https://t.me/yourgroup">
+      <label>Telegram channel (Customer service page: Official Channel)</label><input id="spTgChannel" value="${esc(v('telegramChannel',''))}" placeholder="https://t.me/yourchannel">
       <label>Customer Service (Telegram)</label><input id="spTg" value="${esc(v('supportTelegram',''))}" placeholder="https://t.me/youragent">
       <button class="btn block" id="saveSupport">Save support contacts</button>
     </div>
@@ -3838,7 +3839,7 @@ async function renderSettings(){
     const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Rates saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
   $('saveSupport').addEventListener('click', async()=>{
-    const upd = { supportTelegram:$('spTg').value.trim(), telegramGroup:$('spTgGroup').value.trim() };
+    const upd = { supportTelegram:$('spTg').value.trim(), telegramGroup:$('spTgGroup').value.trim(), telegramChannel:$('spTgChannel').value.trim() };
     const d=await api('/admin/settings/update', { settings: upd }); toast(d.status==='success'?'Support saved':(d.message||'Failed'), d.status==='success'?'ok':'err');
   });
   // ── Reward tiers editor: one table of team total / one-time reward, each row keeps its id so edits never re-pay a claimed tier ──
