@@ -62,6 +62,18 @@ if (!fs.existsSync(SRC_MOD)) {
   log('extracted module ->', 'user-src/original_module.js', code.length, 'bytes');
 }
 
+// ── 1b. The wordings in ship-texts.js are copied into the app (the fallback shown before the settings arrive) ──
+{
+  const t = require('./ship-texts');
+  const f = path.join(ROOT, 'user-src', 'original_module.js');
+  let m = fs.readFileSync(f, 'utf8');
+  const a = m.indexOf('// TEXTS-START'), b = m.indexOf('// TEXTS-END');
+  if (a >= 0 && b > a) {
+    const block = '// TEXTS-START (generated from ship-texts.js by build-core.js: edit that file, not this block)\nvar SHIP_TEXT_DEFAULTS = ' + JSON.stringify(t.DEFAULTS) + ';\n';
+    if (m.slice(a, b) !== block) { m = m.slice(0, a) + block + m.slice(b); fs.writeFileSync(f, m); log('texts         : synced from ship-texts.js'); }
+  }
+}
+
 // ── 2. Read the module source ─────────────────────────────────────────────
 let source = fs.readFileSync(SRC_MOD, 'utf8');
 // Vendored libraries (kept whole, with their licences, in user-src/vendor-*.js) go in front of the app's own code, so their top-level names exist

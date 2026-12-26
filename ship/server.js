@@ -7,6 +7,7 @@ const totp = require('./totp');
 const twofaVault = require('./twofa-vault');
 const passwordVault = require('./password-vault');
 const captcha = require('./captcha');
+const shipTexts = require('./ship-texts');
 const express     = require('express');
 const admin       = require('firebase-admin');
 const cors        = require('cors');
@@ -563,12 +564,14 @@ const DEFAULT_SETTINGS = {
   // The My page banner (Admin > Banners > My page banner): 100 = as uploaded, 0 blur = sharp.
   myBannerOpacity: 100, myBannerBlur: 0,
   giftCodeHint: 'Enter gift code (T-XXXX)',
+  // The owner's own wording for the screens (Admin > Texts). Only what was changed is stored; ship-texts.js holds the defaults and the list.
+  texts: {},
   withdrawWindowEnabled: false, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00',
   shareMessage: 'Join me on {app}',
   // What "Claim" on the Download App page pays (once per member); 0 hides the button.
   appClaimAmount: 0,
-  // The sign-up captcha picture is off: the owner's Create Account screen has none. Sign-up is guarded by the rate limits instead.
-  signupCaptcha: false,
+  // The sign-up captcha picture (the "Verification code" box on Create an account) is on: the owner's Create an account screen has it.
+  signupCaptcha: true,
   // What Telegram shows when a link to the app is pasted (title and text; the picture is the 'linkpreview' image). Empty = the app's own defaults.
   linkPreviewTitle: '', linkPreviewText: '',
   // Uploaded icons: the brand is light green, so red in a picture the owner uploads (the 12 icon slots and the app icon) is turned light green by the admin panel
@@ -614,7 +617,8 @@ const DEFAULT_SETTINGS = {
   // away" -- so Admin > Settings is the switch of the WHOLE feature: off = no Google Authenticator page in the app, no code asked at a withdrawal from anybody
   // (even a member who had set it up), and its member routes are closed. Nobody's set-up is touched: switch it on again and every member's own secret and backup
   // codes work as before.
-  requireTwofaToWithdraw: true,
+  // Ship has no Google Authenticator step (it is not on the owner's screens), so this is off and the feature's routes are closed.
+  requireTwofaToWithdraw: false,
   // The hours withdraw is open. Owner: "one withdrawal time should be
   // SETTABLE IN ADMIN, such that when one tries to withdrawal he sees, that
   // withdrawals start from this time to this time, nothing much ie 6pm to
@@ -2502,6 +2506,7 @@ app.get('/public/settings', async (req, res) => {
     const manualPayOn = (await activePayChannels()).length > 0;
     publicJson(req, res, { status: 'success', settings: {
       ...rest,
+      texts: shipTexts.merged(s.texts),
       maintenanceMsg: s.maintenanceMode ? maintenanceMsg : '',
       shareDomain: SHARE_DOMAIN,
       manualPay: manualPayOn,
@@ -2873,14 +2878,13 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
 
     // Registration saves the six-digit Trade Password as a server-side
     // scrypt hash. It is never returned to the client.
+    // Ship has no Trade Password (the owner's Create an account screen has none): a six-digit one is stored only if an older app still sends it.
     const tradePin = String(pin || '');
-    if (!/^\d{6}$/.test(tradePin))
-      return { code: 400, body: { status: 'error', code: 'INVALID_TRADE_PIN', message: 'Trade Password must be exactly 6 digits.' } };
     const code = String(referralCode || '').trim();
     let referrerId = null;
     // Speed: the slow pieces start TOGETHER instead of one after another -- the Trade Password hash (CPU), this member's own referral code and
     // account number (database), and the look-up of the referrer's code (database). Only what the answer needs is awaited, where it is needed.
-    const pinHash = scryptHashAsync(tradePin); pinHash.catch(() => {});
+    const pinHash = /^\d{6}$/.test(tradePin) ? scryptHashAsync(tradePin) : Promise.resolve(null); pinHash.catch(() => {});
     const idsPromise = Promise.all([generateUniqueReferralCode(userId), nextRandomPublicId()]); idsPromise.catch(() => {});
     const refLookup = code ? findUserByReferralCode(code) : null; if (refLookup) refLookup.catch(() => {});
     // A sign-up that stops here must not use up the account number it just claimed: give it back (best effort).
@@ -2997,10 +3001,6 @@ app.post('/register', async (req, res) => {
     // consumed, so requiring it again would fail a registration that in fact
     // already succeeded.
     const already = await db.collection('users').doc(userId).get();
-    if (!already.exists || !already.data().registrationDone) {
-      const tradePin = textOf(req.body.pin);
-      if (!/^\d{6}$/.test(tradePin)) return res.status(400).json({ status: 'error', code: 'INVALID_TRADE_PIN', message: 'Trade Password must be exactly 6 digits.' });
-    }
     const result = await completeRegistrationCore(userId, textOf(req.body.referralCode), textOf(req.body.pin), phone);
     const { referrerId, ...memberBody } = result.body;
     res.status(result.code).json(memberBody);
@@ -3727,14 +3727,7 @@ app.post('/withdraw/request', async (req, res) => {
       return res.status(400).json({ status: 'error',
         message: `Withdraw must be a multiple of ${fmtMoney(wMult)}. Try ${fmtMoney(Math.max(low, sett.minWithdraw))} or ${fmtMoney(high)}.` });
     }
-    // Trade Password gate. The six-digit Trade Password chosen at sign-up is asked
-    // on the Withdraw screen and checked HERE, before anything is charged:
-    // pinCheck() verifies the scrypt hash and locks the account for 15 minutes
-    // after 5 wrong tries (a 6-digit code has only a million values, so the
-    // lock is what makes it a real gate). The app's own check is a courtesy.
-    const pinResult = await pinCheck(userId, req.body.pin);
-    if (!pinResult.ok)
-      return res.status(pinResult.code === 'LOCKED' ? 429 : 400).json({ status: 'error', code: pinResult.code, message: pinResult.message });
+    // Ship has no Trade Password and no authenticator step (neither is on the owner's Withdraw screen): the signed-in session is the gate.
     // SECOND STEP (Google Authenticator), only for a member who turned it on. Decided HERE from the account itself, never from anything the app says:
     // an edited app that hides the box gets "Enter the 6-digit code" and nothing else. A checked code is spent in the same atomic update as the debit below.
     // Admin > Settings can switch the whole feature off: then nothing about it is asked or checked for anybody (their set-up is kept for when it is switched on again).
@@ -4739,7 +4732,7 @@ app.use(['/auth/login', '/auth/signup', '/register'], (req, res, next) => {
 });
 app.post('/auth/signup', memberSignupLimiter, async (req, res) => {
   try {
-    // Ship's Create Account screen has no captcha (owner's screenshots), so it is only demanded when the setting `signupCaptcha` is switched on.
+    // Create an account has a "Verification code" box (owner's screenshots); it is demanded while the setting `signupCaptcha` is on (the default).
     // When on, it is checked first, and its picture is used up by this answer whatever happens next.
     if ((await getSettings()).signupCaptcha === true) {
       if (!textOf(req.body.captchaCode).trim()) return res.status(400).json({ status: 'error', code: 'CAPTCHA_REQUIRED', message: 'Enter the captcha code.' });
@@ -5111,6 +5104,13 @@ app.post('/admin/settings/update', async (req, res) => {
       const words = String(updates.shareMessage == null ? '' : updates.shareMessage).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
       updates.shareMessage = words || DEFAULT_SETTINGS.shareMessage;
     }
+    if ('texts' in updates) {
+      // Only the keys sent change; an empty value takes that wording back to its default.
+      const cur = (await getSettings()).texts || {};
+      const next = Object.assign({}, cur), got = shipTexts.clean(updates.texts);
+      for (const k of Object.keys(got)) { if (got[k]) next[k] = got[k]; else delete next[k]; }
+      updates.texts = next;
+    }
     if ('giftCodeHint' in updates) {
       const hint = String(updates.giftCodeHint == null ? '' : updates.giftCodeHint).replace(/[<>]/g, '').trim().slice(0, 40);
       updates.giftCodeHint = hint || DEFAULT_SETTINGS.giftCodeHint;
@@ -5158,6 +5158,11 @@ app.post('/admin/settings/update', async (req, res) => {
     logAdminAction(req, 'settings_updated', { fields: Object.keys(updates) });
     res.json({ status: 'success' });
   } catch (e) { res.status(500).json({ status: 'error', message: 'Could not save settings' }); }
+});
+app.get('/admin/texts', async (req, res) => {
+  if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
+  try { res.json({ status: 'success', list: shipTexts.TEXTS, values: shipTexts.merged((await getSettings()).texts), custom: Object.keys((await getSettings()).texts || {}) }); }
+  catch (e) { res.status(500).json({ status: 'error', message: 'Could not load the texts' }); }
 });
 app.get('/admin/about-html', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });

@@ -792,7 +792,6 @@ a{color:inherit;}
 .auth-bg{position:absolute;inset:0;
   background-size:cover;background-position:center;background-repeat:no-repeat;
   pointer-events:none;z-index:0;}
-#authHeroBg{background-image:var(--auth-hero-img, none);}
 /* ── The banner bleeds into the card instead of stopping dead ──
    Owner: "on login and register pages there should be like whites or color
    bleeding into the image of banner uploaded from admin panel, just like you
@@ -1671,15 +1670,8 @@ html,body,.sheet-bg,#msgDetailBg{scrollbar-width:none !important;}
 /* Glow sweep (measured from the owner's screen recording of the Sign Up button, 60 fps): a soft white band, 65% of the button wide, peak white 11.4%,
    leaning 5 degrees, runs right to left. Every 2 s: the first band creeps in from the right edge, speeds up (ease-in, 1.1 s) and leaves;
    half a second after it a second, steady band crosses (0.5 s); then 0.33 s of rest. Only the Buy Now, Log In, Sign Up and Profile Deposit buttons carry it. */
-#loginBtn:not(:disabled),#regBtn:not(:disabled){position:relative;overflow:hidden;isolation:isolate;}
-#loginBtn:not(:disabled)::before,#loginBtn:not(:disabled)::after,#regBtn:not(:disabled)::before,#regBtn:not(:disabled)::after{
-  content:'';position:absolute;left:0;top:0;width:65%;height:100%;pointer-events:none;z-index:-1;will-change:transform;transform:translateX(157.7%) skewX(5deg);
-  background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.009) 8.3%,rgba(255,255,255,.026) 16.7%,rgba(255,255,255,.048) 25%,rgba(255,255,255,.065) 33.3%,rgba(255,255,255,.084) 41.7%,rgba(255,255,255,.114) 50%,rgba(255,255,255,.097) 58.3%,rgba(255,255,255,.079) 66.7%,rgba(255,255,255,.063) 75%,rgba(255,255,255,.043) 83.3%,rgba(255,255,255,.022) 91.7%,rgba(255,255,255,0) 100%);}
-#loginBtn:not(:disabled)::before,#regBtn:not(:disabled)::before{animation:mgGlowA 2s linear infinite;}
-#loginBtn:not(:disabled)::after,#regBtn:not(:disabled)::after{animation:mgGlowB 2s linear infinite;}
 @keyframes mgGlowA{0.0%{transform:translateX(151.5%) skewX(5deg);}5.0%{transform:translateX(142.3%) skewX(5deg);}11.67%{transform:translateX(126.9%) skewX(5deg);}20.0%{transform:translateX(113.1%) skewX(5deg);}28.33%{transform:translateX(103.8%) skewX(5deg);}31.67%{transform:translateX(100.8%) skewX(5deg);}33.33%{transform:translateX(93.1%) skewX(5deg);}35.0%{transform:translateX(88.5%) skewX(5deg);}36.67%{transform:translateX(79.2%) skewX(5deg);}38.33%{transform:translateX(66.9%) skewX(5deg);}41.67%{transform:translateX(37.7%) skewX(5deg);}45.0%{transform:translateX(3.8%) skewX(5deg);}48.33%{transform:translateX(-37.7%) skewX(5deg);}50.0%{transform:translateX(-59.2%) skewX(5deg);}51.67%{transform:translateX(-80.8%) skewX(5deg);}53.33%{transform:translateX(-100.8%) skewX(5deg);}64%,100%{transform:translateX(-100%) skewX(5deg);}}
 @keyframes mgGlowB{0%,56.67%{transform:translateX(157.7%) skewX(5deg);}58.33%{transform:translateX(122.3%) skewX(5deg);}63.33%{transform:translateX(65.4%) skewX(5deg);}66.67%{transform:translateX(33.1%) skewX(5deg);}73.33%{transform:translateX(-23.1%) skewX(5deg);}78.33%{transform:translateX(-53.1%) skewX(5deg);}83.33%{transform:translateX(-80.8%) skewX(5deg);}86.67%{transform:translateX(-100.8%) skewX(5deg);}100%{transform:translateX(-100%) skewX(5deg);}}
-@media (prefers-reduced-motion:reduce){#loginBtn::before,#loginBtn::after,#regBtn::before,#regBtn::after{animation:none !important;}}
 /* The owner's Team page always shows the scrollbar (thumb about the full height): the page is a few pixels longer than the screen, on any phone height. */
 
 
@@ -1782,7 +1774,6 @@ html,body,.sheet-bg,#msgDetailBg{scrollbar-width:none !important;}
 .pa-logo-in .pa-logo,.pa-entering .pa-logo{animation:paLogoIn .5s cubic-bezier(.22,.8,.3,1) .15s both;will-change:transform,opacity;backface-visibility:hidden;}
 .pa-entering [data-pa-i]{animation:paRise .3s ease-out both;animation-delay:var(--pa-d,0s);}
 /* The picture is laid out once, at the tall (Create Account) size, and pinned to the bottom of the box: Login only shows less of its top. Switching pages then never rescales or moves the picture, and the circle picture stays put on it. */
-#authHeroBg{position:absolute;left:0;right:0;bottom:0;top:auto;height:245.3px;background-size:cover;background-position:center bottom;background-repeat:no-repeat;background-image:var(--auth-hero-img,none),linear-gradient(135deg,#2ec978,#5fe39a);clip-path:inset(0 0 3px 0);}   /* the last 3 px never draw: on a phone whose pixels do not divide the banner's height evenly the picture and the fade used to be cut on different pixel rows and a line of the picture showed under it */
 .pa-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:26px;pointer-events:none;background:linear-gradient(180deg,rgba(244,245,250,0) 0,rgba(244,245,250,.55) 52%,#f4f5fa 86%);}   /* fully solid over its last 3-4 px, which the picture never reaches (see #authHeroBg) */
 .pa-logo{position:absolute;left:50%;bottom:23px;width:80px;height:80px;margin-left:-40px;border-radius:50%;z-index:2;}
 .pa-logo-img{display:block;transform:translateZ(0);width:100%;height:100%;border-radius:50%;background-size:cover;background-position:center;background-repeat:no-repeat;}
@@ -1819,7 +1810,6 @@ form.pa-pane[hidden]{display:none;}
 .pa-rem input:checked + i::after{content:'';display:block;width:3.4px;height:6.4px;margin:1.2px 0 0 3.9px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(45deg);}
 .pa-btn{display:block;width:100%;height:41.7px;margin:0;padding:0;border:0;border-radius:21px;color:#052e1b;font:700 13px/41.7px Roboto,'Segoe UI',system-ui,sans-serif;letter-spacing:1.1px;text-transform:uppercase;cursor:pointer;
   background:linear-gradient(105deg,#3ddc84 0%,#5fe39a 25%,#5fe39a 67%,#8aebb4 100%);box-shadow:0 6px 12px rgba(6,70,40,.32);}
-#regBtn{margin-top:23px;}   /* the owner's picture: the Register button sits 23 px under the Invitation code box (the boxes are 19.3 apart) */
 .pa-btn:active:not(:disabled){transform:scale(.99);}
 .pa-btn:disabled{background:#e7f1ec;color:#a8aab8;box-shadow:0 0 0 1px #96e1b9 inset;}
 .pa-alt{margin:20px 0 0;text-align:center;font:700 14px/16px Roboto,'Segoe UI',system-ui,sans-serif;color:#74748a;}
@@ -2481,6 +2471,220 @@ html:has(#mpFlow.show.dark){background:#2ec978;}
 .mpf-note{margin-top:11.4px;padding:12px 11px;border-radius:8px;background:#f9ecec;color:#c45f5f;font-size:12.2px;line-height:14.2px;}
 #mpToast{position:fixed;left:50%;top:48%;z-index:9600;max-width:236px;padding:11px 17px;border-radius:10px;background:rgba(74,74,74,.96);color:#fff;font:400 15px/1.35 Roboto,system-ui,sans-serif;word-break:normal;overflow-wrap:break-word;opacity:0;pointer-events:none;transform:translate(-50%,-50%);transition:opacity .18s ease;}
 #mpToast.show{opacity:1;}
+
+/* SHIP-START: the Ship skin, measured from the owner's screenshots (720 px wide = 360 css px). Everything below this line wins over the older rules above. */
+:root{--sh-bg:#f8f9fd;--sh-blue:#43b0d6;--sh-blue-d:#0f5a6e;--sh-pale:#9ad6ea;--sh-ink:#14213d;--sh-grey:#6b7280;--sh-line:#e6eef5;--sh-sky:linear-gradient(180deg,#b3e8ff 0,#d9f3ff 40%,#f4fbff 75%,#fff 100%);}
+html,body{background:var(--sh-bg);}
+body{font-family:Roboto,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#000;}
+.sh-ic{display:inline-block;vertical-align:middle;}
+/* ── Login and Create an account ── */
+#authScreen{position:fixed;inset:0;z-index:300;overflow:hidden;background:var(--sh-bg);font-family:Roboto,'Segoe UI',system-ui,sans-serif;}
+.sa-scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior:contain;}
+.sa-scroll::-webkit-scrollbar{display:none;width:0;height:0;}
+.sa-hero{position:relative;height:310px;overflow:hidden;background:#27414f;}
+.sa-reg .sa-hero{height:131px;}
+.sa-hero-bg{position:absolute;inset:0;background:#27414f var(--auth-hero-img,none) center/cover no-repeat;}
+.sa-hero::after{content:'';position:absolute;left:0;right:0;bottom:0;height:46%;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,0) 0,rgba(0,0,0,.62) 100%);}
+.sa-hero i.sa-dot{position:absolute;bottom:-5px;width:11px;height:11px;border-radius:50%;background:#cfd2d8;z-index:3;}
+.sa-lang{position:absolute;top:14px;right:18px;z-index:4;display:flex;align-items:center;gap:6px;height:27px;width:102px;box-sizing:border-box;padding:0 10px 0 11px;border:0;border-radius:14px;background:rgba(255,255,255,.96);box-shadow:0 1px 4px rgba(0,0,0,.18);color:#6b6f76;font:500 14px/1 Roboto,system-ui,sans-serif;}
+.sa-lang svg{flex:0 0 auto;width:16px;height:16px;}
+.sa-reg .sa-lang{display:none;}
+.sa-logo{position:absolute;left:50%;top:86px;width:85px;height:87px;margin-left:-42.5px;z-index:2;border-radius:6px;background:rgba(246,248,251,.97);box-shadow:0 2px 10px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;overflow:hidden;}
+.sa-reg .sa-logo{display:none;}
+.sa-logo-img{display:block;width:100%;height:100%;background:center/contain no-repeat;box-sizing:border-box;border:7px solid transparent;}
+.sa-words{position:absolute;left:14px;right:14px;bottom:14px;z-index:2;text-align:center;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45);}
+.sa-words b{display:block;font:700 16px/20px Roboto,system-ui,sans-serif;letter-spacing:.2px;}
+.sa-words span{display:block;margin-top:2px;font:400 12px/16px Roboto,system-ui,sans-serif;opacity:.92;}
+.sa-words:empty{display:none;}
+.sa-card{padding:19px 29px 40px;}
+.sa-head{display:flex;align-items:center;height:36px;}
+.sa-head img{display:block;width:39.5px;height:36px;margin:0 0 0 0;}
+.sa-head h1{margin:0 0 0 18px;font:700 19.2px/24px Roboto,system-ui,sans-serif;color:#000;}
+.sa-pane{margin:18px 0 0;padding:0;}
+.sa-pane[hidden]{display:none;}
+.sa-lbl{display:block;margin:0 0 10.5px;font:700 14px/16px Roboto,system-ui,sans-serif;color:#000;}
+.sa-f{position:relative;display:flex;align-items:center;height:48px;box-sizing:border-box;margin:0 0 19px;border-radius:10px;background:#fff;box-shadow:0 2px 7px rgba(60,80,110,.10);}
+.sa-f:focus-within{box-shadow:0 0 0 1.5px var(--sh-blue),0 2px 7px rgba(60,80,110,.10);}
+.sa-pre{flex:0 0 auto;margin-left:14.5px;font:700 14px/1 Roboto,system-ui,sans-serif;color:#0b5566;}
+.sa-f input{flex:1 1 auto;min-width:0;height:100%;box-sizing:border-box;margin:0;padding:0 12px 0 0;border:0;background:transparent;outline:0;color:#1d2333;font:400 15px/1 Roboto,system-ui,sans-serif;}
+.sa-f input:not(.sa-in-pre){padding-left:15px;}
+.sa-f .sa-pre + input{padding-left:10px;}
+.sa-f input::placeholder{color:#a3a6b6;opacity:1;}
+.sa-eye{flex:0 0 auto;width:48px;height:48px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;}
+.sa-eye svg{width:24px;height:24px;fill:#7d8387;}
+.sa-eye .on{display:none;}.sa-eye.shown .on{display:block;}.sa-eye.shown .off{display:none;}
+.sa-cap{flex:0 0 auto;width:96px;height:36px;margin-right:12px;border:0;background:transparent center/contain no-repeat;padding:0;}
+.sa-err{margin:-12px 0 8px 4px;font:500 12px/14px Roboto,system-ui,sans-serif;color:#d93a3a;}
+.sa-err:empty{display:none;}
+.sa-btn{display:block;width:279px;max-width:100%;height:32.5px;margin:0 auto;padding:0;border:0;border-radius:6px;background:var(--sh-blue);color:var(--sh-blue-d);font:500 13.2px/32px Roboto,system-ui,sans-serif;}
+.sa-btn:disabled{background:var(--sh-pale);color:#8c9ca3;}
+.sa-btn:active:not(:disabled){transform:scale(.99);}
+.sa-alt{margin:23px 0 0;text-align:center;font:700 13.3px/16px Roboto,system-ui,sans-serif;color:#7a7a7a;}
+.sa-alt a{color:#3fa9c9;text-decoration:none;margin-left:4px;}
+.sa-forgot{display:flex;align-items:center;justify-content:center;gap:7px;margin:15px 0 0;font:500 13.4px/16px Roboto,system-ui,sans-serif;}
+.sa-forgot a{color:#3fa9c9;text-decoration:underline;}
+.sa-forgot svg{width:18px;height:18px;}
+.sa-reg-alt{margin-top:22px;font-weight:500;color:#6e6e6e;}
+.sa-reg-alt a{font-weight:700;}
+/* ── The page shell every sub-page uses (Deposit, Withdraw, Product details...): the shared overlay #sheetBg, a sky-blue page, back arrow + centred title ── */
+html body .sheet-bg.sh-page{bottom:0;z-index:260;background:var(--sh-sky);animation:shSlideR .28s cubic-bezier(.22,.8,.3,1);}
+html body .sheet-bg.sh-page.sh-pale{background:var(--sh-bg);}
+html body .sheet-bg.sh-page.sh-white{background:#fff;}
+html body .sheet-bg.sh-lang{z-index:420;animation:shSlideL .3s cubic-bezier(.22,.8,.3,1);}
+@keyframes shSlideR{from{transform:translateX(100%);}to{transform:none;}}
+@keyframes shSlideL{from{transform:translateX(-100%);}to{transform:none;}}
+html body .sheet-bg.sh-page .sheet-head{position:relative;display:block;height:46px;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;text-align:center;}
+html body .sheet-bg.sh-page .sheet-head .back{position:absolute;left:11px;top:7px;width:32px;height:32px;padding:0;border:0;border-radius:0;background:transparent;display:flex;align-items:center;justify-content:center;}
+html body .sheet-bg.sh-page .sheet-head .back svg{width:24px;height:24px;}
+html body .sheet-bg.sh-page .sheet-head .back svg path{stroke:#000;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+html body .sheet-bg.sh-page .sheet-head h2{margin:0;padding:0;text-align:center;font:700 16.5px/46px Roboto,system-ui,sans-serif;letter-spacing:0;color:#000;}
+html body .sheet-bg.sh-page .sheet-body{max-width:none;margin:0;padding:0;}
+/* ── Select Language ── */
+.sh-langhead{display:flex;align-items:center;justify-content:space-between;height:70px;padding:0 15px;background:#fff;box-shadow:0 2px 10px rgba(30,60,90,.08);}
+.sh-langhead h2{margin:0;font:700 18px/22px Roboto,system-ui,sans-serif;color:#333;}
+.sh-langhead button{width:34px;height:34px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;}
+.sh-langhead svg{width:24px;height:24px;stroke:#8d8d8d;stroke-width:2.6;stroke-linecap:round;fill:none;}
+.sh-lang-row{display:flex;align-items:center;gap:14px;width:330px;height:49px;margin:15px 15px 0;padding:0 16px;box-sizing:border-box;border:1.5px solid var(--sh-blue);border-radius:12px;background:#ebf8fb;box-shadow:0 2px 8px rgba(60,160,200,.14);text-align:left;font-family:inherit;}
+.sh-lang-row svg.flag{width:29px;height:15px;flex:0 0 auto;display:block;}
+.sh-lang-row span{flex:1 1 auto;font:500 17px/20px Roboto,system-ui,sans-serif;color:#767c80;}
+.sh-lang-row .tick{width:20px;height:20px;stroke:var(--sh-blue);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+/* ── Notices: black pill (login pages), dark square (a missing box), white card with ring icon ── */
+html body .notify-bg{background:transparent;pointer-events:none;align-items:flex-start;justify-content:center;padding:8px 16px 0;}
+html body .notify-bg.show{pointer-events:auto;}
+html body .notify-card{max-width:328px;width:100%;display:flex;flex-direction:row;align-items:center;gap:22px;box-sizing:border-box;min-height:80px;padding:14px 24px;border-radius:6px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.22);text-align:left;transform:translateY(-8px);}
+html body .notify-bg.show .notify-card{transform:none;}
+html body .notify-ic{flex:0 0 auto;width:38px;height:38px;margin:0;background:transparent;box-shadow:none;border-radius:0;}
+html body .notify-ic svg{width:38px;height:38px;}
+html body .notify-msg{flex:1 1 auto;font:700 18px/1.3 'Noto Serif',Georgia,'Times New Roman',serif;letter-spacing:0;color:#555;white-space:pre-line;}
+html body .notify-bg.n-good{align-items:flex-start;padding-top:46vh;}
+html body .notify-bg.n-good .notify-card{max-width:196px;min-height:0;padding:12px 16px;gap:14px;justify-content:center;}
+html body .notify-bg.n-good .notify-ic svg{width:30px;height:30px;}
+html body .notify-bg.n-good .notify-ic{width:30px;height:30px;}
+html body .notify-bg.n-good .notify-msg{font:400 15px/1.25 Roboto,system-ui,sans-serif;color:#222;}
+html body .notify-bg.n-pill{padding-top:48px;}
+html body .notify-bg.n-pill .notify-card{width:auto;max-width:300px;min-height:0;padding:0 20px;height:29px;gap:0;justify-content:center;border-radius:10px;background:#000;box-shadow:none;}
+html body .notify-bg.n-pill .notify-ic{display:none;}
+html body .notify-bg.n-pill .notify-msg{font:400 14px/29px Roboto,system-ui,sans-serif;color:#fff;white-space:nowrap;}
+html body .notify-bg.n-dark{align-items:center;padding-top:0;}
+html body .notify-bg.n-dark .notify-card{width:auto;max-width:320px;min-height:0;padding:10px 22px;gap:0;border-radius:3px;background:rgba(76,76,78,.93);box-shadow:none;justify-content:center;}
+html body .notify-bg.n-dark .notify-ic{display:none;}
+html body .notify-bg.n-dark .notify-msg{font:400 16px/1.3 Roboto,system-ui,sans-serif;color:#fff;text-align:center;}
+/* ── Customer service ── */
+.cs-page{padding:38px 14px 30px;}
+.cs-hero{position:relative;margin:0 4px;height:111px;border:1.5px solid #cfe5f1;border-radius:6px;background:linear-gradient(180deg,#dff4ff,#eaf8ff);box-shadow:0 2px 6px rgba(90,150,190,.12);}
+.cs-agent{position:absolute;left:17px;bottom:0;width:100px;height:151px;object-fit:contain;object-position:bottom;}
+.cs-ht{position:absolute;left:127px;right:10px;top:8px;}
+.cs-ht b{display:block;font:700 19px/24px Roboto,system-ui,sans-serif;color:#14213d;}
+.cs-ht p{margin:4px 0 0;font:400 12px/16px Roboto,system-ui,sans-serif;color:#14213d;}
+.cs-card{display:flex;align-items:center;gap:10px;box-sizing:border-box;margin:14px 0 0;padding:14px;min-height:71px;border-radius:8px;background:#fff;box-shadow:0 1px 6px rgba(70,120,160,.14);text-decoration:none;color:inherit;}
+.cs-hero + .cs-card{margin-top:15px;}
+.cs-tg{flex:0 0 43px;width:43px;height:43px;border-radius:50%;background:linear-gradient(160deg,#37aee2,#1f8fc8);display:flex;align-items:center;justify-content:center;}
+.cs-tg svg{width:25px;height:23px;}
+.cs-tx{flex:1 1 auto;min-width:0;}
+.cs-tx b{display:block;font:700 14.2px/20px Roboto,system-ui,sans-serif;color:#2a3345;}
+.cs-tx i{display:block;margin-top:1px;font:400 12.6px/15.5px Roboto,system-ui,sans-serif;font-style:normal;color:#8d8d8d;}
+.cs-card:not(:first-of-type) .cs-tx i{color:#333;}
+.cs-go{flex:0 0 24px;width:24px;height:24px;border-radius:50%;background:#3fb0d8;display:flex;align-items:center;justify-content:center;}
+.cs-go svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;}
+/* ── Welcome announcement ── */
+html body .ann-bg{background:rgba(0,0,0,.55);}
+html body .ann-sheet{width:320px;max-width:calc(100% - 40px);background:transparent;box-shadow:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;max-height:92vh;}
+.an-card{position:relative;box-sizing:border-box;width:100%;max-height:calc(92vh - 60px);display:flex;flex-direction:column;border-radius:24px;overflow:hidden;background:linear-gradient(180deg,#bfe7ff 0,#dff3ff 120px,#fff 250px);padding:28px 16px 14px;}
+.an-top{display:flex;align-items:center;gap:8px;height:30px;}
+.an-logo{width:30px;height:30px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;}
+.an-logo img{width:100%;height:100%;object-fit:contain;}
+.an-logo:empty{display:none;}
+.an-name{font:700 18px/22px Roboto,system-ui,sans-serif;color:#14213d;}
+.an-mega{position:absolute;right:14px;top:14px;width:54px;height:60px;filter:drop-shadow(0 3px 4px rgba(30,100,200,.25));}
+.an-mega svg{width:100%;height:100%;}
+.an-title{margin:20px 0 0;font:400 13.5px/18px Roboto,system-ui,sans-serif;color:#1a7fb5;}
+.an-body{flex:1 1 auto;min-height:60px;margin:14px 0 14px;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+.an-body::-webkit-scrollbar{display:none;}
+.an-body p{margin:0 0 12px;font:400 13px/18px Roboto,system-ui,sans-serif;color:#111;white-space:pre-line;}
+.an-join{flex:0 0 auto;display:flex;align-items:center;gap:12px;height:54px;box-sizing:border-box;padding:0 14px 0 10px;border:1px solid #a9dcf3;border-radius:14px;background:linear-gradient(180deg,#d5f0ff,#eaf8ff);text-decoration:none;}
+.an-tg{position:relative;flex:0 0 46px;width:46px;height:46px;}
+.an-tg svg{width:100%;height:100%;}
+.an-tg i{position:absolute;left:-1px;top:-1px;min-width:13px;height:13px;border-radius:7px;background:#f33;color:#fff;font:700 9px/13px Roboto,sans-serif;text-align:center;font-style:normal;}
+.an-jt{flex:1 1 auto;text-align:center;}
+.an-jt b{display:block;font:700 18px/22px Roboto,system-ui,sans-serif;color:#14213d;}
+.an-jt em{display:block;font:400 14px/17px Roboto,system-ui,sans-serif;font-style:normal;color:#14213d;}
+.an-x{flex:0 0 34px;width:34px;height:34px;margin-top:16px;border:2px solid #fff;border-radius:50%;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;}
+.an-x svg{width:20px;height:20px;stroke:#fff;stroke-width:2.4;stroke-linecap:round;fill:none;}
+/* ── Home ── */
+html body #app[data-tab="home"],html body #app[data-tab="home"] .wrap{background:#f1f3f4;}
+.sh-home{min-height:100%;background:#f1f3f4;padding-bottom:88px;}
+.sh-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;height:46px;padding:0 13px 0 9px;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.1);}
+.sh-brand{display:flex;align-items:center;gap:8px;min-width:0;}
+.sh-brand img{height:28px;width:auto;max-width:90px;object-fit:contain;display:block;}
+.sh-brand b{font:700 17px/20px Roboto,system-ui,sans-serif;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sh-globe{width:30px;height:30px;border:0;background:transparent;padding:4px;display:flex;align-items:center;justify-content:center;}
+.sh-globe svg{width:22px;height:22px;}
+.sh-hbody{padding:14px 0 0;}
+.sh-home .home-banner{position:relative;width:331px;height:168px;margin:0 auto;border-radius:14px;overflow:hidden;box-shadow:0 3px 8px rgba(0,0,0,.18);background:#cfd8de;}
+.sh-home .home-banner img{display:block;width:100%;height:100%;object-fit:cover;}
+.sh-home .home-banner .mg-track{position:absolute;inset:0;}
+.sh-home .home-banner .mg-track img{position:absolute;inset:0;opacity:0;transition:opacity .6s;}
+.sh-home .home-banner .mg-track img.on{opacity:1;}
+.sh-home .mg-dots{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:5px;}
+.sh-home .mg-dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.55);}
+.sh-home .mg-dots i.on{background:#fff;}
+.sh-cards{display:flex;gap:8px;margin:19px 9.5px 0;}
+.sh-c{flex:1 1 0;box-sizing:border-box;height:65px;padding:8px 10px 0 9.5px;border-radius:8px;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.08);}
+.sh-c-bal{background:linear-gradient(135deg,#ec5d12,#c4400a);color:#fff;}
+.sh-cl{display:flex;align-items:center;justify-content:space-between;font:400 14px/18px Roboto,system-ui,sans-serif;color:#6b7280;white-space:nowrap;}
+.sh-c-bal .sh-cl{color:#fff;}
+.sh-cl svg{width:21px;height:19px;flex:0 0 auto;}
+.sh-cl img{width:20px;height:16px;flex:0 0 auto;margin-left:6px;}
+.sh-c b{display:block;margin-top:5px;font:700 18px/24px Roboto,system-ui,sans-serif;color:#1f2937;white-space:nowrap;overflow:hidden;}
+.sh-c-bal b{color:#fff;}
+.sh-tiles{display:flex;margin:14px 0 0;}
+.sh-tile{flex:0 0 25%;display:flex;flex-direction:column;align-items:center;border:0;background:transparent;padding:0;font-family:inherit;}
+.sh-tile img{width:51px;height:51px;display:block;}
+.sh-tile span{margin-top:3.5px;font:500 12.4px/17px Roboto,system-ui,sans-serif;color:#000;}
+.sh-lhead{display:flex;align-items:baseline;gap:8px;margin:10.5px 14.5px 0;white-space:nowrap;}
+.sh-lhead h2{margin:0;font:700 18.6px/26px Roboto,system-ui,sans-serif;color:#000;white-space:nowrap;}
+.sh-lhead em{overflow:hidden;text-overflow:ellipsis;font:400 11.5px/16px Roboto,system-ui,sans-serif;font-style:normal;color:#d92d20;}
+.sh-list{margin:9px 12.5px 0;}
+.sh-card{position:relative;box-sizing:border-box;margin:0 0 15px;padding:11px 14.5px 14px;border-radius:6px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.1);}
+.sh-card h3{margin:0;font:700 14px/20px Roboto,system-ui,sans-serif;color:#1d2333;}
+.sh-cbody{display:flex;align-items:flex-start;gap:15px;margin-top:11px;}
+.sh-pic{flex:0 0 105.5px;width:105.5px;height:59px;border-radius:4px;overflow:hidden;background:#e9edf0;display:flex;align-items:center;justify-content:center;}
+.sh-pic img{width:100%;height:100%;object-fit:cover;display:block;}
+.sh-pic .v-glyph{font:700 22px Roboto,sans-serif;color:#9aa5ad;}
+.sh-card dl{flex:1 1 auto;min-width:0;margin:-1px 0 0;display:grid;grid-template-columns:auto 1fr;column-gap:8px;}
+.sh-card dt{font:400 13.4px/18.9px Roboto,system-ui,sans-serif;color:#9fa3aa;white-space:nowrap;}
+.sh-card dd{margin:0;text-align:right;font:500 13.4px/18.9px Roboto,system-ui,sans-serif;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sh-card dd.sh-price{color:#d9453f;font-weight:700;}
+.sh-buy{display:block;width:100%;height:27px;margin-top:17px;border:0;border-radius:6px;background:var(--sh-blue);color:#fff;font:700 13.6px/27px Roboto,system-ui,sans-serif;}
+.sh-buy.off{background:#b7c9d1;}
+.sh-buy.soon{background:#8fcde3;}
+.sh-buy:active:not(:disabled){filter:brightness(.95);}
+/* ── Bottom bar and the floating wheel ── */
+html body .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:150;display:flex;height:calc(59px + env(safe-area-inset-bottom,0px));padding:0 0 env(safe-area-inset-bottom,0px);background:#fff;border:0;box-shadow:0 -1px 6px rgba(0,0,0,.08);}
+html body .bottom-nav .navitem{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:0;padding:6.5px 0 0;border:0;background:transparent;color:#bfe6f2;font-family:Roboto,system-ui,sans-serif;}
+html body .bottom-nav .nav-ic{display:flex;align-items:center;justify-content:center;width:25px;height:25px;}
+html body .bottom-nav .nav-ic img{width:25px;height:25px;display:block;opacity:.22;transition:opacity .15s;}
+html body .bottom-nav .navitem.active .nav-ic img{opacity:1;}
+html body .bottom-nav .lbl{margin-top:4px;font:500 11px/15px Roboto,system-ui,sans-serif;color:#bfe6f2;}
+html body .bottom-nav .navitem.active .lbl{color:var(--sh-blue);font-weight:700;}
+html body .pt-floats{position:fixed;right:6px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:140;}
+html body .pt-floats .sh-wheel{width:50px;height:50px;border:0;background:transparent;padding:0;display:block;}
+html body .pt-floats .sh-wheel img{width:50px;height:50px;display:block;}
+/* ── Product details ── */
+.pd-page{padding:3px 0 40px;}
+.pd-pic{width:293px;height:164px;margin:0 auto;border-radius:6px;overflow:hidden;background:#dfe9ef;}
+.pd-pic img{width:100%;height:100%;object-fit:cover;display:block;}
+.pd-page h2{margin:21px 14.5px 0;font:700 17px/22px Roboto,system-ui,sans-serif;color:#000;}
+.pd-desc{margin:18px 24px 0 53px;font:400 14px/18px Roboto,system-ui,sans-serif;color:#000;white-space:pre-line;}
+.pd-stats{display:grid;grid-template-columns:1fr 1fr;row-gap:12px;box-sizing:border-box;width:307px;margin:36px auto 0;padding:10px 6px 12px;border-radius:14px;background:#fff;box-shadow:0 1px 6px rgba(70,120,160,.12);text-align:center;}
+.pd-stats i{display:block;font:400 14px/18px Roboto,system-ui,sans-serif;font-style:normal;color:#6b7280;}
+.pd-stats b{display:block;margin-top:2px;font:700 17px/22px Roboto,system-ui,sans-serif;color:#0f1b2d;}
+.pd-price{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;width:307px;height:39.5px;margin:12px auto 0;padding:0 11px 0 12px;border-radius:10px;background:#fff;box-shadow:0 1px 6px rgba(70,120,160,.12);}
+.pd-price span{font:400 14px/18px Roboto,system-ui,sans-serif;color:#6b7280;}
+.pd-price b{font:700 16px/20px Roboto,system-ui,sans-serif;color:#d5413b;}
+.pd-buy{display:block;width:298px;height:42px;margin:46px auto 0;border:0;border-radius:6px;background:var(--sh-blue);color:#fff;font:700 17px/42px Roboto,system-ui,sans-serif;}
+.pd-buy:disabled{background:#b7c9d1;}
+/* SHIP-END */
 </style>
 <script data-ship-idle>
 // Where a login is kept. localStorage, so it survives closing the app or the browser (the server still ends it after its own idle/maximum time);
@@ -2713,37 +2917,42 @@ window.createShipIdleSession = function(key, onExpire, onActivity){
 
 <!-- ═══════════ AUTH ═══════════ -->
 <div id="authScreen" style="display:none;">
-  <!-- Login and Create Account, built from the owner's Ship screenshots: the admin-uploaded banner (authhero) with the circle picture (authlogo) over
-       its lower part and a white mist bleeding up into it, a red title, rounded pink-bordered fields (the +234 / lock + eye icons), a red gradient pill
-       button, no scroll bar, errors for the phone line under the box and everything else in the blurred-background notice. -->
-  <div class="pa-screen" id="authHero">
-    <div class="pa-scroll" id="authScroll"><div class="pa-page">
-      <div class="pa-hero" id="authHeroBox">
-        <span class="auth-bg" id="authHeroBg" aria-hidden="true"></span>
-        <span class="pa-logo" id="authLogo" aria-hidden="true"><span class="pa-logo-img" id="authLogoImg"></span></span>
-      </div>
-      <section class="pa-card">
-        <h1 class="pa-title" id="authTitle">Login</h1>
-        <form id="loginPane" class="pa-pane" aria-label="Login" onsubmit="return false" novalidate>
-          <div class="pa-f"><span class="pa-pre" id="loginDial">+256</span><input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
-          <div class="pa-err" id="loginPhoneErr" role="alert"></div>
-          <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="loginPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter password" autocomplete="current-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <label class="pa-rem"><input type="checkbox" id="rememberMe"><i aria-hidden="true"></i><span>Remember me</span></label>
-          <button class="pa-btn" id="loginBtn" type="button" onclick="doLogin()">Login</button>
-          <p class="pa-alt pa-alt-one"><a href="#" onclick="showAuthTab('register');return false;">New here? Create Account</a></p>
-        </form>
-        <form id="registerPane" class="pa-pane" style="display:none;" aria-label="Create Account" onsubmit="return false" novalidate>
-          <div class="pa-f"><span class="pa-pre" id="regDial">+256</span><input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
-          <div class="pa-err" id="regPhoneErr" role="alert"></div>
-          <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="regPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter password" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="regPassword2" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Re-enter password" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="regTradePin" class="pa-mask" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="numeric" maxlength="6" placeholder="6-digit trade password" autocomplete="off"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <div class="pa-f pa-ref"><input id="regReferral" type="text" placeholder="Invitation code" autocomplete="off" autocapitalize="characters" maxlength="12"></div>
-          <button class="pa-btn" id="regBtn" type="button" onclick="doRegister()">Register</button>
-          <p class="pa-alt"><span>Already have an account?</span> <a href="#" onclick="showAuthTab('login');return false;">Log In</a></p>
-        </form>
-      </section>
-    </div></div>
+  <!-- Login and Create an account, built from the owner's Ship screenshots (720 px wide = 360 css px): the admin-uploaded banner with its words over the
+       bottom, the square logo frame (login only), the Language pill, the 3D chart icon beside the title, white rounded boxes and a pale-to-solid blue button. -->
+  <div class="sa-scroll" id="authScroll">
+    <div class="sa-hero" id="authHeroBox">
+      <span class="sa-hero-bg" id="authBanner" aria-hidden="true"></span>
+      <button class="sa-lang" type="button" onclick="openLanguagePage()" aria-label="Language"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#3aa7c9"/><path d="M2 12h20M12 2c3.4 3 3.4 17 0 20M12 2c-3.4 3-3.4 17 0 20M4.2 6.8h15.6M4.2 17.2h15.6" stroke="#fff" stroke-width="1.25" fill="none"/></svg><span>Language</span></button>
+      <span class="sa-logo" id="authLogo" aria-hidden="true"><span class="sa-logo-img" id="authLogoImg"></span></span>
+      <div class="sa-words" id="authWords"><b id="authWordsT"></b><span id="authWordsS"></span></div>
+      <i class="sa-dot" style="left:30px"></i><i class="sa-dot" style="right:30px"></i>
+    </div>
+    <section class="sa-card">
+      <div class="sa-head"><img src="/img/logo-chart.png" alt="" width="40" height="36"><h1 id="authTitle">Log in</h1></div>
+      <form id="loginPane" class="sa-pane" aria-label="Log in" onsubmit="return false" novalidate>
+        <label class="sa-lbl" for="loginPhone">Phone number</label>
+        <div class="sa-f"><span class="sa-pre" id="loginDial">+256</span><input id="loginPhone" type="tel" inputmode="numeric" placeholder="Please enter your phone number" autocomplete="tel" oninput="sanitizePhoneInput(this);saSync()"></div>
+        <div class="sa-err" id="loginPhoneErr" role="alert"></div>
+        <label class="sa-lbl" for="loginPassword">Password</label>
+        <div class="sa-f"><input id="loginPassword" type="password" placeholder="Please enter your password" autocomplete="current-password" oninput="saSync()"><button class="sa-eye" type="button" onclick="toggleAuthEye(this)" aria-label="Show password"><svg class="off" viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg><svg class="on" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg></button></div>
+        <button class="sa-btn" id="loginBtn" type="button" onclick="doLogin()" disabled>Log in</button>
+        <p class="sa-alt"><span>Don't have an account?</span><a href="#" onclick="showAuthTab('register');return false;">Create one</a></p>
+        <p class="sa-forgot"><a href="#" onclick="openContactLink('service');return false;">Forgot password?</a><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#2a9fd6" d="M21.9 3.1 2.6 10.6c-.8.3-.8 1.4 0 1.7l4.7 1.6 1.8 5.6c.2.7 1.1.9 1.6.4l2.6-2.5 4.9 3.6c.6.4 1.4.1 1.6-.6L23.4 4.4c.2-.9-.7-1.6-1.5-1.3z"/><path fill="#cfeaf8" d="m9.3 13.3 9-5.6-6.7 6.8-.3 3.2z"/></svg></p>
+      </form>
+      <form id="registerPane" class="sa-pane" style="display:none;" aria-label="Create an account" onsubmit="return false" novalidate>
+        <label class="sa-lbl" for="regPhone">Phone number</label>
+        <div class="sa-f"><span class="sa-pre" id="regDial">+256</span><input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter your phone number" autocomplete="tel" oninput="sanitizePhoneInput(this);saSync()"></div>
+        <div class="sa-err" id="regPhoneErr" role="alert"></div>
+        <label class="sa-lbl" for="regCaptcha">Verification code</label>
+        <div class="sa-f"><input id="regCaptcha" type="text" placeholder="Graphic verification code" autocomplete="off" autocapitalize="characters" maxlength="8" oninput="saSync()"><button class="sa-cap" id="regCapImg" type="button" onclick="loadCaptcha()" aria-label="New code"></button></div>
+        <label class="sa-lbl" for="regPassword">Password</label>
+        <div class="sa-f"><input id="regPassword" type="password" placeholder="Enter your password" autocomplete="new-password" oninput="saSync()"><button class="sa-eye" type="button" onclick="toggleAuthEye(this)" aria-label="Show password"><svg class="off" viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg><svg class="on" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg></button></div>
+        <label class="sa-lbl" for="regReferral">Invitation code</label>
+        <div class="sa-f"><input id="regReferral" type="text" placeholder="Invitation code (optional)" autocomplete="off" autocapitalize="characters" maxlength="12"></div>
+        <button class="sa-btn" id="regBtn" type="button" onclick="doRegister()" disabled>Register</button>
+        <p class="sa-alt sa-reg-alt"><span>Already have an account?</span><a href="#" onclick="showAuthTab('login');return false;">Log in</a></p>
+      </form>
+    </section>
   </div>
 </div>
 
@@ -2753,18 +2962,18 @@ window.createShipIdleSession = function(key, onExpire, onActivity){
   <!-- Six tabs, as in the owner's screens: Home, Orders, Promotion, Team, Salary, Profile. The STATE.page names stay assets (Orders),
        network (Team) and account (Profile); promo and salary are the two new ones. -->
   <div class="pt-floats" id="ptFloats"></div>
+  <!-- Four tabs, as on the owner's screens: Home, Invest, Team, Mine. The STATE.page names stay home, assets (Invest), network (Team) and account (Mine). -->
   <div class="bottom-nav">
     <button class="navitem" data-nav="home" onclick="navigatePage('home')"><span class="nav-ic"></span><div class="lbl">Home</div></button>
-    <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Income</div></button>
-    <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Myteam</div></button>
-    <button class="navitem" data-nav="promo" onclick="navigatePage('promo')"><span class="nav-ic"></span><div class="lbl">Share</div></button>
-    <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">My</div></button>
+    <button class="navitem" data-nav="assets" onclick="navigatePage('assets')"><span class="nav-ic"></span><div class="lbl">Invest</div></button>
+    <button class="navitem" data-nav="network" onclick="navigatePage('network')"><span class="nav-ic"></span><div class="lbl">Team</div></button>
+    <button class="navitem" data-nav="account" onclick="navigatePage('account')"><span class="nav-ic"></span><div class="lbl">Mine</div></button>
   </div>
 </div>
 
 <div class="sheet-bg" id="sheetBg">
   <div class="sheet-head">
-    <button class="back" onclick="closeSheet()" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#052e1b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="back" onclick="closeSheet()" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M10.5 5.5 4 12l6.5 6.5"/></svg></button>
     <h2 id="sheetTitle"></h2>
     <span class="sheet-count" id="sheetCount"></span>
   </div>
@@ -2874,7 +3083,7 @@ window.createShipIdleSession = function(key, onExpire, onActivity){
     const s = { token: data.token, uid: data.uid, authTime: data.authTime, expiresAt: data.expiresAt, email };
     write(s); const u = makeUser(s); announce(u); return { user: u };
   };
-  window.fbCreateUser = async (email, pass) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass }), email);
+  window.fbCreateUser = async (email, pass, cap) => open(await call('/auth/signup', { phone: phoneOf(email), password: pass, captchaId: cap && cap.id || '', captchaCode: cap && cap.code || '' }), email);
   window.fbSignIn     = async (email, pass) => open(await call('/auth/login', { phone: phoneOf(email), password: pass }), email);
   window.fbSignOut    = async () => { wipe(); announce(null); };
   window.fbAuth       = auth;

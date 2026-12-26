@@ -114,6 +114,16 @@ function fmtUGXCents(n){ return fmtUGX(n); }
 // before parsing.
 // Whole numbers only: "20000.5" or "2e4" used to be read as 20000 and 2 (parseInt stops at the first non-digit); now they are not numbers.
 function parseMoneyInput(v){ const s = String(v||'').replace(/[,\s]/g,''); return /^\d+$/.test(s) ? parseInt(s, 10) : NaN; }
+// TEXTS-START (generated from ship-texts.js by build-core.js: edit that file, not this block)
+var SHIP_TEXT_DEFAULTS = {"authLoginTitle":"Smart investing, every day","authLoginText":"Grow your money with {app}","authRegTitle":"Join {app} today","authRegText":"Create your account and start earning","homeListTitle":"Investment list","homeNote":"income is paid to your balance","productDesc":"After purchase, your income is calculated automatically every 24 hours and added to your balance.","annTitle":"Platform announcement","annBody":"Welcome to {app}!\n\nInvest in a product, and its income is added to your balance every day.\n\nInvite friends with your link and earn a reward on every purchase they make.\n\nNeed help? Our customer service is online 24/7.","annJoinTitle":"Telegram group","annJoinText":"Join the official group","csHeroTitle":"Online service","csHeroHours":"24/7","csHeroText":"If you want to earn more money, join our official discussion group.","csServiceTitle":"Online customer service","csServiceText":"24/7","csGroupTitle":"Official Group","csGroupText":"Join our official group to participate in interesting discussions!","csChannelTitle":"Official Channel","csChannelText":"Stay updated with the latest news and announcements!","rechargeRules":"Min. Recharge: {min} to {max}.\nPayment Channel: MTN Mobile Money & Airtel Money.\nInstant automatic account recharge via BankPay checkout.\nNeed assistance? Please contact customer support.","withdrawRules":"Withdrawal Limit: {min} to {max}.\nWithdrawal Time: {from} to {to} (Daily).\nWithdrawal Fee: {fee}%. The charge will be deducted.\nProcessing Time: You will receive your payment within 1 to 24 hours.\nImportant: Please enter your account information carefully. We are not responsible for wrong numbers. You must use your own active device to withdraw.\nIf you face any issues, please contact our Customer Service immediately.","payoutNote":"Please carefully check your withdrawal account details.","teamAbout":"Our referral program rewards you across three levels.\nLevel 1: {l1}%\nLevel 2: {l2}%\nLevel 3: {l3}%\nEarning example: when someone you invited buys a product, you receive a percentage of the price straight to your balance.\nThe more people you invite, the more you earn."};
+// TEXTS-END
+// A wording the owner can edit in Admin > Texts: the server's value (STATE.settings.texts) else the built-in default; {app}, {min}... are filled from `vars`.
+function Tx(key, vars){
+  const st = (typeof STATE !== 'undefined' && STATE && STATE.settings && STATE.settings.texts) || {};
+  let t = typeof st[key] === 'string' && st[key] ? st[key] : (SHIP_TEXT_DEFAULTS[key] || '');
+  const all = Object.assign({ app: (typeof brandName === 'function' ? brandName() : 'Ship') }, vars || {});
+  return t.replace(/\{(\w+)\}/g, (m, k) => (k in all ? all[k] : m));
+}
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 // ── Ship v2 design helpers ──
@@ -475,19 +485,7 @@ function cleanPhone(raw){
 // The banner is ALWAYS the whole picture (245.3 px tall) at the top of a page that scrolls as one piece. On the owner's recording the pages rest
 // scrolled down 66.6 px (the top of the picture is above the screen, scrolling up reveals it) except Create Account for an invitation link, which
 // rests at the very top. The banner never changes height and never animates.
-var PA_REST = 66.6;
-function paRestScroll(){
-  const sc = $('authScroll'); if (!sc) return;
-  const ref = $('regReferral'), invited = !!(ref && (ref.value || '').trim()) && $('registerPane').style.display !== 'none';
-  sc.scrollTop = invited ? 0 : PA_REST;
-}
-// The invitation box is ALWAYS on Create Account (owner): an invitation link fills it with the code, otherwise the member can type one. Only the scroll rest
-// differs: with a code the page rests at the very top (banner showing), without one it rests scrolled down.
-function paSyncInvite(){
-  const ref = $('regReferral'); if (!ref) return;
-  const box = ref.closest('.pa-f'); if (box) box.style.display = '';
-  paRestScroll();
-}
+// ── Login and Create an account (the owner's Ship screens) ──
 // The sign-in password boxes are switched off whenever the sign-in screen is hidden: with a password box anywhere in the page Chrome offers "Use saved
 // password?" over every other box (the Deposit amount, for one). They are switched on again when the sign-in screen shows.
 function paLockPasswordBoxes(lock){
@@ -497,46 +495,50 @@ function paLockPasswordBoxes(lock){
   const as = $('authScreen'); if (!as || !window.MutationObserver) return;
   let hidden = as.style.display === 'none';
   paLockPasswordBoxes(hidden);
-  new MutationObserver(() => { const now = as.style.display === 'none'; if (hidden && !now) { paLockPasswordBoxes(false); paRestScroll(); paLogoPlay(); } if (now) paLockPasswordBoxes(true); hidden = now; }).observe(as, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(() => { const now = as.style.display === 'none'; if (hidden && !now) { paLockPasswordBoxes(false); saPaintWords(); saSync(); if ($('registerPane').style.display !== 'none') loadCaptcha(); } if (now) paLockPasswordBoxes(true); hidden = now; }).observe(as, { attributes: true, attributeFilter: ['style'] });
 })();
-// Switching between the two pages, as on the owner's recording (60 fps): the page goes blank at once, the banner fades in over 0.25 s, then the title and
-// every box / button / link rise ~28 px into place while fading in, one after the other (the title after 0.17 s, then every 0.06 s, 0.3 s each).
-var _paEnterTimer = 0, _paLogoTimer = 0;
-// The round picture rises into place from below, growing and fading in (the owner's recording); on the first showing of the sign-in screen too.
-function paLogoPlay(){
-  const root = $('authScroll'); if (!root) return;
-  // The rise is two-stop and runs on the compositor (translate3d + will-change in the CSS), so no frame is drawn half-way / broken.
-  root.classList.remove('pa-logo-in'); void root.offsetWidth; root.classList.add('pa-logo-in');
-  clearTimeout(_paLogoTimer); _paLogoTimer = setTimeout(() => root.classList.remove('pa-logo-in'), 1000);
+// The button is pale and cannot be pressed until the boxes it needs are filled; then it turns solid blue.
+window.saSync = function(){
+  const v = id => (($(id) || {}).value || '').trim();
+  const lb = $('loginBtn'), rb = $('regBtn');
+  if (lb) lb.disabled = !(v('loginPhone') && ($('loginPassword') || {}).value);
+  if (rb) rb.disabled = !(v('regPhone') && v('regCaptcha') && ($('regPassword') || {}).value);
+};
+// The words over the banner come from Admin > Texts ({app} is the app name).
+function saPaintWords(){
+  const reg = $('registerPane') && $('registerPane').style.display !== 'none';
+  const t = $('authWordsT'), x = $('authWordsS'); if (!t || !x) return;
+  t.textContent = Tx(reg ? 'authRegTitle' : 'authLoginTitle'); x.textContent = Tx(reg ? 'authRegText' : 'authLoginText');
 }
-function paEnter(){
-  const root = $('authScroll'); if (!root) return;
-  const pane = $('registerPane').style.display !== 'none' ? $('registerPane') : $('loginPane');
-  const items = [$('authTitle')].concat(Array.prototype.filter.call(pane.children, el => el.offsetParent !== null && /(^| )(pa-f|pa-rem|pa-btn|pa-alt)( |$)/.test(el.className)));
-  items.forEach((el, i) => { el.setAttribute('data-pa-i', i); el.style.setProperty('--pa-d', (0.17 + 0.06 * i).toFixed(2) + 's'); });
-  root.classList.remove('pa-entering'); void root.offsetWidth; root.classList.add('pa-entering');
-  clearTimeout(_paEnterTimer); _paEnterTimer = setTimeout(() => root.classList.remove('pa-entering'), 1100);
-}
+// Graphic verification code (the picture on Create an account). A new one is fetched whenever the page opens or the picture is tapped.
+var _capId = '';
+window.loadCaptcha = async function(){
+  const img = $('regCapImg'); if (!img) return;
+  try {
+    const r = await api('/auth/captcha');
+    if (r && r.status === 'success') { _capId = r.id; img.style.backgroundImage = 'url("' + r.image + '")'; }
+  } catch (_) {}
+  const box = $('regCaptcha'); if (box) box.value = '';
+  saSync();
+};
 function showAuthTab(tab){
   const reg = tab === 'register';
-  const changed = ($('registerPane').style.display !== 'none') !== reg;
   $('loginPane').style.display = reg ? 'none' : '';
   $('registerPane').style.display = reg ? '' : 'none';
-  const title = $('authTitle'); if (title) title.textContent = reg ? 'Create Account' : 'Login';
+  const root = $('authScreen'); if (root) root.classList.toggle('sa-reg', reg);
+  const title = $('authTitle'); if (title) title.textContent = reg ? 'Create an account' : 'Log in';
   phoneError('login', ''); phoneError('reg', '');
-  paSyncInvite();
-  if (changed && $('authScreen').style.display !== 'none') paEnter();
+  saPaintWords(); saSync();
+  const sc = $('authScroll'); if (sc) sc.scrollTop = 0;
+  if (reg) loadCaptcha();
   stopSmsCodeListener();
 }
 // The eye on a password box: shows what was typed, and hides it again.
 window.toggleAuthEye = function(btn){
-  const box = btn && btn.closest('.pa-f'), input = box && box.querySelector('input');
+  const box = btn && btn.closest('.sa-f'), input = box && box.querySelector('input');
   if (!input) return;
-  // The Trade Password box is a plain text box drawn as dots (.pa-mask), so Chrome's password manager does not offer to fill a long suggested
-  // password into a 6-digit box; the eye then switches the dots off and on instead of the box's type.
-  const masked = input.classList.contains('pa-mask');
-  const show = masked ? !input.classList.contains('pa-clear') : input.type === 'password';
-  if (masked) input.classList.toggle('pa-clear', show); else input.type = show ? 'text' : 'password';
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
   btn.classList.toggle('shown', show);   // the eye is struck through while the password is hidden, open while it is shown
   btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 };
@@ -554,12 +556,14 @@ function setBtnLoading(id, loading, label, busy){
   const btn = $(id);
   btn.disabled = loading;
   btn.textContent = loading ? (busy || '') : label;
+  if (!loading && (id === 'loginBtn' || id === 'regBtn') && window.saSync) saSync();   // back to pale until the boxes are filled
 }
 function fbErrMsg(e){
   const code = e && e.code || '';
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Incorrect phone number or password.';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Incorrect Credential.';
   if (code === 'auth/user-not-found') return 'No account found for that number.';
-  if (code === 'auth/email-already-in-use') return 'An account with that number already exists.';
+  if (code === 'auth/email-already-in-use') return 'The phone has already been taken.';
+  if (code === 'auth/bad-captcha') return 'The verification code is wrong. Please try again.';
   if (code === 'auth/weak-password') return 'Password must be at least 6 characters.';
   if (code === 'auth/too-many-requests') return 'Too many attempts. Try again shortly.';
   // A weak connection is the commonest real failure here, and without these
@@ -650,9 +654,9 @@ window.doLogin = async function(){
   const pass = $('loginPassword').value;
   loginError('', '');
   if (!phone) return phoneError('login', phoneErrorText());
-  if (!pass) return notify('Missing required parameter');
+  if (!pass) return notify('Please enter your password');
   if (pass.length < 6) return notify('Password must be at least 6 characters');
-  setBtnLoading('loginBtn', true, 'Login', 'Logging in...');
+  setBtnLoading('loginBtn', true, 'Log in', 'Logging in...');
   window._pendingLoginSuccess = true;
   try {
     // Tries this region's address, then the other shape for the same region
@@ -686,13 +690,13 @@ window.doLogin = async function(){
     window._pendingLoginSuccess = false;
     // Only a wrong phone number has a red line (the owner's screen); every other refusal is the centred notice.
     const code = (e && e.code) || '';
-    notify(code === 'auth/invalid-credential' || code === 'auth/wrong-password' ? 'Incorrect phone number or password' : fbErrMsg(e));
-    setBtnLoading('loginBtn', false, 'Login');
+    notify(code === 'auth/invalid-credential' || code === 'auth/wrong-password' ? 'Incorrect Credential.' : fbErrMsg(e));
+    setBtnLoading('loginBtn', false, 'Log in');
   }
   } finally {
     window._loginInProgress = false;
     if (!window._suppressAutofillLogin) window._autofillLoginTried = false;
-    setBtnLoading('loginBtn', false, 'Login');
+    setBtnLoading('loginBtn', false, 'Log in');
   }
 };
 // ── SIGN UP: phone -> OTP -> password -> confirm password ──
@@ -718,18 +722,13 @@ window.doRegister = async function(){
   phoneError('reg', '');
   const phone = cleanPhone($('regPhone').value);
   const pass = $('regPassword').value;
-  const pass2 = $('regPassword2').value;
-  const tradePin = ($('regTradePin').value || '').trim();
-  // Referral code box is prefilled from ?ref= (see captureReferralFromUrl)
-  // but stays editable -- whatever's in the box at submit time wins,
-  // whether that's the link's code, untouched, or something typed by hand.
-  // The invitation code is optional.
+  const capCode = ($('regCaptcha').value || '').trim();
+  // The invitation box is prefilled from ?ref= (see captureReferralFromUrl) but stays editable -- whatever is in it at submit time wins. It is optional.
   const referral = $('regReferral').value.trim();
   if (!phone) return phoneError('reg', phoneErrorText());
-  if (!pass || !pass2 || !tradePin) return regError('Missing required parameter');
+  if (!capCode) return regError('Please enter the verification code');
+  if (!pass) return regError('Please enter your password');
   if (pass.length < 6) return regError('Password must be at least 6 characters');
-  if (pass !== pass2) return regError('The two passwords do not match');
-  if (!/^\d{6}$/.test(tradePin)) return regError('Trade Password must be exactly 6 digits');
   // See firebaseReady(): without the sign-in service there is nothing to
   // create the account with, and the code below would only throw at the member.
   if (!(window.fbCreateUser && window.fbAuth)) {
@@ -740,11 +739,11 @@ window.doRegister = async function(){
   }
   setBtnLoading('regBtn', true, 'Register', 'Processing...');
   STATE.refCode = referral;
-  window._pendingRegPin = tradePin;
+  window._pendingRegPin = '';
   window._pendingRegPhone = phone;
   try {
     const email = phoneToEmail(phone);
-    await window.fbCreateUser(email, pass);
+    await window.fbCreateUser(email, pass, { id: _capId, code: capCode });
     // The browser is asked to save the password only once the sign-up has really finished (finishSignupToLogin), not at this half-way point.
   }
   catch (e) {
@@ -790,6 +789,7 @@ window.doRegister = async function(){
     // /register call, and a "Registration successful" toast on a plain login.
     window._pendingRegPin = ''; window._pendingRegPhone = '';
     regError(fbErrMsg(e));
+    loadCaptcha();   // a verification picture is used up by every try
     setBtnLoading('regBtn', false, 'Register');
   }
 };
@@ -1089,7 +1089,7 @@ function applyBootArtwork(ai, ci){
   // Transparent cut-out icons uploaded in the admin panel (Banners > Icons): { ordergift, downloadapp, ... }, each a PNG data URL or null.
   STATE.icons = (ci.status === 'success' && ci.icons && typeof ci.icons === 'object') ? ci.icons : {};
   applyAuthLogo();
-  applyAuthTagline();
+  saPaintWords();
   applyAuthBackgrounds();
   // The tab pictures and the two floating pictures arrive here, usually after the app is already showing: paint them now, not on the next tab tap.
   try { updateNavIcons(); } catch (_) {}
@@ -1142,33 +1142,12 @@ function applyAuthBackgrounds(){
   const root = document.documentElement;
   // An unset slot yields `none`, so the banner falls back to the brand gradient. The quotes matter for a data URL with odd characters.
   root.style.setProperty('--auth-hero-img', STATE.authHeroImage ? 'url("' + String(STATE.authHeroImage).replace(/"/g, '\\"') + '")' : 'none');
-  // The banner is shown whole, in its own shape (nothing cropped): the box takes the picture's own proportions.
-  if (STATE.authHeroImage) {
-    const probe = new Image();
-    probe.onload = () => { if (probe.naturalWidth && probe.naturalHeight) root.style.setProperty('--auth-hero-ar', probe.naturalWidth + ' / ' + probe.naturalHeight); };
-    probe.src = STATE.authHeroImage;
-  } else root.style.removeProperty('--auth-hero-ar');
-  // The bottom-of-the-banner fade (.auth-hero::after) is switched on only
-  // when there is a banner to fade. Owner: "there should be like whites or
-  // color bleeding into the image of banner uploaded from admin panel." With
-  // no upload the hero is the plain brand gradient, and fading that to white
-  // would restyle a screen he has already signed off on, so the class -- not
-  // the CSS -- is what decides.
-  const hero = $('authHero');
-  if (hero) hero.classList.toggle('has-bg', !!STATE.authHeroImage);
 }
 // The round picture above the Log In / Sign Up forms: the admin's circle logo, else the app logo, else an empty white circle.
 function applyAuthLogo(){
   const el = $('authLogoImg'); if (!el) return;
   const img = STATE.authLogoImage || STATE.brandLogo || '';
   el.style.backgroundImage = img ? 'url("' + String(img).replace(/"/g, '\\"') + '")' : 'none';
-}
-function applyAuthTagline(){
-  const el = $('authTagline');
-  if (!el) return;
-  const tag = (STATE.settings && STATE.settings.brandTagline) || '';
-  el.textContent = tag;
-  el.style.display = tag ? '' : 'none';
 }
 // Bounds how long the loading screen will wait on boot() -- a slow/stuck
 // settings call must never strand a member on the spinner
@@ -1247,7 +1226,7 @@ async function loadAuthSettings(){
 // to discover it by being rejected. Runs whenever the auth screen paints.
 function updateReferralFieldHint(){
   const input = $('regReferral');
-  if (input) input.placeholder = 'Invitation Code';
+  if (input) input.placeholder = 'Invitation code (optional)';
 }
 
 
@@ -1267,7 +1246,7 @@ function onMemberAuth(user){
     notify('Could not open your account. Please try logging in again.');
     hideLoadingScreen();
     $('authScreen').style.display = '';
-    setBtnLoading('loginBtn', false, 'Login');
+    setBtnLoading('loginBtn', false, 'Log in');
   });
 }
 window.addEventListener('snow-auth', ev => onMemberAuth(ev.detail));
@@ -1309,7 +1288,7 @@ async function processMemberAuth(user){
     hideLoadingScreen();
     $('app').style.display = 'none';
     $('authScreen').style.display = '';
-    setBtnLoading('loginBtn', false, 'Login');
+    setBtnLoading('loginBtn', false, 'Log in');
     setBtnLoading('regBtn', false, 'Register');
     // Sign Up needs to know whether a referral code is required BEFORE
     // anyone submits, and boot() (which normally loads settings) only runs
@@ -1473,7 +1452,7 @@ async function abandonUnfinishedSignup(reg){
   $('authScreen').style.display = '';
   showAuthTab('register');
   if (local && $('regPhone')) $('regPhone').value = '0' + local;
-  if ($('regReferral') && STATE.refCode) { $('regReferral').value = STATE.refCode; paSyncInvite(); }
+  if ($('regReferral') && STATE.refCode) { $('regReferral').value = STATE.refCode; }
   setBtnLoading('regBtn', false, 'Register');
   notify((reg.message || 'Your sign-up was not finished.') + ' Complete your sign-up below.');
 }
@@ -1490,7 +1469,7 @@ async function finishSignupToLogin(typedPhone){
   showAuthTab('login');
   if (savedPass) storeCredentialIfPossible(null, savedPass, typedPhone);
   // The Sign Up boxes are emptied a moment AFTER that pane is hidden, so the browser sees the form leave with its values filled in.
-  setTimeout(() => { ['regPhone', 'regPassword', 'regPassword2', 'regTradePin'].forEach(id => { const el = $(id); if (el) el.value = ''; }); }, 1500);
+  setTimeout(() => { ['regPhone', 'regPassword', 'regCaptcha'].forEach(id => { const el = $(id); if (el) el.value = ''; }); }, 1500);
   const ph = $('loginPhone'), pw = $('loginPassword');
   if (ph) ph.value = typedPhone;
   if (pw) pw.value = '';
@@ -1712,24 +1691,23 @@ function hookNavTapBox(){
 }
 
 // The five tab pictures are the admin's cut-out icons (Banners > Icons); a tab whose picture is not uploaded yet shows just its label.
-var NAV_ICON_SLOT = { home: 'navhome', assets: 'navincome', network: 'navteam', promo: 'navshare', account: 'navmy' };
+var NAV_ICON_SLOT = { home: 'navhome', assets: 'navincome', network: 'navteam', account: 'navmy' };
 function updateNavIcons(){
   hookNavTapBox();
   document.querySelectorAll('.navitem').forEach(btn => {
     const key = btn.dataset.nav;
     btn.classList.toggle('active', key === STATE.page);
     const slot = btn.querySelector('.nav-ic');
-    const src = (STATE.icons && STATE.icons[NAV_ICON_SLOT[key]]) || '';
+    const src = shIcon(NAV_ICON_SLOT[key]);
     if (slot && slot.dataset.src !== src) { slot.innerHTML = src ? '<img src="' + esc(src) + '" alt="" draggable="false">' : ''; slot.dataset.src = src; }
   });
+  const app = $('app'); if (app) app.dataset.tab = STATE.page || 'home';
   paintFloats();
 }
-// The two pictures that float at the right of every signed-in page: Order gifts (chest) over Download app. Each is hidden on its own page.
+// The spin wheel floats at the bottom right of the signed-in pages (it opens the Order gifts page).
 function paintFloats(){
   const box = $('ptFloats'); if (!box) return;
-  const ic = STATE.icons || {};
-  const html = (ic.ordergift ? '<button class="pt-fl pt-fl-chest" type="button" onclick="openOrderGiftsPage()" aria-label="Order gifts">' + ptIconHtml('ordergift', 'gift') + '</button>' : '')
-    + (ic.downloadapp ? '<button class="pt-fl pt-fl-app" type="button" onclick="openDownloadPage()" aria-label="Download app">' + ptIconHtml('downloadapp', 'appfloat') + '</button>' : '');
+  const html = '<button class="pt-fl sh-wheel" type="button" onclick="openOrderGiftsPage()" aria-label="Order gifts"><img src="' + esc(shIcon('ordergift')) + '" alt="" draggable="false"></button>';
   if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
 }
 // Keeps balances/team stats quietly current while the app just sits open --
@@ -2081,49 +2059,37 @@ window.closeAnnouncement = function(){
   if (bg) { if (bg.classList.contains('show')) dlgClosed(); bg.classList.remove('show'); }
   if (!isScrollLockOverlayOpen()) unlockBodyScroll();
 };
-// The announcement is one portrait picture (uploaded in the admin panel) with
-// Join Channel and Close under it. Join Channel opens the Telegram group link,
-// or the WhatsApp group link when no Telegram group is set.
+// ── Welcome announcement (the owner's Ship dialog) ──
+// A white card with a light-blue top: the logo and app name, a 3D megaphone, "Platform announcement" (blue), the message (scrolls when long), the
+// "Telegram group / Join the official group" button, and an outlined X under the card. Every word is editable in Admin > Texts.
+var SH_MEGA = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="shMg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5ec2ff"/><stop offset="1" stop-color="#1f6fe0"/></linearGradient><linearGradient id="shMg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bfe1ff"/></linearGradient></defs><path d="M10 27 40 9l5 9-24 17z" fill="url(#shMg1)"/><path d="M40 9c9-3 15 4 11 13l-6-4z" fill="url(#shMg2)"/><ellipse cx="46.5" cy="15" rx="6.5" ry="9" transform="rotate(30 46.5 15)" fill="#fff" opacity=".9"/><path d="M16 33l8 6-3 14c-.3 1.4-2 2-3 1l-9-10z" fill="url(#shMg1)"/><circle cx="55" cy="38" r="2.2" fill="#ffc83d"/><circle cx="50" cy="45" r="1.6" fill="#ffc83d"/></svg>';
+var SH_TG3D = '<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="shTg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd0ff"/><stop offset="1" stop-color="#1d7be0"/></linearGradient></defs><rect x="3" y="5" width="38" height="38" rx="10" fill="url(#shTg1)"/><path fill="#fff" d="M34.6 14.4 12.1 23c-1 .4-1 1.7 0 2l5.4 1.8 2 6.2c.3.8 1.2 1 1.8.5l3-2.8 5.6 4.1c.7.5 1.6.1 1.8-.7l4-18.6c.2-1-.8-1.8-1.9-1.4z"/><path fill="#b9dcf6" d="m19.6 26.2 10-6.4-7.6 7.5-.4 3.7z"/></svg>';
+window.closeAnnouncement = function(){
+  const bg = $('annBg');
+  if (bg) { if (bg.classList.contains('show')) dlgClosed(); bg.classList.remove('show'); }
+  if (!isScrollLockOverlayOpen()) unlockBodyScroll();
+};
 function maybeShowAnnouncement(){
   const s = STATE.settings || {};
-  // The picture is fetched behind the loading screen: wait for it, so the dialog opens once, complete.
-  if (!_artLanded && !STATE.announcementImage) {
-    if (!_annWaiting) { _annWaiting = true; startArtwork().then(() => { _annWaiting = false; if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }); }
-    return;
-  }
-  if (!STATE.announcementImage) {
-    // The pictures are fetched after the loading screen comes down; if they
-    // have not landed yet, open the dialog the moment they do.
-    if (!_artLanded && !_annWaiting) { _annWaiting = true; startArtwork().then(() => { _annWaiting = false; if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }); }
-    return;
-  }
+  const body = Tx('annBody');
+  if (!body.trim()) return;
   const bg = $('annBg'), sheet = $('annSheet');
   if (!bg || !sheet) return;
   const link = s.telegramGroup || '';
+  const logo = STATE.brandLogo ? `<img src="${esc(STATE.brandLogo)}" alt="">` : '';
+  const paras = body.split(/\n+/).map(t => t.trim()).filter(Boolean).map(t => '<p>' + esc(t) + '</p>').join('');
   sheet.innerHTML = `
-    <button class="mg-ann-x" type="button" onclick="closeAnnouncement()" aria-label="Close">${MGI.x}</button>
-    <div class="mg-ann-body">
-      ${STATE.announcementImage ? `<img class="mg-ann-img" src="${esc(STATE.announcementImage)}" alt="">` : ''}
+    <div class="an-card">
+      <div class="an-top"><span class="an-logo">${logo}</span><b class="an-name">${esc(brandName())}</b></div>
+      <span class="an-mega">${SH_MEGA}</span>
+      <div class="an-title">${esc(Tx('annTitle'))}</div>
+      <div class="an-body">${paras}</div>
+      ${link ? `<a class="an-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="closeAnnouncement()"><span class="an-tg">${SH_TG3D}<i>1</i></span><span class="an-jt"><b>${esc(Tx('annJoinTitle'))}</b><em>${esc(Tx('annJoinText'))}</em></span></a>` : ''}
     </div>
-    ${link ? `<a class="mg-ann-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="closeAnnouncement()"><svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path fill="#052e1b" d="M21.5 3.2 2.7 10.5c-.9.4-.9 1.1 0 1.4l4.8 1.5 1.8 5.6c.2.6.8.7 1.2.3l2.6-2.2 4.9 3.6c.9.5 1.6.2 1.8-.9L22.9 4.4c.3-1.3-.5-1.8-1.4-1.2zM9 13.1l9.6-6-7.4 7.2-.3 3.4z"/></svg><span>Join Channel</span></a>` : ''}`;
+    <button class="an-x" type="button" onclick="closeAnnouncement()" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
   bg.classList.add('show');
   lockBodyScroll(); dlgOpened();
-  annGrowIn(sheet);
 }
-// The card appears whole and blank (a short fade and settle), then the picture fades in and then the words (about 0.6 s in all); nothing
-// changes size or position while it opens. A picture not yet decoded is waited for (the card stays invisible) so it never lays out late.
-function annGrowIn(sheet){
-  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const img = sheet.querySelector('.mg-ann-img');
-  const run = () => {
-    sheet.classList.remove('mg-ann-wait');
-    if (!$('annBg').classList.contains('show')) return;
-    sheet.classList.add('mg-ann-grow');
-    setTimeout(() => sheet.classList.remove('mg-ann-grow'), 700);
-  };
-  if (img && !img.complete) { sheet.classList.add('mg-ann-wait'); img.decode().then(run, run); } else run();
-}
-
 // ── HOME ──
 // Cache-first: a page revisit paints instantly from whatever STATE already
 // holds (no network wait, no loading affordance needed), then a background
@@ -2244,37 +2210,40 @@ function mgPicture(p){
 }
 function mgProductOpen(p){ return p.isOpen !== false && !p.comingSoon; }
 function ptMoneyInt(n){ return cur() + ' ' + Math.round(Number(n) || 0).toLocaleString('en-US'); }
+// A product card (Home): name, picture on the left, Quantity limit / Daily income / Total income / Price on the right, a full-width Buy button.
 function vProductCardHtml(p){
   const { cycle, daily, expected } = planFigures(p);
   const limit = Number(p.buyLimit) || 0;
   const owned = vOwnedCount(p.key);
   return `
-  <article class="pt-card" data-key="${esc(p.key)}">
-    <div class="pt-img">${mgPicture(p)}${limit > 0 ? `<span class="pt-tag">${owned}/${limit}</span>` : ''}</div>
-    <div class="pt-main">
-      <h3>${esc(p.name)}</h3>
-      <div class="pt-grid">
-        <div><b>Price</b><i class="pt-fit">${esc(ptMoneyInt(p.price))}</i></div>
-        <div><b>Daily</b><i class="pt-fit">${esc(ptMoneyInt(daily))}</i></div>
-        <div><b>Days</b><i>${cycle}</i></div>
-        <div><b>Total</b><i class="pt-fit">${esc(ptMoneyInt(expected))}</i></div>
-      </div>
-      ${vBuyHtml(p)}
+  <article class="sh-card" data-key="${esc(p.key)}">
+    <h3>${esc(p.name)}</h3>
+    <div class="sh-cbody">
+      <div class="sh-pic">${mgPicture(p)}</div>
+      <dl>
+        <dt>Quantity limit</dt><dd>${limit > 0 ? owned + '/' + limit : 'Unlimited'}</dd>
+        <dt>Daily income</dt><dd>${esc(fmtUGX(daily))}</dd>
+        <dt>Total income</dt><dd>${esc(fmtUGX(expected))}</dd>
+        <dt>Price</dt><dd class="sh-price">${esc(fmtUGX(p.price))}</dd>
+      </dl>
     </div>
+    ${vBuyHtml(p)}
   </article>`;
 }
-// The Buy button keeps every state productCtaHtml() had (open, coming soon,
-// ticking countdown). A product at its purchase limit is a plain disabled button.
-var PT_CART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h3l2.6 12.2h11.1L21 7H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17.5" cy="19.5" r="1.4"/></svg>';
+// Buy shows "Processing" for a moment, then opens that product's details page (where the purchase itself is confirmed).
 function vBuyHtml(p){
   const limit = Number(p.buyLimit) || 0;
-  if (limit > 0 && vOwnedCount(p.key) >= limit) return `<button class="pt-buy off" type="button" disabled>${PT_CART}<span>BUY</span></button>`;
-  if (mgProductOpen(p)) return `<button class="pt-buy" type="button" onclick="openInvestConfirm('${esc(p.key)}',this)">${PT_CART}<span>BUY</span></button>`;
+  if (limit > 0 && vOwnedCount(p.key) >= limit) return `<button class="sh-buy off" type="button" disabled>Buy</button>`;
+  if (mgProductOpen(p)) return `<button class="sh-buy" type="button" onclick="shBuyTap('${esc(p.key)}')">Buy</button>`;
   const at = Number(p.opensAt) || 0;
-  // Not `disabled`: a disabled button swallows the tap, and the screen shows the "Coming soon, please wait" dialog when it is tapped.
-  if (!at || p.openMode === 'soon' || p.comingSoon) return '<button class="pt-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')"><span>Coming Soon</span></button>';
-  return `<button class="pt-buy soon" type="button" onclick="notify('Coming soon, please wait')" data-opens-at="${at}"><span>Coming soon in ${fmtCountdown(at - ptServerNow())}</span></button>`;
+  // Not `disabled`: a disabled button swallows the tap, and the screen shows the "Coming soon, please wait" notice when it is tapped.
+  if (!at || p.openMode === 'soon' || p.comingSoon) return '<button class="sh-buy soon" type="button" onclick="notify(\'Coming soon, please wait\')">Coming soon</button>';
+  return `<button class="sh-buy soon" type="button" onclick="notify('Coming soon, please wait')" data-opens-at="${at}">Coming soon in ${fmtCountdown(at - ptServerNow())}</button>`;
 }
+window.shBuyTap = function(key){
+  notify('Processing', null, 'dark');
+  setTimeout(() => { dismissNotify(); openProductDetail(key); }, 650);
+};
 function vBannerHtml(){
   const st = STATE.settings || {};
   return STATE.homeBanner || homeCarouselSlides()
@@ -2285,8 +2254,8 @@ function mgUnread(){ return (STATE.messages || []).filter(m => !m.read).length; 
 // Channel = the Telegram group (or the WhatsApp group when there is none); Service = customer service.
 window.openContactLink = function(kind){
   const s = STATE.settings || {};
-  const url = kind === 'channel' ? (s.telegramGroup || '') : (s.supportTelegram || '');
-  if (!/^https?:\/\//i.test(String(url))) return notify('No ' + (kind === 'channel' ? 'channel' : 'service') + ' link is set yet.');
+  const url = kind === 'channel' ? (s.telegramChannel || s.telegramGroup || '') : kind === 'group' ? (s.telegramGroup || '') : (s.supportTelegram || '');
+  if (!/^https?:\/\//i.test(String(url))) return notify('No ' + (kind === 'channel' ? 'channel' : kind === 'group' ? 'group' : 'service') + ' link is set yet.');
   window.open(url, '_blank', 'noopener');
 };
 // ── Admin-uploaded cut-out icons and the flip clock (motion and look measured from the owner's screen recordings; CSS in index.html, PT-ANIM block) ──
@@ -2327,28 +2296,45 @@ function ptFlipSettle(d){ d.classList.remove('pt-go'); const v = d.getAttribute(
 
 function homeTabProducts(){ return (STATE.products || []).filter(p => p.active !== false); }
 function homeEmptyHtml(){ return '<div class="pt-noprod">No products available</div>'; }
+var SH_GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.4" fill="none" stroke="#3aa7c9" stroke-width="2.2"/><path d="M1.8 12h20.4M12 1.8c4.2 3.6 4.2 16.8 0 20.4M12 1.8c-4.2 3.6-4.2 16.8 0 20.4M4 6.8h16M4 17.2h16" stroke="#3aa7c9" stroke-width="1.7" fill="none"/></svg>';
+// The default picture of an icon slot: the owner's own artwork shipped in /img, replaced by whatever the admin uploads for that slot.
+var SH_ICON_DEFAULT = { navhome: '/img/nav-home.png', navincome: '/img/nav-invest.png', navteam: '/img/nav-team.png', navmy: '/img/nav-mine.png',
+  recharge: '/img/tile-deposit.png', withdraw: '/img/tile-withdraw.png', service: '/img/tile-service.png', about: '/img/tile-about.png', ordergift: '/img/wheel.png' };
+var SH_BARS_D = '<svg viewBox="0 0 22 20" aria-hidden="true"><rect x="1" y="10" width="5.2" height="10" rx="1.2" fill="#d9520f"/><rect x="8.4" y="5" width="5.2" height="15" rx="1.2" fill="#d9520f"/><rect x="15.8" y="0" width="5.2" height="20" rx="1.2" fill="#d9520f"/></svg>';
+var SH_WALLET_W = '<svg viewBox="0 0 24 22" aria-hidden="true"><path fill="#fff" d="M2.5 5.2A3.2 3.2 0 0 1 5.7 2h11.1c1 0 1.8.8 1.8 1.8v1.4h1.1c1.1 0 2 .9 2 2v10.6c0 1.2-1 2.2-2.2 2.2H5.7a3.2 3.2 0 0 1-3.2-3.2z"/><rect x="14.6" y="9.4" width="8.3" height="5.4" rx="1.7" fill="#fff" stroke="#d8520e" stroke-width="1.1"/><circle cx="17.6" cy="12.1" r="1.1" fill="#d8520e"/></svg>';
+function shIcon(slot){ return (STATE.icons && STATE.icons[slot]) || SH_ICON_DEFAULT[slot] || ''; }
+function shTopBar(){
+  const logo = STATE.brandLogo ? `<img src="${esc(STATE.brandLogo)}" alt="">` : '';
+  return `<header class="sh-top"><span class="sh-brand">${logo}<b>${esc(brandName())}</b></span><button class="sh-globe" type="button" onclick="openLanguagePage()" aria-label="Language">${SH_GLOBE}</button></header>`;
+}
 function paintHome(){
-  // A product the admin switched off (Active unticked) is not offered on Home; owners still see it on Income.
+  // A product the admin switched off (Active unticked) is not offered on Home; owners still see it on Invest.
   const products = (STATE.products || []).filter(p => p.active !== false);
-  const quick = (slot, label, fn) => `<button type="button" onclick="${fn}">${ptIconHtml(slot, '', 'pt-qi') || '<span class="pt-qi pt-qi-empty"></span>'}<span>${label}</span></button>`;
+  const acc = STATE.account || {};
+  const tile = (slot, label, fn) => `<button type="button" class="sh-tile" onclick="${fn}"><img src="${esc(shIcon(slot))}" alt="" draggable="false"><span>${label}</span></button>`;
   const html = `
-<div class="v-page pt-home">
-  ${vBannerHtml()}
-  <div class="pt-quick">
-    ${quick('recharge', 'Recharge', 'openDepositSheet()')}${quick('withdraw', 'Withdraw', 'openWithdrawSheet()')}${quick('service', 'Service', "openContactLink('service')")}${quick('channel', 'Channel', "openContactLink('channel')")}
+<div class="sh-home">
+  ${shTopBar()}
+  <div class="sh-hbody">
+    ${vBannerHtml()}
+    <div class="sh-cards">
+      <div class="sh-c sh-c-bal"><span class="sh-cl">TOTAL BALANCE${SH_WALLET_W}</span><b id="homeWalletBalance">${esc(fmtUGX(acc.walletBalance))}</b></div>
+      <div class="sh-c"><span class="sh-cl">TODAY'S INCOME${SH_BARS_D}</span><b id="homeTodayIncome">${esc(fmtUGX(ptTodayIncome()))}</b></div>
+    </div>
+    <div class="sh-tiles">
+      ${tile('recharge', 'Deposit', 'openDepositSheet()')}${tile('withdraw', 'Withdraw', 'openWithdrawSheet()')}${tile('service', 'Service', 'openCustomerService()')}${tile('about', 'About US', 'openAboutPage()')}
+    </div>
+    <div class="sh-lhead"><h2>${esc(Tx('homeListTitle'))}</h2><em>${esc(Tx('homeNote'))}</em></div>
+    <div class="sh-list" id="homeProducts">${products.length ? products.map(vProductCardHtml).join('') : (STATE.products ? '<div class="pt-noprod">No products available</div>' : _productsLoadFailed ? '<div class="pt-noprod bad" role="button" onclick="retryLoad(\'products\')">Could not load. Tap to try again.</div>' : '<div class="pt-noprod">Loading...</div>')}</div>
   </div>
-  <div class="pt-list" id="homeProducts">${products.length ? products.map(vProductCardHtml).join('') : (STATE.products ? '<div class="pt-noprod">No products available</div>' : _productsLoadFailed ? '<div class="pt-noprod bad" role="button" onclick="retryLoad(\'home\')">Failed to load products</div>' : '')}</div>
 </div>`;
   const host = $('pageHost');
-  // The same markup as what is already on screen: nothing to redraw (a redraw restarts the pop, the banner carousel and the Buy glow).
-  if (html === _lastHomeHtml && host.firstElementChild && host.firstElementChild.classList.contains('pt-home')) return;
+  // The same markup as what is already on screen: nothing to redraw (a redraw restarts the banner carousel and throws away the scroll position).
+  if (html === _lastHomeHtml && host.firstElementChild && host.firstElementChild.classList.contains('sh-home')) return;
   _lastHomeHtml = html;
   host.innerHTML = html;
-  // A repaint while the icons are still popping in carries on from where the pop was (negative animation delay), it does not start it over.
-  if (host.classList.contains('pt-popin')) host.style.setProperty('--pop-skip', ((performance.now() - _popStart) / 1000).toFixed(3) + 's');
   startHomeCarousel();
   startProductCountdowns();
-  ptFitValues();
 }
 // A money figure that is too wide for its cell is made smaller until it fits (UGX amounts of millions are long).
 var PT_FIT_SEL = '.pt-fit, .pt-grid i, .pt-lvg b, .pt-tstat b, .pt-inc i, .pt-mystat b, .pt-tl b, .pt-rb b, .pt-tier header b';
@@ -2377,6 +2363,7 @@ function ptFitValues(){
 })();
 function patchHomeBalances(){
   const account = STATE.account || {};
+  { const ti = $('homeTodayIncome'); if (ti) ti.textContent = fmtUGX(ptTodayIncome()); }
   for (const [id, key] of [['homeWalletBalance','walletBalance'], ['homeTotalEarned','totalEarned'], ['homeTotalDeposited','totalDeposited'], ['homeTotalWithdrawn','totalWithdrawn']]) {
     const el = $(id);
     if (el) el.textContent = fmtUGX(account[key]);
@@ -3320,8 +3307,8 @@ async function finishWalletSave(){
 // dialog -- used by the insufficient-balance path to send them to Deposit.
 // It is one-shot and cleared on close, so a later plain notify() can never
 // inherit a stale callback.
-var PT_NOTICE_BAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10.2"/><path d="M8.7 8.7l6.6 6.6M15.3 8.7l-6.6 6.6"/></svg>';
-var PT_NOTICE_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10.2"/><path d="M7.9 12.4l2.9 2.9 5.4-5.8"/></svg>';
+var PT_NOTICE_BAD = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#f0b87c" stroke-width="4"/><path d="M24 12.5v15" stroke="#f0b87c" stroke-width="4.4" stroke-linecap="round"/><circle cx="24" cy="34.5" r="2.7" fill="#f0b87c"/></svg>';
+var PT_NOTICE_OK = '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#2bb585" stroke-width="3.4"/><path d="M14.5 24.8l6.7 6.7 12.5-13.5" fill="none" stroke="#2bb585" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 var _notifyOnClose = null;
 var _notifyTimer = null;
 function dismissNotify(){
@@ -3329,12 +3316,17 @@ function dismissNotify(){
   $('notifyBg').classList.remove('show');
   _notifyOnClose = null;
 }
-window.notify = function(message, onClose){
+window.notify = function(message, onClose, kind){
   $('notifyMsg').textContent = String(message || '');
   // Good news gets the circled tick, everything else the circled cross (the owner's refusal notice).
   const good = /success|✓|copied|saved|done|now running|redeemed|submitted|sent|changed|processing|updated|claimed|unlocked|bound|added to your wallet/i.test(String(message || '')) && !/not |fail|could not|cannot|insufficient|invalid|incorrect|wrong|isn't|already|status changed|bind it|add a payout|need /i.test(String(message || ''));
   const ic = $('notifyIc');
   if (ic) { ic.innerHTML = good ? PT_NOTICE_OK : PT_NOTICE_BAD; ic.className = 'notify-ic ' + (good ? 'ok' : 'err'); }
+  // Three looks, as on the owner's screens: a black pill on Login / Create an account, a dark square for a missing box (kind 'dark'), and the white card (orange "!"
+  // ring for a refusal, green tick ring for good news).
+  const nb = $('notifyBg'), onAuth = $('authScreen') && $('authScreen').style.display !== 'none';
+  nb.classList.toggle('n-pill', !!onAuth && kind !== 'dark'); nb.classList.toggle('n-dark', kind === 'dark' && !onAuth);
+  nb.classList.toggle('n-good', !!good && !onAuth && kind !== 'dark');
   _notifyOnClose = typeof onClose === 'function' ? onClose : null;
   if (_notifyTimer) { clearTimeout(_notifyTimer); _notifyTimer = null; }
   $('notifyBg').classList.add('show');
@@ -4043,9 +4035,53 @@ function maybeAnnounceOnEntry(){
   clearTimeout(_annNavTimer);
   _annNavTimer = setTimeout(() => { if (!isAnyOverlayOpen()) maybeShowAnnouncement(); }, PT_ANN_AFTER_ICONS);
 }
-function openSheet(title, bodyHtml){
+// ── Product details (Buy on Home opens it) ──
+window.openProductDetail = function(key){
+  const p = (STATE.products || []).find(x => x.key === key); if (!p) return;
+  const { cycle, daily, expected } = planFigures(p);
+  const limit = Number(p.buyLimit) || 0, owned = vOwnedCount(p.key);
+  const desc = (p.description && String(p.description).trim()) || Tx('productDesc');
+  const open = mgProductOpen(p) && !(limit > 0 && owned >= limit);
+  openSheet('Product details', `
+    <div class="pd-page">
+      <div class="pd-pic">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : '<span class="pd-nopic"></span>'}</div>
+      <h2>Product description</h2>
+      <p class="pd-desc">${esc(desc)}</p>
+      <div class="pd-stats">
+        <div><i>Daily income</i><b>${esc(fmtUGX(daily))}</b></div><div><i>Total income</i><b>${esc(fmtUGX(expected))}</b></div>
+        <div><i>Cycle</i><b>${cycle} days</b></div><div><i>Purchase limit</i><b>${limit > 0 ? owned + '/' + limit : 'Unlimited'}</b></div>
+      </div>
+      <div class="pd-price"><span>Price</span><b>${esc(fmtUGX(p.price))}</b></div>
+      <button class="pd-buy" type="button" ${open ? `onclick="openInvestConfirm('${esc(p.key)}',this)"` : 'disabled'}>Buy</button>
+    </div>`);
+};
+// ── Customer service page ──
+var SH_TG = '<svg viewBox="4.2 5.6 13.6 12.4" aria-hidden="true"><path fill="#fff" d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>';
+var SH_CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 15.5 12 9 18.5"/></svg>';
+window.openCustomerService = function(){
+  const s = STATE.settings || {};
+  const row = (kind, title, text) => `<a class="cs-card" href="#" onclick="openContactLink('${kind}');return false;"><span class="cs-tg">${SH_TG}</span><span class="cs-tx"><b>${esc(title)}</b><i>${esc(text)}</i></span><span class="cs-go">${SH_CHEV}</span></a>`;
+  openSheet('Customer service', `
+    <div class="cs-page">
+      <div class="cs-hero"><img class="cs-agent" src="${esc((STATE.icons && STATE.icons.csagent) || '/img/agent.png')}" alt=""><div class="cs-ht"><b>${esc(Tx('csHeroTitle'))}</b><b>${esc(Tx('csHeroHours'))}</b><p>${esc(Tx('csHeroText'))}</p></div></div>
+      ${row('service', Tx('csServiceTitle'), Tx('csServiceText'))}
+      ${row('group', Tx('csGroupTitle'), Tx('csGroupText'))}
+      ${row('channel', Tx('csChannelTitle'), Tx('csChannelText'))}
+    </div>`);
+};
+// ── Select Language: one row (English), a page that slides in from the left ──
+var SH_FLAG_UK = '<svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="shUk"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0 60,30M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 60,30M60,0 0,30" clip-path="url(#shUk)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></svg>';
+window.openLanguagePage = function(){
+  openSheet('Select Language', `<div class="sh-langhead"><h2>Select Language</h2><button type="button" onclick="closeSheet()" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div>
+    <button type="button" class="sh-lang-row" onclick="closeSheet()">${SH_FLAG_UK}<span>English</span><svg class="tick" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg></button>`, { cls: 'sh-lang sh-pale', noHead: true });
+};
+function openSheet(title, bodyHtml, opts){
   dismissNotify();
-  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head');
+  $('sheetBg').classList.remove('v-rec-page', 'mg-nohead', 'mg-chest-page', 'pt-pale-head', 'sh-lang', 'sh-pale', 'sh-white', 'sh-nohead', 'sh-page');
+  // opts.cls: Ship page looks ('sh-pale' near-white page, 'sh-white', 'sh-lang' slides in from the left); opts.noHead: the page draws its own header.
+  $('sheetBg').classList.add('sh-page');
+  if (opts && opts.cls) String(opts.cls).split(' ').forEach(c => c && $('sheetBg').classList.add(c));
+  if (opts && opts.noHead) $('sheetBg').classList.add('sh-nohead');
   document.body.dataset.sheet = ({ 'Order Gifts': 'gifts', 'Download App': 'download', 'About Us': 'about', 'Deposit': 'deposit', 'Withdraw': 'withdraw' })[title] || '';
   $('sheetTitle').textContent = title;
   const hc = $('sheetCount'); if (hc) hc.style.display = 'none';
