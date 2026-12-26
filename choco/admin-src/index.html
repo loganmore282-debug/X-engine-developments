@@ -313,6 +313,11 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   tbody tr:last-child td{border-bottom:0}
   tr.clickable{cursor:pointer}
   tr.clickable:hover{background:rgba(238,187,74,.12)}
+  .tx-ty{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+  .tx-am{font-weight:700;white-space:nowrap}.tx-am.in{color:var(--ok)}.tx-am.out{color:var(--danger)}.tx-am.mut{color:var(--sub)}.tx-am.off{color:var(--sub);text-decoration:line-through}
+  .tx-who{display:inline-block;min-width:0}.tx-who small{display:block;color:var(--sub);font-size:11.5px}
+  .tx-go{width:15px;height:15px;color:var(--sub);flex:none;margin-left:-6px;vertical-align:middle}
+  tr.clickable:focus-visible{outline:2px solid var(--gold,#d6a93a);outline-offset:-2px}tr.busy{opacity:.55}
   .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
   .pill-tag{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:var(--r-pill);font-size:11px;font-weight:800;white-space:nowrap;letter-spacing:.01em}
   .t-ok{background:var(--ok-bg);color:var(--ok)}
@@ -447,6 +452,8 @@ window.addEventListener('appinstalled', function(){ window._adminInstallPrompt =
   /* tables turn into readable cards on phones (cells are labelled by the small script at the end of the page) */
   @media (max-width:700px){
     .panel-card.table-scroll:has(>table.stack){background:none;box-shadow:none;padding:0;overflow:visible}
+    .panel-card .table-scroll:has(>table.stack){margin:0 -12px;padding:4px 12px;max-width:none}
+    .tx-who{margin-left:auto}
     table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
     table.stack thead{display:none}
     table.stack tr{background:linear-gradient(180deg,#fffdf7,var(--card));border-radius:var(--r-lg);box-shadow:var(--sh-card);margin:0 0 10px;padding:4px 14px}
@@ -698,6 +705,13 @@ const TX_LABELS = {
   statement: 'Statement downloaded',
   salary: 'Salary', wheel: 'Lucky Draw prize', points_exchange: 'Points exchange', points_redeem: 'Points reward', purchase_cashback: 'Purchase cashback', invite_bonus: 'Invite bonus',
 };
+// A recharge or withdrawal that did not go through keeps a ledger amount of 0 (the money sums read it), so show what was tried, without a plus or minus.
+function txTried(t){ const m = /\(([^)]*\d[^)]*)\)\s*$/.exec(t.description||''); return Math.abs(Number(t.displayAmount)||0) || (m ? Number(m[1].replace(/[^\d]/g,''))||0 : 0) || Math.abs(Number(t.amount)||0); }
+function txState(t){ const s=String(t.status||'').toLowerCase(); return ['failed','declined','cancelled','rejected','expired'].includes(s) ? 'bad' : ['pending','processing','initiating','awaiting_verification','review'].includes(s) ? 'wait' : ''; }
+function txTypeHtml(t){ return `<span class="tx-ty">${esc(txLabel(t.type))}${txState(t)?' '+statusPill(t.status):''}</span>`; }
+function txAmountHtml(t, rk){ const st=txState(t), a=Number(t.amount)||0;
+  if(st==='bad') return `<span class="tx-am off">${ugx(txTried(t), rk)}</span>`;
+  return `<span class="tx-am ${st==='wait'||!a?'mut':a>0?'in':'out'}">${st==='wait'||!a?'':a>0?'+':'−'}${ugx(Math.abs(a), rk)}</span>`; }
 function txLabel(type){ return TX_LABELS[type] || (type ? type.replace(/_/g,' ') : ''); }
 // Keep this exact list in sync with NUMBER_FONT_OPTIONS in server.js (the
 // save-time allowlist) and NUMBER_FONT_STACKS in the user app's
@@ -1410,7 +1424,8 @@ async function renderDashboard(){
     </div>
     <div class="panel-card">
       <h2 class="sec" style="margin-top:0">Recent transactions</h2>
-      <div class="table-scroll"><table><thead><tr><th>When</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="3">${spinnerHtml()}</td></tr></tbody></table></div>
+      <p class="muted" style="margin:-4px 0 10px">Tap a transaction to see the member who made it.</p>
+      <div class="table-scroll"><table><thead><tr><th>When</th><th>Member</th><th>Type</th><th>Amount</th></tr></thead><tbody id="dashTx"><tr><td colspan="4">${spinnerHtml()}</td></tr></tbody></table></div>
     </div>`;
   api('/admin/features/reports').then(rp=>{
     if(staleTab('dashboard') || !rp || rp.status!=='success') return;
@@ -1426,12 +1441,16 @@ async function renderDashboard(){
       <div class="stat"><div class="n">${rp.wheel.wins||0}</div><div class="l">Lucky Draw wins</div></div></div>`;
     const first = $('content').querySelector('.panel-card'); if (first) $('content').insertBefore(host, first); else $('content').appendChild(host);
   }).catch(()=>{});
-  const r = await api('/admin/transactions/list', { limit: 12 });
+  const r = await api('/admin/transactions/list', { limit: 12, withUsers: true });
   if(staleTab('dashboard')) return;
   const list = (r.transactions || []).slice(0, 12);
   $('dashTx').innerHTML = list.length ? list.map(t=>`
-    <tr><td>${fdate(t.createdAt)}</td><td>${esc(txLabel(t.type))}</td>
-    <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700">${(t.amount||0)>=0?'+':'−'}${ugx(Math.abs(t.amount||0), t.regionKey)}</td></tr>`).join('') : '<tr><td colspan="3" class="empty">No transactions</td></tr>';
+    <tr class="${t.userId?'clickable':''}"${t.userId?` data-uid="${esc(t.userId)}" role="button" tabindex="0"`:''}><td>${fdate(t.createdAt)}</td><td>${t.userId?`<span class="tx-who"><b>${esc(t.userPhone||t.userName||'Deleted user')}</b>${t.userPhone&&t.userName?`<small>${esc(t.userName)}</small>`:''}</span>${t.userPhone||t.userName?'<svg class="ic tx-go" aria-hidden="true"><use href="#i-chevron-right"/></svg>':''}`:''}</td><td>${txTypeHtml(t)}</td>
+    <td>${txAmountHtml(t, t.regionKey)}</td></tr>`).join('') : '<tr><td colspan="4" class="empty">No transactions</td></tr>';
+  $('dashTx').querySelectorAll('tr[data-uid]').forEach(tr=>{
+    const go = async()=>{ if(tr.classList.contains('busy')) return; tr.classList.add('busy'); try { await openUser(tr.dataset.uid); } finally { tr.classList.remove('busy'); } };
+    tr.addEventListener('click', go); tr.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } });
+  });
 }
 function statusPill(s){
   s=String(s||'success').toLowerCase();
@@ -1962,8 +1981,8 @@ async function openUser(uid){
     <h4 style="margin:18px 0 8px;font-size:14px">Recent transactions</h4>
     <div class="table-scroll" style="max-height:230px"><table><tbody id="userTx"><tr><td>${spinnerHtml()}</td></tr></tbody></table></div>`);
   const tx=(r.transactions||[]).slice(0,25);
-  $('userTx').innerHTML = tx.length?tx.map(t=>`<tr><td style="white-space:nowrap">${fdate(t.createdAt)}</td><td>${esc(txLabel(t.type))}</td>
-    <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700;white-space:nowrap;text-align:right">${(t.amount||0)>=0?'+':'−'}${ugx(Math.abs(t.amount||0))}</td></tr>`).join(''):'<tr><td class="empty">No transactions</td></tr>';
+  $('userTx').innerHTML = tx.length?tx.map(t=>`<tr><td style="white-space:nowrap">${fdate(t.createdAt)}</td><td>${txTypeHtml(t)}</td>
+    <td style="text-align:right">${txAmountHtml(t)}</td></tr>`).join(''):'<tr><td class="empty">No transactions</td></tr>';
   if($('grantAsset')){
     // One id per opened modal: a double tap or a retry of the same activation
     // is recognised by the server and creates only one plan.
@@ -3134,9 +3153,9 @@ function drawTxns(){
   const q=($('txSearch')?.value||'').toLowerCase().trim();
   if(q) list=list.filter(t=>(t.description||'').toLowerCase().includes(q)||(t.type||'').includes(q)||(t.userId||'').toLowerCase().includes(q)||(t.ref||'').toLowerCase().includes(q));
   $('txRows').innerHTML = list.length?list.map(t=>`
-    <tr class="${t.userId?'clickable':''}" ${t.userId?`data-uid="${esc(t.userId)}"`:''}><td>${fdate(t.createdAt)}</td><td>${esc(txLabel(t.type))}</td><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.description||'')}</td>
+    <tr class="${t.userId?'clickable':''}" ${t.userId?`data-uid="${esc(t.userId)}"`:''}><td>${fdate(t.createdAt)}</td><td>${t.type==='statement'?esc(txLabel(t.type)):txTypeHtml(t)}</td><td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.description||'')}</td>
     <td style="font-family:monospace;font-size:12px;white-space:nowrap">${esc(t.ref||'Not set')}</td>
-    <td style="color:${(t.amount||0)>=0?'var(--ok)':'var(--danger)'};font-weight:700;white-space:nowrap">${t.type==='statement'?'—':((t.amount||0)>=0?'+':'−')+ugx(Math.abs(t.amount||0), t.regionKey)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No transactions</td></tr>';
+    <td>${t.type==='statement'?'—':txAmountHtml(t, t.regionKey)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No transactions</td></tr>';
   document.querySelectorAll('#txRows tr[data-uid]').forEach(tr=>tr.addEventListener('click',()=>openUser(tr.dataset.uid)));
 }
 // Live-refresh counterpart to renderTransactions() -- see
@@ -4288,6 +4307,8 @@ const ADMIN_LANG_ROWS = [
   ['Referred by', 'Yayitibwa', 'Alialikwa na', 'Parrainé par', 'Yatumiwe na', 'Yayetsirwe'],
   ['Paid from', 'Yasasulwa okuva', 'Imelipwa kutoka', 'Payé depuis', 'Byishyuwe biva', 'Kishashuriirwe kuruga'],
   ['Paid to', 'Yasasulwa eri', 'Imelipwa kwa', 'Payé à', 'Byishyuwe kuri', 'Kishashuriirwe ahari'],
+  ['Tap a transaction to see the member who made it.', '', '', 'Touchez une transaction pour voir le membre concerné.', '', ''],
+  ['Deleted user', '', '', 'Compte supprimé', '', ''],
   ['Processing', 'Kirongoosebwa', 'Inashughulikiwa', 'En traitement', 'Birimo gutunganywa', 'Nikikorwaho'],
   ['Check-in', 'Okukyalira', 'Kuhudhuria', 'Pointage', 'Kwiyandikisha', 'Okwoleka'],
   ['Commissions', 'Ssente z\'okuyita', 'Kamisheni', '=', 'Komisiyo', 'Sente z\'okweta'],

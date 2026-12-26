@@ -11473,7 +11473,14 @@ app.post('/admin/transactions/list', async (req, res) => {
     // share of a truncated page happens to be small would be a lie.
     const truncated = raw.length >= TX_ADMIN_LIST_LIMIT;
     const want = adminRegionFilter(req);
-    const transactions = scopeRowsToRegion(raw, want, want ? await adminUserRegions() : null);
+    let transactions = scopeRowsToRegion(raw, want, want ? await adminUserRegions() : null);
+    // The dashboard shows who made each of its few rows; the big list does not ask, so it never pays for up to 5,000 look-ups.
+    if (req.body.withUsers === true) {
+      transactions = transactions.slice(0, 50);
+      const ids = [...new Set(transactions.map(t => t.userId).filter(Boolean))], who = new Map();
+      await Promise.all(ids.map(async id => { const s = await db.collection('users').doc(String(id)).get(); if (s.exists) who.set(id, s.data()); }));
+      transactions = transactions.map(t => { const u = who.get(t.userId); return u ? { ...t, userPhone: u.phone || '', userName: u.name || '' } : t; });
+    }
     res.json({ status: 'success', transactions, truncated, regionKey: want || 'all' });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
