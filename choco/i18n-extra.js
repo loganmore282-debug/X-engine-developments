@@ -37,7 +37,7 @@ const exact = {
   'That picture cannot be used. Choose another one.': 'Cette image ne peut pas être utilisée. Choisissez-en une autre.',
   'That reward does not exist.': "Cette récompense n'existe pas.",
   'That token code is not valid.': "Ce code de jeton n'est pas valide.",
-  'The PIN must be 4 to 6 digits.': 'Le code PIN doit comporter 4 à 6 chiffres.',
+  'The PIN must be 4 digits.': 'Le code PIN doit comporter 4 chiffres.',
   'The draw has not opened yet. Come back at {0}.': "Le tirage n'est pas encore ouvert. Revenez à {0}.",
   'The lucky draw is not available right now.': "Le tirage chanceux n'est pas disponible pour le moment.",
   'The minimum to exchange is {0} points.': 'Le minimum à échanger est de {0} points.',

@@ -23,7 +23,7 @@ const FRENCH = /[àâçéèêëîïôùûœ]|\b(vous|votre|code)\b/i;
   r = await wd(ug); h.ok(r.s === 400 && r.j.code === 'PIN_NOT_SET' && /Set your withdrawal PIN/.test(r.j.message), 'a member without a PIN is told to set one', r.j);
   r = await wd(ci); h.ok(r.s === 200, 'Cote d Ivoire is unaffected', r.j); await clearW(ci);
   // setting
-  for (const [pin, code] of [['123', 'INVALID_PIN'], ['1234567', 'INVALID_PIN'], ['12ab', 'INVALID_PIN'], ['', 'INVALID_PIN'], ['1111', 'WEAK_PIN'], ['000000', 'WEAK_PIN']]) { r = await h.post(ug, '/account/withdrawal-pin', { pin }); h.ok(r.s === 400 && r.j.code === code, 'refuse PIN "' + pin + '"', r.j); }
+  for (const [pin, code] of [['123', 'INVALID_PIN'], ['1234567', 'INVALID_PIN'], ['123456', 'INVALID_PIN'], ['12345', 'INVALID_PIN'], ['12ab', 'INVALID_PIN'], ['', 'INVALID_PIN'], ['1111', 'WEAK_PIN'], ['0000', 'WEAK_PIN']]) { r = await h.post(ug, '/account/withdrawal-pin', { pin }); h.ok(r.s === 400 && r.j.code === code, 'refuse PIN "' + pin + '"', r.j); }
   r = await h.post(ug, '/account/withdrawal-pin', { pin: '4821' }); h.eq(r.s, 200, 'set 4821');
   r = await h.get(ug, '/account/withdrawal-pin'); h.eq(r.j.set, true, 'now set'); h.eq((await h.account(ug)).withdrawalPinSet, true, '/account says so');
   const doc = await (async () => { let out; await h.withDb(async st => { out = await st.collection('users').findOne({ _id: ug.uid }); }); return out; })();

@@ -197,8 +197,8 @@ async function additionalControls() {
   const db=makeDb({withdrawals}),processed=[];
   const {c}=context(db,{DEFAULT_REGION_KEY:'ug',REGION_KEYS:['ug'],withRegion:async(_k,fn)=>fn(),normRegionKey:k=>String(k||''),regionOfUser:async()=>'',tsMillis:t=>+t,
     getSettings:async()=>({autoApproveWithdrawalsEnabled:true,autoApproveMaxAmount:10000}),
-    processWithdrawalCore:async id=>{processed.push(id);}});
-  vm.runInContext(section('async function autoApproveWithdrawalsTick(', "app.get('/admin/payments/sync'"),c);
+    processWithdrawalCore:async id=>{processed.push(id);return {code:200};}});
+  vm.runInContext(section('const _autoWait = ', "app.get('/admin/payments/sync'"),c);
   await c.autoApproveWithdrawalsTick();
   assert.deepEqual(processed,['legacy']);
   vm.runInContext(section('function walletLedgerAmount(', "app.post('/admin/user/repair-wallet'"),c);

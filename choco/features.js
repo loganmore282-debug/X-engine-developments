@@ -857,7 +857,7 @@ module.exports = function install(ctx) {
   app.post('/account/withdrawal-pin', wrap(async (req, res) => {
     const m = await member(req, res); if (!m) return;
     const pin = String(req.body.pin == null ? '' : req.body.pin);
-    if (!/^\d{4,6}$/.test(pin)) return fail(res, 400, 'INVALID_PIN', T('The PIN must be 4 to 6 digits.'));
+    if (!/^\d{4}$/.test(pin)) return fail(res, 400, 'INVALID_PIN', T('The PIN must be 4 digits.'));
     if (weakPin(pin)) return fail(res, 400, 'WEAK_PIN', T('That PIN is too easy to guess. Do not use the same digit every time.'));
     if (m.u.transactionPinHash) {
       const chk = await checkWithdrawalPin(m.uid, req.body.oldPin);
@@ -871,7 +871,7 @@ module.exports = function install(ctx) {
     const sett = await getSettings();
     if (sett.otpVerificationEnabled === false) return fail(res, 503, 'OTP_DISABLED', T('Please contact Support to reset your PIN.'));
     const pin = String(req.body.pin == null ? '' : req.body.pin);
-    if (!/^\d{4,6}$/.test(pin)) return fail(res, 400, 'INVALID_PIN', T('The PIN must be 4 to 6 digits.'));
+    if (!/^\d{4}$/.test(pin)) return fail(res, 400, 'INVALID_PIN', T('The PIN must be 4 digits.'));
     if (weakPin(pin)) return fail(res, 400, 'WEAK_PIN', T('That PIN is too easy to guess. Do not use the same digit every time.'));
     const ok = await ctx.consumeOtpTicket(String(req.body.ticket || ''), ctx.cleanPhone(m.u.phone || ''), 'pin');
     if (!ok) return fail(res, 400, 'OTP_REQUIRED', T('Please verify your phone number first.'));

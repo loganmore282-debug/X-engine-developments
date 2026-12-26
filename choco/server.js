@@ -6049,7 +6049,8 @@ async function reconcileBankpayPayouts() {
     const cfg = bankpayCfg(await getSettings());
     if (!cfg) return 0;
     const snap = await db.collection('withdrawals').where('status', 'in', ['sending', 'processing']).where('payoutMethod', '==', 'bankpay').limit(200).get();
-    for (const d of snap.docs.slice(0, 60)) {
+    // the longest unchecked first, so more than 60 open payouts all get their turn
+    for (const d of snap.docs.slice().sort((a, b) => (Number(a.data().bankpayCheckedAt) || 0) - (Number(b.data().bankpayCheckedAt) || 0)).slice(0, 60)) {
       const w = d.data();
       if (!w.bankpayOrderId || _withdrawInFlight.has(d.id)) continue;
       const q = await bankpay.queryPayout(cfg, w.bankpayOrderId);
@@ -10497,7 +10498,7 @@ app.post('/admin/user/reset-payout-pin', async (req, res) => {
   const userId = String(req.body.userId || '');
   const newPin = String(req.body.newPin || '');
   if (!userId) return res.status(400).json({ status: 'error', message: 'userId required' });
-  if (!/^\d{4,6}$/.test(newPin)) return res.status(400).json({ status: 'error', message: 'The PIN must be 4 to 6 digits.' });
+  if (!/^\d{4}$/.test(newPin)) return res.status(400).json({ status: 'error', message: 'The PIN must be 4 digits.' });   // the app's keypad takes exactly four
   if (/^(\d)\1+$/.test(newPin)) return res.status(400).json({ status: 'error', message: 'That PIN is too easy to guess. Choose digits that are not all the same.' });
   try {
     const ref = db.collection('users').doc(userId);
@@ -12673,6 +12674,18 @@ function runReconciler() {
 // and each region's own interval and safety cap apply to its own members'
 // withdrawals. A withdrawal with no regionKey (raised before regions existed)
 // belongs to the founding region.
+// A payout the gateway (or a rule) refused is not asked for again every 10 seconds: the wait grows 1, 2, 5, 15, then 30 minutes. The reason is written on the row
+// (autoNote) so the admin sees why it is still Pending. Sending by hand from the panel is never held back by this.
+const _autoWait = new Map(); // withdrawalId -> { n, until }
+const AUTO_WAIT_MIN = [1, 2, 5, 15, 30];
+async function autoSendOne(id, ref) {
+  let r; try { r = await processWithdrawalCore(id, 'auto-approve'); } catch (e) { console.error('Auto-approve error:', e.message); r = { code: 500, body: { message: e.message } }; }
+  if (r && r.code === 200) { _autoWait.delete(id); return; }
+  const n = ((_autoWait.get(id) || {}).n || 0) + 1;
+  if (_autoWait.size > 5000) _autoWait.clear();
+  _autoWait.set(id, { n, until: Date.now() + AUTO_WAIT_MIN[Math.min(n, AUTO_WAIT_MIN.length) - 1] * 60000 });
+  await ref.updateIf({ status: 'pending' }, { autoNote: String((r && r.body && r.body.message) || 'Could not be sent').slice(0, 300) }).catch(() => {});
+}
 async function autoApproveWithdrawalsTick() {
   // Auto-approval is one of the settings each country owns, so it runs once per country with that country's own settings
   // and only looks at that country's members' withdrawals.
@@ -12697,14 +12710,19 @@ async function _autoApproveForRegion(rk) {
       .where('createdAt', '<=', cutoff);
     const cap = Number(sett.autoApproveMaxAmount) || 0;
     if (cap > 0) eligible = eligible.where('amount', '<=', cap);
-    const snap = await eligible.orderBy('createdAt', 'asc').limit(50).get();
+    // Read wide, send at most 50: another country's rows and refused ones that are waiting must not use up every slot.
+    const snap = await eligible.orderBy('createdAt', 'asc').limit(1000).get();
+    let sent = 0;
     for (const doc of snap.docs) {
+      if (sent >= 50) break;
+      const hold = _autoWait.get(doc.id); if (hold && hold.until > Date.now()) continue;
       const wit = doc.data();
       if (((normRegionKey(wit.regionKey) || (await regionOfUser(wit.userId)) || DEFAULT_REGION_KEY)) !== rk) continue; // another country's member
       if (tsMillis(wit.createdAt) > cutoff.getTime()) continue; // not old enough yet
       const cap = Number(sett.autoApproveMaxAmount) || 0;
       if (cap > 0 && wit.amount > cap) continue; // above the safety cap — leave for manual review
-      await processWithdrawalCore(doc.id, 'auto-approve').catch(e => console.error('Auto-approve error:', e.message));
+      sent++;
+      await autoSendOne(doc.id, doc.ref);
     }
   } catch (e) { console.error('Auto-approve tick error:', e.message); }
 }
