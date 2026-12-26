@@ -22,6 +22,7 @@ const front = http.createServer((req, res) => {
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     const text = () => p.evaluate(() => document.body.innerText);
     const has = async (re, m) => { const t = await text(); ok(re.test(t), m, t.slice(0, 160)); };
+    const nothas = async (re, m) => { const t = await text(); ok(!re.test(t), m, t.slice(0, 160)); };
     const go = async fn => { await p.evaluate(fn => { (0, eval)(fn); }, fn); await sleep(1100); await p.evaluate(() => { try { if (document.getElementById('annBg').classList.contains('show')) closeAnnouncement(); } catch (e) {} }); };   // the welcome dialog now opens on every return to Home: close it so it never covers what the next check clicks
     // an admin sets up the catalogue: vip-1 open, vip-2 coming soon
     const A = (pth, bd) => fetch(base + pth, { method: 'POST', headers: { authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify(bd || {}) }).then(r => r.json()).catch(() => ({}));
@@ -66,7 +67,7 @@ const front = http.createServer((req, res) => {
       ok(an.length > 0 && Object.values(cnt).every(n => n === 1), pg + ': every part appears once, not twice', cnt);
     }
     // the tab pages
-    await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Total locked earnings: FCFA 0\.00/, 'Income: Total locked earnings'); await has(/Other earnings: FCFA 0\.00/, 'Income: Other earnings'); await has(/Earnings added at midnight/, 'Income: earnings added at midnight'); await has(/Credited to your balance at maturity/, 'Income: credited at maturity'); await has(/No Orders/, 'Income: No Orders');
+    await go("showPage('assets')"); await has(/Next settlement/, 'Income: Next settlement'); await has(/Other earnings: FCFA 0\.00/, 'Income: Other earnings'); await has(/Earnings added every hour/, 'Income: earnings added every hour (the default)'); await has(/Credited to your balance every hour/, 'Income: credited every hour'); await nothas(/Total locked earnings/, 'Income: no "locked earnings" line while earnings are hourly and none are locked'); await has(/No Orders/, 'Income: No Orders');
     await go("showPage('promo')"); await has(/Share/, 'Share page'); await has(/Copy/, 'Share: Copy'); await has(/25%/, 'Share: Level 1 is 25%'); await has(/3%/, 'Share: Level 2 is 3%'); await has(/2%/, 'Share: Level 3 is 2%');
     await go("showPage('network')"); await has(/Team LV\.1/, 'Team: Team LV.1'); await has(/Subordinates/, 'Team: Subordinates'); await has(/Total Commission/, 'Team: Total Commission'); await has(/No Members/, 'Team: No Members');
     await go("showPage('account')"); await has(/Messages[\s\S]*Wallet[\s\S]*Balance Record[\s\S]*Download APP[\s\S]*Change Login Password/, 'My: the menu rows'); ok(!/Trade Password/i.test(await p.evaluate(() => document.body.innerText)), 'My: no Trade Password row'); await has(/ID:/, 'My: the member ID'); await has(/Balance[\s\S]*Recharge/, 'My: Balance and Recharge boxes');

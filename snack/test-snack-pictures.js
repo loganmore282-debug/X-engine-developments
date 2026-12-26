@@ -104,6 +104,8 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
     await p.evaluate(() => navigatePage('assets')); await sleep(1300); await p.evaluate(() => navigatePage('home')); await sleep(1300);
     ok(await p.evaluate(() => document.getElementById('annBg').classList.contains('show')), 'and it opens again on the next return to Home (every time)');
     await p.evaluate(() => closeAnnouncement()); await sleep(300);
+    // These Income checks cover the DAILY (maturity) mode, so the admin switch 'earnings every hour' is off here; the default (hourly) mode is covered by test-snack-ui.js
+    await p.evaluate(() => { STATE.settings = Object.assign({}, STATE.settings, { earningsHourly: false }); const o = api; api = function(path, opts){ return Promise.resolve(o(path, opts)).then(r => { if (r && r.settings) r.settings.earningsHourly = false; if (path === '/public/settings' && r) r.earningsHourly = false; return r; }); }; });
     // Income: the bar starts empty and rises to the current point
     // (a running order bought 6 hours ago: the clock counts down to 24 h after the purchase, so the bar must rise to 25%)
     await p.evaluate(() => { const o = api; api = function(path, opts){ return Promise.resolve(o(path, opts)).then(r => { if (path === '/investments' && r && r.status === 'success') r.investments = [{ id: 't1', status: 'active', tierKey: 'vip1', createdAt: new Date(ptServerNow() - 6 * 3600000).toISOString(), payoutsMade: 0, payoutsTotal: 8, amount: 3000, expectedReturn: 9000, dailyPayout: 1125 }]; return r; }); }; });
@@ -148,7 +150,7 @@ const du = k => 'data:image/png;base64,' + fs.readFileSync('' + require('path').
       await sleep(1700); const done = await p.evaluate(() => { const r = document.querySelector('#pageHost > :nth-child(1)'); return [...r.children].slice(1, 4).map(k => +getComputedStyle(k).opacity); });
       ok(done.every(v => v === 1) && mid.some(v => v < 1), pg + ': the contents fade in one after another (' + mid.join('/') + ') and end fully visible');
     }
-    await p.evaluate(() => showPage('assets')); await sleep(800);
+    await p.evaluate(() => navigatePage('assets')); await sleep(800); 
     ok(await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) === 0), 'Income: the bar waits for the settlement card'); await sleep(1900);
     ok(await p.evaluate(() => parseFloat(document.getElementById('snPfill').style.width) > 0), 'Income: then the bar runs');
     await p.evaluate(() => showPage('home')); await sleep(1500); await p.evaluate(() => { try { closeAnnouncement(); } catch (_) {} }); await sleep(300);
