@@ -108,7 +108,7 @@ const bad = (label, t) => ACCENTS.test(t) ? 'accent in ' + label + ': ' + t.slic
     // ---- the verdict on everything that was visible
     const problems = []; for (const [k, where] of found) { const i = k.indexOf('|'); const kind = k.slice(0, i), t = k.slice(i + 1); const b = bad(kind, t); if (b) problems.push(b + '   [' + [...where].join(',') + ']'); }
     const seenText = [...found.keys()].join('\n');
-    // nothing of the older periods may be visible anywhere (Ethiopia, Cote d'Ivoire, a gateway): money is UGX, numbers are MTN / Airtel
+    // nothing of the older periods may be visible anywhere (Ethiopia, Cote d'Ivoire, a gateway): money is ZMW, numbers are MTN / Airtel
     const OLD = /\b(Telebirr|ETB|Birr|FCFA|XOF|Wave|Commercial Bank|Ethiopia|MarzPay|PesaJet|Orange Money|Approve payment on your phone)\b|\bBr\s?\d|\bBr\b\s*$/;
     const oldHits = [...found.keys()].filter(k => OLD.test(k.slice(k.indexOf('|') + 1))); ok(!oldHits.length, 'no Ethiopian / Ivorian / gateway word is visible anywhere', oldHits.slice(0, 6));
     for (const must of ['Payment numbers', 'Network', 'Please choose payment', 'Copy account for payment', 'Order Remaining', 'Please enter the correct payment SMS or Transaction ID.', 'Submitted. Our team is checking your payment.', 'This order has expired. Please start again.', 'MTN Mobile Money', 'Airtel Money', 'Withdraw', 'Loading', 'Create Account']) ok(seenText.includes(must), 'the sweep really reached: ' + must);

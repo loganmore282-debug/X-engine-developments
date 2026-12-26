@@ -84,7 +84,7 @@ function context(db, extra={}) {
     app:{post:(p,fn) => routes.set(p,fn)},
     _withdrawInFlight:new Set(), _lockTails:new Map(),
     getSettings:async() => ({}), payoutIsManual:() => false, isBankNetwork:() => false,
-    withdrawProvider:() => 'marzpay', fmtMoney:n => 'UGX ' + n,
+    withdrawProvider:() => 'marzpay', fmtMoney:n => 'ZMW ' + n,
     PUBLIC_URL:'https://invalid.example', MARZPAY_BASE:'https://invalid.example',
     NETWORK_NAMES:new Set(['MTN Mobile Money']),
     MARZPAY_KEY:'test-only', MARZ_TIMEOUT:1000,
@@ -92,14 +92,14 @@ function context(db, extra={}) {
     // `country` and marzSendMoney refuses rather than guess when it cannot
     // tell which market a payout belongs to. In production that context comes
     // from processWithdrawalCore's withUserRegion(ownerId, ...) wrapper; these
-    // fixtures are a Ugandan payout (+256 / MTN), so the sandbox says so.
+    // fixtures are a Zambian payout (+260 / MTN), so the sandbox says so.
     // Without this the outbound call is never made and the assertion that one
     // WAS made reads as a resend bug rather than a missing fixture.
-    currentRegion:() => ({ key:'ug', name:'Uganda', dialCode:'256', currency:'UGX' }),
-    MARZPAY_MARKETS:{ '256':{ code:'UG', currency:'UGX' }, '254':{ code:'KE', currency:'KES' } },
+    currentRegion:() => ({ key:'ug', name:'Zambia', dialCode:'256', currency:'ZMW' }),
+    MARZPAY_MARKETS:{ '256':{ code:'UG', currency:'ZMW' }, '254':{ code:'KE', currency:'KES' } },
     // marzMarket() is declared far from the lifted section, so it is supplied
     // rather than sliced -- same rule the real one follows.
-    marzMarket:(r) => ({ '256':{ code:'UG', currency:'UGX' }, '254':{ code:'KE', currency:'KES' } })[
+    marzMarket:(r) => ({ '256':{ code:'UG', currency:'ZMW' }, '254':{ code:'KE', currency:'KES' } })[
       String((r && r.dialCode) || '256').replace(/\D/g,'')] || null,
     marzUserMsg:(d,f) => d.message || f, lipaUserMsg:(d,f) => d.Errors || f,
     lipaTraderId:p => p, lipaChannel:n => n,
@@ -113,7 +113,7 @@ function context(db, extra={}) {
 }
 function paymentSeed() {
   return {users:{u:{walletBalance:0,totalWithdrawn:0}}, withdrawals:{w:{
-    userId:'u',status:'pending',amount:10000,net:8500,phone:'+256700000000',network:'MTN Mobile Money'
+    userId:'u',status:'pending',amount:10000,net:8500,phone:'+260700000000',network:'MTN Mobile Money'
   }},transactions:{tx:{withdrawalId:'w',status:'pending',amount:-10000}}};
 }
 function loadProcess(c) {

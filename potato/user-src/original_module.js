@@ -28,18 +28,18 @@ var API_BASE = '/k7x2';
 // rules). Nothing here is ever sent back up; the server re-derives it on
 // every request. See the REGIONS section in server.js.
 //
-// The values below are Uganda's, and they are also what an offline first
+// The values below are Zambia's, and they are also what an offline first
 // paint uses -- so a cold start with no network still formats money and
 // validates a phone number the way it always did.
-var REGION = { key: 'ug', name: 'Uganda', currency: 'UGX', currencySymbol: 'UGX', dialCode: '256', localLength: 9, localLengths: [9], prefixes: ['7'], utcOffsetMin: 180, isDefault: true };
-// What a member READS in front of an amount: UGX.
-function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'UGX'; }
+var REGION = { key: 'zm', name: 'Zambia', currency: 'ZMW', currencySymbol: 'ZMW', dialCode: '260', localLength: 9, localLengths: [9], prefixes: ['7', '9'], utcOffsetMin: 120, isDefault: true };
+// What a member READS in front of an amount: ZMW.
+function cur(){ return (REGION && (REGION.currencySymbol || REGION.currency)) || 'ZMW'; }
 // "9XXXXXXXX": the region's first allowed prefix padded out to
 // its local length, used in the placeholders that show the shape to type.
-function dial(){ return (REGION && REGION.dialCode) || '256'; }
+function dial(){ return (REGION && REGION.dialCode) || '260'; }
 function dialPlus(){ return '+' + dial(); }
 function localLen(){ return Number(REGION && REGION.localLength) || 9; }
-// Every length a number may have in this region (9 in Uganda), longest last.
+// Every length a number may have in this region (9 in Zambia), longest last.
 function localLens(){
   const l = REGION && Array.isArray(REGION.localLengths) && REGION.localLengths.length ? REGION.localLengths : [localLen()];
   return l.map(Number).filter(n => n > 0).sort((a, b) => a - b);
@@ -49,14 +49,14 @@ function phoneLenWords(){ const l = localLens(); return l.length > 1 ? l.slice(0
 function regionPrefixes(){ return (REGION && Array.isArray(REGION.prefixes) ? REGION.prefixes.filter(Boolean) : []); }
 // Applied from whichever response carried a region block. Only the fields
 // the server actually sent are taken, so a server that is one deploy behind
-// (no region in its replies at all) leaves Uganda's defaults standing
+// (no region in its replies at all) leaves Zambia's defaults standing
 // instead of blanking the currency.
 function applyRegion(r){
   paintRegionChrome();
 }
 // The bits of the SIGN-IN screen that name a country. Repainted from here,
 // because the region arrives from the network AFTER that screen is already
-// on display -- and the two dialling-code chips were static "+256" in the
+// on display -- and the two dialling-code chips were static "+260" in the
 // markup with nothing ever updating them, so every address showed
 // the same code. Reported: "why when you tap the other country domain,
 // still returns the wrong code on login and register".
@@ -106,10 +106,10 @@ function fmtUGX(n){
 function fmtUGXCents(n){ return fmtUGX(n); }
 // subagent-audit-caught: the deposit/withdraw amount fields have no
 // oninput sanitizer, and every amount the app itself shows (quick-amount
-// chips, "min UGX 30,000" hints) is comma-formatted via fmtUGX() -- so a
+// chips, "min ZMW 30,000" hints) is comma-formatted via fmtUGX() -- so a
 // member typing "30,000" out of habit fed straight into a bare parseInt()
 // stops at the comma (parseInt("30,000",10) === 30), producing a
-// nonsensical "Minimum amount is UGX 30,000" rejection right next to an
+// nonsensical "Minimum amount is ZMW 30,000" rejection right next to an
 // input that visibly still reads "30,000". Strips thousands separators
 // before parsing.
 // Whole numbers only: "20000.5" or "2e4" used to be read as 20000 and 2 (parseInt stops at the first non-digit); now they are not numbers.
@@ -1402,7 +1402,7 @@ async function enterApp(){
   STATE.transactions = cached.transactions; STATE.transactionsTruncated = !!cached.transactionsTruncated;
   // subagent-audit-caught: products/settings used to never be part of this
   // cache-hit restore, so My Products showed "0 plans" and Deposit/
-  // Withdraw's min-amount hints showed "UGX 0" until boot()'s own live
+  // Withdraw's min-amount hints showed "ZMW 0" until boot()'s own live
   // fetch happened to land. `||` prefers boot() if it already won the race
   // by this point (STATE.products/settings default to null until it
   // resolves) -- never overwrite genuinely fresh live data with the
@@ -1576,7 +1576,7 @@ async function bootFromNetwork(uid){
   if (signupFlow) { await finishSignupToLogin(regTypedPhone); return; }
   STATE.account = r.account;
   // The member's OWN region wins over the hostname's: somebody who signed
-  // up on the Kenyan site and then opens the Ugandan one still sees Kenyan
+  // up on the Kenyan site and then opens the Zambian one still sees Kenyan
   // shillings, Kenyan prices and their own number rules, because that is
   // what the server will charge and pay them in.
   applyRegion(r.region);
@@ -2350,7 +2350,7 @@ function paintHome(){
   startProductCountdowns();
   ptFitValues();
 }
-// A money figure that is too wide for its cell is made smaller until it fits (UGX amounts of millions are long).
+// A money figure that is too wide for its cell is made smaller until it fits (ZMW amounts of millions are long).
 var PT_FIT_SEL = '.pt-fit, .pt-grid i, .pt-lvg b, .pt-tstat b, .pt-inc i, .pt-mystat b, .pt-tl b, .pt-rb b, .pt-tier header b';
 function ptFitValues(){
   document.querySelectorAll(PT_FIT_SEL).forEach(el => {
@@ -2506,7 +2506,7 @@ function vOwnedCardHtml(inv){
     <div class="pt-run-mat"><span>Maturity ${pct}%</span><b>${st.daysLeft} days left</b></div>
   </article>`;
 }
-// "Today's Income": what was paid into the wallet as earnings since 00:00 of the region's own day (Uganda: UTC+3).
+// "Today's Income": what was paid into the wallet as earnings since 00:00 of the region's own day (Zambia: UTC+2).
 var PT_EARN_TYPES = ['cashback'];   // Orders' Today's / Total Income count ONLY what the products paid (daily earnings), never gift codes, commission, rewards   // every source that adds to Total Income (server EARNING_TX_TYPES)
 function ptRegionOffsetMs(){ return (Number(REGION && REGION.utcOffsetMin) || 0) * 60000; }
 // Total Income on Orders: what the products have paid so far (the Reward of every product the member owns), not the wallet's all-sources total.
@@ -2623,7 +2623,7 @@ function fmtDay(value){
   // Owner: "even bought should carry the time bought at."
   // 24-hour, matching the ledger's own "23:21" and the plan countdown's
   // HH:MM:SS -- one clock across the app, and no am/pm to misread. The
-  // getters are LOCAL, so a member in Kampala sees the moment they tapped
+  // getters are LOCAL, so a member in Lusaka sees the moment they tapped
   // Buy, not the UTC instant the server wrote down.
   const t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   return d.getDate() + ' ' + MONTHS_SHORT[d.getMonth()] + ' ' + d.getFullYear() + ' at ' + t;
@@ -3172,8 +3172,8 @@ function paintAccountFailed(){
   <button type="button" class="pt-logout" onclick="doLogout()">Log Out</button>
 </div>`;
 }
-// "+256 772 123 456" -- the shape the mockups show, from whatever the
-// server stored (0772123456 / 256772123456 / +256772123456 all normalise).
+// "+260 772 123 456" -- the shape the mockups show, from whatever the
+// server stored (0772123456 / 260772123456 / +260772123456 all normalise).
 // The dialling code is the region's; the 3-3-3 grouping is applied only to
 // a 9-digit local number, so a country with a different length gets its
 // digits printed whole rather than half-grouped.
@@ -4178,15 +4178,15 @@ let _aboutScrollObserver = null;
 
 
 // Owner: "make daily checkin to reset at 00:00 not 24hrs" -- reverts back to
-// a calendar-midnight (EAT, UTC+3) daily reset instead of Round 87's rolling
+// a calendar-midnight (CAT, UTC+2) daily reset instead of Round 87's rolling
 // 24h cooldown. STATE.account.lastCheckinAt is still the real epoch-ms
 // timestamp server.js already returns -- only the "when does the cooldown
-// lift" math changes, from "+24h" to "the next EAT midnight after
+// lift" math changes, from "+24h" to "the next CAT midnight after
 // lastCheckinAt's own calendar day." The live "Available in HH:MM:SS"
 // countdown (same startCheckinCountdown() ticking pattern
 // startPlanCountdowns() already uses on My Products) is kept -- it now
 // counts down to that real midnight instant instead of a moving +24h target.
-// The region's own clock offset, not Kampala's -- "resets at midnight" has
+// The region's own clock offset, not Lusaka's -- "resets at midnight" has
 // to mean midnight where the member lives. Mirrors tzOffMs() in server.js.
 
 // Self-terminating, same idiom as startPlanCountdowns(): the tick just stops
@@ -4201,10 +4201,10 @@ function recordsRowAmount(t){
   if (t.displayAmount !== undefined && t.displayAmount !== null) return Number(t.displayAmount) || 0;
   if ((Number(t.amount) || 0) === 0 && t.description && (t.type === 'deposit' || t.type === 'withdraw')) {
     // The currency label the SERVER wrote into this description, which is
-    // the member's own region's -- "UGX" for Uganda, "KES" for Kenya. Any
+    // the member's own region's -- "ZMW" for Zambia, "KES" for Kenya. Any
     // 2-to-6-letter label is accepted rather than only the region's current
     // one, so a row written before an admin relabelled the currency still
-    // reads. Fixed "UGX" here would have made every non-Ugandan row show 0.
+    // reads. Fixed "ZMW" here would have made every non-Zambian row show 0.
     const m = String(t.description).match(/\b[A-Z]{2,6}\s*([\d,]+(?:\.\d+)?)/);
     if (m) {
       const parsed = Number(m[1].replace(/,/g, ''));
@@ -4282,7 +4282,7 @@ function ptProcessing(on){
   if (on && !el) { el = document.createElement('div'); el.id = 'ptProcBg'; el.className = 'mg-redirect'; el.innerHTML = '<span class="spin"></span><p>Processing payment...</p>'; document.body.appendChild(el); }
   if (el) el.classList.toggle('show', !!on);
 }
-// ── MANUAL MTN / AIRTEL RECHARGE PAGES (Uganda) ──
+// ── MANUAL MTN / AIRTEL RECHARGE PAGES (Zambia) ──
 // Owner's three screens, built to his screenshots (412 css px wide, 2.625 device px per css px):
 //   1. a "loading..." page with a blue ring while the payment page is prepared,
 //   2. "Please choose payment" -- the MTN / Airtel numbers the admin typed in (with logos),
@@ -4397,8 +4397,8 @@ function mpShowPay(){
   el.className = 'show dark';
   const isAirtel = ch.kind === 'airtel';
   const ph = isAirtel
-    ? 'TID: MP260102.1307.A12345. You have sent UGX 30,000 to MARY NAKATO 0752123456 on 02/01/2026 13:07. Fee UGX 0. Your new balance is UGX 12,500.'
-    : 'You have sent UGX 30,000 to MARY NAKATO (256772123456) on 2026-01-02 13:07:25. Fee UGX 0. Financial Transaction Id: 71234567890. Your new balance is UGX 12,500.';
+    ? 'TID: MP260102.1307.A12345. You have sent ZMW 30,000 to MARY BANDA 0972123456 on 02/01/2026 13:07. Fee ZMW 0. Your new balance is ZMW 12,500.'
+    : 'You have sent ZMW 30,000 to MARY BANDA (260972123456) on 2026-01-02 13:07:25. Fee ZMW 0. Financial Transaction Id: 71234567890. Your new balance is ZMW 12,500.';
   const phHead = 'Paste the payment message here, or enter the Transaction ID:\n\n';
   el.innerHTML = '<div class="mpf-pay">' +
     '<div class="mpf-head">' + mpLogoHtml(ch, 'mpf-hlogo') + '<div class="mpf-clock"><span>Order Remaining</span><b id="mpM1"></b><b id="mpM2"></b><span>Min</span><b id="mpS1"></b><b id="mpS2"></b><span>Sec</span></div></div>' +
@@ -4564,7 +4564,7 @@ window.openWithdrawSheet = async function(){
     if (submitBtn) submitBtn.disabled = _withdrawSubmitting;
   }
 };
-function tzOffMs(){ const m = REGION && REGION.utcOffsetMin; return (m == null ? 180 : Number(m)) * 60000; }
+function tzOffMs(){ const m = REGION && REGION.utcOffsetMin; return (m == null ? 120 : Number(m)) * 60000; }
 // The withdrawal hours (admin Settings): 24-hour, in the region's own clock, and the window may run past midnight (18:00 to 17:00).
 function witMinutes(v){
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? '' : v).trim());
@@ -4596,7 +4596,7 @@ function witWalletBlockHtml(s){
     <button id="witBindBtn" class="pt-bind" type="button" onclick="openWalletSheet()"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.3 3.2 3.9-.8.3 4 3.6 1.7-2 3.5 2 3.5-3.6 1.7-.3 4-3.9-.8L12 22l-2.3-3.2-3.9.8-.3-4-3.6-1.7 2-3.5-2-3.5 3.6-1.7.3-4 3.9.8z"/></svg><span>Bind Bank Card</span></button>`;
 }
 // Withdraw.dc.html. Replaces the form inherited from Snow: a tinted balance
-// card, a UGX-prefixed amount field, the bound wallet shown as the same
+// card, a ZMW-prefixed amount field, the bound wallet shown as the same
 // bank-card tile the Wallet screen uses (not a <select> of several), the
 // trade-password field, the fee line, and the instruction card.
 function paintWithdrawSheet(s){
@@ -5041,10 +5041,10 @@ captureReferralFromUrl();
 // decision that, most of the time, is "stay where you are". If the answer is
 // "move", the page navigates and whatever boot() had started is discarded
 // with it.
-// The dialling-code chips are static "+256" in the markup; a returning
+// The dialling-code chips are static "+260" in the markup; a returning
 // device already knows its region from localStorage (restoreRegion above),
 // so paint them from it before the first network reply lands rather than
-// showing Uganda's code to a Kenyan for a beat.
+// showing Zambia's code to a Kenyan for a beat.
 paintRegionChrome();
 // Same reasoning for the language: the country's allowed list came back with
 // the region and was cached with it, so a returning device opens straight

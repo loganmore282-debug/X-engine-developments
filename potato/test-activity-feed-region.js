@@ -13,13 +13,13 @@
  *      -- but whichever country's request built the array first won, and
  *      every other country was served that one for the life of the process.
  *   2. TWO HARDCODED LADDERS. Deposits came from a fixed list running 30,000
- *      to 4,500,000 and withdrawals stepped 5,000 to 900,000: Ugandan
+ *      to 4,500,000 and withdrawals stepped 5,000 to 900,000: Zambian
  *      amounts, handed to every market. On one where a product costs 500 the
  *      ticker scrolled figures sixty times too large.
  *
  * It reads WORSE than an obviously wrong number, because the client labels
  * the amount with its OWN currency (fmtUGX -> cur()): a Kenyan member saw
- * Ugandan prices with "KES" in front of them.
+ * Zambian prices with "KES" in front of them.
  *
  * This runs the REAL activityPools(), maskedMsisdn(), buildActivityFeed() and
  * the real route handler against two countries whose money does not overlap,
@@ -105,37 +105,37 @@ const call = async () => {
       `${key}: the pools are bounded (${deposits.length} / ${withdrawals.length})`);
   }
 
-  // The specific defect: Uganda's figures must not be reachable in Kenya.
+  // The specific defect: Zambia's figures must not be reachable in Kenya.
   const ugOnly = [30000, 90000, 270000, 4500000, 900000];
   const keOnly = [500, 1500, 4000];
   WHERE = 'ke';
   const kePools = api.activityPools(WORLD.ke.settings, WORLD.ke.products);
   const keAll = kePools.deposits.concat(kePools.withdrawals);
   ck(!ugOnly.some(a => keAll.includes(a)),
-    `no Ugandan figure can appear in a Kenyan feed (${keAll.slice(0, 8).join(', ')}…)`);
+    `no Zambian figure can appear in a Kenyan feed (${keAll.slice(0, 8).join(', ')}…)`);
   WHERE = 'ug';
   const ugPools = api.activityPools(WORLD.ug.settings, WORLD.ug.products);
   const ugAll = ugPools.deposits.concat(ugPools.withdrawals);
-  ck(!keOnly.some(a => ugAll.includes(a)), 'and no Kenyan figure in a Ugandan one');
+  ck(!keOnly.some(a => ugAll.includes(a)), 'and no Kenyan figure in a Zambian one');
 
   console.log('\n— the cache carries the region, so the first caller cannot win —');
   WHERE = 'ug';
   const ug = await call();
-  ck(ug.feed.length === 60, `Uganda's feed built (${ug.feed.length} rows)`);
-  ck(ug.feed.every(r => r.phone.startsWith('256')), "every number carries Uganda's code");
-  ck(ug.feed.every(r => ugAll.includes(r.amount)), 'and every amount comes from Uganda');
+  ck(ug.feed.length === 60, `Zambia's feed built (${ug.feed.length} rows)`);
+  ck(ug.feed.every(r => r.phone.startsWith('256')), "every number carries Zambia's code");
+  ck(ug.feed.every(r => ugAll.includes(r.amount)), 'and every amount comes from Zambia');
 
   WHERE = 'ke';
-  const ke = await call();      // THE BUG: this used to be Uganda's array.
+  const ke = await call();      // THE BUG: this used to be Zambia's array.
   ck(ke.feed.every(r => r.phone.startsWith('254')), "every number carries Kenya's code");
   ck(ke.feed.every(r => keAll.includes(r.amount)),
-    'and every amount comes from Kenya, not from the cached Ugandan feed');
-  ck(!ke.feed.some(r => ugOnly.includes(r.amount)), 'no Ugandan amount leaked across');
+    'and every amount comes from Kenya, not from the cached Zambian feed');
+  ck(!ke.feed.some(r => ugOnly.includes(r.amount)), 'no Zambian amount leaked across');
 
   WHERE = 'ug';
-  const ug2 = await call();     // and Kenya must not have overwritten Uganda
+  const ug2 = await call();     // and Kenya must not have overwritten Zambia
   ck(ug2.feed.every(r => r.phone.startsWith('256') && ugAll.includes(r.amount)),
-    'Uganda is still Ugandan after Kenya has been served');
+    'Zambia is still Zambian after Kenya has been served');
   ck(api.cache.size === 2, `the cache is keyed per country (${api.cache.size} entries)`);
 
   console.log('\n— nothing in here is a hardcoded amount any more —');
@@ -146,7 +146,7 @@ const call = async () => {
     `activityPools contains no money-sized literal (${bigNumbers.join(', ') || 'none'})`);
   ck(!/_DEPOSIT_LADDER|_WIRE_STEP|_WIRE_CAP/.test(
        src.replace(/(^|\s)\/\/[^\n]*/g, '$1').replace(/\/\*[\s\S]*?\*\//g, ' ')),
-    'and the two Ugandan ladders are gone from server.js entirely');
+    'and the two Zambian ladders are gone from server.js entirely');
 
   console.log('\n— a country with nothing configured still scrolls something —');
   WORLD.xx = { region: { key: 'xx', dialCode: '255' }, settings: {}, products: [] };

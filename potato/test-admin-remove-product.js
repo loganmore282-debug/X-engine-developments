@@ -32,7 +32,7 @@ function setup(users, invs) {
   const factory = new Function('app', 'db', 'FieldValue', 'verifyOwner', 'finiteMoney', 'nowStr', 'newStatementId', 'logAdminAction', 'fmtMoney', '_vipCache',
     'const _lockTails = new Map();\n' + lockSrc + '\n' + routeSrc + '\nreturn withLock;');
   factory(app, db, FieldValue, req => req.__owner === true, v => (Number.isFinite(Number(v)) ? Number(v) : 0), () => ({ date: 'd', time: 't' }), () => 'S1',
-    (req, a, m) => audit.push([a, m]), v => 'UGX ' + v, { delete: id => vip.push(id) });
+    (req, a, m) => audit.push([a, m]), v => 'ZMW ' + v, { delete: id => vip.push(id) });
   const call = async (body, owner = true) => { const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
     await handler({ body, __owner: owner }, res); return res; };
   return { store, call, audit, vip };

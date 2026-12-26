@@ -52,7 +52,7 @@ function fn(name) { let s = src.indexOf('async function ' + name + '('); if (s <
   r = await save(['0770000099'], '0770000099');
   eq([r.code, r.added, r.updated.length], [409, 0, 0], 'saving a number the member already holds is refused');
   ok(r.body.code === 'CARD_EXISTS', 'with its own code');
-  // Uganda: a withdrawal account is an MTN Mobile Money or Airtel Money number, nothing else (no bank account numbers)
+  // Zambia: a withdrawal account is an MTN Mobile Money or Airtel Money number, nothing else (no bank account numbers)
   r = await save([], '0752000099', [], 'Airtel Money'); eq([r.code, r.added], [200, 1], 'an Airtel Money number is accepted');
   r = await save([], '1000809418239', [], 'Commercial Bank'); ok(r.code === 400 && r.added === 0, 'a bank account is refused');
   r = await save([], 'AB'); ok(r.code === 400 && r.added === 0, 'a number that is too short is refused');

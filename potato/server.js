@@ -428,15 +428,15 @@ const SHARE_DOMAIN = (() => {
   const d = String(process.env.SHARE_DOMAIN || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^\*\./, '').replace(/\/.*$/, '');
   return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d) ? d : '';
 })();
-// Potato runs for ONE country: Uganda (+256, shilling; owner: "Return potato app to Uganda, so currency UGX, country code for Uganda, time zone,
-// language English only"). Mobile numbers are +256 then 9 digits starting 7 (MTN 77 78 76, Airtel 70 75 74, ...); a number may be typed 07XXXXXXXX,
-// +2567XXXXXXXX, 2567XXXXXXXX or the bare 7XXXXXXXX. The currency is UGX everywhere (stored and read by a member). The clock is
-// Kampala (UTC+3, no daylight saving): every midnight, "today" and date in the app is that clock. There is no other region.
+// Potato runs for ONE country: Zambia (+260, kwacha; owner: "Change potato country code to: Zambia is +260, and currency and timezone").
+// Mobile numbers are +260 then 9 digits starting 7 or 9 (MTN 76 96, Airtel 77 97, Zamtel 75 95); a number may be typed 09XXXXXXXX or 07XXXXXXXX,
+// +2609XXXXXXXX, 2609XXXXXXXX or the bare 9XXXXXXXX. The currency is ZMW everywhere (stored and read by a member). The clock is
+// Lusaka (CAT, UTC+2, no daylight saving): every midnight, "today" and date in the app is that clock. There is no other region.
 const POTATO_REGIONS = {
-  ug: { key: 'ug', name: 'Uganda', currency: 'UGX', currencySymbol: 'UGX', dialCode: '256', localLength: 9, localLengths: [9], prefixes: ['7'], utcOffsetMin: 180,
+  zm: { key: 'zm', name: 'Zambia', currency: 'ZMW', currencySymbol: 'ZMW', dialCode: '260', localLength: 9, localLengths: [9], prefixes: ['7', '9'], utcOffsetMin: 120,
         active: true, isDefault: true },
 };
-const DEFAULT_REGION_KEY = 'ug';
+const DEFAULT_REGION_KEY = 'zm';
 const DEFAULT_REGION = Object.freeze(POTATO_REGIONS[DEFAULT_REGION_KEY]);
 let _mainAllowedHosts = [];
 let _baseDomain = 'potato-platform.com';
@@ -583,7 +583,7 @@ const DEFAULT_SETTINGS = {
   allowedOrigins: [],
   // ── WHERE THE APP IS ALLOWED TO BE OPENED FROM ──
   // Owner: "l wanted like subdomains of different countries, ie g26e for
-  // Uganda, shy for another... l didn't want root domain to work."
+  // Zambia, shy for another... l didn't want root domain to work."
   //
   // The domain every country's short address hangs off. A country lists
   // LABELS ('g26e', 'shy') and the server builds the hostname from them and
@@ -620,7 +620,7 @@ const DEFAULT_SETTINGS = {
   // withdrawals start from this time to this time, nothing much ie 6pm to
   // 5pm."
   //
-  // Stored as "HH:MM" 24-hour strings in EAT, and the window is allowed to
+  // Stored as "HH:MM" 24-hour strings in CAT, and the window is allowed to
   // WRAP past midnight -- his own example, 18:00 to 17:00, is a 23-hour
   // window that does, and a from<=to-only check would have read it as
   // "closed always".
@@ -935,26 +935,26 @@ async function getAboutHtml() {
 // transactions, because those are written inside their own region's context
 // (request-scoped for anything they do themselves, withUserRegion() for
 // maturity payouts and referral commissions).
-// What a person READS in front of an amount: the currency code as it is ("UGX 23,000").
+// What a person READS in front of an amount: the currency code as it is ("ZMW 23,000").
 function currencyLabel(code) {
   return String(code || '').toUpperCase();
 }
 function fmtMoney(n, currency) {
   const v = Number(n) || 0;
   const hasCents = Math.round(v * 100) % 100 !== 0;
-  const cur = currencyLabel(currency || currentRegion().currency || 'UGX');
+  const cur = currencyLabel(currency || currentRegion().currency || 'ZMW');
   // Grouping only -- 'en-US' is a digit-grouping locale here, not a
   // currency, so the same "1,234,567" shape is right for every region and
   // the label in front of it is what changes.
   return cur + ' ' + v.toLocaleString('en-US', hasCents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {});
 }
-// Rounds to the nearest UGX cent (2 decimal places). Used by gift codes and reporting math.
+// Rounds to the nearest ZMW cent (2 decimal places). Used by gift codes and reporting math.
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 // Cut the text first: the tag-stripping pattern is quadratic on a long run of '<' with no '>', so an unbounded string could freeze the one-process server.
 function stripHtml(s) { return String(s || '').slice(0, 5000).replace(/<[^>]*>/g, '').trim(); }
-// The region's own wall clock: Kampala, East Africa Time (UTC+3, no daylight saving). A withdraw window of "09:00 to 17:00", "today", the
-// midnight cashback and every stored date / time field are this clock. Named eatNow() because they were all written against EAT.
-function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180) * 60000; }
+// The region's own wall clock: Lusaka, East Africa Time (UTC+2, no daylight saving). A withdraw window of "09:00 to 17:00", "today", the
+// midnight cashback and every stored date / time field are this clock. Named eatNow() because they were all written against CAT.
+function tzOffMs() { return (currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 120) * 60000; }
 function eatNow()  { return new Date(Date.now() + tzOffMs()); }
 function nowStr() {
   const d = eatNow();
@@ -1016,15 +1016,15 @@ function eatDayKey(ts) {
   const d = new Date(tsMillis(ts) + tzOffMs());
   return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 }
-// UTC ms instant of the next EAT (UTC+3) midnight strictly after `ts`.
+// UTC ms instant of the next CAT (UTC+2) midnight strictly after `ts`.
 function eatNextMidnight(ts) {
   const dayStart = Math.floor((ts + tzOffMs()) / 86400000) * 86400000;
   return dayStart + 86400000 - tzOffMs();
 }
-// ── Cashback timing: Kampala MIDNIGHT (00:00), not 24 hours after purchase ──
+// ── Cashback timing: Lusaka MIDNIGHT (00:00), not 24 hours after purchase ──
 // The k-th payment (k = 1..total) is due at the first local midnight AFTER the purchase, plus (k-1) days. A product bought
 // at 15:00 therefore pays at 00:00 the next night, then every night at 00:00, `total` payments in all; the last one
-// is the maturity payment. Uganda has no daylight saving, so the day length is a constant 86,400,000 ms.
+// is the maturity payment. Zambia has no daylight saving, so the day length is a constant 86,400,000 ms.
 // Every midnight pays: there is no weekend rest.
 function payoutDueAtMs(createdMs, k) {
   return eatNextMidnight(createdMs) + (Math.max(1, k) - 1) * 86400000;
@@ -1053,7 +1053,7 @@ function eatParts(ts) {
 // provider.
 function localDigits(raw, region) {
   const r = region || currentRegion();
-  const dial = String(r.dialCode || '256');
+  const dial = String(r.dialCode || '260');
   // A region may allow more than one length (some countries allow 9 or 10 digits); `localLength` alone is the one-length case.
   const lens = (Array.isArray(r.localLengths) && r.localLengths.length ? r.localLengths : [r.localLength || 9]).map(Number).filter(n => n > 0);
   const s = String(raw || '').replace(/\D/g, '');
@@ -1071,9 +1071,9 @@ function localDigits(raw, region) {
 // second region the local digits alone are no longer a unique account name --
 // a member of another country would land straight inside another member's Firebase
 // account. Every region except the founding one therefore carries its
-// dialling code in the email. Uganda keeps the bare-digits form it has
+// dialling code in the email. Zambia keeps the bare-digits form it has
 // always had, so no existing member's login changes, and it cannot collide
-// with a prefixed one: a Ugandan address is exactly 9 digits, a prefixed one
+// with a prefixed one: a Zambian address is exactly 9 digits, a prefixed one
 // is always longer. Regions are refused at save time if they share a
 // dialling code, which is what keeps the prefixed forms distinct too.
 // The client builds this same string to sign in with (see phoneToEmail in
@@ -1082,15 +1082,15 @@ function localDigits(raw, region) {
 // address, or carry the dialling code in front.
 //
 // Keyed on the DIALLING CODE, not on `isDefault`. This looked like a
-// harmless detail and was a real lockout: `isDefault` means "key === 'ug'",
-// so the moment a SECOND region was configured with Uganda's +256 -- which
+// harmless detail and was a real lockout: `isDefault` means "key === 'zm'",
+// so the moment a SECOND region was configured with Zambia's +260 -- which
 // is exactly what happens if a short address gets attached to the wrong
 // country, or a country is re-created under a different id -- every deployed
-// Ugandan account's address changed from 769968158@ to 256769968158@ and
+// Zambian account's address changed from 769968158@ to 260769968158@ and
 // the password that had always worked started reading "Incorrect phone
 // number or password". Reported from a live subdomain.
 //
-// Tied to the founding region's dial code, ANY region configured for Uganda
+// Tied to the founding region's dial code, ANY region configured for Zambia
 // keeps producing the address every existing account already has, whatever
 // its id is.
 function regionUsesBareLocal(region) {
@@ -1103,8 +1103,8 @@ function phoneToEmail(phone, region) {
   const local = localDigits(phone, r) || String(phone).replace(/\D/g, '').replace(/^0+/, '');
   return (regionUsesBareLocal(r) ? local : String(r.dialCode || '') + local) + '@potato-platform.com';
 }
-// STRICT on purpose — for Uganda every real mobile number is 256 + exactly 9
-// digits starting with 7, and each other region declares its own length and
+// STRICT on purpose — for Zambia every real mobile number is 260 + exactly 9
+// digits starting with 7 or 9, and each other region declares its own length and
 // allowed leading digits in the admin panel. Rejects anything that doesn't
 // reduce to exactly that, so a garbled/wrong-country number never reaches a
 // payment provider.
@@ -1144,7 +1144,7 @@ function cleanPhone(raw, region) {
   return '+' + String(r.dialCode || '') + local;
 }
 // The two shapes a number may be typed in, spelled out for THIS region, so
-// "use the format 07XXXXXXXX or +2567XXXXXXXX" is right in Uganda and right
+// "use the format 07XXXXXXXX or +2607XXXXXXXX" is right in Zambia and right
 // everywhere else without a second sentence to maintain.
 function phoneFormatHint(region) {
   const r = region || currentRegion();
@@ -1197,7 +1197,7 @@ function depositSenderPhone(body, accountPhone, keys) {
   return fallback ? { phone: fallback }
                   : { error: 'Enter a valid mobile-money phone number.' };
 }
-// Withdrawal ("Bind bank card") accounts: MTN Mobile Money or Airtel Money, nothing else. An account is a +256 mobile number (a wallet); the admin's
+// Withdrawal ("Bind bank card") accounts: MTN Mobile Money or Airtel Money, nothing else. An account is a +260 mobile number (a wallet); the admin's
 // The admin pays it by hand from their own MTN / Airtel account and taps Mark as paid (there is no payment gateway).
 const PAYOUT_ACCOUNT_TYPES = Object.freeze({ 'MTN Mobile Money': 'wallet', 'Airtel Money': 'wallet' });
 const NETWORK_NAMES = new Set(Object.keys(PAYOUT_ACCOUNT_TYPES));
@@ -1809,7 +1809,7 @@ async function _markDepositFailedNow(depRef, userId, reason, via) {
     try {
       const txSnap = await db.collection('transactions').where('depositId', '==', depRef.id).limit(5).get();
       await Promise.all(txSnap.docs.map(txDoc => {
-        if (txDoc.data().status === 'failed') return null;   // a repeated FAILED verdict must not rewrite "Failed (UGX 30,000)" as "Failed (UGX 0)"
+        if (txDoc.data().status === 'failed') return null;   // a repeated FAILED verdict must not rewrite "Failed (ZMW 30,000)" as "Failed (ZMW 0)"
         const amt = Math.abs(Number(txDoc.data().amount) || 0);
         return txDoc.ref.update({ status: 'failed', description: `Deposit: Failed (${fmtMoney(amt)})`, amount: 0 });
       }));
@@ -2537,7 +2537,7 @@ app.get('/public/settings', async (req, res) => {
 // Three ways to close a product, in this order of precedence:
 //   1. comingSoon        — closed flat, no clock. The existing checkbox.
 //   2. openAt            — closed UNTIL one specific moment, then open for good.
-//   3. openFrom/openTo   — a DAILY window in EAT ("14:00" to "16:30"). Open
+//   3. openFrom/openTo   — a DAILY window in CAT ("14:00" to "16:30"). Open
 //                          inside it, closed outside, every day.
 // Nothing set = open.
 //
@@ -2545,7 +2545,7 @@ app.get('/public/settings', async (req, res) => {
 // that. It deliberately does not send "seconds remaining": the phone's clock
 // and timezone are whatever the member has set them to, and a countdown
 // computed on the phone from a wall-clock window would be wrong by hours for
-// anyone not in EAT. The server owns the schedule; the phone owns only the
+// anyone not in CAT. The server owns the schedule; the phone owns only the
 // ticking.
 //
 // A window is allowed to WRAP MIDNIGHT (22:00 to 02:00) -- that is a real
@@ -2584,7 +2584,7 @@ function productOpenState(p, nowMs) {
   // Both halves are required for a window; one alone is not a schedule.
   if (from == null || to == null || from === to) return { open: true, mode: null, opensAt: null };
   const DAY = 86400000, MIN = 60000;
-  // Minutes since EAT midnight, and the instant that midnight happened.
+  // Minutes since CAT midnight, and the instant that midnight happened.
   const eatNow = now + tzOffMs();
   const eatMidnight = Math.floor(eatNow / DAY) * DAY - tzOffMs();
   const minsIn = Math.floor((eatNow - Math.floor(eatNow / DAY) * DAY) / MIN);
@@ -2903,7 +2903,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
         return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL', message: 'That referral code is no longer active.' } });
       // A code from a country on a DIFFERENT CURRENCY is refused. Commission
       // is a percentage of what the new member spends, paid into the
-      // referrer's wallet: pay 27% of a 30,000 KES purchase into a Ugandan
+      // referrer's wallet: pay 27% of a 30,000 KES purchase into a Zambian
       // wallet and the figure is arithmetically right and worth roughly
       // eight times what it should be.
       //
@@ -2917,7 +2917,7 @@ async function completeRegistrationCore(userId, referralCode, pin, phone) {
       // working". Two regions sharing a currency have no arithmetic problem,
       // which is the only thing this rule was ever protecting.
       if (String(refDoc.data().regionKey || DEFAULT_REGION_KEY) !== DEFAULT_REGION_KEY)
-        return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Uganda referral code.' } });
+        return refuse({ code: 400, body: { status: 'error', code: 'BAD_REFERRAL_REGION', message: 'This referral code is unavailable. Ask for a Zambia referral code.' } });
       referrerId = refDoc.id;
     }
 
@@ -4997,11 +4997,11 @@ app.post('/admin/push/unregister', async (req, res) => {
 });
 // `?region=ke` reads THAT region's settings. `overrides` names the fields
 // the region has actually been given its own value for -- everything else
-// on the screen is still inherited from Uganda, and the panel says so
+// on the screen is still inherited from Zambia, and the panel says so
 // rather than letting the admin think they have already set it.
 app.get('/admin/settings', async (req, res) => {
   if (!verifyAdmin(req)) return res.status(401).json({ status: 'error', message: 'Unauthorized' });
-  try { res.json({ status: 'success', settings: Object.assign({}, await getSettings(), { regionName: currentRegion().name, regionOffsetMin: currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 180 }) }); }
+  try { res.json({ status: 'success', settings: Object.assign({}, await getSettings(), { regionName: currentRegion().name, regionOffsetMin: currentRegion().utcOffsetMin != null ? currentRegion().utcOffsetMin : 120 }) }); }
   catch (e) { res.status(500).json({ status: 'error', message: 'Could not load settings' }); }
 });
 const SETTINGS_CRITICAL_RANGES = {
@@ -5047,7 +5047,7 @@ app.post('/admin/settings/update', async (req, res) => {
     if ('strictRegionHosts' in updates || 'rotateEntry' in updates)
       return res.status(400).json({ status: 'error', message: 'Country address options have been retired.' });
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Uganda settings are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Zambia settings are supported.' });
     for (const [key, [min, max]] of Object.entries(SETTINGS_CRITICAL_RANGES)) {
       if (!(key in updates)) continue;
       const n = Number(updates[key]);
@@ -5504,7 +5504,7 @@ function sanitizeProductInput(p, fallbackOrder, out) {
   return { key, name, price, cycle, expectedReturn, multiplier, buyLimit, vip, orderGift, image, active: p?.active !== false, comingSoon: p?.comingSoon === true, openAt, openFrom, openTo, order: Number.isFinite(order) ? order : fallbackOrder, deleted: false };
 }
 // `?region=ke` hands the editor that region's view of every product -- its
-// own price where it has one, Uganda's where it has not -- plus `overrides`,
+// own price where it has one, Zambia's where it has not -- plus `overrides`,
 // the per-product list of fields that region has actually set, so the panel
 // can show which figures are its own and which are still inherited.
 // Without a region it returns the RAW documents exactly as before, which is
@@ -5560,7 +5560,7 @@ app.post('/admin/products/save', async (req, res) => {
   try {
     const list = Array.isArray(req.body.products) ? req.body.products : [];
     if (req.body.region && req.body.region !== DEFAULT_REGION_KEY)
-      return res.status(400).json({ status: 'error', message: 'Only Uganda products are supported.' });
+      return res.status(400).json({ status: 'error', message: 'Only Zambia products are supported.' });
     const sanitized = [];
     // Owner: "make sure all 2 asset name fields are editable" -- Key is no
     // longer locked once an asset exists, so a save can now be a RENAME
@@ -5832,7 +5832,7 @@ app.post('/admin/promocodes/deactivate', async (req, res) => {
   } catch (e) { res.status(adminFailCode(e)).json({ status: 'error', message: e.message }); }
 });
 
-// Legacy rows may carry a currency tag, but all new Potato activity is UGX.
+// Legacy rows may carry a currency tag, but all new Potato activity is ZMW.
 function adminRegionFilter() { return null; }
 async function adminUserRegions() { return new Map(); }
 function rowRegionKey() { return DEFAULT_REGION_KEY; }
@@ -5907,7 +5907,7 @@ app.post('/admin/user/detail', async (req, res) => {
       withdrawals: witSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       deposits: depSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       // Codex-caught real bug: these two were never sent, so the admin
-      // modal always showed "UGX 0" / "None saved" regardless of reality.
+      // modal always showed "ZMW 0" / "None saved" regardless of reality.
       bankAccounts: bankSnap.docs.map(d => ({ id: d.id, ...d.data() })),
       teamDeposits, earnedBreakdown,
       twofaRequired: (await getSettings()).requireTwofaToWithdraw !== false,   // so the panel can say what "not set up" means for this member
@@ -6635,7 +6635,7 @@ app.post('/admin/debit', async (req, res) => {
 // number of a level 2 or level 3 stranger is never sent to a phone at all.
 function maskDownlinePhone(phone) {
   let d = String(phone || '').replace(/\D/g, '');
-  const dl = String(currentRegion().dialCode || '256');
+  const dl = String(currentRegion().dialCode || '260');
   if (d.startsWith(dl)) d = d.slice(dl.length);
   d = d.replace(/^0+/, '');
   return d.length < 7 ? '' : d.slice(0, 3) + '****' + d.slice(7);   // as the owner's Team list: 769****67 (9 digits), 078****699 (10 digits): the 4 digits after the first three are hidden
@@ -6665,7 +6665,7 @@ app.post('/admin/ban', async (req, res) => {
     res.json({ status: 'success' });
   } catch (e) { res.status(adminFailCode(e)).json({ status: 'error', message: e.message }); }
 });
-// Groups already-processed rows by calendar day (Kampala time, matching
+// Groups already-processed rows by calendar day (Lusaka time, matching
 // eatDayKey everywhere else) for the admin "Processed per day" charts.
 // `rows` must already be filtered to only the processed ones.
 function groupProcessedByDay(rows, timestampField, amountField = 'amount') {
@@ -6718,7 +6718,7 @@ app.post('/admin/deposits/list', async (req, res) => {
     res.json({ status: 'success', deposits: rows, counts, total: rows.length, processedByDay, processedAmount, truncated, regionKey: want || 'all' });
   } catch (e) { res.status(500).json({ status: 'error', message: e.message }); }
 });
-// ── MANUAL MTN / AIRTEL RECHARGE (Uganda) ──
+// ── MANUAL MTN / AIRTEL RECHARGE (Zambia) ──
 // Owner: "no payment gate, so it will have number names". The MTN Mobile Money and Airtel Money numbers (with the account NAME they are registered
 // to) are typed into the admin panel with a logo. A member picks one, is shown the name and number to pay for 30 minutes, pays from their own
 // phone, then pastes the payment SMS or the Transaction ID. The claim goes to the admin Recharges tab (status 'review') where it is approved with
@@ -6749,10 +6749,10 @@ async function activePayChannels() {
 function payChannelPublic(c) {
   return { id: c.id, name: PAY_CHANNEL_NETWORKS[c.kind] || c.name, kind: c.kind, logo: c.logo || DEFAULT_PAY_LOGOS[c.kind] || '' };
 }
-// A Ugandan number the way it is typed to pay: 0772123456 (07 and 9 digits), from any of 07.., +256.., 256.. or the 9 digits. '' when it is not one.
+// A Zambian number the way it is typed to pay: 0977123456 (0 and 9 digits), from any of 07.., 09.., +260.., 260.. or the 9 digits. '' when it is not one.
 function ugLocalNumber(raw) {
   const c = cleanPhone(raw);
-  return c ? '0' + c.slice(String(currentRegion().dialCode || '256').length + 1) : '';
+  return c ? '0' + c.slice(String(currentRegion().dialCode || '260').length + 1) : '';
 }
 function cleanPayText(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
 app.get('/public/pay-channels', async (req, res) => {
@@ -6882,8 +6882,8 @@ function extractManualRef(text) {
 function extractManualAmount(text) {
   const t = String(text || '');
   const num = '([\\d]{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
-  const m = new RegExp('(?:sent|paid|transferred|payment of|debited(?: with)?)\\s*(?:UGX|USh|Shs?\\.?)\\s*' + num, 'i').exec(t)
-    || new RegExp('(?:UGX|USh|Shs?\\.?)\\s*' + num, 'i').exec(t) || new RegExp('amount\\s*:?\\s*' + num, 'i').exec(t);
+  const m = new RegExp('(?:sent|paid|transferred|payment of|debited(?: with)?)\\s*(?:ZMW|ZMK|Kwacha|K)\\s*' + num, 'i').exec(t)
+    || new RegExp('\\b(?:ZMW|ZMK|Kwacha|K)\\s*' + num, 'i').exec(t) || new RegExp('amount\\s*:?\\s*' + num, 'i').exec(t);
   if (!m) return null;
   const n = Number(m[1].replace(/,/g, ''));
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -7071,7 +7071,7 @@ app.get('/admin/stats', async (req, res) => {
     const pendingDepCount = pendDepSnap.docs.length;
     const pendingWitCount = pendWitSnap.docs.length;
     // In a one-country view the scalar fields stay backward-compatible. In
-    // All countries they are null on purpose: UGX + KES is not money. The
+    // All countries they are null on purpose: ZMW + KES is not money. The
     // grouped rows are the only meaningful financial totals in that mode.
     // Judged on the RAW reads, before the country filter: the ceiling was hit
     // or it was not, and calling one country's share of a capped scan
@@ -7306,7 +7306,7 @@ function bandOf(h) {
   if (h >= 17 && h < 21) return 'evening';
   return 'night';
 }
-// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls at Kampala midnight (00:00),
+// Read-only schedule math mirrors settlement's cumulative rounding. Each instalment falls at Lusaka midnight (00:00),
 // the first one at the first midnight after purchase (see payoutDueAtMs). `created` below is the anchor that makes
 // "created + k days" equal the k-th payment's instant, so the rest of the maths reads the same as before.
 function analyticsContractDay(inv, start, end, now) {
@@ -8175,7 +8175,7 @@ async function reconcileCashback() {
 // 12 at a time: with a database round trip of ~23 ms a payment (about 5 sequential database operations) takes ~115 ms, so 12 workers give ~100 payments a
 // second, which is about where Atlas Flex's 500 operations a second begins to throttle (8 workers could not reach it). Each payment still runs under its own lock.
 const CASHBACK_PARALLEL = 12;
-// A one-shot timer aimed at the next Kampala midnight starts a sweep the moment 00:00 arrives (the 0.5 s tick would
+// A one-shot timer aimed at the next Lusaka midnight starts a sweep the moment 00:00 arrives (the 0.5 s tick would
 // anyway, at most half a second later; this just removes that wait). Re-armed after every firing.
 function armMidnightSweep() {
   const wait = Math.max(20, eatNextMidnight(Date.now()) - Date.now() + 50);

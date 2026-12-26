@@ -28,35 +28,35 @@ const U = (phone, extra) => Object.assign({ id: 'id-' + phone, phone, referralCo
 
 // ---- one number, cleaned
 const p0 = page([]);
-for (const [raw, want] of [['+256770300047', '+256770300047'], ['256770300047', '256770300047'], ['0770300047', '0770300047'], ['0770 300 047', '0770300047'], ['+256 770-300-047', '+256770300047'],
-  [' +256770300047 ', '+256770300047'], ['+256(770)300047', '+256770300047'], ['', ''], [null, ''], [undefined, ''], ['Not set', ''], ['12345', ''], ['1234567', '1234567'], ['1234567890123456', '']])
+for (const [raw, want] of [['+260770300047', '+260770300047'], ['260770300047', '260770300047'], ['0770300047', '0770300047'], ['0770 300 047', '0770300047'], ['+260 770-300-047', '+260770300047'],
+  [' +260770300047 ', '+260770300047'], ['+260(770)300047', '+260770300047'], ['', ''], [null, ''], [undefined, ''], ['Not set', ''], ['12345', ''], ['1234567', '1234567'], ['1234567890123456', '']])
   eq(p0.contactNumber(raw), want, 'number of ' + JSON.stringify(raw));
 ok(p0.contactNumber('0770300047abc') === '0770300047', 'letters are dropped, only the digits stay');
 
 // ---- the list: every user, no cap of 500, duplicates and unusable numbers left out, banned users included, order kept
-const many = []; for (let i = 0; i < 1200; i++) many.push(U('+25677' + String(1000000 + i)));
-many.push(U('+256770000000', { status: 'banned' }), U('+25677' + String(1000005)), U(''), U('Not set'), U('123'));   // banned (kept), a duplicate of #5, and three unusable
+const many = []; for (let i = 0; i < 1200; i++) many.push(U('+26077' + String(1000000 + i)));
+many.push(U('+260770000000', { status: 'banned' }), U('+26077' + String(1000005)), U(''), U('Not set'), U('123'));   // banned (kept), a duplicate of #5, and three unusable
 const big = page(many);
 const all = big.contactNumbers();
 ok(all.length === 1201, 'every user is listed, not just the 500 the table shows (got ' + all.length + ')');
 ok(new Set(all).size === all.length, 'no number twice');
-eq(all.slice(0, 3), ['+256771000000', '+256771000001', '+256771000002'], 'in the order of the list');
-ok(all.includes('+256770000000'), 'a banned user is included (they are on the list)');
+eq(all.slice(0, 3), ['+260771000000', '+260771000001', '+260771000002'], 'in the order of the list');
+ok(all.includes('+260770000000'), 'a banned user is included (they are on the list)');
 ok(!all.includes('') && !all.includes('123'), 'unusable numbers are left out');
 
 // ---- the search narrows it (the same filter as the table), and an empty search is everybody
-const s1 = page(many, '1000007'); eq(s1.contactNumbers(), ['+256771000007'], 'search by the end of a phone');
-const s2 = page([U('+256770300047'), U('+256770300089'), U('+256751111111')], '77030'); eq(s2.contactNumbers(), ['+256770300047', '+256770300089'], 'search finds the matching numbers only');
-const s3 = page([U('+256770300047'), U('+256770300089')], 'R0089'); eq(s3.contactNumbers(), ['+256770300089'], 'search by referral code');
-const s4 = page([U('+256770300047')], 'nobody-has-this'); eq(s4.contactNumbers(), [], 'nothing matches: nothing listed');
-const s5 = page([U('+256770300047'), U('+256770300089')], '   '); eq(s5.contactNumbers().length, 2, 'blank spaces in the search are an empty search');
+const s1 = page(many, '1000007'); eq(s1.contactNumbers(), ['+260771000007'], 'search by the end of a phone');
+const s2 = page([U('+260770300047'), U('+260770300089'), U('+260751111111')], '77030'); eq(s2.contactNumbers(), ['+260770300047', '+260770300089'], 'search finds the matching numbers only');
+const s3 = page([U('+260770300047'), U('+260770300089')], 'R0089'); eq(s3.contactNumbers(), ['+260770300089'], 'search by referral code');
+const s4 = page([U('+260770300047')], 'nobody-has-this'); eq(s4.contactNumbers(), [], 'nothing matches: nothing listed');
+const s5 = page([U('+260770300047'), U('+260770300089')], '   '); eq(s5.contactNumbers().length, 2, 'blank spaces in the search are an empty search');
 ok(page(many, '').usersMatching().length === many.length, 'with the search empty, usersMatching is the whole list');
 
 // ---- the file: one contact per number, the number its only detail
-const two = ['+256770300047', '+256770300089'];
+const two = ['+260770300047', '+260770300089'];
 const vcf = p0.contactsVcf(two);
-eq(vcf, 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:+256770300047\r\nN:+256770300047;;;;\r\nTEL;TYPE=CELL:+256770300047\r\nEND:VCARD\r\n'
-  + 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:+256770300089\r\nN:+256770300089;;;;\r\nTEL;TYPE=CELL:+256770300089\r\nEND:VCARD\r\n', 'two numbers, two contacts, exactly this text');
+eq(vcf, 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:+260770300047\r\nN:+260770300047;;;;\r\nTEL;TYPE=CELL:+260770300047\r\nEND:VCARD\r\n'
+  + 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:+260770300089\r\nN:+260770300089;;;;\r\nTEL;TYPE=CELL:+260770300089\r\nEND:VCARD\r\n', 'two numbers, two contacts, exactly this text');
 ok(!/[^\r]\n/.test(vcf) && !/\r[^\n]/.test(vcf), 'every line ends with CR LF, as vCard asks');
 eq([...new Set([...vcf.matchAll(/^([A-Z]+)[:;]/gm)].map(m => m[1]))].sort(), ['BEGIN', 'END', 'FN', 'N', 'TEL', 'VERSION'], 'no property besides the number: no name, e-mail, note, balance, code');
 const bigVcf = big.contactsVcf(all);
@@ -66,26 +66,26 @@ ok(!/Walk|Holder|1234|R10000|banned|active/.test(bigVcf), 'nothing else of a use
 eq(p0.contactsVcf([]), '', 'no numbers, no file text');
 
 // ---- Save contacts (.vcf)
-let t = page([U('+256770300047'), U('+256770300089')]);
+let t = page([U('+260770300047'), U('+260770300089')]);
 t.saveContactsVcf();
 ok(t.log.downloads.length === 1 && t.log.downloads[0].name === 'test-app-contacts-' + TODAY + '.vcf', 'a .vcf is downloaded, named after the app and the day', t.log.downloads);
-ok(t.log.blobs.length === 1 && t.log.blobs[0].type === 'text/vcard;charset=utf-8' && t.log.blobs[0].text === t.contactsVcf(['+256770300047', '+256770300089']), 'its content is the contacts, as a vCard file');
+ok(t.log.blobs.length === 1 && t.log.blobs[0].type === 'text/vcard;charset=utf-8' && t.log.blobs[0].text === t.contactsVcf(['+260770300047', '+260770300089']), 'its content is the contacts, as a vCard file');
 eq(t.log.toasts, [['Saved 2 contacts (.vcf)', 'ok']], 'the owner is told how many were saved');
-t = page([U('+256770300047')]); t.saveContactsVcf(); eq(t.log.toasts, [['Saved 1 contact (.vcf)', 'ok']], 'one contact: singular');
-t = page([U('+256770300047')], '', 'Mint Admin'); t.saveContactsVcf(); ok(t.log.downloads[0].name === 'mint-contacts-' + TODAY + '.vcf', 'it follows the app name (Mint)');
-t = page([U('+256770300047')], '', 'My Shop! Admin'); t.saveContactsVcf(); ok(t.log.downloads[0].name === 'my-shop-contacts-' + TODAY + '.vcf', 'an odd name is made safe for a file name', t.log.downloads[0].name);
-t = page([U('+256770300047')], '', ''); t.saveContactsVcf(); ok(t.log.downloads[0].name === 'users-contacts-' + TODAY + '.vcf', 'no name: "users"');
-t = page([U('+256770300047'), U('+256770300089')], '77030'); t.saveContactsVcf(); ok(t.log.blobs[0].text.match(/^BEGIN:VCARD/gm).length === 2, 'a search saves the matching users');
-t = page([U('+256770300047'), U('+256770300089')], '0089'); t.saveContactsVcf(); ok(t.log.blobs[0].text.match(/^BEGIN:VCARD/gm).length === 1 && /0089/.test(t.log.blobs[0].text) && !/0047/.test(t.log.blobs[0].text), 'and only them');
+t = page([U('+260770300047')]); t.saveContactsVcf(); eq(t.log.toasts, [['Saved 1 contact (.vcf)', 'ok']], 'one contact: singular');
+t = page([U('+260770300047')], '', 'Mint Admin'); t.saveContactsVcf(); ok(t.log.downloads[0].name === 'mint-contacts-' + TODAY + '.vcf', 'it follows the app name (Mint)');
+t = page([U('+260770300047')], '', 'My Shop! Admin'); t.saveContactsVcf(); ok(t.log.downloads[0].name === 'my-shop-contacts-' + TODAY + '.vcf', 'an odd name is made safe for a file name', t.log.downloads[0].name);
+t = page([U('+260770300047')], '', ''); t.saveContactsVcf(); ok(t.log.downloads[0].name === 'users-contacts-' + TODAY + '.vcf', 'no name: "users"');
+t = page([U('+260770300047'), U('+260770300089')], '77030'); t.saveContactsVcf(); ok(t.log.blobs[0].text.match(/^BEGIN:VCARD/gm).length === 2, 'a search saves the matching users');
+t = page([U('+260770300047'), U('+260770300089')], '0089'); t.saveContactsVcf(); ok(t.log.blobs[0].text.match(/^BEGIN:VCARD/gm).length === 1 && /0089/.test(t.log.blobs[0].text) && !/0047/.test(t.log.blobs[0].text), 'and only them');
 t = page([], ''); t.saveContactsVcf(); ok(t.log.downloads.length === 0 && t.log.blobs.length === 0 && t.log.toasts.length === 1 && t.log.toasts[0][1] === 'err', 'no numbers: nothing is downloaded, the owner is told');
 t = page([U('Not set'), U('')], ''); t.saveContactsVcf(); ok(t.log.downloads.length === 0, 'users without a usable number: nothing is downloaded');
 
 // ---- Copy numbers: separated by commas, only numbers
-t = page([U('+256770300047'), U('+256770300089'), U('0751111111')]); t.copyContactNumbers({});
-eq(t.log.copied, [['+256770300047,+256770300089,0751111111', 'Copied 3 numbers']], 'numbers separated by commas, no spaces, no names; the owner is told how many');
+t = page([U('+260770300047'), U('+260770300089'), U('0751111111')]); t.copyContactNumbers({});
+eq(t.log.copied, [['+260770300047,+260770300089,0751111111', 'Copied 3 numbers']], 'numbers separated by commas, no spaces, no names; the owner is told how many');
 ok(/^\+?\d+(,\+?\d+)*$/.test(t.log.copied[0][0]), 'only numbers and commas');
 t = page(many); t.copyContactNumbers({}); ok(t.log.copied[0][0].split(',').length === 1201 && /^\+?\d+(,\+?\d+)*$/.test(t.log.copied[0][0]), 'all 1,201 numbers, comma separated');
-t = page([U('+256770300047')]); t.copyContactNumbers({}); eq(t.log.copied, [['+256770300047', 'Copied 1 number']], 'one number: no comma, singular');
+t = page([U('+260770300047')]); t.copyContactNumbers({}); eq(t.log.copied, [['+260770300047', 'Copied 1 number']], 'one number: no comma, singular');
 t = page([]); t.copyContactNumbers({}); ok(t.log.copied.length === 0 && t.log.toasts[0][1] === 'err', 'no numbers: nothing is copied, the owner is told');
 
 // ---- the page: owner only, wired, and the table still uses the same search

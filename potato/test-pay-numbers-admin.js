@@ -48,7 +48,7 @@ const srv = http.createServer((q, r) => {
     await page.click('#payNumbersTab'); await page.waitForSelector('#pcAdd');
     ok((await page.textContent('#content')).includes('No payment numbers yet'), 'empty state is explained');
     await page.click('#pcAdd');
-    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.pc-dial')).display !== 'none') && (await page.textContent('.pc-dial')) === '+256', 'the number box carries a +256 chip');
+    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.pc-dial')).display !== 'none') && (await page.textContent('.pc-dial')) === '+260', 'the number box carries a +260 chip');
     ok((await page.$$eval('#pcKind option', o => o.map(x => x.textContent).join())) === 'MTN Mobile Money,Airtel Money', 'the network is MTN Mobile Money or Airtel Money, nothing else');
     ok(!(await page.$('#pcName')), 'no free-text payment name any more');
     ok((await page.textContent('#content')).includes('Built-in MTN logo'), 'with no upload the built-in MTN logo is offered');
@@ -87,7 +87,7 @@ const srv = http.createServer((q, r) => {
     ok(Math.abs(px.w - px.h) <= 2, 'cropped tight: the disc fills the picture (' + px.w + 'x' + px.h + ')');
     // edit without touching the logo -> no logo field sent (server keeps it)
     await page.click('[data-pc-edit]'); await page.waitForSelector('#pcAccNo');
-    ok(await page.inputValue('#pcAccNo') === '772123456', 'editing shows the nine digits after the +256 chip');
+    ok(await page.inputValue('#pcAccNo') === '772123456', 'editing shows the nine digits after the +260 chip');
     await page.fill('#pcAccNo', '772123457'); await page.click('#pcSave'); await page.waitForSelector('[data-pcid]');
     ok(saved.length === 2 && !('logo' in saved[1]), 'editing without a new logo does not resend the logo');
     // an Airtel number with no logo of its own: the built-in Airtel logo is what the list shows

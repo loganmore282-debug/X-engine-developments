@@ -393,8 +393,8 @@ function clearSession(){
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // Owner: "l am trying to saved them in admin panel but they change to
-// +2567..." -- cleanPhone() server-side always normalizes a saved payment
-// number to canonical +256XXXXXXXXX before storing. This is DISPLAY-ONLY,
+// +2607..." -- cleanPhone() server-side always normalizes a saved payment
+// number to canonical +260XXXXXXXXX before storing. This is DISPLAY-ONLY,
 // applied wherever the admin panel shows a saved number back, so a number
 // typed as "07XXXXXXXX" doesn't visibly "change" after saving.
 async function copyText(str, btn, msg){
@@ -415,14 +415,14 @@ function btnBusyHtml(text){ return '<span class="verify-spin" style="margin-righ
 // The second argument is a REGION KEY, for rows that carry one (deposits,
 // withdrawals, members). Left off, it labels in the currency of whichever
 // region the panel is currently editing -- which for a single-region
-// platform is Uganda.
+// platform is Zambia.
 function ugx(n, regionKey){
   const v = Number(n)||0;
   const hasCents = Math.round(v*100)%100 !== 0;
   return curOf(regionKey) + ' ' + v.toLocaleString('en-US', hasCents ? {minimumFractionDigits:2,maximumFractionDigits:2} : {});
 }
 function tsMs(v){ if(!v) return 0; if(v.seconds!=null) return v.seconds*1000; const t=new Date(v).getTime(); return isNaN(t)?0:t; }
-function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{timeZone:ADMIN_TZ,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''; }   // always Kampala time (UTC+3), whatever time zone this browser is in
+function fdate(v){ const m=tsMs(v); return m?new Date(m).toLocaleString('en-GB',{timeZone:ADMIN_TZ,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):''; }   // always Lusaka time (UTC+2), whatever time zone this browser is in
 const TX_LABELS = {
   deposit: 'Recharge', withdraw: 'Withdraw', commission: 'Commission', team_reward: 'Team reward',
   cashback: 'Product cashback', investment: 'Product purchase',
@@ -841,14 +841,14 @@ function fileToSquarePng(file, size, recolor){
 let _toastT=null;
 function toast(msg,kind){ let t=$('adToast'); if(!t){ t=document.createElement('div'); t.id='adToast'; document.body.appendChild(t);} t.className='toast'+(kind?' '+kind:''); t.textContent=msg; clearTimeout(_toastT); _toastT=setTimeout(()=>t.remove(),3000); }
 
-// All amounts in this panel are Ugandan shillings (UGX), and every time is Kampala time (UTC+3).
-const ADMIN_REGIONS = [{ key: 'ug', name: 'Uganda', currency: 'UGX' }];
-const ADMIN_REGION = 'ug';
-const ADMIN_CURSYM = 'UGX', ADMIN_TZ = 'Africa/Kampala';
+// All amounts in this panel are Zambian shillings (ZMW), and every time is Lusaka time (UTC+2).
+const ADMIN_REGIONS = [{ key: 'zm', name: 'Zambia', currency: 'ZMW' }];
+const ADMIN_REGION = 'zm';
+const ADMIN_CURSYM = 'ZMW', ADMIN_TZ = 'Africa/Lusaka';
 function regionByKeyAdmin(){ return ADMIN_REGIONS[0]; }
-function adminOneRegion(){ return 'ug'; }
-function curOf(){ return 'UGX'; }
-function adminCur(){ return 'UGX'; }
+function adminOneRegion(){ return 'zm'; }
+function curOf(){ return 'ZMW'; }
+function adminCur(){ return 'ZMW'; }
 var _adminPending = new Map();
 function api(path, body, method){
   if (body || (method && method !== 'GET')) return adminRequest(path, body, method);
@@ -926,7 +926,7 @@ function openShell(){ $('loginView').classList.add('hidden'); $('shell').classLi
   // The country list is needed before anything renders: every money figure
   // in this panel is labelled from it (see ugx()/curOf()), and the region
   // picker on Settings and Products is built from it. Failure is silent and
-  // leaves Uganda standing, which is what a single-region platform is.
+  // leaves Zambia standing, which is what a single-region platform is.
   switchTab(lastTab);
   if (isOwner) setTimeout(()=>{ try{ autoIconMigration(); }catch(_){} }, 1500);   // one-time: turn the icons already stored from red to light green
   refreshBadges(); startLive();
@@ -1542,7 +1542,7 @@ async function renderAnalytics(silent){
     <div class="seg">${[7,30,90].map(d=>`<button class="${_anPeriod===d?'on':''}" data-per="${d}">${d} days</button>`).join('')}</div>
     <div class="panel-card">
       <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><h2 class="sec" style="margin:0;flex:1">Transactions for a day</h2><label class="muted">Select day <input id="analytics-day" type="date" value="${esc(selected.day||a.today)}" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></label><button id="analytics-today" class="btn">Today</button></div>
-      <p class="muted" style="margin:8px 0 12px">Uganda time (UTC+3). Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
+      <p class="muted" style="margin:8px 0 12px">Zambia time (UTC+2). Completed amounts use recorded credit or payout times; older records without these times use the request date. Open requests show what is still outstanding now from requests created on the selected date. Arrival times are unconfirmed.</p>
       <div class="cards">
         <div class="stat"><div class="n" style="color:var(--ok)">${ugx(selected.depositsCompletedAmount)}</div><div class="l">Deposits credited (${selected.depositsCompletedCount||0})</div></div>
         <div class="stat"><div class="n" style="color:var(--danger)">${ugx(selected.withdrawalsCompletedAmount)}</div><div class="l">Withdrawals paid (${selected.withdrawalsCompletedCount||0})</div></div>
@@ -1642,7 +1642,7 @@ async function renderAnalytics(silent){
 
 // ── USERS ──
 let _users=[];
-function phoneCore(p){ let n=String(p||'').replace(/\D/g,''); if(n.startsWith('256')) n=n.slice(3); n=n.replace(/^0+/,''); return n; }
+function phoneCore(p){ let n=String(p||'').replace(/\D/g,''); if(n.startsWith('260')) n=n.slice(3); n=n.replace(/^0+/,''); return n; }
 async function renderUsers(){
   const r = await api('/admin/users');
   if(staleTab('users')) return;
@@ -1885,8 +1885,8 @@ function makePdf(){
   return api_;
 }
 function pdfMoney(n){ return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-function pdfDay(ms){ if (!ms) return '-'; const d = new Date(Number(ms) + 3 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
-function pdfStamp(){ const d = new Date(Date.now() + 3 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} (Uganda time)`; }
+function pdfDay(ms){ if (!ms) return '-'; const d = new Date(Number(ms) + 2 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
+function pdfStamp(){ const d = new Date(Date.now() + 2 * 3600 * 1000); const p = x => String(x).padStart(2, '0'); return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} (Zambia time)`; }
 function chainPdfBlob(r){
   const pdf = makePdf(), M = 36, W = pdf.W, H = pdf.H, BOT = H - 40;
   const INK = [0.1, 0.12, 0.2], MUTED = [0.45, 0.5, 0.6], BLUE = [0.09, 0.22, 0.72], LINE = [0.82, 0.85, 0.93], HEAD = [0.92, 0.94, 0.99], GOOD = [0.1, 0.55, 0.3], BAD = [0.8, 0.15, 0.2];
@@ -1933,9 +1933,9 @@ function chainPdfBlob(r){
   const colW = (W - 2 * M) / 4;
   [['Phone', u.phone || '-'], ['Referral code', u.referralCode || 'not set'], ['Status', String(u.status || 'active')], ['Joined', pdfDay(u.createdAt)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'UGX ' + pdfMoney(u.walletBalance)], ['Total deposited', 'UGX ' + pdfMoney(u.totalDeposited)], ['Total invested', 'UGX ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Referred by', u.referredByPhone || 'nobody (this is a root account)'], ['Wallet balance', 'ZMW ' + pdfMoney(u.walletBalance)], ['Total deposited', 'ZMW ' + pdfMoney(u.totalDeposited)], ['Total invested', 'ZMW ' + pdfMoney(u.totalInvested)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 30;
-  [['Total withdrawn', 'UGX ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'UGX ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'UGX ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
+  [['Total withdrawn', 'ZMW ' + pdfMoney(u.totalWithdrawn)], ['Total earned (all sources)', 'ZMW ' + pdfMoney(u.totalEarned)], ['Team members (all levels)', pdfMoney(downline.length) + (r.downlineTruncated ? '+' : '')], ["Team's recharges (L1-L3)", 'ZMW ' + pdfMoney(r.teamDeposits)]].forEach((p, i) => kv(p[0], p[1], M + i * colW));
   y += 34;
   if (r.cycleDetected || r.downlineCycleDetected) { pdf.text(M, y, 'Warning: a cycle was found in the referral data; the walk stopped early.', 9, true, 'l', BAD); y += 16; }
   // 2. Team by level
@@ -1944,7 +1944,7 @@ function chainPdfBlob(r){
   const lvRows = levels.map(agg);
   if (lvRows.length) {
     const tot = { _bold: true, _lv: 'Total', n: downline.length, banned: lvRows.reduce((s, x) => s + x.banned, 0), dep: lvRows.reduce((s, x) => s + x.dep, 0), inv: lvRows.reduce((s, x) => s + x.inv, 0), wd: lvRows.reduce((s, x) => s + x.wd, 0), earn: lvRows.reduce((s, x) => s + x.earn, 0), payers: lvRows.reduce((s, x) => s + x.payers, 0) };
-    heading('2. Team by level', 'figures are the members\' own lifetime totals, in UGX');
+    heading('2. Team by level', 'figures are the members\' own lifetime totals, in ZMW');
     table([
       { h: 'Level', w: 70, k: x => x._lv === 'Total' ? 'Total' : 'Level ' + x._lv }, { h: 'Members', w: 70, r: 1, k: x => pdfMoney(x.n) }, { h: 'Have deposited', w: 90, r: 1, k: x => pdfMoney(x.payers) },
       { h: 'Banned', w: 60, r: 1, k: x => pdfMoney(x.banned) }, { h: 'Deposited', w: 105, r: 1, k: x => pdfMoney(x.dep) }, { h: 'Invested', w: 105, r: 1, k: x => pdfMoney(x.inv) },
@@ -1954,7 +1954,7 @@ function chainPdfBlob(r){
   // 3. Commission
   if (r.commission) {
     heading('3. Commission this member earned from the team', `${pdfMoney(r.commission.count)} commission payment${r.commission.count === 1 ? '' : 's'}`);
-    table([{ h: 'Level 1', w: 100, r: 1, k: x => pdfMoney(x.l1) }, { h: 'Level 2', w: 100, r: 1, k: x => pdfMoney(x.l2) }, { h: 'Level 3', w: 100, r: 1, k: x => pdfMoney(x.l3) }, { h: 'Total (UGX)', w: 120, r: 1, k: x => pdfMoney(x.total) }], [r.commission], { zebra: false });
+    table([{ h: 'Level 1', w: 100, r: 1, k: x => pdfMoney(x.l1) }, { h: 'Level 2', w: 100, r: 1, k: x => pdfMoney(x.l2) }, { h: 'Level 3', w: 100, r: 1, k: x => pdfMoney(x.l3) }, { h: 'Total (ZMW)', w: 120, r: 1, k: x => pdfMoney(x.total) }], [r.commission], { zebra: false });
   }
   // 4. Upline
   heading('4. Upline (direct referrer to root)', `${(r.upline || []).length} link${(r.upline || []).length === 1 ? '' : 's'}`);
@@ -1979,7 +1979,7 @@ function chainPdfBlob(r){
     need(60);
     pdf.rect(M, y - 2, W - 2 * M, 17, [0.85, 0.9, 1]);
     pdf.text(M + 6, y + 1.5, `Level ${lv}  -  ${pdfMoney(rows.length)} member${rows.length === 1 ? '' : 's'}`, 9.5, true, 'l', BLUE);
-    pdf.text(W - M - 6, y + 2, `deposited ${pdfMoney(a.dep)}   invested ${pdfMoney(a.inv)}   (UGX)`, 8.5, false, 'r', INK);
+    pdf.text(W - M - 6, y + 2, `deposited ${pdfMoney(a.dep)}   invested ${pdfMoney(a.inv)}   (ZMW)`, 8.5, false, 'r', INK);
     y += 21;
     table(dcols, rows);
   });
@@ -2095,7 +2095,7 @@ async function openUser(uid){
       <button class="btn ghost sm" id="pwCopyBtn" style="display:none">Copy</button>
     </div>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Only the owner can see this, and every look is written to the activity log. It hides again after 20 seconds.</div>
-    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+2567\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
+    <label style="margin-top:14px">Correct phone number ${u.phone && !/^\+2607\d{8}$/.test(u.phone)?'<span class="pill-tag t-warn" style="margin-left:6px">Looks malformed</span>':''}</label>
     <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">Only fixes their profile phone (search/display/referral matching) -- they still log in exactly how they always have.</div>
     <div class="row">
       <div style="flex:2"><input id="phoneFix" type="text" placeholder="07XXXXXXXX"></div>
@@ -2666,7 +2666,7 @@ function editProduct(p, order){
     <div class="switch-row"><span><b>Upcoming</b> <span class="muted">(shown, but not buyable — no clock)</span></span>
       <label style="width:auto;margin:0"><input type="checkbox" id="pSoon" ${p.comingSoon?'checked':''} style="width:auto"></label></div>
     <div class="muted" style="margin:14px 0 6px"><b>Opening schedule</b> — leave blank for always open.
-      Upcoming above overrides both. Times are Uganda time (UTC+3).</div>
+      Upcoming above overrides both. Times are Zambia time (UTC+2).</div>
     <label>Opens at (one-off) — shows a countdown until then, open for good after</label>
     <input id="pOpenAt" type="datetime-local" value="${p.openAt?openAtToField(p.openAt):''}">
     <div class="row2">
@@ -2743,7 +2743,7 @@ function editProduct(p, order){
       expectedReturn:$('pRet').value, multiplier:_retIsTruth?'':$('pMult').value, cycle:$('pCycle').value, buyLimit:$('pLimit').value, vip:$('pVip').value, orderGift:$('pGift').value, order:$('pOrder').value,
       image, active:$('pActive').checked, comingSoon:$('pSoon').checked,
       // datetime-local has no zone, so the browser reads it as local time --
-      // which for the owner IS Uganda time. Sent as epoch ms so the server
+      // which for the owner IS Zambia time. Sent as epoch ms so the server
       // never has to guess a zone.
       openAt: $('pOpenAt').value ? fieldToOpenAt($('pOpenAt').value) : '',
       openFrom: $('pOpenFrom').value, openTo: $('pOpenTo').value };
@@ -2800,7 +2800,7 @@ async function renderMessages(){
       <div class="panel-card" style="margin-bottom:10px">
         <div style="font-weight:700">${esc(m.title||'')}</div>
         <div class="muted" style="font-size:11.5px;margin:2px 0 6px">${esc(m.id)} &middot; ${esc(m.date||'')} ${esc(m.time||'')}${ADMIN_REGIONS.length>1
-          ? ' &middot; ' + (!m.regionKey || m.regionKey==='all' ? 'every country' : esc('Uganda'))
+          ? ' &middot; ' + (!m.regionKey || m.regionKey==='all' ? 'every country' : esc('Zambia'))
           : ''}</div>
         <div style="font-size:13px;white-space:pre-line">${esc(m.body||'')}</div>
         ${m.image?`<img class="img-thumb" src="${esc(m.image)}" style="margin-top:8px;max-width:160px" alt="">`:''}
@@ -2889,7 +2889,7 @@ async function renderPromoCodes(){
       const cCur = c.regionKey && c.regionKey !== 'all' ? c.regionKey : undefined;
       const rewardCol = c.minReward===c.maxReward ? ugx(c.minReward, cCur) : `${ugx(c.minReward, cCur)} – ${ugx(c.maxReward, cCur)}`;
       const claimedCol = c.uses ? `<b>${ugx(c.totalClaimed, cCur)}</b>` : '<span class="muted">Not claimed yet</span>';
-      return `<tr><td><b class="mono">${esc(String(c.code||'').toUpperCase())}</b> <button class="btn sm ghost" data-copy="${esc(String(c.code||'').toUpperCase())}" title="Copy code">Copy</button>${c.buyersOnly?' <span class="pill-tag t-ok" title="Only members who have bought a product can claim this code">Buyers only</span>':''}</td><td>${rewardCol}</td>${ADMIN_REGIONS.length>1?`<td>${c.regionKey==='all'?'<span class="muted">All countries</span>':esc('Uganda')}</td>`:''}<td>${c.uses||0} / ${c.maxUses||'∞'}</td>
+      return `<tr><td><b class="mono">${esc(String(c.code||'').toUpperCase())}</b> <button class="btn sm ghost" data-copy="${esc(String(c.code||'').toUpperCase())}" title="Copy code">Copy</button>${c.buyersOnly?' <span class="pill-tag t-ok" title="Only members who have bought a product can claim this code">Buyers only</span>':''}</td><td>${rewardCol}</td>${ADMIN_REGIONS.length>1?`<td>${c.regionKey==='all'?'<span class="muted">All countries</span>':esc('Zambia')}</td>`:''}<td>${c.uses||0} / ${c.maxUses||'∞'}</td>
       <td>${claimedCol}</td>
       <td><span class="pill-tag ${statusClass}">${statusLabel}</span></td>
       <td>${c.expiresAt?fdate(c.expiresAt):'<span class="muted">Never</span>'}</td>
@@ -3174,8 +3174,8 @@ function applyAdminBrandName(name){
 // "Please choose payment" page. The network (MTN Mobile Money or Airtel Money) is picked here; with no logo uploaded the built-in network logo is shown. An uploaded logo goes through fileToCutoutPng(): the background connected to the
 // picture edge is cleared and the picture is cropped tight, so it sits perfectly inside the round frame.
 let _payRows = [], _payEdit = null, _payLogo = undefined, PAY_DEFAULT_LOGOS = {};
-// "0772123456" / "+256772123456" shown as the nine digits after the +256 chip.
-function payNoLocal(v){ const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.startsWith('256') ? d.slice(3) : d.replace(/^0+/, ''); }
+// "0772123456" / "+260772123456" shown as the nine digits after the +260 chip.
+function payNoLocal(v){ const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.startsWith('260') ? d.slice(3) : d.replace(/^0+/, ''); }
 async function renderPayNumbers(){
   const r = await api('/admin/pay-channels/list', {});
   if (staleTab('paynumbers')) return;
@@ -3201,7 +3201,7 @@ function drawPayNumbers(){
       </div>
       <div class="row" style="margin-top:8px">
         <div><label>Account name (as registered)</label><input id="pcAccName" maxlength="80" value="${esc(e.accountName || '')}" placeholder="Mary Nakato"></div>
-        <div><label>Account number</label><div style="display:flex;align-items:stretch;gap:6px"><span class="pc-dial" style="display:grid;place-items:center;padding:0 12px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px">+256</span><input id="pcAccNo" type="tel" inputmode="numeric" maxlength="14" value="${esc(payNoLocal(e.accountNumber))}" placeholder="772123456" style="flex:1;min-width:0"></div></div>
+        <div><label>Account number</label><div style="display:flex;align-items:stretch;gap:6px"><span class="pc-dial" style="display:grid;place-items:center;padding:0 12px;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px">+260</span><input id="pcAccNo" type="tel" inputmode="numeric" maxlength="14" value="${esc(payNoLocal(e.accountNumber))}" placeholder="772123456" style="flex:1;min-width:0"></div></div>
       </div>
       <div class="banner-row" style="margin-top:10px">
         ${payLogoBox(logoNow, 52)}
@@ -3695,8 +3695,8 @@ function wireBannerHandlers(){
   wirePotatoImageSlot('profilelogo', 'profileLogoFile', 'profileLogoClear', 'Profile logo saved, live for every member', 'Profile logo removed');
   wirePotatoImageSlot('logo', 'brandLogoFile', 'brandLogoClear', 'Brand logo saved', 'Brand logo removed');
 }
-// "Opens at" is typed in the REGION's time (Uganda, UTC+3), whatever time zone the admin's own browser is in; the server judges it the same way.
-var REGION_OFF_MIN = 180;
+// "Opens at" is typed in the REGION's time (Zambia, UTC+2), whatever time zone the admin's own browser is in; the server judges it the same way.
+var REGION_OFF_MIN = 120;
 function openAtToField(ms){ return new Date(Number(ms) + REGION_OFF_MIN * 60000).toISOString().slice(0, 16); }
 function fieldToOpenAt(v){ const t = Date.parse(v + ':00Z'); return Number.isFinite(t) ? t - REGION_OFF_MIN * 60000 : ''; }
 async function renderSettings(){
@@ -3801,7 +3801,7 @@ async function renderSettings(){
     const el=$('witNow'); if(!el) return;
     const on=$('sWitWindow')&&$('sWitWindow').checked, f=$('sWitFrom').value, t=$('sWitTo').value;
     const m=x=>{const r=/^(\d{1,2}):(\d{2})/.exec(x||'');return r?(+r[1])*60+(+r[2]):null;};
-    const off=s.regionOffsetMin==null?180:Number(s.regionOffsetMin), place=s.regionName||'local';
+    const off=s.regionOffsetMin==null?120:Number(s.regionOffsetMin), place=s.regionName||'local';
     const d=new Date(Date.now()+off*60000), now=d.getUTCHours()*60+d.getUTCMinutes(), a=m(f), b=m(t);
     const clock=String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');
     const dayName=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getUTCDay()];

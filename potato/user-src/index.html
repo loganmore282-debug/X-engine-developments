@@ -303,7 +303,7 @@ a{color:inherit;}
 
 
 /* Owner: "make sure those boxes can withstand figures ie of 7 characters."
-   Verified live (headless Chromium, real card width, up to 9-digit UGX
+   Verified live (headless Chromium, real card width, up to 9-digit ZMW
    values at 320px) that these already hold a genuinely large figure
    without visibly overflowing -- but white-space:nowrap had no overflow
    fallback at all, so a truly extreme value (or a device zoomed in) would
@@ -493,8 +493,8 @@ a{color:inherit;}
    comfortably inside the source's 220px height, so it is always downscaled
    and stays crisp -- it is never blown up past its native size. */
 /* Owner, against a reference screenshot: "the number of account balance is
-   large and UGX and colored in the colour of site, so ours should be that
-   orange." So the whole figure -- the UGX too, not just the digits -- is the
+   large and ZMW and colored in the colour of site, so ours should be that
+   orange." So the whole figure -- the ZMW too, not just the digits -- is the
    brand orange, big and bold, exactly as the reference treats its own brand
    colour. It was 34px in the app's default text weight and ink colour, which
    is what made it read as ordinary body text next to the reference.
@@ -911,9 +911,9 @@ a{color:inherit;}
    text has never actually shown; only the input's own placeholder swap
    ("Referral code" vs "(optional)") was ever visible. Restored under the
    referral field. */
-/* Owner: "make (+256) static, so one can type 07xxxxxxxx or 7xxxxxxxx... just
+/* Owner: "make (+260) static, so one can type 07xxxxxxxx or 7xxxxxxxx... just
    the system understand it" -- every phone field is now a static, fixed
-   "+256" chip next to a local-number-only input, instead of one free-text
+   "+260" chip next to a local-number-only input, instead of one free-text
    field where the country code had to be typed (and could be typed several
    different ways). See sanitizePhoneInput()'s own comment for why this is
    safe for already-registered accounts. */
@@ -2404,7 +2404,7 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 .ann-sheet .mg-ann-join::after{content:'';position:absolute;top:-8%;bottom:-8%;left:-32%;width:24%;transform:skewX(-26.6deg);background:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.22) 30%,rgba(255,255,255,.46) 62%,rgba(255,255,255,.12) 88%,rgba(255,255,255,0) 100%);animation:ptJoinSweep 1.4s linear .35s infinite;pointer-events:none;}
 @keyframes ptJoinSweep{0%{left:-32%;}14.3%{left:108%;}100%{left:108%;}}
 /* V2-END */
-/* ── MANUAL MTN / AIRTEL PAYMENT PAGES (Uganda) ──
+/* ── MANUAL MTN / AIRTEL PAYMENT PAGES (Zambia) ──
    Built to the owner's screenshots: 412 css px wide, 2.625 device px per css px
    (1080 px screenshots). Every size below is a measured screenshot value / 2.625. */
 #mpFlow{display:none;position:fixed;inset:0;z-index:9500;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
@@ -2725,7 +2725,7 @@ window.createPotatoIdleSession = function(key, onExpire, onActivity){
       <section class="pa-card">
         <h1 class="pa-title" id="authTitle">Login</h1>
         <form id="loginPane" class="pa-pane" aria-label="Login" onsubmit="return false" novalidate>
-          <div class="pa-f"><span class="pa-pre" id="loginDial">+256</span><input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
+          <div class="pa-f"><span class="pa-pre" id="loginDial">+260</span><input id="loginPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
           <div class="pa-err" id="loginPhoneErr" role="alert"></div>
           <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="loginPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter password" autocomplete="current-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           <label class="pa-rem"><input type="checkbox" id="rememberMe"><i aria-hidden="true"></i><span>Remember me</span></label>
@@ -2733,7 +2733,7 @@ window.createPotatoIdleSession = function(key, onExpire, onActivity){
           <p class="pa-alt pa-alt-one"><a href="#" onclick="showAuthTab('register');return false;">New here? Create Account</a></p>
         </form>
         <form id="registerPane" class="pa-pane" style="display:none;" aria-label="Create Account" onsubmit="return false" novalidate>
-          <div class="pa-f"><span class="pa-pre" id="regDial">+256</span><input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
+          <div class="pa-f"><span class="pa-pre" id="regDial">+260</span><input id="regPhone" type="tel" inputmode="numeric" placeholder="Enter Username Number" autocomplete="tel" oninput="sanitizePhoneInput(this)"></div>
           <div class="pa-err" id="regPhoneErr" role="alert"></div>
           <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="regPassword" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Enter password" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           <div class="pa-f pa-pw"><span class="pa-ic"><svg viewBox="2.4 2.2 19.2 20.6" preserveAspectRatio="none" aria-hidden="true"><rect x="3.5" y="10.5" width="17" height="11" rx="2.6"/><path d="M7.5 10.5V7.4a4.5 4.5 0 0 1 9 0v3.1"/></svg></span><input id="regPassword2" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Re-enter password" autocomplete="new-password"><button class="pa-eye" type="button" aria-label="Show password" onclick="toggleAuthEye(this)"><svg class="off" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M9.9 9.9a3 3 0 1 0 4.2 4.2"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.7 2.7"/><path d="M6.6 6.6A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/></svg><svg class="on" viewBox="1.2 1.4 21.6 21.4" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>

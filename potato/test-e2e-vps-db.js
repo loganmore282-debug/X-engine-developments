@@ -41,7 +41,7 @@ async function member(pass, pin, ref) { const cap = await J('GET', '/auth/captch
   const w0 = (await acct(B.tok)).walletBalance;
   await sleep(2500); ok((await acct(B.tok)).walletBalance === w0, 'nothing is paid before the first 00:00');
   let inv = await invOf(B.uid); ok(inv && inv.status === 'active', 'investment is active');
-  const off = 180 * 60000, lastMidnight = Math.floor((Date.now() + off) / 86400000) * 86400000 - off;   // the most recent local 00:00 (Uganda)
+  const off = 180 * 60000, lastMidnight = Math.floor((Date.now() + off) / 86400000) * 86400000 - off;   // the most recent local 00:00 (Zambia)
   await setInv(B.uid, { createdAt: new Date(lastMidnight - 3600000), nextPayoutAt: new Date(lastMidnight) });   // bought an hour before that midnight: exactly ONE payment is due
   await sleep(3500);
   inv = await invOf(B.uid); const w1 = (await acct(B.tok)).walletBalance; const one = Math.round(inv.expectedReturn / inv.payoutsTotal);

@@ -45,7 +45,7 @@ const grab = (a, b) => {
 // The offset is a parameter here, not a constant, because a WRONG offset is
 // the way this feature actually broke in production: a country saved with its
 // clock-offset box left empty stored 0, and 0 is a legal UTC offset that no
-// validator can tell from a deliberate one. Uganda then ran three hours
+// validator can tell from a deliberate one. Zambia then ran three hours
 // behind itself and a member was refused at 07:00 on a 06:00-17:00 window.
 const winFor = off => new Function(`
   ${fnSource('tsMillis')}
@@ -57,7 +57,7 @@ const winFor = off => new Function(`
 `)();
 const winApi = winFor(180);
 
-// An EAT wall-clock time as an epoch, so "is 3pm inside the window" is asked
+// An CAT wall-clock time as an epoch, so "is 3pm inside the window" is asked
 // in the zone the server judges in and not in whatever the test box is set to.
 const eatAt = (h, m = 0) => Date.UTC(2026, 0, 15, h - 3, m);
 
@@ -92,7 +92,7 @@ console.log('\n— a normal window, 09:00 to 17:00 —');
 const normal = { withdrawWindowEnabled: true, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00' };
 for (const [h, want] of [[8, false], [9, true], [12, true], [16, true], [17, false], [23, false], [3, false]]) {
   const st = winApi.withdrawWindowState(normal, eatAt(h));
-  ck(st.open === want, `${String(h).padStart(2, '0')}:00 EAT -> ${st.open ? 'open' : 'shut'} (wanted ${want ? 'open' : 'shut'})`);
+  ck(st.open === want, `${String(h).padStart(2, '0')}:00 CAT -> ${st.open ? 'open' : 'shut'} (wanted ${want ? 'open' : 'shut'})`);
 }
 
 console.log('\n— HIS example, 18:00 to 17:00, which wraps past midnight —');
@@ -100,7 +100,7 @@ const wrap = { withdrawWindowEnabled: true, withdrawOpenFrom: '18:00', withdrawO
 for (const [h, want] of [[18, true], [21, true], [0, true], [3, true], [12, true], [16, true], [17, false], [17.5, false]]) {
   const st = winApi.withdrawWindowState(wrap, eatAt(Math.floor(h), (h % 1) * 60));
   const lbl = `${String(Math.floor(h)).padStart(2, '0')}:${String((h % 1) * 60).padStart(2, '0')}`;
-  ck(st.open === want, `${lbl} EAT -> ${st.open ? 'open' : 'shut'} (wanted ${want ? 'open' : 'shut'})`);
+  ck(st.open === want, `${lbl} CAT -> ${st.open ? 'open' : 'shut'} (wanted ${want ? 'open' : 'shut'})`);
 }
 const wl = winApi.withdrawWindowState(wrap, eatAt(20));
 ck(wl.from === '18:00' && wl.to === '17:00',
@@ -110,11 +110,11 @@ ck(wl.from === '18:00' && wl.to === '17:00',
 console.log('\n— the country\'s clock offset decides whether 07:00 is 07:00 —');
 {
   const win = { withdrawWindowEnabled: true, withdrawOpenFrom: '06:00', withdrawOpenTo: '17:00' };
-  // 07:00 in Kampala. eatAt() already subtracts Uganda's three hours, so this
+  // 07:00 in Lusaka. eatAt() already subtracts Zambia's three hours, so this
   // is the same instant however the offset is then read.
   const sevenAm = eatAt(7);
   ck(winFor(180).withdrawWindowState(win, sevenAm).open === true,
-     'on Uganda\'s +180, 07:00 is inside a 06:00-17:00 window');
+     'on Zambia\'s +180, 07:00 is inside a 06:00-17:00 window');
   // The reported bug, reproduced: the same instant, the same window, a
   // country whose offset was saved as 0.
   ck(winFor(0).withdrawWindowState(win, sevenAm).open === false,
@@ -188,7 +188,7 @@ function run(state, body) {
     mobileMoneyRefPrefix: async () => 'S',
     textOf: v => typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''),
     nowStr: () => ({ date: '15/01/2026', time: '12:00' }),
-    fmtMoney: n => 'UGX ' + Number(n).toLocaleString('en-US'),
+    fmtMoney: n => 'ZMW ' + Number(n).toLocaleString('en-US'),
     // The route stamps the member's region onto the withdrawal document now.
     currentRegionKey: () => 'ug',
     DEFAULT_REGION_KEY: 'ug',
@@ -329,7 +329,7 @@ const REQ = { amount: 10000, network: 'MTN Mobile Money', phone: '0770000001', p
   st.now = eatAt(21);
   r = await run(st, REQ);
   ck(r.code === 400 && r.replied.code === 'WINDOW_CLOSED',
-     `21:00 EAT is refused (${r.code} ${r.replied && r.replied.code})`);
+     `21:00 CAT is refused (${r.code} ${r.replied && r.replied.code})`);
   ck(/09:00 to 17:00/.test((r.replied || {}).message || ''),
      `  naming the hours, 24-hour: ${(r.replied || {}).message}`);
   ck(st.user.walletBalance === 100000, '  and nothing is debited');
@@ -337,13 +337,13 @@ const REQ = { amount: 10000, network: 'MTN Mobile Money', phone: '0770000001', p
   st = fresh({ settings: { withdrawWindowEnabled: true, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00' } });
   st.now = eatAt(12);
   r = await run(st, REQ);
-  ck(r.code === 200, `12:00 EAT goes through (${r.code})`);
+  ck(r.code === 200, `12:00 CAT goes through (${r.code})`);
 
   // His own wrap window, through the real route.
   st = fresh({ settings: { withdrawWindowEnabled: true, withdrawOpenFrom: '18:00', withdrawOpenTo: '17:00' } });
   st.now = eatAt(2);
   r = await run(st, REQ);
-  ck(r.code === 200, `02:00 EAT goes through on an 18:00-to-17:00 window (${r.code})`);
+  ck(r.code === 200, `02:00 CAT goes through on an 18:00-to-17:00 window (${r.code})`);
   st = fresh({ settings: { withdrawWindowEnabled: true, withdrawOpenFrom: '18:00', withdrawOpenTo: '17:00' } });
   st.now = eatAt(17, 30);
   r = await run(st, REQ);
@@ -354,7 +354,7 @@ const REQ = { amount: 10000, network: 'MTN Mobile Money', phone: '0770000001', p
   st = fresh({ settings: { withdrawWindowEnabled: true, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00' } });
   st.user.withdrawAnytime = true; st.now = eatAt(21);
   r = await run(st, REQ);
-  ck(r.code === 200, `an unrestricted member goes through at 21:00 EAT, outside the hours (${r.code} ${r.replied && r.replied.code})`);
+  ck(r.code === 200, `an unrestricted member goes through at 21:00 CAT, outside the hours (${r.code} ${r.replied && r.replied.code})`);
   st = fresh({ settings: { withdrawWindowEnabled: true, withdrawOpenFrom: '09:00', withdrawOpenTo: '17:00' } });
   st.user.withdrawAnytime = false; st.now = eatAt(21);
   r = await run(st, REQ);

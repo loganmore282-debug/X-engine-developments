@@ -1,10 +1,10 @@
 'use strict';
-// Manual MTN / Airtel recharge (Uganda): the numbers and names typed in the admin panel, the member's
+// Manual MTN / Airtel recharge (Zambia): the numbers and names typed in the admin panel, the member's
 // order + claim, and the guarantee that NOTHING here credits a wallet. Real server.js source against mocks.
 const fs = require('node:fs'), assert = require('node:assert/strict');
 let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); }; const eq = (a, b, m) => { checks++; assert.deepEqual(a, b, m); };
 const src = fs.readFileSync(__dirname + '/server.js', 'utf8');
-const a = src.indexOf('// ── MANUAL MTN / AIRTEL RECHARGE (Uganda) ──'), b = src.indexOf('// END MANUAL MTN / AIRTEL RECHARGE', a);
+const a = src.indexOf('// ── MANUAL MTN / AIRTEL RECHARGE (Zambia) ──'), b = src.indexOf('// END MANUAL MTN / AIRTEL RECHARGE', a);
 ok(a >= 0 && b > a, 'manual recharge block found');
 const block = src.slice(a, b);
 // The REAL phone helpers of server.js (region, localDigits, cleanPhone, badPhoneMessage), so a number is judged exactly as in production.
@@ -44,7 +44,7 @@ function build(db, ctx) {
     'verifyAuth', 'verifyAdmin', 'verifyOwner', 'logAdminAction', 'uniqueRef', 'nowStr', 'newStatementId', '_userBeingDeleted',
     'require', phoneSrc + '\n' + block + '\nreturn { extractManualRef, extractManualAmount, sweepManualOrders, activePayChannels, dropPayChannelsCache };');
   const api = mk(app, db, ctx, { serverTimestamp: () => SERVER_TS }, v => (v && v.getTime ? v.getTime() : 0), 1e9,
-    n => 'UGX ' + n, v => Number(v), async () => ({ minDeposit: 300 }),
+    n => 'ZMW ' + n, v => Number(v), async () => ({ minDeposit: 300 }),
     async () => ctx.user, () => ctx.admin, () => ctx.owner, () => {}, async l => l + (++ctx.refN), () => ({ date: '01/01/2026', time: '10:00' }), () => 'S' + (++ctx.refN), new Set(), p => require(__dirname + '/' + p.replace(/^\.\//, '')));
   return { handlers, api };
 }
@@ -60,29 +60,31 @@ const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
   const db = makeDb();
   const ctx = { user: 'u1', owner: true, admin: true, refN: 0 };
   const { handlers: H, api } = build(db, ctx);
-  db.col('users').set('u1', { phone: '+256771111111', status: 'active', walletBalance: 100, totalDeposited: 0 });
-  db.col('users').set('u2', { phone: '+256752222222', status: 'active', walletBalance: 0, totalDeposited: 0 });
-  db.col('users').set('ban', { phone: '+256783333333', status: 'banned' });
+  db.col('users').set('u1', { phone: '+260771111111', status: 'active', walletBalance: 100, totalDeposited: 0 });
+  db.col('users').set('u2', { phone: '+260752222222', status: 'active', walletBalance: 0, totalDeposited: 0 });
+  db.col('users').set('ban', { phone: '+260783333333', status: 'banned' });
 
   // ── reference extraction (what a pasted SMS / Transaction ID may be) ──
   const X = api.extractManualRef;
-  eq(X('You have sent UGX 30,000 to MARY NAKATO (256772123456) on 2026-01-02 13:07:25. Fee UGX 0. Financial Transaction Id: 71234567890. Your new balance is UGX 12,500.'), { ref: '71234567890', kind: 'mtn' }, 'MTN SMS: Financial Transaction Id');
-  eq(X('TID: MP260102.1307.A12345. You have sent UGX 30,000 to MARY NAKATO 0752123456.'), { ref: 'MP260102.1307.A12345', kind: 'airtel' }, 'Airtel SMS: TID');
-  eq(X('Trans ID 1234ABCD99 UGX 30,000 sent'), { ref: '1234ABCD99', kind: 'airtel' }, 'Trans ID label');
+  eq(X('You have sent ZMW 30,000 to MARY NAKATO (260772123456) on 2026-01-02 13:07:25. Fee ZMW 0. Financial Transaction Id: 71234567890. Your new balance is ZMW 12,500.'), { ref: '71234567890', kind: 'mtn' }, 'MTN SMS: Financial Transaction Id');
+  eq(X('TID: MP260102.1307.A12345. You have sent ZMW 30,000 to MARY NAKATO 0752123456.'), { ref: 'MP260102.1307.A12345', kind: 'airtel' }, 'Airtel SMS: TID');
+  eq(X('Trans ID 1234ABCD99 ZMW 30,000 sent'), { ref: '1234ABCD99', kind: 'airtel' }, 'Trans ID label');
   eq(X('71234567890'), { ref: '71234567890', kind: 'mtn' }, 'a bare MTN Transaction ID');
   eq(X('mp260102.1307.a12345'), { ref: 'MP260102.1307.A12345', kind: 'airtel' }, 'a bare Airtel TID (any case)');
-  for (const bad of ['', 'hello', '12345', 'ABCDEFGHIJ', 'I paid', 'Transaction ID: abc', 'TID', 'sent UGX 30,000 to Mary']) eq(X(bad), null, 'refused: ' + bad);
-  eq(api.extractManualAmount('You have sent UGX 30,000 to X. Fee UGX 500. Your new balance is UGX 12,500'), 30000, 'amount: the sent figure, not the fee or the balance');
-  eq(api.extractManualAmount('Paid USh 1,550.50 on'), 1550.5, 'amount with comma and cents');
+  for (const bad of ['', 'hello', '12345', 'ABCDEFGHIJ', 'I paid', 'Transaction ID: abc', 'TID', 'sent ZMW 30,000 to Mary']) eq(X(bad), null, 'refused: ' + bad);
+  eq(api.extractManualAmount('You have sent ZMW 30,000 to X. Fee ZMW 500. Your new balance is ZMW 12,500'), 30000, 'amount: the sent figure, not the fee or the balance');
+  eq(api.extractManualAmount('Paid ZMW 1,550.50 on'), 1550.5, 'amount with comma and cents');
+  eq(api.extractManualAmount('You have sent K250.00 to X. Fee K0.00. Balance K1,000.00'), 250, 'amount in the short kwacha form (K250.00)');
+  eq(api.extractManualAmount('thank 100 for it'), null, 'the letter K inside a word is not money');
   eq(api.extractManualAmount('no money here'), null, 'no amount');
 
   // ── admin: payment numbers (an MTN / Airtel number and the name it is registered to) ──
   let r = await call(H['POST /admin/pay-channels/save'], { kind: 'mtn', accountName: 'Mary Nakato', accountNumber: '0772123456', logo: LOGO });
   eq(r.code, 200, 'owner can add an MTN number'); const c1 = r.body.id;
   eq([db.col('payChannels').get(c1).name, db.col('payChannels').get(c1).kind, db.col('payChannels').get(c1).accountNumber], ['MTN Mobile Money', 'mtn', '0772123456'], 'the network name is fixed by the kind');
-  r = await call(H['POST /admin/pay-channels/save'], { kind: 'airtel', accountName: 'John Okello', accountNumber: '+256 752 987 654' });
+  r = await call(H['POST /admin/pay-channels/save'], { kind: 'airtel', accountName: 'John Okello', accountNumber: '+260 752 987 654' });
   const c2 = r.body.id; ok(c2 && c2 !== c1, 'second payment number (Airtel)');
-  eq(db.col('payChannels').get(c2).accountNumber, '0752987654', 'a +256 number is stored the way it is typed to pay: 0752987654');
+  eq(db.col('payChannels').get(c2).accountNumber, '0752987654', 'a +260 number is stored the way it is typed to pay: 0752987654');
   r = await call(H['POST /admin/pay-channels/save'], { name: 'Airtel Money', accountName: 'Old Style', accountNumber: '752111222', active: false });
   const c3 = r.body.id; eq([r.code, db.col('payChannels').get(c3).kind], [200, 'airtel'], 'the network may also be named (name: Airtel Money), nine digits are enough');
   for (const bad of [
@@ -126,7 +128,7 @@ const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
   ok(/^data:image\/png;base64,/.test(r.body.channels[1].logo), 'a number without a logo shows its built-in network logo');
 
   // ── member: order ──
-  r = await call(H['POST /deposit/manual/order'], { amount: 100, channelId: c1 }); eq(r.code, 400, 'below the minimum is refused'); ok(/UGX 300/.test(r.body.message), 'the minimum is worded in UGX');
+  r = await call(H['POST /deposit/manual/order'], { amount: 100, channelId: c1 }); eq(r.code, 400, 'below the minimum is refused'); ok(/ZMW 300/.test(r.body.message), 'the minimum is worded in ZMW');
   r = await call(H['POST /deposit/manual/order'], { amount: 550, channelId: 'nope' }); eq(r.code, 400, 'unknown channel refused');
   r = await call(H['POST /deposit/manual/order'], { amount: 550, channelId: c3 }); eq(r.code, 400, 'a hidden channel cannot be ordered');
   ctx.user = 'ban'; r = await call(H['POST /deposit/manual/order'], { amount: 550, channelId: c1 }); eq(r.code, 403, 'a banned member is refused'); ctx.user = 'u1';
@@ -166,7 +168,7 @@ const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
   r = await call(H['POST /deposit/manual/submit'], { depositId: 'missing', sms: '71234567890' }); eq(r.code, 404, 'unknown order');
   ctx.user = 'u2'; r = await call(H['POST /deposit/manual/submit'], { depositId: o1.depositId, sms: '71234567890' }); eq(r.code, 404, 'somebody else\'s order'); ctx.user = 'u1';
   Date.now = () => realNow() + 10000;
-  r = await call(H['POST /deposit/manual/submit'], { depositId: o1.depositId, sms: 'You have sent UGX 700 to Mary Nakato. Fee UGX 0. Financial Transaction Id: 80123456789. New balance UGX 10,000.' });
+  r = await call(H['POST /deposit/manual/submit'], { depositId: o1.depositId, sms: 'You have sent ZMW 700 to Mary Nakato. Fee ZMW 0. Financial Transaction Id: 80123456789. New balance ZMW 10,000.' });
   eq([r.code, r.body.state], [200, 'review'], 'an MTN SMS is accepted for review');
   const dep = db.col('pendingDeposits').get(o1.depositId);
   eq([dep.status, dep.pastedSmsTxId, dep.pastedSmsAmount, dep.pastedSmsAmountMatches], ['review', '80123456789', 700, true], 'claim stored with the code and the amount check');

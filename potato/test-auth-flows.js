@@ -94,7 +94,7 @@ function fakeServer(w, handle) {
   };
   return calls;
 }
-const okAccount = { status: 'success', account: { phone: '+256771234567', walletBalance: 0, totalDeposited: 0, totalEarned: 0, totalWithdrawn: 0, totalInvested: 0, team: { l1: 0, l2: 0, l3: 0, commission: 0 } }, region: {} };
+const okAccount = { status: 'success', account: { phone: '+260771234567', walletBalance: 0, totalDeposited: 0, totalEarned: 0, totalWithdrawn: 0, totalInvested: 0, team: { l1: 0, l2: 0, l3: 0, commission: 0 } }, region: {} };
 const toasts = w => { const t = []; w.notify = m => t.push(String(m)); return t; };
 
 (async () => {

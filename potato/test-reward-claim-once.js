@@ -17,7 +17,7 @@ function world(user, total) {
   const c = vm.createContext({ db, FieldValue: FV, crypto, Date, Math, Map, Set, Number, String, Array, console: { log() {}, warn() {}, error() {} },
     app: { get: (p, h) => { routes['GET ' + p] = h; }, post: (p, h) => { routes[p] = h; } }, _lockTails: new Map(),
     verifyAuth: async () => 'u', getSettings: async () => ({ salaryTiers: tiers }), wholeTeamStats: async () => ({ purchases: total.v }), taskRows: r => r,
-    nowStr: () => ({ date: 'd', time: 't' }), newStatementId: () => 'st', round2: x => Math.round(x * 100) / 100, fmtMoney: x => 'UGX ' + x });
+    nowStr: () => ({ date: 'd', time: 't' }), newStatementId: () => 'st', round2: x => Math.round(x * 100) / 100, fmtMoney: x => 'ZMW ' + x });
   vm.runInContext(section('function withLock(key, fn)', 'const _userBeingDeleted'), c);
   vm.runInContext(section('function salaryTierFor', "// The old Task Center and Mission Center claim routes"), c);
   vm.runInContext('_rewardRepair.done = true', c);   // the start-up repair has finished (its own test is below)

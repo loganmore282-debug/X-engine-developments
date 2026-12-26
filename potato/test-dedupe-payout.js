@@ -27,13 +27,13 @@ const J = async (m, p, b, tok, adm) => { const r = await fetch(base + p, { metho
   const ban = fm.__stores.bankAccounts || (fm.__stores.bankAccounts = new Map());
   const put = (id, userId, phone, network, ms, isDefault) => ban.set(id, { _id: id, userId, holder: 'H ' + id, network, phone, isDefault, createdAt: new Date(ms) });
   // 0781112223: B saved it first, then A (later) and C (latest); A also keeps a card of their own and it was A's active card
-  put('b1', B.uid, '+256781112223', 'MTN Mobile Money', 1000, true);
-  put('a1', A.uid, '+256781112223', 'MTN Mobile Money', 2000, true);
-  put('a2', A.uid, '+256709990001', 'MTN Mobile Money', 3000, false);
-  put('c1', C.uid, '+256781112223', 'MTN Mobile Money', 4000, true);
-  put('c2', C.uid, '+256709990002', 'MTN Mobile Money', 5000, false);
+  put('b1', B.uid, '+260781112223', 'MTN Mobile Money', 1000, true);
+  put('a1', A.uid, '+260781112223', 'MTN Mobile Money', 2000, true);
+  put('a2', A.uid, '+260709990001', 'MTN Mobile Money', 3000, false);
+  put('c1', C.uid, '+260781112223', 'MTN Mobile Money', 4000, true);
+  put('c2', C.uid, '+260709990002', 'MTN Mobile Money', 5000, false);
   // a number only one member holds is left alone
-  put('b2', B.uid, '+256709990003', 'MTN Mobile Money', 6000, false);
+  put('b2', B.uid, '+260709990003', 'MTN Mobile Money', 6000, false);
   const r0 = await J('POST', '/admin/payout-numbers/dedupe', {}, null, false); ok(r0.s === 401, 'without the owner key nothing happens');
   const r = await J('POST', '/admin/payout-numbers/dedupe', {}, null, true);
   ok(r.s === 200 && r.j.removed === 2, 'the owner run removes exactly the two later copies (' + (r.j && r.j.removed) + ')');
