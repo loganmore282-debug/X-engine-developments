@@ -56,6 +56,9 @@ function routeBody(method, urlPath) {
   throw new Error(`unbalanced braces in route ${method} ${urlPath}`);
 }
 
+// The throttle state lives at module scope in server.js; lift its declarations
+// verbatim so the lifted function sees the real constants.
+const THROTTLE_PRELUDE = src.split('\n').filter(l => /^const (DEP_REJECT_THROTTLE_MS|DEP_REJECT_MAP_MAX|_depRejectSeen) /.test(l)).join('\n');
 // ── recordDepositRejection() -- the write itself ─────────────────────────────
 console.log('— recordDepositRejection() —');
 (async () => {
@@ -65,6 +68,7 @@ console.log('— recordDepositRejection() —');
   }) };
   const FieldValue = { serverTimestamp: () => 'TS' };
   const fn = new Function('db', 'FieldValue', `
+    ${THROTTLE_PRELUDE}
     ${fnSource(src, 'recordDepositRejection')}
     return recordDepositRejection;
   `)(db, FieldValue);
@@ -106,6 +110,7 @@ console.log('— recordDepositRejection() —');
   // help diagnose.
   const dbThatThrows = { collection: () => ({ add: async () => { throw new Error('boom'); } }) };
   const fnThrows = new Function('db', 'FieldValue', `
+    ${THROTTLE_PRELUDE}
     ${fnSource(src, 'recordDepositRejection')}
     return recordDepositRejection;
   `)(dbThatThrows, FieldValue);

@@ -7811,3 +7811,10 @@ The owner asked "check fix in chipz / bugs". A review of the last commits (79180
 4. **Minor/scale:** `/admin/deposit-attempts/list` (~10936) reads the whole `users` collection on every open just to show phone numbers (it also calls `adminUserRegions()`); fine today, slow with many members. Consider reading only the userIds present in the 500 attempts.
 5. After a server change: remember the usual Sync fork + Railway redeploy reminder, and rebuild/bump the admin service-worker cache if admin files change (see earlier rounds in this file).
 Facts verified: the Benin hint now shows 10 digits with no doubled "0"; a permanent MarzPay refusal (DEPOSITS_NOT_ALLOWED, SERVICE_NOT_SUBSCRIBED, SERVICE_NOT_AVAILABLE) no longer says "try again in a moment" (`marzIsBusy` returns false first), but the member then sees the generic "Payment was not completed. Please try again." which is still slightly wrong advice for a permanent refusal (optional wording improvement).
+
+### Handoff items 1-3 FIXED (2026-12): depositAttempts is bounded
+- `recordDepositRejection()` now skips a row when the same userId+route+reason was written in the last 30 s (`_depRejectSeen`, hard-capped at 20,000 keys, swept by `sweepEphemeralState()`).
+- `purgeOldDepositAttempts()` deletes rows older than 14 days (batches of 400, hourly + once 60 s after boot); `depositAttempts.createdAt` now has an index in `db.js`.
+- The "deleted with auto-ban" comment names `recordDepositAttempt()` again; the log comment now lists exactly what is recorded and says banned-account / disabled-gateway refusals are deliberately NOT (settings-decided, the body adds nothing).
+- Tests: `test-deposit-attempts-retention.js` + `verify-deposit-attempts-retention-discriminates.py` (15 mutations, control MISSED). All 38 `node test-*.js` green. Item 4 (admin list reading all `users`) deliberately NOT done (optional). Python/browser tests not run.
+- Owner: redeploy `chipz/server.js` and `chipz/db.js` (Render autoDeploy on push; no admin/user files changed).

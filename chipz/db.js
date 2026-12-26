@@ -147,6 +147,7 @@ async function ensureIndexes() {
     ['promoRedemptions',{ userId: 1 }],
     ['securityEvents',  { userId: 1 }],
     ['securityEvents',  { createdAt: -1 }],
+    ['depositAttempts', { createdAt: -1 }],
     ['users',           { publicId: 1 }],
     ['transactions',    { type: 1 }],
     // Manual deposits (admin-managed MTN/Airtel numbers, SMS-matched) --

@@ -2486,7 +2486,7 @@ async function invalidateSessionsFor(username) {
 // suspended"). Nothing replaces it -- a suspicious burst of deposit
 // attempts is still visible to an admin via `securityEvents`/`logSecurityEvent`
 // and the Suspicious Activity analytics tab, but no longer bans anyone
-// without a human deciding to. `banUserAutomatically()`, `recordDepositRejection()`,
+// without a human deciding to. `banUserAutomatically()`, `recordDepositAttempt()`,
 // `undoDepositAttempt()`, `markDepositAttemptSucceeded()`, `depositSucceededRecently()`
 // and the `_depAttempts`/`_depAttemptsSucceededAt` maps are deleted along
 // with it, not merely unlinked -- a removed feature whose helpers stay
@@ -2521,7 +2521,7 @@ function logSecurityEvent(userId, type, meta) {
 // Owner: "you have to include the json sent when depositing in the admin
 // panel it will help us diagnose the problem" -- a request REFUSED before
 // any pendingDeposits row ever existed (a phone-format rejection, a
-// disabled gateway, a banned account, a below-minimum amount) previously
+// wrong-country gateway, a below-minimum amount) previously
 // left nothing an admin could inspect at all: no deposit row (markDepositFailed's
 // own providerDetail only ever applies to a row that got as far as calling a
 // provider), only a console.error line on Railway that nobody but the deploy
@@ -2538,13 +2538,54 @@ function logSecurityEvent(userId, type, meta) {
 // cause. `body` is the raw req.body: no secrets ever appear in a deposit
 // request (amount/phone/network only), so nothing here needs redaction the
 // way an auth header or a webhook signature would.
+//
+// WHAT IS RECORDED: wrong region/gateway (GATEWAY_REGION), below-minimum
+// amount, phone format, no network chosen (manual), all payment numbers busy,
+// no payment number configured. NOT recorded, on purpose: a banned account
+// and a disabled gateway -- those are decided by admin settings, not by
+// anything the member's request body could explain, so the body adds nothing.
+//
+// BOUNDED GROWTH: apiLimiter allows 60 requests/min per member, so without a
+// guard one member could add ~86,000 rows/day. (1) Repeats of the same
+// userId+route+reason inside DEP_REJECT_THROTTLE_MS write nothing (the first
+// row already carries the body); the map is swept by sweepEphemeralState().
+// (2) purgeOldDepositAttempts() deletes rows older than
+// DEP_ATTEMPT_RETENTION_DAYS, hourly.
+const DEP_REJECT_THROTTLE_MS = 30 * 1000;
+const DEP_REJECT_MAP_MAX = 20000;
+const DEP_ATTEMPT_RETENTION_DAYS = 14;
+const _depRejectSeen = new Map();
 function recordDepositRejection(userId, route, region, body, reason) {
+  const _k = String(userId || '') + '|' + route + '|' + String(reason || '').slice(0, 200);
+  const _now = Date.now();
+  const _last = _depRejectSeen.get(_k);
+  if (_last !== undefined && _now - _last < DEP_REJECT_THROTTLE_MS) return;
+  if (_depRejectSeen.size >= DEP_REJECT_MAP_MAX) _depRejectSeen.clear();
+  _depRejectSeen.set(_k, _now);
   db.collection('depositAttempts').add({
     userId: userId || null, route, regionKey: (region && region.key) || null,
     body: JSON.stringify(body || {}).slice(0, 2000),
     reason: String(reason || '').slice(0, 500),
     createdAt: FieldValue.serverTimestamp(),
   }).catch(e => console.error('recordDepositRejection error:', e.message));
+}
+// Hourly retention for depositAttempts: delete rows older than
+// DEP_ATTEMPT_RETENTION_DAYS, in batches of 400, at most 50 batches a run.
+async function purgeOldDepositAttempts() {
+  try {
+    const cutoff = new Date(Date.now() - DEP_ATTEMPT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    let removed = 0;
+    for (let i = 0; i < 50; i++) {
+      const snap = await db.collection('depositAttempts').where('createdAt', '<', cutoff).limit(400).get();
+      if (!snap.docs.length) break;
+      const batch = db.batch();
+      snap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+      removed += snap.docs.length;
+      if (snap.docs.length < 400) break;
+    }
+    return removed;
+  } catch (e) { console.error('purgeOldDepositAttempts error:', e.message); return 0; }
 }
 // `adminDetail` (optional) is the PROVIDER'S OWN raw error, never the
 // member-facing `reason` -- stored alongside it, never shown to the member,
@@ -12336,6 +12377,7 @@ function sweepEphemeralState() {
     dropStale(_depCreateDebounce, 5 * 60 * 1000);
     dropStale(_adminCreditDebounce, 5 * 60 * 1000);
     dropStale(_adminDebitDebounce, 5 * 60 * 1000);
+    dropStale(_depRejectSeen, DEP_REJECT_THROTTLE_MS);
     for (const [k, f] of _loginFails) {
       const locked = f.lockedUntil && f.lockedUntil > now;
       if (!locked && now - (f.ts || 0) > 15 * 60 * 1000) _loginFails.delete(k);
@@ -12375,6 +12417,8 @@ connectMongo(MONGODB_URI)
     setTimeout(reconcileCashback, 500);
     setInterval(autoApproveWithdrawalsTick, 10 * 1000);
     setInterval(sweepEphemeralState, 5 * 60 * 1000);
+    setInterval(purgeOldDepositAttempts, 60 * 60 * 1000);
+    setTimeout(purgeOldDepositAttempts, 60 * 1000);
     setInterval(reconcileBlockedCommissions, 5 * 60 * 1000);
     setInterval(reconcileManualDeposits, 60 * 1000);
   })
